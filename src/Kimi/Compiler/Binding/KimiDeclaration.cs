@@ -136,6 +136,7 @@ public enum KimiDeclarationId : byte
     InterruptFrame,
     InterruptHandler,
     ErrorCodeHandler,
+    ArraySortBy,
 
     // R8-G1 (the owner's O-307 (a)): the internal declarations the compiler reads through KimiLibrary's members, not a catalog symbol.
     DictionaryStorageUnlink,

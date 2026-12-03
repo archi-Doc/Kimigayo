@@ -56,7 +56,7 @@ public sealed partial class Binding
         => call is not null ? this.CallOf(call)?.ReturnType?.SafeReferent : null;
 
     // `core` is the receiver's terminal (BindElement's; SPEC 3.4.3); the synthesized calls acquire the receiver by the ordinary
-    // receiver rows (AdaptInput: TryPairReceiver at a pair top layer, the through-layers row below a concrete one; SPEC 4.7.1, 7.3).
+    // receiver rows (AdaptInput: TryPairReceiver through one pair layer, the through-layers row below several; SPEC 4.7.1, 7.3).
     private bool TryBindIndexer(IndexKoto source, BindingScope scope, BoundType? core, out BoundType? result)
     {
         result = null;
@@ -122,11 +122,6 @@ public sealed partial class Binding
             return false;
         }
 
-        if (this.TryPairTopLimit(source, scope, out result))
-        {
-            return true;
-        }
-
         this.uniqIndexing[source] = new(exclusiveAvailable, uniq, key);
         var shared = this.BindIndexerCall(source, scope, false);
         if (this.LentElement(shared) is not { } element)
@@ -146,24 +141,8 @@ public sealed partial class Binding
         return true;
     }
 
-    // PLAN G1137 (DECISIONS R7-M72 Left C2, R7-M136): a selection call's receiver below a pair top layer is acquired through further
-    // pair layers alone (TryPairReceiver); with a ref or uniq layer below them no receiver row acquires it yet, so the index expression is
-    // the located limit, never its call's candidate failure, and the key is still bound for its own failures (SPEC 23.1.2). Removal: G1137.
-    private bool TryPairTopLimit(IndexKoto source, BindingScope scope, out BoundType? result)
-    {
-        result = null;
-        if (!TryPairLayer(source.Left.BoundType, out _, out var target) || this.PairTerminal(target, scope)?.SafeReferent is null)
-        {
-            return false;
-        }
-
-        this.BindNode(source.Right, scope);
-        result = this.Fail(source, BindingFailure.Unsupported);
-        return true;
-    }
-
     // Whether a registered Indexable conformance of the receiver's declaration takes a Range or ClosedRange key for the receiver: its
-    // bound reference instantiated for `core` and normalized in `scope` (a key named through a projection, as NamesReference reads it).
+    // instance at `core` (ConformanceInstance) normalized in `scope` (a key named through a projection, as NamesReference reads it).
     private bool TakesRangeKey(BoundType core, BindingSymbol indexable, BindingScope scope)
     {
         if (core.Symbol is not { Declaration: StructKoto or EnumKoto } owner || this.ConformancesOf(owner) is not { } identities)
@@ -178,7 +157,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.StoredType(formal, core) is { } instance && this.ContractType(instance, scope) is { Components: [var key] } && IsRangeShape(key))
+            if (this.ConformanceInstance(formal, core) is { } instance && this.ContractType(instance, scope) is { Components: [var key] } && IsRangeShape(key))
             {
                 return true;
             }
@@ -224,9 +203,10 @@ public sealed partial class Binding
 
     private InvocationKoto? BindIndexerCall(IndexKoto source, BindingScope scope, bool exclusive)
     {
-        // A cached call is reused only while it names the current receiver and key; an edit may replace either.
-        if (!this.indexerCalls.TryGetValue((source, exclusive), out var call) || !ReferenceEquals(call.ArgumentNodes[0], source.Right) ||
-            !ReferenceEquals(((MemberAccessKoto)call.Method).Left, source.Left))
+        // A cached call is reused only while it is this producer's and names the current receiver and key; an edit may replace any. A
+        // view's element call in the same row is pinned (BindViewCall), and its pin, not its callee, says so (DECISIONS R7-M210).
+        if (!this.indexerCalls.TryGetValue((source, exclusive), out var call) || call.CallStorage?.Pin is not null ||
+            !ReferenceEquals(call.ArgumentNodes[0], source.Right) || !ReferenceEquals(((MemberAccessKoto)call.Method!).Left, source.Left))
         {
             var callee = new MemberAccessKoto(source, source.Left, new IdentifierNameKoto(source, exclusive ? "indexUniq" : "index"));
             call = new InvocationKoto(source, callee, [source.Right]);
@@ -236,8 +216,8 @@ public sealed partial class Binding
         {
             // A synthesized node is outside the tree that each Bind resets.
             this.ResetSynthetic(call);
-            this.ResetSynthetic(call.Method);
-            this.ResetSynthetic(((MemberAccessKoto)call.Method).Right);
+            this.ResetSynthetic(call.Method!);
+            this.ResetSynthetic(((MemberAccessKoto)call.Method!).Right);
         }
 
         // SPEC 10.2: a literal key is an unfitted literal that each call fits to ref/Key once; the second synthesized call

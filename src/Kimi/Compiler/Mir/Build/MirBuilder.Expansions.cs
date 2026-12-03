@@ -46,20 +46,20 @@ internal sealed partial class MirBuilder
     // SPEC 14.6.2: the Subject acquired by the entry call into the iterator once, then each next() result decomposed as its plan's Some/None
     // match: Some binds the item for the body, None completes the loop with Unit. The body end and a continue clean the iteration up and call
     // next() again; an exit or a transfer out cleans it up, then the iterator and the Subject. A Subject borrowed in place is first held
-    // in its Subject Place as a match's is (SPEC 15.1.6), the entry's input (its receiver, or a requirement call's first argument).
+    // in its Subject Place as a match's is (SPEC 15.1.6), the entry's input, its receiver.
     private void For(MirPlace destination, ForKoto loop)
     {
         var plan = BoundMatch.Of(compilation.Binding, loop)!;
         var entry = CallPlan.Of(compilation.Binding, loop)!;
         var step = CallPlan.Of(compilation.Binding, loop, 1)!;
-        var input = entry.Receiver ?? entry.ArgumentOperations[0].Source;
+        var input = entry.Receiver!;
         if (ReferenceEquals(input, loop.Iteration!.Subject))
         {
             this.locals[HirTables.Symbol(input)!] = this.HoldSubject(plan, loop.Iterable).Root;
         }
 
         var iterator = this.Hold(entry.ReturnType, loop);
-        this.Call(iterator, entry, loop, first: null);
+        this.Call(iterator, entry, loop, first: null, prepared: null);
         this.locals[HirTables.Symbol(step.Receiver!)!] = this.Made(iterator).Root;
         var head = this.body.AddBlock();
         this.body.Terminate(this.current, MirTerminator.Goto(head, this.Info(loop)));
@@ -70,7 +70,7 @@ internal sealed partial class MirBuilder
         this.current = head;
         var iteration = this.OpenScope(block: false);
         var subject = this.Hold(step.ReturnType, loop, MirLocalRole.Subject);
-        this.Call(subject, step, loop, first: null);
+        this.Call(subject, step, loop, first: null, prepared: null);
         this.Made(subject);
         CollectionsMarshal.SetCount(this.selected, start + plan.Positions.Count);
         this.Pattern(plan, plan.Arms[0].Pattern, subject, start, none);
@@ -112,6 +112,7 @@ internal sealed partial class MirBuilder
         var (target, right) = node is BinaryKoto update ? (update.Left, update.Right) : (((UnaryKoto)node).Operand, null);
         var plan = ExpansionPlan.Of(compilation.Binding, node)!.Value;
         var arithmetic = CallPlan.Of(compilation.Binding, node);
+        var derived = HirTables.UndecidedPlacement(node);
         var mark = this.located.Count;
         var value = right is null ? default : this.Secure(this.Operand(right, expected: null), right);
         // A Property's accessors take its receiver, located once; a static Property's have none. Binding designates the Property through
@@ -149,7 +150,7 @@ internal sealed partial class MirBuilder
             // A receiver both accessors take is taken by each as the HIR publishes: the setter by the column's Adjust, the getter by the
             // receiver's plan-row Adjust where the two differ (SPEC 11.3: shared), else by the column's (DECISIONS R4-M109).
             var given = plan.Second is null ? null : receiver;
-            this.Call(read, getter, target, null, (given, given is null ? default : this.Taken(getter, given)));
+            this.Call(read, getter, target, null, null, (given, given is null ? default : this.Taken(getter, given)));
             this.Made(read);
         }
 
@@ -159,11 +160,30 @@ internal sealed partial class MirBuilder
             this.Use(destination, MirOperand.Copy(read), node);
         }
 
-        var result = plan.Second is null && arithmetic is null ? storage : this.Hold(arithmetic?.ReturnType ?? this.body.TypeOf(read)!, node);
-        if (arithmetic is not null)
+        // The result is held apart from the storage where a call computes it, a setter takes it or it is derived: where derived, at the
+        // Type the write takes (a setter's Evaluated input, else the storage's), else the call's or the old value's.
+        var held = !derived ? arithmetic?.ReturnType ?? this.body.TypeOf(read)
+            : plan.Second is { } set ? set.ArgumentOperations[set.Evaluated].AdaptedType ?? set.ArgumentOperations[set.Evaluated].ParameterType : this.body.TypeOf(storage);
+        var result = plan.Second is null && arithmetic is null && !derived ? storage : this.Hold(held, node);
+        if (derived)
+        {
+            // SPEC 13.7.2 step 3, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target (its undecided
+            // placement) computes no value Binding decided, so its result is the gate's derived value, whose site names the old value and
+            // the secured operand where that is not a constant: the route's take of it is undecided (R4-M232), so the site consumes the
+            // secured temp, which needs no drop of its own. Steps 1, 2 and 4 are built as for a decided result.
+            this.ClearUses();
+            this.SiteUse(read);
+            if (value.Kind != MirOperandKind.Const)
+            {
+                this.SiteUse(value.Place);
+            }
+
+            this.Derived(node, result, Completes(node));
+        }
+        else if (arithmetic is not null)
         {
             this.located.Add((target, read));
-            this.Call(result, arithmetic, node, null, (right, value));
+            this.Call(result, arithmetic, node, null, null, (right, value));
         }
         else
         {
@@ -196,13 +216,13 @@ internal sealed partial class MirBuilder
         if (plan.Second is { } setter)
         {
             var unit = right is null ? this.Hold(BoundType.Unit, node) : destination;
-            this.Call(unit, setter, node, null, (setter.ArgumentOperations[plan.Evaluated].Source, MirOperand.Move(result)), (receiver, reservation));
+            this.Call(unit, setter, node, null, MirOperand.Move(result), (receiver, reservation));
             if (unit != destination)
             {
                 this.Made(unit);
             }
         }
-        else if (arithmetic is not null)
+        else if (result != storage)
         {
             this.Overwrite(storage, result, node);
         }

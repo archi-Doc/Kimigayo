@@ -13,8 +13,6 @@ internal sealed class FormattingKoto(Koto root, FormattingOperation operation)
 
     internal FormattingOperation Operation { get; } = operation;
 
-    internal BoundType? DeclaringType { get; set; }
-
     internal void Resolve(BoundType type)
     {
         this.BoundType = type;
@@ -24,7 +22,6 @@ internal sealed class FormattingKoto(Koto root, FormattingOperation operation)
 
 internal enum FormattingOperation : byte
 {
-    Callee,
     Storage,
     Capacity,
 }

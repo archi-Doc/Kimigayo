@@ -12,13 +12,12 @@ public sealed partial class Binding
     {
         // A variable is checked in its own frame, also when a use binds it first (BindReference), and a local in its declaring body
         // (FormingBodyOf; PLAN G1369), also when a use, a capture or a nested header binds it first. A Closure body's local reads its
-        // literal's environment (BodyEnvironment, which forms it when the local comes first; PLAN G230-H (i)) and rests on the literal
-        // where that failed, as the literal's binding then binds no body (SPEC 23.1.2). Where it is not ready, the demand cannot form
-        // the declaration before its evaluating construct binds (F's G230H-6, Q-B's class): it rests with no record and no read, the
-        // local stays unbound, and its statement binds it.
+        // literal's environment (BodyEnvironment, which forms it when the local comes first; PLAN G230-H (i)). Where it is not ready,
+        // the demand cannot form the declaration before its evaluating construct binds (F's G230H-6, Q-B's class): it rests with no
+        // record and no read, the local stays unbound, and its statement binds it.
         var frame = this.BeginConsultation(variable);
         var body = this.FormingBodyOf(variable);
-        var environment = this.BodyEnvironment(body, out var literal);
+        var environment = this.BodyEnvironment(body, out _);
         if (environment == DeclState.NotStarted)
         {
             this.DropConsultation(frame);
@@ -26,21 +25,14 @@ public sealed partial class Binding
         }
 
         BoundType? type;
-        if (environment == DeclState.Error)
+        var saved = this.EnterBody(body);
+        try
         {
-            type = this.CompleteDependent(variable, literal!);
+            type = this.BindVariableCore(variable, scope);
         }
-        else
+        finally
         {
-            var saved = this.EnterBody(body);
-            try
-            {
-                type = this.BindVariableCore(variable, scope);
-            }
-            finally
-            {
-                this.formingBody = saved;
-            }
+            this.formingBody = saved;
         }
 
         this.EndConsultation(variable, frame);
@@ -50,6 +42,11 @@ public sealed partial class Binding
 
     private BoundType? BindVariableCore(VariableKoto variable, BindingScope scope)
     {
+        if (variable is PropertyKoto)
+        {
+            HirTables.WriteHolderWrite(variable, false); // SPEC 5.7: each binding writes the fact, false until its judgment (JudgeHolderWrite).
+        }
+
         var symbol = this.symbols[variable];
         if (variable.InitializerKoto is NoInitKoto directive && !this.CheckNoInitDeclaration(directive, variable))
         {
@@ -99,11 +96,15 @@ public sealed partial class Binding
         // equalities fix first (FixedRegions, whoever completed the declaration), then its initializer's Origins with no candidate
         // (ResolveInitializerOrigins), then its Type's (InferLocalOrigins, LocalBorrowType; SPEC 15.3.6).
         var slot = -1 - FixedRegions(this.originDeclarations.GetValueOrDefault(variable));
+        // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): a Field's initializer writes its owning raw layers, so it binds and fits at
+        // their `raw/T` (ReplaceHolder with no Origin) and its write is judged on the declaration (JudgeHolderWrite); the Field's Type stays.
+        var holder = symbol.Property is not null && declared is not null && this.HoldsHolder(declared) ? declared : null;
+        var fitted = holder is null ? null : this.ReplaceHolder(holder, holder, null);
         var saved = this.EnterBody(symbol.Property is null ? this.formingBody : InitializerBody(symbol));
         BoundType? inferred;
         try
         {
-            inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, declared, variable.TypeKoto) : null;
+            inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
             symbol.Resolving = false;
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {
@@ -129,10 +130,15 @@ public sealed partial class Binding
             // The misfit fails the node that delivers the value: a Property's initializer, as a body's delivering node does (a return
             // jump, an expression body, an accessor body: BindAccessorBody), so the Property keeps its Type (SPEC 11.6, 23.1.2); a local's
             // declaration, the statement of the body that binds it.
-            if (declared is not null && inferred is not null && !this.CheckTypeUse(inferred, declared, variable, out var failure))
+            if ((fitted ?? declared) is { } target && inferred is not null && !this.CheckTypeUse(inferred, target, variable, OriginVariance.Covariant, out var failure))
             {
                 var value = variable.InitializerKoto ?? variable;
-                this.FailMismatch(symbol.Property is null ? variable : value, value, inferred, declared, failure);
+                this.FailMismatch(symbol.Property is null ? variable : value, value, inferred, target, failure);
+            }
+
+            if (holder is not null && variable.InitializerKoto is { } written)
+            {
+                this.JudgeHolderWrite(holder, written, variable);
             }
         }
         finally

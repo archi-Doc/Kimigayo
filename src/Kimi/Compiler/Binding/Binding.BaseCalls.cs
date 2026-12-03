@@ -21,7 +21,7 @@ public sealed partial class Binding
 
     private BoundType? BindBaseReference(BaseReferenceKoto reference, BindingScope scope)
     {
-        reference.BasePath = null;
+        HirTables.WriteBasePath(reference, null);
         if (reference.Parent is not MemberAccessKoto { Right: IdentifierNameKoto } member || !ReferenceEquals(member.Left, reference) || !IsCallee(member))
         {
             return this.FailBaseCall(reference, BaseCallCause.NotCall);
@@ -57,7 +57,7 @@ public sealed partial class Binding
             return this.CompleteDependent(reference, structure);
         }
 
-        reference.BasePath = this.MemberPath(null, clause, AdtDef.Base(this.types, self)!);
+        HirTables.WriteBasePath(reference, this.MemberPath(null, clause, AdtDef.Base(this.types, self)!));
         return this.BindReference(reference, receiver, scope);
     }
 
@@ -90,7 +90,7 @@ public sealed partial class Binding
 
     private BindingSymbol? BaseMember(MemberAccessKoto member, BaseReferenceKoto reference, BindingScope scope)
     {
-        if (this.BindNode(reference, scope) is not { } actual || !this.IsCurrent(reference) || reference.BasePath is not { } path ||
+        if (this.BindNode(reference, scope) is not { } actual || !this.IsCurrent(reference) || HirTables.BasePath(reference) is not { } path ||
             member.Right is not IdentifierNameKoto name)
         {
             return null;

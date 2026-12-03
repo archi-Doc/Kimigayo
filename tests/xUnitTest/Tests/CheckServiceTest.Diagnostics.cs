@@ -94,7 +94,7 @@ public sealed partial class CheckServiceTest
     public void ABlockedOutputPublishesOneInputErrorAtItsInput()
     {
         var project = SourceIdentity.FromPath(this.PathOf("Missing", "Missing.kimiproj"));
-        var output = CheckOutput.Blocked(DiagnosticCode.ProjectLoadFailed_Kd, project, "The project file is missing.");
+        var output = CheckOutput.Blocked(project, (DiagnosticCode.ProjectLoadFailed_Kd, "The project file is missing."));
         Assert.Equal(CheckOutcome.Blocked, output.Outcome);
         Assert.False(output.Accepted);
         Assert.Equal(TestPresence.Unknown, output.Presence);
@@ -106,7 +106,7 @@ public sealed partial class CheckServiceTest
         Assert.Null(failure.Span);
         Assert.Equal("The project file is missing.", failure.Note);
 
-        var unlocated = Assert.Single(CheckOutput.Blocked(DiagnosticCode.TargetSelectionRequired_Kd, default).Diagnostics);
+        var unlocated = Assert.Single(CheckOutput.Blocked(default, (DiagnosticCode.ProjectPreparationFailed_Kd, null)).Diagnostics);
         Assert.Equal(-1, unlocated.Source);
         Assert.Null(unlocated.Note);
     }

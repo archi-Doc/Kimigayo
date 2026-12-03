@@ -555,6 +555,9 @@
   + Name="Binding.ExclusivePathTake"
     Description="the path grants Take"
 
+  + Name="Binding.OwningLayerBorrow"
+    Description="no exclusive borrow names an owning raw layer's Place"
+
   + Name="Binding.ReceiverShapeMismatch"
     Description="the functions of one Name share a receiver shape"
 
@@ -681,12 +684,6 @@
   + Name="Ownership.StorageLimit"
     Description="ownership analysis storage stays within its resource limit"
 
-  + Name="Ownership.OwnStepDeparture"
-    Description="no pointer formed through an own step is used after its owning value may leave its holder"
-
-  + Name="Ownership.UnretainedRawStore"
-    Description="raw storage reached from an input holds only values the contract retains there"
-
   + Name="Ownership.DepthLimit"
     Description="ownership analysis stays within its Type nesting bound"
 
@@ -719,7 +716,7 @@
     Phrase="virtual or override modifier on a declaration other than func"
 
   + Name="Binding.VirtualDeclaration"
-    Description="the virtual or override declaration satisfies slot eligibility and inherited-header restrictions"
+    Description="the virtual or override declaration has no rejected header or admission, the parser's records its slot matching rests on"
 
   + Name="Binding.MissingOverrideTarget"
     Description="an accessible inherited virtual slot matches the override inputs"

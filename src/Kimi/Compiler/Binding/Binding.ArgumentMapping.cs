@@ -67,7 +67,7 @@ public sealed partial class Binding
     // SPEC 7.2.1, 7.3.3: an argument without a label may supply parameter `index`: the receiver's, or one before the `!` boundary (any
     // without one).
     internal static bool AllowsPositionalArgument(FunctionKoto function, int index)
-        => index == function.BoundSymbol?.ReceiverIndex || function.NameBoundaryIndex < 0 || index < function.NameBoundaryIndex;
+        => index == new FnSig(function).ReceiverIndex || function.NameBoundaryIndex < 0 || index < function.NameBoundaryIndex;
 
     // SPEC 10.1: maps one argument to its parameter slot, by its label or by position, and marks the slot used; false for an unknown
     // label, a slot already supplied, and a positional argument after a named one, past the last parameter or past the `!` boundary.
@@ -105,12 +105,12 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 10.1 step 1: whether the explicit Type arguments fit a candidate's own slots by their count and kinds (a length argument at
-    // a length parameter, a Type at a Type parameter); it reads no argument.
-    private static bool ExplicitTypeArgumentsFit(FunctionKoto function, GenericsKoto generic, ReadOnlySpan<BoundLength?> explicitLengths)
+    // SPEC 10.1 step 1: whether the explicit Type arguments, written or pinned, fit a candidate's own slots by their count and kinds (a
+    // length argument at a length parameter, a Type at a Type parameter); it reads no argument.
+    private static bool ExplicitTypeArgumentsFit(FunctionKoto function, ReadOnlySpan<BoundLength?> explicitLengths)
     {
         var slots = CallOwnSlots(function);
-        if (generic.TypeArguments.Count != slots.Count)
+        if (explicitLengths.Length != slots.Count)
         {
             return false;
         }
@@ -129,12 +129,12 @@ public sealed partial class Binding
     // SPEC 10.1 steps 1 and 2, 23.1.2 (DECISIONS BU-79's G455 amendment): whether any candidate passes the two checks that read no
     // argument, its explicit Type arguments' count and kinds and its argument matching. Beside an unprepared argument a call reports
     // NoApplicable only when none does; a value call (no Symbol, no Type arguments) reads its matching alone.
-    private static bool AnyArgumentsMatch(ReadOnlySpan<EvaluatedCandidate> candidates, GenericsKoto? generic, ReadOnlySpan<BoundLength?> explicitLengths)
+    private static bool AnyArgumentsMatch(ReadOnlySpan<EvaluatedCandidate> candidates, ReadOnlySpan<BoundLength?> explicitLengths)
     {
         foreach (var candidate in candidates)
         {
             if (candidate.ArgumentMap.Valid &&
-                (generic is null || candidate.Symbol?.Declaration is not FunctionKoto function || ExplicitTypeArgumentsFit(function, generic, explicitLengths)))
+                (explicitLengths.IsEmpty || candidate.Symbol?.Declaration is not FunctionKoto function || ExplicitTypeArgumentsFit(function, explicitLengths)))
             {
                 return true;
             }

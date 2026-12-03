@@ -7,7 +7,8 @@ namespace Kimi.Compiler;
 
 /// <summary>Semantics cases of pair binders (SPEC 8.15): the outer Origin <c>o</c> of a pair's whole Type (SPEC 8.1.1; a raw
 /// argument's binding states none, <c>TyCtxt.PairBinding</c>), the complete Type every pair layer takes in one admitted case, the
-/// bare-acquisition plan per case (SPEC 8.14) and the binders in scope of a body.</summary>
+/// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the one enumeration of a node's case assignments
+/// (<c>Cases</c>, <c>ResolvedCases</c>) and the one renumbering of a Condition to a body's binders (<c>BodyCaseMask</c>).</summary>
 public sealed partial class Binding
 {
     /// <summary>The Semantics in <see cref="SemanticsMask"/> bit order, the enumeration order of Semantics cases (SPEC 8.15).</summary>
@@ -16,9 +17,11 @@ public sealed partial class Binding
         SemanticsKind.Owner, SemanticsKind.Ref, SemanticsKind.Uniq, SemanticsKind.Obj, SemanticsKind.Rc, SemanticsKind.Arc, SemanticsKind.ObjRef, SemanticsKind.ObjUniq, SemanticsKind.Raw,
     ];
 
-    // The binders in scope of one PairSlotCondition query, reused, and whether a query is collecting them.
-    private readonly List<PairBinder> pairConditionBinders = new();
-    private bool pairConditionActive;
+    // PairBinders' lists, nested scratch: a collection admits sets (AdmittedSemantics), which may reach another PairSlotCondition or
+    // BodyCaseMask, so each caller rents its own list and returns it in reverse renting order (ScratchBuffers' contract). The lists
+    // are retained, so a warm query allocates nothing.
+    private readonly List<List<PairBinder>> binderLists = new();
+    private int binderDepth;
 
     /// <summary>Appends the Semantics of a mask in bit order, separated.</summary>
     /// <param name="text">The text to append to.</param>
@@ -59,6 +62,13 @@ public sealed partial class Binding
         return binder.Scope;
     }
 
+    /// <summary>Tests whether a layer's Origin is an outer Origin (SPEC 8.1.1's "Outer Origin: yes" rows, 8.1.2): a safe borrow's, the
+    /// one <see cref="Form"/> keeps, or a pair layer's outer-Origin slot (<see cref="OuterOrigin"/>). A Slice's own Origin is none.</summary>
+    /// <param name="layer">A Type.</param>
+    /// <returns>Whether its Origin is its outer Origin.</returns>
+    internal static bool HasOuterOrigin(BoundType layer)
+        => IsBorrow(layer.Semantics) || TryPairLayer(layer, out _, out _);
+
     /// <summary>Tells whether a bare acquisition of a pair-layer Place Reborrows in some admitted case (SPEC 8.14): the use is then
     /// exclusive in that case, the strongest a Closure's receiver can be over its cases (SPEC 7.7.3).</summary>
     /// <param name="type">The stored Type of the Place.</param>
@@ -79,7 +89,6 @@ public sealed partial class Binding
     /// <returns>Whether <paramref name="type"/> is a pair layer with an invariant admitted Semantics.</returns>
     internal bool InvariantAdmitted(BoundType type, Koto? use, in CallableInstance comparison)
     {
-        const SemanticsMask invariant = SemanticsMask.Uniq | SemanticsMask.Obj | SemanticsMask.ObjUniq | SemanticsMask.Raw;
         if (type.Kind == BoundTypeKind.SemanticsAdaptation)
         {
             // Each child is a complete case Type and enforces its own layer variance.
@@ -87,7 +96,7 @@ public sealed partial class Binding
         }
 
         return TryPairLayer(type, out var whole, out _) && whole.Symbol is { } binder &&
-            (this.AdmittedSemantics(whole, AdmittedScope(binder, this.RelationScope(use, comparison))) & invariant) != 0;
+            (this.AdmittedSemantics(whole, AdmittedScope(binder, this.RelationScope(use, comparison))) & InvariantTargets) != 0;
     }
 
     /// <summary>Gets the scope a relation is judged in (SPEC 8.3.4, 8.8.2; PLAN G801): its comparison's own (a conformance scope),
@@ -187,10 +196,7 @@ public sealed partial class Binding
             return 0;
         }
 
-        // A query nested in the collection of the binders, such as a proof of an admitted set, takes its own list.
-        var binders = this.pairConditionBinders.Count == 0 && !this.pairConditionActive ? this.pairConditionBinders : new List<PairBinder>();
-        var outer = this.pairConditionActive;
-        this.pairConditionActive = true;
+        var binders = this.RentBinders();
         try
         {
             this.PairBinders(use.Scope(this), binders);
@@ -206,8 +212,7 @@ public sealed partial class Binding
         }
         finally
         {
-            binders.Clear();
-            this.pairConditionActive = outer;
+            this.ReturnBinders(binders);
         }
     }
 
@@ -266,8 +271,8 @@ public sealed partial class Binding
 
     /// <summary>Forms the complete Type a Type takes in one Semantics case (SPEC 8.15): every pair layer of a binder in
     /// <paramref name="cases"/> becomes the Type of that binder's Semantics over its direct target with the layer's outer-Origin
-    /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components, and
-    /// a Type that mentions no such layer is returned as is.</summary>
+    /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (a
+    /// Struct's or Enum's pair-slot component kept as formed), and a Type that mentions no such layer is returned as is.</summary>
     /// <param name="type">The declared Type.</param>
     /// <param name="cases">The Semantics of each resolved binder in scope.</param>
     /// <returns>The interned case Type.</returns>
@@ -290,20 +295,23 @@ public sealed partial class Binding
         }
 
         // DECISIONS BU-60: the Type instance a closure's context holds takes the cases with the Closure Type.
-        var context = TyCtxt.HeldType(type) is { } held && this.CaseType(held, cases) is var image && !ReferenceEquals(image, held)
-            ? this.types.HeldContext(type.Symbol!, image) : type.InstanceContext;
+        var context = this.types.HeldInstance(type) is { } held ? this.types.MapHeld(type, this.CaseType(held, cases)) : type.InstanceContext;
         if (type.Components.Count == 0)
         {
             return this.WithContext(type, context);
         }
 
+        // SPEC 8.15.2: a Struct's or Enum's instance is the case its arguments select, so a pair slot, which holds its binder's whole
+        // Type (R4-M246), keeps its component as formed; Component i holds the schema's slot i (TyCtxt.PairBindings).
+        var slots = AdtDef.IsStruct(type) || AdtDef.IsEnum(type) ? type.Symbol!.Schema?.GenericSlots : null;
         var scratch = this.RentTypes(type.Components.Count);
         try
         {
             var changed = false;
             for (var i = 0; i < type.Components.Count; i++)
             {
-                scratch[i] = this.CaseType(type.Components[i], cases);
+                scratch[i] = slots is not null && i < slots.Count && slots[i].Kind == GenericSlotKind.Pair
+                    ? type.Components[i] : this.CaseType(type.Components[i], cases);
                 changed |= !ReferenceEquals(scratch[i], type.Components[i]);
             }
 
@@ -376,23 +384,122 @@ public sealed partial class Binding
     // The condition of a relation required where a slot exists: a binder without a bit is judged in every case.
     private static ulong RequiredCondition(ulong? condition) => condition is { } value && value != ulong.MaxValue ? value : 0;
 
+    private static int BodyBinder(List<PairBinder> binders, BindingSymbol target)
+    {
+        for (var i = 0; i < binders.Count; i++)
+        {
+            if (ReferenceEquals(binders[i].Target, target))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // A Condition (bits of the pair binders in scope of `use`, PairBinders' order) renumbered to `body`'s binders, MirBody.Binders'
+    // order: its root's, a prefix of the use's list (outer scopes first). A row with no body root (a header's, or one stamped
+    // Declarations: a body's per-call row, or the declaration judge's own re-formed row) is numbered by its use's binders, as the
+    // declaration judge and the region rows it writes read it. A binder outside the body is a broken contract.
+    private ulong BodyCaseMask(ulong condition, Koto use, ExecutableBody body)
+    {
+        if (condition == 0)
+        {
+            return 0;
+        }
+
+        var useBinders = this.RentBinders();
+        var bodyBinders = this.RentBinders();
+        try
+        {
+            this.PairBinders(use, useBinders);
+            this.PairBinders(this.BodyRoot(body) ?? use, bodyBinders);
+            var mask = 0UL;
+            for (var bits = condition; bits != 0; bits &= bits - 1)
+            {
+                var bit = System.Numerics.BitOperations.TrailingZeroCount(bits);
+                var at = bit < useBinders.Count ? BodyBinder(bodyBinders, useBinders[bit].Target) : -1;
+                if (at < 0)
+                {
+                    this.BrokenContract(use);
+                    continue;
+                }
+
+                mask |= 1UL << at;
+            }
+
+            return mask;
+        }
+        finally
+        {
+            this.ReturnBinders(bodyBinders);
+            this.ReturnBinders(useBinders);
+        }
+    }
+
+    private List<PairBinder> RentBinders()
+    {
+        if (this.binderDepth == this.binderLists.Count)
+        {
+            this.binderLists.Add(new());
+        }
+
+        return this.binderLists[this.binderDepth++];
+    }
+
+    private void ReturnBinders(List<PairBinder> binders)
+    {
+        if (!ReferenceEquals(this.binderLists[--this.binderDepth], binders))
+        {
+            throw new InvalidOperationException("Scratch must be returned in nested order.");
+        }
+
+        binders.Clear();
+    }
+
+    // SPEC 8.15: the one enumeration of the Semantics cases of the resolved pair binders in scope of `node` (PairBinders): cases 0 to the
+    // product of their admitted sets less one, at most PairBinder.CaseBound, each the assignment PairBinder.Case decodes, so case i is a
+    // case mask's bit i (AcquisitionCaseMask). A conversion's guard reads it too. Its binder list and assignment are nested scratch.
+    private ResolvedCases Cases(Koto node)
+    {
+        var binders = this.RentBinders();
+        this.PairBinders(node, binders);
+        var resolved = 0;
+        var count = 1;
+        foreach (var binder in binders)
+        {
+            if (binder.Resolved)
+            {
+                count *= System.Numerics.BitOperations.PopCount((uint)binder.Admitted);
+                resolved++;
+            }
+        }
+
+        return new(this, binders, this.caseScratch.Rent(resolved), resolved, Math.Min(count, PairBinder.CaseBound));
+    }
+
     // SPEC 8.1.1 table: the complete Type of one case over the direct target; only a safe borrow keeps the outer-Origin slot (so the raw
     // case states none, as a raw argument's binding does, TyCtxt.PairBinding).
     private BoundType Form(SemanticsKind semantics, BoundType target, BoundOrigin? origin)
         => semantics == SemanticsKind.Owner ? target : this.types.Intern(BoundTypeKind.Semantics, null, semantics, [target], origin: IsBorrow(semantics) ? origin : null);
 
-    /// <summary>Binds the outer Origin <c>o</c> of one of <paramref name="binder"/>'s pairs through its Type argument (SPEC 8.1.1,
-    /// 8.1.2): the outer Origin of a borrow binding, nothing for a value binding (static, the identity of a meet, which no exclusive
-    /// slot accepts), and the outer-Origin slot of an abstract binding.</summary>
+    /// <summary>Binds the outer Origin <c>o</c> of a pair through its Type argument in the column the one pass picks for its slot
+    /// (SPEC 8.1.1, 8.1.2, 15.6.4; <c>CallSubstitution.Slot</c>, R7-M153): the outer Origin of a borrow binding, nothing for a value
+    /// binding (static, the identity of a meet, which no exclusive slot accepts), and the outer-Origin slot of an abstract binding.</summary>
     /// <param name="origin">An Origin atom.</param>
-    /// <param name="binder">The declaration whose Type arguments are given.</param>
-    /// <param name="arguments">The Type arguments by slot.</param>
-    /// <returns>The image, or null when <paramref name="origin"/> is no bound <c>o</c> of the binder.</returns>
-    private BoundOrigin? PairOuterImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundType?> arguments)
-        => origin is { Kind: OriginKind.Parameter, Slot: < 0, Occurrence: GenericParameterKoto declaration } && ReferenceEquals(origin.Binder, binder) &&
-            declaration.BoundSymbol is { } target && ContainerSlot(binder, target) is >= 0 and var slot && slot < arguments.Length && arguments[slot] is { } bound
+    /// <param name="substitution">The substitution.</param>
+    /// <returns>The image, or null when <paramref name="origin"/> is no <c>o</c> of the binder owning that column or the column does not
+    /// bind its slot (an own slot past its column stays unbound).</returns>
+    private BoundOrigin? PairOuterImage(BoundOrigin origin, in CallSubstitution substitution)
+        => origin is { Kind: OriginKind.Parameter, Slot: < 0, Occurrence: GenericParameterKoto declaration } && declaration.BoundSymbol is { } target &&
+            substitution.Slot(target, out var arguments, out var owner) is >= 0 and var slot && ReferenceEquals(origin.Binder, owner) &&
+            slot < arguments.Length && arguments[slot] is { } bound
             ? IsBorrow(bound.Semantics) ? bound.Origin ?? BoundOrigin.Static : this.OuterOrigin(bound) ?? BoundOrigin.Static
             : null;
+
+    // A pair's `o` under a binder's own Type arguments (SlotImage's), the same one pass over the binder's own substitution.
+    private BoundOrigin? PairOuterImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundType?> arguments)
+        => this.PairOuterImage(origin, new CallSubstitution(binder, arguments) { SlotOwner = binder });
 
     // BareAcquire's rows under a case assignment, the cases of the enclosing pair layers whose owner case stores this Type (SPEC 8.15.2).
     private HirAcquire BareAcquire(BoundType type, Koto node, ReadOnlySpan<PairCase> assignment, out ConstraintProof proof, out SemanticsMask reborrow)
@@ -472,5 +579,41 @@ public sealed partial class Binding
         /// <param name="binding">The Binding whose scopes the use is in.</param>
         /// <returns>The scope.</returns>
         internal BindingScope Scope(Binding binding) => this.scope ??= binding.ConstraintScope(this.Use);
+    }
+
+    // Cases' enumeration: a foreach decodes each case into Current and returns the nested scratch at its end (Dispose), so a warm
+    // enumeration allocates nothing.
+    private ref struct ResolvedCases
+    {
+        private readonly Binding binding;
+        private readonly List<PairBinder> binders;
+        private readonly PairCase[] assignment;
+        private readonly int resolved;
+        private readonly int count;
+        private int index;
+
+        internal ResolvedCases(Binding binding, List<PairBinder> binders, PairCase[] assignment, int resolved, int count)
+            => (this.binding, this.binders, this.assignment, this.resolved, this.count, this.index) = (binding, binders, assignment, resolved, count, -1);
+
+        public readonly ReadOnlySpan<PairCase> Current => this.assignment.AsSpan(0, this.resolved);
+
+        public readonly ResolvedCases GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            if (++this.index >= this.count)
+            {
+                return false;
+            }
+
+            PairBinder.Case(this.binders, this.index, this.assignment.AsSpan(0, this.resolved));
+            return true;
+        }
+
+        public readonly void Dispose()
+        {
+            this.binding.caseScratch.Return(this.assignment, clearArray: true);
+            this.binding.ReturnBinders(this.binders);
+        }
     }
 }

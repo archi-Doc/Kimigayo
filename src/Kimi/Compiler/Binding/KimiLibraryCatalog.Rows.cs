@@ -3,12 +3,14 @@
 namespace Kimi.Compiler;
 
 // SPEC 4.9.6, 12.4.3: the user-code effects a library operation publishes beside its input accesses, allocation and Abort: the requirement
-// of Contract Runs on the Type below parameter On, a destruction of the Type below parameter Destroys (-1: none), and the calls of the
-// by-value Callable input at parameter Calls (-1: none; `removeAll`'s `matching`), which the operation calls through a shared borrow of it,
-// the receiver its Callable premise declares (SPEC 8.11.4), and destroys after the last call (SPEC 15.6.4, 16.3.3: a by-value input's
-// cleanup is the callee's); callers compose those calls and that destruction through the actual argument. InPlace: the destruction
-// destroys that target in place (SPEC 15.6.3, 15.7: `replace`), which ends the children based in it (design A3 4.1).
-internal readonly record struct PublishedRow(KimiDeclarationId? Runs = null, sbyte On = -1, sbyte Destroys = -1, bool InPlace = false, sbyte Calls = -1);
+// of Contract Runs on the Type below parameter On, a destruction of the Type below each parameter slot Destroys names (bit i: slot i, as
+// AddedRow's; 0: none; a consumed by-value input is destroyed by the operation, SPEC 15.6.4, 16.3.3: its cleanup is the callee's; at most
+// one by-value slot per row, as A5 forms one receiver per call, MirBorrows.Destructions' DestroyedInput, an internal exception otherwise),
+// and the calls of the by-value Callable input at parameter Calls (-1: none; `removeAll`'s `matching`), which the operation calls through a
+// shared borrow of it, the receiver its Callable premise declares (SPEC 8.11.4); Calls names the calls only, and the input's destruction
+// after the last call is its Destroys slot. Callers compose those calls and those destructions through the actual arguments. InPlace:
+// the destruction destroys its one target in place (SPEC 15.6.3, 15.7: `replace`), which ends the children based in it (design A3 4.1).
+internal readonly record struct PublishedRow(KimiDeclarationId? Runs = null, sbyte On = -1, byte Destroys = 0, bool InPlace = false, sbyte Calls = -1);
 
 // SPEC 5.6, 5.7 (D14): an Origin relation a library operation publishes beyond its signature: its result Origin lies within the Origin
 // that the argument of parameter Within states before its fit to that parameter (Raw.slice's storage).

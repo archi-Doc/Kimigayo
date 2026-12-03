@@ -13,6 +13,9 @@ public class GenericStorageEmissionTest
     private const string Holder = "struct Holder<s/T>\n    public let value: s/T\n    public init(value: s/T) => self.value = value@move\n";
     private const string Item = "struct Item\n    public let id: i32 = 7\n";
 
+    // A pair struct whose own `drop` prints (APairSlotInstanceDropsItsFieldInEachCase).
+    private const string Loud = "struct Loud<h/V>\n    h is owner or uniq\n    public var b: V\n    public init(b: V) => self.b = b@move\n    drop => Console.writeLine(\"Loud dropped\")\n";
+
     private const string Anchored = "struct Pair<s/T, U> {a}\n    s is value or valueborrow\n    public let anchor: ref/i32 during a\n    public let value: s/T\n    public let other: s/U during a\n" +
         "    public init(anchor: ref/i32 during a, value: s/T, other: s/U during a)\n        self.anchor = anchor\n        self.value = value@move\n        self.other = other@move\n";
 
@@ -74,6 +77,16 @@ public class GenericStorageEmissionTest
     [MemberData(nameof(PairFixtures))]
     public void PairFieldsExecute(string name, string source, string stdout)
         => ScalarEmissionTest.EmitFixture("GenericStoragePair" + name, source, stdout);
+
+    // SPEC 8.15.2, 16.3.1, 16.3.2 (G1514's B5, wrong code before): a local instance formed over a pair slot, `Plain<s/T>` or `Loud<s/T>` with
+    // `T = Res`, is destroyed with its Field `b: T` in each case, after Loud's own `drop`: the owner call drops Res 1 (then its unused `w`,
+    // Res 2) before it returns, the uniq call Res 3, and `main` Res 4.
+    [Theory]
+    [InlineData("Plain", "func caller<s/T>(z: T, w: s/T)\n    s is owner or uniq\n    let plain = Plain<s/T>.init(z@move)\n", "Res 1 dropped\nRes 2 dropped\nowner call done\nRes 3 dropped\nuniq call done\nRes 4 dropped\n")]
+    [InlineData("Loud", Loud + "func caller<s/T>(z: T, w: s/T)\n    s is owner or uniq\n    let loud = Loud<s/T>.init(z@move)\n", "Loud dropped\nRes 1 dropped\nRes 2 dropped\nowner call done\nLoud dropped\nRes 3 dropped\nuniq call done\nRes 4 dropped\n")]
+    public void APairSlotInstanceDropsItsFieldInEachCase(string name, string program, string stdout)
+        => ScalarEmissionTest.EmitFixture(
+            "GenericStoragePairSlot" + name, GenericCaseDiagnosticTest.Res + GenericCaseDiagnosticTest.Plain + program + GenericCaseDiagnosticTest.BothCasesMain, stdout);
 
     // R7-T1 (IMPL 21.3.1, A.4; the Middle's RP17): a program per form of a finite Type past Binding's storage bound that no called signature
     // carries (InstanceCollectorTest.AFiniteTypePastBindingsBoundIsAnInstance) is generated and runs: a local behind raw over Box^62 and

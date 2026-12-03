@@ -164,4 +164,8 @@ internal readonly record struct IntrinsicDisposition(DispositionKind Kind, Intri
         IntrinsicId.MoveBytes => parameter is 0 or 1,
         _ => false,
     };
+
+    // SPEC 5.2.1 condition 3, 5.6, 7.7.3 (G1611): whether an intrinsic's contract gives its result a provenance of its own, a new
+    // allocation's, derived from none of its arguments (ClosureEffects.HoldsOf).
+    internal static bool FreshResult(IntrinsicId id) => id is IntrinsicId.RawAllocate or IntrinsicId.TryAllocateBytes;
 }

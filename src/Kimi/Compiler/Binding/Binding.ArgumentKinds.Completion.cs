@@ -6,7 +6,8 @@ namespace Kimi.Compiler;
 
 // Argument completion (SPEC 10.5, 10.5.4, 10.2, 7.7.4, 23.1.2; DECISIONS BU-2, BU-43): the completion of a call's argument parts, an
 // output of Binding.ArgumentKinds.cs. CompleteAtSelectedParameters takes each argument of the selected candidate (TakeArgument), completes its
-// waiting arguments and the waiting callables at its F (TakeWaiting), and decides a join they alone kept waiting (DecideTaken);
+// waiting arguments and the waiting callables at its F (TakeWaiting), republishes what its held joins await (PublishAwaiting), and
+// decides a join they alone kept waiting (DecideTaken);
 // CompleteArguments completes its arguments at its operations and erases a callable completed at a common Function Type (ErasePart);
 // CompleteValueCallPart completes a value call's part at its one candidate's parameter Type, a waiting one (WaitsForValueCallSolve) at
 // the instantiated parameter, and a resting part of a call on the split at the canonical case's open formed parameter (DECISIONS BU-240,
@@ -25,35 +26,48 @@ public sealed partial class Binding
         var selected = (FunctionKoto)evaluation.Evaluated[winner].Symbol!.Declaration;
         var solution = this.Solution(evaluation, winner, selected, evaluation.Evaluated[winner].DeclaringType);
         var operations = evaluation.OperationsOf(winner);
-        var contract = this.activeRequirementContract;
-        this.activeRequirementContract = null; // The arguments are expressions of the caller's context.
         var completed = true;
-        try
+        for (var i = 0; i < call.ArgumentNodes.Count; i++)
         {
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
+            var argument = call.ArgumentNodes[i];
+            var pattern = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
+            this.TakeArgument(argument); // SPEC 10.5.1: the call has selected; no conflict in the argument waits for it since.
+            if (this.AwaitsParameterType(argument))
             {
-                var argument = call.ArgumentNodes[i];
-                var pattern = selected.Parameters[solution.Mapping[i]].Type.BoundType!;
-                this.TakeArgument(argument); // SPEC 10.5.1: the call has selected; no conflict in the argument waits for it since.
-                if (this.AwaitsParameterType(argument))
-                {
-                    completedWaiting[i] = true;
-                    waitingContexts[i] = operations[i].ParameterType;
-                    completed &= this.CompleteWaitingPart(argument, pattern, solution.SlotOwner, operations[i].ParameterType, evaluation.Scope) is not null;
-                }
-                else
-                {
-                    var awaited = this.AwaitsPosition(argument);
-                    completed &= this.TakeWaiting(argument, pattern, solution.SlotOwner, solution) && (!awaited || this.DecideTaken(argument));
-                }
+                completedWaiting[i] = true;
+                waitingContexts[i] = operations[i].ParameterType;
+                completed &= this.CompleteWaitingPart(argument, pattern, solution.SlotOwner, operations[i].ParameterType, evaluation.Scope) is not null;
             }
+            else
+            {
+                // What its join awaited before the take, as JoinFormation publishes it (AwaitingOf; DECISIONS R7-M189, R7-M197).
+                var join = ControlFlowExpression(argument);
+                var awaited = join is not null && this.AwaitsPosition(join);
+                var taken = this.TakeWaiting(argument, pattern, solution.SlotOwner, solution);
+                this.PublishAwaiting(argument); // The take bound parts of the argument's tree, taken or failed (DECISIONS R7-M189).
+                completed &= taken && (!awaited || this.DecideTaken(argument, join!));
+            }
+        }
 
-            return completed;
-        }
-        finally
+        return completed;
+    }
+
+    // SPEC 10.5.1 (DECISIONS BU-43, R7-M197): a call's waiting join that awaited its position (for example for the anonymous functions
+    // among its results), which its call completed (TakeWaiting) and republished (PublishAwaiting), decides again: with nothing else
+    // awaiting, at once with no expectation, as a join none of whose sources supplies a candidate (the sources holding them are
+    // Deferred, so its Type is formed part by part and they take it), its call then fitting it as a bound argument; otherwise under its
+    // call's argument probe, where its one formation fails it at once when those functions, now typed parts, conflict, and else it waits
+    // for its call again. False when it fails, on which the call rests.
+    private bool DecideTaken(Koto argument, Koto join)
+    {
+        if (this.WaitingResult(join) is null)
         {
-            this.activeRequirementContract = contract;
+            return true;
         }
+
+        return this.AwaitsPosition(join)
+            ? this.BindIndependentArgument(argument, this.ConstraintScope(join)) is not null || this.WaitingResult(join) is not null
+            : this.BindNode(join, this.ConstraintScope(join), null) is not null;
     }
 
     // SPEC 10.5: a waiting part at F, `ref/F` or `uniq/F`: an anonymous function with the fixed expected call signature S (`context`), a
@@ -88,7 +102,7 @@ public sealed partial class Binding
             var argument = call.ArgumentNodes[i];
             if (this.PropagateBound(argument, operations[i].ParameterType) is null)
             {
-                if (this.FormsBorrows && !this.synthesizedCalls.ContainsKey(call))
+                if (this.RecordsFacts && !this.synthesizedCalls.ContainsKey(call))
                 {
                     // Selection wrote the call's operations (the receiver's last), and this argument's header may state their Borrows'
                     // atoms: formed before it binds (Binding.RawOrigins.Borrows). A synthesized call's plan is its consumer's to commit
@@ -96,11 +110,7 @@ public sealed partial class Binding
                     this.CallBorrows(this.borrows, operations[call.ArgumentNodes.Count], operations[..call.ArgumentNodes.Count]);
                 }
 
-                // The argument is an expression of the caller's context, not of the selected requirement.
-                var selectedContract = this.activeRequirementContract;
-                this.activeRequirementContract = null;
                 this.RequireType(argument, scope, operations[i].SourceType ?? operations[i].ParameterType);
-                this.activeRequirementContract = selectedContract;
                 if (argument.BindingState != BindingState.Resolved)
                 {
                     completed = false;
@@ -184,7 +194,7 @@ public sealed partial class Binding
     // SPEC 23.1.2, 10.1 (DECISIONS U4b): a call that ends unresolved, with no selected candidate or one that failed before completing
     // its arguments, binds each argument part still unbound on its own under the argument probe, so that the part's own problems are
     // reported once and none that only the missing expectation causes: a control-flow part's literal sources and its source calls that
-    // would wait stay unbound, and the parts of a Tuple or array literal, a contextual Case and a waiting nested call are completed
+    // would wait stay unbound, and the parts of a literal (LiteralPart), a contextual Case and a waiting nested call are completed
     // alike, as is a Typed part no preparation reached (after a value call's or a construction's stop). The call was decided before and
     // reads no result of these parts, so they are bound with its consultation suspended: none is its prerequisite, and its own record
     // (a failed callee's) stays direct. A control-flow part already bound in this pass is not bound again. An anonymous function's body
@@ -271,22 +281,23 @@ public sealed partial class Binding
             return;
         }
 
-        var waitingCase = this.KindOf(node) == PartKind.Case;
-        IReadOnlyList<Koto>? parts = node switch
+        for (int i = 0, count = LiteralPartCount(node); i < count; i++)
         {
-            TupleLiteralKoto tuple => tuple.Elements,
-            ArrayLiteralKoto array => array.Elements,
-            InvocationKoto nested when waitingCase || this.WasDeferred(nested) => nested.ArgumentNodes,
-            _ => null,
-        };
-        for (var i = 0; parts is not null && i < parts.Count; i++)
+            this.CompleteUnselectedPart(LiteralPart(node, i, out _), call, scope);
+        }
+
+        if (node is InvocationKoto nested && (this.KindOf(node) == PartKind.Case || this.WasDeferred(nested)))
         {
-            this.CompleteUnselectedPart(parts[i], node as InvocationKoto ?? call, scope);
+            for (var i = 0; i < nested.ArgumentNodes.Count; i++)
+            {
+                this.CompleteUnselectedPart(nested.ArgumentNodes[i], nested, scope);
+            }
         }
     }
 
-    // SPEC 23.1.2: each result of a Join a call completes none of, completed as an argument part is (CompleteUnselectedPart): a Tuple's
-    // or array's parts, and a waiting Case's payloads bound alone, at any depth (U1.6 fix C: n13b's `(.Some(undefinedName), 3)`).
+    // SPEC 23.1.2: each result of a Join a call completes none of, completed as an argument part is (CompleteUnselectedPart): a
+    // literal's parts (LiteralPart), and a waiting Case's payloads bound alone, at any depth (U1.6 fix C: n13b's
+    // `(.Some(undefinedName), 3)`).
     private void CompleteJoinResults(Koto join, InvocationKoto call, BindingScope scope)
     {
         var start = this.positionParts.Count;

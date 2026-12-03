@@ -71,8 +71,8 @@ public sealed partial class Binding
     private BoundType? PublishType(Koto syntax, BoundType? type)
         => type is not null && this.HoldsPendingProjection(type) ? type : Complete(syntax, type);
 
-    // The one predicate of a Type value not yet publishable: after the gate, a projection on a struct or enum receiver is a value inference
-    // has not determined (formed Types hold a determined projection's value, never the projection).
+    // The one predicate of a Type value not yet publishable: after the gate, a pending projection (PendingAssociatedType) is a value
+    // inference has not determined (formed Types hold a determined projection's value, never the projection).
     private bool HoldsPendingProjection(BoundType type) => this.associatedInferenceReady && this.PendingAssociatedType(type);
 
     // The Type binding of a written Type occurrence: the one producer of its Type, which it completes on `syntax` and publishes as formed
@@ -205,7 +205,7 @@ public sealed partial class Binding
             case TypeSemanticsKoto semantics:
                 if (semantics.Type is not null)
                 {
-                    var transparent = TransparentInner(semantics) is not null;
+                    var transparent = TypeKoto.TransparentInner(semantics) is not null;
                     var innerContext = transparent ? context with { SuppressOuter = true } : context.Nested;
                     // A pair target is a projection, not a complete value type until its role is proved.
                     BoundType? inner;
@@ -341,7 +341,7 @@ public sealed partial class Binding
     // keep their own records); else the use, where an ambiguity or a qualification stop keeps its own record.
     private Koto UnselectedTypeSite(Koto syntax)
         => UseNode(syntax) is var use && HirTables.LookupOf(use) == PathEnd.Unresolved && this.PublishedStep(use) is var step && StoppedAtQualifier(step, syntax) ? step
-            : syntax is GenericsKoto generic ? generic.Identifier! : syntax;
+            : syntax is GenericsKoto generic ? generic.Identifier : syntax;
 
     // The named Type a use's one lookup selected: the lookup published on the use (a requirement's, a qualifier's, a Contract parent's,
     // an Origin set's), else BindType's own, the use's first. Nothing here looks the name up again; a failed lookup's facts (a
@@ -435,7 +435,7 @@ public sealed partial class Binding
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }
 
-        generic.Identifier!.BoundSymbol = definition;
+        generic.Identifier.BoundSymbol = definition;
         generic.Identifier.BindingState = BindingState.Resolved;
         generic.BoundSymbol = definition;
         var own = this.BindTypeList(generic.TypeArguments, scope, context.Nested, BoundTypeKind.Constructed, definition);

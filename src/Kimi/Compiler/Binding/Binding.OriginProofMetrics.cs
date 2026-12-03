@@ -76,9 +76,9 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the region-graph version moves a Closure's classification made (<c>Binding.ClassifyReceiver</c>).</summary>
     internal long ClassifyMoves { get; private set; }
 
-    /// <summary>Gets the regions whose recorded bounds a local region's candidate walks read (<c>Binding.BoundAtoms</c>: one per region
-    /// UpperBound's or ReachesRegion's walk enters); at most the sum over UpperBound reads of one plus, over their read-through atoms,
-    /// the regions of those atoms' reach walks.</summary>
+    /// <summary>Gets the regions whose recorded bounds a local region's candidate reads (<c>Binding.BoundAtoms</c>: one per region whose
+    /// recorded bounds OutlivesCycles or UpperBound reads); at most 2W per FixDeclaredRegions close of W waiting regions, not counting the
+    /// reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerBound starts.</summary>
     internal long CandidateSteps { get; private set; }
 
     /// <summary>Gets the declaration judge's chain work (<c>TyCtxt.OriginChains.Work</c> of its graphs, PLAN G318): the core's only, as

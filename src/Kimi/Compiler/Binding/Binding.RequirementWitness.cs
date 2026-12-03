@@ -48,7 +48,7 @@ public sealed partial class Binding
     // recorded none) and the caller's premise scope.
     internal RequirementWitness ResolveRequirementWitness(BindingSymbol requirement, BoundType self, BindingSymbol? contract, BindingScope scope, QuerySite site)
     {
-        if (requirement.Declaration is FunctionKoto { Accessor: { } accessor })
+        if (requirement.Declaration is FunctionKoto view && HirTables.Accessor(view) is { } accessor)
         {
             return this.PropertyRequirementWitness(accessor, self, contract, scope, site);
         }

@@ -253,16 +253,23 @@ public enum OriginDischarge : byte
     HeldResult,
 }
 
-/// <summary>The requirement fixed point's walk state at a part of a declaration's stored Type (RequirementPart; PLAN G1456): it changes
-/// at a Function Type's components, as polarity does.</summary>
+/// <summary>The requirement fixed point's walk state at a part of a declaration's stored Type (RequirementPart; PLAN G1456, G1466),
+/// ordered by strength: a chain passes through a part only where a chain of the part's declaration does (SPEC 15.3.5), so the walk
+/// takes the weaker of its own position and the part's, as it composes polarity there, and a slot publishes the strongest
+/// (GenericSlot.Position).</summary>
 public enum StoragePosition : byte
 {
+    /// <summary>No chain of the declaration reaches the part (SPEC 15.3.5): a variance position only, with no use, no keeper and no
+    /// mark. Such a part is invariant (Phantom with no chain in a stored signature), so the walk meets it at sign 0 only.</summary>
+    Unstored,
+
+    /// <summary>A stored Function Type's signature, its parameters and result, or (at polarity 0, R7-P7b-3) a stored Closure's or Item's
+    /// held part no signature names: a variance position and no use, since a callable signature alone stores nothing (SPEC 15.2.4) and an
+    /// unnamed held slot is no use (03:102), so a slot reached there is marked (OriginParameter.InStoredSignature).</summary>
+    Signature,
+
     /// <summary>Stored content: a borrow, pair or nested layer there is a use of its slot (SPEC 15.3.5).</summary>
     Stored,
-
-    /// <summary>A stored Function Type's signature, its parameters and result: a variance position and no use, since a callable signature
-    /// alone stores nothing (SPEC 15.2.4), so a slot reached there is marked (OriginParameter.InStoredSignature).</summary>
-    Signature,
 }
 
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>
@@ -275,6 +282,19 @@ public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, Bind
     public BindingSymbol? Semantics { get; } = semantics;
 
     public OriginVariance OriginVariance { get; internal set; }
+
+    // SPEC 15.3.5 (O-541 (i); DECISIONS BU-272): the strongest position at which a chain of the declaration reaches the parameter, an
+    // occurrence of it being the whole Parameter or a pair's bare target; an argument bound to the slot is walked there. Only the
+    // strongest is kept: an argument Origin a Stored chain reaches only through a raw layer, beside a signature chain, closes as
+    // invariant in phase 1 though 15.3.5's signature exemption would keep its variance (pre-existing, PLAN G1670). The fixed point's,
+    // reset with OriginVariance.
+    public StoragePosition Position { get; internal set; }
+
+    // SPEC 8.1.1, 8.1.2, 15.3.5 (G1466b): the strongest position at which a chain of the declaration reaches a pair argument's outer
+    // Origin, never above Position: an occurrence without its own Origin (a Type slot's `T`, the unannotated original `s/T`) stores it,
+    // an annotated original or a bare target keeps only the target. An argument bound to the slot has its outer Origin walked there.
+    // The fixed point's, reset with Position.
+    public StoragePosition OuterPosition { get; internal set; }
 }
 
 /// <summary>Declaration-bound Origin identity and inferred declaration requirements.</summary>
@@ -376,8 +396,8 @@ public sealed class BoundOrigin
     // An open stand-in, which later evidence or the body's solve fills (a call's region, an argument's per-call stand-in): Open and
     // not a local input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the display
     // of an omitted Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the fill of open positions
-    // by another argument's Origin (FillOpenOrigins), which fills only a stand-in. `HasOpenOrigin` and Fill's `supplied.Open` ask about
-    // any open Origin (a pre-gate, an inferred value no identity refutes, two open positions keeping the earlier region).
+    // by another argument's Origin (FillOpenOrigins), which fills only a stand-in. `HasOpenOrigin` and Fill's `supplied.Open` ask
+    // about any open Origin (a pre-gate, an inferred value no identity refutes, two open positions keeping the earlier region).
     internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 
     internal BindingSymbol? BorrowCondition { get; set; }
@@ -385,6 +405,10 @@ public sealed class BoundOrigin
     // The body whose binding first formed the atom (Binding.ExecutableBodies.cs; DECISIONS R4-M101 E5): defined for a non-declaration
     // binder, which one body binds; a declaration binder's atom is read by its slot's role instead.
     internal ExecutableBody Body { get; init; }
+
+    // A raw anchor's stated Origin (SPEC 5.2.2): the Origin of the pointer its raw Place is reached through, null when the pointer
+    // states none. RawAnchor writes it as the atom is formed, and the premise graph reads it (OriginPremiseClosure.Node).
+    internal BoundOrigin? Within { get; init; }
 }
 
 /// <summary>A retained semantic requirement, independent of successful name resolution. An <see cref="BindingObligationKind.OriginOutlives"/>
@@ -417,6 +441,9 @@ internal enum TypePosition : byte
     Local,
     InstanceStorage,
     StaticStorage,
+
+    // SPEC 15.4.2 ("Adaptation Target: From the operand"), 13.5.1: a conversion's target outside a local's declaration; Owner is the conversion.
+    AdaptationTarget,
 }
 
 // SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first. A proof request
@@ -512,11 +539,11 @@ internal readonly struct CallableInstance
     // SPEC 10.7, 15.3.6: a universal Origin of the implementation that none of its inputs mentions, such as the result-only `s` of
     // `constant() -> ref/i32 during s`, is a call-time Origin that each call instantiates; it is instantiated to an open region of the
     // call, a local region that holds no Loans and is solved by its uses.
-    internal bool IsResultOnlyOrigin(BoundOrigin origin)
+    internal bool IsResultOnlyOrigin(BoundOrigin origin, Binding owner)
         => this.actual is not null && this.actualBinder is FunctionKoto && origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, this.actualBinder) &&
-            !Mentions(this.actual.Components[0], origin);
+            !Mentions(owner, this.actual.Components[0], origin);
 
-    private static bool Mentions(BoundType type, BoundOrigin origin)
+    private static bool Mentions(Binding owner, BoundType type, BoundOrigin origin)
     {
         if (!type.CarriesOrigin)
         {
@@ -528,17 +555,18 @@ internal readonly struct CallableInstance
             return true;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = owner.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (Names(type.OriginArguments[i], origin))
+            if (Names(parts.Origins[i], origin))
             {
                 return true;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (Mentions(type.Components[i], origin))
+            if (Mentions(owner, parts.Types[i], origin))
             {
                 return true;
             }

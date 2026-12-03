@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Globalization;
 using Kimi.Checking;
 using Kimi.Command;
@@ -8,6 +9,11 @@ namespace Kimi.Testing;
 
 internal sealed class TestOptions
 {
+    // The options whose value is a nonnegative Int32 (IMPL 20.6.2), in the option table's order: Validate reports each that does not
+    // read, and Number reads only these.
+    private static readonly string[] Numbers =
+        ["--jobs", "--case-diagnostic-count", "--case-diagnostic-bytes", "--case-log-bytes", "--run-diagnostic-count", "--run-diagnostic-bytes", "--run-log-bytes"];
+
     private readonly Dictionary<string, string> values;
     private readonly List<string> inputs;
     private readonly List<string> errors;
@@ -35,66 +41,73 @@ internal sealed class TestOptions
     /// <returns>The options read.</returns>
     internal static TestOptions Read(string[] args) => new(args);
 
-    /// <summary>Raises test's first invalid option (IMPL 20.3.2, 20.6.4: 2), a removed one named by its removal (Tatara B6b4), then the
-    /// semantic checks of IMPL 20.6.2.</summary>
+    /// <summary>Raises each of test's option failures as one <see cref="CommandInputException"/> (SPEC 23.1.2; IMPL 20.3, 20.6.2, 20.6.4:
+    /// 2): the reader's invalid options in argument order, a removed one named by its removal (Tatara B6b4), then the checks of IMPL
+    /// 20.6.2, each once: the input count, the conflict, each number that does not read (in the option table's order), the deadlines and
+    /// budgets, and --results-dir.</summary>
     internal void Validate()
     {
-        if (this.errors.Count != 0)
-        {
-            throw new CommandInputException(this.errors[0]);
-        }
-
+        List<string> errors = [.. this.errors];
         if (this.inputs.Count > 1)
         {
-            throw new CommandInputException("Test accepts one project, source, solution or directory input.");
+            errors.Add("Test accepts one project, source, solution or directory input.");
         }
 
         if ((this.Get("--filter") is not null && this.Get("--case") is not null) ||
             (this.Get("--jobs") is not null && this.Get("--no-parallel") is not null) || this.Jobs == 0)
         {
-            throw new CommandInputException("Invalid or conflicting test selection or concurrency options.");
+            errors.Add("Invalid or conflicting test selection or concurrency options.");
         }
 
-        foreach (var (name, value) in this.values)
+        foreach (var name in Numbers)
         {
-            if (name.EndsWith("-count", StringComparison.Ordinal) || name.EndsWith("-bytes", StringComparison.Ordinal))
+            if (this.Get(name) is { } text && !TryNumber(text, out _))
             {
-                _ = this.Number(name, 0);
+                errors.Add("Invalid nonnegative integer: " + name);
             }
         }
 
         this.Compiler = KimiOptions.From(this.values);
-        _ = this.Settings(new());
+        errors.AddRange(this.Settings(new()).Validate());
         if (this.Get("--results-dir") is { } directory)
         {
             // The value is named here, an invalid one an option error before any project is prepared (IMPL 20.6.2, 20.6.4: 2).
             try
             {
-                this.ResultsDirectory = Path.GetFullPath(directory);
+                this.ResultsDirectory = Solution.FullPath(directory);
             }
             catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
             {
-                throw new CommandInputException("Invalid path: --results-dir: " + ex.Message);
+                errors.Add("Invalid path: --results-dir: " + ex.Message);
             }
+        }
+
+        if (errors.Count != 0)
+        {
+            throw new CommandInputException(errors);
         }
     }
 
     internal string? Get(string name) => this.values.GetValueOrDefault(name);
 
-    internal int Number(string name, int fallback) => this.values.TryGetValue(name, out var text) ?
-        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : throw new CommandInputException("Invalid nonnegative integer: " + name) : fallback;
-
-    internal TestSettings Settings(TestSettings defaults)
+    // A number option's value, or the fallback when it is absent or does not read: Validate has reported an invalid one, and every
+    // reader runs after Validate succeeded, as construction reads a failed setting as its default (ProjectFile.Load).
+    internal int Number(string name, int fallback)
     {
-        var settings = defaults with
-        {
-            Timeout = this.Get("--timeout") ?? defaults.Timeout,
-            RecoveryGrace = this.Get("--recovery-grace") ?? defaults.RecoveryGrace,
-            DiagnosticCount = this.Number("--case-diagnostic-count", defaults.DiagnosticCount),
-            DiagnosticBytes = this.Number("--case-diagnostic-bytes", defaults.DiagnosticBytes),
-            LogBytes = this.Number("--case-log-bytes", defaults.LogBytes),
-        };
-        // A command option error, not an Input record: the command reports its first (TestCommand's error list).
-        return settings.Validate() is [var failure, ..] ? throw new CommandInputException(failure) : settings;
+        Debug.Assert(Numbers.Contains(name), "Number reads only the Numbers options.");
+        return this.Get(name) is { } text && TryNumber(text, out var value) ? value : fallback;
     }
+
+    // The options merged over the project's settings (TestCommand) or the defaults (Validate). It cannot fail: the project's Test passed
+    // TestSettings.Validate in preparation, the options passed Validate, and each of its rules reads one field.
+    internal TestSettings Settings(TestSettings defaults) => defaults with
+    {
+        Timeout = this.Get("--timeout") ?? defaults.Timeout,
+        RecoveryGrace = this.Get("--recovery-grace") ?? defaults.RecoveryGrace,
+        DiagnosticCount = this.Number("--case-diagnostic-count", defaults.DiagnosticCount),
+        DiagnosticBytes = this.Number("--case-diagnostic-bytes", defaults.DiagnosticBytes),
+        LogBytes = this.Number("--case-log-bytes", defaults.LogBytes),
+    };
+
+    private static bool TryNumber(string text, out int value) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 }

@@ -223,11 +223,12 @@ public sealed class DependencyResolutionTest : IDisposable
         Assert.Equal("InvalidConfiguration", Failure(Resolve(root).Product).Code);
     }
 
-    // A dependency's configuration failure fails its load, each note at its file (SPEC 23.1.2): a removed setting (Tatara B6b5) and a key
-    // that is not a name (IMPL 20.1; PLAN G1010), never a reader exception.
+    // A dependency's configuration failure fails its load, each note at its file (SPEC 23.1.2): a removed setting (Tatara B6b5), a key
+    // that is not a name (IMPL 20.1; PLAN G1010) and an ill-typed value (IMPL 20.2; PLAN G1363), never a reader exception.
     [Theory]
     [InlineData("LlvmBin=\"C:/llvm/bin\"", "LlvmBin was removed: Kimi carries its toolchain. Remove the LlvmBin setting.")]
-    [InlineData("2=\"a\"", "A setting name in the project file must be a name.", "Failed to deserialize Kimi.ProjectFile value.")]
+    [InlineData("2=\"a\"", "A setting name in the project file must be a name.")]
+    [InlineData("Targets=5", "Targets has an ill-typed value.")]
     public void ADependencysConfigurationFailureFailsItsLoad(string settings, params string[] notes)
     {
         var leaf = this.Write("Leaf", "leaf", settings: settings);
@@ -235,6 +236,16 @@ public sealed class DependencyResolutionTest : IDisposable
         Assert.Equal(
             notes.Select(x => ("InvalidConfiguration", $"Invalid project configuration '{leaf}': {x}")),
             (partition.Failures ?? []).Select(static x => (x.Code, x.Message)));
+    }
+
+    // A dependency's text that does not parse is its configuration's failure, the root's form (R9-M12's parse; PLAN G1363).
+    [Fact]
+    public void ADependencysTextThatDoesNotParseFailsItsConfiguration()
+    {
+        var leaf = this.Write("Leaf", "leaf", settings: "Alias=" + new string('{', 200) + new string('}', 200));
+        var failure = Failure(Resolve(this.Write("Root", "root", Edge("Leaf", "Leaf", "leaf"))).Product);
+        Assert.Equal("InvalidConfiguration", failure.Code);
+        Assert.StartsWith($"Invalid project configuration '{leaf}': ", failure.Message, StringComparison.Ordinal);
     }
 
     // SPEC 23.1.2 (PLAN G1010): each read of a dependency, its project file's and its source's, is that input's failure; a read that
@@ -250,6 +261,25 @@ public sealed class DependencyResolutionTest : IDisposable
         {
             Assert.Equal("InvalidProjectInput", Failure(Resolve(root).Product).Code);
         }
+    }
+
+    // IMPL 20.3 (PLAN G1364): restore's root target is the project's selection. No target configured, several without --Target, or a
+    // --Target the root does not configure is the product partition's one TargetSelection failure with the selection's note, and nothing
+    // else resolves; the sole target resolves. Fail-before: none and several were "Dependency resolution requires one configured target
+    // or an explicit --Target.", and an unconfigured --Target was the root's and its dependency's TargetMismatch.
+    [Theory]
+    [InlineData("", "", null)]
+    [InlineData("Targets={}", "", "At least one compilation target must be configured.")]
+    [InlineData("Targets={\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"}", "", "One of the configured targets must be selected.")]
+    [InlineData("", "x86_64-unknown-linux-musl", "The selected target is not configured in this project.")]
+    public void TheRootsTargetIsItsSelection(string settings, string target, string? note)
+    {
+        this.Write("Leaf", "leaf");
+        var root = this.Write("Root", "root", Edge("Leaf", "Leaf", "leaf"), settings);
+        var product = DependencyResolver.Resolve(root, target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken).Product;
+        (string Code, string Message)[] failures = note is null ? [] : [("TargetSelection", note)];
+        Assert.Equal(note is null, product.IsResolved);
+        Assert.Equal(failures, (product.Failures ?? []).Select(static x => (x.Code, x.Message)));
     }
 
     private static ResolutionFailure Failure(DependencyPartition partition)
@@ -269,8 +299,11 @@ public sealed class DependencyResolutionTest : IDisposable
         var folder = Path.Combine(this.directory, name);
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, name + ".kimiproj");
-        File.WriteAllText(path, $"OutputKind=\"Library\" PackageId=\"{id}\" PackageVersion=\"{version}\" Targets={{\"{TargetProfile.Windows.Target}\"}} Dependencies={{{dependencies}}} {settings}");
+        File.WriteAllText(path, $"{Default("OutputKind", "\"Library\"")}PackageId=\"{id}\" PackageVersion=\"{version}\" {Default("Targets", $"{{\"{TargetProfile.Windows.Target}\"}}")}Dependencies={{{dependencies}}} {settings}");
         File.WriteAllText(Path.Combine(folder, "main.kimi"), source);
         return path;
+
+        // A row's setting replaces the helper's default (IMPL 20.2: a setting written twice is an error).
+        string Default(string key, string value) => settings.Contains(key + "=", StringComparison.Ordinal) ? string.Empty : $"{key}={value} ";
     }
 }

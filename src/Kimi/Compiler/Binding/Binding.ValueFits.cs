@@ -33,7 +33,7 @@ public sealed partial class Binding
     // Origin is fitted into a raw layer (a fitted pointer keeps its source's authority, which the layer's Origin does not show). Formed
     // by the placing fits (FitsValueAt, CheckTypeUse, JudgeCallFit's decomposition, a join's source fits in ResultPropagation), each at
     // FitOuterOrigins' pointer arm through its walk's raw-fit sink outside Callable comparisons, and by a call's substituted clause that
-    // relates an input raw layer's Origin to another (JudgeCallClauses: the callee's fit its signature summarizes), both through the one
+    // relates an input raw layer's Origin to another (FormCallClauses: the callee's fit its signature summarizes), both through the one
     // entry rule (AddRawFit: outside candidate trials and collected fits, both ends stated and different); an entry may repeat.
     // Read only by the publisher, for LimitMarks.FittedIntoHolder and FittedExclusive (BeginBorrowPublication); emptied at the pass's start
     // (ResetPass), reused (warm 0 B). No HIR column. Removal: Z6's route (a), the fit's source Origins published and read.
@@ -100,12 +100,12 @@ public sealed partial class Binding
     private static bool NeverFits(BoundType actual) => ReferenceEquals(actual, BoundType.Never);
 
     // The raw fit's one entry rule (G147 ruling 76 C4), for both sources (FitOuterOrigins' pointer arm, a call's substituted clause): a
-    // fit of a value whose raw layer states `value` into a raw layer stating `target` forms one where it places (FormsBorrows: outside a
+    // fit of a value whose raw layer states `value` into a raw layer stating `target` forms one where it places (RecordsFacts: outside a
     // candidate trial and a collected fit) and both ends are stated (`null` states none, SPEC 5.1; a layer stating none has no atom) and
     // differ (one atom is no fit of another Origin).
     private void AddRawFit(List<RawFit> fits, BoundOrigin? target, BoundOrigin? value, bool equality)
     {
-        if (this.FormsBorrows && (target, value) is ({ } holder, { } source) && !ReferenceEquals(holder, source))
+        if (this.RecordsFacts && (target, value) is ({ } holder, { } source) && !ReferenceEquals(holder, source))
         {
             fits.Add(new(holder, source, equality));
         }
@@ -113,40 +113,45 @@ public sealed partial class Binding
 
     // SPEC 10.2, 15.4.4, 15.6.1: a value at a value position: the fit at the use, or else the use-site fit at `value`, whose Origin
     // positions are rows A5 judges (R7-O1). A fit that holds by a resting position (fitRested) leaves its positions as rows too, as its
-    // failing path does (SPEC 23.1.2, PLAN G739); a pure FitsTypeAt forms none (H11b D2, PLAN G820). `failure` is the use-site fit's,
-    // which a caller that records it passes on.
+    // failing path does (SPEC 23.1.2, PLAN G739); a pure FitsTypeAt forms none (H11b D2, PLAN G820), its proven body chains bounding the
+    // region graph at the fit (FitOrigin). Where a local region takes part at `value` (RegionalAt) the use-site fit decides alone: a body
+    // chain is the row whatever the pure fit says, since its obligation bounds the region graph (FormBodyRelation's rule (3); PLAN G1526
+    // P2a). `failure` is the use-site fit's, which a caller that records it passes on.
     private bool FitsValueAt(BoundType actual, BoundType expected, Koto use, Koto value, out ComparisonFailure failure)
-        => (this.FitsTypeAt(actual, expected, use, out failure, this.rawFits) && !this.fitRested) || this.CheckTypeUse(actual, expected, value, out failure);
+        => (!this.RegionalAt(actual, expected, value) && this.FitsTypeAt(actual, expected, use, out failure, this.rawFits) && !this.fitRested) ||
+            this.CheckTypeUse(actual, expected, value, OriginVariance.Covariant, out failure);
 
     // SPEC 15.6.1, 15.6.5 (R7-O1): a fit whose structure holds leaves each differing Origin position the premises do not prove as a row
     // that A5 judges and reports at the value (FormBodyRelation); this is the one entry to the positions' rows (CheckTypeUseCore recurses
     // only into itself, RelationWalk forms none).
     // `failure` is the failure of the walk at which the fit failed: the root's, or a component's that the obligations could not take.
+    // `root` is the root position's variance: Covariant for a value's fit, Invariant where the written Type is exactly the stored one
+    // (SPEC 13.5.6, FitsResult).
     // The relation is walked once, at the root (PLAN G492-a (i)), and its parts (FitPart) answer each part as a walk rooted there in this
     // fit's orientation would; the facts left for a record (RecordComparisonFacts) are those of the part whose failure is the fit's.
     // The use-site fit is a reader of its comparisons' region conjuncts (a Function value's conversion at the value, a literal's element,
     // a selected call's argument): it forms as the body's rows those of its comparisons that held, also when another part failed (SPEC
     // 23.1.2). Its walks carry the row sink (comparisonRows), a reversed part's again too, whose repeated rows the obligations' set
     // takes once (AddObligation).
-    private bool CheckTypeUse(BoundType actual, BoundType expected, Koto use, out ComparisonFailure failure)
+    private bool CheckTypeUse(BoundType actual, BoundType expected, Koto use, OriginVariance root, out ComparisonFailure failure)
     {
         var rows = this.comparisonRows.Count;
         failure = default;
-        var fits = NeverFits(actual) || this.CheckTypeUseWalk(actual, expected, use, out failure);
+        var fits = NeverFits(actual) || this.CheckTypeUseWalk(actual, expected, use, root, out failure);
         this.FormComparisonRows(rows);
         return fits;
     }
 
     // The relation collects open initializer bounds even beside a local region; regional fits also publish their source edges. Until the
     // facts are trimmed to the last part's range, only this fit's own walks append to comparisonFacts (at its end), so a read range stays.
-    private bool CheckTypeUseWalk(BoundType actual, BoundType expected, Koto use, out ComparisonFailure failure)
+    private bool CheckTypeUseWalk(BoundType actual, BoundType expected, Koto use, OriginVariance root, out ComparisonFailure failure)
     {
         var facts = this.comparisonFacts;
         facts.Clear();
         this.comparisonRoot = default;
         this.fitRested = false;
         var cursor = default(FitCursor);
-        var fits = this.CheckTypeUseParts(actual, expected, use, OriginVariance.Covariant, ref cursor);
+        var fits = this.CheckTypeUseParts(actual, expected, use, root, ref cursor);
         facts.RemoveRange(cursor.Last.To, facts.Count - cursor.Last.To);
         facts.RemoveRange(0, cursor.Last.From);
         failure = cursor.Failure;
@@ -279,10 +284,11 @@ public sealed partial class Binding
                 break;
         }
 
-        for (var i = 0; i < actual.OriginArguments.Count; i++)
+        var (actualParts, expectedParts) = (this.PartsOf(actual), this.PartsOf(expected));
+        for (var i = 0; i < actualParts.Origins.Count; i++)
         {
-            var a = actual.OriginArguments[i];
-            var b = expected.OriginArguments[i];
+            var a = actualParts.Origins[i];
+            var b = expectedParts.Origins[i];
             if (!ReferenceEquals(a, b))
             {
                 this.AddOriginFit(a, b, expected, use, ComposeVariance(polarity, this.OriginArgumentVariance(expected, i, this)));
@@ -294,12 +300,10 @@ public sealed partial class Binding
         // of the fit. SPEC 15.6.1: a structural failure is a Type mismatch, after which no Origin relation forms: it is the fit's failure
         // and ends the decomposition, as it ends the walk, which enters no part after it.
         var (failure, last, holds) = (cursor.Failure, cursor.Last, true);
-        for (var i = 0; i < actual.Components.Count; i++)
+        for (var i = 0; i < actualParts.Types.Count; i++)
         {
-            var position = actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is { } schema && i < schema.GenericSlots.Count
-                ? schema.GenericSlots[i].OriginVariance : OriginVariance.Covariant;
             cursor.Failure = failure;
-            if (this.CheckTypeUseCore(actual.Components[i], expected.Components[i], use, IsInvariantLayer(actual, this, use, default) ? OriginVariance.Invariant : ComposeVariance(polarity, position), ref cursor))
+            if (this.CheckTypeUseCore(actualParts.Types[i], expectedParts.Types[i], use, IsInvariantLayer(actual, this, use, default) ? OriginVariance.Invariant : ComposeVariance(polarity, this.PartVariance(actual, i, this, null, default)), ref cursor))
             {
                 continue;
             }

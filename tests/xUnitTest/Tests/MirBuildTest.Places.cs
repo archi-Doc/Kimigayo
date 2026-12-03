@@ -235,59 +235,77 @@ public sealed partial class MirBuildTest
         Assert.Contains(" = copy _ as u128 (Integer) proven", body, StringComparison.Ordinal);
     }
 
-    // SPEC 8.2.3, 23.1.2 (DECISIONS R5-M63, R5-M84, Z17; PLAN G168): a Field of a Place whose Type an identity premise makes a struct (`T is
-    // Pair`) is a located Unsupported_Kd whose Opaque site names only the receiver, built already, undecided at its Place (Z17: the step
-    // below reads an unknown part), so a root the receiver's index moved is not used again there and A1 reports no MovedPlace_Kd at the
-    // member, while the independent ones stay: a later use of the moved root, a use of a moved receiver (fail-before: the site named the
-    // member's syntax roots, `_1 _2`, and A1 added MovedPlace_Kd at the member in c1 and c1Used). Each row: the parameters, the
-    // statements, the module-0 problems and the site's use.
+    // SPEC 8.2.3, 23.1.2 (PLAN G355; R7-C3e): a Field of a Place whose Type an identity premise makes a struct (`T is Pair`) is that
+    // struct's stored Field, since the Place has the struct's Type (MirBody.AddLocal, Selects), with no record or Opaque site, and A1's
+    // independent problems stay: a later use of a root the receiver's index moved, a use of a moved receiver (fail-before: G168's
+    // located Unsupported_Kd at the member, its Opaque site naming only the receiver). Each row: the parameters, the statements and the
+    // module-0 problems.
     [Theory]
-    [InlineData("xs: ref/Array<T>, t: string", "return xs[pos(t@move)].a", "", "(*_1)[_6]")]
-    [InlineData("xs: ref/Array<T>, t: string", "let v = xs[pos(t@move)].a\n    use(t@move)\n    return v", "MovedPlace_Kd t", "(*_1)[_7]")]
-    [InlineData("s: T", "let m = s@move\n    return s.a", "MovedPlace_Kd s.a", "_1")]
-    [InlineData("s: ref/T", "return s.a", "", "(*_1)")]
-    [InlineData("s: T", "return s.a", "", "_1")]
-    public void AnUnsupportedFieldsSiteNamesItsReceiver(string parameters, string statements, string problems, string use)
+    [InlineData("xs: ref/Array<T>, t: string", "return xs[pos(t@move)].a", "")]
+    [InlineData("xs: ref/Array<T>, t: string", "let v = xs[pos(t@move)].a\n    use(t@move)\n    return v", "MovedPlace_Kd t")]
+    [InlineData("s: T", "let m = s@move\n    return s.a", "MovedPlace_Kd s.a")]
+    [InlineData("s: ref/T", "return s.a", "")]
+    [InlineData("s: T", "return s.a", "")]
+    public void AFieldOfAPremiseMadeStructIsItsStoredField(string parameters, string statements, string problems)
     {
         var c = Compile("struct Pair\n    public var a: i32 = 1\n    public var b: i32 = 2\n    public init() => ()\n" +
             $"func pos(y: string) -> isize => 0\nfunc use(y: string) => ()\nfunc f<T>({parameters}) -> i32\n    T is Pair\n    {statements}\n");
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
-        var member = Assert.Single(program.Records(MirRecordClass.Construction), static x => x.Subject.Module == 0);
-        Assert.Equal((DiagnosticCode.Unsupported_Kd, ".a"), (member.Code, c.SyntaxOf(member.Subject).ToString()![^2..]));
+        Assert.DoesNotContain(program.Records(MirRecordClass.Construction), static x => x.Subject.Module == 0);
         Assert.Equal(
             problems.Split('|', StringSplitOptions.RemoveEmptyEntries),
             program.Problems.All.ToArray().Where(static x => !x.IsRecord && x.Subject.Module == 0).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}"));
         var text = new StringBuilder();
         MirDump.Write(program, 0, text);
         var dump = text.ToString();
-        var sites = Regex.Matches(dump[dump.IndexOf("fn f @", StringComparison.Ordinal)..], @"opaque \d+ @\d+: ([^\r\n]*)");
-        Assert.Equal([use], sites.Select(static x => x.Groups[1].Value));
+        Assert.DoesNotMatch(@"opaque \d+ @\d+:", dump[dump.IndexOf("fn f @", StringComparison.Ordinal)..]);
     }
 
-    // SPEC 8.2.3 (DECISIONS BU-72; PLAN G168b): a selection Binding resolved through an identity premise whose subject is the Type
-    // parameter of its receiver's Place (an Array, a fixed array or a Tuple, also through a chain, at a position, ^x, a key or a range) is one
-    // located Unsupported_Kd at the selection, its Opaque site naming only the receiver, the ref parameter's referent undecided at its Place
-    // (DECISIONS Z17), decided before anything
-    // reads the receiver, with no projection or length the MIR validator rejects and no InternalInvariant_Kd (fail-before: a typeless
-    // projection or Len, a validator finding and InternalInvariant_Kd beside Unsupported_Kd at the member, for ^x and a key at the
-    // selection); a struct Field of such a Place stays Unsupported_Kd (chainTU). A ^x Binding applied directly (Op Range), a position or a
-    // range's boundary, is built as its offset (R5-M10: by its Op). Each row: the Type parameters, the premises, the parameters, the
-    // statement and the selection.
+    // DECISIONS R7-M53 (R7-C3e, R3-N4): Binding resolves a member on the Type its receiver's Place has, so a Field whose member that Type
+    // lacks is a broken contract, recorded once as InternalInvariant_Kd at the node with an Opaque value in its place, never a fault
+    // (fail-before: G168's located Unsupported_Kd, the arm this one replaces).
+    [Fact]
+    public void AFieldItsReceiversTypeLacksIsABrokenContract()
+    {
+        var c = Compile("struct Q\n    public var x: i32 = 1\n    public init() => ()\nstruct R\n    public var y: i32 = 2\n    public init() => ()\n" +
+            "func field(q: ref/Q) -> i32 => q.x\nfunc other(r: ref/R) -> i32 => r.y\n");
+        var members = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().ToArray();
+        var member = members.Single(static x => x.ToString() == "q.x");
+        HirTables.Of(member).Symbols[member.SyntaxId] = HirTables.Symbol(members.Single(static x => x.ToString() == "r.y"));
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var record = Assert.Single(program.Records(MirRecordClass.Construction), static x => x.Subject.Module == 0);
+        Assert.Equal((DiagnosticCode.InternalInvariant_Kd, SourceRef.Of(member)), (record.Code, record.Subject));
+    }
+
+    // SPEC 8.2.3 (PLAN G355; R7-C3e): a selection Binding resolved through an identity premise whose subject is the Type parameter of its
+    // receiver's Place (an Array, a fixed array or a Tuple, also through a chain, at a position, ^x, a key or a range), a struct Field of
+    // such a Place, such a parameter nested in the receiver's Type (`xs: ref/Array<T>`) and a premised stored part (`v: H.Item`) are
+    // built: a local's Type and a projection's part are the Types the body's premises make them (MirBody.AddLocal, MirBody.Selects), so
+    // the selection projects that Type, with no record, finding or Opaque site (fail-before: one located Unsupported_Kd at the selection,
+    // DECISIONS BU-72's G168b, or InternalInvariant_Kd for the nested parameter and the stored part). A ^x Binding applied directly (Op
+    // Range), a position or a range's boundary, is built as its offset (R5-M10: by its Op). Each row: the Type parameters, the premises,
+    // the parameters and the statement.
     [Theory]
-    [InlineData("T", "T is Array<Pair>", "s: ref/T, t: string", "return s[pos(t@move)].a", "s[pos(t@move)]")]
-    [InlineData("T", "T is (Pair, i32)", "s: ref/T", "return s.0.a", "s.0")]
-    [InlineData("T", "T is [2 of Pair]", "s: ref/T", "return s[0].a", "s[0]")]
-    [InlineData("T", "T is Array<Pair>", "s: ref/T", "return s[^1].a", "s[^1]")]
-    [InlineData("T", "T is [2 of Pair]", "s: ref/T", "return s[^1].a", "s[^1]")]
-    [InlineData("T", "T is Array<Pair>", "s: ref/T, k: FromEnd<isize>", "return s[k].a", "s[k]")]
-    [InlineData("T", "T is Array<Pair>", "s: ref/T, t: string", "let r = s[0..pos(t@move)]\n    return 0", "s[0..pos(t@move)]")]
-    [InlineData("T", "T is [4 of Pair]", "s: ref/T, t: string", "let r = s[0..^pos(t@move)]\n    return 0", "s[0..^pos(t@move)]")]
-    [InlineData("T, U", "T is U\n    U is Array<Pair>", "s: ref/T, t: string", "return s[pos(t@move)].a", "s[pos(t@move)]")]
-    [InlineData("T, U", "T is U\n    U is Pair", "s: ref/T", "return s.a", "s.a")]
-    public void AnIdentityPremisesSelectionIsOneUnsupported(string types, string premises, string parameters, string statement, string selection)
+    [InlineData("T", "T is Array<Pair>", "s: ref/T, t: string", "return s[pos(t@move)].a")]
+    [InlineData("T", "T is (Pair, i32)", "s: ref/T", "return s.0.a")]
+    [InlineData("T", "T is [2 of Pair]", "s: ref/T", "return s[0].a")]
+    [InlineData("T", "T is Array<Pair>", "s: ref/T", "return s[^1].a")]
+    [InlineData("T", "T is [2 of Pair]", "s: ref/T", "return s[^1].a")]
+    [InlineData("T", "T is Array<Pair>", "s: ref/T, k: FromEnd<isize>", "return s[k].a")]
+    [InlineData("T", "T is Array<Pair>", "s: ref/T, t: string", "let r = s[0..pos(t@move)]\n    return 0")]
+    [InlineData("T", "T is [4 of Pair]", "s: ref/T, t: string", "let r = s[0..^pos(t@move)]\n    return 0")]
+    [InlineData("T, U", "T is U\n    U is Array<Pair>", "s: ref/T, t: string", "return s[pos(t@move)].a")]
+    [InlineData("T, U", "T is U\n    U is Pair", "s: ref/T", "return s.a")]
+    [InlineData("T", "T is Array<Pair>", "xs: ref/Array<T>", "return xs[0][0].a")]
+    [InlineData("T", "T is (Pair, i32)", "xs: ref/Array<T>", "return xs[0].0.a")]
+    [InlineData("H", "H is Holder\n    H.Item is [2 of i32]", "p: ref/P<H>", "return p.v[0]")]
+    [InlineData("H", "H is Holder\n    H.Item is Pair", "p: ref/P<H>", "return p.v.a")]
+    public void AnIdentityPremisesSelectionIsBuilt(string types, string premises, string parameters, string statement)
     {
         var source = "struct Pair\n    public var a: i32 = 1\n    public var b: i32 = 2\n    public init() => ()\nfunc pos(y: string) -> isize => 0\n" +
+            "contract Holder\n    associate Item\nstruct P<H>\n    H is Holder\n    public let v: H.Item\n" +
             $"func f<{types}>({parameters}) -> i32\n    {premises}\n    {statement}\npublic func main() => ()\n";
         var c = Compilation.CreateForTest();
         Assert.True(c.Prepare(TargetProfile.Windows.Target));
@@ -298,16 +316,15 @@ public sealed partial class MirBuildTest
         c.Binding.ReportDiagnostics();
         c.ReportAnalysis();
         var errors = TestDiagnostics.Of(c).Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => (x.Code, x.Text));
-        Assert.Equal([("Unsupported_Kd", selection)], errors);
+        Assert.Empty(errors);
 
         var program = Compile(source).BuildMir();
         Assert.Empty(program.Findings);
-        Assert.DoesNotContain(program.Problems.All.ToArray(), static x => !x.IsRecord && x.Subject.Module == 0);
+        Assert.DoesNotContain(program.Problems.All.ToArray(), static x => x.Subject.Module == 0);
         var text = new StringBuilder();
         MirDump.Write(program, 0, text);
         var dump = text.ToString();
-        var sites = Regex.Matches(dump[dump.IndexOf("fn f @", StringComparison.Ordinal)..], @"opaque \d+ @\d+: ([^\r\n]*)");
-        Assert.Equal(["(*_1)"], sites.Select(static x => x.Groups[1].Value));
+        Assert.DoesNotMatch(@"opaque \d+ @\d+:", dump[dump.IndexOf("fn f @", StringComparison.Ordinal)..]);
     }
 
     // SPEC 8.2.3, 3.5.1, 13.5.6, 9.6.1 (DECISIONS R8-M9; PLAN G593): a Place whose own Type agrees with the Type Binding names for it only
@@ -566,6 +583,18 @@ public sealed partial class MirBuildTest
             .Where(static x => x.Semantics == SemanticsKind.Uniq).ToArray();
         Assert.True(refs.Length >= reborrows);
         Assert.All(refs, x => Assert.Equal(OriginKind.Intersection, (x.Origin is { Kind: OriginKind.Inference, Binder: { } local } region ? c.Binding.RegionValueAtUse(region, local) : x.Origin)?.Kind));
+    }
+
+    // SPEC 15.1.6 (DECISIONS BU-270): a bare stored `ref` Subject of a match or a `for` forms no borrow, so its Subject Place holds the
+    // Type its binding read (BoundMatch.SubjectType), the parameter's own with its named Origin, never the Type at the construct's region
+    // (tests/mir/iterations.mir's `sum`).
+    [Theory]
+    [InlineData("func f(r: ref/Option<i32>) -> i32\n    return match r\n        .Some(let n) => n\n        .None => 0\n", "r")]
+    [InlineData("func f(values: ref/Array<i32>) -> i32\n    var total = 0\n    for value in values\n        if value < 0 => continue\n        total += value\n    return total\n", "values")]
+    public void ABareStoredReferenceSubjectIsHeldAtItsBoundType(string source, string parameter)
+    {
+        var locals = Body(source, "f").Locals.ToArray();
+        Assert.Same(Array.Find(locals, x => x.Name == parameter).Type, Array.Find(locals, static x => x.Role == MirLocalRole.Subject).Type);
     }
 
     // SPEC 13.6.1, 15.1.5 (DECISIONS BU-27): an object upcast of a stored exclusive reference to a view of its own Semantics Reborrows it,

@@ -79,6 +79,8 @@ public class ClosureEnvironmentOriginTest
     // A local clause in a Closure body relating the local's slot to a capture's Origin (the final review's k06, k07, k09).
     private const string Holder = "struct H {s}\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\n";
 
+    private const string CallHolder = "    public func call(self: ref/Self, y: ref/i32 during s) -> ref/i32 during s => y\n";
+
     private const string ClauseOverParameter = Holder + "func g(p: ref/i32) -> i32\n    let a: i32 = 1\n    let r = a@ref\n    let f = func [r, p] () -> i32\n" +
         "        let h: H{x} = H.init(r)\n            origin x.s outlives p\n        return h.item@follow\n    return f()\npublic func main() => ()\n";
 
@@ -435,22 +437,22 @@ public class ClosureEnvironmentOriginTest
 
     // On the MIR the same record is one (DECISIONS R4-M152): the returned value's row, A5's only record since R7-O1 H, and no validator
     // finding. The returned value is no longer an opaque node, so its Loan is built and the end of the call-local storage it borrows is a
-    // Loan conflict that rule W derives from the Refuted relation (SPEC 15.6.5's comment; R4-M132): the MIR side lists it (`end`, none
-    // for a parameter's storage) and the published records stay one. The MIR had the conflict beside the Closure's record (t7d, e3) or
-    // two validator findings (an indented body).
+    // Loan conflict that rule W derives from the Refuted relation (SPEC 15.6.5's comment; R4-M132): the MIR side lists it (`end`, at a
+    // parameter's written Type since its storage ends with the body, G1549) and the published records stay one. The MIR had the
+    // conflict beside the Closure's record (t7d, e3) or two validator findings (an indented body).
     [Theory]
-    [InlineData(Main + "    let f = func (x: i32)\n        return x@ref\n    let r = f(1)\n", "x@ref", null)]
+    [InlineData(Main + "    let f = func (x: i32)\n        return x@ref\n    let r = f(1)\n", "x@ref", "i32")]
     [InlineData(Inspect + Main + "    let c = func ()\n        let l: i32 = 1\n        return l@ref\n    inspect(c())\n", "l@ref", "let l: i32 = 1")]
     [InlineData(Inspect + Main + "    let n: i32 = 4\n    let c = func [n] () => (1 + n)@ref\n    inspect(c())\n", "(1 + n)@ref", "(1 + n)")]
     [InlineData(Main + "    let f = func (x: i32)\n        let y = x\n        return y@ref\n", "y@ref", "let y = x")]
-    public void AResultOverCallLocalStorageIsOneRecordOnTheMir(string source, string text, string? end)
+    public void AResultOverCallLocalStorageIsOneRecordOnTheMir(string source, string text, string end)
     {
         var c = MirBuildTest.Compile(source);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var errors = MirTargetSide.MirSide(c).Where(static x => DiagnosticEntries.TryGet(x.Code, out var entry) && entry.Severity == DiagnosticSeverity.Error)
             .Select(static x => (x.Code, x.Node.ToString()!.Split('\n')[0].Trim())).ToArray();
-        Assert.Equal(end is null ? [(DiagnosticCode.UnsatisfiedOriginRelation_Kd, text)] : [(DiagnosticCode.UnsatisfiedOriginRelation_Kd, text), (DiagnosticCode.ComparisonLoanConflict_Kd, end)], errors);
+        Assert.Equal([(DiagnosticCode.UnsatisfiedOriginRelation_Kd, text), (DiagnosticCode.ComparisonLoanConflict_Kd, end)], errors);
         Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
@@ -492,7 +494,8 @@ public class ClosureEnvironmentOriginTest
     // them. Storing the call's own input or another capture's Origin into the environment is Unknown, and storing a borrow local to the call
     // is Refuted. dev accepted the first rows and read the dead argument natively (`leak 41`); the class S rows (TwoRegions
     // to StaticDirect) are memory-safe and rejected because SPEC 15.6.5 stays (the owner, 2026-10-23), their rewrites over a written Origin
-    // being PLAN's open issue (a). A local clause over a capture's Origin is Binding's record at the initializer, as one over an enclosing
+    // are valid (the G229 rows of AnEnvironmentReadOrItsOwnOriginStaysValid), and a written element Origin alone does not admit an input
+    // of another Origin. A local clause over a capture's Origin is Binding's record at the initializer, as one over an enclosing
     // parameter's (the final review's B1; ClauseOverCaptureFromInput); where the initializer's capture is a `let` local, its Origin is
     // that local's region, an enclosing region of the Closure, so the relation is A5's row and its one record is at the clause (PLAN
     // G492-a (ii), superseding BU-28 in part; BU-127: ClauseOverParameter and ClauseOverCapture, at the initializer before). The body is bound, so its own errors stay (BodyError, BU's N15). Since the MIR decides (R6-check
@@ -513,6 +516,9 @@ public class ClosureEnvironmentOriginTest
     [InlineData(MovedStore, Unsatisfied, "inner@move", "let local: i32 = 1")]
     [InlineData(TwoRegions, Unproven, "a1[0]")]
     [InlineData(CapturedParameter, Unproven, "p)")]
+    [InlineData("func g(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move] (x: ref/i32) -> isize\n        arr.append(x)\n        return arr.length\n    return f(p)\npublic func main() => ()\n", Unproven, "x)")]
+    [InlineData("func g(p: ref/i32, q: ref/i32) -> isize\n    var arr: Array<ref/i32 during q> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\npublic func main() => ()\n", Unproven, "p)")]
+    [InlineData(Holder + CallHolder + "func g(p: ref/i32) -> i32\n    var h: H{x} = H.init(p)\n    let f = func [var h@move] (y: ref/i32) -> ref/i32 during x.s => h.call(y)\n    return f(p)@follow\npublic func main() => ()\n", Unproven, "y)")]
     [InlineData(CopiedOption, Unproven, "p)")]
     [InlineData(EntryBorrow, Unproven, "outer)")]
     [InlineData(CapturedBorrow, Unproven, "r)")]
@@ -613,6 +619,65 @@ public class ClosureEnvironmentOriginTest
     [InlineData("stv1", "group Api\n    public var item: i32 = 0\n        get() -> i32\n            let c = storage@ref\n            let f = func [c] () -> i32 => c@follow\n            return f()\n        set(value: i32) -> () => storage = value\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: public var item: i32 = 0")]
     public void EachBorrowOfALocalOrParameterRootHasItsOwnOrigin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 15:914, 05:96, 15:913 (PLAN G1526 P2a; labels from SPEC b3ed3d884 before the runs, temp\g1526): a raw Borrow's anchor
+    // outlives every Origin only in the body that forms it. A Closure body that carries it reads it as a fixed Origin equal to its
+    // pointer's stated Origin, with no premise when the pointer states none, so the carried relation is Unknown (class 1, accepted
+    // before): the anchor beside a later `static` bound (pd2), alone (rws), and a `var` an assignment bounds by an anchor beside `a` (rwm),
+    // beside `static` (rwm-s) or by `a` beside a parameter's Origin (rwm-q; G1526-20: an assignment's fit is the row). Valid: the anchor's
+    // own body (ow1), no anchor (t5; t10 keeps dev's records, the located Unsupported_Kd of a group Field's Borrow and the open issue's
+    // InvalidOriginBinding_Kd), one atom at both ends (rw1, rw2, rwl, rwlb, rwlb-c, rwc, sv1, sv2), and a stated `static` (rw2s, carried
+    // twice in rw2s2) or parameter Origin (rw2q). A Borrow past a stored borrow lies within the borrow's Origin, with no Origin stated
+    // on the pointer, so `b` reads as `a` (SPEC 5.2.2, 15.6.5's last two sentences; G1526-27, labels before the runs, temp\g1526-p2a-ra):
+    // a Tuple element's is raw-rooted, an anchor whose Within is `a` (rwsb-t, which keeps the premise graph's Within edges guarded after
+    // C1b), and a Member step's past a `ref` receiver is an ordinary reborrow (rwsb).
+    [Theory]
+    [InlineData("pd2", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let h: ref/i64 during a = s\n        let g = func [a] () -> ref/i64 during static => a\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a] () -> ref/i64 during static => a")]
+    [InlineData("rws", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> ref/i64 during static => a\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a] () -> ref/i64 during static => a")]
+    [InlineData("rwm", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = a\n        b = (*p)@ref\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x")]
+    [InlineData("rwm-s", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = s\n        b = (*p)@ref\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during static => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during static => x")]
+    [InlineData("rwm-q", "func f(p: raw/i64, q: ref/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = q\n        b = a\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during q => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during q => x")]
+    [InlineData("rw2s", "func f(p: raw/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> ref/i64 during static => a\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rw2s2", "func f(p: raw/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> i64\n            let h = func [a] () -> ref/i64 during static => a\n            return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rw2q", "func f(x: ref/i64, p: raw/i64 during x) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> ref/i64 during x => a\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwsb", "struct Y\n    public let x: i64\n    public init(x: i64) => self.x = x\nstruct X {s}\n    public let r: ref/Y during s\n    public init(r: ref/Y during s) => self.r = r\nfunc f(p: raw/(X during a)) -> i64\n    unsafe\n        let b = (*p).r.x@ref\n        let g = func [b] () -> ref/i64 during a => b\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwsb-t", "struct X {s}\n    public let r: ref/(i64, i64) during s\n    public init(r: ref/(i64, i64) during s) => self.r = r\nfunc f(p: raw/(X during a)) -> i64\n    unsafe\n        let b = (*p).r.0@ref\n        let g = func [b] () -> ref/i64 during a => b\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("ow1", "func f(p: raw/i64, x: ref/i64) -> ref/i64 during x\n    unsafe\n        var v = (*p)@ref\n        return v\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("t5", "group Api\n    public let item: i64 = 0\n        get() -> i64\n            let b = storage@ref\n            let a = b\n            let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n            return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("t10", "group Api\n    public let item: i64 = 0\nfunc f(p: ref/i64) -> i64\n    var v = Api.item@ref\n    let a = v\n    v = p\n    let g = func [a, v] (x: ref/i64 during v) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: var v = Api.item@ref | InvalidOriginBinding_Kd: let g = func [a, v] (x: ref/i64 during v) -> ref/i64 during a => x")]
+    [InlineData("rw1", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rw2", "func f(p: raw/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwl", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwlb", "func f(p: raw/i64) -> i64\n    unsafe\n        var v = (*p)@ref\n        let a = v\n        var b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwlb-c", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        var v = (*p)@ref\n        v = s\n        let a = v\n        var b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwc", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let c: ref/i64 during a = a\n        let g = func [a, c] (x: ref/i64 during a) -> ref/i64 during c => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("sv1", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        var v = (*p)@ref\n        let a = v\n        v = s\n        let g = func [a, v] (x: ref/i64 during v) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("sv2", "func f(p: raw/i64) -> i64\n    unsafe\n        let r = (*p)@ref\n        let q = r@follow@raw\n        let a = (*q)@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    public void ACarriedRawBorrowsAnchorIsItsStatedOrigin(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 15:442, 15:913-914, 23.1 (PLAN G1526 P2a, ruling G1526-20; label from SPEC b3ed3d884 before the runs, temp\g1526\rwm-st):
+    // rwm's `b` fitted to `static` is rejected either way, since neither anchor outlives `static`; an assignment's anchor bounds `b` as an
+    // initializer's does, so `x` has a record for each raw Borrow, each relating its Borrow as the origin (before P2a's fit rule: the
+    // first alone).
+    [Fact]
+    public void AnAssignedAnchorIsAnOriginOfTheCarriedVariablesRecord()
+    {
+        const string Source = "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = a\n        b = (*p)@ref\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during static => x\n    return 0\nConsole.writeLine(\"ok\")\n";
+        var records = DiagnosticCorpus.Check(Source).Diagnostics.Select(static x => $"{x.Code} {At(x.Span)} <- {string.Join(", ", (x.Related ?? []).Select(static r => $"{r.Role} {At(r.Span)}"))}");
+        Assert.Equal($"{Unproven} 6:79 <- origin 3:17 | {Unproven} 6:79 <- origin 5:13", string.Join(" | ", records));
+
+        static string At(SourceSpan? span)
+        {
+            if (span is not { } at)
+            {
+                return "?";
+            }
+
+            var line = Source.AsSpan(0, at.Start).Count('\n') + 1;
+            return $"{line}:{at.Start - Source.LastIndexOf('\n', at.Start - 1)}";
+        }
+    }
 
     // SPEC 3.6, 7.7.3, 15.6.5, 15.8.2 (PLAN G922 envr Revision 2; DECISIONS BU-17's pattern; labels from SPEC before the runs,
     // design-envr-r2 and review-envr-r2): a Closure literal's own temporary is a Place of the body that evaluates it, apart from its
@@ -715,7 +780,7 @@ public class ClosureEnvironmentOriginTest
 
     // The valid twins: reading the environment, also into an inferred result or a body local, storing the environment's own Origin back,
     // an outer store after a Copy capture, two levels of Closures, a raw pointer over a `var` region kept unused and an element written
-    // `during static` are accepted.
+    // `during static`, over a parameter (p3, p3d), a local (r4), a set slot (k5) or an enclosing premise (r6; PLAN G229) are accepted.
     [Theory]
     [InlineData("func ok() -> isize\n    let arr: Array<ref/i32> = []\n    var f = func [var arr@move] () -> isize => arr.length\n    return f@uniq()\n")]
     [InlineData("func ok() -> i32\n    let a: Option<ref/i32> = .None\n    var f = func [var a] (n: i32) -> i32 => n\n    return f@uniq(2)\n")]
@@ -730,6 +795,11 @@ public class ClosureEnvironmentOriginTest
     [InlineData("func ok(p: ref/i32) -> i32\n    var o: Option<ref/i32> = .None\n    var f = func [var o] (n: i32) -> i32\n        match o\n            .Some(let r) => return r@follow\n            _ => return n\n    o = .Some(p)\n    return f@uniq(1)\n")]
     [InlineData("func ok() -> i32\n    let n: i32 = 1\n    var v = n@ref\n    let q = v@follow@raw\n    var f = func [var q@move] () -> i32 => 0\n    return f@uniq()\n")]
     [InlineData("func ok() -> i32\n    var arr: Array<ref/i32 during static> = []\n    let f = func [arr@move] () -> ref/i32 => arr[0]\n    return f()@follow\n")]
+    [InlineData("func ok(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move] (x: ref/i32 during p) -> isize\n        arr.append(x)\n        return arr.length\n    return f(p)\n")]
+    [InlineData("func ok(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\n")]
+    [InlineData("func ok() -> isize\n    let y: i32 = 1\n    let r = y@ref\n    var arr: Array<ref/i32 during r> = []\n    var f = func [var arr@move] (x: ref/i32 during r) -> isize\n        arr.append(x)\n        return arr.length\n    return f(r)\n")]
+    [InlineData(Holder + CallHolder + "func ok(p: ref/i32) -> i32\n    var h: H{x} = H.init(p)\n    let f = func [var h@move] (y: ref/i32 during x.s) -> ref/i32 during x.s => h.call(y)\n    return f(p)@follow\n")]
+    [InlineData("func ok(p: ref/i32, q: ref/i32) -> isize\n    origin p outlives q\n    var arr: Array<ref/i32 during q> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\n")]
     [InlineData(TwoEnv + "    let c = func [n, m] () -> i32 => second(n@ref, m@ref)@follow\n    return c()\n")]
     [InlineData(Pass + EnvBorrow + "    let c = func [n] () -> i32 => pass(n)@follow\n    return c()\n")]
     [InlineData(EnvBorrow + "    let c = func [n] () -> i32\n        let o: Option<ref/i32> = .Some(n@ref)\n        return 0\n    return c()\n")]
@@ -896,7 +966,9 @@ public class ClosureEnvironmentOriginTest
     // environment is asked (7.7.4; G230H-12 C-c). The literal's own header never selects an environment binding, in either order
     // (SPEC 15.8.2; G230H-12 C-a): a result Type naming the entry's source is the enclosing p's, so returning the binding is the
     // relation's record whether or not a body header formed the entries first (hdr_res_early, hdr_res_late), and a parameter Type
-    // naming it is p's too (hdr_par_early; its control hdr_par_late). That is a visibility row, not a scope (F's G230H-13): the
+    // naming it is p's too (hdr_par_early; its control hdr_par_late); with p's storage end, each result carries the capture's Loan by
+    // SPEC 15.6.4's per-argument retention (the receiver's referent names p's Origin), one record at p's end, as a local capture's is
+    // at the local's end (loc_ret; G1549, DECISIONS Q13). That is a visibility row, not a scope (F's G230H-13): the
     // parameters share the body's one space, so a body local repeating one is a duplicate (hdr_dup_par, SPEC 9.3), and an inner
     // literal in the body captures the environment binding (env_inner, SPEC 7.7.2), and an inner literal's own header names it
     // (hdr_outer_env, SPEC 7.7.2, 15.8.2; F's G230H-14 (ii)): returning the inner parameter's own Origin against it is Unknown
@@ -930,7 +1002,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData(
         "func f(p: ref/i32) -> i32\n    let c = func [zz] () -> i32\n        func h(v: ref/i32) -> i32\n            origin qq outlives v\n            return v@follow\n" +
             "        return 0\n    return c()\npublic func main() => ()\n",
-        "InvalidCaptureBinding_Kd func [zz]",
+        "InvalidCaptureBinding_Kd zz]",
         "MissingOriginBinding_Kd qq outlives")] // clo_bad_entry_hdr
     [InlineData(
         ApplyHead + "    return apply(func [p@ref] (k) -> i32\n        func h(v: ref/(ref/i32 during p) during p) -> i32 => 0\n" +
@@ -951,10 +1023,16 @@ public class ClosureEnvironmentOriginTest
         "UnprovenOriginRelation_Kd p\n    return c()")] // hdr_res_late
     [InlineData(
         "func f(p: ref/i32) -> ref/i32 during p\n    let c = func [p@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
-            "        func h(w: ref/i32 during p) -> i32 => 0\n        return v\n    return c(p)\npublic func main() => ()\n")] // hdr_par_early
+            "        func h(w: ref/i32 during p) -> i32 => 0\n        return v\n    return c(p)\npublic func main() => ()\n",
+        "ComparisonLoanConflict_Kd ref/i32) -> ref/i32 during p")] // hdr_par_early
     [InlineData(
         "func f(p: ref/i32) -> ref/i32 during p\n    let c = func [p@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
-            "        return v\n    return c(p)\npublic func main() => ()\n")] // hdr_par_late
+            "        return v\n    return c(p)\npublic func main() => ()\n",
+        "ComparisonLoanConflict_Kd ref/i32) -> ref/i32 during p")] // hdr_par_late
+    [InlineData(
+        "func f(p: ref/i32) -> ref/i32 during p\n    let y = p\n    let c = func [y@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
+            "        return v\n    return c(p)\npublic func main() => ()\n",
+        "ComparisonLoanConflict_Kd let y = p")] // loc_ret
     [InlineData(
         "func f() -> i32\n    let c = func (v: i32) -> i32\n        let v = 2\n        return v\n    return c(1)\npublic func main() => ()\n",
         "DuplicateBinding_Kd v = 2")] // hdr_dup_par

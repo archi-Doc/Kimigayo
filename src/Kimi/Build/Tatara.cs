@@ -68,8 +68,9 @@ internal sealed unsafe partial class Tatara
                     }
                     catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
                     {
+                        // No directory: the compiler's own is host text that no read point checks (PLAN G1652, O-593 (a)).
                         throw new InvalidDataException(
-                            $"Tatara cannot be loaded: tatara.dll beside the compiler ({AppContext.BaseDirectory}): {ex.Message} {LoadRemedy}",
+                            $"Tatara cannot be loaded: tatara.dll beside the compiler: {ex.Message} {LoadRemedy}",
                             ex);
                     }
 
@@ -91,7 +92,7 @@ internal sealed unsafe partial class Tatara
     // The first cause of a call's return of 2 (tatara.h: the instance refuses every later call), or null while none returned 2.
     internal string? Refusal { get; private set; }
 
-    // The instance's refusal (a session ends on it, Tatara design A3 §2.4), or null, also while none is loaded.
+    // The instance's refusal (a session ends on it, Tatara design A3 §2.4; a later native build runs in a fresh process, NativeToolchain.Build), or null, also while none is loaded.
     internal static string? FirstRefusal()
     {
         lock (Gate)

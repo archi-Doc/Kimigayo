@@ -212,8 +212,8 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         var c = MirBuildTest.Compile((body ?? OriginPremiseCatalogTest.StoredReadingRows.Single(x => x.Data.Item1 == row).Data.Item2) + MainDeclaration);
         var outer = Assert.Single(c.BuildMir().Bodies.ToArray(), static x => x.Key.Decl?.Name == "outer");
         var (x, w) = (Region("x"), Region("w"));
-        var borrow = Assert.Single(c.Binding.LocalRegionSources(w).ToArray(), static s => s.Kind is not (OriginKind.Input or OriginKind.Parameter));
-        var sources = c.Binding.LocalRegionSources(x).ToArray();
+        var borrow = Assert.Single(c.Binding.LocalRegionSources(w).ToArray(), static s => s.Origin.Kind is not (OriginKind.Input or OriginKind.Parameter)).Origin;
+        var sources = c.Binding.LocalRegionSources(x).ToArray().Select(static s => s.Origin).ToArray();
         Assert.True(sources.Contains(borrow), $"{row}: {sources.Length} sources of x, {string.Join(", ", sources.Select(static s => s.Kind))}");
 
         BoundOrigin Region(string name) => Assert.Single(outer.Locals.ToArray(), l => l.Name == name).Type!.Origin!;

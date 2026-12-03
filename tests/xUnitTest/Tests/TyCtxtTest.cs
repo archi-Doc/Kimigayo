@@ -506,7 +506,7 @@ public sealed partial class TyCtxtTest
             "func probe(y: uniq/i32, g: G, h: H during y, k: K during y) => ()\npublic func main() => ()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var p = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters.Select(static x => x.Type.TypeOf()!).ToArray();
-        Assert.Equal([HoldStep.Static, HoldStep.Shared, HoldStep.Exclusive], [c.Types.StoredStep(p[1], 0, []), c.Types.StoredStep(p[2], 1, []), c.Types.StoredStep(p[3], 1, [])]);
+        Assert.Equal([HoldStep.Static, HoldStep.Shared, HoldStep.Exclusive], [c.Types.StoredStep(p[1], 0, [], []), c.Types.StoredStep(p[2], 1, [], []), c.Types.StoredStep(p[3], 1, [], [])]);
     }
 
     // SPEC 15.3.5, 5.2.1 condition 3, 5.7 Origins (DECISIONS BU-44): a raw layer stating a slot only conditional pair slots use steps by
@@ -523,12 +523,12 @@ public sealed partial class TyCtxtTest
         {
             var members = new List<RawMember>();
             Assert.True(MembersAt(types, p[at], part, [], members));
-            rows.Add($"{types.StoredStep(p[at], part, [])} [{string.Join(", ", members.Select(static x => x.Referent.Name + (x.Exclusive ? " excl" : string.Empty)))}]");
+            rows.Add($"{types.StoredStep(p[at], part, [], [])} [{string.Join(", ", members.Select(static x => x.Referent.Name + (x.Exclusive ? " excl" : string.Empty)))}]");
         }
 
         Assert.Equal(
             ["Exclusive [i32 excl]", "Shared [i32]", "Shared [i32]", "Exclusive [i64 excl, i32 excl]", "Exclusive [bool excl, i32 excl]", "Shared [bool]",
-                "Exclusive [i32 excl]", "Shared [i32]", "Exclusive [i32 excl, i32 excl]", "Shared [i32, i32]", "Exclusive [i32 excl]", "Shared [i32, i64]"],
+                "Exclusive [i32 excl]", "Shared [i32]", "Exclusive [i32 excl]", "Shared [i32]", "Exclusive [i32 excl]", "Shared [i32, i64]"],
             rows);
     }
 
@@ -548,7 +548,7 @@ public sealed partial class TyCtxtTest
         var p = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters.Select(static x => x.Type.TypeOf()!).ToArray();
         Assert.Equal(
             [HoldStep.Exclusive, HoldStep.Shared, HoldStep.Exclusive, HoldStep.Shared, HoldStep.Exclusive, HoldStep.Shared],
-            [c.Types.StoredStep(p[3], 1, []), c.Types.StoredStep(p[4], 1, []), c.Types.StoredStep(p[5], 1, []), c.Types.StoredStep(p[6], 1, []), c.Types.StoredStep(p[7], 0, []), c.Types.StoredStep(p[8], 0, [])]);
+            [c.Types.StoredStep(p[3], 1, [], []), c.Types.StoredStep(p[4], 1, [], []), c.Types.StoredStep(p[5], 1, [], []), c.Types.StoredStep(p[6], 1, [], []), c.Types.StoredStep(p[7], 0, [], []), c.Types.StoredStep(p[8], 0, [], [])]);
     }
 
     // DECISIONS BU-44: a binder after 64 pair slots keeps its cases (its ordinal has no width limit): a nested declaration's raw Field
@@ -564,7 +564,7 @@ public sealed partial class TyCtxtTest
         {
             var members = new List<RawMember>();
             Assert.True(MembersAt(types, p[at], part, [], members));
-            rows.Add($"{types.StoredStep(p[at], part, [])} [{string.Join(", ", members.Select(static x => x.Referent.Name + (x.Exclusive ? " excl" : string.Empty)))}]");
+            rows.Add($"{types.StoredStep(p[at], part, [], [])} [{string.Join(", ", members.Select(static x => x.Referent.Name + (x.Exclusive ? " excl" : string.Empty)))}]");
         }
 
         Assert.Equal(["Exclusive []", "Shared []", "Exclusive [i32 excl]", "Shared [i32]"], rows);
@@ -583,7 +583,7 @@ public sealed partial class TyCtxtTest
         {
             c.Binding.Bind(BindingMode.Final);
             members.Clear();
-            if (types.StoredStep(p[2], 1, []) != HoldStep.Exclusive || types.StoredStep(p[5], 1, []) != HoldStep.Shared || !MembersAt(types, p[4], 1, [], members))
+            if (types.StoredStep(p[2], 1, [], []) != HoldStep.Exclusive || types.StoredStep(p[5], 1, [], []) != HoldStep.Shared || !MembersAt(types, p[4], 1, [], members))
             {
                 throw new InvalidOperationException("Wide raw steps changed.");
             }
@@ -601,7 +601,7 @@ public sealed partial class TyCtxtTest
         var steps = 0;
         foreach (var (at, part) in ConditionalRows)
         {
-            steps += (int)types.StoredStep(p[at], part, []);
+            steps += (int)types.StoredStep(p[at], part, [], []);
             MembersAt(types, p[at], part, [], members);
         }
 
@@ -612,7 +612,7 @@ public sealed partial class TyCtxtTest
             var again = 0;
             foreach (var (at, part) in ConditionalRows)
             {
-                again += (int)types.StoredStep(p[at], part, []);
+                again += (int)types.StoredStep(p[at], part, [], []);
                 MembersAt(types, p[at], part, [], members);
             }
 
@@ -728,7 +728,7 @@ public sealed partial class TyCtxtTest
         (BoundType Instance, int Part, int[] Positions)[] layers = [(p[3], 0, []), (p[4], 0, [0]), (p[5], 1, []), (p[6], 1, []), (p[7], 0, []), (p[8], 0, [0]), (p[8], 1, [1])];
         Assert.Equal(
             [HoldStep.Own, HoldStep.Own, HoldStep.Shared, HoldStep.Shared, HoldStep.Exclusive, HoldStep.Own, HoldStep.Own],
-            layers.Select(x => types.StoredStep(x.Instance, x.Part, x.Positions)));
+            layers.Select(x => types.StoredStep(x.Instance, x.Part, x.Positions, [])));
         Assert.All(layers, x => Assert.False(TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))));
         Assert.All([AdtDef.FieldType(types, p[3], 0)!, AdtDef.CaseTypes(types, p[4])![0]!.Components[0], AdtDef.FieldType(types, p[5], 1)!], static x => Assert.Null(x.RawOrigin));
     }
@@ -753,15 +753,32 @@ public sealed partial class TyCtxtTest
         Assert.Equal(
             [HoldStep.Address, HoldStep.Exclusive, HoldStep.Static, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address,
                 HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Exclusive, HoldStep.Exclusive, HoldStep.Address],
-            layers.Select(x => types.StoredStep(x.Instance, x.Part, x.Positions)));
+            layers.Select(x => types.StoredStep(x.Instance, x.Part, x.Positions, [])));
         Assert.All(layers, x => Assert.False(TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))));
         var members = new List<RawMember>();
         Assert.Equal((true, true, true), (MembersAt(types, p[10], 0, [], members), MembersAt(types, p[9], 0, [], members), MembersAt(types, p[21], 0, [], members)));
         Assert.Equal(["i32 X", "i32 X"], members.Select(static x => $"{x.Referent} {(x.Exclusive ? "X" : "S")}"));
         Assert.Same(p[13], p[21]);
-        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(p[20], 0, [])).Message, StringComparison.Ordinal);
+        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(p[20], 0, [], [])).Message, StringComparison.Ordinal);
         var supplied = types.Intern(BoundTypeKind.Constructed, p[9].Symbol, SemanticsKind.Owner, [types.Pointer(BoundType.I32, BoundOrigin.Holder)]);
-        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(supplied, 0, [])).Message, StringComparison.Ordinal);
+        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(supplied, 0, [], [])).Message, StringComparison.Ordinal);
+    }
+
+    // SPEC 8.15.2, 5.2.1 condition 3 (DECISIONS R4-M246, BU-34): a formed pair-slot instance's stored layer is read in the view, as Select
+    // reads a kept Field. `Holder<s/T>` keeps its slot's whole Type `s/T`, which is a raw layer only in `s`'s raw case, `raw/T` stating no
+    // Origin; outside a view, and in another case (`uniq/T during o`), the part is no raw layer, a broken contract.
+    [Fact]
+    public void AFormedPairSlotInstancesLayerIsReadInTheView()
+    {
+        var c = MinimalEmissionTest.Analyze(RawPointerSyntaxTest.PairHolder + "func f<s/T>(h: Holder<s/T>) => ()\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f");
+        var holder = f.Parameters[0].Type.TypeOf()!;
+        var s = f.SymbolOf()!.Schema!.GenericSlots[0].Symbol;
+        Assert.Equal(HoldStep.Address, c.Types.StoredStep(holder, 0, [], [new(s, SemanticsKind.Raw)]));
+        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.StoredStep(holder, 0, [], [])).Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.StoredStep(holder, 0, [], [new(s, SemanticsKind.Uniq)])).Message, StringComparison.Ordinal);
     }
 
     // DECISIONS BU-58: WrittenAt is the Type a part's declaration writes at inline positions while it is a Tuple, a fixed array or a raw
@@ -814,13 +831,13 @@ public sealed partial class TyCtxtTest
         Assert.Equal(
             ["raw/i32 during Parameter Shared True 1", "- Exclusive True 3", "raw/i32 during Parameter Shared True 1", "- Exclusive True 3",
                 "raw/ref/i32 during Parameter Shared True 0", "raw/ref/i32 during Static Static True 0"],
-            rows.Select(x => $"{Shown(TyCtxt.WrittenAt(x.Instance, x.Part, x.Positions))} {types.StoredStep(x.Instance, x.Part, x.Positions)} " +
+            rows.Select(x => $"{Shown(TyCtxt.WrittenAt(x.Instance, x.Part, x.Positions))} {types.StoredStep(x.Instance, x.Part, x.Positions, [])} " +
                 $"{MembersAt(types, x.Instance, x.Part, x.Positions, Cleared(members))} {members.Count}"));
         Assert.True(MembersAt(types, q[1], 1, [0], Cleared(members)));
         Assert.Equal(["i32 X", "i32 S", "i32 S"], members.Select(static x => $"{x.Referent} {(x.Exclusive ? "X" : "S")}"));
         Assert.Equal(
             [Binding.StepOf(KeptLayer(types, q[1], 1, [0]).RawOrigin), Binding.StepOf(KeptLayer(types, q[2], 2, [0]).RawOrigin)],
-            [types.StoredStep(q[1], 1, [0]), types.StoredStep(q[2], 2, [0])]);
+            [types.StoredStep(q[1], 1, [0], []), types.StoredStep(q[2], 2, [0], [])]);
         (BoundType Instance, int Part)[] roots = [(q[2], 1), (q[2], 2), (q[1], 0)];
         Assert.Equal(["(raw/i32, i32)", "-", "-"], roots.Select(static x => Shown(TyCtxt.WrittenAt(x.Instance, x.Part, []))));
 
@@ -847,7 +864,7 @@ public sealed partial class TyCtxtTest
             kept = k < 8 ? kept.Components[0] : kept;
         }
 
-        Assert.Equal(HoldStep.Static, c.Types.StoredStep(holder, 1, path));
+        Assert.Equal(HoldStep.Static, c.Types.StoredStep(holder, 1, path, []));
     }
 
     // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-41): an instance's stored parts (StoredParts) are its substitution of the declared Fields,
@@ -874,7 +891,7 @@ public sealed partial class TyCtxtTest
         var q = KotoTree.Walk(failed.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters.Select(static x => x.Type.TypeOf()!).ToArray();
         Assert.Equal([false, true, true, true, false], Kept(failed, q[1]).Concat(Kept(failed, q[2])).Select(static x => x is null));
         Assert.True(Kept(failed, q[1])[0]!.CarriesRawOrigin && Kept(failed, q[2])[1]!.CarriesRawOrigin);
-        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => failed.Types.StoredStep(q[2], 0, [1])).Message, StringComparison.Ordinal);
+        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => failed.Types.StoredStep(q[2], 0, [1], [])).Message, StringComparison.Ordinal);
 
         // A struct's kept Fields and kept base, or an enum's kept Case payload Tuples, each AdtDef's WithoutRawOrigins.
         static BoundType?[] Kept(Compilation c, BoundType holder)
@@ -909,10 +926,10 @@ public sealed partial class TyCtxtTest
         var wrap = Kept(1);
         Assert.Equal(
             (HoldStep.Exclusive, false, true),
-            (types.StoredStep(wrap, 0, []), TyCtxt.RawStated(KeptLayer(types, wrap, 0, [])), MembersAt(types, wrap, 0, [], members)));
+            (types.StoredStep(wrap, 0, [], []), TyCtxt.RawStated(KeptLayer(types, wrap, 0, [])), MembersAt(types, wrap, 0, [], members)));
         Assert.Equal(["i32 X"], members.Select(static x => $"{x.Referent} {(x.Exclusive ? "X" : "S")}"));
         members.Clear();
-        Assert.Equal(HoldStep.Address, types.StoredStep(AdtDef.FieldType(c.Types, p[1], 0)!, 0, []));
+        Assert.Equal(HoldStep.Address, types.StoredStep(AdtDef.FieldType(c.Types, p[1], 0)!, 0, [], []));
         Assert.Same(wrap, types.StoredParts(p[3], out _)[0]!.Components[0]);
         var option = Kept(9);
         var some = Array.FindIndex(option.Symbol!.Adt!.Cases, static x => x is { Payload.Length: 1 });
@@ -921,13 +938,13 @@ public sealed partial class TyCtxtTest
         Assert.Equal(
             ["Exclusive False True", "Address True True", "Exclusive False True", "Exclusive False True", "Address True True",
                 "Exclusive False True", "Address False True"],
-            layers.Select(x => $"{types.StoredStep(x.Instance, x.Part, x.Positions)} {TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))} " +
+            layers.Select(x => $"{types.StoredStep(x.Instance, x.Part, x.Positions, [])} {TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))} " +
                 $"{MembersAt(types, x.Instance, x.Part, x.Positions, members)}"));
         Assert.Equal(["i32 X", "i32 X", "i32 X", "i32 X"], members.Select(static x => $"{x.Referent} {(x.Exclusive ? "X" : "S")}"));
         Assert.Same(AdtDef.FieldType(c.Types, p[13], 0), Kept(13));
         (BoundType Instance, int Part, int[] Positions)[] broken = [(option, some, []), (Kept(12), 0, [0]), (Kept(12), 0, [5])];
         Assert.All(broken, x => Assert.Contains(
-            "InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(x.Instance, x.Part, x.Positions)).Message, StringComparison.Ordinal));
+            "InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(x.Instance, x.Part, x.Positions, [])).Message, StringComparison.Ordinal));
 
         // The first kept part of the probe's parameter i.
         BoundType Kept(int i) => types.StoredParts(p[i], out _)[0]!;
@@ -1059,6 +1076,40 @@ public sealed partial class TyCtxtTest
     {
         string[] expected = marked.Length == 0 ? [] : marked.Split('|');
         Assert.Equal(expected, FitRows(declarations, body, Binding.LimitMarks.FittedIntoHolder));
+    }
+
+    // SPEC 5.7 Fits and claims, 13.5.5, 14.3 (G843): a claim, formed in an unsafe context in any admitted case, marks the Origin it states
+    // Claimed, a claim with an unproven fit also FittedIntoHolder; a fit marks as it does outside one, since an Unsafe Block relaxes no
+    // ownership check: a narrowing fit FittedIntoHolder, a fit of the same Origin nothing.
+    [Theory]
+    [InlineData("func g(y: raw/u64, r: ref/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(y: raw/u64, r: ref/u32) -> raw/u32 during r Input 1:  Claimed")] // claimMarkPlain
+    [InlineData("func f<s/T>(y: s/(u64), r: ref/u32) -> raw/u32 during r\n    s is raw\n    unsafe => return y@(raw/u32 during r)", "func f<s/T>(y: s/(u64), r: ref/u32) -> raw/u32 during r Input 1:  Claimed")] // claimMarkCase
+    [InlineData("func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r\n    return y@(raw/u32 during r)", "func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkOut
+    [InlineData("func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkIn
+    [InlineData("func f<s/T>(y: s/(raw/u64 during static), r: uniq/u32) -> raw/u32 during r\n    s is owner\n    return y@(raw/u32 during r)", "func f<s/T>(y: s/(raw/u64 during static), r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkCaseOut
+    [InlineData("func g(r: uniq/u32, y: raw/u64 during r) -> raw/u32 during r\n    return y@(raw/u32 during r)", "")] // fitSameOut
+    [InlineData("func g(r: uniq/u32, y: raw/u64 during r) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "")] // fitSameIn
+    [InlineData("func g(x: ref/u32, r: ref/u32, y: raw/u64 during x) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(x: ref/u32, r: ref/u32, y: raw/u64 during x) -> raw/u32 during r Input 1:  Claimed, FittedIntoHolder")] // unprovenClaimIn
+    public void AClaimMarksItsStatedOriginInEveryCase(string declarations, string marked)
+    {
+        var c = MinimalEmissionTest.Analyze(declarations + "\npublic func main() => ()\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.Equal(marked.Length == 0 ? [] : marked.Split('|'), BorrowRows(c).Where(static x => x.Contains("Claimed", StringComparison.Ordinal) || x.Contains("FittedIntoHolder", StringComparison.Ordinal)));
+    }
+
+    // G843: claimMarkRead, claimMarkCase's claim of an exclusive input borrow's Origin, has its plain twin's cell (SPEC 5.7, 13.5.5).
+    [Fact]
+    public void ACaseClaimOfAnExclusiveOriginHasThePlainClaimsCell()
+    {
+        static string Cell(string declarations)
+        {
+            var c = MinimalEmissionTest.Analyze(declarations + "\npublic func main() => ()\n");
+            return string.Join("|", c.Binding.Issues.Select(static x => x.Code.ToString()).Concat(BorrowRows(c).Where(static x => x.Contains("Claimed", StringComparison.Ordinal)).Select(static x => x[x.IndexOf(" Input", StringComparison.Ordinal)..])));
+        }
+
+        var plain = Cell("func g(y: raw/u64, r: uniq/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)");
+        Assert.Contains("Claimed", plain, StringComparison.Ordinal);
+        Assert.Equal(plain, Cell("func f<s/T>(y: s/(u64), r: uniq/u32) -> raw/u32 during r\n    s is raw\n    unsafe => return y@(raw/u32 during r)"));
     }
 
     // SPEC 5.7 Authority, 5.2.1 condition 3 under O-498 Q1 (i) (Z6 Revision 8; the owner's O-507 (B)): a value that may write (its Origin's
@@ -1317,16 +1368,16 @@ public sealed partial class TyCtxtTest
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
             members.Clear();
-            if (types.StoredStep(p[3], 0, []) != HoldStep.Own || types.StoredStep(p[6], 1, []) != HoldStep.Shared || types.StoredStep(p[8], 1, one) != HoldStep.Own ||
-                types.StoredStep(p[19], 0, zero) != HoldStep.Exclusive || types.StoredParts(p[19], out _).Length != 2 ||
-                !ReferenceEquals(types.StoredParts(p[22], out _)[0], nested) || types.StoredStep(nested, 0, []) != HoldStep.Exclusive ||
+            if (types.StoredStep(p[3], 0, [], []) != HoldStep.Own || types.StoredStep(p[6], 1, [], []) != HoldStep.Shared || types.StoredStep(p[8], 1, one, []) != HoldStep.Own ||
+                types.StoredStep(p[19], 0, zero, []) != HoldStep.Exclusive || types.StoredParts(p[19], out _).Length != 2 ||
+                !ReferenceEquals(types.StoredParts(p[22], out _)[0], nested) || types.StoredStep(nested, 0, [], []) != HoldStep.Exclusive ||
                 TyCtxt.RawStated(types.StoredParts(nested, out _)[0]!) || !MembersAt(types, nested, 0, [], members) ||
                 TyCtxt.RawStated(types.StoredParts(p[3], out _)[0]!))
             {
                 throw new InvalidOperationException("Stored raw steps changed.");
             }
 
-            if (!ReferenceEquals(declared.Types.StoredParts(holder2, out _)[0], wrap) || declared.Types.StoredStep(wrap, 0, []) != HoldStep.Address ||
+            if (!ReferenceEquals(declared.Types.StoredParts(holder2, out _)[0], wrap) || declared.Types.StoredStep(wrap, 0, [], []) != HoldStep.Address ||
                 !TyCtxt.RawStated(declared.Types.StoredParts(wrap, out _)[0]!) || !MembersAt(declared.Types, wrap, 0, [], members))
             {
                 throw new InvalidOperationException("A declared raw layer's reads changed.");
@@ -1442,11 +1493,11 @@ public sealed partial class TyCtxtTest
         static string Initialized(Koto node) => node is VariableKoto variable ? variable.NameKoto.IdentifierName : Initialized(node.Parent!);
     }
 
-    // SPEC 6.1.3, 6.3.3 (DECISIONS BU-60): a Field initializer's Closure read through an owner holds the owner's instance modulo Origins as
-    // its context's declaring Type, by substitution: one Closure Type for every read of one instance, another for another instance. An
-    // owner instance whose erased form has an Origin position, static or not, is held erased, and its readers see no instance
-    // (NestedInstance): the Closure's body is its own identity, closed in no instance (PLAN G300). The owner's (a) (2026-10-31): the
-    // context is formed from the closed instance modulo Origins, and the gate is the readers' view, not a staged context.
+    // SPEC 6.1.3, 6.3.3 (DECISIONS BU-60, the owner's O-560 (a)): a Field initializer's Closure read through an owner holds the owner's
+    // instance with its Origins as its context's declaring Type (HeldContext): one Closure Type for every read of one instance, another for
+    // another instance, also for one that differs only in Origins (`static` is kept), whose erased instances are one. The Closure's
+    // substitution is that context (SubstOfClosure). The read keeps `static`, and the local it initializes opens it (SPEC 15.4.4; R7-P7b-2,
+    // design-b23-stop7 §1).
     [Fact]
     public void AFieldInitializersClosureHoldsItsOwnersInstance()
     {
@@ -1455,17 +1506,53 @@ public sealed partial class TyCtxtTest
             "    let c = Box<i32>.init().f\n    let d = Box<ref/i32 during static>.init().f\n    let e = Box<ref/i32>.init().f\n    return 0\n";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var variables = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().ToArray();
+        var types = "abcde".Select(name => variables.Single(x => x.NameKoto.IdentifierName == name.ToString()).InitializerKoto!.TypeOf()!).ToArray();
         var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "reads");
-        var types = "abcde".Select(name => body.Locals[Enumerable.Range(0, body.Locals.Length).Single(x => body.Locals[x].Name == name.ToString())].Type!).ToArray();
+        var local = body.Locals[Enumerable.Range(0, body.Locals.Length).Single(x => body.Locals[x].Name == "d")].Type!;
+        Assert.Equal(OriginKind.Inference, TyCtxt.HeldType(local)!.Components[0].Origin!.Kind);
         Assert.Same(types[0], types[2]);
         Assert.NotSame(types[0], types[1]);
         Assert.Equal(["Box<i32>", "Box<i64>"], types[..2].Select(x => TyCtxt.Name(x.InstanceContext!.Declaring!)));
-        Assert.Same(types[3], types[4]);
+        Assert.NotSame(types[3], types[4]);
         var held = TyCtxt.HeldType(types[3])!;
-        Assert.Same(c.Types.Erase(held), held);
-        Assert.Equal("Box<ref/i32>", TyCtxt.Name(held));
-        Assert.Null(TyCtxt.NestedInstance(types[3]));
-        Assert.True(c.Types.SubstOfClosure(types[3]) is { IsIdentity: true } context && ReferenceEquals(context.Target, types[3].Symbol));
+        Assert.Same(BoundOrigin.Static, held.Components[0].Origin);
+        Assert.Equal("Box<ref/i32>", TyCtxt.Name(c.Types.Erase(held)));
+        Assert.Same(c.Types.Erase(held), c.Types.Erase(TyCtxt.HeldType(types[4])!));
+        Assert.Same(types[3].InstanceContext, c.Types.SubstOfClosure(types[3]));
+    }
+
+    // SPEC 8.13.3, 6.1.3 (R7-P7b-2, the owner's O-560 (a), design-b2a D): a Field initializer's Closure read in its own frame (no context)
+    // and through an instance that differs from it only in Origins (a held context) are two Types that erase to one whose context is null
+    // (TyCtxt.EraseParts), so their keys are one: key6's self.q and w.q (View during static). The locals they initialize are two Types
+    // too, as d's opens its held Origin (SPEC 15.4.4, design-b23-stop7 §1), and erase to the same one. Under a declared Origin equality
+    // the instance is the own frame's (SPEC 8.2.3): b1-selfjoin's `both` declares `origin a == source`, so other.f (Box2<T> during a)
+    // is read in the own frame, one Type with self.f and no context.
+    [Fact]
+    public void AnOwnFrameReadAndAnOriginOnlyInstanceReadEraseToOne()
+    {
+        const string SelfJoin = "struct Box2<T> {source}\n    T is Copy\n    public var v: T\n    public let d: ref/i32 during source\n" +
+            "    public var f = func [] (x: T) -> T => x\n    public init(v: T, d: ref/i32 during source)\n        self.v = v\n        self.d = d\n" +
+            "    public func both(self: ref/Self, other: ref/(Box2<T> during a), c: bool) -> i32\n        origin a == source\n" +
+            "        let p = self.f\n        let q = other.f\n        let g = if c => self.f else => other.f\n        return 1\nConsole.writeLine(\"ok\")\n";
+        var c = MirBuildTest.Compile(InstanceCollectorTest.ViewKey);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var key6 = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().ToArray();
+        var (x, y) = (Read(key6, "c"), Read(key6, "d"));
+        Assert.NotSame(x, y);
+        Assert.Same(c.Types.Erase(x), c.Types.Erase(y));
+        Assert.Null(c.Types.Erase(x).InstanceContext);
+        Assert.Same(c.Types.Erase(Local(key6, "c")), c.Types.Erase(Local(key6, "d")));
+
+        var j = MirBuildTest.Compile(SelfJoin);
+        Assert.True(j.Binding.Result.IsComplete, MinimalEmissionTest.Describe(j));
+        var selfJoin = KotoTree.Walk(j.Kotonoha.RootKoto).OfType<VariableKoto>().ToArray();
+        Assert.Same(Read(selfJoin, "p"), Read(selfJoin, "q"));
+        Assert.Null(Read(selfJoin, "p").InstanceContext);
+
+        static BoundType Read(VariableKoto[] variables, string name) => variables.Single(v => v.NameKoto.IdentifierName == name).InitializerKoto!.TypeOf()!;
+
+        static BoundType Local(VariableKoto[] variables, string name) => variables.Single(v => v.NameKoto.IdentifierName == name).SymbolOf()!.Type!;
     }
 
     // DECISIONS BU-71: a Type's height is 0 for a leaf (a Primitive, a struct without arguments, a Type parameter), else 1 + the greatest

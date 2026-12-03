@@ -9,8 +9,8 @@ namespace Kimi.Compiler.Mir;
 // conflict, else the check's), a location's subject and source (its statement's or terminator's), a Loan's anchor (its issuing location's
 // subject, D14), a holder's declaration, a witness holder's next use in its chain, E's store of what a check found in E (EStore, along
 // the edges the forward solve carried, MirDataflow.Carries), a Loan problem's subject and facts built from them
-// (Facts), and a problem's subject with, inside an inline default copy, its Evaluated fact (Evaluated), which Facts ends with and the
-// own-step Warning's record is alone (G673); MirBorrows.Reports records them.
+// (Facts), and a problem's subject with, inside an inline default copy, its Evaluated fact (Evaluated), which Facts ends with;
+// MirBorrows.Reports records them.
 // Must not record a problem or decide which problem a conflict becomes (MirBorrows.Reports).
 internal sealed partial class MirBorrows
 {
@@ -85,7 +85,8 @@ internal sealed partial class MirBorrows
     // (Evaluated).
     private (SourceRef Subject, int Count) Facts(int found, int via, MirLocation at, int reservation, ProblemFact? effect)
     {
-        var (operation, from) = (this.Subject(at), reservation >= 0 ? at : at with { Index = at.Index + 1 });
+        var operation = this.Subject(at);
+        var from = reservation >= 0 ? at : at with { Index = at.Index + 1 };
         SourceRef? witness = via == None ? null : operation;
         var kind = via > Escaped || via == Taken ? ProblemFactKind.Use : ProblemFactKind.Store;
         if (via > Escaped)
@@ -130,7 +131,12 @@ internal sealed partial class MirBorrows
     // What a check found's anchor (D14): a Loan's issuing location's subject, a guard marker's candidate's declaration, else (None: a
     // destruction's own hold, R3) the location's.
     private SourceRef Anchor(int found, MirLocation at)
-        => found >= this.loanBase ? this.Site(found - this.loanBase) : found >= Markers ? this.body.Subject(this.body.Locals[found - Markers].Source) : this.Subject(at);
+        => found switch
+        {
+            _ when found >= this.loanBase => this.Site(found - this.loanBase),
+            >= Markers => this.body.Subject(this.body.Locals[found - Markers].Source),
+            _ => this.Subject(at),
+        };
 
     // E's store of what a check found in E (DIAGNOSTICS' `Store`): the nearest location, backward from the state before the access along
     // the edges the forward solve carries a state on (MirDataflow.Carries), whose entries put the element into E (MirBorrows.Flow's

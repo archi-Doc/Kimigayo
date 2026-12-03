@@ -300,6 +300,7 @@ public sealed partial class Binding
                     {
                         path.Invalid = true;
                         path.IsVerified = false;
+                        path.Overridden();
                         this.RecordAccess(clause, inaccessible, null);
                         this.Fail(conditional, BindingFailure.Access);
                         this.Fail(path.Use, BindingFailure.Access);
@@ -340,6 +341,7 @@ public sealed partial class Binding
                     {
                         path.Invalid = true;
                         path.IsVerified = false;
+                        path.Overridden();
                         this.RecordAccess(clause, inaccessible, null);
                         this.Fail(path.Use, BindingFailure.Access);
                     }
@@ -408,7 +410,7 @@ public sealed partial class Binding
                 if (mode is { } bindingMode)
                 {
                     // The normalized base may no longer contain its projection qualifier.
-                    this.RequireConstraint(node, this.CheckTypeConstraints(use.Type, this.scopes[structure], node), bindingMode);
+                    this.RequireBaseClauseConstraints(node, use.Type, this.scopes[structure], bindingMode);
                 }
                 else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, structure.BoundSymbol!) is { } inaccessible)
                 {
@@ -465,18 +467,7 @@ public sealed partial class Binding
 
             if (this.nodes[i] is DeclarationContainerKoto { BoundSymbol: { } domain } container && container is StructKoto or EnumKoto)
             {
-                for (var c = 0; c < container.ConstraintNodes.Count; c++)
-                {
-                    var clause = container.ConstraintNodes[c];
-                    // Self conformances have the intersection of the Type and
-                    // Contract domains; their separate witness checks own this case.
-                    if (!IsSelfConstraint(clause) && clause.BoundConstraint is { } constraint &&
-                        (this.InaccessibleConstraint(constraint, domain) ?? (clause.Left.BoundType is { } subject ? this.InaccessibleType(subject, domain, domain) : null)) is { } inaccessible)
-                    {
-                        this.RecordAccess(clause, inaccessible, null);
-                        this.Fail(container, BindingFailure.Access);
-                    }
-                }
+                this.ValidateClauseExposure(container, domain);
             }
 
             if (this.nodes[i] is not FunctionKoto { IsGenerated: false, IsAnonymous: false, BoundSymbol: { Scope.Owner: DeclarationContainerKoto } symbol } function)
@@ -528,6 +519,24 @@ public sealed partial class Binding
         }
 
         this.ValidateEnumProjections(mode);
+    }
+
+    // SPEC 9.4.4: a struct's or enum's own clauses expose no Contract or Type less accessible than the declaration (`domain`, its
+    // symbol): each uncovered clause records its Access problem at the clause (RecordAccess) and fails the container. Validity's check
+    // for one declaration (R7-D2 R-a); ValidateApiAccess' walk calls it in its order. A Self conformance is not judged here: its
+    // domain is the Type's and Contract's intersection, which its witness checks own.
+    private void ValidateClauseExposure(DeclarationContainerKoto container, BindingSymbol domain)
+    {
+        for (var c = 0; c < container.ConstraintNodes.Count; c++)
+        {
+            var clause = container.ConstraintNodes[c];
+            if (!IsSelfConstraint(clause) && clause.BoundConstraint is { } constraint &&
+                (this.InaccessibleConstraint(constraint, domain) ?? (clause.Left.BoundType is { } subject ? this.InaccessibleType(subject, domain, domain) : null)) is { } inaccessible)
+            {
+                this.RecordAccess(clause, inaccessible, null);
+                this.Fail(container, BindingFailure.Access);
+            }
+        }
     }
 
     private bool DerivesFrom(BindingSymbol? type, BindingSymbol target)

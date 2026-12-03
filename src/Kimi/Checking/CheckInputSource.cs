@@ -24,6 +24,12 @@ internal abstract class CheckInputSource
     public static bool IsReadFailure(Exception ex)
         => ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
 
+    /// <summary>Tells whether the inputs hold a file at the path (IMPL 20.3.1: an implicit unit's one source). A file that exists but
+    /// cannot be read exists, and its read reports the failure; a directory is no file.</summary>
+    /// <param name="path">The full path.</param>
+    /// <returns><see langword="true"/> when the inputs hold the file.</returns>
+    public abstract bool Exists(string path);
+
     /// <summary>Reads a whole project or lock file.</summary>
     /// <param name="path">The full path.</param>
     /// <returns>The file bytes.</returns>
@@ -46,6 +52,9 @@ internal abstract class CheckInputSource
 
     private sealed class DiskInputSource : CheckInputSource
     {
+        public override bool Exists(string path)
+            => File.Exists(path);
+
         public override byte[] ReadAllBytes(string path)
             => File.ReadAllBytes(path);
 

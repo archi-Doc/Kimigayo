@@ -4,7 +4,7 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(EmitCommand.Name)]
+[SimpleCommand(EmitCommand.Name, IsCommandGroup = true)]
 public sealed class EmitCommand : ISimpleCommand
 {
     public const string Name = "emit";
@@ -22,7 +22,7 @@ public sealed class EmitCommand : ISimpleCommand
 
     public async Task Execute(string[] arguments, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, async (options, args) =>
+        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, async (options, args) =>
         {
             this.solution.LoadForBuild(this.logger, options, args);
             this.solution.PrepareProject(this.logger);

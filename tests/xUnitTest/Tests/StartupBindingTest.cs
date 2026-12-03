@@ -329,7 +329,7 @@ public class StartupBindingTest
         var main = GetMain(c);
         var bodyCall = Assert.IsType<InvocationKoto>(main.ExpressionBody);
         Assert.Equal("A", Assert.IsType<GroupKoto>(bodyCall.CallOf()!.Target.Declaration.Parent).Name);
-        var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Single(x => x.Method.ToString() == "main");
+        var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Single(x => x.Method!.ToString() == "main");
         Assert.Same(main.SymbolOf(), call.CallOf()!.Target);
         Assert.Same(c.Kotonoha.SourceDocuments[0], main.CodeContext.SourceDocument);
     }
@@ -427,7 +427,10 @@ public class StartupBindingTest
         Assert.Equal(OutputKind.Library, restored!.OutputKind);
         var settings = TinyhandSerializer.DeserializeFromUtf8<ProjectFile>("OutputKind = \"Library\""u8);
         Assert.Equal(OutputKind.Library, settings!.OutputKind);
-        Assert.Throws<TinyhandException>(() => TinyhandSerializer.DeserializeFromUtf8<ProjectFile>("OutputKind = \"Unknown\""u8));
+
+        // The load's walk owns OutputKind's rule (PLAN G1363): an unknown name is its note, and nil reads as absent.
+        Assert.Equal(["OutputKind must be Application or Library."], Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load("OutputKind = \"Unknown\""u8)).Failures);
+        Assert.Equal(OutputKind.Application, ProjectFile.Load("OutputKind = null"u8)!.OutputKind);
     }
 
     [Trait("Purpose", "Allocation")]
@@ -614,7 +617,7 @@ public class StartupBindingTest
             Assert.NotEqual(HirCompletion.Unset, HirTables.CompletionOf(argument));
         }
 
-        Assert.Equal(HirCompletion.Unset, HirTables.CompletionOf(call.Method));
+        Assert.Equal(HirCompletion.Unset, HirTables.CompletionOf(call.Method!));
     }
 
     [Theory]

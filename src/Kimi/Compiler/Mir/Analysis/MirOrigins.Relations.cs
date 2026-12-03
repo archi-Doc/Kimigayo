@@ -82,7 +82,8 @@ internal sealed partial class MirOrigins
             throw new InvalidOperationException($"MirOrigins.Outlives reads view {view}, which Judge did not classify (InternalInvariant).");
         }
 
-        var (from, to) = (types.OriginAtom(this.key, longer, site), types.OriginAtom(this.key, shorter, site));
+        var from = types.OriginAtom(this.key, longer, site);
+        var to = types.OriginAtom(this.key, shorter, site);
         var atoms = this.slice.Atoms;
         if (atoms[from].Kind == OriginAtomKind.Dependent || atoms[to].Kind == OriginAtomKind.Dependent)
         {

@@ -60,10 +60,11 @@ public sealed partial class Binding
         }
 
         var candidates = FunctionGroup.Of(group);
-        var evaluated = this.RentCandidates(candidates, call.Method, this.scopes[constructor]);
-        var shape = MeasureCandidates(candidates, true);
+        var target = this.CallTargetOf(call.Method!, group);
+        var evaluated = this.RentCandidates(candidates, target, this.scopes[constructor], out var count);
+        var shape = this.MeasureCandidates(candidates, evaluated.AsSpan(0, count), true);
         var query = this.BeginSelectionQuery();
-        var evaluation = this.RentEvaluation(call, call.Method, null, this.scopes[constructor], null, shape); // The call has no argument.
+        var evaluation = this.RentEvaluation(call, call.Method, target, null, this.scopes[constructor], null, shape); // The call has no argument.
         evaluation.Evaluated = evaluated;
         try
         {
@@ -78,7 +79,7 @@ public sealed partial class Binding
                 CallSelection.Selected => new(OmittedBaseOutcome.Selected, (FunctionKoto)evaluated[winner].Symbol!.Declaration),
                 CallSelection.NoneApplicable => new(OmittedBaseOutcome.NoneApplicable),
                 CallSelection.Ambiguous => new(OmittedBaseOutcome.Ambiguous),
-                CallSelection.Unproven or CallSelection.UnformedSplit => new(OmittedBaseOutcome.Unproven, Cause: evaluation.PendingCount != 1 ? null : evaluation.CallableFailure?.Clause ?? evaluation.ConstraintFailure?.Clause),
+                CallSelection.Unproven or CallSelection.UnformedSplit or CallSelection.OriginsAlone => new(OmittedBaseOutcome.Unproven, Cause: evaluation.PendingCount != 1 ? null : evaluation.CallableFailure?.Clause ?? evaluation.ConstraintFailure?.Clause),
                 CallSelection.InvalidDeclaration => new(OmittedBaseOutcome.Dependent, Cause: evaluation.InvalidDeclaration ?? this.TakeFailedCause().Use),
                 CallSelection.FailedSignature => new(OmittedBaseOutcome.Dependent, Cause: evaluation.FailedPendingSignature),
                 _ => new(OmittedBaseOutcome.Dependent, Cause: evaluation.IncompleteSignature),

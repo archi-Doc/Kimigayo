@@ -145,6 +145,11 @@ internal sealed class SnapshotInputSource : CheckInputSource
     }
 
     /// <inheritdoc/>
+    /// <remarks>An open document exists. The read is recorded, so the item is revalidated when the file appears or goes.</remarks>
+    public override bool Exists(string path)
+        => !this.Read(InputKey.File(path)).Absent;
+
+    /// <inheritdoc/>
     public override byte[] ReadAllBytes(string path)
         => this.ReadFile(InputKey.File(path), path).Content!.GetBytes();
 

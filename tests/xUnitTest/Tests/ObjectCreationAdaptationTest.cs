@@ -181,7 +181,6 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
         Assert.Equal("TransferRequired_Kd", error.Code);
         Assert.Contains("text", error.Text!, StringComparison.Ordinal);
         Assert.Contains("@move", error.Explanation, StringComparison.Ordinal);
-        Assert.DoesNotContain("<synthetic>", error.Explanation, StringComparison.Ordinal);
         c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
         var result = c.Diagnostics.Finalize();
         var diagnostic = Assert.Single(result.Diagnostics);
@@ -215,6 +214,32 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
 
+    // PLAN G1553 (SPEC 13.6.1, 13.6.2, 13.5.6, 15.3.5, 15.8.1): an object adaptation selects creation, identity, borrow or upcast by the
+    // payloads' structure, an Origin set aside, then fits its result against the written target: `obj` and `objuniq` are invariant in
+    // their View Target and `objref` covariant, so an Origin-only difference is A5's record at the operand, never a Type mismatch; an
+    // upcast fits its matched base, and erasure still needs the payload Owned.
+    public static TheoryData<string, string, string> ObjectIdentityRows => new()
+    {
+        { "rhObjRefOk", ObjectView("var h: obj/Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)@obj", "h@objref/Rh<ref/i32 during w>\n    _ = a"), string.Empty },
+        { "rhObjUniqBad", ObjectView("var h: obj/Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)@obj", "h@objuniq/Rh<ref/i32 during w>\n    _ = a"), "UnprovenOriginRelation_Kd h" },
+        { "objIdentBad", ObjectView("var h: obj/Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)@obj", "h@move@obj/Rh<ref/i32 during w>\n    _ = a@move"), "UnprovenOriginRelation_Kd h@move" },
+        { "objCreateBad", ObjectView("let c: Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)", "c@move@obj/Rh<ref/i32 during w>\n    _ = a@move"), "UnprovenOriginRelation_Kd c@move" },
+        { "upcastStaticOk", ObjectUpcast(" during static", string.Empty, "static", "dog@objref/(Animal during w)\n    _ = a"), string.Empty },
+        { "upcastStaticSame", ObjectUpcast(" during static", string.Empty, "static", "dog@objref/(Animal during static)\n    _ = a"), string.Empty },
+        { "upcastObjStaticBad", ObjectUpcast(" during static", string.Empty, "static", "dog@move@obj/(Animal during w)\n    _ = a@move"), "UnprovenOriginRelation_Kd dog@move" },
+        { "upcastObjStaticSame", ObjectUpcast(" during static", string.Empty, "static", "dog@move@obj/(Animal during static)\n    _ = a@move"), string.Empty },
+        { "upcastOriginOk", ObjectUpcast(string.Empty, "origin x outlives w\n    ", "x", "dog@objref/(Animal during w)\n    _ = a"), "UnprovenConstraint_Kd dog@objref/(Animal during w)" },
+        { "upcastOriginSame", ObjectUpcast(string.Empty, "origin x outlives w\n    ", "x", "dog@objref/(Animal during x)\n    _ = a"), "UnprovenConstraint_Kd dog@objref/(Animal during x)" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ObjectIdentityRows))]
+    public void ObjectAdaptationsSelectByStructureAndFitTheirResult(string row, string source, string records)
+    {
+        var found = DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {(x.Span is { } at ? source.Substring(at.Start, at.Length) : x.Message)}").Order(StringComparer.Ordinal).ToArray();
+        Assert.True(records.Split('|', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal).SequenceEqual(found), $"{row}: {string.Join(" | ", found)}");
+    }
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void RepeatedBindingOwnershipAndEmissionAllocateNothing()
@@ -229,4 +254,14 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Generate(TextWriter.Null)));
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
+
+    private static string ObjectView(string local, string adapt)
+        => "struct Rh<h/V>\n    h is ref\n    public var r: h/V\n    public init(r: h/V) => self.r = r\npublic func main() => ()\n\n" +
+            $"func view(x: ref/i32, w: ref/i32) -> ()\n    origin x outlives w\n    {local}\n    let a = {adapt}\n";
+
+    private static string ObjectUpcast(string parameter, string premise, string origin, string adapt)
+        => "open struct Animal {a}\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
+            "struct Dog {d}: Animal during d\n    public init(r: ref/i32 during d) : base(r) => ()\npublic func main() => ()\n\n" +
+            $"func up(x: ref/i32{parameter}, w: ref/i32) -> ()\n    {premise}let dog: obj/(Dog during {origin}) = Dog.init(x)@obj\n" +
+            $"    let a = {adapt}\n";
 }

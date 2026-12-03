@@ -66,7 +66,7 @@ if (-not $output.Contains('Hello, world!')) { throw "Automatic toolchain resolut
 $missingRoot = Join-Path $work 'missing toolchain'
 foreach ($row in @(@('--ToolchainRoot', 'build', $project, '--ToolchainRoot', $missingRoot), @('--LlvmBin', 'check', $project, '--Format', 'json', '-llvmbin', $missingRoot))) {
     $output = Invoke-Kimi $row[1..($row.Count - 1)] 1
-    if ($childStdout.Length -ne 0 -or $utf8.GetString($childStderr).Trim() -cne "$($row[0]) was removed: Kimi carries its toolchain.") { throw "A removed option must fail the line on standard error: $output" }
+    if ($childStdout.Length -ne 0 -or ($utf8.GetString($childStderr) -replace '\e\[[0-9;]*m', '').Trim() -cne "$($row[0]) was removed: Kimi carries its toolchain.") { throw "A removed option must fail the line on standard error: $output" }
 }
 $output = Invoke-Kimi @('build', '--Manifest', (Join-Path $work 'bin/x86_64-pc-windows-msvc/Hello.link.json'))
 $output = Invoke-Kimi @('run', $project, '--no-build')
@@ -82,7 +82,8 @@ func passes()
 "Targets = { `"x86_64-pc-windows-msvc`" }`nOutputKind = `"Library`"`nTestSources = { `"tests.kimi`" }" | Set-Content -LiteralPath (Join-Path $testDirectory 'Tests.kimiproj') -Encoding utf8
 $output = Invoke-Kimi @('test', (Join-Path $testDirectory 'Tests.kimiproj'))
 # The managed form loads only the tatara.dll beside Kimi.dll, never one on PATH: a copy of the compiler's folder without it, with the
-# compiler's own folder (which holds one) first on the child's PATH, fails the build naming setup and Kimi's rebuild.
+# compiler's own folder (which holds one) first on the child's PATH, fails the build naming setup and Kimi's rebuild, never the
+# compiler's folder (PLAN G1652: host text that no read point checks reaches no output).
 if (-not $NativeCompiler) {
     $onPath = Split-Path $compiler
     if (-not (Test-Path -LiteralPath (Join-Path $onPath 'tatara.dll'))) { throw "The PATH row needs a tatara.dll in $onPath" }
@@ -98,7 +99,7 @@ if (-not $NativeCompiler) {
         $compiler = $managed
         $env:Path = $path
     }
-    if (-not $output.Contains('Tatara cannot be loaded: tatara.dll beside the compiler (') -or -not $output.Contains('compiler-without-tatara') -or
+    if (-not $output.Contains('Tatara cannot be loaded: tatara.dll beside the compiler: ') -or $output.Contains('compiler-without-tatara') -or
         -not $output.Contains("setup.ps1 -LlvmRoot <the LLVM $($catalog.llvmVersion) archive, extracted> for a toolchain directory of this checkout's own (not a junction to the shared root)") -or
         -not $output.Contains('then build Kimi again')) { throw "A compiler without tatara.dll loaded another: $output" }
 }
@@ -158,7 +159,7 @@ foreach ($level in @('O0', 'O2')) {
 }
 # toolchain verify is a self-check of what the compiler carries (Tatara B6b3): a copy of the compiler's folder outside any checkout, with
 # PATH only dotnet's directory and System32, reads no root and runs no tool, so it passes and its report says so; without tatara.dll
-# beside it, it fails naming the load, and its report is failed with that error.
+# beside it, it fails naming the load, never the compiler's folder (PLAN G1652), and its report is failed with that error.
 if (-not $NativeCompiler) {
     $alone = Join-Path ([IO.Path]::GetTempPath()) ('kimi-verify-' + [guid]::NewGuid().ToString('N'))
     Copy-Item -LiteralPath (Split-Path $compiler) -Destination $alone -Recurse
@@ -177,8 +178,9 @@ if (-not $NativeCompiler) {
         Remove-Item -LiteralPath (Join-Path $alone 'tatara.dll')
         $output = Invoke-Kimi @('toolchain', 'verify', '--Report', $verifyReport) 1
         $verified = Get-Content -LiteralPath $verifyReport -Raw | ConvertFrom-Json
-        if (-not $output.Contains('Tatara cannot be loaded: tatara.dll beside the compiler (') -or $verified.status -cne 'failed' -or
-            -not $verified.error.Contains('Tatara cannot be loaded')) { throw "A failed self-check must report the load: $output" }
+        $leaf = Split-Path -Leaf $alone
+        if (-not $output.Contains('Tatara cannot be loaded: tatara.dll beside the compiler: ') -or $output.Contains($leaf) -or $verified.status -cne 'failed' -or
+            -not $verified.error.Contains('Tatara cannot be loaded: tatara.dll beside the compiler: ') -or $verified.error.Contains($leaf)) { throw "A failed self-check must report the load: $output$($verified.error)" }
     }
     finally {
         $compiler = $managed
@@ -267,15 +269,15 @@ $abortProject = Join-Path $abortDirectory 'Abort.kimiproj'
 "Targets=`n  `"x86_64-pc-windows-msvc`"`nOutputKind=`"Application`"" | Set-Content -LiteralPath $abortProject -Encoding utf8
 $abortStdout = $utf8.GetBytes("before abort`n")
 $abortStderr = $utf8.GetBytes("Abort.kimi:2:1: abort KIMI_E_ABORT: cli abort`n")
-# A source or project run may print build lines first, so its stdout ends with the child's.
+# A source or project run reports its build on standard error first, so its stderr ends with the child's.
 $output = Invoke-Kimi @('run', $abortSource) 1
-if (-not (Test-KimiExpectedOutput $abortStdout ([Linq.Enumerable]::ToArray([Linq.Enumerable]::TakeLast($childStdout, $abortStdout.Length)))) -or -not (Test-KimiExpectedOutput $abortStderr $childStderr)) { throw "Source run lost child output/error: $output" }
+if (-not (Test-KimiExpectedOutput $abortStdout $childStdout) -or -not (Test-KimiExpectedOutput $abortStderr ([Linq.Enumerable]::ToArray([Linq.Enumerable]::TakeLast($childStderr, $abortStderr.Length))))) { throw "Source run lost child output/error: $output" }
 # The record names Abort.kimi, so the project's run without a build needs the project's build (IMPL 20.3.1, PLAN G1256).
 $output = Invoke-Kimi @('run', $abortProject, '--no-build') 1
 if (-not $output.Contains('The latest build record names another input:') -or -not $output.Contains('Abort.kimi.')) { throw "A project run without a build ran the source's build: $output" }
 $output = Invoke-Kimi @('build', $abortProject)
 $output = Invoke-Kimi @('run', $abortProject, '--no-build') 1
-if (-not (Test-KimiExpectedOutput $abortStdout ([Linq.Enumerable]::ToArray([Linq.Enumerable]::TakeLast($childStdout, $abortStdout.Length)))) -or -not (Test-KimiExpectedOutput $abortStderr $childStderr)) { throw "Project run lost child output/error: $output" }
+if (-not (Test-KimiExpectedOutput $abortStdout $childStdout) -or -not (Test-KimiExpectedOutput $abortStderr ([Linq.Enumerable]::ToArray([Linq.Enumerable]::TakeLast($childStderr, $abortStderr.Length))))) { throw "Project run lost child output/error: $output" }
 $output = Invoke-Kimi @('run', (Join-Path $abortDirectory 'bin/x86_64-pc-windows-msvc/Abort.O2.exe'), '--no-build') 1
 if (-not (Test-KimiExpectedOutput $abortStdout $childStdout) -or -not (Test-KimiExpectedOutput $abortStderr $childStderr)) { throw "Executable run lost child output/error: $output" }
 # A self-targeted static supply links #LibraryImport calls with mixed scalar arguments (SPEC 20.4, 22.6).

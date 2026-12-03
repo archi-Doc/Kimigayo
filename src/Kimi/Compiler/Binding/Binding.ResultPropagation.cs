@@ -24,7 +24,7 @@ namespace Kimi.Compiler;
 //   it constructs, writing nothing; an anonymous function among its results waits for the call, which completes it (TakeWaiting) and
 //   then decides the join part by part, the sources holding it waiting until then (BoundSince, DecideTaken); (5) the join's one
 //   outcome (ResultContext.Outcome, DECISIONS BU-43), written once where it becomes true: Waiting, with what it awaits (Awaiting, by
-//   its one writer Wait, published again when its call takes its parts: PublishAwaiting; DECISIONS BU-87); Conflict, its own record;
+//   its one writer Wait, republished by each binder of its held parts: PublishAwaiting; DECISIONS BU-87, R7-M189); Conflict, its own record;
 //   Dependent, resting on its first failed part or on the join it waited for (Cause), with no record (SPEC 23.1.2), written only at the
 //   join's verdict (DecideRest; U1.6h: a recorded cause decides nothing before, so a failed source takes no part in its join's kind),
 //   typed by the Type it formed where a source supplied a candidate (DecideResult; its consumers' checks read it);
@@ -154,34 +154,20 @@ public sealed partial class Binding
 
         return node switch
         {
-            TupleLiteralKoto tuple => this.PartsAwait(tuple.Elements),
-            ArrayLiteralKoto array => this.PartsAwait(array.Elements),
-            DictionaryLiteralKoto dictionary => this.EntriesAwait(dictionary.Entries),
-            _ when DeliversResult(node) => this.resultContexts.TryGetValue(node, out var context)
-                ? context.Outcome == JoinOutcome.Waiting ? context.Awaiting : this.SourcesAwait(context) // DECISIONS BU-87: published.
-                : Awaiting.None,
+            _ when LiteralPartCount(node) >= 0 => this.PartsAwait(node),
+            _ when DeliversResult(node) => this.AwaitingOf(node), // DECISIONS BU-87: published while Waiting.
             _ when this.AwaitsCall(node) => Awaiting.Call, // SPEC 10.5.1: a part its call completes takes the Type there.
             _ => node.BindingState == BindingState.Unvisited && IsUnfittedLiteral(node) ? Awaiting.Literal : Awaiting.None,
         };
     }
 
-    private Awaiting PartsAwait(List<Koto> parts)
+    // A literal's parts (LiteralPart), each as AwaitsFor reads a part.
+    private Awaiting PartsAwait(Koto aggregate)
     {
         var awaiting = Awaiting.None;
-        for (var i = 0; i < parts.Count; i++)
+        for (int i = 0, count = LiteralPartCount(aggregate); i < count; i++)
         {
-            awaiting |= this.PartAwaits(parts[i]);
-        }
-
-        return awaiting;
-    }
-
-    private Awaiting EntriesAwait(List<DictionaryLiteralEntry> entries)
-    {
-        var awaiting = Awaiting.None;
-        for (var i = 0; i < entries.Count; i++)
-        {
-            awaiting |= this.PartAwaits(entries[i].Key) | this.PartAwaits(entries[i].Value);
+            awaiting |= this.PartAwaits(LiteralPart(aggregate, i, out _));
         }
 
         return awaiting;
@@ -237,15 +223,14 @@ public sealed partial class Binding
     private bool WaitsForPosition(Koto node, BoundType? expected)
         => expected is null && node.BindingState == BindingState.Unvisited && IsUnfittedLiteral(node) && this.DecidedLater(node);
 
-    // The result target to which the position an expression supplies belongs, or null. The one walk passes the forms that deliver it
-    // (DeliveredOperand) and the Tuple, array (a fill's included, DECISIONS BU-43) and dictionary literals it is a part of; `collecting`
-    // tells whether one of them collects its element evidence (collectingElements, SPEC 4.3).
+    // The result target to which the position an expression supplies belongs, or null. The one walk (PartHolder) passes the forms that
+    // deliver it and the literals it is a part of (a fill's included, DECISIONS BU-43); `collecting` tells whether one of them collects
+    // its element evidence (collectingElements, SPEC 4.3).
     private Koto? PositionTarget(Koto node, out bool collecting)
     {
         collecting = false;
         var source = node;
-        while (source.Parent is { } parent &&
-            (ReferenceEquals(DeliveredOperand(parent), source) || parent is TupleLiteralKoto or ArrayLiteralKoto or DictionaryLiteralKoto))
+        while (PartHolder(source) is { } parent)
         {
             collecting |= ReferenceEquals(parent, this.collectingElements);
             source = parent;
@@ -260,7 +245,7 @@ public sealed partial class Binding
     private bool DecidedLater(Koto node)
         => this.PositionTarget(node, out var collecting) is { } target
             ? collecting || this.WaitsForCall(target) ||
-                (this.resultContexts.TryGetValue(target, out var context) && context.Collecting && context.Expected is null)
+                (this.resultContexts.TryGetValue(target, out var context) && context.Collecting && context.Target is null)
             : collecting;
 
     // A part that waited for its position's Type: unbound, not failed (PartFailed), and awaiting its position, holding only parts
@@ -317,7 +302,7 @@ public sealed partial class Binding
             return part.BindingFailure != BindingFailure.None || context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent;
         }
 
-        if (part is TupleLiteralKoto or ArrayLiteralKoto or DictionaryLiteralKoto)
+        if (LiteralPartCount(part) >= 0)
         {
             return part.BindingFailure != BindingFailure.None || IsRecovery(part, out _);
         }
@@ -327,7 +312,7 @@ public sealed partial class Binding
 
     // SPEC 10.5.1, 14.9.2 (DECISIONS BU-43, BU-74): whether a waited source's parts are bound since, by its call (TakeWaiting) or its
     // join's step 3, whoever bound them, through the forms that made its anonymous functions wait (CallableTarget): bound, a form that
-    // delivers one, an aggregate each of whose parts at least one (CallableParts) was; a Waiting result target is bound since by its
+    // delivers one, an aggregate each of whose parts at least one (LiteralPart) was; a Waiting result target is bound since by its
     // outcome (ResultContext.Wait; DECISIONS BU-87), a decision whatever its sources hold since. Position waiting (Deferred), not a
     // call relation: it holds before any selection.
     private bool BoundSince(Koto source)
@@ -338,66 +323,20 @@ public sealed partial class Binding
         }
 
         return this.WaitingResult(source) is not null || source.BoundType is not null ||
-            (CallableParts(source) is { Count: > 0 } parts && this.AllBoundSince(parts));
+            (LiteralPartCount(source) > 0 && this.AllBoundSince(source));
     }
 
-    private bool AllBoundSince(List<Koto> parts)
+    private bool AllBoundSince(Koto aggregate)
     {
-        foreach (var part in parts)
+        for (int i = 0, count = LiteralPartCount(aggregate); i < count; i++)
         {
-            if (!this.BoundSince(part))
+            if (!this.BoundSince(LiteralPart(aggregate, i, out _)))
             {
                 return false;
             }
         }
 
         return true;
-    }
-
-    // SPEC 10.5.1 (DECISIONS BU-43): a call's waiting join that awaited its position for the anonymous functions among its results, which
-    // its call completed (TakeWaiting), decides again: with nothing else awaiting, at once with no expectation, as a join none of whose
-    // sources supplies a candidate (the sources holding them are Deferred, so its Type is formed part by part and they take it), its
-    // call then fitting it as a bound argument; otherwise under its call's argument probe, where its one formation fails it at once
-    // when those functions, now typed parts, conflict, and else it waits for its call again. False when it fails, on which the call
-    // rests.
-    private bool DecideTaken(Koto argument)
-    {
-        if (ControlFlowExpression(argument) is not { } join || this.WaitingResult(join) is null)
-        {
-            return true;
-        }
-
-        this.PublishAwaiting(join); // Its call took parts of its tree (TakeWaiting): what each held join awaits, innermost first.
-        return this.AwaitsPosition(join)
-            ? this.BindIndependentArgument(argument, this.ConstraintScope(join)) is not null || this.WaitingResult(join) is not null
-            : this.BindNode(join, this.ConstraintScope(join), null) is not null;
-    }
-
-    // DECISIONS BU-87: publishes again what each Waiting join a part holds awaits (ResultContext.Wait), innermost first, through the
-    // held-part walk (AddHeldParts) and a held join's waited sources.
-    private void PublishAwaiting(Koto part)
-    {
-        var start = this.AddHeldParts(part);
-        var end = this.heldParts.Count;
-        for (var i = start; i < end; i++)
-        {
-            if (this.WaitingResult(this.heldParts[i]) is not { } context)
-            {
-                continue;
-            }
-
-            for (var s = 0; s < context.Sources.Count; s++)
-            {
-                if (context.Sources[s] is null && context.SourceNodes[s] is { } source)
-                {
-                    this.PublishAwaiting(source);
-                }
-            }
-
-            context.Wait(this.SourcesAwait(context));
-        }
-
-        this.CloseHeldParts(start);
     }
 
     // SPEC 14.9.2 (DECISIONS BU-43): a result target that waited for its position is decided when its position binds it, honouring
@@ -420,10 +359,11 @@ public sealed partial class Binding
         if (context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent)
         {
             this.BindWaitedSources(node, context, ResultExpectation(node, expected));
-            return context.Outcome == JoinOutcome.Conflict ? this.Fail(node, BindingFailure.TypeMismatch) : this.CompleteDependent(node, context.Cause!);
+            return context.Outcome == JoinOutcome.Conflict ? this.FailJoin(node, context.ConflictKind) : this.CompleteDependent(node, context.Cause!);
         }
 
         context.Outcome = JoinOutcome.Undecided;
+        context.ConflictKind = ComparisonFailureKind.None;
         for (var i = 0; i < context.Sources.Count; i++)
         {
             if (context.Sources[i] is null && context.SourceNodes[i] is { BoundType: not null } source)
@@ -432,7 +372,8 @@ public sealed partial class Binding
             }
         }
 
-        if ((context.Expected = ResultExpectation(node, expected)) is { } type)
+        context.SetTarget(ResultExpectation(node, expected));
+        if (context.Target is { } type)
         {
             this.BindWaitedSources(node, context, type);
         }
@@ -466,7 +407,7 @@ public sealed partial class Binding
         }
 
         var common = this.JudgeOwn(node, context, out var shape, out var defaults);
-        if (context.Outcome == JoinOutcome.Undecided && (later || (shape is not DictionaryLiteralKoto && this.ClassifiedByCall(node, shape))))
+        if (context.Outcome == JoinOutcome.Undecided && (later || this.ClassifiedByCall(node, shape)))
         {
             context.Wait(this.SourcesAwait(context));
             return true;
@@ -474,7 +415,7 @@ public sealed partial class Binding
 
         if (defaults)
         {
-            context.Conflict();
+            context.Conflict(ComparisonFailureKind.Shape);
         }
 
         types.Clear(); // A nested result decided above reused the lists.
@@ -541,23 +482,25 @@ public sealed partial class Binding
 
     // SPEC 14.9.2 steps 3 and 4, 23.1.2 (DECISIONS BU-43): the one pass that binds a join's waited sources, each once. Step 3 at every
     // position comes first when a Type is decided and the join has not failed (BindStepThree); the loop is that walk's Literal, Call and
-    // whole-aggregate row, not a second binder: a source the walk bound waits no more, and an aggregate source adapts the parts it bound
-    // to its element Type. At `type`, the Target Result Type the join or its position decided (a failed join's too): a source that
-    // waited unbound is bound at it, which checks its literals, and fits it, except that one whose Type there fits its structural part
-    // (SPEC 15.6.1) and misfits by Origins alone is the located Unsupported_Kd at itself, the join resting on it, and no misfit: SPEC
-    // 14.9.2 step 2 makes it valid, but the step-2 Type keeps one typed source's own Origins (PLAN G443). This interim is DECISIONS BU-156,
-    // removed by G443's unit (R7-I2 d), which forms the common Type's Origins over every source. A bound one that awaits, or does not fit
-    // as it is, takes it when its late Type fits (U1.6g (b)), a bound one that does not await failing at itself otherwise (the join
-    // resting on it). With no Type, the join having failed (Conflict, Dependent) or formed nothing: a waited source holding a literal
-    // takes its defaults, and one holding a join that waited (HoldsWaitedResult) is bound so that the join honours its outcome
-    // (DecideWaiting); under a failed join, a source holding neither rests on the join's record or cause (CompleteDependent). The first
-    // misfit is returned. A typed position inside the sources at a borrowed element is the sources' own (SPEC 3.6, 14.2.1; PLAN G924 R8):
-    // each source adapts its part there, and a value join at `ref/U` is decided at U by its expected Type (Materialization).
+    // whole-aggregate row, not a second binder: a source the walk bound is not bound again, and an aggregate source adapts the parts it
+    // bound to its element Type. At `type`, the Target Result Type the join or its position decided (a failed join's too): a source that
+    // waited is bound at it unless bound already (step 3 above or its call), which checks its literals, and fits it whoever bound it
+    // (step 4), except that one whose Type there fits its structural part (SPEC 15.6.1) and misfits by Origins alone is the located
+    // Unsupported_Kd at itself, the join resting on it, and no misfit: SPEC 14.9.2 step 2 makes it valid, but the step-2 Type keeps one
+    // typed source's own Origins (PLAN G443). This interim is DECISIONS BU-156, removed by G443's unit (R7-I2 d), which forms the common
+    // Type's Origins over every source. A bound one that awaits, or does not fit as it is, takes it when its late Type fits (U1.6g (b)),
+    // a bound one that does not await failing at itself otherwise (the join resting on it). With no Type, the join having failed
+    // (Conflict, Dependent) or formed nothing: a waited source bound already keeps its Type, one holding a literal takes its defaults,
+    // and one holding a join that waited (HoldsWaitedResult) is bound so that the join honours its outcome (DecideWaiting); under a
+    // failed join, a source holding neither rests on the join's record or cause (CompleteDependent). The first misfit is returned. A
+    // typed position inside the sources at a borrowed element is the sources' own (SPEC 3.6, 14.2.1; PLAN G924 R8): each source adapts
+    // its part there, and a value join at `ref/U` is decided at U by its expected Type (Materialization).
     private BoundType? BindWaitedSources(Koto node, ResultContext context, BoundType? type)
     {
         BoundType? failed = null;
         var rests = context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent;
-        if (type is not null && !rests)
+        var stepped = type is not null && !rests;
+        if (stepped)
         {
             var start = this.positionParts.Count;
             this.AddResults(node);
@@ -573,16 +516,16 @@ public sealed partial class Binding
             }
 
             var waited = context.Sources[i] is null;
-            if (waited && source.BoundType is not null && !this.Deferred(source))
+            if (waited && stepped)
             {
-                context.Sources[i] = this.SuppliedType(source); // Bound by step 3 above (a match arm's or an exit's literal): its Type.
-                continue;
+                this.PublishAwaiting(source); // Step 3 bound parts of its tree (DECISIONS R7-M189).
             }
 
+            var bound = waited && source.BoundType is not null && !this.Deferred(source); // Bound since it waited: fitted below, not rebound.
             var held = waited && this.HoldsWaitedResult(source);
             var awaits = !waited && type is not null && this.AwaitsPosition(source);
             var fit = default(ComparisonFailure);
-            if (waited ? !held && !this.Deferred(source) : type is null || (!awaits && this.FitsTypeAt(context.Sources[i]!, type, node, out fit, this.rawFits)))
+            if (waited ? !bound && !held && !this.Deferred(source) : type is null || (!awaits && this.FitsTypeAt(context.Sources[i]!, type, node, out fit, this.rawFits)))
             {
                 continue;
             }
@@ -599,11 +542,12 @@ public sealed partial class Binding
                 // structurally is converted here for its record. A resting join's bound parts keep their records (DecideWaiting's
                 // contract, rule W: DECISIONS BU-79, G368 (1)); a Conflict join's own record stands for its sources.
                 // R7-O1: a part whose only misfit is Origin positions fits, its positions rows of the body that A5 judges once: at a
-                // Target Result Type that step 1 fixed (context.Expected: a declared or the parameter's Type) at the source's value, by
-                // step 4's check of every source (DecideResult), so here by its structure alone; at step 2's common Type at the join, as
-                // the join's own fit forms them (CheckTypeUse at `node`: one row per relation).
-                fits = this.TryPropagate(source, type!, node, out var failedConversion) || (!awaits && (context.Expected is not null
-                    ? this.FitsStructurallyAt(context.Sources[i]!, type!, node) : this.CheckTypeUse(context.Sources[i]!, type!, node, out fit)));
+                // Target Result Type known before the sources bind (context.Target: step 1's declared or parameter Type, or step 2's
+                // choice from independent evidence) at the source's value, by step 4's check of every source (DecideResult), so here
+                // by its structure alone; at step 2's common Type decided at the join, as the join's own fit forms them (CheckTypeUse
+                // at `node`: one row per relation).
+                fits = this.TryPropagate(source, type!, node, out var failedConversion) || (!awaits && (context.Target is not null
+                    ? this.FitsStructurallyAt(context.Sources[i]!, type!, node) : this.CheckTypeUse(context.Sources[i]!, type!, node, OriginVariance.Covariant, out fit)));
                 if (failedConversion is not null)
                 {
                     context.RestOn(failedConversion);
@@ -625,10 +569,10 @@ public sealed partial class Binding
                     context.RestOn(source);
                 }
             }
-            else if (type is not null)
+            else if (type is not null || bound)
             {
-                late = this.BindWaiting(source, type);
-                fits = late is not null && this.FitsTypeAt(late, type, node, out _, this.rawFits);
+                late = bound ? this.SuppliedType(source) : this.BindWaiting(source, type);
+                fits = late is not null && (type is null || this.FitsTypeAt(late, type, node, out _, this.rawFits));
             }
             else if (!rests || held || this.SuppliesDefault(source))
             {
@@ -644,7 +588,7 @@ public sealed partial class Binding
             {
                 // The interim of DECISIONS BU-156 (see the header): the late Type fits the structural part (SPEC 14.9.2 step 2, 15.6.1),
                 // a Function component's Origin part included, and misfits by Origins alone.
-                this.Fail(source, BindingFailure.Unsupported);
+                this.FailJoin(source, ComparisonFailureKind.Position);
                 context.RestOn(source);
                 fits = true;
             }
@@ -666,10 +610,11 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1, 14.9.2 step 3 at every position: the join's own position (depth 0) and each child position of its Tuple and array
-    // results, one row per kind (PositionKind, ChildPositions). Typed: a waiting nested call, construction or Case takes the Target
-    // Result Type at the position (`target`), the step-1 Type where an outer expectation fixed one (at a call argument the selected
-    // candidate's parameter Type: ArgFlow ruling 63, superseding U1.6g2 for them), every other waiting part, and one with no `target`,
-    // its typed parts' common Type, with no call (U1.6g2; D-735's open issue for an anonymous function); at depth 0 that is
+    // results, one row per kind (PositionKind, ChildPositions). Typed: a part that awaits its call (AwaitsCall, of any kind; a waiting
+    // nested join is flattened into its parts by AddResultPart, and a failed part is not Deferred) takes the Target Result Type at the
+    // position (`target`), the step-1 Type where an outer expectation fixed one (at a call argument the selected candidate's parameter
+    // Type: ArgFlow ruling 63, R7-M212), and every other waiting part, or one with no `target`, its typed parts' common Type, with no
+    // call (U1.6g2); at depth 0 that is
     // DecideResult's step-2 Type, PositionType selecting over the same supplied Types; with no Type it has no part (Never or failed parts
     // only), and a waiting part there is a broken contract. Aggregate: each child position at its element of `target`. The sources are then bound at `target` as wholes
     // (BindWaitedSources), each aggregate adapting its bound parts to its element Type (7.7.4, per element): a typed position's value at
@@ -683,13 +628,13 @@ public sealed partial class Binding
                 {
                     if (this.positionParts[i] is { BoundType: null } part && this.Deferred(part))
                     {
-                        var type = (this.AwaitedKind(part) is PartKind.Call or PartKind.Case ? target : null) ?? common;
+                        var type = (this.AwaitsCall(part) ? target : null) ?? common;
                         _ = type is null ? this.Fail(part, BindingFailure.Internal) : this.BindWaiting(part, type);
                     }
                 }
 
                 return;
-            case PartKind.Aggregate when this.PartsShape(start, end) is not DictionaryLiteralKoto:
+            case PartKind.Aggregate:
                 for (int i = 0, count = this.ChildPositions(start, end); i < count; i++)
                 {
                     var child = this.positionParts.Count;
@@ -699,7 +644,6 @@ public sealed partial class Binding
                 }
 
                 return;
-            case PartKind.Aggregate: // A Dictionary, taken whole (BU-43): its source's binding at `target`, BindWaitedSources' loop.
             case PartKind.Literal: // Its literals take `target` with their sources, BindWaitedSources' loop.
             case PartKind.Call: // Its parts await the call, which binds them at its candidate's Type (CompleteArguments, the loop).
                 return;
@@ -860,17 +804,17 @@ public sealed partial class Binding
             return this.SuppliedType(node);
         }
 
-        // As at the probes, a delivered Type that is `actual` itself means no operation only where the structural part misfits, as a formed
-        // one then delivers another Type; where it fits, a formed Reborrow may deliver its input (its Origin unchanged: Shortened, a
+        // AdmitsAt's formula, its terms in the other order so that the delivered Type is reused: AdaptedAt's null is no operation only where
+        // the structural part misfits; where it fits, a formed Reborrow may deliver its input (its Origin unchanged: Shortened, a
         // Temporary's), so the part takes the target.
-        var adapted = this.ErasureSignatureFits(actual, target, node) ? target : this.ExpectedAdaptation(node, actual, target, recordPair: false);
-        if (!this.FitsStructuralPartAt(actual, target, node) && ReferenceEquals(adapted, actual))
+        var adapted = this.AdaptedAt(actual, target, node);
+        if (adapted is null && !this.FitsStructuralPartAt(actual, target, node))
         {
             return actual; // No implicit operation.
         }
 
         this.lateAdaptations.Add((node, target));
-        return adapted;
+        return adapted ?? actual;
     }
 
     // Records the write of a late Type to a bound node; a waiting one, which a call's waiting join holds (ClassifiedByCall), is bound at

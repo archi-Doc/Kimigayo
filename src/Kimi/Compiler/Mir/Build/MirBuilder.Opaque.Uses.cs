@@ -107,7 +107,8 @@ internal sealed partial class MirBuilder
             error.VisitChildren(this.keptOperands ??= new(this));
         }
 
-        var (count, last) = (this.kept.Count, start - 1);
+        var count = this.kept.Count;
+        var last = start - 1;
         for (var i = start; i < count; i++)
         {
             var part = this.kept[i].Node;
@@ -118,7 +119,8 @@ internal sealed partial class MirBuilder
         {
             var part = this.kept[i].Node;
             var place = this.Place(part, Reserved(HirTables.KeptInput(part), part, HirTables.KeptAdjust(part), expected: null));
-            this.kept[i] = (part, this.Secures(part, place) ? this.Secure(MirOperand.Copy(place), i <= last ? part : site).Place : place);
+            var node = i <= last ? part : site;
+            this.kept[i] = (part, this.Secures(part, place) ? this.Secure(MirOperand.Copy(place), node).Place : place);
         }
 
         return start;

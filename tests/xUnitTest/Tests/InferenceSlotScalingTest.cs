@@ -7,25 +7,31 @@ namespace XunitTest;
 
 public class InferenceSlotScalingTest
 {
+    // A function's, a constructor's and a method's slots (selfcall F1: the method's own slot, then its container's 64 or 129, crossing
+    // a SlotSet word, SPEC 9.7.1).
     [Theory]
-    [InlineData(false, 65)]
-    [InlineData(true, 65)]
-    [InlineData(false, 130)]
-    [InlineData(true, 130)]
-    public void StructuralSlotsHaveNoWordSizeLimit(bool constructor, int count)
+    [InlineData("function", 65)]
+    [InlineData("constructor", 65)]
+    [InlineData("method", 65)]
+    [InlineData("function", 130)]
+    [InlineData("constructor", 130)]
+    [InlineData("method", 130)]
+    public void StructuralSlotsHaveNoWordSizeLimit(string form, int count)
     {
-        var c = MinimalEmissionTest.Analyze(Wide(count, constructor));
+        var c = MinimalEmissionTest.Analyze(Wide(count, form));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
     [Theory]
-    [InlineData(false, 65)]
-    [InlineData(true, 65)]
-    [InlineData(false, 130)]
-    [InlineData(true, 130)]
-    public void AnUnboundHighSlotRemainsRankableAndNamesItsActualSlot(bool constructor, int count)
+    [InlineData("function", 65)]
+    [InlineData("constructor", 65)]
+    [InlineData("method", 65)]
+    [InlineData("function", 130)]
+    [InlineData("constructor", 130)]
+    [InlineData("method", 130)]
+    public void AnUnboundHighSlotRemainsRankableAndNamesItsActualSlot(string form, int count)
     {
-        var c = MinimalEmissionTest.Analyze(Wide(count, constructor, true));
+        var c = MinimalEmissionTest.Analyze(Wide(count, form, true));
         Assert.False(c.Binding.Result.IsComplete);
         c.Binding.ReportDiagnostics();
         var record = Assert.Single(TestDiagnostics.Of(c));
@@ -247,8 +253,8 @@ public class InferenceSlotScalingTest
     // Type its position gives, once, so the count of candidate evaluations at depth 10, 20 and 40 is linear: nested generic calls, an overloaded
     // call at every level, and a join in every nested call. No public counter reads the join walks (PLAN G335), so jn pins the calls
     // around its joins only. A unit other than guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and
-    // removes the marker. P3 owns "prepare arguments once": dev's PrepareCallArguments probes a Call part again at each completion, so its count
-    // at depth d is 734 + 4d + d^2 (id) and 734 + 8d + 3d^2 (ov).
+    // removes the marker. PrepareArgument reads a Call part's per-pass record before it probes (DECISIONS R7-M132), so each level is probed
+    // once and bound again only by its completion at its Type.
     // G1128 (Q20; design R1.7, F's ruling 38): a slot's skeleton, its bindings' collection and the values' substitution decide each
     // distinct (bindings' sub-Types, polarity) query once (SlotWalkWork), so their work grows linearly in the depth of a DAG-shaped
     // binding, and its slot variables do not grow: two distinct bindings `x = (d, p)` and `y = (d, q)` share the dup chain's DAG `d` of 2^n
@@ -282,8 +288,8 @@ public class InferenceSlotScalingTest
     }
 
     [Theory]
-    [InlineData("P3", "id", Explicit = true)]
-    [InlineData("P3", "ov", Explicit = true)]
+    [InlineData("guard", "id")]
+    [InlineData("guard", "ov")]
     [InlineData("guard", "jn")]
     public void NestedArgumentsTakeWorkLinearInTheirDepth(string unit, string form)
     {
@@ -291,15 +297,26 @@ public class InferenceSlotScalingTest
         Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"{form} [{unit}]: work {string.Join(", ", work)}");
     }
 
+    // SPEC 10.8 (PLAN G1569, DECISIONS BU-294 (b), t7-deep): a self-call whose parameter nests its slot d levels deep meets the caller's
+    // identical Type at every level, so Infer walks each level once more (MentionsSlots) and binds T' := T at the leaf, about d²/2
+    // visits bounded by the source's Type depth (V; UnboundTypeArgument_Kd before). The call's selection work is one candidate's at
+    // every depth.
+    [Fact]
+    public void ASelfCallsDeepIdenticalPatternBindsItsSlotAtEachDepth()
+    {
+        long[] work = [.. new[] { 10, 20, 40 }.Select(static d => Work(Bound(
+            $"func f<T>(x: ref/{string.Concat(Enumerable.Repeat("Option<", d))}T{new string('>', d)}) -> i32\n    return f(x)\n")))];
+        Assert.True(work[0] > 0 && work[0] == work[1] && work[1] == work[2], $"t7-deep [G1569]: work {string.Join(", ", work)}");
+    }
+
     // R7-P1's cost rows for the own paths P3 merges into the one call pipeline (R7-P0's census §1): a chain of depth 10, 20 and 40, each
     // level one call of the form, valid (SPEC 10.1, 10.4, 10.5.1): a Function-typed value (vc), an overloaded Function Item selected at a
     // parameter's Function Type (fi), an implicit constructor whose omitted base clause selects its base's (ic, a chain of derived structs,
     // SPEC 6.3.6) and an enum Case whose payload is a direct call's result (ec). The work is the shared pipeline's count, as in the rows above;
-    // a form whose own path that count does not see today is Explicit until P3 routes it through the pipeline: on dev 1c6bc5939 fi, ic
-    // and ec grow linearly, while value calls are not counted at all (vc's count is 0 at every depth, and a check at depths 10 to 80
-    // shows no growth in time either), so vc states that P3's pipeline counts them. No existing row pins vc's form.
+    // R7-P3 a3 (DECISIONS R7-M132) counts each value call's rows, their mappings and trials, which the count did not see before (vc's work was
+    // 0 at every depth), so every form grows linearly. No existing row pins vc's form.
     [Theory]
-    [InlineData("P3", "vc", Explicit = true)]
+    [InlineData("guard", "vc")]
     [InlineData("guard", "fi")]
     [InlineData("guard", "ic")]
     [InlineData("guard", "ec")]
@@ -353,7 +370,7 @@ public class InferenceSlotScalingTest
     [Trait("Purpose", "Allocation")]
     public void WarmLargeSlotSetsReuseTheirTailStorage()
     {
-        var c = MinimalEmissionTest.Analyze(Wide(130, true));
+        var c = MinimalEmissionTest.Analyze(Wide(130, "constructor"));
         var complete = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => complete &= c.Bind().IsComplete));
         Assert.True(complete, MinimalEmissionTest.Describe(c));
@@ -472,11 +489,22 @@ public class InferenceSlotScalingTest
         return metrics.Mappings + metrics.Comparisons + metrics.CandidateChecks;
     }
 
-    private static string Wide(int count, bool constructor, bool unbound = false)
+    // `count` slots T0.. of a function, a constructor's structure or a method: the method's own slot is the last, T(count - 1), after
+    // its container's T0..T(count - 2) in its call slots, fixed by the receiver; `unbound` leaves the last slot without a parameter.
+    private static string Wide(int count, string form, bool unbound = false)
     {
         var slots = string.Join(", ", Enumerable.Range(0, count).Select(i => $"T{i}"));
         var parameters = string.Join(", ", Enumerable.Range(0, count - (unbound ? 1 : 0)).Select(i => $"p{i}: T{i}"));
         var values = string.Join(", ", Enumerable.Repeat("n", count - (unbound ? 1 : 0)));
+        if (form == "method")
+        {
+            var outer = string.Join(", ", Enumerable.Range(0, count - 1).Select(i => $"T{i}"));
+            var closed = string.Join(", ", Enumerable.Repeat("i32", count - 1));
+            return $"struct Wide<{outer}>\n    public var n: i32 = 0\n    public func wide<T{count - 1}>(self: ref/Self, {parameters}) => ()\n" +
+                $"func call(w: ref/Wide<{closed}>, n: i32)\n    w.wide({values})\n";
+        }
+
+        var constructor = form == "constructor";
         return (constructor ? $"struct Wide<{slots}>\n    public init({parameters}) => ()\n" : $"func wide<{slots}>({parameters}) => ()\n") +
             "let n: i32 = 42\n" + (constructor ? "let result = Wide.init" : "wide") + $"({values})";
     }

@@ -37,7 +37,7 @@ internal static class ArtifactFiles
             {
                 Thread.Sleep(delay);
             }
-            catch (Exception ex) when (IsOutputFailure(ex))
+            catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
             {
                 throw new IOException($"The file could not be replaced: {destination}. {ex.Message}", ex);
             }
@@ -122,12 +122,6 @@ internal static class ArtifactFiles
         return true;
     }
 
-    // A failure of an output file or directory, which its writer reports as the output's (DECISIONS R5-M169).
-    internal static bool IsOutputFailure(Exception ex) => ex is IOException or UnauthorizedAccessException;
-
-    // Another handle holds the file: ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33). An access denial is not one.
-    internal static bool IsSharingFailure(Exception ex) => ex is IOException && (ex.HResult & 0xFFFF) is 32 or 33;
-
     internal static void CheckPath(string path)
     {
         // An option: a leading '-', or a slash-prefixed linker option, which is also a fully qualified Unix path.
@@ -141,5 +135,5 @@ internal static class ArtifactFiles
     }
 
     // An access denial or a sharing failure; a missing source or directory is not transient.
-    private static bool IsTransientReplaceFailure(Exception ex) => ex is UnauthorizedAccessException || IsSharingFailure(ex);
+    private static bool IsTransientReplaceFailure(Exception ex) => ex is UnauthorizedAccessException || FileFailures.IsSharingFailure(ex);
 }

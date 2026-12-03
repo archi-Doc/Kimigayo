@@ -65,6 +65,31 @@ public class SyntaxEditInvalidationTest
         Assert.Null(c.Binding.IndexerCall(index, true));
     }
 
+    // R7-P11d-2 (probe N6, fix (a)): a view's element call cached by an earlier pass is not reused as an indexer call once an edit
+    // changes the receiver's Type. After `var box = values.sliceUniq()` becomes `var box = Box.init()`, box[0] binds Box's index, an
+    // unpinned call that keeps its member callee: the reuse test reads the cached call's pin (DECISIONS R7-M210).
+    [Fact]
+    public void AnEditedReceiverLeavesNoViewCallForTheIndexer()
+    {
+        const string Viewed = "struct Box\n    Self is UniqIndexable<isize>\n    associate Element is i32\n    var value: i32 = 0\n    public init() => ()\n" +
+            "    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/i32 during self => self.value@uniq\n" +
+            "func f(values: uniq/[2 of i32]) -> i32\n    var box = values.sliceUniq()\n    let n = box[0]\n    return n\n";
+        var c = MinimalEmissionTest.Analyze(Viewed);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var index = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IndexKoto>());
+        Assert.NotNull(c.Binding.IndexerCall(index, false));
+        var declaration = BoxDeclaration(c);
+        var donor = BoxDeclaration(MinimalEmissionTest.Analyze(Viewed.Replace("values.sliceUniq()", "Box.init()", StringComparison.Ordinal)));
+        ParseTestHelper.Detach(donor, new CodeBlockKoto(donor.CodeContext));
+        Assert.True(KotoHelper.Replace(declaration.Parent!, declaration, donor));
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.IsType<MemberAccessKoto>(c.Binding.IndexerCall(index, false)!.Method);
+
+        static VariableKoto BoxDeclaration(Compilation compilation)
+            => KotoTree.Walk(compilation.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "box");
+    }
+
     // A pattern node indexed by an earlier pass keeps no pattern row once an edit moves it into an expression: after `1 => 5`
     // becomes `2 => 1`, the old pattern `1` now the arm's body, the body binds as in a fresh compilation (ResetMatches empties the
     // IndexedPatterns family; a stale row would trip BindNodeCore's pattern guard).
@@ -120,13 +145,92 @@ public class SyntaxEditInvalidationTest
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified);
         var call = Call(c);
         var current = call.ArgumentNodes[0];
-        var replacement = self ? current : call.Method;
+        var replacement = self ? current : call.Method!;
         var version = c.Kotonoha.Syntax.Version;
         Assert.Throws<InvalidOperationException>(() => KotoHelper.Replace(call, current, replacement));
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified);
         Assert.Equal(version, c.Kotonoha.Syntax.Version);
         Assert.Same(current, call.ArgumentNodes[0]);
         ParseTestHelper.VerifyParents(c.Kotonoha.RootKoto);
+    }
+
+    // DECISIONS R7-M160: an edit through each entry (ReplaceAt, ReplaceChild, RemoveAttribute, a container's Clear, and a `for` loop's
+    // slot), then a rebind, gives the facts a compilation gives whose first Bind follows the same edit: every tree node's semantic line
+    // and HIR row, and the records (SemanticSnapshotTest.SemanticPrinter). Both trees hold the same nodes at the same source spans, so
+    // the snapshot compares every node the numbering reaches. The ReplaceArgument row is a defect's regression: the Type use
+    // `Array<i32>` keeps its published selection (Binding.NamePath), and the edit's reset of its symbol threw (R7-N1e2-1R).
+    [Theory]
+    [InlineData("ReplaceArgument")]
+    [InlineData("ReplaceChild")]
+    [InlineData("RemoveAttribute")]
+    [InlineData("Clear")]
+    [InlineData("For")]
+    public void AnEditThenARebindEqualsABindAfterTheEdit(string entry)
+    {
+        var (source, edit) = Edit(entry);
+        var edited = MinimalEmissionTest.Analyze(source);
+        edit(edited);
+        var fresh = Compilation.CreateForTest();
+        Assert.True(fresh.Prepare(TargetProfile.Windows.Target));
+        fresh.Kotonoha.AddSource(new SourceDocument("Hello.kimi", source));
+        edit(fresh);
+        Assert.Equal(Snapshot(fresh), Snapshot(edited));
+    }
+
+    // A row's source and its edit, each replacement parsed from the edited source and detached.
+    private static (string Source, Action<Compilation> Edit) Edit(string entry)
+    {
+        const string Loop = "func total() -> i32\n    var values = Values.init()\n    var others = Values.init()\n    var sum = 0\n" +
+            "    for item in values\n        sum += item\n    return sum\n";
+        return entry switch
+        {
+            "ReplaceArgument" => ("func count(a: Array<i32>) -> i32\n    return 0\n", static c =>
+            {
+                var argument = Donor<GenericsKoto>("func count(a: Array<i64>) -> i32\n    return 0\n").ArgumentNodes[0];
+                Walk<GenericsKoto>(c).ReplaceArgument(0, ParseTestHelper.Detach(argument, new CodeBlockKoto(argument.CodeContext)));
+            }),
+            "ReplaceChild" => (Source, static c =>
+            {
+                var body = Twice(ParseTestHelper.ParseSuccess(Source.Replace("n * 2", "n * 3", StringComparison.Ordinal)).RootKoto).ExpressionBody!;
+                var twice = Twice(c.Kotonoha.RootKoto);
+                Assert.True(KotoHelper.Replace(twice, twice.ExpressionBody!, ParseTestHelper.Detach(body, new CodeBlockKoto(body.CodeContext))));
+            }),
+            "RemoveAttribute" => ("#Layout(\"C\")\nstruct P\n    public var a: i32\n    public var b: u8\n", static c =>
+            {
+                var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "P");
+                Assert.True(type.RemoveAttribute(Assert.IsType<AttributeKoto>(type.AttributeChain)));
+            }),
+            "Clear" => ("$abort(\"before\")", static c =>
+            {
+                c.Kotonoha.RootKoto.Clear();
+                c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, "\n$abort(\"after\")");
+            }),
+            _ => (BorrowingIterationTest.Declarations(false) + Loop, static c =>
+            {
+                var iterable = Donor<ForKoto>(BorrowingIterationTest.Declarations(false) + Loop.Replace("in values", "in others", StringComparison.Ordinal)).Iterable;
+                var loop = Walk<ForKoto>(c);
+                Assert.True(KotoHelper.Replace(loop, loop.Iterable, ParseTestHelper.Detach(iterable, new CodeBlockKoto(iterable.CodeContext))));
+            }),
+        };
+
+        static T Donor<T>(string source) => KotoTree.Walk(ParseTestHelper.ParseSuccess(source).RootKoto).OfType<T>().Single();
+
+        static T Walk<T>(Compilation c) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<T>().Single();
+
+        static FunctionKoto Twice(DeclarationContainerKoto root)
+            => root.NestedContainers.Single(x => x.Name == "G").Members.OfType<FunctionKoto>().Single(x => x.Name == "twice");
+    }
+
+    // The semantic snapshot of a compilation bound after its edit, taken as SemanticSnapshotTest.Take takes a case's with its HIR rows.
+    private static string Snapshot(Compilation c)
+    {
+        c.Bind();
+        c.Binding.CheckStartup(OutputKind.Application);
+        HirTables.Publish(c);
+        c.Analyze();
+        var printer = new SemanticSnapshotTest.SemanticPrinter(hir: true);
+        printer.Print(c, c.Kotonoha);
+        return printer.ToString() + "\n" + printer.Hir;
     }
 
     private static IReadOnlyList<Koto> Statements(Compilation c) => c.Kotonoha.GeneratedFunction!.Body!.Items;

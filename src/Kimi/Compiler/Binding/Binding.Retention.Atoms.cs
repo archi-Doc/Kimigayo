@@ -13,11 +13,10 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 15.6.4 (DECISIONS R4-M116, BU-40, BU-66): the raw sources of the contract and of each erased signature being walked, each input
-    // once, in walk order: a raw argument (RetentionInput: null, its own value, and R′'s) and an input whose Type holds a raw layer stating
-    // no Origin as it is read, by value without passing a shared layer (RawSource; a layer stating one is a stated layer only, G147 rulings
-    // 39 and 44), with what the hold walk keeps of it there (DECISIONS BU-66, A2): Value where it holds the layer by value (a Tuple
-    // element, a Field, a Type argument), Chain past an exclusive borrow (what a chain of reads through the input carries, never the
-    // borrow's own Loans), the input's sources joined; reused.
+    // once, in walk order: a raw argument (RetentionInput: null, its own value) and an input whose Type holds a raw layer stating no
+    // Origin as it is read by value without passing a shared layer or a borrow (RawSource; a layer stating one is a stated layer only, G147
+    // rulings 39 and 44; past a borrow a raw layer is no borrow and retains nothing, SPEC 15.6.4), with what the hold walk keeps of it
+    // there (DECISIONS BU-66, A2): Value (a Tuple element, a Field, a Type argument), the input's sources joined; reused.
     private readonly List<(int Input, RetentionKind? Kind)> retentionRawSources = new();
 
     // The Origins the raw layers of the inputs state (SPEC 5.7 Fits and claims; DECISIONS BU-66 as amended by C-352), each with the kind the
@@ -66,7 +65,7 @@ public sealed partial class Binding
     // what lies past it so: past a pair layer only where its binder admits an exclusive Semantics (IsInvariantLayer, BU-3); past no
     // callable Type, shared layer (SharedLayer) or raw layer whose step at its position (`step`) is Shared. The atom walk narrows
     // RetentionAtom.HiddenWritable by it (RetentionWalk, RetentionParts), and a handed callable's write test descends by it
-    // (WrittenThrough: Filled's Fill.Writes, Handed, Routes), so the storage a writer reaches is decided by one rule.
+    // (WrittenThrough: Filled's Fill.Writes, Handed), so the storage a writer reaches is decided by one rule.
     private bool HiddenWritableBelow(BoundType type, HoldStep step)
         => TryPairLayer(type, out _, out _) ? IsInvariantLayer(type, this, null, default)
             : !IsCallable(type) && !SharedLayer(type) && step != HoldStep.Shared;
@@ -257,7 +256,8 @@ public sealed partial class Binding
     // The walk below a Type's own layer at a position of `variance` (RetentionWalk): its components, writable, shared and past a raw
     // layer's step as RetentionWalk states, and the content a raw layer's Origin lets the call write (RawContent); a Closure's components
     // are its environment as its body sees it (TyCtxt.ClosureEnvironment, DECISIONS R4-M148; one that does not substitute is the
-    // contract's Limit). A raw input's walk starts here, past its own layer's atom (RetentionInput). A raw layer of an input not past a
+    // contract's Limit), never past a raw layer stating no Origin (HoldStep.Address). A raw input's walk starts here, past its own layer's
+    // atom (RetentionInput). A raw layer of an input not past a
     // shared layer is classified by RawSource (a raw source, retentionRawSources, or stated, retentionRawStated; SPEC 15.6.4 at the raw source, DECISIONS
     // BU-66; a call writes through none past one, 5.2.1), and so is one a struct or enum there holds as a part of its value (StoredRawSources).
     private void RetentionParts(BoundType type, RetentionAtom at, OriginVariance variance, bool callable)
@@ -275,6 +275,11 @@ public sealed partial class Binding
         }
 
         var step = raw && !inside ? this.RawStepAt(type, null, null, at.Signature) : HoldStep.Address;
+        if (raw && !inside && step == HoldStep.Address)
+        {
+            return; // A raw layer stating no Origin: no borrow, so its pointee gives no atom, carrier or raw source (SPEC 15.6.4).
+        }
+
         var past = at.Shared || shared || step == HoldStep.Shared;
         var through = raw ? !past && step is HoldStep.Address or HoldStep.Static : at.Writable && !shared;
         var below = at with
@@ -290,7 +295,7 @@ public sealed partial class Binding
         for (var i = 0; i < type.Components.Count; i++)
         {
             var component = below with { Signature = Below(at.Signature, DeclaredComponent(at.Signature, type, i)) };
-            this.RetentionWalk(this.RetentionType(type.Components[i]), component, ComposeVariance(variance, ComponentVariance(type, i, this)), inside);
+            this.RetentionWalk(this.RetentionType(type.Components[i]), component, ComposeVariance(variance, ComponentVariance(type, i, this, null, default)), inside);
         }
 
         if (!inside && !past && at.Input >= 0 && (AdtDef.IsStruct(type) || AdtDef.IsEnum(type)))
@@ -303,11 +308,12 @@ public sealed partial class Binding
     // (G147 rulings 39 and 44): held by its own value where the input holds the position by value, else by its chain. A layer stating an
     // Origin as it is read there (ReadOrigin) retains as the borrow that Origin belongs to would (SPEC 15.6.4, 5.7), which the walk's
     // atoms name: it is a stated layer only (retentionRawStated), never a raw source. A layer stating none is one of the input's raw
-    // sources (SPEC 15.6.4 at the raw source, DECISIONS BU-66). Past a borrow, either is stated by that borrow's Origin too.
+    // sources where the input holds it by value (SPEC 15.6.4 at the raw source, DECISIONS BU-66); past a borrow it is none, since a raw
+    // layer is no borrow and retains nothing there. Past a borrow, a layer is stated by that borrow's Origin too.
     private void RawSource(BoundType layer, in RetentionAtom at)
     {
         var kind = at.Kind == RetentionKind.Value ? RetentionKind.Value : RetentionKind.Chain;
-        if (!this.RecordStatedOrigin(this.ReadOrigin(layer, at), at.Input, kind))
+        if (!this.RecordStatedOrigin(this.ReadOrigin(layer, at), at.Input, kind) && at.Kind == RetentionKind.Value)
         {
             this.retentionRawSources.Add((at.Input, kind));
         }

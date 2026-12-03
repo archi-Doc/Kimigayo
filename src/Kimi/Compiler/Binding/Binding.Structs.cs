@@ -52,7 +52,7 @@ public sealed partial class Binding
     {
         if (this.storageStack.Count != 0)
         {
-            throw new InvalidOperationException($"Storage preparation of {type.Name} was queried during another storage walk.");
+            throw new InvalidOperationException($"Storage preparation of {TyCtxt.Name(type)} was queried during another storage walk.");
         }
 
         var rejected = false;
@@ -86,8 +86,7 @@ public sealed partial class Binding
     internal BoundType? StorageInstance(BoundType type, Subst subst)
     {
         var binder = subst.Binder;
-        var originBinder = binder is FunctionKoto function ? function.OriginBinder : binder;
-        var result = this.Substitute(type, new CallSubstitution(originBinder, subst.Types, subst.Lengths, subst.Origins) { SlotOwner = binder, Images = subst.Inputs, Declaring = subst.Declaring });
+        var result = this.Substitute(type, this.SubstitutionOf(subst));
         if (result is not null)
         {
             result = this.ContractType(result, this.ConstraintScope(binder), subst.Self);
@@ -331,7 +330,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var path = this.NamePath(member.Left, scope, arity: -1);
+        var path = this.NamePath(member.Left, scope, arity: Omitted);
         var projection = path.End == PathEnd.Projection ? UseNode(member.Left) as MemberAccessKoto : null;
         var projected = projection is not null ? this.BindAssociatedProjection(projection, scope) : null;
         if (path.Symbol is null && projected is null)
@@ -564,7 +563,7 @@ public sealed partial class Binding
         var baseInitializer = call.Parent is FunctionKoto { IsConstructor: true } constructor && ReferenceEquals(constructor.BaseInitializer, call);
         var type = baseInitializer
             ? this.SelectionBase((StructKoto)((FunctionKoto)call.Parent!).BoundSymbol!.Scope.Owner)!
-            : this.memberSelections[(MemberAccessKoto)call.Method].DeclaringType!; // ConstructorMember's published declaring Type (C-i)
+            : this.memberSelections[(MemberAccessKoto)call.Method!].DeclaringType!; // ConstructorMember's published declaring Type (C-i)
         var count = owner.BoundSymbol!.Schema!.Origins.Count;
         if (count == 0)
         {
@@ -581,13 +580,20 @@ public sealed partial class Binding
 
         try
         {
-            // SPEC 10.8.1, 10.2: each argument is adapted as the trial adapts it, at the pattern under the slots its construction Type fixes.
-            var fixedSlots = ConstructionSlots(function, type);
+            // SPEC 10.8.1, 10.2: each argument is adapted as the trial adapts it, at the pattern under the slots its construction Type fixes,
+            // an own slot an inferred construction leaves open marked as the framed seeding marks it (OpenConstructionSlot).
+            Span<bool> open = stackalloc bool[type.Components.Count];
+            for (var i = 0; i < open.Length; i++)
+            {
+                open[i] = OpenConstructionSlot(owner, type, this.InfersConstruction(call), i);
+            }
+
+            var fixedSlots = ConstructionSlots(function, type) with { Open = open };
             for (var i = 0; i < call.ArgumentNodes.Count; i++)
             {
                 var slot = mapping[i];
                 if (function.Parameters[slot].Type.BoundType is { } pattern && call.ArgumentNodes[i].BoundType is { } actual &&
-                    this.AdaptInput(call.ArgumentNodes[i], FixedPattern.Of(this, pattern, fixedSlots), actual, scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
+                    this.AdaptInput(call.ArgumentNodes[i], FixedPattern.Of(this, pattern, fixedSlots, default), actual, scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                 {
                     this.MatchInputOrigins(this.StoredType(pattern, type)!, adapted, owner, origins, []);
                 }
@@ -596,7 +602,7 @@ public sealed partial class Binding
             var supplied = ExpectedConstructionOrigins(expected, type.Symbol);
             for (var i = 0; i < count; i++)
             {
-                origins[i] ??= i < supplied?.Count ? supplied[i] : this.CallRegion(call.Method, i);
+                origins[i] ??= i < supplied?.Count ? supplied[i] : this.CallRegion(call.Method!, i);
             }
 
             return this.WithOrigins(type, null, origins.AsSpan(0, count));

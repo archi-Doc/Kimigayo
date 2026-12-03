@@ -96,7 +96,7 @@ public sealed partial class Binding
             return this.InternConstraint(new(ConstraintKind.Error));
         }
 
-        generic.Identifier!.BoundSymbol = target;
+        generic.Identifier.BoundSymbol = target;
         Complete(generic.Identifier, BoundType.Unit);
         Complete(generic, BoundType.Boolean);
         return this.InternConstraint(new(ConstraintKind.Callable, subject, signature, mask: receiver));
@@ -240,7 +240,7 @@ public sealed partial class Binding
     // any owned callee's Borrow (PlaceOrigin), for the Closure literal itself a Borrow of its own temporary (ClosureTemporarySlot's atom),
     // by which the call substitutes ρ, as at a call through a named Closure.
     private BoundOrigin ReceiverImage(InvocationKoto call, in BoundArgumentOperation acquisition)
-        => acquisition.AdaptedType?.Origin ?? this.PlaceOrigin(call.Method);
+        => acquisition.AdaptedType?.Origin ?? this.PlaceOrigin(call.Method!);
 
     // SPEC 8.10, 15.8.2: the Closure Type a callable value's calls read, the one TryCallable reads its signature from and a value call
     // declares (R4-M159): the value without its acquisition layers (CallableCore), else its normalized Callable contract Type; null for
@@ -343,8 +343,8 @@ public sealed partial class Binding
     // Exclusive one, through the same checked projection as the explicit spelling; the payload offers no Take.
     // The checks follow SPEC 7.3's order: the operation's legality and authority (a payload offers no Take and rc/arc/objref only Read),
     // then the acquisition, whose unimplemented forms are located limits; a Shared call needs no Sealed proof, as an open View's
-    // shared receiver does not (SPEC 13.5.5). A handle Place is lent as SPEC lends it (LendsHandle), its static root failing the handle
-    // alone (LendsHandle's outcome, which AcquireValueCallee judges), the call bound on (SPEC 23.1.2).
+    // shared receiver does not (SPEC 13.5.5). A handle Place is lent as SPEC lends a receiver's (OwnedLending), its refusal failing the
+    // handle alone (the outcome AcquireValueCallee judges), the call bound on (SPEC 23.1.2).
     private CalleeOutcome FormPayloadReceiver(Koto handle, SemanticsKind receiver, BindingScope scope, out BoundArgumentOperation operation)
     {
         operation = default;
@@ -363,7 +363,7 @@ public sealed partial class Binding
             return CalleeOutcome.Write;
         }
 
-        var unsupported = this.IndirectObjectCallee(handle) || (!view && !this.LendsHandle(handle, this.LendFold(handle, scope, receiver == SemanticsKind.Uniq), out _));
+        var unsupported = this.IndirectObjectCallee(handle) || (!view && this.OwnedLending(handle, scope, receiver == SemanticsKind.Uniq, false, receiver: true, fixedExpectation: false) != BindingFailure.None);
         var adapted = (BoundType?)null;
         if (!unsupported && receiver == SemanticsKind.Ref)
         {
@@ -397,23 +397,23 @@ public sealed partial class Binding
         switch (this.FormValueCallee(call, scope, receiver, out receiverOperation, out var copy))
         {
             case CalleeOutcome.Write:
-                this.FailWrite(call, call.Method);
+                this.FailWrite(call, call.Method!);
                 return false;
             case CalleeOutcome.ObjectAuthority:
-                this.FailObjectAuthority(call, call.Method);
+                this.FailObjectAuthority(call, call.Method!);
                 return false;
             case CalleeOutcome.TransferRequired:
                 if (!this.ProofRestsOnLimit(call, copy))
                 {
-                    this.FailAcquisition(call, BindingFailure.TransferRequired, call.Method);
+                    this.FailAcquisition(call, BindingFailure.TransferRequired, call.Method!);
                 }
 
                 return false;
             case CalleeOutcome.Located:
-                this.RecordLocated(call, call.Method.Span);
+                this.RecordLocated(call, call.Method!.Span);
                 return false;
             case CalleeOutcome.LendsCallee:
-                _ = this.JudgeSelectedInput(call.Method, ArgumentOperationKind.Borrow, receiver, null, null);
+                _ = this.JudgeSelectedInput(call.Method!, ArgumentOperationKind.Borrow, receiver, null, null);
                 return true;
             case CalleeOutcome.LendsHandle:
                 _ = this.JudgeSelectedInput(receiverOperation.Source!, ArgumentOperationKind.PayloadProjection, receiver, null, null);
@@ -428,14 +428,14 @@ public sealed partial class Binding
     // acquisition), with the Copy verdict a TransferRequired rests on (`copy`; Proven otherwise).
     private CalleeOutcome FormValueCallee(InvocationKoto call, BindingScope scope, SemanticsKind receiver, out BoundArgumentOperation receiverOperation, out ConstraintProof copy)
     {
-        var receiverType = call.Method.BoundType!;
+        var receiverType = call.Method!.BoundType!;
         receiverOperation = default;
         copy = ConstraintProof.Proven;
         var terminal = ComparisonReferent(receiverType, out var layers);
         var callable = CallableCore(receiverType)!;
         var read = layers != 0 && receiver == SemanticsKind.Ref && !ReferenceEquals(callable, terminal);
-        var handle = !read && this.ObjectCases(terminal, scope, out _) != SemanticsMask.None ? call.Method
-            : receiver != SemanticsKind.Owner && KotoHelper.UnwrapParentheses(call.Method) is ConversionKoto { ConversionBinding: ConversionBinding.PayloadFollow } follow ? follow.Left : null;
+        var handle = !read && this.ObjectCases(terminal, scope, out _) != SemanticsMask.None ? call.Method!
+            : receiver != SemanticsKind.Owner && KotoHelper.UnwrapParentheses(call.Method!) is ConversionKoto { ConversionBinding: ConversionBinding.PayloadFollow } follow ? follow.Left : null;
         if (handle is not null)
         {
             return this.FormPayloadReceiver(handle, receiver, scope, out receiverOperation);
@@ -451,7 +451,7 @@ public sealed partial class Binding
             }
 
             // SPEC 7.7.3: a Consuming call Copies a Copy closure; a Non-Copy closure Place needs c@move().
-            return receiverType.Semantics == SemanticsKind.Owner && this.IsBarePlace(call.Method) &&
+            return receiverType.Semantics == SemanticsKind.Owner && this.IsBarePlace(call.Method!) &&
                 (copy = this.ProveCopy(receiverType, this.ConstraintScope(call), call)) != ConstraintProof.Proven ? CalleeOutcome.TransferRequired : CalleeOutcome.Formed;
         }
 
@@ -463,22 +463,22 @@ public sealed partial class Binding
             // capability (ReferentAuthority: `ref/F` supplies no Exclusive call). One layer in its own mode over the Callable itself is the
             // bare acquisition (SPEC 3.5): a `ref` Copied (a value operation, as AdaptInput's), a stored `uniq` Reborrowed. The MIR builder
             // types the acquisition by the operation's AdaptedType.
-            if (receiver == SemanticsKind.Uniq && this.ReferentAuthority(call.Method) == SemanticsKind.Ref)
+            if (receiver == SemanticsKind.Uniq && this.ReferentAuthority(call.Method!) == SemanticsKind.Ref)
             {
                 return CalleeOutcome.Write;
             }
 
-            var reborrow = this.types.Reference(receiver, callable, this.ReferentOrigin(call.Method, receiverType, layers));
+            var reborrow = this.types.Reference(receiver, callable, this.ReferentOrigin(call.Method!, receiverType, layers));
             var own = layers == 1 && receiverType.Semantics == receiver && !read;
             receiverOperation = own && receiver == SemanticsKind.Ref
-                ? new(call.Method, receiverType, null, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, AdaptedType: reborrow)
-                : new(call.Method, receiverType, null, ArgumentOperationKind.Reborrow, own ? ArgumentAdaptation.SameSemanticsReborrow : ArgumentAdaptation.CrossSemanticsBorrow, AdaptedType: reborrow);
+                ? new(call.Method!, receiverType, null, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, AdaptedType: reborrow)
+                : new(call.Method!, receiverType, null, ArgumentOperationKind.Reborrow, own ? ArgumentAdaptation.SameSemanticsReborrow : ArgumentAdaptation.CrossSemanticsBorrow, AdaptedType: reborrow);
             return CalleeOutcome.Formed;
         }
 
         // SPEC 7.3, 7.7.3: the callee is a Receiver Expression, acquired exclusively without a spelling when its lending point is
         // exclusively writable; a let-bound closure Place is never Copied instead.
-        if (receiver == SemanticsKind.Uniq && receiverType.Semantics == SemanticsKind.Owner && this.IsBarePlace(call.Method) && !this.LendsPlace(call.Method, scope, true, out _))
+        if (receiver == SemanticsKind.Uniq && receiverType.Semantics == SemanticsKind.Owner && this.IsBarePlace(call.Method!) && !this.LendsPlace(call.Method!, scope, true, out _))
         {
             return CalleeOutcome.Write;
         }
@@ -487,8 +487,9 @@ public sealed partial class Binding
     }
 
     [Transitional("R7", Reason = "A part's structural misfit fails the call with no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the call's NoApplicableCandidate from an earlier part of the same fit loop or from AcquireValueCallPart, so a Record per misfit may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
-    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, BoundType signature, SemanticsKind receiver = SemanticsKind.Ref)
+    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver)
     {
+        var signature = row.Signature.FunctionType!;
         // A function value has no Type parameters of its own, so explicit Type arguments select nothing (SPEC 7.7, 12.5.2);
         // the receiver checks below read the bound callee, which a generic application never is.
         if (call.Method is GenericsKoto)
@@ -501,7 +502,7 @@ public sealed partial class Binding
         // callee's, which keeps the node's slot. The parts are then bound on their own, outside the call's consultation (CompleteUnselected),
         // none a prerequisite of either record.
         var acquired = this.AcquireValueCallee(call, scope, receiver, out var receiverOperation);
-        if (!MapValueCallArguments(call, signature).Valid)
+        if (!row.ArgumentMap.Valid)
         {
             return this.Record(call, BindingFailure.NoApplicableCandidate, []);
         }
@@ -517,7 +518,7 @@ public sealed partial class Binding
         // beside the Exclusive one. That formation records nothing and cannot fail where the Exclusive one was formed (a shared lending
         // holds wherever an exclusive one does, SPEC 15.6.2; its static root is judged once, above), so its failure is a broken contract
         // (DECISIONS BU-102).
-        var closureType = this.CallableClosure(this.CalledThrough(call.Method.BoundType!, scope), scope);
+        var closureType = this.CallableClosure(this.CalledThrough(call.Method!.BoundType!, scope), scope);
         var decider = receiver == SemanticsKind.Uniq && closureType is not null && BoundClosure.Of(closureType)!.CaseFreeReceiver == SemanticsKind.Ref ? closureType : null;
         var sharedReceiver = default(BoundArgumentOperation);
         if (decider is not null && this.FormValueCallee(call, scope, SemanticsKind.Ref, out sharedReceiver, out _) is not (CalleeOutcome.Formed or CalleeOutcome.LendsCallee or CalleeOutcome.LendsHandle))
@@ -529,7 +530,7 @@ public sealed partial class Binding
         var count = ReferenceEquals(parameters, BoundType.Unit) ? 0 : parameters.Components.Count;
         // A per-call input is one bound by the callee's own binder; an input written over a fixed Origin of the calling body is fitted
         // as written.
-        var ownBinder = CalleeBinder(call.Method.BoundType, signature);
+        var ownBinder = CalleeBinder(call.Method!.BoundType, signature);
         var operations = this.argumentOperationScratch.Rent(count + 1);
         operations[count] = default; // Common call-relation helpers reserve the last slot for a receiver.
         var instantiated = this.RentTypes(count);
@@ -595,7 +596,7 @@ public sealed partial class Binding
 
                 // An input's located limits (JudgeSelectedInput): a Borrow of a static root fails it, its relations waiting for P42; a
                 // Shortened Reborrow is recorded beside it, its fit judged.
-                if (!this.JudgeSelectedInput(at, operations[i].Kind, parameter.Semantics, operations[i].SourceType, operations[i].AdaptedType) && !this.CheckTypeUse(instantiated[i], parameter, at, out var failure))
+                if (!this.JudgeSelectedInput(at, operations[i].Kind, parameter.Semantics, operations[i].SourceType, operations[i].AdaptedType) && !this.CheckTypeUse(instantiated[i], parameter, at, OriginVariance.Covariant, out var failure))
                 {
                     var erasure = instantiated[i] is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } && parameter.Kind == BoundTypeKind.Function;
                     if (failure.Kind == ComparisonFailureKind.Shape && !erasure)
@@ -635,7 +636,7 @@ public sealed partial class Binding
 
             if (conditioned is not null)
             {
-                this.JudgeCallClauses(call, conditioned, operations.AsSpan(0, count + 1), origins, argumentOrigins, null, solved: null);
+                this.FormCallClauses(call, conditioned, new(conditioned), operations.AsSpan(0, count + 1), origins, argumentOrigins, null, solved: null);
             }
 
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.
@@ -661,7 +662,7 @@ public sealed partial class Binding
             var declaredSignature = closureType is not null ? this.ClosureDefinitionSignature(closureType)! : signature;
             signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs, result]);
             var plan = call.CallStorage ??= new();
-            plan.SetValue(call.Method, signature, operations.AsSpan(0, count), declaredSignature, receiverOperation, receiver);
+            plan.SetValue(call.Method!, signature, operations.AsSpan(0, count), declaredSignature, receiverOperation, receiver);
             plan.SetCaseReceiver(decider, sharedReceiver);
             return Complete(call, result);
         }

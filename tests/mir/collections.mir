@@ -41,20 +41,26 @@ fn grow @4
       StorageDead(_5) @17 s1
       StorageLive(_9) @23 s1
     * _9 = len((*_1)) @23 s1
-      goto bb5 check bb6 @22 s1
+      goto bb6 check bb7 @22 s1
   bb2:
       return @4
   bb3:
       _0 = move _10 @4
       goto bb2 @4
   bb4:
-      StorageDead(_9) @23 s1
+      StorageDead(_2) @9
+      StorageDead(_1) @5
       goto bb3 @4
   bb5:
-      _10 = move _9 @22 s1
-      goto bb4 @22 s1
-  bb6:
       StorageDead(_9) @23 s1
+      goto bb4 @4
+  bb6:
+      _10 = move _9 @22 s1
+      goto bb5 @22 s1
+  bb7:
+      StorageDead(_9) @23 s1
+      StorageDead(_2) @9
+      StorageDead(_1) @5
       unreachable @11
 fn lookup @26
   _0: i32 return @33
@@ -77,6 +83,8 @@ fn lookup @26
       StorageDead(_3) @34
       drop _2 -> bb2 [keep] @32
   bb2:
+      StorageDead(_2) @32
+      StorageDead(_1) @27
       return @34
 fn iterate @37
   _0: i32 return @42
@@ -98,14 +106,14 @@ fn iterate @37
   _16: RangeIterator<i32> temp @54 s1
   _17: Kimi.Range<i32, i32> temp @56 s1
   _18: Option<i32> temp (Subject) @54 s1
-  _19: uniq/RangeIterator<i32> temp @93 s1
-  _20: isize temp @100 s1
+  _19: uniq/RangeIterator<i32> temp @89 s1
+  _20: isize temp @96 s1
   _21: i32 var i @55 s4
   _22: () temp @59 s4
   _23: () temp @60 s5
   _24: i32 temp @62 s5
   _25: uniq/i32 temp @60 s5
-  _26: isize temp @101 s1
+  _26: isize temp @97 s1
   _27: i32 temp @64 s1
   _28: i32 temp (Result) @37
   s1: lexical in s0 @43
@@ -182,8 +190,8 @@ fn iterate @37
       goto bb12 @54 s1
   bb12:
       StorageLive(_18) @54 s1
-      StorageLive(_19) @93 s1
-      _19 = &uniq two-phase _16: uniq/RangeIterator<i32> @93 s1
+      StorageLive(_19) @89 s1
+      _19 = &uniq two-phase _16: uniq/RangeIterator<i32> @89 s1
       _18 = next(move _19) -> bb16 @54 s1
   bb13:
       StorageDead(_17) @56 s1
@@ -191,17 +199,17 @@ fn iterate @37
       StorageDead(_15) @54 s1
       StorageLive(_27) @64 s1
     * _27 = copy _2 @64 s1
-      goto bb24 check bb25 @63 s1
+      goto bb25 check bb26 @63 s1
   bb14:
-      StorageLive(_26) @101 s1
-      _26 = discriminant(_18) @101 s1
-      switch copy _26 [1: bb18, otherwise: bb15] @101 s1
+      StorageLive(_26) @97 s1
+      _26 = discriminant(_18) @97 s1
+      switch copy _26 [1: bb18, otherwise: bb15] @97 s1
   bb15:
       unreachable @54 s1
   bb16:
-      StorageLive(_20) @100 s1
-      _20 = discriminant(_18) @100 s1
-      switch copy _20 [0: bb17, otherwise: bb14] @100 s1
+      StorageLive(_20) @96 s1
+      _20 = discriminant(_18) @96 s1
+      switch copy _20 [0: bb17, otherwise: bb14] @96 s1
   bb17:
       StorageLive(_21) @55 s4
       _21 = move (_18 as case 0).0 @55 s4
@@ -219,17 +227,17 @@ fn iterate @37
       _22 = const () @59 s5
       StorageDead(_22) @59 s4
       StorageDead(_21) @55 s4
-      StorageDead(_20) @100 s1
-      StorageDead(_19) @93 s1
+      StorageDead(_20) @96 s1
+      StorageDead(_19) @89 s1
       StorageDead(_18) @54 s1
       goto bb12 @59 s4
   bb18:
       _15 = const () @54 s1
       goto bb19 @54 s1
   bb19:
-      StorageDead(_26) @101 s1
-      StorageDead(_20) @100 s1
-      StorageDead(_19) @93 s1
+      StorageDead(_26) @97 s1
+      StorageDead(_20) @96 s1
+      StorageDead(_19) @89 s1
       StorageDead(_18) @54 s1
       goto bb13 @37
   bb20:
@@ -238,15 +246,19 @@ fn iterate @37
       _0 = move _28 @37
       goto bb20 @37
   bb22:
-      StorageDead(_2) @44 s1
+      StorageDead(_1) @38
       goto bb21 @37
   bb23:
-      StorageDead(_27) @64 s1
+      StorageDead(_2) @44 s1
       goto bb22 @37
   bb24:
-      _28 = move _27 @63 s1
-      goto bb23 @63 s1
+      StorageDead(_27) @64 s1
+      goto bb23 @37
   bb25:
+      _28 = move _27 @63 s1
+      goto bb24 @63 s1
+  bb26:
       StorageDead(_27) @64 s1
       StorageDead(_2) @44 s1
+      StorageDead(_1) @38
       unreachable @43

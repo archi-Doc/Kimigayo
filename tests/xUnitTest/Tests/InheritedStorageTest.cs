@@ -81,8 +81,9 @@ public class InheritedStorageTest
     // SPEC 6.3.4, 7.3.2-7.3.3: a call whose group has a receiver shape acquires the construction receiver, before or after placement and
     // whatever the receiver form: one InvalidAssignment_Kd at the call's own `self` (an empty snippet), the call resting on it. The call's
     // independent failures keep their records (SPEC 23.1.2): a failed argument, a mismatched one, a failed Type argument, a waiting
-    // anonymous function, an object-borrow receiver's fit. A Type function named through `self` takes no receiver and keeps the general
-    // rules' record; before placement A1's record stays (PLAN G1324). Each record is a code and the snippet it spans, after the call.
+    // anonymous function, an object-borrow receiver's fit. Before placement A1's record stays (PLAN G1324). Each record is a code and the
+    // snippet it spans, after the call. A Type function named through `self` takes no receiver: the value path fails at `self.seed`
+    // (QualificationRequired_Kd, SPEC 9.6 ¶2, O-569 (a)), and the call rests on it.
     [Theory]
     [InlineData(Placed + "        let h = self.peek()\n    func peek(self: ref/Self) -> i32 => self.a\n", "self.peek()", "InvalidAssignment_Kd|")]
     [InlineData(Placed + "        self.bump()\n    func bump(self: uniq/Self) => self.a += 1\n", "self.bump()", "InvalidAssignment_Kd|")]
@@ -94,7 +95,7 @@ public class InheritedStorageTest
     [InlineData(Placed + "        let h = self.pick<Missing>(1)\n    func pick<T>(self: ref/Self, x: i32) -> i32 => x\n", "self.pick<Missing>(1)", "InvalidAssignment_Kd|", "UnresolvedBinding_Kd|Missing")]
     [InlineData(Placed + "        let h = self.apply(func (x) => x + missing)\n    func apply(self: ref/Self, f: (i32) -> i32) -> i32 => f(self.a)\n", "self.apply(func (x) => x + missing)", "InvalidAssignment_Kd|", "UnresolvedBinding_Kd|missing")]
     [InlineData("open " + Placed + "        let h = self.g()\n    public virtual func g(self: objref/Self) -> i32 => self.a\n", "self.g()", "InvalidAssignment_Kd|", "NoApplicableOverload_Kd|self.g()")]
-    [InlineData(Placed + "        let h = self.seed(1)\n    func seed(x: i32) -> i32 => x + 1\n", "self.seed(1)", "NoApplicableOverload_Kd|self.seed(1)")]
+    [InlineData(Placed + "        let h = self.seed(1)\n    func seed(x: i32) -> i32 => x + 1\n", "self.seed(1)", "QualificationRequired_Kd|self.seed")]
     public void AMethodCallOnTheConstructionReceiverIsRecordedAtItsReceiver(string declarations, string call, params string[] records)
     {
         var source = declarations + "public func main() => ()\n";

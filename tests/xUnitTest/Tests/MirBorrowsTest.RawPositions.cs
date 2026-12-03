@@ -20,16 +20,15 @@ public sealed partial class MirBorrowsTest
     // (h01, `Projection[cell]`; a04, the input `a` its binder states by `uniq`), so the call may store v there and `z = 5` errs. Both pass
     // `h: uniq/Wrap<U>`, put2's own Type parameter: `h.value`, storage of U, holds no `raw/u8` (SPEC 15.6.4; the owner's O-360 (a)), but
     // the holder U's layer addresses is reached, hidden or not, and takes what the borrows its Origin belongs to admit (5.7 Calls; the
-    // owner's O-312 (a); PLAN G935 c3-5 reverts c2's relabel of the two to valid; a04's `let vw` record comes back as on fcd6a5381).
-    // h01s is the same with a shown Type argument: put2s
-    // writes `Wrap<raw/u8>` in its own Type expression, so `h.value` is a raw layer without an Origin the call writes, which may keep v
-    // (SPEC 15.6.4, 5.7 Calls "a Type argument's ... included"), and `z = 5` errs while h is used after.
+    // owner's O-312 (a); PLAN G935 c3-5 reverts c2's relabel of the two to valid). h01s is the same with a shown Type argument: put2s
+    // writes `Wrap<raw/u8>` in its own Type expression, so `h.value` is a raw layer without an Origin the call writes, and `z = 5` errs
+    // while h is used after. V from B1a (S2-h2: a raw layer is no borrow in an argument or in what may retain it): v's raw layer keeps
+    // nothing in `cell`, so i01's and i02's `cell@ref` and a04's `let vw` give no record; each `z = 5` stays.
     [Fact]
     public void AMethodsLayerStatingItsSlotReadsItsDeclaredSignature()
         => Assert.Equal(
             [
-                "i01: z = 5", "i01: cell@ref", "i02: z = 5", "i02: cell@ref", "h01: cell@ref", "h01: z = 5", "h01s: z = 5",
-                "a04: z = 5", "a04: let vw: ViewA04 during a = ViewA04.init(r)",
+                "i01: z = 5", "i02: z = 5", "h01: cell@ref", "h01: z = 5", "h01s: z = 5", "a04: z = 5",
             ],
             Problems("""
                 func putAny<U, V>(t: uniq/U, v: V) => ()
@@ -193,15 +192,16 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 5.7 Authority, 5.2.1 condition 3 (DECISIONS BU-113, PLAN G493): a Type argument's raw layer is judged where its Origin is bound,
     // by the binder's declared inputs, never by the callee's instantiated ones. Where the caller states `a` by `uniq` as well as `ref`, the
-    // callee may store v through it and `z = 5` (or the scope end, e02 and e03) errs: s01, s03 (a method), s05 (a nested Type argument),
+    // callee may store v through it and `z = 5` errs: s01, s03 (a method), s05 (a nested Type argument),
     // a02 (a Tuple) and a03 (`ref` through a `ref`-kept slot) err, as on f69d55e12; G148 (1)'s route (BU-108, W-42) accepted s01, s03,
     // s05, a03 and e02/e03 by counting the callee's Type argument `V = ref/… during a`. In s01, s02, s04, s05, a02, a03 and e02 the layer
     // lies in the binding of the callee's own Type parameter: `w.value` (s04: `*w`), storage of that U, holds `v` or `k` only where a
     // premise makes it one (SPEC 15.6.4; the owner's O-360 (a)), but the holder the layer
     // addresses is reached, hidden or not, and takes what the borrows its Origin belongs to admit (5.7 Calls; the owner's O-312 (a);
-    // PLAN G935 c3-5 reverts c2's relabel of these rows to valid). a03's `let vw` record comes back with them as on fcd6a5381, an
-    // over-report on an invalid program (k's own value, a borrow of vw, fits no `raw/u8` holder; the holder past the layer is read as
-    // the input writes it). Where the binder states `a` only by `ref`, a pointer stating it has no write authority, so
+    // PLAN G935 c3-5 reverts c2's relabel of these rows to valid). V from B1a (S2-h2: a raw layer is no borrow in an argument or in what
+    // may retain it; S2-h3: a raw argument retains nothing): a03's `let vw` and the scope ends of e02 and e03 give no record (the scope
+    // end erred while the holder past the layer kept w's Loan). Where the binder states `a` only by `ref`, a pointer stating it has no
+    // write authority, so
     // v01, v02, v03 and r20 (`Wrap.put<U>`) are valid (v02 and r20 erred before), and b01's body-formed `uniq` borrow during `a` does
     // not count (5.2.1); e01 is a guard. A generic's Function Item has that generic's declared signature, so s01 through
     // `let f = g<…>` errs too (t04i; t04v valid). A Closure environment's layer is judged by its binder as well: `ref` alone keeps t10v and t10w valid (they erred
@@ -216,8 +216,7 @@ public sealed partial class MirBorrowsTest
     public void ATypeArgumentsLayerIsJudgedWhereItsOriginIsBound()
         => Assert.Equal(
             [
-                "s01: z = 5", "s02: z = 5", "s03: z = 5", "s04: z = 5", "s05: z = 5", "a02: z = 5", "a03: z = 5",
-                "a03: let vw: ViewA03 during a = ViewA03.init(r)", "e02: var z = 3", "e03: var z = 3", "t04i: z = 5",
+                "s01: z = 5", "s02: z = 5", "s03: z = 5", "s04: z = 5", "s05: z = 5", "a02: z = 5", "a03: z = 5", "t04i: z = 5",
                 "t11u: z = 5", "t11i: z = 5",
             ],
             Problems("""
@@ -425,11 +424,13 @@ public sealed partial class MirBorrowsTest
     // carries. A Type argument's layer stating `a` is judged by f's signature: `uniq` there makes n03 and a09 err, `ref` alone keeps a08
     // valid. The layer lies in the binding of g2's or g3's own U, whose storage `h.value` holds no `raw/u8`, but the holder it addresses
     // is reached, hidden or not (the owner's O-312 (a); PLAN G935 c3-5 reverts c2's relabel of n03 and a09). n04a, n04b and n04c are guards.
+    // V from B1a (S2-h2: a raw layer is no borrow in an argument or in what may retain it): n04c's `var x` gives no record, since what
+    // may retain p's exclusive borrow of x lies past a raw layer.
     [Fact]
     public void ANestedSignatureIsCappedByItsDeclaredInputs()
         => Assert.Equal(
             [
-                "n03: z = 5", "n04: z = 5", "n04a: z = 5", "n04b: z = 5", "n04c: z = 5", "n04c: var x = u@follow@raw", "a09: z = 5",
+                "n03: z = 5", "n04: z = 5", "n04a: z = 5", "n04b: z = 5", "n04c: z = 5", "a09: z = 5",
             ],
             Problems("""
                 func putAny<U, V>(t: uniq/U, v: V) => ()
@@ -535,10 +536,10 @@ public sealed partial class MirBorrowsTest
         program.Problems.Clear();
         var body = new MirBody();
         body.Reset(Body(program, "w").Key, default);
-        body.AddLocal(new(BoundType.I32, MirLocalKind.Return, default));
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, default));
         var pointer = c.Types.Pointer(BoundType.I32);
         var reference = c.Types.Reference(SemanticsKind.Ref, pointer);
-        MirPlace Local(BoundType type) => new(body.AddLocal(new(type, MirLocalKind.Var, default)));
+        MirPlace Local(BoundType type) => new(body.AddLocal(c.Types, new(type, MirLocalKind.Var, default)));
         var (p, q, v, r) = (Local(pointer), Local(pointer), Local(pointer), Local(reference));
         SourceInfo At(int id) => new(new(0, id), 0, true);
         int Constant(BoundType type, long n) => body.AddOperand(MirOperand.Const(body.Const(new(MirConstKind.Integer, type, n))));
@@ -584,11 +585,11 @@ public sealed partial class MirBorrowsTest
         body.Reset(shape.Key, default);
         foreach (var local in shape.Locals[..(stored ? 3 : 2)])
         {
-            body.AddLocal(local); // The Return local and the Arg locals p (and out), as the builder gives them.
+            body.AddLocal(c.Types, local); // The Return local and the Arg locals p (and out), as the builder gives them.
         }
 
         var (p, pointer) = (new MirPlace(1), shape.Locals[1].Type!);
-        var v = new MirPlace(body.AddLocal(new(pointer, MirLocalKind.Var, default)));
+        var v = new MirPlace(body.AddLocal(c.Types, new(pointer, MirLocalKind.Var, default)));
         SourceInfo At(int id) => new(new(0, id), 0, true);
         var block = body.AddBlock();
         body.Push(block, MirStatement.Assign(v, MirRvalue.Storage(p, pointer), At(1)));
@@ -620,11 +621,11 @@ public sealed partial class MirBorrowsTest
         body.Reset(shape.Key, default);
         foreach (var local in shape.Locals[..4])
         {
-            body.AddLocal(local); // The Return local and the Arg locals r, p and out, as the builder gives them.
+            body.AddLocal(c.Types, local); // The Return local and the Arg locals r, p and out, as the builder gives them.
         }
 
         var (p, pointer) = (new MirPlace(2), shape.Locals[2].Type!);
-        var v = new MirPlace(body.AddLocal(new(pointer, MirLocalKind.Var, default)));
+        var v = new MirPlace(body.AddLocal(c.Types, new(pointer, MirLocalKind.Var, default)));
         SourceInfo At(int id) => new(new(0, id), 0, true);
         var block = body.AddBlock();
         body.Push(block, MirStatement.Assign(v, MirRvalue.Storage(p, pointer), At(1)));
@@ -654,10 +655,10 @@ public sealed partial class MirBorrowsTest
         program.Problems.Clear();
         var body = new MirBody();
         body.Reset(Body(program, "w").Key, default);
-        body.AddLocal(new(BoundType.I32, MirLocalKind.Return, default));
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, default));
         var reference = c.Types.Reference(SemanticsKind.Ref, BoundType.I32);
         var pointer = c.Types.Pointer(reference);
-        MirPlace Local(BoundType type) => new(body.AddLocal(new(type, MirLocalKind.Var, default)));
+        MirPlace Local(BoundType type) => new(body.AddLocal(c.Types, new(type, MirLocalKind.Var, default)));
         var (z, y, x, p, v) = (Local(BoundType.I32), Local(BoundType.I32), Local(reference), Local(pointer), Local(pointer));
         SourceInfo At(int id) => new(new(0, id), 0, true);
         int Constant(long n) => body.AddOperand(MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.I32, n))));

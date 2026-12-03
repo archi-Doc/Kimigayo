@@ -291,6 +291,8 @@ public sealed class HoverCollectionTest : IDisposable
     // Project and lock files from memory, and no source in any directory.
     private sealed class ProjectFiles(Dictionary<string, byte[]> files) : CheckInputSource
     {
+        public override bool Exists(string path) => files.ContainsKey(path);
+
         public override byte[] ReadAllBytes(string path) => files.TryGetValue(path, out var bytes) ? bytes : throw new FileNotFoundException(path);
 
         public override SourceContent ReadSource(string path) => throw new FileNotFoundException(path);

@@ -316,9 +316,9 @@ public sealed partial class Binding
     private BoundType? BindConcreteClosure(FunctionKoto function, BindingScope scope, BoundType? expected, OpenParts open)
     {
         expected = expected is null ? null : this.ClosureExpectation(function, expected);
-        if (this.FormClosure(function, expected, open) is DeclState.Error or DeclState.NotStarted)
+        if (this.FormClosure(function, expected, open) == DeclState.NotStarted)
         {
-            return null; // The entry's, or the evaluating body's, record at the literal, or a pending entry source it rests on (SPEC 23.1.2).
+            return null; // A pending entry source it rests on (SPEC 23.1.2).
         }
 
         var plan = function.ClosureStorage!;
@@ -347,7 +347,7 @@ public sealed partial class Binding
         plan.EnvironmentType = this.types.Intern(BoundTypeKind.Closure, symbol, SemanticsKind.Owner, []);
         this.BindClosureHeader(function, expected, open, plan);
         var environment = this.FormEnvironment(function);
-        if (environment is not (DeclState.Error or DeclState.NotStarted) && this.FormsBorrows)
+        if (environment != DeclState.NotStarted && this.RecordsFacts)
         {
             this.CaptureBorrows(plan, this.borrows); // The entries' Borrows, before the body that states their atoms (Binding.RawOrigins.Borrows).
         }
@@ -430,9 +430,10 @@ public sealed partial class Binding
     // what it reads binds. An omitted parameter Type, which only the literal's expected Function Type gives (SPEC 7.7.1), is unbound
     // until the literal's binding binds its header; an evaluating body's environment that is not ready waits the same way; and an
     // entry's source that is pending (unbound in the pass, a retry with no recorded failure, or one resting on another's reported
-    // record, whose record the literal's then derives: rule W) leaves the literal resting on it, the entries before it kept. Error: the
-    // literal's record (an entry's, or the resting evaluating body's) ends its binding. Every later reader reads the formed entries, so
-    // none is formed or recorded twice; a re-entry (Running) reads the entries formed so far.
+    // record, whose record the literal's then derives: rule W) leaves the literal resting on it, the formed entries kept; pending decides
+    // only where no entry failed, no name repeats and the enclosing literal's environment did not fail. Error: the literal rests on its
+    // first failed entry, else on its failed enclosing literal, and its binding binds the body (R7-M150). Every later reader reads the
+    // formed entries, so none is formed or recorded twice; a re-entry (Running) reads the entries formed so far.
     private DeclState FormEnvironment(FunctionKoto literal)
     {
         var symbol = this.symbols[literal];
@@ -445,14 +446,8 @@ public sealed partial class Binding
         var saved = this.EnterBody(symbol.DeclaringBody); // The header and captures are the evaluating body's (R4-M101 E1).
         try
         {
+            // Only a not-ready enclosing environment returns first; an Error one is the entries' other cause (CaptureEntries).
             var outer = this.BodyEnvironment(symbol.DeclaringBody, out var enclosing);
-            if (outer == DeclState.Error)
-            {
-                this.CompleteDependent(literal, enclosing!);
-                this.FailQuery(symbol, DeclQueryKind.Environment);
-                return DeclState.Error;
-            }
-
             if (outer == DeclState.NotStarted)
             {
                 this.AbandonQuery(symbol, DeclQueryKind.Environment);
@@ -473,7 +468,7 @@ public sealed partial class Binding
             }
 
             // The entries before the expected input (F's G230H-11 C-1): each entry's Type reads only its own source, never a parameter.
-            var entries = this.CaptureEntries(literal, scope);
+            var entries = this.CaptureEntries(literal, scope, outer == DeclState.Error ? enclosing : null);
             entries = entries == DeclState.Done && AwaitsExpectedInput(literal) ? DeclState.NotStarted : entries;
             if (entries == DeclState.NotStarted)
             {
@@ -512,19 +507,22 @@ public sealed partial class Binding
         => owner is FunctionKoto && scope.Function is { IsAnonymous: true } literal && !ReferenceEquals(literal, owner) &&
             this.FormEnvironment(literal) == DeclState.NotStarted;
 
-    // SPEC 7.7.2: the written capture list's entries: Done; Error where the list repeats a name or an entry ends the binding (its record
-    // at the literal); NotStarted where an entry's source is pending (FormEnvironment's not-ready criterion). Each entry's source is
-    // demanded first (QueryValueType), so the entry is judged on its source's declared Type whenever the list is formed.
-    private DeclState CaptureEntries(FunctionKoto function, BindingScope scope)
+    // SPEC 7.7.2, 23.1.2 (R7-M150; BU-265): the written list's entries, each judged once at its node: its own record there; a rest on
+    // its source where that source's TypeSource is Invalid; no judgment where the source is pending (no Type, not Invalid). Error where
+    // the list repeats a name (its records at the literal), an entry failed, or `enclosing` (the enclosing literal, through whose
+    // environment an inner entry acquires, SPEC 7.7.2) failed its Environment query: the literal rests on the first failed entry, else
+    // on `enclosing`, and each entry not formed declares its binding without a Type, on which a value use of its name rests, a pending
+    // one resting on the literal's cause. Else NotStarted, nothing recorded, the literal resting on the first pending source; else Done.
+    // Each entry's source is demanded first (QueryValueType), so the entry is judged on its source's declared Type.
+    private DeclState CaptureEntries(FunctionKoto function, BindingScope scope, FunctionKoto? enclosing)
     {
-        if (function.Captures is not { } captures)
-        {
-            return DeclState.Done;
-        }
+        var captures = function.Captures ?? []; // An omitted list has no entry; under a failed enclosing literal it rests on it.
 
-        // SPEC 7.7.2, 23.1.2: a repeated capture name and a collision with a parameter are recorded from the written list. The other
-        // entries are still bound, and the first that fails on its own is recorded beside the repeats.
+        // SPEC 7.7.2, 23.1.2: a repeated capture name and a collision with a parameter are recorded from the written list, beside the
+        // other entries' records.
         var repeats = this.RecordRepeatedCaptures(function, captures);
+        Koto? failed = null;
+        Koto? pending = null;
         for (var i = 0; i < captures.Length; i++)
         {
             var capture = captures[i];
@@ -535,8 +533,9 @@ public sealed partial class Binding
 
             if (this.Lookup(capture.Name, scope.Parent!, function) is not { } source)
             {
-                this.Record(function, BindingFailure.Capture, []); // An unresolved name, without facts.
-                return DeclState.Error;
+                this.Record(capture, BindingFailure.Capture, []); // An unresolved name, without facts.
+                failed ??= capture;
+                continue;
             }
 
             this.QueryValueType(source);
@@ -544,58 +543,105 @@ public sealed partial class Binding
             {
                 // SPEC 7.7.2, 6.3, 16.3: an explicit capture obeys the construction and destruction restrictions, under
                 // which self is reached only through its Fields (Receiver).
-                this.CaptureFacts(function, CaptureProblem.Receiver, capture.Span, i, source);
-                this.RecordCapture(function, BindingFailure.Capture);
-                return DeclState.Error;
+                this.CaptureFacts(capture, CaptureProblem.Receiver, capture.Span, i, source);
+                this.RecordCapture(capture, BindingFailure.Capture);
+                failed ??= capture;
+                continue;
             }
 
             if (this.HelperCarrier(function, source) is { } helper)
             {
-                this.RecordHelperCapture(function, capture.Span, i, source, helper); // SPEC 16.3.1: nor its helper borrow.
-                return DeclState.Error;
-            }
-
-            // SPEC 23.1.2: no environment holds a source whose Type failed (QueryValueType demanded it above, so Capture would bind
-            // nothing more); the entry rests on it, and a list that repeats a name has its records.
-            if (source.Type is null)
-            {
-                if (repeats)
-                {
-                    return DeclState.Error;
-                }
-
-                // The literal rests on the source's TypeSource: Error on a recorded failure, which derives the entry; not ready on a
-                // pending source (F's G230H-10 C1).
-                var cause = TypeSource(source) ?? source.Declaration;
-                this.CompleteDependent(function, cause);
-                return this.RecordedState(cause) == BindingState.Invalid ? DeclState.Error : DeclState.NotStarted;
+                this.RecordHelperCapture(capture, capture.Span, i, source, helper); // SPEC 16.3.1: nor its helper borrow.
+                failed ??= capture;
+                continue;
             }
 
             if (this.Capture(function, source, scope, capture) is not { } environment)
             {
-                return DeclState.Error; // Capture recorded its refusal.
+                failed ??= capture; // Capture recorded its refusal at the entry.
+                continue;
             }
 
-            environment.MutableCapture = capture.IsMutable;
-            if (this.CaptureEntry(function, capture, source, environment) is { } failure)
+            // SPEC 23.1.2: no environment holds a source whose Type failed (QueryValueType demanded it above), so Capture returned the
+            // source itself. The entry rests on the source's TypeSource (never null for what Capture returns: a Local or a Parameter)
+            // where that recorded a failure; a pending source is not judged (F's G230H-10 C1).
+            if (source.Type is null)
             {
-                // SPEC 7.7.2, 8.14: a bare entry's Type and the cases its bare acquisition moves in, judged here for its Note.
-                var facts = this.CaptureFacts(function, CaptureProblem.Entry, capture.Span, i, source);
-                if (failure == BindingFailure.TransferRequired)
+                var cause = TypeSource(source)!;
+                if (this.RecordedState(cause) == BindingState.Invalid)
                 {
-                    facts.Add(new(ProblemFactKind.Actual, SourceRef.Of(function), this.report.Keep(source.Type)));
-                    if (this.BareAcquisition(source.Type, function, out _) is not SemanticsMask.None and var moving)
-                    {
-                        facts.Add(new(ProblemFactKind.Reason, SourceRef.Of(function), (long)moving));
-                    }
+                    this.CompleteDependent(capture, cause);
+                    failed ??= capture;
+                }
+                else
+                {
+                    pending ??= cause;
                 }
 
-                this.RecordCapture(function, failure);
-                return DeclState.Error;
+                continue;
+            }
+
+            // SPEC 7.7.2 (Nested Closures): the entry acquires the binding its environment holds, Capture's Storage row: its source,
+            // or the environment binding of an enclosing omitted list that forwards it, whatever the lookup found first. The row is
+            // `Storage[environment.Slot]` only because Capture returned a row's Environment: it returns the held binding itself only
+            // where its Type failed, and that Type is the lookup's (an enclosing omitted list declares its environment binding with
+            // its source's Type, Capture's `source.Type is { } type`), so the test above has left that case and `held.Type` is set.
+            var held = function.ClosureStorage!.Storage[environment.Slot].Source;
+            environment.MutableCapture = capture.IsMutable;
+            if (this.CaptureEntry(function, capture, held, environment) is { } failure)
+            {
+                // SPEC 7.7.2, 8.14: a bare entry's Type and the cases its bare acquisition moves in, judged here for its Note.
+                var facts = this.CaptureFacts(capture, CaptureProblem.Entry, capture.Span, i, held);
+                facts.Add(new(ProblemFactKind.Actual, SourceRef.Of(capture), this.report.Keep(held.Type!)));
+                if (this.BareAcquisition(held.Type!, function, out _) is not SemanticsMask.None and var moving)
+                {
+                    facts.Add(new(ProblemFactKind.Reason, SourceRef.Of(capture), (long)moving));
+                }
+
+                this.RecordCapture(capture, failure);
+                failed ??= capture;
+                continue;
+            }
+
+            Complete(capture, BoundType.Unit); // A formed entry completes as syntax (Check's listing).
+        }
+
+        // An Error enclosing literal fails a list no entry failed, before a pending source can leave it resting.
+        var rest = failed ?? enclosing;
+        if (!repeats && rest is null)
+        {
+            if (pending is null)
+            {
+                return DeclState.Done;
+            }
+
+            this.CompleteDependent(function, pending);
+            return DeclState.NotStarted;
+        }
+
+        // Each entry whose name `scope` does not bind (failed or pending; a later repeat declares nothing) declares its binding without a
+        // Type, on which a value use of its name rests (TypeSource); a pending one rests on `rest`, else on the literal's own records.
+        for (var i = 0; i < captures.Length; i++)
+        {
+            var capture = captures[i];
+            if ((repeats && RepeatedEntry(captures, i) >= 0) || scope.Values.ContainsKey(capture.Name))
+            {
+                continue;
+            }
+
+            scope.Values[capture.Name] = new(capture.Name, BindingSymbolKind.Capture, function, scope);
+            if (this.RecordedState(capture) == BindingState.Unvisited)
+            {
+                this.CompleteDependent(capture, rest ?? function);
             }
         }
 
-        return repeats ? DeclState.Error : DeclState.Done;
+        if (rest is not null)
+        {
+            this.CompleteDependent(function, rest);
+        }
+
+        return DeclState.Error;
     }
 
     // SPEC 11.6, 3.2.1, 7.7.1, 7.7.2, 10.5.4 (G812 rulings 174, 176): typing a Property's initializer needs a literal's Type, not its body,
@@ -733,7 +779,7 @@ public sealed partial class Binding
         // independent evidence before binding, then join the return operands with the single-item body's value, which takes the
         // surveyed Type as an if branch does, or with the indented body's structural end Unit.
         var context = this.BeginResult(function, scope, null);
-        this.BindNode(body, scope, function.Body is null ? context.Expected : null);
+        this.BindNode(body, scope, function.Body is null ? context.Target : null);
         return context;
     }
 
@@ -821,7 +867,8 @@ public sealed partial class Binding
         }
 
         this.JudgeOmittedCaptures(function, plan);
-        return Complete(function, failed ? null : plan.EnvironmentType);
+        // SPEC 23.1.2 (R7-M150): a literal whose environment failed (the Environment query's answer) stays resting on its cause.
+        return Complete(function, failed || this.FormEnvironment(function) == DeclState.Error ? null : plan.EnvironmentType);
     }
 
     // SPEC 10.5, 10.8, 23.1.2: the parts of an anonymous function's fixed expected signature that guide nothing: the result, inferred

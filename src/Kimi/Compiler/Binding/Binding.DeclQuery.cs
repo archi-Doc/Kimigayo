@@ -25,6 +25,9 @@ namespace Kimi.Compiler;
 //   (InternalInvariant: a library fact completed in a program pass). The same holds for every declaration of the frozen library table,
 //   stamped or not (B6: SetQueryState refuses by the declaration's table). Each kind's answer for a Frozen state that is not Done is its
 //   row's "Frozen" clause.
+// - The headers gate, a not-ready answer a kind's row cites: a demand of that kind before the first ValidateConformances' step
+//   (contractHeadersReady) does not enter the row, so no Running is set and no Done is read; SignatureVerdict forms the signature
+//   outside the row at each such read (CheckSignatureTypeConstraints, counted as a walk).
 // - Kinds (one row each): Signature. Re-entry: a Property's whose Type is not yet formed is CyclicBinding_Kd at the declaration and
 //   Error (BindHeader's ReenterHeader, SPEC 11.6, 9); another header's reads no evidence and records nothing. The header frame binds
 //   only what typing the declaration needs (a literal whose Type the header fixes without its body publishes no body, TypedByHeader,
@@ -37,7 +40,7 @@ namespace Kimi.Compiler;
 //   remainder). Not ready: a header
 //   waiting on an associated Type is abandoned. Frozen: Done (the freeze verifies every library header Done). SignatureVerdict
 //   (Binding.ConstraintValidation.Formation): output, the state itself: Done means Proven in this pass. Re-entry: Unknown, no evidence
-//   (SPEC 8.3.3). Not ready: any other answer, or a demand before the first ValidateConformances (contractHeadersReady), is abandoned
+//   (SPEC 8.3.3). Not ready: the headers gate; any other answer is abandoned
 //   and computed again at each read until R7-C2 (PLAN G375). A requirement's call is outside the query, and no reader runs inside
 //   verification, so the answer is the declaration's own. A Proven stays read after a later failure. Frozen, not Done: formed at each
 //   use in the user's scope, writing nothing: the per-use path reads a frozen verdict and never completes it (PLAN G375's per-use
@@ -52,12 +55,17 @@ namespace Kimi.Compiler;
 //   ready), or its base not Done. Frozen: Done (the freeze verifies every library struct's Done).
 //   Environment (Binding.Closures' FormEnvironment; PLAN G230-H (i)): output a Closure literal's written parameter Types on their
 //   symbols and its written entries in its plan and scope, demanded by its binding after its header and by a local of its body bound
-//   before it (BindVariable). Error: an entry's record, or the literal resting on its evaluating body's Error; its readers, the
-//   literal's binding and that local, rest on the literal. Not ready: an omitted parameter Type its binding has not bound (SPEC 7.7.1:
+//   before it (BindVariable). Error: an entry's record or Invalid source, or the evaluating body's Error, on which the literal rests;
+//   its binding and a body local still bind (R7-M150). Not ready: an omitted parameter Type its binding has not bound (SPEC 7.7.1:
 //   its expected Function Type gives it), its evaluating body's environment not ready, or an entry's source pending, unbound in the
 //   pass or a retry with no recorded failure (G230H-10 C1; the literal rests on it). It is abandoned, with nothing recorded, and the
 //   demanding local rests unbound and binds at its statement (G230H-6). Re-entry: reads the entries formed so far.
 //   Frozen: never asked (no program pass binds a library literal).
+//   EffectBounds (Binding.EffectDeclarations' EnsureEffectBounds; R7-M164): output a Contract declaration's BoundContract.EffectBounds
+//   and HasEffectBounds on its own shape, demanded by PrepareEffectBounds, the library pass's CompleteEffectBounds and every read
+//   (EffectTable). Error none; Not ready none. Re-entry: reads the table formed so far. Frozen: Done (the library pass completes every
+//   library Contract declaration and the freeze refuses any other state: LibraryQueryFault). A bound Contract reference keeps no table
+//   and no state: its reads take its declaration's under its substitution (EffectTable, Bounds).
 // - Interims (removal stages): BindHeader's guard reads the variable binding's Resolving and BindVariableCore's guard reads
 //   Signature's Running state (its CyclicBinding_Kd, a variable binding re-entered, is the variable binding's) until R7-D2 d4 makes the
 //   variable binding a kind. This is the only read of a state outside this file. SignatureVerdict's not-ready path and its exclusion of a
@@ -83,6 +91,9 @@ internal enum DeclQueryKind : byte
 
     /// <summary>What a Closure literal's body reads of the literal: its written parameter Types and entries (Binding.FormEnvironment).</summary>
     Environment,
+
+    /// <summary>A Contract declaration's effect bound table (Binding.EffectDeclarations); a bound reference reads its declaration's.</summary>
+    EffectBounds,
 
     /// <summary>The number of kinds; BindingSymbol packs two bits per kind, so a ninth kind fails its compile-time check.</summary>
     Count,
@@ -226,16 +237,19 @@ public sealed partial class Binding
     }
 
     // The freeze's verify half for DeclQuery: the first library symbol whose states the freeze would not keep as the library pass's: one
-    // set in an earlier run (a thrown pass's residue, which Frozen would revive), a Running query, a header DeclQuery binds (a Function or
-    // Property declared at a node of the pass: the header loop's set, G949 ruling 167 Q5) whose Signature is not Done, or a struct whose
-    // InheritedConformances is not Done. Null when every state is complete.
+    // set in an earlier run (a thrown pass's residue, which Frozen would revive), a Running query, a Contract declaration (a symbol with
+    // its own shape, the `#Lang` markers no node holds included; never a bound reference) whose EffectBounds is not Done (R7-M164), a
+    // header DeclQuery binds (a Function or Property declared at a node of the pass: the header loop's set, G949 ruling 167 Q5) whose
+    // Signature is not Done, or a struct whose InheritedConformances is not Done. Null when every state is complete.
     private BindingSymbol? LibraryQueryFault(HashSet<BindingSymbol> symbols)
     {
         foreach (var symbol in symbols)
         {
+            var declaresShape = symbol.Contract is not null && !IsBoundContractReference(symbol);
             for (var kind = DeclQueryKind.Signature; kind < DeclQueryKind.Count; kind++)
             {
-                if (!symbol.QueriesFrom(this.storageVersion) || this.QueryState(symbol, kind) == DeclState.Running)
+                var state = this.QueryState(symbol, kind);
+                if (!symbol.QueriesFrom(this.storageVersion) || state == DeclState.Running || (declaresShape && kind == DeclQueryKind.EffectBounds && state != DeclState.Done))
                 {
                     return symbol;
                 }

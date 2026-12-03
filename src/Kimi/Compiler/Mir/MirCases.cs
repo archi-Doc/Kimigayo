@@ -1,9 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the Semantics-case views of a MIR body.
-// Input: the body's pair binders and TyCtxt (for PLAN G355's interim readers, the body's identity premises: MirTypes.Premised). Output:
-// case Types (premised ones in the one order, premise then view, until R7-Y5), projection, acquisition, adaptation and case branch views,
-// a decider's decision; a pair layer's binder and whether a call's input of a Type is reserved.
+// Input: the body's pair binders, its Place Types (formed by the body's scope, MirBody.AddLocal and MirBody.Selects) and TyCtxt. Output:
+// case Types, projection, acquisition, adaptation and case branch views, a decider's decision; a pair layer's binder and whether a call's
+// input of a Type is reserved.
 // Case order is stable; views share the body and reuse their storage.
 // Must not copy the body per case or re-bind source syntax.
 
@@ -80,12 +80,13 @@ internal sealed class MirCases(TyCtxt types)
 
     /// <summary>Gets the operation an Adapt selects between its two Types, each closed by its reader (SPEC 8.14, 13.5.3): the one Binding
     /// selects (<see cref="TyCtxt.Adaptation"/>), as a shorthand where the Adapt's bit says so.</summary>
+    /// <param name="types">The Type context whose Binding selects.</param>
     /// <param name="source">The closed source Type (<see cref="AdaptSource"/>).</param>
     /// <param name="target">The closed target Type.</param>
     /// <param name="adapt">The Adapt.</param>
     /// <returns>The operation; None where none is selected.</returns>
-    internal static ConversionBinding Operation(BoundType source, BoundType target, in MirRvalue adapt)
-        => TyCtxt.Adaptation(source, target, (adapt.Op & MirRvalue.AdaptShorthand) != 0);
+    internal static ConversionBinding Operation(TyCtxt types, BoundType source, BoundType target, in MirRvalue adapt)
+        => types.Adaptation(source, target, (adapt.Op & MirRvalue.AdaptShorthand) != 0);
 
     /// <summary>Selects a view of a body: for each binder, the admitted Semantics its digit of <paramref name="index"/> picks.</summary>
     /// <param name="body">A validated body (<see cref="Count"/>).</param>
@@ -100,19 +101,7 @@ internal sealed class MirCases(TyCtxt types)
         }
 
         (this.Body, this.width) = (body, binders.Count);
-        for (var b = binders.Count - 1; b >= 0; b--)
-        {
-            var admitted = (uint)binders[b].Admitted;
-            var size = BitOperations.PopCount(admitted);
-            for (var digit = index % size; digit > 0; digit--)
-            {
-                admitted &= admitted - 1;
-            }
-
-            index /= size;
-            this.view[b] = new(binders[b].Target, (SemanticsKind)BitOperations.TrailingZeroCount(admitted)); // Mask bit i is SemanticsKind i.
-        }
-
+        PairBinder.Case(binders, index, this.view.AsSpan(0, binders.Count)); // A validated body's every binder is resolved (Count).
         return this.View;
     }
 
@@ -149,7 +138,8 @@ internal sealed class MirCases(TyCtxt types)
     /// <returns>The views, bit i for view i.</returns>
     internal ulong Views(MirBody callee, Subst? subst)
     {
-        var (count, views) = (Count(callee), Every(callee));
+        var count = Count(callee);
+        var views = Every(callee);
         var weight = 1L; // A digit's weight in a view's number: the last binder advances fastest.
         for (var b = callee.Binders.Count - 1; b >= 0 && subst is not null; b--)
         {
@@ -223,19 +213,6 @@ internal sealed class MirCases(TyCtxt types)
     internal BoundType TypeOf(in MirOperand operand)
         => operand.Kind == MirOperandKind.Const ? this.Type(this.Body.Consts[operand.Arg].Type) : this.TypeOf(operand.Place);
 
-    /// <summary>Gets the case Type (<see cref="Type"/>) of a Type of the selected body as its identity premises make it first
-    /// (<see cref="MirTypes.Premised"/>), the one order of PLAN G355's interim readers (G986: A5's storing rule, A2's root) until R7-Y5: a
-    /// premise may give a pair layer (PLAN G355 t13), which only the view after it maps. None for none (<see cref="KnownType"/>).</summary>
-    /// <param name="type">The Type, or none.</param>
-    /// <returns>The premised case Type, or none.</returns>
-    internal BoundType? PremisedKnownType(BoundType? type) => this.KnownType(MirTypes.Premised(types, this.Body, type));
-
-    /// <summary>Gets the case Type of a Place of the selected body as <see cref="PremisedKnownType"/> makes its Type, read where
-    /// <see cref="TypeOf(MirPlace)"/> is: the validated body states it.</summary>
-    /// <param name="place">A Place of the selected body.</param>
-    /// <returns>The premised case Type.</returns>
-    internal BoundType PremisedTypeOf(MirPlace place) => this.Type(MirTypes.Premised(types, this.Body, this.Stated(place)));
-
     /// <summary>Gets what a PairLayer step of the selected body is under the selected view (SPEC 13.5.5): the Place it applies to itself
     /// in the owner case, else the referent of the reference or object handle that Place stores in the case. The Place selected has the
     /// case Type of the step's Type either way.</summary>
@@ -295,7 +272,7 @@ internal sealed class MirCases(TyCtxt types)
         var operands = this.Body.Operands;
         var source = this.Type(AdaptSource(this.Body, adapt));
         var target = this.Type(adapt.Type!);
-        operation = Operation(source, target, adapt);
+        operation = Operation(types, source, target, adapt);
         return operation switch
         {
             ConversionBinding.None => adapt,
