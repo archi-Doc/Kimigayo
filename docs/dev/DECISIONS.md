@@ -40397,7 +40397,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Restore (the owner's O-635 (A), 2026-12-03): a source read is not resolution (SPEC 18.4.3: the loaded identity; IMPL 20.5: the
     lock holds no source; SPEC 23.2.1: a source is a check's input). `kimi restore` exits 0 when resolution holds and locks the graph,
     and `kimi check` reports `SourceReadFailed_Kd` at the unreadable path; `RestoreCommand` is unchanged (`Product.IsResolved`). IMPL
-    20.5's restore bullet states it. Rejected: (B), keeping exit 1 by a restore-only clause (one caller; it echoes the path again and
+    gains no sentence (the owner answered (A) only). Rejected: (B), keeping exit 1 by a restore-only clause (one caller; it echoes the path again and
     misses a read in a partition that fails for another reason).
   - The undecided comparison (SPEC 18.4.2, "one content"): `SameInput` decides a difference in configuration, listing or the bytes of
     a pair both inputs read (`ConflictingInput`, unchanged); with none, a pair holding a failed read leaves it undecided: false, with
