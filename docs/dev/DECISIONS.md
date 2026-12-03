@@ -5997,6 +5997,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     producer forms that reach's mode, so the strip lost E writes the first step makes (MirBorrowsTest.Guard's duringNull, `z = 5`).
     S1′'s Φ_W "issued with Φ_E by the one `escapedSet`" holds except at a parameter whose Type reaches past its own storage through
     shared layers only, whose slot is {Φ_E} (R4-M249's Formation, by this entry's reads-only sentence).
+  - Superseded in part by R7-M217 (A4, f68a00a926): its pun parts.
 - **R4-M175 MIR construction follows SPEC 14.10.3's Never form (PLAN G428)** (2026-11-05; the owner, R4's dialog, verbatim
   「推奨どおり開始して下さい」 and 「SPEC's letter」; after BU-101, the owner's 「BU の G52 の修正を先にする で決定です」; per part, the owner,
   R4's dialog, verbatim 「A で進める（推奨）」 (14.10.3's letter per part; SPEC 14.9.2's examples `pick` and `pickFill` revised), and after
@@ -6551,140 +6552,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     parameter-dependent atom ...").
   - Amended by R7-M126 (R7-P5a): the Rejected line's "not before H11" is met (R5-M182's amendment); A4 reads `TyCtxt.Witness` in
     R7-P5a, a comparison shim's leaves by the entry.
-- **R4-M198 A5's pun rule reads one fact per raw access and entry** (2026-11-11; Middle, A5 and Binding's one reader; Major, an
-  acceptance mover; PLAN G667 with G667b's held rule; the owner's O-131 (a), O-135 (c), O-137 (a), O-144 (a), O-159 (a)) SPEC 4.1,
-  4.3.3, 4.4.2, 5.2; IMPL 21.1.2. A5's pun rule reads one fact per raw access and entry: the Place the entry names, the value's
-  Position (On: an address where the Place's leading chain starts; Off: anywhere else in it; per value, one Off step marks every
-  entry of the value) and the Type written there.
-  - The leading chain of a Type is the Type, then the part the specification places at its own address, repeatedly: a fixed array's
-    element (SPEC 4.1), a `#Layout("C")` struct's first Field (IMPL 21.1.2); its grid rows are the Type and the element rows reached
-    through element rows; its end is its last row where every step to it holds. Binding publishes the chain's one step
-    (`TyCtxt.Leading(at, out element)` in `TyCtxt.Raw.cs`, beside `Select` and `Base`: the key of a fixed array's element at any
-    length, or of a `#Layout("C")` struct's first Field, Type null for any other Type and an unbound key; the Front's C-211), which
-    reads no length; A5 steps every row, a Place's case Type, a written or stride Type, as a root's key under the case view, the
-    step being a function of the Type.
-  - A5 owns the walk, Position (dataflow), the judgement and the one reading of a length (`Sized`; SPEC 4.1 and 5.2
-    "positive-sized"), three-valued: a fixed array of a constant length 0 holds nothing; one of a constant length above 0 holds; one
-    of a length that is no constant is not established (SPEC 4.4.2: the body is checked for every binding that meets the public
-    conditions, which may all make it 0), and no pun is decided over it. Both sides read it.
-  - The holder: a Place is punned only where it may hold a raw pointer's byte: a Scalar holds none, a raw pointer surely one, a
-    fixed array its element's by its own extent, a Tuple, a struct (Fields and base) and an enum (Case payloads) their parts' most,
-    and any other Type (an abstract part, a Closure, an own step, an unbound part) may, as Binding's layers say: three answers,
-    none, may and surely (`Pointered`), one gate for the seen store, the call and the unknown write, which is a pun only on surely
-    and undecided on may (design review 5's N2). This is the bytes a Place has, not what its value carries: Binding's holdings state
-    the Loans and layers carried, and an array of no element keeps its element's (SPEC 4.3.3), so they are not read for it; the raw
-    Places within a written Type are read from them (`Within`, `Scalared`: a missed part there would drop a write, and an array of
-    no element is cut by `Sized`), the two walks' reasons standing in `MirBorrows.PunTypes.cs`'s contract (review 5's N1).
-  - The written Type: it holds a Scalar by the same extent, so a written array of no element is never a pun. The holder's typed rows
-    read no length (an element's Type through its array's address is typed at any length).
-  - One judge: the Place's own Type, or On a chain row's, is typed; any other write is a pun only where it must overlap a raw
-    pointer (the Place's grid rows end at one; or On, its chain ends at one and the written Type's chain ends at a Scalar) with
-    every length on the way a constant above 0; else undecided, a located `Unsupported_Kd` where a verdict rests on it, never a
-    Language error. The judge's verdict is composed once with the Place's layers (`PunAt`: a stated Origin answers typed, a layer
-    without an answer undecided).
-  - One step function (`Step`: a displacement or element step keeps the Position where the stride's Type is a grid row; a C-layout
-    first Field keeps it; any other step gives Off) serves the store, the call and the displacement.
-  - Reach (G667b's held rule, landed with this entry; the owner's O-105 (b), O-117 (a)): a raw write may reach every Place its
-    pointer's value carries a non-shared direct Loan or address of (SPEC 15.6's carrying; 5.2.1 condition 1 bounds it to that
-    Place); a pun gives the holder {Φ_E, Φ_W} (5.5) unless every raw layer there states an Origin other than `static` at the Place
-    (5.2, 5.7: `PunAt`'s typed answer).
-  - Calls (G667b): a call judges every input its contract may store through (`NoStore`): first step at its root key's write Types
-    (`OwnLayers`), then past each holder an entry names, at the entry's Place key (`CallWrite`; `UnknownWrite` past an abstract
-    part); each (holder state, key) is scanned once per run: Work ≤ Σ over distinct (state, key) of |state| + Σ over calls of the
-    pairs reached; one memo of key facts per program version; warm 0 B.
-  - The undecided class (G667b; the owner's O-135 (b)): an undecided write reports nothing by itself; it gives the holder {Φ_E, Φ_W,
-    Φ_M}; a value read through a Φ_M pointer carries Φ_U, and a check whose sets hold Φ_U gathers at `MirOutcome.Limit` (below
-    Decided, above the depth bound's Deep; R4-M153's path): a located `Unsupported_Kd` at the check's subject, only where a verdict
-    rests on the write; a valid program whose pun no verdict reads is accepted.
-  - Named limits of G667b: a callee that derives a raw pointer from a safe borrow and puns is not counted (the safe-borrow
-    convention); integer zero (pNullOk, O-60's residue, O-105 (b)); a constructor's or `drop`'s receiver root keeps Φ (C-189's N13);
-    Φ_U is set-level, so a decided conflict beside a rested store reports `Unsupported_Kd` (still rejected; eDecidedBesideRestedBad;
-    PLAN G599 (b)) and a read through a Φ_M pointer taints its whole value; the own-step Warning and Activations' scans do not read
-    the tier; A5 keeps one state for a struct an `init` made (as on dev).
-  - Rejected (G667b): per-part holder states (15.6 Holders); pointee-keyed pun entries with wildcards; A5's own Type walks and
-    identity (`Same`); a per-holder marker Π (G599 r1b); one `Classify` steering the store and call rules by bools. G667b's Δ and
-    its open B1/B2 are replaced by this entry's Position and judge.
-  - Reason: reviews 1 and 4 (B1, B2), revision 1's R1 and design reviews 1-4 (F1, G1, B1, B2, B3) were one cause, a pun decided (or
-    a write left undecided) where the write's overlap with a raw pointer of the Place is not established: by Type where its offset
-    or size is not known, by the written Type's size read as the Place's layout, at a Place that has no pointer byte, or over a
-    length nothing establishes (owner's O-131 (a), O-135 (c), O-137 (a), O-144 (a)).
-  - Rejected: three local fixes; Binding holding the per-access fact (dataflow and a call's arguments: BU-145); byte positions in A5
-    (Layout's facts: PLAN G732); a sub-Place path per value and entry; a pun decided by Type alone (F1); a column "the Place holds
-    no Scalar inline" (rests on padding IMPL 21.1.2 does not promise); the length test in the chain's element row (G1); a holder's
-    length deciding nothing, the size-0 holder resting on the write being undefined (B1: SPEC 1.3); two readers of a length (N3); a
-    length that is no constant judged as positive (B2: a Language error on valid programs whose length is 0 in every admitted
-    binding); the holder test at the chain's end, or over arrays and Tuples only (a size-0 pointer array in a Tuple, a struct or an
-    enum payload: dZeroInTupleHolderOk, B3's eZeroPayloadBranchOk); Binding's holdings listing nothing for an array of no element
-    (SPEC 4.3.3: `[0 of v]` keeps v's Loans; measured: five invalid programs accepted, eight valid ones rejected,
-    `AFillCarriesItsValuesLoans` fails).
-  - Named limits: (a) a write of another Type over a Tuple or Kimigayo-layout struct of raw pointers is undecided also where every
-    layout would put it on a pointer (rejected by `Unsupported_Kd`, not the conflict: a Tuple has no promised layout; Layout's byte
-    positions decide it later, PLAN G732): rTupleOverBad, rTupleCallBad, vMixedStatedBad, pZeroBesidePtrBad and the StatedStores
-    rows fieldPunBad, tuplePunnedBad, tupleCopiedPunBad, whose expectations become the located `Unsupported_Kd` at the conflict's
-    two subjects (the Middle's Q13 ruling; the rows move to `MirBorrowsTest.Puns.cs`); (b) where two entries join, one Off marks the
-    value, so a valid typed write may rest as `Unsupported_Kd`; (c) a write whose pun verdict depends on a length that is no
-    constant, the written Type's or the holder's, is undecided: where a verdict rests on it the program is rejected by a located
-    `Unsupported_Kd`, whether some admitted length makes the write a pun (the body is invalid and a Language error is due: zGenArrU,
-    zGenArrInst1Bad, rGenWriteOverPtrArrBad, gPosExprWriteBad, hGenPtrArrBad, hGenPtrArrOffBad) or every admitted length is 0 (the
-    body is valid: gZeroExprWriteOk, gMulZeroWriteOk, gZeroCondWriteOk, gZeroExprHolderOk); removal: a published sign of a length
-    expression under the body's public conditions (SPEC 4.4.2), which `Sized` then reads (PLAN G735).
-  - Record selection (DECISIONS Q13, the Middle's rulings): beside limit (a)'s rows, kClosureZeroBranchOk (invalid: the conflict at
-    `kk = 2` on dev without the write) reports `Unsupported_Kd` there, `Pointered` reading no Closure environment (PLAN G736).
-  - RP8: T-110 (1eb61683f) stopped on RawStores warm Bind (B/A' 1.115), T-120 (536c07f1e against dev b1066023b) on Hello cold Bind
-    1.044 and warm 1.087 with RawStores within; T-120's no-GC diagnostic (1 GB gen0 budget) put every Bind column within
-    (0.949-0.991). G667c changes no Bind code and Bind allocates the same bytes; the owner's O-159 (a) lands it, recorded as a
-    GC-schedule effect of A5's cold allocation (Analyze +1,024 B Hello, +1,656 B Milestone26, +197,808 B RawStores; warm 0 B),
-    compared at the stage exit.
-  - Removes: PLAN G667's (B1), (B2) and R1 from G667b's held rule, and G667b's zero-length puns (written and holder); supersedes
-    nothing. Open: PLAN G732-G737.
-  - Amended by R4-M199 (PLAN G775): the undecided class's Limit tier holds through the gather's closure: a gather read has one tier
-    (`MirBorrows.Candidates.ReadTier`), a holder a Limit read reaches is read at Limit under its own read key, and the set-level
-    named limit (PLAN G599 (b)) reaches through the closure too.
-  - Amended by PLAN G792 (F1; 2026-11-12; Middle, A5; Major, an acceptance mover; the owner's O-205 (a)): an abstract written part
-    is a Scalar of a binding's size (SPEC 8.15.1, 5.2, 5.5, 5.7 Calls). R4-M198 left the written Type's reading of an abstract part
-    unstated. A5 had read it as holding no Scalar (`Punnable`'s default arm), which accepted invalid programs (bOneTakeBackBad,
-    cOnePutBad). Amendment:
-    - An abstract part is punnable and surely holds a Scalar (`Punnable`'s one row), so the seen store's gate, the written fold
-      (Within, Scalared) and the judge read it as a written Scalar, at the write's Position.
-    - The judge's rows are unchanged: a pun only where the Place's grid rows end at a raw pointer, or, on the Place's address, its
-      chain ends at one and the written Type's at a Scalar; else undecided. No row assumes a binding's size (O-205 (a)).
-    - On the written fold, a Holdings Unsupported entry is undecided, and an Erased entry writes nothing (a Function value is not
-      punnable and has no raw Place within it, SPEC 5.2). The `MirBorrows.PunTypes` contract sentences change with it.
-    - Moves (Q13; the Middle's rulings):
-      - invalid programs newly rejected with the conflict: bOneTakeBackBad, cOnePutBad, aOffGridTBad, cTupleTStoreBad,
-        cArrTStoreBad, cArrTPutBad, cWrapFieldStoreBad, cWrapPutBad, fUniqBorrowMutateBad, eOneTakeBackInstBad, covNestedGridBad;
-      - invalid programs newly rejected with the located `Unsupported_Kd`: bLenTRests (limit (c)); aOnTupleTBad, aOnTupleCopyTBad,
-        aOnTuplePutBad, covArr32PutBad, covArr2StoreBad, covGridOfGridBad, covElemOnArrayBad, covNestedOnTupleBad and
-        dPutThenStoreBad (the undecided judge; aOnTupleTBad's pointer is also Off by a Drop's receiver address, PLAN G802, which
-        does not decide its record);
-      - three invalid programs whose independent conflict becomes `Unsupported_Kd` beside an undecided write: dDropThenPutBad,
-        dOtherSrcStoreBad and covSelfTupleRests (invalid by SPEC 5.2, 5.5 and 15.6 Holders: `x = *bp` reads buf's bytes as T, which
-        for `T = raw/u8` is a punned read with no provenance, and h holds x; design review 3's N9). This is R4-M198's set-level
-        named limit, which PLAN G599 (b) removes. Its control covSelfTupleNoWriteOk is invalid by the same route and keeps dev's
-        conflict;
-      - the unsettled aOffTupleTRests, aOffTuplePutRests, covArr13ThreeRests and covEnumPtrRests to `Unsupported_Kd`;
-      - three valid programs to `Unsupported_Kd`: bZeroExprTRests under limit (c) (G735 removes it); covArr32StoreOk and
-        covEnumNumBranchOk under R4-M198's undecided class: the verdict their concrete controls (covArr32U8StoreRests,
-        covEnumNumU16Rests) already get on dev, and the one O-205 (a) prescribes for an abstract write (A5 reads no size or Case at
-        the store).
-      - one valid program that dev already rejects (PLAN G416's self-row;
-        `DictionaryIndexTest.GenericIndexUsesTheConcreteEqualityWitness`): its false ComparisonLoanConflict_Kd is kept and a second
-        record, `Unsupported_Kd`, is added at the same subject: of the two checks the self-row fails (`owned`'s destruction and its
-        storage's end), the second now finds the Loan only in sets carrying Φ_U, the store `owned[key] = value@move` of an abstract
-        V through `indexUniq`'s `uniq/V` being an undecided write at `owned` as its concrete control's is on dev (R4-M198's
-        set-level named limit through R4-M199's closure, PLAN G599 (b); no acceptance move).
-    - Rejected: a Position-free answer (review 1's B1); a clause per form at the gate (B2); Erased read as the unknown write
-      (dFnStoreOk, dFnPutOk are valid); a pun decided by a binding's assumed size (review 2's B4, O-205 (a)); encoding the abstract
-      part as `Extent.Open`, which means a length that is no constant (limit (c)), while an abstract part is a Scalar for some
-      binding.
-    - Amended by BU-189 (PLAN G562-a): `Punnable`'s rows are split: the punnable set is `TyCtxt.Punnable`'s, the extent A5's
-      `MirBorrows.Scalar`; behaviour unchanged.
-  - Superseded in part by BU-236 (D-940): the amendment's "On the written fold, a Holdings Unsupported entry is undecided" is
-    removed.
-  - Amended by R4-M247 (G1106, 2026-11-25): at `StoreWrite` and `CallWrite` the judge's verdict is composed by `PlacedAt` (its
-    partly stated arm stays undecided); `PunAt` composes the may-write sites (`OwnWrite`, `UnknownWrite`).
-  - Superseded in part by R4-M252 (PLAN G599 (b)): Φ_U and the set-level limit are gone; the tier is per entry, so a decided
-    conflict beside a rested store is decided and a read through a Φ_M pointer rests only the entries it reads through.
+- **R4-M198** (2026-11-11; Middle, A5 and Binding's one reader; Major, an acceptance mover; PLAN G667 with G667b's held rule; the owner's O-131 (a), O-135 (c), O-137 (a), O-144 (a), O-159 (a)) A5's pun rule reads one fact per raw access and entry: superseded by R7-M217 (A4, f68a00a926); full text: 715ff9007.
 - **R4-M199 A5's gather keeps the Limit tier through its closure** (2026-11-12; Middle, A5; Major; PLAN G775; design reviews 1-3 by
   one reviewer, the Middle's Q13 rulings) SPEC 5.5, 15.6; amends R4-M198's undecided class: completes "a check whose sets hold Φ_U
   gathers at `MirOutcome.Limit`" for the gather's closure; removes PLAN G775.
@@ -6718,6 +6586,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     the Based-only gathers would each need it); a tier recomputed from a cut read (B4: order-dependent records).
   - Superseded in part by R4-M252 (PLAN G599 (b)): ReadTier and the set-level clause of the record selection are gone; a gather
     tags each entry at its own tier, and a holder only a rested entry names is read under its Limit key.
+  - Superseded in part by R7-M217 (A4, f68a00a926): its pun parts.
 - **R4-M200 R26-borrow reads its Loans' tier** (2026-11-12; Middle, A5; Minor; PLAN G793; the Middle's Q13 ruling) SPEC 7.2.3,
   23.1.1; extends R4-M198's undecided class to R26-borrow; amends R4-M98 D3 and D4 (2) and R4-M199's "Not covered"; removes PLAN
   G793 and R26-borrow from the readers that do not read the tier.
@@ -6738,6 +6607,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Cost: one Join per slot-rooted candidate at a Return; `defaulted` keeps its array, one byte per Loan; no new walk.
   - Rejected: recording at each Return (a template has a check Return per non-value end, so a Limit then a decided sighting of one
     Loan would give two records and the reverse order one).
+  - Superseded in part by R7-M217 (A4, f68a00a926): its pun parts.
 - **R4-M201 A5's rule W reads each state part once per walk at its reading, and asks the guard of the reading Type** (the A5 value
   redesign's unit U3a; the owner's O-209 and O-220 (a); Middle, A5; Major, behaviour-preserving; the redesign's design reviews 1-3,
   implementation review REVISE (U3a-B1) then ACCEPT WITH NOTES). SPEC 15.6.4 item 1, 5.7 Calls; R4-M73, R4-M140, R4-M147, R4-M153,
@@ -6792,6 +6662,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     store put in storage the body does not own: twoLoansBad); a requirement `DefaultArgumentStore` (N22).
   - Superseded in part by R4-M252 (PLAN G599 (b)): "a store that rests (Φ_U, Φ_M) places none" becomes "a store places its
     decided entries" (restBeside: DefaultArgumentBorrow_Kd added at 12:15; restStoreOnly: moved there from the site).
+  - Amended by R7-M217 (A4, f68a00a926): its Φ_M mentions go with Φ_M.
 - **R4-M204 A5's step rule reads a nonnull Option's Some payload as Leading's one step** (2026-11-14; the A5 value redesign's unit
   U2; the owner's O-209; G808 design review N4; Middle, A5; Major, 0 moves; implementation review ACCEPT WITH NOTES). IMPL 21.1.2,
   21.1.3; SPEC 4.1, 5.3; BU-195, R4-M198.
@@ -6808,6 +6679,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     shown by a MIR-level row (a body whose binding borrows the payload in place).
   - Rejected: the Downcast's own step reading Leading (a pending Position at the payload Tuple would hold for an enum Leading places
     nothing in); an A5 test of the Case ordinal (TyCtxt.Leading's fact; BU-195's unnamed-fact rule).
+  - Superseded in part by R7-M217 (A4, f68a00a926): the step rule's `PunTypes.Step` and Δ go; `Leading`'s Some payload stays in `Designates` until A3b.
 - **R4-M205 A construction places nothing into its Never components, an Array literal's element included (PLAN G901)** (Middle,
   2026-11-15; MIR build and A1; Minor; the owner's O-308 (a); amends R4-M175's Array sentence and R4-M188's "as for the Array
   literal"; review ACCEPT WITH NOTES). SPEC 15.1.2, 15.1.3, 14.10.3, 4.9.
@@ -7409,6 +7281,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     key", and U3c's layer gate (`Declared` no longer suppresses the reading of a key's other layers).
   - Superseded in part by R4-M245 (G841c, Q-755, 2026-11-24): U3c's "Rule 4 ... is read where a node reads on" (also at a call's
     result key, where no node reads on).
+  - Superseded in part by R7-M217 (A4, f68a00a926): U3b's punned reading, `WritesPast` and G785's read site (`Punned`, `PunnedAt`, `Unowned`, `Reading`) go.
 - **R4-M220 Rule H: a local that a store of the body gives a value read from a holder is an A5 holder, and a Loan-free Case payload
   of a call's result carries nothing (the Case bound)** (2026-11-19, landed with the A5 one-tree landing, Q-539; Middle, A5; Major,
   an acceptance mover; the owner's O-209, O-359 (a), O-364 (a), O-383 (b) (verbatim 「O-383  b」) and O-424 (a); implementation
@@ -7569,6 +7442,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     keys.
   - Superseded in part by R7-M195 (A2, 023f326cf3): `OwnPointer` is deleted; `Unowned`, `ReadAt` and `HiddenCarried` still read
     `walkComposes`.
+  - Superseded in part by R7-M217 (A4, f68a00a926): c4's `OwnWrite`, "the pun rule gates a write there" and "by the pun rule at its position" go.
 - **R4-M222 A comparison's region conjunct is its body's row (PLAN G492-a (iii), one unit with (ii))** (Middle, 2026-11-19; Binding and
   A5's input; Major; landed with G492-a (ii), R8-M56, in Q-542 by the owner's O-384 (a); design `middle\notes\g492a-iii-design.md`
   (Revision 3) and `g492a-iii-q2-design.md` (Revisions 1-4a.1, the Revision 4a design review ACCEPT), the n8 fix (option (b), C-400;
@@ -8063,6 +7937,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     after its Deref; a position records its origin; and it keeps its frontier (its root, Owner's state at its end with the Type DAG
     node its inline steps reach, its last step with its Place), not its run. A root stored more than once and a runtime Index's
     fixed array fork at a key. Exact (LentExactly) means closed.
+  - Superseded in part by R7-M217 (A4, f68a00a926): `LentExactly` (with `Resolved`'s `reborrow` and the `lentWalk` swap) and `PunRead` go.
 - **R4-M235 Z5-R1: a read through a dereference of a `during self` layer or an enclosing Place carries the owner's own-step entry at its
   exact lent position, with its parents whole** (Middle, 2026-11-22; the owner's O-482 (a); R7 plan Z5, PLAN G212, G396 (3); Q-668,
   D-1104; design `middle\notes\z5r1-design.md` Revision 2 with 2a, review 3 ACCEPT WITH CONDITIONS; narrows R4-M120's PQ-10 bullet;
@@ -8238,35 +8113,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     - a VERIFICATION row for docs a test reads (the review's option (b)): the verification-input rule already covers it.
 - **R4-M241** (2026-11-24; the Middle; G841a, Q-722, D-1212) Rule 4 at every raw layer without an Origin of storage a composing call
   writes: superseded by R7-M195 (A2, 023f326cf3), except `PastLayer`'s column (R7-M195's table row for R4-M241); full text: 26fe0e0058.
-- **R4-M242 The pun rule's read site: a raw pointer a body reads punned reaches storage the body does not own (PLAN G785)**
-  (2026-11-24; the Middle; G785, Q-745, D-1235; Major, an acceptance mover both ways; the owner's O-521 Q1 (a) and Q2 (V); design
-  `middle\notes\g785-design.md` Revision 3b) SPEC 5.2, 5.5, 15.6 Holders (example punnedRef).
-  - **Rule.** At each Deref of the one step walk (`MirBorrows.Values.Prefix`) that reads a raw Place (a raw Deref at its pointee; a
-    `ref` or `uniq` Deref at its referent where punnable), each direct entry of any mode naming a Place, a non-holder local's
-    included, answers None where the read Type designates the Place or `PunTypes.NoProvenance` is None, else `NoProvenance` (may: the
-    Place holds both kinds of byte or states none of its bytes; surely: it lacks provenance); the step answers surely only where
-    every entry does, None where every entry does, else may. Where that adds a marker, it asks `MirBorrows.Lent` whether the
-    referent is formed exactly (`LentExactly`: its exact lent position, or each referring store's for a whole non-argument local);
-    if so nothing is added. Lent resolves in its own step buffer. A stated Origin exempts no read (SPEC 15.6 Holders).
-  - **Defect fixed (PLAN G785, Q17 class 1).** On dev such a read reached nothing past the viewed holder, so a store through it was
-    accepted though SPEC 5.2 gives it no provenance and 5.5 makes it reach only storage the body does not own: 30 labelled invalid
-    programs are now rejected, 19 with `ComparisonLoanConflict_Kd` and 11 with the located `Unsupported_Kd`.
-  - **The reduction, approved by its rule** (the owner's O-521 Q1 (a), the owner question's §4 (a) with its aggregation point):
-    through a referent Lent does not resolve (a call's result; `p + n`, and so `p[n]`, a Deref of `p + n`; a reference read from a
-    part, an aggregate or a payload; an exposed or part-stored local; an argument; a Cast), a raw pointer read from a raw-pointer part
-    of a holder that also holds other bytes, in one holder or across the holders a value names where any keeps provenance
-    (designated, or raw-pointer bytes only); read from a Place whose structure states none of its bytes (a Slice, an abstract part, a
-    Closure, an enum's own bytes); or read at a raw pointer Type over a holder whose layout decides whether the bytes read are a raw
-    pointer's (IMPL 21.1, uPtrTupleBodyOk), gives the located `Unsupported_Kd` where a check only a store through it meets fails,
-    never a Language error (PLAN G785b).
-  - **Removal:** a representation of the pointed-to part (PLAN G785b, the owner question's option (d)). No staged unit removes it:
-    U5's markers (R4-M219's staged line) mark a Position On or Off, not the part, so O-517 (a)'s "removal by U5" reads (d).
-  - **Rejected:** R1's one-level key (unsound); a per-borrow lend-end class; the one-store rule alone; taking the most of the entries
-    (Revision 2: skipping designated entries, a decided E on r3MixRefCastOk; Revision 3's prototype: a holder of both kinds beside a
-    no-provenance one, a decided E on r3bOpenRefCastOk); Revision 3a's None where the named holders disagree (it reopens
-    rvBorrowTwiceMixedBad and r3MixRefCastBad, which the answered option counted closed, and its may row still limits
-    r4MixOpenCastOk across holders: no single-holder reading is met on today's values); a slot-keyed read entry (it misses a
-    non-holder's bytes); a `+ 0` clause for `p[n]`.
+- **R4-M242** (2026-11-24; the Middle; G785, Q-745, D-1235; Major, an acceptance mover both ways; the owner's O-521 Q1 (a) and Q2 (V); design `middle\notes\g785-design.md` Revision 3b) The pun rule's read site: a raw pointer a body reads punned reaches storage the body does not own (PLAN G785): superseded by R7-M217 (A4, f68a00a926); full text: 715ff9007.
 - **R4-M243 W's first step reads every layer of the input's key, and a key that keeps the declared step still reads its layers without
   an Origin (PLAN G841, Revision 3's clauses (1) H1 and (2) F2)** (2026-11-24; the Middle; G841b, Q-729, D-1239; Major, an acceptance
   mover, class 1; design `middle\notes\g841-design.md` Revision 3, its review's C1 and C3) SPEC 15.6.4 item 4, 5.7 Calls, 15.6 Holders.
@@ -8303,6 +8150,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - **Known limit kept:** a by-value Tuple's value does not say which element holds which address (one set per value), so an
     element's Place may also be read punned at another element's raw layer (as past a holder, `ReadPart`); no valid row moved by it
     (PLAN G1361: p3CrossU8Ok, a valid by-value Tuple form, rejected on dev before this unit as after it).
+  - Amended by R7-M217 (A4, f68a00a926): the punned arm (`Reach.Punned`) goes.
 - **R4-M244 G1276: a lent position keeps the body Place each step applies to; an owner step past a Deref is that Place's entry**
   (2026-11-24; the Middle; G1276, Q-753, D-1250; Major, an acceptance mover, class 1; design `middle\notes\g1276-design.md` Revision
   1a (E-a with N-0) and 1b, review g1276r ACCEPT WITH CONDITIONS; Revision 1c `middle\notes\g1276-rev1c.md` after the implementation
@@ -8435,47 +8283,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     Remainder's destruction sentence is resolved: `Composing` reads `Synthesized` over the case part and `Retains` with the view, the
     call path's order, and PLAN G1396 closes (R7-M208).
   - Amended by R7-M208 (PLAN G1514 commit 3): a nested Type's key is the whole view.
-- **R4-M247 G1106: a call's write at any layer of partly stated raw layers takes its own verdict; a placed pun there stays undecided**
-  (2026-11-25; the Middle; A5; records only, no acceptance mover; design `artifacts\units\g1106\design.md` Revision 1 and its reviews)
-  SPEC 15.6 Holders, 15.6.4, 5.2, 5.2.2, 5.7 Calls; IMPL 21.1.
-  - **Rule.** At a Place whose raw layers are partly stated (`PunKey.PartlyStated`: a raw layer stating an Origin other than
-    `static` beside a raw layer or an abstract part stating none), a write's verdict depends on which layer it covers. Where the
-    layout places the write (`StoreWrite`, `CallWrite`: the designation judge at the pointer's Position), the layout decides whether a
-    pun covers the stated layer, so the pun is undecided (`MirBorrows.Puns`' `PlacedAt`; R4-M198's undecided class: the located
-    `Unsupported_Kd` where a check rests on it). Where the call may write at any raw layer it reaches (`OwnWrite`: its own pointer,
-    15.6.4 route 1, O-312 (a), O-230 Q2 (a); `UnknownWrite`, at every planned call, `exchange` and `swap` included: Types an abstract part leaves
-    unknown, a pun wherever the Place surely holds a raw pointer's byte, since some binding of the part covers it, 8.15 and R4-M198), the write keeps its own verdict (`PunAt`): a pun gives the
-    holder {Φ_E, Φ_W}, and `UnknownWrite` stays undecided where the Place's bytes are Open. Every value read from any part of the
-    holder carries it (15.6 Holders; 5.2.2 as clarified under O-232 (a); O-230 Q1 (a), R4-M219).
-  - **Departs from R4-M221's RC2 bullet:** "or the Place's raw layers are partly stated (`PunKey.PartlyStated` ...), which A5's
-    one state per holder cannot place". That reason, that A5's one state per holder cannot place the layer, no longer holds where the
-    call chooses the layer (`OwnWrite`, `UnknownWrite`): one state per holder is SPEC's own answer there, since a pointer read at a
-    stated layer also carries what its holder reaches (15.6 Holders), so there is no layer to place. The clause is kept where the
-    layout chooses it (`StoreWrite`, `CallWrite`: R4-M198's undecided class); a valid program reaches
-    that site: placedStatedFirstNoneOk (a C-layout holder whose first Field is the stated p, beside a non-zero-sized `keep` stating
-    `a` and `t: Option<T>` = `.None` under `T is PrimitiveInteger`) gets a Language record there without the clause, while its
-    no-pun control is accepted (`artifacts\units\g1106\labels-c1b.md`).
-  - **Amends R4-M198:** its "The judge's verdict is composed once with the Place's layers (`PunAt`: ...)" now holds at the
-    may-write sites; at `StoreWrite` and `CallWrite` the judge's verdict is composed by `PlacedAt`, which adds the partly stated arm.
-  - **Label corrected:** R4-M221's Rows bullet held viaCarriedMixedPOk valid. Its reason was the landing hunk design's row label
-    (`a5v-landhunk\r7\r7rows.txt` line 76): "whatever f leaves in mx.p is judged by a (5.7 Calls; R4-M183)". That bounds f's write at
-    p, not what a read of mx.p derives from mx.q (15.6 Holders), so the program is invalid; so are its QFirst, S and T twins and
-    viaParamQPOk.
-  - **Records (Q13):** invalid programs only, from the located `Unsupported_Kd` to `ComparisonLoanConflict_Kd` at `kk = 2` and at
-    the subject where dev records the located one beside it (`var slot`; `var hop` for viaCarriedDeepBad): viaCarriedMixedPOk,
-    viaCarriedMixedBad, viaCarriedMixedQFirstPOk, viaCarriedMixedQFirstBad, viaCarriedMixedSPOk (`kk = 2` only),
-    viaCarriedMixedTPOk, viaCarriedDeepBad, viaCarriedMixedQCopyBad. unknownMixedBad stays at the located `Unsupported_Kd`
-    (`var slot`, `kk = 2`): `UnknownWrite` gives mx its pun, but take's `u8` write through `c.w`, off mx's Position, is the
-    designation judge's undecided answer at `CallWrite` (R4-M198's undecided class: the layout decides, before `PlacedAt`), so mx
-    keeps Φ_M and the Loan check rests on it. viaParamQBad and viaParamQPOk keep `ComparisonLoanConflict_Kd` at `var slot` and
-    `kk = 2`, and viaCarriedMixedReplacedOk (invalid) at `var slot`, `var slot2` and `kk = 2`; viaCarriedPinOk and viaParamQPinOk
-    stay accepted. The new rows placedStatedFirstNoneOk (valid) and placedUnstatedFirstBad (invalid) keep the located `Unsupported_Kd`
-    at `kk = 2` (and `var slot` for the invalid one) on dev and the head. No valid program moves; the A5 oracle's 1,764 programs move none.
-  - **Rejected:** removing the clause at every site (RN6 reverted whole: at a placed write the layout decides which layer the store
-    covers, SPEC 6.7.1 and IMPL 21.1.2, which A5 does not read, so a decided verdict there would be a conservative Language record on
-    a form SPEC accepts, against AGENTS' Diagnostics rule: placedStatedFirstNoneOk and its valid twins noneCopyOk and okLocalTOk get
-    `ComparisonLoanConflict_Kd` at `kk = 2` without it, `labels-c1b.md`);
-    a holder state per raw layer (per-part holder states: R4-M191, R4-M198, R4-M219; against O-230 Q1 (a)).
+- **R4-M247** (2026-11-25; the Middle; A5; records only, no acceptance mover; design `artifacts\units\g1106\design.md` Revision 1 and its reviews) G1106: a call's write at any layer of partly stated raw layers takes its own verdict; a placed pun there stays undecided: superseded by R7-M217 (A4, f68a00a926); full text: 715ff9007.
 - **R4-M248 G941 rule L: rule 4 never at a layer Binding marks `Let`; the class column unchanged** (2026-11-25; the Middle;
   A5; G941 unit 1, Q-789, D-1292; Major, an acceptance mover; design `artifacts\units\g941\design.md` Revision 1 R1.4, its reviews)
   SPEC 15.6.4, 15.8.2, 5.7 Calls; the owner's O-254 Q1 D.
@@ -8652,6 +8460,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Rejected: a third slot part (R4-M160); Π; Φ_U beside the tier; Φ_M resting a decided Φ_E or a receipt (every verdict an
     as-written receipt gives holds through E in the punned layout); a walk-level rest; OwnPointer's write at the tier of the
     step that formed its key (it carries G1 into a call's record, the owner's to settle).
+  - Amended by R7-M217 (A4, f68a00a926): the pun producer goes; the tier stays, with R7-M129's Rest, until A3a.
 - **R4-M253 A declared conformance identity's reference is read at a receiver by R4-M166's order (G1554)** (2026-11-29; Front,
   G1554; `artifacts/units/g1554/design.md` d2-d3, F's rulings G1554-1 to G1554-10) SPEC 8.4.3, 8.6.1, 8.3.2
   - Rule: a refinement-implied identity is registered with its reference in the refined Contract's terms (`contract MyNum:
@@ -30207,6 +30016,7 @@ Closure row of `MirCases.Branch`).
   - Rejected: one least location per Loan (it can name a store whose path never reaches the access); a provenance lattice (every body
     pays for a rejected body's fact); writing the fact after the replay (a second write path into a merged problem); keeping entry
     order for R26 (a second structure beside the set).
+  - Amended by R7-M217 (A4, f68a00a926): its Φ_M mentions go with Φ_M.
 - **R7-M82 One selection of a Type's conformance by a Contract** (Front, 2026-11-22; R7-C3 b, PLAN G302, Q-693, D-1143; Major, an
   acceptance mover; F's V2a2/C3b rulings 1, 3 and 4). `SelectConformance(receiver, contract, reference, scope, out candidates)`
   (`Binding.Contracts`) is the one answer to which conformance of a Type's declaration a Contract selects (SPEC 8.6.1, 8.4.3). Its
@@ -33582,6 +33392,7 @@ Closure row of `MirCases.Branch`).
     `0 Chain store 0`). Rows with none are read at the row's receiver key. These rows are disjoint (`OutputAt` decides). Removal:
     the open question's unit (Keep reads the row's receiver key), or its closure as SPEC-equivalent. (2) The pun rule's call scan
     over composed drops (twoHopDirectBad: 15.6.4 item 1's reach-on comes only from PunCall's queue; PLAN G1575).
+  - Amended by R7-M217 (A4, f68a00a926): Open (2), the pun rule's call scan over composed drops, closes; its "Rejected: PunCall over composed drops" stays as history.
 - **R7-M178 The Callable effect bound is a proof part** (Middle, 2026-11-30; R7-C5 CE; Major; design
   `artifacts/units/m-c5r3/design-ce.md` r2.5, reviews `review-r2.md` and `review-f-r25.md`, rulings `m-ruling.md` items 1, 10 and
   12-15) SPEC 8.11.4, 8.3.3.
@@ -33840,6 +33651,7 @@ Closure row of `MirCases.Branch`).
       entry, U on cy1b, cy1e, cy1f, e1p and epr, which SPEC labels CLC + W.
   - Q5 (U1 over dev, numstat): src +623 -239 (net +384); tests +500 -22 (net +478); total +1123 -261 (net +862). Each commit's
     message states its code net.
+  - Superseded in part by R7-M217 (A4, f68a00a926): `LentExactly` and `PunRead` go.
 - **R7-M184 An explicit adaptation selects its operation by the Types' structure and then fits its result against the written target
   (PLAN G1553 commit 3)** (2026-11-30; Front, Binding; design `artifacts\units\f-identorigin\design.md` d3 §2.2, §3.1-§3.3; F's
   G1553-3, G1553-11 item 1, G1553-12 item 1, G1553-14)
@@ -35224,6 +35036,77 @@ Replace with:
     nothing in a valid program); resting the written site's record on the declaration's (no existing channel, a departure from
     ruling 255, and a suppression afterwards).
   - **Unverified:** p27c and p31 (class 3, e2-5b2: P).
+- **R7-M217 A4: the pun rule goes** (2026-12-03; Middle, A5; the owner's C plan, O-603, with O-614 (a): A4 and A3a land in one window, A4's commit first (G7's coupling); Major, an acceptance mover; Q-1022, D-1595; design `artifacts/units/raw-c/a4/design.md` r4 with its Ruling 53 fold; M's rulings 16, 21, 46-50, 53, 54, 58 and 69-75; commits 53171b8eb0 (tests) and f68a00a926, landed with A3a (R7-M218) as `claude/m-a3a` 15d0ccd5e2; A5 consent CONSENT on f68a00a926, ruling 78) SPEC 15.6 Holders, 15.6.4 item 4 (S2-h17 to h19); DIAGNOSTICS Loan problems (S3-h17).
+  - **Rule.** A raw pun adds no reach (SPEC 15.6 Holders, S2-h17), so A5 keeps no pun rule. `MirBorrows.Puns.cs` and `MirBorrows.PunTypes.cs` are deleted whole,
+    with Δ (Offgrid, offgridSet, the carried BinaryOp arm, Interior); Φ_M (Maybe, maybeSet, `Through`, States' `Holds(ulong, int)`, every pointerHoldsMaybe);
+    the punned reads (Punned, PunnedAt, Unowned, Reading, PunGuard, PunRows, PunNodes, the readings memo, ReadPart's punned branch, Writes' punned
+    ReadHolder, `PunRead` in Values' Prefix); `MirTypes.Holding`'s `WritesPast`; Lent's `LentExactly` with `Resolved` and `lentWalk`; PunKeys' pun facts
+    (RawInline, Stated, SomeStated, PartlyStated, Unsupported, FirstUnknown, Stamp, Below, EntryKey, KeyOf, Writes, AnyScalar and their scratch); and route 1's
+    OwnWrite tail in HiddenCarried. `Stops`' ViaPun clause goes with its only producer, PunnedAt (behavior unchanged). `PunRun` keeps its version half as `KeyVersion`.
+  - **Moved, not deleted.** `OutputAt` and `NoStore` to `MirBorrows.Calls`; `PunEntry` and `AnyEntry`, `Designates`, `Leads` and `Lead` to `MirBorrows.Reach`.
+    `PunKeys` keeps W's key facts (Q-M1 (b)); its rename is B2's (N5).
+  - **Kept (design §1.3).** c1's readers, c4's route 1 at sites 1-5, `KeptKey`, the `Handed` fold (`OutputRetention.Handed` keeps its one reader, `PunKeys.Fold`;
+    Q-M2), `NoStore` as site 5's gate and LeftOut's ViaDeep clause (R4-M153). The tier stays, with R7-M129's Rest, until A3a (R7-M218).
+  - **Temporary structure:** `Designates`' leading chain (it becomes `TyCtxt.SameStructure` at A3b, where `Leads` and `Lead` go). Owner the Middle; removal at A3b.
+  - **Rejected options:** deleting site 5; `SameStructure` alone; keeping `PunRead`'s {Φ_E}, a pun-rule fact with no SPEC basis after h17; moving (b′)'s predicate
+    into A4 (review S3 (i): sound only once A3a's Φ_N producers land).
+  - **Guards (fold 53; rulings 48, 50 and 58).**
+    - Form B: site5GuardBBad, site5GuardBOk and site5BHolderDiag are I, and their 12 dev cells (Bad 5, Ok 5, Diag 2) do not move. site5ParamBad (I, CLC 5:5 `z = 5`)
+      and site5ParamCopyOk and site5ParamSplitOk (V, accepted) are kept exactly as ruling 50 states. Dev rejects Bad at `z = 5`, so F-5 does not arise (ruling 48
+      item 1). site5GuardA* is V by 15.6.4 (ruling 47 item 6).
+    - The must-not-move list at `<C1'>` (0351471aeb; ruling 58 item 1, `a4/mnm-reread.md` §3). I, ending at A3a (V by the final text, FIRST A3a): R4-M252's decided
+      rows, each CLC `kk = 2` (eDecidedBesideRestedBad, escBesideRestedBad, dClosureEscBesideBad, rLaterWriteEscBad, eJoinBad, cycRestDecidedBad, cycRestOnlyRests,
+      rLaterWriteBad, sSeedRestedBad, chainPastMBad, rcvMBad); chainPastMRests, sSeedRestedRests and eJoinRestOnlyRests, each `kk = 2`, with their twins
+      sSeedRestedNoPun, chainPastMNoPun and eJoinRestOnlyNoPun giving CLC `kk = 2`; the DefaultArgumentBorrow_Kd store records of restBeside and restStoreOnly;
+      stop2Bad, CLC `y = 2`. I, kept past A3a: keepS (DAB at z), restBeside (DAB at z), pATwinBad (CLC `kk = 2`), form B's 12 cells, site5ParamBad; fForkParam,
+      `k = 2`, ends at A3a by `a3a/design-r4-delta.md` line 369 and is named FIRST A3b by ruling 81 item 3. V, accepted: stop2Ok, punBorrow, punAddress, fForkParamOnly,
+      fForkParamOk, storeThenCallOk, site5ParamCopyOk, site5ParamSplitOk, and the twins rRestedOnlyNoPun, rTwoHopStoreNoPun and lBorrowRefTypedNoPun. Left the list
+      (B1a's or A2's moves, their consents cover them): twoTuplePunBad, twoHopCallBad, intPastPunBad2, cpyPunDirectBad2, walkOrderDecidedBad, walkOrderShapeBad,
+      closureReadRestBad, closureReadRestOnlyRests, walkOrderRests, borrowedTupleRests, closureMixedNoWriteOk, selfStoreNoWriteOk, f3-punnedRef, chainPastMCallNoPun,
+      rLaterWriteNoPun and closurePtrNoPun. Not members: site5GuardA*; keepE (V by the final text, FIRST A3a).
+  - **Records (Q13).** Each move below is named; the CLI run (`a4/impl-r-run/cmp-head-vs-base.txt`, A4's head against B1b's head: 103 programs the same, 10 different) and the
+    focused run show no other record move. A4 accepts no program that is I at A4's text outside G7's (L) coupling and ruling 73's G9 case (ruling 75 item 1).
+    - rRestedOnlyRests, rTwoHopStoreRests: `Unsupported_Kd` `kk = 2` to accepted, FIRST A4 (V, S1-h12; ruling 53 item 1).
+    - chainPastMRests, sSeedRestedRests, eJoinRestOnlyRests: `Unsupported_Kd` `kk = 2` to ComparisonLoanConflict_Kd `kk = 2` (22:5, 22:5, 23:5), I at A4's text
+      (15.6 Addresses, as their NoPun twins), V by S1-h18, FIRST A3a.
+    - o60StoreSite: `Unsupported_Kd` 10:5 to ComparisonLoanConflict_Kd 10:5 `kk = 2`, as its twin (O-60's record, R4-M183); its 18:5 record is unchanged. A3a removes it
+      in the same window (O-614 (a)); no dev state holds the interim.
+    - storeThenCallBad: `Unsupported_Kd` `kk = 2` (the rested pun entry, B1a's) to accepted, FIRST A4 (V by S2-h3; ruling 72 item 1 corrects G11, which read the base cell
+      as CLC plus `Unsupported_Kd`; its twin storeThenCallNoPun is accepted).
+    - lBorrowRefBad, lBorrowScalarPartBad: ComparisonLoanConflict_Kd 12:9 `kk = 2` to accepted, FIRST A4 (G8, V by S2-h2; twin lBorrowRefTypedNoPun accepted; ruling 54
+      item 2).
+    - pastPunBodyBad and fnPairSiblingBodyBad: `kk = 2` to accepted, FIRST A4 (V; their records were PunCall's decided pun and route 1's OwnWrite; ruling 72 item 3).
+    - sSeedRestedBad: CLC 22:5 kept; its note moves from 24:5 to 23:5 (usep(vU), the first use after the conflict of a value carrying the Loan; ruling 72 item 5).
+      viasRestedFirstBad's loan note moves from 198:5 to 183:5 with the same record (ruling 75 item 2): related locations of a rested entry that A4 removes.
+    - G7: the 41 body-read rows (`MirBorrowsTest.Puns`; 30 I rows at A4's text by 5.5:172, 19 `kk = 2` and 11 `kk = 2 Unsupported_Kd`, and 11 V rows, uPtrFieldBodyOk among
+      them), with uPtrTupleBodyOk and sOriginLetOk (G9): accepted, an early match, FIRST A3a under O-614 (a) (S1-h18, h24, h31). A4 never lands without A3a.
+    - d5-ok and d5-noaddr: 3 records each to accepted; d5-bad keeps CLC 12:5 and 13:5 and loses 8:5 and 9:5 (ruling 70, FIRST A4: the records were A5's pun rule's).
+    - Not a move: kStatedPtrBad keeps `kk = 2` (I at A4's text by the uniq route; the probe kStatedPtrNoStateBad keeps it and kStatedPtrSharedOk is accepted); its comment
+      names A3a (V by S1-h18) and C1b (ruling 72 item 2). sOriginGenSpareBad and sOriginGenReadOk are G9's case (ruling 73 item 1: accepted at the A4 and A3a window, then
+      C1b's formation record); both go to C1b-2's move table (F).
+    - The probes on A4's head (ruling 72 item 4): fnPairSiblingBodyLiveBad gives CLC 18:5 (borrow 10:13, loan 19:5); fnPairStaticBad gives `Unsupported_Kd` at its static, no Loan record.
+  - **Removed tests (N6), with their subjects; not weakened checks.** `ThePunRuleAllocatesNothingWarm` (Purpose=Allocation): the pun rule's key memo, scans and walks, which A4
+    deletes (a store pun, a walk past a holder, an undecided write, a stated layer, a no-store input, the gather's Limit read keys and the body's punned reads with Lent's
+    exactness buffer). `RestedEntriesScaleLinearly` (Purpose=Allocation): the rested entries the pun's undecided writes made (the u16 write that may pun g.1); the tier's remaining
+    producer, R7-M129, goes at A3a in the same window, and its cost coverage with it.
+  - **The §1.7 trim.** `MirBorrowsTest.Puns`' nine theories become one, `ARawPunAddsNoReach` (136 rows): 113 rows that duplicate an accepted cell go with their 115 forms; four
+    theories whose subject A4 deletes go (AnInstructionStoresNothingThroughItsRawOperand, AWholeWriteWritesTheWrittenTypesRawPlaces,
+    APayloadBorrowedInPlacePastARawDerefKeepsLeadingsStep, APayloadStoredInPlacePastARawDerefKeepsLeadingsStep) with the InPlace and Binding helpers.
+    The comments citing Φ_M, Through, PunRead, OwnWrite, UnknownWrite and Lent's exactness go.
+  - **AWarmDestructionAllocatesNothing (ruling 72 item 4).** The form changes, not the zero-allocation assertion: its route 1 source is fnPairSiblingBodyLiveBad (a new ErasedForms row,
+    CLC `kk = 2`, I at A4's text, V by S1-h18, FIRST A3a), because fnPairSiblingBodyBad keeps no record and the test measures the record-forming path warm; fnPairStaticBad is rejected by
+    `Unsupported_Kd` at its static. A3a restates it without raw layers (removal condition: A3a removes both the record and route 1's raw reach).
+  - **Comments.** Comment-only Front-file hunks fixed in commit 2 (ruling 69 item 2; the Ready post names them for F): `KimiLibraryCatalog.Rows.cs` (`NoStoreRow` names site 5), `TyCtxt.cs`
+    (`CasesOf`: MirBorrows.Key alone), `TyCtxt.Retention.cs` (`Composes`: route 1 and the declared step), `TyCtxt.Raw.cs`:10 (`Select`: Lent's Place walk until A3a; `Leading`: W's designation
+    judge until A3b), `TyCtxt.Raw.cs`:183-184 (`OwnLayers`: A5's covering and W's keys), `BindingModel.cs` (`IsScalar`'s readers). **For B2 (F): the members that lose their last reader at A4
+    and still carry a comment naming the pun rule; the member and its comment go together:** `TyCtxt.Raw.cs`:13-14 `Punnable` (header: "A5's pun rule reads"), :86 `Punnable` ("Readers: A5's pun rule
+    (MirBorrows.PunTypes, ...)"), :140 and :143 `RawPlaces` ("the pun rule its written parts"; "decide a pun, typed or none"), and :9 `Base` (read only by PunKeys' `KeyOf`, which A4 deletes).
+  - **Supersedes:** R4-M198 and R4-M242 whole; R4-M247 whole; R4-M234 and R7-M183 in their `LentExactly` and `PunRead` parts; R4-M219 in part (U3b's punned reading, `WritesPast`, G785's read site);
+    R4-M204 in part (the step rule: `PunTypes.Step`, Δ; `Leading`'s Some payload stays in `Designates` until A3b); R4-M221 c4 in part (`OwnWrite`, "the pun rule gates a write there", "by the pun rule at
+    its position"); R4-M170's and R4-M199 and R4-M200's pun parts. **Amends:** R4-M252 (the pun producer goes; the tier stays for R7-M129 until A3a); R4-M243 (the punned arm goes); R7-M177 (Open (2)
+    closes; its "Rejected: PunCall over composed drops" stays as history); R4-M203 and R7-M81 (their Φ_M mentions); R7-M141 (`WritesPast`). R7-M129 keeps every part at A4: it has no pun part, and its
+    rule and the tier go at A3a.
+  - **Q5.** Commit 2: src +232 -1477 (net -1245); tests +214 -1921 (net -1707); net -2952. Commit 1 (tests): +224.
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -35565,6 +35448,7 @@ Replace with:
     - A field a caller sets before a call: a state no entry owns.
     - Every undecided subject read in the instance's cases (a recursive call's contract would differ from another caller's of the
       same declaration), or in none (a Closure's case-read inputs read in the union).
+  - Amended by R7-M217 (A4, f68a00a926): `WritesPast` goes.
 - **R7-M142 A closure's filing records the serial it is kept for; `Keeps` is the one keep rule; `WalkComplete` is the request
   boundary's one Completion test** (Front, 2026-11-26; R7-C2e2 e2-7, PLAN G1406; G1406-30 OP-5; Minor within e2-7). The rule is
   R7-M20's keep rule (Complete, and the serial unchanged) for a closure's filing (`Binding.TypeIdentity`'s `IdentityClosure`, written
@@ -42534,9 +42418,10 @@ current plan's prefix (R7-M* during R7).
   - **NoStore's family statement:** `KimiLibraryCatalog.NoStore` answers true for every input of `IntrinsicId.Instruction`, one
     id-keyed clause beside the declaration-keyed `NoStoreRows`: the family stores no value through an operand, and its raw-operand
     members exist only where `os == "none"`, where a catalog row would stop every hosted compilation. Call retention
-    (`Binding.Retention.Rows`) and A5's pun rule (`TyCtxt.NoStore`) read it. A5's pun rule is the clause's observer
-    (`MirBorrowsTest.AnInstructionStoresNothingThroughItsRawOperand`); its retention half has no `X86` observer yet, since no
-    member's operand holds a value a call could retain (`raw/u8`, `raw/()`). **Removal:** PLAN G1290's one per-input row.
+    (`Binding.Retention.Rows`) and A5's site 5, as its gate (`TyCtxt.NoStore`), read it (R7-M217: A5's pun rule, the clause's former
+    reader, is deleted). A5 has had no observer row of the clause since B1a, when both rows of the deleted
+    `MirBorrowsTest.AnInstructionStoresNothingThroughItsRawOperand` were accepted; `KimiLibraryShapeTest.ReadOnlyInstructions` pins its precondition. Its
+    retention half has no `X86` observer yet, since no member's operand holds a value a call could retain (`raw/u8`, `raw/()`). **Removal:** PLAN G1290's one per-input row.
   - **The read-only raw-operand list:** `KimiLibraryShapeTest.ReadOnlyInstructions` (`lidt`, `lgdt`, `invlpg`) holds the rows whose
     routine takes a `ptr` operand; every other row's operands are integers. The three rows are pinned by the shape test.
   - **Test reading:** `GeneratedIr` reads an inline asm call as a call without a callee function and keeps quoted text (template,
