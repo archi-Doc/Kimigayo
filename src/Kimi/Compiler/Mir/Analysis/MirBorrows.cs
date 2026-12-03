@@ -28,7 +28,7 @@
 // - the problems' codes and facts: MirBorrows.Reports;
 // - a Call's rows, a Closure callee's call receiver at the callee operand among them: MirBorrows.CallRows (R4-M148);
 // - rule W, its elements, indirect markers, escape holders and causes: MirBorrows.Causes (R4-M132).
-// - W's reading keys and their facts: MirBorrows.PunKeys (PLAN G667b).
+// - W's reading keys and their facts: MirBorrows.LayerKeys (PLAN G667b).
 // Invariants: a holder is a root local whose case Type may hold a Loan (MirTypes.HoldsLoans, a raw layer included), that is exposed
 // (MirBorrows.Loans' Exposed: a write A5 reads no store of may change it, whatever its Type) or that a store of the body gives a value read
 // from a holder (SPEC 15.6 Holders, whatever its Type; MirBorrows.Holders), or E, the storage the

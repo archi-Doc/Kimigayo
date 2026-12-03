@@ -18,7 +18,7 @@ namespace Kimi.Compiler.Mir;
 // with every layer of the key the holder was reached at): there each element is typed or read nothing at each layer, and a holder it writes
 // takes the record of that layer's storage and is read on at the key past it, at that Type's guard; a call input's key is the called
 // function's parameter key (InputKey), so a layer its own Type parameters' bindings hide adds no reach; and a key with a part that is no
-// layer the walked Type expression writes keeps the declared step for the holder beside the reading of its other layers (PunKey.Declared;
+// layer the walked Type expression writes keeps the declared step for the holder beside the reading of its other layers (LayerKey.Declared;
 // SPEC 5.7 Calls). At the first step the reading path's Type is the pointee or referent of each layer of the input's key, one an argument
 // holds by value included (SPEC 15.6 Holders, 5.7 Calls, 15.6.4): a holder whose Place it designates (Designates) is read on at that layer;
 // a punned reference adds no reach (SPEC 15.6 Holders), so a holder whose Place it does not designate is read by the declared step alone.
@@ -458,7 +458,7 @@ internal sealed partial class MirBorrows
         var set = this.argValues[position];
         var input = cases.TypeOf(this.Input(call, position));
         this.Write(set, ViaRoot); // The first step again, by the walk (Referents put its holders in the targets).
-        var facts = this.punKeys[this.Key(this.InputKey(call, position, input), this.Fold(output), cases.View)];
+        var facts = this.layerKeys[this.Key(this.InputKey(call, position, input), this.Fold(output), cases.View)];
         this.Keyed(set, facts, output);
         var deeps = false;
         for (int i = 0, n = 0; i < this.targets.Count; i++)
@@ -496,25 +496,25 @@ internal sealed partial class MirBorrows
     // 15.6.4: the pointee or referent of each layer of the input's key, a layer an argument holds by value as a Tuple element, an Option
     // payload or a Type argument included, read at the input's key, InputKey; DECISIONS R4-M243): at each layer of the input's key
     // (InputKey: a parameter key marks what the callee's Type parameters hide) that the walked Type expression writes, a raw layer without
-    // an Origin (PastLayer.Its) or an exclusive borrow, whatever else the key holds, a holder the argument's entry names (PunEntry) at a
+    // an Origin (PastLayer.Its) or an exclusive borrow, whatever else the key holds, a holder the argument's entry names (WriteEntry) at a
     // Place the layer's pointee or referent designates (Designates) is read on at that Type's key, the key past the layer, never by the declared step (Writes; Node). A punned
     // reference adds no reach (SPEC 15.6 Holders): a holder whose Place the layer's Type does not designate, and every holder at a layer a
     // declaration states or one stating an Origin, keep the declared step.
-    private void Keyed(int set, in PunKey facts, OutputRetention output)
+    private void Keyed(int set, in LayerKey facts, OutputRetention output)
     {
         for (var j = 0; j < facts.PastCount; j++)
         {
-            var at = this.punPastLayers[facts.PastStart + j];
-            var reading = this.punViewTypes[facts.FirstStart + j];
+            var at = this.layerPastLayers[facts.PastStart + j];
+            var reading = this.layerViewTypes[facts.FirstStart + j];
             if (at is not (PastLayer.Its or PastLayer.Borrow))
             {
                 continue;
             }
 
-            var key = this.Key(this.punPastKeys[facts.PastStart + j], facts.Fold, facts.Cases);
+            var key = this.Key(this.layerPastKeys[facts.PastStart + j], facts.Fold, facts.Cases);
             foreach (var element in this.sets.Elements(set))
             {
-                if (this.PunEntry(element) is var entry and >= 0 && this.Designates(cases.TypeOf(this.loans[entry].Place), reading))
+                if (this.WriteEntry(element) is var entry and >= 0 && this.Designates(cases.TypeOf(this.loans[entry].Place), reading))
                 {
                     this.Node(this.loans[entry].Named, GuardRoot(this.loans[entry]), reading, key, ViaPast, output);
                 }
@@ -524,19 +524,19 @@ internal sealed partial class MirBorrows
 
     // The index of the non-shared direct Loan, or the drop's receiver entry, an element names a holder by (a write's: SPEC 15.6 a write
     // may reach every Place its pointer's value carries a non-shared direct Loan of; 15.6.4 item 1; 16.3.3), never E, else -1.
-    private int PunEntry(int element)
+    private int WriteEntry(int element)
     {
         var index = element - this.loanBase;
         return index >= 0 && index < this.loanCount + this.receiverCount &&
             this.loans[index] is { Direct: true, Named: > Escaped, Mode: not MirRefKind.Shared } ? index : -1;
     }
 
-    // Whether a value carries such an entry (PunEntry): site 5's gate (MirBorrows.Calls).
+    // Whether a value carries such an entry (WriteEntry): site 5's gate (MirBorrows.Calls).
     private bool AnyEntry(int set)
     {
         foreach (var element in this.sets.Elements(set))
         {
-            if (this.PunEntry(element) >= 0)
+            if (this.WriteEntry(element) >= 0)
             {
                 return true;
             }
@@ -550,7 +550,7 @@ internal sealed partial class MirBorrows
     private bool Designates(BoundType place, BoundType type) => types.SameStructure(place, type);
 
     // A holder read on at a reading key, once per walk (nodeSeen), by the way that reached it (`via`); its read-on is the key's (ReadAt),
-    // not the declared step's, unless the key keeps the declared step (PunKey.Declared).
+    // not the declared step's, unless the key keeps the declared step (LayerKey.Declared).
     private void Node(int slot, int root, BoundType type, int key, byte via, OutputRetention? output)
     {
         if (this.nodeSeen.Add((slot, key)))
@@ -558,8 +558,8 @@ internal sealed partial class MirBorrows
             this.nodes.Add((slot, root, type, key, via));
             // The Φ_E rule's site 2: a holder read at a key wholly in a kept output's binding is read by ReadAt alone (HiddenCarried), not
             // by the declared step at its root Type's guard.
-            var hidden = this.KeptKey(this.punKeys[key], output);
-            this.keyedBy[slot] = this.punKeys[key].Declared && !hidden ? this.keyedBy[slot] : this.walks;
+            var hidden = this.KeptKey(this.layerKeys[key], output);
+            this.keyedBy[slot] = this.layerKeys[key].Declared && !hidden ? this.keyedBy[slot] : this.walks;
         }
     }
 
@@ -567,12 +567,12 @@ internal sealed partial class MirBorrows
     // reached at), at that Type's guard (MirTypes.HoldsLoans; U3b's reading of a holder): at each raw layer and exclusive borrow
     // layer the key's Type holds at its own address (the key table, TyCtxt.OwnLayers; a hidden layer has none), each part of the state
     // once per (part, layer key). A key with a part that is no layer the walked Type expression writes (a declaration's own layer, a layer
-    // stating an Origin, an own step, an abstract or unknown part: PunKey.Declared; SPEC 5.7 Calls) reads the holder by the declared step
+    // stating an Origin, an own step, an abstract or unknown part: LayerKey.Declared; SPEC 5.7 Calls) reads the holder by the declared step
     // at its own root Type's guard, as the walk's targets do. Where the guard, or the holder's own root Type's, is Deep the step is left out, as the declared walk's (R4-M153: the targets' Changes
     // decides whether that is undecided, ViaDeep).
     private MirWrites ReadAt(ulong[] state, (int Slot, int Root, BoundType Type, int Key, byte Via) node, OutputRetention output)
     {
-        var facts = this.punKeys[node.Key];
+        var facts = this.layerKeys[node.Key];
 
         // The Φ_E rule's site 3: a holder read at a key wholly in the kept binding of an output read in the callee's terms is read by
         // route 1 alone (HiddenCarried), not by the declared step at its root Type's guard.
@@ -625,10 +625,10 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        var facts = this.punKeys[node.Key];
+        var facts = this.layerKeys[node.Key];
         for (var j = 0; j < facts.PastCount; j++)
         {
-            if (this.punPastLayers[facts.PastStart + j] is PastLayer.Its or PastLayer.Borrow)
+            if (this.layerPastLayers[facts.PastStart + j] is PastLayer.Its or PastLayer.Borrow)
             {
                 this.ReadPart(Placed(state[node.Slot]), node, j, readOn, output);
                 this.ReadPart(Shared(state[node.Slot]), node, j, readOn, output);
@@ -647,14 +647,14 @@ internal sealed partial class MirBorrows
     // key). A holder's root is typed: a local of no Type holds nothing (Holding) and is never exposed, MirValidator's Bounded admitting no
     // borrow of it (PLAN G1073).
     private bool RecordSteps(int root, OutputRetention output)
-        => root >= 0 && this.NamedRetains(this.punKeys[this.Key(PlaceKey.Root(cases.Type(this.body.Locals[root].Type!)), 0, cases.View)], output);
+        => root >= 0 && this.NamedRetains(this.layerKeys[this.Key(PlaceKey.Root(cases.Type(this.body.Locals[root].Type!)), 0, cases.View)], output);
 
     // (b2): whether the walk's output retains an input in the storage past a layer of the key (its record, PastRecord).
-    private bool Retains(in PunKey facts, OutputRetention output)
+    private bool Retains(in LayerKey facts, OutputRetention output)
     {
         for (var j = 0; j < facts.FirstCount; j++)
         {
-            if (RetainsAny(this.PastRecord(this.punPastKeys[facts.PastStart + j], this.punPastLayers[facts.PastStart + j], output)))
+            if (RetainsAny(this.PastRecord(this.layerPastKeys[facts.PastStart + j], this.layerPastLayers[facts.PastStart + j], output)))
             {
                 return true;
             }
@@ -664,11 +664,11 @@ internal sealed partial class MirBorrows
     }
 
     // (b2) at the declared step: the same by the entry Binding names alone, a missing entry retaining nothing.
-    private bool NamedRetains(in PunKey facts, OutputRetention output)
+    private bool NamedRetains(in LayerKey facts, OutputRetention output)
     {
         for (var j = 0; j < facts.FirstCount; j++)
         {
-            if (this.EntryName(this.punPastKeys[facts.PastStart + j], output) is { } type && RetainsAny(this.ReachedEntry(output, type)))
+            if (this.EntryName(this.layerPastKeys[facts.PastStart + j], output) is { } type && RetainsAny(this.ReachedEntry(output, type)))
             {
                 return true;
             }
@@ -726,7 +726,7 @@ internal sealed partial class MirBorrows
         }
 
         this.BeginWalk();
-        var facts = this.punKeys[index];
+        var facts = this.layerKeys[index];
         if (facts.Hidden)
         {
             this.HiddenCarried(value, index, ViaPast); // The argument's own value, as at a first step.
@@ -734,8 +734,8 @@ internal sealed partial class MirBorrows
 
         for (var j = 0; j < facts.FirstCount; j++)
         {
-            var past = this.Key(this.punPastKeys[facts.PastStart + j], facts.Fold, facts.Cases);
-            if (!this.punKeys[past].Hidden)
+            var past = this.Key(this.layerPastKeys[facts.PastStart + j], facts.Fold, facts.Cases);
+            if (!this.layerKeys[past].Hidden)
             {
                 continue;
             }
@@ -765,7 +765,7 @@ internal sealed partial class MirBorrows
     // hidden under the output's fold (a kept Type a callable the callee's declaration hands its body writes is shown: OutputRetention.Handed;
     // SPEC 15.6.4 "through its result or its writes"), and none of its layers states an Origin (a layer stating one keeps what that Origin
     // covers: 5.7 Calls). A hidden layer adds no reach of its own (SPEC 15.6.4): at such a key W takes route 1 alone (HiddenCarried).
-    private bool KeptKey(in PunKey facts, OutputRetention? output)
+    private bool KeptKey(in LayerKey facts, OutputRetention? output)
         => facts.WhollyHidden && !facts.AnyStated && output?.Kept is not null;
 
     // One state part read at one layer of a reading key, the layer's pointee or referent `type` and the key past it (SPEC 15.6 Holders, 5.2,
@@ -778,10 +778,10 @@ internal sealed partial class MirBorrows
     // way (MirBorrows.Calls' PastEntry; S2-h2).
     private void ReadPart(int part, in (int Slot, int Root, BoundType Type, int Key, byte Via) node, int layer, bool readOn, OutputRetention output)
     {
-        var facts = this.punKeys[node.Key];
-        var type = this.punViewTypes[facts.FirstStart + layer];
-        var at = this.punPastLayers[facts.PastStart + layer];
-        var past = this.punPastKeys[facts.PastStart + layer];
+        var facts = this.layerKeys[node.Key];
+        var type = this.layerViewTypes[facts.FirstStart + layer];
+        var at = this.layerPastLayers[facts.PastStart + layer];
+        var past = this.layerPastKeys[facts.PastStart + layer];
         var key = part == 0 ? -1 : this.Key(past, facts.Fold, facts.Cases);
         if (part == 0 || !this.nodeParts.Add((part, key)))
         {
@@ -902,7 +902,7 @@ internal sealed partial class MirBorrows
             (place is not null && this.writingPlace[loan.Named] is (var known, false) && !ReferenceEquals(known, place));
 
     // Whether the step W leaves out from a target (Changes) writes the holders it reaches with no record: W reads the target on only at
-    // reading keys (keyedBy: no declared step), none of which keeps the declared step or hides a part (PunKey.Declared, Hidden: route 1),
+    // reading keys (keyedBy: no declared step), none of which keeps the declared step or hides a part (LayerKey.Declared, Hidden: route 1),
     // and each of their layers gives the record none (PastRecord, the reader ReadPart names by: a raw layer stating no Origin past which
     // no Reached entry names the storage, where Binding's walk stops and retains nothing past it, SPEC 15.6.4, S2-h2).
     // So the left-out step reads the same published Address stop as W's steps within the bound, and past the stop nothing is retained at
@@ -918,7 +918,7 @@ internal sealed partial class MirBorrows
 
         foreach (var node in this.nodes)
         {
-            var facts = node.Slot == target ? this.punKeys[node.Key] : default;
+            var facts = node.Slot == target ? this.layerKeys[node.Key] : default;
             if (facts.Declared || facts.Hidden)
             {
                 return false;
@@ -926,7 +926,7 @@ internal sealed partial class MirBorrows
 
             for (var j = 0; j < facts.PastCount; j++)
             {
-                if (this.PastRecord(this.punPastKeys[facts.PastStart + j], this.punPastLayers[facts.PastStart + j], output) is not null)
+                if (this.PastRecord(this.layerPastKeys[facts.PastStart + j], this.layerPastLayers[facts.PastStart + j], output) is not null)
                 {
                     return false;
                 }
