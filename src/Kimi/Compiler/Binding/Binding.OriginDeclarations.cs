@@ -185,6 +185,13 @@ public sealed partial class Binding
             : type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentVariance(type, index, binding)
             : type.Symbol?.Schema?.Origins[index].Variance ?? OriginVariance.Invariant;
 
+    // The parts OccurrenceVariance's walk visited in the latest pass: one per Occurrences call, its root or a part FirstVisit admits.
+    private int occurrenceVisits;
+
+    /// <summary>Gets the parts OccurrenceVariance's walk (Occurrences) visited in the latest pass, its root or a part FirstVisit admits,
+    /// which the scaling checks read.</summary>
+    internal int OccurrenceWork => this.occurrenceVisits;
+
     // SPEC 15.3.5: the variance of a target's occurrences in `type` (a meet operand included), each position's variance composed from the
     // Type's own as RelationWalk composes it (ComponentVariance, OriginArgumentVariance); equal occurrences keep their variance, different
     // ones are invariant, and none is Unused (JoinVariance). The targets: `atom`, an Origin (named in any operand), and `parameter`, a Type
@@ -208,6 +215,7 @@ public sealed partial class Binding
 
         static OriginVariance Occurrences(BoundType type, BoundOrigin? atom, BoundType? parameter, OriginVariance polarity, Binding? binding, OriginVariance seen, Binding owner, uint query)
         {
+            owner.occurrenceVisits++;
             if (!type.CarriesOriginOrSlot)
             {
                 return seen;
