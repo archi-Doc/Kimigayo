@@ -247,7 +247,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var fact in constraints.Facts)
+            foreach (var fact in this.Premises(current))
             {
                 if (fact.Kind == ConstraintKind.Callable && this.AvailableConstraintFact(constraints, fact, out _))
                 {
@@ -436,7 +436,7 @@ public sealed partial class Binding
     private void DeclareSignature(BindingSymbol? target, ReadOnlySpan<BoundType> inputs, BoundType result)
     {
         this.retentionDeclared.Clear();
-        this.retentionViewed = target is not null && HasTypeIdentity(this.retentionViews.Kept.Premises!); // The callee's scope: target declares it.
+        this.retentionViewed = target is not null && this.HasTypeIdentity(this.retentionViews.Kept.Premises!); // The callee's scope: target declares it.
         if (target is null)
         {
             this.retentionDeclared.AddRange(inputs);

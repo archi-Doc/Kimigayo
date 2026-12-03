@@ -251,7 +251,7 @@ public sealed partial class Binding
 
                 // G1406-65 12a (i) (SPEC 8.3.3): the judge's own Unknown reads the subject's reading, the one MemberOf formed above (a memo
                 // hit: ReadingOf's), on this arm alone; a Limited one is refused.
-                this.ReadIdentityLimit(null, scope, HasTypeIdentity(scope) ? this.ClassesOf(scope, [subject], out _) : null);
+                this.ReadIdentityLimit(null, scope, this.HasTypeIdentity(scope) ? this.ClassesOf(scope, [subject], out _) : null);
                 return ConstraintProof.Unknown;
             }
 
@@ -741,7 +741,7 @@ public sealed partial class Binding
     private BoundConstraint NormalizeProofConstraint(BoundConstraint constraint, BindingScope scope, out Completion completion)
     {
         completion = Completion.Complete;
-        if (!ReadingCanDiffer(constraint.HasAssociatedProjection, HasTypeIdentity(scope)))
+        if (!ReadingCanDiffer(constraint.HasAssociatedProjection, this.HasTypeIdentity(scope)))
         {
             return constraint;
         }

@@ -147,7 +147,7 @@ public sealed partial class Binding
         ViewIndex? index = null;
         try
         {
-            foreach (var a in environment.Facts)
+            foreach (var a in this.Premises(scope))
             {
                 if (a is not { Kind: ConstraintKind.TypeIdentity, Subject: { Kind: BoundTypeKind.AssociatedProjection } x, RequiredType: not null } ||
                     !this.AvailableConstraintFact(environment, a, out _) ||

@@ -376,7 +376,7 @@ public sealed partial class Binding
             return;
         }
 
-        foreach (var fact in environment.Facts)
+        foreach (var fact in this.Premises(scope))
         {
             this.FailPremise(environment, fact, owner);
         }

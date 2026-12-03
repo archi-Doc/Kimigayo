@@ -177,7 +177,7 @@ public sealed partial class Binding
     private BoundType? RecordTypeMismatch(Koto node, Koto at, in MismatchSide actual, in MismatchSide expected)
     {
         var scope = this.ConstraintScope(node);
-        var read = HasTypeIdentity(scope)
+        var read = this.HasTypeIdentity(scope)
             ? this.IdentityRead(scope, expected.Type is null ? null : actual.Type, expected.Type ?? actual.Type!, this.ClassesOf(scope, [actual.Type, expected.Type], out _))
             : null;
         var frame = this.OpenQuerySite(node);

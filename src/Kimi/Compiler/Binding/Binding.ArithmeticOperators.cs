@@ -39,7 +39,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var fact in environment.Facts)
+            foreach (var fact in this.Premises(current))
             {
                 if (fact.Kind == ConstraintKind.Contract && fact.Contract is { Type.Components: [var counterpart] } contract &&
                     ArithmeticContractSyntax.Identity(contract) == ArithmeticContract(operation, true) && AssociatedIdentityMatches(type, counterpart) &&

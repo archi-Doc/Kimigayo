@@ -208,7 +208,7 @@ public sealed partial class Binding
         // identity premise is available in scope (HasTypeIdentity, SPEC 8.2.3), which may make it a pair layer that no plan reads.
         if ((type is { IsPairLayer: true, Kind: not BoundTypeKind.Parameter } && this.BareAcquisition(type, function, out var reborrow) == SemanticsMask.None &&
                 reborrow != SemanticsMask.None && (this.ReborrowedType(type, function, BoundOrigin.Static, [], out var limit) is null || limit != ReborrowLimit.None)) ||
-            (type is { IsAbstract: true, IsPairLayer: false, Kind: not BoundTypeKind.Parameter } && HasTypeIdentity(this.ConstraintScope(function))))
+            (type is { IsAbstract: true, IsPairLayer: false, Kind: not BoundTypeKind.Parameter } && this.HasTypeIdentity(this.ConstraintScope(function))))
         {
             if (entry is { } written)
             {

@@ -96,7 +96,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                foreach (var fact in environment.Facts)
+                foreach (var fact in this.Premises(stating))
                 {
                     if (this.AvailableConstraintFact(environment, fact, out _))
                     {

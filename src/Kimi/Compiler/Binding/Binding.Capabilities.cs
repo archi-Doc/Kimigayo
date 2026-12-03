@@ -692,7 +692,7 @@ public sealed partial class Binding
     // world by PremiseJoin; every answer of the capability judge for a constructed Type passes here (the leaf shortcuts and the
     // computed work). An abstract Type reads its premises in SymbolicCapability.
     private ConstraintProof WithClassPremises(ConstraintProof proof, BoundType type, BindingSymbol intrinsic, BindingScope scope)
-        => PremiseJoin(proof != ConstraintProof.Error && !type.IsAbstract && HasTypeIdentity(scope) && this.PremiseRefines(type, intrinsic, scope), proof);
+        => PremiseJoin(proof != ConstraintProof.Error && !type.IsAbstract && this.HasTypeIdentity(scope) && this.PremiseRefines(type, intrinsic, scope), proof);
 
     private ConstraintProof CapabilityByStructure(CapabilityWork work)
     {

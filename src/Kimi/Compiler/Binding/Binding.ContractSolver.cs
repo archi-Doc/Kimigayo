@@ -453,7 +453,7 @@ public sealed partial class Binding
     {
         var positive = false;
         var negative = false;
-        var typeIdentity = HasTypeIdentity(view.Premises);
+        var typeIdentity = this.HasTypeIdentity(view.Premises);
         var negation = this.NegateConstraint(proposition);
         int? serial = null; // The loop writes nothing but through Reading.
         for (var current = view.Premises; current is not null; current = current.Parent)
@@ -465,9 +465,10 @@ public sealed partial class Binding
 
             positive |= this.AvailableConstraintFact(environment, proposition, out _);
             negative |= this.AvailableConstraintFact(environment, negation, out _);
-            if (ReadingCanDiffer(environment.HasAssociatedProjection, typeIdentity))
+            var premises = this.Premises(current);
+            if (ReadingCanDiffer(premises.HasAssociatedProjection, typeIdentity))
             {
-                foreach (var fact in environment.Facts)
+                foreach (var fact in premises)
                 {
                     // The consult follows the relevance test (F's C2 ruling 273): only a fact read as the proposition or its negation.
                     var identity = this.Reading(fact, view.Premises, ref serial);
@@ -533,7 +534,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var fact in environment.Facts)
+            foreach (var fact in this.Premises(current))
             {
                 if (!environment.IsFailed(fact))
                 {
@@ -1363,33 +1364,27 @@ public sealed partial class Binding
         environment.MarkDeclared(); // R7-C2c2 c2-4b: what follows is a use's supply (ConstraintEnvironment.Declares)
     }
 
+    // The supply step's items (SupplyStep) added to `scope`'s environment, in the step's order.
     private void AddContractPremises(BoundContract shape, BoundType self, BindingScope scope)
     {
         var environment = scope.Constraints ??= new();
-        foreach (var (ancestor, declaration, premise, clause) in new ContractSupply(this, shape, self, scope))
+        var start = this.supplyItems.Count;
+        this.SupplyStep(shape, self, scope);
+        for (var i = start; i < this.supplyItems.Count; i++)
         {
-            if (premise is not null)
-            {
-                this.AddConstraintFact(environment, premise, shape.Symbol, clause);
-                continue;
-            }
-
-            if (ancestor >= 0)
-            {
-                var inherited = this.InternConstraint(new(ConstraintKind.Contract, self, contract: declaration.Symbol));
-                this.AddConstraintFact(environment, inherited, shape.Symbol);
-            }
-
-            this.AddArithmeticPremises(declaration, self, environment, shape.Symbol);
+            var (fact, source, origin) = this.supplyItems[i];
+            this.AddConstraintFact(environment, fact, source, origin);
         }
+
+        this.supplyItems.RemoveRange(start, this.supplyItems.Count - start);
     }
 
     // SPEC 8.3.2: what a Contract premise `self is shape` supplies from its declarations, the one enumeration of it, in the order
-    // AddContractPremises adds it: the Contract, then each ancestor of its declaration (Ancestor: -1, then the ancestor's index there) as
+    // SupplyStep yields it: the Contract, then each ancestor of its declaration (Ancestor: -1, then the ancestor's index there) as
     // `self` and the shape make it (InstantiatedContract: the declaration's Self is `self`, the shape's arguments keep theirs; G180), each
-    // first as itself (Premise null: its own facts, an ancestor's `self is A` and the arithmetic premises, AddContractPremises'), then each
+    // first as itself (Premise null: its own facts, an ancestor's `self is A` and the arithmetic premises, SupplyStep's), then each
     // of its clause constraints' supplied part (RolePart: its input conditions and implementation requirements) as `self`, `scope` and that reference
-    // make it (ContractConstraint, not normalized), evaluated when reached. Read by AddContractPremises, Enumerate's walk (SupplyOf)
+    // make it (ContractConstraint, not normalized), evaluated when reached. Read by SupplyStep, Enumerate's walk (SupplyOf)
     // and SPEC 8.3.3's expanding recursion (CheckExpandingRecursion, Binding.Contracts.Expansion).
     private ref struct ContractSupply(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {

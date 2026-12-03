@@ -113,20 +113,6 @@ public sealed partial class Binding
     // (CloseAsked), as the asker that closed it did.
     private readonly record struct IdentityClosure(BoundType Key, int Pair, int Start, int Count, int Spent, bool Limited, int Serial, ICheckCause? Limit);
 
-    // SPEC 8.2.3: whether a Type-identity premise of any subject is available in `scope` or an enclosing scope (HasTypeIdentity).
-    private static bool HasTypeIdentity(BindingScope scope)
-    {
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current.Constraints is { HasTypeIdentity: true })
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // The one keep rule of what was formed under `serial` (R7-M20): kept while the scope's view is the one the serial names (-1 names
     // none). Its readers: a table built for a reading, kept only when Final and the serial is unchanged across its build (C-b, R3.1); a
     // filing, by the serial it is kept for (IdentityClosure, ForgetUnkeptClosures).
@@ -140,6 +126,21 @@ public sealed partial class Binding
         {
             HirTables.PlanFor(node, written: false).Second = null;
         }
+    }
+
+    // SPEC 8.2.3: whether a Type-identity premise of any subject is available in `scope` or an enclosing scope, as their premises
+    // publish it (ContractSolver's Premises).
+    private bool HasTypeIdentity(BindingScope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (this.Premises(current).HasTypeIdentity)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A publication starts (ContractSolver's ForgetKeptTables): every memoized table is rebuilt in place at its view's next read.
@@ -712,7 +713,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (!HasTypeIdentity(scope) || this.ClassesOf(scope, [a, b], out _) is not { } classes)
+        if (!this.HasTypeIdentity(scope) || this.ClassesOf(scope, [a, b], out _) is not { } classes)
         {
             return false;
         }
@@ -749,7 +750,7 @@ public sealed partial class Binding
     // key walk's reader (Binding.Retention.PlaceKeys' View, PLAN G823), which chooses no premise: a class's constructed members are one.
     private void IdentityMembers(BoundType type, BindingScope scope, List<BoundType> into)
     {
-        if (HasTypeIdentity(scope) && this.ClassesOf(scope, [type], out _) is { } classes)
+        if (this.HasTypeIdentity(scope) && this.ClassesOf(scope, [type], out _) is { } classes)
         {
             classes.Members(type, into);
         }
@@ -794,7 +795,7 @@ public sealed partial class Binding
     // reader refusing.
     private bool RecordIdentityPremiseError(BindingScope scope, BindingMode mode)
     {
-        if (scope.Constraints is not { HasTypeIdentity: true } environment || this.identityRecorded.ContainsKey(scope) ||
+        if (scope.Constraints is not { } environment || !this.Premises(scope).HasTypeIdentity || this.identityRecorded.ContainsKey(scope) ||
             this.OwnClasses(scope) is not { Worst: not IdentityClasses.One } own)
         {
             return false;

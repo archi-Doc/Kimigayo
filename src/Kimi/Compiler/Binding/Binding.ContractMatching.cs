@@ -86,7 +86,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var fact in environment.Facts)
+            foreach (var fact in this.Premises(current))
             {
                 if (environment.IsFailed(fact))
                 {

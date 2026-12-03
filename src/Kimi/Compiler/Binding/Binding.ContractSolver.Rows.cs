@@ -601,14 +601,14 @@ public sealed partial class Binding
         var key = this.RequestKey(subject, classes);
         var view = this.ViewOf(scope);
         var serial = SerialOf(scope);
-        var final = classes is null ? !HasTypeIdentity(scope) : classes.Final && !classes.Limited; // a Limited reading keeps nothing
+        var final = classes is null ? !this.HasTypeIdentity(scope) : classes.Final && !classes.Limited; // a Limited reading keeps nothing
         return (view, serial, classes, key, final, this.enumerateDepth == 0 && this.KeptRegion && final);
     }
 
     // The identity classes a request over `scope` keys by (null: no identity premise in the view's chain) and a subject's key in them,
     // the supply's index of subjects: one rule for the requests (RowsRequest) and for a reader that asks once per key (the arithmetic
     // direction check's seeds).
-    private IdentityClasses? RequestClasses(BindingScope scope, BoundType? subject) => HasTypeIdentity(scope) ? this.ClassesOf(scope, [subject], out _) : null;
+    private IdentityClasses? RequestClasses(BindingScope scope, BoundType? subject) => this.HasTypeIdentity(scope) ? this.ClassesOf(scope, [subject], out _) : null;
 
     private BoundType RequestKey(BoundType subject, IdentityClasses? classes) => classes is null ? subject : this.ClassKey(subject, classes);
 
@@ -788,12 +788,7 @@ public sealed partial class Binding
     {
         for (var scope = view.Premises; scope is not null; scope = scope.Parent)
         {
-            if (scope.Constraints is not { } environment)
-            {
-                continue;
-            }
-
-            foreach (var fact in environment.Facts)
+            foreach (var fact in this.Premises(scope))
             {
                 if (RowAtom(fact) is { Subject: { } subject })
                 {
@@ -824,12 +819,7 @@ public sealed partial class Binding
 
         for (var scope = view.Premises; scope is not null; scope = scope.Parent)
         {
-            if (scope.Constraints is not { } environment)
-            {
-                continue;
-            }
-
-            foreach (var fact in environment.Facts)
+            foreach (var fact in this.Premises(scope))
             {
                 if (RowAtom(fact) is { Subject: { } subject } && this.ClassKey(subject, classes) is var at && !ReferenceEquals(at, subject))
                 {
@@ -905,16 +895,17 @@ public sealed partial class Binding
     private int IndexNormalized(ViewIndex index, EvidenceView view)
     {
         int? after = index.Serial; // The loop writes nothing but through Reading.
-        var typeIdentity = HasTypeIdentity(view.Premises);
+        var typeIdentity = this.HasTypeIdentity(view.Premises);
         var start = this.enumerateNormalized.Count;
         for (var scope = view.Premises; scope is not null; scope = scope.Parent)
         {
-            if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.HasAssociatedProjection, typeIdentity))
+            var premises = this.Premises(scope);
+            if (!ReadingCanDiffer(premises.HasAssociatedProjection, typeIdentity))
             {
                 continue;
             }
 
-            foreach (var fact in environment.Facts)
+            foreach (var fact in premises)
             {
                 // R7-M25 (D), R7-C3 C6: a reading whose subject has no abstract part is not filed; a concrete constructed member's
                 // conformance is ResolveConformance's (never Unknown), so its row would repeat it or be a premise error.

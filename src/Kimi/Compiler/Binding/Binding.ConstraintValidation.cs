@@ -69,7 +69,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var fact in environment.Facts)
+            foreach (var fact in this.Premises(current))
             {
                 if (SemanticsPremise(fact, whole) && (this.AvailableConstraintFact(environment, fact, out _) || environment.IsFailed(fact)))
                 {
@@ -315,17 +315,14 @@ public sealed partial class Binding
         var site = this.OpenQuerySite(scope.Owner);
         changed |= this.RecordIdentityPremiseError(scope, mode);
         this.CloseQuerySite(site);
-        var judged = this.JudgeFacts(scope, environment, environment, mode, ref changed);
+        var judged = this.JudgeFacts(scope, environment, scope, mode, ref changed);
 
         // SPEC 8.2.3 (F's C2 ruling 282, the owner's O-296 (a)): a premise error is reported where the premises causing it first
         // meet. A scope's own premises meet its enclosing scopes' there, so their premises are judged in this view too: a
         // conditional conformance's conditions against its Type's premises (l2). The enclosing premise stays valid in its own scope.
         for (var enclosing = scope.Parent; !judged.Failed && enclosing is not null; enclosing = enclosing.Parent)
         {
-            if (enclosing.Constraints is { } inherited)
-            {
-                judged = this.JudgeFacts(scope, environment, inherited, mode, ref changed);
-            }
+            judged = this.JudgeFacts(scope, environment, enclosing, mode, ref changed);
         }
 
         if (contradiction is { } pair)
@@ -344,12 +341,18 @@ public sealed partial class Binding
         return changed;
     }
 
-    // The judgment of `facts`' premises in `scope`'s view, in its owner's frame; the first Error is the owner's record, and a premise of
-    // the scope's own environment fails with it (FailPremise). Whether one failed, and whether its proof read a failed input (SPEC
-    // 23.1.2: its record then rests on that input's, which RequireConstraint takes).
-    private (bool Failed, bool Rests) JudgeFacts(BindingScope scope, ConstraintEnvironment environment, ConstraintEnvironment facts, BindingMode mode, ref bool changed)
+    // The judgment of `stating`'s premises (Premises) in `scope`'s view, in its owner's frame; the first Error is the owner's record, and
+    // a premise of the scope's own environment fails with it (FailPremise). Whether one failed, and whether its proof read a failed input
+    // (SPEC 23.1.2: its record then rests on that input's, which RequireConstraint takes).
+    private (bool Failed, bool Rests) JudgeFacts(BindingScope scope, ConstraintEnvironment environment, BindingScope stating, BindingMode mode, ref bool changed)
     {
-        foreach (var fact in facts.Facts)
+        if (stating.Constraints is not { } facts)
+        {
+            return (false, false);
+        }
+
+        var premises = this.Premises(stating);
+        foreach (var fact in premises)
         {
             if (facts.IsFailed(fact) || this.DerivedFailure(facts, fact) is not null)
             {
@@ -379,7 +382,7 @@ public sealed partial class Binding
 
             // Other input facts can have independent contradictions. Record a
             // sole missing-name cause only when this is the entire environment.
-            this.RequireConstraintInFrame(scope.Owner, proof, mode, frame, facts.Facts.Count == 1 ? this.FindConformanceDiagnosticCause(scope.Owner, fact) : null);
+            this.RequireConstraintInFrame(scope.Owner, proof, mode, frame, premises.Count == 1 ? this.FindConformanceDiagnosticCause(scope.Owner, fact) : null);
             changed |= previous != scope.Owner.BindingState;
             return (true, rests);
         }
@@ -1197,12 +1200,7 @@ public sealed partial class Binding
 
         for (var current = scope; current is not null; current = current.Parent)
         {
-            if (current.Constraints is not { } environment)
-            {
-                continue;
-            }
-
-            foreach (var fact in environment.Facts)
+            foreach (var fact in this.Premises(current))
             {
                 if (fact.Kind == ConstraintKind.TypeIdentity && this.FactStates(fact, type, out var stated) && stated is { } required && required.Kind is not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.SemanticsApplication) && (!objectTarget || (required.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && required.Symbol?.Declaration is StructKoto or EnumKoto && this.ObjectPayloadOptOut(required.Symbol) is null)) && this.ProveConstraint(fact, scope, site) == ConstraintProof.Proven)
                 {

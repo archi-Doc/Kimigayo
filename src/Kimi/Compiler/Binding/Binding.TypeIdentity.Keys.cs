@@ -93,7 +93,7 @@ public sealed partial class Binding
     private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion)
     {
         completion = Completion.Complete;
-        if (!HasTypeIdentity(scope))
+        if (!this.HasTypeIdentity(scope))
         {
             return type;
         }
@@ -171,7 +171,7 @@ public sealed partial class Binding
     private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
         completion = Completion.Complete;
-        return type.HasAbstractPart && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion) : type;
+        return type.HasAbstractPart && this.HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion) : type;
     }
 
     // ClassForm past its inlined domain test (F's C2 ruling 317 (3)): a Type with an abstract part in a view with an identity premise,

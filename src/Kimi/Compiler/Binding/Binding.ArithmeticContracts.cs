@@ -75,21 +75,21 @@ public sealed partial class Binding
     private BoundConstraint NotStringConstraint(BoundType type)
         => this.NegateConstraint(this.InternConstraint(new(ConstraintKind.TypeIdentity, type, BoundType.String)));
 
-    // Publish eligibility with the same provenance as other Contract-derived facts. Self conformance declarations
-    // are obligations, never environment assumptions, so they cannot establish their own counterpart eligibility.
-    private void AddArithmeticPremises(BoundContract declaration, BoundType self, ConstraintEnvironment environment, BindingSymbol source)
+    // Publish eligibility with the same provenance as other Contract-derived facts: items of the supply step (SupplyStep). Self
+    // conformance declarations are obligations, never environment assumptions, so they cannot establish their own counterpart eligibility.
+    private void ArithmeticPremises(BoundContract declaration, BoundType self, BindingSymbol source)
     {
         if (ArithmeticContractSyntax.Identity(declaration.Symbol) is not { } id)
         {
             return;
         }
 
-        this.AddConstraintFact(environment, this.InternConstraint(new(ConstraintKind.Semantics, self, mask: SemanticsMask.Owner)), source);
-        this.AddConstraintFact(environment, this.NotStringConstraint(self), source);
+        this.supplyItems.Add((this.InternConstraint(new(ConstraintKind.Semantics, self, mask: SemanticsMask.Owner)), source, null));
+        this.supplyItems.Add((this.NotStringConstraint(self), source, null));
         if (id != KimiDeclarationId.Negatable && declaration.Symbol.Type is { Components: [var counterpart] })
         {
-            this.AddConstraintFact(environment, this.InternConstraint(new(ConstraintKind.Semantics, counterpart, mask: SemanticsMask.Owner)), source);
-            this.AddConstraintFact(environment, this.NotStringConstraint(counterpart), source);
+            this.supplyItems.Add((this.InternConstraint(new(ConstraintKind.Semantics, counterpart, mask: SemanticsMask.Owner)), source, null));
+            this.supplyItems.Add((this.NotStringConstraint(counterpart), source, null));
         }
     }
 }

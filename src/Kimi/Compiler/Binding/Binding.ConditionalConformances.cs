@@ -77,7 +77,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    foreach (var p in x.Facts)
+                    foreach (var p in this.Premises(left))
                     {
                         if (p is not { Kind: ConstraintKind.TypeIdentity or ConstraintKind.Semantics, Subject: { } subject } ||
                             (index ??= this.BeginClosureRead(b)).Buckets.GetValueOrDefault((right, p.Kind, SubjectKey(subject).Symbol, SubjectKey(subject).Type)) is not { } bucket)
