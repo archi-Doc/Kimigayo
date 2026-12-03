@@ -1438,8 +1438,10 @@ public sealed partial class RetentionTest
     // chain's varRefLeafBad), where a bounding reading kept only the receiver's chain, and past a `var` raw binding of the Closure's own
     // (cloVarPtrU8Bad).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
+    // The first Closure also writes its `var q` binding, so its call is Exclusive (SPEC 7.7.3: the write through q alone leaves it Shared,
+    // and a Shared call writes none of its environment).
     [Theory]
-    [InlineData("var c = func [n, var q] (v: raw/u8)\n        unsafe => *q = *q\n", "store 0: own {1 Value}, reached {}")]
+    [InlineData("var c = func [n, var q] (v: raw/u8)\n        unsafe => *q = *q\n        q = q\n", "store 0: own {1 Value}, reached {}")]
     [InlineData("let m: raw/u8 = null\n    var c = func [var m] (v: raw/u8)\n        m = v\n", "store 0: own {1 Value}, reached {}")]
     public void AClosureStatesTheRawLayersOfItsEnvironment(string closure, string expected)
     {
