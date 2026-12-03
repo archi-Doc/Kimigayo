@@ -567,6 +567,10 @@ public sealed partial class RecursiveContractTest
     // supplier D, not at E); a Decomposition pair forms no clause (ps-trans-grow; ps-nest-grow's inner pair). No growth: path equations
     // (ps-eq, ps-mixed-flat, ps-trans by Decomposition), an `or` (ps-or), a Self.Next that is no Grow3 (ps-base), a net-0 lap (ps-net0)
     // and Window's shape through Iterator's own fact (ps-lib-mix-flat). 8.2.3's cycles stay IdentityClasses' (ps-mixed-cyc: no G563 record).
+    // A growing set with a pair that does not follow cannot be decided on the graph: one located Unsupported_Kd at each supplying
+    // Contract, no clause failed (G563-3 item 2; removed by PLAN G563's pushdown-summary item): I programs ps-match-grow, ps-lib-grow and
+    // ps-lib-mix-grow (Iterator's own Item⇄LentItem fact closes the cycle; Iterator, an earlier supplier, gets nothing), and the support
+    // boundary STATUS names, V programs ps-match (a shortening clause under `Alt` beside a lengthening path equation) and ps-at.
     [Theory]
     [InlineData("spec-stream", "contract Stream\n    Self.(Stream).Head is Option<Self.(Stream).Next.(Stream).Head>\n    associate Next is Stream\n    associate Head\n", "InvalidConstraint_Kd: contract Stream <- Self.(Stream).Head is Option<Self.(Stream).Next.(Stream).Head>")]
     [InlineData("ps-assoc", "contract Link\n    associate Next is Chain\ncontract Chain\n    associate Tail is Link\n    associate Head\n    Self.(Chain).Head is Option<Self.(Chain).Tail.(Link).Next.(Chain).Head>\n", "InvalidConstraint_Kd: contract Chain <- Self.(Chain).Head is Option<Self.(Chain).Tail.(Link).Next.(Chain).Head>")]
@@ -583,6 +587,11 @@ public sealed partial class RecursiveContractTest
     [InlineData("ps-trans", "contract KT\n    associate Next is KT\n    associate W\n    associate B\n    Self.(KT).W is Option<Self.(KT).B>\n    Self.(KT).W is Option<Self.(KT).Next.(KT).B>\n", "")]
     [InlineData("ps-lib-mix-flat", "contract D\n    associate P is Iterator\n    associate Next is D\n    Self.(D).P is Owned\n    Self.(D).Next.(D).P.(Iterator).Item is Option<(Slice<i32>{k}, Self.(D).P.(LendingIterator).LentItem(k.source))>\n", "")]
     [InlineData("ps-mixed-cyc", "contract MixCyc\n    associate A\n    associate B\n    Self.(MixCyc).A is Option<Self.(MixCyc).B>\n    Self.(MixCyc).B is Self.(MixCyc).A\n", "InvalidConstraint_Kd: Self.(MixCyc).B is Self.(MixCyc).A")]
+    [InlineData("ps-match-grow", "contract PathGrow\n    associate Next is PathGrow\n    associate Alt is PathGrow\n    associate Up\n    Self.(PathGrow).Up is Self.(PathGrow).Next.(PathGrow).Alt.(PathGrow).Up\n    Self.(PathGrow).Alt.(PathGrow).Up is Option<Self.(PathGrow).Up>\n", "Unsupported_Kd: contract PathGrow")]
+    [InlineData("ps-lib-grow", "contract D\n    associate P is Iterator\n    associate Next is D\n    Self.(D).P.(Iterator).Item is Option<Self.(D).Next.(D).P.(Iterator).Item>\n", "Unsupported_Kd: contract D")]
+    [InlineData("ps-lib-mix-grow", "contract D\n    associate P is Iterator\n    associate Next is D\n    Self.(D).P is Owned\n    Self.(D).P.(Iterator).Item is Option<(Slice<i32>{k}, Self.(D).Next.(D).P.(LendingIterator).LentItem(k.source))>\n", "Unsupported_Kd: contract D")]
+    [InlineData("ps-match", "contract PathMatch\n    associate Next is PathMatch\n    associate Alt is PathMatch\n    associate Up\n    Self.(PathMatch).Up is Self.(PathMatch).Next.(PathMatch).Up\n    Self.(PathMatch).Alt.(PathMatch).Up is Option<Self.(PathMatch).Up>\n", "Unsupported_Kd: contract PathMatch")]
+    [InlineData("ps-at", "contract E\n    associate Next is E\n    associate Up\ncontract D\n    associate P is E\n    Self.(D).P.(E).Up is Option<Self.(D).P.(E).Next.(E).Up>\n", "Unsupported_Kd: contract D")]
     public void AGrowingProjectionPathIsItsContractsError(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G563]", program + "()\n", records);
 

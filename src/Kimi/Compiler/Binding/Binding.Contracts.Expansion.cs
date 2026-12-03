@@ -16,7 +16,7 @@ namespace Kimi.Compiler;
 //   ways. A strongly connected set grows when it holds an expanding pass and a cycle of positive weight; it is decided when every pair
 //   of a pass p into a node and a pass q out of it, both inside, follows: q's λ is empty, or p's σ is α·λ_q by declaration and Self.α
 //   refines q's supplier in p's supplier's view. A decided growing set makes its current-pass suppliers erroneous; an undecided one is
-//   not judged here yet (PLAN G563).
+//   a located Unsupported_Kd at each of them (removed by PLAN G563's pushdown-summary item).
 // - Inputs: the pass's Contract shapes (contractShapes); each Contract's supply (ContractSupply, the one enumeration of what `Self is K`
 //   supplies, SPEC 8.3.2: its ancestors and its own and inherited clauses, each a Constraint whole). SPEC 8.3.3 counts "each reference
 //   ... in what `Self is K` supplies ... (an ancestor conformance or a Constraint)", so each ancestor conformance and every premise about
@@ -34,7 +34,9 @@ namespace Kimi.Compiler;
 //   identity passes read once, since this pass's clauses can close a cycle through them.
 // - Outputs: one InvalidConstraint_Kd at each current-pass Contract that supplies a pass inside a decided growing set (DECISIONS R4-M115:
 //   the 8.3.3 errors use existing codes), after admission point 3, where the arguments' normalization exists (a binding is admitted only
-//   from there; F's G563C-5). An earlier supplier gets no record: its own cycles were decided in its pass (SPEC 23.1.2). Every use and
+//   from there; F's G563C-5); else, where it supplies a pass inside an undecided growing set, one located Unsupported_Kd there, no
+//   premise failed and no limit (8.3.3 cannot be decided on this graph: AGENTS' Unsupported row, F's G563-3 item 2; removed by PLAN
+//   G563's pushdown-summary item). An earlier supplier gets no record: its own cycles were decided in its pass (SPEC 23.1.2). Every use and
 //   refiner reads the failed Contract through the failed-context read (AvailableContractPremise's InvalidDeclarationContext) and rests,
 //   and ValidateConformances' publication carries it into the source states (R7-M46). The window: PrepareAssociatedBindings forms its
 //   bindings before an expanding Contract fails, which only a program carrying that Contract's own record can show, so no acceptance
@@ -615,7 +617,8 @@ public sealed partial class Binding
     }
 
     // Over the passes inside growing sets, by current-pass supplier (an earlier supplier's own cycles were decided in its pass, SPEC
-    // 23.1.2): a decided set's forming premises fail in the supplier's view, and each supplier of one has its record, once.
+    // 23.1.2): a decided set's forming premises fail in the supplier's view, and each supplier of one has its record, once; a supplier
+    // of undecided sets only has one located Unsupported_Kd.
     private void RecordGrowingSets()
     {
         for (var c = 0; c < this.contractShapes.Count; c++)
@@ -642,9 +645,9 @@ public sealed partial class Binding
 
         for (var c = 0; c < this.contractShapes.Count; c++)
         {
-            if (this.expansionRecords[c] == 2)
+            if (this.expansionRecords[c] != 0)
             {
-                this.Record(this.contractShapes[c].Symbol.Declaration, BindingFailure.InvalidConstraint, []);
+                this.Record(this.contractShapes[c].Symbol.Declaration, this.expansionRecords[c] == 2 ? BindingFailure.InvalidConstraint : BindingFailure.Unsupported, []);
             }
         }
     }
