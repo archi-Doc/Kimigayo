@@ -96,22 +96,12 @@ public class CommandUnit : UnitBase, IUnitPreparable, IUnitExecutable
         /// <returns>A task that completes when the command has run.</returns>
         internal async Task Execute(string[] words, IServiceProvider serviceProvider, CancellationToken cancellationToken)
         {
-            // The command word (IMPL 20.3; the first word alone names the command), read here alone: help or version after any leading
-            // dashes, in any case, is a request that runs no command (help's next word names the command whose usage it writes, when a
-            // Commands row has it); a Commands row's name runs its command on every word after it, each unchanged; any other first word,
-            // and none, runs kimi's own, the default command, on every word. No later word is special: KimiOptions.Read reads each, a
-            // word that is only '|' too (the owner's O-627 (a)).
+            // The command word (IMPL 20.3; the first word alone names the command), read here only for the Commands rows: a row's name
+            // runs its command on every word after it, each unchanged; any other first word, and none, runs kimi's own, the default
+            // command, on every word (it answers the requests at the command word). No row is named help or version. No later word is
+            // special: KimiOptions.Read reads each, a word that is only '|' too (the owner's O-627 (a)).
             var word = words.Length == 0 ? string.Empty : words[0];
-            var request = word.AsSpan().TrimStart('-');
-            if (request.Equals("help", StringComparison.OrdinalIgnoreCase))
-            {
-                Console.Out.WriteLine(KimiOptions.Usage(words.Length > 1 ? words[1] : string.Empty));
-            }
-            else if (request.Equals("version", StringComparison.OrdinalIgnoreCase))
-            {
-                Console.Out.WriteLine(DefaultCommand.VersionLine);
-            }
-            else if (KimiOptions.CommandRow(word) is { } row)
+            if (KimiOptions.CommandRow(word) is { } row)
             {
                 await row.Create(serviceProvider).Execute(words[1..], cancellationToken);
             }

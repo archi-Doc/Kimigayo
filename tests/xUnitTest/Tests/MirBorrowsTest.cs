@@ -1840,17 +1840,18 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     _ = buffer.text()
                 """));
 
-    // SPEC 15.6.4, 15.6 (A3 E16, DECISIONS R4-M73, R4-M147): retention is decided per argument, never per Origin, and E may be used after
-    // every point, so a call's store reaches the holders of its argument's route with every Loan it stores, the route's own included;
-    // rustc accepts each of these, and SPEC's letter rejects them (no loss; PLAN's G148-X precision candidate would recover the first
-    // three). Each is a Language problem: a self-row returning a route's own Loan to its holder, read twice (twoLayersRead,
-    // acrossLayersRead); and through an iterator, whose stored raw layer steps Exclusive and passes the guard through its members' referents
-    // (R4-M147), an exclusive iteration over a local collection of shared references, then reads (iterated), or over exclusive elements,
-    // then a shared one (exclusiveElements, MemberThroughLayersTest's program; the iterator's stores land in b, an exposed holder, and
-    // the array, so the ends of b and the array observe no Loan: the A5 value redesign's U6, where R4-M116 PQ-2's untracked rule carried
-    // them to E), and an
-    // exclusive parameter's iteration whose stores reach E, then an append (bumpRefs, its Loan met once, where the loop's Borrow of values
-    // is formed, R4-M68).
+    // SPEC 15.6.4, 15.6 (A3 E16, DECISIONS R4-M73): retention is decided per argument, never per Origin, and E may be used after every
+    // point, so a call's store reaches the holders of its argument's route with every Loan it stores, the route's own included; rustc
+    // accepts each of these (no loss; PLAN's G148-X precision candidate would recover the self-rows and iterated). SPEC's letter rejects
+    // the self-rows returning a route's own Loan to its holder, read twice (twoLayersRead, acrossLayersRead), and an exclusive
+    // parameter's iteration whose stores reach E, then an append (bumpRefs, its Loan met once, where the loop's Borrow of values is
+    // formed, R4-M68): each is a Language problem. An exclusive iteration over a local collection of shared references, then reads
+    // (iterated), or over exclusive elements, then a shared one (exclusiveElements, MemberThroughLayersTest's program; the iterator's
+    // stores land in b, an exposed holder, and the array, so the ends of b and the array observe no Loan: the A5 value redesign's U6,
+    // where R4-M116 PQ-2's untracked rule carried them to E), is valid (SPEC 14.6.2, 15.6.4, S2-h13: the iterator keeps the Subject Loan
+    // only while it or an escaped item needs it) and still rejected: `next`'s store steps past the iterator by its record ((b2): the
+    // entry it names by the Type E, the `Loan<uniq/E during source>` Field's referent, read at `UniqRemainder.storage`'s raw
+    // layer) into the collection the Subject Loan names. Their records stay at A3b: PLAN G1742 (class 3, raw-c ruling 86).
     [Fact]
     public void ACallStoreFollowsSpecsPerArgumentRule()
     {
@@ -4136,7 +4137,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // storage. The record count is the form's precondition, not the allocation assertion: 7 from raw C A3a, whose raw pointer value
     // carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so addressed's `y = 2` went (V, FIRST A3a; p = w@raw kept w's holder used
     // until then). selfRead's `y = 2` stays until A3b: p, a Copy of b's `during self` layer, still carries b's state (V by S1-h26 and
-    // S2-h13, ra2f's class; ST-2).
+    // S2-h13, ra2f's class; ST-2), and went at A3b: 6.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmRunAllocatesNothing()
@@ -4157,7 +4158,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
-        Assert.Equal(7, program.Problems.All.ToArray().Count(static x => LoanCodes.Contains(x.Code))); // addressed's `y = 2` went with raw C A3a (S1-h18, S2-h5); chained's `var y = 1` went with S2-h3 (O-609; V, FIRST A2); raw's `x = 2` with B1a (S2-h2: Raw.initialize's raw storage retains nothing).
+        Assert.Equal(6, program.Problems.All.ToArray().Count(static x => LoanCodes.Contains(x.Code))); // selfRead's `y = 2` went with A3b (S2-h13, FIRST A3b); addressed's `y = 2` went with raw C A3a (S1-h18, S2-h5); chained's `var y = 1` went with S2-h3 (O-609; V, FIRST A2); raw's `x = 2` with B1a (S2-h2: Raw.initialize's raw storage retains nothing).
     }
 
     // V16, design §8 (DECISIONS R4-M154): A5's second pass over a program allocates nothing, the Origin stratum's and the Loan stratum's

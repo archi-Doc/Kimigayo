@@ -184,10 +184,22 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.DoesNotContain((await client.PublishAsync(path)).EnumerateArray(), x => x.GetProperty("severity").GetInt32() == 1);
     }
 
-    [Fact]
-    public async Task DesynchronizedDocumentsBlockTheirChecksUntilResynchronized()
+    // SPEC 23.4 (DECISIONS R9-M33): a desynchronized open document is DocumentDesynchronized_Kd at the document until it is
+    // resynchronized, in a graph too (a unit with a dependency, whose lock was written while the document was in sync). Fail-before:
+    // the dependency row's read was a ProjectPreparationFailed_Kd note at App.kimiproj, so main.kimi was sent no list.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DesynchronizedDocumentsBlockTheirChecksUntilResynchronized(bool dependency)
     {
-        this.WriteProject("App", ("main.kimi", Valid));
+        var project = this.WriteProject("App", ("main.kimi", Valid), string.Empty, dependency ? "Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}" : string.Empty);
+        if (dependency)
+        {
+            this.WriteProject("Lib", ("main.kimi", Valid), "PackageId=\"lib\" PackageVersion=\"1\"");
+            var resolution = DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+            DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken); // A check never restores.
+        }
+
         var main = this.PathOf("App", "main.kimi");
         await using var client = new LspTestClient();
         await client.InitializeAsync();

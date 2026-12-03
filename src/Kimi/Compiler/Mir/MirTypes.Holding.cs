@@ -7,8 +7,8 @@ using SemanticsKind = Kimi.Compiler.Parsing.SemanticsKind;
 namespace Kimi.Compiler.Mir;
 
 /// <summary>What a call that writes a value's storage may write past it (A3 E16, DECISIONS R4-M73, R4-M147, R4-M153), from HoldsLoans'
-/// walk: the guard of a value that may hold a Loan, read off the walk's one answer (<see cref="MirOutcome"/>: decided, Limit, Deep or
-/// none), which rule W reads.</summary>
+/// walk: the guard of a value that may hold a Loan, read off the walk's one answer (<see cref="MirOutcome"/>: decided, Deep or none),
+/// which rule W reads.</summary>
 internal enum MirWrites : byte
 {
     /// <summary>Nothing past it: no exclusive reference to storage that may hold a Loan.</summary>
@@ -18,21 +18,15 @@ internal enum MirWrites : byte
     /// R4-M170): past it only the holders its exclusive Loans and addresses name, and E where its state carries Φ_W, as Through.</summary>
     Named,
 
-    /// <summary>Some part gives the write fact (decided): past no shared layer, an exclusive reference to storage that may hold a Loan (a
-    /// raw layer whose step lets a call write past it counting as one), an abstract part past an exclusive reference, a pair layer, or a
+    /// <summary>Some part gives the write fact (decided): past no shared layer, an exclusive reference to storage that may hold a Loan
+    /// (never a raw layer, which carries none), an abstract part past an exclusive reference, a pair layer, or a
     /// Function value, which may be one (the guard); a Closure value by its environment's parts (DECISIONS R4-M148). Past it the holders
     /// its exclusive Loans and addresses name, never one only a shared Loan names, and E where its state carries Φ_W (SPEC 15.6.4 item 1;
     /// DECISIONS R4-M177, R4-M249), or Φ_E where the holder's Type holds storage it does not state (<see cref="MirHolding.Unstated"/>;
     /// MirBorrows.Reach's declared step).</summary>
     Through,
 
-    /// <summary>No part gives the write fact, and a stored raw layer stepping Exclusive whose members Binding does not answer
-    /// (<see cref="TyCtxt.RawMembers"/>'s named limits: its Origin's limit marks at the layer's arm, a raw layer's region slot, an Origin
-    /// kind without a row, an incomplete member walk) leaves it undecided: a Call whose W reaches the
-    /// value is the located Unsupported_Kd at the call (DECISIONS R4-M147; PLAN G148 (1), R7 plan Z6).</summary>
-    Limit,
-
-    /// <summary>No part gives the write fact or the Limit, and a part past the walk's bound, where the write fact would be read, leaves it
+    /// <summary>No part gives the write fact, and a part past the walk's bound, where the write fact would be read, leaves it
     /// undecided: a Call whose W from the value would change what W writes is OwnershipDepthLimit_Kd at the call (DECISIONS
     /// R4-M153).</summary>
     Deep,
@@ -48,9 +42,8 @@ internal struct MirModeDepths
 
 /// <summary>What a part's facts in the holding walk are a function of (DECISIONS R4-M157, BU-58): its Type, and for an inline Tuple or
 /// fixed array of a stored part (Stored) the Type the declaration writes there with the holding instance, which
-/// <see cref="TyCtxt.Holdings"/> and <see cref="TyCtxt.RawMembers"/> read beside the kept layer. Where the declaration writes nothing
-/// there (Written null), each raw layer below steps by its own Origin with no member, so the part's facts are its Type's in a stored part
-/// (Holder null). Any other part is its Type alone.</summary>
+/// <see cref="TyCtxt.Holdings"/> reads beside the kept layer. Where the declaration writes nothing there (Written null), the part's
+/// facts are its Type's in a stored part (Holder null). Any other part is its Type alone.</summary>
 /// <param name="Type">The part's Type.</param>
 /// <param name="Stored">Whether it is an inline Tuple or fixed array of a stored part.</param>
 /// <param name="Written">The Type the declaration writes at its positions, or null.</param>
@@ -101,13 +94,13 @@ internal static partial class MirTypes
 
     /// <summary>Gets whether a value of a Type may hold a Loan (SPEC 15.6), so that A5 tracks it, and what a call may write past it (A3 E16),
     /// one walk of what the Type holds (<see cref="TyCtxt.Holdings"/>, SPEC 3.3.4) in three modes: a part of its own storage that may hold a
-    /// Loan is a borrow, pair case or raw layer (a raw pointer carries the holders it addresses and the Loans it was formed through, SPEC
-    /// 15.6 Addresses), a Slice, a Function value or an abstract Type, whose instance may store a borrow its Origins do not show. The guard
+    /// Loan is a borrow or pair case (a raw layer carries none, SPEC 15.6, 5: an owning one's content passes on as a part), a Slice, a
+    /// Function value or an abstract Type, whose instance may store a borrow its Origins do not show. The guard
     /// is whether it may hold, past no shared layer, an exclusive reference (an abstract part past an exclusive reference counting, as does
     /// a Function value) to storage that may hold a Loan; an abstract part in the value's own storage gives the named fact instead (SPEC
     /// 15.6.4, DECISIONS R4-M170), a part past the bound there the walk's Deep fact, never the write fact (DECISIONS R4-M153); a struct's or
-    /// enum's Type argument adds only whether the value may hold one (SPEC 15.3.5). A stored raw layer is read by its entry on the instance
-    /// that stores it (SPEC 5.7 Calls, 15.6.4; DECISIONS R4-M147, BU-41, BU-46). Each part is entered by its key
+    /// enum's Type argument adds only whether the value may hold one (SPEC 15.3.5). An owning raw layer is read by its entry on the
+    /// instance that stores it (SPEC 5.7 Calls, 15.6.4; DECISIONS BU-41, BU-91). Each part is entered by its key
     /// (<see cref="MirHoldingKey"/>) once per query and mode at the shallowest depth the walk meets it at, again where it is met shallower
     /// (<see cref="MirDepths"/>, at most once per depth), and a raw layer is read at each meeting of its keyed parent. So a repeating
     /// recursive Type ends exactly, a Type shared in a DAG is walked once, and the answer is the same in every order of the parts. A level
@@ -123,9 +116,9 @@ internal static partial class MirTypes
     /// <param name="type">The Type.</param>
     /// <param name="cases">The view's cases, in which each entered Type's entries are read (<see cref="TyCtxt.Holdings"/>; `[]` for a
     /// closed or stated Type).</param>
-    /// <param name="types">The Type context, whose holdings and stored raw layers' members the walk reads.</param>
+    /// <param name="types">The Type context, whose holdings the walk reads.</param>
     /// <param name="seen">Scratch for the depth each key was entered at in each mode (<see cref="MirModeDepths"/>), cleared first.</param>
-    /// <param name="members">Scratch for a stored layer's members, used in stack order and left as given.</param>
+    /// <param name="members">Unread: a temporary structure whose callers C1c P3 updates when it removes RawMember (raw C A3b).</param>
     /// <param name="entries">Scratch for the entries the walk is reading, used in stack order and left as given.</param>
     /// <returns>Whether the value may hold a Loan (decided within the bound, Deep past it, or none), what a call may write past it,
     /// whether it reaches past its own writable and whether its own storage holds storage its Type does not state.</returns>
@@ -133,7 +126,7 @@ internal static partial class MirTypes
         BoundType? type, ReadOnlySpan<PairCase> cases, TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<RawMember> members, List<Hold> entries)
     {
         seen.Clear();
-        var within = new Holding(types, seen, members, entries, cases).Holds(type, null, null, Own, 0);
+        var within = new Holding(types, seen, entries, cases).Holds(type, null, null, Own, 0);
         var found = Bounded(within, seen);
         var loan = within switch
         {
@@ -170,7 +163,7 @@ internal static partial class MirTypes
     private static Facts Met(int mode)
         => new((mode & ~LoanOnly) == Own, mode == Exclusive ? MirOutcome.Decided : MirOutcome.None);
 
-    // The guard rule W reads, read off the walk's answer: decided is the write fact (Through), Limit and Deep leave it undecided, else the
+    // The guard rule W reads, read off the walk's answer: decided is the write fact (Through), Deep leaves it undecided, else the
     // named fact (Named) where an abstract part gave it. Deep's step check compares W's one step.
     private static MirWrites Guard(Facts found)
     {
@@ -178,11 +171,6 @@ internal static partial class MirTypes
         if (writes.IsDecided)
         {
             return MirWrites.Through;
-        }
-
-        if (writes.IsLimit)
-        {
-            return MirWrites.Limit;
         }
 
         return writes switch
@@ -241,7 +229,7 @@ internal static partial class MirTypes
     // so a part past the bound it skips adds nothing the answer lacks. `entries` is the walk's scratch, in stack order; each level's entries
     // are read in the view's `cases` (TyCtxt.Holdings), the one view of the walk.
     private readonly ref struct Holding(
-        TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<RawMember> members, List<Hold> entries, ReadOnlySpan<PairCase> cases)
+        TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<Hold> entries, ReadOnlySpan<PairCase> cases)
     {
         private readonly ReadOnlySpan<PairCase> cases = cases; // A ref-like parameter is read through a field (CS9110).
 
@@ -263,7 +251,7 @@ internal static partial class MirTypes
                 ? new Facts(true, owned, unstated: mode == Own) : Met(mode);
             for (var i = first; i < last && !found.Covers(done); i++)
             {
-                found = found.Join(this.Entry(entries[i], type, written, holder, mode, depth + 1));
+                found = found.Join(this.Entry(entries[i], mode, depth + 1));
             }
 
             entries.RemoveRange(first, last - first);
@@ -291,16 +279,23 @@ internal static partial class MirTypes
         }
 
         // SPEC 3.3.4's rows as A5 reads them: what one entry adds in a mode. An entry that passes the walk on (Hold.PassesOn, the one row
-        // Binding's hold walk reads too) adds its Part's facts (Passed). `Abstract` writes by provenance in the value's own storage (SPEC
-        // 15.6.4; DECISIONS R4-M170), which keeps the value writable. Every other step is a part that may hold a Loan: its mode's fact (Met),
-        // and in the value's own storage what lies past it (Past).
-        private Facts Entry(in Hold entry, BoundType layer, BoundType? written, BoundType? holder, int mode, int depth)
-            => entry.Step switch
+        // Binding's hold walk reads too) adds its Part's facts (Passed). A raw layer carries no Loan (SPEC 15.6, 5): an owning one's content
+        // passes on as an owning handle's payload does, and a `during self` layer's values of Origins that may keep an exclusive Loan are
+        // storage its Type does not state (DECISIONS BU-91); every other raw step adds nothing. `Abstract` writes by provenance in the value's
+        // own storage (SPEC 15.6.4; DECISIONS R4-M170), which keeps the value writable. A reference step and an erased environment are a part
+        // that may hold a Loan: its mode's fact (Met), and in the value's own storage what lies past it (Past).
+        private Facts Entry(in Hold entry, int mode, int depth) => entry.Step switch
         {
             _ when entry.PassesOn => this.Passed(entry, mode, depth),
+            _ when (entry.Flags & HoldFlags.Raw) != 0 => (entry.Step, entry.Holds) switch
+            {
+                (HoldStep.Own, HoldContent.Its) => this.Holds(entry.Part, null, null, mode, depth),
+                (HoldStep.Own, HoldContent.AnyOf) when (entry.Flags & HoldFlags.ExclusiveOrigin) != 0
+                    => Met(mode).Join(mode == Own ? new Facts(false, MirOutcome.Decided, writable: true, unstated: true) : default),
+                _ => default,
+            },
             HoldStep.Abstract => mode == Own ? new(true, MirOutcome.None, named: true, writable: true) : Met(mode),
-            <= HoldStep.Exclusive or HoldStep.Erased // The five steps a raw layer takes (HoldStep's first) and an erased environment.
-                => Met(mode).Join(mode == Own ? this.Past(entry, layer, written, holder, depth) : default),
+            HoldStep.Shared or HoldStep.Exclusive or HoldStep.Erased => Met(mode).Join(mode == Own ? this.Past(entry, depth) : default),
             _ => throw new InvalidOperationException($"HoldStep {entry.Step} has no row (InternalInvariant)."),
         };
 
@@ -315,41 +310,16 @@ internal static partial class MirTypes
             _ => this.Holds(entry.Part, null, null, mode, depth),
         };
 
-        // What lies past a layer of the value's own storage (DECISIONS R4-M147, R4-M151): by what the entry holds, the write fact where
-        // that is storage the Type does not state (a Function value's environment; a layer a declaration wrote without an Origin; a
-        // `during self` layer's values of Origins that may keep an exclusive Loan); by its step, nothing past a shared one, its Part in the
-        // value's own storage past an own step, and past any other an exclusive reference to its Part, with a stored layer's exclusive
-        // members. `layer`, `written` and `holder` are the walk's key at the Type holding the entry, which RawMembers reads; the entry's
-        // are its Part's. Every arm that reads the write fact past an exclusive reference, or that gives it, keeps the value writable; an
-        // own step passes its Part's answer on, and a shared one gives nothing.
-        private Facts Past(in Hold entry, BoundType layer, BoundType? written, BoundType? holder, int depth) => (entry.Step, entry.Holds) switch
+        // What lies past a reference layer or an erased environment in the value's own storage (DECISIONS R4-M147): the write fact past an
+        // erased environment, storage the Type does not state; nothing past a shared reference; past an exclusive one an exclusive
+        // reference to its Part. Every arm that reads the write fact past an exclusive reference, or that gives it, keeps the value
+        // writable.
+        private Facts Past(in Hold entry, int depth) => entry.Step switch
         {
-            (HoldStep.Erased, _) or (_, HoldContent.Any) => new(false, MirOutcome.Decided, writable: true, unstated: true),
-            (_, HoldContent.AnyOf) => (entry.Flags & HoldFlags.ExclusiveOrigin) != 0
-                ? new(false, MirOutcome.Decided, writable: true, unstated: true) : default,
-            (HoldStep.Shared, _) => default,
-            (HoldStep.Own, _) => this.Holds(entry.Part, null, null, Own, depth),
-            (_, HoldContent.Members) when holder is not null => this.Members(entry, layer, written, holder, depth).Join(Writable),
+            HoldStep.Erased => new(false, MirOutcome.Decided, writable: true, unstated: true),
+            HoldStep.Shared => default,
             _ => this.Holds(entry.Part, null, null, Exclusive, depth).Join(Writable),
         };
-
-        // What a stored layer's members admit past it (TyCtxt.RawMembers; SPEC 5.7 Calls, PLAN G148 (1), R7 plan Z6): each exclusive
-        // member's referent past an exclusive reference, and no pointee, which is no second admission past a layer stating an Origin; where
-        // the members are unanswered (Binding's named limits), the Limit, with the pointee past an exclusive reference, whose write fact
-        // still decides.
-        private Facts Members(in Hold entry, BoundType layer, BoundType? written, BoundType holder, int depth)
-        {
-            var first = members.Count;
-            var found = types.RawMembers(layer, written, holder, members) ? default
-                : new Facts(false, MirOutcome.Limit).Join(this.Holds(entry.Part, null, null, Exclusive, depth));
-            for (var i = first; !found.Writes.IsDecided && i < members.Count; i++)
-            {
-                found = found.Join(members[i].Exclusive ? this.Holds(members[i].Referent, null, null, Exclusive, depth) : default);
-            }
-
-            members.RemoveRange(first, members.Count - first);
-            return found;
-        }
     }
 
     // What the holding walk finds in a part: Loan (in the value's own storage), the guard's outcome where the mode reads the write fact,
