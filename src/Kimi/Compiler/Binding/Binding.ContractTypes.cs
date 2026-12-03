@@ -20,9 +20,11 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // The images of ContractType's queries (DECISIONS BU-64): one outermost call is a query, its scope, Self, normalize flag,
-    // activeRequirementContract and normalizingAssociated's set fixed, so each distinct part is rewritten once per query. The set changes
-    // only by a push after a part's components are rewritten, popped before that part returns, and what runs under the push enters
-    // ContractType afresh: a nested query, which can only evict this query's entries, recomputed then (TypeMemo's contract). Keyed as the
+    // activeRequirementContract and normalizingAssociated's set fixed, so each distinct part is rewritten once per query; the held Type
+    // and a length's values continue the query (ContractPart). The set changes only by a push after a part's components are rewritten,
+    // popped before that part returns, and what runs under the push enters ContractType afresh: a nested query (the inner entry), which
+    // can only evict this query's entries, recomputed then (TypeMemo's contract), and continues its Environment and Requirement
+    // substitution frames (ContractQuery), begun below it and ended after it (LIFO). Keyed as the
     // associated collection's batch, without the guard set (R7-C2e2 e2-5b), so a requirement's evidence (BeginEvidence) keeps an entry
     // for its evidence query (evidenceQuery) where its formation made no unkeyed read (unkeyedReads), and any other for its call's query.
     // A hit on an entry an evidence kept for its call counts as an unkeyed read, as its formation did, so an image formed over it is kept
@@ -66,12 +68,37 @@ public sealed partial class Binding
 
     // ContractType's answer with the hops it resolved through (the component summaries' walk), its Completion (W4, ContractSolver's) and
     // whether it rests on a Deferred route: Complete and not Deferred for its own image, else ContractTypeCore's; the associated
-    // collection's batch is Provisional whatever it stored. The outer entry: a query of its own over the given inputs.
+    // collection's batch is Provisional whatever it stored. The outer entry: a query of its own over the given inputs. A Type that is
+    // not its own image (the inner entry's test) has its scope's Contract environment found once (ContractEnvironment) and begins a
+    // substitution frame for it where one is found (Environment) and for the bound requirement where one is set (Requirement), each
+    // continued by every query of its tower and ended, the requirement's first, after the tower returns.
     private (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred) ContractTypeAnswer(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
-        => this.ContractTypeAnswer(type, new ContractQuery(scope, self, normalize, 0));
+    {
+        var formed = type.HasAbstractPart || type.CarriesOrigin;
+        var contract = formed ? this.ContractEnvironment(scope) : null;
+        var environment = contract is null ? 0 : this.substitutedParts.Begin(this.storageVersion);
+        var requirement = formed && this.activeRequirementContract is not null ? this.substitutedParts.Begin(this.storageVersion) : 0;
+        try
+        {
+            return this.ContractTypeAnswer(type, new ContractQuery(scope, self, normalize, 0, contract, environment, requirement));
+        }
+        finally
+        {
+            if (requirement != 0)
+            {
+                this.substitutedParts.End(requirement);
+            }
+
+            if (environment != 0)
+            {
+                this.substitutedParts.End(environment);
+            }
+        }
+    }
 
     // The inner entry: a nested query with `running`'s fixed inputs, its own contractParts frame begun here and ended in its finally
-    // (the calls under ContractTypeCore's guard push, whose scope, Self and normalize are their query's).
+    // (the calls under ContractTypeCore's guard push, whose scope, Self and normalize are their query's), continuing `running`'s
+    // substitution frames: their values are the tower's, since its scope and activeRequirementContract are.
     private (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred) ContractTypeAnswer(BoundType type, in ContractQuery running)
     {
         if (!type.HasAbstractPart && !type.CarriesOrigin)
@@ -228,10 +255,15 @@ public sealed partial class Binding
     private (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred) ContractTypeCore(BoundType type, in ContractQuery q)
     {
         this.ContractPartWork++;
-        type = this.ApplyContractEnvironment(type, q.Scope, out var completion);
+        var completion = Completion.Complete;
+        if (q.EnvironmentContract is { } environment)
+        {
+            type = this.SubstituteContractReference(type, environment, q.Environment, out completion); // The scope's Contract environment.
+        }
+
         if (this.activeRequirementContract is { } bound)
         {
-            type = this.SubstituteContractReference(type, bound, out var substituted); // SPEC 8.4.1, 8.6.4: the requirement of a bound reference.
+            type = this.SubstituteContractReference(type, bound, q.Requirement, out var substituted); // SPEC 8.4.1, 8.6.4: the requirement of a bound reference.
             completion = Meet(completion, substituted);
         }
 
@@ -263,7 +295,7 @@ public sealed partial class Binding
             if (this.types.HeldInstance(type) is { } held)
             {
                 // DECISIONS BU-60: the Type instance a closure's context holds is normalized with the Closure Type.
-                (var image, _, var heldPart, var heldDeferred) = this.ContractTypeAnswer(held, q.Scope, q.Self, q.Normalize);
+                (var image, _, var heldPart, var heldDeferred) = this.ContractPart(held, in q);
                 completion = Meet(completion, heldPart);
                 deferred |= heldDeferred;
                 result = this.WithContext(result, this.types.MapHeld(type, image));
@@ -357,7 +389,7 @@ public sealed partial class Binding
             return (type, null, Completion.Complete, false);
         }
 
-        var (image, _, completion, deferred) = this.ContractTypeAnswer(values, q.Scope, q.Self, q.Normalize);
+        var (image, _, completion, deferred) = this.ContractPart(values, in q);
         var length = this.types.Refold(term, image);
         return (this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [type.Components[0]], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length), null, completion, deferred);
     }
@@ -416,8 +448,11 @@ public sealed partial class Binding
     }
 
     // A query of ContractType (DECISIONS BU-64): the fixed inputs it carries (the scope, Self and normalize flag; activeRequirementContract
-    // and normalizingAssociated's set are fixed through it as contractParts' comment states) and its contractParts frame (Parts). Created
-    // only by ContractTypeAnswer's entries: the outer one gives the inputs, the inner one begins Parts for each query, its own or a nested
-    // one under the guard push; the walk below passes it unchanged by `in`.
-    private readonly record struct ContractQuery(BindingScope Scope, BoundType? Self, bool Normalize, uint Parts);
+    // and normalizingAssociated's set are fixed through it as contractParts' comment states), its contractParts frame (Parts), the
+    // scope's Contract environment (EnvironmentContract, null for none) and the substitutedParts frames of its tower's two substitutions
+    // (Environment, Requirement; 0 for none). Created only by ContractTypeAnswer's entries: the outer one gives the inputs and begins the
+    // substitution frames, the inner one begins Parts for each query, its own or a nested one under the guard push, and continues the
+    // substitution frames, which stay below every Parts frame of the tower (LIFO); the walk below passes it unchanged by `in`, the held
+    // Type and a length's values included (continue).
+    private readonly record struct ContractQuery(BindingScope Scope, BoundType? Self, bool Normalize, uint Parts, BindingSymbol? EnvironmentContract, uint Environment, uint Requirement);
 }
