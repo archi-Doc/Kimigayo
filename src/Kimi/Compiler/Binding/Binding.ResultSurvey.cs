@@ -122,10 +122,12 @@ public sealed partial class Binding
         }
 
         context.SetTarget(this.SelectCommonType(context.Evidence, scope, target, out var conflict));
-        if ((context.PartialEvidence || !context.HasLiteral) && context.Target is { CarriesAnyOrigin: true })
+        if (context.PartialEvidence || (!context.HasLiteral && context.Target is { CarriesAnyOrigin: true }))
         {
-            // SPEC 14.9.2, 15.6.5: a borrow result waits for every source; one fixed source's Origin is not the common Type
-            // of a later body-local Borrow.
+            // SPEC 14.9.2 step 2 with 10.5.1 (R7-M221): the survey's Type is step 2's only when it read every non-literal source;
+            // otherwise each source is classified as at a call argument (AtClassifiedPosition), an independently typable one supplying
+            // step 2's Type and a checked one awaiting it (step 3). SPEC 15.6.5: a borrow result waits for every source; one fixed
+            // source's Origin is not the common Type of a later body-local Borrow.
             context.SetTarget(null);
         }
 
@@ -146,9 +148,11 @@ public sealed partial class Binding
             context.Conflict(conflict);
         }
 
-        // SPEC 10.5.1 ¶1, 4.3.1 Places (PLAN G924 B2, F's ruling 46): under a call's argument probe a join with an aggregate source takes
-        // no Type from its typed sources: its call classifies it (WaitsForItsCall), and its sources meet at the parameter's places.
-        if (context.HasValue && this.UnderArgumentProbe(target))
+        // SPEC 10.5.1 ¶1, 14.9.2 step 1, 4.3.1 Places (PLAN G924 B2, F's ruling 46; R7-M212): under a call's argument probe the Target
+        // Result Type is the call's, so a join takes none from its typed sources before they are classified: a part awaiting its call is
+        // checked at the parameter Type (WaitsForItsCall), an aggregate source's parts meet at the parameter's places, and any other join
+        // forms step 2's Type when it decides (DecideResult), literals of its read Type and value reads included.
+        if (this.UnderArgumentProbe(target))
         {
             context.SetTarget(null);
         }
@@ -258,7 +262,7 @@ public sealed partial class Binding
             case InvocationKoto { Method: IdentifierNameKoto callee }:
                 var function = this.Lookup(callee.IdentifierName, this.NodeScope(callee, scope), callee);
                 return function is { Next: null, Declaration: FunctionKoto { GenericArguments.Count: 0 } } ? this.CallResultEvidence(function.Type, scope, source, readConversions) : null;
-            case InvocationKoto { Method: MemberAccessKoto member } when !this.MayBeValueQualifier(member.Left is GenericsKoto generic ? generic.Identifier! : member.Left, this.NodeScope(member, scope)):
+            case InvocationKoto { Method: MemberAccessKoto member } when !this.MayBeValueQualifier(member.Left is GenericsKoto generic ? generic.Identifier : member.Left, this.NodeScope(member, scope)):
                 // A Type-qualified, fully formed container supplies its constructor/Case result without surveying arguments
                 // or evaluating a receiver. Unbound qualifiers and overloaded functions still wait for ordinary binding.
                 var selected = this.Member(member, this.NodeScope(member, scope));

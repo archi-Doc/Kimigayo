@@ -6,7 +6,6 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(ToolchainCommand.Name, IsCommandGroup = true)]
 public sealed class ToolchainCommand : ISimpleCommand
 {
     public const string Name = "toolchain";
@@ -17,7 +16,7 @@ public sealed class ToolchainCommand : ISimpleCommand
 
     public async Task Execute(string[] arguments, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, async (options, _) =>
+        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, async (options, _) =>
         {
             if (await CommandExecution.Toolchain(this.kimigayo, () =>
             {

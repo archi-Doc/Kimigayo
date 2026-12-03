@@ -103,6 +103,15 @@ public partial class ApplicabilityChainRegressionTest
         Assert.True(DiagnosticCorpus.Check(repaired).Accepted);
     }
 
+    // SPEC 14.9.2 step 2 (PLAN G1723; g586h6): a join whose Tuple places are formed part by part runs at the formed Type, the checked
+    // call bound at place 0's i32 and the reference value-read at place 1's.
+    [Fact]
+    public void AJoinFormedPlaceByPlaceRuns()
+        => ScalarEmissionTest.EmitFixture(
+            "ApplicabilityChainJoinPlaces",
+            "func identity<T>(v: T) -> T => v@move\nfunc pick(c: bool, y: i32) -> i32\n    var u: i32 = 1\n    let j = if c => (identity(1), u@ref) else => (2, y)\n    return j.0 + j.1\nrequire pick(true, 7) == 2 and pick(false, 7) == 9 else => $abort(\"places\")",
+            string.Empty);
+
     [Fact]
     public void APerCallResultDoesNotMakeTheGenericCandidateBetter()
         => ScalarEmissionTest.EmitFixture("ApplicabilityChainRank", "func make<T>(action: (ref/i32) -> T) -> i32 => 1\nfunc make(action: (ref/i32) -> ref/i32) -> i32 => 2\nfunc pick(n: ref/i32) -> ref/i32 during n => n\nrequire make(pick) == 2 else => $abort(\"rank\")", string.Empty);
@@ -390,21 +399,24 @@ public partial class ApplicabilityChainRegressionTest
         Assert.Equal(["UnresolvedBinding_Kd missing"], shown);
     }
 
-    // SPEC 10.1, 10.5.4, 23.1.2 (F's ruling 90, which revises ruling 49 (a)): an unselected call's anonymous function stays unbound, so a
-    // later attempt of the call reads what the first read; its omitted parameter Type, which the call's slot would supply, rests on
-    // the call's record (rule W), so `v` gives none. An independent failure in its body (`missing`) is not reported while the call is
-    // unselected (an open issue; it was reported while ruling 49 (a) bound the anonymous function on its own). A Dictionary value's
+    // SPEC 10.1, 10.5.4, 23.1.2 (F's ruling 90, which revises ruling 49 (a); PLAN R1e): an unselected call's anonymous function stays
+    // unbound, so a later attempt of the call reads what the first read; its omitted parameter Type, which the call's slot would supply,
+    // rests on the call's record (rule W), so `v` gives none. An independent failure in its body (`missing`) is reported beside the
+    // call's record: the body is checked once in the pass, unpublished (Binding.Closures' CheckUnselectedClosure; F's ruling R1E-6). A
+    // failure that reads `v`, whose Type no selection gave, rests on that input (`v.missing`: none, SPEC 23.1.2). A Dictionary value's
     // anonymous function is such a part, as a Tuple element's is (SPEC 10.5.1, 10.8; PLAN G980, F's ruling G980-3).
     [Theory]
-    [InlineData("keep((func [] (v) => missing, x))", "UnboundTypeArgument_Kd keep((func [] (v) => missing, x))")]
+    [InlineData("keep((func [] (v) => missing, x))", "UnboundTypeArgument_Kd keep((func [] (v) => missing, x))", "UnresolvedBinding_Kd missing")]
     [InlineData("keep((func [] (v) => v, x))", "UnboundTypeArgument_Kd keep((func [] (v) => v, x))")]
+    [InlineData("keep((func [] (v) => v.missing, x))", "UnboundTypeArgument_Kd keep((func [] (v) => v.missing, x))")]
+    [InlineData("applyArg(([\"k\": func [] (v) => missing], x))", "UnboundTypeArgument_Kd applyArg(([\"k\": func [] (v) => missing], x))", "UnresolvedBinding_Kd missing")] // b-u3m, the owner's O-566 (a): G980's Dictionary form, restored by R1e.
     [InlineData("applyArg(if c => ([\"k\": func [] (v) => v], x) else => (stop(), x))", "UnboundTypeArgument_Kd applyArg(if c => ([\"k\": func [] (v) => v], x) else => (stop(), x))")] // G980-3 u1: a Dictionary value waits for the call (SPEC 10.8), so `v`'s former record goes.
     [InlineData("applyArg(if c => ([\"k\": func [] (v) => v], 2.5) else => (stop(), 2.5))", "NoApplicableOverload_Kd applyArg(if c => ([\"k\": func [] (v) => v], 2.5) else => (stop(), 2.5))")] // G980-3 u2: as u1; 2.5 misfits i64 (PLAN G814-5).
-    public void AnUnselectedCallsClosureStaysUnbound(string use, string call)
+    public void AnUnselectedCallsClosureStaysUnbound(string use, params string[] records)
     {
         var source = ControlFlowDeclarations + use + "\n";
         var shown = DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + " " + source.Substring(x.Span!.Value.Start, x.Span.Value.Length)).Order();
-        Assert.Equal([call], shown);
+        Assert.Equal(records.Order(), shown);
     }
 
     // SPEC 23.1.2, 10.4 (U1.6h-3'): a join of Tuple results fits `take(i64)` whatever its failed part is, so the call's

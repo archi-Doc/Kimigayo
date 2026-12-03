@@ -184,10 +184,22 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.DoesNotContain((await client.PublishAsync(path)).EnumerateArray(), x => x.GetProperty("severity").GetInt32() == 1);
     }
 
-    [Fact]
-    public async Task DesynchronizedDocumentsBlockTheirChecksUntilResynchronized()
+    // SPEC 23.4 (DECISIONS R9-M33): a desynchronized open document is DocumentDesynchronized_Kd at the document until it is
+    // resynchronized, in a graph too (a unit with a dependency, whose lock was written while the document was in sync). Fail-before:
+    // the dependency row's read was a ProjectPreparationFailed_Kd note at App.kimiproj, so main.kimi was sent no list.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DesynchronizedDocumentsBlockTheirChecksUntilResynchronized(bool dependency)
     {
-        this.WriteProject("App", ("main.kimi", Valid));
+        var project = this.WriteProject("App", ("main.kimi", Valid), string.Empty, dependency ? "Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}" : string.Empty);
+        if (dependency)
+        {
+            this.WriteProject("Lib", ("main.kimi", Valid), "PackageId=\"lib\" PackageVersion=\"1\"");
+            var resolution = DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+            DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken); // A check never restores.
+        }
+
         var main = this.PathOf("App", "main.kimi");
         await using var client = new LspTestClient();
         await client.InitializeAsync();
@@ -394,6 +406,25 @@ public sealed class LspProjectDiagnosticTest : IDisposable
             Assert.Contains(client.Received, x => LspTestClient.IsLog(x, $"{project} (Product x86_64-unknown-linux-gnu)"));
             Assert.DoesNotContain(client.Received, x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target})"));
         }
+    }
+
+    // PLAN G1653 (its design review's B1): discovery follows only a reference DependencyConfiguration.ValidateReference accepts, as
+    // test resolution does, so a test reference naming a .kimi is never loaded as a project (Project.Load would form its implicit
+    // project, with the host's target): the open source stays its own implicit unit, checked for the session's target. A guard: dev
+    // never loaded it (TryCreate failed); without the rule the unit is Blocked by its project's target selection.
+    [Fact]
+    public async Task ATestReferenceToASourceIsNotLoadedAsAUnit()
+    {
+        const string Other = "x86_64-unknown-linux-gnu";
+        Directory.CreateDirectory(this.PathOf("Lib"));
+        var source = this.PathOf("Lib", "lib.kimi");
+        this.WriteProject("App", ("main.kimi", Valid), $"Targets={{\"{TargetProfile.Windows.Target}\", \"{Other}\"}} TestDependencies={{Lib={{PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/lib.kimi\"}}}}");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"target\":\"{Other}\"}}");
+        await client.OpenAsync(this.PathOf("App", "main.kimi"), Valid);
+        await client.OpenAsync(source, Valid);
+        var log = await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{source} (Product {Other}): "));
+        Assert.EndsWith(": Completed", log.GetProperty("params").GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

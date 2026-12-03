@@ -434,7 +434,7 @@ public sealed partial class MirBorrowsTest
         "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref",
         "n@ref UnsatisfiedOriginRelation_Kd views 1",
         "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref")]
-    [InlineData("f9j", "n@ref UnsatisfiedOriginRelation_Kd views 1", "p[0] = n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref")]
+    [InlineData("f9j", "n@ref UnsatisfiedOriginRelation_Kd views 1")] // `p[0] = n@ref`'s DefaultArgumentBorrow_Kd goes: V from raw C A3a (S1-h18: a write through p makes no storage retain anything, so the default keeps no Borrow of n past entry, 7.2.3)
     [InlineData("r1", "n@ref UnsatisfiedOriginRelation_Kd views 1", "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref", "x DefaultArgumentBorrow_Kd views 1")]
     [InlineData("r2", "n@ref UnsatisfiedOriginRelation_Kd views 1", "x DefaultArgumentBorrow_Kd views 1", "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref")]
     [InlineData("r5", "n@ref UnsatisfiedOriginRelation_Kd views 1", "n@ref DefaultArgumentBorrow_Kd views 1 <- n@ref")]
@@ -457,8 +457,8 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.5, 15.6.3 (Z19's rule (A)): where the Semantics case decides whether a Ref passes a borrow layer, the Ref's own Origin is an
     // inferred region in the classes passing one, so its relation is judged per case (views: owner 1, then each further case's bit): a
     // Refuted relation names the owner case only and a record it does not cause stays direct in the other cases (B1: r6, r6g, r6o; the
-    // default with a third case, whose ref case forms no Loan, or two pair binders, q6, q7; with a raw store and an Unproven relation in the
-    // uniq case, q10, tc; a conflict, rw3, rw3g, rw3o); a requirement above the containment is still judged in the promoted class (q1's P),
+    // default with a third case, whose ref case forms no Loan, or two pair binders, q6, q7; with an Unproven relation in the uniq case,
+    // q10, whose raw store keeps nothing from raw C A3a, S1-h18, and tc; a conflict, rw3, rw3g, rw3o); a requirement above the containment is still judged in the promoted class (q1's P),
     // a Ref through a slice keeps its relation in both cases (q5), and a call retention's pair reads the class's kinds (q13, CR3); the
     // owner case's end of the parameter, caused only by the relation, is derived (q1, q13). Fail-before: the relation named every case
     // (r6g, rw3g and rw3o pass before).
@@ -471,8 +471,7 @@ public sealed partial class MirBorrowsTest
     [InlineData(
         "q10",
         "x@follow@ref UnsatisfiedOriginRelation_Kd views 1",
-        "x@follow@ref UnprovenOriginRelation_Kd views 2",
-        "p[0] = x@follow@ref DefaultArgumentBorrow_Kd views 3")]
+        "x@follow@ref UnprovenOriginRelation_Kd views 2")] // `p[0] = x@follow@ref`'s DefaultArgumentBorrow_Kd goes: V from raw C A3a (S1-h18: a write through p retains nothing)
     [InlineData(
         "tc",
         "x@follow@ref UnsatisfiedOriginRelation_Kd views 1",

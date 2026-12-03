@@ -231,7 +231,11 @@ public sealed partial class MirBorrowsTest
     // storage st writes, which retains nothing st stores through it (S2-h2/h3; V, FIRST B1a). From B1b raw forms record no limit, because
     // nothing is retained past the stop: W's step past t.0 and the left-out step past d's innermost raw layer, which states no Origin
     // either, read the same Address stop and give r no record, whatever the Places' Types (M's raw-c rulings 63 item 1 and 65;
-    // otherPlaceRaw's limit, recorded from G667a until B1b because its two Places differ in Type, goes as a class 4 move). From B1b a
+    // otherPlaceRaw's limit, recorded from G667a until B1b because its two Places differ in Type, goes as a class 4 move). From A3b the
+    // raw forms at 40 record the limit again, by another step: t.0, a raw layer, carries no Loan (SPEC 15.6, S2-h13), so it no longer
+    // decides t's guard, which is Deep by t.1's referent past the bound, and the step W leaves out from t would reach d, which W reaches
+    // only at its first step (the first rows' rule). The raw-free twin (t.0 an i32) records the same limit on A3b's base; V programs at
+    // an implementation limit (raw-c ruling 83 item 2; IMPL 21.3.2). From B1b a
     // form whose deep keys have no writable past layer records no limit either, since past such a layer nothing is retained (SPEC 15.6
     // Holders; M's raw-c ruling 66 item 2, a class 4 move; the existing non-raw rows keep their cells): layerless's deep h holds r.1@uniq,
     // but st holds only a uniq borrow of h.0, whose `ref/i32` holds nothing writable, so h's left-out step gives r no record (until B1b
@@ -255,9 +259,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("samePlaceBad", 40, "value = 99 ComparisonLoanConflict_Kd")]
     [InlineData("samePlace", 10, "")]
     [InlineData("samePlaceRef", 40, "")]
-    [InlineData("otherPlaceRaw", 40, "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it): `value = 99` went at B1a; the call's limit goes with B1b's A5 reader fix (the left-out step past d reads the Address stop, M's raw-c ruling 63 item 1).
+    [InlineData("otherPlaceRaw", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd")] // V by S2-h2/h3: `value = 99` went at B1a, and B1b's A5 reader fix took d's step's limit (ruling 63 item 1). A named move at A3b (raw-c ruling 83 item 2): t's own guard is Deep, the limit the raw-free twin (t.0 an i32) records on A3b's base.
     [InlineData("otherPlaceRaw", 10, "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
-    [InlineData("samePlaceRaw", 40, "")] // V from B1a (S2-h3: a raw argument retains nothing, however many raw layers it has).
+    [InlineData("samePlaceRaw", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd")] // V from B1a (S2-h3). A named move at A3b (raw-c ruling 83 item 2), as otherPlaceRaw at 40.
     [InlineData("mixedKeyBad", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd")] // I by SPEC 15.6 Holders (st may store v through d's innermost uniq layer into mm.1, and mm is read after the write): the limit alone rejects it, the guard of M's raw-c ruling 66 item 2 against a step reading the stop at a key mixing it with a borrow.
     [InlineData("escaped", 40, "")]
     [InlineData("escaped", 10, "")]

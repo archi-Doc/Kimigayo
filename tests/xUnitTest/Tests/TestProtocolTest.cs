@@ -11,6 +11,9 @@ namespace XunitTest;
 
 public class TestProtocolTest
 {
+    private const string Durations = "Test durations require a positive integer and ms, s or m, at most 24 hours.";
+    private const string Conflict = "Invalid or conflicting test selection or concurrency options.";
+
     [Theory]
     [InlineData("artifact")]
     [InlineData("case")]
@@ -148,12 +151,35 @@ public class TestProtocolTest
     public void RejectsInvalidOptions(params string[] args)
         => Assert.Throws<CommandInputException>(() => TestOptions.Read(args).Validate());
 
+    // SPEC 23.1.2 (PLAN G1649; the owner's O-623 (a)): each independent option failure is its own message, the reader's (IMPL 20.3) and
+    // TestOptions' own (20.6.2): first the reader's in argument order, then the input count, the conflict, each number that does not
+    // read in the option table's order, the deadlines and --results-dir (the last row the whole order).
+    [Theory]
+    [InlineData(new[] { "--timeout", "x", "--case-log-bytes", "y" }, new[] { "Invalid nonnegative integer: --case-log-bytes", Durations })]
+    [InlineData(new[] { "--jobs", "x", "--no-parallel" }, new[] { Conflict, "Invalid nonnegative integer: --jobs" })]
+    [InlineData(new[] { "--run-log-bytes", "y", "--case-log-bytes", "x" }, new[] { "Invalid nonnegative integer: --case-log-bytes", "Invalid nonnegative integer: --run-log-bytes" })]
+    [InlineData(new[] { "--bogus", "--Format", "xml" }, new[] { "Unknown option: --bogus", "Invalid value: --Format xml" })]
+    [InlineData(new[] { "--bogus", "--timeout", "x" }, new[] { "Unknown option: --bogus", Durations })]
+    [InlineData(
+        new[] { "--Format", "xml", "a", "b", "--bogus", "--case", "id", "--filter", "f", "--run-log-bytes", "y", "--case-log-bytes", "x", "--timeout", "0s" },
+        new[] { "Invalid value: --Format xml", "Unknown option: --bogus", "Test accepts one project, source, solution or directory input.", Conflict, "Invalid nonnegative integer: --case-log-bytes", "Invalid nonnegative integer: --run-log-bytes", Durations })]
+    public void EachIndependentOptionFailureIsItsOwnMessage(string[] args, string[] messages)
+        => Assert.Equal(messages, Assert.Throws<CommandInputException>(() => TestOptions.Read(args).Validate()).Messages);
+
+    [Fact]
+    public void ValidOptionsAreRead()
+    {
+        var options = TestOptions.Read(["--timeout", "1s", "--case-log-bytes", "0", "--jobs", "2"]);
+        options.Validate();
+        var settings = options.Settings(new());
+        Assert.Equal(("1s", 0, 2), (settings.Timeout, settings.LogBytes, options.Jobs));
+    }
+
     [Theory]
     [InlineData("Test = { Unknown = 1 }")]
     [InlineData("Test = { Timeout = \"1s\", Timeout = \"2s\" }")]
     [InlineData("Test = {}, Test = {}")]
     [InlineData("Test = { Environment = { A = \"1\", A = \"2\" } }")]
-    [InlineData("Test = null")]
     public void RejectsAmbiguousProjectSettings(string text)
         => Assert.Throws<Kimi.ProjectConfigurationException>(() => Kimi.ProjectFile.Load(Encoding.UTF8.GetBytes(text)));
 

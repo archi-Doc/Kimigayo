@@ -126,6 +126,14 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
     /// <summary>Gets a value indicating whether the binder is analyzed once per admitted Semantics.</summary>
     internal bool Resolved => this.Admitted != SemanticsMask.None && (this.Admitted & ~Resolvable) == 0;
 
+    /// <summary>Whether an admitted set mixes a borrow with another Semantics (SPEC 8.1.2, 15.6.5): its pair layer's outer-Origin slot
+    /// exists only in its borrow cases, under the binder's bit (<c>Binding.PairSlotCondition</c>), so the binder varies the borrow patterns
+    /// a judgment analyzes (<c>Binding.VaryingBinders</c>).</summary>
+    /// <param name="admitted">A binder's admitted set.</param>
+    /// <returns>True when it admits a borrow and another Semantics.</returns>
+    internal static bool MixesBorrow(SemanticsMask admitted)
+        => (admitted & SemanticsMask.Borrow) != 0 && (admitted & ~SemanticsMask.Borrow) != 0;
+
     /// <summary>Collects the pair binders in scope of a body (SPEC 8.15): those of its own declaration, of its containers and, for a
     /// Closure, an accessor or a static initializer, of the enclosing declarations, outer to inner in slot order, each with its admitted
     /// set; the MIR body's binders, which give its Semantics cases.</summary>
@@ -155,6 +163,33 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
         }
 
         return product;
+    }
+
+    /// <summary>Decodes one Semantics case of a binder set (SPEC 8.15), the one numbering of cases that Binding's case masks and case
+    /// enumeration, MIR's views (<c>MirCases.Select</c>) and every <c>case</c> fact read: case <paramref name="index"/> gives each resolved
+    /// binder, outer to inner, one admitted Semantics, the last advancing fastest, each through its admitted set in SemanticsMask order.</summary>
+    /// <param name="binders">The pair binders, outer to inner (<see cref="Collect"/>).</param>
+    /// <param name="index">The case, below the product of the resolved binders' admitted sets.</param>
+    /// <param name="assignment">Filled with the case of each resolved binder, in order; its length is their number.</param>
+    internal static void Case(List<PairBinder> binders, long index, Span<PairCase> assignment)
+    {
+        for (int j = assignment.Length - 1, b = binders.Count - 1; b >= 0; b--)
+        {
+            if (!binders[b].Resolved)
+            {
+                continue;
+            }
+
+            var admitted = (uint)binders[b].Admitted;
+            var size = BitOperations.PopCount(admitted);
+            for (var digit = index % size; digit > 0; digit--)
+            {
+                admitted &= admitted - 1;
+            }
+
+            index /= size;
+            assignment[j--] = new(binders[b].Target, (SemanticsKind)BitOperations.TrailingZeroCount(admitted)); // Mask bit i is SemanticsKind i.
+        }
     }
 }
 
@@ -852,7 +887,7 @@ public sealed class BoundType : IEquatable<BoundType?>
 
     /// <summary>Gets a value indicating whether this Type is a Scalar (SPEC 3.1): an integer or floating-point Core, bool, char or a
     /// wrapping integer Core (SPEC 3.1.1); no layer is followed. The one definition every phase reads: Binding, the MIR builder's
-    /// recorded values, MirValidator's testRecordValue row, A5's pun Types and the Backend's static-storage row.</summary>
+    /// recorded values, MirValidator's testRecordValue row and the Backend's static-storage row.</summary>
     internal bool IsScalar => ReferenceEquals(this, Boolean) || ReferenceEquals(this, Char) || this.IsNumeric;
 
     /// <summary>Gets a value indicating whether this is an integer or wrapping integer Type with a signed representation (SPEC 3.1;

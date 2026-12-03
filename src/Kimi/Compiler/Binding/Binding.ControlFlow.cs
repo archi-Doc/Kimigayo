@@ -196,16 +196,20 @@ public sealed partial class Binding
     private BoundType? FailJoin(Koto at, ComparisonFailureKind kind)
         => this.Fail(at, kind is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch);
 
-    // SPEC 10.5.1 (DECISIONS BU-43, BU-78; PLAN G924 B2, F's ruling 46): whether a join that is no conflict is its call's argument probe
-    // control flow, which its call classifies (ClassifiedByCall): a typed one holding a failed source, one with an array literal source
-    // that awaits its position (step 3 at its typed sources' Type would decide it before the call's places meet), or one holding a
-    // nested call, construction or Case that awaits its call (SPEC 14.9.2 step 1, ArgFlow ruling 63: that source is checked and
-    // completed at the parameter Type under each candidate, never at the typed sources' step-2 Type; an anonymous function's or
-    // reference's join keeps U1.6g3b's step-2 Type, D-735's open issue).
+    // SPEC 10.5.1, 14.9.2 steps 1-3, 4.3 (DECISIONS BU-43, BU-78, R7-M212, R7-M221; PLAN G924 B2, F's ruling 46): whether a join that
+    // is no conflict waits for the Type a later decider fixes: a typed one holding a failed source, under its call's argument probe; one
+    // with an array literal source that awaits its position (step 3 at its typed sources' Type would decide it before the call's places
+    // meet); or one whose results hold a part awaiting its classification (AwaitsCall, of any kind: ArgFlow ruling 190, R7-M212), which
+    // is checked and completed at step 1's Type or at the step-2 Type of the tree it is flattened into, never at its own typed sources'
+    // alone. The probe's own join waits for its call (ClassifiedByCall, which records it first); a nested one for its result target where
+    // that target decides later (DecidesLater: its call, or an enclosing join that collects without a Target Result Type), which reads
+    // its typed parts. A collecting array or Dictionary literal is no such decider: a waiting join supplies it no evidence, so under it
+    // the join decides at its own step 2, and its Type establishes the element Type (4.3).
     private bool WaitsForItsCall(Koto node, ResultContext context, bool awaiting)
-        => context.HasTyped && context.Cause is not null ? this.ClassifiedByCall(node, null)
+        => context.HasTyped && context.Cause is not null ? (this.ClassifiedByCall(node, null) || (this.UnderArgumentProbe(node) && this.DecidedLater(node)))
             : awaiting && (AwaitingAggregateSource(context) is { } shape ? this.ClassifiedByCall(node, shape)
-                : this.HoldsCheckedPart(node) && this.ClassifiedByCall(node, null));
+                : this.HoldsPartAwaitingCall(node) &&
+                    (this.ClassifiedByCall(node, null) || (this.PositionTarget(node, out _) is { } target && this.DecidesLater(target))));
 
     // SPEC 14.9.2: result sources whose reference layers over one read Type differ in number or kind unify to that Type;
     // sources with the same layers keep the ordinary common-borrow rule.
@@ -239,7 +243,8 @@ public sealed partial class Binding
 
     // SPEC 3.5.3, 14.9.2 step 2: beside literal sources, the typed sources' common Type `common` ending in a read Type through safe
     // reference layers gives that read Type: the literals are literals of it and the reference sources supply it by a value read. Every
-    // formation with literal sources reads it: a join's own sources (InferResultExpected) and a position's parts (PositionType).
+    // formation with literal sources reads it: a join's own sources, before they bind (InferResultExpected) and at step 2 (DecideResult),
+    // and a position's parts (PositionType).
     private BoundType? BesideLiterals(BoundType? common, BindingScope scope, QuerySite site)
         => common is not null && this.ReadTypeReferent(common, scope, site) is { } terminal ? terminal : common;
 
@@ -367,7 +372,11 @@ public sealed partial class Binding
         var conflict = ComparisonFailureKind.None;
         if (common is null)
         {
-            common = this.SelectCommonType(types, this.ConstraintScope(node), node, out conflict);
+            // SPEC 14.9.2 step 2 (R7-M212): the typed sources' common Type, beside literal sources the read Type it ends in, as every
+            // formation with literal sources reads it (BesideLiterals).
+            var scope = this.ConstraintScope(node);
+            common = this.SelectCommonType(types, scope, node, out conflict);
+            common = context.HasLiteral ? this.BesideLiterals(common, scope, node) : common;
         }
         else
         {
@@ -392,8 +401,9 @@ public sealed partial class Binding
 
         // SPEC 10.5.1, 23.1.2: a typed join fixes no complete Type without its call when its typed parts have no common Type (U1.6g
         // (a)) or, holding a typed part (HasTyped), it holds a failed source (G368 (1), DECISIONS BU-78 as amended), or an aggregate
-        // source awaits its position (PLAN G924 B2: its sources meet at the parameter's places, 10.5.1 ¶1, 4.3.1); under its call's
-        // argument probe it waits, and its call classifies it and binds it at the selected candidate's Type.
+        // source awaits its position (PLAN G924 B2: its sources meet at the parameter's places, 10.5.1 ¶1, 4.3.1), or its results hold
+        // a part awaiting its call (AwaitsCall; R7-M212); under its call's argument probe it waits: its call classifies it and binds it
+        // at the selected candidate's Type, and a nested one waits for a result target that decides later (DecidesLater).
         if (conflict != ComparisonFailureKind.None ? this.ConflictWaits(node) : this.WaitsForItsCall(node, context, awaiting))
         {
             context.Wait(this.SourcesAwait(context));
@@ -405,8 +415,10 @@ public sealed partial class Binding
             context.Conflict(conflict);
         }
 
-        // SPEC 14.9.2 step 3: each source that awaits its position takes the Target Result Type, by its late Type (no Never fitting).
-        if (awaiting && common is not null && this.BindWaitedSources(node, context, common) is { } misfit)
+        // SPEC 14.9.2 steps 3 and 4: each source that awaits its position takes the Target Result Type, by its late Type (no Never
+        // fitting); at step 2's Type, which the join forms after its sources were bound at none, every bound source takes it as well, by
+        // its late adaptation (a reference source value-read, 3.5.3; R7-M212).
+        if ((awaiting || context.Target is null) && common is not null && this.BindWaitedSources(node, context, common) is { } misfit)
         {
             context.Conflict(ComparisonFailureKind.Shape);
             failed ??= misfit;

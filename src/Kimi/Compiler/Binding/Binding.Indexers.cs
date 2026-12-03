@@ -111,10 +111,11 @@ public sealed partial class Binding
 
             exclusiveAvailable = this.ConformsHere(core, uniq, scope, source);
         }
-        else if (core.Kind == BoundTypeKind.Parameter && this.PremiseRefines(core, indexable, scope))
+        else if (core.IsAbstractType && this.PremiseRefines(core, indexable, scope))
         {
-            // SPEC 4.7.1, 8.4, 8.3.2: a constrained Type parameter indexes through its Indexable row; the synthesized call
-            // resolves to the requirement, and the instance supplies the conforming Type's implementation.
+            // SPEC 4.7.1, 8.4, 8.3.2: an abstract Type (SPEC 8.2.3: a Type parameter, a pair target, a Contract's Self or an unresolved
+            // projection) indexes through its Indexable premise; the synthesized call resolves to the requirement, and the instance
+            // supplies the conforming Type's implementation.
             exclusiveAvailable = this.Library.UniqIndexable is { } uniqIndexable && this.PremiseRefines(core, uniqIndexable, scope);
         }
         else
@@ -203,9 +204,10 @@ public sealed partial class Binding
 
     private InvocationKoto? BindIndexerCall(IndexKoto source, BindingScope scope, bool exclusive)
     {
-        // A cached call is reused only while it names the current receiver and key; an edit may replace either.
-        if (!this.indexerCalls.TryGetValue((source, exclusive), out var call) || !ReferenceEquals(call.ArgumentNodes[0], source.Right) ||
-            !ReferenceEquals(((MemberAccessKoto)call.Method).Left, source.Left))
+        // A cached call is reused only while it is this producer's and names the current receiver and key; an edit may replace any. A
+        // view's element call in the same row is pinned (BindViewCall), and its pin, not its callee, says so (DECISIONS R7-M210).
+        if (!this.indexerCalls.TryGetValue((source, exclusive), out var call) || call.CallStorage?.Pin is not null ||
+            !ReferenceEquals(call.ArgumentNodes[0], source.Right) || !ReferenceEquals(((MemberAccessKoto)call.Method!).Left, source.Left))
         {
             var callee = new MemberAccessKoto(source, source.Left, new IdentifierNameKoto(source, exclusive ? "indexUniq" : "index"));
             call = new InvocationKoto(source, callee, [source.Right]);
@@ -215,8 +217,8 @@ public sealed partial class Binding
         {
             // A synthesized node is outside the tree that each Bind resets.
             this.ResetSynthetic(call);
-            this.ResetSynthetic(call.Method);
-            this.ResetSynthetic(((MemberAccessKoto)call.Method).Right);
+            this.ResetSynthetic(call.Method!);
+            this.ResetSynthetic(((MemberAccessKoto)call.Method!).Right);
         }
 
         // SPEC 10.2: a literal key is an unfitted literal that each call fits to ref/Key once; the second synthesized call

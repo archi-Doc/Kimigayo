@@ -22,14 +22,17 @@ namespace Kimi.Command;
 // classifies the case's own failures into the case, and any other exception leaving a case's run is the command's fault, kept by its
 // worker and rendered once every worker has ended, exit 3 (PLAN G1622).
 // Any other exception is the command's fault: one CheckFaulted_Kd without a location, rendered on standard error, and its code and
-// message as the result's errors entry, exit 2, or 3 in a runner step. Cancellation returns 130.
-// The finally is the result step: it stores the result (the runner's step, 3), then reports it (a fault there is the command's, 2).
+// message as the result's errors entry, exit 2, or 3 in a runner step. Cancellation is the command's token's (IMPL 20.3;
+// DiagnosticFaults.IsCancellation): an OperationCanceledException once the token is cancelled passes the run's catches, and any other
+// is a fault as any other exception, its runner step's, its case's or the command's; the result step's catches take every exception.
+// The finally is the result step: it reads the token once, at its start, and returns 130 when the run was cancelled, on every path
+// (IMPL 20.6.4; PLAN G1650); nothing after that read observes the token, so a started publication keeps its code (SPEC 23.2.3). It then
+// stores the result (the runner's step, 3) and reports it (a fault there is the command's, 2; a failed record is its own fault, Report).
 // Storage and the JSON report run the result document's one writer in one scope, which the writer's fault in storage ends. Each
 // independent fault is one record (SPEC 23.1.2), and codes follow IMPL 20.6.4's order by Math.Max, so 130 and 3 are never lowered.
 // Reports, a fault's record among them, go to the console (standard error); standard output carries only the report (R9-M25).
 // A selected unit that does not load (Solution.Loaded; its records are the load's, SPEC 23.2.3) adds one errors entry, exit 2;
 // the loaded projects are still prepared and no case runs.
-[SimpleCommand(TestCommand.Name, IsCommandGroup = true)]
 public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleCommand
 {
     public const string Name = "test";
@@ -166,7 +169,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 Directory.CreateDirectory(runDirectory);
                 active = new FileStream(Path.Combine(runDirectory, ".active"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
             {
                 RunnerFailed(ex, string.Empty);
                 return;
@@ -186,7 +189,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 {
                     Directory.CreateDirectory(directory);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
                 {
                     RunnerFailed(ex, string.Empty);
                     return;
@@ -221,7 +224,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     compilation.Tests.WriteManifest(stem + ".test.json", paths.Executable);
                     artifacts.Add(compilation.Tests, paths);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
                 {
                     RunnerFailed(ex, string.Empty);
                     return;
@@ -251,8 +254,8 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 var outcome = selected[i];
                 if (faults[i] is { } fault)
                 {
-                    Fault(fault);
                     exit = Math.Max(exit, 3);
+                    Fault(fault);
                 }
 
                 if (outcome.Termination == "notStarted")
@@ -263,13 +266,8 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 exit = Math.Max(exit, outcome.ExitCode);
             }
 
-            if (cancellationToken.IsCancellationRequested)
-            {
-                exit = 130;
-            }
-
             // Each worker runs cases until the selection is exhausted or the run is cancelled. Its one catch spans the case's run: an exception
-            // TestWorker.Run does not classify ends only that case and is kept for the run step; cancellation passes by its own type.
+            // TestWorker.Run does not classify ends only that case and is kept for the run step; the run's cancellation passes (IsCancellation).
             async Task Worker()
             {
                 while (!cancellationToken.IsCancellationRequested)
@@ -286,16 +284,16 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     {
                         await TestWorker.Run(artifacts[outcome.Catalog].Executable, Path.GetFullPath(owner.Project.Directory), temporaryRoot, runDirectory, outcome.Catalog.Cases.IndexOf(outcome.Test), owner.Settings, snapshot, outcome, budget, cancellationToken).ConfigureAwait(false);
                     }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
                     {
                         faults[index] = ex;
                     }
                 }
             }
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (DiagnosticFaults.IsCancellation(ex, cancellationToken))
         {
-            exit = 130;
+            // The result step gives 130.
         }
         catch (CommandInputException ex)
         {
@@ -306,10 +304,15 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
         {
             // An exception no result owns ends the command's own result in its load, check or build steps (IMPL 20.6.4: 2).
             Fault(ex);
-            exit = 2;
+            exit = Math.Max(exit, 2);
         }
         finally
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                exit = 130; // IMPL 20.6.4: the first applicable code, read once for every path (PLAN G1650).
+            }
+
             foreach (var pinned in pinnedExecutables)
             {
                 pinned.Dispose();
@@ -336,7 +339,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     Report(() => output.WriteLine(Encoding.UTF8.GetString(Document().Span)));
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
                 RunnerFailed(ex, "Result persistence failed: ");
             }
@@ -374,7 +377,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 Persist(document);
                 File.WriteAllText(Path.Combine(runDirectory!, ".kimi-test-run"), "1");
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
                 RunnerFailed(ex, "Result persistence failed: ");
             }
@@ -384,7 +387,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 File.Delete(Path.Combine(runDirectory!, ".active"));
                 TestResultStore.Prune(Path.GetDirectoryName(runDirectory)!);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
                 RunnerFailed(ex, "Result retention failed: ");
                 var updated = Document();
@@ -392,24 +395,26 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 {
                     Persist(updated);
                 }
-                catch (Exception persistence) when (persistence is not OperationCanceledException)
+                catch (Exception persistence)
                 {
                     RunnerFailed(persistence, "Result update failed: ");
                 }
             }
         }
 
-        // The report's fault is the command's (2), after the result it reports, so 130 and 3 keep precedence.
+        // A write's fault, a report's or a fault's record, is the command's (2), after the result it reports, so 130 and 3 keep precedence:
+        // one more record, unguarded: a second failure leaves Report to the enclosing catch, and a console that keeps failing ends the
+        // process (R9-M25), which bounds a Fault call at two writes.
         void Report(Action form)
         {
             try
             {
                 form();
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
-                Fault(ex);
                 exit = Math.Max(exit, 2);
+                Record(ex);
             }
         }
 
@@ -452,13 +457,16 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             }
         }
 
-        // The command's own Faulted result (SPEC 23.2.2, DIAGNOSTICS rule 9): its one CheckFaulted_Kd, with no location, is rendered
-        // on standard error with its Note, and the result's errors list names its code and message once.
-        void Fault(Exception ex)
+        // The command's own Faulted result (SPEC 23.2.2, DIAGNOSTICS rule 9), recorded through Report, so a failed record is its own fault.
+        void Fault(Exception ex) => Report(() => Record(ex));
+
+        // A fault's record: the result's errors list names its code and message once, before its one CheckFaulted_Kd, with no location, is
+        // rendered on standard error with its Note, so a failing write never loses the entry.
+        void Record(Exception ex)
         {
             var fault = DiagnosticFaults.Create(DiagnosticFault.Exception, ex, null);
-            kimigayo.Render(fault, string.Empty);
             errors.Add(fault.Diagnostics[0].Code + ": " + fault.Diagnostics[0].Message);
+            kimigayo.Render(fault, string.Empty);
         }
 
         void Persist(ReadOnlyMemory<byte> document)

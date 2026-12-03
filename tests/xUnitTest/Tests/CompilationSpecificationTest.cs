@@ -269,8 +269,9 @@ public class CompilationSpecificationTest
         Assert.Equal(codes, TestDiagnostics.Of(compilation).Select(static x => x.Code).Order(StringComparer.Ordinal));
     }
 
-    // SPEC 23.1.2: each repeated or invalid setting of a project file is its own load failure, and so is each configuration failure;
-    // only the rules that read a repeated map (here Dependencies' reference) are left out.
+    // SPEC 23.1.2: each repeated or invalid setting of a project file is its own load failure, and so is each configuration failure; a
+    // repeated setting's value is still read (PLAN G1643; the second Dependencies' y reads), and only the rules that read a repeated map
+    // (here Dependencies' reference) are left out.
     [Fact]
     public void EachRepeatedSettingIsALoadFailure()
     {
@@ -287,9 +288,8 @@ public class CompilationSpecificationTest
     [Fact]
     public void SettingMustSpecifyExactlyOneValue()
     {
-        foreach (var setting in new CompileTimeSetting?[]
+        foreach (var setting in new CompileTimeSetting[]
         {
-            null,
             new(),
             new() { Bool = false, Integer = 0 },
             new() { Bool = true, String = string.Empty },
@@ -298,7 +298,7 @@ public class CompilationSpecificationTest
         })
         {
             var compilation = Compilation.CreateForTest();
-            compilation.Project.ProjectFile.CompileTimeSettings["feature"] = setting!;
+            compilation.Project.ProjectFile.CompileTimeSettings["feature"] = setting;
             Assert.False(compilation.Prepare("x86_64-pc-windows-msvc"));
         }
     }
@@ -311,19 +311,21 @@ public class CompilationSpecificationTest
         Assert.False(compilation.Prepare("x86_64-pc-windows-msvc"));
     }
 
-    // IMPL 20.2.2: Compilation's fallback order, the project's own LangVersion, else its solution's (set at the unit's load:
-    // SolutionInputTest.ALoadedUnitCarriesItsSelectionsSettings), else the current version; an unsupported one is never ignored.
+    // IMPL 20.2.2: the unit's language version (Project.LanguageVersion): its own LangVersion, else its solution's (set at the unit's
+    // load: SolutionInputTest.ALoadedUnitCarriesItsSelectionsSettings), else the current version; an unsupported one is never ignored.
     [Fact]
     public async Task LanguageVersionIsInheritedOverridableAndNeverSilentlyIgnored()
     {
         var project = Compilation.CreateForTest().Project;
         project.ProjectFile.OutputKind = OutputKind.Library;
         project.SolutionLanguageVersion = "future";
+        Assert.Equal("future", project.LanguageVersion);
         Assert.False(await project.Check(TestContext.Current.CancellationToken));
         Assert.Null(project.BuildMetadata);
         project.ProjectFile.LangVersion = Compilation.CurrentLanguageVersion;
         Assert.True(await project.Check(TestContext.Current.CancellationToken));
         Assert.Equal(Compilation.CurrentLanguageVersion, project.BuildMetadata?.LanguageVersion);
+        Assert.Equal(project.LanguageVersion, project.BuildMetadata?.LanguageVersion);
     }
 
     [Fact]

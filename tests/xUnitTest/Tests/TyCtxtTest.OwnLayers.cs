@@ -105,24 +105,24 @@ public sealed partial class TyCtxtTest
 
     private const string ReceiverKeysSource =
         "struct ZHold\n    public var p: raw/u64\n    public init(p: raw/u64) => self.p = p\n" +
-        "func letLeaf(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let n: u64 = 3\n    let q: raw/(ref/u8) = w@raw\n" +
-        "    var cLet = func [n, q] (v: raw/u8)\n        unsafe => *q = *q\n    cLet(spare)\n" +
-        "func letStruct(spare: raw/u8)\n    var z: u64 = 0\n    let h = ZHold.init(p: z@raw)\n" +
-        "    var cStruct = func [h@move] (v: raw/u8)\n        unsafe => *(h.p) = 0@u64\n    cStruct(spare)\n" +
-        "func letTup(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let t: (raw/(ref/u8), u64) = (w@raw, 0)\n" +
-        "    var cTup = func [t] (v: raw/u8)\n        unsafe => *(t.0) = *(t.0)\n    cTup(spare)\n" +
+        "func letLeaf(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let n: u64 = 3\n    let k: u64 = 5\n    let q: raw/(ref/u8) = w@raw\n" +
+        "    var cLet = func [n, q, var k] (v: raw/u8)\n        unsafe => *q = *q\n        k = 4\n    cLet(spare)\n" +
+        "func letStruct(spare: raw/u8)\n    var z: u64 = 0\n    let k: u64 = 5\n    let h = ZHold.init(p: z@raw)\n" +
+        "    var cStruct = func [h@move, var k] (v: raw/u8)\n        unsafe => *(h.p) = 0@u64\n        k = 4\n    cStruct(spare)\n" +
+        "func letTup(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let k: u64 = 5\n    let t: (raw/(ref/u8), u64) = (w@raw, 0)\n" +
+        "    var cTup = func [t, var k] (v: raw/u8)\n        unsafe => *(t.0) = *(t.0)\n        k = 4\n    cTup(spare)\n" +
         "func nestLet(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let n: u64 = 3\n    let k: u64 = 5\n    let q: raw/(ref/u8) = w@raw\n" +
         "    var inner = func [n, var q] (v: raw/u8)\n        unsafe => *q = *q\n    var outerLet = func [inner@move, var k] (v: raw/u8)\n        k = 4\n" +
         "    outerLet(spare)\n" +
-        "func nestVar(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let n: u64 = 3\n    let q: raw/(ref/u8) = w@raw\n" +
-        "    var inner = func [n, q] (v: raw/u8)\n        unsafe => *q = *q\n    var outerVar = func [var inner@move] (v: raw/u8)\n        inner(v)\n" +
+        "func nestVar(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let n: u64 = 3\n    let k: u64 = 5\n    let q: raw/(ref/u8) = w@raw\n" +
+        "    var inner = func [n, q] (v: raw/u8)\n        unsafe => *q = *q\n    var outerVar = func [var inner@move, var k] (v: raw/u8)\n        inner(v)\n        k = 4\n" +
         "    outerVar(spare)\n" +
-        "func sameType(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let q: raw/(ref/u8) = w@raw\n    let q2: raw/(ref/u8) = w@raw\n" +
-        "    var cSame = func [q, var q2] (v: raw/u8)\n        unsafe => *q2 = *q2\n    cSame(spare)\n" +
-        "func uniqLet(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let q: raw/(ref/u8) = w@raw\n" +
-        "    var c = func [q] (v: raw/u8)\n        unsafe => *q = *q\n    let cu = c@uniq\n    var d = func [cu@move] (v: raw/u8)\n        cu(v)\n    d(spare)\n" +
-        "func pastLet(spare: raw/u8)\n    var hop: raw/u8 = null\n    var w2: uniq/(raw/u8) = hop@uniq\n    let q: raw/(uniq/(raw/u8)) = w2@raw\n" +
-        "    var cUniq = func [q] (v: raw/u8)\n        unsafe => (*q)@follow = null\n    cUniq(spare)\n" +
+        "func sameType(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let k: u64 = 5\n    let q: raw/(ref/u8) = w@raw\n    let q2: raw/(ref/u8) = w@raw\n" +
+        "    var cSame = func [q, var q2, var k] (v: raw/u8)\n        unsafe => *q2 = *q2\n        k = 4\n    cSame(spare)\n" +
+        "func uniqLet(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let k: u64 = 5\n    let q: raw/(ref/u8) = w@raw\n" +
+        "    var c = func [q] (v: raw/u8)\n        unsafe => *q = *q\n    let cu = c@uniq\n    var d = func [cu@move, var k] (v: raw/u8)\n        cu(v)\n        k = 4\n    d(spare)\n" +
+        "func pastLet(spare: raw/u8)\n    var hop: raw/u8 = null\n    let k: u64 = 5\n    var w2: uniq/(raw/u8) = hop@uniq\n    let q: raw/(uniq/(raw/u8)) = w2@raw\n" +
+        "    var cUniq = func [q, var k] (v: raw/u8)\n        unsafe => (*q)@follow = null\n        k = 4\n    cUniq(spare)\n" +
         "public func main() => ()\n";
 
     // SPEC 15.8.2, 7.7.2 (the owner's O-254 Q1 D, DECISIONS R4-M219; PLAN G941): at the key past a Closure call's receiver borrow
@@ -131,6 +131,8 @@ public sealed partial class TyCtxtTest
     // Closure's `let inner` (outerLet); none within a `var inner` (outerVar), past a marked layer (cUniq: w2's borrow and hop's layer),
     // past another Closure's exclusive reference (d: its `let cu` marked, c's q past it not) or at a root key (a result's, or a by-value
     // receiver's: cLet's Closure as a root); a `let` and a `var` binding of one Type are both listed, only the `let` one marked (cSame).
+    // Each Closure writes its `var k` capture, which adds no layered part, so its call is Exclusive (SPEC 7.7.3: an access through a raw
+    // pointer leaves the requirement unchanged).
     // Fail-before: 14400eeb0 has no ReceiverKey and no Let mark, and lists cSame's second binding once.
     [Theory]
     [InlineData("cLet", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}}")]

@@ -5,8 +5,9 @@
 // reads an atom by (OriginAtomIn, at a MIR site; MeetOperandIn, an operand of a table meet as the meet holds it).
 // Input: an atom, the slice it is interned in and the use or MIR site it is resolved at. Output: the atom's index in the slice's table and
 // its part (OriginRowSet.InLayer).
-// Invariants: an atom is classed once, on its first appearance in a slice; a class no precedence row gives, and a Dependent atom (an end a
-// Binding failure left Unbound, DECISIONS R4-M118, or an unclassified Closure's pending atom, R4-M126 §2.5 (c)), is a broken contract in
+// Invariants: an atom is classed once, on its first appearance in a slice, a carried region's value as an atom of the table too (row 6);
+// a class no precedence row gives, and a Dependent atom (an end a Binding failure left Unbound, DECISIONS R4-M118, an unclassified
+// Closure's pending atom, R4-M126 §2.5 (c), or an enclosing body's region whose carried value is Dependent), is a broken contract in
 // a complete compilation (BrokenContract, DECISIONS BU-102); roots by the forming body for non-declaration binders and by slot role for
 // declaration binders; an atom's part is its forming unit's on every path (PartOf; DECISIONS R4-M114, BU-102): a declaration atom or
 // another body's names none, and a unit names a non-Fixed atom of its own part or none (else a broken contract). An atom is stored only
@@ -34,13 +35,18 @@ public sealed partial class Binding
     // was resolved once, when it was interned (a row's end as the row reads it, a MIR Origin at its site), and its operands with it, so
     // an operand is interned as it is and never resolved again: a `let` region a Compared row names stays the region (PLAN G492-a (ii)).
     // The site only locates a broken contract, which the meet's classification excludes (it classed every operand when it was interned).
-    // A row-6 local region's operands are its solved value's, the value itself when it is no meet (OriginAtomEntry.HeldOperand).
+    // A row-6 local region's operands are its solved value's, the value itself when it is no meet (OriginAtomEntry.HeldOperand; read
+    // for a non-Fixed entry, MirOrigins.MeetOperands).
     internal int MeetOperandIn(ExecutableBody body, int meet, int index, SourceRef site)
     {
         var slice = this.OriginRows(body);
-        var operand = slice.Atoms[meet].HeldOperand(index);
-        return this.InternAtom(slice, operand, this.compilation.SyntaxOf(site), PartOf(operand, slice));
+        return this.HeldAtomIn(slice, slice.Atoms[meet].HeldOperand(index), site);
     }
+
+    // An Origin a table atom holds (a meet's operand, or an operand of a failed source's value in the class's case, A5's split), interned
+    // as it is and never resolved again (the header's invariant); the site only locates a broken contract.
+    internal int HeldAtomIn(OriginRowSet slice, BoundOrigin held, SourceRef site)
+        => this.InternAtom(slice, held, this.compilation.SyntaxOf(site), PartOf(held, slice));
 
     // SPEC 15.3.6: the canonical meet of two atoms of a body's table (TyCtxt.MeetAtom), interned and classed there like every atom.
     internal int MeetAtomIn(ExecutableBody body, int a, int b, SourceRef site)
@@ -133,7 +139,7 @@ public sealed partial class Binding
         IOriginRowSetBuilder builder = slice;
         if (!builder.Index.TryGetValue(atom, out var index))
         {
-            var entry = this.ClassifyAtom(atom, slice);
+            var entry = this.ClassifyAtom(atom, slice, site);
             if (entry is null or { Kind: OriginAtomKind.Dependent })
             {
                 this.BrokenContract(site);
@@ -157,8 +163,9 @@ public sealed partial class Binding
     // SPEC 15.6.5 and 2a0-D §3's precedence (E4, E5): an atom's class in body B, the first row matching; null when none does (a broken
     // contract): rows 1 and 9, another declaration's atom or another body's root, which Binding forms in no row of B (U-O3: a nested
     // signature's per-call row is its declaration's, ForeignEnd; DECISIONS BU-263: a function declares in the body it is declared in).
-    // Roots, their order given by role (rows 3, 4, 5, 7, 7', 8), and atoms of an enclosing body (row 6) exclude each other.
-    private OriginAtomEntry? ClassifyAtom(BoundOrigin atom, OriginRowSet slice)
+    // Roots, their order given by role (rows 3, 4, 5, 7, 7', 8), and atoms of an enclosing body (row 6) exclude each other. `site` locates
+    // a broken contract of a value row 6 interns.
+    private OriginAtomEntry? ClassifyAtom(BoundOrigin atom, OriginRowSet slice, Koto site)
     {
         switch (atom.Kind)
         {
@@ -170,7 +177,7 @@ public sealed partial class Binding
             case OriginKind.Parameter or OriginKind.Input:
                 return this.ForeignDeclarationAtom(atom, slice.Body) ? null : new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.Intersection:
-                return this.ClassifyMeet(atom, slice);
+                return this.ClassifyMeet(atom, slice, site);
             case OriginKind.Unbound:
                 return new(atom, OriginAtomKind.Dependent, ProjectionRole.None); // Only a Binding failure leaves one (DECISIONS R4-M118).
         }
@@ -202,8 +209,12 @@ public sealed partial class Binding
         {
             // Row 6: an enclosing body's atom, whether it is a call region still forming (FormingCallRegion), and for a region B carries,
             // in turn included, its value (CarriedRegion; R7-O2 A1): A5 judges a relation the region fails at a longer end as the value's
-            // (PLAN G492-a (ii)).
-            return new(atom, OriginAtomKind.Fixed, role, this.FormingCallRegion(atom), this.CarriedRegion(atom, slice.Body.Definition?.Declaration, out var value) ? value : null);
+            // (PLAN G492-a (ii)). A region B carries reads as its value, so it is Dependent where its value is (DECISIONS R4-M118), as a
+            // meet is where an operand is; the value is classed once per slice, as an atom of the table (InternAtom, before the region).
+            var value = this.CarriedRegion(atom, slice.Body.Definition?.Declaration) ? this.RegionValue(atom) : null;
+            var kind = value is not null && slice.Atoms[this.InternAtom(slice, value, site, PartOf(value, slice))].Kind == OriginAtomKind.Dependent
+                ? OriginAtomKind.Dependent : OriginAtomKind.Fixed;
+            return new(atom, kind, role, this.FormingCallRegion(atom), value);
         }
 
         return null; // Row 9: another body's root seen from B.
@@ -235,12 +246,12 @@ public sealed partial class Binding
     // Rows 2 and 2': a meet is one Fixed node when every operand is Fixed, a Dependent node when an operand is Dependent (DECISIONS
     // R4-M118), an Inferred meet node otherwise, and no class when an operand has none; it is an enclosing body's call region when an
     // operand is.
-    private OriginAtomEntry? ClassifyMeet(BoundOrigin meet, OriginRowSet slice)
+    private OriginAtomEntry? ClassifyMeet(BoundOrigin meet, OriginRowSet slice, Koto site)
     {
         var (kind, region) = (OriginAtomKind.Fixed, false);
         for (var i = 0; i < meet.Operands.Count; i++)
         {
-            if (this.ClassifyAtom(meet.Operands[i], slice) is not { } operand)
+            if (this.ClassifyAtom(meet.Operands[i], slice, site) is not { } operand)
             {
                 return null;
             }

@@ -15,16 +15,16 @@ namespace Kimi.Command;
 // redirected one (read one line at a time without read-ahead). Outputs: each line's command output, its exit code when it is not 0,
 // and the session's exit code (0 when every line succeeded; 1 when any failed, a cancelled line included, or when Tatara's refusal
 // ended the session; 130, CommandExecution's cancellation, when the root's termination ended it: a started console read observes no
-// cancellation, so the session checks its token when a read returns, before the line runs, and once more at its end). Invariants: a line is a command line, parsed and executed by CommandUnit.Product.Execute with a new DI scope's
-// provider and the line's own token, so nothing is reused between lines but the process's library per target, Tatara's one instance
-// per process and its refusal, Kimigayo, the current directory and the runtime; the session owns Ctrl+C while it runs (Program.CancelKey)
+// cancellation, so the session checks its token when a read returns, before the line runs, and once more at its end). Invariants: a
+// line is a command line, its words read by Words and executed by CommandUnit.Product.Execute with a new DI scope's provider and the
+// line's own token, so nothing is reused between lines but the process's library per target, Tatara's one instance per process and its
+// refusal, Kimigayo, the current directory and the runtime; the session owns Ctrl+C while it runs (Program.CancelKey)
 // and restores it at its end (a press with no read or line pending, the redirected reader waiting for input, calls the action the
 // session replaced: by default its first press requests the root's termination and its second ends the process with 130; Tatara
 // design A4 §2.2); a terminal session also sets Kimigayo.RunEnded to end a run program's last line when that output stopped mid-line
 // (EndProgramLine) and restores it at its end, and a redirected one leaves it (Tatara unit SP1). Prohibitions: no build rule of its
 // own; the loop catches nothing (CommandExecution classifies a command's failures); a refusal is read from Tatara, never from a
 // message's text.
-[SimpleCommand(TataraCommand.Name, IsCommandGroup = true)]
 public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitContext, IServiceScopeFactory scopes) : ISimpleCommand
 {
     public const string Name = "tatara";
@@ -46,10 +46,78 @@ public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitCon
 
     public async Task Execute(string[] args, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(kimigayo, Name, args, async (_, _) =>
+        Environment.ExitCode = await CommandExecution.Execute(kimigayo, Name, args, cancellationToken, async (_, _) =>
         {
             return await this.Run(Console.IsInputRedirected ? Console.OpenStandardInput() : null, cancellationToken).ConfigureAwait(false);
         }).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads a kimi tatara line's words as the C runtime reads a command line's arguments after the program's name, so a line
+    /// reads as the command line <c>kimi line</c> and as JobProcess quotes a child's words (DECISIONS T-M69; PLAN G1603): a space or a
+    /// tab outside quotes ends a word; a quote begins or ends quoting, and inside quotes two quotes are one quote; 2n backslashes
+    /// before a quote are n backslashes and the quote is read as above, 2n+1 are n and a quote; any other backslash is itself.</summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The words, in order; <c>""</c> is an empty word.</returns>
+    internal static string[] Words(string line)
+    {
+        var words = new List<string>();
+        var word = new StringBuilder();
+        var (open, quoted) = (false, false);
+        for (var i = 0; i < line.Length; i++)
+        {
+            var c = line[i];
+            if (c is ' ' or '\t' && !quoted)
+            {
+                if (open)
+                {
+                    words.Add(word.ToString());
+                    word.Clear();
+                    open = false;
+                }
+
+                continue;
+            }
+
+            open = true;
+            if (c == '\\')
+            {
+                var end = i;
+                while (end < line.Length && line[end] == '\\')
+                {
+                    end++;
+                }
+
+                var quote = end < line.Length && line[end] == '"';
+                word.Append('\\', quote ? (end - i) / 2 : end - i);
+                if (quote && (end - i) % 2 == 1)
+                {
+                    word.Append('"');
+                    end++;
+                }
+
+                i = end - 1; // An even run before a quote leaves the quote to the next step.
+            }
+            else if (c != '"')
+            {
+                word.Append(c);
+            }
+            else if (quoted && i + 1 < line.Length && line[i + 1] == '"')
+            {
+                word.Append('"');
+                i++;
+            }
+            else
+            {
+                quoted = !quoted;
+            }
+        }
+
+        if (open)
+        {
+            words.Add(word.ToString());
+        }
+
+        return [.. words];
     }
 
     /// <summary>Runs a session over a redirected input, or over the terminal's prompt when the input is null.</summary>
@@ -74,7 +142,7 @@ public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitCon
             {
                 // A started console read observes no cancellation (F1): a line it returns after the root's termination does not run.
                 cancellationToken.ThrowIfCancellationRequested();
-                var words = line.Length > LineLimit ? null : SimpleParserHelper.SplitArguments(line, default); // The limit first, for every line.
+                var words = line.Length > LineLimit ? null : Words(line); // The limit first, for every line.
                 if (words is [])
                 {
                     continue; // An empty line.
@@ -84,7 +152,7 @@ public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitCon
                     break;
                 }
 
-                var code = Refusal(words) is { } error ? this.Fail(error) : await this.RunLine(line, cancellationToken).ConfigureAwait(false);
+                var code = Refusal(words) is { } error ? this.Fail(error) : await this.RunLine(words!, cancellationToken).ConfigureAwait(false);
                 if (code != 0)
                 {
                     failed = true;
@@ -119,24 +187,21 @@ public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitCon
         }
     }
 
-    // The gate (§2.1), on SimpleCommandLine's own split of a nonempty line other than exit (null: a line above the limit, not split):
-    // build and run (case-insensitive, as command names compare) are command lines; anything else is that line's error.
+    // The gate (§2.1), on the words of a nonempty line other than exit (Words; null: a line above the limit, not read): a first word
+    // naming build's or run's Commands row (KimiOptions.CommandRow, the one lookup of a command's name) is a command line; anything else
+    // is that line's error.
     private static string? Refusal(string[]? words)
     {
         if (words is null)
         {
             return $"The line is longer than {LineLimit} characters.";
         }
-        else if (Array.IndexOf(words, "|") >= 0)
-        {
-            return "A line takes no unenclosed '|': kimi tatara runs one command per line.";
-        }
         else if (words[0].Equals("exit", StringComparison.OrdinalIgnoreCase))
         {
             return "Use exit without arguments.";
         }
 
-        return words[0].Equals("build", StringComparison.OrdinalIgnoreCase) || words[0].Equals("run", StringComparison.OrdinalIgnoreCase) ?
+        return KimiOptions.CommandRow(words[0])?.Name is BuildCommand.Name or RunCommand.Name ?
             null : $"Unknown command '{words[0]}'. A kimi tatara line is build, run or exit.";
     }
 
@@ -148,7 +213,7 @@ public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitCon
 
     // One line: a new scope (a new command and Solution) and the line's own token; the command's code read from Environment.ExitCode,
     // which is reset for the next line.
-    private async Task<int> RunLine(string line, CancellationToken cancellationToken)
+    private async Task<int> RunLine(string[] words, CancellationToken cancellationToken)
     {
         var source = new CancellationTokenSource();
         Volatile.Write(ref this.pending, new Pending(source, true));
@@ -160,7 +225,7 @@ public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitCon
         Environment.ExitCode = 0;
         using (var scope = scopes.CreateScope())
         {
-            await this.product.Execute(line, scope.ServiceProvider, source.Token).ConfigureAwait(false);
+            await this.product.Execute(words, scope.ServiceProvider, source.Token).ConfigureAwait(false);
         }
 
         Volatile.Write(ref this.pending, null);

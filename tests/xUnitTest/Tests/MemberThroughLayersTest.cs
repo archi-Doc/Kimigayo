@@ -17,15 +17,17 @@ public class MemberThroughLayersTest
         "var b = P.init(1, \"b\")\nvar exclusive: [1 of uniq/P] = [b@uniq]\nfor v in exclusive@uniq\n    v.v += 10\n    v.v = v.v + 1\nfor v in exclusive\n    require v.v == 12 else => $abort(\"write\")\n" +
         "let t: (i32, i32) = (1, 2)\nlet tuples = [t@ref]\nfor r in tuples\n    require r.0 + r.1 == 3 else => $abort(\"tuple\")\nConsole.writeLine(\"ok\")";
 
-    // SPEC 15.6.4 (H3b T30): the exclusive iteration over `exclusive`'s uniq elements keeps the direct Loans naming its own targets past
-    // layer 1 (retention per argument: exclusive's element storage can hold a borrow formed through the iteration's argument), so
-    // exclusive carries the iteration's exclusive Loan on itself and the MIR rejects this valid program by the SPEC's letter at the later
-    // shared iteration, and generation refuses it; the old analysis accepted it and ran it to "a\nok\n". The ends of `b` and `exclusive`
+    // SPEC 15.6.4 (H3b T30): the exclusive iteration's `next` over `exclusive`'s uniq elements steps past the iterator by its record
+    // ((b2): the entry it names by the Type E, the `Loan<uniq/E during source>` Field's referent, read at
+    // `UniqRemainder.storage`'s raw layer), so exclusive carries the iteration's exclusive Loan on itself and the MIR rejects this valid
+    // program at the later shared iteration, and generation refuses it; the old analysis accepted it and ran it to "a\nok\n".
+    // The ends of `b` and `exclusive`
     // observe no Loan: each storage end replaces its holder, the only value that carries the Loan on it (15.6: "other than those P
     // replaces"; 15.6.3), and b's storage, of a Type that holds no Loan, retains nothing (MirBorrowsTest's exclusiveElements, the A5 value
     // redesign's U6; R4-M120's untracked rule had carried the store to storage the body does not own). H5's (e) list (the owner,
     // 2026-11-03, 「推奨どおり」, board O-1): PLAN G148 (2), GXS adopted with its extension (exclusive-element collections), restores the
-    // acceptance and re-points this test back to its run.
+    // acceptance and re-points this test back to its run. The program is valid (SPEC 3.4.3, 14.6.2, 15.6.4, S2-h13: the iterator keeps
+    // the Subject Loan only while it or an escaped item needs it); its record stays at A3b: PLAN G1742 (class 3, raw-c ruling 86).
     [Fact]
     public void FieldsAndTupleElementsAreSelectedThroughLayers()
     {

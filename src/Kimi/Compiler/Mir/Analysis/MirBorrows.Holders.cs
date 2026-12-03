@@ -58,9 +58,9 @@ internal sealed partial class MirBorrows
     private static bool Sourced(OutputRetention written, int slot) => written.Own.Holds(slot) || written.All.Holds(slot);
 
     // The holders of the view (A3 3): E in slot 0, then the flow holders, whose states cross heads (MirMoveData's flow roots and the roots a
-    // direct Loan or address names, whose states the closure and the Loans' content read anywhere), then the chain-local ones, a holder's
-    // drop slot right after it (DroppedDeep); then each Loan's reservation holder and each Loan's and address's named holder as slots, E for
-    // a direct one on a static (storage the body does not own, SPEC 15.6; G136 (i)).
+    // direct Loan or receiver entry names, whose states the closure and the Loans' content read anywhere), then the chain-local ones, a
+    // holder's drop slot right after it (DroppedDeep); then each Loan's reservation holder and each Loan's and receiver entry's named holder
+    // as slots, E for a direct one on a static (storage the body does not own, SPEC 15.6; G136 (i)).
     private void Holders()
     {
         var locals = this.body.Locals;
@@ -115,7 +115,7 @@ internal sealed partial class MirBorrows
         this.Unfollow(); // Sources' answers read the slots.
         MirDataflow.Grow(ref this.reserves, this.holderCount);
         Array.Clear(this.reserves, 0, this.holderCount);
-        for (var l = 0; l < this.loanCount + this.addressCount; l++)
+        for (var l = 0; l < this.loanCount + this.receiverCount; l++)
         {
             ref var loan = ref this.loans[l];
             loan.Holder = loan.Holder >= 0 ? this.slots[loan.Holder] : -1;
@@ -134,13 +134,13 @@ internal sealed partial class MirBorrows
             }
         }
 
-        this.Work += (2 * locals.Length) + this.body.Blocks.Length + this.loanCount + this.addressCount + this.holderCount;
+        this.Work += (2 * locals.Length) + this.body.Blocks.Length + this.loanCount + this.receiverCount + this.holderCount;
     }
 
     // Whether a local is a holder (SPEC 15.6 Holders: a holder carries the Loans of the values stored in every part of it): it is exposed
-    // (MirBorrows.Loans' Exposed: a pointer the body formed may write its bytes, so what a write through it stores there, a punned one over
-    // its Scalars included, SPEC 5.2, is carried by it, SPEC 15.6 Addresses, 5.2.1 Retained dependencies, 15.6.4), or its case Type may
-    // hold a Loan (Holds; a local of no Type holds none, MirCases.KnownType, PLAN G1073): Flowing's seed.
+    // (MirBorrows.Loans' Exposed: a write A5 reads no store of may change its bytes, so a call's W may give it Φ_N, which a value read from
+    // it carries on, SPEC 15.6 Holders), or its case Type may hold a Loan (Holds; a local of no Type holds none, MirCases.KnownType, PLAN G1073):
+    // Flowing's seed.
     private bool Holding(int local) => this.Exposed(local) || this.Holds(cases.KnownType(this.body.Locals[local].Type), out _);
 
     // The holders closed over the body's value flow (SPEC 15.6 Holders: "A value read, Copied or Moved from a part carries every Loan the

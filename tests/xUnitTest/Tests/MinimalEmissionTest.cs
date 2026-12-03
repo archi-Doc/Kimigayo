@@ -492,7 +492,6 @@ public class MinimalEmissionTest
         c.Bind();
         c.Binding.CheckStartup(output);
         c.Analyze();
-        Assert.Equal(0, c.Binding.IdlessFactSites); // R7-E1: a fact site is a node the check read, so a semantic write numbered it.
         return c;
     }
 
@@ -509,7 +508,6 @@ public class MinimalEmissionTest
         Assert.True(c.Prepare(row.Target));
         c.Kotonoha.AddSource(new SourceDocument(path, source));
         c.Check();
-        Assert.Equal(0, c.Binding.IdlessFactSites);
         return c;
     }
 

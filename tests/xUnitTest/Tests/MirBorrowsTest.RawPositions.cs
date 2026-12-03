@@ -15,21 +15,21 @@ public sealed partial class MirBorrowsTest
     // signature writes it, `self: uniq/Self` stating the slot with its Loan requirement, whatever the receiver binds it to. So c05
     // (`during source`), c06 (`during self.source`), m02 (`ref/Self`), m03 (a generic method) and m06 (the `ref`-kept slot of two) are
     // valid; each erred at its `var vw`, `var q` and `z = 5` before, where the receiver's `var` slot replaced `source`. a05 (the slot bound
-    // to an input Origin) and a07 (a `ref` Type argument stating it too) stay valid. The twins err: a `uniq`-kept slot (i01, and i02's
-    // second slot) lets put store v into `cell`. A Type argument's layer stating the receiver's Origin is the caller's, not the signature's
-    // (h01, `Projection[cell]`; a04, the input `a` its binder states by `uniq`), so the call may store v there and `z = 5` errs. Both pass
+    // to an input Origin) and a07 (a `ref` Type argument stating it too) stay valid. A `uniq`-kept slot (i01, and i02's second slot) lets
+    // put store v into `cell`. A Type argument's layer stating the receiver's Origin is the caller's, not the signature's (h01,
+    // `Projection[cell]`; a04, the input `a` its binder states by `uniq`), so the call may store v there. From raw C A3a v, `w@raw@raw/u8`,
+    // is a raw pointer whose value carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so storing it keeps nothing of z: the `z = 5`
+    // of i01, i02, h01, h01s and a04 went (V, FIRST A3a), and h01's `cell@ref` (u used after) stays. Both pass
     // `h: uniq/Wrap<U>`, put2's own Type parameter: `h.value`, storage of U, holds no `raw/u8` (SPEC 15.6.4; the owner's O-360 (a)), but
     // the holder U's layer addresses is reached, hidden or not, and takes what the borrows its Origin belongs to admit (5.7 Calls; the
     // owner's O-312 (a); PLAN G935 c3-5 reverts c2's relabel of the two to valid). h01s is the same with a shown Type argument: put2s
     // writes `Wrap<raw/u8>` in its own Type expression, so `h.value` is a raw layer without an Origin the call writes, and `z = 5` errs
     // while h is used after. V from B1a (S2-h2: a raw layer is no borrow in an argument or in what may retain it): v's raw layer keeps
-    // nothing in `cell`, so i01's and i02's `cell@ref` and a04's `let vw` give no record; each `z = 5` stays.
+    // nothing in `cell`, so i01's and i02's `cell@ref` and a04's `let vw` give no record.
     [Fact]
     public void AMethodsLayerStatingItsSlotReadsItsDeclaredSignature()
         => Assert.Equal(
-            [
-                "i01: z = 5", "i02: z = 5", "h01: cell@ref", "h01: z = 5", "h01s: z = 5", "a04: z = 5",
-            ],
+            ["h01: cell@ref"],
             Problems("""
                 func putAny<U, V>(t: uniq/U, v: V) => ()
                 struct Wrap<E>
@@ -192,8 +192,8 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 5.7 Authority, 5.2.1 condition 3 (DECISIONS BU-113, PLAN G493): a Type argument's raw layer is judged where its Origin is bound,
     // by the binder's declared inputs, never by the callee's instantiated ones. Where the caller states `a` by `uniq` as well as `ref`, the
-    // callee may store v through it and `z = 5` errs: s01, s03 (a method), s05 (a nested Type argument),
-    // a02 (a Tuple) and a03 (`ref` through a `ref`-kept slot) err, as on f69d55e12; G148 (1)'s route (BU-108, W-42) accepted s01, s03,
+    // callee may store v through it: s01, s03 (a method), s05 (a nested Type argument), a02 (a Tuple) and a03 (`ref` through a
+    // `ref`-kept slot) erred at `z = 5` until raw C A3a, as on f69d55e12; G148 (1)'s route (BU-108, W-42) accepted s01, s03,
     // s05, a03 and e02/e03 by counting the callee's Type argument `V = ref/… during a`. In s01, s02, s04, s05, a02, a03 and e02 the layer
     // lies in the binding of the callee's own Type parameter: `w.value` (s04: `*w`), storage of that U, holds `v` or `k` only where a
     // premise makes it one (SPEC 15.6.4; the owner's O-360 (a)), but the holder the layer
@@ -204,21 +204,20 @@ public sealed partial class MirBorrowsTest
     // write authority, so
     // v01, v02, v03 and r20 (`Wrap.put<U>`) are valid (v02 and r20 erred before), and b01's body-formed `uniq` borrow during `a` does
     // not count (5.2.1); e01 is a guard. A generic's Function Item has that generic's declared signature, so s01 through
-    // `let f = g<…>` errs too (t04i; t04v valid). A Closure environment's layer is judged by its binder as well: `ref` alone keeps t10v and t10w valid (they erred
+    // `let f = g<…>` erred too (t04i; t04v valid). A Closure environment's layer is judged by its binder as well: `ref` alone keeps t10v and t10w valid (they erred
     // before). put's own pair binder `s/T during a` admits `uniq`, so its layer is not capped whatever case the call selects (every
-    // admitted Semantics case decides the cap, SPEC 5.2.1, 5.7; the owner's O-36 (a)): t11u, whose pointer comes from `u: uniq`, errs
-    // (accepted before), as t11i does (by `z = 5` alone: its former record at `var q` needed p's own value, the exclusive borrow of q,
+    // admitted Semantics case decides the cap, SPEC 5.2.1, 5.7; the owner's O-36 (a)): t11u, whose pointer comes from `u: uniq`, erred
+    // (accepted before), as t11i did (by `z = 5` alone: its former record at `var q` needed p's own value, the exclusive borrow of q,
     // kept in `*x`, storage of putT11i's own T, which holds no such value; PLAN G935). x04 (`uniq` through a slot) and t11v
     // (put's own pair binder) are valid only by their read-only path: each pointer is read through a `ref/` parameter (`r2@follow`,
     // `r@follow`), which reaches what it addresses for reads only, so a `uniq`-kept slot or a pair binder caps that path and grants it
-    // nothing (SPEC 5.2.1 condition 3, 15.6.4).
+    // nothing (SPEC 5.2.1 condition 3, 15.6.4). From raw C A3a the value each call may store, v (`w@raw@raw/u8`) or k, is a raw pointer
+    // whose value carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so no store keeps z's Loan: every `z = 5` went and each row is
+    // valid (FIRST A3a; s01-s05, a02, a03, t04i, t11u and t11i erred until then). A program that writes a raw layer's Origin other than
+    // the owning mark is I by C1b's formation record (S1-h33), C1b's move.
     [Fact]
     public void ATypeArgumentsLayerIsJudgedWhereItsOriginIsBound()
-        => Assert.Equal(
-            [
-                "s01: z = 5", "s02: z = 5", "s03: z = 5", "s04: z = 5", "s05: z = 5", "a02: z = 5", "a03: z = 5", "t04i: z = 5",
-                "t11u: z = 5", "t11i: z = 5",
-            ],
+        => Assert.Empty(
             Problems("""
                 func putAny<U, V>(t: uniq/U, v: V) => ()
                 struct Wrap<E>
@@ -425,13 +424,12 @@ public sealed partial class MirBorrowsTest
     // valid. The layer lies in the binding of g2's or g3's own U, whose storage `h.value` holds no `raw/u8`, but the holder it addresses
     // is reached, hidden or not (the owner's O-312 (a); PLAN G935 c3-5 reverts c2's relabel of n03 and a09). n04a, n04b and n04c are guards.
     // V from B1a (S2-h2: a raw layer is no borrow in an argument or in what may retain it): n04c's `var x` gives no record, since what
-    // may retain p's exclusive borrow of x lies past a raw layer.
+    // may retain p's exclusive borrow of x lies past a raw layer. From raw C A3a the stored v (`w@raw@raw/u8`) is a raw pointer whose
+    // value carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so every `z = 5` (n03, n04, n04a, n04b, n04c, a09) went: each row is
+    // valid (FIRST A3a), and the caps stay observable only where a safe value is stored.
     [Fact]
     public void ANestedSignatureIsCappedByItsDeclaredInputs()
-        => Assert.Equal(
-            [
-                "n03: z = 5", "n04: z = 5", "n04a: z = 5", "n04b: z = 5", "n04c: z = 5", "a09: z = 5",
-            ],
+        => Assert.Empty(
             Problems("""
                 func putAny<U, V>(t: uniq/U, v: V) => ()
                 struct Wrap<E>
@@ -523,8 +521,9 @@ public sealed partial class MirBorrowsTest
     // its element step is p's raw referent (MirSteps.Index's table), never p's own storage. Twin r4, labelled from SPEC first, valid in
     // each form, where v's referent is written while the view v lives: after the remainder's raw word p is overwritten ("overwrite") or
     // moved ("move"), and while a shared borrow r of p is live ("borrowed"). A5 reports nothing. A valid-program control: it passes with
-    // and without MirSteps.Index's raw row in all three forms, so it pins no difference between the readings (B's ruling 15); the pin is
-    // r8, AStorageOverARawPointerWritesWhereThePointerReaches. A hand-built body.
+    // and without MirSteps.Index's raw row in all three forms, so it pins no difference between the readings (B's ruling 15); the pin was
+    // r8 (AStorageOverARawPointerKeepsNoLoan) until raw C A3a, where a write through a raw pointer stopped reaching anything. A hand-built
+    // body.
     [Theory]
     [InlineData("overwrite")]
     [InlineData("move")]
@@ -569,7 +568,7 @@ public sealed partial class MirBorrowsTest
     // first, both valid. `p[n]` is `*(p + n)`, so `v = storage(p)` over the raw pointer parameter p is p's value: v addresses p's
     // referent, the caller's, never p's own storage. r5 keeps v in `(*out).w`, a raw word the caller holds through the exclusive
     // parameter `out`; r5r returns v. A5 reports nothing. Controls too (B's ruling 16 (a)): the Index reading reports nothing in either
-    // form, so they pin no difference between the readings; the pin is r8, AStorageOverARawPointerWritesWhereThePointerReaches. A
+    // form, so they pin no difference between the readings; the pin was r8 (AStorageOverARawPointerKeepsNoLoan) until raw C A3a. A
     // hand-built body.
     [Theory]
     [InlineData("stored")]
@@ -637,18 +636,17 @@ public sealed partial class MirBorrowsTest
         Assert.Empty(program.Problems.All.ToArray().Select(static x => $"{x.Code} {x.Subject.Id}"));
     }
 
-    // SPEC 5.2, 5.3 (PLAN G597's L2; B's ruling 16 (a), U3's twin r8, labelled from SPEC first, INVALID): SPEC 5.2's `anchored`
-    // example over a Storage. p addresses x (`p = x@raw`), and `v = storage(p)` is `p + 0`, p's value (SPEC 5.3), so a reference
-    // written through v (`*v = y@ref`) reaches x: x may now carry y's Loan, and `y = 5` conflicts with x's read below
-    // (ComparisonLoanConflict_Kd at `y = 5`). The raw reading of a Storage over a raw pointer Place (MirSteps.Index's raw row) carries
-    // what p reaches; the Index reading took p's own storage, so the write would reach p, not x (fail-before: nothing recorded). Its
-    // valid counterpart "unread", labelled from SPEC first, drops x's read: no use of x follows `y = 5`, so y's Loan is not live there
-    // (SPEC 5.2.1, 15.6) and A5 reports nothing under either reading. The pin of the raw row at the A5 layer: a hand-built body, since
-    // the library's one producer writes nothing through its view, so no compiled program observes the row.
+    // SPEC 5.2, 5.3 (PLAN G597's L2; B's ruling 16 (a), U3's twin r8): SPEC 5.2's `anchored` example over a Storage. p addresses x
+    // (`p = x@raw`), and `v = storage(p)` is `p + 0`, p's value (SPEC 5.3), so a reference written through v (`*v = y@ref`) lands in x.
+    // A write through a raw pointer keeps no Loan live and makes no storage retain anything (SPEC 5, S1-h18; S1-h23 rewrites the
+    // `anchored` example: `y = 5` is valid, with undefined behavior at the write), so "read", x read after `y = 5`, is valid with
+    // undefined behavior (V, FIRST raw C A3a; labelled INVALID and a ComparisonLoanConflict_Kd at `y = 5` until then, when the raw
+    // reading of a Storage carried what p reached), and its counterpart "unread" stays valid. The A5 layer: a hand-built body, since the
+    // library's one producer writes nothing through its view, so no compiled program observes the row.
     [Theory]
     [InlineData("read")]
     [InlineData("unread")]
-    public void AStorageOverARawPointerWritesWhereThePointerReaches(string form)
+    public void AStorageOverARawPointerKeepsNoLoan(string form)
     {
         var c = MirBuildTest.Compile("func w() -> i32 => 1\n");
         var program = c.BuildMir();
@@ -678,8 +676,7 @@ public sealed partial class MirBorrowsTest
         body.Push(block, MirStatement.Assign(new(0), MirRvalue.Use(Constant(1)), At(9)));
         body.Terminate(block, MirTerminator.Return(At(10)));
         new Stratum(c.Types).Run(program, Validated(c, body));
-        string[] expected = form == "read" ? ["ComparisonLoanConflict_Kd 7"] : [];
-        Assert.Equal(expected, program.Problems.All.ToArray().Select(static e => $"{e.Code} {e.Subject.Id}"));
+        Assert.Empty(program.Problems.All.ToArray().Select(static e => $"{e.Code} {e.Subject.Id}"));
     }
 
     // SPEC 5.2.2, 15.6 (PLAN G597's L2, its twins r1-r3, labelled from SPEC first): an exclusive view's elements are its receiver's, so a

@@ -18,9 +18,9 @@ namespace Kimi.Compiler;
 //   record per error group at its last own premise clause and a supplied group at its supplier (R7-C3 C3d), by one recorder, the
 //   validation step over its own reading (RecordIdentityPremiseError, e2-7 R3.2);
 //   the identity proposition's Proven (IdentityProven; two complete Types by SameCompleteType, Binding.TypeIdentity.Complete, R7-C3
-//   C3c); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); the
+//   C3c); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
-//   readers closed to the intakes of the judgments over identical Types); and BU-72's HIR premise (`P is` the ClassForm of `P`).
+//   readers closed to the intakes of the judgments over identical Types).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
 //   Completion); the Origin declarations' relations and completion; the pairs' admitted sets.
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
@@ -131,16 +131,6 @@ public sealed partial class Binding
     // none). Its readers: a table built for a reading, kept only when Final and the serial is unchanged across its build (C-b, R3.1); a
     // filing, by the serial it is kept for (IdentityClosure, ForgetUnkeptClosures).
     private static bool Keeps(BindingScope scope, int serial) => SerialOf(scope) == serial;
-
-    // The index pass's reset of a member or element access's identity premise, which each pass publishes again (DECISIONS BU-72).
-    [Transitional("R7", Reason = "DECISIONS BU-72: removed when G170's identity query lands (C3), when TyCtxt answers the identical Type under premises.")]
-    private static void ClearIdentityPremise(Koto node)
-    {
-        if (node is MemberAccessKoto or IndexKoto)
-        {
-            HirTables.PlanFor(node, written: false).Second = null;
-        }
-    }
 
     // A publication starts (ContractSolver's ForgetKeptTables): every memoized table is rebuilt in place at its view's next read.
     private void ForgetIdentityClasses()
@@ -1122,33 +1112,5 @@ public sealed partial class Binding
         var agree = this.EntailsOrigin(a, b, owner, this.formingBody, default, 0) && this.EntailsOrigin(b, a, owner, this.formingBody, default, 0);
         provisional |= !agree && incomplete;
         return agree;
-    }
-
-    // DECISIONS BU-72: a member access or an element access whose receiver's Type, through its Semantics layers, is a Type parameter P
-    // that the premises make the complete Type U was resolved on U; it publishes the interned `P is U` (HirTables.IdentityPremise), since
-    // a MIR Place keeps P.
-    [Transitional("R7", Reason = "DECISIONS BU-72: removed when G170's identity query lands (C3), when TyCtxt answers the identical Type under premises.")]
-    private void PublishIdentityPremise(Koto receiver, BoundType actual, BoundType substituted)
-    {
-        var access = receiver.Parent;
-        while (access is ParenthesizedKoto)
-        {
-            access = access.Parent;
-        }
-
-        if (access is not (MemberAccessKoto or IndexKoto) || !ReferenceEquals(KotoHelper.UnwrapParentheses(((BinaryKoto)access).Left), receiver))
-        {
-            return;
-        }
-
-        while (actual is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } && substituted is { Kind: BoundTypeKind.Semantics, Components.Count: 1 })
-        {
-            (actual, substituted) = (actual.Components[0], substituted.Components[0]);
-        }
-
-        if (actual.Kind == BoundTypeKind.Parameter && substituted.Kind != BoundTypeKind.Parameter)
-        {
-            HirTables.PlanFor(access, written: true).Second = this.InternConstraint(new(ConstraintKind.TypeIdentity, actual, substituted));
-        }
     }
 }

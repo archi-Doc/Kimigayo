@@ -29,10 +29,10 @@ public sealed partial class Binding
     // SPEC 3.4.3, 8.2.3, 13.4, 13.5.5: the Type a built-in operator's operand or a selection's receiver denotes, in the operand's scope, in
     // one order: its Type as the scope's premises make it (CallableContractType: its associated projections normalized, then its identity
     // premises substituted, the premising MirTypes.Premised reads through TyCtxt.Premised), then below each of its ref, uniq and qualifying
-    // pair layers: the one statement of it, which TyCtxt.OperandTerminal publishes to the MIR builder, whose Types keep a premised parameter
-    // or projection (DECISIONS BU-72). Premises change only abstract parts, so a Type without one is its own image; the Contract
-    // environment's rewrite of a closed Type's Origins alone is not applied, as no premise is in it (MirTypes.Agree ignores Origins). Each
-    // step descends into a component of the Type, so the walk ends within the Type's height (IMPL A.4) and needs no limit of its own.
+    // pair layers: the one statement of it, which TyCtxt.OperandTerminal publishes to the MIR builder. Premises change only abstract
+    // parts, so a Type without one is its own image; the Contract environment's rewrite of a closed Type's Origins alone is not applied,
+    // as no premise is in it (MirTypes.Agree ignores Origins). Each step descends into a component of the Type, so the walk ends within
+    // the Type's height (IMPL A.4) and needs no limit of its own.
     internal BoundType OperandTerminal(Koto operand, BoundType type)
     {
         // A Type without an abstract part has no pair layer and no premise.
@@ -117,7 +117,7 @@ public sealed partial class Binding
             return this.Record(binary, BindingFailure.InvalidConstraint, []);
         }
 
-        var call = this.BindSelectedRequirement(binary, binary.ComparisonStorage, [binary.Left, binary.Right], self, members[0].Contract, members[0].Symbol, scope, tupleOperator);
+        var call = this.BindSelectedRequirement(binary, binary.ComparisonStorage, [binary.Left, binary.Right], self, members[0].Contract, members[0].Symbol, null, scope, tupleOperator);
         binary.ComparisonStorage = call;
         binary.ComparisonActive = call is not null && this.CallOf(call) is not null;
         return Complete(binary, binary.ComparisonActive ? BoundType.Boolean : null);

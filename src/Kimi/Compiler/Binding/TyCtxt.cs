@@ -252,7 +252,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         return this.InternCases(count);
     }
 
-    // The same key over a Place key (A5's key path, MirBorrows.Key and Reading): the binders its Type, Written and Holder read.
+    // The same key over a Place key (A5's key path, MirBorrows.Key): the binders its Type, Written and Holder read.
     internal PairCase[] CasesOf(in PlaceKey key, ReadOnlySpan<PairCase> cases)
         => cases.IsEmpty ? [] : this.InternCases(this.Restrict(key.Holder, cases, this.Restrict(key.Written, cases, this.Restrict(key.Type, cases, 0))));
 

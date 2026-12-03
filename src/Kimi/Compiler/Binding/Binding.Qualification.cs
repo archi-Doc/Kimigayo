@@ -142,7 +142,7 @@ public sealed partial class Binding
 
         return node switch
         {
-            GenericsKoto generic => this.QualificationStop(generic.Identifier!),
+            GenericsKoto generic => this.QualificationStop(generic.Identifier),
             MemberAccessKoto member => this.QualificationStop(member.Left),
             _ => null,
         };

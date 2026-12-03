@@ -60,9 +60,9 @@ $output = Invoke-Kimi @('run', $project)
 if (-not $output.Contains('Hello, world!')) { throw "Automatic toolchain resolution failed: $output" }
 # IMPL 20.3.2, 20.4 (Tatara B6b1): a native build runs no LLVM tool, links the compiler's own libraries and reads no toolchain root,
 # so build --Manifest and a test project's build need none either. The options --ToolchainRoot and --LlvmBin were removed (Tatara
-# B6b4): a command naming either among its arguments, in any spelling the parser binds, fails as its input error before its work,
-# with each text on standard error and nothing on standard output (check --Format json writes no document); test, as its invalid
-# option (exit 2).
+# B6b4): a command naming either among its arguments, in any spelling the reader names an option by (KimiOptions.Read), fails as its
+# input error before its work, with each text on standard error and nothing on standard output (check --Format json writes no
+# document); test, as its invalid option (exit 2).
 $missingRoot = Join-Path $work 'missing toolchain'
 foreach ($row in @(@('--ToolchainRoot', 'build', $project, '--ToolchainRoot', $missingRoot), @('--LlvmBin', 'check', $project, '--Format', 'json', '-llvmbin', $missingRoot))) {
     $output = Invoke-Kimi $row[1..($row.Count - 1)] 1
@@ -82,7 +82,8 @@ func passes()
 "Targets = { `"x86_64-pc-windows-msvc`" }`nOutputKind = `"Library`"`nTestSources = { `"tests.kimi`" }" | Set-Content -LiteralPath (Join-Path $testDirectory 'Tests.kimiproj') -Encoding utf8
 $output = Invoke-Kimi @('test', (Join-Path $testDirectory 'Tests.kimiproj'))
 # The managed form loads only the tatara.dll beside Kimi.dll, never one on PATH: a copy of the compiler's folder without it, with the
-# compiler's own folder (which holds one) first on the child's PATH, fails the build naming setup and Kimi's rebuild.
+# compiler's own folder (which holds one) first on the child's PATH, fails the build naming setup and Kimi's rebuild, never the
+# compiler's folder (PLAN G1652: host text that no read point checks reaches no output).
 if (-not $NativeCompiler) {
     $onPath = Split-Path $compiler
     if (-not (Test-Path -LiteralPath (Join-Path $onPath 'tatara.dll'))) { throw "The PATH row needs a tatara.dll in $onPath" }
@@ -98,7 +99,7 @@ if (-not $NativeCompiler) {
         $compiler = $managed
         $env:Path = $path
     }
-    if (-not $output.Contains('Tatara cannot be loaded: tatara.dll beside the compiler (') -or -not $output.Contains('compiler-without-tatara') -or
+    if (-not $output.Contains('Tatara cannot be loaded: tatara.dll beside the compiler: ') -or $output.Contains('compiler-without-tatara') -or
         -not $output.Contains("setup.ps1 -LlvmRoot <the LLVM $($catalog.llvmVersion) archive, extracted> for a toolchain directory of this checkout's own (not a junction to the shared root)") -or
         -not $output.Contains('then build Kimi again')) { throw "A compiler without tatara.dll loaded another: $output" }
 }
@@ -158,7 +159,7 @@ foreach ($level in @('O0', 'O2')) {
 }
 # toolchain verify is a self-check of what the compiler carries (Tatara B6b3): a copy of the compiler's folder outside any checkout, with
 # PATH only dotnet's directory and System32, reads no root and runs no tool, so it passes and its report says so; without tatara.dll
-# beside it, it fails naming the load, and its report is failed with that error.
+# beside it, it fails naming the load, never the compiler's folder (PLAN G1652), and its report is failed with that error.
 if (-not $NativeCompiler) {
     $alone = Join-Path ([IO.Path]::GetTempPath()) ('kimi-verify-' + [guid]::NewGuid().ToString('N'))
     Copy-Item -LiteralPath (Split-Path $compiler) -Destination $alone -Recurse
@@ -177,8 +178,9 @@ if (-not $NativeCompiler) {
         Remove-Item -LiteralPath (Join-Path $alone 'tatara.dll')
         $output = Invoke-Kimi @('toolchain', 'verify', '--Report', $verifyReport) 1
         $verified = Get-Content -LiteralPath $verifyReport -Raw | ConvertFrom-Json
-        if (-not $output.Contains('Tatara cannot be loaded: tatara.dll beside the compiler (') -or $verified.status -cne 'failed' -or
-            -not $verified.error.Contains('Tatara cannot be loaded')) { throw "A failed self-check must report the load: $output" }
+        $leaf = Split-Path -Leaf $alone
+        if (-not $output.Contains('Tatara cannot be loaded: tatara.dll beside the compiler: ') -or $output.Contains($leaf) -or $verified.status -cne 'failed' -or
+            -not $verified.error.Contains('Tatara cannot be loaded: tatara.dll beside the compiler: ') -or $verified.error.Contains($leaf)) { throw "A failed self-check must report the load: $output$($verified.error)" }
     }
     finally {
         $compiler = $managed

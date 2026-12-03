@@ -17,12 +17,19 @@ internal abstract class CheckInputSource
 
     /// <summary>Tells whether an exception is a failure to name, list or read a user's input (SPEC 23.2.1; IMPL 20.3.1): an I/O or
     /// access failure, or a path the host cannot name. Its readers apply it only around their own reads of an input, where it reports
-    /// the input's failure (the command's Input error, a dependency's input failure, the language server's unestablished input); any
-    /// other exception there is the compiler's. A missing input is decided by each reader before it (absence is not a failure).</summary>
+    /// the input's failure (the command's Input error, a dependency's project input failure, a graph source's failure carried in its
+    /// node, the language server's unestablished input); any other exception there is the compiler's. A missing input is decided by
+    /// each reader before it (absence is not a failure).</summary>
     /// <param name="ex">The exception a read raised.</param>
     /// <returns><see langword="true"/> for a read failure.</returns>
     public static bool IsReadFailure(Exception ex)
         => ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
+
+    /// <summary>Tells whether the inputs hold a file at the path (IMPL 20.3.1: an implicit unit's one source). A file that exists but
+    /// cannot be read exists, and its read reports the failure; a directory is no file.</summary>
+    /// <param name="path">The full path.</param>
+    /// <returns><see langword="true"/> when the inputs hold the file.</returns>
+    public abstract bool Exists(string path);
 
     /// <summary>Reads a whole project or lock file.</summary>
     /// <param name="path">The full path.</param>
@@ -46,6 +53,9 @@ internal abstract class CheckInputSource
 
     private sealed class DiskInputSource : CheckInputSource
     {
+        public override bool Exists(string path)
+            => File.Exists(path);
+
         public override byte[] ReadAllBytes(string path)
             => File.ReadAllBytes(path);
 

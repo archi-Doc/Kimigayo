@@ -83,7 +83,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("callNoSlot", "")]
     [InlineData("callNoSlotBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("inline", "")]
-    [InlineData("inlineBad", "inlineBad: y@follow = 5")]
+    [InlineData("inlineBad", "")] // V by S1-h18 (q = `w@raw@raw/u8` carries no Loan) and S2-h12, FIRST raw C A3a
     [InlineData("twoHop", "")]
     [InlineData("twoHopBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("callFirstOk", "")]
@@ -99,8 +99,10 @@ public sealed partial class MirBorrowsTest
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]))}]");
     }
 
-    // V16: A5 on a program version it checked before allocates nothing on the inline form and its Bad twin (N = 8), whose direct store
-    // keeps its record. The call forms retain nothing from B1a (S2-h3: a raw argument retains nothing), so callBad gives no record.
+    // V16: A5 on a program version it checked before allocates nothing on the inline form and its Bad twin (N = 8). The call forms
+    // retain nothing from B1a (S2-h3: a raw argument retains nothing), so callBad gives no record, and inlineBad's direct store keeps
+    // none from raw C A3a (q = `w@raw@raw/u8` carries no Loan, S1-h18: its `y@follow = 5` went, a named move; the zero-allocation
+    // assertion is unchanged).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmChainPastUnownedStorageAllocatesNothing()
@@ -109,7 +111,7 @@ public sealed partial class MirBorrowsTest
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
-        Assert.Equal(["inlineBad: y@follow = 5"], Problems(c, program, LoanCodes));
+        Assert.Empty(Problems(c, program, LoanCodes));
     }
 
     // SPEC 15.6 Holders, 15.6.4 (D-914's design review S1, rows pq01 and pq02): a `for` over `rr@follow`, rr borrowing q and q holding a

@@ -345,7 +345,7 @@ public sealed partial class Binding
     {
         var result = this.ExpectedTypeOf(expected);
         var call = node as InvocationKoto;
-        var reference = KotoHelper.UnwrapParentheses(call?.Method ?? node);
+        var reference = KotoHelper.UnwrapParentheses(call is null ? node : call.Method!); // Written parts only: a pinned call is no argument part.
         var target = reference switch
         {
             SyntaxFormKoto { Akind: KotoKind.InferredCase } contextual when this.CaseAt(contextual, scope, result, out _) is { } member => new ConstructionTarget(member, result),
@@ -696,7 +696,7 @@ public sealed partial class Binding
 
             this.UnsolvedSlots(solution.Call, solution.Signature, solution.Types, solution.Lengths, solution.Mapping, ref unsolved);
 
-            // SPEC 10.5.1 (D4): under the argument probe a construction waits while its result, which holds all its slots, holds one
+            // SPEC 10.5.1 (D4): at a classified position a construction waits while its result, which holds all its slots, holds one
             // that neither evidence nor a waiting callable fixes, as a nested call does.
             if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected))
             {

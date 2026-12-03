@@ -68,6 +68,7 @@ public sealed class SolutionInputTest : IDisposable
     [Theory]
     [InlineData("absent")]
     [InlineData("absent.ext")]
+    [InlineData("a,b")]
     public void MissingNameReportsAllCandidates(string name)
     {
         var path = Path.Combine(this.directory, name);
@@ -75,6 +76,24 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Contains(path, exception.Message);
         Assert.Contains(path + ".kimiproj", exception.Message);
         Assert.Contains(path + ".kimi", exception.Message);
+    }
+
+    // IMPL 20.3.1 (DECISIONS R9-M12): a word holding a name no file on this host can have (a character of Path.GetInvalidFileNameChars
+    // after its root, the separators aside) is an invalid input, the selection's own Input error naming the word, decided before any
+    // host call; no candidate is tried, and the host's text is not the record. A NUL is every host's.
+    [Theory]
+    [InlineData("a|b")]
+    [InlineData("a<b")]
+    [InlineData("a\"b")]
+    [InlineData("d\\a*b.kimi")]
+    [InlineData("xy:z")]
+    [InlineData("a\0b")]
+    public void AWordNamingNoFileIsItsOwnInputError(string name)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() || name.Contains('\0', StringComparison.Ordinal), "The host's file names hold the character.");
+        var path = Path.Combine(this.directory, name);
+        var exception = Assert.Throws<CommandInputException>(() => Solution.ResolveInputPath(path));
+        Assert.Equal($"Invalid path: '{path}' holds a name no file on this host can have.", exception.Message);
     }
 
     [Fact]
@@ -224,6 +243,24 @@ public sealed class SolutionInputTest : IDisposable
         Assert.False(solution.Loaded);
         Assert.Contains("Source file not found: " + this.Full("A.kimi"), console.Text, StringComparison.Ordinal);
         Assert.Contains(record + this.Full(second), console.Text, StringComparison.Ordinal);
+    }
+
+    // SPEC 23.2.3 (PLAN G1654): an internal failure in a unit's load is a Faulted unit, its one CheckFaulted_Kd at the input, and the
+    // remaining units still load: the host's console fails at a missing source's record, before V. Fail-before: the console's failure left
+    // the load, and V never loaded. No production seam: the console is the host's.
+    [Fact]
+    public void AFaultedUnitDoesNotEndLoading()
+    {
+        this.Write("V.kimi", "()");
+        this.Write("S.kimisln", "Projects={\"A.kimi\" \"V.kimi\"}");
+        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = ("Source file not found: ", DiagnosticContractTest.DiagnosticConsole.Fail) };
+        var solution = this.Load(new Kimigayo(console), this.Full("S.kimisln"));
+        Assert.Equal([this.Full("V.kimi")], solution.Projects.Keys);
+        Assert.False(solution.Loaded);
+        var text = console.Text;
+        Assert.Equal(1, text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1);
+        Assert.Contains(" --> A.kimi\n", text, StringComparison.Ordinal);
+        Assert.True(text.IndexOf(nameof(DiagnosticCode.CheckFaulted_Kd), StringComparison.Ordinal) < text.IndexOf("Project: V ", StringComparison.Ordinal), text);
     }
 
     // SPEC 23.2.3 (IMPL 20.3.2; PLAN G1621): a failed unit fails check, emit and build, and every loaded unit is still checked (C1: B's

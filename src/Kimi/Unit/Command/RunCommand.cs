@@ -4,7 +4,6 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(RunCommand.Name, IsCommandGroup = true)]
 public class RunCommand : ISimpleCommand
 {
     public const string Name = "run";
@@ -22,7 +21,7 @@ public class RunCommand : ISimpleCommand
 
     public async Task Execute(string[] arguments, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, async (options, args) =>
+        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, async (options, args) =>
         {
             try
             {
