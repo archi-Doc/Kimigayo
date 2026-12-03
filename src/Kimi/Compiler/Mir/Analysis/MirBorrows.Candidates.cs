@@ -6,10 +6,8 @@ namespace Kimi.Compiler.Mir;
 // two-phase Loan is shared only in its reservation holder), tagged with the passes, operands and holders that reached it, and listed by its
 // Place's root, so an access scans only its root's; a marker found, the holder it was first seen in (E7's witness). What the drop tier
 // finds is tagged apart (DECISIONS R4-M153): a candidate's Dropped tags and a marker's drop stamp, each with the drop-live holder as via.
-// A rested entry, and what the gather reaches only through one (its read key's tier, MirBorrows.CheckSets), is tagged apart too, at the
-// Limit tier (R4-M198's undecided class, PLAN G775; DECISIONS R4-M252: the tier is the entry's). Which check sets hold a candidate is
-// Tags.Takes, any tier's, and its Outcome there decided by its own tags, else Limit by the rested ones, else Deep by the drop tier's; the
-// passes and the closure are the gather's (MirBorrows.CheckSets).
+// Which check sets hold a candidate is Tags.Takes, either tier's, and its Outcome there decided by its own tags, else Deep by the drop
+// tier's; the passes and the closure are the gather's (MirBorrows.CheckSets).
 // Must not compare Places or decide a conflict (MirBorrows.Checks), or read a holder's state itself.
 internal sealed partial class MirBorrows
 {
@@ -22,36 +20,23 @@ internal sealed partial class MirBorrows
     private int[] markSeen = []; // By marker (γ_H): the check that saw it in the Based or Stored passes.
     private int[] markVia = []; // By marker: the holder that check first saw it in (-1: a transit value).
     private (int Stamp, int Via)[] markDropped = []; // By marker: the check whose drop tier first saw it, and that tier's holder.
-    private int[] markRested = []; // By marker: the check whose Based or Stored pass saw it at the Limit tier (TierAt).
     private int candidateCount;
-
-    // The tier of the entry a scan considers (TierAt).
-    private MirOutcome tier;
-
-    // A pass's tier: Deep in the drop tier, else decided; a Limit read key's tier is Limit (MirBorrows.CheckSets' TierOf).
-    private MirOutcome PassTier => (this.pass & DropTier) != 0 ? MirOutcome.Deep : MirOutcome.Decided;
 
     // A Loan's mode in a holder (-1: a transit value) (A3 5's mode): unique, but a two-phase Loan shared in its reservation holder.
     private static bool UniqueIn(in Loan loan, int via) => loan.Mode == MirRefKind.Uniq || (loan.Mode == MirRefKind.TwoPhaseUniq && via != loan.Holder);
 
-    // An entry's tier in a read at the read key's tier `at` (Limit for a holder reached only through a rested entry, else the pass's;
-    // MirBorrows.CheckSets' TierOf): Limit where the entry rests (DECISIONS R4-M252), else `at`.
-    private static MirOutcome TierAt(TieredElement entry, MirOutcome at) => entry.Rested ? MirOutcome.Limit : at;
-
-    // A state found in a holder (-1: a transit value, a state of one part) by the pass at the read key's tier `at`: its elements, in
-    // ascending order, each at its own tier (TierAt), so a holder only a rested entry names is read under its Limit key (R4-M199).
-    private void Scan(ulong found, int via, MirOutcome at)
+    // A state found in a holder (-1: a transit value, a state of one part) by the pass: its elements, in ascending order.
+    private void Scan(ulong found, int via)
     {
         this.Work += this.Count(found);
-        foreach (var entry in this.ElementsOf(found))
+        foreach (var element in this.ElementsOf(found))
         {
-            this.tier = TierAt(entry, at);
-            this.Consider(entry.Element, found, via);
+            this.Consider(element, found, via);
         }
     }
 
     // An element found in a holder (-1: a transit value) by the pass: a Loan once per mode (A3 5's mode: a two-phase Loan is shared only in
-    // its reservation holder), its candidate tagged with the pass, whose named holder the closure reads; an address only its named holder;
+    // its reservation holder), its candidate tagged with the pass, whose named holder the closure reads; a receiver entry only its named holder;
     // Φ_E makes E live. An activation keeps the first two holders the Based, Seeded and Valued passes find it in. A carrier that keeps a W
     // element (MirBorrows.Causes' Kept) marks its candidate or guard marker kept. The drop tier tags its drop-live holder as the via.
     private void Consider(int element, ulong found, int via)
@@ -70,12 +55,8 @@ internal sealed partial class MirBorrows
 
         if (element < this.loanBase)
         {
-            // A marker never conflicts: the holder a guard-local γ_H is first seen in witnesses err(ended), at the Limit tier apart (TierAt).
-            if (this.pass is Based or Stored && this.tier.IsLimit)
-            {
-                this.markRested[element] = this.stamp;
-            }
-            else if (this.pass is Based or Stored && this.markSeen[element] != this.stamp)
+            // A marker never conflicts: the holder a guard-local γ_H is first seen in witnesses err(ended).
+            if (this.pass is Based or Stored && this.markSeen[element] != this.stamp)
             {
                 (this.markSeen[element], this.markVia[element]) = (this.stamp, via);
             }
@@ -96,10 +77,10 @@ internal sealed partial class MirBorrows
         var index = element - this.loanBase;
         if (index >= this.loanCount)
         {
-            // An address never conflicts (D19): it reaches the holder it names.
-            if (this.loans[index] is { Direct: true, Named: >= 0 } address)
+            // A receiver entry never conflicts (D19): it reaches the holder it names.
+            if (this.loans[index] is { Direct: true, Named: >= 0 } receiver)
             {
-                this.Reach(address.Named, scan: true);
+                this.Reach(receiver.Named, scan: true);
             }
 
             return;
@@ -117,7 +98,7 @@ internal sealed partial class MirBorrows
         }
 
         ref var candidate = ref this.candidates[this.candidateAt[key]];
-        candidate.Tag(this.tier, (byte)(this.pass & ~DropTier), this.passIndex, dropped ? this.dropVia : via);
+        candidate.Tag(dropped, (byte)(this.pass & ~DropTier), this.passIndex, dropped ? this.dropVia : via);
         candidate.Kept |= kept;
         if (loan is { Direct: true, Named: >= 0 })
         {
@@ -148,7 +129,6 @@ internal sealed partial class MirBorrows
     private struct Candidate(int loan, bool unique)
     {
         private Tags tags = new();
-        private Tags rested = new();
         private Tags dropped = new();
 
         internal readonly int Loan => loan;
@@ -168,33 +148,20 @@ internal sealed partial class MirBorrows
         // Whether a check set holds it (Tags.Takes), in either tier.
         internal readonly bool Takes(int taking) => !this.Outcome(taking).IsNone;
 
-        // What it is to a check set (R4-M153): decided where its own tags take it, a Limit where only those of rested entries do
-        // (TierAt; DECISIONS R4-M252), Deep where only the drop tier's do, else none.
+        // What it is to a check set (R4-M153): decided where its own tags take it, Deep where only the drop tier's do, else none.
         internal readonly MirOutcome Outcome(int taking)
-        {
-            var undecided = taking switch
-            {
-                _ when this.rested.Takes(taking) => MirOutcome.Limit,
-                _ when this.dropped.Takes(taking) => MirOutcome.Deep,
-                _ => MirOutcome.None,
-            };
-            return this.tags.Takes(taking) ? MirOutcome.Decided : undecided;
-        }
+            => this.tags.Takes(taking) ? MirOutcome.Decided : this.dropped.Takes(taking) ? MirOutcome.Deep : MirOutcome.None;
 
-        // A tag of a plain pass at its entry's tier (TierAt): decided, a Limit's (a rested entry's), or the drop tier's.
-        internal void Tag(MirOutcome tier, byte pass, int index, int via)
+        // A tag of a plain pass, or of the drop tier (`dropped`).
+        internal void Tag(bool dropped, byte pass, int index, int via)
         {
-            if (tier.IsDecided)
+            if (dropped)
             {
-                this.tags.Tag(pass, index, via);
-            }
-            else if (tier.IsLimit)
-            {
-                this.rested.Tag(pass, index, via);
+                this.dropped.Tag(pass, index, via);
             }
             else
             {
-                this.dropped.Tag(pass, index, via);
+                this.tags.Tag(pass, index, via);
             }
         }
     }
