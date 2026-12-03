@@ -4548,6 +4548,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     reader. Rejected: a new column or `Flag` for the discard (a second fact for one form; `Result` and `Statement` both change); the
     builder testing Discard Context itself (a syntax decision the ratchet forbids); keeping the builder's ByCase (R5's condition 3).
   - Amended by R7-M6: the finder takes an operation's use by the same member.
+  - Amended by R7-M230: `AdaptationRows` keys by `Grouped` too (parentheses and a label deliver their operand's Place, context and expected Type).
 - **R4-M146 Pooled analysis tables: a Clear costs the entries of the view or body it empties (MirTable; PLAN G136, V16 "per-view
   clearing", 2x-E5)** (2026-10-27; 2x-E5's design with its Revisions 1 and 2; the owner's acceptance of its cost, 2026-10-26: 「2x-E5 の
   +0.5% 程度のコストは受け入れます。再開後に実装を進めてください。」).
@@ -9192,6 +9193,26 @@ resumed by R4-M86 (2026-10-20).
     entries the outer reads again, which repeats what it added (a join is idempotent) (evidencePairs is on BU-285's fallback form; evidenceJoins is on frames: a join is a function of the pair and the binding's part). Reproducer: AssociatedInferenceTest
     `WarmInferenceAndRetainedWitnessesAllocateNothing` (CC-84 (2): 3b3's CompatibleRequirement evidence reaches InferredEvidence on every
     warm pass, whose per-call sets allocated 400 B per warm Bind).
+  - Amended by R7-C8 G140 U3 c1 (PLAN G140 U3, 2026-12-03): `RetainsBorrow` (a group stored Property proven Owned, SPEC 11.8, 15.2.3) is a
+    user, with its own table `borrowParts`: its walk also reads the declarations on its path where it cuts at one already there, so a
+    false answer is kept with the deepest path entry it read (its index and entry step; entry 0: none), and a meet is a hit while that
+    entry is still on the path (TypeMemo's further-input-as-value form). Its own table, since StoredType's substitution begins other
+    tables' queries and never this one. The bound: each distinct part is walked at most once per container entry on its path, linear
+    where the DAG holds no container part (a Tuple DAG under the declarations its `rc` handles re-enter); a container ladder (an
+    associated-Type ladder under a container entry) stays Θ(n²), as before (PLAN G1764). Three more walks become users of
+    `visitedParts`, each with one query per entry call (BU-55's form): `HasRuntimeTypeDependency` (a runtime test's target and operand,
+    SPEC 13.6.4), `MentionsSlots` (every entry; G1569's identity entry in Infer, d7db95ce78, walked a closed pattern met as the identical
+    Type over all the call's slots, a class 4 compile-time regression since 12-01) and the call positions' `AddNames` (a bit per
+    polarity; not on the list before, since the census's name patterns missed it). Each has a row of
+    TypeDagScalingTest.BindingWalksOfAClosedChainFinish (runtimeTest, identityArgument, slotFreeOption), and RetainsBorrow three
+    (staticHandles, mutualHandles, staticTuples). They leave the Open list. `ContainsUnspellableType` is deleted (no caller).
+    Census on 2db002919: gone `ContainsRawPointer`, `ReceiverDependentPart`, `Witnesses.Leaves` (now MIR's distinct-node walk) and
+    EffectBounds' `Reachable`, `Conflicts`, `CollectItemParts`, `MentionsItemPart`, `Comparison`; deleted `OwnFunctionBinder`,
+    `CallLocalOrigin`, `FirstUnownedOrigin`, `SubstituteIdentity`, `ContainsUnspellableType`. Open, each with its reason and probe
+    witness (`artifacts\units\g140u3\probes\`, dev CLI 2db002919): `IndependentInputPattern` (not reached: independentinput n20 6.03 s,
+    n40 4.56 s), `IsConservative` and `MentionsSlot` (reached only on an invalid program), `CollectShapeDependencies` and
+    `StoresTypeArgument` (no valid probe written yet), `CExchangeable` and `Closed` (reached: cexchangeable n31 and closed n40 killed at
+    60 s; their own units, c2 and c3).
 - **BU-20** (2026-10-21; A5 step 2 plan 2x-R14 under R4-M89) The intrinsic Contract table is a canonical table. `IntrinsicContract.Of`
   (`Binding/KimiLibraryKinds.cs`) has one row per `IntrinsicKind` and the columns Judged, Declaration, SelfRequirement and
   ConformanceJudged. `ProveConstraint`, a Contract's Self clause, `Register`, the conditional Self clause and `VerifyConformance` read
@@ -17137,6 +17158,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     owner's node (a node family kept across passes at library ids, B8's rejected (a)); `SourceRef` keys (an edit renumbers; B8's
     rejected (b)); the owner's `BoundSymbol` (a Transitional read; the callee's symbol names the same declaration). Sites in B7's
     row after B8b: no `TyCtxt`; with B7c and B8a, no table of Binding's own that G1342 names remains.
+  - Amended by R7-M230 (PLAN G814-L part 1): the `adaptations` family's row is that of the node its consumer takes (`Grouped`, R4-M145), so a group and the operands it delivers share one row.
 - **BU-221 A call's bounds never hold a nested Function Type's own per-call Origin (PLAN G913)** (2026-11-15; Front, Binding;
   Q17 class 1; Major, an acceptance mover; the owner's O-348 (a) 「両方とも (a)」 and O-350 (a) 「O-350 は推奨の (a) でよいです」;
   the Middle's C-356 CONSENT WITH CONDITIONS, C1 and C3 met) SPEC 15.3.4, 15.3.6 (its invariant row, revised under O-348 (a) and
@@ -35326,6 +35348,37 @@ Replace with:
     UnprovenOriginContract_Kd 3:47 and m2-bv (V) is accepted. M2b's commit message calls (b) unreachable by reading; that reading was
     wrong (B-1: a direction held as a row). The pushed message is not amended; this entry corrects it.
   - Open: none. Stop R-1 (which direction an `==` that fails both ways names first) is ruled record selection, counted below.
+- **R7-M230 The `adaptations` family keeps one row per group: a group and the operands it delivers share the row of the node their consumer takes (PLAN G814-L part 1)** (Front, Binding, 2026-12-04; Major, an acceptance mover (Q17 class 3); F's G814L-7 item 1 and G814L-8 item 2; design `artifacts\units\g814l\design.md` R2.8.1 (H5'); commit f137a7f745) SPEC 3.4.1, 14.2.2, 14.4. Amends BU-220 and R4-M145.
+  - **Rule (H5').** `AdaptationRows` (`Binding.ArgumentOperations.cs`), the family's one accessor, stores and reads every recorded adaptation at `Grouped(node)`, the node its consumer takes (parentheses and a label, R4-M145): a group delivers its operand's Place, context and expected Type, so an adaptation of the operand and one of its group are one fact of one use. An expected Type passed through parentheses to the operand (Expressions.cs's parentheses row) and a consumer's write at the group (ReadReferent, CompareInPlace, ReceiverElement) meet one row; every reader (`ChildAdjust` unchanged, `IsSynthesizedAccess`, `AccessType`, `ReadsReferent`, the census, Elements.cs:54's `Remove`) answers for the chain. Cost: one `Parent is ParenthesizedKoto or LabeledKoto` test per accessor call, no allocation.
+  - **Owner:** `AdaptationRows`, no new component, representation or vocabulary entry. The change is two lines of code (store and read under `Grouped`) and no reader moves.
+  - **Removes:** the two keys of one use (a consumer's written child and the operand an expected or late Type reaches) and with them the `InternalInvariant_Kd` that a parenthesized operand at a fixed borrowing or reading Type gave (the HIR read the adaptation at the parentheses, Binding had recorded it at the operand).
+  - **Moves (Q13), all class 3** (V programs: `InternalInvariant_Kd` on dev d5aa9e46e -> accepted; the HIR reads the borrow or referent read at the group): pl `let s: ref/i32 = (v)`, pj `let s: ref/i32 = if c => (v) else => w`, ps `let s: i32 = (n)` with `n: ref/i32`, g2 `func neg(b: ref/bool) -> bool => not (b)`, and the native fixture `ParenthesizedRecordedReads`' pr. Record moves on I programs (M's consent C1; `m-twins-part1\`): i-labelp, i-loan, i-loanj and i-read go from `InternalInvariant_Kd` to `ComparisonLoanConflict_Kd` (the group borrow forms a real Loan), and i-moved goes to `MovedPlace_Kd`; every I twin keeps a Language record. No other move: the 34 twins (`twins\`, `twins-r3\`) give equal cells on dev and on c1's CLI (F's G814L-20 run); no program is newly rejected or accepted otherwise, and no ranking changes (the class 1 ranking, c2, is part 2). Guards, unchanged (a consumer's write at the group keeps its Adjust): g1 `(r) + 1`, g3 `(s) == t`, g4 `(r).x`.
+  - **Tests:** HirFormsTest `AGroupReadsTheAdaptationRecordedForItsOperand` (pl, pj, ps, g2 fail first on the base; g1, g3, g4 guards) and the native fixture `ParenthesizedRecordedReads` (HirFormsTest `AGroupedReadGeneratesTheRecordedRead`; fails first on the base at g2).
+  - **Rejected:** a nearest-record walk in `ChildAdjust` (the family's other readers and `Remove` keep a second key); reading at `UnwrapParentheses(child)` (R2.7's P: it drops the reads a consumer records at its written child, `(r) + 1`: a copy of the reference in the HIR).
+  - **Labels** are covered by the same key (`IsGroup` includes `LabeledKoto`); no V program reaches a label target that needs a row by reading.
+**R7-M231 A lookup states what it recorded: `PathEnd.Refused` and the miss's `recorded` (R7-N1 d-1; R; SPEC 9.5, 9.5.1, 9.6, 22.1,
+23.1.2)**
+- `PathEnd.Refused`: no selection, and the walk recorded its failure at its failing step. Its producers are exactly the use verdict
+  (UnsupportedUses' Supported) and the import stage's limit (ImportLimit), each with its Unsupported step; ResolveAdaptationTarget
+  with an AmbiguousRole step and no selection; and EvaluateRootPath, which hands a refused `::` left on. Each writes `Searched` null
+  (CR-R2). A use resting on a failed alias (ImportMiss) records nothing and stays Unresolved. Refused is published like Unresolved;
+  the readers that must stay equal (PublishUse, the re-read, UnselectedTypeSite, ResolveMember's `.(C)`, LeftValue's head) read it as
+  Unresolved. It is a Binding enum row, not an architecture vocabulary entry.
+- PublishesFailedWalk's step-kind test (Unsupported or AmbiguousRole) is deleted: every walk with such a step now ends Refused, which
+  its `!= Unresolved` test answers (one reading of one fact).
+- PublishUse writes FailingSteps for every failing end (Unresolved, Ambiguous, Refused), and the re-read of a published use
+  (PublishedPath) returns that step, so a re-read equals its evaluation.
+- The lookup's statement of what it recorded is one value, `Koto? recorded`: the site itself, another node the site rests on, or none.
+  A name path's is `ResolvedPath.Recorded` (an Ambiguous end's node, a Refused end's step; else null). `Lookup` returns its
+  ResolvedPath; `UnselectedTypeSite`, `Member` (with SelectMember, BaseMember and ConstructorMember) and `BindAssociatedProjection`
+  give `recorded` at each exit. FailMissing passes it to FailUnselected, beside E27's `read`. FailUnselected's body is unchanged in
+  d-1: a non-null `recorded` keeps its Fail (a first-failure drop at the site, a dependent's slot at another node).
+- BindAssociatedProjection's not-found exit: `recorded` is the projection when ReadIdentityLimit answers the miss (the site rests on
+  the limit's refusal, ReadIdentityLimit's RestOnPart), else none (F's N1D-5 S-a).
+- Transitional, removed by R7-E5 c2-call (E5-4, E5-5 R2-B4): BindCallCore's non-lookup branches (BaseReference, InferredCase,
+  BindNode) pass the callee itself as `recorded`, which keeps dev's Fail; c2-call replaces it by each branch's own value.
+- Rejected: decoding the steps again for "recorded" (PublishPath removes them, so the Type re-reads cannot); a mode on FailUnselected
+  (`recorded` is the lookup's output); an End test before Member's consultation (BU-286).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -39850,6 +39903,36 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       `KimiOptions.Commands` (its contract is its tables, as R9-M28 kept it, and the check guards the action's `args[0]`); the checks
       in `KimiOptions.Read` (not the reader's rule); an options class per command; a throwing check phase; the paths beside the
       reader (they read the invocation directory); folding PLAN G1604 (an acceptance move, Front's).
+  - Amended by PLAN G1760 (R9, Q-1051, 2026-12-04; Major; no separate design review, the implementation review its one review (M's
+    ruling 1); design `artifacts\units\r9-g1760\design.md`; commit ce78e91953): a path word the host cannot make full is the command's
+    Input error (SPEC 23.1.1: Input, never Internal; IMPL 20.3). `Solution.FullPath`, every path word's (the G1624 bullet's list),
+    classifies the host's refusal by `CheckInputSource.IsReadFailure` around `Path.GetFullPath` only (the empty word, on Windows
+    also a word of spaces; a NUL; a word whose full path passes the host's length limit, while a long name in a short path is made full and keeps the host's text at its attribute read): one `CommandInputException`, "Invalid path: '<word>': " and
+    the host's text, beside its ill-formed result's "Invalid path: the invocation directory is not well-formed UTF-16". Before, the
+    failure left `FullPath` and each caller's span decided it: `build --Native`'s pair the command's fault (`CheckFaulted_Kd`),
+    `build --Manifest`, `toolchain verify --Report` and `run`'s executable the toolchain's message (`IsToolchainFailure` lists
+    `ArgumentException`), `--results-dir` `TestOptions.Validate`'s own `IsReadFailure` arm ("Invalid path: --results-dir: ..."),
+    which goes, and an input `ResolveInputPath`'s catch (the host's text alone), which keeps `Resolve`'s attribute reads.
+    `IsReadFailure`'s readers in the rule above gain `FullPath`.
+    - Moves (Q13; no acceptance, exit code, Language error, `Unsupported_Kd` or `InternalInvariant_Kd` moves): `build --Native ""
+      A.kimi` and a tatara line's `build --Native "a<NUL>b.link.json" A.kimi`: one `CheckFaulted_Kd` -> the Input line, exit 1;
+      `build --Manifest ""`, `toolchain verify --Report ""` (no verification runs, before or after) and a tatara line's `run
+      "a<NUL>b.exe"`: the host's text -> "Invalid path: '<word>': " and it, exit 1; `test <lib> --results-dir ""`: "Invalid path:
+      --results-dir: " -> "Invalid path: '': ", 2 (the JSON form's errors entry alike); on Windows a word of spaces and a word whose full path passes the host's limit at every path word, as these; an empty input word (`build ""`, `test ""`,
+      `check --Format json ""`'s `ProjectLoadFailed_Kd` note): the host's text -> the same form. Unchanged: an ill-formed invocation
+      directory, an input word holding a name-set character (R9-M32's record) and a path option's name no file can have (PLAN
+      G1735).
+    - Tests: `SolutionInputTest.APathTheHostCannotMakeFullIsTheCommandsInputError` (the empty word and a NUL; Windows: a word of
+      spaces and a name past the length limit; `FullPath`, and `ResolveInputPath` but for the NUL, which R9-M32's record judges
+      first; fail-first: the host's exception left `FullPath`); `CommandExecutionTest.ACommandFailsByItsInputItsToolchainOrItsOwnFault`
+      rows "native pair" (fail-first: `CheckFaulted_Kd`) and "manifest path" (fail-first: the host's text alone); the changed text
+      of `TestProtocolTest.EachResultsDirectoryValueIsMadeFull` and of `ConsoleTests.TestFailsByItsInputItsRunnerOrItsOwnFault`'s
+      three `--results-dir ""` rows (run 20261203-155720-019-unit-m-g1760-failfirst). Mutants: the catch removed; the record without the word; the catch
+      narrowed to `ArgumentException` (the long name's row). Held by reading: `Validate`'s removed arm is unreachable; `--Report`
+      and `run`'s executable take `CommandExecution.Toolchain`'s span as `--Manifest` does.
+    - Rejected: a catch per caller (four copies; the toolchain's list would still read a naming failure); `IsReadFailure` in
+      `Execute`'s Input arm (a type list over the action); an empty value as the reader's invalid option (no path kind, R9-M13,
+      R9-M29); the host's text alone (it names no word); the option's name as a parameter (an input has none).
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
@@ -40763,6 +40846,10 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `version` after any leading dashes, in any case, is a request that runs no command (`KimiOptions.Usage` of the command help's
     next word names, or of every command; `DefaultCommand.VersionLine`)" and its "any other first word, the empty word included, and
     none run the default command on every word"; `DefaultCommand.VersionLine` is gone.
+  - Amended by PLAN G1760 (R9, Q-1051, 2026-12-04; R9-M12's G1760 amendment): the input word's "The host's text still reaches the
+    record, by R9-M12's `IsReadFailure`, for what the set does not decide" reads through `Solution.FullPath` for the host's refusal
+    to make the word full (the empty word, a name past the host's length limit): "Invalid path: '<word>': " and the host's text. An
+    attribute read's failure keeps the host's text alone (`ResolveInputPath`).
 - **R9-M33 A graph's source reads are established by the front end (PLAN G1702)** (Middle, 2026-12-03; Q-1032; Major; under the
   owner's O-635 (A), IMPL 20.1, 20.5 and SPEC 18.4.2, 18.4.3, 23.1.2, 23.2.1, 23.2.2; amends R9-M12's G1010 and G1624 bullets and
   closes R9-M27's known limit)
