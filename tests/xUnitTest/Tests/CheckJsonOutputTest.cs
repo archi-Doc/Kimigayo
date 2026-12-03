@@ -48,11 +48,11 @@ public sealed class CheckJsonOutputTest : IDisposable
     // project is "" (kimi.check/2; S1015's /3 moves it to the root); note i is in record i, and the last record holds the rest.
     // Fail-before: F2 checked C.kimiproj; F3, F3' and F5 were neither a project nor a source file; F10's project was the directory;
     // G1, R13 and A2 met R9-M17's one-input limit; J1 was the source read's SourceReadFailed_Kd (PLAN G1653). F11 and J1' are guards:
-    // dev Blocked F11 too and checked J1'.
+    // dev Blocked F11 too and checked J1'. F3' (PLAN G1253's solution file) checked A, the solution's top-level LangVersion unread.
     [Theory]
     [InlineData("F2: IMPL 20.3.1: a directory holding more than one .kimisln is an error naming them", "C", "A.kimisln=Projects={}|B.kimisln=Projects={}", "C", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "More than one solution file in directory: ", "A.kimisln", "B.kimisln")]
     [InlineData("F3: IMPL 20.3.1: a .kimisln selects its projects", "A", "S.kimisln=Projects={\"A.kimiproj\"}", "A/S.kimisln", "A/A.kimiproj", null)]
-    [InlineData("F3': IMPL 20.2.2: a project without LangVersion takes its solution's; an unsupported one fails the unit's preparation", "A", "S.kimisln=Projects={\"A.kimiproj\"} Configuration={LangVersion=\"9.9.9\"}", "A/S.kimisln", "A/A.kimiproj", nameof(DiagnosticCode.UnsupportedLanguageVersion_Kd))]
+    [InlineData("F3': IMPL 20.2.2: a solution's LangVersion must be supported; an unsupported one is the selection's Input error", "A", "S.kimisln=Projects={\"A.kimiproj\"} LangVersion=\"9.9.9\"", "A/S.kimisln", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "Invalid solution configuration '", "Unsupported language version '9.9.9'")]
     [InlineData("F5: IMPL 20.3.1: an input A with another extension selects A.kimiproj (PLAN G1274)", "foo.bar", "", "foo.bar/foo.bar", "foo.bar/foo.bar.kimiproj", null)]
     [InlineData("F10: SPEC 23.2.3: a directory's two projects are two units, which kimi.check/2 cannot hold", "D", "E.kimiproj=", "D", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "JSON output checks one project; the selection holds 2.")]
     [InlineData("F11: SPEC 23.2.3: an empty selection is an Input error", "A", "S.kimisln=Projects={}", "A/S.kimisln", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "JSON output checks one project; the selection holds 0.")]

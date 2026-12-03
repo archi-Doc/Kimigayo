@@ -6,9 +6,9 @@ namespace Kimi;
 
 /// <summary>
 /// A user's configuration text, a project or solution file (IMPL 20.1, 20.2, 20.3.1): its one reader, <see cref="Read{T}"/>, shared by
-/// every file kind (<see cref="ProjectFile.Load"/>; <see cref="Solution.TryReadFile"/> still reads only the parse, <see cref="ToBinary"/>).
-/// Inputs: the file's bytes, its kind's settings table (ProjectFile.Settings: one row per name the walk knows, each but a Removed one
-/// naming a member of the kind's record) and that record's type. Outputs: the record constructed from the kept elements, or null for a
+/// both kinds (<see cref="ProjectFile.Load"/> and the selection's read of a solution, Solution.ReadFile). Inputs: the file's bytes, its
+/// kind's settings table (ProjectFile.Settings, SolutionFile.Settings: one row per name the walk knows, each but a Removed one naming a
+/// member of the kind's record) and that record's type. Outputs: the record constructed from the kept elements, or null for a
 /// text that does not parse or a nil text, and one note per independent failure (SPEC 23.1.2). Steps: the parse (ToBinary); the walk
 /// (ValidateMapNames), whose one dispatch is the table: one verdict at each key (unknown, removed, repeated), then the value by the
 /// row's Kind, the kinds whose read runs compiler code (Output, Supplies) read by the walk itself; the value read, Tinyhand alone over
@@ -74,11 +74,8 @@ internal static class ConfigurationText
         return TinyhandSerializer.Deserialize<T>(ref frame, TinyhandSerializerOptions.ConvertToString)!;
     }
 
-    /// <summary>Converts the text to Tinyhand's binary form.</summary>
-    /// <param name="utf8">The file's bytes.</param>
-    /// <param name="writer">The writer that receives the binary form.</param>
-    /// <exception cref="TinyhandException">The text is not a valid configuration text.</exception>
-    internal static void ToBinary(ReadOnlySpan<byte> utf8, ref TinyhandWriter writer)
+    // Converts the text to Tinyhand's binary form; a text that is not a valid configuration text raises a TinyhandException.
+    private static void ToBinary(ReadOnlySpan<byte> utf8, ref TinyhandWriter writer)
     {
         try
         {

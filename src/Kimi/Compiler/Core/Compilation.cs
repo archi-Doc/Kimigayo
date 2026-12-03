@@ -198,6 +198,10 @@ public partial class Compilation
         return compilation;
     }
 
+    // IMPL 20.2.2: a LangVersion, when present, names a supported version; the one predicate of a project's effective version (Prepare)
+    // and a solution's own (Solution.ReadFile). This revision supports only the current version.
+    internal static bool SupportsLanguageVersion(string version) => version == CurrentLanguageVersion;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="Compilation"/> class.
     /// </summary>
@@ -268,7 +272,7 @@ public partial class Compilation
         }
 
         var languageVersion = this.Project.ProjectFile.LangVersion ?? this.Project.SolutionLanguageVersion ?? CurrentLanguageVersion;
-        if (languageVersion != CurrentLanguageVersion)
+        if (!SupportsLanguageVersion(languageVersion))
         {
             this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedLanguageVersion_Kd, this.Project.FilePath, languageVersion, CurrentLanguageVersion);
             failed = true;

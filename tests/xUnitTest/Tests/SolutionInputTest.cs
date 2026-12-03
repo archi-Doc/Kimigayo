@@ -295,13 +295,14 @@ public sealed class SolutionInputTest : IDisposable
     // IMPL 20.2.2, 20.3 (PLAN G1631): a unit loaded for a selection carries the selection's settings from its load (Solution.Configure),
     // a project file's and an implicit one alike: the command's options and the solution's LangVersion, which applies where the
     // project omits its own. Fail-before: each command's step copied them, so after the load A held its own options and neither unit
-    // the solution's LangVersion.
+    // the solution's LangVersion. The solution's LangVersion is a top-level setting (IMPL 20.1); an unsupported one is the selection's
+    // Input error (ASolutionFilesSettingsAreReadByTheWalk w8).
     [Fact]
     public void ALoadedUnitCarriesItsSelectionsSettings()
     {
         this.Write("A.kimiproj", $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputKind=\"Application\"");
         this.Write("B.kimi", "()");
-        this.Write("S.kimisln", "Projects={\"A.kimiproj\" \"B.kimi\"} Configuration={LangVersion=\"9.9.9\"}");
+        this.Write("S.kimisln", "Projects={\"A.kimiproj\" \"B.kimi\"} LangVersion=\"0.0.2\"");
         var solution = new Solution(Compilation.CreateForTest().Kimigayo);
         solution.LoadForBuild(null, new() { Target = TargetProfile.Windows.Target, Debug = true }, [this.Full("S.kimisln")]);
         solution.PrepareProject(null);
@@ -309,7 +310,7 @@ public sealed class SolutionInputTest : IDisposable
         foreach (var project in solution.Projects.Values)
         {
             Assert.Same(solution.KimiOptions, project.KimiOptions);
-            Assert.Equal("9.9.9", project.SolutionLanguageVersion);
+            Assert.Equal("0.0.2", project.SolutionLanguageVersion);
         }
     }
 
@@ -464,6 +465,61 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Equal(expected.Split('|').Select(this.Record), Assert.Throws<CommandInputException>(() => this.Select(names)).Messages);
     }
 
+    // IMPL 20.1, 20.2, 20.2.2 (PLAN G1253's solution file): a solution file passes the configuration walk over its settings (Projects,
+    // LangVersion; SolutionFile.Settings): an unknown or removed name, a repeated setting, an ill-typed value and an unsupported
+    // LangVersion each fail the solution with its own Input error naming the file and its note (SPEC 23.1.2, 23.2.3); a valid file
+    // selects its projects. Fail-before: w1-w4, w7 and w8 selected A (w7 read no LangVersion); w5 and w6 were one "Cannot load solution".
+    [Theory]
+    [InlineData("w1", "Projects={\"A/A.kimiproj\"} Foo=1 Bar={a=1}", "Unknown setting: Foo", "Unknown setting: Bar")]
+    [InlineData("w2", "Projects={\"A/A.kimiproj\"} Configuration={LangVersion=\"0.0.2\"}", "Configuration was removed: LangVersion is a top-level solution setting. Write it beside Projects.")]
+    [InlineData("w3", "Projects={\"A/A.kimiproj\"} Projects={\"A/A.kimiproj\"}", "Duplicate Projects setting.")]
+    [InlineData("w4", "Projects={\"A/A.kimiproj\"} LangVersion=5", "LangVersion has an ill-typed value.")]
+    [InlineData("w5", "Projects=true Foo=1", "Projects has an ill-typed value.", "Unknown setting: Foo")]
+    [InlineData("w6", "Projects={5 \"A/A.kimiproj\"}", "Projects element 1 has an ill-typed value.")]
+    [InlineData("w7", "Projects={\"A/A.kimiproj\"} LangVersion=\"0.0.2\"")]
+    [InlineData("w8", "Projects={\"A/A.kimiproj\"} LangVersion=\"9.9.9\"", "Unsupported language version '9.9.9'; this compiler supports '0.0.2'")]
+    public void ASolutionFilesSettingsAreReadByTheWalk(string row, string text, params string[] notes)
+    {
+        _ = row;
+        this.Write("S.kimisln", text);
+        var solution = this.Full("S.kimisln");
+        if (notes.Length == 0)
+        {
+            Assert.Equal([this.Full("A/A.kimiproj")], this.Select("S.kimisln"));
+            return;
+        }
+
+        Assert.Equal(notes.Select(x => $"Invalid solution configuration '{solution}': {x}"), Assert.Throws<CommandInputException>(() => this.Select("S.kimisln")).Messages);
+    }
+
+    // IMPL 20.3.1, SPEC 23.1.2: a solution file that cannot be read, or whose text is no settings map (`null`), is one Input error with
+    // its cause; a Projects entry the host cannot name is its own Input error beside the walk's notes, and no failed entry is named.
+    // Fail-before: each was one "Cannot load solution: <path>".
+    [Fact]
+    public void ASolutionThatCannotBeReadIsOneInputErrorWithItsReason()
+    {
+        this.Write("S.kimisln", "Projects={\"A/A.kimiproj\"}");
+        var solution = this.Full("S.kimisln");
+        using (new FileStream(solution, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.StartsWith($"The solution '{solution}' could not be loaded: ", Assert.Single(Assert.Throws<CommandInputException>(() => this.Select("S.kimisln")).Messages), StringComparison.Ordinal);
+        }
+
+        this.Write("S.kimisln", "null");
+        Assert.Equal([$"Invalid solution configuration '{solution}': The solution file must be a map."], Assert.Throws<CommandInputException>(() => this.Select("S.kimisln")).Messages);
+    }
+
+    [Fact]
+    public void ASolutionEntryTheHostCannotNameIsItsOwnInputError()
+    {
+        this.Write("S.kimisln", "Projects={\"A\\u0000.kimiproj\"} Foo=1");
+        var solution = this.Full("S.kimisln");
+        var named = Assert.Throws<ArgumentException>(() => Path.GetFullPath("A\0.kimiproj", this.directory)).Message;
+        Assert.Equal(
+            [$"Invalid solution configuration '{solution}': Unknown setting: Foo", $"Invalid solution configuration '{solution}': a Projects entry is not a path the host can name: {named}"],
+            Assert.Throws<CommandInputException>(() => this.Select("S.kimisln")).Messages);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -577,7 +633,7 @@ public sealed class SolutionInputTest : IDisposable
         return expected[0] switch
         {
             'a' => "A solution must be the only input: " + string.Join(", ", paths),
-            'r' => "Cannot load solution: " + paths[0],
+            'r' => $"Invalid solution configuration '{paths[0]}': Projects has an ill-typed value.",
             'x' => "More than one solution file in directory: " + string.Join(", ", Directory.GetFiles(paths[0], "*" + Constants.KimiSolutionExtension)),
             'e' => "No solution or project files found in directory: " + paths[0],
             'm' => Assert.Single(Assert.Throws<CommandInputException>(() => Solution.ResolveInputPath(paths[0])).Messages),
