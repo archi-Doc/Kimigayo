@@ -30,10 +30,6 @@ public sealed partial class Binding
 {
     private readonly BindingReport report = new();
 
-    /// <summary>Gets the fact sites of this pass that no semantic write had numbered (R7-E1's hypothesis is none).</summary>
-    [Transitional("R7", Reason = "The row of the fact-site hypothesis, until R7-N5 owns SourceRef.Of numbering an id-less node.")]
-    internal int IdlessFactSites => this.report.IdlessSites;
-
     /// <summary>Clears a node's failure for a retried attempt: its problems go with it.</summary>
     /// <param name="node">The node.</param>
     internal void ClearFailure(Koto node)
@@ -233,14 +229,11 @@ public sealed partial class Binding
         this.report.Add(problem with { Condition = this.report.Condition(problem, facts) }, facts);
     }
 
-    // A fact's site is a node the check read, so normally numbered. One that is not takes its module's next id here, as a semantic write would,
-    // on a rejected program only, and is counted.
-    [Transitional("R7", Reason = "Its count is the row of the fact-site hypothesis, until R7-N5 owns SourceRef.Of numbering an id-less node.")]
-    private SourceRef FactSite(Koto at)
-    {
-        this.report.IdlessSites += ReferenceEquals(at.SyntaxOwner, at.Kotonoha.Syntax) ? 0 : 1;
-        return SourceRef.Of(at);
-    }
+    // A fact's site is a node the check read, which its module's numbering or a semantic write numbered: read as a table reads it
+    // (SourceRef.Written), so a record numbers no node but its subject. One without an id is a broken contract (InternalInvariant_Kd),
+    // never a count (R7-E1; DECISIONS R7-M152).
+    private SourceRef FactSite(Koto at) => SourceRef.Written(at) is { Id: > 0 } site ? site
+        : throw new InvalidOperationException("A fact's site is a node no numbering or semantic write reached (InternalInvariant; DECISIONS R7-M152).");
 
     // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when its own requirement rests on the
     // node's recorded inputs (IsDerived, rule W), or, where it does not, when it names a cause whose own record is missing information

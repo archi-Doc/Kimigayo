@@ -7,8 +7,8 @@ namespace Kimi.Compiler.Mir;
 // A5's location driver (A3 5, Check sets and err(conflict), with E5 and E13 (1)): at each location of the checks replay, its accesses of
 // borrowed roots (MirBorrows.Accesses) with the check sets they take, a Call's or Drop's effect access after them, and the reservations it
 // activates; one gather of their check sets (MirBorrows.CheckSets); each access compared with the Loans on its root by the conflicts
-// relation, its first conflict recorded by MirBorrows.Reports; then a guard candidate's EndBorrow (err(ended)) and W's undecided store
-// (MirWrites.Limit, R4-M147, MirBorrows.Calls), each a located Unsupported_Kd, a borrowed root's destruction past the destruction walk's
+// relation, its first conflict recorded by MirBorrows.Reports; then a guard candidate's EndBorrow (err(ended)) and a call's
+// retention input past the mask (R4-M154, MirBorrows.Calls), each a located Unsupported_Kd, a borrowed root's destruction past the destruction walk's
 // bound, a call's retention Limit or Deep part (R4-M51; CallRetention.IsDeep, beside its rows) and a store undecided past a walk's bound
 // (MirBorrows.Calls), each OwnershipDepthLimit_Kd (R4-M153), a Value call whose contract is broken (G136, MirBorrows.CallRows' Broken)
 // InternalInvariant_Kd, the location's activations (MirBorrows.Activations), its effects (MirBorrows.Effects, whose keys select other
@@ -62,8 +62,8 @@ internal sealed partial class MirBorrows
         var terminator = index == this.body.Blocks[block].Count;
         if (terminator || this.limit)
         {
-            // The location's stores, one verdict: W's undecided store (R4-M147), a store undecided past a walk's bound and a retention
-            // Limit or Deep part (R4-M51, R4-M153), joined.
+            // The location's stores, one verdict: a retention input past the mask (R4-M154), a store undecided past a walk's bound and a
+            // retention Limit or Deep part (R4-M51, R4-M153), joined.
             var deep = terminator && (this.deep || this.Retaining(this.body.Blocks[block].Terminator) is { IsLimit: true } or { IsDeep: true });
             this.Limit(this.Subject(at), (this.limit ? MirOutcome.Limit : MirOutcome.None).Join(deep ? MirOutcome.Deep : MirOutcome.None));
         }
