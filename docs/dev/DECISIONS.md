@@ -16433,7 +16433,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     invariant part the relation meets reversed (an invariant layer or slot under a contravariant slot). That part is walked once
     more, as the fit composes it, for itself and everything in it, because its Function comparisons are oriented (the owner's O-310
     (a)). So the decision includes one extra walk per reversed invariant subtree, never nested: below an invariant part the variance
-    stays invariant.
+    stays invariant. Amended by R7-T3 R2 (D-1633): every part, an invariant one below a contravariant one included, is now the root walk's, passed in the fit's orientation with its composed variance (RelationWalk orients it once, `Oriented`), so the second walk and the Precondition below go. The reason BU-216 rejected "walking the relation itself in the fit's orientation" no longer holds: since R7-M229 an `==` position fits both directions and is classified by the failed ones, so the order moves no verdict, kind, effect or row, only the ends' order of an `==` fact both of whose directions fail (record selection, B's ruling 2 on R7-T3 Revision 1); and the variance is the position's own input, not a mode.
   - Precondition, stated in `CheckTypeUseCore`'s contract: a reversed part's structure does not depend on the orientation, so the
     root walk does not end inside such a part while the fit's own walk of it holds; a part read past the walk's parts, or a pair
     that is not the walk's next part, is a broken contract (`InternalInvariant_Kd`). With G900 the precondition also covers the
