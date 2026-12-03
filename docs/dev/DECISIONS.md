@@ -39695,6 +39695,53 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       tree that passes today (exit 0 to 3) and reimplements `Directory.Delete`; (c) echoing the runtime's text when it is
       well-formed (a second display rule); (d) IMPL stating U+FFFD (O-593 (d)); a shared delete helper for both sites (it removes
       neither site's `try`); pruning only `run-<32 hex>` names (it changes retention).
+  - Amended by PLAN G1744 and G1758 (R9, Q-1046, 2026-12-03; Major; design review ACCEPT WITH CONDITIONS, C1-C5 and N1-N4 taken
+    (M's ruling 1); design `artifacts\units\r9-cmdexec\design.md` r2; commits eaeea62c94, 8f27e27610, 5ee979643a): the command's own result writes each
+    record through one writer and reports each command's usage check beside the reader's errors (SPEC 23.1.2; IMPL 20.3).
+    - Rule 1 (G1744): `CommandExecution.Report` writes every record `CommandExecution` writes: the reader step's errors
+      (`TryReadOptions`, lsp's included: it runs before any protocol stream, and this entry's lsp exclusion stays its server's run),
+      "Command cancelled.", the Input error's messages and the fault's record (`Record`, its one rendering). A failed write is the
+      command's fault: it ends that report at its line and adds one `CheckFaulted_Kd` without a location, unguarded. The reader step
+      runs inside `Execute`'s try, so a defect in it (`KimiOptions.Read` or a usage check) is the command's fault, and a failed record
+      of its report reaches the fault arm, which records it once more (at most four writes, as the G1650 bullet's "nearest enclosing
+      catch"); a failed record in a catch arm, or in lsp's reader step, leaves the command, and a console that keeps failing ends the
+      process (R9-M25). The exit stays the arm's, 1 or 130, which the fault's 1 never raises. This is the G1650 bullet's rule for
+      `CommandExecution`'s result; `TestCommand.Report` stays test's (its fault adds an errors entry and gives 2).
+      `CommandExecution.Toolchain`'s message is written in the action, where the fault arm already owns its failure.
+    - Rule 2 (G1758): `Execute` and `TryReadOptions` take the command's usage check, a required function (no default, overload or
+      null branch) that reads the reader's values (every occurrence, R9-M13's G1715 amendment) and inputs, and nothing else, and gives
+      its one message or none. It runs after the reader's errors, on every line; the work runs only when none fails. Build's
+      (`--Native`'s and `--Manifest`'s forms, IMPL 20.3, 20.3.2: `BuildCommand.Usage`) and restore's (one input) move from their
+      actions; every other caller and lsp pass one giving none. `TestOptions.Validate` is test's instance (R9-M29). Restore's input
+      kind and the paths an action makes full (`--Manifest`, `--Native`'s pair, `--Report`, `run`'s executable) stay the work: each
+      reads the file system or the invocation directory, host state no usage check reads. This replaces the first bullet's "The
+      command's own Input error, a selection or usage failure (SPEC 23.2.3; IMPL 20.3, 20.3.1), is `CommandInputException`" with "The
+      command's own Input error, a selection failure or a path its work makes full (SPEC 23.2.3; IMPL 20.3, 20.3.1), is
+      `CommandInputException`, while a usage failure is a record of the reader step (`kimi test`'s are still its Input error,
+      R9-M29)", and in its list "the commands' usage checks, `CheckCommand`'s unknown `--Format`" (the latter deleted by R9-M13) with
+      "restore's input kind".
+    - Moves (Q13; no acceptance, IMPL exit code, Language error, `Unsupported_Kd` or `InternalInvariant_Kd` moves): with the console
+      failing once at a reader-step error, an Input error's message, "Command cancelled." or a fault's record, and at lsp's reader
+      error, the exception left `Main` with the runtime's unhandled-exception code (in a tatara line, tatara's fault ended the
+      session); now one `CheckFaulted_Kd` and the arm's exit (1; 130), and a tatara session goes on. Records added beside the
+      reader's errors, exit unchanged: build's usage message (`build --Manifest m.link.json --Debug true --bogus`; a later value,
+      `--Debug false --Debug true`; `build --Native n.link.json --Debug true --bogus`), restore's "Restore requires one .kimiproj
+      input." (`restore <lib> --Debug true`: the word after an unknown option is an input, the owner's O-623 (a)), and test's
+      invocation directory beside its invalid options (the R9-M29 pointer).
+    - Tests: `CommandExecutionTest.ACommandFailsByItsInputItsToolchainOrItsOwnFault` rows "unknown command", "missing input",
+      "selection, record" and "lsp" with a failing line, "unknown command, record" (its record fails too: the fault arm's record),
+      and `ACancelledCommandReturns130`'s failing row (fail-first on eaeea62c94: the exception left the command);
+      `ConsoleTests.AnOptionIsReadByTheOneTable` rows `build --Manifest m.link.json --Debug false --Debug true` and `build --Native
+      n.link.json --Debug true --bogus` (fail-first on 8f27e27610) and the restore rows' added record. Mutants: `Report` unguarded or
+      silent; the fault, cancellation or Input arm writing directly; the reader step's report unguarded, or lsp printing itself; the
+      reader step before the try ("unknown command, record"); the gate kept; build's check over the first value; the `--Native` check
+      left in the action. Held by structure: a catch arm's unguarded second record; a tatara line's continuation; a report's end at
+      its failed line.
+    - Rejected: a catch in `RunAsync` or `Main` (a second fault path, hiding every escaping defect); sharing `TestCommand.Report`
+      (a fault delegate: a wrapper without semantics); a guard per line (a second form of the G1650 rule); a usage column on
+      `KimiOptions.Commands` (its contract is its tables, as R9-M28 kept it, and the check guards the action's `args[0]`); the checks
+      in `KimiOptions.Read` (not the reader's rule); an options class per command; a throwing check phase; the paths beside the
+      reader (they read the invocation directory); folding PLAN G1604 (an acceptance move, Front's).
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
@@ -40175,6 +40222,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `NO_COLOR` (new vocabulary nobody asked for); a fix in Arc.Unit (the report console is Kimi's since R9-M25).
   - Amended by R9-M32 (PLAN G1250): the writer list loses 'the parser': no command-line parser is in the CLI, so `Kimigayo`
   and Arc.Unit's console log output write through the console.
+  - Amended by PLAN G1744 (R9, Q-1046, 2026-12-03; R9-M12's G1744 and G1758 amendment): every record `CommandExecution` writes takes
+    the G1650 rule, so "If a fault's record cannot be written either" reads there, as in `kimi test`, as the failed record's own
+    record: a failed write is the command's fault, recorded once more, unguarded (once more again by the fault arm for the reader
+    step, which runs inside `Execute`'s try), and only a failure of that last record ends the process with the runtime's
+    unhandled-exception code.
 - **R9-M26 A selected unit's settings are set once, at its load (PLAN G1631)** (Middle, 2026-12-03; Major; under IMPL 20.2.2,
   20.3 and 20.3.1; amends R9-M17's Rejected (b); design review ACCEPT WITH CONDITIONS, implementation review ACCEPT)
   - Cause: four commands and the JSON envelope each copied the selection's settings onto a unit before using it (`Solution.Build`,
@@ -40370,6 +40422,10 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `--timeout` and `--recovery-grace` value, and `--results-dir` makes each value full (the first is the directory, the first failure
     the one record). This replaces the first bullet's "`TestSettings.Validate`'s failures over the options"; `Settings` is the merge
     for `TestCommand` alone. Tests: `EachIndependentOptionFailureIsItsOwnMessage` t6-t9 and `EachResultsDirectoryValueIsMadeFull`.
+  - Amended by PLAN G1758 (R9, Q-1046, 2026-12-03; R9-M12's G1744 and G1758 amendment): `Validate`'s `--results-dir` step adds
+    `Solution.FullPath`'s own Input error (an invocation directory that is not well-formed UTF-16) to the collected errors, which it
+    ended before. Test: `ConsoleTests.HostTextThatIsNotWellFormedFailsWhereItIsRead`'s `test --list --bogus --results-dir R` row
+    (fail-first: the directory's record alone) and its twin.
 - **R9-M30 A selected unit is loaded once: `Project.Load` (PLAN G1653)** (Middle, 2026-12-03; Q-1008; Major; under IMPL 20.3.1,
   SPEC 23.1.2, 23.2.1 and 23.2.3; amends R9-M12's G1010 and G1650/G1654 bullets, R9-M15, R9-M24 and R9-M26; design review ACCEPT
   WITH CONDITIONS, its B1 taken; implementation review ACCEPT WITH CONDITIONS, its C1 taken as M5, M ruling 3)
