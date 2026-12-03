@@ -71,6 +71,9 @@ internal sealed class HashingInputSource(CheckInputSource inner) : CheckInputSou
     /// <summary>Gets the hashes by full path, as lowercase hexadecimal.</summary>
     public Dictionary<string, string> Hashes { get; } = new(StringComparer.Ordinal);
 
+    public override bool Exists(string path)
+        => inner.Exists(path); // Nothing is read, so nothing is hashed.
+
     public override byte[] ReadAllBytes(string path)
     {
         var bytes = inner.ReadAllBytes(path);

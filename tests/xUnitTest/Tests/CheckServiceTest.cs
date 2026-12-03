@@ -844,7 +844,7 @@ public sealed partial class CheckServiceTest : IDisposable
         Exception exception = internalFailure ? new InvalidOperationException("outer", new FormatException("inner")) :
             listing ? new UnauthorizedAccessException("denied") : new IOException("held");
         var inputs = new FailingInputSource(listing ? Path.GetDirectoryName(project.Value)! : project.Value, exception);
-        var output = CheckService.Load(Kimigayo.CreateSilent(), project, inputs, out var loaded);
+        var output = Project.Load(Kimigayo.CreateSilent(), null, project.Value, inputs, null, out var loaded);
 
         Assert.Null(loaded);
         Assert.Equal(internalFailure ? CheckOutcome.Faulted : CheckOutcome.Blocked, output?.Outcome);
@@ -932,6 +932,9 @@ public sealed partial class CheckServiceTest : IDisposable
     private sealed class OverlayInputSource(Dictionary<string, string> overlays) : CheckInputSource
     {
         public List<string> Listed { get; } = [];
+
+        public override bool Exists(string path)
+            => overlays.ContainsKey(path) || Disk.Exists(path);
 
         public override byte[] ReadAllBytes(string path)
             => overlays.TryGetValue(path, out var text) ? Encoding.UTF8.GetBytes(text) : Disk.ReadAllBytes(path);

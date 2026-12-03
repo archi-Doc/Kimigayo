@@ -162,7 +162,7 @@ public sealed partial class Binding
 
     // SPEC 6.1.4, 8.3.1: the readers' one entry, the conjunction, in order, of the conditions of `clause` in `condition` (requirement
     // precedence splits `and`; `or` and `not` are one condition each) whose row (Role) holds `column`; null when none does, `condition`
-    // itself when all do. Formation reads Formed (CheckConstraints), closedness Closed (ValidateConstraintEnvironments, SourceStates), the
+    // itself when all do. Formation reads Formed (CheckConstraints), closedness Closed (ValidateClosedTypeConstraints, SourceStates), the
     // supply Supplied (ContractSupply, ClauseHeads, a Type declaration's own premises in BindConstraint).
     private BoundConstraint? RolePart(IsKoto clause, BoundConstraint condition, RoleColumn column)
     {
