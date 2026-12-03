@@ -96,7 +96,7 @@ public sealed partial class MirBorrowsTest
             "    target@follow = r\n",
         ["pair-application-part"] = "func pa<s/T>(x: s/i32 during b, m: s/T, target: uniq/(ref/(s/i32 during b) during a))\n" +
             "    s is owner or ref\n    var local = x@copy\n    target@follow = local@ref\n",
-        ["pair-application-null"] = "func write<T>(target: uniq/T during a, q: raw/T during a, v: T) => ()\n" +
+        ["pair-application-null"] = "func write<T>(target: uniq/T during a, q: raw/T, v: T) => ()\n" +
             "func pn<s/U>(x: s/i32 during b, m: s/U, t: uniq/(ref/(s/i32 during b) during c) during a)\n" +
             "    s is owner or ref\n    var local = x@copy\n    write(t, null, local@ref)\n",
         ["inv-var-bad"] = "func g(p: uniq/(ref/i32 during a) during u) -> i32\n    let b = 1\n    var r = p@move\n    r@follow = b@ref\n    return 0\n",
@@ -244,7 +244,7 @@ public sealed partial class MirBorrowsTest
     // environment's append (A's receiving check over every Origin of the receiving Type), a candidate the access does not conflict with
     // (R4-M96's exact scan, B), a pair binder's view, a pair application in the receiving Type (judged in its cases, SPEC 8.15.2: Fixed
     // meets `i32` and `ref/i32 during b`, never the dependent term, which it fails closed on as BoundType.IsAbstract; a pin), the same
-    // through a call's store into what a `null` argument's stated raw layer covers (its constant's Type taken in the case too,
+    // through a call's store beside a `null` argument (its constant's Type taken in the case too,
     // MirCases.TypeOf; PLAN G723; fail-before: independent), a conflict-free branch's write beside a derived end (keepA), and a conflict
     // with more causes than the record's first fact buffer holds (four raw addresses joined into p, each a Refuted relation; PLAN G786,
     // fail-before: an exception), and a store through a reassignable local whose region slot the body's relations make equal to a fixed

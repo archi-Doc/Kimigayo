@@ -104,20 +104,6 @@ public partial class KimiLibraryShapeTest
         Assert.Equal(2, published.Length);
     }
 
-    // B's freeze diagnosis (class 1; raw-c freeze-diagnosis.md): a library whose only record is SPEC 5.7's Origin record at a Resolved
-    // node (RecordResolvedOrigin, published only by ReportOutsideIssues) is refused with it at its location; it was frozen and the record
-    // dropped. ZResultOrigin (invalid by SPEC 5.7, Fits and claims): a result `raw/u8 during x` given a pointer whose raw layer states no
-    // Origin is no fit but a claim, an Origin relation error outside an unsafe context (Binding's Unstated obligation rule). The h31
-    // writes this theory held before raw-c C1a (into a `during self` layer, through no dereference) are lint records now (below).
-    [Theory]
-    [InlineData("public group ZResultOrigin\n    public func f(x: ref/i32) -> raw/u8 during x => Raw.allocate<u8>(1)\n", "Raw.allocate<u8>(1)\n")]
-    public void ALibraryWhoseOnlyRecordIsAResolvedOriginRecordIsRefusedWithIt(string library, string at)
-    {
-        var record = Assert.Single(RefusedLibrary(library).Library.Layer.Refusal!.Records);
-        Assert.Equal(Kimi.DiagnosticCode.UnsatisfiedOriginRelation_Kd, record.Code);
-        Assert.Equal(new SourceSpan(library.LastIndexOf(at, StringComparison.Ordinal), at.Length - 1), record.Span);
-    }
-
     // raw-c C1a: the lint walk is the last step of every Final pass, the library pass's included, so a library whose only record is a lint
     // row's is refused with it at its location (R8-M53's "a record of any kind"; ruling 40 (i)); before, no library pass was linted and each
     // of these froze. Labels: ZUnstated and ZHeld invalid by SPEC 5.7 h31 (a write of a source other than `null` to an owning raw layer's

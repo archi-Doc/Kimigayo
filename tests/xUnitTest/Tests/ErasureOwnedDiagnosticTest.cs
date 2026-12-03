@@ -50,6 +50,10 @@ public class ErasureOwnedDiagnosticTest
 
     private const string MgTail = "PH<E<H<X>>>\n    let x: X\nstruct E<Z>\n    Self is Has2\n    associate Has2.Out is PK<D<H<Z>>>\n    let z: Z\nstruct S\n    let p: PK<D<i32>>\n";
 
+    // A `Wrap` holding the address of a body-local borrow's pointee (`h`), the start of main.
+    private const string AddressInWrap = "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nfunc takes(f: () -> ()) => ()\n" +
+        "func g(f: () -> ()) => ()\n" + Main + "    var x = 1\n    var w = (0, x@ref)\n    var r = w.0@uniq\n    var h = Wrap.init(r@follow@raw@raw/u8)\n";
+
     // A join's arms are erased at the join's expected Type, each where it is bound, and a failing arm is its own record (SPEC 10.2,
     // 14.9.2, 23.1.2; DECISIONS BU-107).
     private const string Join = Main + "    require k(true) == 0 else => $abort(\"j\")\n\nfunc k(c: bool) -> i32\n";
@@ -57,41 +61,38 @@ public class ErasureOwnedDiagnosticTest
     private const string Two = "UnsatisfiedConstraint_Kd func [r] () -> i32 => 0; UnsatisfiedConstraint_Kd func [r] () -> i32 => 1";
 
     // SPEC 7.7.4, 15.2.3 (dev's records, pinned for PLAN G148 (1)): a capture over a body atom is not Owned, and the erasure's Owned part
-    // decides before independence is read: Refuted where the atom is the body's own (o1, a conversion; o2, an argument), Unknown in a
-    // nested body where it is the enclosing body's (s2, s2r: a Closure literal awaits its call (10.5.1) and is judged at its value after
-    // selection). Labels: originpub labels.txt o1, labels-r1.txt o2, labels-s.txt s2 and s2r (I).
+    // decides before independence is read: Unknown in a nested body where the atom is the enclosing body's (s2r, a borrow of the enclosing
+    // Closure's entry `h`: a Closure literal awaits its call (10.5.1) and is judged at its value after selection). Label: originpub
+    // labels-s.txt s2r (I). The rows whose atom the address in `h` stated (o1, o2, s2) went at raw C C1b-2b: an address states no Origin
+    // and no raw Origin is an Owned Origin (S1-h39, S1-h40, S2-h22), so each was V (AnAddressAddsNoOwnedOrigin).
     [Theory]
-    [InlineData("    let f: () -> () = func [h@move] () => ()\n    f()\n", "UnsatisfiedConstraint_Kd func [h@move] () => ()")]
-    [InlineData("    takes(func [h@move] () => ())\n", "UnsatisfiedConstraint_Kd func [h@move] () => ()")]
-    [InlineData("    let outer = func [h@move] () => g(func [h@move] () => ())\n", "UnprovenConstraint_Kd func [h@move] () => ()")]
     [InlineData("    let outer = func [h@move] () => g(func [h@ref] () => ())\n", "UnprovenConstraint_Kd func [h@ref] () => ()")]
     public void TheOwnedPartDecidesAnErasureOverABodyAtom(string tail, string expected)
     {
-        var source = "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nfunc takes(f: () -> ()) => ()\n" +
-            "func g(f: () -> ()) => ()\n" + Main + "    var x = 1\n    var w = (0, x@ref)\n    var r = w.0@uniq\n    var h = Wrap.init(r@follow@raw@raw/u8)\n" + tail;
+        var source = AddressInWrap + tail;
         var output = DiagnosticCorpus.Check(source);
         Assert.Equal(expected, string.Join("; ", output.Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}")));
     }
 
+    // SPEC 15.2.3 (S2-h22), 5.4, 5.5 (S1-h39, S1-h40): OwnedOrigins are the outer Origin and the Semantics target, and an address, or a
+    // pointer converted from one, states no Origin, so a value holding the address of a body-local borrow's pointee is Owned and erases to
+    // a Function Type (o1's program; it was UnsatisfiedConstraint_Kd until raw C C1b-2b, class 1). A raw pointer may dangle (SPEC 5.1).
+    [Fact]
+    public void AnAddressAddsNoOwnedOrigin()
+        => Assert.Empty(Records(AddressInWrap + "    let f: () -> () = func [h@move] () => ()\n    f()\n"));
+
     // SPEC 7.7.4, 15.2.3 (PLAN G148 (1), the Origin-atom borrows read while a body binds; G147 rulings 11, 36): a named Closure erased at
-    // a call's applicability in a nested body, whose environment's raw layer states an enclosing body's Borrow atom (Owned Unknown there),
-    // is judged by ReceiverIndependence while the bodies bind, through that atom's Borrows so far, and keeps its Unproven record, not the
-    // located limit. The atom: a `let` borrow's P[w] (s2ln); a bare Place Subject's P[o] under a Pattern binding (pm2mn, pm2rn: the
-    // Subject's Borrow formed by BindMatch before the arms bind); an argument's and a receiver's implicit Borrow under a Closure literal
-    // argument's header (ap1, rc1: formed by the selection before the literal binds); a capture entry's slot Borrow (cp1: formed once
-    // the entries are, before the body binds); a payload's implicit Borrow under a later Closure literal payload's header (pl3: formed by
-    // CompletePayloads at its write); a Binding past a qualifying pair layer of an owned Subject or item, which depends on the Subject
-    // Place itself (pv3, pv4: formed where the Patterns bind, before the bodies). Each row has no Borrow for its atom while it binds if
-    // the formation comes later, so a reader of the rows (Z6) fails it first. Labels: originpub rvc\labels.txt s2ln, pm2mn, pm2rn,
-    // c1c5\labels.txt ap1, rc1, cp1, d1d3\labels.txt pl3, pv3, pv4 (I).
+    // a call's applicability in a nested body, whose environment holds an enclosing body's Borrow atom (Owned Unknown there), is judged by
+    // ReceiverIndependence while the bodies bind, through that atom's Borrows so far, and keeps its Unproven record, not the located
+    // limit. The atom: a capture's borrow of the enclosing Closure's entry (pm2rn: `h@ref`, under a Pattern binding of a bare Place
+    // Subject). It has no Borrow while the row binds if the formation comes later, so a reader of the rows (Z6) fails it first. pv3 and
+    // pv4 (a Binding past a qualifying pair layer of an owned Subject or item) keep the record by the inherited Type argument `s/T`, not
+    // proven Owned; their `h` is `Wrap<raw/u8>`, an atom-free Type (raw C C1b-2b's probe). Labels: originpub rvc\labels.txt pm2rn,
+    // d1d3\labels.txt pv3, pv4 (I). The rows whose
+    // atom only the address in `h` stated (s2ln, pm2mn, ap1, rc1, cp1, pl3) went at raw C C1b-2b: an address states no Origin and no raw
+    // Origin is an Owned Origin (S1-h39, S1-h40, S2-h22), so each was V (AnAddressAddsNoOwnedOrigin).
     [Theory]
-    [InlineData("    var x = 1\n    var w = (0, x@ref)\n    let r = w.0@uniq\n    var h = Wrap.init(r@follow@raw@raw/u8)\n    let outer = func [h@move] ()\n        let inner = func [h@move] () => ()\n        g(inner@move)\n", "UnprovenConstraint_Kd inner@move")]
-    [InlineData("    var o: Option<i32> = .Some(3)\n    match o\n        .Some(let m)\n            var h = Wrap.init(m@follow@raw@raw/u8)\n            let outer = func [h@move] ()\n                let inner = func [h@move] () => ()\n                g(inner@move)\n        _ => ()\n", "UnprovenConstraint_Kd inner@move")]
     [InlineData("    var o: Option<i32> = .Some(3)\n    match o\n        .Some(let m)\n            var h = Wrap.init(m@follow@raw@raw/u8)\n            let outer = func [h@move] ()\n                let inner = func [h@ref] () => ()\n                g(inner)\n        _ => ()\n", "UnprovenConstraint_Kd inner")]
-    [InlineData("    var v = 1\n    apply(v, func (r)\n        var h = Wrap.init(r@follow@raw@raw/u8)\n        let inner = func [h@move] () => ()\n        g(inner@move)\n    )\n", "UnprovenConstraint_Kd inner@move")]
-    [InlineData("    var b = Box.init(1)\n    b.each(func (r)\n        var h = Wrap.init(r@follow@raw@raw/u8)\n        let inner = func [h@move] () => ()\n        g(inner@move)\n    )\n", "UnprovenConstraint_Kd inner@move")]
-    [InlineData("    var h = 1\n    let outer = func [h@ref] ()\n        var k = Wrap.init(h@follow@raw@raw/u8)\n        let inner = func [k@move] () => ()\n        g(inner@move)\n", "UnprovenConstraint_Kd inner@move")]
-    [InlineData("    var v = 1\n    let e = Pair.Both(v, func (r)\n        var h = Wrap.init(r@follow@raw@raw/u8)\n        let inner = func [h@move] () => ()\n        g(inner@move)\n    )\nenum Pair {a}\n    Both(ref/i32 during a, (ref/i32 during a) -> ())\n", "UnprovenConstraint_Kd inner@move")]
     [InlineData("    return\nfunc q<s/T>(pair: (s/T, i32))\n    s is owner or uniq\n    match pair@move\n        (let x, _)\n            var h = Wrap.init(x@follow@raw@raw/u8)\n            let outer = func [h@move] ()\n                let inner = func [h@move] () => ()\n                g(inner@move)\n", "UnprovenConstraint_Kd inner@move")]
     [InlineData("    return\nfunc q<s/T>(arr: Array<(s/T, i32)>)\n    s is owner or uniq\n    for (x, _) in arr@move\n        var h = Wrap.init(x@follow@raw@raw/u8)\n        let outer = func [h@move] ()\n            let inner = func [h@move] () => ()\n            g(inner@move)\n", "UnprovenConstraint_Kd inner@move")]
     public void ANamedClosureOverAnEnclosingBodyAtomKeepsItsConstraintRecord(string body, string expected)
@@ -364,13 +365,14 @@ public class ErasureOwnedDiagnosticTest
     public void AMixedChainReadsEachBindingAsItsNode(string id, string declarations, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", Records(declarations + "\n" + Main + "    return\n"))));
 
-    // SPEC 15.2.3, 5.7: a raw layer's Origin other than `self` is in OwnedOrigins, so a pointer stating a body or input Origin is not
-    // Owned; `static` and a `during self` struct over an Owned T are.
+    // SPEC 15.2.3 (S2-h22): OwnedOrigins are the outer Origin and the Semantics target, so no raw layer adds one: a `during self` struct
+    // over an Owned T is Owned. A parameter's raw layer stating any other Origin is one InvalidOriginBinding_Kd at the layer (SPEC 5.7,
+    // S1-h44): record selection where the erasure was UnprovenConstraint_Kd, V -> I for `static` (raw C C1b-2b).
     [Theory]
-    [InlineData("func f(r: ref/i32, p: raw/i32 during r) => keep(p)", "UnprovenConstraint_Kd: keep(p)")]
-    [InlineData("func f(p: raw/i32 during static) => keep(p)", null)]
+    [InlineData("func f(r: ref/i32, p: raw/i32 during r) => keep(p)", "InvalidOriginBinding_Kd: raw/i32 during r")]
+    [InlineData("func f(p: raw/i32 during static) => keep(p)", "InvalidOriginBinding_Kd: raw/i32 during static")]
     [InlineData("struct B<T>\n    let data: raw/T during self\n    public init() => self.data = null\nfunc f() => keep(B<i32>.init())", null)]
-    public void ARawOriginIsAnOwnedOrigin(string declarations, string? record)
+    public void ARawLayerAddsNoOwnedOrigin(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records("func keep<T>(value: T)\n    T is Owned\n    _ = value@move\n" + declarations));
 
     // SPEC 7.7.4, 15.2.3 (DECISIONS BU-73, PLAN G353): an erasure judges its subject's complete environment, never its call signature,

@@ -1109,12 +1109,6 @@ public partial class TypeDagScalingTest
         [Fact]
         public void AColdBindOfAnInheritanceChainIsLinear() => ColdBindIsLinear(HeirChain);
 
-        // Z6 Revision 8 (C-462's C1): a cold Bind of HolderChain, whose publication's fixed point takes one round per holder
-        // (TheFitMarkCrossesAChainOfHoldersOneRoundPerHolder), allocates linearly in its length: no round allocates (MayWrite's member
-        // scratch is reused).
-        [Fact]
-        public void AColdBindOfAHolderChainIsLinear() => ColdBindIsLinear(HolderChain);
-
         // SPEC 11.8, 15.2.3 (PLAN G140 U3): proving a group stored Property Owned walks a chain of declarations, each storing the one
         // before, one path entry per level; a cold Bind of it allocates linearly in its depth.
         [Fact]

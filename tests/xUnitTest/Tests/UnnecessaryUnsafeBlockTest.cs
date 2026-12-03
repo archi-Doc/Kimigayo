@@ -62,11 +62,11 @@ public class UnnecessaryUnsafeBlockTest
     public void AnUnsafeCallUsesTheBlock()
         => Assert.Empty(DiagnosticCorpus.Check("unsafe func touch(pointer: raw/i32) -> () => ()\n" + Pointer + "    unsafe => touch(pointer)\n").Diagnostics);
 
-    // The innermost block grants the permission, so an enclosing block whose own operations need none is unused; a claim (SPEC 5.7 Fits
-    // and claims) uses it too (G843: nestedUnsafeLint).
+    // The innermost block grants the permission, so an enclosing block whose own operations need none is unused; pointer arithmetic
+    // (SPEC 5.3) uses it too (G843: nestedUnsafeLint).
     [Theory]
     [InlineData("    unsafe\n        let address = pointer@usize\n        unsafe => *pointer = 4\n")]
-    [InlineData("    unsafe\n        unsafe\n            let claimed = pointer@(raw/i32 during static)\n")]
+    [InlineData("    unsafe\n        unsafe\n            let next = pointer + 1\n")]
     public void OnlyTheInnermostBlockIsUsed(string blocks)
     {
         var source = Pointer + blocks;

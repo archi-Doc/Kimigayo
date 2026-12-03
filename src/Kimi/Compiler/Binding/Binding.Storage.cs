@@ -233,12 +233,12 @@ public sealed partial class Binding
         => WrittenType(syntax) is { } written ? this.PartTypeIn(written, owner, scope) : null;
 
     // SPEC 5.7, 8.2.3: the Type a member access `node` of `symbol` reads in `scope`: the stored part of the declaring Type member
-    // selection published, as a body reads it (PartTypeIn), else the symbol's Type; its `during self` layer read through the access.
+    // selection published, as a body reads it (PartTypeIn), else the symbol's Type; its `during self` layer read as `raw/T` (ReadHolder).
     private BoundType? MemberRead(Koto node, BindingSymbol symbol, BindingScope scope)
     {
         var type = symbol.Type is { } declared && node is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) &&
             selection.DeclaringType is { } owner ? this.PartTypeIn(declared, owner, scope) : symbol.Type;
-        return type is null ? null : this.ReadHolder(type, node, node);
+        return type is null ? null : this.ReadHolder(type);
     }
 
     // SPEC 8.6.1, 5.7 Calls (DECISIONS BU-50): a part with each associated projection replaced by ProjectionSpecification's outcome: a

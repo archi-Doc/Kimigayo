@@ -13,22 +13,17 @@ namespace XunitTest;
 // Copy value is Copied and a Non-Copy or Copy-unproven value needs @move (SPEC 3.5).
 public class RawPlaceAccessTest
 {
-    // SPEC 5.7's Lens, whose slot keeps a shared Loan, its exclusive twin ULens, a struct pointee and a `during self` holder.
+    // SPEC 5.7's Lens, whose slot keeps a shared Loan, its exclusive twin ULens (each `at` states no Origin, S1-h44), a struct pointee
+    // and a `during self` holder.
     internal const string Lenses = "struct P\n    public var f: i32\n    public init() => self.f = 0\n" +
-        "struct Lens<T> {source}\n    internal let loan: Loan<ref/T during source>\n    internal let at: raw/T during source\n" +
-        "    internal init(target: ref/T during source, at: raw/T during source)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
-        "struct ULens<T> {source}\n    internal let loan: Loan<uniq/T during source>\n    internal let at: raw/T during source\n" +
-        "    internal init(target: uniq/T during source, at: raw/T during source)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
+        "struct Lens<T> {source}\n    internal let loan: Loan<ref/T during source>\n    internal let at: raw/T\n" +
+        "    internal init(target: ref/T during source, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
+        "struct ULens<T> {source}\n    internal let loan: Loan<uniq/T during source>\n    internal let at: raw/T\n" +
+        "    internal init(target: uniq/T during source, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
         "struct B\n    internal var data: raw/i32 during self\n    public init() => self.data = null\n";
 
     private const string Resource = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => Console.writeLine(\"drop\")\n";
     private const string View = "struct View {source}\n    public let item: ref/Resource during source\n    public init(item: ref/Resource during source) => self.item = item\n";
-
-    // SPEC 5.7's example as written.
-    private const string SpecLens = "struct Lens<T> {source}\n    internal let loan: Loan<ref/T during source>\n    internal let at: raw/T during source\n" +
-        "    internal init(target: ref/T during source)\n        self.at = target@follow@raw\n        self.loan = Loan.init(target)\n" +
-        "func read(lens: ref/Lens<i32>) -> i32\n    unsafe => return *lens.at\nfunc clear(lens: uniq/Lens<i32>)\n    unsafe => *lens.at = 0\n" +
-        "func adopt(pointer: raw/i32) -> raw/i32 during static\n    unsafe => return pointer@(raw/i32 during static)";
 
     // A destroyed Res prints whether it was destroyed in place, its address equal to its `home`.
     private const string Res = "struct Res\n    public var home: usize = 0\n    drop\n" +
@@ -238,37 +233,6 @@ public class RawPlaceAccessTest
         Assert.True(HirTables.DestroysInPlace(Assert.Single(HirColumnsTest.Reachable(c.Kotonoha).OfType<DiscardKoto>())));
     }
 
-    // SPEC 5.4, IMPL A.4 (D-932): `P@raw` states the Origin of the raw pointer P is reached through at every depth (PathOrigin has no
-    // bound of its own), so the address fits `raw/T during anchor`; a 64-step bound gave UnsatisfiedOriginRelation_Kd at k = 64.
-    [Theory]
-    [InlineData(63, "<T>", "T")]
-    [InlineData(64, "<T>", "T")]
-    [InlineData(65, "<T>", "T")]
-    [InlineData(64, "", "i32")]
-    public void ADeepRawPlacesAddressStatesThePointersOrigin(int k, string parameters, string leaf)
-    {
-        var type = string.Concat(Enumerable.Repeat("(i32, ", k)) + leaf + new string(')', k);
-        var source = $"func addr{parameters}(anchor: ref/i32, p: raw/{type} during anchor) -> raw/{leaf} during anchor\n" +
-            $"    unsafe => return (*p){string.Concat(Enumerable.Repeat(".1", k))}@raw\npublic func main() => ()\n";
-        Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
-    }
-
-    // SPEC 5.2.2, 15.6.5, IMPL A.4 (D-932): a borrow of a raw Place k Tuple elements below `*p` is a fresh anchor within the pointer's
-    // Origin at every depth (IsRawRooted and ContainedOrigin have no bound of their own), so returning it `during other` needs `anchor
-    // outlives other`: one UnprovenOriginRelation_Kd at the operand; the 64-step bounds accepted it at k = 64 and 65 (class 2).
-    [Theory]
-    [InlineData(63)]
-    [InlineData(64)]
-    [InlineData(65)]
-    public void ADeepRawPlacesBorrowLiesWithinThePointersOrigin(int k)
-    {
-        var type = string.Concat(Enumerable.Repeat("(i32, ", k)) + "i32" + new string(')', k);
-        var source = $"func look<T>(anchor: ref/i32, other: ref/i32, p: raw/{type} during anchor) -> ref/i32 during other\n" +
-            $"    unsafe => return (*p){string.Concat(Enumerable.Repeat(".1", k))}@ref\npublic func main() => ()\n";
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), source.IndexOf("(*p)", StringComparison.Ordinal)), (error.Code, error.Span!.Value.Start));
-    }
-
     // SPEC 5.2.2, IMPL A.4 (D-932): the HIR publisher asks whether each selection's parent on a write's path is rooted at a raw Place
     // (IsRawRooted, which has no bound of its own), so a write n stored Fields below `*p` or an exclusive reference, over struct-built
     // Types that keep each Type's syntax shallow (S1 holds an i32 x, Sj an S(j-1) x; SPEC 18.2.1 has no Type alias), takes raw-walk
@@ -425,9 +389,10 @@ public class RawPlaceAccessTest
 
     // SPEC 5.7 (Authority; DECISIONS BU-24, the owner's 「静的な権限判定をやめる (推奨)」): no access through a raw pointer is a
     // compile-time error for the Origin it states. A write, Take, in-place destruction or exclusive borrow through a pointer whose Origin
-    // keeps only shared Loans (Lens.source, a `ref` input's Origin, `choose`'s meet, a typed path through a shared borrow, a pair follow
-    // admitting `ref`) is undefined behavior by condition 3 of SPEC 5.2.1, not an error; reads, shared borrows and exclusive Origins
-    // stay valid as before.
+    // keeps only shared Loans (a Lens's `at`, which states no Origin, beside its shared Loan, a `ref` input's Origin, `choose`'s meet, a
+    // typed path through a shared borrow, a pair follow admitting `ref`) is undefined behavior by condition 3 of SPEC 5.2.1, not an
+    // error; reads, shared borrows and exclusive Origins stay valid as before. (ULens' rows, whose contrast was its stated exclusive
+    // Origin, went with raw C C1b-2b: S1-h44.)
     [Theory]
     [InlineData("func f(lens: uniq/Lens<i32>)\n    unsafe => *lens.at = 0")]
     [InlineData("func f(lens: uniq/Lens<i32>)\n    unsafe => *lens.at += 1")]
@@ -435,7 +400,7 @@ public class RawPlaceAccessTest
     [InlineData("func f(lens: uniq/Lens<P>)\n    unsafe => _ = (*lens.at)@move")]
     [InlineData("func f(lens: uniq/Lens<P>) -> uniq/P during lens\n    unsafe => return (*lens.at)@uniq")]
     [InlineData("func f(lens: uniq/Lens<obj/P>)\n    unsafe => _ = (*lens.at)@objuniq")]
-    [InlineData("func dataOf(b: ref/Lens<i32>) -> raw/i32 during b => b.at\nfunc f(y: uniq/Lens<i32>)\n    unsafe => *dataOf(y) = 1")]
+    [InlineData("func dataOf(b: ref/Lens<i32>) -> raw/i32 => b.at\nfunc f(y: uniq/Lens<i32>)\n    unsafe => *dataOf(y) = 1")]
     [InlineData("func choose(c: bool, a: ref/B, b: ref/B) -> ref/B => if c => a else => b\nfunc f(c: bool, x: ref/B, y: ref/B)\n    unsafe => *choose(c, x, y).data = 1")]
     [InlineData("func f(x: ref/i32)\n    unsafe => *(x@follow@raw) = 1")]
     [InlineData("func f(y: uniq/i32)\n    let r = y@follow@ref\n    unsafe => *(r@follow@raw) = 3")]
@@ -443,8 +408,7 @@ public class RawPlaceAccessTest
     [InlineData("func f<s/T>(x: s/i32)\n    s is ref or uniq\n    let p = x@follow@raw\n    unsafe => *p = 1")]
     [InlineData("func f(lens: ref/Lens<i32>) -> i32\n    unsafe => return *lens.at")]
     [InlineData("func f(lens: uniq/Lens<P>) -> ref/P during lens\n    unsafe => return (*lens.at)@ref")]
-    [InlineData("func f(lens: ref/ULens<i32>)\n    unsafe => *lens.at = 0")]
-    [InlineData("func f(lens: uniq/ULens<P>)\n    unsafe => _ = (*lens.at)@move")]
+
     [InlineData("func f(y: uniq/B)\n    unsafe => *y.data = 1")]
     [InlineData("func choose(c: bool, a: uniq/B, b: uniq/B) -> uniq/B => if c => a else => b\nfunc f(c: bool, x: uniq/B, y: uniq/B)\n    unsafe => *choose(c, x, y).data = 1")]
     [InlineData("func f()\n    var number: i32 = 1\n    let r = number@uniq\n    let q = r@follow@raw\n    unsafe => *q = 2\n    r@follow += 1")]
@@ -456,11 +420,6 @@ public class RawPlaceAccessTest
     public void NoRawOriginDeniesAnAccess(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(Lenses + declarations));
 
-    // SPEC 5.7's example: `clear`'s write is undefined behavior, no compile-time error.
-    [Fact]
-    public void TheSpecLensHasNoError()
-        => Assert.Empty(RawPointerSyntaxTest.Records(SpecLens));
-
     // SPEC 15.6.2: a safe shared layer inside a pointee still grants Read only: the write through the pointee's `ref` Field is denied by
     // that layer, not by a raw Origin.
     [Fact]
@@ -470,13 +429,13 @@ public class RawPlaceAccessTest
             RawPointerSyntaxTest.Records("struct Q {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n" +
                 "func f(a: ref/i32, p: raw/(Q during a))\n    unsafe => (*p).r@follow = 1"));
 
-    // SPEC 5.7, 13.5.5 (U2): a `during self` read or a typed path through a pair follow admitting a non-borrow case is a located
-    // Unsupported_Kd; one admitting only borrows states its slot (NoRawOriginDeniesAnAccess, APairFollowWriteAdmittingOnlyBorrowsIsAccepted).
+    // SPEC 5.7 (Reading a Field), 5.4 (`P@raw`), 13.5.5: a `during self` read or a typed path through a pair follow admitting a non-borrow
+    // case gives a raw value that states no Origin, as through a borrow (NoRawOriginDeniesAnAccess, APairFollowWriteAdmittingOnlyBorrowsIsAccepted).
     [Theory]
-    [InlineData("func f<s/T>(x: s/B) -> raw/i32\n    s is value or ref\n    return x.data", "Unsupported_Kd: x.data")]
-    [InlineData("func f<s/T>(x: s/T) -> raw/T\n    s is value or valueborrow\n    return x@follow@raw", "Unsupported_Kd: x@follow@raw")]
-    public void APairFollowReadIsUnsupportedWhereStated(string declarations, string record)
-        => Assert.Equal([record], RawPointerSyntaxTest.Records(Lenses + declarations));
+    [InlineData("func f<s/T>(x: s/B) -> raw/i32\n    s is value or ref\n    return x.data")]
+    [InlineData("func f<s/T>(x: s/T) -> raw/T\n    s is value or valueborrow\n    return x@follow@raw")]
+    public void APairFollowReadStatesNoOrigin(string declarations)
+        => Assert.Empty(RawPointerSyntaxTest.Records(Lenses + declarations));
 
     // A `during self` Field written through a pair follow admitting only borrows. The old analysis read no Field through a pair layer
     // (its located Unsupported_Kd at `data`); that went with the MIR deciding acceptance (R6-check H5; H3b T15, 1a, the owner
