@@ -1357,8 +1357,8 @@ public sealed partial class MirBorrowsTest
     // chainPastMBad, sSeedRestedBad, eJoin*, cycRest*; DECISIONS R4-M252), a self-link's escape (selfStoreEscBad), O-60's record
     // (o60StoreSite and its twin) and 15.6 Addresses (chainPastMRests, sSeedRestedRests, eJoinRestOnlyRests and their NoPun twins). Each
     // rested on spare, `r@follow@raw` or an address, a raw pointer's value, which from A3a carries no Loan and reaches no holder, and a
-    // write through it retains nothing (SPEC 5, S1-h18; S2-h5), so those rows are valid (V-h18, FIRST A3a, P-a and P-b). A record that
-    // stays is another rule's: a may-join's Loan (fForkParam) and an abstract part's (viaCarriedMixedTPOk). The body read rows (PLAN
+    // write through it retains nothing (SPEC 5, S1-h18; S2-h5), so those rows are valid (V-h18, FIRST A3a, P-a and P-b). Records that
+    // stay: fForkParam's kept `k = 2`: ST-2's class, V, FIRST A3b; and an abstract part's (viaCarriedMixedTPOk). The body read rows (PLAN
     // G785, BodyReadForms) store spare through a pointer read from bytes no raw pointer wrote: their Bad rows were I by 5.5:172 at A4's
     // text, accepted early with the punned read's removal, and are V by A3a's S1-h18, h24 and h31 (FIRST A3a, O-614 (a)); the rows that
     // kept `kk = 2` at A4 go to accepted at A3a (P-c). Each Ok row is a valid twin. An accepted P-a, P-b or P-c row duplicates an
