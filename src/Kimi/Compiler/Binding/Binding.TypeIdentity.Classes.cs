@@ -27,6 +27,7 @@ public sealed partial class Binding
         private readonly List<bool> transparent = new(); // a pair application admitting exactly `owner`: its target (SPEC 8.2.3)
         private readonly List<(BoundOrigin A, BoundOrigin B)> correspondence = new(); // one Function pair's quantified Origins, by position
         private readonly List<(BoundType A, BoundType B)> parts = new(); // a meet's decomposition, read by its consumer and removed
+        private readonly List<(BoundType A, BoundType B)> decomposition = new(); // the last round's agreeing meets' parts (Decomposition)
         private readonly HashSet<int> grounded = new(); // projection nodes joined with a binding ground (BindingGrounds, R7-C2c2 c2-4)
         private readonly HashSet<int> familyGrounded = new(); // R7-C3 B4: family applications with a node joined with their instance (FamilyGrounds)
         private readonly Dictionary<int, int> roundFamilies = new(); // FamilyGrounds' round index: FamilyKey -> first family node (chained by roundNext)
@@ -75,6 +76,10 @@ public sealed partial class Binding
         // its judgment's writer refuses an answer left Unknown over it (ReadIdentityLimit) and its Refuted answers false (Binding.IdentityRefuted). Open clears it.
         internal bool Limited { get; private set; }
 
+        // G563 (SPEC 8.2.3 Decomposition, 8.3.3): the part pairs that the last round's agreeing constructor meets left (MeetMembers): the
+        // final classes' pairs at depth one, a nested pair being its own meet's. Binding.Contracts' pass graph reads T(G)'s.
+        internal IReadOnlyList<(BoundType A, BoundType B)> Decomposition => this.decomposition;
+
         // SPEC 8.2.3's Refuted at known heads (G1406-26 D1): whether `a` and `b` differ at a corresponding position where both heads are
         // known, which no premise can change (a premise joining them is itself an erroneous class, IdentityPremiseErrorRead), so such an
         // answer reads no class and no closure (8.3.3: it depends on no limited analysis). An abstract Type, a pair layer or an open
@@ -106,6 +111,14 @@ public sealed partial class Binding
         // no class (G1406-59: a written form's side, Binding.IdentityRead).
         internal static bool Known(BoundType type) => !type.IsAbstract && !type.IsPairLayer && type.Kind is not (BoundTypeKind.Open or BoundTypeKind.OpenSlot);
 
+        // SPEC 8.3.3's expansion step on a Type (the class graph's edges, EdgeCount and Edge; Binding.Contracts' pass graph): a constructor's
+        // components (Arity and Component, a pair layer's one component its target) and a projection's Contract arguments (its Contract
+        // reference's components; never its subject); an abstract Type of another kind has none.
+        internal static int ExpansionCount(BoundType type)
+            => !type.IsAbstractType ? Arity(type) : type.Kind == BoundTypeKind.AssociatedProjection && type.Components.Count > 1 ? type.Components[1].Components.Count : 0;
+
+        internal static BoundType ExpansionPart(BoundType type, int i) => !type.IsAbstractType ? Component(type, i) : type.Components[1].Components[i];
+
         internal void Read(Completion availability) => this.provisional |= availability == Completion.Provisional;
 
         internal void MarkLimited() => this.Limited = true;
@@ -131,6 +144,7 @@ public sealed partial class Binding
             this.transparent.Clear();
             this.correspondence.Clear();
             this.parts.Clear();
+            this.decomposition.Clear();
             this.grounded.Clear();
             this.familyGrounded.Clear();
             this.groundOrigin.Clear();
@@ -544,6 +558,7 @@ public sealed partial class Binding
                 this.BindingGrounds();
                 this.FamilyGrounds();
                 this.state.Clear();
+                this.decomposition.Clear();
                 for (var n = 0; n < this.types.Count; n++)
                 {
                     this.state.Add(One);
@@ -773,22 +788,12 @@ public sealed partial class Binding
         // graph's edges and cycles (Walk, MarkCycleEdges), the meets (MeetMembers), the binding grounds and the Member (Scanned) read.
         private bool Constructs(int n) => !this.types[n].IsAbstractType && !this.transparent[n];
 
-        // A node's edges in the class graph (SPEC 8.3.3's expansion steps), EdgeCount of them: a constructor's components (the
-        // proper-part step; Arity and Component, a pair layer's one component its target) and a projection's Contract arguments (its
-        // Contract reference's components; never its subject). Only a constructor's edges mark a cycle (MarkCycleEdges): a cycle of
-        // projection arguments alone never grows a Type (R7-C2c2 c2-4b, design R2.1, RB2).
-        private int EdgeCount(int n)
-        {
-            var type = this.types[n];
-            if (this.Constructs(n))
-            {
-                return Arity(type);
-            }
+        // A node's edges in the class graph, EdgeCount of them: SPEC 8.3.3's expansion steps of its Type (ExpansionCount, ExpansionPart),
+        // none for a pair layer that is its target (no constructor; never a projection). Only a constructor's edges mark a cycle
+        // (MarkCycleEdges): a cycle of projection arguments alone never grows a Type (R7-C2c2 c2-4b, design R2.1, RB2).
+        private int EdgeCount(int n) => this.transparent[n] ? 0 : ExpansionCount(this.types[n]);
 
-            return type.Kind == BoundTypeKind.AssociatedProjection && type.Components.Count > 1 ? type.Components[1].Components.Count : 0;
-        }
-
-        private BoundType Edge(int n, int i) => this.Constructs(n) ? Component(this.types[n], i) : this.types[n].Components[1].Components[i];
+        private BoundType Edge(int n, int i) => ExpansionPart(this.types[n], i);
 
         // The one class lookup (R7-C2c2 c2-4b, design R4.2): the class of a Type's target (SPEC 8.2.3's pair row), a node's root, else, once
         // the table is closed, the root of the node it is congruent with (the table's own congruence: Signature and Congruent over its
@@ -877,6 +882,7 @@ public sealed partial class Binding
                     this.incompleteClass[root] |= meet != One && this.meetProvisional;
                     for (var k = start; meet == One && k < this.parts.Count; k++)
                     {
+                        this.decomposition.Add(this.parts[k]);
                         var (p, q) = (this.node[this.parts[k].A], this.node[this.parts[k].B]);
                         if (this.Find(p) != this.Find(q))
                         {
