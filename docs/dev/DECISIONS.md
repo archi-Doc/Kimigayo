@@ -28298,7 +28298,8 @@ R8-M* and R9-M* by the stage of the recording unit.
     read (commit 2: rejects C-391 B1's eleven); Pending for a dependent path in every read (P1: the identity atom then compares the
     cached binding with an unresolved projection); dependence by use (Revision 2's `assumption`: rejects oa1, oa3); routes kept on the
     cached binding and judged again at each read (Revision 3: rejects oa2, pp1; rr2's reentrant fault); routes per part beside
-    ContractType's image (D-780's form: a second structure threaded through every judgment); the open obligation's key on the cache
+    ContractType's image (D-780's form: a second structure threaded through every judgment; superseded in part by R7-M216: one
+    `Deferred` bit met in ContractType's answer, read by the proof intake alone); the open obligation's key on the cache
     (P6: accepts ind1, ccq); a memo of `InstanceFormation` per request (review R3 N2: no measured cost; RP8's counts); the inferred
     writer of c4 and R4.9 (a second walker of 8.5.5's extraction and a second copy of the binders' component layout: the delta check's
     D1-D4, nst4n accepted, wrap1-wrap2, nst3, nst5 faulting, pj1/pj2 and pos1/pos2 order-dependent, d30 2^N; withdrawn by O-427 (c),
@@ -35167,6 +35168,39 @@ Replace with:
     - (S)-op within R7 (the design's 3b.2: three units, two of them Major), offered to the owner and not taken (O-630 (A)).
     - A null at the position, a placeholder node, or the input carried beside the argument list (B's ruling on P11d-3's
       condition (c)).
+- **R7-M216 A deferred binding is a formation's: `ProjectionOutcome.Deferred`, met over ContractType's answer; the proof intake reads
+  a deferred part as itself** (Front, 2026-12-03; R7-C2e2 e2-5b 6, T0 950a9a81dd and T1 707212f6e4; Major; PLAN G629; design
+  `artifacts/units/g629r/design.md` §1-§5, its review's C1-C3, F's G629R-1 to G629R-4) SPEC 8.6.3, 8.8.2, 8.3.3, 8.5.2.
+  Supersedes in part R7-M47's rejected option "routes per part beside ContractType's image": its reason (a second structure
+  threaded through every judgment) does not hold for one bit of the existing answer, read by one consumer.
+  - **Decision.** A proof names a projection's binding only through a route whose conditions are Proven; a deferred binding (a route
+    whose condition is not Proven at the receiver, ResolveAssociated's fallback) belongs to a written Type's formation alone, whose
+    retained obligation its written site proves (8.6.3). `ProjectionOutcome.Deferred` (beside Held and Undecided) is set by the
+    fallback only. ContractType's answer (Image, Hops, Completion) carries `Deferred` and meets it as Completion is: the memo value
+    (`contractParts`), `ContractTypeAnswer`, `ContractPart`, `BatchedContractType` (the batch's stored answer) and
+    `ContractTypeCore`, `ContractLength` included; `InstantiatedContract` and the two 3-field deconstructions (ComponentSummaries,
+    Contracts' `Instantiate`) discard it.
+  - **The one reader.** `NormalizeProofTypeCore` reads a part whose answer is Deferred as itself over its parts' proof images (the
+    components walk). It is the only reader that resolves a deferred binding's route; SameConformanceType, IdentityRefuted,
+    ContractConstraint's `Instantiate` and EvidenceProjection read the image and move no verdict (each deferred projection is
+    written somewhere and proved at its written site through the intake; IdentityRefuted yields only Refuted; supplied rows are not
+    normalized).
+  - **Records (Q13).** third-s gives `UnprovenConstraint_Kd@7:1` and `@8:5`, third-r `@12:1` and `@13:9`: two independent records
+    each (F's G629R-4, R7-C3's F's C2 ruling 255): the unproven input at the struct, the declaration's own requirement
+    (`ValidateDeclarationProjectionInputs`), and the written site's own proof of it in the clause, a site of the input, not a reader
+    of the declaration's record (TypeIdentityTest.Cycles' nosup, selfsup and r4n pin the same shape). third-sv and third-rv are
+    valid; so are the spurious-Unknown texts (cc1v, n3v, q2p, q3a, cc2v, t-pv, t-pv2). A Deferred answer is Provisional, so no
+    Complete-only cache keeps it, and the two cross-query channels (the evidence-stamped `contractParts` entries, the batch's
+    Query-0 entries) carry the bit with the image.
+  - **Owner.** `Binding.AssociatedTypes.Specification.cs` (`ProjectionOutcome`, `ResolveAssociated`); `Binding.ContractTypes.cs`
+    (the carrier); `Binding.Constraints.cs` (the reader).
+  - **Deletes.** The fallback's reading by proofs, and ResolveAssociated's comment that explicit header metadata may normalize a
+    binding before witnesses are ready.
+  - **Rejected options:** a third `Completion` value (changes Completion's meaning, final in the pass, and adds a closed-vocabulary
+    entry); re-resolving a flagged part whose own route is Proven (a second copy of ContractTypeAnswer's projection arm; it decides
+    nothing in a valid program); resting the written site's record on the declaration's (no existing channel, a departure from
+    ruling 255, and a suppression afterwards).
+  - **Unverified:** p27c and p31 (class 3, e2-5b2: P).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
