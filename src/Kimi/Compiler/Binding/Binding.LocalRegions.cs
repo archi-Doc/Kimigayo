@@ -31,7 +31,8 @@ namespace Kimi.Compiler;
 // ValueIn reads RegionValue's result, completed in RegionValue's returns
 // (ResolveReceiver(CompletedOrigin(x))), and a deferred result slot's atom (R7-O2 O2-F) that Final has not proven as a reading with no
 // answer yet (the deferral fact). A `let` region that merges a stored part met on several of the local's paths is marked so
-// (LocalRegion.Merged, LocalBorrowType), read by the name limit alone (PLAN G922 U1). A call's region that a published value names,
+// (LocalRegion.Merged, LocalBorrowType), read by a name outside its body alone, which reads its path region where the name has a root
+// (PathRegion, PLAN G922 U2), else is the located limit (U1). A call's region that a published value names,
 // itself or a meet's operand, is marked fixed by that declaration (LocalRegion.FixedByDeclaration; SPEC 15.3.6, 15.4.4), read by
 // OriginClasses' FormingCallRegion alone, once no body is being bound.
 // FixDeclaredRegions (R7-O2 A4-L) reads a local's declaration once its last bound is recorded (its fit, its Type's well-formedness, its
@@ -1431,6 +1432,7 @@ public sealed partial class Binding
         }
 
         this.regionValues = 0;
+        this.pathSlots?.Clear();
         this.regionWork.Clear();
         this.regionVisited.Clear();
         this.regionVariables.Clear();
@@ -1665,8 +1667,8 @@ public sealed partial class Binding
         internal bool Equality { get; set; }
 
         // A `let` local's region that merges a stored part met on several of its paths (DECISIONS R8-M56; LocalBorrowType's MarkMerged), read
-        // by the name limit alone (UnmergedSelection, the owner's O-534 (a) interim; PLAN G922 U1). Written with the value (PublishRegionValue
-        // resets it).
+        // by a name outside its body alone (UnmergedSelection: its path region, PLAN G922 U2, or the owner's O-534 (a) interim limit). Written
+        // with the value (PublishRegionValue resets it).
         internal bool Merged { get; set; }
 
         // SPEC 15.3.6's `let` sentence, 15.4.4 (DECISIONS R8-M56): a call's region that a `let` declaration fixes as the Origin it fixes
