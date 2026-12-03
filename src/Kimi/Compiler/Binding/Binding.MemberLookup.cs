@@ -179,16 +179,20 @@ public sealed partial class Binding
         return true;
     }
 
-    private BindingSymbol? Member(MemberAccessKoto member, BindingScope scope, BoundType? expected = null)
+    // SPEC 9.6: the member of a member access, selected and published. Where it selects none, `recorded` says where the failure is
+    // recorded, which the miss reads (FailUnselected; DECISIONS R7-M<n1d1>): the access itself, another node it rests on (the left, the
+    // head's conflict, a projection, a failed clause, an emptied set), or none (null: the miss records).
+    private BindingSymbol? Member(MemberAccessKoto member, BindingScope scope, out Koto? recorded, BoundType? expected = null)
     {
+        recorded = null;
         if (member.Left is BaseReferenceKoto baseReference)
         {
-            return this.BaseMember(member, baseReference, scope);
+            return this.BaseMember(member, baseReference, scope, out recorded);
         }
 
         if (member.Right.Akind == KotoKind.ConstructorReference)
         {
-            return this.ConstructorMember(member, scope);
+            return this.ConstructorMember(member, scope, out recorded);
         }
 
         if (member.Right is not IdentifierNameKoto right)
@@ -201,18 +205,27 @@ public sealed partial class Binding
         switch (this.ReadLeft(member, name, scope, out var qualifierPath))
         {
             case LeftReading.Value:
-                return this.ValueSideMember(member, name, scope) is { } valueSide ? this.SelectMember(member, null, default, valueSide, scope) : null;
+                if (this.ValueSideMember(member, name, scope) is not { } valueSide)
+                {
+                    recorded = this.EmptyingEnvironment(scope)?.Use; // The access rests on the emptied set's record (RestOnEmptiedSet).
+                    return null;
+                }
+
+                return this.SelectMember(member, null, default, valueSide, scope, out recorded);
             case LeftReading.Unsupported:
                 // A member-access left of both readings: its value is its own access's selection, which publishes as it selects, so the
                 // value path is not evaluated first (BU-117's remainder, PLAN's row: until a member access's value Type is evaluated
                 // before publication).
                 this.Fail(member.Left, BindingFailure.Unsupported);
                 this.Fail(member, BindingFailure.Unsupported);
+                recorded = member;
                 return null;
             case LeftReading.Ambiguous:
                 this.Record(member, BindingFailure.Ambiguous, [], unresolved: true); // ReadLeft keeps the reading, not both members.
+                recorded = member;
                 return null;
             case LeftReading.ValueFailure:
+                recorded = qualifierPath.Recorded; // The head's conflict; its stop records nothing (the miss's QualificationRequired).
                 return null;
         }
 
@@ -220,23 +233,33 @@ public sealed partial class Binding
         // is the access's prerequisite (Consulted's filter).
         this.Consulted(UseNode(member.Left));
         var qualifier = qualifierPath.Symbol;
-        if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope) is { } projected)
+        Koto? projectionRecorded = null;
+        if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope, out projectionRecorded) is { } projected)
         {
             // SPEC 8.5.2, 9.6 (PLAN G724 (a)): a projection qualifier is a Type whose members are its normal form's and its Constraints'
             // requirements: the Type path over the formed projection; construction (`.init`) is ConstructorMember's. A member missing
             // through a projection that stays one rests on the projection's use (SPEC 23.1.2; as ConstructorMember, DECISIONS BU-184):
             // an unsatisfied conformance is that use's record, a pending prerequisite here.
             this.PublishType(member.Left, projected);
-            var selected = this.SelectMember(member, null, this.QualifierSelection(member, null, name, scope, projected), default, scope);
+            var selected = this.SelectMember(member, null, this.QualifierSelection(member, null, name, scope, projected), default, scope, out recorded);
             if (selected is null && projected.Kind == BoundTypeKind.AssociatedProjection)
             {
                 this.AddPendingPrerequisite(member, projection);
+                recorded ??= projection;
             }
 
             return selected;
         }
 
-        return this.TypeSideMember(member, qualifier, name, scope, expected) is { } typeSide ? this.SelectMember(member, qualifier, typeSide, default, scope) : null;
+        if (this.TypeSideMember(member, qualifier, name, scope, expected) is not { } typeSide)
+        {
+            recorded = member.Left; // The qualifier's formation failed at the left.
+            return null;
+        }
+
+        var found = this.SelectMember(member, qualifier, typeSide, default, scope, out recorded);
+        recorded = found is null ? recorded ?? projectionRecorded : null; // A projection left that formed nothing: the miss rests on its record.
+        return found;
     }
 
     // SPEC 9.6: the Type path of `qualifier.name`: a requirement member of the qualifier's Type, a member of the Type or group the
@@ -364,9 +387,10 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6: selects the member of `qualifier.name` from the left's one reading and publishes it through PublishPath (a MemberAccess
-    // step): the member, its selection, its side and, for a Type-side member, the qualifier.
-    private BindingSymbol? SelectMember(MemberAccessKoto member, BindingSymbol? qualifier, SideSelection typeSide, SideSelection valueSide, BindingScope scope)
+    // step): the member, its selection, its side and, for a Type-side member, the qualifier. With none, `recorded` is Member's.
+    private BindingSymbol? SelectMember(MemberAccessKoto member, BindingSymbol? qualifier, SideSelection typeSide, SideSelection valueSide, BindingScope scope, out Koto? recorded)
     {
+        recorded = member;
         var typeMember = typeSide.Member;
         var valueMember = valueSide.Member;
         if (typeSide.Selection.Ambiguous || valueSide.Selection.Ambiguous)
@@ -389,11 +413,13 @@ public sealed partial class Binding
             else if (restsOn is not null)
             {
                 this.CompleteDependent(member, restsOn); // A failed clause of the bound's supply might give it: the use rests on it.
+                recorded = restsOn;
             }
             else
             {
-                // SPEC 23.1.2 (G144-6): the value lookup read the qualifier's container (a Type path's: PublishUse).
+                // SPEC 23.1.2 (G144-6): the value lookup read the qualifier's container (a Type path's: PublishUse); the miss records.
                 this.ReadForFailure(member, qualifier?.Declaration);
+                recorded = null;
             }
 
             return null;
@@ -406,6 +432,7 @@ public sealed partial class Binding
             var qualifiedType = this.BindTypeStructure(member.Left, scope, this.TypeContext(member.Left, scope));
             if (qualifiedType is null || this.CompleteOrigins(qualifiedType, member.Left as TypeSemanticsKoto, member.Left, scope, this.TypeContext(member.Left, scope)) is not { } completeType)
             {
+                recorded = member.Left;
                 return null;
             }
 
@@ -440,6 +467,7 @@ public sealed partial class Binding
             return null;
         }
 
+        recorded = null;
         return typeMember is not null
             ? this.PublishMemberAccess(member, selected, qualifier, LookupRole.Qualifier, typeSelection)
             : this.PublishMemberAccess(member, selected, null, LookupRole.Value, valueSide.Selection);

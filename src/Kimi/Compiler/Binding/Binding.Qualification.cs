@@ -150,12 +150,14 @@ public sealed partial class Binding
 
     // SPEC 9.5.1, 9.6: the resolver's miss, the one decision of a Name or Type that no lookup selected: a missing one whose lookup
     // stopped at a declaration requiring qualification (QualificationStop) fails as QualificationRequired, a definite failure that
-    // carries its stop (`qualificationFailures`); any other miss fails unresolved as given.
+    // carries its stop (`qualificationFailures`); any other miss fails unresolved as given. `recorded` is the lookup's statement of what
+    // it recorded (DECISIONS R7-M<n1d1>): the site itself or another node, whose record the miss rests on (a non-null value keeps the
+    // Fail below: a first-failure drop at the site, a dependent's slot at another node), or null, nothing recorded.
     // Transitional, R7-E5 (R7-E2 E2-4b's O-m1 (a)): both keep the slot's Fail, fact-less: a lookup falls back here after a failure it
     // already recorded (Expressions' FailMissing after SelectMember's Access: Member returns null for both outcomes), so a Record would
     // publish a dependent miss beside it; R7-E5's per-problem inputs decide the fallback. QualificationRequired keeps its stop's one store
     // for the repairs (ReportQualification) until then.
-    private BoundType? FailUnselected(Koto name, BindingFailure missing)
+    private BoundType? FailUnselected(Koto name, BindingFailure missing, Koto? recorded)
     {
         if (missing is BindingFailure.MissingName or BindingFailure.MissingType && this.QualificationStop(name) is { } qualification)
         {

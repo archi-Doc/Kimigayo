@@ -322,8 +322,10 @@ public sealed partial class Binding
         }
     }
 
-    private BindingSymbol? ConstructorMember(MemberAccessKoto member, BindingScope scope)
+    // `recorded` as Member's: the construction (not callable, absent), the qualifier's lookup or projection, or none (its miss).
+    private BindingSymbol? ConstructorMember(MemberAccessKoto member, BindingScope scope, out Koto? recorded)
     {
+        recorded = member;
         if (member.Parent is not InvocationKoto invocation || !ReferenceEquals(invocation.Method, member))
         {
             this.Record(member, BindingFailure.NotCallable, []);
@@ -332,10 +334,12 @@ public sealed partial class Binding
 
         var path = this.NamePath(member.Left, scope, arity: Omitted);
         var projection = path.End == PathEnd.Projection ? UseNode(member.Left) as MemberAccessKoto : null;
-        var projected = projection is not null ? this.BindAssociatedProjection(projection, scope) : null;
+        Koto? projectionRecorded = null;
+        var projected = projection is not null ? this.BindAssociatedProjection(projection, scope, out projectionRecorded) : null;
         if (path.Symbol is null && projected is null)
         {
             // A qualifier that names no Type is reported by the call as missing or inaccessible (BindCall).
+            recorded = path.Recorded ?? projectionRecorded;
             return null;
         }
 
@@ -360,6 +364,7 @@ public sealed partial class Binding
         }
 
         // SPEC 6.3.2: never on a receiver; no lookup. The selection publishes the declaring Type (memberSelections; C-i).
+        recorded = null;
         return this.PublishMemberAccess(member, constructor, null, LookupRole.Qualifier, new MemberSelection(constructor, declaring, null));
     }
 

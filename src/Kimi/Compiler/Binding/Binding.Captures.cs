@@ -145,7 +145,7 @@ public sealed partial class Binding
         var plan = literal.ClosureStorage ??= new();
         foreach (var capture in literal.Captures ?? [])
         {
-            if (this.Lookup(capture.Name, scope.Parent!, literal) is not { Type: { } type } source)
+            if (this.Lookup(capture.Name, scope.Parent!, literal).Symbol is not { Type: { } type } source)
             {
                 continue;
             }

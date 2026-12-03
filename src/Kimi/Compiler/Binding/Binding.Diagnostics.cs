@@ -697,10 +697,10 @@ public sealed partial class Binding
 
     // A Name that no lookup selects, at a Type position (MissingType) or as a value member (MissingName): an inaccessible qualifier
     // explains the miss, a Limited reading of the search's rows (`read`: a requirement's or an associated Type's) is the limit's
-    // (ReadIdentityLimit, SPEC 8.3.3), otherwise it is the resolver's miss (FailUnselected).
-    private BoundType? FailMissing(Koto name, BindingScope scope, BindingFailure missing, IdentityClasses? read)
+    // (ReadIdentityLimit, SPEC 8.3.3), otherwise it is the resolver's miss (FailUnselected, with what the lookup `recorded`).
+    private BoundType? FailMissing(Koto name, BindingScope scope, BindingFailure missing, IdentityClasses? read, Koto? recorded)
         => this.ReportUnavailableQualifier(name, scope) is { } qualifier ? this.CompleteDependent(name, qualifier)
-            : this.ReadIdentityLimit(name, scope, read) ? null : this.FailUnselected(name, this.MissingFailure(name, missing));
+            : this.ReadIdentityLimit(name, scope, read) ? null : this.FailUnselected(name, this.MissingFailure(name, missing), recorded);
 
     // Called only after both value and Type lookup failed. A tentative Type path must not
     // publish access errors when a valid value path exists in the other namespace.
