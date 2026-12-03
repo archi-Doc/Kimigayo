@@ -39434,7 +39434,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     startup's place and consequence stand (a startup failure ends the project loop). The Open line's `TestCommand`'s type lists (G1012)
     close; G1012 keeps the `finally`'s fault.
   - Amended by PLAN G1010 (R9 part B, Q-724, 2026-11-24): `Project.TryCreate` and `DependencyResolver.Load` classify only their own
-    reads, `IsReadFailure` around each read call (the path's naming, the file's read, the listing, each source read) and the
+    reads, `IsReadFailure` around each read call (the path's naming, the file's read, the listing, each source read, whose failure since R9-M33 is kept in its node and reported by the front end) and the
     configuration's type around `ProjectFile.Load` (one type since R9-M15; its deserializer's span was a recorded limit, G1363); any other exception in
     a load propagates. The check entry owns the load's unit result (`Project.Load` since R9-M30: Blocked `ProjectLoadFailed_Kd` per failure,
     or one `CheckFaulted_Kd` at the project file), which `check --Format json` publishes and every language-server unit of the
@@ -39465,7 +39465,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - `Solution.ListFiles`, for a project or solution file name a selected directory lists, and `Solution.FullPath` (new), for a path made full from the invocation directory: the command's Input error. `FullPath` is called at the command call sites (`Resolve`, `TestOptions`' `--results-dir`, `run <exe>`, `build --Manifest`, `build --Native` (its input and pair), `toolchain verify --Report`), and `NativeToolchain.BuildManifest`, `BuildForCaller` and `Verify` no longer make their paths full, so the toolchain never throws the command layer's exception;
     - WorkspaceCheck's listing (`TryListCandidates`): an ill-formed project name is no candidate and leaves membership undetermined;
     - the temporary root (`TMP`, `TEMP`): the runner's steps begin with it, read once before the run directory (a runner failure, 3, nothing stored); `TestWorker.Run` takes that root.
-    - IMPL 20.1's note names an ill-formed source name by its position in logical declaration order, never echoing it, so two such names keep two records (`DiagnosticOwner` keys a whole-input record by its note). No writer changes: the G1012 result-step bullet's "a value it cannot encode is written as U+FFFD (PLAN G1624)" becomes "a value it cannot encode is written as U+FFFD, which after PLAN G1624 only the compiler's own directory in a Tatara load failure's message reaches (PLAN G1652)"; the writer's fault stays a defect's. A failing source name reaches no record but its own (R9-M27), except a graph-mode read failure's note (PLAN G1702).
+    - IMPL 20.1's note names an ill-formed source name by its position in logical declaration order, never echoing it, so two such names keep two records (`DiagnosticOwner` keys a whole-input record by its note). No writer changes: the G1012 result-step bullet's "a value it cannot encode is written as U+FFFD (PLAN G1624)" becomes "a value it cannot encode is written as U+FFFD, which after PLAN G1624 only the compiler's own directory in a Tatara load failure's message reaches (PLAN G1652)"; the writer's fault stays a defect's. A failing source name reaches no record but its own (R9-M27).
     - Acceptance moves (O-593 (a)): a project or solution file so named in a selected directory (accepted, now Blocked `ProjectLoadFailed_Kd`); an ill-formed input path (`run <exe>` ran it) or `--Manifest`, `--Report` or `--results-dir` value (dev built from, wrote to or stored at it); every command run from an ill-formed current directory with a relative input or none, a relative `--results-dir`, `build --Manifest` or `toolchain verify --Report` there, and `build --Native` started by hand there. The same failure, reported earlier: `check --Format json --Target x<D800>` (an option line, no document, for the unit's target-selection record) and `kimi test` over such a project file (an Input line for `CheckFaulted_Kd`, the identity's NFC normalization having thrown).
     - Tests: `CommandOptionsTest.AnArgumentIsReadByTheTable`, `ConsoleTests.AnOptionIsReadByTheOneTable` and `ConsoleTests.HostTextThatIsNotWellFormedFailsWhereItIsRead` (Windows: listed names, an input path, the current directory, `TMP`), `CheckSchedulerTest.AListedProjectNameThatIsNotWellFormedLeavesMembershipUndetermined`, `CheckServiceTest.SourceNamesAreInNfc` and `EachIndependentNameFailureIsReported`; each row with its well-formed twin.
     - Rejected: (b) the writers representing the value exactly (`"\ud800"`, which .NET's and Kimi's own JSON readers refuse; row 2b and `TMP` still need a rule); (c) `Unsupported_Kd`, a second failure kind at the same read points; (d) IMPL stating U+FFFD (two inputs, one document value; `check` needs a SPEC revision); a second check of source names beside IMPL 20.1's; an early return at the first ill-formed word.
@@ -40049,11 +40049,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     undecodable `z.kimi`; before, the failing source's syntax record and Sources entry, or no NFC record) and
     `CommandExecutionTest+ConsoleTests.ProjectIdentitiesCompareAsGiven` (exit 2 before). Mutants: the `Normalize` call fails the first
     and the third; the post-parse site fails the second's four rows.
-  - Known limit (PLAN G1702): in graph mode (every Test-mode unit and every project with Dependencies) `DependencyResolver.Load` reads
-    every node's product sources, the root's included, before `CheckFrontEnd`. Its first read failure is `Unloaded(ex)`, a
-    `ProjectPreparationFailed_Kd` note with the exception's message (`DependencyLock.Validate`), and preparation fails before any name
-    is checked. So the note can echo a failing path (with U+FFFD when ill-formed), and the names behind it are never checked, the
-    resolver stopping at a node's first read failure.
+  - Known limit (PLAN G1702), closed by R9-M33: a graph's first read failure was a note naming its path, before any name check.
   - Rejected: normalizing over the pinned data (a new normalizer for a rule IMPL does not state); requiring an NFC identity (it narrows
     IMPL 20.2's "nonempty string"); checking after `AddInput` (read records still name the source); parsing nothing on a name failure
     (it loses independent records); the check inside `Kotonoha.AddSources` (a silent skip for API callers); consuming fold-group
@@ -40348,6 +40344,73 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `version` after any leading dashes, in any case, is a request that runs no command (`KimiOptions.Usage` of the command help's
     next word names, or of every command; `DefaultCommand.VersionLine`)" and its "any other first word, the empty word included, and
     none run the default command on every word"; `DefaultCommand.VersionLine` is gone.
+- **R9-M33 A graph's source reads are established by the front end (PLAN G1702)** (Middle, 2026-12-03; Q-1032; Major; under the
+  owner's O-635 (A), IMPL 20.1, 20.5 and SPEC 18.4.2, 18.4.3, 23.1.2, 23.2.1, 23.2.2; amends R9-M12's G1010 and G1624 bullets and
+  closes R9-M27's known limit)
+  - Representation (new): `DependencySource(string LogicalPath, SourceContent? Content, Exception? Failure)`, exactly one of `Content`
+    and `Failure` set (`Project.ReadSources`' tuple shape). `DependencyResolver.Load` keeps each product source's read, its content or
+    its failure (classified where it reads, `CheckInputSource.IsReadFailure`, G1010), creates the node and reads the node's other
+    sources. A failure of the path, the project file, the configuration or the listing still fails the load (`Unloaded`; its notes
+    name the project file or its directory).
+  - Owner: a graph source's establishment moves from `DependencyResolver.Load` to `Project.CheckFrontEnd`, which passes
+    `source.Failure` where it passed `null`. A graph's reads then take the non-graph path: `Kotonoha.CheckNames` per module first
+    (R9-M27), then `AddInput` for each passing path, one `SourceReadFailed_Kd` or `DocumentDesynchronized_Kd` at each read failure's
+    path (SPEC 23.1.2); a failing-name source gets only its name's record (rule W). No bool, mode or parameter is added: the check,
+    test preparation, the language server and restore get one graph.
+  - Restore (the owner's O-635 (A), 2026-12-03): a source read is not resolution (SPEC 18.4.3: the loaded identity; IMPL 20.5: the
+    lock holds no source; SPEC 23.2.1: a source is a check's input). `kimi restore` exits 0 when resolution holds and locks the graph,
+    and `kimi check` reports `SourceReadFailed_Kd` at the unreadable path; `RestoreCommand` is unchanged (`Product.IsResolved`). IMPL
+    20.5's restore bullet states it. Rejected: (B), keeping exit 1 by a restore-only clause (one caller; it echoes the path again and
+    misses a read in a partition that fails for another reason).
+  - The undecided comparison (SPEC 18.4.2, "one content"): `SameInput` decides a difference in configuration, listing or the bytes of
+    a pair both inputs read (`ConflictingInput`, unchanged); with none, a pair holding a failed read leaves it undecided: false, with
+    `out unread` the first input whose read failed. The partition then fails with `InvalidProjectInput` "Inputs for <id>@<version>
+    cannot be compared: <path> ('<project file>') and <path> ('<project file>'); a source of '<project file>' could not be read.",
+    which names project files only: a merged input never becomes a node, so no front end would report its read. A decided
+    difference at a later pair wins. Restore fails there under both answers (O-635).
+  - Removed: the early return at a node's first read failure and its three stops (the node's other sources, its references, its
+    partition); the second form of one failure (a graph read was a `ProjectPreparationFailed_Kd` note at the project file, a
+    desynchronized document likewise), except in the undecided comparison, which is the merge's failure, not the read's; the literal
+    `null` in `CheckFrontEnd`; R9-M27's known limit; R9-M12's G1624 exception.
+  - Moves (Q13; no acceptance move in `check`, `test`, `emit`, `build` or the language server: every changed program holds a read
+    failure, or the name failure that replaces it, and is rejected before and after; `kimi test`'s preparation failure keeps its exit):
+    - M1, a Test-mode unit with an unreadable `z.kimi` beside `e<U+0301>.kimi`: −1 `ProjectPreparationFailed_Kd` (the read's note),
+      +1 `ProjectPreparationFailed_Kd` (NFC), +1 `SourceReadFailed_Kd`;
+    - M2, an unreadable `T<D800>.kimi`: the note becomes IMPL 20.1's positional one; its read record goes by rule W, so no output
+      holds the path;
+    - M3, n read failures in one node: −1 `ProjectPreparationFailed_Kd`, +n `SourceReadFailed_Kd`;
+    - M4, a read failure in a graph that otherwise resolves: added on rejected programs, the walk's other failures, lock records,
+      `PrepareModules`' records (`InvalidDependencyConfiguration_Kd`, `ModuleCountLimit_Kd`), IMPL 20.1's records and every other
+      source's syntax records; in the language server a desynchronized document in a graph is `DocumentDesynchronized_Kd` at the
+      document, no longer a note;
+    - M5, rule W in code: a source that is never established (of an input that is no node, of a partition that fails, or of a target
+      whose project checks or preparation failed) loses its read record; its establishment is reached only through `PrepareModules`'
+      `graph.IsResolved` and `CheckFrontEnd`'s `valid` gate, whose records are reported (graph-mode TestSources reads already sat
+      behind both). Swaps by code: a root's unreadable source beside a dependency's `IdentityMismatch` (the read's note before, the
+      mismatch's after); a dependency's unreadable source with no lock (the read's note before, "Dependency lock is missing; run
+      restore." after); `emit` of such a project whose target has no artifact row (−1 `ProjectPreparationFailed_Kd`, `Unsupported_Kd`
+      alone);
+    - M6, an undecided comparison: the note names the project files, not the source;
+    - M7, restore over an unreadable source: exit 1 to 0, the lock resolved, the Error line naming the path gone; a test dependency's
+      unreadable source loses its Warning line and its partition resolves. A graph failing for another reason loses the read's Error
+      line (exit 1 before and after), and M6's line becomes the undecided note.
+  - Tests: `CheckServiceTest.AGraphChecksNamesBeforeItEstablishesItsReads` (M1, M2 and the NFC twin, through `OverlayInputSource`'s
+    unreadable text), `EveryFailedSourceReadIsExplainedAtItsOwnInput` (now over Product and Test; Test is M3) and
+    `ADependencysUnreadableSourceIsReportedAtItsPath`; `DependencyResolutionTest.ASourceReadFailureIsCarriedInItsNode` (a product and
+    a test reference; `EachReadOfADependencyIsItsInputFailure`'s `main.kimi` row moved there with the design, its record to
+    `CheckServiceTest`, and its project-file row is `ADependencysProjectFileReadIsItsInputFailure`),
+    `AnUnreadSourceDoesNotStopItsNodesReferences` and `AnUnreadSourceLeavesASameReleaseComparisonUndecided` (undecided, and a decided
+    later pair's conflict); `LspProjectDiagnosticTest.DesynchronizedDocumentsBlockTheirChecksUntilResynchronized` (now with a
+    dependency row). Mutants: the early return fails every new row; `null` for the failure fails M1, its twin, M3's Test row, the
+    dependency row and the language server's graph row; a failed read compared as equal fails the undecided row; undecided at the
+    first unread pair fails the conflict row.
+  - Rejected: the note no longer naming the path (it closes the echo only: the names stay unchecked and the walk stops, SPEC 23.1.2);
+    the resolver checking names before reading (a second site of IMPL 20.1's check; folding is module-wide, R5-M175); the front end
+    reading the graph's sources (two reads of one file per compilation; the merge's bytes and the compiled bytes could differ under
+    the language server's snapshot); a failed read as a different content (invented evidence) or as the same content (a merged
+    input's read failure reaches no record); the read failing resolution only when the partition is unresolved (a try-then-fallback
+    that brings the path back).
+  - Open: the two read classifiers now feed one establishment site (PLAN G1746).
 
 ## Tatara (adopted 2026-11-19)
 
