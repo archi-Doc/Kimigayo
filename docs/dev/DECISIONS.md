@@ -39957,9 +39957,12 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `LoadForBuild` did not fill, as under `build --Native`, holds the defaults, which nothing reads there) and
     `SolutionLanguageVersion` (the solution's LangVersion) once, when the unit is loaded for the selection. Callers: `LoadProject`,
     either kind (so `PrepareProject` and `build --Native`), and, since R9-M30, the JSON form's load (`CheckJsonOutput.Create`
-    reads `LoadProject`; `Configure` is private). Readers (`Compilation`'s fallback and Debug, `BuildTarget`'s resolution, the project's target selection,
-    `TestCatalog`) and every command's step set neither. An implicit unit a solution lists takes its LangVersion too: it omits one
-    (dev's reading, kept). `BuildTarget`'s resolution repeats Compilation's fallback order (PLAN G1701).
+    reads `LoadProject`; `Configure` is private). Readers (`Project.LanguageVersion`, Compilation's Debug, the project's target
+    selection, `TestCatalog`) and every command's step set neither. An implicit unit a solution lists takes its LangVersion too: it
+    omits one (dev's reading, kept). `Project.LanguageVersion` states IMPL 20.2.2's order once (its own LangVersion, else
+    `SolutionLanguageVersion`, else the compiler's current version); `Compilation.Prepare` checks and records it and `BuildTarget`
+    resolves the graph in it (PLAN G1701, Q-1036). A value stored by `Configure` was rejected: an unconfigured unit (the server's, a
+    test's) would state the order again.
   - Separate: `CheckService.Run` sets a check unit's own target and Debug (SPEC 23.2.1; the server's units too), a fresh
     `{Target, Debug}` whose effect equals the command's for the envelope's unit. That is another contract, and it stays.
   - Removed: the assignments in `Build`, `PrepareRun`, `BuildCore` and `TestCommand`, `CheckJsonOutput`'s assignment (now the
