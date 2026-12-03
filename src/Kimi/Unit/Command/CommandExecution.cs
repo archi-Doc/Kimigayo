@@ -11,8 +11,8 @@ namespace Kimi.Command;
 // and fail the command (IMPL 20.3: exit 1); Project's results
 // render their own faults. An exception no result owns ends the command's own result as Faulted: one CheckFaulted_Kd (Exception), no
 // location (SPEC 23.2.3: an internal selection failure is Faulted with an Internal error; DIAGNOSTICS rule 9), exit 1. Cancellation,
-// an OperationCanceledException once the command's token is cancelled (IMPL 20.3; PLAN G1650), returns 130; any other is an exception
-// no result owns. No exception type decides a fault here. The command's arguments are read by KimiOptions.Read: each invalid option, a
+// an OperationCanceledException once the command's token is cancelled (DiagnosticFaults.IsCancellation; IMPL 20.3), returns 130; any
+// other is an exception no result owns. No exception type decides a fault here. The command's arguments are read by KimiOptions.Read: each invalid option, a
 // removed one by its removal (Tatara B6b4; IMPL 20.3.2), and each input the command's synopsis does not take (IMPL 20.3) is the
 // command's input error before its action runs, its text on standard error, so check --Format json writes no document (SPEC 23.3),
 // and exit 1; the action receives the options and the inputs.
@@ -42,7 +42,7 @@ internal static class CommandExecution
         {
             return await action(KimiOptions.From(values), inputs.ToArray()).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (DiagnosticFaults.IsCancellation(ex, cancellationToken))
         {
             kimigayo.WriteLine(DiagnosticSeverity.Error, "Command cancelled.");
             return 130;

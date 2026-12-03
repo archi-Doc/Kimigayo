@@ -9,12 +9,23 @@ namespace Kimi.Diagnostics;
 /// depends neither on the catalog nor on ordinary formatting; a test keeps it equal to the catalog entry. Its Note is the exception's
 /// chain, each link the type's full name and its message, outer first, joined by <c> ---&gt; </c>, its head kept under the Note limit
 /// so the outer type always shows; a contract violation's Note has the same form. <see cref="Create"/> alone forms it, and no caller
-/// forms its own (DIAGNOSTICS §6, PLAN G1014).
+/// forms its own (DIAGNOSTICS §6, PLAN G1014). Which exceptions enter the path is <see cref="IsCancellation"/>'s rule: every one but
+/// the entry's cancellation.
 /// </summary>
 internal static class DiagnosticFaults
 {
     /// <summary>The message before the fault description; the catalog template is this text followed by <c>{0}</c>.</summary>
     internal const string MessagePrefix = "The compiler failed internally: ";
+
+    /// <summary>Whether an exception is the entry's cancellation (SPEC 23.2.2: a cancelled unit check reports nothing; IMPL 20.3:
+    /// cancellation returns 130): an <see cref="OperationCanceledException"/> once the token the entry passed to the operation is
+    /// cancelled. Any other exception, another <see cref="OperationCanceledException"/> among them, is the operation's own failure; an
+    /// operation given no token has no cancellation (DECISIONS R9-M12).</summary>
+    /// <param name="exception">The exception that left the operation.</param>
+    /// <param name="cancellationToken">The token the entry passed to the operation.</param>
+    /// <returns>Whether the exception passes the operation's catch.</returns>
+    internal static bool IsCancellation(Exception exception, CancellationToken cancellationToken)
+        => exception is OperationCanceledException && cancellationToken.IsCancellationRequested;
 
     /// <summary>Describes a fault kind in the message.</summary>
     /// <param name="fault">The fault.</param>

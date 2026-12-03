@@ -96,7 +96,7 @@ internal static class CheckService
         {
             return create(state);
         }
-        catch (Exception ex) when (ex is not (PendingInputException or OperationCanceledException))
+        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
         {
             fault = ex.Message;
             return null;
