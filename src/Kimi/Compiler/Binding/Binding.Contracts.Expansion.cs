@@ -335,10 +335,17 @@ public sealed partial class Binding
     // A supplier's identity passes: each of its ground identity facts (G: the direct ones among DeclaredIdentityFacts; a supplied
     // instance, the supply of `Self.Next is K` at Self.Next, repeats a fact along longer paths, and its pairs would not follow), then,
     // where G holds one, each Decomposition pair of its T(G) (IdentityClasses.Decomposition, copied first: a table read may reopen the
-    // table), which forms no premise. A Contract with no scope (a built-in one) has none.
+    // table), which forms no premise. A judged intrinsic Contract has no expansion: a refinement parent without members (SPEC 8.4.3;
+    // IntrinsicContract.Judged) states no Constraint. Every other supplier has its scope.
     private void AddIdentityPasses(BoundContract shape)
     {
-        if (this.scopes.GetValueOrDefault(shape.Symbol.Declaration) is not { Constraints: { DeclaredIdentityFacts.Count: > 0 } environment } scope)
+        if (IntrinsicContract.Of(shape.Symbol.Intrinsic).Judged)
+        {
+            return;
+        }
+
+        var scope = this.scopes[shape.Symbol.Declaration];
+        if (scope.Constraints is not { DeclaredIdentityFacts.Count: > 0 } environment)
         {
             return;
         }

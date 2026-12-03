@@ -592,6 +592,11 @@ public sealed partial class RecursiveContractTest
     [InlineData("ps-lib-mix-grow", "contract D\n    associate P is Iterator\n    associate Next is D\n    Self.(D).P is Owned\n    Self.(D).P.(Iterator).Item is Option<(Slice<i32>{k}, Self.(D).Next.(D).P.(LendingIterator).LentItem(k.source))>\n", "Unsupported_Kd: contract D")]
     [InlineData("ps-match", "contract PathMatch\n    associate Next is PathMatch\n    associate Alt is PathMatch\n    associate Up\n    Self.(PathMatch).Up is Self.(PathMatch).Next.(PathMatch).Up\n    Self.(PathMatch).Alt.(PathMatch).Up is Option<Self.(PathMatch).Up>\n", "Unsupported_Kd: contract PathMatch")]
     [InlineData("ps-at", "contract E\n    associate Next is E\n    associate Up\ncontract D\n    associate P is E\n    Self.(D).P.(E).Up is Option<Self.(D).P.(E).Next.(E).Up>\n", "Unsupported_Kd: contract D")]
+    // Pinned at their current cell, not SPEC's (G563-9 item 2; PLAN's class 1 row naming both twins, fixed by G563's d4): an ancestor's
+    // clause that closes a growing cycle only in its refiner's view stays accepted (I: in K's view Next is a K, so X is Option<Next.Next.Y>;
+    // SPEC 8.3.3 makes it InvalidConstraint_Kd at K only). A refiner reads only its direct facts; the ancestor's passes are its own view's.
+    [InlineData("r-inh-grow", "contract Base\n    associate Next is Base\n    associate X\n    associate Y\n    Self.(Base).X is Option<Self.(Base).Next.(Base).Y>\ncontract K: Base\n    Self.(Base).Next is K\n    Self.(Base).Y is Self.(Base).X\n", "")]
+    [InlineData("r-inh-own-grow", "contract Base\n    associate Next is Base\n    associate X\n    associate Y\n    Self.(Base).Y is Self.(Base).X\ncontract K: Base\n    Self.(Base).Next is K\n    Self.(Base).X is Option<Self.(Base).Next.(Base).Y>\n", "")]
     public void AGrowingProjectionPathIsItsContractsError(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G563]", program + "()\n", records);
 
