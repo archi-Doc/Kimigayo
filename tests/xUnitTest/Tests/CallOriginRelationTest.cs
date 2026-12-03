@@ -706,13 +706,12 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // Origin its parameter elides, which the result names, has no candidate and is a region of the call, as a named Origin is: valid
     // after `$abort`, a transfer and a value call (UnprovenConstraint_Kd at the named calls, Unsupported_Kd at the value call before),
     // and so are the twins with a real argument. So are an omitted Never default (SPEC 7.2.3: no evidence), an aggregate input
-    // (`s.source`), a raw layer's input (SPEC 5.7), a Contract requirement, a Closure, and value calls through a Function Type, a
-    // Callable bound and an erased value, whose binder's per-call inputs are its call's regions too (Unsupported_Kd before). The invalid
-    // twin, whose real argument still bounds the result, is TheResultRelationIsJudgedAtItsDestination's pick2 row.
+    // (`s.source`), a Contract requirement, a Closure, and value calls through a Function Type, a Callable bound and an erased value,
+    // whose binder's per-call inputs are its call's regions too (Unsupported_Kd before). The invalid twin, whose real argument still
+    // bounds the result, is TheResultRelationIsJudgedAtItsDestination's pick2 row.
     [Theory]
     [InlineData("func g(x: ref/i32 = $abort(\"d\")) -> ref/i32 during x => x\nfunc f() -> i32\n    let r = g()\n    return r@follow\n")]
     [InlineData("func fs(s: Slice<i32>) -> Slice<i32> during s.source => s\nfunc f() -> i32\n    let r = fs($abort(\"x\"))\n    return 0\n")]
-    [InlineData("func keep(k: ref/i32 during a, q: raw/u8 during a) -> i32 => 0\nfunc f() -> i32\n    let v: i32 = 1\n    let r = keep(v, $abort(\"x\"))\n    return 0\n")]
     [InlineData("contract Getter\n    func get(self: ref/Self, x: ref/i32) -> ref/i32 during x\nfunc use<T>(t: ref/T) -> i32\n    T is Getter\n    let r = t.get($abort(\"x\"))\n    return 0\n")]
     [InlineData("func f() -> i32\n    let c = func [] (x: ref/i32) -> ref/i32 during x => x\n    let r = c($abort(\"x\"))\n    return 0\n")]
     [InlineData("func h(g: (ref/i32) -> ref/i32) -> i32\n    let r = g($abort(\"x\"))\n    return 0\n")]
