@@ -28,12 +28,12 @@ public sealed class CommandExecutionTest : IDisposable
     // code, exit 1; an exception no result owns ends the command's own result as Faulted: one CheckFaulted_Kd (Exception), exit 1
     // (SPEC 23.2.3: an internal selection failure is Faulted; DIAGNOSTICS rule 9); cancellation returns 130. Rows, the expected record
     // first:
-    // - The message, no code: a missing input (build, check, restore), a directory without projects, the usage errors (build, build
-    //   --Native, restore's input), an unknown command (the reader's input error: PLAN G1703), run's selection, the toolchain's calls
-    //   (a missing manifest, run --no-build without a build on a host that runs its Windows target, a missing executable), restore's
-    //   lock write (an output failure naming the lock, then the system's message, which is the host's: PLAN G1257), a malformed
-    //   solution file and two files nested deeper than the configuration reader reads (the parse of a user's file is the file's
-    //   failure), and a project file check cannot read (the load's reason, PLAN G1010).
+    // - The message, no code: a missing input (build, check, restore), a directory without projects, the reader step's usage checks
+    //   (build, build --Native, restore's input count), an unknown command (the reader's input error: PLAN G1703), run's selection,
+    //   the toolchain's calls (a missing manifest, run --no-build without a build on a host that runs its Windows target, a missing
+    //   executable), restore's lock write (an output failure naming the lock, then the system's message, which is the host's: PLAN
+    //   G1257), a malformed solution file and two files nested deeper than the configuration reader reads (the parse of a user's file
+    //   is the file's failure), and a project file check cannot read (the load's reason, PLAN G1010).
     // - CheckFaulted_Kd: the host's console throwing at the selected project's line (build with a type the toolchain's classification
     //   lists, which printed as a plain failure, and with one it does not, which escaped the command; check and emit), at the line after
     //   the projects (printed as a plain failure), at restore's lock line, and at the line that renders a toolchain failure (escaped).

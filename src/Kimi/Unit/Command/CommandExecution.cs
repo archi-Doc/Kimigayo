@@ -14,15 +14,23 @@ namespace Kimi.Command;
 // an OperationCanceledException once the command's token is cancelled (DiagnosticFaults.IsCancellation; IMPL 20.3), returns 130; any
 // other is an exception no result owns. No exception type decides a fault here. The command's arguments are read by KimiOptions.Read: each invalid option, a
 // removed one by its removal (Tatara B6b4; IMPL 20.3.2), and each input the command's synopsis does not take (IMPL 20.3) is the
-// command's input error before its action runs, its text on standard error, so check --Format json writes no document (SPEC 23.3),
-// and exit 1; the action receives the options and the inputs.
+// command's input error, as is a failure of the command's usage check (usage: its word-only rule, IMPL 20.3, 20.3.2), run when the
+// reader finds none; each is printed before the action runs, its text on standard error, so check --Format json writes no document
+// (SPEC 23.3), and exit 1; the action receives the options and the inputs.
 internal static class CommandExecution
 {
-    // The reader's errors, invalid options and inputs the synopsis does not take, are written before a command opens its inputs,
-    // including the language server's protocol streams.
-    internal static bool TryReadOptions(Kimigayo kimigayo, string command, string[] arguments, out ILookup<string, string> values, out List<string> inputs)
+    // The reader step, every caller's, the language server's included (R9-M25): the reader's errors (invalid options and inputs the
+    // synopsis does not take) and, when there is none, the usage check's message, each written before a command opens its inputs,
+    // including the language server's protocol streams. usage is the command's word-only rule (DECISIONS R9-M12): it reads the
+    // reader's values, every occurrence (R9-M13), and the inputs, nothing else, and gives its one message or null.
+    internal static bool TryReadOptions(Kimigayo kimigayo, string command, string[] arguments, Func<ILookup<string, string>, IReadOnlyList<string>, string?> usage, out ILookup<string, string> values, out List<string> inputs)
     {
         values = KimiOptions.Read(command, arguments, out inputs, out var errors);
+        if (errors.Count == 0 && usage(values, inputs) is { } failure)
+        {
+            errors.Add(failure);
+        }
+
         foreach (var error in errors)
         {
             kimigayo.WriteLine(DiagnosticSeverity.Error, error);
@@ -31,9 +39,9 @@ internal static class CommandExecution
         return errors.Count == 0;
     }
 
-    internal static async Task<int> Execute(Kimigayo kimigayo, string command, string[] arguments, CancellationToken cancellationToken, Func<KimiOptions, string[], Task<int>> action)
+    internal static async Task<int> Execute(Kimigayo kimigayo, string command, string[] arguments, CancellationToken cancellationToken, Func<ILookup<string, string>, IReadOnlyList<string>, string?> usage, Func<KimiOptions, string[], Task<int>> action)
     {
-        if (!TryReadOptions(kimigayo, command, arguments, out var values, out var inputs))
+        if (!TryReadOptions(kimigayo, command, arguments, usage, out var values, out var inputs))
         {
             return 1;
         }
