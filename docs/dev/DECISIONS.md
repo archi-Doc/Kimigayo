@@ -11632,7 +11632,7 @@ its close)
     nodes are pooled across runs: a warm pass allocates nothing.
   - Open: N3, ProjectionSpecification publishing an inherited binding's source path with the base subject, so the walk loses its
     inherited arm (PLAN G328; the source and its base are computed inside the path-level ResolveAssociated, not with the receiver);
-    a pair target's projection is also reported UnprovenConstraint_Kd at its Field on dev (PLAN G327, SPEC 8.8.1).
+    a pair target's projection was also reported UnprovenConstraint_Kd at its Field (PLAN G327, SPEC 8.8.1) until R7-M220 (R7-C6 b).
   - Superseded in part by BU-128 (R7-V5b-1, the owner's O-70 (a)): "a cycle of binding nodes alone is its conformance's error" no longer holds; a binding-only inline cycle is judged at the binding, and `Binding.InlineLayouts.cs`' "no record for a binding node" is withdrawn.
   - Its inherited arm (the walk's re-resolution on the base clause's instance) is superseded by BU-141 (G631 part 1): an inherited path's
     binding is the heir's node.
@@ -34989,6 +34989,20 @@ Replace with:
   - **Supersedes:** R4-M120 (A5's raw addresses); R4-M252 (the per-entry tier) and the rest-tier parts of R4-M198 and R4-M199 (Limit by rest); R7-M129 (`tabling`'s rested parents); the own-step parts of R4-M234, R4-M235, R4-M238, R4-M244 and R7-M183, with R4-M234 and R4-M244 whole (Lent is deleted whole); G1276's and G1301's own-step and tabling parts.
     R4-M183 (O-60) in its raw part: E where S carries Φ_E, or Φ_N and no direct Loan; a set naming neither reaches nothing. R4-M186: its must-null part closes (Keep's branch). R4-M70 keeps the Opaque exposure.
   - **Q5.** Commit 0: src +39 -6 (net +33). Commit 1: tests +312 -1 (net +311). Commit 2: src +141 -1283 (net -1142); tests +486 -1293 (net -807). Commit 3: src +295 -516 (net -221); tests +19 -92 (net -73). Commit 4: tests +78 -57 (net +21).
+- **R7-M220 R7-C6 b: a subject names its Type; an owner-proven Type parameter is its own target; the index reads the abstract Type
+  (PLAN G201, G202, G327, G401).** Decision: (1) A Constraint's subject and a projection's receiver name a pair target's own Type with
+  no role obligation (SubjectType, Binding.Types; the clause path's inline arm is its first caller, AssociatedTypes' projection
+  receiver its second): SPEC 8.1.1 restricts only a standalone value-Type use, and SPEC 8.2.1 and 8.2.3 make a subject none. A
+  standalone use (`Option<T>`) keeps its role record. A receiver written with Type arguments (`T<i32>.(Has).Out`) is no bare name: it
+  is bound as written and keeps its InvalidTypeFormation_Kd (SPEC 8.1.3; C6B-F7). Record moves (Q13): acceptance of g202,
+  g202-subject, g202-param, g202-origin, g327-rc, g327-own and TypeIdentityTest's G925 twins `oc1x-proj-rc-g2` and `r-proj-head-g2`;
+  g327-bad's false record at W goes; the G925 rows `oc1x-proj-rc` and `r-proj-head` (the Middle's C-365 C3 M2 consent rows) lose
+  their role records at the receiver `A`, two each, keep their InvalidConstraint_Kd and stay rejected (C6B-F4; the Middle's consent,
+  BOARD 11-29 03:10). (2) DirectTarget's Type-parameter arm reads IsAbstractBinding: a Type parameter its premises prove owner
+  (O-311 (a), BU-207) is its own target (SPEC 8.1.1's owner row, 8.7.2, 8.7.3), as FormsUnder already says; its readers (the
+  substitution, a call's pair-target inference, a family's Target transform) move with it. (3) The user index's premise arm reads
+  BoundType.IsAbstractType (SPEC 4.7.1, 8.2.3) in place of a Kind test. Rejected: a second parent test beside IsDirectObjectTarget;
+  re-deciding at the Definition deadline whether an obligation's use is a subject. Amends BU-65's G327 sentence.
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
