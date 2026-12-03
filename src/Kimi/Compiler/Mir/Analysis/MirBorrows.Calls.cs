@@ -16,12 +16,9 @@ namespace Kimi.Compiler.Mir;
 // callee operand, read before the Moves, and a store into it takes W as any argument's (ER-closure-stores; SPEC 15.8.2, DECISIONS R4-M148).
 // At a referent store (CallRetention.ReferentStores, a per-output membership: an operation of SPEC 4.6 to 4.9 writes through its exclusive
 // receiver only what it refers to, 4.9.6) the store reaches W's first step alone (Referents; R4-M143), and the destruction the operation's
-// published row lists is composed at the call after its rows (SPEC 4.9.6, 15.6.4; MirBorrows.Destructions' Destroying, PLAN G264). A store
-// through a stated raw layer at a written input's own address (its own, or one it holds by value at any holder: an element, a Field, a
-// payload) also writes the storage its Origin covers (Cover, PLAN G338, G583), and with an argument naming nothing only that (Keep;
-// MirBorrows.Reach's ReachesE). Input: the state before the Call, its inspection Loans ended (R-a, MirBorrows.Endings), its terminator, and whether the
-// checks replay
-// runs (`replaying`, Carry's); the Call's plan.
+// published row lists is composed at the call after its rows (SPEC 4.9.6, 15.6.4; MirBorrows.Destructions' Destroying, PLAN G264). Input:
+// the state before the Call, its inspection Loans ended (R-a, MirBorrows.Endings), its terminator, and whether the checks replay runs
+// (`replaying`, Carry's); the Call's plan.
 // Output: the Call's entries: its arguments' Moves, its inputs' values into the result and into the holders W reaches, the values of the
 // inputs an output sources into the write slot of each holder its store reaches (Keep, Sourcing;
 // MirBorrows.Holders' WriteSlots), and the result into the destination, whose write slot takes what it puts there (MirBorrows.Flow's Store,
@@ -111,11 +108,9 @@ internal sealed partial class MirBorrows
 
         foreach (var written in this.planned is null ? default : this.planned.Writes)
         {
-            this.Cover(call, written.Output, this.planned!.Result.Kinds.Length);
-            this.Keep(state, call, this.planned, written);
+            this.Keep(state, call, this.planned!, written);
         }
 
-        this.covering.Clear();
         for (var p = 0; p <= call.Count; p++)
         {
             if (this.argValues[p] != 0 && this.AnyEntry(this.argValues[p]) && !this.NoStore(call, p) && this.OutputAt(this.planned, p) is null)
@@ -140,9 +135,9 @@ internal sealed partial class MirBorrows
     }
 
     // The store through one output: W from its argument's value (at a referent store, its first step alone; R4-M143), each holder taking its
-    // storage's record (Received) (Deliver). With covering inputs (Cover), W from theirs too (PLAN G338); an argument whose value names
-    // nothing (null, or a raw value: SPEC 5) has no first step of its own (MirBorrows.Reach's ReachesE). A Drop's drops store through the same path (MirBorrows.Destructions). `plan` is
-    // the retention `written` belongs to, a Call's or a drop row's: the walk composes as it does (walkComposes).
+    // storage's record (Received) (Deliver). An argument whose value names nothing (null, or a raw value: SPEC 5) has no first step of its
+    // own (MirBorrows.Reach's ReachesE). A Drop's drops store through the same path (MirBorrows.Destructions). `plan` is the retention
+    // `written` belongs to, a Call's or a drop row's: the walk composes as it does (walkComposes).
     private void Keep(ulong[] state, in MirTerminator call, CallRetention plan, OutputRetention written)
     {
         this.walkComposes = plan.Composes;
@@ -154,7 +149,7 @@ internal sealed partial class MirBorrows
         BoundType? referent = input is { Kind: BoundTypeKind.Semantics, Components: [var to, ..] } ? to : null;
         // The Φ_E rule's site 1: where the walk's input key lies wholly in the callee's kept binding (KeptKey), the first step is route 1,
         // the named step (Referents).
-        var root = this.covering.Count == 0 && this.KeptKey(this.punKeys[this.Key(this.InputKey(call, position, input), this.Fold(written), cases.View)], written)
+        var root = this.KeptKey(this.punKeys[this.Key(this.InputKey(call, position, input), this.Fold(written), cases.View)], written)
             ? MirWrites.Named : MirWrites.Through;
         this.Referents(this.argValues[position], root);
 

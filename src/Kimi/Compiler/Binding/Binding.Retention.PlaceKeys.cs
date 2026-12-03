@@ -25,7 +25,7 @@ namespace Kimi.Compiler;
 // PlaceKey.ErasedPart; SPEC 16.3.3); total over what Binding accepts (an unbound part: Type null, one Unsupported entry);
 // allocates nothing warm. The `self` test reads the step Holdings publishes (Own; Own with Raw on a past entry),
 // never the raw Origin role (DECISIONS BU-24).
-// Must not: decide a pun, a covering, a designation or what a hidden layer reaches (A5's), read a solved Origin, a call's arguments or
+// Must not: decide a pun, a designation or what a hidden layer reaches (A5's), read a solved Origin, a call's arguments or
 // retention (the storage walk's limit included).
 
 /// <summary>A Place's key by its path from a root (SPEC 5.7 Origins, Reading a Field, Writing a Field; C-189): Holdings' key (the kept

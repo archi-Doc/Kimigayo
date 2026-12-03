@@ -1,8 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Runtime.InteropServices;
-using SemanticsKind = Kimi.Compiler.Parsing.SemanticsKind;
-
 namespace Kimi.Compiler.Mir;
 
 // A5's Call contract records (A3 5, Calls; E14; SPEC 7.2.3, 15.8.2; DECISIONS R4-M51, R4-M63, R4-M93, R4-M148, R4-M154): the retention a
@@ -15,7 +12,7 @@ namespace Kimi.Compiler.Mir;
 // operand position (resultKinds) and its untie (StorageRetention.Untie), the contract's retention whose Writes the Call stores through (planned), its
 // slots' operand positions (slotPositions) and the outputs the call writes only where their receiver refers to (its referent stores,
 // CallRetention.ReferentStores, by position); Retaining, the CallRetention of a callee's contract; Broken, a Value call whose declared
-// signature does not number its operands; Cover, a written input's covering inputs by position (covering).
+// signature does not number its operands.
 // - A callee's contract: its records, slots to positions (Position: a Closure callee's input 0, its call receiver, at the callee operand,
 //   position call.Count, where TyCtxt.HasReceiverInput says the contract has it; every other slot as MirCallee.Position maps it), and an
 //   intrinsic's Value for the operand the builder adds beyond its declaration. The records and the referent stores map through the one
@@ -25,10 +22,6 @@ namespace Kimi.Compiler.Mir;
 //   its declaration's untied result, a fresh anchor tied to no argument (SPEC 15.6).
 // - G136 (R4-M148): a Value call whose declared signature's inputs are not its operands is a broken contract: Planned maps no record of
 //   it and the checks record InternalInvariant_Kd at the call (MirBorrows.Locations).
-// - G338 (SPEC 5.2.1 Retained dependencies, 5.7's table): Cover, the inputs whose storage a written input's stated raw layers address,
-//   those at its own address (TyCtxt.OwnLayers: the parts it holds by value, at any holder; PLAN G583), Binding's reading of
-//   their members (TyCtxt.LayerMembers), a direct callee's or a Function Item's declaration (PLAN G584). An argument whose value names
-//   nothing (null, or a raw value: S1-h18) gives no first step of its own (MirBorrows.Reach's ReachesE).
 // - P9 (SPEC 7.2.3, R4-M93): a default template's call keeps each input's Content in its untied result: its inputs are the prologue's
 //   shared borrows of the slots, and each input's Content, its slot's value, reaches the result; no store (the omitting call's own
 //   records apply the default's raw stores, SPEC 7.2.3, 5.2.1 Retained dependencies; R4-M116 PQ-5).
@@ -39,9 +32,6 @@ namespace Kimi.Compiler.Mir;
 // Limit and the Deep part as OwnershipDepthLimit_Kd at the call (R4-M51, R4-M153, MirBorrows.Locations).
 internal sealed partial class MirBorrows
 {
-    private readonly List<int> covering = []; // By operand position: the inputs whose storage the store being kept also writes (Cover).
-    private readonly List<BoundType> coverInputs = []; // Cover's scratch: the callee's instantiated inputs.
-    private readonly List<OwnLayer> ownLayers = []; // Cover's scratch: the parts at the written input's own address (TyCtxt.OwnLayers).
     private RetentionKind[] resultKinds = []; // A Call's result kinds by operand position (Planned).
     private int[] slotPositions = []; // A Call's contract slots' operand positions (Planned).
     private int[] referentStores = []; // A Call's referent stores by operand position (Planned; CallRetention.ReferentStores).
@@ -109,82 +99,6 @@ internal sealed partial class MirBorrows
     // (TyCtxt.HasReceiverInput, read through one Semantics layer), else -1.
     private int Receiver(in MirTerminator call)
         => call.Callee.Kind == MirCalleeKind.Value && cases.TypeOf(call.Operand) is { } callee && types.HasReceiverInput(callee) ? call.Count : -1;
-
-    // G338 (SPEC 5.2.1 "storage a pointer addresses `during o` is covered by the Loans of `o`", 5.7's table): into `covering`, the operand
-    // positions of the borrows the stated raw layers at a written input's own address belong to among the call's inputs, whose holders the
-    // store through those layers writes (Referents, Writes) beside its argument's. Binding publishes the layers (TyCtxt.OwnLayers: the
-    // parts the input holds by value, at any holder; PLAN G583) and each one's members (TyCtxt.LayerMembers). None unless the input
-    // holds a layer and every part it lists is a layer stepping Exclusive whose members are all exclusive inputs' outer borrows: an
-    // unstated, `static` or `during self` layer, a borrow, a slot keeper's or a shared member's storage has no first step here, so W stays
-    // its argument's. A Value callee's declaration is that of the Function Item it calls (TyCtxt.CalledItem), under its Item
-    // substitution (TyCtxt.SubstOfItem; SPEC 7.7.4, 15.6.4 "for direct and indirect calls alike"; PLAN G584). None for another Value
-    // callee: a Closure's or an erased value's written Origin names an enclosing one, whose storage the call's inputs need not cover. A
-    // keeper only the declaring Type holds is no input of the call.
-    private void Cover(in MirTerminator call, int output, int count)
-    {
-        this.covering.Clear();
-        this.ownLayers.Clear();
-        var item = call.Callee.Kind == MirCalleeKind.Value ? types.CalledItem(cases.TypeOf(call.Operand)) : null;
-        BindingSymbol? symbol;
-        Subst? subst;
-        if (call.Callee.Kind != MirCalleeKind.Value)
-        {
-            (symbol, subst) = (call.Callee.Symbol, call.Callee.Subst);
-        }
-        else
-        {
-            (symbol, subst) = item is not null && types.SubstOfItem(item) is { } bound ? (item.Symbol, bound) : default;
-        }
-
-        if (symbol is null || this.CoverInput(symbol, subst, output) is not { } written || !types.OwnLayers(PlaceKey.Root(written), [], this.ownLayers))
-        {
-            return;
-        }
-
-        if (this.ownLayers.Count == 0 || this.ownLayers.Exists(static x => x is not { Layer: not null, Step: HoldStep.Exclusive }))
-        {
-            return;
-        }
-
-        this.coverInputs.Clear();
-        for (var slot = 0; slot < count; slot++)
-        {
-            if ((slot == output ? written : this.CoverInput(symbol, subst, slot)) is not { } input)
-            {
-                return;
-            }
-
-            this.coverInputs.Add(input);
-        }
-
-        var complete = true;
-        foreach (var (layer, _, _) in this.ownLayers)
-        {
-            complete &= types.LayerMembers(layer!, CollectionsMarshal.AsSpan(this.coverInputs), this.members) && this.members.Count > 0;
-            foreach (var (input, referent, exclusive) in this.members)
-            {
-                complete &= exclusive && this.coverInputs[input] is { Semantics: SemanticsKind.Uniq, Components: [var to] } && ReferenceEquals(to, referent);
-                if (!this.covering.Contains(this.slotPositions[input]))
-                {
-                    this.covering.Add(this.slotPositions[input]);
-                }
-            }
-
-            this.members.Clear();
-        }
-
-        if (!complete)
-        {
-            this.covering.Clear();
-        }
-    }
-
-    // A contract slot's declared Type under the call's substitution (Cover); null where it does not substitute.
-    private BoundType? CoverInput(BindingSymbol symbol, Subst? subst, int slot)
-    {
-        var declared = types.Signature(symbol, null, slot, out _);
-        return declared is null || subst is null ? declared : types.ReadableInstance(declared, subst);
-    }
 
     // G136 (R4-M148): whether a Value call's declared signature numbers inputs other than its operands, a broken contract.
     private bool Broken(in MirTerminator call)

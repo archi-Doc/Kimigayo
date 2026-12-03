@@ -6,7 +6,7 @@ namespace Kimi.Compiler;
 // storage (Binding.Storage.cs; SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-39, BU-41, BU-46; R4's constraint 2): the authority such a
 // layer's Origin can keep (StoredStep, which A5's addresses read), the borrows it belongs to (RawMembers, A5's holding walk), the parts a
 // written input holds at its own address (OwnLayers) and the borrows each stated layer there belongs to among a call's inputs
-// (LayerMembers), which A5's Cover reads, a Place's key (PlaceKey) one step along its path (Select, Base) or to the part at its own
+// (LayerMembers, without a reader until B2 deletes it), a Place's key (PlaceKey) one step along its path (Select, Base) or to the part at its own
 // address (Leading; C-189, C-211), which A5 reads (Select: its Place walk until A3a, MirBorrows.Lent; Leading: W's designation
 // judge until A3b, MirBorrows.Reach's Designates), whether a declaration states a
 // layer without an Origin (RawStated, Binding's), the stored parts through which a walk reaches the instance storing it
@@ -180,10 +180,10 @@ internal sealed partial class TyCtxt
     internal bool LayerMembers(BoundType layer, ReadOnlySpan<BoundType> inputs, List<RawMember> members) => binding.LayerMembers(layer, inputs, members);
 
     // SPEC 5.2.1 Retained dependencies, 5.7 Calls, Reading and Writing a Field, 15.6.4 (PLAN G583, G598, C-189): the parts the value at a
-    // Place's key holds at its own address, Binding's one reading (Binding.OwnLayers), so that the storage walk's output fold and A5's
-    // covering and W's keys enumerate the same raw layers by one criterion. Input: a PlaceKey: a call input's PlaceKey.Root(input) (a
-    // contract slot's declared Type under a call's substitution, no Written, no Holder, no dereference), a Closure call's receiver key
-    // (ReceiverKey), an erased destruction's receiver key (ErasedReceiverKey), or a Place's key, Select's fold of its path from its root.
+    // Place's key holds at its own address, Binding's one reading (Binding.OwnLayers), so that the storage walk's output fold and W's keys
+    // enumerate the same raw layers by one criterion. Input: a PlaceKey: a call input's key (W's InputKey: ParameterKey, or
+    // PlaceKey.Root(input) for a value or intrinsic callee), a Closure call's receiver key (ReceiverKey), an erased destruction's
+    // receiver key (ErasedReceiverKey), or a Place's key, Select's fold of its path from its root.
     // At its own address means the storage walk's by-value relation (Binding.ByValue) applied recursively at any holder: Tuple and fixed-array elements, a struct's Fields and base, an enum's
     // Case payloads (a Case key: its payload's components with the Case's written Types), a Closure's environment bindings, a pair layer's owner case, an own step's payload or elements (`obj/T`,
     // Array, Dictionary, `string`) and a `Loan<T>`'s argument (each part listed past it marked OwnLayer.Loan: a Type argument has no address,
@@ -202,9 +202,9 @@ internal sealed partial class TyCtxt
     // Field); (null, step, Past) for each other part that reaches storage (a borrow or pair case, an rc or arc view, an abstract, erased or
     // unbound part); nothing for a part with no entry. Past is the key past the entry, with the path's last dereferenced layer past it
     // (Binding.PastThrough). Unsupported is never a stated Origin: a reader takes it as no answer (A5: a located Unsupported_Kd or Φ kept,
-    // never a dropped Φ). The step is not the walked signature's cap (RawStepAt), which a covering needs not; a borrow entry keeps
+    // never a dropped Φ). The step is not the walked signature's cap (RawStepAt); a borrow entry keeps
     // Holdings' step (review N12). The key holds Types only (PlaceKey.Through, a layer Type as every MIR Type is), so MIR reads no Origin
-    // from it but through the readers the raw Origin role ratchet covers (review N14). False at Binding's Limit. Total over what Binding accepts, a function of the key, allocating nothing warm. Must not decide a covering or a pun
+    // from it but through the readers the raw Origin role ratchet covers (review N14). False at Binding's Limit. Total over what Binding accepts, a function of the key, allocating nothing warm. Must not decide a pun
     // (A5's), read a call's arguments or solved Origins, or test a Type's Kind or Semantics to restrict a form.
     internal bool OwnLayers(PlaceKey at, ReadOnlySpan<PairCase> cases, List<OwnLayer> into) => binding.OwnLayers(at, cases, into);
 
@@ -227,8 +227,7 @@ internal sealed partial class TyCtxt
     // a raw pointer's pointee, a borrow's or view's referent, an owning handle's payload, a collection's element, a pair layer's target).
     // A slot is replaced by the holding value's binding (the kept part, StoredParts). The path's dereference past a value is PathOrigin's
     // one rule (Binding.Dereferenced over Reached), a `during self` layer first read as ReadHolder reads it. A struct's base is selected
-    // by Base. Total: an unbound part gives Type null. A function of (at, part); allocates nothing warm. Must not decide a pun or
-    // covering (A5's).
+    // by Base. Total: an unbound part gives Type null. A function of (at, part); allocates nothing warm. Must not decide a pun (A5's).
     internal PlaceKey Select(PlaceKey at, int part, ReadOnlySpan<PairCase> cases) => binding.Select(at, part, cases);
 
     // SPEC 5.7 (C-189): the key of a struct's base Place (MIR's Base, once per depth): its kept base (StoredParts' parent), inline, the
@@ -246,7 +245,7 @@ internal sealed partial class TyCtxt
     // array's Type states its element at any length), so a reader takes the part of an element step without a null test; a null Type has
     // `element` false. Reads no length: whether an array has an element is its reader's (A5's Sized). The answer's Type is a function of
     // the key's Type, so a reader steps a Type that has no path (a written or stride Type, a chain row) as PlaceKey.Root of it. Total, a
-    // function of the key; allocates nothing warm. Must not decide a pun, a covering or a designation (A5's).
+    // function of the key; allocates nothing warm. Must not decide a pun or a designation (A5's).
     internal PlaceKey Leading(PlaceKey at, ReadOnlySpan<PairCase> cases, out bool element)
     {
         element = at is { Case: < 0, Type.Kind: BoundTypeKind.FixedArray };
