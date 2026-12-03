@@ -116,7 +116,7 @@ public sealed partial class Binding
     // which every Closure Type names (ClosureType); a Function Item's, for a function nested in a body, root functions included
     // (EnclosingBody), is what it inherits (InheritedEnvironment), read from its declaration, and none for any other function, whose bound
     // arguments are its whole dependence.
-    // A signature is unreadable, none, where its header did not bind (an Item's function, the Type BindConcreteClosure starts with).
+    // A signature is unreadable, none, where its header did not bind (an Item's function, the Type FormClosure starts with).
     private (BoundType? Signature, Koto Binder)? CallSignature(BoundType type)
     {
         if (type.Kind == BoundTypeKind.Function)
