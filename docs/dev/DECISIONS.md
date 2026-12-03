@@ -40018,8 +40018,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     write through it. So do the reader's option and input errors (`CommandExecution.TryReadOptions`, which replaces R9-M20's direct
     writer) and `test`'s errors entries. A product is written to standard output by its owner (IMPL 20.3's list).
   - No command redirects `Console.Out`: the swaps in CheckJsonOutput, TestCommand (with G1012's restore frame) and LspCommand are
-    removed. The console colors by severity on every stream, as `ConsoleService` does; plain bytes on a redirect would be a rule for
-    every report (PLAN G1666). Tatara's terminal session follows the rule: its reports bypass SimplePrompt's tracked writer, as a run
+    removed. The console colors by severity only when standard error is a terminal (amended by PLAN G1666 below). Tatara's terminal
+    session follows the rule: its reports bypass SimplePrompt's tracked writer, as a run
     program's output does.
   - Moved: the stream's choice, from three swaps and two writers to the registration.
   - Tests: `CommandExecutionTest+ConsoleTests.AReportIsWrittenToStandardErrorAndAProductToStandardOutput` (the CLI's own unit: a
@@ -40028,6 +40028,19 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     stream; the rule the removal needs, standard output holding only the product, is guarded by the JSON rows and
     `LspProcessTest.AssertOnlyFrames`.
   - Rejected: a severity split; a swap in `Main` or at the command entry; a writer choice in Arc.Unit's `ConsoleService`.
+  - Amended by PLAN G1666 (R9, Q-1014, 2026-12-03; the owner's O-629 (a)): a report is colored only when standard error is a
+    terminal (IMPL 20.3). `StandardErrorConsole.Colors` decides it once per process: on Windows, whether `SetConsoleMode` sets
+    `ENABLE_VIRTUAL_TERMINAL_PROCESSING` on the standard error handle (a file or a pipe has no console mode; a console without
+    VT refuses the flag); elsewhere, whether standard error is not redirected. `EnableColor` starts as it, and `CommandUnit`'s
+    console log route gives it to Arc.Unit's log formatter (`ConsoleLogOutputOptions.FormatterOptions`), so one decision
+    governs every escape and Kimi no longer relies on Arc.Unit's output-handle VT call. Moves (bytes only): a redirected
+    standard error loses every escape (codes, carets, Information and log lines); a console's standard error shows color whether
+    or not standard output is redirected (VT is set on the handle it colors); a console without VT support gets plain text.
+    Standard output, records, exit codes and acceptance are unchanged.
+    Tests: `CommandExecutionTest+ConsoleTests.ARedirectedStandardErrorHoldsNoEscape` (p1 a project, s1 a solution with the
+    logger's line; Kimi.exe with standard error redirected). Rejected: VT on the error handle while coloring every stream
+    (escapes stay in files, pipes and CI); no color (loses the console's located code and carets); a `--Color` option or
+    `NO_COLOR` (new vocabulary nobody asked for); a fix in Arc.Unit (the report console is Kimi's since R9-M25).
 - **R9-M26 A selected unit's settings are set once, at its load (PLAN G1631)** (Middle, 2026-12-03; Major; under IMPL 20.2.2,
   20.3 and 20.3.1; amends R9-M17's Rejected (b); design review ACCEPT WITH CONDITIONS, implementation review ACCEPT)
   - Cause: four commands and the JSON envelope each copied the selection's settings onto a unit before using it (`Solution.Build`,
