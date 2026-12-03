@@ -39801,6 +39801,10 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Amended by R9-M32: the parser is gone; `CommandUnit.Product.Execute` reads the command word and runs a `Commands` row's
   command, which the row creates, on the words after its name, so no command is a command group and the default command has no mark (it
   runs when the first word is no request and names no row).
+  - Amended by PLAN G1705 (R9, Q-1028, 2026-12-03): a help request at the command word is answered by kimi's own command
+    (`DefaultCommand`) in `CommandExecution.Execute` (R9-M28's G1705 amendment), which replaces the first bullet's "in
+    `CommandUnit.Product.Execute`; no command runs"; the default command runs whenever the first word names no row, a request
+    included, which replaces the R9-M32 bullet's "(it runs when the first word is no request and names no row)".
 - **R9-M21 The selection's retained paths and its collected Input errors (PLAN G1618, G1619, G1620; closes G1289)** (Middle,
   2026-12-01; Major; under SPEC 23.2.3 :84, 23.1.2, IMPL 20.3, 20.3.1; amends R9-M12's "prints its message"; design review ACCEPT
   WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS; the Front's consent on G1289, F 12-01 05:40 and 11:48)
@@ -40107,6 +40111,38 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Amended by R9-M32: `CommandUnit.Product.Execute` reads both requests itself, with the same forms; the parser's
   environment reading and its failed parse's display (PLAN G1250) went with the parser, and the rejected 'Kimi reading the first word's
   spelling' no longer applies, since its reason (a second reading beside the parser's) went too.
+  - Amended by PLAN G1705 (R9, Q-1028, 2026-12-03; design review ACCEPT WITH CONDITIONS, its C1 taken): a request at the command word
+    is answered by kimi's own command, `DefaultCommand`, which runs every line whose first word names no `Commands` row (IMPL 20.3;
+    R9-M12, R9-M20, R9-M25).
+    - Rule: `DefaultCommand.Execute` reads its first word after any leading dashes, in any case: no word or `version` writes `kimi`'s
+      version line; `help` writes `KimiOptions.Usage` of the next word, or of none; any other first word is an unknown command, as
+      before, after the reader has read every word. Each answer is computed and written on standard output in
+      `CommandExecution.Execute`'s action, and the reader receives no word of a request (IMPL 20.3: a word after a request is not
+      read), so a failing standard output at the answer is the command's fault (R9-M12): one `CheckFaulted_Kd` without a location,
+      exit 1, as `kimi` alone already was. `CommandUnit.Product.Execute` reads the first word only for the `Commands` rows (no row is
+      named `help` or `version`). The version line has one writer: `DefaultCommand.VersionLine` is gone. This replaces the first
+      bullet's "`CommandUnit.Product.Execute` answers both on standard output and runs no command" with its `VersionLine` clause, and
+      the R9-M32 bullet's "`CommandUnit.Product.Execute` reads both requests itself".
+    - Moves (Q13; no acceptance moves; no Language error, `Unsupported_Kd` or `InternalInvariant_Kd` is added): with standard output
+      throwing at the answer's write, `kimi version`, `--version` and their other spellings, and `kimi help` with or without a
+      command's name in any spelling, left `Main` with the runtime's unhandled-exception code, skipping the unit's stop and terminate;
+      now one `CheckFaulted_Kd` on standard error, exit 1, and a normal shutdown. With both streams throwing the process still ends
+      unhandled (R9-M25's "either"). A request with a writable standard output is unchanged (the answer, exit 0).
+    - Tests: `CommandExecutionTest+ConsoleTests.ARequestsFailingWriteIsTheCommandsFault` (r0 `kimi` alone, the held twin; r1
+      `version`, r2 `--Version --Target x`, r3 `help`, r4 `HELP Build`: fail-first, the exception left `Execute`); each row's twin is
+      a row of `AReportIsWrittenToStandardErrorAndAProductToStandardOutput` or `AHelpRequestWritesTheUsage`. Mutants: the answer
+      written before `CommandExecution.Execute` (r1-r4 fail; reading: commit 1's source is this mutant, its write outside
+      `CommandExecution`'s try as the base's was, where r1-r4 failed fail-first); the reader given a request's words (r2, and the twins
+      `--Version --Target x` and `help --Target x`; reading: the reader reports `--Target` before the action, as the
+      base's `kimi bulid --Target x` shows, "Unknown option: --Target", exit 1); `kimi` alone without an answer (twin `""`; reading: it expects
+      exit 0 and the version line on standard output).
+      Held by structure: `KimiOptions.Usage`'s unreachable arm, now inside the action. No production seam.
+    - Rejected: (B) the requests kept in `CommandUnit`, each write wrapped in `CommandExecution.Execute` (two writers of the version
+      line, a ninth caller, the dispatcher setting `Environment.ExitCode`); (C) a catch around the writes in `CommandUnit`, `RunAsync`
+      or `Main` (a second fault path, as R9-M12 rejected a fault path per command; in `Main` it would also hide every escaping defect);
+      (D) `help` and `version` rows in `Commands` (no command in IMPL 20.3's table, `Usage` would list them, and the dashed spellings
+      would need an exception in `CommandRow`; this entry's rejected `version` row); (E) the request's reading in `KimiOptions` (it
+      removes nothing; R9-M32 rejected the reader in `KimiOptions`).
 - **R9-M29 Every independent `test` option failure, every array element and every repeated setting is read and reported (PLAN
   G1649, G1642, G1643)** (Middle, 2026-12-03; Major; under SPEC 23.1.2, IMPL 20.2, 20.6.2 and 20.3 as revised by the owner's
   O-623 (a); amends R9-M19 and supersedes T-M15's consequence (5); design `artifacts\units\r9-g1649\design.md`)
@@ -40319,6 +40355,12 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `CommandLineToArgvW` by P/Invoke (Windows-only); the reader in `KimiOptions` (its contract is the tables); for N9, absence with
     IMPL 20.3.1's "Tried" record (no full path of a NUL word; a second rule), `Path.GetInvalidPathChars` (on Windows it lacks `"` `<`
     `>` `*` `?`), and the host call's error code (a catch-and-rephrase).
+  - Amended by PLAN G1705 (R9, Q-1028, 2026-12-03): `Product.Execute` reads the first word only for the `Commands` rows; every other
+    first word, a request, the empty word and none included, runs the default command on every word, and `DefaultCommand` answers
+    `help` and `version` in `CommandExecution.Execute` (R9-M28's G1705 amendment). This replaces the command-word bullet's "`help` or
+    `version` after any leading dashes, in any case, is a request that runs no command (`KimiOptions.Usage` of the command help's
+    next word names, or of every command; `DefaultCommand.VersionLine`)" and its "any other first word, the empty word included, and
+    none run the default command on every word"; `DefaultCommand.VersionLine` is gone.
 
 ## Tatara (adopted 2026-11-19)
 
