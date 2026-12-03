@@ -26,6 +26,8 @@ func g()
     unsafe => *p = 7              // Undefined behavior: r's Loan has ended, so p has no authority (§5.2.1).
 ```
 
+**Values read through a raw pointer.** A value read through a raw pointer carries no Loan or holder; what it refers to is the obligation of the code that read it. Its Type does not show that a lender is protected: a safe API that returns such a value, or a value derived from it, states the dependency by a `Loan<T>` Field, an owning raw layer or a safe reference.
+
 ## 5.1. Null and equality
 
 A `null` literal needs an expected raw pointer Type, or must be the operand of `@raw/U` (Typed Null Formation, [§5.4](#54-addresses-and-conversions)). Safe references (`ref`, `uniq`, `objref`, `objuniq`) are never null. A non-null raw pointer need not be valid.
@@ -103,7 +105,7 @@ unsafe => inspect((*p)@ref)   // Valid: the same Place, initialized again.
 
 ### 5.2.2. Borrowing raw Places
 
-`@ref`, `@uniq`, `@objref` and `@objuniq` may borrow a raw Place. The result's referent is a fresh anchor ([§3.4.2](03-types-and-values.md#342-lending-points)) for a new Loan; the anchor recovers no owner or Loan. Its Origin is fitted to the expected Type or destination and may be `static`, but through a pointer that states an Origin it lies within that Origin ([§5.7](#57-raw-pointer-origins)). The safe-code rule of [§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned) that a `uniq` Origin cannot be bound to `static` does not apply. The anchor is not compared with Places not derived from it ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). That the borrow's accesses meet the conditions of [§5.2.1](#521-access-conditions) while the result or any value keeping its Origin is used is the obligation of the code that forms it. For `uniq` and `objuniq`, exclusivity rests on this obligation alone: no other path, including another raw pointer, accesses a Place overlapping the borrowed one.
+`@ref`, `@uniq`, `@objref` and `@objuniq` may borrow a raw Place. The result's referent is a fresh anchor ([§3.4.2](03-types-and-values.md#342-lending-points)) for a new Loan, and the result carries that Loan alone; the anchor recovers no owner or Loan. Its Origin is fitted to the expected Type or destination and may be `static`, but through a pointer that states an Origin it lies within that Origin ([§5.7](#57-raw-pointer-origins)). The safe-code rule of [§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned) that a `uniq` Origin cannot be bound to `static` does not apply. The anchor is not compared with Places not derived from it ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). That the borrow's accesses meet the conditions of [§5.2.1](#521-access-conditions) while the result or any value keeping its Origin is used is the obligation of the code that forms it. For `uniq` and `objuniq`, exclusivity rests on this obligation alone: no other path, including another raw pointer, accesses a Place overlapping the borrowed one.
 
 ```kimi
 func put(slot: uniq/(ref/i32 during q), value: ref/i32 during q) => slot@follow = value
