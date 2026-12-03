@@ -27,7 +27,9 @@ namespace Kimi.Compiler;
 // - Invariants: one order of the parts: the outer Origin, the Origin arguments, then the components; within a Callable comparison its
 //   inputs, its result, then the implementation's own well-formedness. A Callable comparison stops at its first failure, which is its
 //   one fact (SPEC 15.6.1); outside every comparison a recording root's walk goes on past an Origin position's or a Function
-//   component's failure, keeping each in position order; a structural failure ends it. The first fact is the walk's failure.
+//   component's failure, keeping each in position order; a structural failure ends it. The first fact is the walk's failure. An `==`
+//   Origin position fits both directions and an invariant Function part runs both comparisons, so no verdict, fit effect or failure
+//   kind depends on the side written first (PositionFits).
 // - Prohibitions: no reader walks a relation again to explain it; a mode that changes what the relation is goes into the query, never
 //   into a parameter of one entry.
 public sealed partial class Binding
@@ -486,14 +488,25 @@ public sealed partial class Binding
             {
                 // A Function component is one comparison: its first failure is one fact of the walk that reached it. At an invariant
                 // position the two Function Types relate both ways (SPEC 3.8, 15.3.5): a Callable comparison is oriented (it instantiates
-                // only the implementation's per-call inputs and judges only its well-formedness, SPEC 10.7), so the comparison as written
-                // is followed by the one with the sides exchanged, whose members relate one way since the first related them both ways.
-                // A comparison that fails keeps none of the region conjuncts it left as rows: its failure is its one fact (SPEC 15.6.1,
-                // 23.1.2); one that holds keeps them for the reader, also when another part of the walk fails.
+                // only the implementation's per-call inputs and judges only its well-formedness, SPEC 10.7), so each side is the
+                // implementation of one comparison, whose members relate `==`. The second runs whatever the first answers, unless the first
+                // ended at the shape, which the second shares (an inferred length, the one asymmetric shape, exists only in an initializer
+                // expectation's FixedArray chain, ArrayInference.cs); the failure is the first's unless only the second's is no limit, so
+                // neither the verdict nor the failure's kind depends on the side written first. A comparison that fails keeps none of the
+                // region conjuncts it left as rows: its failure is its one fact (SPEC 15.6.1, 23.1.2); one that holds keeps them for the
+                // reader, also when another part of the walk fails.
                 var comparison = Comparison(actual, expected, instance, InComparison(instance) ? instance.Rows : this.Rows);
                 var rows = comparison.Rows?.Count ?? 0;
-                if (this.FunctionFits(actual, expected, invariant, comparison) &&
-                    (!invariant || ReferenceEquals(actual, expected) || this.FunctionFits(expected, actual, false, comparison.Exchanged)))
+                var fits = this.FunctionFits(actual, expected, invariant, comparison);
+                if (invariant && !ReferenceEquals(actual, expected) && !this.ended)
+                {
+                    var first = this.failure;
+                    var exchanged = this.FunctionFits(expected, actual, invariant, comparison.Exchanged);
+                    this.failure = fits || (!exchanged && first.Kind == ComparisonFailureKind.Limit && this.failure.Kind != ComparisonFailureKind.Limit) ? this.failure : first;
+                    fits &= exchanged;
+                }
+
+                if (fits)
                 {
                     return holds;
                 }
@@ -533,32 +546,33 @@ public sealed partial class Binding
         private readonly bool Discharged(BoundType actual, BoundType expected)
             => ReferenceEquals(actual, expected) && (this.part != OriginPart.Contract || !actual.CarriesOrigin);
 
-        // SPEC 3.8, 15.3.5: one Origin position, `longer` outlives `shorter`, both ways where `equality` (the backward direction is fitted
-        // once the forward one holds), and the walk's one classification of its failure: a member's inside a Callable comparison, a plain
-        // position outside every one. A member's that the relation judge does not refute or leave Unknown from the premises alone (it
-        // holds, or is Unrepresentable, only through an inferred or body-local region) is the located limit, except in a whole-contract
-        // comparison (Contract), which no region decides but a `let` region the comparison reads as the region (ComparedRegionLimit,
-        // O-400 (b)).
+        // SPEC 3.8, 15.3.5: one Origin position, `longer` outlives `shorter`, both ways where `equality`: each direction is fitted whatever
+        // the other answers, so neither the verdict, the fits' effects nor the failure depends on the end named first; and the walk's one
+        // classification of its failure: a member's inside a Callable comparison, a plain position outside every one. A member's is the
+        // located limit (SPEC 15.6.5) where the relation judge refutes no failed direction and leaves none Unknown from the premises alone
+        // (each holds, or is Unrepresentable, only through an inferred or body-local region), except in a whole-contract comparison
+        // (Contract), which no region decides but a `let` region the comparison reads as the region (ComparedRegionLimit, O-400 (b),
+        // symmetric for `==`). The failure names the failed direction's longer end first where one direction fails, as an obligation's
+        // record does (JudgeOriginObligation).
         private readonly bool PositionFits(
             BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, ulong condition, out ComparisonFailure failure)
         {
-            if (this.OriginFits(longer, shorter, instance, condition) && (!equality || this.OriginFits(shorter, longer, instance, condition)))
+            var forward = this.OriginFits(longer, shorter, instance, condition);
+            var backward = !equality || this.OriginFits(shorter, longer, instance, condition);
+            var kind = forward && backward ? ComparisonFailureKind.None
+                : instance.Expected is null ? ComparisonFailureKind.Position : ComparisonFailureKind.Origin;
+            if (kind == ComparisonFailureKind.Origin && this.binding is { } judge && this.use is { } at)
             {
-                failure = default;
-                return true;
+                var (a, b) = instance.Actual is null ? (longer, shorter) : (instance.Instantiate(longer), instance.Instantiate(shorter));
+                var regional = this.part != OriginPart.Contract && (forward || Regional(judge, a, b, at)) && (backward || Regional(judge, b, a, at));
+                kind = regional || judge.ComparedRegionLimit(a, b, equality, at) ? ComparisonFailureKind.Limit : kind;
             }
 
-            var kind = instance.Expected is null ? ComparisonFailureKind.Position : ComparisonFailureKind.Origin;
-            var (a, b) = instance.Actual is null ? (longer, shorter) : (instance.Instantiate(longer), instance.Instantiate(shorter));
-            if (kind == ComparisonFailureKind.Origin && this.binding is { } judge && this.use is { } at &&
-                ((this.part != OriginPart.Contract && judge.JudgeOriginRelation(a, b, at, judge.formingBody) is not (OriginJudgment.Refuted or OriginJudgment.Unknown)) ||
-                judge.ComparedRegionLimit(a, b, equality, at)))
-            {
-                kind = ComparisonFailureKind.Limit;
-            }
+            failure = new(kind, forward ? shorter : longer, forward ? longer : shorter, equality, instance);
+            return kind == ComparisonFailureKind.None;
 
-            failure = new(kind, longer, shorter, equality, instance);
-            return false;
+            static bool Regional(Binding judge, BoundOrigin longer, BoundOrigin shorter, Koto at)
+                => judge.JudgeOriginRelation(longer, shorter, at, judge.formingBody) is not (OriginJudgment.Refuted or OriginJudgment.Unknown);
         }
 
         private bool Fail(in ComparisonFailure failure)
