@@ -73,8 +73,7 @@ public class TypedBorrowConversionTest
     // Origins the target omits): n7, n7r, rev2s, l2, nv1, n7l, rev2i, r3-l2l, nv1l, abu; a kept Origin meets another argument's at the
     // call's fresh region, since `ref` is covariant in its target (15.6.4, 15.3.5, 15.3.6: x7, nv1i); the outer Origin is the Borrow's
     // Loan, so a literal beside it is read as its read Type (14.9.2: t1). A written Origin differing from the stored one is the
-    // TypeMismatch_Kd of NamesOperand's answer (nt1, nt1l; a raw layer's in the Core (13.5.1), compared exactly (BU-24), even one undecided at the
-    // borrow: nr-borrow); a borrow-role Origin compared with a `var` region undecided at the borrow is the located Unsupported_Kd at the
+    // TypeMismatch_Kd of NamesOperand's answer (nt1, nt1l); a borrow-role Origin compared with a `var` region undecided at the borrow is the located Unsupported_Kd at the
     // target, valid or not (G203 (4): r3-vl2, r3-vl2l, r3-vo2, t2). A literal beside a borrow whose V holds an omitted Origin in a
     // `let`'s root join, which has no survey evidence, takes the read Type at the join's own step 2, which reads BesideLiterals as every
     // formation with literal sources does, and the borrow is value-read (14.9.2 step 2, 3.5.3; DECISIONS R7-M212): t1n, and t1n_k at a
@@ -88,7 +87,6 @@ public class TypedBorrowConversionTest
     [InlineData("func take2(c: ref/i32, q: ref/(ref/i32 during c)) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref/i32 during b)\n    take2(c, r@ref/(ref/i32))", null)] // x7
     [InlineData("func take2(c: ref/i32, q: ref/(ref/i32 during c)) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref/i32 during b)\n    var r2 = r\n    take2(c, r2@ref/(ref/i32))", null)] // nv1i
     [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    take3(b, r@ref/(ref/Option<ref/i32 during c>))", "TypeMismatch_Kd: r@ref/(ref/Option<ref/i32 during c>)")] // nt1
-    [InlineData("struct Cursor {at}\n    public let item: ref/i32 during at\n    public init(item: ref/i32 during at) => self.item = item\nfunc sink<T>(x: T) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref/Option<raw/i32 during b> during b)\n    var k0: Cursor{k} = Cursor.init(c)\n    sink(r@ref/(ref/Option<raw/i32 during k.at>))", "TypeMismatch_Kd: r@ref/(ref/Option<raw/i32 during k.at>)")] // nr-borrow
     [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    var r2 = r\n    take3(b, r2@ref/(ref/Option<ref/i32 during b>))", "Unsupported_Kd: ref/(ref/Option<ref/i32 during b>)")] // r3-vl2
     [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    let s = r@ref/(ref/i32)\n    take2(b, s)", null)] // n7l
     [InlineData("func sink<T>(x: T) => ()\nfunc f(b: ref/i32, r: ref/(ref/i32 during b))\n    let s: ref/(ref/i32) = r\n    let t = s@ref/(ref/(ref/i32))\n    sink(t)", null)] // rev2i (d3-q2 D)

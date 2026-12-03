@@ -33,7 +33,7 @@ internal static partial class KimiLibraryCatalog
 
     // SPEC 22.1: a Kimi Type whose representation the compiler manages has exactly the constructors its declaration declares.
     internal static bool ManagesRepresentation(BindingSymbol? symbol)
-        => symbol?.LibraryDeclaration is { } id && Index(id) is >= 0 and var index && Definitions[index].ManagedRepresentation;
+        => symbol?.LibraryDeclaration is { } id && Index(id) is >= 0 and var index && Definitions[index].Flags.HasFlag(EntryFlags.ManagedRepresentation);
 
     // The entry of a cataloged lang item, at its ID; -1 for an internal declaration KimiLibrary reads into a member, which has none.
     internal static int Index(KimiDeclarationId id) => (int)id < Definitions.Length ? (int)id : -1;
@@ -44,15 +44,25 @@ internal static partial class KimiLibraryCatalog
     // The public declaration an internal implementation defines, which every presentation names instead.
     internal static KimiDeclarationId? PresentationOf(KimiDeclarationId id) => Index(id) is >= 0 and var index && Presentations[index] >= 0 ? Definitions[Presentations[index]].Id : null;
 
-    // An entry's declaration is the one whose `#Lang` names its Id (IMPL 21.3.4), which the library's registration reads; a Form entry's
-    // is a bodyless function whose call the MIR builder writes as a MIR form (DispositionKind.Form). X86, SPEC 22.1: a member of the group
-    // `Kimi.X86`, declared only where `arch == "x86_64"` holds, so absent from another target's library.
+    // An entry's declaration is the one whose `#Lang` names its Id (IMPL 21.3.4), which the library's registration reads; its columns are
+    // the facts that declaration's source does not state (DECISIONS R8-M45), and Flags holds the yes-or-no ones.
     internal readonly record struct Entry(
         KimiDeclarationId Id,
         IntrinsicKind Intrinsic = IntrinsicKind.None,
-        bool ManagedRepresentation = false,
+        EntryFlags Flags = EntryFlags.None,
         PublishedRow? Row = null,
-        KimiDeclarationId? Implementation = null,
-        bool Form = false,
-        bool X86 = false);
+        KimiDeclarationId? Implementation = null);
+
+    // An entry's yes-or-no facts, one column (DECISIONS BU-305; CR-R2: a constructor keeps its optional and `bool` limits). ManagedRepresentation:
+    // a Type whose representation the compiler manages (SPEC 22.1, ManagesRepresentation). Form: a bodyless function whose call the MIR
+    // builder writes as a form, never as a call (IMPL 21.3.4, DispositionKind.Form). X86 (SPEC 22.1): a member of the group `Kimi.X86`,
+    // declared only where `arch == "x86_64"` holds, so absent from another target's library.
+    [Flags]
+    internal enum EntryFlags : byte
+    {
+        None = 0,
+        ManagedRepresentation = 1,
+        Form = 2,
+        X86 = 4,
+    }
 }

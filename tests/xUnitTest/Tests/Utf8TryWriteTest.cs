@@ -199,7 +199,7 @@ public class Utf8TryWriteTest
     // analysis accepted it, and the fixture's native audit ran it with no allocation ("acquire\n42true\n"). A refused program has no run
     // to audit, so the audit and the Allocation purpose wait with it. H5's (e) list (the owner, 2026-11-03, 「推奨どおり」, board O-1):
     // PLAN G148 (2), GXS adopted with its extension, restores the acceptance and re-points this test back to its zero-allocation audit.
-    // Raw C plan B1b (SPEC 15.6, S2-h4): Utf8Writer's raw Fields (`destination`, `dispatch: raw/u8 during static`) no longer untie, so the
+    // Raw C plan B1b (SPEC 15.6, S2-h4): Utf8Writer's raw Fields (`destination`, `dispatch`) no longer untie, so the
     // records at the ends of `bytes` and `buffer` go; the program stays rejected at `buffer.text()` (a counted record difference, Q13).
     [Fact]
     public void BorrowedWriterExpressionEvaluatesOnce()

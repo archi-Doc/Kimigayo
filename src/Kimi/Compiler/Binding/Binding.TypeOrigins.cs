@@ -6,7 +6,8 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly HashSet<BindingSymbol> borrowVisiting = new(ReferenceEqualityComparer.Instance);
+    // RetainsBorrow's path: each container entered, its entry step and the last step that read it (a cut or a hit; 0: none).
+    private readonly List<(BindingSymbol Symbol, uint Entry, uint Read)> borrowPath = new();
 
     // The layer sites of local annotations whose declarations have not formed their rows yet (SPEC 15.6.1, 15.4.4; R7-O2 A4-L).
     // - Contract: CompleteOrigins, the one owner of a layer's site rule, appends each site it decides inside a local's annotation, with
@@ -15,6 +16,8 @@ public sealed partial class Binding
     // - Invariants: a site appears once per completion of its node; no reader but the declaration's step; ResetPass clears it, so an
     //   entry a demand completed for a declaration that did not bind outlives no pass.
     private readonly List<(VariableKoto Local, Koto Site)> localLayerSites = new();
+
+    private uint borrowStep; // RetainsBorrow's composite visits in its query, from 1.
 
     internal BoundType SelfType(BindingSymbol symbol)
     {
@@ -213,7 +216,7 @@ public sealed partial class Binding
             // SPEC 5.7: a raw layer states the Origin its `during` writes (WrittenRawOrigin) or none, and forms no borrow Origin.
             if (written)
             {
-                if (this.WrittenRawOrigin(annotation!, use, scope) is not { } raw)
+                if (this.WrittenRawOrigin(annotation!, use) is not { } raw)
                 {
                     return null;
                 }
@@ -695,8 +698,7 @@ public sealed partial class Binding
                 var owned = this.ProveOwned(type, property);
                 this.RequireConstraint(property, owned, this.capabilityMode);
 
-                this.borrowVisiting.Clear();
-                if (owned == ConstraintProof.Proven && this.RetainsBorrow(type, this.borrowVisiting))
+                if (owned == ConstraintProof.Proven && this.RetainsBorrow(type))
                 {
                     this.Fail(node, BindingFailure.Unsupported, true);
                 }
@@ -704,57 +706,107 @@ public sealed partial class Binding
         }
     }
 
-    private bool RetainsBorrow(BoundType type, HashSet<BindingSymbol> visiting)
+    // Whether a group stored Property's Type retains a borrow through its stored Fields and components, a container met again on its own
+    // path cutting to false (SPEC 11.8, 15.2.3; one query of borrowParts). A part's false answer is kept with the deepest path entry it
+    // read, so each distinct part is walked at most once per container entry on its path: linear in the distinct parts where the DAG
+    // holds no container part (a Tuple DAG under the declarations its `rc` handles re-enter). The residual (PLAN G140 U3): a container
+    // ladder, an associated-Type ladder under a container entry, re-walks a part once per entry its stored read names, Θ(n²) as before.
+    private bool RetainsBorrow(BoundType type)
+    {
+        this.borrowPath.Clear();
+        this.borrowStep = 0;
+        var query = this.borrowParts.Begin(this.storageVersion);
+        try
+        {
+            return this.RetainsBorrow(type, query);
+        }
+        finally
+        {
+            this.borrowParts.End(query);
+        }
+    }
+
+    private bool RetainsBorrow(BoundType type, uint query)
     {
         if (IsBorrow(type.Semantics))
         {
             return true;
         }
 
-        if (type.IsPointer || type.Kind == BoundTypeKind.Function)
+        var container = type.Symbol?.Declaration as DeclarationContainerKoto;
+        if (type.IsPointer || type.Kind == BoundTypeKind.Function || (container is null && type.Components.Count == 0))
         {
             return false;
         }
 
-        if (type.Symbol?.Declaration is DeclarationContainerKoto container)
+        // A cut (the container is on the path) or a hit (the deepest entry its answer read is still there) reads that entry.
+        var read = container is null ? -1 : this.borrowPath.Count - 1;
+        while (read >= 0 && !ReferenceEquals(this.borrowPath[read].Symbol, type.Symbol))
         {
-            if (!visiting.Add(type.Symbol))
+            read--;
+        }
+
+        if (read < 0 && this.borrowParts.TryGet(type, query, out var known) && (known.Entry == 0 || (known.Index < this.borrowPath.Count && this.borrowPath[known.Index].Entry == known.Entry)))
+        {
+            if (known.Entry == 0)
             {
                 return false;
             }
 
-            try
-            {
-                if (container.BoundSymbol?.Adt is not { } shape)
-                {
-                    return false;
-                }
+            read = known.Index;
+        }
 
-                for (var i = 0; i < shape.Types.Count; i++)
+        if (read >= 0)
+        {
+            this.borrowPath[read] = this.borrowPath[read] with { Read = this.borrowStep };
+            return false;
+        }
+
+        var start = ++this.borrowStep;
+        if (container is not null)
+        {
+            this.borrowPath.Add((type.Symbol!, start, 0));
+        }
+
+        try
+        {
+            if (container is null)
+            {
+                for (var i = 0; i < type.Components.Count; i++)
                 {
-                    var actual = this.StoredType(shape.Types[i], type);
-                    if (actual is not null && this.RetainsBorrow(actual, visiting))
+                    if (this.RetainsBorrow(type.Components[i], query))
                     {
                         return true;
                     }
                 }
             }
-            finally
+            else if (container.BoundSymbol?.Adt is { } shape)
             {
-                visiting.Remove(type.Symbol);
+                for (var i = 0; i < shape.Types.Count; i++)
+                {
+                    var actual = this.StoredType(shape.Types[i], type);
+                    if (actual is not null && this.RetainsBorrow(actual, query))
+                    {
+                        return true;
+                    }
+                }
             }
-
-            return false;
         }
-
-        for (var i = 0; i < type.Components.Count; i++)
+        finally
         {
-            if (this.RetainsBorrow(type.Components[i], visiting))
+            if (container is not null)
             {
-                return true;
+                this.borrowPath.RemoveAt(this.borrowPath.Count - 1);
             }
         }
 
+        var deepest = this.borrowPath.Count - 1;
+        while (deepest >= 0 && this.borrowPath[deepest].Read < start)
+        {
+            deepest--;
+        }
+
+        this.borrowParts.Set(type, query, deepest < 0 ? (0, 0u) : (deepest, this.borrowPath[deepest].Entry));
         return false;
     }
 }

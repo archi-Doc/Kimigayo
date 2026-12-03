@@ -290,8 +290,23 @@ public sealed partial class Binding
     }
 
     // The callee variables `type` names at `polarity` (1, -1 or 0; ContractPolarity inside a Function Type): into `covariant` at 1,
-    // `other` at -1 or 0, `contract` at ContractPolarity (CollectPositionNames' indices).
+    // `other` at -1 or 0, `contract` at ContractPolarity (CollectPositionNames' indices). One query of visitedParts per call, its solution
+    // and sets fixed: a part met again at a polarity only adds the names it added then, so each distinct part is visited once per polarity
+    // (a bit per polarity; DECISIONS BU-19, BU-63; PLAN G140 U3).
     private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet covariant, ref SlotSet other, ref SlotSet contract)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            this.AddNames(type, polarity, solution, ref covariant, ref other, ref contract, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
+
+    private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet covariant, ref SlotSet other, ref SlotSet contract, uint query)
     {
         if (OwnSlot(type, solution.SlotOwner) is >= 0 and var slot)
         {
@@ -310,7 +325,11 @@ public sealed partial class Binding
 
         for (var i = 0; i < parts.Types.Count; i++)
         {
-            this.AddNames(parts.Types[i], this.SlotComponentPolarity(type, i, polarity), solution, ref covariant, ref other, ref contract);
+            var at = this.SlotComponentPolarity(type, i, polarity); // -1, 0, 1 or ContractPolarity: a bit each.
+            if (this.FirstVisit(parts.Types[i], query, (byte)(1 << (at + 1))))
+            {
+                this.AddNames(parts.Types[i], at, solution, ref covariant, ref other, ref contract, query);
+            }
         }
     }
 

@@ -24,11 +24,11 @@ public class ArchitectureRulesTest
         "Binding/TyCtxt.Instances.cs=1;Binding/TyCtxt.cs=1";
 
     private const string RawOriginRole = @"\.RawOrigin\b|\bPointer\((?:[^()]|\([^()]*\))*,";
-    private const string RawOriginRoleSites = "Binding/Binding.ClosureInstances.cs=1;Binding/Binding.Conversions.Raw.cs=7;" +
+    private const string RawOriginRoleSites = "Binding/Binding.ClosureInstances.cs=1;Binding/Binding.Conversions.Raw.cs=1;" +
         "Binding/Binding.DiagnosticTypes.cs=1;Binding/Binding.LocalRegions.Types.cs=2;" +
         "Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.OriginSummaries.cs=2;" +
         "Binding/Binding.PlaceAuthority.Raw.cs=1;" +
-        "Binding/Binding.RawOrigins.Borrows.cs=2;Binding/Binding.RawOrigins.Holder.cs=3;Binding/Binding.RawOrigins.Steps.cs=3;Binding/Binding.RawOrigins.cs=3;" +
+        "Binding/Binding.RawOrigins.Holder.cs=3;Binding/Binding.RawOrigins.Steps.cs=3;Binding/Binding.RawOrigins.cs=3;" +
         "Binding/Binding.Storage.cs=3;Binding/Binding.TypeOrigins.cs=3;" +
         "Binding/Binding.TypeRelations.Origins.cs=5;Binding/Binding.TypeRelations.cs=2;" +
         "Binding/TyCtxt.Raw.cs=1;Binding/TyCtxt.Substitutions.cs=2;Binding/TyCtxt.cs=4";
@@ -640,7 +640,9 @@ public class ArchitectureRulesTest
     // e2-7 (G1406-31, on G1406-30 OP-3): ContractSolver.cs's two of the walk's supply memo: ContractSupply's empty-meet start, a meet's
     // identity (W6's kind, as an outermost walk's start) before its first instance's W4 parts (InstantiatedContract and the ContractConstraint
     // `ref` overload, R7-M20's W4 list); and SupplyOf's admission test, the memo's OP-3 test (a Complete supply alone is kept).
-    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=2;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=2;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=6;Binding/Binding.ContractTypes.cs=3;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2")]
+    // G309-R C2b: ApplyContractEnvironment's no-reference Complete moved, not a new route: ContractTypeCore's start where its query
+    // found no Contract environment (BoundContracts.cs 2 -> 1, ContractTypes.cs 3 -> 4).
+    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=2;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=6;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2")]
     // R7-C2c2 c2-4a (design §4's Owner row, review-impl-c24a N4): an identity class's Member reaches the judgments only through
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
@@ -729,12 +731,12 @@ public class ArchitectureRulesTest
     // (RefutedStatic), and OJ4, a Callable comparison (the walk's PositionFits, ComparedRegionLimit, LeavesBodyRows), besides its
     // declaration and its meet recursion. An Origin relation becomes a Binding record only through its entry points, counted at their
     // call sites whatever form constructs the relation (their declarations included): RecordOrigin with a relation (V5: the declaration
-    // judge's JudgeDeclaredRelation and PublishCallRelations, over JudgeDeclarationPosition's callRelationScratch), RecordResolvedOrigin
-    // (V6, an Unstated end) and the Owned record's kept OriginRecord (OJ3's judged `origin outlives static`, R7-M123); an owning layer's
+    // judge's JudgeDeclaredRelation and PublishCallRelations, over JudgeDeclarationPosition's callRelationScratch) and the Owned record's
+    // kept OriginRecord (OJ3's judged `origin outlives static`, R7-M123); V6, RecordResolvedOrigin, went at raw C C1b-2b; an owning layer's
     // exclusive borrow is an access denial (OwningLayerBorrow_Kd, SPEC 5.7 J4), no Origin record. A contract record (`new(null, ...)`) and
     // the A5 adapter's facts (Compilation.Publication) are not counted. A further site fails here until its row is reviewed.
     [InlineData("The relation judge's call sites (OJ1, OJ3, OJ4)", "src", @"\bJudgeOriginRelation\(", "Kimi/Compiler/Binding/Binding.OriginClauses.cs=2;Kimi/Compiler/Binding/Binding.OriginProof.cs=6;Kimi/Compiler/Binding/Binding.OwnedConversions.cs=1;Kimi/Compiler/Binding/Binding.TypeRelations.Walk.cs=1")]
-    [InlineData("Binding's Origin relation records (V5, V6, OJ3)", "src/Kimi/Compiler", @"\bRecord(?:Resolved)?Origin\((?![^,()]*, new\(null\b)|\bcallRelationScratch\.Add\(|\bKeep\(new OriginRecord\((?!null\b)", "Binding/Binding.CallRelations.Records.cs=3;Binding/Binding.Obligations.cs=1;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OwnedConversions.cs=1")]
+    [InlineData("Binding's Origin relation records (V5, OJ3)", "src/Kimi/Compiler", @"\bRecordOrigin\((?![^,()]*, new\(null\b)|\bcallRelationScratch\.Add\(|\bKeep\(new OriginRecord\((?!null\b)", "Binding/Binding.CallRelations.Records.cs=2;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OwnedConversions.cs=1")]
     // The identity limit's contract (SPEC 8.3.3; G1406-64, G1406-65; Binding.TypeIdentity's ReadIdentityLimit): only a judgment's
     // record writer refuses, over the reading its own answer read, and a judge in the proof channel; no reader or search step does,
     // except HandedSignatures' in-pass verdict over a cut walk (Retention, G1406-65 11b). RefuseProof's callers are ReadIdentityLimit

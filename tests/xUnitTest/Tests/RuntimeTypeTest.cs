@@ -404,41 +404,54 @@ public class RuntimeTypeTest
         AssertBound(c);
     }
 
+    // A written Origin selected through an alias is the test's InvalidTypeFormation_Kd. Raw C C1b-2b (SPEC 5.7, S1-h44; record
+    // selection): a raw layer stating an Origin other than the owning mark is one InvalidOriginBinding_Kd at the layer, on which the
+    // test's record rests (SPEC 23.1.2).
     [Theory]
-    [InlineData("ref/i32 during static", false)]
-    [InlineData("raw/i32 during static", false)]
-    [InlineData("raw/i32", true)]
-    [InlineData("(ref/i32) -> ref/i32", true)]
-    public void SelectedAliasEnvironmentPreservesWrittenOriginProvenance(string argument, bool valid)
+    [InlineData("ref/i32 during static", DiagnosticCode.InvalidTypeFormation_Kd)]
+    [InlineData("raw/i32 during static", DiagnosticCode.InvalidOriginBinding_Kd)]
+    [InlineData("raw/i32", null)]
+    [InlineData("(ref/i32) -> ref/i32", null)]
+    public void SelectedAliasEnvironmentPreservesWrittenOriginProvenance(string argument, DiagnosticCode? record)
     {
         var c = CompilationTestHelper.ParseSuccess($"alias Box<{argument}>\nstruct Box<T>\n    public struct Inner\nstruct Animal\nfunc f(x: objref/Animal) -> bool => x is Inner");
-        Assert.Equal(valid, c.Bind().IsComplete);
-        Assert.Equal(valid, Test(c).RuntimeTestOf().HasValue);
-        if (!valid)
+        Assert.Equal(record is null, c.Bind().IsComplete);
+        Assert.Equal(record is null, Test(c).RuntimeTestOf().HasValue);
+        if (record is { } code)
         {
             var issue = Assert.Single(c.Binding.Issues);
-            Assert.Equal(DiagnosticCode.InvalidTypeFormation_Kd, issue.Code);
-            Assert.Same(Test(c), issue.Node);
+            Assert.Equal(code, issue.Code);
+            if (code == DiagnosticCode.InvalidTypeFormation_Kd)
+            {
+                Assert.Same(Test(c), issue.Node);
+            }
+            else
+            {
+                Assert.Equal(argument, issue.Node.ToString());
+            }
         }
     }
 
+    // Raw C C1b-2b (SPEC 5.7, S1-h44; record selection): each alias's `raw/i32 during static` is its layer's InvalidOriginBinding_Kd,
+    // and the test's InvalidTypeFormation_Kd rests on it; a named alias whose target failed leaves `H` unresolved (a record resting on
+    // the failed alias, reported and counted: DECISIONS Q13).
     [Theory]
-    [InlineData("alias H => Box<raw/i32 during static>.Helpers", "H.Inner")]
-    [InlineData("alias Box<raw/i32 during static>.Helpers", "Slot<Inner>")]
-    [InlineData("alias Box<raw/i32 during static>.Helpers\nalias Box<raw/i32 during static>.Helpers", "Inner")]
-    [InlineData("alias H => Box<raw/i32 during static>.Helpers\nalias H => Box<raw/i32 during static>.Helpers", "H.Inner")]
-    public void NamedNestedAndMergedAliasTargetsKeepTheSelectedWitness(string aliases, string target)
+    [InlineData("alias H => Box<raw/i32 during static>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw/i32 during static | UnresolvedBinding_Kd: H")]
+    [InlineData("alias Box<raw/i32 during static>.Helpers", "Slot<Inner>", "InvalidOriginBinding_Kd: raw/i32 during static")]
+    [InlineData("alias Box<raw/i32 during static>.Helpers\nalias Box<raw/i32 during static>.Helpers", "Inner", "InvalidOriginBinding_Kd: raw/i32 during static | InvalidOriginBinding_Kd: raw/i32 during static")]
+    [InlineData("alias H => Box<raw/i32 during static>.Helpers\nalias H => Box<raw/i32 during static>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw/i32 during static | InvalidOriginBinding_Kd: raw/i32 during static | UnresolvedBinding_Kd: H")]
+    public void NamedNestedAndMergedAliasTargetsKeepTheSelectedWitness(string aliases, string target, string records)
     {
         var c = CompilationTestHelper.ParseSuccess($"{aliases}\nstruct Box<T>\n    public group Helpers\n        public struct Inner\nstruct Slot<T>\nstruct Animal\nfunc f(x: objref/Animal) -> bool => x is not {target}");
         Assert.False(c.Bind().IsComplete);
         Assert.Null(Test(c).RuntimeTestOf());
-        var issue = Assert.Single(c.Binding.Issues);
-        Assert.Equal(DiagnosticCode.InvalidTypeFormation_Kd, issue.Code);
-        Assert.Same(Test(c), issue.Node);
+        Assert.Equal(records, string.Join(" | ", c.Binding.Issues.Select(static x => $"{x.Code}: {x.Node}")));
     }
 
+    // Raw C C1b-2b (SPEC 5.7, S1-h44; record selection): the alias's own InvalidOriginBinding_Kd, where it was the test's
+    // InvalidTypeFormation_Kd.
     [Theory]
-    [InlineData("raw/i32 during static", DiagnosticCode.InvalidTypeFormation_Kd)]
+    [InlineData("raw/i32 during static", DiagnosticCode.InvalidOriginBinding_Kd)]
     [InlineData("raw/i32", DiagnosticCode.Unsupported_Kd)]
     public void AliasOriginViolationPrecedesTheDependentTargetBoundary(string argument, DiagnosticCode expected)
     {
@@ -464,13 +477,16 @@ public class RuntimeTypeTest
         Assert.Null(Test(c).RuntimeTestOf());
     }
 
+    // Raw C C1b-2b (SPEC 5.7, S1-h44; V -> I under plan I11): the unselected alias's layer is its own InvalidOriginBinding_Kd, and the
+    // local target still has its plan.
     [Theory]
     [InlineData("Animal")]
     [InlineData("Inner")]
     public void UnselectedAliasOriginsDoNotContaminateLocalTargets(string target)
     {
         var c = CompilationTestHelper.ParseSuccess($"alias Box<raw/i32 during static>\nstruct Box<T>\n    public struct Inner\nstruct Animal\nstruct Inner\nfunc f(x: objref/Animal) -> bool => x is {target}");
-        AssertBound(c);
+        Assert.False(c.Bind().IsComplete);
+        Assert.Equal("InvalidOriginBinding_Kd: raw/i32 during static", Describe(c));
         Assert.NotNull(Test(c).RuntimeTestOf());
     }
 
@@ -503,7 +519,7 @@ public class RuntimeTypeTest
         Assert.True(KotoHelper.Replace(arguments, original, written));
         Assert.False(c.Semantics.IsCurrent(test));
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal(DiagnosticCode.InvalidTypeFormation_Kd, Assert.Single(c.Binding.Issues).Code);
+        Assert.Equal(DiagnosticCode.InvalidOriginBinding_Kd, Assert.Single(c.Binding.Issues).Code); // The written layer's (raw C C1b-2b, S1-h44; record selection), where it was the test's InvalidTypeFormation_Kd.
         Assert.Null(test.RuntimeTestOf());
         Assert.True(KotoHelper.Replace(arguments, written, original));
         AssertBound(c);
@@ -527,6 +543,8 @@ public class RuntimeTypeTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
     }
 
+    // Raw C C1b-2b (SPEC 5.7, S1-h44; V -> I under plan I11): Bad's layer is its own InvalidOriginBinding_Kd, and the eliminated
+    // candidate still supplies no witness: the test selects Good.
     [Theory]
     [InlineData(false, "public", "<U>")]
     [InlineData(true, "public", "<U>")]
@@ -539,7 +557,8 @@ public class RuntimeTypeTest
         var source = (reverse ? Good + Bad : Bad + Good) +
             $"struct Bad<T>\n    {access} struct Inner{parameters}\nstruct Good<T>\n    public struct Inner\nstruct Animal\nfunc f(x: objref/Animal) -> bool => x is Inner";
         var c = CompilationTestHelper.ParseSuccess(source);
-        AssertBound(c);
+        Assert.False(c.Bind().IsComplete);
+        Assert.Equal("InvalidOriginBinding_Kd: raw/i32 during static", Describe(c));
         Assert.Equal("Good", Test(c).RuntimeTestOf()!.Value.TargetType.Symbol!.Scope.Owner.SymbolOf()!.Name);
     }
 

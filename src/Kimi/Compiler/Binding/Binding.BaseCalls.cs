@@ -88,8 +88,11 @@ public sealed partial class Binding
         return null;
     }
 
-    private BindingSymbol? BaseMember(MemberAccessKoto member, BaseReferenceKoto reference, BindingScope scope)
+    // `recorded` as Member's: the access (an ambiguity, a hidden member), the `base` reference (its binding, a pending selection, a
+    // function that takes no receiver), or none (a plain miss).
+    private BindingSymbol? BaseMember(MemberAccessKoto member, BaseReferenceKoto reference, BindingScope scope, out Koto? recorded)
     {
+        recorded = reference;
         if (this.BindNode(reference, scope) is not { } actual || !this.IsCurrent(reference) || HirTables.BasePath(reference) is not { } path ||
             member.Right is not IdentifierNameKoto name)
         {
@@ -107,12 +110,14 @@ public sealed partial class Binding
         if (selection.Ambiguous)
         {
             this.Record(member, BindingFailure.Ambiguous, [], unresolved: true); // MemberSelection keeps a flag, not the candidates.
+            recorded = member;
             return null;
         }
 
         if (selected is null && selection.Hidden is { } hidden)
         {
             this.PublishHiddenMember(member, hidden);
+            recorded = member;
             return null;
         }
 
@@ -124,9 +129,11 @@ public sealed partial class Binding
                 return null;
             }
 
+            recorded = null;
             return this.PublishMemberAccess(member, selected, null, LookupRole.Value, selection);
         }
 
+        recorded = null;
         return selected;
     }
 

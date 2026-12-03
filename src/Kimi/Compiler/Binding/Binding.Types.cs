@@ -351,11 +351,17 @@ public sealed partial class Binding
     // SPEC 23.1.2: where a Type use that selected nothing fails, at every Type position (BindNamedType, BindConstructedType), a Contract's
     // parent (BuildContract) and an alias target (SelectAliasTarget), read from the use's published lookup alone (NamePath; F's ruling
     // N1-13 B1, PLAN G1298), so every reader names one site whoever evaluated the walk: an Unresolved walk at its failing step when that
-    // step is a qualifier of the path, as `S.Missing` of `S.Missing.X` and of `S.Missing.X<T>`; else a generic at its Name (its arguments
-    // keep their own records); else the use, where an ambiguity or a qualification stop keeps its own record.
-    private Koto UnselectedTypeSite(Koto syntax)
-        => UseNode(syntax) is var use && HirTables.LookupOf(use) == PathEnd.Unresolved && this.PublishedStep(use) is var step && StoppedAtQualifier(step, syntax) ? step
+    // step is a qualifier of the path, as `S.Missing` of `S.Missing.X` and of `S.Missing.X<T>`, and a Refused walk at its refused step
+    // there; else a generic at its Name (its arguments keep their own records); else the use, where an ambiguity or a qualification stop
+    // keeps its own record. `recorded`: where the lookup recorded its failure (ResolvedPath.Recorded), which the miss reads.
+    private Koto UnselectedTypeSite(Koto syntax, out Koto? recorded)
+    {
+        var use = UseNode(syntax);
+        var path = this.PublishedPath(use, HirTables.LookupOf(use));
+        recorded = path.Recorded;
+        return path.End is PathEnd.Unresolved or PathEnd.Refused && StoppedAtQualifier(path.Use, syntax) ? path.Use
             : syntax is GenericsKoto generic ? generic.Identifier : syntax;
+    }
 
     // The named Type a use's one lookup selected: the lookup published on the use (a requirement's, a qualifier's, a Contract parent's,
     // an Origin set's), else BindType's own, the use's first. Nothing here looks the name up again; a failed lookup's facts (a
@@ -371,7 +377,7 @@ public sealed partial class Binding
         var symbol = head.Symbol;
         if (syntax is MemberAccessKoto projection && head.End == PathEnd.Projection)
         {
-            return this.BindAssociatedProjection(projection, scope) ?? this.FailMissing(syntax, scope, BindingFailure.MissingType, null);
+            return this.BindAssociatedProjection(projection, scope, out var recorded) ?? this.FailMissing(syntax, scope, BindingFailure.MissingType, null, recorded);
         }
 
         AssociatedSearch search = default;
@@ -383,7 +389,7 @@ public sealed partial class Binding
 
         if (symbol is null)
         {
-            return this.FailMissing(this.UnselectedTypeSite(syntax), scope, BindingFailure.MissingType, search.MissRead);
+            return this.FailMissing(this.UnselectedTypeSite(syntax, out var recorded), scope, BindingFailure.MissingType, search.MissRead, recorded);
         }
 
         syntax.BoundSymbol = symbol;
@@ -444,7 +450,7 @@ public sealed partial class Binding
             // A missing Name, a head that is no Type or a wrong arity (the symbol's own: a Self has none) forms no application (SPEC 9.5,
             // 9.7), and each is its own record.
             this.BindUnappliedArguments(generic, scope, context.Nested);
-            return definition is null ? this.FailMissing(this.UnselectedTypeSite(generic), scope, BindingFailure.MissingType, null)
+            return definition is null ? this.FailMissing(this.UnselectedTypeSite(generic, out var recorded), scope, BindingFailure.MissingType, null, recorded)
                 : container is null or ContractKoto ? this.Fail(generic, BindingFailure.InvalidTypeFormation)
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }

@@ -22,9 +22,6 @@ public sealed partial class OriginRowsTest
 
     private const string Bad = "func bad(x: ref/i32) -> ref/i32 during x\n    let local: i32 = 1\n    return local@ref\n";
 
-    private const string RawPlaceBorrow = "func f(x: uniq/i32) -> uniq/i32 during x\n    var n: i32 = 1\n    let r = n@uniq\n    let p = r@follow@raw\n    unsafe\n" +
-        "        let item = p[0]@uniq\n        return item@move\n";
-
     private const string LocalClause = Holder + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: H{x} = H.init(local@ref)\n        origin x.s outlives a\n" +
         "    return h.item@follow\n";
 
@@ -72,20 +69,11 @@ public sealed partial class OriginRowsTest
         Assert.Equal(rows.Split('|'), Recorded(source, records.Split('|'), "t"));
     }
 
-    // SPEC 5.7 with R4-M108 (DECISIONS BU-24; design-final §13 A2): a raw fit recorded at a body chain has its rows like any fit, their ends
-    // the regions of the raw Origins (a shared view's label, a Place borrow's anchor met with the pointer's region), and a record whose end
-    // is Unstated or the holder of a `during self` layer has none, so no row end is Shared, Holder or Unstated. A recorded row's relation
-    // is A5's one record at the value (R7-O1 H; the twin at `return` went). A raw result carries no Loan (SPEC 5, S1-h18; S2-h5), so the
-    // returned `r@follow@raw` keeps no Loan of n past n's storage end: the Loan conflict at `let n = 1`, shown until then beside the failed
-    // return as independent (Q13 rule 3), went (FIRST A3a); the return's own record and row stay. A write into a holder's
-    // `during self` layer (`b.data = fresh`) is no fit since SPEC 5.7 h31 (raw-c C1a): UnsafeBlockRequired_Kd outside an unsafe context,
-    // and no row.
+    // SPEC 5.7 (S1-h44: a raw layer states no Origin but the owning mark, so no raw fit has rows): a write into a holder's `during self`
+    // layer (`b.data = fresh`) is no fit since SPEC 5.7 h31 (raw-c C1a): UnsafeBlockRequired_Kd outside an unsafe context, and no row.
     [Theory]
-    [InlineData("func f(x: ref/i32) -> raw/i32 during static\n    let n = 1\n    let r = n@ref\n    return r@follow@raw\n", "UnsatisfiedOriginRelation_Kd r@follow@raw", "Fn:f Fit Finite Fixed r@follow@raw")]
-    [InlineData(RawPlaceBorrow, "UnsatisfiedOriginRelation_Kd item@move", "Fn:f Fit Inferred Fixed item@move")]
-    [InlineData("func f(x: ref/i32, p: raw/i32) -> raw/i32 during x => p\n", "UnsatisfiedOriginRelation_Kd p", "")]
     [InlineData("struct B\n    internal var data: raw/u8 during self\n    public init() => self.data = null\nfunc f(fresh: raw/u8)\n    var b = B.init()\n    b.data = fresh\n", "UnsafeBlockRequired_Kd b.data = fresh", "")]
-    public void ARawFitsRowsEndAtRegions(string source, string records, string rows)
+    public void AWriteIntoAnOwningLayerHasNoRow(string source, string records, string rows)
     {
         Assert.Empty(Recorded(source, records.Split('|'), string.Empty));
         var c = MirBuildTest.Compile(source + Main);

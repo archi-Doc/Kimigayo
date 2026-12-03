@@ -27,9 +27,7 @@ public class DeclaredOriginSlotTest
 
     private const string Item = "contract C\n    associate Item(a) is i32\nstruct S\n    Self is C\n";
 
-    // SPEC 15.3.5's example: a slot only a stored Function Type's input states; and a slot a Field keeps beside a signature's `uniq` layer.
-    private const string Callback = "struct Callback {input}\n    let call: (ref/i32 during input) -> i32\n";
-
+    // A slot a Field keeps beside a signature's `uniq` layer.
     private const string Mixed = "struct Mixed {m}\n    let keep: ref/i32 during m\n    let call: (uniq/i32 during m) -> i32\n";
 
     // Q stores its pair's target only in a signature; Cell stores a `uniq` Field.
@@ -37,11 +35,8 @@ public class DeclaredOriginSlotTest
 
     private const string Cell = "struct Cell {c}\n    let r: uniq/i32 during c\n";
 
-    // SPEC 8.1.1, 8.1.2 (G1466b): Whole stores its pair's original unannotated, so a pair argument's outer Origin with it; Outer passes
-    // its unannotated original to Holder, which keeps its own Origin in the outer Origin's place.
+    // SPEC 8.1.1, 8.1.2 (G1466b): Whole stores its pair's original unannotated, so a pair argument's outer Origin with it.
     private const string Whole = "struct Whole<s/T>\n    s is owner or uniq\n    let item: s/T\n";
-
-    private const string OuterHolder = PairAnnotationBindingTest.HolderOwnerUniq + "struct Outer<s/T> {b}\n    s is owner or uniq\n    let h: Holder<s/T> during b\n";
 
     [Theory]
     [InlineData("public struct View<T> {source}\n    private let data: ref/T during buffer\n", "buffer", "header", "{source}")]
@@ -168,75 +163,10 @@ public class DeclaredOriginSlotTest
         Assert.True(invalid);
     }
 
-    // SPEC 5.7, 15.3.5: a raw layer's Origin is no use of a slot for Loan requirements, so a slot only a raw layer states is Phantom and
-    // the declaration invalid, with the slot related; a Loan<T> Field over the slot keeps it. Phantom status is per admitted case of the
-    // declaration's pair binders, its own and an enclosing declaration's, and a generic definition is valid only when every case is
-    // (SPEC 8.15.2; DECISIONS BU-44): a slot only a conditional pair slot or a nested slot uses is Phantom where those cases store no
-    // borrow (the owner case; `s = owner, t = owner`; Inner<i32>'s and an owner-only binder's every case), and kept where every case does
-    // (`ref or uniq`; a `uniq` binder beside an `owner or ref` one) or another Field keeps it. A stored Function Type's signature stores
-    // nothing (SPEC 15.2.4), so a slot only its layers state is Phantom too (PLAN G1456): in a parameter, through a nested slot bound to
-    // it, in a result, under a double reversal, in a pair binder's case, and at a projection of the slot; a Field keeping it beside a
-    // signature's `uniq` layer keeps it. A Type argument is stored where its declaration stores the parameter (O-541 (i); PLAN G1466):
-    // a slot only Reader's or Marker's argument states is Phantom, as is one only a pair's target states in a signature (Q), while a
-    // stored target (P) and the entries of a Dictionary's owning iterator keep theirs. A pair argument's outer Origin is stored where
-    // its declaration stores the original unannotated (SPEC 8.1.1, 8.1.2; G1466b): Whole's, through Outer's unannotated pass and beside
-    // an annotated original keep it; an annotated original keeps its own Origin in its place (Holder, also through OuterHolder and
-    // Outer's `s/T during b`, and beside its target's own Origin r2), and an original only a signature states (P's call) stores none;
-    // a Slice's own Origin is no outer Origin (8.1.1's owner row).
+    // SPEC 23.1.2, 15.3.5 (DECISIONS BU-44): a slot's record claims its failure only in the Semantics cases it holds in: a `uniq` slot
+    // bound to `static` in the union of each open binder's `uniq` cases; a binder failing in all its cases, and a concrete instance, name
+    // none, as the concrete twin's record does. (A raw layer's Phantom slot, the other such record, went with raw C C1b-2b: S1-h44, h45.)
     [Theory]
-    [InlineData("struct W<T> {s}\n    let p: raw/T during s", "InvalidOriginBinding_Kd: raw/T during s")]
-    [InlineData("struct W<T> {s}\n    let keep: Loan<ref/T during s>\n    let p: raw/T during s", null)]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "    let p: raw/i32 during a", "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData(PairAnnotationBindingTest.HolderRefUniq + "    let p: raw/i32 during a", null)]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "    let r: ref/i32 during a\n    let p: raw/i32 during a", null)]
-    [InlineData("struct M<s/T, t/U> {a}\n    s is uniq\n    t is owner or ref\n    let x: s/T during a\n    let y: t/U during a\n    let p: raw/i32 during a", null)]
-    [InlineData("struct M<s/T, t/U> {a}\n    s is owner or uniq\n    t is owner or ref\n    let x: s/T during a\n    let y: t/U during a\n    let p: raw/i32 during a", "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData("struct Outer<s/T>\n    s is owner or uniq\n    struct Inner {a}\n        let x: s/T during a\n        let p: raw/i32 during a", "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData("struct Outer<s/T>\n    s is ref or uniq\n    struct Inner {a}\n        let x: s/T during a\n        let p: raw/i32 during a", null)]
-    [InlineData(PairAnnotationBindingTest.InnerOwnerUniq + "struct Outer {a}\n    let j: Inner<i32> during a\n    let p: raw/i32 during a", "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData(PairAnnotationBindingTest.InnerOwnerUniq + "struct Outer<q/U> {a}\n    q is owner\n    let j: Inner<q/U> during a\n    let p: raw/i32 during a", "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData(PairAnnotationBindingTest.InnerOwnerUniq + "struct Outer<q/U> {a}\n    q is owner or uniq\n    let j: Inner<q/U> during a\n    let p: raw/i32 during a", "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData("struct Probe {s}\n    let call: (ref/i32 during s) -> i32\n    let at: raw/i32 during s", "InvalidOriginBinding_Kd: raw/i32 during s")]
-    [InlineData(Callback + "struct Relay {r}\n    let inner: Callback during r\n    let at: raw/i32 during r", "InvalidOriginBinding_Kd: raw/i32 during r")]
-    [InlineData("struct Maker {s}\n    let make: () -> ref/i32 during s\n    let at: raw/i32 during s", "InvalidOriginBinding_Kd: raw/i32 during s")]
-    [InlineData("struct Twice {s}\n    let call: ((ref/i32 during s) -> i32) -> i32\n    let at: raw/i32 during s", "InvalidOriginBinding_Kd: raw/i32 during s")]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "    let call: (ref/i32 during a) -> i32\n    let p: raw/i32 during a", "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData(Mixed + "    let at: raw/i32 during m", null)]
-    [InlineData("struct C {s}\n    let call: (ref/i32 during s) -> i32\nfunc f(c: ref/C, p: raw/i32 during c.s) => ()", "InvalidOriginBinding_Kd: raw/i32 during c.s")]
-    [InlineData("struct C {s}\n    let call: (ref/i32 during s) -> i32\nfunc f(c: ref/(C during a), p: raw/i32 during a) => ()", "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData(Reader + "struct Feed {f}\n    let reader: Reader<ref/i32 during f>\n    let at: raw/i32 during f", "InvalidOriginBinding_Kd: raw/i32 during f")]
-    [InlineData(Marker + "struct Tagged {a}\n    let marker: Marker<ref/i32 during a>\n    let at: raw/i32 during a", "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData(
-        "struct View {v}\n    let r: ref/i32 during v\n" + PairSignature + "struct U {a, b}\n    origin a outlives b\n    let q: Q<ref/(View during a) during b>\n    let at: raw/i32 during a",
-        "InvalidOriginBinding_Kd: raw/i32 during a")]
-    [InlineData("struct View {v}\n    let r: ref/i32 during v\n" + PairTarget + "struct U {a, b}\n    origin a outlives b\n    let p: P<ref/(View during a) during b>\n    let at: raw/i32 during a", null)]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "struct User {r, q}\n    let holder: Holder<uniq/i32 during r> during q\n    let at: raw/i32 during q", null)]
-    [InlineData("struct Keep {a}\n    let it: DictionaryOwningIterator<i32, ref/i32 during a>\n    let at: raw/i32 during a", null)]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "struct User {r, q}\n    let holder: Holder<uniq/i32 during r> during q\n    let at: raw/i32 during r", "InvalidOriginBinding_Kd: raw/i32 during r")]
-    [InlineData(OuterHolder + "struct User {r, q}\n    let o: Outer<uniq/i32 during r> during q\n    let at: raw/i32 during r", "InvalidOriginBinding_Kd: raw/i32 during r")]
-    [InlineData(OuterHolder + "struct User {r, q}\n    let o: Outer<uniq/i32 during r> during q\n    let at: raw/i32 during q", null)]
-    [InlineData(
-        Whole + "struct Outer<s/T> {b}\n    s is owner or uniq\n    let h: Whole<s/T during b>\nstruct User {r, q}\n    let o: Outer<uniq/i32 during r> during q\n    let at: raw/i32 during r",
-        "InvalidOriginBinding_Kd: raw/i32 during r")]
-    [InlineData(Whole + "struct Outer<s/T>\n    s is owner or uniq\n    let h: Whole<s/T>\nstruct User {r}\n    let o: Outer<uniq/i32 during r>\n    let at: raw/i32 during r", null)]
-    [InlineData(Whole + "struct User {r}\n    let h: Whole<uniq/i32 during r>\n    let at: raw/i32 during r", null)]
-    [InlineData("struct H7<s/T> {a}\n    s is owner or uniq\n    let item: s/T during a\n    let whole: s/T\nstruct User {r, q}\n    let h: H7<uniq/i32 during r> during q\n    let at: raw/i32 during r", null)]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "struct User {r1, r2, q}\n    origin r2 outlives r1\n    let h: Holder<uniq/(ref/i32 during r2) during r1> during q\n    let at: raw/i32 during r1", "InvalidOriginBinding_Kd: raw/i32 during r1")]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "struct User {r1, r2, q}\n    origin r2 outlives r1\n    let h: Holder<uniq/(ref/i32 during r2) during r1> during q\n    let at: raw/i32 during r2", null)]
-    [InlineData(PairTarget + "    let call: (s/T) -> i32\nstruct Feed {f}\n    let p: P<ref/i32 during f>\n    let at: raw/i32 during f", "InvalidOriginBinding_Kd: raw/i32 during f")]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "struct User {r, q}\n    let h: Holder<Slice<i32> during r> during q\n    let at: raw/i32 during r", null)]
-    public void ARawLayerStatesNoPhantomSlot(string declarations, string? record)
-        => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(declarations));
-
-    // SPEC 23.1.2, 15.3.5 (DECISIONS BU-44): a slot's record claims its failure only in the Semantics cases it holds in: a Phantom slot
-    // in the product of each open binder's non-borrow cases, a `uniq` slot bound to `static` in the union of their `uniq` cases; a
-    // binder failing in all its cases, and a concrete instance, name none, as the concrete twin's record does.
-    [Theory]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "    let p: raw/i32 during a", "Origin slot a is Phantom in the Semantics case s = owner")]
-    [InlineData(
-        "struct M<s/T, t/U> {a}\n    s is owner or uniq\n    t is owner or ref\n    let x: s/T during a\n    let y: t/U during a\n    let p: raw/i32 during a",
-        "Origin slot a is Phantom in the Semantics case s = owner, t = owner")]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "func f<q/U>(h: ref/Holder<q/U>, p: raw/i32 during h.a)\n    q is owner or uniq\n    ()", "Origin slot a is Phantom in the Semantics case q = owner")]
     [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "func g(r: uniq/i32) -> Holder<uniq/i32 during r> during static => $abort(\"u\")", "static cannot supply uniq for Origin slot a")]
     [InlineData(
         PairAnnotationBindingTest.HolderOwnerUniq + "func g<q/U>(x: q/U) -> Holder<q/U> during static\n    q is owner or uniq\n    $abort(\"u\")",
@@ -340,24 +270,6 @@ public class DeclaredOriginSlotTest
         var source = declarations + "\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.InvalidOriginBinding_Kd), type, $"static cannot supply uniq for Origin slot {slot}"), (error.Code, Text(source, error.Span), error.Label));
-    }
-
-    // SPEC 5.7, 15.2.3, 3.3.2 (R7-E4 E4c, labels.md T7): a raw layer's Phantom slot (RawOrigins.Written) and a static Origin at a uniq
-    // slot (TypeOrigins) are never judged at one node. A raw layer's Type is a pointer, which has no schema, and its `during` targets the
-    // raw Semantics; the slot binding is an AnnotatedType of its own inside the group, whose Type the group shares, so the static check
-    // records at the group. Two independent records, one per node.
-    [Fact]
-    public void ARawLayerAndItsPointeesStaticSlotRecordAtTheirOwnNodes()
-    {
-        var source = "struct Inner {a}\n    public let item: uniq/i32 during a\nstruct Holder<s/T> {a, b}\n    s is owner or uniq\n    public let item: s/T during a\n" +
-            "    let p: raw/(Inner during static) during b\n" + Main;
-        var records = DiagnosticCorpus.Check(source).Diagnostics.OrderBy(static x => x.Span?.Start).Select(x => (x.Code, Text(source, x.Span), x.Label));
-        (string, string, string?)[] expected =
-        [
-            (nameof(DiagnosticCode.InvalidOriginBinding_Kd), "raw/(Inner during static) during b", "Origin slot b is Phantom"),
-            (nameof(DiagnosticCode.InvalidOriginBinding_Kd), "(Inner during static)", "static cannot supply uniq for Origin slot a"),
-        ];
-        Assert.Equal(expected, records);
     }
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;

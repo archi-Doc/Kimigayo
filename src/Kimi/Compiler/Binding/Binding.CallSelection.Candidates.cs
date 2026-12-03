@@ -614,7 +614,7 @@ public sealed partial class Binding
                                     // SPEC 10.8: every other piece of evidence is in, so a slot of S that is still unbound stays unsolved; the
                                     // candidate stays applicable on its other checks, and the header parts it writes were matched by
                                     // InferClosureHeader. Anything else S lacks keeps the candidate pending.
-                                    if (!MentionsSlots(required, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)))
+                                    if (!this.MentionsSlots(required, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)))
                                     {
                                         return CandidateApplicability.Pending;
                                     }
@@ -641,7 +641,7 @@ public sealed partial class Binding
                         {
                             BoundType? openType = null;
                             if (kind != PartKind.Literal &&
-                                MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&
+                                this.MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&
                                 ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case)) ||
                                 this.ClassifiedResultOpen(expected, call, function, unboundSlots) || (openType = solution.OpenType(pattern)) is not null))
                             {
@@ -726,7 +726,7 @@ public sealed partial class Binding
                         type = solution.Type(pattern);
                         if (type is null)
                         {
-                            if (MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)))
+                            if (this.MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)))
                             {
                                 // A Literal waits for its default, which cannot invert a projection or an unresolved selector either. SPEC
                                 // 10.2.2's Literal row, 10.2.1 (PLAN G915): the open position is ranked by the operation the pattern it meets
@@ -808,7 +808,7 @@ public sealed partial class Binding
                 // nor one that forms no Type (BU-240: its part is unknown, UnformedPart).
                 var mark = this.unformedWrites;
                 if (this.ParameterOf(solution.Signature, i) is { } parameter && (solution.Type(parameter) is not { } completed
-                    ? !(waitingCallables || MentionsSlots(parameter, CallSlotOwner(function), unsolvedSlots) || this.FormsNone(parameter, mark))
+                    ? !(waitingCallables || this.MentionsSlots(parameter, CallSlotOwner(function), unsolvedSlots) || this.FormsNone(parameter, mark))
                     : !this.ProveTypeLengths(completed, scope.Function)))
                 {
                     return CandidateApplicability.Inapplicable;
@@ -828,7 +828,7 @@ public sealed partial class Binding
             // SPEC 10.8: a result that keeps an unsolved slot is no failure of its own; the parts of its fit that do not contain the slot are
             // still checked against an expected result (SPEC 10.3). Nor is one that forms no Type (BU-240, as a parameter Type above).
             var openResult = result is null && resultPattern is not null &&
-                (MentionsSlots(resultPattern, CallSlotOwner(function), unsolvedSlots) || this.FormsNone(resultPattern, resultMark));
+                (this.MentionsSlots(resultPattern, CallSlotOwner(function), unsolvedSlots) || this.FormsNone(resultPattern, resultMark));
             if (resultPattern is not null && result is null && !waitingCallables && !openResult)
             {
                 // A result Type names no Origin of the callee: OpenUnsolvedOrigins filled every Origin and input slot (SPEC 15.3.6; PLAN
@@ -1063,5 +1063,5 @@ public sealed partial class Binding
     // candidate's expected Type, once per distinct Type.
     private bool ClassifiedResultOpen(BoundType? expected, InvocationKoto call, FunctionKoto function, SlotSet unbound)
         => expected is null && this.AtClassifiedPosition(call, CallableTarget(call)) &&
-            (function.IsConstructor || (function.BoundSymbol?.Type is { } result && MentionsSlots(result, CallSlotOwner(function), unbound)));
+            (function.IsConstructor || (function.BoundSymbol?.Type is { } result && this.MentionsSlots(result, CallSlotOwner(function), unbound)));
 }

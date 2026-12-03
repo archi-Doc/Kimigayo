@@ -773,7 +773,7 @@ public sealed partial class Binding
         // taken above (TargetProjection, SemanticsApplication, the Parameter slot; an adaptation has its family's children), so the leaf
         // clauses below still meet only non-identical pairs. AllSlots covers CallSlotCount: a method's container slots are never named
         // (OwnSlot reads its own slots only), and a constructor's enclosing slots are named and walked, each a fixed binding met above.
-        if (ReferenceEquals(pattern, actual) && !MentionsSlots(pattern, binder.SlotOwner, this.AllSlots(CallSlotCount(binder.Declaration))))
+        if (ReferenceEquals(pattern, actual) && !this.MentionsSlots(pattern, binder.SlotOwner, this.AllSlots(CallSlotCount(binder.Declaration))))
         {
             return true;
         }

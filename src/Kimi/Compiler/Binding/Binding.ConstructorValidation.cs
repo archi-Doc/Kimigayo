@@ -17,24 +17,6 @@ public sealed partial class Binding
         AcquisitionCorrelation,
     }
 
-    private static bool ContainsUnspellableType(BoundType type)
-    {
-        if (type.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem)
-        {
-            return true;
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            if (ContainsUnspellableType(type.Components[i]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // A failed typed-input obligation with no slot, projection, length or Origin premise is
     // independent of inference mode. Other rejections must be revisited, even after a partial fit.
     private static bool IndependentInputPattern(BoundType type)
