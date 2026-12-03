@@ -274,8 +274,12 @@ public sealed partial class Binding
         }
     }
 
-    private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, bool applyingOrigins = false)
+    // The projection's former. Where it forms nothing, `recorded` says where its failure is recorded, which a miss through it reads
+    // (FailUnselected): the projection itself (a cycle, an unapplied family, a hidden member, the limit's refusal), another node it rests on
+    // (the Contract reference or `.(C)`, the receiver's lookup or Type), or none (null: the miss records).
+    private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
     {
+        recorded = null;
         if (TypeSpelling(syntax.Right) is not { } name)
         {
             return null;
@@ -289,7 +293,14 @@ public sealed partial class Binding
             // nothing; one naming no Contract is the path's failing step, missing there.
             if (this.ProjectionQualifier(qualified, scope) is not { } contract)
             {
-                return WrittenReference(qualified.Right) is { BindingFailure: not BindingFailure.None } ? null : this.FailMissing(qualified, scope, BindingFailure.MissingType, null);
+                if (WrittenReference(qualified.Right) is { BindingFailure: not BindingFailure.None } reference)
+                {
+                    recorded = reference;
+                    return null;
+                }
+
+                recorded = qualified;
+                return this.FailMissing(qualified, scope, BindingFailure.MissingType, null, null);
             }
 
             qualifier = contract;
@@ -301,6 +312,7 @@ public sealed partial class Binding
         var receiverPath = this.NamePath(receiver, scope);
         if (receiverPath.End is PathEnd.QualificationStop or PathEnd.Ambiguous)
         {
+            recorded = receiverPath.Recorded;
             return null;
         }
 
@@ -313,11 +325,13 @@ public sealed partial class Binding
         var type = this.SubjectType(receiver, receiverSymbol, scope);
         if (type is null || type.Semantics != SemanticsKind.Owner)
         {
+            recorded = type is null ? receiver : null; // The receiver's BindType failed there.
             return null;
         }
 
         if (this.ProjectsThroughItsOwnClause(syntax, type, scope))
         {
+            recorded = syntax;
             return this.Record(syntax, BindingFailure.Cycle, [], unresolved: true);
         }
 
@@ -335,10 +349,13 @@ public sealed partial class Binding
                 if (member.Hidden is { } hidden)
                 {
                     this.PublishHiddenMember(syntax, hidden); // SPEC 9.4: a member Type of the normal form inaccessible from the use.
+                    recorded = syntax;
                 }
                 else
                 {
-                    this.ReadIdentityLimit(syntax, scope, search.MissRead); // SPEC 8.3.3: a miss over cut rows is the limit's
+                    // SPEC 8.3.3: a miss over cut rows is the limit's; the site rests on the limit's refusal (ReadIdentityLimit's
+                    // RestOnPart), so the miss records nothing more (N1D-5).
+                    recorded = this.ReadIdentityLimit(syntax, scope, search.MissRead) ? syntax : null;
                 }
 
                 return null;
@@ -350,6 +367,7 @@ public sealed partial class Binding
 
         if (this.UnappliedFamily(associated.Declaration, applyingOrigins))
         {
+            recorded = syntax;
             return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
         }
 

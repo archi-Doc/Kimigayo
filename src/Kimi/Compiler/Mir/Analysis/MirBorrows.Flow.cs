@@ -24,10 +24,9 @@ internal sealed partial class MirBorrows
     // entries put into E, from its last plan, gathered where every entry is added
     // (AddSlot), so a plan pays only its entries at E. A location's last plan in the forward solve is on its
     // converged state, as the replay's is, so from the solve's end every reached location holds the replay's sets. The transfer is
-    // monotone in what a location stores into E (W's targets and received values grow with the state; Keep's covered-only stores are a
-    // subset of its referents), so an element that entered a head's state from an earlier carry of a predecessor is in that
-    // predecessor's converged stores too. Read by R26-borrow's place (MirBorrows.Defaults' DefaultStores) and by the
-    // Store witness of what a check found in E (MirBorrows.Witnesses' EStore, every entry).
+    // monotone in what a location stores into E (W's targets and received values grow with the state), so an element that entered a
+    // head's state from an earlier carry of a predecessor is in that predecessor's converged stores too. Read by R26-borrow's place
+    // (MirBorrows.Defaults' DefaultStores) and by the Store witness of what a check found in E (MirBorrows.Witnesses' EStore, every entry).
     private int[] eStores = [];
 
     // The entries of a location on the state: a statement's storage end, or its rvalue's value stored into its Place after the Moves it

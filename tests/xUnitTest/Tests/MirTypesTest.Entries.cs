@@ -11,10 +11,8 @@ public sealed partial class MirTypesTest
 {
     private const string EntryForms = "struct W<E>\n    var value: E\nstruct E0<T>\nenum En<T>\n    A(T)\n    B\nstruct Two<A, B>\n    var a: A\n    var b: B\n" +
         "struct Leaf : Base\n    var m: i32\nopen struct BaseL {a}\n    let r: ref/i32 during a\n" +
-        "struct RefKept<E> {source}\n    let storage: raw/E during source\n    let loan: Loan<ref/E during source>\n" +
-        "struct UniqKept<E> {source}\n    let storage: raw/E during source\n    let loan: Loan<uniq/E during source>\n" +
         "struct Owned<E>\n    let storage: raw/E during self\nstruct OwnedO {a}\n    let storage: raw/i32 during self\n    let r: ref/i32 during a\n" +
-        "struct Cursor<E>\n    let p: raw/E\nstruct TF\n    var t: (raw/u8, i32)\nstruct AF\n    var t: [2 of raw/u8 during static]\n" +
+        "struct Cursor<E>\n    let p: raw/E\nstruct TF\n    var t: (raw/u8, i32)\n" +
         "struct AL\n    var t: Array<raw/u8>\nstruct FT<T>\n    var t: (T, i32)\nenum EP\n    A((W<raw/u8>, i32))\n    C(raw/u8, i32)\n    B\n";
 
     private const string Exclusive = "uniq/(ref/i32 during a) during a";
@@ -41,16 +39,14 @@ public sealed partial class MirTypesTest
             ($"Array<{Exclusive}>", "Through", "Through", "None"), ("Dictionary<i32, ref/i32 during a>", "None", "Through", "None"),
             ($"Dictionary<i32, {Exclusive}>", "Through", "Through", "None"), ("() -> ()", "Through", "Through", "None"),
             ("raw/u8", "-", "None", "-"), ("raw/(ref/i32 during a)", "-", "None", "-"), ($"raw/({Exclusive})", "-", "None", "-"),
-            ("raw/u8 during static", "-", "None", "-"), ("raw/(ref/i32 during a) during static", "-", "None", "-"),
             ("E0<i32>", "-", "None", "-"), ("E0<ref/i32 during a>", "None", "Through", "None"), ($"E0<{Exclusive}>", "None", "Through", "None"),
             ("E0<raw/u8>", "-", "None", "-"), ("W<ref/i32 during a>", "None", "Through", "None"), ($"W<{Exclusive}>", "Through", "Through", "None"),
             ("En<ref/i32 during a>", "None", "Through", "None"), ($"En<{Exclusive}>", "Through", "Through", "None"),
             ("Loan<ref/i32 during a>", "None", "Through", "None"), ($"Loan<{Exclusive}>", "None", "Through", "None"),
             ("Owned<i32>", "-", "None", "-"), ("Owned<ref/i32 during a>", "None", "Through", "None"), ($"Owned<{Exclusive}>", "Through", "Through", "None"),
-            ("OwnedO during a", "Through", "Through", "None"), ("RefKept<ref/i32 during a>", "None", "Through", "None"),
-            ("UniqKept<ref/i32 during a>", "None", "Through", "None"), ("UniqKept<i32>", "None", "Through", "None"),
+            ("OwnedO during a", "Through", "Through", "None"),
             ("Cursor<i32>", "-", "None", "-"), ("Cursor<ref/i32 during a>", "None", "Through", "None"), ("TF", "-", "None", "-"),
-            ("AF", "-", "None", "-"), ("AL", "-", "None", "-"), ("FT<raw/u8>", "-", "None", "-"),
+            ("AL", "-", "None", "-"), ("FT<raw/u8>", "-", "None", "-"),
             ("W<(i32, raw/u8)>", "-", "None", "-"), ("EP", "-", "None", "-"),
             ("Text.HeapBuffer", "-", "None", "-"),
         ];

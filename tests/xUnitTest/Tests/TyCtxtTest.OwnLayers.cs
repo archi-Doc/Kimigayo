@@ -16,40 +16,40 @@ public sealed partial class TyCtxtTest
         "struct SelfHeld\n    internal let data: raw/i64 during self\n" +
         "struct Empty<T>\n" +
         "enum Slot<T>\n    Full(T, i32)\n    Vacant\n" +
-        "open struct Base0\n    internal let at: raw/u8 during static\n" +
+        "open struct Base0\n    internal let at: raw/u8\n" +
         "struct Derived: Base0\n    internal let n: i32\n" +
-        "func probe<T>(x: uniq/u8 during a, tuple: (raw/u8 during a, i32), option: Option<raw/u8 during a>, field: Wrap<raw/u8 during a>,\n" +
-        "    nested: Option<Outer<raw/u8 during a>>, array: Array<raw/u8 during a>, selfHeld: SelfHeld, borrow: (uniq/u8 during a, raw/u8 during static),\n" +
-        "    loan: Loan<uniq/u8 during a>, empty: Empty<raw/u8 during a>, scalar: i32, bare: raw/u8, rc: rc/Wrap<raw/u8 during a>,\n" +
-        "    abstract: (T, raw/u8 during a), slot: Slot<raw/u8 during a>, derived: Derived, object: obj/Wrap<raw/u8 during a>,\n" +
-        "    loanPair: (Loan<uniq/u8 during a>, raw/u8 during a), loanRaw: Loan<uniq/(raw/u8) during a>,\n" +
+        "func probe<T>(x: uniq/u8 during a, tuple: (raw/u8, i32), option: Option<raw/u8>, field: Wrap<raw/u8>,\n" +
+        "    nested: Option<Outer<raw/u8>>, array: Array<raw/u8>, selfHeld: SelfHeld, borrow: (uniq/u8 during a, raw/u8),\n" +
+        "    loan: Loan<uniq/u8 during a>, empty: Empty<raw/u8>, scalar: i32, bare: raw/u8, rc: rc/Wrap<raw/u8>,\n" +
+        "    abstract: (T, raw/u8), slot: Slot<raw/u8>, derived: Derived, object: obj/Wrap<raw/u8>,\n" +
+        "    loanPair: (Loan<uniq/u8 during a>, raw/u8), loanRaw: Loan<uniq/(raw/u8) during a>,\n" +
         "    loanBorrow: (Loan<uniq/u8 during a>, uniq/u8 during a), borrowLoan: (uniq/u8 during a, Loan<uniq/u8 during a>)) -> ()\n    return ()\n" +
-        "func pairs<b/B>(x: uniq/u8 during a, pair: b/(raw/u8 during a)) -> ()\n    b is owner or uniq\n    return ()\n" +
+        "func pairs<b/B>(x: uniq/u8 during a, pair: b/(raw/u8)) -> ()\n    b is owner or uniq\n    return ()\n" +
         "public func main() => ()\n";
 
-    // SPEC 5.2.1, 5.7 Calls, 15.6.4: a stated layer at any holder by the storage walk's by-value relation (a Tuple, an Option payload, a Field
+    // SPEC 5.2.1, 5.7 Calls, 15.6.4: a raw layer at any holder by the storage walk's by-value relation (a Tuple, an Option payload, a Field
     // of T, a nested holder, an Array's elements, an enum's payload, a struct's base, an `obj/T` payload, a pair layer's owner case), a
     // `during self` layer by its own step, a borrow element, a pair layer's borrow case, an rc view, an abstract part and a Loan<T>'s
-    // argument as a part with no layer, a Type argument and a scalar as nothing (a layer shown without its Origin, by its step).
+    // argument as a part with no layer, a Type argument and a scalar as nothing (a layer shown by its step).
     [Theory]
     [InlineData("x", "- Exclusive")]
-    [InlineData("tuple", "raw/u8 Exclusive")]
-    [InlineData("option", "raw/u8 Exclusive")]
-    [InlineData("field", "raw/u8 Exclusive")]
-    [InlineData("nested", "raw/u8 Exclusive")]
-    [InlineData("array", "raw/u8 Exclusive")]
+    [InlineData("tuple", "raw/u8 Address")]
+    [InlineData("option", "raw/u8 Address")]
+    [InlineData("field", "raw/u8 Address")]
+    [InlineData("nested", "raw/u8 Address")]
+    [InlineData("array", "raw/u8 Address")]
     [InlineData("selfHeld", "raw/i64 Own")]
-    [InlineData("borrow", "- Exclusive; raw/u8 Static")]
+    [InlineData("borrow", "- Exclusive; raw/u8 Address")]
     [InlineData("loan", "- Exclusive")]
     [InlineData("empty", "")]
     [InlineData("scalar", "")]
     [InlineData("bare", "raw/u8 Address")]
     [InlineData("rc", "- Own")]
-    [InlineData("abstract", "- Abstract; raw/u8 Exclusive")]
-    [InlineData("slot", "raw/u8 Exclusive")]
-    [InlineData("derived", "raw/u8 Static")]
-    [InlineData("object", "raw/u8 Exclusive")]
-    [InlineData("pair", "raw/u8 Exclusive; - Exclusive")]
+    [InlineData("abstract", "- Abstract; raw/u8 Address")]
+    [InlineData("slot", "raw/u8 Address")]
+    [InlineData("derived", "raw/u8 Address")]
+    [InlineData("object", "raw/u8 Address")]
+    [InlineData("pair", "raw/u8 Address; - Exclusive")]
     public void EachFormListsTheLayersItHoldsAtItsOwnAddress(string parameter, string expected)
     {
         var (c, p) = OwnLayersForms();
@@ -66,10 +66,10 @@ public sealed partial class TyCtxtTest
     // two fail with the walked key's Loan bit removed). Fail-before: no Loan mark on 4d510bf64.
     [Theory]
     [InlineData("loan", "- Exclusive L")]
-    [InlineData("loanPair", "- Exclusive L; raw/u8 Exclusive")]
+    [InlineData("loanPair", "- Exclusive L; raw/u8 Address")]
     [InlineData("loanRaw", "- Exclusive L")]
     [InlineData("x", "- Exclusive")]
-    [InlineData("borrow", "- Exclusive; raw/u8 Static")]
+    [InlineData("borrow", "- Exclusive; raw/u8 Address")]
     [InlineData("loanBorrow", "- Exclusive L; - Exclusive")]
     [InlineData("borrowLoan", "- Exclusive; - Exclusive L")]
     public void APartPastALoansTypeArgumentIsMarked(string parameter, string expected)
@@ -81,26 +81,24 @@ public sealed partial class TyCtxtTest
     }
 
     // A Closure part as the contract's body sees it (DECISIONS R4-M148, the storage walk's BodyRun): its environment's bindings, a raw layer
-    // captured by value with the Origin its definition names (`p`'s), not a local region its inferred Type names; a binding past Binding's
-    // Limit makes the answer false.
+    // captured by value stating no Origin (S1-h44: a raw value states none), so Address; a binding past Binding's Limit makes the answer false.
     [Fact]
     public void AClosureListsItsEnvironmentAsItsBodySeesIt()
     {
         var c = MinimalEmissionTest.Analyze(
             "struct N<X>\n    internal var next: raw/N<(X, X)>\n" +
-            "func probe(x: uniq/u8 during a, p: raw/u8 during a, n: N<i32>) -> ()\n    let k = func [p] () => p\n    _ = k()\n" +
+            "func probe(x: uniq/u8 during a, p: raw/u8, n: N<i32>) -> ()\n    let k = func [p] () => p\n    _ = k()\n" +
             "    let m = func [n@move] () => ()\n    m()\n    return ()\npublic func main() => ()\n");
         var closures = LocalTypes(c).Where(static x => x is { Kind: BoundTypeKind.Closure }).Distinct().ToArray();
-        var p = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[1].Type.TypeOf()!;
         var (into, answers) = (new List<OwnLayer>(), new List<string>());
         foreach (var closure in closures)
         {
             into.Clear();
             var complete = c.Types.OwnLayers(PlaceKey.Root(closure!), [], into);
-            answers.Add($"{complete}: {string.Join("; ", into.Select(x => $"{x.Step} {(x.Layer is null ? "-" : ReferenceEquals(x.Layer.RawOrigin, p.RawOrigin) ? "p's Origin" : x.Layer.RawOrigin?.Kind.ToString())}"))}");
+            answers.Add($"{complete}: {string.Join("; ", into.Select(static x => $"{x.Step} {x.Layer?.RawOrigin?.Kind.ToString() ?? "-"}"))}");
         }
 
-        Assert.Equal(["True: Exclusive p's Origin", "False: "], answers.Order(StringComparer.Ordinal).Reverse());
+        Assert.Equal(["True: Address -", "False: "], answers.Order(StringComparer.Ordinal).Reverse());
     }
 
     private const string ReceiverKeysSource =
@@ -362,10 +360,7 @@ public sealed partial class TyCtxtTest
     // From B1a (S1-h12; S2-h2/h3: a raw layer stating no Origin retains nothing), output 0 over `raw/(raw/u8)` is gone where only that
     // layer's retention made it: the writer taking only the T, the shared-borrow callable, the writer of another kept Type (output 1
     // still lists U), the by-value input, both `Bx<T>` rows and the premise-free identity contract list no output 0, so the root
-    // rule's pair lists nothing either way. The by-value input whose raw layers state Origins (the B1a review's inst-2 shape: slot's
-    // outer raw layer `during p`, the value `v: raw/u8 during q`, p and q g's borrows; RC-F44 C2) keeps output 0 instantiated: by
-    // S2-h3's text a raw layer, stated or not, is no borrow and retains nothing, but under ST-3 (b) B1a still retains through a raw
-    // layer that states an Origin, until C1b, which removes this write.
+    // rule's pair lists nothing either way.
     [Theory]
     [InlineData("func f<T, E>(slot: uniq/T, y: E, set: (uniq/T, E) -> ()) => set(slot, y@move)\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T")]
     [InlineData("contract Absorb<E>\n    func absorb(self: uniq/Self, r: E) -> ()\nstruct HoldR\n    Self is Absorb<raw/u8>\n    public var held: raw/(raw/u8)\n    public init() => self.held = null\n    public func absorb(self: uniq/Self, r: raw/u8) -> () => ()\nfunc f<T, E>(slot: uniq/T, y: E)\n    T is Absorb<E>\n    slot.absorb(y@move)\n", "x: uniq/HoldR, v: raw/u8", "x, v", "0 kept: T")]
@@ -382,7 +377,6 @@ public sealed partial class TyCtxtTest
     [InlineData("func f<T, U, E>(slot: uniq/(T, U), y: E, set: (uniq/(T, U), E) -> ()) => ()\n", "x: uniq/(u64, raw/(raw/u8)), v: raw/u8, set: (uniq/(u64, raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T, U")]
     [InlineData("func f<T, U, E>(slot: uniq/T, y: E, set: (uniq/U, E) -> ())\n    T is U\n    return\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T")]
     [InlineData("func f<T, U, E>(slot: uniq/T, y: E, set: (uniq/U, E) -> ()) => ()\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "")] // From B1a (S1-h12, S2-h2/h3)
-    [InlineData("func f<T, E>(slot: T, y: E) => ()\n", "p: uniq/(raw/u8), q: ref/u8, x: raw/(raw/u8) during p, v: raw/u8 during q", "x, v", "0 instantiated")] // Kept by ST-3 (b) until C1b (S2-h3's text retains nothing)
     public void AnOutputSaysWhetherAHandedCallableWritesItsKeptType(string callee, string parameters, string arguments, string expected)
     {
         var c = MinimalEmissionTest.Analyze(callee + $"func g({parameters})\n    f({arguments})\n");

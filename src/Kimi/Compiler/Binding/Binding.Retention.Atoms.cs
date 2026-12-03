@@ -23,7 +23,7 @@ public sealed partial class Binding
     // input holds its raw layers by, joined per input (RetentionInput; null for a raw argument): per raw layer that states an Origin as it
     // is read (ReadOrigin), that Origin, and for one past an exclusive borrow the borrow's outer Origin, whose storage it lies in (a layer stating
     // that Origin retains as that borrow would, its chain included); a layer stating none is no further entry, since it fits no layer
-    // stating one but by a claim. The hold walk's stated arm reads them (Binding.Retention.Rows.cs, StatedFits); reused.
+    // stating one (no claim states an Origin, SPEC 13.5.1). The hold walk's stated arm reads them (Binding.Retention.Rows.cs, StatedFits); reused.
     private readonly List<(int Input, BoundOrigin Origin, RetentionKind? Kind)> retentionRawStated = new();
 
     // Where an atom lies below its input's layers (RetentionAtom.Place, RetentionWalk): past a shared layer or a raw layer whose step is

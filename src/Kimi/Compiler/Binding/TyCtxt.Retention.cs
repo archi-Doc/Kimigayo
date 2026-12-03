@@ -59,9 +59,9 @@
 // storage. A raw input stating an Origin is retained as a borrowed one, its pointee as the referent: an Origin inside its pointee is
 // Content, and its own layer's Origin gives no row. A raw input's own value is a Value row only of an output that can hold it where
 // the call may write it (a raw layer stating no Origin the call writes, not lent; a raw layer stating an Origin or `static` where one
-// of its own layers states an Origin that one's premise closure reaches, whatever its pointee Type: a raw layer stating none fits it
-// only by a claim, SPEC 5.7, so it is no row there, the owner's O-329 (a); or an abstract part where a callable the call may run may
-// retain it there, DECISIONS BU-66; each at or below a position of the output's writable storage: a value stored there brings its
+// of its own layers states an Origin that one's premise closure reaches, whatever its pointee Type: a raw layer stating none never fits
+// it (no claim states an Origin, SPEC 13.5.1), so it is no row there, the owner's O-329 (a); or an abstract part where a callable the
+// call may run may retain it there, DECISIONS BU-66; each at or below a position of the output's writable storage: a value stored there brings its
 // whole Type, every layer but a callable's, a struct's or enum's stored content included), or of a result the call forms within its
 // storage (Raw.slice); never of its own pointee. A raw result layer with an Origin retains as that borrow would. A raw layer stating
 // no Origin or `static`, in the result or in storage the call may write, unties nothing: it reaches no storage the body does not own

@@ -2,7 +2,6 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using Kimi.Checking;
 using Kimi.Command;
 
 namespace Kimi.Testing;
@@ -75,8 +74,8 @@ internal sealed class TestOptions
         }
 
         // Each value is named here, an invalid one an option error before any project is prepared (IMPL 20.6.2, 20.6.4: 2): the
-        // directory is the first value's, and the first failure is the one record, the invocation directory's (Solution.FullPath's own
-        // Input error) or the host's, collected with the other errors (SPEC 23.1.2; DECISIONS R9-M29).
+        // directory is the first value's, and the first failure is the one record, Solution.FullPath's own Input error (a word the
+        // host cannot make full, or the invocation directory), collected with the other errors (SPEC 23.1.2; DECISIONS R9-M29).
         try
         {
             foreach (var directory in this.values["--results-dir"])
@@ -88,10 +87,6 @@ internal sealed class TestOptions
         catch (CommandInputException ex)
         {
             errors.AddRange(ex.Messages);
-        }
-        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
-        {
-            errors.Add("Invalid path: --results-dir: " + ex.Message);
         }
 
         if (errors.Count != 0)

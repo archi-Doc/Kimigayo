@@ -191,21 +191,63 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 8.4: a Contract's requirement over a projection chain of its Type parameter, conformed by `struct X<U>` with `Self is Get<U>`,
-    // reaches the shared parts through the conformance path: ApplyContractEnvironment's StoredType query per distinct part, quadratic in
-    // distinct parts (DECISIONS BU-64's open limit, PLAN G309), milliseconds at n = 40.
+    // reaches the shared parts through the conformance path. ContractType's outer entry substitutes its scope's reference and requirement
+    // in one frame each, which every nested query of its tower continues (DECISIONS BU-64), so the substitution core rewrites each
+    // distinct part once per frame: SubstitutedPartWork grows by the same count a level (G309-R C2b).
     [Fact]
     public void AConformanceOverAProjectionDagFinishes()
     {
-        var (required, written) = ("T", "U");
-        for (var i = 0; i < 40; i++)
-        {
-            (required, written) = ($"Dup<{required}>.Item", $"Dup<{written}>.Item");
-        }
+        var work = new[] { 10, 20, 40 }.Select(Work).ToArray();
+        var text = string.Join(' ', work);
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
+        Assert.True(work[0] < work[1] && work[2] - work[1] <= 2.3 * (work[1] - work[0]), text);
 
-        var c = MirBuildTest.Compile("contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n" +
-            $"contract Get<T>\n    func get(self: ref/Self, x: ref/{required}) -> ()\nstruct X<U>\n    Self is Get<U>\n    var n: i32\n" +
-            $"    public func get(self: ref/Self, x: ref/{written}) -> () => ()\npublic func main() => ()\n");
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        static int Work(int n)
+        {
+            var (required, written) = ("T", "U");
+            for (var i = 0; i < n; i++)
+            {
+                (required, written) = ($"Dup<{required}>.Item", $"Dup<{written}>.Item");
+            }
+
+            var c = MirBuildTest.Compile("contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n" +
+                $"contract Get<T>\n    func get(self: ref/Self, x: ref/{required}) -> ()\nstruct X<U>\n    Self is Get<U>\n    var n: i32\n" +
+                $"    public func get(self: ref/Self, x: ref/{written}) -> () => ()\npublic func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.SubstitutedPartWork;
+        }
+    }
+
+    // PLAN G309's bu90 N1 (G309-R F-7, design r3.1-5): a nested variance query on a DAG of Closure Types whose signatures share parts.
+    // Q's Field Closure `k` is the shared Closure Type K; n Field Closures of P each return `q.k`, so each signature names K; two Field
+    // Closures of R each return every one of them (the two outer Closures), and one Field Closure of T returns each of those (nested once
+    // more). Label V, 0 records: a Field Closure is a definition nested in its structure, so its signature names the structure's Origin
+    // parameter (SPEC 6.1.3); a Closure without captures is Copy (3.2.1), so `q.k` reads a copy, and the result comes from the body once
+    // the parameters are fixed (7.7.1); a declared Type's and a Closure Type's variance come from their storage and from their occurrences
+    // in the call signature (15.3.5), so no Origin relation is required. With no local declaration and no call, and no Closure Type with
+    // Origin arguments (no Closure is nested in an anonymous function), OccurrenceVariance runs only under the held slots' asks
+    // (HeldSlotOccurrence), each a fresh query, nested where a signature names another Field Closure's Type: OccurrenceWork must grow by
+    // the same count a sharer (G309-R C2d).
+    [Fact]
+    public void AClosureTypeSharedByNestedClosureSignaturesIsWalkedLinearly()
+    {
+        var work = new[] { 10, 20, 40 }.Select(Work).ToArray();
+        var text = string.Join(' ', work);
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
+        Assert.True(work[0] < work[1] && work[2] - work[1] <= 2.3 * (work[1] - work[0]), text);
+
+        static int Work(int n)
+        {
+            var sharers = string.Join(", ", Enumerable.Range(0, n).Select(static i => $"p.s{i}"));
+            var c = MirBuildTest.Compile("struct Q {a}\n    public var k = func [] (y: ref/i32 during a) -> isize => 4\n    public init() => ()\nstruct P {a}\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    public var s{i} = func [] (q: Q during a) => q.k\n")) +
+                $"    public init() => ()\nstruct R {{a}}\n    public var o0 = func [] (p: P during a) => ({sharers})\n" +
+                $"    public var o1 = func [] (p: P during a) => ({sharers})\n    public init() => ()\nstruct T {{a}}\n" +
+                "    public var t0 = func [] (r: R during a) => r.o0\n    public var t1 = func [] (r: R during a) => r.o1\n    public init() => ()\n" +
+                "public func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete && c.Binding.Issues.Count == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.OccurrenceWork;
+        }
     }
 
     // PLAN G310 (DECISIONS BU-65): the chain closed by Dn storing D1<T> puts every declaration on one inline cycle, each reported once;

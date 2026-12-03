@@ -112,16 +112,6 @@ public sealed class PairVarianceTest
         string Pair(string referent) => string.Format(CultureInfo.InvariantCulture, layer, $"s/({referent}) during o");
     }
 
-    // SPEC 5.7, 15.3.5: a raw layer's Origin is a covariant position, so a slot a Loan<ref/...> Field and a raw layer state stays
-    // covariant.
-    [Fact]
-    public void ARawOriginIsACovariantPosition()
-    {
-        var c = CompilationTestHelper.BindSuccess("struct W {s}\n    let keep: Loan<ref/i32 during s>\n    let p: raw/i32 during s\n");
-        var schema = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.StructKoto>().Single().SymbolOf()!.Schema!;
-        Assert.Equal((OriginVariance.Covariant, new SlotRequirement(LoanRequirement.Ref, default)), (schema.Origins[0].Variance, schema.Origins[0].Requirement));
-    }
-
     // SPEC 15.3.5 (DECISIONS BU-44): a slot only a conditional pair slot uses publishes no unconditional requirement and its binder, and
     // its declaration's cases range from the binder's weakest to its strongest class; a binder admitting no borrow is no member.
     [Theory]

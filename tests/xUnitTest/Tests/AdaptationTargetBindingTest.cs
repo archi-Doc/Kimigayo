@@ -149,17 +149,24 @@ public class AdaptationTargetBindingTest
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
     // SPEC 15.4.2, 13.5.3, 8.15.2 (PLAN G203 (1), DECISIONS R7-M211): the guard records an omission no rule took only where it decides the
-    // verdict, so an omission beside a plain difference keeps the general path's TypeMismatch_Kd (mml, mmo, mmx, mxp), and one beside a
-    // raw layer's Origin fit its Identity with the omission inferred (rawl, rawx, mxr), in a local's initializer and outside one.
+    // verdict, so an omission beside a plain difference keeps the general path's TypeMismatch_Kd (mml, mmo, mmx, mxp), in a local's
+    // initializer and outside one.
     [Theory]
-    [InlineData("func keep<T>(x: T) => ()\nfunc f(b: ref/i32, p: Option<raw/(ref/i32 during b) during b>)\n    let q = p@Option<raw/(ref/i32)>\n    keep(q)")] // rawl
     [InlineData("func keep<T>(x: T) => ()\nfunc f(n: i32)\n    let q = n@Option<ref/i32>\n    keep(q)", "TypeMismatch_Kd: n@Option<ref/i32>")] // mml
     [InlineData("func keep<T>(x: T) => ()\nfunc f(o: Option<i32>)\n    let q = o@Option<ref/i32>\n    keep(q)", "TypeMismatch_Kd: o@Option<ref/i32>")] // mmo
     [InlineData("func keep<T>(x: T) => ()\nfunc f(o: Option<i32>)\n    keep(o@Option<ref/i32>)", "TypeMismatch_Kd: o@Option<ref/i32>")] // mmx
-    [InlineData("func keep<T>(x: T) => ()\nfunc f(b: ref/i32, p: Option<raw/(ref/i32 during b) during b>)\n    keep(p@Option<raw/(ref/i32)>)")] // rawx
     [InlineData("func keep<T>(x: T) => ()\nfunc f<s/T>(b: ref/i32, t: (s/i32 during b, i32), m: s/T)\n    s is ref\n    let q = t@(ref/i32, ref/i32)\n    keep(q)", "TypeMismatch_Kd: t@(ref/i32, ref/i32)")] // mxp
-    [InlineData("func keep<T>(x: T) => ()\nfunc f<s/T>(b: ref/i32, t: (s/i32 during b, raw/(ref/i32 during b) during b), m: s/T)\n    s is ref\n    let q = t@(s/i32, raw/(ref/i32))\n    keep(q)")] // mxr
-    public void AnOmissionBesideAPlainDifferenceOrARawFitKeepsTheGeneralVerdict(string declarations, params string[] records)
+    public void AnOmissionBesideAPlainDifferenceKeepsTheGeneralVerdict(string declarations, params string[] records)
+        => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
+
+    // SPEC 15.4.2, 13.5.3 (PLAN G203 (1); RC-F76 1; S1-h44: a raw layer states no Origin but the owning mark): an omission in a raw
+    // layer's pointee takes the operand's Origin, beside no Origin of the layer's own, in a local's initializer (rawl2), outside one
+    // (rawx2) and beside a pair layer (mxr2). Labels from SPEC before the run: each V.
+    [Theory]
+    [InlineData("func keep<T>(x: T) => ()\nfunc f(b: ref/i32, p: Option<raw/(ref/i32 during b)>)\n    let q = p@Option<raw/(ref/i32)>\n    keep(q)")] // rawl2
+    [InlineData("func keep<T>(x: T) => ()\nfunc f(b: ref/i32, p: Option<raw/(ref/i32 during b)>)\n    keep(p@Option<raw/(ref/i32)>)")] // rawx2
+    [InlineData("func keep<T>(x: T) => ()\nfunc f<s/T>(b: ref/i32, t: (s/i32 during b, raw/(ref/i32 during b)), m: s/T)\n    s is ref\n    let q = t@(s/i32, raw/(ref/i32))\n    keep(q)")] // mxr2
+    public void AnOmissionInARawLayersPointeeTakesTheOperandsOrigin(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
     // SPEC 15.4.2, 8.15 (PLAN G203 (1), DECISIONS R7-M211): a conversion target's omissions taken from the operand (TakeOmissions) are

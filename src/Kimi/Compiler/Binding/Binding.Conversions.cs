@@ -398,7 +398,6 @@ public sealed partial class Binding
 
     private BoundType? BindConversion(ConversionKoto conversion, BindingScope scope, BoundType? expected = null)
     {
-        conversion.RawClaim = RawClaim.None; // Each binding's admitted cases raise it (CheckPointerClaim).
         var syntax = ConversionTargetSyntax(conversion);
         var targetOperation = TargetOperation(syntax);
         if (targetOperation == Constants.FollowOperation)

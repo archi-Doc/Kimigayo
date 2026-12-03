@@ -298,25 +298,39 @@ public sealed partial class Binding
         => IsBoundContractReference(contract) && this.StoredType(contract.Type!, reference) is { } substituted && !ReferenceEquals(substituted, contract.Type)
             ? this.BoundContractReference(substituted) : contract;
 
-    // W4 (ContractSolver's Completion): SubstituteContractReference's.
-    private BoundType ApplyContractEnvironment(BoundType type, BindingScope scope, out Completion completion)
+    // A scope's Contract environment: the bound reference of the innermost conformance path in its chain that binds one, null for none;
+    // ContractType's outer entry reads it once per query (ContractQuery).
+    private BindingSymbol? ContractEnvironment(BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
         {
             if (current.ConformancePath?.Contract is { Type: { } reference } contract && !ReferenceEquals(reference.Symbol, contract))
             {
-                return this.SubstituteContractReference(type, contract, out completion);
+                return contract;
             }
         }
 
-        completion = Completion.Complete;
-        return type;
+        return null;
     }
 
     // The caller supplies the requirement's exact declaring reference. Substituting every ancestor would give an
     // arbitrary binding to a parameter shared by P<i32> and P<i64> in the same refinement. W4: Provisional where StoredType's null
-    // (a height refusal, or no image) is absorbed.
+    // (a height refusal, or no image) is absorbed. A substitution query of its own.
     private BoundType SubstituteContractReference(BoundType type, BindingSymbol contract, out Completion completion)
+    {
+        var query = this.substitutedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.SubstituteContractReference(type, contract, query, out completion);
+        }
+        finally
+        {
+            this.substitutedParts.End(query);
+        }
+    }
+
+    // SubstituteContractReference continuing the substitution query `query` (ContractType's Environment or Requirement frame).
+    private BoundType SubstituteContractReference(BoundType type, BindingSymbol contract, uint query, out Completion completion)
     {
         completion = Completion.Complete;
         if (contract.Type is not { } reference || ReferenceEquals(reference.Symbol, contract))
@@ -324,7 +338,7 @@ public sealed partial class Binding
             return type;
         }
 
-        if (this.StoredType(type, reference) is { } stored)
+        if (this.StoredType(type, reference, query) is { } stored)
         {
             return stored;
         }

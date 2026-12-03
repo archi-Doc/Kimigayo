@@ -8,8 +8,8 @@ namespace Kimi.Compiler;
 // Binding's obligations (DECISIONS BU-85). Responsibility: record each obligation a rule requires (AddObligation), one entry per
 // distinct obligation, and judge at the Final pass the obligations still recorded. Inputs: the obligations the Type, Origin, length,
 // call and erasure rules form while binding. Outputs: Binding.Obligations, read by the Origin judgment, and the failures published at
-// the obligations' uses. Invariants: an obligation with an Unstated end is never recorded (a Refuted one is a problem of its use, which
-// it leaves Resolved: RecordResolvedOrigin); each is stamped with the body Binding formed it in, but an Origin relation formed in a
+// the obligations' uses. Invariants: an obligation with an Unstated end is never recorded (it holds; a Refuted one has no producer, SPEC
+// 5.7 S1-h44, and is InternalInvariant_Kd at its use); each is stamped with the body Binding formed it in, but an Origin relation formed in a
 // body with an end foreign to it (ForeignEnd) is its nested signature's declaration row (R7-O3 U-O3); a local's clause is also
 // recorded as a region bound at its declaration with no obligation, stamped as one (Stamped; FixDeclaredRegions), and formed as one
 // row after its body (FormLocalClause), which A5 judges; a Definition obligation still
@@ -125,18 +125,14 @@ public sealed partial class Binding
 
     private void AddObligation(BindingObligation obligation)
     {
-        // Rulings S4, design-final §13 A2: a relation with an Unstated end forms no obligation; a Refuted one is a problem of its use,
-        // its Unstated end first, that leaves the use Resolved (R7-O1 B4; SPEC 15.6.1: a failed relation adds no constraint, so the
-        // use's Loans reach MIR; 23.1.2: its other records are independent).
+        // Rulings S4, design-final §13 A2: a relation with an Unstated end forms no obligation: `x outlives Unstated` holds. SPEC 5.7
+        // (S1-h44): a raw layer states no Origin but the owning mark, and a write into it forms no relation (h31), so no relation has an
+        // Unstated longer end; one would be a broken contract at its use (InternalInvariant_Kd), never an accepted relation.
         if (obligation is { Longer: { } longer, Shorter: { } shorter } && UnstatedRelation(longer, shorter) is { } holds)
         {
             if (!holds || (obligation.Equality && UnstatedRelation(shorter, longer) == false))
             {
-                var at = obligation.Site ?? obligation.Use; // Where A5 reports the row's record (H11b D5).
-                // The record states the producer's kind: a declared clause, a well-formedness relation or a fit.
-                var fact = holds ? new OriginRelationFact(at, shorter, this.SuppliedAtUse(shorter, at), longer, Equality: true, obligation.Type, Refuted: true, obligation.Clause, WellFormed: obligation.WellFormed)
-                    : new(at, longer, this.SuppliedAtUse(longer, at), shorter, obligation.Equality, obligation.Type, Refuted: true, obligation.Clause, WellFormed: obligation.WellFormed);
-                this.RecordResolvedOrigin(at, fact);
+                this.Fail(obligation.Site ?? obligation.Use, BindingFailure.Internal);
             }
 
             return;

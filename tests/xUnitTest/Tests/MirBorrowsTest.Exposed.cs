@@ -310,7 +310,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["kCalleeConvOk"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
-            func view1(p: uniq/u64) -> raw/(raw/u8) during p => p@follow@raw@raw/(raw/u8)
+            func view1(p: uniq/u64) -> raw/(raw/u8) => p@follow@raw@raw/(raw/u8)
             func kCalleeConvOk()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -322,7 +322,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["kCalleeConvBad"] = """
             func keep2(slot: raw/(raw/(raw/u8)), value: raw/u8) => ()
-            func view(p: uniq/u64) -> raw/(raw/(raw/u8)) during p => p@follow@raw@raw/(raw/(raw/u8))
+            func view(p: uniq/u64) -> raw/(raw/(raw/u8)) => p@follow@raw@raw/(raw/(raw/u8))
             func kCalleeConvBad()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -334,7 +334,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["kCalleeConvUsedAfterBad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
-            func view1(p: uniq/u64) -> raw/(raw/u8) during p => p@follow@raw@raw/(raw/u8)
+            func view1(p: uniq/u64) -> raw/(raw/u8) => p@follow@raw@raw/(raw/u8)
             func kCalleeConvUsedAfterBad()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -347,7 +347,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["kCalleeConvReadBad"] = """
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
-            func view1(p: uniq/u64) -> raw/(raw/u8) during p => p@follow@raw@raw/(raw/u8)
+            func view1(p: uniq/u64) -> raw/(raw/u8) => p@follow@raw@raw/(raw/u8)
             func kCalleeConvReadBad()
                 var kk: u8 = 1
                 let r = kk@uniq
