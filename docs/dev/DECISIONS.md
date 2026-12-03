@@ -32433,6 +32433,15 @@ Closure row of `MirCases.Branch`).
     direct records publish through the same per-record steps as every other problem's (ReportDerived, ReportIssue). Rejected: a
     `BindingIssue` column carrying IsDerived's answer (a field on a public record for one feature), a third issue list (a side table),
     the cause-first order (it re-keys rows both tests derive).
+  - Amended by R7-N5r (Back, 2026-12-03; `e625b1c94f`; design `artifacts\units\r7-n5r\design.md`): R7-E1's fact-site hypothesis
+    closes as a contract. A fact's related site is read, as a table reads it (`SourceRef.Written`), never numbered: a record numbers
+    no node but its subject, and a site without an id is a broken contract (InternalInvariant_Kd, no recovery), never a count.
+    `Binding.IdlessFactSites`, `BindingReport.IdlessSites`, `FactSite`'s count and MinimalEmissionTest's two rows go; the whole
+    suite exercises the contract at every site. Reason: no program reaches such a site (a parsed node is numbered at each pass start,
+    the library's before its freeze; a node outside a tree at its first semantic write; E1b's 0 of 1,176 and the helper rows' 0 since),
+    and numbering at a read site is a silent fallback (this entry's rejected rest-row form; a frozen-table throw for a library node).
+    Rejected: every site on `SourceRef.Of` (keeps that write; R7-N5, which the Transitional named, ended without changing it); a row
+    re-homed to another unit (none owns fact-site numbering).
 - **R7-M153 A substitution reads a slot in one pass over its own column, its slot owner's chain and its declaring occurrence (PLAN
   G149, G149-w; R7-P7a phase 1)** (Back, 2026-11-29; Q-874, W-407, d42bc259b4; design artifacts\units\r7p7\design-a.md; behaviour
   unchanged) SPEC 6.1.3, 9.7.3, 15.6.4.
