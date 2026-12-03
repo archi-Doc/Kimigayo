@@ -15196,6 +15196,7 @@ its close)
     after the nested literal's own positions. A fill's elements stay no position; the fill's own class is one." In "Representation",
     `FitElement` is the one writer for every element, a nested literal included.
   - Amended by BU-203 (PLAN G729): `FitsPosition` is a second writer, one row per Typed position of a join formed part by part.
+  - Amended by BU-304 (PLAN G814-V): BU-203's amendment above no longer holds; `FitElement` is again the one writer.
 - **BU-165 A literal nested in a literal argument fits its element position as an argument (PLAN G746)** (2026-11-11; Front,
   Binding; Major, an acceptance mover by D-367: invalid programs newly rejected (Q17 class 1), then class 3 at an interim (valid
   nested borrowed forms move from `NoApplicableOverload_Kd` to the located `Unsupported_Kd`); design review 2 ACCEPT, implementation
@@ -16353,6 +16354,9 @@ its close)
     (supersedes U1.6g2: accepts its invalid c1/c2 forms)" no longer hold. Reason: at a call argument SPEC 14.9.2 step 1 fixes the
     Target Result Type for every source, 10.5.1 classifies each source as the argument would be, and 7.7.4 erases an Item and a
     Closure there; c1 and c2 are valid.
+  - Superseded in part by BU-304 (PLAN G814-V): the Ranking bullet. A join ranks as one value (SPEC 10.4 step 1), so no Typed
+    position records a class; `FitsTypedPart` is removed and a typed part fits by `FitTyped` alone. The Amends BU-164 bullet no
+    longer holds.
 - **BU-204 `Infer`'s pattern is always the callee's: at a pair-target position a slot's binding is compared with evidence, never
   matched as a pattern (PLAN G854; a crash patch)** (2026-11-14; Front, Binding inference; Minor, a crash fixed at once under plan
   revision 69 (B); one review by F's reviewer, ACCEPT WITH NOTES; the Middle's C-316 consent; F's D-590 rulings 1-4) SPEC 10.8
@@ -20054,6 +20058,9 @@ its close)
     positions' check); OpenType forming such a projection as its own atom (a rebuild walk and a symbol choice, longer than the
     predicate); a stored index per position (the walk from the end needs none); ranking positions inside a join (would newly reject
     p1j-bool and accept p1jv-int).
+  - Superseded in part by BU-304 (PLAN G814-V): the Staged bullet (open issue G814-J, closed). A join keeps no positions at every
+    Type, since nothing in its fit writes one, and `FitComposite`'s clause is removed; in the Walk bullet "or a join at an open
+    Type" reads "or a join".
 - **BU-267 An inferred Property's header demands the headers its fact requests' Types contain** (2026-11-26; PLAN G1220; G1220-1; Major) SPEC 11.6, 3.5.2, 8.8, 15.2.3.
   - Cause. A fact request (Copy, Owned, a layout fact) made while an inferred stored Property's header typed its initializer was answered Unknown before the capability engine was ready, and judged at Final after every Field Type was formed, so no request demanded the header of a Property its Type contains: SPEC 11.6's own error example (`var tag = Tags.tagOf<Entry>()` in `struct Entry`) was accepted, and BU-136 labelled it valid.
   - Rule.
@@ -21265,6 +21272,26 @@ its close)
     (a context-free reader that judges a nested body); (6) replacing anchors in a carried value (an unstated anchor inside a meet has
     no Origin form, and null loses the meet law `y outlives (anchor and y)`); (7) a Condition-0 gate on `RecordLocalRegionBound`
     (G1526-23, withdrawn by run in G1526-25: the case-free region graph can neither hold nor omit a proper-case bound soundly).
+- **BU-304 A value join argument ranks as one value at every Type (PLAN G814-V)** (Front, 2026-12-03; Binding; Major, an
+  acceptance mover both ways (Q17 class 1 and class 3); R7 plan revision 69 class 1; design `artifacts\units\g814v\design.md`, F's
+  ruling G814V-1 (`artifacts\units\g814v\f-ruling.md`); commit 5ee80cafd7; closes PLAN G814-V and G814-J) SPEC 10.4 step 1, 14.9.2
+  step 3.
+  - **Rule.** A join its call classifies as a Join (`PartKind.Join`, the value join of `Materialization`'s contract, SPEC 14.9.2
+    step 3) is ranked by its own fit's class alone (`FitComposite`, `ExpectedTypeClass`: Expected-Type fitting by value, the borrow
+    of its one temporary, Cross, at `ref/U`), at a closed and an open Type, as an argument and as a literal's part (`FitElement`),
+    and its fit records no positions: nothing in `FitsJoin` writes one. `ComparePositions` reads the empty range as its "held whole"
+    case; step 5 (`ErasedArgumentsEnvironment`) reads no row of it.
+  - **Removes:** `FitsPosition`'s per-Typed-position row, its `positionClass` local and `FitsTypedPart` (BU-203's Ranking bullet;
+    the Typed arm calls `FitTyped` for applicability only), and `FitComposite`'s staged clause (BU-266's Staged bullet, open issue
+    G814-J), which keeps only the failure truncation. No join test remains in any fit or consumer; no flag, mode or second ranking.
+  - **Amends BU-164:** `FitElement` is again the one writer of `Positions` (BU-203's amendment line no longer holds).
+  - **Moves (Q13):** newly rejected (I, `AmbiguousBinding_Kd` at the call; dev accepted): rows e8, e9, e17, e18 and e19, j20 (a
+    guard written under BU-203's per-position rank: one value, ETF at both, step 2 differs), e20 (a join as a literal's part), e21
+    (`match`), e22 (array) and gc2-join; twins gc2, mj-gc2, aj-ga2, oj-go2 and nj-fn2. Newly accepted (V; dev's
+    `AmbiguousBinding_Kd`): rows e24 (a position elsewhere decides) and e25 (SPEC's `measure`: Expected-Type fitting beats the borrow
+    of the one temporary); twins gc, aj-ga and rj-mr. Unmoved: e16 (PLAN G814-L), e23, p1j-bool, p1jv-int, lj-gc2, oj-go and
+    BU-266's rows.
+  - **Rejected:** dropping every join's rows in `FitComposite` at every Type (a writer whose output is always dropped).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
