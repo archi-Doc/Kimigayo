@@ -20,7 +20,7 @@ public class LspCommand : ISimpleCommand
 
     public async Task Execute(string[] args, CancellationToken cancellationToken)
     {
-        if (!CommandExecution.TryReadOptions(this.kimigayo, Name, args, out _, out _))
+        if (!CommandExecution.TryReadOptions(this.kimigayo, Name, args, static (_, _) => null, out _, out _))
         {
             Environment.ExitCode = 1;
             return;

@@ -16,7 +16,7 @@ public sealed class ToolchainCommand : ISimpleCommand
 
     public async Task Execute(string[] arguments, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, async (options, _) =>
+        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, static (_, _) => null, async (options, _) =>
         {
             if (await CommandExecution.Toolchain(this.kimigayo, () =>
             {
