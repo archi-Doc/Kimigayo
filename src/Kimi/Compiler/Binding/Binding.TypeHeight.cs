@@ -27,7 +27,7 @@ namespace Kimi.Compiler;
 //   bound of its own).
 // - Invariants: one compare per check, no table; Binding's walks recurse at most the limit plus a written layer's syntax depth
 //   (BU-112), inside the compile stack's margin (DECISIONS U-D2's entry). A refusal outside every consultation frame during the run
-//   is a broken contract: InternalInvariant_Kd at the project, never a silent null (a pass step no frame covers yet, until PLAN G651
+//   is a broken contract: InternalInvariant_Kd at the unit's input, never a silent null (a pass step no frame covers yet, until PLAN G651
 //   a2-a4 frame the step; a4 makes it a throw), but inside a capability work, whose refusal is RefuseProof's at the work scope's
 //   declaration (R7-M38's no-frame rule). After the run it is answered to the innermost after-run owner (PLAN G651 U2b R1): the
 //   instance collector's answer frame (R7-T1; TyCtxt.OpenAnswer, CloseAnswer: every substitution the collector, Layout or a witness
@@ -318,7 +318,7 @@ public sealed partial class Binding
     private void RecordSitelessHeightRefusal()
     {
         this.sitelessHeightRefusal = true;
-        this.compilation.Diagnostics.Report(DiagnosticPartition.Binding, DiagnosticCode.InternalInvariant_Kd, this.compilation.Project.FilePath);
+        this.compilation.Diagnostics.Report(DiagnosticPartition.Binding, DiagnosticCode.InternalInvariant_Kd, this.compilation.Project.Input);
     }
 
     // A node's Type under the limit: null when the node was refused while it formed or its own Type passes the limit, which is then
