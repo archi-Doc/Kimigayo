@@ -32,7 +32,6 @@ namespace Kimi.Command;
 // Reports, a fault's record among them, go to the console (standard error); standard output carries only the report (R9-M25).
 // A selected unit that does not load (Solution.Loaded; its records are the load's, SPEC 23.2.3) adds one errors entry, exit 2;
 // the loaded projects are still prepared and no case runs.
-[SimpleCommand(TestCommand.Name, IsCommandGroup = true)]
 public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleCommand
 {
     public const string Name = "test";

@@ -24,13 +24,12 @@ public sealed class TataraCommandTest : IDisposable
 
     public void Dispose() => Directory.Delete(this.directory, true);
 
-    // The gate's rows (§2.1): an empty line does nothing; an unknown first word, exit with an argument and a '|' word are that
-    // line's error and the session continues; build in another case is build; a quoted path with a space is one argument; exit ends.
+    // The gate's rows (§2.1): an empty line does nothing; an unknown first word and exit with an argument are that line's error and
+    // the session continues; build in another case is build; a quoted path with a space is one argument; exit ends.
     [Theory]
     [InlineData("\n\n", 0, null)]
     [InlineData("frob x\n", 1, "Unknown command 'frob'. A kimi tatara line is build, run or exit.")]
     [InlineData("exit now\n", 1, "Use exit without arguments.")]
-    [InlineData("build Lib/Lib.kimiproj | build Lib/Lib.kimiproj\n", 1, "A line takes no '|' word")]
     [InlineData("BUILD Lib/Lib.kimiproj\n", 0, "Project: Lib (Lib.kimiproj)")]
     [InlineData("build \"With space/Lib.kimiproj\"\n", 0, "Project: Lib (Lib.kimiproj)")]
     public async Task ALineIsGatedByItsFirstWord(string lines, int exit, string? expected)
@@ -46,6 +45,17 @@ public sealed class TataraCommandTest : IDisposable
 
         Assert.Equal(exit != 0, text.Contains("Exit code: 1", StringComparison.Ordinal));
         Assert.Equal(lines.Contains("BUILD", StringComparison.Ordinal) || lines.Contains("With space", StringComparison.Ordinal) ? 2 : 1, Count(text, "Project: Lib (Lib.kimiproj)"));
+    }
+
+    // A line's '|' word is a word like any other (the owner's O-627 (a); IMPL 20.3): the line runs as kimi <line> runs, so --Target
+    // takes it as its value, the project's line names it and the preparation, not the gate, fails the line.
+    [Fact]
+    public async Task ALinesBarWordIsAWord()
+    {
+        this.Library("Lib");
+        var (code, text, _) = await this.Session("build Lib/Lib.kimiproj --Target |\nexit\n");
+        Assert.Equal(1, code);
+        Assert.Contains("Target: |", text, StringComparison.Ordinal);
     }
 
     // A line's words are a command line's (PLAN G1603; DECISIONS T-M69): Words reads a line as the C runtime reads the arguments after
@@ -284,7 +294,7 @@ public sealed class TataraCommandTest : IDisposable
         Program.CancelKey = action;
         try
         {
-            var command = Unit(new SessionConsole()).Context.ServiceProvider.GetRequiredService<TataraCommand>();
+            var command = ActivatorUtilities.CreateInstance<TataraCommand>(Unit(new SessionConsole()).Context.ServiceProvider);
             Assert.Equal(0, await command.Run(new LineStream([("exit", () => Program.CancelKey())]), TestContext.Current.CancellationToken));
             Assert.Equal(1, pressed);
             Assert.Same(action, Program.CancelKey);
@@ -342,7 +352,7 @@ public sealed class TataraCommandTest : IDisposable
     internal static async Task<(int Code, string Text)> Session(Stream input, string folder, SessionConsole console, CancellationToken cancellationToken)
     {
         var provider = Unit(console).Context.ServiceProvider;
-        var command = provider.GetRequiredService<TataraCommand>();
+        var command = ActivatorUtilities.CreateInstance<TataraCommand>(provider);
         var current = Environment.CurrentDirectory;
         Environment.CurrentDirectory = folder;
         try

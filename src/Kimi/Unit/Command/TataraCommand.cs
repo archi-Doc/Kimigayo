@@ -24,7 +24,6 @@ namespace Kimi.Command;
 // (EndProgramLine) and restores it at its end, and a redirected one leaves it (Tatara unit SP1). Prohibitions: no build rule of its
 // own; the loop catches nothing (CommandExecution classifies a command's failures); a refusal is read from Tatara, never from a
 // message's text.
-[SimpleCommand(TataraCommand.Name, IsCommandGroup = true)]
 public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitContext, IServiceScopeFactory scopes) : ISimpleCommand
 {
     public const string Name = "tatara";
@@ -194,10 +193,6 @@ public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitCon
         if (words is null)
         {
             return $"The line is longer than {LineLimit} characters.";
-        }
-        else if (Array.IndexOf(words, "|") >= 0)
-        {
-            return "A line takes no '|' word: kimi tatara runs one command per line.";
         }
         else if (words[0].Equals("exit", StringComparison.OrdinalIgnoreCase))
         {

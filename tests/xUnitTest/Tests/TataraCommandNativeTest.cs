@@ -210,7 +210,7 @@ public sealed class TataraCommandNativeTest : IDisposable
     {
         var console = new TataraCommandTest.SessionConsole { OnProject = onProject };
         var product = TataraCommandTest.Unit(console);
-        var command = product.Context.ServiceProvider.GetRequiredService<TataraCommand>();
+        var command = ActivatorUtilities.CreateInstance<TataraCommand>(product.Context.ServiceProvider);
         var code = await InFolder(folder, () => command.Run(new TataraCommandTest.LineStream(lines), TestContext.Current.CancellationToken));
         return (code, console.Text);
     }

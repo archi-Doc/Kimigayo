@@ -6,8 +6,8 @@ namespace Kimi;
 
 // The CLI's report console (the owner's O-584 (b): SPEC 23.3's rule made general; IMPL 20.3; DECISIONS R9-M25).
 // Responsibility: every report of a command reaches standard error here: diagnostics, Input errors, toolchain failures, faults,
-// "Command cancelled.", status lines, test's errors entries, logger lines and the parser's text. KimiUnit.ConfigureBase registers it,
-// and Kimigayo, the logger's console output and the parser write through it.
+// "Command cancelled.", status lines, test's errors entries and logger lines. KimiUnit.ConfigureBase registers it, and Kimigayo and
+// the logger's console output write through it (no command-line parser writes: CommandUnit.Product.Execute reads the command word).
 // Inputs: a text and its color. Outputs: the current Console.Error, read at each call (a test's Console.SetError is observed), in one
 // write per call of one buffer: the color's escape and reset (when EnableColor is set, the color is not the default and the text is not
 // empty), the text and, for WriteLine, the line end. Standard input is ConsoleService's.
