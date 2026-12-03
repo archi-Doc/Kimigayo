@@ -11595,7 +11595,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     path reaches a shared part (implementation review 1's B2): `contract Get<T>` requiring `func get(self: ref/Self, x:
     ref/Dup<…T…>.Item)`, conformed by `struct X<U>` with `Self is Get<U>` and the matching `get`; SubstituteTypeCore takes +445 / +877 /
     +2,221 / +6,829 / +10,093 visits over the base level at n = 4 / 8 / 16 / 32 / 40, quadratic (Bind 61 ms at n = 40; dev 2,185 ms at
-    n = 18). The rows below, this form's included, pass in milliseconds at n = 40.
+    n = 18). The rows below, this form's included, pass in milliseconds at n = 40. C2b (BU-306) closes its conformance half (the substitution frames each tower
+    continues) and the held arm's nested query (continue); the guard half stays open outside every evidence (row
+    `AnAbstractProjectionDagIsNormalizedOncePerPart`).
   - Tests: TypeDagScalingTest `InstanceChainWalksAreLinearInDistinctParts`'s `ref` row (n = 40: the summary's readers, the published
     result, a Closure with two captures and G273's walks, BU-63's Collect and Occurrences, as well) and
     `AnAbstractProjectionDagIsNormalizedOncePerPart` (n = 40, the guard path); `AConformanceOverAProjectionDagFinishes` (n = 40, B2's
@@ -20505,7 +20507,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     - No site reads TypeMemo under a stamp after its End.
   - **Unchanged by C1a:**
     - the single dictionary per table and the stamp values;
-    - a nested query's eviction of the outer query's entries (PLAN G309's G300 clause);
+    - a nested query's eviction of the outer query's entries (PLAN G309's held-arm clause);
     - the two fields that keep a stamp for equality only, `AssociatedBinding.Evidence` and the batch's Normalized table.
     So no record, HIR or MIR changes.
   - **Amended by C1b** (kind B, 2026-12-03; F's G309R-5; the census `c1b-census.md` on d5aa9e46eb, re-read on 2db002919): **frames.**
@@ -21008,6 +21010,56 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     over a limit may not get worse. `Entry` was at 6 optional and 3 `bool` parameters and is now at 4 and 0, so a later yes-or-no fact
     (2b-4 C's `RawExempt`, D1) is a flag, and no later fact adds an optional or `bool` parameter.
   - Rejected: one `bool` per fact (over CR-R2); a side list of ids per fact (a second copy of what each row states).
+- **BU-306 ContractType's substitution frames: one ContractQuery per tower, continued by its nested queries** (2026-12-04; PLAN G309, R7-C8
+  G309-R commits C2a (kind R) and C2b (kind B); Front, Binding; Major; `artifacts/units/r7-g309r`, F's G309R-6 to G309R-13, design r3 with
+  r3.1). Supersedes BU-64 in part: N2's conformance half and the held arm's nested query.
+  - **`ContractQuery`** (`Binding.ContractTypes.cs`): a `private readonly record struct (BindingScope Scope, BoundType? Self, bool Normalize,
+    uint Parts, BindingSymbol? EnvironmentContract, uint Environment, uint Requirement)` passed by `in` to ContractPart,
+    BatchedContractType, ContractTypeCore and ContractLength (2 parameters each, CR-R2). BU-64's query: its fixed inputs, its contractParts
+    frame, the scope's Contract environment and the substitutedParts frames of its tower's two substitutions. Created only by
+    ContractTypeAnswer's two entries, so it is no argument bag; warm Bind allocates nothing for it.
+  - **The outer entry** `ContractTypeAnswer(type, scope, self = null, normalize = true)` (4 parameters, its callers unchanged): for a Type
+    that is not its own image it finds the scope's Contract environment once (`ContractEnvironment`, ApplyContractEnvironment's scope loop
+    moved, returning the bound reference or null), begins an Environment frame iff one is found and a Requirement frame iff
+    activeRequirementContract is set, calls the inner entry, and ends Requirement, then Environment, in its finally.
+  - **The inner entry** `ContractTypeAnswer(type, in ContractQuery running)` (C2a): the leaf test, its own contractParts frame, and
+    `running`'s Environment and Requirement continued. The three calls under ContractTypeCore's guard push (the member's and the grounded
+    instance's in (E), the specified Type's stored instance) take it: their scope, Self, normalize and activeRequirementContract are the
+    tower's, so the two substitution values are.
+  - **Continue:** the held arm (BU-60) and ContractLength call `ContractPart(…, in q)` with the running query and begin none (PLAN G309's
+    held-arm clause closed).
+  - **ContractLength** (C2a) returns ContractPart's tuple with Hops null and has no `out` (it had two); it still calls the outer entry.
+  - **ContractTypeCore** substitutes by `SubstituteContractReference(type, q.EnvironmentContract, q.Environment, out completion)` where a
+    reference was found (else Complete) and by `(type, bound, q.Requirement, out substituted)`; the scope loop no longer runs per part.
+  - **The part forms:** SubstituteContractReference's (4 parameters, 1 `out`), whose 3-parameter form begins its own query and shares its
+    body (one guard, one Provisional arm); StoredType's `(field, owner, query)`; SubstituteType's `(type, binder, arguments, origins,
+    query)`; and Substitute's stamped form `(type, in substitution, query)`, the height refusal's one owner (IMPL A.4), which the Begin
+    form calls.
+  - **`SubstitutedPartWork`** (`Binding.TypeRelations.cs`): one per SubstituteTypeCore call (a leaf, or a part past substitutedParts), a
+    private int reset in BeginRun read through an internal property (R7-T3's RelationVisitWork form).
+  - **substitutedParts' frames line rests on its contract** (F's G309R-13, as G309R-6 (a) for contractParts and evidencePairs): an image is
+    the answer the table's contract defines for the part and the substitution value, not one that depends on the guard set a nested query
+    ran under or on a capability verdict dropped between two reads. Substitution reads more than the value: SubstituteTypeCore's pair-slot
+    arms (a Contract may declare a pair parameter, SPEC 8.1.1, 8.4.1) read IsAbstractBinding (through ApplySemantics and DirectTarget),
+    whose ResultSemantics asks RequestCapability; R7-C6 b c2b's abstract-Type arm answers by PremiseRefines, which keeps its rows only
+    with normalizingAssociated empty (KeptRegion), so under a guard push its readings are formed per request through ContractType's outer
+    entry. Any record or acceptance move on C2b's gates (the diagnostic snapshot, semantic HIR and MIR, the A5 oracle) was a stop: none
+    moved (results below).
+  - **Pre-existing, named (G309R-13 item 2):** ForgetDependentCapabilities (`Binding.Capabilities.cs`) forgets every capability work that
+    read an open obligation or the body's binding after each outermost request, so a later request in the same ContractType tower
+    re-evaluates it, possibly after path verdicts (IsVerified) decided in between. This predates C2b (r3's frame and dev's StoredType
+    query already span such a read); no program shows it, so no PLAN line.
+  - **Rejected:** a shared work sink (TypeDagWork: a large linear share from one site dilutes another's quadratic one); beginning
+    Environment unconditionally (the loop per part again, an unused frame where the scope has none); r2.1's Push, BaseOf and `Projected`
+    (a second base beside the evidence query, a second classification beside unkeyedReads); a stamp-0 or mode parameter for the fresh
+    forms.
+  - **Measure** (`TypeDagScalingTest.AConformanceOverAProjectionDagFinishes`, SubstitutedPartWork at n = 10/20/40, gate
+    (W40 − W20)/(W20 − W10) ≤ 2.3): C2a 3,051 / 9,531 / 33,291 (ratio 3.67, fails); C2b 968 / 1,748 / 3,308 (ratio 2.00, linear: 78 a
+    level); the mutant (the inner entry opening its own Environment frame, r3's form) 1,346 / 3,116 / 8,456 (ratio 3.02, fails).
+  - **Moved site:** "Answers given Complete" (ArchitectureRulesTest): ApplyContractEnvironment's no-reference Complete moves to
+    ContractTypeCore's start, BoundContracts.cs 2 → 1, ContractTypes.cs 3 → 4, total unchanged; ContractSolver.cs's W4 list loses
+    ApplyContractEnvironment and its unthreaded reads gain ContractEnvironment.
+  - Tests: AConformanceOverAProjectionDagFinishes becomes the ratio row (it fails on C2a and passes on C2b).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
