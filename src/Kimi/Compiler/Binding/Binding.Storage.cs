@@ -779,6 +779,13 @@ public sealed partial class Binding
         return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, default, OccurrenceOrigins(owner, single));
     }
 
+    // StoredType continuing the substitution query `query` (SubstituteContractReference's, in ContractType's frames).
+    private BoundType? StoredType(BoundType field, BoundType owner, uint query)
+    {
+        Span<BoundOrigin> single = [BoundOrigin.Static];
+        return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, OccurrenceOrigins(owner, single), query);
+    }
+
     // Substitutes a stored Origin's declared slots and the binder's per-call atoms (PerCallImages): each atom becomes its SlotImage, a meet
     // the meet of its operands' images, and an atom without an image is kept.
     private BoundOrigin SubstituteStoredOrigin(
