@@ -439,7 +439,7 @@ public sealed class HirColumnsTest
     // row is a transfer at which Binding publishes InvalidJumpTarget_Kd or UnlabeledYieldTarget_Kd.
     internal static bool HoldsItsTarget(JumpKoto jump)
     {
-        if (HirTables.PlanOf(jump).Plan is Koto row)
+        if (HirTables.JumpTarget(jump) is { } row)
         {
             return ReferenceEquals(row, Binding.TransferTarget(jump));
         }

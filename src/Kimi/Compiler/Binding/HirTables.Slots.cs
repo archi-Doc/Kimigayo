@@ -213,6 +213,11 @@ internal partial struct HirTables
 
     internal static void WriteCallStorage(InvocationKoto call, CallPlan? plan) => PlanFor(call, plan is not null).Plan = plan;
 
+    // The construct a jump goes to, its target row (Binding.BindTransferTarget; DECISIONS BU-101): null where the jump is invalid.
+    internal static Koto? JumpTarget(JumpKoto jump) => PlanOf(jump).Plan as Koto;
+
+    internal static void WriteJumpTarget(JumpKoto jump, Koto? target) => PlanFor(jump, target is not null).Plan = target;
+
     /// <summary>Gets whether an explicit discard destroys its operand's Place in place, transferring nothing (SPEC 14.2.4, 5.2.3): its
     /// operand is a Transfer whose Take OffersTake allowed through its raw branch (Binding.IsRawPlace; Binding.DestroysInPlace),
     /// the discard's plan row Flag.</summary>

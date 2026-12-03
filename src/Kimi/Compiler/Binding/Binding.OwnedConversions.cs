@@ -63,13 +63,13 @@ public sealed partial class Binding
         if (erasure.Owned.Cause is { } held)
         {
             held.Rest(); // SPEC 23.1.2: the failure is derived from the cause the erasure held.
-            this.FailDerived(use, held);
+            this.FailDerived(use, implementation, held);
             return true;
         }
 
         if (erasure.Owned.Member == -2)
         {
-            this.FailDerived(use, this.InvalidOperandContext(implementation));
+            this.FailDerived(use, implementation, this.InvalidOperandContext(implementation));
             return true;
         }
 
@@ -121,7 +121,7 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(borrow), 3);
         }
 
-        this.RecordConstraint(use, refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown, facts[..count]);
+        _ = this.RecordErasure(use, subject, ConstraintFailureOf(refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown), facts[..count]);
     }
 
     // SPEC 7.7.4, 15.2.3, 23.1.2 (C-359 B4; G812 rulings 89-91, the owner's O-369 (a)): a reference at a common Function Type whose
@@ -223,7 +223,7 @@ public sealed partial class Binding
         {
             // R7-O2 O2-F: the conversion's target Type names a slot refuted at Final, so the check read a failed part: a derived
             // failure with no record (BU-75), the value's Type kept for MIR's published inputs.
-            this.FailDerived(node, slot);
+            this.FailDerived(node, actual, slot);
             return;
         }
 
@@ -240,28 +240,33 @@ public sealed partial class Binding
     // use is listed and rests on its first candidate that failed by Binding.Check's Final prologue (SettleDerivedUses), since a held
     // cause's node fails only there (a Type node at the Definition deadline, a hop's clause at its binding's formation, a limit's Use when
     // the prologue fails it), after the erasure ran in body binding. The candidates are read at failure: a summary re-solved in a later
-    // epoch may hold another cause by then.
-    private void FailDerived(Koto use, ICheckCause held)
+    // epoch may hold another cause by then. It is a failure of the erased `subject` (RecordErasure: beside a try, no record and no listing).
+    private void FailDerived(Koto use, BoundType subject, ICheckCause held)
     {
-        (this.derivedUses ??= []).Add((use, held.Use, held.Next, held.ReentrySite));
-        this.Fail(use, BindingFailure.InvalidConstraint);
+        if (this.RecordErasure(use, subject, BindingFailure.InvalidConstraint, []))
+        {
+            (this.derivedUses ??= []).Add((use, held.Use, held.Next, held.ReentrySite));
+        }
     }
 
     // An Owned failure no work judged rests on its subject's failed operand context, Invalid by construction (InvalidOperandContext),
     // listed with no held cause. Without one, before the capability engine judges (an inferred Field's header, which binds its initializer
     // before every capability), the subject was not judged: the use is the located Unsupported_Kd until Owned is judged during header
     // binding (DECISIONS BU-107; R7-D2 d with C2/C6). After, an unjudged subject is one in an unresolved context: a broken contract
-    // (InternalInvariant_Kd) at once.
-    private void FailDerived(Koto use, Koto? part)
+    // (InternalInvariant_Kd) at once, which fails `use` with no recovery. The others are failures of the erased `subject` (RecordErasure:
+    // beside a try, the limit located there, the derived failure with no record, and neither listed).
+    private void FailDerived(Koto use, BoundType subject, Koto? part)
     {
-        if (part is not null)
+        var failure = part is not null ? BindingFailure.InvalidConstraint : this.capabilitiesReady ? BindingFailure.Internal : BindingFailure.Unsupported;
+        if (failure == BindingFailure.Internal)
+        {
+            this.Fail(use, failure);
+        }
+        else if (this.RecordErasure(use, subject, failure, []) && part is not null)
         {
             this.AddPendingPrerequisite(use, part);
             (this.derivedUses ??= []).Add((use, null, null, null));
         }
-
-        var failure = part is not null ? BindingFailure.InvalidConstraint : this.capabilitiesReady ? BindingFailure.Internal : BindingFailure.Unsupported;
-        this.Fail(use, failure);
     }
 
     // DECISIONS BU-76: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed use with no

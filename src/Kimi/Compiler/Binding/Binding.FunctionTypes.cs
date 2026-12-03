@@ -193,8 +193,8 @@ public sealed partial class Binding
     // not depend on its receiver (ReceiverIndependence). Initializations, returns and call arguments share this judgment. A failure
     // publishes its first failed part for its record (erasureOutcomes): the receiver, the signature's structure and the
     // receiver dependence, the consumer's Type mismatch; Owned (its Error's cause held, its member named) and a
-    // condition, the value's own failure, recorded here at `node` (FailOwnedConversion, RecordCondition; DECISIONS BU-107), on which every
-    // consumer rests: a call argument, a payload, a Tuple or array element, a grouping, a join arm. The conversion at the value is a
+    // condition, the value's own failure, recorded at its use (RecordErasure; DECISIONS BU-107): at `node`, on which every consumer rests
+    // (a call argument, a payload, a Tuple or array element, a grouping, a join arm). The conversion at the value is a
     // reader of its comparison's region conjuncts: it forms them as the body's rows when the signature fits (FormComparisonRows). An Owned
     // part whose proof read a region with no answer yet (ValueIn's deferral fact, while a body is bound) is no verdict: the erasure's
     // obligation (BindingObligationKind.Owned), judged once the body is bound (JudgeErasedOwned; the owner's O-471 (a)), its other parts
@@ -212,7 +212,7 @@ public sealed partial class Binding
             this.DropComparisonRows(rows);
             if (!this.FailErasedOwned(node, actual, expected))
             {
-                this.Fail(node, BindingFailure.Unsupported, true);
+                _ = this.RecordErasure(node, actual, BindingFailure.Unsupported, [], unresolved: true);
             }
 
             return false;
@@ -258,7 +258,7 @@ public sealed partial class Binding
 
         if (independence == ConstraintProof.Error)
         {
-            this.Fail(node, BindingFailure.Unsupported); // A retention past its limits decides nothing: the located limit at `node`.
+            _ = this.RecordErasure(node, actual, BindingFailure.Unsupported, []); // A retention past its limits decides nothing: the located limit.
         }
 
         if (part == ErasurePart.Condition && fits)
@@ -274,7 +274,7 @@ public sealed partial class Binding
         (this.erasureOutcomes ??= new())[(actual, expected)] = new(part, owned);
         if (part == ErasurePart.Condition)
         {
-            this.RecordCondition(node, failure, signature!, expected);
+            this.RecordCondition(node, failure, actual);
         }
         else if (part == ErasurePart.Owned)
         {
@@ -282,6 +282,28 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // SPEC 7.7.4, 23.1.2 (DECISIONS BU-107): the one recorder of an erasure's value-side failure at its use: a limit (Unsupported; no
+    // facts, `unresolved` for an unformed split), a failed condition (OriginContract; its OriginRecord), the Owned part (its constraint
+    // family's failure; RecordOwned's facts) and a derived failure (InvalidConstraint; no facts). The use's value is the erased value,
+    // so it fails the use, on which every consumer rests, by its family's rule, and answers true (FailDerived lists the use).
+    private bool RecordErasure(Koto use, BoundType actual, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
+    {
+        if (facts.IsEmpty)
+        {
+            this.Fail(use, failure, unresolved);
+        }
+        else if (failure == BindingFailure.OriginContract)
+        {
+            this.RecordNumbered(use, failure, facts); // RecordOrigin's record: its node's failure, then the record numbered from 0.
+        }
+        else
+        {
+            this.RecordConstraint(use, failure, facts);
+        }
+
+        return true;
     }
 
     // SPEC 7.7.4, 15.6.4 (the owner's O-28 (a), DECISIONS BU-116): whether a concrete Closure's result contract depends on its call

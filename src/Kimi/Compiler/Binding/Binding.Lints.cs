@@ -476,7 +476,7 @@ public sealed partial class Binding
         }
         else if (node is JumpKoto jump && TransferTarget(jump) is null)
         {
-            this.lints.Add((node, KotoHelper.ResolveTransferTarget(jump) is null ? LintRow.InvalidJumpTarget : LintRow.UnlabeledYieldTarget, null));
+            this.lints.Add((node, KotoHelper.TransfersControl(jump, out var resolved) && resolved is null ? LintRow.InvalidJumpTarget : LintRow.UnlabeledYieldTarget, null));
         }
         else if (node is LabeledKoto label && Overlaps(label))
         {

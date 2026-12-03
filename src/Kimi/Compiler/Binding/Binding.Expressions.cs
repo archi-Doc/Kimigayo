@@ -619,19 +619,7 @@ public sealed partial class Binding
             case JumpKoto jump:
                 var target = BindTransferTarget(jump);
                 this.resultContexts.TryGetValue(target ?? jump, out var targetResult);
-                var resultType = targetResult?.Target;
-                if (target is FunctionKoto f)
-                {
-                    resultType = this.symbols.GetValueOrDefault(f)?.Type ?? resultType;
-                }
-                else if (target is PropertyAccessorKoto a)
-                {
-                    resultType = Accessor(a).Result;
-                }
-                else if (target is ForKoto or WhileKoto or DeferredBlockKoto)
-                {
-                    resultType = BoundType.Unit;
-                }
+                var resultType = this.ResultTypeOf(target, targetResult);
 
                 var actual = jump.Expression is { } operand ? this.BindExpected(operand, scope, resultType, (target as FunctionKoto)?.ReturnType) : BoundType.Unit;
                 if (jump.Parent is TryKoto propagation && actual?.Symbol != propagation.Expression.BoundType?.Symbol)

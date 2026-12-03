@@ -17,7 +17,7 @@ public sealed partial class Binding
             return (DiagnosticCode.InvalidTry_Kd, operand is null ? null : [operand.Name], null);
         }
 
-        var target = KotoHelper.ResolveTransferTarget(propagation.Failure);
+        _ = KotoHelper.TransfersControl(propagation.Failure, out var target);
         var result = target is PropertyAccessorKoto accessor ? Accessor(accessor).Result : target?.BoundSymbol?.Type;
         if (node is ReturnKoto)
         {

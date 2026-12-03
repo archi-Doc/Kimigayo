@@ -7,55 +7,69 @@ namespace Kimi.Compiler;
 /// <summary>Determines syntactic transfer targets and contexts independently of type inference and reachability.</summary>
 public static partial class KotoHelper
 {
-    /// <summary>Resolves a transfer's lexical target without inspecting operand types or reachability.</summary>
-    /// <param name="jump">The attached transfer expression.</param>
-    /// <returns>The target, or null if lookup is blocked or the named target has the wrong kind.</returns>
-    public static Koto? ResolveTransferTarget(JumpKoto jump)
+    /// <summary>Gets whether a node transfers control, and the lexical target it resolves to without inspecting operand types or
+    /// reachability (SPEC 14.5.2): a jump's, or a try's, whose failure return is a `return` at its position, with that return's target
+    /// and restrictions (SPEC 17.3).</summary>
+    /// <param name="node">An attached node.</param>
+    /// <param name="target">The target; null if lookup is blocked or the named target has the wrong kind, and for a node that does not
+    /// transfer.</param>
+    /// <returns>Whether the node is a jump or a try.</returns>
+    public static bool TransfersControl(Koto node, out Koto? target)
     {
-        Koto child = jump;
+        target = null;
+        var jump = node as JumpKoto;
+        if (jump is null && node is not TryKoto)
+        {
+            return false;
+        }
+
+        Koto child = node;
         for (var parent = child.Parent; parent is not null; child = parent, parent = parent.Parent)
         {
             if (parent is DeferredBlockKoto deferred && child == deferred.Body)
             {
-                return jump is ExitKoto { Label: null } ? deferred : null;
+                target = node is ExitKoto { Label: null } ? deferred : null;
+                return true;
             }
 
             if (IsFunctionBody(parent, child))
             {
-                return jump is ReturnKoto && parent is not FunctionKoto { IsGenerated: true } ? parent : null;
+                target = node is ReturnKoto or TryKoto && parent is not FunctionKoto { IsGenerated: true } ? parent : null;
+                return true;
             }
 
             if (parent is FunctionKoto function && IsParameterDefault(function, child))
             {
-                return null; // Defaults cannot transfer into the declaration's enclosing execution.
+                return true; // Defaults cannot transfer into the declaration's enclosing execution.
             }
 
-            if (parent is LabeledKoto labeled && child == labeled.Target && jump.Label == labeled.Label && IsInsideLabeledBody(jump, labeled))
+            if (jump is not null && parent is LabeledKoto labeled && child == labeled.Target && jump.Label == labeled.Label &&
+                IsInsideLabeledBody(jump, labeled))
             {
-                return jump switch
+                target = jump switch
                 {
                     ExitKoto when labeled.Target is ForKoto or WhileKoto or LoopKoto or DoKoto => labeled.Target,
                     YieldKoto when labeled.Target is IfKoto or MatchKoto => labeled.Target,
                     ContinueKoto when labeled.Target is ForKoto or WhileKoto or LoopKoto => labeled.Target,
                     _ => null,
                 };
+                return true;
             }
 
-            if (IsIterationBody(parent, child))
+            if (jump is ExitKoto { Label: null } or ContinueKoto { Label: null } && IsIterationBody(parent, child))
             {
-                if (jump.Label is null && jump is ExitKoto or ContinueKoto)
-                {
-                    return parent;
-                }
+                target = parent;
+                return true;
             }
 
             if (jump is YieldKoto { Label: null } && IsSelectionBody(parent, child))
             {
-                return parent;
+                target = parent;
+                return true;
             }
         }
 
-        return null;
+        return true;
     }
 
     /// <summary>Tests lexical unsafe permission without inheriting it across function bodies.</summary>
