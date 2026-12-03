@@ -200,7 +200,7 @@ internal sealed class MirCases(TyCtxt types)
     /// admits, whose readers take <see cref="KnownTypeOf(MirPlace)"/>: a case reader of a written Place takes it (rule W: A5's Store),
     /// and every other reads a Place the validator states typed, a step's prefix or the storage below a layer
     /// (<see cref="Layer"/>'s included) or a read, moved, borrowed, dropped or called Place (<see cref="Reborrows"/>' included); Binding's
-    /// key walk gives such a Field's key no Type, a part Binding did not bind, PlaceKeys.Select, BU-36), as a case Type
+    /// key walk gives such a Field's key no Type, a part Binding did not bind, BU-36), as a case Type
     /// (<see cref="Type"/>), the one form every case reader of a Place takes.</summary>
     /// <param name="place">A Place of the selected body.</param>
     /// <returns>The case Type.</returns>

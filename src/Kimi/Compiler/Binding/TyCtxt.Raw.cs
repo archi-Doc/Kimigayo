@@ -115,9 +115,9 @@ internal sealed partial class TyCtxt
     // Place's key holds at its own address, Binding's one reading (Binding.OwnLayers), so that the storage walk's output fold and W's keys
     // enumerate the same raw layers by one criterion. Input: a PlaceKey: a call input's key (W's InputKey: ParameterKey, or
     // PlaceKey.Root(input) for a value or intrinsic callee), a Closure call's receiver key (ReceiverKey), an erased destruction's
-    // receiver key (ErasedReceiverKey), or a Place's key, Select's fold of its path from its root.
+    // receiver key (ErasedReceiverKey), a body Place's root key (PlaceKey.Root), or the key past a part it lists (OwnLayer.Past).
     // At its own address means the storage walk's by-value relation (Binding.ByValue) applied recursively at any holder: Tuple and fixed-array elements, a struct's Fields and base, an enum's
-    // Case payloads (a Case key: its payload's components with the Case's written Types), a Closure's environment bindings, a pair layer's owner case, an own step's payload or elements (`obj/T`,
+    // Case payloads, a Closure's environment bindings, a pair layer's owner case, an own step's payload or elements (`obj/T`,
     // Array, Dictionary, `string`) and a `Loan<T>`'s argument (each part listed past it marked OwnLayer.Loan: a Type argument has no address,
     // SPEC 15.3.5, so a reader takes no write Type or key past it; until G416 U3a); any other Type argument adds nothing. Each part is
     // read once per call and walked key (its Type, Written, Holder, Signature and whether it lies past a Loan's Type argument: a part
@@ -139,7 +139,7 @@ internal sealed partial class TyCtxt
     internal bool OwnLayers(PlaceKey at, ReadOnlySpan<PairCase> cases, List<OwnLayer> into) => binding.OwnLayers(at, cases, into);
 
     // SPEC 15.6.4 (PLAN G935, C-370): the Type that names the Reached entry of the storage past a layer of `output`, at `key`, its
-    // Place on the called function's parameter path (TyCtxt.ParameterKey and the keys Select, Base and OwnLayers give past
+    // Place on the called function's parameter path (TyCtxt.ParameterKey and the keys OwnLayers gives past
     // it), and whether that Type is the kept one: where the output was read in the callee's terms (OutputRetention.Kept) and the key
     // lies in the binding of an abstract Type of the callee's own declaration (a Type parameter, or a pair target or projection rooted
     // at one; kept below the binding's root up to a raw layer the binding holds, a Scalar included), that kept Type, Kept; else the
@@ -150,19 +150,6 @@ internal sealed partial class TyCtxt
     // root's rows are `output.Own`, whatever this names. A function of the output and the key; allocates nothing warm.
     internal (BoundType? Type, bool Kept) EntryType(OutputRetention output, in PlaceKey key)
         => key.Type is null ? (null, false) : binding.KeptType(output.Kept, key) is { } kept ? (this.Erase(kept), true) : (this.Erase(key.Type), false);
-
-    // SPEC 5.7 Origins, Reading a Field, Writing a Field (C-189): the key of the Place `part` selects from `at`'s Place, one step of a
-    // Place's path from its root (PlaceKey.Root), `part` numbered as MIR numbers it: a struct's Field, an enum's Case (then that payload's
-    // component), a Tuple's or Closure's component; unread for a Type with one Place at or past its own address (a fixed array's element,
-    // a raw pointer's pointee, a borrow's or view's referent, an owning handle's payload, a collection's element, a pair layer's target).
-    // A slot is replaced by the holding value's binding (the kept part, StoredParts). The path's dereference past a value is PathOrigin's
-    // one rule (Binding.Dereferenced over Reached), a `during self` layer first read as ReadHolder reads it. A struct's base is selected
-    // by Base. Total: an unbound part gives Type null. A function of (at, part); allocates nothing warm. Must not decide a pun (A5's).
-    internal PlaceKey Select(PlaceKey at, int part, ReadOnlySpan<PairCase> cases) => binding.Select(at, part, cases);
-
-    // SPEC 5.7 (C-189): the key of a struct's base Place (MIR's Base, once per depth): its kept base (StoredParts' parent), inline, the
-    // path's dereference kept, on a parameter path the declared base (Binding.Retention.PlaceKeys' one rule); Type null for any other Type.
-    internal PlaceKey Base(PlaceKey at, ReadOnlySpan<PairCase> cases) => binding.Base(at, cases);
 
     // IMPL 21.1.3 (G808): the nonnull Option: `Option<R>`, R a `ref`, `uniq`, `obj`, `rc`, `arc`, `objref` or `objuniq` layer, is one
     // pointer-sized word, null None and every valid R Some. The Some Case's ordinal (KimiLibrary.OptionSome) for such a Type; -1 for every

@@ -7,8 +7,7 @@ using Xunit;
 namespace XunitTest;
 
 // C-189: the Binding facts the Middle's G667b gave A5 (W's keys and designation judge since A4 deleted the pun rule, DECISIONS R7-M217),
-// for the Middle's named programs and the design reviews' forms (Q1-Q7). Fail-before: PlaceKey, Select, SameStructure and NoStore do not
-// exist.
+// for the Middle's named programs and the design reviews' forms (Q1-Q7). Fail-before: PlaceKey, SameStructure and NoStore do not exist.
 public sealed partial class TyCtxtTest
 {
     // pOver (I): the pun target's own layers with their step and pointee (a raw layer states no Origin but the owning mark, S1-h44).
@@ -51,43 +50,44 @@ public sealed partial class TyCtxtTest
 
     // SPEC 5.7 Origins, Reading a Field, Writing a Field (C-189 B1, B2): a raw layer's step at a Place, by the Place's path from its root.
     // Labels from SPEC before output: Address = no Origin, Own = `self` on every path (S1-h44: the owning mark belongs to the layer's
-    // position; a raw layer states no other Origin), Exclusive = a borrow's referent, Unsupported = U2. A path step: MIR's Arg (`*`: a step
-    // past the value, Arg 0).
+    // position; a raw layer states no other Origin), Exclusive = a borrow's referent, Unsupported = U2. OwnLayers lists a value's inline
+    // parts by value; a path step: the part listed there, by its index, past which the key steps (OwnLayer.Past). Through a raw pointer or
+    // a uniq borrow: C189PastALayerTheKeyCarriesTheDereference.
     [Theory]
     [InlineData("u.p", "", "raw/raw/u8 Address raw/u8")] // pOver: p states none.
     [InlineData("u.other", "", "raw/u8 Address u8")]
     [InlineData("x", "", "- Exclusive u8")] // A uniq layer: its referent is Past.
-    [InlineData("b", "0", "raw/u8 Own u8")] // b.pair: the `self` layer through no dereference (5.7 Writing a Field).
-    [InlineData("b", "0 0", "raw/u8 Own u8")] // b.pair.0.
-    [InlineData("n", "0 0 0", "raw/u8 Own u8")] // n.inner.pair.0 (review K3): one instance deeper, still Own.
-    [InlineData("pl", "0", "raw/u8 Address u8")] // An unstated layer.
-    [InlineData("h", "* 0 0", "raw/u8 Own u8")] // (*h).pair.0: past an unstated raw pointer, still the `self` layer.
-    [InlineData("gg", "* * 0 0", "raw/u8 Own u8")] // (**gg).pair.0: past two dereferenced pointers.
-    [InlineData("rb", "* 0 0", "raw/u8 Own u8")] // Through a uniq borrow.
-    [InlineData("sb", "* 0 0", "raw/u8 Own u8")] // Through a ref borrow: the same.
-    [InlineData("via", "0 * 0 0", "raw/u8 Own u8")] // (*via.p).pair.0: past via.p's own `self` layer.
-    [InlineData("cell", "0 0", "raw/i32 Own i32")] // A Case payload's `self` layer (Downcast, then the component).
-    [InlineData("arr", "* 0 0", "raw/u8 Own u8")] // An Array element: an own step keeps no dereference.
-    [InlineData("ha", "* * 0 0", "raw/u8 Own u8")] // (*ha)[i].pair.0.
-    [InlineData("pr", "* 0 0", "raw/u8 Own u8")] // Review Q1: a pair admitting ref or uniq: through its dereference.
-    [InlineData("pd", "* 0 0", "raw/u8 Own u8")] // Review Q1: a pair admitting ref: the same.
-    [InlineData("po", "* 0 0", "raw/u8 Unsupported u8")] // Review Q2: a pair admitting owner: U2 (PathOrigin's), no stated Origin.
-    [InlineData("rr", "* * 0 0", "raw/u8 Own u8")] // Review Q5: the last dereferenced pointer is the unstated raw one.
-    [InlineData("hr", "* * 0 0", "raw/u8 Own u8")] // Review Q5: the last is the ref.
-    [InlineData("he", "* 0 0 0 0", "raw/u8 Own u8")] // Review Q6: an enum payload behind an unstated raw layer.
-    [InlineData("hc", "* 0 0", "raw/i32 Own i32")]
-    [InlineData("hy", "0", "raw/u8 Address u8")]
-    [InlineData("m", "0 0 0", "raw/u8 Own u8")] // Review Q4: a captured Packet's `self` layer, by value.
+    [InlineData("b", "", "raw/u8 Own u8")] // b.pair.0: the `self` layer through no dereference (5.7 Writing a Field).
+    [InlineData("n", "", "raw/u8 Own u8")] // n.inner.pair.0 (review K3): one instance deeper, still Own.
+    [InlineData("pl", "", "raw/u8 Address u8")] // An unstated layer.
+    [InlineData("gg", "0 0", "raw/u8 Own u8")] // (**gg).pair.0: past two dereferenced pointers.
+    [InlineData("sb", "0", "raw/u8 Own u8")] // Through a ref borrow: as through a uniq one.
+    [InlineData("via", "0", "raw/u8 Own u8")] // (*via.p).pair.0: past via.p's own `self` layer.
+    [InlineData("cell", "", "raw/i32 Own i32")] // A Case payload's `self` layer.
+    [InlineData("arr", "", "raw/u8 Own u8")] // An Array element: an own step keeps no dereference.
+    [InlineData("ha", "0", "raw/u8 Own u8")] // (*ha)[i].pair.0.
+    [InlineData("pr", "0", "raw/u8 Own u8")] // Review Q1: a pair admitting ref or uniq: through its dereference.
+    [InlineData("pd", "0", "raw/u8 Own u8")] // Review Q1: a pair admitting ref: the same.
+    [InlineData("po", "1", "raw/u8 Unsupported u8")] // Review Q2: a pair admitting owner: U2 (PathOrigin's), no stated Origin.
+    [InlineData("rr", "0 0", "raw/u8 Own u8")] // Review Q5: the last dereferenced pointer is the unstated raw one.
+    [InlineData("hr", "0 0", "raw/u8 Own u8")] // Review Q5: the last is the ref.
+    [InlineData("he", "0", "raw/u8 Own u8")] // Review Q6: an enum payload behind an unstated raw layer.
+    [InlineData("hc", "0", "raw/i32 Own i32")]
+    [InlineData("hy", "", "raw/u8 Address u8")]
+    [InlineData("m", "", "raw/u8 Own u8")] // Review Q4: a captured Packet's `self` layer, by value.
     public void C189TheStatedLayerFollowsThePlacesPath(string root, string path, string expected)
     {
         var (c, locals, p) = PunForms();
         var key = PlaceKey.Root(root.Contains('.') ? locals[(root.Split('.')[0], root.Split('.')[1])] : p[root]);
+        var into = new List<OwnLayer>();
         foreach (var step in path.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            key = c.Types.Select(key, step == "*" ? 0 : int.Parse(step), []);
+            into.Clear();
+            Assert.True(c.Types.OwnLayers(key, [], into));
+            key = into[int.Parse(step)].Past;
         }
 
-        var into = new List<OwnLayer>();
+        into.Clear();
         Assert.True(c.Types.OwnLayers(key, [], into));
         Assert.Equal(expected, Describe(into));
     }
@@ -155,6 +155,15 @@ public sealed partial class TyCtxtTest
         var (t, into) = (c.Types, new List<OwnLayer>(16));
         var forms = locals.Values.Concat(p.Values).ToArray();
         var (h, ha, via, pr) = (p["h"], p["ha"], p["via"], p["pr"]);
+        void Past(BoundType root)
+        {
+            into.Clear();
+            _ = t.OwnLayers(PlaceKey.Root(root), [], into);
+            var past = into[0].Past;
+            into.Clear();
+            _ = t.OwnLayers(past, [], into);
+        }
+
         void Read()
         {
             foreach (var a in forms)
@@ -167,14 +176,10 @@ public sealed partial class TyCtxtTest
                 }
             }
 
-            into.Clear();
-            _ = t.OwnLayers(t.Select(t.Select(t.Select(PlaceKey.Root(h), 0, []), 0, []), 0, []), [], into);
-            into.Clear();
-            _ = t.OwnLayers(t.Select(t.Select(t.Select(PlaceKey.Root(ha), 0, []), 0, []), 0, []), [], into);
-            into.Clear();
-            _ = t.OwnLayers(t.Select(t.Select(t.Select(t.Select(PlaceKey.Root(via), 0, []), 0, []), 0, []), 0, []), [], into);
-            into.Clear();
-            _ = t.OwnLayers(t.Select(t.Select(t.Select(PlaceKey.Root(pr), 0, []), 0, []), 0, []), [], into);
+            Past(h);
+            Past(ha);
+            Past(via);
+            Past(pr);
         }
 
         Read();
