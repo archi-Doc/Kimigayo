@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Buffers;
+using System.Runtime.InteropServices;
 
 namespace Kimi;
 
@@ -12,14 +13,20 @@ namespace Kimi;
 // write per call of one buffer: the color's escape and reset (when EnableColor is set, the color is not the default and the text is not
 // empty), the text and, for WriteLine, the line end. Standard input is ConsoleService's.
 // Invariants: standard output carries only a command's product, written by its owner; no command chooses a stream, and no bool or mode
-// does. Prohibitions: no product goes through it; it catches nothing, so a failing write is the command's fault (R9-M12).
-internal sealed class StandardErrorConsole : IConsoleService
+// does. A report is colored only when standard error is a console (IMPL 20.3; PLAN G1666): Colors decides it once per process, and
+// EnableColor starts as it and CommandUnit gives it to the log formatter, so nothing else decides color.
+// Prohibitions: no product goes through it; it catches nothing, so a failing write is the command's fault (R9-M12).
+internal sealed partial class StandardErrorConsole : IConsoleService
 {
     private readonly ConsoleService standardInput = new();
 
+    // Whether standard error shows color: on Windows, whether its handle is a console that accepts virtual terminal processing, which
+    // this sets; elsewhere, whether it is not redirected.
+    public static bool Colors { get; } = OperatingSystem.IsWindows() ? EnableVirtualTerminal() : !Console.IsErrorRedirected;
+
     public bool KeyAvailable => this.standardInput.KeyAvailable;
 
-    public bool EnableColor { get; set; } = true;
+    public bool EnableColor { get; set; } = Colors;
 
     public void Write(string? message = default, ConsoleColor color = ConsoleHelper.DefaultColor)
         => this.Write(message.AsSpan(), color, default);
@@ -38,6 +45,24 @@ internal sealed class StandardErrorConsole : IConsoleService
 
     public ConsoleKeyInfo ReadKey(bool intercept)
         => this.standardInput.ReadKey(intercept);
+
+    // A file or a pipe has no console mode, and a console without virtual terminal processing refuses the flag.
+    private static bool EnableVirtualTerminal()
+    {
+        var handle = GetStdHandle(-12); // STD_ERROR_HANDLE
+        return GetConsoleMode(handle, out var mode) && SetConsoleMode(handle, mode | 0x0004); // ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    }
+
+    [LibraryImport("kernel32")]
+    private static partial nint GetStdHandle(int handle);
+
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetConsoleMode(nint handle, out uint mode);
+
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetConsoleMode(nint handle, uint mode);
 
     private void Write(ReadOnlySpan<char> text, ConsoleColor color, ReadOnlySpan<char> end)
     {

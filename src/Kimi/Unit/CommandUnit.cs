@@ -36,6 +36,8 @@ public class CommandUnit : UnitBase, IUnitPreparable, IUnitExecutable
                 }
                 else
                 {
+                    // The log formatter colors only where the report console does (StandardErrorConsole.Colors).
+                    context.SetOptions(context.GetOrCreateOptions<ConsoleLogOutputOptions>() with { FormatterOptions = new(StandardErrorConsole.Colors) });
                     context.AddLogOutputResolver(x =>
                     {// Log source/level -> Resolver() -> Output/filter
                         if (x.LogLevel <= LogLevel.Debug)

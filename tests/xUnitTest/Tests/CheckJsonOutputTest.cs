@@ -17,7 +17,7 @@ namespace XunitTest;
 // project that cannot be loaded is a Blocked document.
 public sealed class CheckJsonOutputTest : IDisposable
 {
-    private const string Broken = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => ()\nfunc consume(value: Resource) => ()\npublic func main()\n    let resource = Resource.init(1)\n    consume(resource)\n";
+    internal const string Broken = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => ()\nfunc consume(value: Resource) => ()\npublic func main()\n    let resource = Resource.init(1)\n    consume(resource)\n";
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-check-json-" + Guid.NewGuid().ToString("N"));
 

@@ -15196,6 +15196,7 @@ its close)
     after the nested literal's own positions. A fill's elements stay no position; the fill's own class is one." In "Representation",
     `FitElement` is the one writer for every element, a nested literal included.
   - Amended by BU-203 (PLAN G729): `FitsPosition` is a second writer, one row per Typed position of a join formed part by part.
+  - Amended by BU-304 (PLAN G814-V): BU-203's amendment above no longer holds; `FitElement` is again the one writer.
 - **BU-165 A literal nested in a literal argument fits its element position as an argument (PLAN G746)** (2026-11-11; Front,
   Binding; Major, an acceptance mover by D-367: invalid programs newly rejected (Q17 class 1), then class 3 at an interim (valid
   nested borrowed forms move from `NoApplicableOverload_Kd` to the located `Unsupported_Kd`); design review 2 ACCEPT, implementation
@@ -16353,6 +16354,9 @@ its close)
     (supersedes U1.6g2: accepts its invalid c1/c2 forms)" no longer hold. Reason: at a call argument SPEC 14.9.2 step 1 fixes the
     Target Result Type for every source, 10.5.1 classifies each source as the argument would be, and 7.7.4 erases an Item and a
     Closure there; c1 and c2 are valid.
+  - Superseded in part by BU-304 (PLAN G814-V): the Ranking bullet. A join ranks as one value (SPEC 10.4 step 1), so no Typed
+    position records a class; `FitsTypedPart` is removed and a typed part fits by `FitTyped` alone. The Amends BU-164 bullet no
+    longer holds.
 - **BU-204 `Infer`'s pattern is always the callee's: at a pair-target position a slot's binding is compared with evidence, never
   matched as a pattern (PLAN G854; a crash patch)** (2026-11-14; Front, Binding inference; Minor, a crash fixed at once under plan
   revision 69 (B); one review by F's reviewer, ACCEPT WITH NOTES; the Middle's C-316 consent; F's D-590 rulings 1-4) SPEC 10.8
@@ -17809,6 +17813,29 @@ its close)
     `run(func () => compute())` with its result used. `MarkOmittedHeaders` keeps dev's text and callers, the failing selections,
     where every omitted Type rests on the call whatever an earlier check left on it (an operator's operand probe binds the
     anonymous function before its counterpart exists, 13.3.4). The body's independent record under such a call stays PLAN R1e's.
+    PLAN R1e (F's R1E-1 to R1E-8): at a function leaf, the part walk (`CompleteUnselectedPart`) calls `Binding.Closures`'
+    `CheckUnselectedClosure` with the innermost call whose argument the literal is. A body's own failure that rests on nothing unknown
+    is reported wherever the rule reaches (R1E-6: also in a Property's initializer bound with its header Done, pr3g, and beside the
+    call's Unsupported_Kd or UnboundTypeArgument_Kd, i09x, i11x, StaysUnbound and UnboundCallSlotTest's open form, R1E-8); a
+    literal whose enclosing literal's environment failed is not checked (PLAN G1732); a failure that reads an input no selection typed
+    records nothing (StaysUnbound's `v.missing`; SPEC 23.1.2).
+    - **What it does.** Once per pass, keyed by the body's state, it forms the literal with no expectation (`FormClosure`) in a frame
+      it drops (`DropConsultation`). It checks the body (`BindBodyIn`) and classifies the receiver (`ClassifyReceiver`), without
+      deciding the result. A literal's result has one writer: the selected binding's check (`BindClosureBody`'s `FinishResult`).
+    - **What it writes.** Nothing the call's next try reads (`Awaits`, `KindOf`, `HasFailureCauses`, `AwaitsCallAtResult`, and the
+      evidence reads `InferClosureHeader` and `InferAnonymous`, which read only the literal's BoundType and its written header Types;
+      review-d3 N9). There is no Type, state or prerequisite at the literal, and no Signature or publication. The literal gets no failure, except Binding.Captures'
+      interim refusal under an omitted list (PLAN R1e (6)).
+    - **What it skips.** A literal with written entries, which record at the literal. A literal in the initializer of a Property whose
+      header is running or failed (`InitializerHeader`, TypedByHeader's Property condition): binding that body would read the running
+      header and record a cycle SPEC 11.6 does not have, and an inferred result would re-enter the header (pr2g).
+    - **On every exit.** Its omitted Types rest on the call (`MarkOmittedHeaders`).
+    - **Rejected:**
+      - `EndConsultation` at the leaf: its range makes the literal a failed part at the next try.
+      - TypedByHeader's whole condition as the gate: an inferred result re-enters the running header (pr2g).
+      - The body check deciding the result: FinishResult completes the literal, which the next try reads (amb1 and amb2 left it
+        Resolved i32).
+      - A per-try result copy beside the literal's: a second result representation (R1E-3).
   - **Amended entries.** BU-165's rules and BU-187's remaining rules (Input, Raw) hold, owned by `ExpectedChild` (BU-165's
     `ChildPattern`) and `Materialization` (BU-187's `TemporaryTarget`). BU-203: its interim is removed, its per-position class gives
     way in part to the one class source, and at a whole's places 14.9.2 step 2 holds with or without a literal; its U1.6g2 (a
@@ -20054,6 +20081,9 @@ its close)
     positions' check); OpenType forming such a projection as its own atom (a rebuild walk and a symbol choice, longer than the
     predicate); a stored index per position (the walk from the end needs none); ranking positions inside a join (would newly reject
     p1j-bool and accept p1jv-int).
+  - Superseded in part by BU-304 (PLAN G814-V): the Staged bullet (open issue G814-J, closed). A join keeps no positions at every
+    Type, since nothing in its fit writes one, and `FitComposite`'s clause is removed; in the Walk bullet "or a join at an open
+    Type" reads "or a join".
 - **BU-267 An inferred Property's header demands the headers its fact requests' Types contain** (2026-11-26; PLAN G1220; G1220-1; Major) SPEC 11.6, 3.5.2, 8.8, 15.2.3.
   - Cause. A fact request (Copy, Owned, a layout fact) made while an inferred stored Property's header typed its initializer was answered Unknown before the capability engine was ready, and judged at Final after every Field Type was formed, so no request demanded the header of a Property its Type contains: SPEC 11.6's own error example (`var tag = Tags.tagOf<Entry>()` in `struct Entry`) was accepted, and BU-136 labelled it valid.
   - Rule.
@@ -21265,6 +21295,26 @@ its close)
     (a context-free reader that judges a nested body); (6) replacing anchors in a carried value (an unstated anchor inside a meet has
     no Origin form, and null loses the meet law `y outlives (anchor and y)`); (7) a Condition-0 gate on `RecordLocalRegionBound`
     (G1526-23, withdrawn by run in G1526-25: the case-free region graph can neither hold nor omit a proper-case bound soundly).
+- **BU-304 A value join argument ranks as one value at every Type (PLAN G814-V)** (Front, 2026-12-03; Binding; Major, an
+  acceptance mover both ways (Q17 class 1 and class 3); R7 plan revision 69 class 1; design `artifacts\units\g814v\design.md`, F's
+  ruling G814V-1 (`artifacts\units\g814v\f-ruling.md`); commit 5ee80cafd7; closes PLAN G814-V and G814-J) SPEC 10.4 step 1, 14.9.2
+  step 3.
+  - **Rule.** A join its call classifies as a Join (`PartKind.Join`, the value join of `Materialization`'s contract, SPEC 14.9.2
+    step 3) is ranked by its own fit's class alone (`FitComposite`, `ExpectedTypeClass`: Expected-Type fitting by value, the borrow
+    of its one temporary, Cross, at `ref/U`), at a closed and an open Type, as an argument and as a literal's part (`FitElement`),
+    and its fit records no positions: nothing in `FitsJoin` writes one. `ComparePositions` reads the empty range as its "held whole"
+    case; step 5 (`ErasedArgumentsEnvironment`) reads no row of it.
+  - **Removes:** `FitsPosition`'s per-Typed-position row, its `positionClass` local and `FitsTypedPart` (BU-203's Ranking bullet;
+    the Typed arm calls `FitTyped` for applicability only), and `FitComposite`'s staged clause (BU-266's Staged bullet, open issue
+    G814-J), which keeps only the failure truncation. No join test remains in any fit or consumer; no flag, mode or second ranking.
+  - **Amends BU-164:** `FitElement` is again the one writer of `Positions` (BU-203's amendment line no longer holds).
+  - **Moves (Q13):** newly rejected (I, `AmbiguousBinding_Kd` at the call; dev accepted): rows e8, e9, e17, e18 and e19, j20 (a
+    guard written under BU-203's per-position rank: one value, ETF at both, step 2 differs), e20 (a join as a literal's part), e21
+    (`match`), e22 (array) and gc2-join; twins gc2, mj-gc2, aj-ga2, oj-go2 and nj-fn2. Newly accepted (V; dev's
+    `AmbiguousBinding_Kd`): rows e24 (a position elsewhere decides) and e25 (SPEC's `measure`: Expected-Type fitting beats the borrow
+    of the one temporary); twins gc, aj-ga and rj-mr. Unmoved: e16 (PLAN G814-L), e23, p1j-bool, p1jv-int, lj-gc2, oj-go and
+    BU-266's rows.
+  - **Rejected:** dropping every join's rows in `FitComposite` at every Type (a writer whose output is always dropped).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
@@ -21546,6 +21596,8 @@ structure is recorded here by the unit that first implements it.
   - Progress (R7-P11d-2, 2026-12-03, Back; 534d8eb9b1): `SyntheticKoto` and `RequirementCalleeKoto` are deleted and FormattingKoto
     has no Callee operation; a pinned call has no Method, its callee is its pin (R7-M210). EvaluatedKoto and FormattingKoto's
     operand operations remain (R7-P11d-3a, 3b).
+  - Superseded in part by R7-M214 (2026-12-03, the owner's O-630 (A)): EvaluatedKoto (a range key's length receiver) and
+    FormattingKoto's Storage and Capacity operations go at R9, not R7, when R9's ArgumentPart units land (`[Transitional("R9")]`).
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
@@ -28269,7 +28321,8 @@ R8-M* and R9-M* by the stage of the recording unit.
     read (commit 2: rejects C-391 B1's eleven); Pending for a dependent path in every read (P1: the identity atom then compares the
     cached binding with an unresolved projection); dependence by use (Revision 2's `assumption`: rejects oa1, oa3); routes kept on the
     cached binding and judged again at each read (Revision 3: rejects oa2, pp1; rr2's reentrant fault); routes per part beside
-    ContractType's image (D-780's form: a second structure threaded through every judgment); the open obligation's key on the cache
+    ContractType's image (D-780's form: a second structure threaded through every judgment; superseded in part by R7-M216: one
+    `Deferred` bit met in ContractType's answer, read by the proof intake alone); the open obligation's key on the cache
     (P6: accepts ind1, ccq); a memo of `InstanceFormation` per request (review R3 N2: no measured cost; RP8's counts); the inferred
     writer of c4 and R4.9 (a second walker of 8.5.5's extraction and a second copy of the binders' component layout: the delta check's
     D1-D4, nst4n accepted, wrap1-wrap2, nst3, nst5 faulting, pj1/pj2 and pos1/pos2 order-dependent, d30 2^N; withdrawn by O-427 (c),
@@ -34935,7 +34988,7 @@ Closure row of `MirCases.Branch`).
     write: the literal's writes and `$tryWrite`'s acquisition, SPEC 22.10.3).
   - `SyntheticKoto`, `RequirementCalleeKoto` and FormattingKoto's Callee operation are deleted with GenericsKoto's internal
     constructor (P11d-2); an update setter's input has no node (R7-M213, P11d-3a);
-    EvaluatedKoto (a range key's receiver) and FormattingKoto's operand operations remain until R7-M214.
+    EvaluatedKoto (a range key's receiver) and FormattingKoto's operand operations remain until R9 (R7-M214, the owner's O-630 (A)).
   - **Reason:** R5-M9 removes the synthetic classes once selection is syntax-free; after R7-M203 selection reads the target, not the
     callee, and the published call view is already the consumer's (`CallPlan.Of`), so the callee node is the classes' only remaining use.
   - BU-220's `requirementGroups` family is a member access's again: a pinned requirement call's group is its pin's, owned by its
@@ -34948,8 +35001,9 @@ Closure row of `MirCases.Branch`).
       every synthesized call's record subject. Reopened by a unit that needs a Binding call with no InvocationKoto, for example when
       the parser's tree is no longer Binding's working input. (Prepared operands: condition (c) fails for Ranges' key length and the
       formatting operands (B's ruling on (c), 12-03 00:0x, end of `design-p11d-s3.md`), so this rejection does not cover them;
-      P11d-3b chooses (S)-op, one binder representation keyed by (call, position), or postponing that part of R5-M9 (owner
-      approval through K); R7-M214 states it.)
+      the owner's O-630 (A) postponed
+      that part of R5-M9 to R9's ArgumentPart units, one binder representation keyed by (call,
+      position) (R7-M214).)
     - A non-null placeholder Method: it is a synthetic Koto under another name (R5-M9).
     - A Supports-style test of the call's form at each Method reader: a form test (AGENTS); the readers read the target.
 - **R7-M211 NamesOperand decides every conversion target's omission, per Semantics case at the selector layer; a static
@@ -35095,13 +35149,81 @@ Replace with:
   - An update setter's prepared operation has no Source (SPEC 13.7.1: the value has no syntax); which setter is prepared is the use's
     published write role (IsWriteTarget), and its judgment covers the parts after the prepared position.
   - The setter's synthesized input and the update's storage receiver row (`EvaluatedKoto`, `propertyUpdateStorage`) are deleted. Two
-    kinds of prepared operand keep a node until R7-M214 (R9's ArgumentPart, or (S)-op in R7): a range key's receiver, and
+    kinds of prepared operand keep a node until R9's ArgumentPart units (R7-M214, the owner's O-630 (A)): a range key's receiver, and
     FormattingKoto's operands, of which an owning interpolation's are given by position and `$tryWrite`'s writer stays a located node
     at Evaluated -1, the last node-keyed prepared operand.
   - **Reason:** R5-M9; I4 already publishes the position for expansions; one key per meaning (a position for a prepared operand, a
     node for a written one).
   - Rejected: a node test of `Source is null` to choose a path; the call node as the row's Part (a consumer placeholder);
     `PositionRow.Part` as `Koto?` ((S)-op's part representation, reached by no binder path).
+- **R7-M214 The prepared operands of pipeline-bound synthesized calls stay argument nodes until R9 (R7-P11d-3b; supersedes R5-M9 in
+  part)** (2026-12-03, the owner's O-630 (A); Back; design `artifacts/units/r7p11/design-p11d-s3.md` "P11d-3b: options", B's ruling
+  and "The owner's answer on P11d-3b"; ca04616f85)
+  - The owner's O-630 (A), verbatim through K: 「質問の回答は、すべて推奨どおりでお願いします」, which takes B's recommendation, Postpone.
+  - Six operands keep their nodes. EvaluatedKoto, as the receiver of a range key's `length` argument (Binding.Ranges.cs
+    ResolveKeyCall; SPEC 4.6.3), and FormattingKoto's Storage and Capacity operations, as an interpolation's capacity, buffer and
+    writer and `$tryWrite`'s writer and acquisition dummy (Binding.Interpolation.cs; SPEC 22.10), stay Binding-made argument nodes of
+    their calls, which `BindSynthesizedCall` binds through the ordinary pipeline. Both classes carry `[Transitional("R9")]`; R7's exit
+    gate (the R7 plan §10.1 item 2) names them as its one synthetic-Koto exception. No other creator makes either class.
+  - Every other synthetic Koto goes at R7 as R5-M9 says: SyntheticKoto, RequirementCalleeKoto and FormattingKoto's Callee (R7-M210,
+    P11d-2), a property update's EvaluatedKoto (R7-M213, P11d-3a), TryKoto's arms (R7-P11e).
+  - The published form is the consumer's: a prepared operand is the operation at its call's `CallPlan.Evaluated`, and MIR gives it by
+    that position (R7-M213), except `$tryWrite`'s writer, a located node at `Evaluated` -1, and the acquisition's dummy, whose call MIR
+    never builds. The node is the argument binder's working input only.
+  - **Removal condition:** R9's ArgumentPart units land: the argument binder's position input becomes a part, a node or a prepared
+    input keyed by (call, position), on every binder path (`ArgumentPart`, `PartAt`, `CallTarget.Prepared`; the design's (S)-op-1 to
+    -3, about +475/−375); then both classes go with their class tests (Binding.Expressions.cs, Binding.Hir.Adjust.cs,
+    Binding.Transfers.cs) and ArchitectureRulesTest's `FormattingKoto.cs=2` row entry. R9's exit gate (the R7 plan §10.3 item 1, no
+    `[Transitional]`) enforces it.
+  - **Consequences for R9's ArgumentPart design:**
+    - The prepared position has three names: `CallPlan.Evaluated` (Binding's plan), `BoundFormatting.Prepared` (formatting's writer of
+      it) and MIR Call's `prepared`. In MirBuilder `prepared` already names a default template's prepared parameters (`this.prepared`
+      in Defaults.cs, `MirLocalRole.PreparedInput`), and Calls.cs's `Evaluated(given, node)` means given by node. The design names the
+      position once (a candidate: `CallPlan.Prepared`, beside `CallTarget.Prepared`); the Middle's naming note on P11d-3a.
+    - `$tryWrite`'s acquisition exists only to make a call well-formed; an expected-Type fit of the written writer at
+      `uniq/Utf8Writer` (SPEC 10.2) could replace the acquisition and its dummy (design 3b.5 stop 3; a note, not an open issue).
+  - **Reason:** R5-M9 put the synthetic Kotos' removal after "the CallPlan pipeline gives syntax-free selection". R7-M203 made a call's
+    callee a syntax-free input, but an argument is syntax by SPEC 10.5.1 (a part's kind is its form). A node-free prepared operand
+    therefore needs the binder's part representation, about +475/−375 over three units on every call's argument path (a struct per
+    position row, a branch per Typed read). That removes about 90 lines for six call forms. AGENTS: Short and Fast; the common fix
+    exceeds the unit. The options agree on every program (acceptance, records, HIR, MIR and native code).
+  - **Rejected:**
+    - (S)-op within R7 (the design's 3b.2: three units, two of them Major), offered to the owner and not taken (O-630 (A)).
+    - A null at the position, a placeholder node, or the input carried beside the argument list (B's ruling on P11d-3's
+      condition (c)).
+- **R7-M216 A deferred binding is a formation's: `ProjectionOutcome.Deferred`, met over ContractType's answer; the proof intake reads
+  a deferred part as itself** (Front, 2026-12-03; R7-C2e2 e2-5b 6, T0 950a9a81dd and T1 707212f6e4; Major; PLAN G629; design
+  `artifacts/units/g629r/design.md` §1-§5, its review's C1-C3, F's G629R-1 to G629R-4) SPEC 8.6.3, 8.8.2, 8.3.3, 8.5.2.
+  Supersedes in part R7-M47's rejected option "routes per part beside ContractType's image": its reason (a second structure
+  threaded through every judgment) does not hold for one bit of the existing answer, read by one consumer.
+  - **Decision.** A proof names a projection's binding only through a route whose conditions are Proven; a deferred binding (a route
+    whose condition is not Proven at the receiver, ResolveAssociated's fallback) belongs to a written Type's formation alone, whose
+    retained obligation its written site proves (8.6.3). `ProjectionOutcome.Deferred` (beside Held and Undecided) is set by the
+    fallback only. ContractType's answer (Image, Hops, Completion) carries `Deferred` and meets it as Completion is: the memo value
+    (`contractParts`), `ContractTypeAnswer`, `ContractPart`, `BatchedContractType` (the batch's stored answer) and
+    `ContractTypeCore`, `ContractLength` included; `InstantiatedContract` and the two 3-field deconstructions (ComponentSummaries,
+    Contracts' `Instantiate`) discard it.
+  - **The one reader.** `NormalizeProofTypeCore` reads a part whose answer is Deferred as itself over its parts' proof images (the
+    components walk). It is the only reader that resolves a deferred binding's route; SameConformanceType, IdentityRefuted,
+    ContractConstraint's `Instantiate` and EvidenceProjection read the image and move no verdict (each deferred projection is
+    written somewhere and proved at its written site through the intake; IdentityRefuted yields only Refuted; supplied rows are not
+    normalized).
+  - **Records (Q13).** third-s gives `UnprovenConstraint_Kd@7:1` and `@8:5`, third-r `@12:1` and `@13:9`: two independent records
+    each (F's G629R-4, R7-C3's F's C2 ruling 255): the unproven input at the struct, the declaration's own requirement
+    (`ValidateDeclarationProjectionInputs`), and the written site's own proof of it in the clause, a site of the input, not a reader
+    of the declaration's record (TypeIdentityTest.Cycles' nosup, selfsup and r4n pin the same shape). third-sv and third-rv are
+    valid; so are the spurious-Unknown texts (cc1v, n3v, q2p, q3a, cc2v, t-pv, t-pv2). A Deferred answer is Provisional, so no
+    Complete-only cache keeps it, and the two cross-query channels (the evidence-stamped `contractParts` entries, the batch's
+    Query-0 entries) carry the bit with the image.
+  - **Owner.** `Binding.AssociatedTypes.Specification.cs` (`ProjectionOutcome`, `ResolveAssociated`); `Binding.ContractTypes.cs`
+    (the carrier); `Binding.Constraints.cs` (the reader).
+  - **Deletes.** The fallback's reading by proofs, and ResolveAssociated's comment that explicit header metadata may normalize a
+    binding before witnesses are ready.
+  - **Rejected options:** a third `Completion` value (changes Completion's meaning, final in the pass, and adds a closed-vocabulary
+    entry); re-resolving a flagged part whose own route is Proven (a second copy of ContractTypeAnswer's projection arm; it decides
+    nothing in a valid program); resting the written site's record on the declaration's (no existing channel, a departure from
+    ruling 255, and a suppression afterwards).
+  - **Unverified:** p27c and p31 (class 3, e2-5b2: P).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -39896,8 +40018,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     write through it. So do the reader's option and input errors (`CommandExecution.TryReadOptions`, which replaces R9-M20's direct
     writer) and `test`'s errors entries. A product is written to standard output by its owner (IMPL 20.3's list).
   - No command redirects `Console.Out`: the swaps in CheckJsonOutput, TestCommand (with G1012's restore frame) and LspCommand are
-    removed. The console colors by severity on every stream, as `ConsoleService` does; plain bytes on a redirect would be a rule for
-    every report (PLAN G1666). Tatara's terminal session follows the rule: its reports bypass SimplePrompt's tracked writer, as a run
+    removed. The console colors by severity only when standard error is a terminal (amended by PLAN G1666 below). Tatara's terminal
+    session follows the rule: its reports bypass SimplePrompt's tracked writer, as a run
     program's output does.
   - Moved: the stream's choice, from three swaps and two writers to the registration.
   - Tests: `CommandExecutionTest+ConsoleTests.AReportIsWrittenToStandardErrorAndAProductToStandardOutput` (the CLI's own unit: a
@@ -39906,6 +40028,19 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     stream; the rule the removal needs, standard output holding only the product, is guarded by the JSON rows and
     `LspProcessTest.AssertOnlyFrames`.
   - Rejected: a severity split; a swap in `Main` or at the command entry; a writer choice in Arc.Unit's `ConsoleService`.
+  - Amended by PLAN G1666 (R9, Q-1014, 2026-12-03; the owner's O-629 (a)): a report is colored only when standard error is a
+    terminal (IMPL 20.3). `StandardErrorConsole.Colors` decides it once per process: on Windows, whether `SetConsoleMode` sets
+    `ENABLE_VIRTUAL_TERMINAL_PROCESSING` on the standard error handle (a file or a pipe has no console mode; a console without
+    VT refuses the flag); elsewhere, whether standard error is not redirected. `EnableColor` starts as it, and `CommandUnit`'s
+    console log route gives it to Arc.Unit's log formatter (`ConsoleLogOutputOptions.FormatterOptions`), so one decision
+    governs every escape and Kimi no longer relies on Arc.Unit's output-handle VT call. Moves (bytes only): a redirected
+    standard error loses every escape (codes, carets, Information and log lines); a console's standard error shows color whether
+    or not standard output is redirected (VT is set on the handle it colors); a console without VT support gets plain text.
+    Standard output, records, exit codes and acceptance are unchanged.
+    Tests: `CommandExecutionTest+ConsoleTests.ARedirectedStandardErrorHoldsNoEscape` (p1 a project, s1 a solution with the
+    logger's line; Kimi.exe with standard error redirected). Rejected: VT on the error handle while coloring every stream
+    (escapes stay in files, pipes and CI); no color (loses the console's located code and carets); a `--Color` option or
+    `NO_COLOR` (new vocabulary nobody asked for); a fix in Arc.Unit (the report console is Kimi's since R9-M25).
 - **R9-M26 A selected unit's settings are set once, at its load (PLAN G1631)** (Middle, 2026-12-03; Major; under IMPL 20.2.2,
   20.3 and 20.3.1; amends R9-M17's Rejected (b); design review ACCEPT WITH CONDITIONS, implementation review ACCEPT)
   - Cause: four commands and the JSON envelope each copied the selection's settings onto a unit before using it (`Solution.Build`,

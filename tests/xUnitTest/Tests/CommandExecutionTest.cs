@@ -746,8 +746,8 @@ public sealed class CommandExecutionTest : IDisposable
         // Windows target), an unknown command (p9, and an empty first word, which names none); test's Input error beside its summary
         // (p10); check --Format json's document (g1); the version line of kimi alone (v1) and of a version request at the command word
         // (v2; v3, a dashed spelling in another case whose later words are not read; IMPL 20.3, R9-M28); a native build's protocol line
-        // (n1). Each row: the exit code, the text each stream holds (escapes surround a colored report) and absent from the other
-        // stream; an empty text, an empty stream.
+        // (n1). Each row: the exit code, the text each stream holds (escapes surround a colored report only when standard error is a
+        // console) and absent from the other stream; an empty text, an empty stream.
         [Theory]
         [InlineData("run <dir>/missing.kimi", 1, "Input not found", "")]
         [InlineData("run --no-build <hello>", 1, "No built Application is available.", "")]
@@ -797,6 +797,43 @@ public sealed class CommandExecutionTest : IDisposable
                     Assert.DoesNotContain(text, other, StringComparison.Ordinal);
                 }
             }
+        }
+
+        // A report is colored only when standard error is a console (IMPL 20.3; R9-M25 as amended; PLAN G1666). Kimi.exe checks
+        // CheckJsonOutputTest's Broken program with standard error redirected, as a file, a pipe or CI holds it: exit 1, and no escape
+        // (U+001B) on standard error, in particular neither in the line of the record's code, which StandardErrorConsole writes (p1, the
+        // project; s1, a solution listing it), nor in the logger's line for the solution's load, which the log formatter writes (s1).
+        // Fail-before: the code was red (ESC[1m ESC[31m), and the logger's level tag and message were colored.
+        [Theory]
+        [InlineData("A.kimiproj")]
+        [InlineData("S.kimisln", "S.kimisln' loaded")]
+        public async Task ARedirectedStandardErrorHoldsNoEscape(string input, params string[] logged)
+        {
+            Write(this.directory, "A");
+            File.WriteAllText(Path.Combine(this.directory, "A.kimi"), CheckJsonOutputTest.Broken);
+            File.WriteAllText(Path.Combine(this.directory, "S.kimisln"), "Projects={\"A.kimiproj\"}");
+            var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "Kimi.exe" : "Kimi"))
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                WorkingDirectory = this.directory,
+            };
+            start.ArgumentList.Add("check");
+            start.ArgumentList.Add(Path.Combine(this.directory, input));
+            using var process = Process.Start(start)!;
+            var stdout = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            var stderr = await process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            await stdout;
+            await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(1, process.ExitCode);
+            foreach (var text in logged.Prepend(nameof(DiagnosticCode.TransferRequired_Kd)))
+            {
+                Assert.DoesNotContain("\u001b", Assert.Single(stderr.Split('\n'), x => x.Contains(text, StringComparison.Ordinal)), StringComparison.Ordinal);
+            }
+
+            Assert.DoesNotContain("\u001b", stderr, StringComparison.Ordinal);
         }
 
         // The first word alone names the command (IMPL 20.3; R9-M28): with the environment variable Command (the one SimpleCommandLine's
