@@ -17813,6 +17813,29 @@ its close)
     `run(func () => compute())` with its result used. `MarkOmittedHeaders` keeps dev's text and callers, the failing selections,
     where every omitted Type rests on the call whatever an earlier check left on it (an operator's operand probe binds the
     anonymous function before its counterpart exists, 13.3.4). The body's independent record under such a call stays PLAN R1e's.
+    PLAN R1e (F's R1E-1 to R1E-8): at a function leaf, the part walk (`CompleteUnselectedPart`) calls `Binding.Closures`'
+    `CheckUnselectedClosure` with the innermost call whose argument the literal is. A body's own failure that rests on nothing unknown
+    is reported wherever the rule reaches (R1E-6: also in a Property's initializer bound with its header Done, pr3g, and beside the
+    call's Unsupported_Kd or UnboundTypeArgument_Kd, i09x, i11x, StaysUnbound and UnboundCallSlotTest's open form, R1E-8); a
+    literal whose enclosing literal's environment failed is not checked (PLAN G1732); a failure that reads an input no selection typed
+    records nothing (StaysUnbound's `v.missing`; SPEC 23.1.2).
+    - **What it does.** Once per pass, keyed by the body's state, it forms the literal with no expectation (`FormClosure`) in a frame
+      it drops (`DropConsultation`). It checks the body (`BindBodyIn`) and classifies the receiver (`ClassifyReceiver`), without
+      deciding the result. A literal's result has one writer: the selected binding's check (`BindClosureBody`'s `FinishResult`).
+    - **What it writes.** Nothing the call's next try reads (`Awaits`, `KindOf`, `HasFailureCauses`, `AwaitsCallAtResult`, and the
+      evidence reads `InferClosureHeader` and `InferAnonymous`, which read only the literal's BoundType and its written header Types;
+      review-d3 N9). There is no Type, state or prerequisite at the literal, and no Signature or publication. The literal gets no failure, except Binding.Captures'
+      interim refusal under an omitted list (PLAN R1e (6)).
+    - **What it skips.** A literal with written entries, which record at the literal. A literal in the initializer of a Property whose
+      header is running or failed (`InitializerHeader`, TypedByHeader's Property condition): binding that body would read the running
+      header and record a cycle SPEC 11.6 does not have, and an inferred result would re-enter the header (pr2g).
+    - **On every exit.** Its omitted Types rest on the call (`MarkOmittedHeaders`).
+    - **Rejected:**
+      - `EndConsultation` at the leaf: its range makes the literal a failed part at the next try.
+      - TypedByHeader's whole condition as the gate: an inferred result re-enters the running header (pr2g).
+      - The body check deciding the result: FinishResult completes the literal, which the next try reads (amb1 and amb2 left it
+        Resolved i32).
+      - A per-try result copy beside the literal's: a second result representation (R1E-3).
   - **Amended entries.** BU-165's rules and BU-187's remaining rules (Input, Raw) hold, owned by `ExpectedChild` (BU-165's
     `ChildPattern`) and `Materialization` (BU-187's `TemporaryTarget`). BU-203: its interim is removed, its per-position class gives
     way in part to the one class source, and at a whole's places 14.9.2 step 2 holds with or without a literal; its U1.6g2 (a
