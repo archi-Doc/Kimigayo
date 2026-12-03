@@ -1586,6 +1586,18 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   P11d-3 (prepared operands); DECISIONS R7-M210. No SPEC or IMPL text. Nothing frozen.
 - Revision 145 (2026-12-03, plan §14; R7-P8c landed, Q-1003): §5.1's P8 row closes G356 gt3, G957 and G1596 (DECISIONS R7-M212); P8
   is done. No SPEC or IMPL text. Nothing frozen.
+- Revision 146 (2026-12-03, plan §14; R7-P11d-3b, the owner's O-630 (A), verbatim 「質問の回答は、すべて推奨どおりでお願いします」;
+  `artifacts/units/r7p11/design-p11d-s3.md` "P11d-3b: options"): §10.1 item 2's synthetic-Kotos row gains its one exception,
+  EvaluatedKoto and FormattingKoto's Storage and Capacity operations, `[Transitional("R9")]` until R9's ArgumentPart units; §5.1's
+  P11 row splits P11d-3 into P11d-3a (prepared operands by position) and P11d-3b (the postponement); §5.1's X1 row, §0's exit
+  measurements and §6's synthetic-Koto row name the same exception; DECISIONS R7-M214. No SPEC or
+  IMPL text. Nothing frozen.
+- Revision 147 (2026-12-03, plan §14; R7's landed Back units and O-617 (a)'s re-staging, the Back's census
+  `artifacts/units/b-census-1203/startable.md` on dev b2a9cf678): §5.1's N5, N6, P3, P7, P9 and P11 rows record their landings
+  (DECISIONS R7-M132, R7-M136, R7-M137, R7-M147, R7-M150, R7-M151, R7-M153, R7-M171, R7-M176, R7-M181, R7-M182, R7-M190, R7-M191,
+  R7-M197 to R7-M201, R7-M203, R7-M204, R7-M207, R7-M209 to R7-M211, R7-M213, R7-M214); N6 and P7 are done, P9's units are done, P3
+  keeps g and P11 keeps P11e. §10.1 item 2, §5.1's P7 and X1 rows, §6 and §0 name `EnclosingInstance`'s group-static Closure member
+  as P42's (the owner's O-617 (a), D-1553). No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1

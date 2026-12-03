@@ -27,8 +27,8 @@
 //   (Binding.Diagnostics.cs, ReportOriginContract) and a value call's receiver dependence (Binding.ValueCalls.cs, HasEnvironmentOrigin).
 // - Invariants: AnchorsTopIn reads only the atom's Body, and the premise graph is Within's one reader (OriginPremiseClosure.Node).
 //   Each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedRegion and
-//   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark and bounds, LocalRegion.FixedByDeclaration and
-//   HasRecordedBound, read once no body is being bound), and the capture formation's with the regions' values (RegionValue),
+//   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark, LocalRegion.FixedByDeclaration, read once no
+//   body is being bound), and the capture formation's with the regions' values (RegionValue),
 //   CarriedRegion's walk formed once per Closure
 //   per region-graph version once no body is being bound (BoundClosure.Walk, its one memo), and while a body is bound its admission over
 //   the own entries alone (AdmittedEntry, shared with the walk); a pending atom is tested before any other class.
@@ -172,18 +172,36 @@ public sealed partial class Binding
     // `body`, is never followed.
     internal bool SourcesIn(BoundOrigin origin, ExecutableBody body) => this.HasRegionBounds(origin) && !EnclosingAtom(origin, body);
 
-    // SPEC 15.3.6, 15.4.4, 15.6.5's Closure sentence (PLAN G450, G1544): whether `origin` is a call's region still forming: in a nested
-    // body only its own body's rows decide a relation over it (the view's row 6, EnclosingCallRegion; A5's nested-body limit). A call
-    // region that a `let` declaration fixed (LocalRegion.FixedByDeclaration) and on which no bound is recorded is not one: it has no
-    // candidate (15.3.6), so a Closure body that carries it reads it as a fixed Origin with no premise, and a failing chain there is its
-    // own record. Read once no body is being bound (the view's row 6, after Bind), when every bound of the pass is recorded.
+    // SPEC 15.3.6, 15.4.4, 15.6.5's Closure sentence (PLAN G450, G1544, G936): whether `origin` is, or has as a meet operand, a call's
+    // region still forming, whose bounds the waiting part gives after selection: in a nested body only its own body's rows decide a
+    // relation over it (the view's row 6, EnclosingCallRegion; A5's nested-body limit), no region is carried in turn through a value
+    // naming it (CarriedRegions) and the body's oracle does not equate that value (UniversalRelations.Value), so that no premise proves
+    // what the limit leaves open, until G936's late solve. A call region that a `let` declaration fixed (LocalRegion.FixedByDeclaration)
+    // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, or as
+    // a fixed Origin with no premise where it has none (15.3.6), and a failing chain there is its own record. Read once no body is being
+    // bound, when every bound of the pass is recorded.
     internal bool FormingCallRegion(BoundOrigin origin)
-        => IsCallRegion(origin) && (this.Region(origin) is not { FixedByDeclaration: true } || this.HasRecordedBound(origin));
+    {
+        if (origin.Kind == OriginKind.Intersection)
+        {
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (this.FormingCallRegion(origin.Operands[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return IsCallRegion(origin) && this.Region(origin) is not { FixedByDeclaration: true };
+    }
 
     // SPEC 15.6.5 (its Closure sentence and last clause; DECISIONS R7-O2 A1), 7.7.2, 15.3.6 (O-466 (b); D-993's bullet: a region reached
     // through a carried region's candidate is read in turn): whether the body of `function`, a Closure, carries `region`, a local region
-    // of an enclosing body, and what it reads it as (`value`, its RegionValue; null while it has no answer yet, RegionBounded). The one
-    // reading of carried regions, read once no body is being bound (Final, A5; the owner's O-471 (a)): the Closure's walk (CarriedWalk).
+    // of an enclosing body, which it reads as its value (RegionValue; none while it has no answer yet, RegionBounded). The one test of
+    // carried regions, read once no body is being bound (Final, A5; the owner's O-471 (a)): the Closure's walk (CarriedWalk).
     // While a body is bound no walk is read, so no reader sees a set formed from incomplete candidates: an own entry's region answers when
     // the walk's admission admits it (AdmittedEntry: in turn through the evaluating Closures' own entries, each recorded before its header,
     // R7-O2 O2-H, the owner's O-487 (a)), which reads no candidate; its `let` value is complete at its declaration (SPEC 15.4.4) and its
@@ -191,18 +209,9 @@ public sealed partial class Binding
     // binding naming the region carries nothing, though it is evaluated in one that does, and a region a nested signature only names is
     // not carried by that name: either stays a fixed Origin with no premise (SPEC 15.3.4). Readers: the view's row 6 Value, StaticOrigin
     // (ValueIn; a Closure's header and body, O-443 (a)) and the walk's admission.
-    internal bool CarriedRegion(BoundOrigin region, Parsing.Koto? function, out BoundOrigin? value)
-    {
-        value = null;
-        if (!SlotRegion(region) || function is not Parsing.FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan } ||
-            !(this.formingBody.IsBody ? plan.Carried.Contains(region) && this.AdmittedEntry(this.symbols[function].DeclaringBody, region) : this.CarriedWalk(function).Contains(region)))
-        {
-            return false;
-        }
-
-        value = this.RegionValue(region);
-        return true;
-    }
+    internal bool CarriedRegion(BoundOrigin region, Parsing.Koto? function)
+        => SlotRegion(region) && function is Parsing.FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan } &&
+            (this.formingBody.IsBody ? plan.Carried.Contains(region) && this.AdmittedEntry(this.symbols[function].DeclaringBody, region) : this.CarriedWalk(function).Contains(region));
 
     // The regions the body of `function` carries (CarriedRegions), formed once per Closure per region-graph version (BoundClosure.Walk,
     // WalkVersion) and read by CarriedRegion and the body's oracle (D3: one walk); none for a body that is no Closure's, and none while a
@@ -222,24 +231,6 @@ public sealed partial class Binding
         }
 
         return plan.Walk;
-    }
-
-    // PLAN G936's J2: whether `value` is, or has as a meet operand, a local region that is no region slot (a call's open region), whose
-    // bounds the waiting part gives after selection: a carried region with such a value is read as it (A5's split meets that region as
-    // the located limit, MirOrigins.NestedLimit) but no region is carried in turn through it, and the body's oracle does not equate it
-    // (UniversalRelations.Value), so that no premise proves what the limit leaves open, until G936's late solve.
-    private static bool NamesOpenRegion(BoundOrigin value)
-    {
-        for (var i = 0; i < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); i++)
-        {
-            var atom = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
-            if (IsLocalRegion(atom) && !SlotRegion(atom))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // SPEC 15.8.2: whether `body` formed `atom`, a Borrow's or a raw anchor: an enclosing body's atom is fixed in it, a pending atom
@@ -274,13 +265,13 @@ public sealed partial class Binding
     private bool AdmittedEntry(ExecutableBody evaluating, BoundOrigin region)
     {
         this.OriginProofMetrics?.CarriedAdmission();
-        return region.Body == evaluating || this.CarriedRegion(region, evaluating.Definition?.Declaration, out _);
+        return region.Body == evaluating || this.CarriedRegion(region, evaluating.Definition?.Declaration);
     }
 
     // CarriedRegion's walk, into `carried` (cleared first), read only once no body is being bound (CarriedWalk): each region its Closure's
     // own entries name (BoundClosure.Carried, the capture formation's fact) that the walk admits (AdmittedEntry), at read time, when every
     // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue), unless that value names a
-    // call's open region (NamesOpenRegion); each region once.
+    // call region still forming (FormingCallRegion); each region once.
     private void CarriedRegions(BoundClosure plan, ExecutableBody evaluating, List<BoundOrigin> carried)
     {
         carried.Clear();
@@ -294,7 +285,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < carried.Count; i++)
         {
-            if (this.RegionValue(carried[i]) is not { } value || NamesOpenRegion(value))
+            if (this.RegionValue(carried[i]) is not { } value || this.FormingCallRegion(value))
             {
                 continue;
             }

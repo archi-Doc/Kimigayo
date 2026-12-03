@@ -14,16 +14,18 @@ namespace Kimi.Compiler;
 // BU-22, BU-76), with the site of the stored Type read there, whose Unsupported_Kd a use takes when no hop clause failed (ReentrySite).
 // Input: a declaration's stored shape (AdtDef.Types) with its Binding states; the Owned leaves (TryLeafCapability); the summaries of the
 // declarations its storage names; ContractType's answer and hops, each with the step it resolved, for a mapped projection whose base is
-// not abstract.
+// not abstract; D's premises' owner reading of an abstract argument (IsAbstractBinding: the premise supply, the capability judge's leaf
+// answer, DECISIONS R7-M224).
 // Output: Summary; SummaryCapability, Owned of D<A, o>, which rests on StorageFormation, the formation of the constrained instances D's
 // storage writes and names, judged once per declaration in its formals (InstanceFormation); the sites a settled proof needed, which
 // Binding.Check publishes (FailNeededSites, PublishSites).
-// Invariants: storage is walked in the declaration's formals and never instantiated; a summary's projection is based at a formal or the
-// pair target of its declaration; a summary belongs to one capability epoch (ClearCapabilityResults ends it); the declarations one solve
-// reaches are iterated together from no exclusion to their least fixed point, which a family cut keeps finite; a warm rebind allocates
-// nothing; a nested definition's inherited arguments are parts (InheritedArguments), except for a definition the declaration D's own
-// instance holds, read in D's formals: it inherits only D's slots and static (SPEC 6.3.3), which the instance's own arguments already
-// are, so storage adds nothing for them.
+// Invariants: storage is walked in the declaration's formals and never instantiated; a summary reads D's premises only and no
+// capability work's verdict for an abstract subject (a rows walk's preparation and ContractType's answer can still read one); a
+// summary's projection is based at a formal or the pair target of its declaration; a summary belongs to one capability epoch
+// (ClearCapabilityResults ends it); the declarations one solve reaches are iterated together from no exclusion to their least fixed
+// point, which a family cut keeps finite; a warm rebind allocates nothing; a nested definition's inherited arguments are parts
+// (InheritedArguments), except for a definition the declaration D's own instance holds, read in D's formals: it inherits only D's slots
+// and static (SPEC 6.3.3), which the instance's own arguments already are, so storage adds nothing for them.
 // Must not instantiate storage, decide Copy, re-derive a leaf rule, record a Language error or cap a result silently.
 public sealed partial class Binding
 {
@@ -41,13 +43,14 @@ public sealed partial class Binding
     private readonly List<BoundType> resolvingSteps = []; // The steps the walk in progress resolved through conformance hops.
     private bool solvingSummaries;
 
-    // Whether a pair argument's outer Semantics, and so its target, is unknown in D's formals; D's own pair whole maps to D's target.
-    private static bool OuterUnknown(BoundType argument)
-        => argument.Kind is BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection ||
-            argument is { Kind: BoundTypeKind.Parameter, Symbol.Kind: not BindingSymbolKind.SemanticsTarget };
-
     // A stored Type's own Type: a Field's annotation, or an inferred Property's.
     private static BoundType? StoredTypeOf(Koto stored) => stored.BoundType ?? (stored as PropertyKoto)?.BoundSymbol?.Type;
+
+    // SPEC 8.1.1, 8.2.3, 8.7.2, 8.7.3 (DECISIONS BU-22: R2-1's owner-known split): whether a pair argument's outer Semantics, and so its
+    // target, is unknown in D's formals: SPEC 8.2.3's abstract Type (a plain formal, a pair target passed whole, a projection) that no
+    // premise proves owner (IsAbstractBinding). An owner-proven one is its own target (DirectTarget) and maps exactly; D's own pair whole is
+    // no abstract Type and maps to D's target. Owned's option-2 site reads it.
+    private bool OuterSemanticsUnknown(BoundType argument) => argument.IsAbstractType && this.IsAbstractBinding(argument);
 
     // Owned of D<A, o> (SPEC 15.2.3): Error absorbs, then Refuted, then a site (L), then Unknown. An Error rests on the stored Type that
     // decided it, a site's Unknown on the site (ReadVerdict). Each Type argument (member i), Origin argument and projection, in that
@@ -470,10 +473,11 @@ public sealed partial class Binding
                 pair = pair.Components[0];
             }
 
-            // Option 2 (owner, 2026-10-21): a pair target maps exactly only under a known outer Semantics: not for D's plain formal, its
-            // pair target passed whole (a peel) or a projection; then the obligation is not recorded and the stored Type is a site.
+            // Option 2 (owner, 2026-10-21): a pair target maps exactly only under a known outer Semantics: not for an argument whose outer
+            // Semantics is unknown in D's formals (OuterSemanticsUnknown); then the obligation is not recorded and the stored Type is a site.
             if (pair is { Kind: BoundTypeKind.TargetProjection, Symbol: { Kind: BindingSymbolKind.SemanticsTarget } target } &&
-                ContainerSlot(type.Symbol!.Declaration, target) is >= 0 and var slot && slot < type.Components.Count && OuterUnknown(type.Components[slot]))
+                ContainerSlot(type.Symbol!.Declaration, target) is >= 0 and var slot && slot < type.Components.Count &&
+                this.OuterSemanticsUnknown(type.Components[slot]))
             {
                 this.AddSite(summary, stored);
                 continue;
@@ -518,7 +522,7 @@ public sealed partial class Binding
             return;
         }
 
-        (var resolved, var hops, _) = this.ContractTypeAnswer(projection, this.ConstraintScope(summary.Declaration.Declaration));
+        (var resolved, var hops, _, _) = this.ContractTypeAnswer(projection, this.ConstraintScope(summary.Declaration.Declaration));
         if (resolved.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(resolved, projection))
         {
             summary.Unresolved = true; // No conformance binding resolves it: Unknown, as an unresolved stored Type is.

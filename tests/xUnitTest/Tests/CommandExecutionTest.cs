@@ -2,6 +2,8 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Text;
 using System.Text.Json;
 using Kimi;
@@ -9,6 +11,7 @@ using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
+using Kimi.Testing;
 using Kimi.Unit;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -28,16 +31,21 @@ public sealed class CommandExecutionTest : IDisposable
     // code, exit 1; an exception no result owns ends the command's own result as Faulted: one CheckFaulted_Kd (Exception), exit 1
     // (SPEC 23.2.3: an internal selection failure is Faulted; DIAGNOSTICS rule 9); cancellation returns 130. Rows, the expected record
     // first:
-    // - The message, no code: a missing input (build, check, restore), a directory without projects, the usage errors (build, build --Native,
-    //   restore's input, an unknown command), run's selection, the toolchain's calls (a missing manifest, run --no-build without a build
-    //   on a host that runs its Windows target, a missing executable), restore's lock write (an output failure naming the lock, then the
-    //   system's message, which is the host's: PLAN G1257), a malformed solution file and two files nested deeper than the configuration reader reads (the parse of a user's
-    //   file is the file's failure), and a project file check cannot read (the load's reason, PLAN G1010).
+    // - The message, no code: a missing input (build, check, restore), a directory without projects, the reader step's usage checks
+    //   (build, build --Native, restore's input count), an unknown command (the reader's input error: PLAN G1703), run's selection,
+    //   the toolchain's calls (a missing manifest, run --no-build without a build on a host that runs its Windows target, a missing
+    //   executable), restore's lock write (an output failure naming the lock, then the system's message, which is the host's: PLAN
+    //   G1257), a malformed solution file and two files nested deeper than the configuration reader reads (the parse of a user's file
+    //   is the file's failure), and a project file check cannot read (the load's reason, PLAN G1010).
     // - CheckFaulted_Kd: the host's console throwing at the selected project's line (build with a type the toolchain's classification
     //   lists, which printed as a plain failure, and with one it does not, which escaped the command; check and emit), at the line after
     //   the projects (printed as a plain failure), at restore's lock line, and at the line that renders a toolchain failure (escaped).
     //   An OperationCanceledException the command's token did not cause (build's project line) is such an exception, not cancellation
     //   (IMPL 20.3: the command's token owns 130; PLAN G1650): fail-before 130 and "Command cancelled.".
+    // - CheckFaulted_Kd, a failed write of a record the command's own result writes (PLAN G1744; DIAGNOSTICS §6): the reader's error
+    //   (an unknown command; lsp's unknown option, before any protocol stream), an Input error's message (a missing input) and the
+    //   fault's record after the selected project's line failed; when the reader step's record fails as well, the fault arm records it
+    //   once more, the reader step running inside the try. Fail-before, each exception left the command.
     // No production seam: the console is the host's.
     [Theory]
     [InlineData("missing input", null, false, "Input not found")]
@@ -66,16 +74,27 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData("check selection", "Project: ", true, null)]
     [InlineData("emit selection", "Project: ", true, null)]
     [InlineData("restore lock line", "Dependency lock", true, null)]
+    [InlineData("unknown command", "Unknown command", true, null)]
+    [InlineData("unknown command, record", "Unknown command", true, null)]
+    [InlineData("missing input", "Input not found", true, null)]
+    [InlineData("selection, record", "Project: ", true, null)]
+    [InlineData("lsp", "Unknown option: ", true, null)]
     public async Task ACommandFailsByItsInputItsToolchainOrItsOwnFault(string origin, string? failingLine, bool faulted, string? message)
     {
         Assert.SkipUnless(origin != "no build" || TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
+        var console = new DiagnosticContractTest.DiagnosticConsole();
         Action fail = origin switch
         {
             "selection, unlisted" => () => throw new FormatException("The host's console failed."),
             "selection, not cancelled" => () => throw new OperationCanceledException("The host's console failed."),
+            "selection, record" or "unknown command, record" => () =>
+            {
+                console.LineAction = (nameof(DiagnosticCode.CheckFaulted_Kd), DiagnosticContractTest.DiagnosticConsole.Fail); // The fault's record.
+                DiagnosticContractTest.DiagnosticConsole.Fail();
+            },
             _ => DiagnosticContractTest.DiagnosticConsole.Fail,
         };
-        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = failingLine is null ? null : (failingLine, fail) };
+        console.LineAction = failingLine is null ? null : (failingLine, fail);
         var kimigayo = new Kimigayo(console);
         var project = Write(this.directory, "Hello");
         var exit = await this.Execute(origin, kimigayo, project);
@@ -108,10 +127,14 @@ public sealed class CommandExecutionTest : IDisposable
             console.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
-    [Fact]
-    public async Task ACancelledCommandReturns130()
+    // IMPL 20.3: a cancelled command returns 130 and says so. A failed write of that line is the command's fault (PLAN G1744): one
+    // CheckFaulted_Kd, and the exit stays 130 (fail-before, the exception left the command).
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Command cancelled.")]
+    public async Task ACancelledCommandReturns130(string? failingLine)
     {
-        var console = new DiagnosticContractTest.DiagnosticConsole();
+        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = failingLine is null ? null : (failingLine, DiagnosticContractTest.DiagnosticConsole.Fail) };
         var kimigayo = new Kimigayo(console);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
@@ -119,7 +142,8 @@ public sealed class CommandExecutionTest : IDisposable
         var exit = Environment.ExitCode;
         Environment.ExitCode = 0;
         Assert.Equal(130, exit);
-        Assert.Contains("Command cancelled.", console.Text, StringComparison.Ordinal);
+        Assert.Equal(failingLine is null, console.Text.Contains("Command cancelled.", StringComparison.Ordinal));
+        Assert.Equal(failingLine is null ? 0 : 1, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1);
     }
 
     // Kimigayo.RunEnded (Tatara unit SP1) runs once per run attempt, also when no program ran: here the build fails.
@@ -246,6 +270,60 @@ public sealed class CommandExecutionTest : IDisposable
         Assert.Equal("linked", record.RootElement.GetProperty("status").GetString());
     }
 
+    // The process's own words reach their command unchanged (IMPL 20.3, 20.3.1, 20.3.2; PLAN G1603): Kimi.exe started with the row's
+    // words as its argument list reads each as delivered, never joined into a text and split again, so a word holding ',', a brace, an
+    // apostrophe, a backslash before a quote or an apostrophe, or '|' is one word: a path the selection resolves, --Target's value, the
+    // native build's pair and input (its failure on standard output by its protocol). <dir> is the test folder; a word ending in
+    // Lib.kimiproj names a library in its folder, one ending in .kimi a source in its folder. Each row: the exit code and a text of the
+    // process's output.
+    [Theory]
+    [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/lib/Lib.kimiproj")]
+    [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/p,1/Lib.kimiproj")]
+    [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/a{b/Lib.kimiproj")]
+    [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/it's/Lib.kimiproj")]
+    [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/x\\'q/Lib.kimiproj")]
+    [InlineData(1, "Target: a\\\"b", "check", "<dir>/lib/Lib.kimiproj", "--Target", "a\\\"b")]
+    [InlineData(1, "Target: a|b", "check", "<dir>/lib/Lib.kimiproj", "--Target", "a|b")]
+    [InlineData(1, "[\"Failure\",", "build", "--Native", "<dir>/n,1/missing.link.json", "<dir>/n,1/Hello.kimi")]
+    public async Task TheProcesssWordsReachTheirCommandUnchanged(int exit, string text, params string[] words)
+    {
+        words = [.. words.Select(x => x.Replace("<dir>", this.directory, StringComparison.Ordinal))];
+        foreach (var word in words)
+        {
+            if (word.EndsWith("Lib.kimiproj", StringComparison.Ordinal))
+            {
+                TataraCommandTest.WriteLibrary(Path.GetDirectoryName(word)!);
+            }
+            else if (word.EndsWith(".kimi", StringComparison.Ordinal))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(word)!);
+                File.WriteAllText(word, "::Kimi.Console.writeLine(\"Hello\")");
+            }
+        }
+
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "Kimi.exe" : "Kimi"))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = this.directory,
+        };
+
+        foreach (var word in words)
+        {
+            start.ArgumentList.Add(word);
+        }
+
+        using var process = Process.Start(start)!;
+        var stdout = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var stderr = await process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var output = await stdout + stderr;
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.True(exit == process.ExitCode, output);
+        Assert.Contains(text, output, StringComparison.Ordinal);
+    }
+
     private static string Write(string directory, string name)
     {
         var file = Path.Combine(directory, name + ".kimiproj");
@@ -318,7 +396,11 @@ public sealed class CommandExecutionTest : IDisposable
 
                 break;
             case "unknown command":
+            case "unknown command, record":
                 await new DefaultCommand(kimigayo).Execute(["bulid"], token);
+                break;
+            case "lsp":
+                await new LspCommand(null!, kimigayo).Execute(["--bogus"], token);
                 break;
             case "restore without input":
                 await new RestoreCommand(kimigayo).Execute([], token);
@@ -439,19 +521,19 @@ public sealed class CommandExecutionTest : IDisposable
         // fails before its work as its input error (CommandExecution), toolchain verify included: each occurrence's text on the console
         // (standard error), nothing on standard output (check --Format json writes no document), no file written, exit 1. The reader
         // reads an option word after -- (an input word: no Kimi command forwards arguments after it, run takes no program arguments,
-        // IMPL 20.3; the owner's O-526), and the parser hands on nothing after an unenclosed | (it parses the first command only).
+        // IMPL 20.3; the owner's O-526), and a | word is read like any other (the owner's O-627 (a)).
         [Theory]
         [InlineData("build <lib> --ToolchainRoot C:\\tc", "--ToolchainRoot")]
         [InlineData("toolchain verify --ToolchainRoot x", "--ToolchainRoot")]
-        [InlineData("lsp --ToolchainRoot x --debugwait false", "--ToolchainRoot")]
-        [InlineData("lsp --debugwait false --LlvmBin x --ToolchainRoot y", "--LlvmBin", "--ToolchainRoot")]
+        [InlineData("lsp --ToolchainRoot x", "--ToolchainRoot")]
+        [InlineData("lsp --LlvmBin x --ToolchainRoot y", "--LlvmBin", "--ToolchainRoot")]
         [InlineData("run <lib> --LlvmBin x", "--LlvmBin")]
         [InlineData("build <lib> -ToolchainRoot x", "--ToolchainRoot")]
         [InlineData("build <lib> --TOOLCHAINROOT x", "--ToolchainRoot")]
         [InlineData("build <lib> --LlvmBin y --ToolchainRoot x", "--LlvmBin", "--ToolchainRoot")]
         [InlineData("check <lib> --Format json --ToolchainRoot y", "--ToolchainRoot")]
         [InlineData("build <lib> -- --ToolchainRoot", "--ToolchainRoot")]
-        [InlineData("build <lib> | --ToolchainRoot x")]
+        [InlineData("build <lib> | --ToolchainRoot x", "--ToolchainRoot")]
         public async Task ARemovedOptionFailsTheLineBeforeItsCommand(string line, params string[] removed)
         {
             var folder = Path.Combine(this.directory, "Lib");
@@ -467,7 +549,7 @@ public sealed class CommandExecutionTest : IDisposable
             try
             {
                 Environment.ExitCode = 0;
-                await product.Execute(line.Replace("<lib>", Path.Combine(folder, "Lib.kimiproj"), StringComparison.Ordinal), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(TataraCommand.Words(line.Replace("<lib>", Path.Combine(folder, "Lib.kimiproj"), StringComparison.Ordinal)), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -479,13 +561,10 @@ public sealed class CommandExecutionTest : IDisposable
             Environment.ExitCode = 0;
             var texts = console.Text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(x => x.Contains(" was removed: ", StringComparison.Ordinal));
             Assert.Equal(removed.Select(x => x + " was removed: Kimi carries its toolchain."), texts);
-            if (removed.Length != 0)
-            {
-                Assert.Equal(1, exit);
-                Assert.Equal(string.Empty, stdout.ToString() + stderr);
-                Assert.DoesNotContain("Project: ", console.Text, StringComparison.Ordinal);
-                Assert.Equal(files, TataraCommandTest.Files(this.directory));
-            }
+            Assert.Equal(1, exit);
+            Assert.Equal(string.Empty, stdout.ToString() + stderr);
+            Assert.DoesNotContain("Project: ", console.Text, StringComparison.Ordinal);
+            Assert.Equal(files, TataraCommandTest.Files(this.directory));
         }
 
         // The removal names only the removed options (C-447 N8): toolchain verify --Report <path> binds its option and writes its report
@@ -497,7 +576,7 @@ public sealed class CommandExecutionTest : IDisposable
             var report = Path.Combine(this.directory, "verify report.json");
             var product = TataraCommandTest.Unit(new());
             Environment.ExitCode = 0;
-            await product.Execute($"toolchain verify --Report \"{report}\"", product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+            await product.Execute(["toolchain", "verify", "--Report", report], product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             var exit = Environment.ExitCode;
             Environment.ExitCode = 0;
             Assert.Equal(0, exit);
@@ -527,7 +606,7 @@ public sealed class CommandExecutionTest : IDisposable
             try
             {
                 Environment.ExitCode = 0;
-                await product.Execute($"test {Path.Combine(folder, "Lib.kimiproj")} {options}", product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(["test", Path.Combine(folder, "Lib.kimiproj"), .. TataraCommand.Words(options)], product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -561,10 +640,15 @@ public sealed class CommandExecutionTest : IDisposable
         // reads the table as every command does (names in any case, with any dashes); an invalid option (unknown, outside its command's
         // rows, repeated, without its value or with a value outside its listed set) is reported on the console (standard error) where it
         // is read, each, before the command's work: by test with 2, by every other command with 1; --filter takes no option word as its value;
-        // the default command and tatara take no option; a word of dashes alone is an input and an option after it is read; a quoted
-        // option word is an option (the parser hands it on unwrapped); command names ignore case (the Middle's R4). Every word after a
-        // command's name is its reader's (R9-M20): --help is an option no command takes, help an input, which the synopsis takes or
-        // reports (IMPL 20.3, 20.3.1).
+        // the default command and tatara take no option; a word of dashes alone is an input and an option after it is read; a quoted option
+        // word is an option (a line's words unquote it, TataraCommand.Words, as the C runtime does a shell's); command names ignore case
+        // (the Middle's R4). Every word after a command's name is its reader's (R9-M20): --help is an option no command takes, help an
+        // input, which the synopsis takes or reports (IMPL 20.3, 20.3.1). A | word is a word like any other, as a value, an input or the
+        // command word (the owner's O-627 (a)), and lsp takes no option (IMPL 20.3: --debugwait is unknown).
+        // On kimi's own line the first word, an input, is an unknown command beside the invalid options (IMPL 20.3; PLAN G1703).
+        // A command's usage check (build's --Manifest and --Native forms, restore's one input) is reported beside the invalid options,
+        // over every value (SPEC 23.1.2; DECISIONS R9-M12): a word an unknown option leaves is an input restore counts (the owner's
+        // O-623 (a)), and a repeated --Debug's later true is a Debug option with --Manifest.
         // On a report row, the console is the row's whole text and standard output the row's output (test's summary line); standard
         // error is empty in every row, since the console is the host's.
         // A word that is not well-formed UTF-16 (<D800>, a lone surrogate; G1624, O-593 (a)) is an invalid option named by its position:
@@ -583,13 +667,16 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("check <lib> --Target <win> --Target <win>", 1, "report", "Repeated option: --Target")]
         [InlineData("check <lib> --Debug true --debug false", 1, "report", "Repeated option: --Debug")]
         [InlineData("build <lib> --Format json", 1, "report", "Unknown option: --Format")]
-        [InlineData("restore <lib> --Format json", 1, "report", "Unknown option: --Format")]
-        [InlineData("restore <lib> --Debug true", 1, "report", "Unknown option: --Debug")]
-        [InlineData("restore <lib> --locked true", 1, "report", "Unknown option: --locked")]
+        [InlineData("restore <lib> --Format json", 1, "report", "Unknown option: --Format\nRestore requires one .kimiproj input.")]
+        [InlineData("restore <lib> --Debug true", 1, "report", "Unknown option: --Debug\nRestore requires one .kimiproj input.")]
+        [InlineData("restore <lib> --locked true", 1, "report", "Unknown option: --locked\nRestore requires one .kimiproj input.")]
+        [InlineData("build --Manifest m.link.json --Debug false --Debug true", 1, "report", "Repeated option: --Debug\nUse kimi build --Manifest <file> without source, project, target, debug or lock options; generation settings come from the manifest.")]
+        [InlineData("build --Native n.link.json --Debug true --bogus", 1, "report", "Unknown option: --bogus\nkimi build --Native <Name.link.json> <input> is a native build's own child; the compiler starts it.")]
         [InlineData("check <lib> --Target --LlvmBin", 1, "report", "Missing value: --Target\n--LlvmBin was removed: Kimi carries its toolchain.")]
         [InlineData("check <lib> --Debug", 1, "report", "Missing value: --Debug")]
         [InlineData("check <lib> --Debug yes", 1, "report", "Invalid value: --Debug yes")]
         [InlineData("--Target x", 1, "report", "Unknown option: --Target")]
+        [InlineData("bulid --Target x", 1, "report", "Unknown option: --Target\nUnknown command 'bulid'. Use kimi help to list the commands.")]
         [InlineData("tatara --Target x", 1, "report", "Unknown option: --Target\nUnexpected input: x. Use kimi help tatara.")]
         [InlineData("run <lib> -- --no-build", 1, "console", "Input not found")]
         [InlineData("check <lib> \"--Target\" <win>", 0, "console", "")]
@@ -602,6 +689,11 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("lsp help", 1, "report", "Unexpected input: help. Use kimi help lsp.")]
         [InlineData("build help", 1, "console", "Input not found")]
         [InlineData("Default", 1, "console", "Unknown command 'Default'. Use kimi help to list the commands.")]
+        [InlineData("check <lib> --Format |", 1, "report", "Invalid value: --Format |")]
+        [InlineData("| build <lib>", 1, "console", "Unknown command '|'. Use kimi help to list the commands.")]
+        [InlineData("--Target x | --Debug true", 1, "report", "Unknown option: --Target\nUnknown option: --Debug")]
+        [InlineData("lsp --ToolchainRoot x | y", 1, "report", "--ToolchainRoot was removed: Kimi carries its toolchain.\nUnexpected input: x. Use kimi help lsp.\nUnexpected input: |. Use kimi help lsp.\nUnexpected input: y. Use kimi help lsp.")]
+        [InlineData("lsp --debugwait true --bogus", 1, "report", "Unknown option: --debugwait\nUnknown option: --bogus\nUnexpected input: true. Use kimi help lsp.")]
         [InlineData("test <lib> --list --allow-empty --Format json --filter Arith<D800>", 2, "stdout", "\"Invalid argument 7: not well-formed UTF-16\"")]
         [InlineData("test <lib> --list --results-dir R<D800>", 2, "report", "Invalid argument 4: not well-formed UTF-16", "Selected 0; exit 2.")]
         [InlineData("check <lib> --Format json --Target x<D800>", 1, "report", "Invalid argument 5: not well-formed UTF-16")]
@@ -619,7 +711,7 @@ public sealed class CommandExecutionTest : IDisposable
             {
                 Environment.ExitCode = 0;
                 line = line.Replace("<lib>", project, StringComparison.Ordinal).Replace("<win>", TargetProfile.Windows.Target, StringComparison.Ordinal).Replace("<D800>", "\uD800", StringComparison.Ordinal);
-                await product.Execute(line, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(TataraCommand.Words(line), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -643,14 +735,16 @@ public sealed class CommandExecutionTest : IDisposable
         }
 
         // A help request at the command word (help, -help or --help in any case, then a command's name or none; IMPL 20.3; R9-M20,
-        // R9-M28) is answered by the tables: the named command's usage (KimiOptions.Usage, its name ignoring case), or every command's
-        // for no name, a name no command has or an option word; the words after the name are not read. Standard output is the usage
-        // and a line end, standard error and the console are empty, no command runs and the exit code is 0.
+        // R9-M28) is answered by kimi's own command from the tables: the named command's usage (KimiOptions.Usage, its name ignoring
+        // case), or every command's for no name, a name no command has or an option word; the words after the name are not read.
+        // Standard output is the usage and a line end, standard error and the console are empty, no named command runs and the exit
+        // code is 0.
         [Theory]
         [InlineData("help", "")]
         [InlineData("help build", "build")]
         [InlineData("--help", "")]
         [InlineData("HELP Build", "build")]
+        [InlineData("--help build", "build")]
         [InlineData("help bogus", "")]
         [InlineData("help build extra", "build")]
         [InlineData("help --Target x", "")]
@@ -666,7 +760,7 @@ public sealed class CommandExecutionTest : IDisposable
             try
             {
                 Environment.ExitCode = 0;
-                await product.Execute(line, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(TataraCommand.Words(line), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -682,17 +776,61 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.Equal(string.Empty, console.Text);
         }
 
+        // A request's answer at the command word is written by kimi's own command in CommandExecution.Execute, as kimi alone's version
+        // line is (IMPL 20.3; R9-M12, R9-M28; PLAN G1705): a standard output that fails at the answer's line ends the command's own
+        // result as Faulted, one CheckFaulted_Kd without a location on the console, exit 1. Before G1705 the failing write of a request
+        // (r1-r4) left Execute, and the process ended with the runtime's unhandled-exception code; kimi alone (r0) was already the
+        // command's fault. The words after a request are not read (r2: no reader record), and neither stream holds anything.
+        [Theory]
+        [InlineData("", "Kimi (")]
+        [InlineData("version", "Kimi (")]
+        [InlineData("--Version --Target x", "Kimi (")]
+        [InlineData("help", "kimi ")]
+        [InlineData("HELP Build", "kimi build")]
+        public async Task ARequestsFailingWriteIsTheCommandsFault(string line, string failingLine)
+        {
+            var console = new TataraCommandTest.SessionConsole();
+            var product = TataraCommandTest.Unit(console);
+            var (output, error) = (Console.Out, Console.Error);
+            using var stdout = new FailingOutput { FailingLine = failingLine };
+            using var stderr = new StringWriter();
+            Console.SetOut(stdout);
+            Console.SetError(stderr);
+            try
+            {
+                Environment.ExitCode = 0;
+                await product.Execute(TataraCommand.Words(line), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+            }
+            finally
+            {
+                Console.SetOut(output);
+                Console.SetError(error);
+            }
+
+            var exit = Environment.ExitCode;
+            Environment.ExitCode = 0;
+            Assert.Equal(1, exit);
+            Assert.Equal(1, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1);
+            Assert.Contains(DiagnosticFaults.Describe(DiagnosticFault.Exception), console.Text, StringComparison.Ordinal);
+            Assert.Contains("The host's console failed.", console.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Unknown option", console.Text, StringComparison.Ordinal);
+            Assert.Equal(string.Empty, stdout.ToString());
+            Assert.Equal(string.Empty, stderr.ToString());
+        }
+
         // Standard output carries only a command's product, written by its owner, and every report goes to standard error through the
         // CLI's one console (the owner's O-584 (b): SPEC 23.3's rule made general; IMPL 20.3; R9-M25), on the CLI's own unit with its
         // production console: a run's Input error (p1) and, after its "Project: " line, its missing build (p2, on a host that runs the
-        // Windows target), an unknown command (p9); test's Input error beside its summary (p10); check --Format json's document (g1);
-        // the version line of kimi alone (v1) and of a version request at the command word (v2; v3, a dashed spelling in another case
-        // whose later words are not read; IMPL 20.3, R9-M28); a native build's protocol line (n1). Each row: the exit code, the text
-        // each stream holds (escapes surround a colored report) and absent from the other stream; an empty text, an empty stream.
+        // Windows target), an unknown command (p9, and an empty first word, which names none); test's Input error beside its summary
+        // (p10); check --Format json's document (g1); the version line of kimi alone (v1) and of a version request at the command word
+        // (v2; v3, a dashed spelling in another case whose later words are not read; IMPL 20.3, R9-M28); a native build's protocol line
+        // (n1). Each row: the exit code, the text each stream holds (escapes surround a colored report only when standard error is a
+        // console) and absent from the other stream; an empty text, an empty stream.
         [Theory]
         [InlineData("run <dir>/missing.kimi", 1, "Input not found", "")]
         [InlineData("run --no-build <hello>", 1, "No built Application is available.", "")]
         [InlineData("bulid", 1, "Unknown command 'bulid'. Use kimi help to list the commands.", "")]
+        [InlineData("\"\"", 1, "Unknown command ''. Use kimi help to list the commands.", "")]
         [InlineData("test <dir>/missing.kimi", 2, "Input not found", "Selected 0; exit 2.")]
         [InlineData("check <dir>/missing.kimi --Format json", 1, "", nameof(DiagnosticCode.ProjectLoadFailed_Kd))]
         [InlineData("", 0, "", "Kimi (<version>) by archi-Doc")]
@@ -713,7 +851,7 @@ public sealed class CommandExecutionTest : IDisposable
             {
                 Environment.ExitCode = 0;
                 line = line.Replace("<hello>", hello, StringComparison.Ordinal).Replace("<dir>", this.directory, StringComparison.Ordinal);
-                await unit.Execute(line, unit.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await unit.Execute(TataraCommand.Words(line), unit.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -739,22 +877,59 @@ public sealed class CommandExecutionTest : IDisposable
             }
         }
 
-        // The first word alone names the command (IMPL 20.3; R9-M28): with the parser's environment variable naming check, a line
-        // without a command's name is kimi's, so its first word, a project check accepts, is an unknown command (exit 1); check does
-        // not run.
+        // A report is colored only when standard error is a console (IMPL 20.3; R9-M25 as amended; PLAN G1666). Kimi.exe checks
+        // CheckJsonOutputTest's Broken program with standard error redirected, as a file, a pipe or CI holds it: exit 1, and no escape
+        // (U+001B) on standard error, in particular neither in the line of the record's code, which StandardErrorConsole writes (p1, the
+        // project; s1, a solution listing it), nor in the logger's line for the solution's load, which the log formatter writes (s1).
+        // Fail-before: the code was red (ESC[1m ESC[31m), and the logger's level tag and message were colored.
+        [Theory]
+        [InlineData("A.kimiproj")]
+        [InlineData("S.kimisln", "S.kimisln' loaded")]
+        public async Task ARedirectedStandardErrorHoldsNoEscape(string input, params string[] logged)
+        {
+            Write(this.directory, "A");
+            File.WriteAllText(Path.Combine(this.directory, "A.kimi"), CheckJsonOutputTest.Broken);
+            File.WriteAllText(Path.Combine(this.directory, "S.kimisln"), "Projects={\"A.kimiproj\"}");
+            var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "Kimi.exe" : "Kimi"))
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                WorkingDirectory = this.directory,
+            };
+            start.ArgumentList.Add("check");
+            start.ArgumentList.Add(Path.Combine(this.directory, input));
+            using var process = Process.Start(start)!;
+            var stdout = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            var stderr = await process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            await stdout;
+            await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(1, process.ExitCode);
+            foreach (var text in logged.Prepend(nameof(DiagnosticCode.TransferRequired_Kd)))
+            {
+                Assert.DoesNotContain("\u001b", Assert.Single(stderr.Split('\n'), x => x.Contains(text, StringComparison.Ordinal)), StringComparison.Ordinal);
+            }
+
+            Assert.DoesNotContain("\u001b", stderr, StringComparison.Ordinal);
+        }
+
+        // The first word alone names the command (IMPL 20.3; R9-M28): with the environment variable Command (the one SimpleCommandLine's
+        // parser read) naming check, a line without a command's name is kimi's, so its first word, a project check accepts, is an unknown
+        // command (exit 1); check does not run.
         [Fact]
         public async Task NoEnvironmentVariableNamesTheCommand()
         {
             var project = WriteTests(Path.Combine(this.directory, "Lib", "Lib.kimiproj"), string.Empty);
             var console = new TataraCommandTest.SessionConsole();
             var product = TataraCommandTest.Unit(console);
-            var name = SimpleCommandLine.SimpleParser.CommandEnvironmentVariableName;
+            const string name = "Command";
             var command = Environment.GetEnvironmentVariable(name);
             Environment.SetEnvironmentVariable(name, "check");
             try
             {
                 Environment.ExitCode = 0;
-                await product.Execute(project, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute([project], product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -960,6 +1135,58 @@ public sealed class CommandExecutionTest : IDisposable
             }
         }
 
+        // Result retention's failure names the result root and the failure's type, never an entry it listed, which no read point checks
+        // (DECISIONS R9-M12; O-593 (a); PLAN G1720): over 11 marked runs, the oldest holding `name`, Prune fails at its deletion (a
+        // read-only file) or at its sizing (a subdirectory whose listing is denied) with one IOException, "<root>
+        // (UnauthorizedAccessException)", and no inner exception; RunnerFailed prefixes it with "Result retention failed: " as every
+        // runner step's. `Zq` is the well-formed twin. Fail-before: the runtime's UnauthorizedAccessException, which names `name` (the
+        // file's name, the subdirectory's full path). No production seam.
+        [Theory]
+        [InlineData("Zq<D800>", "deletion")]
+        [InlineData("Zq", "deletion")]
+        [InlineData("Zq<D800>", "sizing")]
+        [InlineData("Zq", "sizing")]
+        [SupportedOSPlatform("windows")]
+        public void RetentionNamesItsRootNeverAnEntryItListed(string name, string step)
+        {
+            Assert.SkipUnless(OperatingSystem.IsWindows(), "A read-only file and an access rule fail a delete and a listing on Windows.");
+            name = name.Replace("<D800>", "\uD800", StringComparison.Ordinal);
+            var root = Path.Combine(this.directory, "results");
+            Action? allow = null;
+            try
+            {
+                for (var i = 0; i < 11; i++)
+                {
+                    var run = Directory.CreateDirectory(Path.Combine(root, "run-" + Guid.NewGuid().ToString("N")));
+                    File.WriteAllText(Path.Combine(run.FullName, ".kimi-test-run"), "1");
+                    if (i == 0 && step == "deletion")
+                    {
+                        File.WriteAllText(Path.Combine(run.FullName, name), "x");
+                        File.SetAttributes(Path.Combine(run.FullName, name), FileAttributes.ReadOnly);
+                    }
+                    else if (i == 0)
+                    {
+                        allow = TestFolder.Deny(run.CreateSubdirectory(name), FileSystemRights.ListDirectory);
+                    }
+
+                    run.CreationTimeUtc = DateTime.UtcNow.AddDays(i - 30);
+                }
+
+                var failure = Assert.Throws<IOException>(() => TestResultStore.Prune(root));
+                Assert.Equal(root + " (UnauthorizedAccessException)", failure.Message);
+                Assert.DoesNotContain(name, failure.Message, StringComparison.Ordinal);
+                Assert.Null(failure.InnerException);
+            }
+            finally
+            {
+                allow?.Invoke();
+                foreach (var entry in Directory.EnumerateFileSystemEntries(root, "*", SearchOption.AllDirectories))
+                {
+                    File.SetAttributes(entry, FileAttributes.Normal);
+                }
+            }
+        }
+
         // IMPL 20.6.4: a cancelled run returns 130, the first applicable code, on every path, decided once by the result step before the
         // not-started reasons, so a selected case that did not start reads "cancelled" (DECISIONS R9-M12; PLAN G1650). Each row cancels
         // where nothing after it observes the token: at the host rule's record, which returns with 2 (h2); before an Input error, whose
@@ -1115,10 +1342,11 @@ public sealed class CommandExecutionTest : IDisposable
         // is read, on a host whose names hold one: a project or solution file name a selected directory lists is the selection's Input
         // error (check: Blocked, exit 1; test: its errors line, exit 2, where the test identity's normalization faulted); an existing
         // input path is an invalid option by its position; the invocation directory is the selection's Input error, and build --Native's
-        // input and pair made full from it are the command's (IMPL 20.3; O-593 (a)'s third read point); the temporary directory (TMP,
-        // TEMP) is the runner's first step (3), before the run directory, so nothing is stored. Each row's twin without <D800> passes,
-        // except build --Native's, which keeps the missing pair's failure ([Failure, ...], exit 1). Files ("|" between two): a .kimiproj
-        // is a library with one passing case, a .kimisln names P.kimiproj.
+        // input and pair made full from it are the command's (IMPL 20.3; O-593 (a)'s third read point), and test's --results-dir made
+        // full from it is collected with test's invalid options (SPEC 23.1.2; DECISIONS R9-M29); the temporary directory (TMP, TEMP) is
+        // the runner's first step (3), before the run directory, so nothing is stored. Each row's twin without <D800> passes, except
+        // build --Native's, which keeps the missing pair's failure ([Failure, ...], exit 1), and test --bogus's, which keeps its unknown
+        // option (exit 2). Files ("|" between two): a .kimiproj is a library with one passing case, a .kimisln names P.kimiproj.
         [Theory]
         [InlineData("check --Format json <root>/P", "P/P<D800>.kimiproj", null, null, 1, "Directory lists a file name that is not well-formed UTF-16: ")]
         [InlineData("check --Format json <root>/P", "P/P.kimiproj", null, null, 0, null)]
@@ -1132,6 +1360,8 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("check --Format json", "C/P.kimiproj", "C", null, 0, null)]
         [InlineData("build --Native P.link.json P.kimiproj", "C<D800>/P.kimiproj", "C<D800>", null, 1, "Invalid path: the invocation directory is not well-formed UTF-16")]
         [InlineData("build --Native P.link.json P.kimiproj", "C/P.kimiproj", "C", null, 1, "[\"Failure\",")]
+        [InlineData("test --list --bogus --results-dir R", "C<D800>/P.kimiproj", "C<D800>", null, 2, "Unknown option: --bogus\nInvalid path: the invocation directory is not well-formed UTF-16")]
+        [InlineData("test --list --bogus --results-dir R", "C/P.kimiproj", "C", null, 2, "Unknown option: --bogus")]
         [InlineData("test --Format json <root>/P", "P/P.kimiproj", null, "T<D800>", 3, "Invalid temporary directory: not well-formed UTF-16")]
         [InlineData("test --Format json <root>/P", "P/P.kimiproj", null, "T", 0, null)]
         public async Task HostTextThatIsNotWellFormedFailsWhereItIsRead(string line, string files, string? current, string? temporary, int expected, string? text)
@@ -1176,7 +1406,7 @@ public sealed class CommandExecutionTest : IDisposable
 
                 Environment.ExitCode = 0;
                 line = line.Replace("<root>", this.directory, StringComparison.Ordinal).Replace("<D800>", "\uD800", StringComparison.Ordinal);
-                await product.Execute(line, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(TataraCommand.Words(line), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -1196,8 +1426,8 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.True(text is null || Directory.GetDirectories(this.directory, "test-results", SearchOption.AllDirectories).Length == 0);
         }
 
-        // kimi test takes its arguments from the command line as every command does (PLAN G1214): the parser splits the line and unwraps
-        // a quoted argument, so a quoted input, with a space or without, and a quoted option value arrive without their quotes, a bare
+        // kimi test takes its arguments from the command line as every command does (PLAN G1214): a line's words (TataraCommand.Words)
+        // unwrap a quoted argument, so a quoted input, with a space or without, and a quoted option value arrive without their quotes, a bare
         // --locked means true and --locked false is the Boolean option's value, not the input (IMPL 20.3; KimiOptions.Read); an unquoted
         // input is unchanged. --list builds nothing natively.
         [Theory]
@@ -1216,7 +1446,7 @@ public sealed class CommandExecutionTest : IDisposable
             try
             {
                 Environment.ExitCode = 0;
-                await product.Execute(line.Replace("<input>", project, StringComparison.Ordinal), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(TataraCommand.Words(line.Replace("<input>", project, StringComparison.Ordinal)), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -1383,7 +1613,7 @@ public sealed class CommandExecutionTest : IDisposable
             Action action = () => calls++;
             kimigayo.RunEnded = action;
             var input = new MemoryStream(Encoding.UTF8.GetBytes($"run \"{this.directory.Replace('\\', '/')}/missing.exe\"\n"));
-            Assert.Equal(1, await provider.GetRequiredService<TataraCommand>().Run(input, TestContext.Current.CancellationToken));
+            Assert.Equal(1, await ActivatorUtilities.CreateInstance<TataraCommand>(provider).Run(input, TestContext.Current.CancellationToken));
             Assert.Equal(1, calls);
             Assert.Same(action, kimigayo.RunEnded);
         }
@@ -1454,7 +1684,7 @@ public sealed class CommandExecutionTest : IDisposable
             try
             {
                 Environment.ExitCode = 0;
-                await product.Execute($"test --list --format json \"{input}\"", product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(["test", "--list", "--format", "json", input], product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {

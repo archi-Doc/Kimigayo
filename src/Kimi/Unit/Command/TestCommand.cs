@@ -22,8 +22,9 @@ namespace Kimi.Command;
 // classifies the case's own failures into the case, and any other exception leaving a case's run is the command's fault, kept by its
 // worker and rendered once every worker has ended, exit 3 (PLAN G1622).
 // Any other exception is the command's fault: one CheckFaulted_Kd without a location, rendered on standard error, and its code and
-// message as the result's errors entry, exit 2, or 3 in a runner step. Cancellation is the command's token's (IMPL 20.3; Cancelled): an
-// OperationCanceledException once the token is cancelled passes the run's catches, and any other is a fault as any other exception.
+// message as the result's errors entry, exit 2, or 3 in a runner step. Cancellation is the command's token's (IMPL 20.3;
+// DiagnosticFaults.IsCancellation): an OperationCanceledException once the token is cancelled passes the run's catches, and any other
+// is a fault as any other exception, its runner step's, its case's or the command's; the result step's catches take every exception.
 // The finally is the result step: it reads the token once, at its start, and returns 130 when the run was cancelled, on every path
 // (IMPL 20.6.4; PLAN G1650); nothing after that read observes the token, so a started publication keeps its code (SPEC 23.2.3). It then
 // stores the result (the runner's step, 3) and reports it (a fault there is the command's, 2; a failed record is its own fault, Report).
@@ -32,7 +33,6 @@ namespace Kimi.Command;
 // Reports, a fault's record among them, go to the console (standard error); standard output carries only the report (R9-M25).
 // A selected unit that does not load (Solution.Loaded; its records are the load's, SPEC 23.2.3) adds one errors entry, exit 2;
 // the loaded projects are still prepared and no case runs.
-[SimpleCommand(TestCommand.Name, IsCommandGroup = true)]
 public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleCommand
 {
     public const string Name = "test";
@@ -169,7 +169,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 Directory.CreateDirectory(runDirectory);
                 active = new FileStream(Path.Combine(runDirectory, ".active"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
             }
-            catch (Exception ex) when (!Cancelled(ex))
+            catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
             {
                 RunnerFailed(ex, string.Empty);
                 return;
@@ -189,7 +189,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 {
                     Directory.CreateDirectory(directory);
                 }
-                catch (Exception ex) when (!Cancelled(ex))
+                catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
                 {
                     RunnerFailed(ex, string.Empty);
                     return;
@@ -224,7 +224,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     compilation.Tests.WriteManifest(stem + ".test.json", paths.Executable);
                     artifacts.Add(compilation.Tests, paths);
                 }
-                catch (Exception ex) when (!Cancelled(ex))
+                catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
                 {
                     RunnerFailed(ex, string.Empty);
                     return;
@@ -267,7 +267,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             }
 
             // Each worker runs cases until the selection is exhausted or the run is cancelled. Its one catch spans the case's run: an exception
-            // TestWorker.Run does not classify ends only that case and is kept for the run step; the run's cancellation passes (Cancelled).
+            // TestWorker.Run does not classify ends only that case and is kept for the run step; the run's cancellation passes (IsCancellation).
             async Task Worker()
             {
                 while (!cancellationToken.IsCancellationRequested)
@@ -284,14 +284,14 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     {
                         await TestWorker.Run(artifacts[outcome.Catalog].Executable, Path.GetFullPath(owner.Project.Directory), temporaryRoot, runDirectory, outcome.Catalog.Cases.IndexOf(outcome.Test), owner.Settings, snapshot, outcome, budget, cancellationToken).ConfigureAwait(false);
                     }
-                    catch (Exception ex) when (!Cancelled(ex))
+                    catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
                     {
                         faults[index] = ex;
                     }
                 }
             }
         }
-        catch (Exception ex) when (Cancelled(ex))
+        catch (Exception ex) when (DiagnosticFaults.IsCancellation(ex, cancellationToken))
         {
             // The result step gives 130.
         }
@@ -366,10 +366,6 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 Fault(ex);
             }
         }
-
-        // The run's cancellation (IMPL 20.3): an OperationCanceledException once the command's token is cancelled. Any other is a fault
-        // as any other exception, its runner step's, its case's or the command's. The result step's catches take every exception.
-        bool Cancelled(Exception ex) => ex is OperationCanceledException && cancellationToken.IsCancellationRequested;
 
         // Result storage, the runner's last step: each part classifies its own failure where it runs. The document's writer runs
         // outside those catches, so its fault reaches the writer's scope (an update's writer too: it runs in retention's catch block).

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -281,6 +282,11 @@ public sealed partial class Binding
     private static bool IsMissingInformation(Koto? node)
         => node?.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported;
 
+    // SPEC 23.1.2: whether a position's expected Type is missing because the written syntax that supplies it failed, so a check that needs
+    // it rests on that failure: BindExpected's operand and a try's failure return (Binding.Try) alike.
+    private static bool RestsOnSupplier(BoundType? expected, [NotNullWhen(true)] Koto? supplier)
+        => expected is null && supplier is not null && supplier.BindingState != BindingState.Resolved;
+
     // SPEC 9.7.1: a Type or container named with the wrong number of its own Type arguments, or without the Type arguments of the generic
     // container that declares it: that declaration (Related) and its declared and written counts (Count, in that order).
     private BoundType? RecordArity(Koto node, BindingSymbol declaration, int declared, int written)
@@ -321,7 +327,7 @@ public sealed partial class Binding
     /// needs the expected Type names it as the prerequisite (SPEC 23.1.2).</summary>
     private BoundType? BindExpected(Koto node, BindingScope scope, BoundType? expected, Koto? supplier)
     {
-        if (expected is not null || supplier is null || supplier.BindingState == BindingState.Resolved)
+        if (!RestsOnSupplier(expected, supplier))
         {
             return this.BindNode(node, scope, expected);
         }

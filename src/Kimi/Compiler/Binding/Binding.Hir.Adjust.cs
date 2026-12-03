@@ -207,8 +207,8 @@ public sealed partial class Binding
 
                 uses.Use(ResultOf(conditional.ElseBody));
                 break;
-            case JumpKoto or WhileKoto or RequireKoto or TestVerificationKoto or DiscardKoto:
-                uses.Use(node switch { JumpKoto jump => jump.Expression, WhileKoto loop => loop.Condition, RequireKoto require => require.Condition, DiscardKoto discard => discard.Operand, _ => ((TestVerificationKoto)node).Condition });
+            case JumpKoto or WhileKoto or RequireKoto or TestVerificationKoto or DiscardKoto or TryKoto: // A try's operand, its owned Subject (SPEC 17.3).
+                uses.Use(node switch { JumpKoto jump => jump.Expression, WhileKoto loop => loop.Condition, RequireKoto require => require.Condition, DiscardKoto discard => discard.Operand, TryKoto attempt => attempt.Expression, _ => ((TestVerificationKoto)node).Condition });
                 uses.Use((node as TestVerificationKoto)?.Message);
                 break;
             case MatchKoto match:

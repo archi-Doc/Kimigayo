@@ -365,7 +365,7 @@ public partial class TypeBindingTest
 
             public func main() => ()
             """,
-            "Unsupported_Kd u0@move"
+            "UnprovenOriginContract_Kd u0@move"
         },
         // d3v (valid, SPEC 15.3.5, 3.8): uniq layer; arg ST, param ST.
         {
@@ -420,7 +420,7 @@ public partial class TypeBindingTest
 
             public func main() => ()
             """,
-            "Unsupported_Kd let u: uniq/((ref/i32 during b) -> i32) = u0@move"
+            "UnprovenOriginContract_Kd u0@move"
         },
         // e1i (invalid, SPEC 15.3.5, 10.7, 3.8): uniq layer; nested Function input; arg (PC) -> i32, param (FX(c)) -> i32.
         {
@@ -673,7 +673,7 @@ public partial class TypeBindingTest
 
             public func main() => ()
             """,
-            "Unsupported_Kd k@uniq"
+            "UnprovenOriginContract_Kd k@uniq"
         },
         // i1v (valid, SPEC 15.3.5, 3.8): uniq borrow of a local; arg uniq/PC during a local region, param uniq/PC.
         {

@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 //   (CheckCallOriginRelations) and Type declarations' Origin contracts (BindTypeOriginContracts); a comparison's region rows
 //   (LeavesBodyRows, ComparedRegionLimit); and the relation judge (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4
 //   alone: the declaration frame (JudgeDeclarationPosition, FailedDeclaredRelation), Owned's static check (RefutedStatic) and a
-//   Callable comparison (OriginFailure, ComparedRegionLimit, LeavesBodyRows).
+//   Callable comparison (PositionFits, ComparedRegionLimit, LeavesBodyRows).
 // - Inputs: the premises at a use (EntailsOrigin, Binding.OriginPremises.cs), the Origin declarations and local initializers, the
 //   classes (Binding.OriginClasses.cs) and the region graph.
 // - Outputs: a proof's answer, a judgment (OriginJudgment), the obligations a fit or a Type's clauses form (AddObligation), an open
@@ -433,11 +433,10 @@ public sealed partial class Binding
             // the region graph whether or not the premises prove it, since a variable's candidate is formed from its bounds as recorded.
             // Proven, FitsValueAt forms no row (H11b D2), so the bound takes the row's writer with no obligation, as a local's clause does
             // (FixDeclaredRegions). A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none; LeavesBodyRows,
-            // DECISIONS R4-M222). The region graph's entry stores its Condition (t4d-j3 R1), but a let-fixed call region with a recorded
-            // bound is forming (FormingCallRegion), so only a proof required in every Semantics case (`condition == 0`, SPEC 15.6.5) is
-            // recorded; an omitted proof's bound outlives `static` or the recorded opening (15.3.6), so the meet of the region's sources is
-            // unchanged. Temporary (PLAN G1629, the Middle's t4d open issue): the gate goes by G1629's removal condition, after FCR, and
-            // the call passes the row's Condition, as it does now.
+            // DECISIONS R4-M222). The region graph's entry stores its Condition (t4d-j3 R1), but only a proof required in every Semantics
+            // case (`condition == 0`, SPEC 15.6.5) is recorded; an omitted proof's bound outlives `static` or the recorded opening (15.3.6),
+            // so the meet of the region's sources is unchanged. Temporary (PLAN G1629, the Middle's t4d open issue): the gate goes by
+            // G1629's removal condition, which FCR's F1 meets, and the call passes the row's Condition, as it does now.
             if (this.RecordsFacts && condition == 0 && !InComparison(comparison) &&
                 ConstrainsRegions(this.RegionValueAtUse(rowLonger, use), this.RegionValueAtUse(rowShorter, use), this.formingBody))
             {
@@ -635,19 +634,19 @@ public sealed partial class Binding
     // never a premise of the body. A Function Type's inputs are its callee's premises, judged at each call's input (RequireInputPremises), so they are not entered;
     // a nested signature's written result, a Function Type's or an anonymous function's, is formed at its own occurrence (DECISIONS
     // R4-M162). Its callers: a local's entry (BindVariable), FormNestedResult, and the declaration judge's roots (ValidateOriginRelations).
-    // DECISIONS BU-19: one call is a query of `clauseParts`, its occurrence and frame fixed, so each distinct part is decided once. A part
+    // DECISIONS BU-19: one call is a query of `visitedParts`, its occurrence and frame fixed, so each distinct part is decided once. A part
     // met again forms nothing new: its rows are a function of the part, the occurrence and the frame (the obligation set keeps one), and
     // the premises at the occurrence only grow during the walk (a row adds a region bound), so a clause its first visit proved stays proven.
     private void AddTypeClauseObligations(BoundType type, Koto occurrence)
     {
-        var query = this.clauseParts.Begin(this.storageVersion);
+        var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
             this.ClauseObligationPart(type, occurrence, query);
         }
         finally
         {
-            this.clauseParts.End(query);
+            this.visitedParts.End(query);
         }
     }
 
@@ -677,7 +676,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            if (FirstVisit(this.clauseParts, type.Components[i], query, 1))
+            if (FirstVisit(this.visitedParts, type.Components[i], query, 1))
             {
                 this.ClauseObligationPart(type.Components[i], occurrence, query);
             }

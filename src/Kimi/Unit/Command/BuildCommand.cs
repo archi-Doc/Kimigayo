@@ -5,7 +5,6 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(BuildCommand.Name, IsCommandGroup = true)]
 public class BuildCommand : ISimpleCommand
 {
     public const string Name = "build";
@@ -23,28 +22,17 @@ public class BuildCommand : ISimpleCommand
 
     public async Task Execute(string[] arguments, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, async (options, args) =>
+        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, Usage, async (options, args) =>
         {
-            // A target, Debug or lock option: an error with a manifest, which carries the generation settings (IMPL 20.3, 20.3.2).
-            var generationOptions = options.Target.Length != 0 || options.Debug || options.Locked;
+            // Usage passed: the --Native form has its one input, the --Manifest form none.
             if (options.Native is { } native)
             {
-                if (args.Length != 1 || options.Manifest is not null || generationOptions)
-                {
-                    throw new CommandInputException("kimi build --Native <Name.link.json> <input> is a native build's own child; the compiler starts it.");
-                }
-
                 _ = this.solution.LoadProject(this.logger, Solution.ResolveInputPath(args[0]), CheckInputSource.Disk, out var project);
                 return project is not null ? await Build.NativeToolchain.BuildForCaller(project, Solution.FullPath(native), cancellationToken) : 1;
             }
 
             if (options.Manifest is { } manifest)
             {
-                if (args.Length != 0 || generationOptions)
-                {
-                    throw new CommandInputException("Use kimi build --Manifest <file> without source, project, target, debug or lock options; generation settings come from the manifest.");
-                }
-
                 return await CommandExecution.Toolchain(this.kimigayo, async () =>
                 {
                     await Build.NativeToolchain.BuildManifest(Solution.FullPath(manifest), this.kimigayo.WriteLine, cancellationToken);
@@ -56,5 +44,20 @@ public class BuildCommand : ISimpleCommand
             this.solution.PrepareProject(this.logger);
             return await this.solution.Build(cancellationToken) ? 0 : 1;
         });
+    }
+
+    // Build's usage check (IMPL 20.3's build row, 20.3.2), run by CommandExecution's reader step (DECISIONS R9-M12): the --Native
+    // form takes one input and no --Manifest or generation option; otherwise the --Manifest form takes no input and no generation
+    // option, the manifest carrying the generation settings. A generation option is a nonempty --Target, or a --Debug or --locked
+    // that is true, at any occurrence (R9-M13). It reads the reader's values and inputs only.
+    private static string? Usage(ILookup<string, string> values, IReadOnlyList<string> inputs)
+    {
+        var generation = values["--Target"].Any(static x => x.Length != 0) || values["--Debug"].Contains("true") || values["--locked"].Contains("true");
+        if (values.Contains("--Native"))
+        {
+            return inputs.Count != 1 || values.Contains("--Manifest") || generation ? "kimi build --Native <Name.link.json> <input> is a native build's own child; the compiler starts it." : null;
+        }
+
+        return values.Contains("--Manifest") && (inputs.Count != 0 || generation) ? "Use kimi build --Manifest <file> without source, project, target, debug or lock options; generation settings come from the manifest." : null;
     }
 }

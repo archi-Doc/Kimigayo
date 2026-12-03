@@ -36,7 +36,8 @@ public class DefaultBindingTest
         var c = MinimalEmissionTest.Analyze(source);
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == "f");
         var jump = Assert.Single(KotoTree.Walk(function.Parameters[0].DefaultValue!).OfType<JumpKoto>());
-        Assert.Null(KotoHelper.ResolveTransferTarget(jump));
+        Assert.True(KotoHelper.TransfersControl(jump, out var target));
+        Assert.Null(target);
         c.Binding.ReportDiagnostics();
         Assert.Contains(TestDiagnostics.Of(c), x => x.Code == nameof(DiagnosticCode.InvalidJumpTarget_Kd) && x.Span == jump.Span && x.Message.Contains("No valid target for " + keyword, StringComparison.Ordinal));
         Assert.False(c.Generate(TextWriter.Null));

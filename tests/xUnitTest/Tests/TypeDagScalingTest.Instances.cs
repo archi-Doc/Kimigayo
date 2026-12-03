@@ -82,22 +82,34 @@ public partial class TypeDagScalingTest
         Assert.Equal(size, levels.Distinct().Count());
     }
 
-    // PLAN G922 U1 (the owner's O-534 (a) interim): the `ref` chain's last instance read into a `let` local, whose opening merges each
+    // PLAN G922 U2 (DECISIONS R8-M56 as amended): the `ref` chain's last instance read into a `let` local, whose opening merges each
     // Tuple level met on its two paths (MarkMerged, each distinct part walked once), and a `match` of its copy whose bindings at the
-    // leftmost and rightmost leaf a nested signature names: each name is the located limit, within the chain's bound.
+    // leftmost and rightmost leaf a nested signature names: each name reads its own path region of v, one path of 39 steps over the
+    // Pattern's 39 positions (never the DAG's paths), two atoms with no premise in inner's body (SPEC 15.6.5; A5 judges the relation,
+    // which the catalog rows check on small programs: this row runs no MIR).
     [Theory]
     [InlineData(40)]
-    public void AMergedLeafNamedInANestedSignatureIsTheLimit(int size)
+    public void AMergedLeafNamedInANestedSignatureReadsItsPathRegion(int size)
     {
-        var (left, right) = ("let l", "let r");
-        for (var i = 0; i < size - 2; i++)
-        {
-            (left, right) = ($"({left}, _)", $"(_, {right})");
-        }
+        var c = MirBuildTest.Compile(MergedLeaves(size, "(x: ref/i32 during l) -> ref/i32 during r => x"));
+        Assert.Empty(c.Binding.Issues);
+        var inner = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "inner");
+        var (l, r) = (HirTables.TypeOf(inner.Parameters[0].Type)?.Origin, HirTables.TypeOf(inner.ReturnType!)?.Origin);
+        Assert.True(l is { Kind: OriginKind.Inference, Binder: VariableKoto } && r is { Kind: OriginKind.Inference } && l != r && l.Binder == r.Binder, $"{l} {r}");
+    }
 
-        var c = MirBuildTest.Compile(InstanceChain("ref", size) + $"func merged(d: ref/D1<ref/i32 during a>) -> ()\n    let v = d{string.Concat(Enumerable.Repeat(".x", size))}\n" +
-            $"    match v@copy\n        ({left}, {right})\n            func inner(x: ref/i32 during l) -> ref/i32 during r => x\n            return\n    return\n");
-        Assert.Equal("Unsupported_Kd l|Unsupported_Kd r", string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {(x.Node as IdentifierNameKoto)?.IdentifierName}").Order(StringComparer.Ordinal)));
+    // PLAN G922 U2: a warm rebind of the chain whose nested signature names both leaves' path regions allocates nothing: the path trie
+    // is cleared in place per pass (ResetLocalRegions) and keeps its capacity, and a path is walked with no buffer.
+    [Theory]
+    [InlineData(40)]
+    [Trait("Purpose", "Allocation")]
+    public void AWarmPassOverMergedLeafPathsAllocatesNothing(int size)
+    {
+        var c = MirBuildTest.Compile(MergedLeaves(size, "(x: ref/i32 during l, y: ref/i32 during r) -> i32 => 0"));
+        var valid = true;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
+        Assert.True(valid, MinimalEmissionTest.Describe(c));
+        Assert.Empty(c.Binding.Issues);
     }
 
     // DECISIONS BU-113: a generic callee's declared input is the chain over its own Type parameter, `fg<T>(d: uniq/D1<T>, …)`, so the
@@ -241,6 +253,20 @@ public partial class TypeDagScalingTest
             cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
         Assert.Equal(Enumerable.Repeat(expected, 4), (await run).Select(static x => x.ToString()));
+    }
+
+    // The `ref` chain with `merged`: its last instance read into `let v`, a `match` of its copy binding the leftmost leaf `l` and the
+    // rightmost `r`, and a nested function `inner` of the signature given, which names them.
+    private static string MergedLeaves(int size, string signature)
+    {
+        var (left, right) = ("let l", "let r");
+        for (var i = 0; i < size - 2; i++)
+        {
+            (left, right) = ($"({left}, _)", $"(_, {right})");
+        }
+
+        return InstanceChain("ref", size) + $"func merged(d: ref/D1<ref/i32 during a>) -> ()\n    let v = d{string.Concat(Enumerable.Repeat(".x", size))}\n" +
+            $"    match v@copy\n        ({left}, {right})\n            func inner{signature}\n            return\n    return\n";
     }
 
     // D1 to Dn (structs, or enums whose Case A holds the part), each storing the next at its Type argument doubled (a Tuple, or a Tuple of

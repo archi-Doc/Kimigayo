@@ -4,10 +4,8 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Indexing (Index, IndexLibrary, IndexWalk, IndexMatchArms): the walk over the pass's source modules and the embedded library after
-// ResetPass, before any header, Type or expression is bound. One part enters later: a try propagation's arms are deferred
-// (SemanticsIndexed false), and BindMatch indexes them during body binding (IndexMatchArms), once the Subject's Type selects Option
-// or Result (Binding.Patterns.cs).
+// Indexing (Index, IndexLibrary, IndexWalk): the walk over the pass's source modules and the embedded library after ResetPass, before
+// any header, Type or expression is bound.
 // - Responsibility: one iterative pre-order walk over the child slots (IndexWalk, over IndexStack's entries). It reaches each node in
 //   a slot of the trees it walks (the source roots; the library's non-intrinsic root containers and root members; each module's
 //   own configured paths, IndexConfiguredPaths, a required path's row being the library's, walked in the library pass) once per
@@ -33,9 +31,6 @@ namespace Kimi.Compiler;
 //   IndexLayoutAttribute), with the attributes' targets invalidated (InvalidateAttributeTarget).
 // - Invariants: the walk's depth is its stack's, not the host's; the stack is one array kept across passes, never re-entered, and
 //   emptied when a walk ends, a faulted one included, so no edited-away tree stays reachable and a faulted Bind faults no later one.
-//   A try's arms are the one deferred part: reached when BindMatch selects them, after TryKoto.SelectOption put the selected Pattern
-//   and value in the slots (the swapped-out ones are in no slot); a try whose Subject fails or is neither Option nor Result leaves its
-//   arms unreached in that pass.
 // - Prohibitions: no name is resolved and no written Type, header or expression is bound here; no row resets a node (ResetEntry does).
 public sealed partial class Binding
 {
@@ -87,8 +82,8 @@ public sealed partial class Binding
         }
     }
 
-    // A node's per-pass fields: its HIR row, its comparison, arithmetic and formatting plans' activity, its identity premise, its
-    // conversion binding, a clause's constraint and runtime test, and a Closure literal's plan (BoundClosure.ResetPass).
+    // A node's per-pass fields: its HIR row, its comparison, arithmetic and formatting plans' activity, its conversion binding, a
+    // clause's constraint and runtime test, and a Closure literal's plan (BoundClosure.ResetPass).
     private static void ResetRow(Koto node)
     {
         HirTables.Reset(node);
@@ -108,8 +103,6 @@ public sealed partial class Binding
             {
                 arithmetic.Active = false;
             }
-
-            ClearIdentityPremise(binary);
         }
 
         if (node is UnaryKoto { ArithmeticStorage: { } unaryArithmetic })
@@ -216,9 +209,6 @@ public sealed partial class Binding
             }
         }
     }
-
-    // A try's arms, once BindMatch selected them (TryKoto.SelectOption): the entries a match's Arms step pushes.
-    private void IndexMatchArms(MatchKoto match, BindingScope scope) => this.IndexWalk(new(match, scope, IndexEntryKind.Arms));
 
     // Walks the trees below one entry to their end, an entry at a time in the order the rows push them.
     private void IndexWalk(IndexEntry first)
@@ -371,15 +361,7 @@ public sealed partial class Binding
                 this.IndexMatch(match);
                 var matchStart = stack.Count;
                 stack.Push(new(match.Expression, scope, IndexEntryKind.Index));
-                if (match is TryKoto propagation)
-                {
-                    propagation.SemanticsIndexed = false;
-                }
-                else
-                {
-                    stack.Push(new(match, scope, IndexEntryKind.Arms));
-                }
-
+                stack.Push(new(match, scope, IndexEntryKind.Arms));
                 stack.Reverse(matchStart);
                 return;
             case SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto } enumeration when TryEnumPayload(enumeration, out _) && enumeration.Operands[0] is IdentifierNameKoto caseName:

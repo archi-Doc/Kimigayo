@@ -2,7 +2,7 @@
 
 namespace Kimi.Compiler.Mir;
 
-// A5's view loop (A3 5, Carrying, with E8): Run checks a body under the selected view: its Loans, addresses, its holders' slots (Holders), endings,
+// A5's view loop (A3 5, Carrying, with E8): Run checks a body under the selected view: its Loans, receiver entries, its holders' slots (Holders), endings,
 // touches, the copies' entries and the passed fact (MirBorrows.Passes), then holder liveness backward and carrying forward over the dataflow's
 // chains, each holder's set joined by node union, then the checks replay and R26-access's pass (MirBorrows.Defaults). A block's locations are
 // carried in order, each planned on the state before it (MirBorrows.Flow), checked in the replay, then committed; at a destruction in place
@@ -42,12 +42,9 @@ internal sealed partial class MirBorrows
         (this.loanBase, this.writableSet) = (Markers + body.Locals.Length, this.sets.Add(0, Writable));
         (this.escapedSet, this.readEscapedSet) = (this.sets.Add(this.writableSet, Escaped), this.sets.Add(0, Escaped));
         this.unformedSet = this.sets.Add(0, Unformed);
-        this.offgridSet = this.sets.Add(0, Offgrid);
-        this.maybeSet = this.sets.Add(this.sets.Rest(this.escapedSet), Maybe);
         this.builtSet = this.sets.Add(0, Built);
         this.Loans();
         this.Droppings();
-        this.Addresses();
         this.Receivers();
         if (!this.producing)
         {

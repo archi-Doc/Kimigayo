@@ -6,7 +6,6 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(RestoreCommand.Name, IsCommandGroup = true)]
 public sealed class RestoreCommand : ISimpleCommand
 {
     public const string Name = "restore";
@@ -17,13 +16,10 @@ public sealed class RestoreCommand : ISimpleCommand
 
     public async Task Execute(string[] arguments, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, (options, args) =>
+        // Restore's usage check, one input (IMPL 20.3), is run by CommandExecution's reader step; the input's kind is the work's, read
+        // after its resolution (IMPL 20.3.1).
+        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, static (_, inputs) => inputs.Count == 1 ? null : "Restore requires one .kimiproj input.", (options, args) =>
         {
-            if (args.Length != 1)
-            {
-                throw new CommandInputException("Restore requires one .kimiproj input.");
-            }
-
             var path = Solution.ResolveInputPath(args[0]);
             if (!path.EndsWith(Constants.KimiProjectExtension, StringComparison.OrdinalIgnoreCase))
             {

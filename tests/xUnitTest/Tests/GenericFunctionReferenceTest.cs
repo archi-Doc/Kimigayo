@@ -326,6 +326,11 @@ public class GenericFunctionReferenceTest
     // A trial that ends before its slots bind (a written argument count that differs) leaves no substituted signature, also where the
     // signature does not mention the slot and its contract would fit (InternalInvariant_Kd before).
     [InlineData(Unbound + Caller + "(ref/i32 during q, ref/i32 during q) -> ref/i32 during q = unbound<i32, i64>\n    return 0", "unbound<i32, i64>", "expected (ref/i32, ref/i32) -> ref/i32, found (ref/i32, ref/i32) -> ref/i32", nameof(DiagnosticCode.TypeMismatch_Kd))]
+
+    // PLAN G515: so does a trial that ends before its comparison (written Type arguments on a non-generic candidate): the record names
+    // no comparison the trial did not run (UnprovenOriginContract_Kd from a re-run of the contract proof before). Step 1 is judged in two
+    // places (without S, `f<i32>` is NoApplicableOverload_Kd; a PLAN open issue), so this cell is G515's, not the step-1 record's final form.
+    [InlineData("func f(y: ref/i32 during k, z: ref/i32 during j) -> ref/i32 during k => y\n" + Caller + "(ref/i32 during q, ref/i32 during q) -> ref/i32 during p = f<i32>\n    return 0", "f<i32>", "expected (ref/i32, ref/i32) -> ref/i32, found (ref/i32, ref/i32) -> ref/i32", nameof(DiagnosticCode.TypeMismatch_Kd))]
     public void AReferenceRecordReadsItsSubstitutedSignature(string source, string reference, string label, string code = nameof(DiagnosticCode.UnprovenOriginContract_Kd))
     {
         var c = MinimalEmissionTest.Analyze(source);

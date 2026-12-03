@@ -315,20 +315,20 @@ public sealed partial class MirBorrowsTest
     // and whatever the length argument (truncateFull: the row names no count); `clear`'s twins are the comparison. V from B1a (S2-h3: a
     // destruction whose drop stores through a raw layer retains nothing): the Writer elements' drops store q through their raw slot and
     // keep nothing of y, so the Drop2, Drop3, Full and Item forms, Bad and Ok, and removeAllCapOk are valid; removeAllCapBad errs at
-    // `y = 5` by b's Loan, which its Closure captures. Over an abstract `T` not proven Copy (Gen), the element's erased destruction
-    // (16.3.3, BU-47's `0 Content store 0`) may store y's Loan past it (an abstract part may be an exclusive reference, the owner's Q1
-    // (a)), so Bad and Ok err at `y = 5`, as clearGen's (no longer the located Unsupported_Kd at the call). removeAllElemBad's second
-    // record, its MIR-only `y = 5` beside the activation conflict, is a correct error (SPEC 15.6, 4.9.6, 15.6.4); check reports it since
-    // H5.
+    // `y = 5` by b's Loan, which its Closure captures and which is used after (I at every text; its Writer part retains nothing from B1a,
+    // S2-h3, and carries nothing from A3a, S1-h18). Over an abstract `T` not proven Copy (Gen), the element's erased destruction (16.3.3,
+    // BU-47's `0 Content store 0`) stores what the element holds, q, a raw pointer whose value carries no Loan and reaches no holder (SPEC
+    // 5, S1-h18), so Bad and Ok are valid, FIRST raw C A3a (P-g; each erred at `y = 5` until then, as clearGen's). removeAllElemBad keeps
+    // its activation conflict; its MIR-only `y = 5` rested on q's Loan and went at raw C A3a (V-h18, P-g).
     [Fact]
     public void ATruncateOrRemoveAllComposesItsElementsDestruction()
     {
         var c = MirBuildTest.Compile(DestructionShapes + Forms);
         Assert.Equal(
             [
-                "removeAllCapBad: y = 5", "truncateGenBad: y = 5", "truncateGenOk: y = 5", "removeAllGenBad: y = 5", "removeAllGenOk: y = 5",
-                "removeAllCapPlainBad: y = 5", "removeAllCapArrBad: a.removeAll(matching: func [v](e) => v@follow.length > 0) CallActivationConflict_Kd",
-                "removeAllElemBad: a.removeAll(matching: func (v) => true) CallActivationConflict_Kd", "removeAllElemBad: y = 5",
+                "removeAllCapBad: y = 5", "removeAllCapPlainBad: y = 5",
+                "removeAllCapArrBad: a.removeAll(matching: func [v](e) => v@follow.length > 0) CallActivationConflict_Kd",
+                "removeAllElemBad: a.removeAll(matching: func (v) => true) CallActivationConflict_Kd",
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
@@ -337,13 +337,13 @@ public sealed partial class MirBorrowsTest
     // Since the MIR decides acceptance (R6-check H5, DECISIONS R5-M185), each Writer, Item and Cap form publishes A5's
     // record at `y = 5`, as ATruncateOrRemoveAllWhoseReferentMayObserveKeepsW
     // lists: the old analysis accepted these programs, and the MIR closes that unsound acceptance (H3b's 1r). Over an abstract `T` (Gen),
-    // the element's erased destruction may store y's Loan past it, so Bad and Ok err at `y = 5` since G264 (S) S2, as the MIR's list above
-    // says (R4-M147's located Unsupported_Kd at the call left with S2; the Ok twins are the class the owner kept an error, 「Yes,
-    // writable」). The Plain forms are as SPEC
+    // the element's erased destruction stores only q, a raw pointer whose value carries no Loan (SPEC 5, S1-h18), so Bad and Ok are valid
+    // from raw C A3a (P-g; they erred at `y = 5` from G264 (S) S2 until then). The Plain forms are as SPEC
     // says: a borrow of y live across the call is valid (truncatePlainOk, removeAllPlainOk), a Closure capturing it keeps b's Loan
     // (removeAllCapPlainBad errs at `y = 5`, its twin valid; removeAllCapBad errs there, by b's Loan), and a Closure capturing the Array or
     // an element borrow live at the call is the activation conflict at the call (removeAllCapArrBad, removeAllElemBad: callbacks cannot
-    // observe the Array); removeAllElemBad also publishes its `y = 5` since H5. Guards: each row holds today and must hold after.
+    // observe the Array); removeAllElemBad's `y = 5`, published from H5, went at raw C A3a (V-h18). Guards: each row holds today and must
+    // hold after.
     [Theory]
     [InlineData("removeAllDrop2Bad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("removeAllDrop2Ok", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
@@ -355,32 +355,31 @@ public sealed partial class MirBorrowsTest
     [InlineData("clearDrop2Ok", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("removeAllItemBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("removeAllItemOk", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
-    [InlineData("removeAllCapBad", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("removeAllCapBad", "ComparisonLoanConflict_Kd y = 5")] // I by b's Loan (b is used after `y = 5`); its Writer part retains nothing from B1a (S2-h3) and carries nothing from A3a (S1-h18)
     [InlineData("removeAllCapOk", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
-    [InlineData("truncateGenBad", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("truncateGenOk", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("removeAllGenBad", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("removeAllGenOk", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("truncateGenBad", "")] // V by S1-h18 (the erased destruction stores q, a raw pointer whose value carries no Loan), FIRST raw C A3a (P-g)
+    [InlineData("truncateGenOk", "")] // V by S1-h18 (the erased destruction stores q, a raw pointer whose value carries no Loan), FIRST raw C A3a (P-g)
+    [InlineData("removeAllGenBad", "")] // V by S1-h18 (the erased destruction stores q, a raw pointer whose value carries no Loan), FIRST raw C A3a (P-g)
+    [InlineData("removeAllGenOk", "")] // V by S1-h18 (the erased destruction stores q, a raw pointer whose value carries no Loan), FIRST raw C A3a (P-g)
     [InlineData("truncatePlainOk", "")]
     [InlineData("removeAllPlainOk", "")]
     [InlineData("removeAllCapPlainBad", "ComparisonLoanConflict_Kd y = 5")]
     [InlineData("removeAllCapPlainOk", "")]
     [InlineData("removeAllCapArrBad", "CallActivationConflict_Kd a.removeAll(matching: func [v] (e) => v@follow.length > 0)")]
-    [InlineData("removeAllElemBad", "CallActivationConflict_Kd a.removeAll(matching: func (v) => true); ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("removeAllElemBad", "CallActivationConflict_Kd a.removeAll(matching: func (v) => true)")] // I by the activation conflict; its `y = 5` went at raw C A3a (V-h18: q carries no Loan; P-g)
     public void ATruncateOrRemoveAllCallPublishesItsRecords(string form, string records)
     {
         var source = DestructionShapes + Form(Forms, form) + "public func main() => ()\n";
         Assert.Equal($"{form}: {records}", $"{form}: {Records(source)}");
     }
 
-    // Kept apart (scored apart; PLAN G264's open point, not a row's): SPEC 15.6.4, storage reached through a Closure's captures may retain
-    // an argument by the instantiated contract: `removeAll`'s callback stores q, which addresses w, which carries y's Loan, into slot
-    // through its captured p, so removeAllWriteBad errs at `y = 5` and its Ok twin, which uses slot before, is valid. Both are accepted
-    // today: the store is the callback's call inside `removeAll`, no destruction, so G264 U1's composition (a Drop's and a published
-    // row's destruction, DECISIONS R4-M150) does not reach it (U1's head: no record). The Bad row fails by design, so it is Explicit until
-    // PLAN G264 decides it (its expectation unchanged; G264 U0′'s kept-apart row, WORKFLOW Full step 2; BU's note of 2026-11-01).
+    // Kept apart (PLAN G264's open point, not a row's): SPEC 15.6.4, storage reached through a Closure's captures may retain an argument
+    // by the instantiated contract: `removeAll`'s callback stores q into slot through its captured p. q is a raw pointer, whose value
+    // carries no Loan and no address from raw C A3a (SPEC 5, S1-h18; S2-h5), so removeAllWriteBad is valid (V, FIRST A3a, P-g; until then
+    // it was labelled I at `y = 5` and Explicit, since G264 U1's composition does not reach the callback's call), as its Ok twin, which
+    // uses slot before, is. Both are accepted.
     [Theory]
-    [InlineData("removeAllWriteBad", "removeAllWriteBad: y = 5", Explicit = true)]
+    [InlineData("removeAllWriteBad", "")]
     [InlineData("removeAllWriteOk", "")]
     public void ARemoveAllCallbackStoringThroughItsCapturesRetainsAsTheCallDoesPendingG264(string form, string expected)
     {
@@ -783,8 +782,8 @@ public sealed partial class MirBorrowsTest
     // at kk = 2 (the same through its own raw/usize pointer); p3FnValueBad I at kk = 2 (a Function value's erased destruction, 16.3.3,
     // retains as an abstract value's drop, 15.6.4), a guard rejected on dev and head; p3DirectBad I at kk = 2 (the caller's own drop, the
     // guard); equalsConvNoWriteOk V; dictKeyDropPunBad, dictKeyDropConvBad I at kk = 2 (the key's composed drop, R4-M150);
-    // dictKeyStoreBad I at kk = 2 (the key's drop stores spare into other, used after; 5.7 Calls), a guard rejected on dev and head (its
-    // record rests on d's own retention, review C6). Fail-before (dev 27ce27522): p3RemoveAllBad and p3ConvBad are accepted.
+    // dictKeyStoreBad V by S1-h18 (the key's drop stores spare into other, but spare is a raw pointer whose value carries no Loan; I at kk
+    // = 2 by 5.7 Calls and 15.6 Addresses until raw C A3a, P-g). Fail-before (dev 27ce27522): p3RemoveAllBad and p3ConvBad are accepted.
     [Theory]
     [InlineData("p3QuietOk", "")]
     [InlineData("p3TypedOk", "")]
@@ -795,7 +794,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("equalsConvNoWriteOk", "")]
     [InlineData("dictKeyDropPunBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("dictKeyDropConvBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
-    [InlineData("dictKeyStoreBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("dictKeyStoreBad", "")] // V by S1-h18 (the key's drop stores spare, a raw pointer whose value carries no Loan), FIRST raw C A3a (P-g)
     public void ARemoveAllComposesItsMatchingsDestruction(string form, string records)
     {
         var source = MatchingForms[..MatchingForms.IndexOf("func p3QuietOk(", StringComparison.Ordinal)] + Form(MatchingForms, form) + "public func main() => ()\n";
@@ -1009,6 +1008,25 @@ public sealed partial class MirBorrowsTest
             _ = pair@move
             unsafe => *q = spare
             kk = 2
+        func fnPairSiblingBodyLiveBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
+            pair.p = q@raw@raw/usize
+            _ = pair@move
+            unsafe => *q = spare
+            kk = 2
+            usep(other)
+        func fnPairSafeLiveBad()
+            var kk: u8 = 1
+            let r = kk@ref
+            var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
+            _ = pair@move
+            kk = 2
+            let n = r@follow
         func fnPairNoStashOk()
             var kk: u8 = 1
             let r = kk@uniq
@@ -1561,7 +1579,8 @@ public sealed partial class MirBorrowsTest
     // (15.7.1: the target's old value is destroyed). V: each *JunkOk twin (the holder carries junk's address only, a usize with no raw
     // layer, so route 1 never writes q and stash's store stays in other, unused after kk = 2); fnValueOtherHolderOk, deepOtherHolderOk
     // (the holder carries q2's address only; nothing it carries names q or other); fnPairNoStashOk (nothing carrying r's Loan is stored
-    // through q); tupSharedSiblingOk (15.6.4 item 1: route 1 never writes a holder that only a shared Loan names); the controls
+    // through q); fnPairSiblingBodyBad (S2-h17-h19: the destruction gives q no reach, so the body's store lands in other, unused after
+    // kk = 2; fnPairSiblingBodyLiveBad uses other after it, I until S1-h18); tupSharedSiblingOk (15.6.4 item 1: route 1 never writes a holder that only a shared Loan names); the controls
     // derefNoDropSoleOk and arrLitNoClearSoleOk (pair's and a's destruction follows kk = 2). P0's fnPairOk, fnFieldStoreOk and
     // mixedDropOk are the *SiblingBad rows. Fail-before: dev 6465f0e1dc accepts the implementation review's optFnSiblingBad,
     // closureEnvSiblingBad and twoFnSiblingBad, and F's head 268f6f9c00 the other root, nested-part and deref*SoleBad rows.
@@ -1576,9 +1595,11 @@ public sealed partial class MirBorrowsTest
     [InlineData("fnValueOtherHolderOk", "")]
     [InlineData("fnPairBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("fnPairSiblingBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
-    // I by the pun rule (5.2, 5.2.1 condition 1; A4's S2-h17-h19): pair's erased destruction may pun q, so the body's own store through
-    // q may place spare where storage the body does not own is reached.
-    [InlineData("fnPairSiblingBodyBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("fnPairSiblingBodyBad", "")] // V from A4 (S2-h17-h19: no punned reach; the destruction's store through pair.p retains nothing, S2-h3)
+    // I at A4's text (15.6 Addresses: spare carries r's Loan; `*q = spare` adds it to other, used after kk = 2), V by S1-h18 (spare
+    // carries no Loan, and `*q = spare` has no target), FIRST raw C A3a: fnPairSiblingBodyBad with a later use of other.
+    [InlineData("fnPairSiblingBodyLiveBad", "")]
+    [InlineData("fnPairSafeLiveBad", "ComparisonLoanConflict_Kd kk = 2")] // I (15.6 Live): r is read after kk = 2; AWarmDestructionAllocatesNothing's form.
     [InlineData("fnPairNoStashOk", "")]
     [InlineData("fnPairJunkOk", "")]
     [InlineData("fnFieldStoreBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)

@@ -202,11 +202,18 @@ public sealed partial class KimiLibrary
     /// <summary>Gets the ordinal of Option's Some Case, its first (SPEC 22.1 declares <c>Some(T)</c>, then <c>None</c>; AdtDef numbers
     /// Cases in declaration order), or -1 before Binding prepared the library's Cases: the one statement of where Some is
     /// (TyCtxt.NonnullSome, the for statement's Some position).</summary>
-    internal int OptionSome => this.OptionCase(0);
+    internal int OptionSome => CaseOf(this.Option, 0);
 
     /// <summary>Gets the ordinal of Option's None Case, its second, as <see cref="OptionSome"/> is: the one statement of where None is
     /// (the for statement's None position).</summary>
-    internal int OptionNone => this.OptionCase(1);
+    internal int OptionNone => CaseOf(this.Option, 1);
+
+    /// <summary>Gets the ordinal of Result's Ok Case, its first (SPEC 22.1 declares <c>Ok(T)</c>, then <c>Err(E)</c>), as
+    /// <see cref="OptionSome"/> is: the one statement of where Ok is (a try plan's success Case, Binding.BindTry).</summary>
+    internal int ResultOk => CaseOf(this.Result, 0);
+
+    /// <summary>Gets the ordinal of Result's Err Case, its second, as <see cref="ResultOk"/> is (a try plan's failure Case).</summary>
+    internal int ResultErr => CaseOf(this.Result, 1);
 
     /// <summary>Gets the internal group whose receiver functions are the members of the built-in fixed array (SPEC 22.1, PLAN G32).</summary>
     internal DeclarationContainerKoto? FixedArrayMembers { get; private set; }
@@ -453,6 +460,9 @@ public sealed partial class KimiLibrary
         return (DeclarationContainerKoto)node;
     }
 
+    // The ordinal of a library enum's Case in declaration order, or -1 before Binding prepared the library's Cases.
+    private static int CaseOf(BindingSymbol family, int ordinal) => ordinal < (family.Adt?.Cases.Length ?? 0) ? ordinal : -1;
+
     // The library's private declarations the compiler reads directly, each by its `#Lang`: the Dictionary storage functions, the
     // witness table's groups (R8-M4) and the position syntax group.
     [MemberNotNull(nameof(DictionaryUnlink), nameof(DictionaryAppendSlot), nameof(DictionaryClearLinks), nameof(DictionaryCompact))]
@@ -556,9 +566,6 @@ public sealed partial class KimiLibrary
             return scope;
         }
     }
-
-    // The ordinal of Option's Case in declaration order, or -1 before Binding prepared the library's Cases.
-    private int OptionCase(int ordinal) => ordinal < (this.Option.Adt?.Cases.Length ?? 0) ? ordinal : -1;
 
     private BindingSymbol CreateAbort()
     {

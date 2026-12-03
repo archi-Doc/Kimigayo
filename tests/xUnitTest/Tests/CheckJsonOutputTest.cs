@@ -17,7 +17,7 @@ namespace XunitTest;
 // project that cannot be loaded is a Blocked document.
 public sealed class CheckJsonOutputTest : IDisposable
 {
-    private const string Broken = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => ()\nfunc consume(value: Resource) => ()\npublic func main()\n    let resource = Resource.init(1)\n    consume(resource)\n";
+    internal const string Broken = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => ()\nfunc consume(value: Resource) => ()\npublic func main()\n    let resource = Resource.init(1)\n    consume(resource)\n";
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-check-json-" + Guid.NewGuid().ToString("N"));
 
@@ -183,6 +183,18 @@ public sealed class CheckJsonOutputTest : IDisposable
         public override string[] GetFiles(string directory, string pattern) => throw failure;
     }
 
+    // The disk, but one file's reads throw (its bytes and its source: the document reads a source through the bytes).
+    private sealed class FailingReadInput(string failing, Exception failure) : CheckInputSource
+    {
+        public override bool Exists(string path) => Disk.Exists(path);
+
+        public override byte[] ReadAllBytes(string path) => SourceIdentity.PathComparer.Equals(path, failing) ? throw failure : Disk.ReadAllBytes(path);
+
+        public override SourceContent ReadSource(string path) => SourceIdentity.PathComparer.Equals(path, failing) ? throw failure : Disk.ReadSource(path);
+
+        public override string[] GetFiles(string directory, string pattern) => Disk.GetFiles(directory, pattern);
+    }
+
     [Fact]
     public void TheDocumentHoldsTheUnitItsSourcesAndTheRecords()
     {
@@ -314,16 +326,21 @@ public sealed class CheckJsonOutputTest : IDisposable
         Assert.All(notes, x => Assert.Single(document.Diagnostics, y => y.Note!.EndsWith(x, StringComparison.Ordinal)));
     }
 
-    // SPEC 23.2.3 (PLAN G1653): an implicit unit is loaded by the one loader (Project.Load) as a project file is, so an internal failure
-    // in its load is the unit's fault at its input, one CheckFaulted_Kd at the .kimi. Fail-before: the source read's fault, without a
-    // location (an implicit project has no project file).
-    [Fact]
-    public void AnImplicitUnitsInternalLoadFailureIsFaultedAtItsInput()
+    // SPEC 23.2.3, IMPL 20.3.1 (PLAN G1653, G1730): an implicit unit is loaded by the one loader (Project.Load) as a project file is, so
+    // an internal failure in its load is the unit's fault at its input, one CheckFaulted_Kd at the .kimi; so is one in its check (the
+    // source's read throws an exception no read classifies). Fail-before: the load's fault without a location (G1653), the check's too
+    // (G1730: an implicit project has no project file).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnImplicitUnitsInternalLoadFailureIsFaultedAtItsInput(bool check)
     {
         Directory.CreateDirectory(this.directory);
         var source = Path.Combine(this.directory, "Single.kimi");
         File.WriteAllText(source, "()");
-        var document = CheckJsonOutput.Create(new KimiOptions(), [source], TestContext.Current.CancellationToken, new FailingInputSource(source, new InvalidOperationException("outer", new FormatException("inner"))));
+        var failure = new InvalidOperationException("outer", new FormatException("inner"));
+        CheckInputSource inputs = check ? new FailingReadInput(source, failure) : new FailingInputSource(source, failure);
+        var document = CheckJsonOutput.Create(new KimiOptions(), [source], TestContext.Current.CancellationToken, inputs);
         Assert.Equal(CheckOutcome.Faulted, document.Outcome);
         Assert.False(document.Accepted);
         var record = Assert.Single(document.Diagnostics);

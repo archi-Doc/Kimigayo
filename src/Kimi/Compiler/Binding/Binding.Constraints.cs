@@ -20,7 +20,10 @@ public sealed partial class Binding
 
     // The images of NormalizeProofType's queries (DECISIONS BU-19, BU-64): one outermost call is a query, its scope fixed, so each
     // distinct part is normalized once per query, a projection leaf's ContractType answer included; a call begun inside it (a proof that
-    // a leaf's answer runs) is a nested query, which can only evict this query's entries, recomputed then (TypeMemo's contract).
+    // a leaf's answer runs) is a nested query in its own frame (TypeMemo's contract). A kept answer is the one recomputing it would give:
+    // it is a function of the part and of the solver members' answers it reads, each pure or final in the capability phase
+    // (Binding.ContractSolver's W1-W8), and no publication of the source states starts inside a query; a reused answer's Completion meets
+    // its reader's (NormalizeProofPart).
     private readonly TypeMemo<BoundType, (BoundType Image, Completion Completion)> proofParts = new();
 
     // The runs of AddConjuncts' readers (AddConstraintFact, AddSupplyRows), each removed by its reader.
@@ -556,7 +559,7 @@ public sealed partial class Binding
         var subjectProjections = this.projectionUses.Count; // The projection uses the subject's binding registers: from here to subjectEnd.
         var symbol = this.TypeName(clause.Left, bindingScope); // The subject's one lookup (Requirement, SPEC 8.2.1).
         var semantics = symbol?.Kind == BindingSymbolKind.SemanticsParameter;
-        var subject = semantics ? symbol!.Pair!.WholeType : symbol?.Kind == BindingSymbolKind.SemanticsTarget ? symbol.Type : this.BindType(clause.Left, bindingScope);
+        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope);
         clause.Left.BoundSymbol = symbol ?? clause.Left.BoundSymbol;
         this.PublishType(clause.Left, subject);
         var subjectEnd = this.projectionUses.Count; // The requirement's own projection uses come after it and stay its own (SPEC 23.1.2).
@@ -841,7 +844,17 @@ public sealed partial class Binding
         {
             var projected = this.ContractTypeAnswer(type, scope);
             completion = Meet(completion, projected.Completion);
-            return projected.Image;
+            if (!projected.Deferred)
+            {
+                return projected.Image;
+            }
+
+            // SPEC 8.3.3, 8.8.2, 8.6.3 (R7-C2e2 e2-5b T): a part whose image rests on a Deferred route (ProjectionOutcome.Deferred) is read
+            // as itself over its parts' proof images: a proof names a projection's binding only through a route whose conditions are
+            // Proven. This intake is the only reader that resolves a deferred binding's route; SameConformanceType, IdentityRefuted,
+            // ContractConstraint's Instantiate and EvidenceProjection read the image and move no verdict (each deferred projection is
+            // written somewhere and proved at its written site through this intake; IdentityRefuted yields only Refuted; supplied rows
+            // are not normalized).
         }
 
         // Keep symbolic subjects symbolic: share facts within a parameter equivalence class, but do not turn a

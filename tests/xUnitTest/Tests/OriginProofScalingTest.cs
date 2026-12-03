@@ -184,6 +184,66 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.3.6, 15.6.5 (PLAN G1584's LowerEnds): a `let` of a Tuple declaring x whose x.r has n lower bounds p_j in every case, equal
+    // to h1.r by premise, and one b_i where s_i is ref for each of u pair binders (each a parameter slot of its own annotation): no premise
+    // proves b_i's fit without its case, so its bound is conditional (u binders in the Targets), and a borrow-case premise makes b_i equal
+    // to h1.r there, so each case has its strongest and the two ends are one Origin. Each size is valid. The per-case pass reads the 2^u
+    // cases of the binders its Targets name, so the proof requests grow linearly in n with no binder (n = 8 to 64) and at most threefold
+    // per binder (u = 1 to 6 with n = 4; design §5: at most 3^u reads per region over a body's requests).
+    [Fact]
+    public void ALowerBoundRowsCasesGrowWithItsBinders()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var linear = sizes.Select(static n => CarriedMetrics(PerCaseLowerBounds(0, n)).Requests).ToArray();
+        var binders = Enumerable.Range(1, 6).Select(static u => CarriedMetrics(PerCaseLowerBounds(u, 4)).Requests).ToArray();
+        output.WriteLine($"lower bounds n {string.Join(", ", sizes)} at u 0: {string.Join(' ', linear)}; u 1 to 6 at n 4: {string.Join(' ', binders)}");
+        Assert.True(MirBorrowsTest.Grows(linear[..3], 2.5) && MirBorrowsTest.Grows(linear[1..], 2.5), string.Join(' ', linear));
+        Assert.True(binders.Zip(binders.Skip(1)).All(static x => x.Second <= 3 * x.First), string.Join(' ', binders));
+    }
+
+    // SPEC 15.3.6, 15.6.5 (PLAN G1667): n `var` regions under one pair binder, each a Callback's contravariant slot bounded below by the
+    // one before in every case and the first by q where s is ref, read through a Closure returning the last against t (I: where s is owner
+    // the first has no lower bound, so none has a value; one record). A5's split reads each failed carried source once, in the class's
+    // case: MirOrigins.Work and the oracle's region reads grow linearly with n = 10, 20, 40 (asserted).
+    [Fact]
+    public void AFailedLowerReadingChainIsSplitOnceInTheClasssCase()
+    {
+        int[] sizes = [10, 20, 40];
+        var rows = sizes.Select(static n =>
+        {
+            var c = MirBuildTest.Compile(LowerChain(n));
+            var program = c.BuildMir();
+            Assert.Single(program.Problems.All.ToArray(), static x => !x.IsRecord && x.Subject.Module == 0 && x.Code == DiagnosticCode.UnprovenOriginRelation_Kd);
+            var (origins, metrics, work) = (new MirOrigins(c.Types, new MirCases(c.Types)), new OriginProofMetrics(), 0L);
+            c.Binding.OriginProofMetrics = metrics;
+            foreach (var body in program.Bodies.ToArray())
+            {
+                origins.Judge(body, MirCases.Count(body), new MirReport());
+                work += origins.Work;
+            }
+
+            return (Work: work, Reads: metrics.RegionReads);
+        }).ToArray();
+        output.WriteLine($"lower chain N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Reads)], 2.5), string.Join(' ', rows));
+    }
+
+    // SPEC 15.2.3, 8.15.2, 15.6.5 (PLAN G1667 (2), N3): `T is Owned` over a Tuple of four `var` regions whose values are `static`
+    // parameters, under b = 0 to 6 `owner or ref` binders (each a parameter's), and once with one more binder that admits only `ref`: the
+    // Owned judgment reads the regions once per borrow pattern of its varying binders, so ValueInReads doubles exactly with each varying
+    // binder from b = 1 (b = 0 reads the case-free value, memoized; a pattern's case is read anew, until PLAN G1584's per-(region, cases)
+    // memo), and a `ref`-only binder varies no pattern (the reads of b = 0). Each is valid.
+    [Fact]
+    public void AnOwnedJudgmentReadsEachBorrowPatternOnce()
+    {
+        var reads = Enumerable.Range(0, 7).Select(static b => CarriedMetrics(OwnedPatterns(b, false)).ValueInReads).ToArray();
+        var refOnly = CarriedMetrics(OwnedPatterns(0, true)).ValueInReads;
+        output.WriteLine($"ValueIn reads b 0 to 6: {string.Join(' ', reads)}; ref-only {refOnly}");
+        Assert.NotEqual(0, reads[0]);
+        Assert.All(Enumerable.Range(1, 6), b => Assert.Equal(reads[1] << (b - 1), reads[b]));
+        Assert.Equal(reads[0], refOnly);
+    }
+
     [Fact]
     public void AFixedReadWalksEachRegionOnce()
     {
@@ -517,6 +577,70 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(CultureInfo.InvariantCulture, $"    let d = func [r{n}] () -> ref/i32 during a => r{n}\n    return 0\n").ToString();
+    }
+
+    // ALowerBoundRowsCasesGrowWithItsBinders' program: x.r's lower bounds h1.r (e.r) and p_j in every case, each p_j equal to e.r by a
+    // clause, and b_i where s_i is ref, which only `b_i outlives e.r` bounds in every case and o_i's borrow-case premise makes e.r there.
+    private static string PerCaseLowerBounds(int u, int n)
+    {
+        var (binders, bounds) = (Enumerable.Range(0, u), Enumerable.Range(0, n));
+        var source = new StringBuilder("public func main() => ()\nstruct C {r}\n    public let keep: (ref/i32 during r) -> i32\n")
+            .Append("    public init(keep: (ref/i32 during r) -> i32) => self.keep = keep@move\nfunc f");
+        if (u > 0)
+        {
+            source.Append('<').AppendJoin(", ", binders.Select(static i => $"s{i}/T{i}")).Append('>');
+        }
+
+        source.Append("(h1: C{e}")
+            .AppendJoin(string.Empty, binders.Select(static i => $", b{i}: ref/i32, w{i}: (s{i}/T{i} during b{i}) -> i32, o{i}: ref/Option<s{i}/T{i} during e.r> during b{i}"))
+            .AppendJoin(string.Empty, bounds.Select(static j => $", p{j}: ref/i32, k{j}: (ref/i32 during p{j}) -> i32")).Append(") -> i32\n")
+            .AppendJoin(string.Empty, binders.Select(static i => $"    s{i} is owner or ref\n"))
+            .AppendJoin(string.Empty, binders.Select(static i => $"    origin b{i} outlives e.r\n"))
+            .AppendJoin(string.Empty, bounds.Select(static j => $"    origin p{j} == e.r\n"))
+            .Append("    let x1: (C{x}").AppendJoin(string.Empty, binders.Select(static i => $", (s{i}/T{i} during x.r) -> i32"))
+            .AppendJoin(string.Empty, bounds.Select(static _ => ", (ref/i32 during x.r) -> i32")).Append(") = (h1@move")
+            .AppendJoin(string.Empty, binders.Select(static i => $", w{i}@move")).AppendJoin(string.Empty, bounds.Select(static j => $", k{j}@move"))
+            .Append(")\n    return 0\n");
+        return source.ToString();
+    }
+
+    private static string LowerChain(int n)
+    {
+        var source = new StringBuilder("public func main() => ()\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n");
+        source.Append("    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n");
+        source.Append("func f<s/T>(p: ref/i32 during static, q: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives static\n");
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var h{i}: Option<C{{x{i}}}> = .None\n");
+        }
+
+        source.Append("    let k1: Option<s/(ref/i32 during x1.s) during q> = .None\n");
+        for (var i = 2; i <= n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    let k{i}: Option<ref/(ref/i32 during x{i}.s) during x{i - 1}.s> = .None\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let z: ref/i32 during x{n}.s = p\n    let d = func [z] () -> ref/i32 during t => z\n    return 0\n").ToString();
+    }
+
+    // AnOwnedJudgmentReadsEachBorrowPatternOnce's program: b `owner or ref` binders (and one `ref`-only binder), four `var` regions of
+    // `static` parameters, and `need` over a Tuple of them.
+    private static string OwnedPatterns(int b, bool refOnly)
+    {
+        var binders = Enumerable.Range(0, b).Select(static i => (Name: $"s{i}", Type: $"T{i}", Admits: "owner or ref"))
+            .Concat(refOnly ? [("r", "R", "ref")] : []).ToArray();
+        var source = new StringBuilder("public func main() => ()\nfunc need<U>(u: U) -> ()\n    U is Owned\nfunc f");
+        if (binders.Length > 0)
+        {
+            source.Append('<').AppendJoin(", ", binders.Select(static x => $"{x.Name}/{x.Type}")).Append('>');
+        }
+
+        source.Append("(p0: ref/i32 during static, p1: ref/i32 during static, p2: ref/i32 during static, p3: ref/i32 during static")
+            .AppendJoin(string.Empty, binders.Select(static x => $", x{x.Name}: {x.Name}/{x.Type}")).Append(") -> i32\n")
+            .AppendJoin(string.Empty, binders.Select(static x => $"    {x.Name} is {x.Admits}\n"))
+            .Append("    var a0 = p0\n    var a1 = p1\n    var a2 = p2\n    var a3 = p3\n")
+            .Append("    need((a0, a1, a2, a3))\n    return 0\n");
+        return source.ToString();
     }
 
     private static string CarriedChain(int depth)

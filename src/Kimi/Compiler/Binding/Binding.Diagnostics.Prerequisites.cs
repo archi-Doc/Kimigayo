@@ -470,7 +470,7 @@ public sealed partial class Binding
     // Check's on a called declaration validation failed) takes them with it: each enclosing group, and each Place whose path's next step
     // (NextPathStep) is the node, rests on it, so no Resolved Place stands over an untyped node (the HIR's compound Place has a Place
     // root). The Places are found before any Type is cleared, since a step's form reads its operand's Type. A walk that ends at a Subject
-    // its match (a `try` included) or `for` borrows in place (IsBorrowedSubject, SPEC 15.1.6) rests nothing above the node: that Subject
+    // its match or `for` borrows in place (IsBorrowedSubject, SPEC 15.1.6) rests nothing above the node: that Subject
     // Place, and each part of it, is the construct's, which keeps the Type its binding read (BoundMatch.SubjectType). A Subject held by
     // value (a `try`'s operand, a temporary) is consumed as an initializer is, so the Places built on the node inside it rest. While
     // binding, a node's consumers are not bound yet, so the walk stops at once.
@@ -510,7 +510,7 @@ public sealed partial class Binding
     private bool BuiltOn(Koto parent, Koto place)
         => IsGroup(parent) || (this.NextPathStep(parent, out var next) is not (PathStep.Root or PathStep.Candidate or PathStep.Receiver) && ReferenceEquals(next, place));
 
-    // Whether a match (a `try` included) or `for` takes `node` as its Subject (SPEC 15.1.6), as its consumer takes it (Grouped,
+    // Whether a match or `for` takes `node` as its Subject (SPEC 15.1.6), as its consumer takes it (Grouped,
     // R4-M145), and holds it by borrow, in place: by its plan's mode for a match (BoundMatch.Of, as HIR's Subject rule reads it; a loop
     // step's synthetic match has none, its decomposition holding `next()`'s item by value), by the loop's own (ForKoto.Mode) for a `for`.
     // CompleteDependent's walk stops short of it; since the walk climbs only groups and Place steps (BuiltOn), a mode other than ByValue

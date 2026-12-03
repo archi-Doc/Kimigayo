@@ -2,7 +2,6 @@
 
 using Kimi.Command;
 using Kimi.Lsp;
-using SimpleCommandLine;
 
 namespace Kimi.Unit;
 
@@ -26,18 +25,6 @@ public class CommandUnit : UnitBase, IUnitPreparable, IUnitExecutable
                 context.RegisterInstanceCreation<CommandUnit>();
                 context.AddSingleton<LspServer>();
 
-                // Command
-                context.AddCommand<DefaultCommand>();
-                context.AddCommand<LspCommand, LspCommand.Options>();
-                context.AddCommand<BuildCommand>();
-                context.AddCommand<CheckCommand>();
-                context.AddCommand<RestoreCommand>();
-                context.AddCommand<EmitCommand>();
-                context.AddCommand<RunCommand>();
-                context.AddCommand<TestCommand>();
-                context.AddCommand<ToolchainCommand>();
-                context.AddCommand<TataraCommand>();
-
                 // Logger
                 context.ClearLogOutputResolvers();
                 if (Program.SuppressConsoleOutput)
@@ -49,6 +36,8 @@ public class CommandUnit : UnitBase, IUnitPreparable, IUnitExecutable
                 }
                 else
                 {
+                    // The log formatter colors only where the report console does (StandardErrorConsole.Colors).
+                    context.SetOptions(context.GetOrCreateOptions<ConsoleLogOutputOptions>() with { FormatterOptions = new(StandardErrorConsole.Colors) });
                     context.AddLogOutputResolver(x =>
                     {// Log source/level -> Resolver() -> Output/filter
                         if (x.LogLevel <= LogLevel.Debug)
@@ -78,7 +67,7 @@ public class CommandUnit : UnitBase, IUnitPreparable, IUnitExecutable
 
     public class Product : UnitProduct
     {// Unit class for customizing behaviors.
-        public record Param(string Args);
+        public record Param(string[] Args);
 
         public Product(UnitContext context)
             : base(context)
@@ -99,42 +88,27 @@ public class CommandUnit : UnitBase, IUnitPreparable, IUnitExecutable
             await this.Context.SendTerminateAsync();
         }
 
-        /// <summary>Parses a command line (the text after <c>kimi </c>) and executes its command.</summary>
-        /// <param name="commandLine">The command line.</param>
-        /// <param name="serviceProvider">The provider the command is resolved from.</param>
+        /// <summary>Executes a command line's words, the words after <c>kimi</c>: the process's own or a kimi tatara line's
+        /// (TataraCommand.Words).</summary>
+        /// <param name="words">The words.</param>
+        /// <param name="serviceProvider">The provider the command is created from.</param>
         /// <param name="cancellationToken">The command's cancellation.</param>
         /// <returns>A task that completes when the command has run.</returns>
-        internal async Task Execute(string commandLine, IServiceProvider serviceProvider, CancellationToken cancellationToken)
+        internal async Task Execute(string[] words, IServiceProvider serviceProvider, CancellationToken cancellationToken)
         {
-            var parserOptions = SimpleParserOptions.Standard with
+            // The command word (IMPL 20.3; the first word alone names the command), read here only for the Commands rows: a row's name
+            // runs its command on every word after it, each unchanged; any other first word, and none, runs kimi's own, the default
+            // command, on every word (it answers the requests at the command word). No row is named help or version. No later word is
+            // special: KimiOptions.Read reads each, a word that is only '|' too (the owner's O-627 (a)).
+            var word = words.Length == 0 ? string.Empty : words[0];
+            if (KimiOptions.CommandRow(word) is { } row)
             {
-                ServiceProvider = serviceProvider,
-                RequireCommandName = false,
-                RejectUnknownOptionNames = false,
-                ReadCommandFromEnvironment = false, // The first word alone names the command (IMPL 20.3); no environment variable does.
-                SuppressConsoleOutput = Program.SuppressConsoleOutput,
-            };
-
-            // Every command, test included, receives its arguments from this parser: split, and a quoted one unwrapped (PLAN G1214).
-            var parser = this.Context.CreateSimpleParser(parserOptions);
-            if (!parser.Parse(commandLine))
-            {
-                Environment.ExitCode = 1;
+                await row.Create(serviceProvider).Execute(words[1..], cancellationToken);
             }
-            else if (parser.HelpCommandName is { } command)
+            else
             {
-                // A help request at the command word (help, -help or --help, then a command's name or none): the tables' usage, no command.
-                Console.Out.WriteLine(KimiOptions.Usage(command));
-                return;
+                await ActivatorUtilities.CreateInstance<DefaultCommand>(serviceProvider).Execute(words, cancellationToken);
             }
-            else if (parser.IsVersionRequested)
-            {
-                // A version request at the command word (version, -version or --version): kimi's version line, as kimi alone writes it.
-                Console.Out.WriteLine(DefaultCommand.VersionLine);
-                return;
-            }
-
-            await parser.Execute(cancellationToken);
         }
     }
 

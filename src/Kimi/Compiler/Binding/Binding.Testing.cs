@@ -61,9 +61,8 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node is JumpKoto jump)
+            if (KotoHelper.TransfersControl(node, out var target))
             {
-                var target = KotoHelper.ResolveTransferTarget(jump);
                 while (target is not null && !ReferenceEquals(target, this.Root))
                 {
                     target = target.Parent;

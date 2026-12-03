@@ -465,6 +465,10 @@ public partial class CallableOriginForwardingTest
 
     private const string NestedLabel = "the 1st parameter's 1st parameter's well-formedness requires b outlives a, which is not proven";
 
+    private const string UniqInputHead = "func k(h: (uniq/(ref/i32 during b)) -> i32, x: ref/i32 during a, y: ref/i32 during b) -> i32\n";
+
+    private const string UniqInputTarget = "    let g: (uniq/(ref/i32 during a)) -> i32 = h@move\n    return 0\n";
+
     // Conversions of Function values and Items: a relation the converted signature needs follows from the target's own well-formedness by
     // transitivity (t1c, t1d, t1o, t1j) or by a meet (t1p). A written result relating a per-call Origin beyond its inputs (UseTarget,
     // StaticTarget: e1, e1a, e1f, e1r, cz5, cz6, cz7, cz13) or an enclosing Origin without a clause (ClosureR3: rv1, rv1_call) is
@@ -526,6 +530,24 @@ public partial class CallableOriginForwardingTest
     [InlineData("c4_c", StrongerHead + "    let a: Array<" + WeakerTarget + "> = [f@move]\n    return 0\n", "")]
     public void AConversionAssumesItsTargetsOwnWellFormedness(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
+
+    // R7-T3 M2 (SPEC 3.8, 15.3.5, 15.6.1, 15.6.5): a uniq target is invariant, so every Origin position below it relates `==` and its
+    // Callable comparison fits both directions whatever the other answers. Under `a outlives b` alone, `b outlives a` is Unknown between
+    // fixed Origins: one Proof record naming the failed direction first, at a parameter's uniq target (m2_1), inside a uniq Function Type
+    // (m2_f) and below a contravariant Reader (m2_f_r), never the located limit the proven direction gave; `origin a == b` holds (m2_1v)
+    // and without a clause the record names the written order (m2_2). A direction that held by leaving a row is judged as a failed one,
+    // since the failed comparison drops its row: a `var` region of `a` equal to `b` needs `a outlives b`, Unknown, so the record is the
+    // Proof one (m2_b), never the located limit of the regional backward direction; a region of `b` holds both ways (m2_bv).
+    [Theory]
+    [InlineData("m2_1", UniqInputHead + "    origin a outlives b\n" + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
+    [InlineData("m2_1v", UniqInputHead + "    origin a == b\n" + UniqInputTarget, "", null)]
+    [InlineData("m2_2", UniqInputHead + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires a == b, which is not proven")]
+    [InlineData("m2_b", UniqInputHead + "    var z = x\n    let g: (uniq/(ref/i32 during z)) -> i32 = h@move\n    return 0\n", "UnprovenOriginContract_Kd h@move", "the 1st parameter requires the omitted Origin of z == b, which is not proven")]
+    [InlineData("m2_bv", UniqInputHead + "    var z = y\n    let g: (uniq/(ref/i32 during z)) -> i32 = h@move\n    return 0\n", "", null)]
+    [InlineData("m2_f", "func k(p: uniq/((ref/i32 during b) -> i32) during o, x: ref/i32 during a, w: ref/i32 during b) -> i32\n    origin a outlives b\n    let y: uniq/((ref/i32 during a) -> i32) during o = p@move\n    return 0\n", "UnprovenOriginContract_Kd p@move", "the 1st parameter requires b == a, which is not proven")]
+    [InlineData("m2_f_r", "struct Reader<T>\n    let call: (T) -> i32\n\nfunc k(p: Reader<uniq/((ref/i32 during b) -> i32) during o>, x: ref/i32 during a, w: ref/i32 during b) -> i32\n    origin a outlives b\n    let y: Reader<uniq/((ref/i32 during a) -> i32) during o> = p@move\n    return 0\n", "UnprovenOriginContract_Kd p@move", "the 1st parameter requires b == a, which is not proven")]
+    public void AnEqualityMemberFitsBothDirections(string form, string body, string records, string? label)
+        => OriginRelationDiagnosticTest.AssertRecords(form, body, records, label);
 
     // G216 (a) T2, U2.1 (G216a-PLAN.md §3; ported from held/g216a-r3's rows and R4's implementation reviews 1-3): SPEC 15.3.7, 15.6.1,
     // 10.7 and the owner's (a): every Callable comparison judges the implementation's own well-formedness from the target's own

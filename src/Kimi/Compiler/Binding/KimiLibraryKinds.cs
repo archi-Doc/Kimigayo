@@ -153,19 +153,4 @@ internal readonly record struct IntrinsicDisposition(DispositionKind Kind, Intri
 {
     // IMPL 21.3.4's family form `#Intrinsic("Family", "Member")`: whether an id is a family, whose declarations each name its member.
     internal static bool TakesMember(IntrinsicId id) => id is IntrinsicId.Fail or IntrinsicId.Instruction or IntrinsicId.InterruptEntry;
-
-    // SPEC 5.2, 7.7.3 (the owner's O-21 (ii)): the written inputs, whether an intrinsic's contract performs an access that needs
-    // write capability through the raw pointer it takes as a parameter: a construction at `storage`, a relocation's destination and source
-    // (the source as a Take), an in-place destruction and a volatile write at `storage`; a Dictionary entry's placement is the
-    // DictionaryStorage.placeEntry body. Raw.release, Raw.slice and Raw.readVolatile write nothing.
-    internal static bool WritesThrough(IntrinsicId id, int parameter) => id switch
-    {
-        IntrinsicId.RawInitialize or IntrinsicId.DestroyValues or IntrinsicId.VolatileWrite => parameter == 0,
-        IntrinsicId.MoveBytes => parameter is 0 or 1,
-        _ => false,
-    };
-
-    // SPEC 5.2.1 condition 3, 5.6, 7.7.3 (G1611): whether an intrinsic's contract gives its result a provenance of its own, a new
-    // allocation's, derived from none of its arguments (ClosureEffects.HoldsOf).
-    internal static bool FreshResult(IntrinsicId id) => id is IntrinsicId.RawAllocate or IntrinsicId.TryAllocateBytes;
 }

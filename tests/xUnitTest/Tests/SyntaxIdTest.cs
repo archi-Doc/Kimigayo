@@ -10,7 +10,7 @@ namespace XunitTest;
 /// a pass that follows a parse or an edit, and a node outside the tree takes the next id at its first semantic write.</summary>
 public partial class SyntaxIdTest
 {
-    // A struct with a synthesized constructor, a try over an Option (selected while binding) and formatting, so Binding synthesizes nodes.
+    // A struct with a synthesized constructor and formatting, so Binding synthesizes nodes, and a try over an Option, which synthesizes none.
     private const string Source =
         "struct Point\n    public var x: i32 = 1\n    public let y: i32 = 2\n" +
         "func source() -> i32? => .Some(1)\nfunc run() -> bool?\n    let n = try source()\n    return .Some(n == 1)\n" +
@@ -52,12 +52,8 @@ public partial class SyntaxIdTest
         var version = c.Kotonoha.Syntax.Version;
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
 
-        // The try is selected for an Option while binding, which edits its arms; the none Pattern joined the tree after numbering.
         var table = c.Kotonoha.Syntax;
         Assert.Equal(version, table.Version);
-        var attempt = PreOrder(c.Kotonoha.RootKoto).OfType<TryKoto>().Single();
-        Assert.Same(table, attempt.Arms[1].Pattern.SyntaxOwner);
-        Assert.True(attempt.Arms[1].Pattern.SyntaxId > table.ParsedCount);
 
         var ids = table.Nodes.ToArray();
         var library = c.Library.Kotonoha.Syntax.Nodes.ToArray();

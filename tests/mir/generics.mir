@@ -13,8 +13,8 @@ fn largest @4
   _5: ref/Array<T> temp (Subject) @24 s1
   _6: ArrayIterator<T> temp @22 s1
   _7: Option<ref/T> temp (Subject) @22 s1
-  _8: uniq/ArrayIterator<T> temp @102 s1
-  _9: isize temp @109 s1
+  _8: uniq/ArrayIterator<T> temp @80 s1
+  _9: isize temp @87 s1
   _10: ref/T var value @23 s2
   _11: () temp @25 s2
   _12: () temp @26 s3
@@ -24,7 +24,7 @@ fn largest @4
   _16: ref/T temp @29 s3
   _17: () temp @31 s4
   _18: T temp (Assigned) @32 s4
-  _19: isize temp @110 s1
+  _19: isize temp @88 s1
   _20: T temp @37 s1
   _21: T temp (Result) @4
   _22: T temp @37 s1
@@ -44,8 +44,8 @@ fn largest @4
       goto bb2 @22 s1
   bb2:
       StorageLive(_7) @22 s1
-      StorageLive(_8) @102 s1
-      _8 = &uniq two-phase _6: uniq/ArrayIterator<T> @102 s1
+      StorageLive(_8) @80 s1
+      _8 = &uniq two-phase _6: uniq/ArrayIterator<T> @80 s1
       _7 = next(move _8) -> bb6 @22 s1
   bb3:
       StorageDead(_6) @22 s1
@@ -55,15 +55,15 @@ fn largest @4
     * _20 = copy _3 @37 s1
       goto bb24 check bb25 @36 s1
   bb4:
-      StorageLive(_19) @110 s1
-      _19 = discriminant(_7) @110 s1
-      switch copy _19 [1: bb14, otherwise: bb5] @110 s1
+      StorageLive(_19) @88 s1
+      _19 = discriminant(_7) @88 s1
+      switch copy _19 [1: bb14, otherwise: bb5] @88 s1
   bb5:
       unreachable @22 s1
   bb6:
-      StorageLive(_9) @109 s1
-      _9 = discriminant(_7) @109 s1
-      switch copy _9 [0: bb7, otherwise: bb4] @109 s1
+      StorageLive(_9) @87 s1
+      _9 = discriminant(_7) @87 s1
+      switch copy _9 [0: bb7, otherwise: bb4] @87 s1
   bb7:
       StorageLive(_10) @23 s2
       _10 = move (_7 as case 0).0 @23 s2
@@ -81,8 +81,8 @@ fn largest @4
       _11 = const () @25 s3
       StorageDead(_11) @25 s2
       StorageDead(_10) @23 s2
-      StorageDead(_9) @109 s1
-      StorageDead(_8) @102 s1
+      StorageDead(_9) @87 s1
+      StorageDead(_8) @80 s1
       StorageDead(_7) @22 s1
       goto bb2 @25 s2
   bb9:
@@ -114,9 +114,9 @@ fn largest @4
       _4 = const () @22 s1
       goto bb15 @22 s1
   bb15:
-      StorageDead(_19) @110 s1
-      StorageDead(_9) @109 s1
-      StorageDead(_8) @102 s1
+      StorageDead(_19) @88 s1
+      StorageDead(_9) @87 s1
+      StorageDead(_8) @80 s1
       StorageDead(_7) @22 s1
       goto bb3 @4
   bb16:
@@ -184,84 +184,75 @@ fn unwrapTry @61
   _1: Option<T> arg x @63
   _2: T temp @70
   _3: Option<T> temp (Subject) @71
-  _4: isize temp @74
-  _5: T var $try.value @78 s1
-  _6: isize temp @112
-  _7: Option<T> temp @116 s2
-  _8: Option<T> temp (Result) @61
-  _9: Option<T> temp @116 s2
-  s1: lexical in s0 @74
-  s2: lexical in s0 @112
+  _4: isize temp @70
+  _5: T var $try.value @70 s1
+  _6: Option<T> temp @70 s2
+  _7: Option<T> temp (Result) @61
+  _8: Option<T> temp @70 s2
+  s1: lexical in s0 @70
+  s2: lexical in s0 @70
   bb0:
       StorageLive(_2) @70
       StorageLive(_3) @71
     * _3 = move _1 @72
-      StorageLive(_4) @74
-      _4 = discriminant(_3) @74
-      switch copy _4 [0: bb3, otherwise: bb2] @74
+      StorageLive(_4) @70
+      _4 = discriminant(_3) @70
+      switch copy _4 [0: bb3, otherwise: bb2] @70
   bb1:
-      StorageDead(_6) @112
-      StorageDead(_4) @74
-      drop _3 -> bb19 [open ((_ as case 0) open (.0 elide))] @71
+      StorageDead(_4) @70
+      drop _3 -> bb17 [open ((_ as case 0) open (.0 elide))] @71
   bb2:
-      StorageLive(_6) @112
-      _6 = discriminant(_3) @112
-      switch copy _6 [1: bb6, otherwise: bb5] @112
+      StorageLive(_6) @70 s2
+    * _6 = Adt case 1(): Option<T> @70 s2
+      goto bb14 check bb15 @70 s2
   bb3:
-      StorageLive(_5) @78 s1
-      _5 = move (_3 as case 0).0 @78 s1
-    * _2 = move _5 @81 s1
-      drop _5 -> bb4 [elide] @78 s1
+      StorageLive(_5) @70 s1
+      _5 = move (_3 as case 0).0 @70 s1
+    * _2 = move _5 @70 s1
+      drop _5 -> bb4 [elide] @70 s1
   bb4:
-      StorageDead(_5) @78 s1
-      goto bb1 @80
+      StorageDead(_5) @70 s1
+      goto bb1 @70
   bb5:
-      unreachable @70
-  bb6:
-      StorageLive(_7) @116 s2
-    * _7 = Adt case 1(): Option<T> @116 s2
-      goto bb16 check bb17 @89 s2
-  bb7:
       return @61
+  bb6:
+      _0 = move _7 @61
+      goto bb5 @61
+  bb7:
+      drop _1 -> bb8 [elide] @63
   bb8:
-      _0 = move _8 @61
-      goto bb7 @61
-  bb9:
-      drop _1 -> bb10 [elide] @63
-  bb10:
       StorageDead(_1) @63
-      goto bb8 @61
-  bb11:
+      goto bb6 @61
+  bb9:
       StorageDead(_2) @70
+      goto bb7 @61
+  bb10:
+      StorageDead(_4) @70
+      drop _3 -> bb11 [open ((_ as case 0) elide)] @71
+  bb11:
+      StorageDead(_3) @71
       goto bb9 @61
   bb12:
-      StorageDead(_6) @112
-      StorageDead(_4) @74
-      drop _3 -> bb13 [open ((_ as case 0) elide)] @71
+      drop _6 -> bb13 [elide] @70 s2
   bb13:
-      StorageDead(_3) @71
-      goto bb11 @61
+      StorageDead(_6) @70 s2
+      goto bb10 @61
   bb14:
-      drop _7 -> bb15 [elide] @116 s2
+      _7 = move _6 @70 s2
+      goto bb12 @70 s2
   bb15:
-      StorageDead(_7) @116 s2
-      goto bb12 @61
+      _8 = move _6 @70 s2
+      drop _6 -> bb16 [elide] @70 s2
   bb16:
-      _8 = move _7 @89 s2
-      goto bb14 @89 s2
+      StorageDead(_6) @70 s2
+      unreachable check bb1 @70
   bb17:
-      _9 = move _7 @89 s2
-      drop _7 -> bb18 [elide] @116 s2
-  bb18:
-      StorageDead(_7) @116 s2
-      unreachable check bb1 @89
-  bb19:
       StorageDead(_3) @71
       _0 = Adt case 0(move _2): Option<T> @67
-      drop _2 -> bb20 [elide] @70
-  bb20:
+      drop _2 -> bb18 [elide] @70
+  bb18:
       StorageDead(_2) @70
-      drop _1 -> bb21 [elide] @63
-  bb21:
+      drop _1 -> bb19 [elide] @63
+  bb19:
       StorageDead(_1) @63
       return @67

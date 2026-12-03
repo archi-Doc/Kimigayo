@@ -324,8 +324,8 @@ public sealed partial class Binding
 
     // SPEC 10.4 step 1 and its exception (PLAN G814): two fits of one argument compared position by position. Both walk its syntax
     // alike, a nested literal's operation following its own positions (FitElement), so the walk runs from each range's end. Where one
-    // fit holds a part whole (an operation with no positions: at a bare atom, an unbound slot that takes it whole, or a join at an open
-    // Type) and the other records the part's positions, the part's own classes are compared and the other's positions skipped: no
+    // fit holds a part whole (an operation with no positions: at a bare atom, an unbound slot that takes it whole, or a join, one value
+    // at every Type) and the other records the part's positions, the part's own classes are compared and the other's positions skipped: no
     // position within it is compared; two parts that both record positions are walked into. The root is that case too: an argument held
     // at a bare atom has no positions. Ranges that do not end together are a broken contract (InternalInvariant_Kd at the argument).
     private bool ComparePositions(
@@ -474,8 +474,8 @@ public sealed partial class Binding
         // SPEC 10.5.1: an inapplicable candidate's failed check of a part against its expected Type (TakeTrialChecked).
         internal CheckedPartFailure? CheckedFailure { get; set; }
 
-        // SPEC 10.5.1 bullet 1 (ArgFlow rulings 160 C3, 171 C2): the trial left a checked part unqueried under the argument probe
-        // (ProbedResultOpen), which gives the part no class: applicable, the candidate makes the call not independently typable
+        // SPEC 10.5.1 bullet 1 (ArgFlow rulings 160 C3, 171 C2): the trial left a checked part unqueried at a classified position
+        // (ClassifiedResultOpen), which gives the part no class: applicable, the candidate makes the call not independently typable
         // whatever the others give, so the call defers unranked (ClassifySelection, SolveSelected).
         internal bool Deferred { get; set; }
 
@@ -485,6 +485,9 @@ public sealed partial class Binding
         internal IdentityClasses? CallableRead { get; set; }
 
         internal IdentityClasses? RequiredRead { get; set; }
+
+        // A function reference row's trial facts (FunctionReferenceApplicability).
+        internal ReferenceFailure ReferenceFailure { get; set; }
     }
 
     // SPEC 7.7.3, 8.10: the parameter whose Callable Constraint does not permit its closure argument's minimum call receiver.

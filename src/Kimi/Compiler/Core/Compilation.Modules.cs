@@ -244,12 +244,12 @@ public partial class Compilation
         }
 
         // IMPL A.4, 21.3.2: a module's ordinal is below SyntaxTable.LibraryModule, so a graph of more modules is refused here, before
-        // any ordinal is narrowed: one Resource record at the root project file, and no source module is established (AnalyzesNoModule).
+        // any ordinal is narrowed: one Resource record at the unit's input, and no source module is established (AnalyzesNoModule).
         // The module Kotonohas and per-module dictionaries built above stay, unused, until the Compilation is released.
         if (modules.Length > SyntaxTable.LibraryModule)
         {
             this.Diagnostics.Report(
-                DiagnosticPartition.Input, DiagnosticCode.ModuleCountLimit_Kd, this.Project.FilePath, (long)modules.Length, (long)SyntaxTable.LibraryModule);
+                DiagnosticPartition.Input, DiagnosticCode.ModuleCountLimit_Kd, this.Project.Input, (long)modules.Length, (long)SyntaxTable.LibraryModule);
             modules = [];
         }
 

@@ -6,7 +6,7 @@
 // reports as the output's (DECISIONS R5-M169). A sharing failure: another handle holds the file (32 or 33); an access denial is not one.
 // Readers: Build (ArtifactFiles, EmissionArtifacts, NativeToolchain), restore's lock output and kimi test's runner steps
 // (TestCommand), and Testing: a passing case's log cleanup and the case's temporary directory's recovery (TestWorker) and the
-// retention lock (TestResultStore).
+// retention lock and pruning (TestResultStore).
 // Input: an exception. Output: whether it is the row's failure.
 // Invariants: each row is a pure test of the exception's type and HResult, with no side effects.
 // Must not: classify an input read (CheckInputSource.IsReadFailure, SPEC 23.2.1), or decide what a failure does (retry, report,

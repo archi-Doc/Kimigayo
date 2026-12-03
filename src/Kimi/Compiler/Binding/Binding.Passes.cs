@@ -150,6 +150,7 @@ public sealed partial class Binding
         this.memberWalks = 0;
         this.unreadIdentityWork = 0;
         this.termWalks = 0;
+        this.relationVisits = 0;
         this.slotWalks = 0;
         this.slotVariables = 0;
         this.baseSteps = 0;

@@ -288,9 +288,8 @@ public class CompilationSpecificationTest
     [Fact]
     public void SettingMustSpecifyExactlyOneValue()
     {
-        foreach (var setting in new CompileTimeSetting?[]
+        foreach (var setting in new CompileTimeSetting[]
         {
-            null,
             new(),
             new() { Bool = false, Integer = 0 },
             new() { Bool = true, String = string.Empty },
@@ -299,7 +298,7 @@ public class CompilationSpecificationTest
         })
         {
             var compilation = Compilation.CreateForTest();
-            compilation.Project.ProjectFile.CompileTimeSettings["feature"] = setting!;
+            compilation.Project.ProjectFile.CompileTimeSettings["feature"] = setting;
             Assert.False(compilation.Prepare("x86_64-pc-windows-msvc"));
         }
     }
@@ -312,19 +311,21 @@ public class CompilationSpecificationTest
         Assert.False(compilation.Prepare("x86_64-pc-windows-msvc"));
     }
 
-    // IMPL 20.2.2: Compilation's fallback order, the project's own LangVersion, else its solution's (set at the unit's load:
-    // SolutionInputTest.ALoadedUnitCarriesItsSelectionsSettings), else the current version; an unsupported one is never ignored.
+    // IMPL 20.2.2: the unit's language version (Project.LanguageVersion): its own LangVersion, else its solution's (set at the unit's
+    // load: SolutionInputTest.ALoadedUnitCarriesItsSelectionsSettings), else the current version; an unsupported one is never ignored.
     [Fact]
     public async Task LanguageVersionIsInheritedOverridableAndNeverSilentlyIgnored()
     {
         var project = Compilation.CreateForTest().Project;
         project.ProjectFile.OutputKind = OutputKind.Library;
         project.SolutionLanguageVersion = "future";
+        Assert.Equal("future", project.LanguageVersion);
         Assert.False(await project.Check(TestContext.Current.CancellationToken));
         Assert.Null(project.BuildMetadata);
         project.ProjectFile.LangVersion = Compilation.CurrentLanguageVersion;
         Assert.True(await project.Check(TestContext.Current.CancellationToken));
         Assert.Equal(Compilation.CurrentLanguageVersion, project.BuildMetadata?.LanguageVersion);
+        Assert.Equal(project.LanguageVersion, project.BuildMetadata?.LanguageVersion);
     }
 
     [Fact]

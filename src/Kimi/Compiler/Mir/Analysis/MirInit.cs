@@ -44,11 +44,11 @@
 // MirBuilder.Replace published as MirLocalRole.Assigned), as a path without it goes around the overwrite (SPEC 13.7.1; DECISIONS
 // R4-M62), so a kept definition is a first placement; a broken one is InternalInvariant_Kd at the location. An edge of a case test
 // makes each Case path it excludes vacuous (Edge; PLAN G220), and a tested Place's Case changes only by a definition or a storage event
-// of an ancestor-or-self, which clears or sets that vacuity with its subtree: the tested Places are builder temps (match and try
-// Subjects, MirBuilder.HoldSubject; for Subjects; Formatting's Results), which no exclusive borrow, Reborrow or write through a reference
-// reaches after their test (a guard candidate is a shared Ref); only the pass edge's Pattern and Bind read a Downcast Place; and a
-// narrowed path lies only under Case payloads and Tuple elements (SPEC 14.8.1), never under a struct with a drop. A producer breaking
-// this would let A2 Elide a live payload, so it is a contract.
+// of an ancestor-or-self, which clears or sets that vacuity with its subtree: the tested Places are builder temps (match and try Subjects,
+// MirBuilder.HoldSubject; for Subjects; Formatting's Results), which no exclusive borrow, Reborrow or write through a reference reaches
+// after their test (a guard candidate is a shared Ref); only the pass edge's Pattern and Bind, and a try's payload moves on its two edges
+// (MirBuilder.Try), read a Downcast Place; and a narrowed path lies only under Case payloads and Tuple elements (SPEC 14.8.1), never under
+// a struct with a drop. A producer breaking this would let A2 Elide a live payload, so it is a contract.
 // Must not judge Take eligibility (Binding's), decide a Drop (A2's), apply a derived-problem rule (MirReport's) or copy the body per view.
 
 using Kimi.Diagnostics;

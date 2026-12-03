@@ -10,7 +10,7 @@
 // InternalInvariant_Kd at a broken input contract, an inexact body reaching FunctionCodegen.Write among them (IC's contract: every such
 // body has a kept Error, so check rejects its program; DECISIONS R5-M96, R5-M185), each keyed by its location (Locate; a record carries
 // no fact; DECISIONS R5-M65),
-// and, for a module neither written nor explained, InternalInvariant_Kd at the project. A publication failure (settings, native supplies,
+// and, for a module neither written nor explained, InternalInvariant_Kd at the unit's input. A publication failure (settings, native supplies,
 // the backend or the file system) is EmissionArtifacts.Publish's own record in the same partition (DECISIONS R5-M165), which Project renders.
 // A broken contract checked without a subject throws (a closed table without a row, a missing fact, a framework operation's contract); it
 // ends generation unrecorded here, and the command renders it as the Emission result's fault, CheckFaulted_Kd (DIAGNOSTICS rule 9;
@@ -30,7 +30,7 @@
 // and src/Benchmark's measurements, which read its records) passes this gate, and none runs the old generator: MIR code generation is the
 // one code generator since G4 (DECISIONS R5-M160), and R6-gen's G7 deleted the old one (DECISIONS R5-M162). One ModuleCodegen per
 // compilation keeps MIR code generation's storage, made for the target's row (TargetProfile.Find); a target without a row reaching
-// generation is a broken contract, InternalInvariant_Kd at the project.
+// generation is a broken contract, InternalInvariant_Kd at the unit's input.
 // Must not: decide acceptance again, return failure text or fall back to the old generator.
 
 using System.Runtime.InteropServices;
@@ -87,7 +87,7 @@ public partial class Compilation
 
         if (this.mir is not { } program || this.instances is not { } collector)
         {
-            this.Diagnostics.Report(DiagnosticPartition.Emission, DiagnosticCode.InternalInvariant_Kd, this.Project.FilePath);
+            this.Diagnostics.Report(DiagnosticPartition.Emission, DiagnosticCode.InternalInvariant_Kd, this.Project.Input);
             return false;
         }
 
@@ -100,7 +100,7 @@ public partial class Compilation
         // never reaches generation.
         if (TargetProfile.Find(this.TargetTriple.Value) is not { } row)
         {
-            this.Diagnostics.Report(DiagnosticPartition.Emission, DiagnosticCode.InternalInvariant_Kd, this.Project.FilePath);
+            this.Diagnostics.Report(DiagnosticPartition.Emission, DiagnosticCode.InternalInvariant_Kd, this.Project.Input);
             return false;
         }
 
@@ -116,7 +116,7 @@ public partial class Compilation
 
         if (generator.Records.Count == 0)
         {
-            this.Diagnostics.Report(DiagnosticPartition.Emission, DiagnosticCode.InternalInvariant_Kd, this.Project.FilePath);
+            this.Diagnostics.Report(DiagnosticPartition.Emission, DiagnosticCode.InternalInvariant_Kd, this.Project.Input);
         }
 
         foreach (var record in generator.Records)
@@ -129,7 +129,7 @@ public partial class Compilation
 
     // K package 4.10: the items of the output roots, an Application's startup body (then, with a platform, its witnesses' in
     // PlatformRows' order, positional: PlatformRoots), a test build's discovered tests or a Library's every root the collector generates;
-    // false, recorded, when one has no item or a test build's catalog is another version's (at the project) or a slot is undecided (at the
+    // false, recorded, when one has no item or a test build's catalog is another version's (at the unit's input) or a slot is undecided (at the
     // root's site, as the collector records it at a VTable's).
     private bool OutputRoots(Mir.MirProgram program, Backend.InstanceCollector collector)
     {
@@ -141,7 +141,7 @@ public partial class Compilation
         {
             if (this.Tests.Version != program.Version)
             {
-                this.Diagnostics.Report(DiagnosticPartition.Emission, DiagnosticCode.InternalInvariant_Kd, this.Project.FilePath);
+                this.Diagnostics.Report(DiagnosticPartition.Emission, DiagnosticCode.InternalInvariant_Kd, this.Project.Input);
                 return false;
             }
 
@@ -175,7 +175,7 @@ public partial class Compilation
 
         if (roots.Contains(-1))
         {
-            this.Diagnostics.Report(DiagnosticPartition.Emission, DiagnosticCode.InternalInvariant_Kd, this.Project.FilePath);
+            this.Diagnostics.Report(DiagnosticPartition.Emission, DiagnosticCode.InternalInvariant_Kd, this.Project.Input);
             return false;
         }
 
