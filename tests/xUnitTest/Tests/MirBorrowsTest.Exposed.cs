@@ -4725,9 +4725,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("qTupScalarReadOk", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("ePastScalarOk", "")] // V, past a raw/u8 layer only a u8 is stored (5.7 Calls)
     [InlineData("ePastScalarU64Ok", "")] // V, as ePastScalarOk over a u64
-    [InlineData("ePastScalarBad", "ePastScalarBad: kk = 2")] // I, x used after
+    [InlineData("ePastScalarBad", "")] // I until raw C A3a (x used after); V by S1-h18 (the stored raw pointer carries no Loan and reaches no holder), FIRST raw C A3a (P-d)
     [InlineData("ePastTupScalarOk", "")] // V, past a Tuple of raw/u8 layers only u8s are stored
-    [InlineData("ePastTupScalarBad", "ePastTupScalarBad: kk = 2")] // I, x used after
+    [InlineData("ePastTupScalarBad", "")] // I until raw C A3a (x used after); V by S1-h18 (the stored raw pointers carry no Loan and reach no holder), FIRST raw C A3a (P-d)
     [InlineData("ePutScalarOk", "")] // V, a parameter's raw/u8 admits no Loan (5.7 Calls)
     [InlineData("ePutScalarHOk", "")] // V, as ePutScalarOk into a Loan-holding holder
     [InlineData("dW2Bad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
@@ -4789,7 +4789,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("rvPastU8OwnBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("rvPastU8Ok", "")] // V, past a parameter's raw/u8 layer the u8 admits no raw/u8 own value (15.6.4's oneLayer)
     [InlineData("rvPastU8UniqOk", "")] // V
-    [InlineData("rvPastU8UniqBad", "rvPastU8UniqBad: y@follow = 5")] // I, x itself receives v, which addresses t
+    [InlineData("rvPastU8UniqBad", "")] // I until raw C A3a (x itself receives v, which addressed t); V by S1-h18 and S2-h5 (v carries no Loan and no address), FIRST raw C A3a (P-d)
     [InlineData("rvCompRawBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("rvCompTupBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("rvCompRawOk", "")] // V
@@ -4877,7 +4877,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("caseBuiltLocal", "caseBuiltLocal: var a: i32 = 0")] // I (O-364 (a); O-383 (b) bounds a call's result only): a value the body built, its Err payload returned past a's end
     [InlineData("callFieldSafeBad", "callFieldSafeBad: a = 2")] // I (O-364 (a)): a struct Field of a call's result, which O-383 (b) does not bound
     [InlineData("tryErrRefRead", "")] // V (O-383 (b); I before the Middle's reading of 2026-11-17): a Copy out of the payload through a shared reference to the result is bounded like a Move
-    [InlineData("caseOwnValueBad", "caseOwnValueBad: var a: i32 = 0")] // I: the Err Case, u64, holds v's own value, which the payload Type does not show; kk = 2 since the A5 landing (MirBorrows.Holders' Mixing: a result that keeps by Value an input that may carry a Loan is no Case bound), and `var a` a record on a program rejected anyway (DECISIONS Q13)
+    [InlineData("caseOwnValueBad", "")] // V by 15.6 :63 (`e` of `.Err(let e)` carries no Loan, and spare is raw: S1-h18), FIRST raw C A3a (fold r5, P-m); until then `var a` rested on the Err Case's own value
     [InlineData("rvCaseNestedTryOk", "")] // V (O-383 (b), a Case payload of a Case payload): through Ok then Err the result holds a Full; two `try`s
     [InlineData("rvCaseOptionOk", "")] // V (O-383 (b)): through Some then Err, a fallible iterator's `Option<Result<..>>`
     [InlineData("rvCaseNestedOk", "")] // V (O-383 (b)): the same by two nested matches
@@ -5008,7 +5008,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("tCallPartRefillOk", "")] // V (O-437 (b)): the Call into a part, then a whole refill by wrap
     [InlineData("tCallPartKeepsBad", "tCallPartKeepsBad: a = 2; tCallPartKeepsBad: b = 2")] // I (15.6.4): writing v.p ends none of v's Loans; errOf's Err payload keeps w's value; a and b counted (Q13)
     [InlineData("tKeepsRefillOk", "")] // V (O-383 (b)): the KeepsSourced value completely replaced by mk(a)'s result before the read
-    [InlineData("tKeepsBad", "tKeepsBad: b = 2")] // I (15.6.4): errOf's Err payload keeps w's value; b counted (Q13; R4-M220 approximation (1))
+    [InlineData("tKeepsBad", "")] // V by 15.6 :63 (errOf's Err payload keeps w's value, a raw pointer that carries no Loan: S1-h18), FIRST raw C A3a (fold r5, P-m); `b = 2` until then
     [InlineData("tThroughDirectRefillOk", "")] // V (l. 548; O-437 (b)): w2 refilled by wrap before it is stored through rw; w1 holds only wrap's results
     [InlineData("tThroughDirectBad", "tThroughDirectBad: a = 2")] // I (l. 548): w1 receives w2's value, whose r the body formed
     [InlineData("tLoopScopeOk", "")] // V (l. 547; O-383 (b)): res2 completely replaced by mk(b)'s result before the back edge

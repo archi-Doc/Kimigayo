@@ -7,7 +7,8 @@ namespace Kimi.Compiler;
 // layer's Origin can keep (StoredStep, which A5's addresses read), the borrows it belongs to (RawMembers, A5's holding walk), the parts a
 // written input holds at its own address (OwnLayers) and the borrows each stated layer there belongs to among a call's inputs
 // (LayerMembers), which A5's Cover reads, a Place's key (PlaceKey) one step along its path (Select, Base) or to the part at its own
-// address (Leading; C-189, C-211), which A5's pun rule reads, whether a declaration states a
+// address (Leading; C-189, C-211), which A5 reads (Select: its Place walk until A3a, MirBorrows.Lent; Leading: W's designation
+// judge until A3b, MirBorrows.Reach's Designates), whether a declaration states a
 // layer without an Origin (RawStated, Binding's), the stored parts through which a walk reaches the instance storing it
 // (StoredParts, retention's), the Type a declaration writes at a stored part's inline positions (WrittenAt, DECISIONS BU-58, A5's
 // addresses), whether a Type states Unstated (StatesUnstated), which only a kept part does (MirValidator's Local row), and SPEC 5.2's
@@ -180,7 +181,7 @@ internal sealed partial class TyCtxt
 
     // SPEC 5.2.1 Retained dependencies, 5.7 Calls, Reading and Writing a Field, 15.6.4 (PLAN G583, G598, C-189): the parts the value at a
     // Place's key holds at its own address, Binding's one reading (Binding.OwnLayers), so that the storage walk's output fold and A5's
-    // covering and pun rule enumerate the same raw layers by one criterion. Input: a PlaceKey: a call input's PlaceKey.Root(input) (a
+    // covering and W's keys enumerate the same raw layers by one criterion. Input: a PlaceKey: a call input's PlaceKey.Root(input) (a
     // contract slot's declared Type under a call's substitution, no Written, no Holder, no dereference), a Closure call's receiver key
     // (ReceiverKey), an erased destruction's receiver key (ErasedReceiverKey), or a Place's key, Select's fold of its path from its root.
     // At its own address means the storage walk's by-value relation (Binding.ByValue) applied recursively at any holder: Tuple and fixed-array elements, a struct's Fields and base, an enum's

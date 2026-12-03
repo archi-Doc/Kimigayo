@@ -1,13 +1,12 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Command;
-using SimpleCommandLine;
 using Xunit;
 
 namespace XunitTest;
 
 // The command line's one option table and reader (KimiOptions.Read; IMPL 20.3, 20.3.2, 20.5, 20.6.2; the owner's O-525, O-526 and
-// O-527; PLAN G1236, G1237), on the words the parser hands a command for a line.
+// O-527; PLAN G1236, G1237), on a line's words (TataraCommand.Words), which its command receives unchanged.
 public class CommandOptionsTest
 {
     // A row: the command, its line, the values read ("name=value;...", in the table's spelling), the inputs and the invalid options'
@@ -68,15 +67,15 @@ public class CommandOptionsTest
     {
         // <D800> is a lone surrogate (G1624, O-593 (a); IMPL 20.3): a word that is not well-formed UTF-16, wherever it is read, is an
         // invalid option named by its position among the command's words, never interpreted or echoed; every other word is read as before.
-        var read = KimiOptions.Read(command, Words(line.Replace("<D800>", "\uD800", StringComparison.Ordinal)), out var words, out var invalid);
+        var read = KimiOptions.Read(command, TataraCommand.Words(line.Replace("<D800>", "\uD800", StringComparison.Ordinal)), out var words, out var invalid);
         Assert.Equal(values, string.Join(';', read.Select(x => x.Key + "=" + x.Value)));
         Assert.Equal(inputs, string.Join(' ', words));
         Assert.Equal(errors, string.Join('|', invalid));
     }
 
     // An option and a removed option are named by one rule (T-M15's Reading, now the reader's own): an option word, after its leading
-    // dashes, equals the row's name ignoring case (O-525, O-526 Q1). A quoted word arrives unwrapped, as the parser hands it on; a word
-    // without a dash is an input, and --Target=x names no row.
+    // dashes, equals the row's name ignoring case (O-525, O-526 Q1). A quoted word arrives unwrapped, as a line's words hand it on; a
+    // word without a dash is an input, and --Target=x names no row.
     [Theory]
     [InlineData("--Target", true)]
     [InlineData("-Target", true)]
@@ -87,10 +86,10 @@ public class CommandOptionsTest
     [InlineData("--Target=x", false)]
     public void ARemovedOptionIsNamedAsTheReaderBindsAnOption(string spelling, bool binds)
     {
-        var values = KimiOptions.Read(CheckCommand.Name, Words(spelling + " value"), out _, out _);
+        var values = KimiOptions.Read(CheckCommand.Name, TataraCommand.Words(spelling + " value"), out _, out _);
         Assert.Equal(binds, values.GetValueOrDefault("--Target") == "value");
         var removed = spelling.Replace("Target", "LlvmBin", StringComparison.OrdinalIgnoreCase);
-        _ = KimiOptions.Read(CheckCommand.Name, Words(removed + " value"), out _, out var errors);
+        _ = KimiOptions.Read(CheckCommand.Name, TataraCommand.Words(removed + " value"), out _, out var errors);
         Assert.Equal(binds, errors.Contains("--LlvmBin was removed: Kimi carries its toolchain."));
     }
 
@@ -120,8 +119,8 @@ public class CommandOptionsTest
     [InlineData("test", "kimi test <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --Format text|json\n  --list\n  --allow-empty\n  --no-parallel\n  --filter TEXT\n  --case ID\n  --jobs N\n  --timeout DURATION\n  --recovery-grace <value>\n  --results-dir <value>\n  --case-diagnostic-count <value>\n  --case-diagnostic-bytes <value>\n  --case-log-bytes <value>\n  --run-diagnostic-count <value>\n  --run-diagnostic-bytes <value>\n  --run-log-bytes <value>")]
     public void TheUsageIsTheTables(string command, string usage) => Assert.Equal(usage, KimiOptions.Usage(command).ReplaceLineEndings("\n"));
 
-    // Every command's usage, for the empty name (the parser's help request for every command): each Commands row's, in IMPL 20.3's
-    // order, one empty line between two; a removed option and the default command have none.
+    // Every command's usage, for the empty name (a help request naming no command): each Commands row's, in IMPL 20.3's order, one
+    // empty line between two; a removed option and the default command have none.
     [Fact]
     public void TheUsageOfEveryCommandIsEachRows()
     {
@@ -139,33 +138,12 @@ public class CommandOptionsTest
         Assert.Equal(["restore", "check", "emit", "build", "run", "tatara", "test", "toolchain", "lsp"], KimiOptions.Commands.Select(x => x.Name));
     }
 
-    // The commands CommandUnit registers are the Commands rows: the default command takes the empty name, the parser's default mark, and
-    // is no command group; every other name has exactly one row and is a command group, so every word after it reaches KimiOptions.Read.
+    // Each Commands row creates its own command (CommandUnit.Product.Execute runs it on the words after the row's name; no other list
+    // names the commands): on a unit built as the CLI builds it, the created command is the class whose Name the row holds.
     [Fact]
-    public void TheRegisteredCommandsAreTheCommandsRows()
+    public void EachCommandsRowCreatesItsCommand()
     {
-        var product = TataraCommandTest.Unit(new TataraCommandTest.SessionConsole());
-        var parser = product.Context.CreateSimpleParser(SimpleParserOptions.Standard with { ServiceProvider = product.Context.ServiceProvider });
-        Assert.Equal(string.Empty, parser.DefaultCommandName);
-        Assert.False(parser.NameToCommand[string.Empty].IsCommandGroup);
-        var named = parser.NameToCommand.Values.Where(x => x.CommandName.Length != 0).ToArray();
-        Assert.Equal(KimiOptions.Commands.Select(x => x.Name).Order(StringComparer.Ordinal), named.Select(x => x.CommandName).Order(StringComparer.Ordinal));
-        Assert.All(named, x => Assert.True(x.IsCommandGroup, x.CommandName));
-    }
-
-    // The words the parser hands a command for the line (CommandUnit's options: split, and a quoted word unwrapped).
-    private static string[] Words(string line)
-    {
-        var parser = new SimpleParser([typeof(ProbeCommand)], SimpleParserOptions.Standard with { RejectUnknownOptionNames = false, SuppressConsoleOutput = true });
-        Assert.True(parser.Parse("probe " + line));
-        return parser.CurrentCommand!.OptionSet.RemainingArguments!;
-    }
-
-    // A command that takes its arguments as every Kimi command does, with no dependency, so a parser built without a service provider
-    // can create it.
-    [SimpleCommand("probe", IsCommandGroup = true)]
-    public sealed class ProbeCommand : ISimpleCommand
-    {
-        public Task Execute(string[] args, CancellationToken cancellationToken) => Task.CompletedTask;
+        var provider = TataraCommandTest.Unit(new TataraCommandTest.SessionConsole()).Context.ServiceProvider;
+        Assert.All(KimiOptions.Commands, x => Assert.Equal(x.Name, x.Create(provider).GetType().GetField("Name")?.GetValue(null)));
     }
 }

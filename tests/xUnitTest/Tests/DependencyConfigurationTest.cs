@@ -110,6 +110,7 @@ public class DependencyConfigurationTest
     [InlineData("NativeBindings={}", new[] { NativeConfiguration.SupersededBindings })]
     [InlineData("NativeBindings={\"x86_64-pc-windows-msvc\"={codec=\"codec.lib\"}}", new[] { NativeConfiguration.SupersededBindings })]
     [InlineData("LlvmBin=\"C:/llvm/bin\"", new[] { LlvmBinRemoved })]
+    [InlineData("LlvmBin=null", new[] { LlvmBinRemoved })]
     [InlineData("Targets={\"x86_64-pc-windows-msvc\"} LlvmBin=\"C:/llvm/bin\" NativeBindings={}", new[] { LlvmBinRemoved, NativeConfiguration.SupersededBindings })]
     public void ARemovedSettingFailsTheLoad(string source, string[] notes)
     {
@@ -138,7 +139,9 @@ public class DependencyConfigurationTest
     // NativeLibraries record rules are the configuration's failures, each its own note naming its setting or position (SPEC 23.1.2),
     // never a reader exception. A failed setting reads as its default, so the configuration's rules still report (t11, t12). A settings
     // map's entries, an array's elements and a target's records are read alone (PLAN G1606, G1642): a failed entry, target or self record
-    // is left out at every occurrence of its name, a failed element alone, and its siblings' rules still report, and a nil stays as read.
+    // is left out at every occurrence of its name, a failed element alone, and its siblings' rules still report. A nil entry, element
+    // or Test.Environment value is an ill-typed value of its position and a nil target a target that is not a map, one note each at
+    // the load (IMPL 20.2, PLAN G1644).
     // A repeated setting is its own note at its key, and its value is read as a first occurrence's (PLAN G1643, IMPL 20.2). The rows are the R9 probes' (c, g, t), the review's (m: one per map
     // position; r: the moved record rules) and G1606's (from the first Dependencies row); a shorthand record's rules are ValidateSupply's.
     [Theory]
@@ -155,7 +158,6 @@ public class DependencyConfigurationTest
     [InlineData("Optimization={a=1} Test={DiagnosticCount=\"x\"}", "Optimization has an ill-typed value.", "Test has an ill-typed value.")]
     [InlineData("LlvmBin=\"x\" Optimization={a=1}", LlvmBinRemoved, "Optimization has an ill-typed value.")]
     [InlineData("Test=5", "Test must be a map.")]
-    [InlineData("Test=null", "Test must be a map.")]
     [InlineData("NativeLibraries={t={codec={Name=\"other\" Kind=\"static\" Input=\"a.lib\"}}}", SupplyNote)]
     [InlineData("Dependencies=5 Test=5", "Dependencies must be a map.", "Test must be a map.")]
     [InlineData("Dependencies=5", "Dependencies must be a map.")]
@@ -168,7 +170,6 @@ public class DependencyConfigurationTest
     [InlineData("NativeLibraries={t=5}", "NativeLibraries target 't' must be a map.")]
     [InlineData("NativeRequirements={t={{Kind=\"static\"}}}", "NativeRequirements target 't' must be a map.")]
     [InlineData("Test={Environment=5}", "Test.Environment must be a map.")]
-    [InlineData("Test={Environment=null}", "Test.Environment must be a map.")]
     [InlineData("CompileTimeSettings=5", "CompileTimeSettings must be a map.")]
     [InlineData("TestDependencies=5", "TestDependencies must be a map.")]
     [InlineData("NativeLibraries={t={{Name=\"codec\" Kind=\"static\" Input=\"a.lib\"} {Name=\"codec\" Kind=\"static\" Input=\"b.lib\"}}}", "Duplicate native entry: t/codec")]
@@ -177,13 +178,14 @@ public class DependencyConfigurationTest
     [InlineData("NativeLibraries={t={null}}", "NativeLibraries target 't' record 1 has an ill-typed value.")]
     [InlineData("NativeLibraries={t={codec=5}}", "NativeLibraries target 't' entry 'codec' has an ill-typed value.")]
     [InlineData("NativeLibraries={t={codec={Package={PackageId=\"example.codec\" PackageVersion=\"1\"} Kind=\"static\" Input=\"a.lib\"}}}", SupplyNote)]
-    [InlineData("NativeLibraries={t={codec=null}}", SupplyNote)]
+    [InlineData("NativeLibraries={t={codec=null}}", "NativeLibraries target 't' entry 'codec' has an ill-typed value.")]
+    [InlineData("NativeRequirements={t={codec=null}}", "NativeRequirements target 't' entry 'codec' has an ill-typed value.")]
     [InlineData("Dependencies={a=5 b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "Dependencies entry 'a' has an ill-typed value.", IdentityNote)]
     [InlineData("Dependencies={a=5 b=5}", "Dependencies entry 'a' has an ill-typed value.", "Dependencies entry 'b' has an ill-typed value.")]
     [InlineData("Dependencies={2=\"x\" b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "A setting name in Dependencies must be a name.", IdentityNote)]
     [InlineData("CompileTimeSettings={x=5}", "CompileTimeSettings entry 'x' has an ill-typed value.")]
     [InlineData("NativeRequirements={t=5 u={codec={Kind=\"bad\"}}}", "NativeRequirements target 't' must be a map.", RequirementNote)]
-    [InlineData("NativeRequirements={t=5 u=null}", "NativeRequirements target 't' must be a map.", "NativeRequirements target entries must be mappings.")]
+    [InlineData("NativeRequirements={t=5 u=null}", "NativeRequirements target 't' must be a map.", "NativeRequirements target 'u' must be a map.")]
     [InlineData("NativeRequirements={t={a=5 codec={Kind=\"bad\"}}}", "NativeRequirements target 't' entry 'a' has an ill-typed value.", RequirementNote)]
     [InlineData("TestDependencies={a=5 b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "TestDependencies entry 'a' has an ill-typed value.")]
     [InlineData("Dependencies={a={PackageId=\"a\" PackageVersion=\"1\"} a={PackageId=\"a\" PackageVersion=\"2\"} b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "Duplicate dependency reference name: a", IdentityNote)]
@@ -193,7 +195,14 @@ public class DependencyConfigurationTest
     [InlineData("NativeRequirements={t={1=2 codec={Kind=\"bad\"}}}", "A setting name in NativeRequirements must be a name.", RequirementNote)]
     [InlineData("NativeLibraries={t={a=5 codec={Name=\"other\" Kind=\"static\" Input=\"a.lib\"}}}", "NativeLibraries target 't' entry 'a' has an ill-typed value.", SupplyNote)]
     [InlineData("NativeLibraries={t={{Kind=\"static\" Input=\"a.lib\"}} u={codec={Name=\"other\" Kind=\"static\" Input=\"b.lib\"}}}", "A self-targeted NativeLibraries record requires a Name.", SupplyNote)]
-    [InlineData("NativeRequirements={t=null}", "NativeRequirements target entries must be mappings.")]
+    [InlineData("NativeRequirements={t=null}", "NativeRequirements target 't' must be a map.")]
+    [InlineData("NativeLibraries={t=null}", "NativeLibraries target 't' must be a map.")]
+    [InlineData("Dependencies={a=null b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "Dependencies entry 'a' has an ill-typed value.", IdentityNote)]
+    [InlineData("TestDependencies={a=null}", "TestDependencies entry 'a' has an ill-typed value.")]
+    [InlineData("CompileTimeSettings={x=null}", "CompileTimeSettings entry 'x' has an ill-typed value.")]
+    [InlineData("Alias={null \" \"}", "Alias element 1 has an ill-typed value.", "Alias requires nonempty Container paths.")]
+    [InlineData("PackageSources={null}", "PackageSources element 1 has an ill-typed value.")]
+    [InlineData("Test={Environment={X=null}}", "Test.Environment entry 'X' has an ill-typed value.")]
     [InlineData("NativeRequirements={t={codec={Kind=\"static\"} x=5}} NativeLibraries={t={codec={Input=\"a.lib\"}}}", "NativeRequirements target 't' entry 'x' has an ill-typed value.")]
     [InlineData("NativeRequirements={t={codec=5}} NativeLibraries={t={codec={Input=\"a.lib\"}}}", "NativeRequirements target 't' entry 'codec' has an ill-typed value.", "NativeLibraries entry 'codec' requires Kind \"static\" or \"import\" after requirement expansion.")]
     [InlineData("Alias={5 \" \"}", "Alias element 1 has an ill-typed value.", "Alias requires nonempty Container paths.")]
@@ -218,11 +227,21 @@ public class DependencyConfigurationTest
         Assert.Equal(notes, Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures);
     }
 
-    // A top-level nil map setting loads as empty with no note (Tinyhand's reconstruct), as on dev: the walk keeps a nil as read (PLAN
-    // G1606), and a nested nil keeps its own note (a nil target NativeConfiguration's, a nil Dependencies entry its identity note).
-    [Fact]
-    public void ATopLevelNilMapSettingLoadsAsEmpty()
-        => Assert.Empty(ProjectFile.Load(Encoding.UTF8.GetBytes("Dependencies=null"))!.Dependencies);
+    // IMPL 20.2 (PLAN G1644): a nil setting or record field is not written, so it takes its Default as an omitted key does, with no
+    // note: the loaded file is the empty file. A nil entry, target or element is an ill-typed value instead (the theory above).
+    [Theory]
+    [InlineData("Dependencies=null")]
+    [InlineData("NativeLibraries=null")]
+    [InlineData("OutputKind=null")]
+    [InlineData("Optimization=null")]
+    [InlineData("Alias=null")]
+    [InlineData("Test={Timeout=null}")]
+    [InlineData("Test=null")]
+    [InlineData("Test={Environment=null}")]
+    public void ANilSettingOrFieldIsNotWritten(string source)
+        => Assert.Equal(
+            Encoding.UTF8.GetString(TinyhandSerializer.SerializeToUtf8(new ProjectFile())),
+            Encoding.UTF8.GetString(TinyhandSerializer.SerializeToUtf8(ProjectFile.Load(Encoding.UTF8.GetBytes(source))!)));
 
     [Fact]
     public void IndentedNativeRequirementIsRead()
@@ -376,16 +395,6 @@ public class DependencyConfigurationTest
         var notes = ConfigurationNotes(c);
         Assert.Equal(4, notes.Length);
         Assert.All(new[] { "PackageId", "entry 'a'", "entry 'b'", "Alias" }, x => Assert.Single(notes, n => n.Contains(x, StringComparison.Ordinal)));
-    }
-
-    // SPEC 23.1.2: a check that reads a null map depends on that failure and is left out; the null map is one record.
-    [Fact]
-    public void ANullMapLeavesOutTheChecksThatReadIt()
-    {
-        var c = Compilation.CreateForTest();
-        c.Project.ProjectFile.Dependencies = null!;
-        Assert.False(c.Prepare(TargetProfile.Windows.Target));
-        Assert.Equal("Dependency maps and source lists must not be null.", Assert.Single(ConfigurationNotes(c)));
     }
 
     // SPEC 23.1.2: each failure of the graph is its own record at its module: each dependency setting and each requirement a supply

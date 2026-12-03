@@ -81,7 +81,7 @@ internal sealed partial class MirBorrows
     // only the drop tier takes and so hides no real one (Report records it as the depth limit, R4-M153).
     private int Conflict(int root, ReadOnlySpan<MirStep> steps, AccessKind kind, int taking, int scope, int reservation)
     {
-        var (first, rested, dropped, met) = (None, None, None, MirOutcome.None);
+        var (first, dropped, met) = (None, None, MirOutcome.None);
         this.causes.Clear();
         for (var c = this.First(root); c != None; c = this.candidates[c].Next)
         {
@@ -91,7 +91,6 @@ internal sealed partial class MirBorrows
                 met = met.Join(outcome);
                 if (!outcome.IsDecided)
                 {
-                    rested = rested == None && outcome.IsLimit ? c : rested;
                     dropped = dropped == None && outcome.IsDeep ? c : dropped;
                     continue;
                 }
@@ -105,8 +104,7 @@ internal sealed partial class MirBorrows
             }
         }
 
-        var undecided = rested == None ? dropped : rested;
-        return met.IsDecided ? first : undecided;
+        return met.IsDecided ? first : dropped;
     }
 
     // Whether a candidate of an access's check set conflicts with it (A3 5's conflicts and hits): a write, Move, exclusive borrow,
@@ -188,7 +186,6 @@ internal sealed partial class MirBorrows
     {
         var mark = Markers + candidate;
         var met = (this.markSeen[mark] == this.stamp ? MirOutcome.Decided : MirOutcome.None)
-            .Join(this.markRested[mark] == this.stamp ? MirOutcome.Limit : MirOutcome.None)
             .Join(this.drops.Count > 0 && this.markDropped[mark].Stamp == this.stamp ? MirOutcome.Deep : MirOutcome.None);
         if (met.IsNone || this.Covered(this.body.Common(this.Source(at).Scope, this.body.Locals[candidate].Source.Scope), -1, -1))
         {
@@ -197,7 +194,7 @@ internal sealed partial class MirBorrows
 
         if (!met.IsDecided)
         {
-            this.Limit(met.IsLimit ? this.Subject(at) : this.Declaration(this.markDropped[mark].Via), met);
+            this.Limit(this.Declaration(this.markDropped[mark].Via), met);
             return;
         }
 

@@ -47,7 +47,7 @@ public sealed class TataraCommandNativeTest : IDisposable
             var product = TataraCommandTest.Unit(console);
             codes.Add(await InFolder(single, async () =>
             {
-                await product.Execute(lines[i], product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(TataraCommand.Words(lines[i]), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
                 return Environment.ExitCode;
             }));
             Environment.ExitCode = 0;
@@ -210,7 +210,7 @@ public sealed class TataraCommandNativeTest : IDisposable
     {
         var console = new TataraCommandTest.SessionConsole { OnProject = onProject };
         var product = TataraCommandTest.Unit(console);
-        var command = product.Context.ServiceProvider.GetRequiredService<TataraCommand>();
+        var command = ActivatorUtilities.CreateInstance<TataraCommand>(product.Context.ServiceProvider);
         var code = await InFolder(folder, () => command.Run(new TataraCommandTest.LineStream(lines), TestContext.Current.CancellationToken));
         return (code, console.Text);
     }
@@ -270,7 +270,7 @@ public sealed class TataraCommandNativeTest : IDisposable
             var product = TataraCommandTest.Unit(console);
             var code = await InFolder(directory, async () =>
             {
-                await product.Execute("build S.kimisln", product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(["build", "S.kimisln"], product.Context.ServiceProvider, TestContext.Current.CancellationToken);
                 return Environment.ExitCode;
             });
             Environment.ExitCode = 0;

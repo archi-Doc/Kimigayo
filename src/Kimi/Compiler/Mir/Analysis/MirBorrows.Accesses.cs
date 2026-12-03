@@ -60,7 +60,7 @@ internal sealed partial class MirBorrows
     // How a block's Drop under the view destroys its Place (A3 5's access, R4-M6), as Droppings found it.
     private AccessKind Dropping(int block) => this.droppings[block].Kind;
 
-    // How each of the view's Drops destroys its Place (pre-pass, before the addresses): by what A2's
+    // How each of the view's Drops destroys its Place (pre-pass, before the receiver entries): by what A2's
     // group destroys (MirDropTable.Destroyed, as A4's Dropped reads it; SPEC 16.3.2: only the remaining parts), shallowly where no part
     // is destroyed whole (an Elide group), else as the strongest destruction among the Types destroyed whole: unclassified, then
     // observing (Destruction). Each Drop lists those Types once (droppedTypes, for its stores: Destroyed); a Drop without a row (a body

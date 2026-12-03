@@ -422,25 +422,25 @@ public sealed partial class MirBorrowsTest
     [InlineData("enumFreeShownOk", "")] // V, T = Option<u8> (oneLayer); a move
     [InlineData("neverShownOk", "")] // V, T = Never (3.1.3; oneLayer); a move
     [InlineData("fixedArrShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("abstractShownBad", "abstractShown: y@follow = 5")] // I, T bound to the caller's abstract U: checked for every U (8.15.1); a value of an abstract Type can carry a Loan (15.6)
+    [InlineData("abstractShownBad", "abstractShown: y@follow = 5")] // I: pair's destruction of its abstract U part uses the whole holder, which carries w's Loan (15.6, 15.6.6); keepS1's raw arguments retain nothing (S2-h2/h3)
     [InlineData("nestedShownOk", "")] // V, midS's contract is its signature; with U = u8 it is oneLayer (15.6.4); a move
     [InlineData("nestedRawBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("nestedTupOk", "")] // V, T bound to (U, u8) inside midT (8.15.1); accepted on dev too
     [InlineData("optResultOk", "")] // V, the result Option<u8> retains no read through value (15.6.4); a move
-    [InlineData("optResultRawBad", "optResultRaw: y@follow = 5")] // I, T = raw/u8: the payload is a raw layer the call writes in its result (15.6.4)
+    [InlineData("optResultRawBad", "")] // T = raw/u8: the payload is a raw layer the call writes in its result (15.6.4), a raw pointer whose value carries no Loan: V by S1-h18, FIRST raw C A3a (P-i)
     [InlineData("optResultRefBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("itemResultOk", "")] // V, T a Function Item Type: a Function Item value carries no Loan (15.6); a move
     [InlineData("closureOwnedResultOk", "")] // V, T a Closure capturing an owned i32: its captures hold no borrow (owner C-527 Q2 (b); 3.2.1, 15.8.2); a move
     [InlineData("closureEmptyResultOk", "")] // V, a Closure capturing nothing, the same; a move
     [InlineData("closureResultBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("closureRawCapBad", "closureRawCap: y@follow = 5")] // I, a Closure capturing an owned raw/u8 carries what its captures hold, an address (Q2 (b)): the raw layer the call writes in its result keeps the read (15.6.4)
+    [InlineData("closureRawCapBad", "")] // a Closure capturing an owned raw/u8 carries what its captures hold (Q2 (b)), a raw pointer, which carries no Loan and no address: V by S1-h18 and S2-h5, FIRST raw C A3a (P-i)
     [InlineData("closureTupleCapOk", "")] // V, a Closure capturing an owned (i32, i32) carries nothing (Q2 (b); 3.2.1, 15.8.2); a move
     [InlineData("closureValueResultBad", "closureValueResult: y@follow = 5")] // I, the Value row stays: a T by value read from pair carries its Loans, and Option<C> holds a C (15.6.4 argument sentence; O-360 (a)'s first half)
     [InlineData("fillShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("fillShownRawBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("fillRefShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("fillRefCtlOk", "")] // V, its non-generic control: the i32 storage is Origin-free (O-435 (a))
-    [InlineData("mkConcWnBad", "mkConcWnBad: y = 5")] // I, T = Wn (a u64 struct) by the callable route in f's terms (G935 ruling 16 (2))
+    [InlineData("mkConcWnBad", "")] // T = Wn (a u64 struct) by the callable route in f's terms (G935 ruling 16 (2)); what it may keep is a raw pointer's value, which carries no Loan: V by S1-h18, FIRST raw C A3a (P-i)
     public void AKeptTypesReadsAreKeptOnlyWhereItsBindingCanCarryALoan(string form, string expected)
     {
         var c = MirBuildTest.Compile(KeptBoundForms[form] + "\npublic func main() => ()\n");
