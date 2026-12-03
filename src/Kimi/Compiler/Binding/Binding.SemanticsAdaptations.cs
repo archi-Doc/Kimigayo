@@ -131,15 +131,6 @@ public sealed partial class Binding
         return result;
     }
 
-    /// <summary>Gets whether a Type is possibly a raw pointer in some admitted case (SPEC 8.15.2, 13.5.5): ResultSemantics' conservative
-    /// set, in which an abstract target may add Raw, harmlessly, since no raw operation is legal on it. A reader that publishes one answer
-    /// for every case (a Closure's receiver) reads it; a reader of one case reads that case's Type.</summary>
-    /// <param name="type">The complete Type.</param>
-    /// <param name="use">Its use, whose premises give the admitted cases and where capability queries are asked from.</param>
-    /// <returns>Whether the Type is possibly a raw pointer in some admitted case.</returns>
-    internal bool IsPointerInSomeCase(BoundType type, Koto use)
-        => type.IsPointer || (TryAdaptationSelector(type, out _) && (this.ResultSemantics(type, this.ConstraintScope(use), use) & SemanticsMask.Raw) != 0);
-
     /// <summary>Forms a short adaptation's result after its selected Semantics is known.</summary>
     /// <param name="semantics">The selected Semantics.</param>
     /// <param name="source">The complete input Type.</param>
