@@ -295,7 +295,9 @@ public sealed partial class MirBorrowsTest
     // of slotAlias, slotBoxAlias, capturedBox, capturedRaw, capturedNested and nestedReceives stores, `w@raw@raw/u8`, carries no Loan and
     // no address (SPEC 5, S1-h18; S2-h5), so their `z = 5` went (V, FIRST A3a; design §4.2); so did uniqVia's `inspect(t)`, which rested
     // on h's `s@follow@raw` carrying s's Loan as a raw value's parents (V by S1-h18 and S2-h5, FIRST A3a; raw-c ruling 77), while uniqVia
-    // keeps `y = 3`: the callee may store v into t through its `uniq` input r.
+    // keeps `y = 3`: the callee may store v into t through its `uniq` input r. Each Closure that writes through a captured pointer also
+    // writes its `var n`, so its call is Exclusive (SPEC 7.7.3: a write through a raw pointer alone leaves the call Shared, where the write
+    // is undefined behavior, 5.2.1 condition 3, and stores nothing).
     [Fact]
     public void ACallStoresPastASuppliedLayerByItsContractsInputs()
         => Assert.Equal(
@@ -409,27 +411,34 @@ public sealed partial class MirBorrowsTest
                 func capturedBox(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during a)
                     var z = 3
                     let w = z@ref
+                    let n = 0
                     let bx = Box2.init(u@follow@raw)
-                    var k = func [bx@move] (q: ref/(raw/u8) during a, v: raw/u8)
+                    var k = func [bx@move, var n] (q: ref/(raw/u8) during a, v: raw/u8)
                         unsafe => *bx.value = v
+                        n = 1
                     k(r, w@raw@raw/u8)
                     z = 5
                 func capturedRaw(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during a)
                     var z = 3
                     let w = z@ref
+                    let n = 0
                     let p = u@follow@raw
-                    var k = func [p] (q: ref/(raw/u8) during a, v: raw/u8)
+                    var k = func [p, var n] (q: ref/(raw/u8) during a, v: raw/u8)
                         unsafe => *p = v
+                        n = 1
                     k(r, w@raw@raw/u8)
                     z = 5
                 func capturedNested(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during a)
                     var z = 3
                     let w = z@ref
+                    let n = 0
                     let p = u@follow@raw
-                    var outer = func [p] (r2: ref/(raw/u8) during a, v: raw/u8)
+                    var outer = func [p, var n] (r2: ref/(raw/u8) during a, v: raw/u8)
                         unsafe => *p = null
-                        var inner = func [p] (q: ref/(raw/u8) during a, v2: raw/u8)
+                        n = 1
+                        var inner = func [p, var n] (q: ref/(raw/u8) during a, v2: raw/u8)
                             unsafe => *p = v2
+                            n = 2
                         inner(r2, v)
                     outer(r, w@raw@raw/u8)
                     z = 5
@@ -450,9 +459,11 @@ public sealed partial class MirBorrowsTest
                 func nestedReceives(r: ref/(raw/u8) during a, u: uniq/(raw/u8) during a)
                     var z = 3
                     let w = z@ref
+                    let n = 0
                     let p = u@follow@raw
-                    var outer = func [p] (r2: ref/(raw/u8) during a, v: raw/u8)
+                    var outer = func [p, var n] (r2: ref/(raw/u8) during a, v: raw/u8)
                         unsafe => *p = null
+                        n = 1
                         var inner = func (q: ref/(raw/u8) during a, pp: raw/(raw/u8) during a, v2: raw/u8) => ()
                         inner(r2, p, v)
                     outer(r, w@raw@raw/u8)
@@ -2503,7 +2514,7 @@ public sealed partial class MirBorrowsTest
     // record its complete check publishes at its line and column, labelled from S2's text before any run.
     [Theory]
     [InlineData("v1", "")] // V (G1648; S2-h2): zs's elements are raw layers stating no Origin, so the loop's writes keep nothing in zs, and the Subject Loan lives only while the Iterator does (14.6.2). A2: 2:5.
-    [InlineData("v2", "5:13 Unsupported_Kd")] // V (V1 in a Closure; S2-h2): 3:9 goes; 5:13 is MirOrigins.NestedLimit's located Unsupported_Kd, which stays. A2: 3:9, 5:13 Unsupported_Kd.
+    [InlineData("v2", "")] // V (V1 in a Closure; S2-h2): 3:9 goes. A2: 3:9, 5:13 Unsupported_Kd (the Closure's named limit on its by-reference `for` slot, gone with SPEC 7.7.3's raw rule).
     [InlineData("v3", "")] // V (G1136 p06; S2-h2): b.arr's raw/u8 elements keep nothing, so b's later read conflicts with no Loan. A2: 6:5, 9:17.
     [InlineData("v4", "")] // V (S2-h2): a read and a write of zs after the loop. A2: 4:5, 7:5, 7:10, 8:5, 8:5.
     [InlineData("v5", "")] // V (S2-h2): one next over null elements; it and o are dead at the read, and no raw layer retains. A2: 7:5, 7:10.

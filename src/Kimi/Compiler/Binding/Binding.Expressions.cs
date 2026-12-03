@@ -348,7 +348,7 @@ public sealed partial class Binding
 
         if (actual is null && expected?.Kind != BoundTypeKind.Function && node.BindingState == BindingState.Resolved &&
             node.BoundSymbol is { Kind: BindingSymbolKind.Function } item && IsValueUse(node) &&
-            (expected is not null || !this.AtArgumentPosition(node)))
+            (expected is not null || !this.AtArgumentPosition(node, item, scope)))
         {
             actual = this.BindFunctionItem(node, item, scope);
         }
@@ -677,7 +677,7 @@ public sealed partial class Binding
                 return this.CompleteDependent(array, holeCause);
             case ArrayLiteralKoto { Elements.Count: 0 } array when expected is null && this.MissingExpectationCause(array) is { } arrayCause:
                 return this.CompleteDependent(array, arrayCause);
-            case ArrayLiteralKoto array when this.TypedByPlaceRule(array, expected):
+            case ArrayLiteralKoto array when TypedByPlaceRule(expected):
                 return this.BindIndependentArrayLiteral(array, scope);
             case PropertyAccessorKoto accessor:
                 return this.BindAccessorBody(accessor, scope);

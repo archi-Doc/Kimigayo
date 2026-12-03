@@ -104,8 +104,10 @@ public class ArrayBindingTest
     // takes its own Type by the place rule, as a fill and a Dictionary literal do, and the position's fit reports the mismatch; an empty
     // one has no element Type. An expected ref/U still reaches the literal through U. At an abstract expectation (SPEC 8.2.3: a Type
     // parameter, a projection, a pair layer or a pair target, still abstract after the identity premises), which has no form to take the
-    // literal's from, and, empty, at a place decided later (SPEC 4.3.1 Places, 14.9.2), no implemented rule types it yet: the located
-    // limit stays, for valid and invalid programs alike (the owner's O-449 (a); PLAN G1123).
+    // literal's from, no implemented rule types it yet: the located limit stays, for valid and invalid programs alike (the owner's
+    // O-449 (a); PLAN G1123 (b)). An empty literal at a place decided later (SPEC 4.3.1 Places, 14.9.2 step 3; PLAN G1123 (a)) waits
+    // and takes the Type its siblings or its join form, in either order and as a Dictionary's value; with no Type formed there it has its
+    // own record, and a Dictionary literal at an element place a list literal formed is a mismatch.
     [Theory]
     [InlineData("let s: Slice<i32> = [1, 2]\n", "TypeMismatch_Kd [1, 2]")]
     [InlineData("let n: i32 = [1]\n", "TypeMismatch_Kd [1]")]
@@ -131,9 +133,17 @@ public class ArrayBindingTest
     [InlineData("func h<s/T>(value: s/T) -> i32\n    T is [2 of i32]\n    let y: T = [1, 2, 3]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd [1, 2, 3]")]
     [InlineData("func h<s/T>(value: s/T) -> i32\n    s is owner\n    T is Array<i32>\n    let y: T = [true]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd true")]
     [InlineData("func h<s/T>(value: s/T) -> i32\n    s is owner\n    let y: T = [1, 2]\n    return 0\nlet done = 0\n", "Unsupported_Kd [1, 2]")]
-    [InlineData("let w = [[1], []]\n", "Unsupported_Kd []")]
-    [InlineData("let ready = true\nlet x = if ready => [1] else => []\n", "Unsupported_Kd []")]
-    [InlineData("let x = [[]]\n", "Unsupported_Kd []")]
+    [InlineData("let w = [[1], []]\n", "")]
+    [InlineData("let w = [[], [1]]\n", "")]
+    [InlineData("let w = [1: [2], 2: []]\n", "")]
+    [InlineData("let w = [\"a\": [:], \"b\": [\"c\": 1]]\n", "")]
+    [InlineData("let ready = true\nlet x = if ready => [1] else => []\n", "")]
+    [InlineData("let x = [[]]\n", "UnresolvedBinding_Kd [[]]")]
+    [InlineData("let x = [([], 1)]\n", "UnresolvedBinding_Kd []")]
+    [InlineData("let w = [[1], [:]]\n", "UnresolvedBinding_Kd [:]")]
+    [InlineData("func k(c: bool) -> i32\n    let y = if c => [] else => []\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd []; UnresolvedBinding_Kd []")]
+    [InlineData("func k(c: bool) -> i32\n    let y = if c => [:] else => [:]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd [:]; UnresolvedBinding_Kd [:]")]
+    [InlineData("func k(c: bool, x: i64) -> i32\n    let y = if c => ([], x) else => ([], x)\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd []; UnresolvedBinding_Kd []")]
     public void ALiteralWithoutAnArrayExpectationTakesItsOwnType(string source, string records)
         => Assert.Equal(records, Records(source));
 
@@ -154,6 +164,14 @@ public class ArrayBindingTest
             "ArrayEmptyHandle",
             "var values: Array<i32> = []\nlet empty: Array<bool> = []\nrequire values.length == 0 and values.capacity == 0 and empty.indices.length == 0 else => $abort(\"empty\")\nConsole.writeLine(\"ok\")",
             "ok\n");
+
+    // SPEC 4.3.1, 14.9.2 step 3 (PLAN G1123 (a)): an empty literal at a place decided later waits and takes the Type its join or its
+    // siblings form, and the program runs: at a join (`if c => [1, 2] else => []`) and as a nested array's element (`[[1], []]`).
+    [Theory]
+    [InlineData("ArrayEmptyAtJoin", "func pick(c: bool) -> isize\n    let y = if c => [1, 2] else => []\n    return y.length\nrequire pick(true) == 2 and pick(false) == 0 else => $abort(\"join\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("ArrayEmptyNested", "let w = [[1], []]\nrequire w.length == 2 and w[0].length == 1 and w[1].length == 0 else => $abort(\"nested\")\nConsole.writeLine(\"ok\")")]
+    public void AWaitingEmptyLiteralRunsNatively(string name, string source)
+        => ScalarEmissionTest.EmitFixture(name, source, "ok\n");
 
     [Fact]
     public void EmptyHandleIsZeroedAndReleasedThroughTheRuntime()

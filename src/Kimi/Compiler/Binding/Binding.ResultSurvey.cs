@@ -122,10 +122,12 @@ public sealed partial class Binding
         }
 
         context.SetTarget(this.SelectCommonType(context.Evidence, scope, target, out var conflict));
-        if ((context.PartialEvidence || !context.HasLiteral) && context.Target is { CarriesAnyOrigin: true })
+        if (context.PartialEvidence || (!context.HasLiteral && context.Target is { CarriesAnyOrigin: true }))
         {
-            // SPEC 14.9.2, 15.6.5: a borrow result waits for every source; one fixed source's Origin is not the common Type
-            // of a later body-local Borrow.
+            // SPEC 14.9.2 step 2 with 10.5.1 (R7-M221): the survey's Type is step 2's only when it read every non-literal source;
+            // otherwise each source is classified as at a call argument (AtClassifiedPosition), an independently typable one supplying
+            // step 2's Type and a checked one awaiting it (step 3). SPEC 15.6.5: a borrow result waits for every source; one fixed
+            // source's Origin is not the common Type of a later body-local Borrow.
             context.SetTarget(null);
         }
 
