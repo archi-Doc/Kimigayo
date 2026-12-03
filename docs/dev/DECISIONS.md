@@ -40192,6 +40192,15 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (it loses independent records); the check inside `Kotonoha.AddSources` (a silent skip for API callers); consuming fold-group
     members (a clause per rule); a check at each read point (folding is module-wide); recording failing documents unparsed
     (`OnDeserialized` parses every recorded document).
+  - Amended by PLAN G1748 (R9, Q-1045, 2026-12-03; Middle's decision, design RD3): an implicit unit's name failure is at its input, the
+    failing source itself, and its result's source table holds that path. The reason for keeping a failing name out of every table
+    (the name is not established and may be ill-formed) does not hold for an implicit unit's input: its unit already publishes that
+    path (`unit.project`, "or implicit-source path", check-output.schema.json), IMPL 20.3 refuses an input path that is not well-formed
+    UTF-16 before any load, and R9-M30 already puts a missing `.kimi`'s path in its unit's table (`ProjectLoadFailed_Kd`). So the
+    G1665 owner bullet's `ProjectPreparationFailed_Kd` with IMPL 20.1's notes is at the unit's input (`Project.Input`; R9-M30's G1748
+    amendment): the root project file, or an implicit unit's `.kimi`. A project file's failing source stays out of the table
+    (`CheckServiceTest.ASourceWhoseNameFailsIsNotConsumed`); the implicit row is `CheckServiceTest.AnImplicitUnitsOwnRecordIsAtItsInput`
+    (its NFC row; fail-first: no location).
 - **R9-M28 The first word alone names the command; a request at the command word is answered by Kimi's owners (PLAN G1646, G1647)**
   (Middle, 2026-12-03; Q-991, D-1565; Major; the owner's O-625 (a), its last two sentences as the design review corrected them; under
   IMPL 20.3 as revised by it; amends R9-M20)
@@ -40373,8 +40382,40 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (check, emit, build, run, test) is at the `.kimi`. Tests: `CheckJsonOutputTest.AnImplicitUnitsInternalLoadFailureIsFaultedAtItsInput`'s
     check row and `EmissionArtifactsTest.AnExceptionEndsTheCommandsResultAsFaulted` "implicit report" (fail-first: no location).
     Mutants: the check's location on `FilePath` (the check row); `Publish` on `FilePath` (the implicit row). Held by structure:
-    `Publish`'s contract branches for an implicit unit (no load or check uses a failing diagnostic collection). Open: an implicit
-    unit's own records (`ProjectPreparationFailed_Kd`, `Unsupported_Kd`) still have no location (PLAN G1748).
+    `Publish`'s contract branches for an implicit unit (no load or check uses a failing diagnostic collection). PLAN G1748 then located an implicit unit's own records at its input (below).
+  - Amended by PLAN G1748 (R9, Q-1045, 2026-12-03; Major; design review ACCEPT WITH CONDITIONS, its C1-C3 taken, M ruling 1; R2.5, M
+    ruling 3): a unit's own whole-input records are at its input, and a result has one source entry per input path (SPEC 23.1,
+    23.1.1, 23.2.3, 23.3).
+    - R1 (`DiagnosticOwner`, 40cbd06096): a whole-input record (`Report` with a path, `RegisterPath`) and the first document registered at
+      that path share one entry, whichever comes first, in the place of its first registration, and the entry is the document's (its
+      module and whether it is an input): `pathSources` indexes every path's first entry, and `DocumentSource` gives a path's
+      document-less entry its document. A later snapshot of the path keeps its own entry (`FindDocument`, PLAN_HISTORY G175).
+      `TakeLocated` and `FirstSyntaxRecord` take a span by `Length < 0`, as `Locate` and `Compare` do. R1 alone moves no output: no
+      owner held a whole-input record and a document at one path.
+    - R2 (286eb2739d): every record about a unit's whole input passes `Project.Input` where it passed `FilePath`, 17 reads: `Project.Fail` and
+      `Unsupported`, `EmissionArtifacts.Fail`, `Compilation.Prepare`'s five, `ModuleCountLimit_Kd`, and the site-less
+      `InternalInvariant_Kd` of generation, publication and Binding. Unsupported's ground is SPEC 23.1.1 ("at its location") with
+      DIAGNOSTICS rule 3; the others' is the one location rule this entry and G1730 apply (SPEC 23.1: "a source"). `FilePath` keeps only
+      the readers that mean the project file (load, lock, graph, registration, a configured alias, the ", implicit" label) and the hover
+      module location. A project file's records do not move.
+    - Moves (Q13; location and order only, no record added or removed, no exit code or acceptance moves; the server shows no change,
+      since a record without a source already went to the same `.kimi`): an implicit unit's `Unsupported_Kd` (`kimi run A.kimi --Target
+      x86_64-unknown-linux-musl` on Windows, `--Target x86_64-unknown-none` everywhere; `build`, `emit` and `test --Target
+      x86_64-unknown-linux-gnu`), `UnsupportedTarget_Kd` (`--Target unknown-none-elf`), `UnsupportedLanguageVersion_Kd` (a solution's
+      LangVersion), the name failure of a `.kimi` not in NFC (R9-M27's G1748 amendment) and `ArtifactPublicationFailed_Kd` (`kimi emit`
+      with its output blocked) gain the `.kimi` as their source and sort first at it.
+    - Tests: `DiagnosticOwnerTest.AWholeInputRecordSharesItsDocumentsEntry` (fail-first: two entries for one path, in either order),
+      `CheckServiceTest.AnImplicitUnitsOwnRecordIsAtItsInput` (four rows; fail-first: no location),
+      `EmissionArtifactsTest.APublicationFailureIsAnInputRecordAtTheProject`'s implicit half (fail-first: no location). Mutants: R1 off
+      and the `IsInput` union (D1); a later snapshot taking the first's entry (`ReadingTextByAPathWithTwoSnapshotsFailsExplicitly`);
+      each of `Fail`, `Unsupported`, Prepare's target and language-version sites and `EmissionArtifacts.Fail` on `FilePath`. Held by
+      structure: the configuration, setting, graph and module-count sites (no implicit unit forms them), the site-less invariants (no
+      input reaches them) and R1's two spans (no whole-input record reaches a library pass's partition at a document's entry).
+    - Rejected: `Input` only in owners without the document (a clause per owner); R2 without R1 (two entries for one path where an
+      owner holds the document); merging at `Finalize`'s table (records are ordered by entry index before it, rule 6); a document report
+      where the owner holds the document (two forms per site); an owner that carries the unit's input (state in every owner); one entry
+      for every snapshot (a span names one document); a scan in `PathSource` (two lookups for one question); the `IsInput` union (it
+      depends on the order for a document that is no input); keeping the records location-less (SPEC 23.1.1, DIAGNOSTICS rule 3).
 - **R9-M31 A nil is no value (PLAN G1644)** (Middle, 2026-12-03; Major; under the owner's O-628 (c), IMPL 20.2 and SPEC 23.1.2;
   amends R9-M19 and R9-M15)
   - Rule: a setting or record field written as nil takes its Default, as an omitted key does, and its key still meets the repeat,
