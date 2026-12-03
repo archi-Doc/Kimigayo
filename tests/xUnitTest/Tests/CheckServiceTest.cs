@@ -606,6 +606,26 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.True(this.Run(project, mode).Accepted);
     }
 
+    // SPEC 23.2.1, 23.2.2, DIAGNOSTICS rule 9 (DECISIONS R9-M12, R9-M33; PLAN G1746): a source read the front end establishes keeps
+    // only an I/O or access failure as its input's failure, in a product check and in a graph (a Test-mode unit, whose resolution
+    // reads the sources); any other exception is the caller's broken contract, the check's fault at the project file. Fail-before:
+    // the Test row was Blocked, one SourceReadFailed_Kd at main.kimi.
+    [Theory]
+    [InlineData(CheckMode.Product)]
+    [InlineData(CheckMode.Test)]
+    public void AnySourceReadExceptionButIOOrAccessIsTheChecksFault(CheckMode mode)
+    {
+        var project = this.WriteProject("ReadFault", ("main.kimi", Valid));
+        var main = this.PathOf("ReadFault", "main.kimi");
+        var output = this.Run(project, mode, inputs: new FailingInputSource(main, new ArgumentException("bad")));
+
+        Assert.Equal(CheckOutcome.Faulted, output.Outcome);
+        var fault = Assert.Single(output.Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.CheckFaulted_Kd), fault.Code);
+        Assert.Equal("System.ArgumentException: bad", fault.Note);
+        Assert.Equal(SourceIdentity.FromPath(project), Location(output, fault));
+    }
+
     // SPEC 23.1.2, 23.2.2 (DECISIONS R9-M33): a dependency's unreadable source leaves the graph resolved under a lock written while it
     // was readable, and the check reports it at its own path beside the root's records (main.kimi's syntax error). Fail-before: one
     // ProjectPreparationFailed_Kd at App.kimiproj, the read's note, and no syntax record.

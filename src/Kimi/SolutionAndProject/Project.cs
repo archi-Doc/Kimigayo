@@ -457,20 +457,14 @@ public partial class Project
         return false;
     }
 
-    // Test sources were read without a handler; a failure is rethrown where the read used to happen.
+    // Reads the TestSources in ordinal order, keeping each read's content or failure.
     private static List<(string Path, SourceContent? Content, Exception? Failure)> ReadTestSources(CheckInputSource inputs, HashSet<string> testSources)
     {
         var reads = new List<(string Path, SourceContent? Content, Exception? Failure)>(testSources.Count);
         foreach (var path in testSources.Order(StringComparer.Ordinal))
         {
-            try
-            {
-                reads.Add((path, inputs.ReadSource(path), null));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                reads.Add((path, null, ex));
-            }
+            var (content, failure) = inputs.ReadSourceOrFailure(path);
+            reads.Add((path, content, failure));
         }
 
         return reads;
@@ -770,14 +764,8 @@ public partial class Project
                 continue;
             }
 
-            try
-            {
-                reads.Add((path, inputs.ReadSource(path), null));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                reads.Add((path, null, ex));
-            }
+            var (content, failure) = inputs.ReadSourceOrFailure(path);
+            reads.Add((path, content, failure));
         }
 
         return reads;
