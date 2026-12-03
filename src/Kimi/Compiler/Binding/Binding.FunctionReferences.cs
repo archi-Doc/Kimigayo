@@ -17,8 +17,8 @@ public sealed partial class Binding
 {
     // SPEC 10.5.3, 10.8, 15.3.6, G1128 R1.3 (h): where a reference row's trial failed (EvaluatedCandidate.ReferenceFailure, written once
     // by it): its slots, unbound or the located limit; the slot only per-call Origins of S would satisfy, as (Type parameter, parameters
-    // of S as bits). The dispatch reads it and proves nothing again.
-    internal readonly record struct ReferenceFailure(ReferenceSlotFailure Slots, (int Slot, ulong Parameters)? PerCallSlot);
+    // of S as bits); its comparison's failure against S (PLAN G515). The dispatch reads it and proves nothing again.
+    internal readonly record struct ReferenceFailure(ReferenceSlotFailure Slots, (int Slot, ulong Parameters)? PerCallSlot, ComparisonFailure Contract = default);
 
     // DECISIONS BU-240 (temporary, removed with (R)): a frame's first `count` slot bindings, each slot's Type, length and selector, by
     // which a part of a split search that bound one is told (InferReferencePart compares the references).
@@ -250,9 +250,9 @@ public sealed partial class Binding
 
                     if (candidateSignature is { } actual)
                     {
-                        var contract = ComparisonFailure.Shape;
-                        var structure = bound && TyCtxt.StorageMatches(required, actual);
-                        return structure && !this.DefinitionContractFits(candidateItem, required, use, null, out contract) && contract.IsCondition
+                        // PLAN G515: the trial's own comparison failure (its row's); no proof runs again to explain it (AGENTS Diagnostics).
+                        var contract = bound && TyCtxt.StorageMatches(required, actual) ? evaluated[0].ReferenceFailure.Contract : ComparisonFailure.Shape;
+                        return contract.IsCondition
                             ? this.RecordOrigin(use, new(null, this.ContractFact(use, contract, use)))
                             : this.FailMismatch(use, use, actual, required, contract);
                     }
@@ -807,6 +807,7 @@ public sealed partial class Binding
         if (parameters.Components.Count != function.Parameters.Count ||
             (explicitReference is not null && explicitReference.TypeArguments.Count != function.GenericArguments.Count))
         {
+            row.ReferenceFailure = row.ReferenceFailure with { Contract = ComparisonFailure.Shape }; // PLAN G515: S's shape (SPEC 10.5.3 step 1).
             return CandidateApplicability.Inapplicable;
         }
 
@@ -838,6 +839,7 @@ public sealed partial class Binding
                 this.DropComparisonRows(rows);
                 if (!fits)
                 {
+                    row.ReferenceFailure = row.ReferenceFailure with { Contract = this.contractFailure }; // PLAN G515: kept where it fails.
                     return CandidateApplicability.Inapplicable;
                 }
             }
