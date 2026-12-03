@@ -343,6 +343,19 @@ public sealed class CheckSchedulerTest : IDisposable
         Assert.Equal(planned, harness.Session.Units.Count != 0);
     }
 
+    // SPEC 23.2.3 (DECISIONS R9-M12, PLAN G1717): only the run's token decides its cancellation, so an OperationCanceledException that
+    // leaves a check run under a live token is the run's failure, posted with CheckDone. Fail-before: the run ended silently.
+    [Fact]
+    public async Task AnOperationCanceledExceptionOutsideTheRunsCancellationIsItsFailure()
+    {
+        await using var harness = new SchedulerHarness();
+        var exception = new OperationCanceledException();
+        harness.Session.Runner = (_, _, _, _, _) => throw exception;
+        harness.At(0).Open(this.PathOf("A.kimi"), "fine");
+        harness.At(250);
+        Assert.Same(exception, (await harness.CheckAsync()).Failure);
+    }
+
     [Fact]
     public void UnreadableInputsAreNotReportedAsAbsent()
     {
@@ -414,12 +427,20 @@ public sealed class CheckSchedulerTest : IDisposable
         public void Close(string path)
             => this.Message($"{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{{\"textDocument\":{{\"uri\":\"{LspTestClient.Uri(path)}\"}}}}}}");
 
-        /// <summary>Runs the started check to completion, processing its products as the state owner would.</summary>
+        /// <summary>Runs the started check to completion, which ends without a failure, processing its products as the state owner would.</summary>
         /// <param name="block">Whether the first unit waits until <paramref name="whileBlocked"/> ran.</param>
         /// <param name="whileBlocked">State-owner steps taken while the first unit runs.</param>
         /// <param name="beforeCommit">State-owner steps taken before re-validation is committed.</param>
         /// <returns>A task that completes after <see cref="CheckDone"/>.</returns>
         public async Task RunCheckAsync(bool block = false, Action? whileBlocked = null, Action? beforeCommit = null)
+            => Assert.Null((await this.CheckAsync(block, whileBlocked, beforeCommit)).Failure);
+
+        /// <summary>Runs the started check to completion, processing its products as the state owner would.</summary>
+        /// <param name="block">Whether the first unit waits until <paramref name="whileBlocked"/> ran.</param>
+        /// <param name="whileBlocked">State-owner steps taken while the first unit runs.</param>
+        /// <param name="beforeCommit">State-owner steps taken before re-validation is committed.</param>
+        /// <returns>The run's <see cref="CheckDone"/>.</returns>
+        public async Task<CheckDone> CheckAsync(bool block = false, Action? whileBlocked = null, Action? beforeCommit = null)
         {
             var check = this.started ?? throw new InvalidOperationException("No check was started.");
             this.started = null;
@@ -443,12 +464,10 @@ public sealed class CheckSchedulerTest : IDisposable
                 this.Session.Process(item, this.Now);
                 if (item is CheckDone done)
                 {
-                    Assert.Null(done.Failure);
-                    break;
+                    await worker;
+                    return done;
                 }
             }
-
-            await worker;
         }
 
         public async Task<List<JsonElement>> FramesAsync()

@@ -9,12 +9,12 @@ namespace Kimi.Testing;
 
 internal sealed class TestOptions
 {
-    // The options whose value is a nonnegative Int32 (IMPL 20.6.2), in the option table's order: Validate reports each that does not
-    // read, and Number reads only these.
+    // The options whose value is a nonnegative Int32 (IMPL 20.6.2), in the option table's order: Validate reports each with a value
+    // that does not read, and Number reads only these.
     private static readonly string[] Numbers =
         ["--jobs", "--case-diagnostic-count", "--case-diagnostic-bytes", "--case-log-bytes", "--run-diagnostic-count", "--run-diagnostic-bytes", "--run-log-bytes"];
 
-    private readonly Dictionary<string, string> values;
+    private readonly ILookup<string, string> values;
     private readonly List<string> inputs;
     private readonly List<string> errors;
 
@@ -27,13 +27,13 @@ internal sealed class TestOptions
     /// <summary>Gets the full path of <c>--results-dir</c>, or <see langword="null"/> for the input's default.</summary>
     internal string? ResultsDirectory { get; private set; }
 
-    internal bool List => this.values.ContainsKey("--list");
+    internal bool List => this.values.Contains("--list");
 
     internal bool Json => this.Get("--Format") == "json";
 
-    internal bool AllowEmpty => this.values.ContainsKey("--allow-empty");
+    internal bool AllowEmpty => this.values.Contains("--allow-empty");
 
-    internal int Jobs => this.values.ContainsKey("--no-parallel") ? 1 : this.Number("--jobs", Math.Max(1, Math.Min(Environment.ProcessorCount, 4)));
+    internal int Jobs => this.values.Contains("--no-parallel") ? 1 : this.Number("--jobs", Math.Max(1, Math.Min(Environment.ProcessorCount, 4)));
 
     /// <summary>Reads test's arguments (<see cref="KimiOptions.Read"/>) before any check, so the result form reads its <c>--Format</c>
     /// also when an option is invalid (<see cref="Validate"/>).</summary>
@@ -43,8 +43,8 @@ internal sealed class TestOptions
 
     /// <summary>Raises each of test's option failures as one <see cref="CommandInputException"/> (SPEC 23.1.2; IMPL 20.3, 20.6.2, 20.6.4:
     /// 2): the reader's invalid options in argument order, a removed one named by its removal (Tatara B6b4), then the checks of IMPL
-    /// 20.6.2, each once: the input count, the conflict, each number that does not read (in the option table's order), the deadlines and
-    /// budgets, and --results-dir.</summary>
+    /// 20.6.2, each once over every value of its options (PLAN G1715): the input count, the conflict, each number that does not read (in
+    /// the option table's order), the deadlines (TestSettings' rule) and --results-dir.</summary>
     internal void Validate()
     {
         List<string> errors = [.. this.errors];
@@ -54,32 +54,39 @@ internal sealed class TestOptions
         }
 
         if ((this.Get("--filter") is not null && this.Get("--case") is not null) ||
-            (this.Get("--jobs") is not null && this.Get("--no-parallel") is not null) || this.Jobs == 0)
+            (this.Get("--jobs") is not null && this.Get("--no-parallel") is not null) ||
+            this.values["--jobs"].Any(x => TryNumber(x, out var jobs) && jobs == 0))
         {
             errors.Add("Invalid or conflicting test selection or concurrency options.");
         }
 
         foreach (var name in Numbers)
         {
-            if (this.Get(name) is { } text && !TryNumber(text, out _))
+            if (this.values[name].Any(x => !TryNumber(x, out _)))
             {
                 errors.Add("Invalid nonnegative integer: " + name);
             }
         }
 
         this.Compiler = KimiOptions.From(this.values);
-        errors.AddRange(this.Settings(new()).Validate());
-        if (this.Get("--results-dir") is { } directory)
+        if (TestSettings.DurationsFailure(this.values["--timeout"].Concat(this.values["--recovery-grace"])) is { } durations)
         {
-            // The value is named here, an invalid one an option error before any project is prepared (IMPL 20.6.2, 20.6.4: 2).
-            try
+            errors.Add(durations);
+        }
+
+        // Each value is named here, an invalid one an option error before any project is prepared (IMPL 20.6.2, 20.6.4: 2): the
+        // directory is the first value's, and the first failure is the one record.
+        try
+        {
+            foreach (var directory in this.values["--results-dir"])
             {
-                this.ResultsDirectory = Solution.FullPath(directory);
+                var full = Solution.FullPath(directory);
+                this.ResultsDirectory ??= full;
             }
-            catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
-            {
-                errors.Add("Invalid path: --results-dir: " + ex.Message);
-            }
+        }
+        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
+        {
+            errors.Add("Invalid path: --results-dir: " + ex.Message);
         }
 
         if (errors.Count != 0)
@@ -88,9 +95,10 @@ internal sealed class TestOptions
         }
     }
 
-    internal string? Get(string name) => this.values.GetValueOrDefault(name);
+    // An option's first value (the reader keeps each occurrence's), or null when it is absent.
+    internal string? Get(string name) => this.values[name].FirstOrDefault();
 
-    // A number option's value, or the fallback when it is absent or does not read: Validate has reported an invalid one, and every
+    // A number option's first value, or the fallback when it is absent or does not read: Validate has reported an invalid one, and every
     // reader runs after Validate succeeded, as construction reads a failed setting as its default (ProjectFile.Load).
     internal int Number(string name, int fallback)
     {
@@ -98,8 +106,8 @@ internal sealed class TestOptions
         return this.Get(name) is { } text && TryNumber(text, out var value) ? value : fallback;
     }
 
-    // The options merged over the project's settings (TestCommand) or the defaults (Validate). It cannot fail: the project's Test passed
-    // TestSettings.Validate in preparation, the options passed Validate, and each of its rules reads one field.
+    // The options' first values merged over the project's settings (TestCommand). It cannot fail: the project's Test passed
+    // TestSettings.Validate in preparation, Validate checked every value of the options, and each of its rules reads one field.
     internal TestSettings Settings(TestSettings defaults) => defaults with
     {
         Timeout = this.Get("--timeout") ?? defaults.Timeout,

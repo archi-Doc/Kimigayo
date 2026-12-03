@@ -20,7 +20,10 @@ public sealed partial class Binding
 
     // The images of NormalizeProofType's queries (DECISIONS BU-19, BU-64): one outermost call is a query, its scope fixed, so each
     // distinct part is normalized once per query, a projection leaf's ContractType answer included; a call begun inside it (a proof that
-    // a leaf's answer runs) is a nested query, which can only evict this query's entries, recomputed then (TypeMemo's contract).
+    // a leaf's answer runs) is a nested query in its own frame (TypeMemo's contract). A kept answer is the one recomputing it would give:
+    // it is a function of the part and of the solver members' answers it reads, each pure or final in the capability phase
+    // (Binding.ContractSolver's W1-W8), and no publication of the source states starts inside a query; a reused answer's Completion meets
+    // its reader's (NormalizeProofPart).
     private readonly TypeMemo<BoundType, (BoundType Image, Completion Completion)> proofParts = new();
 
     // The runs of AddConjuncts' readers (AddConstraintFact, AddSupplyRows), each removed by its reader.

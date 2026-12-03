@@ -10,6 +10,10 @@ namespace Kimi.Diagnostics;
 /// Owns the diagnostic facts of one check request and finalizes them into records (SPEC 23.1, docs/dev/DIAGNOSTICS.md §4).
 /// Facts are recorded in partitions and aggregated by problem; recording an Error sets the error state before any
 /// suppression, and finalization forms explanations only for published records. Analysis is single-threaded, so nothing is locked.
+/// The source table has one entry per input path (SPEC 23.2.3, 23.3; DIAGNOSTICS §4.1): a whole-input record (<c>Report</c> with a path,
+/// <c>RegisterPath</c>) and the first document registered at that path share it, whichever comes first, in the place of its first
+/// registration, and the entry is the document's (its module and whether it is an input); a later snapshot of the path keeps its own
+/// entry (<c>FindDocument</c>).
 /// </summary>
 public sealed partial class DiagnosticOwner
 {
@@ -103,7 +107,7 @@ public sealed partial class DiagnosticOwner
     /// <summary>Records a problem that concerns a whole input, or no source, such as a configuration or generation failure.</summary>
     /// <param name="partition">The partition of the phase that reports it.</param>
     /// <param name="code">The code.</param>
-    /// <param name="path">The input it concerns, or <see langword="null"/> for none.</param>
+    /// <param name="path">The input it concerns, or <see langword="null"/> for none; a document registered at that path shares its entry.</param>
     /// <param name="first">The first message argument.</param>
     /// <param name="second">The second message argument.</param>
     /// <param name="note">The environment-dependent text of the failure, such as an exception message; it is published as a bounded Note.</param>
@@ -119,7 +123,8 @@ public sealed partial class DiagnosticOwner
     }
 
     /// <summary>Registers an input that a check consumes before its sources, such as its project file, in the source table
-    /// (SPEC 23.1.2); a later record that names it keeps that consumption order. An entry no record names is not published.</summary>
+    /// (SPEC 23.1.2); a later record that names it keeps that consumption order, and so does the first document read at that path, which
+    /// shares the entry. An entry no record names is not published.</summary>
     /// <param name="path">The input path.</param>
     public void RegisterPath(string path)
         => this.PathSource(path);
@@ -358,7 +363,8 @@ public sealed partial class DiagnosticOwner
         }
     }
 
-    /// <summary>Gets the source table index of a document, registering it in consumption order.</summary>
+    /// <summary>Gets the source table index of a document, registering it in consumption order: the first document at a path takes the
+    /// entry a whole-input record registered there, and any other adds its own.</summary>
     /// <param name="document">The document.</param>
     /// <param name="module">The module that consumes it.</param>
     /// <param name="isInput">Whether the document is an input the check read.</param>
@@ -367,8 +373,17 @@ public sealed partial class DiagnosticOwner
     {
         if (!this.documentSources.TryGetValue(document, out var index))
         {
-            index = this.sources.Count;
-            this.sources.Add(new(document.Path, isInput, document, module));
+            if (this.pathSources.TryGetValue(document.Path, out index) && this.sources[index] is { Document: null } entry)
+            {
+                (entry.Document, entry.Module, entry.IsInput) = (document, module, isInput);
+            }
+            else
+            {
+                index = this.sources.Count;
+                this.sources.Add(new(document.Path, isInput, document, module));
+                this.pathSources.TryAdd(document.Path, index);
+            }
+
             this.documentSources.Add(document, index);
         }
         else if (isInput)
@@ -405,11 +420,11 @@ public sealed partial class DiagnosticOwner
 
         var fact = this.syntax[index].Facts[0];
         var document = fact.Source >= 0 ? this.sources[fact.Source].Document : null;
-        return new(fact.Code, fact.Key.Requirement, document, document is null ? null : new SourceSpan(fact.Start, fact.Length));
+        return new(fact.Code, fact.Key.Requirement, document, fact.Length < 0 ? null : new SourceSpan(fact.Start, fact.Length));
     }
 
-    /// <summary>Takes a partition's records out as located facts (code, requirement, document and span; none for a record about an input
-    /// without a document) and discards the partition (PLAN G949 Stage 2 U2a: a library pass's records, any of which refuses it, become its refusal's). The
+    /// <summary>Takes a partition's records out as located facts (code, requirement, document and span; no span for a record about a whole
+    /// input, and no document for one without a document) and discards the partition (PLAN G949 Stage 2 U2a: a library pass's records, any of which refuses it, become its refusal's). The
     /// records are those <see cref="Finalize"/> would publish: a derived one whose prerequisites all lead to published direct Errors, in this
     /// partition or an earlier one such as the syntax its source failed, is left out by the same rule (SPEC 23.1.2).</summary>
     /// <param name="partition">A partition other than syntax.</param>
@@ -430,7 +445,7 @@ public sealed partial class DiagnosticOwner
             {
                 var fact = facts[i];
                 var document = fact.Source >= 0 ? this.sources[fact.Source].Document : null;
-                records.Add(new(fact.Code, fact.Key.Requirement, document, document is null ? null : new SourceSpan(fact.Start, fact.Length)));
+                records.Add(new(fact.Code, fact.Key.Requirement, document, fact.Length < 0 ? null : new SourceSpan(fact.Start, fact.Length)));
             }
         }
 
@@ -1220,9 +1235,9 @@ public sealed partial class DiagnosticOwner
 
         public bool IsInput { get; set; } = isInput;
 
-        public SourceDocument? Document { get; } = document;
+        public SourceDocument? Document { get; set; } = document;
 
-        public int Module { get; } = module;
+        public int Module { get; set; } = module;
 
         public int SyntaxErrors { get; set; }
     }

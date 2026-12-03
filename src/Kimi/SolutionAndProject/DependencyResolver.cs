@@ -7,7 +7,9 @@ namespace Kimi;
 
 #pragma warning disable SA1402, CS1591 // Internal graph records share one vocabulary.
 
-internal sealed record DependencySource(string LogicalPath, SourceContent Content);
+/// <summary>One listed product source: its read content or its read failure, exactly one set; <c>Project.CheckFrontEnd</c>
+/// establishes it.</summary>
+internal sealed record DependencySource(string LogicalPath, SourceContent? Content, Exception? Failure);
 
 internal sealed record DependencyInput(string Path, ProjectFile Configuration, DependencySource[] Sources);
 
@@ -69,8 +71,12 @@ internal sealed class DependencyResolver
         return new(product, test);
     }
 
-    private static bool SameInput(DependencyInput a, DependencyInput b, string languageVersion)
+    // SPEC 18.4.2: one release has one content. A difference in its configuration, its listing or the bytes of a pair both inputs read
+    // decides it (false); with none, a pair holding a failed read leaves it undecided: false, with unread the first input whose read
+    // failed (DECISIONS R9-M33).
+    private static bool SameInput(DependencyInput a, DependencyInput b, string languageVersion, out DependencyInput? unread)
     {
+        unread = null;
         if (ReferenceEquals(a, b))
         {
             return true;
@@ -101,15 +107,20 @@ internal sealed class DependencyResolver
             }
         }
 
+        DependencyInput? undecided = null;
         for (var i = 0; i < a.Sources.Length; i++)
         {
-            if (a.Sources[i].LogicalPath != b.Sources[i].LogicalPath || !a.Sources[i].Content.SameBytes(b.Sources[i].Content))
+            var (first, second) = (a.Sources[i].Content, b.Sources[i].Content);
+            if (a.Sources[i].LogicalPath != b.Sources[i].LogicalPath || (first is not null && second is not null && !first.SameBytes(second)))
             {
                 return false;
             }
+
+            undecided ??= first is null ? a : second is null ? b : null;
         }
 
-        return true;
+        unread = undecided;
+        return undecided is null;
     }
 
     private static void ValidateAcyclic(List<DependencyNode> nodes, List<ResolutionFailure> failures)
@@ -298,12 +309,13 @@ internal sealed class DependencyResolver
                         identities.Add(identity, childIndex);
                         nodes.Add(new(reference.PackageId + "@" + reference.PackageVersion, child, index, name));
                     }
-                    else if (!SameInput(nodes[childIndex].Input, child, this.languageVersion))
+                    else if (!SameInput(nodes[childIndex].Input, child, this.languageVersion, out var unread))
                     {
-                        var message = $"Conflicting inputs for {reference.PackageId}@{reference.PackageVersion}: " +
-                            $"{DependencyPath(nodes, childIndex)} ('{nodes[childIndex].Input.Path}') and " +
-                            $"{DependencyPath(nodes, index, name)} ('{child.Path}').";
-                        failures.Add(new("ConflictingInput", message));
+                        var release = $"{reference.PackageId}@{reference.PackageVersion}";
+                        var pair = $"{DependencyPath(nodes, childIndex)} ('{nodes[childIndex].Input.Path}') and " +
+                            $"{DependencyPath(nodes, index, name)} ('{child.Path}')";
+                        failures.Add(unread is null ? new("ConflictingInput", $"Conflicting inputs for {release}: {pair}.") :
+                            new("InvalidProjectInput", $"Inputs for {release} cannot be compared: {pair}; a source of '{unread.Path}' could not be read."));
                         continue;
                     }
 
@@ -365,12 +377,15 @@ internal sealed class DependencyResolver
         return child;
     }
 
-    // Loads one project; each failure is recorded and the node is not created (its children depend on it). A failed load is
-    // remembered, so a project that several references reach is reported once (SPEC 23.1.2). Only the load's own calls are classified,
-    // each where it reads (SPEC 23.2.3, PLAN G1010): the path's naming and each read (CheckInputSource.IsReadFailure), and the
-    // configuration's parse and rules (ProjectFile.Load's one type); any other exception is the compiler's and ends the project's own
-    // result. A project's root is its loaded configuration (Project.ProjectFile, given by Project.BuildTarget), neither read nor parsed
-    // again; restore's root is loaded here as every other node is. The configuration's rules below run for every node.
+    // Loads one project; each failure of its path, project file, configuration or listing is recorded and the node is not created (its
+    // children depend on it). Each product source's read, its content or its failure, is kept in its DependencySource and the node is
+    // created; the front end establishes it (DECISIONS R9-M33). A failed load is remembered, so a project that several references
+    // reach is reported once (SPEC 23.1.2). Only the load's own calls are classified, each where it reads (SPEC 23.2.3, PLAN G1010): the
+    // path's naming, the project file's read and the listing (CheckInputSource.IsReadFailure), each source's read as the front end's
+    // other reads (CheckInputSource.ReadSourceOrFailure, DECISIONS R9-M33), and the configuration's parse and rules (ProjectFile.Load's
+    // one type); any other exception is the compiler's and ends the project's own result. A project's root is its loaded configuration
+    // (Project.ProjectFile, given by Project.BuildTarget), neither read nor parsed again; restore's root is loaded here as every other
+    // node is. The configuration's rules below run for every node.
     private DependencyInput? Load(string path, List<ResolutionFailure> failures)
     {
         this.cancellationToken.ThrowIfCancellationRequested();
@@ -440,17 +455,8 @@ internal sealed class DependencyResolver
             this.cancellationToken.ThrowIfCancellationRequested();
             if (tests?.Contains(source) != true)
             {
-                SourceContent content;
-                try
-                {
-                    content = this.source.ReadSource(source);
-                }
-                catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
-                {
-                    return Unloaded(ex);
-                }
-
-                sources.Add(new(Path.GetFileName(source), content));
+                var (content, failure) = this.source.ReadSourceOrFailure(source);
+                sources.Add(new(Path.GetFileName(source), content, failure));
             }
         }
 

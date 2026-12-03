@@ -485,6 +485,9 @@ public sealed partial class Binding
         internal IdentityClasses? CallableRead { get; set; }
 
         internal IdentityClasses? RequiredRead { get; set; }
+
+        // A function reference row's trial facts (FunctionReferenceApplicability).
+        internal ReferenceFailure ReferenceFailure { get; set; }
     }
 
     // SPEC 7.7.3, 8.10: the parameter whose Callable Constraint does not permit its closure argument's minimum call receiver.
