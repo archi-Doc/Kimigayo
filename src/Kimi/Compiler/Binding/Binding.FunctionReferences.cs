@@ -72,14 +72,15 @@ public sealed partial class Binding
 
     private BoundType? BindFunctionReference(Koto use, BindingSymbol symbol, BoundType required, BindingScope scope, bool erase = true)
     {
-        if (this.ReferenceRequirements(use) is { } requirements)
+        // The reference's one classification (ClassifyItemReference): its requirement and bound-method rows bind here as BindFunctionItem's
+        // do; every other kind is selected by S below.
+        var reference = this.ClassifyItemReference(use, symbol);
+        switch (reference.Kind)
         {
-            return this.BindRequirementItem(use, requirements, scope, required, erase);
-        }
-
-        if (this.BoundMethodReference(use, symbol) is { } method)
-        {
-            return this.FailBoundMethodValue(use, method.Declaration);
+            case ItemReference.Requirement:
+                return this.BindRequirementItem(use, reference.Requirements!, scope, required, erase);
+            case ItemReference.BoundMethod:
+                return this.FailBoundMethodValue(use, reference.Found!.Declaration);
         }
 
         var unbound = this.UnboundMemberReference(use);

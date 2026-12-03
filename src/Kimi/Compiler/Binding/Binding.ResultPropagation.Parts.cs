@@ -16,7 +16,8 @@ namespace Kimi.Compiler;
 // - Outputs: the formed Type, or none with what prevents it (the comparisons' ComparisonFailureKind, PartsConflict); a judged join's
 //   outcome (Conflict with its kind, Dependent).
 // - Invariants: a part of Type Never is no part; a failed part is no part either (the join rests on it); the walk binds nothing and
-//   removes the parts it appended.
+//   removes the parts it appended; the waiting parts it gathers at a position with no Type (ownTypeParts) are taken by its join's root
+//   decision or dropped (AwaitsWithoutCandidate, JudgeHeld).
 // - Prohibitions: no record here but one: a held join judged Conflict writes its own record once, by its kind (FailJoin;
 //   ReportHeldConflicts, as DecideWaiting does); otherwise the join (AwaitsWithoutCandidate) and the argument walks decide what the Type is to them.
 public sealed partial class Binding
@@ -28,6 +29,15 @@ public sealed partial class Binding
     // (HoldsWaitedResult, JudgeHeld, ReportHeldConflicts, PublishAwaiting); each reader closes its own range, so a nested walk's range
     // stacks above it.
     private readonly List<Koto> heldParts = new();
+
+    // SPEC 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M221): the waiting parts of a row of JoinOwnTypeRows (nested calls, constructions
+    // included, else anonymous functions) at the positions where a join's formation found no Type in its typed parts, shapes or literals'
+    // defaults (DefaultsType), appended by that walk, which binds nothing; the join that decides as a root takes their own Types
+    // (TakeOwnTypes), and each reader closes its own range (CloseOwnTypes).
+    // They are not SlotSolution's `ownTypes` (PLAN G1266, DECISIONS BU-268): those calls have taken their own Types already and are
+    // gathered with their positions' patterns and arguments as a candidate's late evidence (InferGathered); these still await, and their
+    // join resolves them (OwnType).
+    private readonly List<Koto> ownTypeParts = new();
 
     // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
     // among literal defaults, or a failed part (PartFailed), over which the formation still runs (SPEC 23.1.2: an independent conflict
@@ -194,7 +204,9 @@ public sealed partial class Binding
             if (this.WaitingResult(this.heldParts[i]) is { } waiting)
             {
                 this.JudgeNested(this.heldParts[i], waiting);
+                var own = this.ownTypeParts.Count;
                 this.JudgeOwn(this.heldParts[i], waiting, out _, out _);
+                this.CloseOwnTypes(own); // A held join waits: the root's own formation gathers its parts again where they form nothing.
             }
         }
 
@@ -234,6 +246,8 @@ public sealed partial class Binding
 
     private void CloseHeldParts(int start) => this.heldParts.RemoveRange(start, this.heldParts.Count - start);
 
+    private void CloseOwnTypes(int start) => this.ownTypeParts.RemoveRange(start, this.ownTypeParts.Count - start);
+
     // SPEC 10.5.1 (DECISIONS BU-43): whether a join's results hold a part that awaits its call (AwaitsCall).
     private bool HoldsPartAwaitingCall(Koto join)
     {
@@ -261,6 +275,23 @@ public sealed partial class Binding
         }
 
         return null;
+    }
+
+    // SPEC 4.3.1 (PLAN G1123 (a), R7-M221): whether a part of [start, end) holds a part (LiteralPart), through which a part reaches the
+    // position's child places. An empty literal holds none: it is no element evidence, and its element place takes its Type from its
+    // siblings or, at step 3, from the position's Type. At the shape row every literal part is an aggregate part (a typed one made the
+    // position typed; a failed one was removed).
+    private bool HoldsLiteralPart(int start, int end)
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (LiteralPartCount(this.positionParts[i]) > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 14.9.2 step 2, 12.4.1: appends the parts that child `index` of the aggregate parts in [start, end) forms its Type from: each
@@ -334,9 +365,10 @@ public sealed partial class Binding
     private BoundType? TypedPositionPart(Koto part)
         => !IsUnfittedLiteral(part) && !this.IsAggregatePart(part) ? this.SuppliedType(part) : null;
 
-    // SPEC 14.9.2 step 2: the common Type at the position [start, end): its typed parts' (PositionType); without one, its aggregate
+    // SPEC 14.9.2 step 2, 4.3.1: the common Type at the position [start, end): its typed parts' (PositionType); without one, its aggregate
     // parts' formed by their child positions (Tuples by element, list literals by element as Array<T>, fills by element at their
-    // length, Dictionaries by key and value); without one, its literals' defaults' (SPEC 10.2); with no part, Never. A failed part
+    // length, Dictionaries by key and value) where one holds a part (HoldsLiteralPart: an empty literal is no element evidence, but it is
+    // kind evidence, so SameShape judges it first); without one, its literals' defaults' (SPEC 10.2); with no part, Never. A failed part
     // (PartFailed) is removed from the position, `cause` receiving the first, and the formation runs over the others, every position
     // for its conflicts (SPEC 23.1.2), `failure` joining each typed conflict's kind and Shape for a shape that differs (JoinFailure).
     // Null when a conflict or a failed part prevents it, or a part is still unbound without waiting.
@@ -373,26 +405,29 @@ public sealed partial class Binding
                 return null;
             }
 
-            var count = ShapeChildren(shape);
-            var children = this.RentTypes(count);
-            try
+            if (this.HoldsLiteralPart(start, end))
             {
-                var formed = true;
-                for (var i = 0; i < count; i++)
+                var count = ShapeChildren(shape);
+                var children = this.RentTypes(count);
+                try
                 {
-                    var child = this.positionParts.Count;
-                    this.AddPartsAt(start, end, i);
-                    var part = this.CommonTypeByParts(child, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
-                    this.ClosePosition(child);
-                    formed &= part is not null;
-                    children[i] = part!;
-                }
+                    var formed = true;
+                    for (var i = 0; i < count; i++)
+                    {
+                        var child = this.positionParts.Count;
+                        this.AddPartsAt(start, end, i);
+                        var part = this.CommonTypeByParts(child, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
+                        this.ClosePosition(child);
+                        formed &= part is not null;
+                        children[i] = part!;
+                    }
 
-                return formed ? this.ShapeType(shape, children.AsSpan(0, count)) : null;
-            }
-            finally
-            {
-                this.typeScratch.Return(children, clearArray: true);
+                    return formed ? this.ShapeType(shape, children.AsSpan(0, count)) : null;
+                }
+                finally
+                {
+                    this.typeScratch.Return(children, clearArray: true);
+                }
             }
         }
 
@@ -401,8 +436,11 @@ public sealed partial class Binding
         return common;
     }
 
-    // SPEC 14.9.2 step 3, 10.2: the common Type of the literals' defaults of [start, end), Never with no part; `conflicts` tells whether
-    // they conflict.
+    // SPEC 14.9.2 step 3, 10.2, 10.5.1 (OwnTypeSteps' order; R7-M221): the common Type of the own Types of [start, end): its literals'
+    // defaults; with none, those of its waiting parts of the first row of JoinOwnTypeRows that holds one (its nested calls, else its
+    // anonymous functions), which only binding them alone gives, so the walk gathers them (ownTypeParts) and forms none now, their join
+    // taking them when it decides as a root (TakeOwnTypes). Never with no part; `conflicts` tells whether the defaults conflict. A literal
+    // without a default (`null`), an empty literal, a waiting Case and a reference that needs S have none: step 3 checks them.
     private BoundType? DefaultsType(int start, int end, BindingScope scope, QuerySite site, out bool conflicts)
     {
         conflicts = false;
@@ -418,6 +456,18 @@ public sealed partial class Binding
 
         if (types.Count == 0)
         {
+            var gathered = this.ownTypeParts.Count;
+            for (var row = 0; row < JoinOwnTypeRows.Length && this.ownTypeParts.Count == gathered; row++)
+            {
+                for (var i = start; i < end; i++)
+                {
+                    if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row])
+                    {
+                        this.ownTypeParts.Add(this.positionParts[i]);
+                    }
+                }
+            }
+
             return end == start ? BoundType.Never : null;
         }
 
