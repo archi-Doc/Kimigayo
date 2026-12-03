@@ -21546,6 +21546,8 @@ structure is recorded here by the unit that first implements it.
   - Progress (R7-P11d-2, 2026-12-03, Back; 534d8eb9b1): `SyntheticKoto` and `RequirementCalleeKoto` are deleted and FormattingKoto
     has no Callee operation; a pinned call has no Method, its callee is its pin (R7-M210). EvaluatedKoto and FormattingKoto's
     operand operations remain (R7-P11d-3a, 3b).
+  - Superseded in part by R7-M214 (2026-12-03, the owner's O-630 (A)): EvaluatedKoto (a range key's length receiver) and
+    FormattingKoto's Storage and Capacity operations go at R9, not R7, when R9's ArgumentPart units land (`[Transitional("R9")]`).
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
@@ -34935,7 +34937,7 @@ Closure row of `MirCases.Branch`).
     write: the literal's writes and `$tryWrite`'s acquisition, SPEC 22.10.3).
   - `SyntheticKoto`, `RequirementCalleeKoto` and FormattingKoto's Callee operation are deleted with GenericsKoto's internal
     constructor (P11d-2); an update setter's input has no node (R7-M213, P11d-3a);
-    EvaluatedKoto (a range key's receiver) and FormattingKoto's operand operations remain until R7-M214.
+    EvaluatedKoto (a range key's receiver) and FormattingKoto's operand operations remain until R9 (R7-M214, the owner's O-630 (A)).
   - **Reason:** R5-M9 removes the synthetic classes once selection is syntax-free; after R7-M203 selection reads the target, not the
     callee, and the published call view is already the consumer's (`CallPlan.Of`), so the callee node is the classes' only remaining use.
   - BU-220's `requirementGroups` family is a member access's again: a pinned requirement call's group is its pin's, owned by its
@@ -34948,8 +34950,9 @@ Closure row of `MirCases.Branch`).
       every synthesized call's record subject. Reopened by a unit that needs a Binding call with no InvocationKoto, for example when
       the parser's tree is no longer Binding's working input. (Prepared operands: condition (c) fails for Ranges' key length and the
       formatting operands (B's ruling on (c), 12-03 00:0x, end of `design-p11d-s3.md`), so this rejection does not cover them;
-      P11d-3b chooses (S)-op, one binder representation keyed by (call, position), or postponing that part of R5-M9 (owner
-      approval through K); R7-M214 states it.)
+      the owner's O-630 (A) postponed
+      that part of R5-M9 to R9's ArgumentPart units, one binder representation keyed by (call,
+      position) (R7-M214).)
     - A non-null placeholder Method: it is a synthetic Koto under another name (R5-M9).
     - A Supports-style test of the call's form at each Method reader: a form test (AGENTS); the readers read the target.
 - **R7-M211 NamesOperand decides every conversion target's omission, per Semantics case at the selector layer; a static
@@ -35095,13 +35098,48 @@ Replace with:
   - An update setter's prepared operation has no Source (SPEC 13.7.1: the value has no syntax); which setter is prepared is the use's
     published write role (IsWriteTarget), and its judgment covers the parts after the prepared position.
   - The setter's synthesized input and the update's storage receiver row (`EvaluatedKoto`, `propertyUpdateStorage`) are deleted. Two
-    kinds of prepared operand keep a node until R7-M214 (R9's ArgumentPart, or (S)-op in R7): a range key's receiver, and
+    kinds of prepared operand keep a node until R9's ArgumentPart units (R7-M214, the owner's O-630 (A)): a range key's receiver, and
     FormattingKoto's operands, of which an owning interpolation's are given by position and `$tryWrite`'s writer stays a located node
     at Evaluated -1, the last node-keyed prepared operand.
   - **Reason:** R5-M9; I4 already publishes the position for expansions; one key per meaning (a position for a prepared operand, a
     node for a written one).
   - Rejected: a node test of `Source is null` to choose a path; the call node as the row's Part (a consumer placeholder);
     `PositionRow.Part` as `Koto?` ((S)-op's part representation, reached by no binder path).
+- **R7-M214 The prepared operands of pipeline-bound synthesized calls stay argument nodes until R9 (R7-P11d-3b; supersedes R5-M9 in
+  part)** (2026-12-03, the owner's O-630 (A); Back; design `artifacts/units/r7p11/design-p11d-s3.md` "P11d-3b: options", B's ruling
+  and "The owner's answer on P11d-3b"; ca04616f85)
+  - The owner's O-630 (A), verbatim through K: 「質問の回答は、すべて推奨どおりでお願いします」, which takes B's recommendation, Postpone.
+  - Six operands keep their nodes. EvaluatedKoto, as the receiver of a range key's `length` argument (Binding.Ranges.cs
+    ResolveKeyCall; SPEC 4.6.3), and FormattingKoto's Storage and Capacity operations, as an interpolation's capacity, buffer and
+    writer and `$tryWrite`'s writer and acquisition dummy (Binding.Interpolation.cs; SPEC 22.10), stay Binding-made argument nodes of
+    their calls, which `BindSynthesizedCall` binds through the ordinary pipeline. Both classes carry `[Transitional("R9")]`; R7's exit
+    gate (the R7 plan §10.1 item 2) names them as its one synthetic-Koto exception. No other creator makes either class.
+  - Every other synthetic Koto goes at R7 as R5-M9 says: SyntheticKoto, RequirementCalleeKoto and FormattingKoto's Callee (R7-M210,
+    P11d-2), a property update's EvaluatedKoto (R7-M213, P11d-3a), TryKoto's arms (R7-P11e).
+  - The published form is the consumer's: a prepared operand is the operation at its call's `CallPlan.Evaluated`, and MIR gives it by
+    that position (R7-M213), except `$tryWrite`'s writer, a located node at `Evaluated` -1, and the acquisition's dummy, whose call MIR
+    never builds. The node is the argument binder's working input only.
+  - **Removal condition:** R9's ArgumentPart units land: the argument binder's position input becomes a part, a node or a prepared
+    input keyed by (call, position), on every binder path (`ArgumentPart`, `PartAt`, `CallTarget.Prepared`; the design's (S)-op-1 to
+    -3, about +475/−375); then both classes go with their class tests (Binding.Expressions.cs, Binding.Hir.Adjust.cs,
+    Binding.Transfers.cs) and ArchitectureRulesTest's `FormattingKoto.cs=2` row entry. R9's exit gate (the R7 plan §10.3 item 1, no
+    `[Transitional]`) enforces it.
+  - **Consequences for R9's ArgumentPart design:**
+    - The prepared position has three names: `CallPlan.Evaluated` (Binding's plan), `BoundFormatting.Prepared` (formatting's writer of
+      it) and MIR Call's `prepared`. In MirBuilder `prepared` already names a default template's prepared parameters (`this.prepared`
+      in Defaults.cs, `MirLocalRole.PreparedInput`), and Calls.cs's `Evaluated(given, node)` means given by node. The design names the
+      position once (a candidate: `CallPlan.Prepared`, beside `CallTarget.Prepared`); the Middle's naming note on P11d-3a.
+    - `$tryWrite`'s acquisition exists only to make a call well-formed; an expected-Type fit of the written writer at
+      `uniq/Utf8Writer` (SPEC 10.2) could replace the acquisition and its dummy (design 3b.5 stop 3; a note, not an open issue).
+  - **Reason:** R5-M9 put the synthetic Kotos' removal after "the CallPlan pipeline gives syntax-free selection". R7-M203 made a call's
+    callee a syntax-free input, but an argument is syntax by SPEC 10.5.1 (a part's kind is its form). A node-free prepared operand
+    therefore needs the binder's part representation, about +475/−375 over three units on every call's argument path (a struct per
+    position row, a branch per Typed read). That removes about 90 lines for six call forms. AGENTS: Short and Fast; the common fix
+    exceeds the unit. The options agree on every program (acceptance, records, HIR, MIR and native code).
+  - **Rejected:**
+    - (S)-op within R7 (the design's 3b.2: three units, two of them Major), offered to the owner and not taken (O-630 (A)).
+    - A null at the position, a placeholder node, or the input carried beside the argument list (B's ruling on P11d-3's
+      condition (c)).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
