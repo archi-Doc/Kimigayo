@@ -35069,6 +35069,28 @@ Replace with:
     layers (A: large); dependence by position (F3; ruling 18: a section 8.3 proof would rest on an analysis that adds it no
     premise, hiding a definite Proof failure behind a Resource record); 2^m patterns at a Type's scope (ruling 13 item 2,
     superseded by ruling 14); all 2^b subsets of a mask (SPEC 8.15.2; cost; N6).
+- **R7-M226 R7-P3 g part 1: a function reference's applicability is kept by contract, one row per Function Item candidate, and a failed row writes its one failure fact** (2026-12-03; Back; R7-P3 g1, g1b, g2; PLAN G515, G1745, G1749; Q-1037, D-1615; Major; builds on R7-M132; behavior-preserving except the counted row gr4 (g2, PLAN G515); SPEC 10.1, 10.4, 10.5.3).
+  - **Kept by contract (g; R7-M226).** `FunctionReferenceApplicability` stays the one owner of SPEC 10.5.3's applicability for a
+    function reference's rows: 10.5.3 binds the reference's slots from its required Type S without adaptation and requires 10.7
+    compatibility, with no argument fitted (not 10.1/10.2's argument fitting), so `TryCandidate` is not its trial. The loop,
+    `FunctionGroupFits`, the split's re-runs and `PerCallReferenceSlot` read it. Its rows are SV's (`RentCandidates`, no receiver,
+    after one group check `UnsupportedGroup`, which `FunctionGroupFits` and the no-S reader `FailUnfixedReference` read too), each
+    trial binds in its own frame (`RentFrames`, R7-M40) that the winner's Item and the one candidate's record read (no winner
+    re-trial), and every return that fails a row writes the row's one failure fact: `ConstraintFailure`, or `ReferenceFailure`
+    (`Slots`, the unbound slot or the located limit; `PerCallSlot`, the slot only per-call Origins of S would satisfy; `Contract`,
+    its comparison's `ComparisonFailure`, `Shape` at step 1), which the dispatch reads, proving nothing again (PLAN G515 closed in g2).
+    Not kept by contract: its step-5 proof `ReferenceArgumentProof` (C5's), the signature verdict read after the clauses (X1), and
+    the no-applicable arms that restate `ClassifySelection`'s order for reference rows (S2: they leave with one RK kind for a
+    reference's and a call's failed signature, b3/G382's X4); its requirement rows wait for X5.
+  - **The counted row (g2, class 4).** The one-candidate record at BindFunctionReference names the trial's own comparison failure,
+    never a re-run's: written Type arguments on a non-generic candidate (step 1 fails before any comparison; its return writes
+    `Shape`) records TypeMismatch_Kd at the reference where it recorded UnprovenOriginContract_Kd (twin gr4). No other record moves.
+    R7-M132's header keeps its counted rows; this entry names g2's exception. PLAN G1749 records that step 1 for written Type
+    arguments is judged in two places; PLAN G1745 records the pre-existing class 3 defect on an overloaded reference.
+  - Rejected (g): a reference row through `TryCandidate` (one trial for two contracts: S's parameter Types as arguments with
+    adaptation off, and a call-less input to `CallEvaluation`'s about 20 `Call` readers); the reference's own arrays and the two Binding
+    side fields (`perCallReferenceSlot`, `referenceSlotFailure`) beside the shared rows (a third row representation); a default
+    comparison fact supplied by the record's reader for a row whose trial wrote none (the fact is written where the trial fails).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
