@@ -6,7 +6,6 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(ToolchainCommand.Name, IsCommandGroup = true)]
 public sealed class ToolchainCommand : ISimpleCommand
 {
     public const string Name = "toolchain";

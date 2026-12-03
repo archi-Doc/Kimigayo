@@ -68,6 +68,7 @@ public sealed class SolutionInputTest : IDisposable
     [Theory]
     [InlineData("absent")]
     [InlineData("absent.ext")]
+    [InlineData("a,b")]
     public void MissingNameReportsAllCandidates(string name)
     {
         var path = Path.Combine(this.directory, name);
@@ -75,6 +76,24 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Contains(path, exception.Message);
         Assert.Contains(path + ".kimiproj", exception.Message);
         Assert.Contains(path + ".kimi", exception.Message);
+    }
+
+    // IMPL 20.3.1 (DECISIONS R9-M12): a word holding a name no file on this host can have (a character of Path.GetInvalidFileNameChars
+    // after its root, the separators aside) is an invalid input, the selection's own Input error naming the word, decided before any
+    // host call; no candidate is tried, and the host's text is not the record. A NUL is every host's.
+    [Theory]
+    [InlineData("a|b")]
+    [InlineData("a<b")]
+    [InlineData("a\"b")]
+    [InlineData("d\\a*b.kimi")]
+    [InlineData("xy:z")]
+    [InlineData("a\0b")]
+    public void AWordNamingNoFileIsItsOwnInputError(string name)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() || name.Contains('\0', StringComparison.Ordinal), "The host's file names hold the character.");
+        var path = Path.Combine(this.directory, name);
+        var exception = Assert.Throws<CommandInputException>(() => Solution.ResolveInputPath(path));
+        Assert.Equal($"Invalid path: '{path}' holds a name no file on this host can have.", exception.Message);
     }
 
     [Fact]

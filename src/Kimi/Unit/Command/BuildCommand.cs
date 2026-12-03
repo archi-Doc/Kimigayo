@@ -5,7 +5,6 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(BuildCommand.Name, IsCommandGroup = true)]
 public class BuildCommand : ISimpleCommand
 {
     public const string Name = "build";

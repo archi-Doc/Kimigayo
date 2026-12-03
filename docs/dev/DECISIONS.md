@@ -11632,7 +11632,7 @@ its close)
     nodes are pooled across runs: a warm pass allocates nothing.
   - Open: N3, ProjectionSpecification publishing an inherited binding's source path with the base subject, so the walk loses its
     inherited arm (PLAN G328; the source and its base are computed inside the path-level ResolveAssociated, not with the receiver);
-    a pair target's projection is also reported UnprovenConstraint_Kd at its Field on dev (PLAN G327, SPEC 8.8.1).
+    a pair target's projection was also reported UnprovenConstraint_Kd at its Field (PLAN G327, SPEC 8.8.1) until R7-M220 (R7-C6 b).
   - Superseded in part by BU-128 (R7-V5b-1, the owner's O-70 (a)): "a cycle of binding nodes alone is its conformance's error" no longer holds; a binding-only inline cycle is judged at the binding, and `Binding.InlineLayouts.cs`' "no record for a binding node" is withdrawn.
   - Its inherited arm (the walk's re-resolution on the base clause's instance) is superseded by BU-141 (G631 part 1): an inherited path's
     binding is the heir's node.
@@ -34989,6 +34989,20 @@ Replace with:
   - **Supersedes:** R4-M120 (A5's raw addresses); R4-M252 (the per-entry tier) and the rest-tier parts of R4-M198 and R4-M199 (Limit by rest); R7-M129 (`tabling`'s rested parents); the own-step parts of R4-M234, R4-M235, R4-M238, R4-M244 and R7-M183, with R4-M234 and R4-M244 whole (Lent is deleted whole); G1276's and G1301's own-step and tabling parts.
     R4-M183 (O-60) in its raw part: E where S carries Φ_E, or Φ_N and no direct Loan; a set naming neither reaches nothing. R4-M186: its must-null part closes (Keep's branch). R4-M70 keeps the Opaque exposure.
   - **Q5.** Commit 0: src +39 -6 (net +33). Commit 1: tests +312 -1 (net +311). Commit 2: src +141 -1283 (net -1142); tests +486 -1293 (net -807). Commit 3: src +295 -516 (net -221); tests +19 -92 (net -73). Commit 4: tests +78 -57 (net +21).
+- **R7-M220 R7-C6 b: a subject names its Type; an owner-proven Type parameter is its own target; the index reads the abstract Type
+  (PLAN G201, G202, G327, G401).** Decision: (1) A Constraint's subject and a projection's receiver name a pair target's own Type with
+  no role obligation (SubjectType, Binding.Types; the clause path's inline arm is its first caller, AssociatedTypes' projection
+  receiver its second): SPEC 8.1.1 restricts only a standalone value-Type use, and SPEC 8.2.1 and 8.2.3 make a subject none. A
+  standalone use (`Option<T>`) keeps its role record. A receiver written with Type arguments (`T<i32>.(Has).Out`) is no bare name: it
+  is bound as written and keeps its InvalidTypeFormation_Kd (SPEC 8.1.3; C6B-F7). Record moves (Q13): acceptance of g202,
+  g202-subject, g202-param, g202-origin, g327-rc, g327-own and TypeIdentityTest's G925 twins `oc1x-proj-rc-g2` and `r-proj-head-g2`;
+  g327-bad's false record at W goes; the G925 rows `oc1x-proj-rc` and `r-proj-head` (the Middle's C-365 C3 M2 consent rows) lose
+  their role records at the receiver `A`, two each, keep their InvalidConstraint_Kd and stay rejected (C6B-F4; the Middle's consent,
+  BOARD 11-29 03:10). (2) DirectTarget's Type-parameter arm reads IsAbstractBinding: a Type parameter its premises prove owner
+  (O-311 (a), BU-207) is its own target (SPEC 8.1.1's owner row, 8.7.2, 8.7.3), as FormsUnder already says; its readers (the
+  substitution, a call's pair-target inference, a family's Target transform) move with it. (3) The user index's premise arm reads
+  BoundType.IsAbstractType (SPEC 4.7.1, 8.2.3) in place of a Kind test. Rejected: a second parent test beside IsDirectObjectTarget;
+  re-deciding at the Definition deadline whether an obligation's use is a subject. Amends BU-65's G327 sentence.
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -39381,6 +39395,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     reaches `kimi test`'s errors entry after a fatal error (TestCommand.cs:211); and the recursive-delete messages (PLAN G1720). G1652
     removes the compiler's directory from both messages (T-M9's amendment); the recursive-delete messages stay open as PLAN G1720.
     `InFreshProcess`'s relayed child output is no such site: it is decoded as UTF-8 (`StreamReader`), so it is well-formed.
+  - Amended by R9-M32 (PLAN G1603, N9): the selection names an input word the host cannot name itself, before its reads
+  (`Solution.Resolve`); `IsReadFailure` still classifies its read failures, the forms the file-name set does not decide, and every other
+  reader's.
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
@@ -39407,6 +39424,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Superseded in part by R9-M29 (2026-12-03): the clause "`TestOptions.Validate` raises the first (exit 2)":
     `TestOptions.Validate` reports each invalid option and `test` returns 2 (O-623 (a)), as every other command reports each
     (PLAN G1649).
+  - Amended by R9-M32 (PLAN G1250): no debugger option is consumed before `KimiOptions.Read`; lsp's `--debugwait` is gone
+  (IMPL 20.3 names no lsp option). Command names keep their case-insensitive reading, now `KimiOptions.CommandRow`'s alone.
 - **R9-M14 A collector run stops before an unheld body and the next run resumes there (PLAN G337 U2)** (Back, 2026-11-25; Q-777, D-1278;
   design `back\notes\g337\u2\design.md` with B's rulings 1-7; the Middle's design review C-536, ACCEPT WITH CONDITIONS) Major. Amends
   R9-M9 U1b and its amendment of R8-M50; supersedes, for the collector only, R9-M9's U1 collector clause and its Rejected option "Ending
@@ -39468,7 +39487,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     default and `DependencyConfiguration.Validate` runs (SPEC 23.1.2; the :83-84 rule widened from three maps to every setting).
     A settings map's entries are each read alone, and a failed entry, not its setting, is left out: R9-M19.
   - One owner of the shorthand's rules: `NativeLibrarySupplies.Deserialize` is structure-only and keeps a shorthand record as read
-    (`Name ??= key`), so `NativeConfiguration.ValidateSupply` reports its nil record, a Package and a Name that differs from its key.
+    (`Name ??= key`), so `NativeConfiguration.ValidateSupply` reports its nil record (amended by R9-M31: the walk's element rule reports a nil record), a Package and a Name that differs from its key.
   - Prohibition (holds by it, not by structure): the value read's span runs only Tinyhand's formatters, generated code and
     initializers over `KotonohaIdentifier`, `DependencyReference`, `PackageSource`, `Testing.TestSettings`, `NativeRequirement`,
     `CompileTimeSetting`, `NativeLibraryInput` and `NativePackageTarget`. A member with a custom formatter or a rule in its setter
@@ -39579,21 +39598,19 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Representation: construction's input is a tree, `Kept(Range Raw, List<Kept>? Items, bool Array)` (ProjectFile.cs; `Array` added by R9-M29). A leaf is an element as
     read, key and value; a node is its key and the map of its items that read alone. `Frame(bytes, List<Kept>)` writes a map header and each item, a node's items recursively under the node's own header (map or array, R9-M29); the file is the root list. The value read of one element is the same writer over its
     path, each ancestor with that one item (`{NativeRequirements={t={codec=<value>}}}`).
-  - What makes a node: a position is a node exactly when the walk reads its value as a name-keyed map, its header read by `ReadSettingMap` without a note (CompileTimeSettings, Dependencies, TestDependencies, NativeRequirements, NativeLibraries and each of their targets), or as an array of elements (amended by R9-M29: an array setting or a NativeLibraries record array whose header is an array). A nil, a value read whole (Test, every scalar, an array setting whose header is not an array) and a header that fails are leaves; an array setting's array and a NativeLibraries record array are nodes of their elements, and a repeated setting or target is walked as a first occurrence (amended by R9-M29).
+  - What makes a node: a position is a node exactly when the walk reads its value as a name-keyed map, its header read by `ReadSettingMap` without a note (CompileTimeSettings, Dependencies, TestDependencies, NativeRequirements, NativeLibraries and each of their targets), or as an array of elements (amended by R9-M29: an array setting or a NativeLibraries record array whose header is an array). A nil (amended by R9-M31: a setting's nil is a leaf with no value read, an element's nil a failed leaf), a value read whole (Test, every scalar, an array setting whose header is not an array) and a header that fails are leaves; an array setting's array and a NativeLibraries record array are nodes of their elements, and a repeated setting or target is walked as a first occurrence (amended by R9-M29).
   - Rule: an element fails when its key repeats or, as a leaf, its value adds a note (amended by R9-M29: a node fails by its key's repeat). `Keep` leaves out every occurrence of a failed name, at every level: a
     repeated name is an error (IMPL 20.2) and has no one value, as at the top level (CompilationSpecificationTest's repeated
     setting), so no rule reads it. Each entry of a name-keyed map is read alone and gets its own
     note naming its position (`IllTyped($"{position} entry '{name}'")`: "NativeLibraries target 't' entry 'codec' has an
     ill-typed value."). A NativeLibraries map entry is read by `TryRead<NativeLibraryInput>` (R9-M15), every other entry by the
-    path read. A nil stays a leaf as read, so a nil target keeps its own note (`NativeRequirements={t=null}`: "NativeRequirements
-    target entries must be mappings."). A record of a record array is read alone (amended by R9-M29): a failed record is left out, a self-targeted one at every occurrence of its Name, and its target stays.
+    path read. A nil stays a leaf as read, so a nil target keeps its own note (`NativeRequirements={t=null}`: "NativeRequirements target entries must be mappings.") (amended by R9-M31: a nil target takes `ReadSettingMap`'s note, "NativeRequirements target 't' must be a map."). A record of a record array is read alone (amended by R9-M29): a failed record is left out, a self-targeted one at every occurrence of its Name, and its target stays.
   - Rejected: a NativeLibraries map read whole (a flag would decide the tree); dropping only a repeat (no reason); an empty node
     for a nil (loses the nil target's note); the walk running Validate's rules for a failed map's entries; merging per-entry objects
     (R9-M15's rejected shared instance); cutting ranges out of the source bytes (a second writer).
   - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (its rows e1-e12, e14, n1, n2 and the
     two rows where both occurrences of a repeated name fail, and a nil target after a failed target, `NativeRequirements={t=5 u=null}`;
-    row :174's note) and `ATopLevelNilMapSettingLoadsAsEmpty` (a guard:
-    dev's cell).
+    row :174's note) and `ATopLevelNilMapSettingLoadsAsEmpty` (a guard: dev's cell) (amended by R9-M31: now `ANilSettingOrFieldIsNotWritten`).
 - **R9-M20 The command line's commands and usage are KimiOptions' tables; a command reads every word after its name (PLAN G1367)**
   (Middle, 2026-12-01; Q-956, D-1508; Major; amends R9-M13, supersedes T-M15's consequence (2) after a command's name)
   - `KimiOptions` owns two tables: `Commands` (each named command Kimi registers, with IMPL 20.3's synopsis, in IMPL's order), found by one
@@ -39618,6 +39635,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Amended by R9-M28 (PLAN G1646): IMPL 20.3 now names the forms at the command word (`help` and `version`, with leading dashes
     and in any case), so "IMPL is silent there" no longer holds; a version request there is answered by Kimi with `kimi`'s version
     line on standard output, as a help request is with the usage, and the first word alone names the command (no `Command` variable).
+  - Amended by R9-M32: the parser is gone; `CommandUnit.Product.Execute` reads the command word and runs a `Commands` row's
+  command, which the row creates, on the words after its name, so no command is a command group and the default command has no mark (it
+  runs when the first word is no request and names no row).
 - **R9-M21 The selection's retained paths and its collected Input errors (PLAN G1618, G1619, G1620; closes G1289)** (Middle,
   2026-12-01; Major; under SPEC 23.2.3 :84, 23.1.2, IMPL 20.3, 20.3.1; amends R9-M12's "prints its message"; design review ACCEPT
   WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS; the Front's consent on G1289, F 12-01 05:40 and 11:48)
@@ -39807,6 +39827,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     logger's line; Kimi.exe with standard error redirected). Rejected: VT on the error handle while coloring every stream
     (escapes stay in files, pipes and CI); no color (loses the console's located code and carets); a `--Color` option or
     `NO_COLOR` (new vocabulary nobody asked for); a fix in Arc.Unit (the report console is Kimi's since R9-M25).
+  - Amended by R9-M32 (PLAN G1250): the writer list loses 'the parser': no command-line parser is in the CLI, so `Kimigayo`
+  and Arc.Unit's console log output write through the console.
 - **R9-M26 A selected unit's settings are set once, at its load (PLAN G1631)** (Middle, 2026-12-03; Major; under IMPL 20.2.2,
   20.3 and 20.3.1; amends R9-M17's Rejected (b); design review ACCEPT WITH CONDITIONS, implementation review ACCEPT)
   - Cause: four commands and the JSON envelope each copied the selection's settings onto a unit before using it (`Solution.Build`,
@@ -39919,6 +39941,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     option table (a column for one row, and `Usage` would disagree with `Read`); an IMPL revision listing `--Native` (IMPL already
     names it; a synopsis states inputs only); words only, `--help`, `--version` and `version` as errors (O-625 (b): needs a
     SimpleCommandLine switch no published version has).
+  - Amended by R9-M32: `CommandUnit.Product.Execute` reads both requests itself, with the same forms; the parser's
+  environment reading and its failed parse's display (PLAN G1250) went with the parser, and the rejected 'Kimi reading the first word's
+  spelling' no longer applies, since its reason (a second reading beside the parser's) went too.
 - **R9-M29 Every independent `test` option failure, every array element and every repeated setting is read and reported (PLAN
   G1649, G1642, G1643)** (Middle, 2026-12-03; Major; under SPEC 23.1.2, IMPL 20.2, 20.6.2 and 20.3 as revised by the owner's
   O-623 (a); amends R9-M19 and supersedes T-M15's consequence (5); design `artifacts\units\r9-g1649\design.md`)
@@ -40023,6 +40048,114 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     catch's `OperationCanceledException` exclusion (R9-M12's G1650 rule); an `Exists` default on `CheckInputSource` (a silent
     default the snapshot would inherit); following every reference and refusing a `.kimi` in discovery's call (a clause for one
     caller where the configuration's own check exists).
+- **R9-M31 A nil is no value (PLAN G1644)** (Middle, 2026-12-03; Major; under the owner's O-628 (c), IMPL 20.2 and SPEC 23.1.2;
+  amends R9-M19 and R9-M15)
+  - Rule: a setting or record field written as nil takes its Default, as an omitted key does, and its key still meets the repeat,
+    unknown and removal checks (IMPL 20.2's Default column; Tinyhand's member rule, under which a nil member keeps its
+    initializer). A nil map entry, native target or
+    array element is an ill-typed value (IMPL 20.2), one note at load naming its position. A member has two spellings of "not
+    written" (no key, `null`): Principle 1 allows it for a distinct practical benefit, since Tinyhand, the format's own writer,
+    writes `null` for every unwritten member, and that text loads.
+  - Owner: the walk (`ProjectFile.ValidateMapNames`), at positions it already reads. At a setting's key, after the repeat and
+    removal checks (the `Removed` check moved there from the else arm), a nil is a leaf with no value read, which construction reads
+    as absent; this replaces the nil exemptions of OutputKind, the map settings and the native maps, and `Test=null` joins them. In
+    `ValidateTestMap` a nil field is skipped (`Test={Environment=null}` joins). One predicate, Tinyhand's `reader.IsNil`, fails a nil
+    at each element read: a map entry ("{setting} entry 'n' has an ill-typed value."), an array element ("{setting} element k"), a
+    native entry ("{map} target 't' entry 'n'") and a Test.Environment entry ("Test.Environment entry 'X'", which fails Test as any
+    note inside Test does). A nil native target is a target that is not a map: `ReadSettingMap`'s note ("{map} target 't' must be a
+    map.", M's R2). A NativeLibraries record already failed a nil. `Keep` leaves a failed element out (R9-M19).
+  - Consequence: a loaded configuration holds no null map, array, entry or element, and no null Test field. The consumers'
+    null clauses go in the same unit (NativeConfiguration, DependencyConfiguration, `Compilation.TryGetSetting`, `TestSettings`,
+    `NativeLibrarySupplies.Deserialize`, and KotonohaArray's two nil checks in Compilation's constructor and
+    `DependencyConfiguration.Collect`); each contract states that a configuration holds no null and that a C# caller's null is its
+    defect (Faulted). The rule applies to every project file `ProjectFile.Load` reads, a dependency's included (DependencyResolver),
+    so the moves below hold for a dependency's file too.
+  - Amends R9-M19: "A nil stays a leaf as read, so a nil target keeps its own note (`NativeRequirements={t=null}`:
+    "NativeRequirements target entries must be mappings.")" becomes ReadSettingMap's note ("NativeRequirements target 't' must be a
+    map."); in "What makes a node", a setting's nil is a leaf with no value read and an element's nil a failed leaf; its test
+    `ATopLevelNilMapSettingLoadsAsEmpty` is now `ANilSettingOrFieldIsNotWritten`. Amends R9-M15's "so
+    `NativeConfiguration.ValidateSupply` reports its nil record": the walk's element rule reports it; ValidateSupply keeps a Package
+    and a Name that differs from its key. The reason that no longer holds for both: a nil element had no rule at the walk, so each
+    consumer owned one, about a dozen notes from five owners at three phases.
+  - Rejected: (a) a nil is the empty value everywhere (a missing value becomes a silent `{}` or `""` whose rules may accept it,
+    e.g. `Test={Environment={X=null}}` sets X to `""`; reverses R9-M19's rejected "an empty node for a nil"; needs element types the
+    walk does not have); (b) a nil is an error everywhere (Tinyhand's own text of a loaded ProjectFile no longer loads, 3 round-trip
+    tests, 22 rows; a value read that scans inside every value); (c2) a nil is not written everywhere (`Dependencies={a=null}` would
+    load with no dependency: a silent default that hides a failure). Inside (c): a nil member left out of the kept tree (the repeat's
+    `Keep` needs the occurrence); a `bool` on `ReadSettingMap` for member against element (a mode parameter); TestSettings keeping its
+    null value clause (a second owner of the element rule).
+  - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (rows :180, :186, :196 and s1-s8,
+    s3 `TestDependencies={a=null}` the defect's regression), `ANilSettingOrFieldIsNotWritten` (guards and the two Test rows),
+    `ARemovedSettingFailsTheLoad`'s `LlvmBin=null`.
+- **R9-M32 The command line is words, and Kimi reads the command word: SimpleCommandLine's parser leaves the CLI (PLAN G1603, G1250,
+  G1704; G1253's option half; the owner's O-627 (a))** (Front, 2026-12-03; Major; under IMPL 20.3, 20.3.1 and SPEC 23.1.2; amends
+  R9-M12, R9-M13, R9-M20, R9-M25 and R9-M28; supersedes T-M15's `|` clause in part; designs `artifacts\units\r9-g1603-words\design.md`,
+  `artifacts\units\r9-g1706\design.md` and `design-n9.md`, `artifacts\units\r9-g1250\design.md`)
+  - Cause: `Program.Main` read the process's arguments as one text (`SimpleParserHelper.GetCommandLineArguments`) and SimpleCommandLine
+    0.47.0 split it again by its text grammar, which treats `,`, braces, `'` and `|` as its own and unescapes `\'` and `\"`; so a word
+    the OS delivered whole, the internal `build --Native` child's pair and input included (T-M69), reached its command split or changed,
+    and `kimi tatara` split its lines by the same grammar. The parser's array form keeps each word but still ends a line's words at a
+    word that is only `|` (`OptionSet.ParseCore`; no setting in 0.47.0 or 0.48.1), where IMPL 20.3 reads every word (O-627 (a)); and
+    its one typed option, lsp's `--debugwait`, failed with the parser's own display, silent in production, losing the line's other
+    records (PLAN G1250; SPEC 23.1.2).
+  - Words: `Main(string[] args)` hands the process's own words to `CommandUnit.Product.Execute(string[] words)`, each unchanged.
+    `kimi tatara` reads a line's words once, with `TataraCommand.Words`: the C runtime's reading of the arguments after a program's
+    name, the rule `JobProcess` writes a child's words by (T-M69), so a line reads as `kimi <line>` and the gate and the line read the
+    same words. Tatara owns the reader beside `JobProcess`'s writer: it is the one place a text becomes words.
+  - The command word: `Product.Execute` reads the first word alone (IMPL 20.3, R9-M28's forms): `help` or `version` after any leading
+    dashes, in any case, is a request that runs no command (`KimiOptions.Usage` of the command help's next word names, or of every
+    command; `DefaultCommand.VersionLine`); a `Commands` row's name, ignoring case (`KimiOptions.CommandRow`), runs the row's command on
+    every word after it; any other first word, the empty word included, and none run the default command on every word. Each
+    `Commands` row creates its command from the line's provider (`ActivatorUtilities.CreateInstance<T>`, trim-safe under
+    `IsAotCompatible`); no other list names the commands (`CommandOptionsTest.EachCommandsRowCreatesItsCommand`). No later word is
+    special: `KimiOptions.Read` reads every one, `|` included, and lsp takes no option. `Program`'s logger choice and tatara's gate
+    (a line is `build` or `run`) read the same `CommandRow` (PLAN G1704), the one lookup of a command's name.
+  - The input word (N9): `Solution.Resolve` judges a selected input's word before any host call: a name after the word's root
+    (`Path.GetPathRoot`) holding a character of the host's file-name set (`Path.GetInvalidFileNameChars`, read once into a
+    `SearchValues`, without the separators) is an invalid input, an error of the word and never a reason to try the next candidate
+    (IMPL 20.3.1): "Invalid path: '<word>' holds a name no file on this host can have." (one Input line, exit 1; `test` 2; the JSON
+    entry's `ProjectLoadFailed_Kd`). The word is judged as written: SPEC 23.2.3's `..` removal applies to a selected path, and this
+    word selects none. The host's text still reaches the record, by R9-M12's `IsReadFailure`, for what the set does not decide: a name
+    over the host's length limit, a name inside the root (a UNC server or share, a `\\?\` path's first segment) and the empty word.
+    IMPL 20.3.1's step list presumes candidates the host can test; it names no record for a word no file can have (a gap reported to
+    F, not edited here).
+  - G1253's option half needed no change: since R9-M13 `KimiOptions.Read` reports every word no row names, and since R9-M20 every word
+    after a command's name is its reader's.
+  - Removed: `GetCommandLineArguments` and the text `Parse(string)`; tatara's `SplitArguments`; the parser from the CLI (its options,
+    environment reading, `Parse`, `HelpCommandName`, `IsVersionRequested`, `Execute` and failure display); the ten `AddCommand`
+    registrations and `[SimpleCommand]` attributes (the second command list) with `TheRegisteredCommandsAreTheCommandsRows`; lsp's
+    `--debugwait` (`LspCommand.Options` and the debugger wait; IMPL 20.3 names no lsp option); the prefix test `args.StartsWith("lsp")`.
+    The package stays for `ISimpleCommand` and `SimpleParserHelper.IsOptionName` (R9-M13's option-word rule).
+  - Moved (Q13, net against dev; no program's acceptance or records move): (1) a process word holding `,`, a brace, `'`, `\'`, `\"` or
+    `|`, or braces around a space: split or changed -> that word (`kimi check 'my dir'`: two inputs; `a,b`: one input); (2) the same
+    for a tatara line's words, and single quotes no longer quote; (3) `kimi lspx`: the log file and a silenced console -> the console;
+    (4) a `|` word after a command's name, as an option's value, at lsp and at the default command is read like any other (`build L |
+    --ToolchainRoot x`: built, 0 -> the removal text, 1; `check L --Format |`: "Missing value: --Format" -> "Invalid value: --Format
+    |"; `--Target x | --Debug true`: one record -> two; `lsp --ToolchainRoot x | y`: two records -> four; `check |` in a project's
+    folder: that project checked, 0 -> the record of (8), 1); (5) `|` as the command word: the version line, 0 -> "Unknown command
+    '|'. Use kimi help to list the commands.", 1; (6) a tatara line with an unquoted `|` word: "A line takes no unenclosed '|'" -> the
+    line runs as `kimi <line>`; (7) `kimi lsp --debugwait <v>`: the wait, or the parser's silent failure for a non-Boolean `<v>` ->
+    "Unknown option: --debugwait" and `<v>` an unexpected input, 1; (8) an input word with a name holding a character of the host's set
+    (Windows `"` `<` `>` `|` `*` `?` U+0001-U+001F; NUL everywhere): the host's localized text or "Null character in path." -> the
+    record above; (9) `:` in a name after the root (`xy:z`, `a.kimi:s`): "Input not found. Tried ..." -> the record (no file name holds
+    `:`; a stream spelled as an input is no longer selected); (10) an excluded name a later `..` removes (`a|b\..\L`): `L` resolved ->
+    the record. Not moved against dev: `kimi ""` ("Unknown command ''", 1), a tatara line's quoted `"|"` (an input word; its record is
+    (8)'s).
+  - Tests: `CommandExecutionTest.TheProcesssWordsReachTheirCommandUnchanged`; `CommandExecutionTest+ConsoleTests` rows (the owner's
+    line in `ARemovedOptionFailsTheLineBeforeItsCommand`; `check <lib> --Format |`, `| build <lib>`, `--Target x | --Debug true`, `lsp
+    --ToolchainRoot x | y` and `lsp --debugwait true --bogus` in `AnOptionIsReadByTheOneTable`; `""` in
+    `AReportIsWrittenToStandardErrorAndAProductToStandardOutput`; `--help build` in `AHelpRequestWritesTheUsage`);
+    `TataraCommandTest.ALinesWordsAreACommandLinesWords`, `ALinesPathIsOneWord` and `ALinesBarWordIsAWord`;
+    `CommandOptionsTest.EachCommandsRowCreatesItsCommand`; `SolutionInputTest.AWordNamingNoFileIsItsOwnInputError` (with the guard row
+    `a,b` in `MissingNameReportsAllCandidates`).
+  - Rejected: configuring the splitter or a SimpleCommandLine setting that makes `|` a word (no switch in 0.47.0 or 0.48.1; a release
+    of the owner's package would keep the parser's registry beside `Commands`, its other command-word readings and G1250's display);
+    Kimi reading the command word but dispatching through the parser (its `OptionSet.ParseCore` ends the words it hands the command at
+    `|`); a `--debugwait` row (IMPL names none: an entry the owner would add first); DI registrations beside the table (a second list)
+    or a `Type` column resolved by type (not trim-safe); SimpleCommandLine's grammar for tatara alone (two word rules);
+    `CommandLineToArgvW` by P/Invoke (Windows-only); the reader in `KimiOptions` (its contract is the tables); for N9, absence with
+    IMPL 20.3.1's "Tried" record (no full path of a NUL word; a second rule), `Path.GetInvalidPathChars` (on Windows it lacks `"` `<`
+    `>` `*` `?`), and the host call's error code (a catch-and-rephrase).
 
 ## Tatara (adopted 2026-11-19)
 
@@ -40624,6 +40757,8 @@ current plan's prefix (R7-M* during R7).
     (`kimi help ...`, `kimi --help ...`: no command runs, nothing is reported); (v)'s "lists no options" no longer holds (the
     usage text lists each command's options, `KimiOptions.Usage`); after a command's name its reader reads `help` as an input
     and `--help` as an invalid option.
+  - Superseded in part by R9-M32 (2026-12-03; the owner's O-627 (a)): the Reading's clause 'nothing after an unenclosed `|`
+  (the parser reads the first command only)': every word, `|` included, reaches the reader.
 - **T-M16 The toolchain root's `windows_x64` removed** (Tatara, 2026-11-22; the plan's unit B6b6, PLAN G1210 and G1228-G1230,
   Q-649, D-1066; Major; design `artifacts\handoff\tatara\units\B6\design-b6b.md` §7; design review C-437 with T's rulings N6-1 and
   N6-2, and T's rulings on C-444's N4-N6 (`units\B6\brief-b6b6-impl.md`); the Middle's implementation review C-452, ACCEPT, C1 met
