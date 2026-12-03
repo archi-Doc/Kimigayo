@@ -341,7 +341,7 @@ public sealed partial class Binding
     // keep their own records); else the use, where an ambiguity or a qualification stop keeps its own record.
     private Koto UnselectedTypeSite(Koto syntax)
         => UseNode(syntax) is var use && HirTables.LookupOf(use) == PathEnd.Unresolved && this.PublishedStep(use) is var step && StoppedAtQualifier(step, syntax) ? step
-            : syntax is GenericsKoto generic ? generic.Identifier! : syntax;
+            : syntax is GenericsKoto generic ? generic.Identifier : syntax;
 
     // The named Type a use's one lookup selected: the lookup published on the use (a requirement's, a qualifier's, a Contract parent's,
     // an Origin set's), else BindType's own, the use's first. Nothing here looks the name up again; a failed lookup's facts (a
@@ -435,7 +435,7 @@ public sealed partial class Binding
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }
 
-        generic.Identifier!.BoundSymbol = definition;
+        generic.Identifier.BoundSymbol = definition;
         generic.Identifier.BindingState = BindingState.Resolved;
         generic.BoundSymbol = definition;
         var own = this.BindTypeList(generic.TypeArguments, scope, context.Nested, BoundTypeKind.Constructed, definition);

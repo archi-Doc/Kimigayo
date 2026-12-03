@@ -47,7 +47,7 @@ internal sealed class LoadedProject : DerivedItem
     /// <summary>Gets the loaded project, or null when the load failed.</summary>
     public Project? Project { get; init; }
 
-    /// <summary>Gets the output every unit of a project that did not load shares (<see cref="CheckService.Load"/>: Blocked by the load's
+    /// <summary>Gets the output every unit of a project that did not load shares (<see cref="Project.Load"/>: Blocked by the load's
     /// failures, or Faulted), or null when loaded.</summary>
     public CheckOutput? Failed { get; init; }
 

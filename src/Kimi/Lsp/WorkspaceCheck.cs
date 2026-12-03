@@ -288,24 +288,15 @@ internal sealed class WorkspaceCheck
     /// <returns>The output.</returns>
     public static CheckOutput RunCheck(Kimigayo kimigayo, UnitPlan plan, bool debug, CheckInputSource source, CancellationToken cancellationToken)
     {
-        Project project;
-        if (plan.Project?.Project is { } loaded)
+        // An implicit unit (no loaded project) is the one loader's for the unit's target (Project.Load: its source in the snapshot, the
+        // host rule and the load's fault).
+        var project = plan.Project?.Project;
+        if (project is null && Project.Load(kimigayo, null, plan.Key.Owner.Value, source, plan.Key.Target, out project) is { } failed)
         {
-            project = loaded;
-        }
-        else
-        {
-            try
-            {
-                project = Project.CreateFromSource(kimigayo, plan.Key.Owner.Value, new KimiOptions { Target = plan.Key.Target, Debug = debug });
-            }
-            catch (PlatformNotSupportedException ex)
-            {
-                return CheckOutput.Blocked(DiagnosticCode.ProjectPreparationFailed_Kd, plan.Display, ex.Message);
-            }
+            return failed;
         }
 
-        return CheckService.Run(project, plan.Key.Target, plan.Mode, debug, source, cancellationToken, collectHover: true);
+        return CheckService.Run(project!, plan.Key.Target, plan.Mode, debug, source, cancellationToken, collectHover: true);
     }
 
     /// <summary>Runs the check to completion; every product goes to the state owner's queue.</summary>
@@ -439,12 +430,16 @@ internal sealed class WorkspaceCheck
         };
     }
 
+    // The project files discovery follows: only references the configuration accepts (DependencyConfiguration.ValidateReference, which the
+    // load applies to Dependencies and test resolution to TestDependencies), so every path discovery loads is a project file.
     private static string[] References(Dictionary<string, DependencyReference> references, string directory)
     {
         var paths = new List<string>(references.Count);
-        foreach (var reference in references.Values)
+        foreach (var (name, reference) in references)
         {
-            if (reference.Project is { } project)
+            List<string>? invalid = null;
+            DependencyConfiguration.ValidateReference(name, reference, ref invalid);
+            if (invalid is null && reference.Project is { } project)
             {
                 try
                 {
@@ -748,7 +743,7 @@ internal sealed class WorkspaceCheck
                 continue;
             }
 
-            var target = settings.Target ?? TargetProfile.Host?.Target ?? string.Empty;
+            var target = Project.ImplicitTarget(settings.Target) ?? string.Empty;
             var product = new UnitKey(document, UnitKind.Product, target);
             required.Add(product);
             plans.Add(new(product, null, document, CheckMode.Product, [document]));
@@ -815,7 +810,7 @@ internal sealed class WorkspaceCheck
         LoadedProject item;
         try
         {
-            var failed = CheckService.Load(this.start.Kimigayo, path, source, out var project);
+            var failed = Project.Load(this.start.Kimigayo, null, path.Value, source, null, out var project);
             item = project is not null ? CreateLoaded(path, project, source) : new LoadedProject { Path = path, Failed = failed, Inputs = source.GetRecorded() };
         }
         catch (PendingInputException)

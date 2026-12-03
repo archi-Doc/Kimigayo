@@ -510,6 +510,28 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 8.6.2, 8.1.3 (R7-C2e2 e2-5b I): an inherited path's verification forms its heir's base clause while the path is open, so on a
+    // chain whose every base argument needs the heir below's inherited conformance (D0 : B<i32>, D(i) : B<Box<D(i-1)>>, valid) each
+    // path forms its base once, nested to the chain's depth with no stack failure: the premise steps and the parts are linear in it.
+    [Fact]
+    public void AnHeirChainFormsEachBaseOnce()
+    {
+        var work = new[] { 64, 128, 256 }.Select(static n => Work(n)).ToArray();
+        int[] premises = [.. work.Select(static x => x.Premises)];
+        int[] parts = [.. work.Select(static x => x.Parts)];
+        Assert.True(premises[0] > 0 && parts[0] < parts[1] && Linear(premises) && Linear(parts), string.Join(' ', work));
+
+        static bool Linear(int[] w) => w[2] - w[1] <= (2 * (w[1] - w[0])) + 64;
+
+        static (int Premises, int Parts) Work(int n)
+        {
+            var chain = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"struct D{i} : B<Box<D{i - 1}>>\n"));
+            var c = CompilationTestHelper.ParseSuccess($"contract C\nopen struct B<X>\n    Self is C\nstruct Box<T>\n    T is C\n    public var v: i32\nstruct D0 : B<i32>\n{chain}");
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return (c.Binding.InheritedPremiseWork, c.Binding.ProofPartWork + c.Binding.ContractPartWork);
+        }
+    }
+
     // SPEC 6.2.2 (PLAN G602, design review N2): on a base cycle every member's InheritedConformances query stays NotStarted for the pass,
     // so each conformance read of a member walks the cycle again: the query's clause readings for ten more reads are linear in its length.
     [Fact]

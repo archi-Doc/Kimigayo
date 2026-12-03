@@ -85,4 +85,20 @@ public class RangeValueTest
         var c = MinimalEmissionTest.Analyze("let r = 1..=");
         Assert.NotEmpty(TestDiagnostics.Of(c, "Hello.kimi"));
     }
+
+    // SPEC 4.6.2 (DECISIONS R7-M210): a range form is a call of its PositionSyntax function whose explicit Type arguments, its operands'
+    // Types in order, are its pin's, never a generic name's.
+    [Theory]
+    [InlineData("..", "")]
+    [InlineData("a..", "isize")]
+    [InlineData("..=b", "u8")]
+    [InlineData("a..b", "isize u8")]
+    [InlineData("^a", "isize")]
+    public void ARangeFormsTypeArgumentsArePinned(string form, string types)
+    {
+        var c = CompilationTestHelper.BindSuccess($"func f(a: isize, b: u8) -> i32\n    _ = {form}\n    return 0\n");
+        var call = KotoTree.Walk(c.Kotonoha.RootKoto).Select(c.Binding.RangeValueCall).OfType<InvocationKoto>().Single();
+        Assert.Null(call.Method); // A pinned call has no callee (DECISIONS R7-M210).
+        Assert.Equal(types, CompilationTestHelper.PinnedTypes(call));
+    }
 }

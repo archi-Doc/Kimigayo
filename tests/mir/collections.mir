@@ -106,14 +106,14 @@ fn iterate @37
   _16: RangeIterator<i32> temp @54 s1
   _17: Kimi.Range<i32, i32> temp @56 s1
   _18: Option<i32> temp (Subject) @54 s1
-  _19: uniq/RangeIterator<i32> temp @93 s1
-  _20: isize temp @100 s1
+  _19: uniq/RangeIterator<i32> temp @89 s1
+  _20: isize temp @96 s1
   _21: i32 var i @55 s4
   _22: () temp @59 s4
   _23: () temp @60 s5
   _24: i32 temp @62 s5
   _25: uniq/i32 temp @60 s5
-  _26: isize temp @101 s1
+  _26: isize temp @97 s1
   _27: i32 temp @64 s1
   _28: i32 temp (Result) @37
   s1: lexical in s0 @43
@@ -190,8 +190,8 @@ fn iterate @37
       goto bb12 @54 s1
   bb12:
       StorageLive(_18) @54 s1
-      StorageLive(_19) @93 s1
-      _19 = &uniq two-phase _16: uniq/RangeIterator<i32> @93 s1
+      StorageLive(_19) @89 s1
+      _19 = &uniq two-phase _16: uniq/RangeIterator<i32> @89 s1
       _18 = next(move _19) -> bb16 @54 s1
   bb13:
       StorageDead(_17) @56 s1
@@ -201,15 +201,15 @@ fn iterate @37
     * _27 = copy _2 @64 s1
       goto bb25 check bb26 @63 s1
   bb14:
-      StorageLive(_26) @101 s1
-      _26 = discriminant(_18) @101 s1
-      switch copy _26 [1: bb18, otherwise: bb15] @101 s1
+      StorageLive(_26) @97 s1
+      _26 = discriminant(_18) @97 s1
+      switch copy _26 [1: bb18, otherwise: bb15] @97 s1
   bb15:
       unreachable @54 s1
   bb16:
-      StorageLive(_20) @100 s1
-      _20 = discriminant(_18) @100 s1
-      switch copy _20 [0: bb17, otherwise: bb14] @100 s1
+      StorageLive(_20) @96 s1
+      _20 = discriminant(_18) @96 s1
+      switch copy _20 [0: bb17, otherwise: bb14] @96 s1
   bb17:
       StorageLive(_21) @55 s4
       _21 = move (_18 as case 0).0 @55 s4
@@ -227,17 +227,17 @@ fn iterate @37
       _22 = const () @59 s5
       StorageDead(_22) @59 s4
       StorageDead(_21) @55 s4
-      StorageDead(_20) @100 s1
-      StorageDead(_19) @93 s1
+      StorageDead(_20) @96 s1
+      StorageDead(_19) @89 s1
       StorageDead(_18) @54 s1
       goto bb12 @59 s4
   bb18:
       _15 = const () @54 s1
       goto bb19 @54 s1
   bb19:
-      StorageDead(_26) @101 s1
-      StorageDead(_20) @100 s1
-      StorageDead(_19) @93 s1
+      StorageDead(_26) @97 s1
+      StorageDead(_20) @96 s1
+      StorageDead(_19) @89 s1
       StorageDead(_18) @54 s1
       goto bb13 @37
   bb20:

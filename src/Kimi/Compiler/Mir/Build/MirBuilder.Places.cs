@@ -249,7 +249,7 @@ internal sealed partial class MirBuilder
     private MirPlace Referent(Koto node, CallPlan call)
     {
         var result = this.Hold(call.ReturnType, node);
-        this.Call(result, call, node, first: null);
+        this.Call(result, call, node, first: null, prepared: null);
         return this.body.Project(compilation.Types, this.Made(result), MirProjectionKind.Deref, 0);
     }
 

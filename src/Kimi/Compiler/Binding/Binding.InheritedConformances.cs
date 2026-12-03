@@ -7,7 +7,8 @@ namespace Kimi.Compiler;
 // InheritedConformances (PLAN G602; DeclQueryKind.InheritedConformances): a struct's inherited conformance paths (SPEC 8.6.2).
 // - Responsibility: registering a struct's inherited paths, its base's under the base clause, once its base's are, with each path's
 //   declared path and Self composed from its first source's (BoundConformancePath.DeclaredPath); the one by-type read of ImplTable
-//   (ConformancesOf, ConformanceOf); verifying an inherited path and building its conformance scope.
+//   (ConformancesOf, ConformanceOf); verifying an inherited path, its heir's base clause formed as written while the path is open (SPEC
+//   8.6.2, 8.1.3), and building its conformance scope.
 // - Inputs: the struct's base clause read through DirectBase, the base's paths in ImplTable. Outputs: the paths in ImplTable.
 // - Invariants: once clauses are bindable every by-type read demands the query first; a Done query has filled the table, and a read
 //   after an abandoned demand sees it without the struct's inherited paths, which no final reading has given yet. Before, a read sees
@@ -23,8 +24,8 @@ public sealed partial class Binding
     /// <summary>Gets the clause readings the InheritedConformances query took in the latest pass, read by the scaling tests.</summary>
     internal int InheritedConformanceWork => this.inheritedSteps;
 
-    /// <summary>Gets the steps that read an inherited path's declared premises (its scope's build and its conditions' proofs) in the latest
-    /// pass, read by the scaling tests.</summary>
+    /// <summary>Gets the steps that read an inherited path's declared premises (its scope's build and its conditions' proofs) and its base
+    /// clause's formation in the latest pass, read by the scaling tests.</summary>
     internal int InheritedPremiseWork => this.inheritedPremiseSteps;
 
     // SPEC 8.6.2: every struct's inherited paths, demanded in node order. Pass 0's demand (BindConstraints) registers the paths through
@@ -216,6 +217,12 @@ public sealed partial class Binding
             {
                 return proof; // An early verdict (R7-C2e2 e2-5b R2.1): every later part copies or reads the sources' witnesses.
             }
+
+            // SPEC 8.6.2, 8.1.3, 8.3.3 (R7-C2e2 e2-5b I): the evidence is the heir's base clause's instance, formed as written in the
+            // heir's scope while this path is open, so a base whose arguments need this conformance reads it open (Unknown, R7-M33). It
+            // follows the early verdict (a failed source forms nothing); no later part reads it, so each is still judged.
+            this.inheritedPremiseSteps++;
+            proof = this.CheckTypeConstraints(path.InheritedBase!, this.scopes[path.Type.Declaration!], path.Use);
 
             if (this.RefusedConformance(path))
             {

@@ -35,7 +35,7 @@ internal sealed partial class MirBuilder
 
         if (node is not BinaryKoto binary || BinaryOp(binary.Akind) is not (>= MirBinaryOp.Eq and MirBinaryOp relation))
         {
-            this.Call(destination, call, node, first: null);
+            this.Call(destination, call, node, first: null, prepared: null);
             return;
         }
 
@@ -44,7 +44,8 @@ internal sealed partial class MirBuilder
 
     // SPEC 7.3, 7.7.3: a call of the function, requirement, virtual slot or callable value Binding selected: a value call's callee in its
     // receiver mode, the receiver, then the arguments in their order (an assignment's secured value first, SPEC 13.7.1), each as its Adjust
-    // takes it for its parameter's Type or as the value an expansion evaluated for its node (given), each read where it is evaluated (SPEC 12.2:
+    // takes it for its parameter's Type, as the value an expansion evaluated for its node (given) or, at its prepared position
+    // (CallPlan.Evaluated), as the value the expansion evaluated for it (prepared, located at the call's node), each read where it is evaluated (SPEC 12.2:
     // secured before a later argument that builds code or that the operand order puts before it: a named one (SPEC 10.1.1), an unbound
     // reference's receiver supplied after earlier parameters (SPEC 7.3.4), a setter's receiver after its value (SPEC 13.7.1), A3 E13 (2);
     // or in its pending slot), then its omitted defaults (Defaults), passed by parameter slot, the receiver first. A compiler function is its
@@ -56,11 +57,15 @@ internal sealed partial class MirBuilder
     // checked there (SPEC 14.10.3), each operand as built: a Never form's is the Never value (DECISIONS R4-M62). A value call whose Closure
     // receiver is by case (HirTables.CaseDecider; SPEC 7.7.3, PLAN G13) is a frame's owner (MirBuilder.Cases) where its decision splits the
     // side's views: the call is assembled on each side into the one destination.
-    private void Call(MirPlace destination, CallPlan call, Koto node, Koto? first, params ReadOnlySpan<(Koto? Node, MirOperand Value)> given)
+    // `prepared`: the value an expansion evaluated for the call's prepared position (CallPlan.Evaluated), given exactly where Binding
+    // published one; `given`: written operands it evaluated, by node.
+    private void Call(MirPlace destination, CallPlan call, Koto node, Koto? first, MirOperand? prepared, params ReadOnlySpan<(Koto? Node, MirOperand Value)> given)
     {
-        if (!call.Covers())
+        if (!call.Covers() || (prepared is null) != (call.Evaluated < 0) || call.Evaluated >= call.ArgumentOperations.Length)
         {
-            this.Invariant(node, destination); // CallPlan.Covers: HasFacts states it for a plain call, an expansion's plan holds it.
+            // CallPlan.Covers: HasFacts states it for a plain call, an expansion's plan holds it; a prepared operand is given exactly at the
+            // position its creator published.
+            this.Invariant(node, destination);
             return;
         }
 
@@ -68,22 +73,22 @@ internal sealed partial class MirBuilder
         var decision = decider is null ? 0 : this.Decision(decider);
         if ((this.Views & decision) == 0 || (this.Views & ~decision) == 0)
         {
-            this.Assemble(destination, call, node, first, given);
+            this.Assemble(destination, call, node, first, prepared, given);
             return;
         }
 
         var frame = this.Open(node, decider!, decision, this.located.Count); // Its CaseSwitch takes the statement start (Info).
         var info = this.Info(node);
-        this.Assemble(destination, call, node, first, given);
+        this.Assemble(destination, call, node, first, prepared, given);
         this.Turn(frame, info);
-        this.Assemble(destination, call, node, first, given);
+        this.Assemble(destination, call, node, first, prepared, given);
         this.Close(frame, info);
     }
 
     // A call's code on the side being built (Call): a by-case value call's callee taken as that side's views acquire it, by the shared
     // receiver Binding publishes (CallPlan.SharedReceiver, the callee's plan-row take) where they are outside its decider's decision, else
     // by the call's receiver operation (the column's take).
-    private void Assemble(MirPlace destination, CallPlan call, Koto node, Koto? first, ReadOnlySpan<(Koto? Node, MirOperand Value)> given)
+    private void Assemble(MirPlace destination, CallPlan call, Koto node, Koto? first, MirOperand? prepared, ReadOnlySpan<(Koto? Node, MirOperand Value)> given)
     {
         var function = call.Kind == CalleeKind.Value ? null : call.Target;
         var receiver = function is null ? null : call.Receiver;
@@ -129,18 +134,21 @@ internal sealed partial class MirBuilder
             for (var i = 0; i < call.ArgumentOperations.Length; i++)
             {
                 ref readonly var argument = ref call.ArgumentOperations[i];
-                if (ReferenceEquals(argument.Source, first) == (pass == 0))
+                if ((first is not null && ReferenceEquals(argument.Source, first)) == (pass == 0))
                 {
-                    var slot = defaults ? this.Slot(argument.ParameterType, argument.Source!) : (MirPlace?)null;
-                    var operand = Evaluated(given, argument.Source) ?? this.Operand(
+                    // The prepared position takes the expansion's value, located at the call's node; a written argument its given value
+                    // or its own code.
+                    var at = i == call.Evaluated ? node : argument.Source!;
+                    var slot = defaults ? this.Slot(argument.ParameterType, at) : (MirPlace?)null;
+                    var operand = i == call.Evaluated ? prepared!.Value : Evaluated(given, argument.Source) ?? this.Operand(
                         argument.Source!,
                         argument.AdaptedType ?? argument.ParameterType,
                         input: true,
                         slot);
                     var order = pass == 0 ? -1 : i;
                     var position = MirCallee.Position(function, argument.ParameterIndex);
-                    operand = slot is null && (order < last || this.leastAfter[after + i] < position) ? this.Secure(operand, argument.Source!) : operand;
-                    this.arguments[start + position] = slot is { } place ? this.Pending(place, operand, argument.Source!) : operand;
+                    operand = slot is null && (order < last || this.leastAfter[after + i] < position) ? this.Secure(operand, at) : operand;
+                    this.arguments[start + position] = slot is { } place ? this.Pending(place, operand, at) : operand;
                 }
             }
         }
@@ -183,8 +191,8 @@ internal sealed partial class MirBuilder
         this.arguments.RemoveRange(pending, start - pending);
     }
 
-    // SPEC 12.2: the last argument of a call that builds code, in evaluation order (the receiver -2, first -1, the others in order), and,
-    // appended to leastAfter by argument, the least position of the arguments evaluated after it.
+    // SPEC 12.2: the last argument of a call that builds code, in evaluation order (the receiver -2, first -1, the others in order; the
+    // prepared position builds none), and, appended to leastAfter by argument, the least position of the arguments evaluated after it.
     private int Order(CallPlan call, BindingSymbol? function, Koto? first, ReadOnlySpan<(Koto? Node, MirOperand Value)> given)
     {
         var (last, after, least, earliest) = (-2, this.leastAfter.Count, int.MaxValue, -1);
@@ -192,14 +200,14 @@ internal sealed partial class MirBuilder
         for (var i = call.ArgumentOperations.Length - 1; i >= 0; i--)
         {
             ref readonly var argument = ref call.ArgumentOperations[i];
-            if (ReferenceEquals(argument.Source, first))
+            if (first is not null && ReferenceEquals(argument.Source, first))
             {
                 earliest = i;
                 continue;
             }
 
             (this.leastAfter[after + i], least) = (least, Math.Min(least, MirCallee.Position(function, argument.ParameterIndex)));
-            last = last == -2 && Evaluated(given, argument.Source) is null && Builds(argument.Source!, HirTables.AdjustOf(argument.Source!)) ? i : last;
+            last = last == -2 && i != call.Evaluated && Evaluated(given, argument.Source) is null && Builds(argument.Source!, HirTables.AdjustOf(argument.Source!)) ? i : last;
         }
 
         if (earliest >= 0)

@@ -357,9 +357,9 @@ public static partial class Parser
     // The head of a ContainerPath read as a Type (SPEC F.5): the node its PathSuffixes and Type arguments continue.
     private static Koto ContainerPathHead(Koto path)
     {
-        while (path is MemberAccessKoto or GenericsKoto { Identifier: not null })
+        while (path is MemberAccessKoto or GenericsKoto)
         {
-            path = path is MemberAccessKoto member ? member.Left : ((GenericsKoto)path).Identifier!;
+            path = path is MemberAccessKoto member ? member.Left : ((GenericsKoto)path).Identifier;
         }
 
         return path;

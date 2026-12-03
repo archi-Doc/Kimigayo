@@ -283,53 +283,64 @@ public sealed partial class Binding
         var changed = false;
         foreach (var scope in this.scopes.Values.In(this.pass))
         {
-            if (scope.Constraints is not { } environment)
-            {
-                continue;
-            }
-
-            // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradiction, the identity premise error (once per pass, so the
-            // certificate rounds terminate; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts' proofs are independent: all are judged
-            // on the premises as the step found them, none reading a failure this step records against the owner as its failed context
-            // (validationStep). A contradiction then fails the pair's own premises alone (FailPairPremise); its report site keeps a member
-            // from reporting it again (MetInParent), so every check reading no premise of the pair is judged.
-            this.validationStep = scope.Owner.BindingFailure == BindingFailure.None ? scope.Owner : null;
-            var state = scope.Owner.BindingState;
-            var contradiction = this.ValidateArithmeticDirections(scope);
-            changed |= state != scope.Owner.BindingState;
-            // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
-            // is open, so a Type past the limit formed there is refused at it (shared with InvalidateProjectionCertificates' rounds).
-            var site = this.OpenQuerySite(scope.Owner);
-            changed |= this.RecordIdentityPremiseError(scope, mode);
-            this.CloseQuerySite(site);
-            var judged = this.JudgeFacts(scope, environment, environment, mode, ref changed);
-
-            // SPEC 8.2.3 (F's C2 ruling 282, the owner's O-296 (a)): a premise error is reported where the premises causing it first
-            // meet. A scope's own premises meet its enclosing scopes' there, so their premises are judged in this view too: a
-            // conditional conformance's conditions against its Type's premises (l2). The enclosing premise stays valid in its own scope.
-            for (var enclosing = scope.Parent; !judged.Failed && enclosing is not null; enclosing = enclosing.Parent)
-            {
-                if (enclosing.Constraints is { } inherited)
-                {
-                    judged = this.JudgeFacts(scope, environment, inherited, mode, ref changed);
-                }
-            }
-
-            if (contradiction is { } pair)
-            {
-                if (judged is { Failed: true, Rests: false })
-                {
-                    // The contradiction holds the owner's slot: the proof's own failure is a problem of its own beside it, as the premise
-                    // error's (C-363's C1; DIAGNOSTICS 4.3).
-                    this.Record(scope.Owner, BindingFailure.InvalidConstraint, []);
-                }
-
-                changed |= this.FailPairPremise(pair.Row, scope) | this.FailPairPremise(pair.Other, scope);
-            }
-
-            this.validationStep = null;
+            changed |= this.ValidateConstraintEnvironment(scope, mode);
         }
 
+        return changed;
+    }
+
+    // One scope's declared premises at the validation step, Validity's check for one declaration (R7-D2 R-a; SPEC 8.2.3, 8.3.4, 23.1.2):
+    // the direction contradiction, the identity premise error in a site frame at the owner and the facts' proofs, then the enclosing
+    // scopes' premises in this view until one fails; a contradiction then fails the pair's own premises. A scope without an environment
+    // is not judged. ValidateConstraintEnvironments' walk calls it in the pass's scope order. True when a judged state changed.
+    private bool ValidateConstraintEnvironment(BindingScope scope, BindingMode mode)
+    {
+        if (scope.Constraints is not { } environment)
+        {
+            return false;
+        }
+
+        var changed = false;
+        // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradiction, the identity premise error (once per pass, so the
+        // certificate rounds terminate; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts' proofs are independent: all are judged
+        // on the premises as the step found them, none reading a failure this step records against the owner as its failed context
+        // (validationStep). A contradiction then fails the pair's own premises alone (FailPairPremise); its report site keeps a member
+        // from reporting it again (MetInParent), so every check reading no premise of the pair is judged.
+        this.validationStep = scope.Owner.BindingFailure == BindingFailure.None ? scope.Owner : null;
+        var state = scope.Owner.BindingState;
+        var contradiction = this.ValidateArithmeticDirections(scope);
+        changed |= state != scope.Owner.BindingState;
+        // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
+        // is open, so a Type past the limit formed there is refused at it (shared with InvalidateProjectionCertificates' rounds).
+        var site = this.OpenQuerySite(scope.Owner);
+        changed |= this.RecordIdentityPremiseError(scope, mode);
+        this.CloseQuerySite(site);
+        var judged = this.JudgeFacts(scope, environment, environment, mode, ref changed);
+
+        // SPEC 8.2.3 (F's C2 ruling 282, the owner's O-296 (a)): a premise error is reported where the premises causing it first
+        // meet. A scope's own premises meet its enclosing scopes' there, so their premises are judged in this view too: a
+        // conditional conformance's conditions against its Type's premises (l2). The enclosing premise stays valid in its own scope.
+        for (var enclosing = scope.Parent; !judged.Failed && enclosing is not null; enclosing = enclosing.Parent)
+        {
+            if (enclosing.Constraints is { } inherited)
+            {
+                judged = this.JudgeFacts(scope, environment, inherited, mode, ref changed);
+            }
+        }
+
+        if (contradiction is { } pair)
+        {
+            if (judged is { Failed: true, Rests: false })
+            {
+                // The contradiction holds the owner's slot: the proof's own failure is a problem of its own beside it, as the premise
+                // error's (C-363's C1; DIAGNOSTICS 4.3).
+                this.Record(scope.Owner, BindingFailure.InvalidConstraint, []);
+            }
+
+            changed |= this.FailPairPremise(pair.Row, scope) | this.FailPairPremise(pair.Other, scope);
+        }
+
+        this.validationStep = null;
         return changed;
     }
 
@@ -583,24 +594,32 @@ public sealed partial class Binding
                 }
             }
 
-            if (this.nodes[i] is not IsKoto { Parent: DeclarationContainerKoto container, BoundConstraint: { } constraint, Left.BoundType: { } subject } clause ||
-                container is not (StructKoto or EnumKoto or ContractKoto) || this.RolePart(clause, constraint, RoleColumn.Closed) is not { } closed)
-            {
-                continue;
-            }
-
-            // Closed conditions are declaration obligations, never assumptions or new conformances (SPEC 6.1.4).
-            var scope = this.scopes[container];
-            var frame = this.BeginConsultation(clause);
-            var proof = CombineProof(this.CheckTypeConstraints(subject, scope, clause), this.ProveConstraint(closed, scope, clause), true);
-            var state = container.BindingState;
-            this.RequireConstraintInFrame(clause, proof, mode, frame);
-            var containerFrame = this.BeginConsultation(container); // The owner's outcome is its clause's.
-            this.RequireConstraintInFrame(container, proof, mode, containerFrame, clause);
-            changed |= state != container.BindingState;
+            changed |= this.ValidateClosedClause(this.nodes[i], mode);
         }
 
         return changed;
+    }
+
+    // Closed conditions are declaration obligations, never assumptions or new conformances (SPEC 6.1.4): the closed part (RolePart's
+    // Closed column) of a struct's, enum's or Contract's own clause is proven in the container's scope, in the clause's frame, and the
+    // container's outcome is its clause's. Validity's check for one clause of a declaration (R7-D2 R-a); any other node, or a clause
+    // with no closed part, is not judged. True when the container's state changed.
+    private bool ValidateClosedClause(Koto node, BindingMode mode)
+    {
+        if (node is not IsKoto { Parent: DeclarationContainerKoto container, BoundConstraint: { } constraint, Left.BoundType: { } subject } clause ||
+            container is not (StructKoto or EnumKoto or ContractKoto) || this.RolePart(clause, constraint, RoleColumn.Closed) is not { } closed)
+        {
+            return false;
+        }
+
+        var scope = this.scopes[container];
+        var frame = this.BeginConsultation(clause);
+        var proof = CombineProof(this.CheckTypeConstraints(subject, scope, clause), this.ProveConstraint(closed, scope, clause), true);
+        var state = container.BindingState;
+        this.RequireConstraintInFrame(clause, proof, mode, frame);
+        var containerFrame = this.BeginConsultation(container); // The owner's outcome is its clause's.
+        this.RequireConstraintInFrame(container, proof, mode, containerFrame, clause);
+        return state != container.BindingState;
     }
 
     private void ValidateConstraintUses(BindingMode mode)
@@ -818,12 +837,13 @@ public sealed partial class Binding
     // occurrences' judgments read declaration verdicts decided after the bodies, so ValidateConstraintUses demands them first.
     private Koto? FailedWrittenType(Koto node)
     {
-        if (this.RecordedState(node) == BindingState.Invalid || IsWrittenType(node) || node is DeclarationKoto and not PropertyKoto)
+        // A call's written Types are its written callee's; a pinned call has none (DECISIONS R7-M210).
+        if (this.RecordedState(node) == BindingState.Invalid || IsWrittenType(node) || node is DeclarationKoto and not PropertyKoto ||
+            (node is InvocationKoto invocation ? invocation.Method : node) is not { } syntax)
         {
             return null;
         }
 
-        var syntax = node is InvocationKoto invocation ? invocation.Method : node;
         if (IsWrittenType(syntax))
         {
             return this.FailedPart(syntax);

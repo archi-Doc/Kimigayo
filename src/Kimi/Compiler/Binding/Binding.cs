@@ -83,7 +83,6 @@ public sealed partial class Binding
         this.initializerOrigins = new(this);
         this.propertyCalls = new(this);
         this.storageProjections = new(this);
-        this.propertyUpdateStorage = new(this);
         this.propertyUpdateInputs = new(this);
         this.indexerCalls = new(this);
         this.viewRangeCalls = new(this);

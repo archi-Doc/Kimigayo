@@ -203,9 +203,10 @@ public sealed partial class Binding
 
     private InvocationKoto? BindIndexerCall(IndexKoto source, BindingScope scope, bool exclusive)
     {
-        // A cached call is reused only while it names the current receiver and key; an edit may replace either.
-        if (!this.indexerCalls.TryGetValue((source, exclusive), out var call) || !ReferenceEquals(call.ArgumentNodes[0], source.Right) ||
-            !ReferenceEquals(((MemberAccessKoto)call.Method).Left, source.Left))
+        // A cached call is reused only while it is this producer's and names the current receiver and key; an edit may replace any. A
+        // view's element call in the same row is pinned (BindViewCall), and its pin, not its callee, says so (DECISIONS R7-M210).
+        if (!this.indexerCalls.TryGetValue((source, exclusive), out var call) || call.CallStorage?.Pin is not null ||
+            !ReferenceEquals(call.ArgumentNodes[0], source.Right) || !ReferenceEquals(((MemberAccessKoto)call.Method!).Left, source.Left))
         {
             var callee = new MemberAccessKoto(source, source.Left, new IdentifierNameKoto(source, exclusive ? "indexUniq" : "index"));
             call = new InvocationKoto(source, callee, [source.Right]);
@@ -215,8 +216,8 @@ public sealed partial class Binding
         {
             // A synthesized node is outside the tree that each Bind resets.
             this.ResetSynthetic(call);
-            this.ResetSynthetic(call.Method);
-            this.ResetSynthetic(((MemberAccessKoto)call.Method).Right);
+            this.ResetSynthetic(call.Method!);
+            this.ResetSynthetic(((MemberAccessKoto)call.Method!).Right);
         }
 
         // SPEC 10.2: a literal key is an unfitted literal that each call fits to ref/Key once; the second synthesized call

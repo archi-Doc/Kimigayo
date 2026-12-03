@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -181,5 +182,20 @@ public class ComparisonOperatorTest
             """);
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code.ToString() == "UnsatisfiedConstraint_Kd");
+    }
+
+    // SPEC 13.4.1, 8.6.4 (DECISIONS R7-M210): a selected requirement's call is pinned with its group, the requirement's chain at the
+    // bound Contract, which no member access's row holds, and with no explicit Type argument.
+    [Fact]
+    public void ASelectedRequirementsGroupIsItsPins()
+    {
+        var c = CompilationTestHelper.BindSuccess("func less<T>(a: ref/T, b: ref/T) -> bool\n    T is Comparable\n    return a < b\n");
+        var call = c.Binding.Semantics.BoundNodes.OfType<InvocationKoto>().Single(static x => HirTables.CallStorage(x)?.Pin?.Requirements is not null);
+        Assert.Null(call.Method); // A pinned call has no callee, so no RequirementGroups row can hold its group (DECISIONS R7-M210).
+        var group = CompilationTestHelper.PinnedRequirements(call);
+        Assert.NotNull(group);
+        Assert.Same(HirTables.CallStorage(call)!.Pin!.Value.Symbol, group.Members[0]);
+        Assert.Equal(group.Members.Count, group.Contracts.Count);
+        Assert.Equal(string.Empty, CompilationTestHelper.PinnedTypes(call));
     }
 }
