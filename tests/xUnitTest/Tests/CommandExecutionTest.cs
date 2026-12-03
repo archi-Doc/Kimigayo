@@ -36,7 +36,9 @@ public sealed class CommandExecutionTest : IDisposable
     //   the toolchain's calls (a missing manifest, run --no-build without a build on a host that runs its Windows target, a missing
     //   executable), restore's lock write (an output failure naming the lock, then the system's message, which is the host's: PLAN
     //   G1257), a malformed solution file and two files nested deeper than the configuration reader reads (the parse of a user's file
-    //   is the file's failure), and a project file check cannot read (the load's reason, PLAN G1010).
+    //   is the file's failure), a project file check cannot read (the load's reason, PLAN G1010), and a path word the host cannot
+    //   make full, Solution.FullPath's Input error naming the word (PLAN G1760): build --Native's empty pair after its input loaded
+    //   (fail-before one CheckFaulted_Kd) and an empty --Manifest (fail-before the host's text alone, as the toolchain's message).
     // - CheckFaulted_Kd: the host's console throwing at the selected project's line (build with a type the toolchain's classification
     //   lists, which printed as a plain failure, and with one it does not, which escaped the command; check and emit), at the line after
     //   the projects (printed as a plain failure), at restore's lock line, and at the line that renders a toolchain failure (escaped).
@@ -52,8 +54,10 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData("no project", null, false, "No solution or project files found")]
     [InlineData("build usage", null, false, "Use kimi build --Manifest <file>")]
     [InlineData("native usage", null, false, "is a native build's own child")]
+    [InlineData("native pair", null, false, "Invalid path: '': ")]
     [InlineData("run selection", null, false, "Run requires exactly one")]
     [InlineData("manifest", null, false, "missing.link.json")]
+    [InlineData("manifest path", null, false, "Invalid path: '': ")]
     [InlineData("no build", null, false, "No built Application is available.")]
     [InlineData("restore output", null, false, "Hello.kimi.lock.json. ")]
     [InlineData("malformed solution", null, false, "Cannot load solution")]
@@ -355,6 +359,9 @@ public sealed class CommandExecutionTest : IDisposable
             case "native usage":
                 await build.Execute(["--Native", "app.link.json"], token);
                 break;
+            case "native pair":
+                await build.Execute(["--Native", string.Empty, project], token);
+                break;
             case "run selection":
                 Write(this.directory, "Other");
                 await new RunCommand(null!, kimigayo, solution).Execute(["--no-build", this.directory], token);
@@ -362,6 +369,9 @@ public sealed class CommandExecutionTest : IDisposable
             case "manifest":
             case "toolchain's message":
                 await build.Execute(["--Manifest", Path.Combine(this.directory, "missing.link.json")], token);
+                break;
+            case "manifest path":
+                await build.Execute(["--Manifest", string.Empty], token);
                 break;
             case "no build":
                 await new RunCommand(null!, kimigayo, solution).Execute(["--no-build", project], token);
@@ -999,9 +1009,9 @@ public sealed class CommandExecutionTest : IDisposable
         [Theory]
         [InlineData("project", 2, "No test cases match the selection.", "--list", "--filter", "zzz")]
         [InlineData("identity", 2, "B: Conflicting project identity; configure distinct TestProjectId values: Same", "--list")]
-        [InlineData("project", 2, "Invalid path: --results-dir: ", "--results-dir", "")]
-        [InlineData("project", 2, "Invalid path: --results-dir: ", "--list", "--results-dir", "")]
-        [InlineData("project", 2, "Invalid path: --results-dir: ", "--allow-empty", "--filter", "zzz", "--results-dir", "")]
+        [InlineData("project", 2, "Invalid path: '': ", "--results-dir", "")]
+        [InlineData("project", 2, "Invalid path: '': ", "--list", "--results-dir", "")]
+        [InlineData("project", 2, "Invalid path: '': ", "--allow-empty", "--filter", "zzz", "--results-dir", "")]
         [InlineData("unreadable", 2, "Every selected project must load successfully.", "--list")]
         [InlineData("results file", 3, null)]
         [InlineData("Project: ", 2, null, "--list")]
