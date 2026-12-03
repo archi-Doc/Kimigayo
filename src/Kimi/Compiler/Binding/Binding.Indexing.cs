@@ -87,8 +87,8 @@ public sealed partial class Binding
         }
     }
 
-    // A node's per-pass fields: its HIR row, its comparison, arithmetic and formatting plans' activity, its identity premise, its
-    // conversion binding, a clause's constraint and runtime test, and a Closure literal's plan (BoundClosure.ResetPass).
+    // A node's per-pass fields: its HIR row, its comparison, arithmetic and formatting plans' activity, its conversion binding, a
+    // clause's constraint and runtime test, and a Closure literal's plan (BoundClosure.ResetPass).
     private static void ResetRow(Koto node)
     {
         HirTables.Reset(node);
@@ -108,8 +108,6 @@ public sealed partial class Binding
             {
                 arithmetic.Active = false;
             }
-
-            ClearIdentityPremise(binary);
         }
 
         if (node is UnaryKoto { ArithmeticStorage: { } unaryArithmetic })
