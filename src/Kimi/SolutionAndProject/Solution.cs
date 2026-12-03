@@ -1,5 +1,6 @@
 ﻿// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Buffers;
 using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
@@ -14,6 +15,10 @@ namespace Kimi;
 /// <remarks>A solution is the Kimigayo equivalent of a C# solution.</remarks>
 public class Solution
 {
+    // The host's file-name rule, read once (IMPL 20.3.1): the characters no file name holds (Path.GetInvalidFileNameChars: NUL on every
+    // host; on Windows also " < > | : * ? and U+0001-U+001F), without the separators, which divide the names.
+    private static readonly SearchValues<char> NotInNames = SearchValues.Create([.. Path.GetInvalidFileNameChars().Except([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar])]);
+
     private readonly Kimigayo kimigayo;
 
     /// <summary>Gets the deserialized solution-file settings.</summary>
@@ -231,7 +236,8 @@ public class Solution
         }
     }
 
-    // IMPL 20.3.1: a selected input that cannot be named or read is the command's Input error, as a missing or unsupported one is.
+    // IMPL 20.3.1: a selected input that cannot be read is the command's Input error, as a missing or unsupported one is, and a word
+    // holding a name no file can have (Resolve).
     internal static string ResolveInputPath(string input)
     {
         try
@@ -269,6 +275,14 @@ public class Solution
 
     private static string Resolve(string input)
     {
+        // A word holding a name no file on this host can have is an invalid input (IMPL 20.3.1: an error, never a reason to try the next
+        // candidate): the selection's own Input error naming the word as written, decided before any host call, which would refuse it
+        // with the host's text (GetFullPath a NUL, the attribute read the rest). The root (a drive, a UNC share, a device prefix) is no name.
+        if (input.AsSpan(Path.GetPathRoot(input.AsSpan()).Length).ContainsAny(NotInNames))
+        {
+            throw new CommandInputException($"Invalid path: '{input}' holds a name no file on this host can have.");
+        }
+
         var path = FullPath(input);
         var supported = path.EndsWith(Constants.KimiProjectExtension, StringComparison.OrdinalIgnoreCase) ||
             path.EndsWith(Constants.KimiSolutionExtension, StringComparison.OrdinalIgnoreCase) ||

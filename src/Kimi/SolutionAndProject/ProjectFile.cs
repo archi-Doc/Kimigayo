@@ -92,6 +92,7 @@ public partial record class ProjectFile
     // The load (SPEC 23.1.2, 23.2.3; IMPL 20.1, 20.2; DECISIONS R9-M12, R9-M15): the file's failures leave only as
     // ProjectConfigurationException, one note per independent failure; any other exception is the compiler's (Faulted). The text is
     // read by the configuration walk over Settings (ConfigurationText.Read); a constructed file then passes the configuration's rules.
+    // A nil is no value (DECISIONS R9-M31), so no map or array of a loaded file, and no entry or element of one, is null.
     internal static ProjectFile? Load(ReadOnlySpan<byte> utf8)
     {
         List<string>? failures = null;

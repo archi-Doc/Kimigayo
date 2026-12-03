@@ -266,8 +266,8 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.4 ("a callee that destroys a by-value input or the elements of its receiver includes that cleanup in its own contract"),
     // 16.3.3, 4.9.6's destroying rows, beside APublishedDestroyingCallComposesItsRowsDestruction: a discarded pop or Dictionary remove
     // result (k3i, k7i), an Array indexed replacement (k4i) and a Dictionary clear (k5i) compose the destroyed Writer's drop, which stores
-    // q (addressing w, which carries y's Loan) into slot, so `y@follow = 5` errs while slot is used below; each null twin's drop stores
-    // nothing that carries y. V from B1a (S2-h3: a raw argument retains nothing, and neither does a destruction whose drop stores
+    // q into slot; q is a raw pointer, whose value carries no Loan and no address from raw C A3a (SPEC 5, S1-h18; S2-h5), so each is valid
+    // (FIRST A3a; each erred at `y@follow = 5` until then, q addressing w, which carries y's Loan), as each null twin is. V from B1a (S2-h3: a raw argument retains nothing, and neither does a destruction whose drop stores
     // through a raw layer): a callee destroying a by-value Writer or a by-value Array of them (k1i, k2i) keeps nothing. clear's activation
     // meets a live element Loan whatever the drop (k8i). A Dictionary's indexed replacement of a dropping value is not here: on dev its
     // valid twin is rejected at the Dictionary's storage end, as a write through an exclusive reference destroying such a value is (Z12b's
@@ -301,10 +301,7 @@ public sealed partial class MirBorrowsTest
             .Append("    inspect(r)\n    ws.clear()\n");
         var c = MirBuildTest.Compile(text.ToString());
         Assert.Equal(
-            [
-                "k3i: y@follow = 5", "k4i: y@follow = 5", "k5i: y@follow = 5", "k7i: y@follow = 5",
-                "k8i: ws.clear() CallActivationConflict_Kd",
-            ],
+            ["k8i: ws.clear() CallActivationConflict_Kd"],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 

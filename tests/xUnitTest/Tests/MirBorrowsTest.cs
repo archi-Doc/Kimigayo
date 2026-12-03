@@ -3863,7 +3863,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     [InlineData(
         "func bad(p: raw/(raw/i32)) -> i32\n    var short = 2\n    let r: ref/i32 = short@ref\n    unsafe => *p = r@follow@raw\n" +
         "    short = 3\n    return 0\n",
-        "short = 3: Anchor short@ref, Store *p = r@follow@raw")]
+        "")] // V from raw C A3a (SPEC 5, S1-h18; S2-h31): a write through a raw pointer retains nothing and reaches no storage the body does not own (until A3a: short = 3, Store *p = r@follow@raw)
     // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing, so x's replacement keeps short's Loan nowhere).
     [InlineData(
         "struct WriterI\n    public var p: raw/(raw/i32)\n    public var q: raw/i32\n    public init(q: raw/i32)\n" +
@@ -4131,9 +4131,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         Assert.Equal(alone.Borrows.Work, after.Borrows.Work - work);
     }
 
-    // V16: A5 on a program version it checked before allocates nothing: its sets, tables, call rows (an intrinsic's too), addresses (a raw
-    // Ref's, a `during self` layer's: selfRead's beside a Loan, ownStepOnly's alone), a Chain row's closure and the dataflow keep their
-    // storage.
+    // V16: A5 on a program version it checked before allocates nothing: its sets, tables, call rows (an intrinsic's too), a raw Ref's
+    // and a `during self` layer's reads (selfRead's beside a Loan, ownStepOnly's alone), a Chain row's closure and the dataflow keep their
+    // storage. The record count is the form's precondition, not the allocation assertion: 7 from raw C A3a, whose raw pointer value
+    // carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so addressed's `y = 2` went (V, FIRST A3a; p = w@raw kept w's holder used
+    // until then). selfRead's `y = 2` stays until A3b: p, a Copy of b's `during self` layer, still carries b's state (V by S1-h26 and
+    // S2-h13, ra2f's class; ST-2).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmRunAllocatesNothing()
@@ -4154,7 +4157,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
-        Assert.Equal(8, program.Problems.All.ToArray().Count(static x => LoanCodes.Contains(x.Code))); // chained's `var y = 1` went with S2-h3 (O-609; V, FIRST A2); raw's `x = 2` with B1a (S2-h2: Raw.initialize's raw storage retains nothing).
+        Assert.Equal(7, program.Problems.All.ToArray().Count(static x => LoanCodes.Contains(x.Code))); // addressed's `y = 2` went with raw C A3a (S1-h18, S2-h5); chained's `var y = 1` went with S2-h3 (O-609; V, FIRST A2); raw's `x = 2` with B1a (S2-h2: Raw.initialize's raw storage retains nothing).
     }
 
     // V16, design §8 (DECISIONS R4-M154): A5's second pass over a program allocates nothing, the Origin stratum's and the Loan stratum's

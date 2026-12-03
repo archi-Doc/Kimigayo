@@ -2,10 +2,10 @@
 
 namespace Kimi.Compiler.Mir;
 
-// A5's values on a state (A3 5's val and issued, with E3; SPEC 15.6 Addresses, 5.2.2, 5.7): what an rvalue, an operand or a Place carries,
+// A5's values on a state (A3 5's val and issued, with E3; SPEC 5, 5.2.2, 5.7): what an rvalue, an operand or a Place carries,
 // a root's state, and a borrow's parents and Loan, over the one step walk of MirSteps' steps (Prefix), which a store's destination also
-// reads (MirBorrows.Flow), and the value a Deref goes through (PointerOf); a raw Ref issues its address, a `during self` layer's read
-// carries what `@raw` of its storage carries (Layered); a Case payload of a holder that holds only calls' results carries nothing where
+// reads (MirBorrows.Flow), and the value a Deref goes through (its prefix's layer); a raw Ref's value is empty (SPEC 5: a raw pointer's
+// value carries no Loan and reaches no holder); a Case payload of a holder that holds only calls' results carries nothing where
 // the Case's payload Type holds no Loan but what a call's write source stored there, its holder's write slot's (Sources; SPEC 15.6
 // Holders' Case-payload sentence, the owner's O-383 (b); the Middle's phase-6 decision 2), and so does a read through such a holder's
 // reference where the referent Type holds no Loan (the referent bound, the owner's O-437 (b)), while the slot lacks Φ_B, which a
@@ -14,7 +14,7 @@ namespace Kimi.Compiler.Mir;
 // call's reference (the referent bound's element start, SPEC 4.7.1; Sources). A borrow input's referent (Referent): the value its
 // last borrow or raw Deref goes through, by a Place operand's own steps or the Places its local's referring stores lend; none where
 // it passes no Deref or a store lends no Place. MirBorrows.Calls' Retained keeps what a Value-less row's reads carry less the input's
-// own Loans and addresses that the referent's read does not carry (SPEC 15.6.4, 15.6.3; D-935). Must not decide which holders a set
+// own Loans that the referent's read does not carry (SPEC 15.6.4, 15.6.3; D-935). Must not decide which holders a set
 // reaches or a call's store writes (MirBorrows.Reach), which locals hold only calls' results (MirBorrows.Holders) or which Places a
 // local's reference refers to (MirBorrows.Loans).
 internal sealed partial class MirBorrows
@@ -32,7 +32,7 @@ internal sealed partial class MirBorrows
 
     // val(rv) (A3 5) and the Loans it issues: the union of the operands whose values it is (ValueOperands: an operand's, a value-keeping
     // Cast's operand's, between raw pointer Types, 5.4; none to usize, 5.5; a displacement's pointer's, 5.3; an aggregate's), a Ref's (a
-    // raw one's and a Storage's its parents and address), an integer's pointer {Φ_E} (D8), an Opaque site's {Φ_E} (R4-M70: the site
+    // raw one's and a Storage's nothing: SPEC 5, a raw pointer's value carries no Loan), an integer's pointer {Φ_E} (D8), an Opaque site's {Φ_E} (R4-M70: the site
     // rests on a recorded error, so a problem only its roots' Loans would give never arises); under the view an Adapt is the rvalue its
     // case selects (none: its operand's value).
     private (int Value, int Own) Value(ulong[] state, in MirRvalue rvalue, int location)
@@ -49,13 +49,11 @@ internal sealed partial class MirBorrows
             case MirRvalueKind.Cast when (MirCastKind)rvalue.Op == MirCastKind.IntToPointer:
                 return (this.escapedSet, 0);
             case MirRvalueKind.Ref or MirRvalueKind.Storage when (MirRefKind)rvalue.Op == MirRefKind.Raw:
-                return (this.RawAddress(state, rvalue.Place, location), 0);
+                return (0, 0); // A raw pointer's value carries no Loan and reaches no holder (SPEC 5, S1-h18).
             case MirRvalueKind.Ref:
                 return this.Issued(state, rvalue.Place, reborrow: false, this.loanAt[location]);
             case MirRvalueKind.Aggregate:
                 return (this.Indirect(value), 0); // Rule W: an aggregate holding a borrow is not the borrow.
-            case MirRvalueKind.BinaryOp when carried > 0:
-                return (this.Displaced(value, cases.TypeOf(this.body.Operands[rvalue.Start])), 0); // Δ off a grid (MirBorrows.Puns).
             case MirRvalueKind.Opaque:
                 return (this.escapedSet, 0);
             case MirRvalueKind.Use or MirRvalueKind.Adapt or MirRvalueKind.Cast or MirRvalueKind.BinaryOp or MirRvalueKind.UnaryOp or
@@ -113,7 +111,7 @@ internal sealed partial class MirBorrows
         return this.slots[root] >= 0 ? this.Set(state[this.slots[root]]) : 0;
     }
 
-    // val(X) = content^k(σ(root(X))) over its k Derefs: the step walk's layer over all its steps, read as Layered reads it; where no
+    // val(X) = content^k(σ(root(X))) over its k Derefs: the step walk's layer over all its steps; where no
     // Place the read reads (Sources) is a holder's or a static's, what the write slots of the roots whose payloads it reads carry: the
     // Case bound or the referent bound's Deref start empties the others but for what a call's write source stored there
     // (MirBorrows.Holders' WriteSlots), and a local that is no holder carries nothing at every point (MirBorrows.Holders' Flowing).
@@ -138,8 +136,7 @@ internal sealed partial class MirBorrows
             }
         }
 
-        var (layer, parents) = this.Prefix(state, place.Root, this.placeSteps.Walk(place, reborrow: false, ref this.walk));
-        return this.Layered(place.Root, place.Projection, layer, parents);
+        return this.Prefix(state, place.Root, this.placeSteps.Walk(place, reborrow: false, ref this.walk)).Layer;
     }
 
     // Whether a bound (the Case or the referent bound) empties every Place a read reads (Sources): MirBorrows.Holders' Flowing asks it of an edge's operand.
@@ -319,50 +316,35 @@ internal sealed partial class MirBorrows
             (step.Kind == MirProjectionKind.Field && this.body.Projections[step.Prefix].Kind == MirProjectionKind.Downcast);
     }
 
-    // A raw address's value, a raw Ref's and a Storage's alike (O-92 (a)): the parents of its Place's step walk (a Storage's with the
-    // element step, AddressWalk) with the address entry its location issued.
-    private int RawAddress(ulong[] state, MirPlace place, int location)
-    {
-        var count = this.AddressWalk(place, location);
-        var parents = this.Interior(this.Prefix(state, place.Root, count).Parents, place, count); // Δ past a raw Deref (MirBorrows.Puns).
-        return this.loanAt[location] >= 0 ? this.sets.Add(parents, this.loanBase + this.loanAt[location]) : parents;
-    }
-
     // A borrow's value (A3 5 issued, E3): its Loan with the parents of every borrow layer it follows, from the last shared layer on (the
     // step walk's parents).
     private (int Value, int Own) Issued(ulong[] state, MirPlace place, bool reborrow, int loan)
     {
         var count = this.placeSteps.Walk(place, reborrow, ref this.walk);
-        var parents = this.Interior(this.Prefix(state, place.Root, count).Parents, place, count); // Δ past a raw Deref (MirBorrows.Puns).
+        var parents = this.Prefix(state, place.Root, count).Parents;
         return (parents, loan >= 0 ? this.sets.Add(0, this.loanBase + loan) : 0);
     }
 
     // The one step walk (A3 5, E3) over a Place's first end steps in the walk buffer: val of that prefix (its layer) and the parents a
-    // borrow of it follows, from the last shared layer on the values its Derefs go through; a Deref's layer is the pun rule's read
-    // (MirBorrows.Puns' PunRead: a raw pointer read punned over bytes no raw pointer wrote). Read, Issued and Store's prefix read it.
+    // borrow of it follows, from the last shared layer on the values its Derefs go through; a Deref's layer is its pointer's content (a
+    // punned reference adds no reach, SPEC 15.6 Holders). Read, Issued and Store's prefix read it.
     private (int Layer, int Parents) Prefix(ulong[] state, int root, int end)
     {
         var layer = this.Root(state, root);
         var parents = 0;
         for (var i = 0; i < end; i++)
         {
-            var pointer = this.PointerOf(root, layer, parents, i);
             (parents, layer) = this.walk[i].Class switch
             {
-                MirStepClass.Shared => (pointer, this.PunRead(root, i, pointer, this.Content(state, pointer))),
-                MirStepClass.Raw => (pointer, this.PunRead(root, i, pointer, this.Indirect(this.Content(state, pointer)))), // A fresh anchor (5.2.2); no reference (rule W).
-                MirStepClass.Uniq => (this.sets.Union(parents, pointer), this.PunRead(root, i, pointer, this.Content(state, pointer))),
+                MirStepClass.Shared => (layer, this.Content(state, layer)),
+                MirStepClass.Raw => (layer, this.Indirect(this.Content(state, layer))), // A fresh anchor (5.2.2); no reference (rule W).
+                MirStepClass.Uniq => (this.sets.Union(parents, layer), this.Content(state, layer)),
                 _ => (parents, this.Indirect(layer)), // Rule W: a part of a holder is no Copy of a borrow it holds.
             };
         }
 
         return (layer, parents);
     }
-
-    // The value a Deref step of the walk buffer goes through, on the layer and parents of the prefix it applies to: a borrow's, that layer; a
-    // raw pointer's, the prefix's read (Layered): the addresses and Loans it carries.
-    private int PointerOf(int root, int layer, int parents, int step)
-        => this.walk[step].Class == MirStepClass.Raw ? this.Layered(root, this.walk[step].Prefix, layer, parents) : layer;
 
     // A borrow input's referent (SPEC 15.6.4's read through the argument, 15.6.3): the value its last borrow or raw Deref goes through on
     // the state, by a Place operand's own steps (a Drop's destroyed Place), or for a whole local by the Places the Loans of its referring
@@ -411,8 +393,8 @@ internal sealed partial class MirBorrows
         return referent;
     }
 
-    // Over the walk buffer's first `count` steps from a root, the value the last borrow or raw Deref goes through (PointerOf on the
-    // prefix's layer and parents), -1 for none.
+    // Over the walk buffer's first `count` steps from a root, the value the last borrow or raw Deref goes through (the prefix's layer), -1
+    // for none.
     private int Referent(ulong[] state, int root, int count)
     {
         var last = this.LastDeref(count);
@@ -421,52 +403,6 @@ internal sealed partial class MirBorrows
             return -1;
         }
 
-        var (layer, parents) = this.Prefix(state, root, last);
-        return this.PointerOf(root, layer, parents, last);
+        return this.Prefix(state, root, last).Layer;
     }
-
-    // A Place's read on its layer and parents (SPEC 5.7 Reading a Field; B §5.4): a `during self` layer's, or a Tuple's or fixed array's
-    // enclosing one inline (read element by element, a Copy and a Move alike), adds what `@raw` of the layer's storage carries, the
-    // parents and its own-step entry; another Place's is its layer.
-    // R-C (SPEC 15.6 Holders, 15.6 Addresses): the read carries its Place's own-step row (MirBorrows.Addresses: the entry of the body
-    // Place its owner step applies to at each lent position, closed or open, direct or past a dereference (G1276); or none) with its
-    // parents whole. One position's entry applies alone; of a row of several, the open ones apply, and the closed ones whose origin is in
-    // the parents (a store that reaches the read, 15.6 Holders: a complete replacement ends the old Loans), found by walking the smaller
-    // of the closed ones and the parents, one Work per test (G1301). An Unplaced one (an open position with no owner: G1301's classes),
-    // or none applying, may be any layer the storage it reads through holds: in a view whose borrow lends a layer's or enclosing Place
-    // (`tabling`) it adds its parents whole, rested (DECISIONS R7-M129), to the entries' (the union: a decided Loan beats its rested
-    // tier); elsewhere nothing beyond its layer (G1301 D removes the gate).
-    private int Layered(int root, int projection, int layer, int parents)
-    {
-        var entry = this.OwnStepAt(root, projection);
-        var (row, value, applied, unplaced) = (Rowed - entry, layer, entry > Rowed && entry != Unplaced, entry == Unplaced);
-        var (start, opens, count) = entry > Rowed ? (0, 0, 0) : this.rows[row];
-        var walked = count - opens <= this.sets.Count(parents); // The closed entries are the smaller side.
-        for (var i = start; i < start + (walked ? count : opens); i++)
-        {
-            var (origin, at, _) = this.rowEntries[i];
-            this.Work += i < start + opens ? 0 : 1;
-            if (i < start + opens || this.sets.Contains(parents, this.loanBase + origin))
-            {
-                (value, applied, unplaced) = (this.Carried(value, parents, at), true, unplaced || at == Unplaced);
-            }
-        }
-
-        for (var k = 0; !walked && k < this.sets.Count(parents); k++)
-        {
-            this.Work++;
-            var element = this.sets.Elements(parents)[k].Element - this.loanBase;
-            for (var at = this.rowAt.TryGetValue((row, element), out var first) ? first - 1 : -1; at >= 0; at = this.rowEntries[at].Next)
-            {
-                (value, applied) = (this.Carried(value, parents, this.rowEntries[at].Entry), true);
-            }
-        }
-
-        value = entry >= 0 ? this.Carried(value, parents, entry) : value;
-        return (unplaced || !applied) && this.tabling ? this.sets.Union(value, this.sets.Rest(this.Indirect(parents))) : value;
-    }
-
-    // A value with what `@raw` of an own-step entry's storage carries: the parents and the entry, indirect.
-    private int Carried(int value, int parents, int entry)
-        => entry >= 0 ? this.sets.Union(value, this.Indirect(this.sets.Add(parents, this.loanBase + entry))) : value;
 }

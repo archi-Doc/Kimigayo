@@ -7,35 +7,37 @@ using SimpleCommandLine;
 namespace Kimi.Command;
 
 // The command line's commands and options (IMPL 20.3, 20.3.1, 20.3.2, 20.5, 20.6.2; PLAN G1236, G1237, G1367): two tables, a row per
-// command Kimi registers (Commands: its name and IMPL 20.3's synopsis, its inputs) and a row per option; one reader for every command,
-// after lsp's debugger option has been read; and the usage text. Inputs: a command's name (its class's Name) and its arguments as the
-// parser split them. Outputs: the values by row name, a Boolean or a listed value in the table's spelling; the inputs, in order; the
-// invalid options and the inputs the synopsis does not take, in order, each one text, which CommandExecution prints each of (exit 1)
-// and TestOptions raises each of (exit 2); a command's or every command's usage (Usage), which CommandUnit writes for a help
-// request at the command word. The rule (the owner's O-525 and O-526): an option word (SimpleParserHelper.IsOptionName) names the row
-// whose name equals it after their leading dashes, ignoring case; a word of dashes alone is an input; a value is never an option word;
-// a Boolean value is read as bool.TryParse reads it, a listed value ignoring case; --locked and --no-build alone mean true; an option
-// the command does not take, a removed one, a missing or invalid value, a repeated option and a word that is not well-formed UTF-16,
-// wherever it is read (UnicodeNameHelper.IsWellFormed; PLAN G1624), are invalid; the inputs follow the synopsis (Read). Invariants:
-// each command and each option one row; a command takes the rows naming it (IMPL's, with restore's --Target, the owner's O-527); each
-// named command is a command group to the parser, so every word after its name reaches this reader; consumers compare values exactly.
-// Prohibitions: no command reads an option word itself, checks a word its synopsis states, or writes its synopsis or option list, and
-// no other copy of the rule; a new command adds a Commands row, a new option or removal a table row.
+// named command (Commands: its name, IMPL 20.3's synopsis, its inputs and its creation) and a row per option; one reader for every
+// command; and the usage text. Inputs: a command's name (its class's Name) and the words after it on the line, each unchanged.
+// Outputs: the values by row name, a Boolean or a listed value in the table's spelling; the inputs, in order; the invalid options
+// and the inputs the synopsis does not take, in order, each one text, which CommandExecution prints each of (exit 1) and
+// TestOptions raises each of (exit 2); a command's or every command's usage (Usage), which CommandUnit writes for a help request at
+// the command word. The rule (the owner's O-525 and O-526): an option word (SimpleParserHelper.IsOptionName) names the row whose
+// name equals it after their leading dashes, ignoring case; a word of dashes alone is an input; a value is never an option word; a
+// Boolean value is read as bool.TryParse reads it, a listed value ignoring case; --locked and --no-build alone mean true; an option
+// the command does not take, a removed one, a missing or invalid value, a repeated option and a word that is not well-formed
+// UTF-16, wherever it is read (UnicodeNameHelper.IsWellFormed; PLAN G1624), are invalid; the inputs follow the synopsis (Read).
+// Invariants: each command and each option one row; a command takes the rows naming it (IMPL's, with restore's --Target, the
+// owner's O-527); each named command's row creates the command (CommandUnit.Product.Execute, which reads the command word), and the
+// command hands this reader every word after its name; consumers compare values exactly. Prohibitions: no command reads an option
+// word itself, checks a word its synopsis states, or writes its synopsis or option list, and no other copy of the rule; a new
+// command adds a Commands row, a new option or removal a table row.
 public class KimiOptions
 {
-    // Each command Kimi registers but the default one, once, in IMPL 20.3's order: its name and the synopsis IMPL spells after it, its
-    // inputs: a placeholder (<...>), which takes the inputs the command resolves (20.3.1), a word, the input in its place, or none.
-    internal static readonly (string Name, string Synopsis)[] Commands =
+    // Each command but the default one, once, in IMPL 20.3's order: its name, the synopsis IMPL spells after it, its inputs: a
+    // placeholder (<...>), which takes the inputs the command resolves (20.3.1), a word, the input in its place, or none; and its
+    // creation from the line's provider (CommandUnit.Product.Execute runs it on the words after its name; generic, so trim-safe).
+    internal static readonly (string Name, string Synopsis, Func<IServiceProvider, ISimpleCommand> Create)[] Commands =
     [
-        (RestoreCommand.Name, "<project>"),
-        (CheckCommand.Name, "<input>"),
-        (EmitCommand.Name, "<input>"),
-        (BuildCommand.Name, "<input>"),
-        (RunCommand.Name, "<input>"),
-        (TataraCommand.Name, string.Empty),
-        (TestCommand.Name, "<input>"),
-        (ToolchainCommand.Name, "verify"),
-        (LspCommand.Name, string.Empty),
+        (RestoreCommand.Name, "<project>", static x => ActivatorUtilities.CreateInstance<RestoreCommand>(x)),
+        (CheckCommand.Name, "<input>", static x => ActivatorUtilities.CreateInstance<CheckCommand>(x)),
+        (EmitCommand.Name, "<input>", static x => ActivatorUtilities.CreateInstance<EmitCommand>(x)),
+        (BuildCommand.Name, "<input>", static x => ActivatorUtilities.CreateInstance<BuildCommand>(x)),
+        (RunCommand.Name, "<input>", static x => ActivatorUtilities.CreateInstance<RunCommand>(x)),
+        (TataraCommand.Name, string.Empty, static x => ActivatorUtilities.CreateInstance<TataraCommand>(x)),
+        (TestCommand.Name, "<input>", static x => ActivatorUtilities.CreateInstance<TestCommand>(x)),
+        (ToolchainCommand.Name, "verify", static x => ActivatorUtilities.CreateInstance<ToolchainCommand>(x)),
+        (LspCommand.Name, string.Empty, static x => ActivatorUtilities.CreateInstance<LspCommand>(x)),
     ];
 
     private static readonly string[] Compiling = [CheckCommand.Name, EmitCommand.Name, BuildCommand.Name, RunCommand.Name, TestCommand.Name];
@@ -101,7 +103,7 @@ public class KimiOptions
 
     /// <summary>Reads a command's arguments by the table (the rule at the top of this file).</summary>
     /// <param name="command">The command's name.</param>
-    /// <param name="args">The arguments, as the parser split them.</param>
+    /// <param name="args">The words after the command's name, each unchanged.</param>
     /// <param name="inputs">The inputs, in order.</param>
     /// <param name="errors">The invalid options' and the inputs' errors, in order.</param>
     /// <returns>The values by row name; a flag's value is <c>true</c>.</returns>
@@ -219,15 +221,15 @@ public class KimiOptions
         bool Boolean(string name) => values.GetValueOrDefault(name) == "true";
     }
 
-    /// <summary>The usage text, from the tables: for the command a Commands row names, or for every row in order when none does (the
-    /// parser's help request for every command is the empty name), the line <c>kimi name synopsis</c>, then a line per option row
-    /// naming the command, in the table's order, its name and value form; one empty line between two commands.</summary>
+    /// <summary>The usage text, from the tables: for the command a Commands row names, or for every row in order when none does (a help
+    /// request naming no command), the line <c>kimi name synopsis</c>, then a line per option row naming the command, in the table's
+    /// order, its name and value form; one empty line between two commands.</summary>
     /// <param name="command">The command's name, as the line spells it.</param>
     /// <returns>The text, without a final line end.</returns>
     internal static string Usage(string command)
     {
         var text = new StringBuilder();
-        foreach (var (name, synopsis) in CommandRow(command) is { } one ? [one] : Commands)
+        foreach (var (name, synopsis, _) in CommandRow(command) is { } one ? [one] : Commands)
         {
             text.Append(text.Length == 0 ? string.Empty : Environment.NewLine + Environment.NewLine).Append("kimi ").Append(name);
             text.Append(synopsis.Length == 0 ? string.Empty : " " + synopsis);
@@ -250,9 +252,9 @@ public class KimiOptions
         return text.ToString();
     }
 
-    // The Commands row a command name names, ignoring case as the parser compares command names; none for the empty name (the default
-    // command's, and the parser's help request for every command).
-    private static (string Name, string Synopsis)? CommandRow(string command)
+    // The Commands row a word names, ignoring case (R9-M13: IMPL is silent on a command name's case); none for any other word, the
+    // empty one included (the default command's, and a help request's for every command).
+    internal static (string Name, string Synopsis, Func<IServiceProvider, ISimpleCommand> Create)? CommandRow(string command)
     {
         var i = Array.FindIndex(Commands, x => x.Name.Equals(command, StringComparison.OrdinalIgnoreCase));
         return i < 0 ? null : Commands[i];

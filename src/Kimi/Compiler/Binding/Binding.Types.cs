@@ -61,6 +61,20 @@ public sealed partial class Binding
     // parameters, which only the scope walk finds at their declaring position (9.5; BindingScope.Parameters).
     private static BindingSymbol? MemberTypes(BindingScope container, string name) => container.Types.GetValueOrDefault(name);
 
+    // SPEC 8.2.1, 8.2.3 (PLAN G202, G327): a subject, a Constraint's or a projection's receiver, names its Type. A pair target's bare name
+    // there is the abstract Type itself, no standalone value-Type use (SPEC 8.1.1), so it adds no role obligation; any other subject, a
+    // pair target written with Type arguments included (SPEC 8.1.3; C6B-F7), is bound as written.
+    private BoundType? SubjectType(Koto syntax, BindingSymbol? symbol, BindingScope scope)
+    {
+        if (symbol?.Kind != BindingSymbolKind.SemanticsTarget || TypeSpelling(UseNode(syntax)) is null)
+        {
+            return this.BindType(syntax, scope);
+        }
+
+        syntax.BoundSymbol = symbol;
+        return this.PublishType(syntax, symbol.Type);
+    }
+
     private BoundType? BindType(Koto syntax, BindingScope scope)
         => this.BindType(syntax, scope, this.TypeContext(syntax, scope));
 

@@ -46,8 +46,8 @@ public sealed partial class MirBorrowsTest
             => $"    match packet\n        .Data(let d) if (label g: do\n            {Write(depth)}\n            exit to g true\n        ) => ()\n        _ => ()\n";
     }
 
-    // SPEC 5.2.1, 23.1.1 (raw-c A1, M3): a view whose only input is an own-step entry holds no Loan, so a holder past the bound keeping
-    // its pointer is no drop-live holder of a Loan, and a write replacing the owner records nothing: d, 40 deep, keeps the pointer p
+    // SPEC 5.2.1, 23.1.1 (raw-c A1, M3; raw C A3a, S1-h18): a pointer formed through an own step holds no Loan, so a holder past the
+    // bound keeping it is no drop-live holder of a Loan, and a write replacing the owner records nothing: d, 40 deep, keeps the pointer p
     // formed through b's own step, and `b@follow = …` replaces b's owning value, whether d's destruction uses p (owndtor: a Reader whose
     // drop releases it, p entering it by a body write) or not (ownpast: a Tuple of the pointer).
     [Theory]
@@ -135,8 +135,9 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 23.1.1, 23.1.2, 16.3.3, 15.6.4 (R4-M153's revision 3, implementation review 3's B3 (ii); R4-M150, R4-M170): at a referent
     // store whose referent's destruction holds an abstract part not proven Copy and a part past the bound, `a.clear()` composes the
-    // abstract part's erased destruction (BU-47's `0 Content store 0`), which stores what the part carries within its reach: slot's address
-    // and w's Loan of y (SPEC 15.6.4's reach rule), so `y = 5` errs, as clearGenOk (AReferentsDestructionIsComposedAtItsCall). R4-M147's
+    // abstract part's erased destruction (BU-47's `0 Content store 0`), which stores what the part carries within its reach (SPEC 15.6.4's
+    // reach rule): q, `w@raw@raw/u8`, a raw pointer whose value carries no Loan and no address from raw C A3a (SPEC 5, S1-h18; S2-h5), so
+    // `y = 5` is valid at depths 10 and 0 (FIRST A3a; it erred until then, as clearGenOk, AReferentsDestructionIsComposedAtItsCall). R4-M147's
     // located Unsupported_Kd is gone with the composition (the owner's G264 (S) instruction of 2026-11-04). At depth 40 a's own guard is
     // Deep (R4-M170: the part past the bound decides it), so W does not pass a. The element `(T, ...)` beside its part past the bound
     // holds the abstract T, which can carry, so append's and consume's contracts are Deep, recorded at those calls (G408B-17; the Middle's
@@ -144,8 +145,8 @@ public sealed partial class MirBorrowsTest
     // 2): limit records in place of `y = 5`'s (a Q13 class 4 move from dev's `a.clear()` alone).
     [Theory]
     [InlineData("deep", 40, "a.append({value}) OwnershipDepthLimit_Kd|a.clear() OwnershipDepthLimit_Kd|consume(a@move) OwnershipDepthLimit_Kd")]
-    [InlineData("deep", 10, "y = 5 ComparisonLoanConflict_Kd")]
-    [InlineData("alone", 0, "y = 5 ComparisonLoanConflict_Kd")]
+    [InlineData("deep", 10, "")] // V by S1-h18 (q carries no Loan), FIRST raw C A3a
+    [InlineData("alone", 0, "")] // V by S1-h18 (q carries no Loan), FIRST raw C A3a
     public void AnAbstractPartBesideAPartPastTheBoundIsComposedAtAReferentStore(string form, int depth, string expected)
     {
         var (element, value) = form == "deep"
@@ -155,7 +156,7 @@ public sealed partial class MirBorrowsTest
             $"    var w: ref/i32 = y@ref\n    var slot: raw/u8 = null\n    var a: Array<{element}> = []\n    a.append({value})\n    a.clear()\n" +
             "    consume(a@move)\n    usep(slot)\n    y = 5\n");
         Assert.Equal(
-            expected.Replace("{value}", value, StringComparison.Ordinal).Split('|'),
+            expected.Length == 0 ? [] : expected.Replace("{value}", value, StringComparison.Ordinal).Split('|'),
             DepthRecords(c, Analyze(c), "clearGen").Select(static x => $"{x.Line} {x.Code}"));
     }
 

@@ -4,7 +4,6 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(CheckCommand.Name, IsCommandGroup = true)]
 public sealed class CheckCommand : ISimpleCommand
 {
     public const string Name = "check";

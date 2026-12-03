@@ -195,14 +195,6 @@ public sealed partial class MirBorrowsTest
             let q2 = q
             write(spare@uniq, q2)
             kk = 2
-        func fieldPunBad()
-            var kk: u8 = 1
-            let r = kk@uniq
-            var spare: raw/u8 = r@follow@raw
-            var w = Cell.init()
-            pun(w@raw@raw/usize, heap()@usize)
-            write(spare@uniq, w.q)
-            kk = 2
         func calledBad()
             var kk: u8 = 1
             let r = kk@uniq
@@ -502,15 +494,6 @@ public sealed partial class MirBorrowsTest
                 t = (heap(), 0)
                 i = i + 1
             kk = 2
-        func tupleCopiedPunBad()
-            var kk: u8 = 1
-            let r = kk@uniq
-            var spare: raw/u8 = r@follow@raw
-            var t: (raw/u8 during static, i32) = (null, 0)
-            pun(t@raw@raw/usize, heap()@usize)
-            let t2 = t
-            writet(spare@uniq, t2)
-            kk = 2
         func tupleCalledBad()
             var kk: u8 = 1
             let r = kk@uniq
@@ -801,9 +784,8 @@ public sealed partial class MirBorrowsTest
     // condition 3), each an error at spare's declaration before. An exposed holder (a non-shared pointer to it formed anywhere in the
     // body) and a call result are never null, so a scalar written through a raw pointer A5 does not follow, a store over q, a heap address
     // on one arm, a later iteration, in a Tuple, from a call or from Raw.allocate keeps E (the Bad rows from punnedBad to allocatedBad,
-    // dev's records; fieldPunBad, tuplePunnedBad and tupleCopiedPunBad, a Scalar at a struct's or a Tuple's whole address, rest on the
-    // layout since PLAN G667c, but fieldPunBad's call-built struct keeps E's decided Φ_E entry, so its store is decided past the pun at
-    // kk = 2: MirBorrowsTest.Puns' AScalarOverAStatedLayersHolderRestsOnItsLayout). A null A5 cannot prove at the
+    // dev's records; tuplePunnedBad, a Scalar at a Tuple's whole address, is accepted from B1a (S2-h3) and adds no reach from raw C A4
+    // (S2-h17-h19): MirBorrowsTest.Puns' ARawPunAddsNoReach). A null A5 cannot prove at the
     // store stays dev's false error under the owner's exception O-60 (DECISIONS R4-M183):
     // here a null whose address is taken after the call, or whose Copy was taken before a pun of the original (the FalseError rows).
     // Binding's row keeps target's own value through q (BU-24 C4, BU-52 rule A), so a read of spare after the call errs
@@ -919,10 +901,13 @@ public sealed partial class MirBorrowsTest
     // consent review's twins (C5): a body-local Origin, a declared `outlives` clause, a slot's Field layer, a generic callee and the value
     // passed on to a writer, each with its admitting twin. C3: past the parameter's bounding layer, the Loan-holding `(ref/i32 during a,
     // u64)` storage takes rule A's rows only for the inputs its Origins admit (5.7 Calls "what its pointee Type admits"), so spare is not
-    // kept there (bndLoansOk, failing before), while q's referent names `a` and its chain of reads gives kk's borrow (bndLoansBad).
+    // kept there (bndLoansOk, failing before), while q's referent names `a` and its chain of reads gives kk's borrow (bndLoansBad). From
+    // raw C A3a, `spare` and every `x@raw` are raw pointers whose values carry no Loan and reach no holder (SPEC 5, S1-h18), so a raw layer
+    // that keeps them keeps no Loan of kk: the `*Bad` rows whose record rested on them are valid (FIRST A3a); clauseBad keeps its record
+    // (a named stay, design §4.2).
     [Theory]
     [InlineData("tRecBorrowOk", "")]
-    [InlineData("tRecBorrowBad", "tRecBorrowBad: kk = 2")]
+    [InlineData("tRecBorrowBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("tRecTypedOk", "")]
     [InlineData("tRecTypedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("zRecMixOk", "")]
@@ -930,22 +915,22 @@ public sealed partial class MirBorrowsTest
     [InlineData("pRootOk", "")]
     [InlineData("pRootBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("uRecOk", "")]
-    [InlineData("uRecBad", "uRecBad: kk = 2")]
+    [InlineData("uRecBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("sRecOk", "")]
-    [InlineData("sRecBad", "sRecBad: kk = 2")]
-    [InlineData("mMixBad", "mMixBad: kk = 2")]
+    [InlineData("sRecBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
+    [InlineData("mMixBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("mMixOk", "")]
     [InlineData("kDirectBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("sAdmitBad", "sAdmitBad: kk = 2")]
+    [InlineData("sAdmitBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("sUnstOk", "")]
     [InlineData("clauseBad", "clauseBad: kk = 2")]
     [InlineData("clauseNoOk", "")]
     [InlineData("slotStOk", "")]
-    [InlineData("slotAdmBad", "slotAdmBad: kk = 2")]
+    [InlineData("slotAdmBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("genStOk", "")]
-    [InlineData("genUnBad", "genUnBad: kk = 2")]
+    [InlineData("genUnBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("tRecPassOk", "")]
-    [InlineData("tRecPassBad", "tRecPassBad: kk = 2")]
+    [InlineData("tRecPassBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("bndLoansOk", "")]
     [InlineData("bndLoansBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     public void AStatedRawLayerRetainsWhatItsOriginAdmits(string form, string expected)
