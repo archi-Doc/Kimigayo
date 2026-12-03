@@ -20999,6 +20999,15 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     of the one temporary); twins gc, aj-ga and rj-mr. Unmoved: e16 (PLAN G814-L), e23, p1j-bool, p1jv-int, lj-gc2, oj-go and
     BU-266's rows.
   - **Rejected:** dropping every join's rows in `FitComposite` at every Type (a writer whose output is always dropped).
+- **BU-305 A catalog entry's yes-or-no compiler facts are one `EntryFlags` column** (Front, 2026-12-04; G124 2b-4 commit A,
+  `1435c76581`, comments `3e71337446` and `88bbe242d0`; behaviour-preserving; prep F N-b, D1's column half). `KimiLibraryCatalog.Entry`'s
+  `ManagedRepresentation` (R8-M45), `Form` (R8-M58) and `X86` (T-M65) are flags of one `[Flags] EntryFlags` column, which
+  `ManagesRepresentation`, `KimiLibrary.DefinitionOf` and `RegisterCatalog` test. Amends in part R8-M45's column list, R8-M58's
+  `Entry.Form` and T-M65's `Entry.X86`: the facts and their rows are unchanged, and each is now a flag.
+  - Reason: COMPILER_ARCHITECTURE Structure limits (CR-R2): a constructor keeps its optional and `bool` limits, and a member already
+    over a limit may not get worse. `Entry` was at 6 optional and 3 `bool` parameters and is now at 4 and 0, so a later yes-or-no fact
+    (2b-4 C's `RawExempt`, D1) is a flag, and no later fact adds an optional or `bool` parameter.
+  - Rejected: one `bool` per fact (over CR-R2); a side list of ids per fact (a second copy of what each row states).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
