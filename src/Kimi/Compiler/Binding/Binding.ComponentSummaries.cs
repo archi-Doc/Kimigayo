@@ -518,7 +518,7 @@ public sealed partial class Binding
             return;
         }
 
-        (var resolved, var hops, _) = this.ContractTypeAnswer(projection, this.ConstraintScope(summary.Declaration.Declaration));
+        (var resolved, var hops, _, _) = this.ContractTypeAnswer(projection, this.ConstraintScope(summary.Declaration.Declaration));
         if (resolved.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(resolved, projection))
         {
             summary.Unresolved = true; // No conformance binding resolves it: Unknown, as an unresolved stored Type is.
