@@ -22,6 +22,10 @@ public sealed partial class Binding
 
     internal readonly record struct ReferenceConstraintFailure(IsKoto Clause, BoundConstraint Constraint, ConstraintProof Proof, BindingSymbol? Declaration = null, BoundConformance? Conformance = null);
 
+    // ClassifyItemReference's one outcome: the reference's kind with its witness, a Requirement's group (Requirements), a BoundMethod's
+    // stating candidate or an Independent reference's one closed declaration (Found); none for the other kinds.
+    private readonly record struct ItemClassification(ItemReference Kind, RequirementGroup? Requirements, BindingSymbol? Found);
+
     // The declaring Type of an Item: a generic container member's follows the bound function arguments as the last Component; the Item of
     // a function declared in a body holds it in its context: the Type instance it was formed in, with its Origins (TyCtxt.HeldType; SPEC
     // 3.2.1, 6.1.3, DECISIONS BU-60 under the owner's O-560 (a)), or the Container occurrence of the holder's instance a function's
@@ -267,55 +271,55 @@ public sealed partial class Binding
     // gates that keep a reference waiting (P1 PrepareArgument, P2 AtArgumentPosition), whose Reference record the waiting readers trust
     // (FixesWithoutExpectation).
     private bool NeedsCallSignature(Koto use, BindingSymbol head, BindingScope scope)
-        => this.ClassifyItemReference(use, head, out var requirements, out _) switch
+        => this.ClassifyItemReference(use, head) switch
         {
-            ItemReference.Requirement => this.RequirementNeedsSignature(use, requirements!),
-            ItemReference.Explicit => !this.ExplicitReferenceValue(use, head, scope),
-            ItemReference.Unfixed => true,
+            { Kind: ItemReference.Requirement } reference => this.RequirementNeedsSignature(use, reference.Requirements!),
+            { Kind: ItemReference.Explicit } => !this.ExplicitReferenceValue(use, head, scope),
+            { Kind: ItemReference.Unfixed } => true,
             _ => false,
         };
 
-    // SPEC 10.5.3, 7.7.4, 7.3.4 (R7-M<g1723>): the one classification of a Function Item reference, read by its binder (BindFunctionItem)
-    // and by NeedsCallSignature, so that the two cannot diverge. In that order: a requirement reference through a constrained Type
-    // (`requirements`, ReferenceRequirements), a value-qualified method, which forms no bound-method value (`found`, its group's stating
-    // candidate), an explicit Type-argument list, the group's one closed declaration (`found`, IndependentFunctionItem), else unfixed.
-    private ItemReference ClassifyItemReference(Koto use, BindingSymbol symbol, out RequirementGroup? requirements, out BindingSymbol? found)
+    // SPEC 10.5.3, 7.7.4, 7.3.4 (R7-M<g1723>): the one classification of a Function Item reference, read by its binders (BindFunctionItem,
+    // and BindFunctionReference at S) and by NeedsCallSignature, so that they cannot diverge. In that order: a requirement reference
+    // through a constrained Type (its group, ReferenceRequirements), a value-qualified method, which forms no bound-method value (its
+    // group's stating candidate), an explicit Type-argument list, the group's one closed declaration (IndependentFunctionItem), else
+    // unfixed. It reads published facts only and records nothing.
+    private ItemClassification ClassifyItemReference(Koto use, BindingSymbol symbol)
     {
-        found = null;
-        if ((requirements = this.ReferenceRequirements(use)) is not null)
+        if (this.ReferenceRequirements(use) is { } requirements)
         {
-            return ItemReference.Requirement;
+            return new(ItemReference.Requirement, requirements, null);
         }
 
-        if ((found = this.BoundMethodReference(use, symbol)) is not null)
+        if (this.BoundMethodReference(use, symbol) is { } method)
         {
-            return ItemReference.BoundMethod;
+            return new(ItemReference.BoundMethod, null, method);
         }
 
         if (KotoHelper.UnwrapParentheses(use) is GenericsKoto)
         {
-            return ItemReference.Explicit;
+            return new(ItemReference.Explicit, null, null);
         }
 
-        found = this.IndependentFunctionItem(use, symbol);
-        return found is null ? ItemReference.Unfixed : ItemReference.Independent;
+        return this.IndependentFunctionItem(use, symbol) is { } single ? new(ItemReference.Independent, null, single) : new(ItemReference.Unfixed, null, null);
     }
 
     private BoundType? BindFunctionItem(Koto use, BindingSymbol symbol, BindingScope scope)
     {
-        switch (this.ClassifyItemReference(use, symbol, out var requirements, out var found))
+        var reference = this.ClassifyItemReference(use, symbol);
+        switch (reference.Kind)
         {
             case ItemReference.Requirement:
-                return this.BindRequirementItem(use, requirements!, scope);
+                return this.BindRequirementItem(use, reference.Requirements!, scope);
             case ItemReference.BoundMethod:
-                return this.FailBoundMethodValue(use, found!.Declaration);
+                return this.FailBoundMethodValue(use, reference.Found!.Declaration);
             case ItemReference.Explicit:
                 return this.BindExplicitFunctionItem(use, (GenericsKoto)KotoHelper.UnwrapParentheses(use), symbol, scope);
             case ItemReference.Unfixed:
                 return this.FailUnfixedReference(use, symbol);
         }
 
-        var single = found!; // Independent: the group's one closed declaration.
+        var single = reference.Found!; // Independent: the group's one closed declaration.
         var container = this.ReferenceContainer(use, single);
         this.failedCause = null;
         var function = (FunctionKoto)single.Declaration;
