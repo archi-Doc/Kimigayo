@@ -167,10 +167,6 @@ internal sealed class PremiseFailure(Koto owner, IsKoto? origin) : ICheckCause
     [Transitional("R7", Reason = "The per-fact origin E5 c's later design starts from; removed in its unit if that design does not use it (F's ruling 348).")]
     public IsKoto? Origin { get; } = origin;
 
-    public ICheckCause? Next => null;
-
-    public ICheckCause? ReentrySite => null;
-
     public void Rest()
     {
     }

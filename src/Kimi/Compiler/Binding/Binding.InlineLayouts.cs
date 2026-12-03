@@ -98,7 +98,7 @@ public sealed partial class Binding
         {
             if (this.inlineSummaryPool[i] is { Path: { InheritedBase: null } path, Cyclic: true } node)
             {
-                this.Fail(this.SpecificationPart(path, node.Identity) ?? (Koto)path.RootPath.Declaration, BindingFailure.InvalidInlineLayout);
+                this.Fail(this.BindingSite(path, node.Identity), BindingFailure.InvalidInlineLayout);
                 if (this.AssociatedBindingOf(path.RootPath, node.Identity) is { } binding)
                 {
                     binding.InlineCycle = true;
@@ -116,9 +116,9 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.inlineSummaries.Count; i++)
         {
-            if (this.inlineSummaryPool[i] is { Path: { InheritedBase: not null } path, Cyclic: true })
+            if (this.inlineSummaryPool[i] is { Path: { InheritedBase: not null } path, Cyclic: true } node)
             {
-                this.Fail(path.Use, BindingFailure.InvalidInlineLayout);
+                this.Fail(this.BindingSite(path, node.Identity), BindingFailure.InvalidInlineLayout);
             }
         }
     }
@@ -297,6 +297,12 @@ public sealed partial class Binding
         var binding = path.InheritedBase is null ? this.ResolveAssociated(path, identity).Type : null;
         return binding is null && path.InheritedBase is null ? null : this.Summary(new(null, path, identity), binding, path.Scope);
     }
+
+    // SPEC 6.2, 8.5.1 (DECISIONS BU-128, BU-141, R7-M233): the node a binding's own record is placed at, one owner for its three readers
+    // (the inline walk's two judges and an Owned binding node's sites): its specification (SpecificationPart), else its conformance clause,
+    // an inherited path's at the heir's base clause (Use).
+    private Koto BindingSite(BoundConformancePath path, BoundRequirement identity)
+        => path.InheritedBase is not null ? path.Use : this.SpecificationPart(path, identity) ?? path.RootPath.Declaration;
 
     // The edge from `summary` to `target` (a Tarjan step), then the target's summary under `instance`, an instance of its declaration.
     private void VisitInlineNode(InlineSummary summary, InlineSummary target, BoundType instance, uint query)

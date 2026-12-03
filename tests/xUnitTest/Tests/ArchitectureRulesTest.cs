@@ -232,8 +232,11 @@ public class ArchitectureRulesTest
         "Binding.Closures.cs:FailClosureHeader=1 kind",
         "Binding.Comparisons.cs:CompleteComparison=9 kind",
         "Binding.ComponentSummaries.cs:AddInstance=1 key",
-        "Binding.ComponentSummaries.cs:WalkProjection=1 key",
-        "Binding.ComponentSummaries.cs:WalkProjection=1 unchanged",
+        // R7-C6 c (DECISIONS R7-M233): WalkProjection's part-set member moved to AddPart (key); its resolved-equals-written test went with
+        // the expansion. Antisubstitute (N1'): a Subject's arguments against the subterms of the Type their substitution formed, interned,
+        // to invert that substitution (unchanged), never a verdict.
+        "Binding.ComponentSummaries.cs:AddPart=1 key",
+        "Binding.ComponentSummaries.cs:Antisubstitute=2 unchanged",
         "Binding.ConditionalConformances.cs:DisjointConformanceFacts=1 declared",
         "Binding.ConditionalConformances.cs:DisjointConformanceFacts=1 key",
         "Binding.ConditionalConformances.cs:SameConformanceType=1 sufficient",
@@ -692,7 +695,9 @@ public class ArchitectureRulesTest
     //   frozen library work is never active, so no later call marks it;
     // - an inline summary's Tarjan Index and Low: read in InlineLayouts, the one file that names the summary, its stores or Summary, the
     //   member returning one (ComponentSummaries' own Summary shares the name and is counted too); the dump prints them as # and compares
-    //   the rest of their row. All are Binding's private members, so only Binding's partial files, in its directory, reach them.
+    //   the rest of their row. All are Binding's private members, so only Binding's partial files, in its directory, reach them;
+    // - an Owned component summary's Tarjan Index and Low (R7-C6 c, DECISIONS R7-M233): read only in ComponentSummaries (Summary and
+    //   VisitSummary, SummarizeInlineStorage's form, not shared), the dump's # rule as the inline summary's (KimiLibraryShapeTest's Number).
     // A further reader fails here until its use is reviewed (equality only for a serial or a mark; the dump's # rule for a Tarjan number).
     [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=3;Binding/Binding.ContractSolver.cs=12;Binding/Binding.Contracts.Expansion.cs=1;Binding/Binding.TypeIdentity.cs=3;Binding/BindingModel.cs=3")]
     [InlineData("Readers of an Origin requirement work's Consumer mark", "src/Kimi/Compiler", @"\.Consumer\b|\bConsumer:", "Binding/Binding.OriginRequirements.cs=2")]

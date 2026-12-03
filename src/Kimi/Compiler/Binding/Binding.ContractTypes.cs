@@ -426,25 +426,15 @@ public sealed partial class Binding
     }
 
     // The conformance paths one ContractType answer resolved through, outermost hop first, each with the projection step it resolved;
-    // interned (Hop), so one chain is one object. As a cause its candidates are the hops' clauses (DECISIONS BU-76).
-    internal sealed class ResolutionHops(BoundConformancePath path, BoundType step, ResolutionHops? inner) : ICheckCause
+    // interned (Hop), so one chain is one object. No cause: a component summary reads a binding's node, never a hop (DECISIONS R7-M233).
+    internal sealed class ResolutionHops(BoundConformancePath path, BoundType step, ResolutionHops? inner)
     {
-        public Koto Use => this.Path.Use;
-
-        public ICheckCause? Next => this.Inner;
-
-        public ICheckCause? ReentrySite => null;
-
         internal BoundConformancePath Path { get; } = path;
 
-        // The associated projection this hop resolved, its components normalized (the component summaries' re-entry test).
+        // The associated projection this hop resolved, its components normalized.
         internal BoundType Step { get; } = step;
 
         internal ResolutionHops? Inner { get; } = inner;
-
-        public void Rest()
-        {
-        }
     }
 
     // A query of ContractType (DECISIONS BU-64): the fixed inputs it carries (the scope, Self and normalize flag; activeRequirementContract

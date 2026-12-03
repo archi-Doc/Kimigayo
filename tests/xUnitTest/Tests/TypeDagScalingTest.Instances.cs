@@ -239,6 +239,62 @@ public partial class TypeDagScalingTest
         Assert.Equal(Enumerable.Range(1, size).Select(static i => $"D{i}").Order(StringComparer.Ordinal), diagnosed.Order(StringComparer.Ordinal));
     }
 
+    // SPEC 15.3.5 Fixed points, 8.6.3, 15.2.3 (DECISIONS R7-M233): the Owned summary graph reads each binding as its node, visited at its
+    // first read, so a chain of n bindings, each storing the next one's projection under PH (A_i binds Q<PH<A_{i+1}<Y>>>, A_n Q<i32>), is
+    // walked once per node in one solve. V, no record: S<Y>'s p is H<PH<...>> down to H<i32> and Y is Owned, so the capture converts.
+    [Fact]
+    public void AnOwnedBindingChainIsWalkedLinearly()
+    {
+        var w = new[] { 40, 80, 160 }.Select(static n => Walks(n)).ToArray();
+        Assert.True(w[0] > 0 && w[2] - w[1] <= (2 * (w[1] - w[0])) + 64, string.Join(' ', w));
+
+        static int Walks(int n)
+        {
+            var text = new System.Text.StringBuilder("contract Has2\n    associate Out\ncontract K\n    associate B\nstruct H<X>\n    let x: X\nstruct Q<X>\n    Self is K\n" +
+                "    associate K.B is H<X>\nstruct PH<T>\n    T is Has2\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\n");
+            for (var i = 1; i <= n; i++)
+            {
+                text.Append($"struct A{i}<Y>\n    Self is Has2\n    associate Has2.Out is {(i < n ? $"Q<PH<A{i + 1}<Y>>>" : "Q<i32>")}\n    let y: Y\n");
+            }
+
+            text.Append("struct S<Y>\n    Y is Owned\n    let p: PH<A1<Y>>\n    func inspect(a: S<Y>) -> ()\n        let g: () -> () = func [a@move] () => ()\n        return\n");
+            var c = CompilationTestHelper.ParseSuccess(text.Append("public func main() -> ()\n    return\n").ToString());
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.SummaryWalks;
+        }
+    }
+
+    // SPEC 15.3.5 Fixed points, 8.6.3, 15.2.3 (DECISIONS R7-M233): a fan of bindings each reading the one below (X_k<Z> binds
+    // X_{k-1}<Z>.(C).T, X2 binds D<Z>), all read by R, is walked once per node in one solve, never a round per cross edge. V, no record:
+    // every a_k is D<W>, whose v is W.(C).T, i32 (SPEC 8.6.3), so R is Owned and the capture converts.
+    [Fact]
+    public void AnOwnedBindingFanIsWalkedLinearly()
+    {
+        var w = new[] { 40, 80, 160 }.Select(static n => Walks(n)).ToArray();
+        Assert.True(w[0] > 0 && w[2] - w[1] <= (2 * (w[1] - w[0])) + 64, string.Join(' ', w));
+
+        static int Walks(int n)
+        {
+            var text = new System.Text.StringBuilder("contract C\n    associate T\nstruct W\n    Self is C\n    associate C.T is i32\nstruct D<Z>\n    Z is C\n    let v: Z.(C).T\n" +
+                "struct X2<Z>\n    Z is C\n    Self is C\n    associate C.T is D<Z>\n");
+            for (var k = 3; k <= n; k++)
+            {
+                text.Append($"struct X{k}<Z>\n    Z is C\n    Self is C\n    associate C.T is X{k - 1}<Z>.(C).T\n");
+            }
+
+            text.Append("struct R\n");
+            for (var k = 2; k <= n; k++)
+            {
+                text.Append($"    let a{k}: X{k}<W>.(C).T\n");
+            }
+
+            text.Append("func inspect(a: R) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n");
+            var c = CompilationTestHelper.ParseSuccess(text.Append("public func main() -> ()\n    return\n").ToString());
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.SummaryWalks;
+        }
+    }
+
     // DECISIONS BU-12 (R7-T1, C-406's C2): the storage verdict (Binding.PrepareTypeStorage, the one storage query) decides each distinct Type of a
     // storage once per pass, so an inline Box and a fixed array nested N deep cost linear in N: Prepared within the height bound (64),
     // Limit past it, and the pass's memo gives the same verdict again; a walk that stalls fails at the deadline, never hangs.
