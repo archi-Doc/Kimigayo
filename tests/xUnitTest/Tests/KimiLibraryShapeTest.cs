@@ -193,7 +193,7 @@ public partial class KimiLibraryShapeTest
         // nine other members where `os == "none"` (none-x64's); OSF1b's adds cpuid on every x86-64 row and 14 members where `os == "none"`.
         // OSF3b's two interrupt entries are unnamed where `os == "none"` (none-x64's). G1-3b-2: every entry is sourced, the Weak family
         // written `#Unsupported`. Platform (SPEC 22.4.5) is cataloged on every target; OSF3b's InterruptFrame and two handler Contracts are
-        // `Kimi.X86` entries (Entry.X86, T's ruling 197), present on each row here (all x86-64) and absent elsewhere
+        // `Kimi.X86` entries (EntryFlags.X86, T's ruling 197), present on each row here (all x86-64) and absent elsewhere
         // (TheLibraryPassCompletesEveryQuery). O-412 (1)'s Array.sort(by:), which destroys `by` inside the operation, is cataloged for its
         // row (P3).
         Assert.Equal(127, KimiLibraryCatalog.Entries.Length);
@@ -303,7 +303,7 @@ public partial class KimiLibraryShapeTest
 
     // IMPL 21.3.4 (R8-G1 row L2): a function or constructor without a definition, outside a Contract, is a foreign import, or a
     // cataloged compiler function carrying `#Intrinsic` exactly when its symbol's Definition is an intrinsic, or a `#Lang`
-    // constructor the catalog links to the internal function that defines it, or a `#Lang` function whose catalog entry is a Form row
+    // constructor the catalog links to the internal function that defines it, or a `#Lang` function whose catalog entry has the Form flag
     // (PLAN G597's L2: Storage.viewStart); a function with a definition carries no `#Intrinsic`.
     // An `#Unsupported` declaration omits its Body too (rows L9-L11, R8-G1 G1-3b-2). Every library source is ordinary
     // (R8-G1 G1-5): such a declaration omits its Body by its Attribute (FunctionKoto.OmitsBody).

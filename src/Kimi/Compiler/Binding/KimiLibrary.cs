@@ -407,7 +407,7 @@ public sealed partial class KimiLibrary
         }
     }
 
-    // IMPL 21.3.4: how a call of a library declaration is served: a lang item whose catalog entry is a Form row by the MIR form the
+    // IMPL 21.3.4: how a call of a library declaration is served: a lang item whose catalog entry has the Form flag by the MIR form the
     // builder writes (DispositionKind.Form; its declaration is bodyless), else its `#Intrinsic` read from the syntax by the Attribute's
     // Kind: `#Intrinsic("Name")` the IntrinsicId member of that Name, the family form `#Intrinsic("Family", "Member")` a family's id
     // (IntrinsicDisposition.TakesMember) with its member, Fail's being its SPEC 22.5.2 code; Body without one. Another argument list, a
@@ -415,7 +415,7 @@ public sealed partial class KimiLibrary
     // KimiLibraryShapeTest checks.
     private static IntrinsicDisposition DefinitionOf(Koto declaration, KimiDeclarationId? item)
     {
-        if (item is { } lang && KimiLibraryCatalog.Index(lang) is >= 0 and var index && KimiLibraryCatalog.Entries[index].Form)
+        if (item is { } lang && KimiLibraryCatalog.Index(lang) is >= 0 and var index && KimiLibraryCatalog.Entries[index].Flags.HasFlag(KimiLibraryCatalog.EntryFlags.Form))
         {
             return new(DispositionKind.Form);
         }
@@ -489,10 +489,10 @@ public sealed partial class KimiLibrary
         {
             ref readonly var entry = ref entries[i];
             // SPEC 22.1: a missing required declaration is a defect of the compiler build, whose embedded library KimiLibraryShapeTest checks;
-            // a `Kimi.X86` member's (Entry.X86) is absent from every library where X86.kimi's `arch == "x86_64"` does not hold.
+            // a `Kimi.X86` member's (EntryFlags.X86) is absent from every library where X86.kimi's `arch == "x86_64"` does not hold.
             if (declarations[(int)entry.Id] is not { } declaration)
             {
-                if (entry.X86)
+                if (entry.Flags.HasFlag(KimiLibraryCatalog.EntryFlags.X86))
                 {
                     continue;
                 }
