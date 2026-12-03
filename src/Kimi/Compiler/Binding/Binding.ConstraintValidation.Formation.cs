@@ -34,7 +34,9 @@ public sealed partial class Binding
     // settled verdicts (a nested per-use call's condition; the declaration walk's entries are read by their own walk only): its proof
     // depends on no obligation open before it began (EndAnswer, R1.1: a decided proof holds whatever the obligation settles to), and
     // neither ProvisionalReads nor unsettledReads grew over it. Settled goes with ProvisionalReads (removal: R7-C2e2 e2-5b, the answer's
-    // Completion).
+    // Completion). A kept entry is the one recomputing it would give: a settled proof holds whatever the open obligations settle to, an
+    // unsettled reuse counts into unsettledReads as a recomputation reading the same open obligation does (ReadPart), and the query
+    // nested between a part's store and its reuse, a clause's proof at a deeper obligation, stores nothing in this one (TypeMemo's frames).
     private readonly TypeMemo<BoundType, (ConstraintProof Proof, ICheckCause? Cause, CallableUnknown? Fact, ClauseFact? Clause, bool Settled)> formedParts = new();
 
     // The walks the SignatureVerdict row ran in this pass.
