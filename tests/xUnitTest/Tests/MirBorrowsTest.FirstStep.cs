@@ -1549,7 +1549,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("zFnViewOk", "")] // V, must stay accepted
     [InlineData("zLeafViewOk", "")] // V, must stay accepted
     [InlineData("zBorrowAloneOk", "")] // V, must stay accepted
-    [InlineData("zBorrowMixBad", "zBorrowMixBad: kk = 2")] // I (`kk = 2`, design review 1's B1); `var x3` goes: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("zBorrowMixBad", "")] // V from B1b (S2-h2/h3, M's raw-c ruling 63 item 2: sneakH's raw `value` retains nothing, and slot's raw/(raw/u8) layer owns nothing), so `kk = 2` goes with B1b's A5 reader fix (the label "I, design review 1's B1" predates S2); `var x3` went at A2 (FIRST A2).
     [InlineData("zPunReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("zRawMixBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("gPunReadPtrBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)

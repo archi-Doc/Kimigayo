@@ -11,7 +11,7 @@ namespace Kimi.Command;
 // after lsp's debugger option has been read; and the usage text. Inputs: a command's name (its class's Name) and its words, each
 // unchanged. Outputs: the values by row name, a Boolean or a listed value in the table's spelling; the inputs, in order; the
 // invalid options and the inputs the synopsis does not take, in order, each one text, which CommandExecution prints each of (exit 1)
-// and TestOptions raises the first of (exit 2); a command's or every command's usage (Usage), which CommandUnit writes for a help
+// and TestOptions raises each of (exit 2); a command's or every command's usage (Usage), which CommandUnit writes for a help
 // request at the command word. The rule (the owner's O-525 and O-526): an option word (SimpleParserHelper.IsOptionName) names the row
 // whose name equals it after their leading dashes, ignoring case; a word of dashes alone is an input; a value is never an option word;
 // a Boolean value is read as bool.TryParse reads it, a listed value ignoring case; --locked and --no-build alone mean true; an option

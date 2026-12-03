@@ -11,8 +11,8 @@ namespace Kimi.Compiler.Mir;
 // reading's layers, that layer's pointee's Reached entry: MirBorrows.Reach's Punned, Unowned), and a local reached past a holder the
 // Reached entry whose Type, in the view's case and Origin-erased, is that of the storage by which W reached it (the reading layer's
 // pointee or referent where W read the holder before it at a reading key, MirBorrows.Reach's ReadPart; else the Place the reaching Loan
-// names, Revision 8) (PastEntry, ReachedEntry; Reached.All where none names it, never the Abstract entry), joined
-// over the ways the walk reached it. A Closure
+// names, Revision 8) (PastEntry, ReachedEntry; Reached.All where none names it, never the Abstract entry; none where the walk reached it
+// only past raw layers stating no Origin whose storage no entry names, S2-h2), joined over the ways the walk reached it. A Closure
 // callee's call receiver is its input at position call.Count, the callee operand, read before the Moves, and a store into it takes W as
 // any argument's (ER-closure-stores; SPEC 15.8.2, DECISIONS R4-M148). At a referent store (CallRetention.ReferentStores, a per-output
 // membership: an operation of SPEC 4.6 to 4.9 writes through its exclusive receiver only what it refers to, 4.9.6) the store reaches
@@ -22,8 +22,8 @@ namespace Kimi.Compiler.Mir;
 // Origin covers (Cover, PLAN G338, G598, G583), and with an argument A5 proves null only that (Keep, PLAN G598).
 // Input: the state before the Call, its inspection Loans ended (R-a, MirBorrows.Endings), its terminator, and whether the checks replay
 // runs (`replaying`, Carry's); the Call's plan.
-// Output: the Call's entries: its arguments' Moves, its inputs' values into the result and into the holders W reaches ({Φ_E} besides into
-// an untied storage), the values of the inputs an output sources into the write slot of each holder its store reaches (Keep, Sourcing;
+// Output: the Call's entries: its arguments' Moves, its inputs' values into the result and into the holders W reaches, the values of the
+// inputs an output sources into the write slot of each holder its store reaches (Keep, Sourcing;
 // MirBorrows.Holders' WriteSlots), and the result into the destination, whose write slot takes what it puts there (MirBorrows.Flow's Store,
 // MirBorrows.Holders' WriteStored); Φ_E for an untied result; in the checks replay, whether a store is undecided,
 // two facts: the limit, where its W reached a
@@ -49,7 +49,8 @@ internal sealed partial class MirBorrows
     // or a view handle, whose Index is a borrow Deref (E6).
     private static bool Borrows(BoundType? type) => MirTypes.IsReference(type) || MirTypes.View(type) is not null;
 
-    // Two entries' join: their kinds, their pairs and the greater untie.
+    // Two entries' join: their kinds and their pairs. An output's entries untie nothing: Binding unties only a call's result (DECISIONS
+    // BU-278; raw C plan B1b, SPEC 15.6's S2-h4).
     private static StorageRetention Join(StorageRetention a, StorageRetention b)
     {
         var kinds = new RetentionKind[a.Kinds.Length];
@@ -58,7 +59,7 @@ internal sealed partial class MirBorrows
             kinds[i] = a.Kinds[i] | b.Kinds[i];
         }
 
-        return new(kinds, [.. a.Pairs, .. b.Pairs], a.Untie > b.Untie ? a.Untie : b.Untie);
+        return new(kinds, [.. a.Pairs, .. b.Pairs], RetentionUntie.None);
     }
 
     // An input's kinds where its bit (Solved) is set: Value over Content, as the record's own Value is (inputs from 63 share the last bit,
@@ -208,7 +209,7 @@ internal sealed partial class MirBorrows
     }
 
     // The value a holder W reached receives through one output (DECISIONS R4-M154): each input's value by its kinds in the records of the
-    // ways the walk reached the holder (Keep's), their pairs judged (Solved), {Φ_E} besides where the output is untied. Past another
+    // ways the walk reached the holder (Keep's), their pairs judged (Solved); an output's records untie nothing (Join). Past another
     // holder, the record is the Reached entry of the storage by which W reached it (PastEntry: a reading layer's pointee or referent, or
     // the reaching Loan's Place, Revision 8); E's is All, but one layer's pointee's Reached entry where the walk reached E only through
     // layers of that pointee (a punned reading's: Punned, Unowned; Written).
@@ -217,8 +218,7 @@ internal sealed partial class MirBorrows
         var via = this.writingVia[target];
         var own = (via & ViaRoot) != 0 ? written.Own : null;
         var past = target == Escaped || (via & ViaPast) != 0 ? this.PastEntry(written, target) : null;
-        var value = this.sets.Union(this.RecordValue(state, call, own), this.RecordValue(state, call, past));
-        return (own ?? past)!.Untied ? this.sets.Union(value, this.escapedSet) : value;
+        return this.sets.Union(this.RecordValue(state, call, own), this.RecordValue(state, call, past));
     }
 
     // What one record stores: each input's value by its kinds, its pairs judged (Solved); none for no record.
@@ -311,10 +311,16 @@ internal sealed partial class MirBorrows
     // reading layer's pointee or referent where W read the holder before it at a reading key (MirBorrows.Reach's ReadPart), else the
     // Place a Loan reaching the holder names, the holder its root; the holder takes the Reached entry of that storage's Type
     // (ReachedEntry); All where none names it, or where W reached it by storages of several Types (All joins every entry, so it bounds
-    // their join). E takes All (Written counts each of its reaches with no record as several) but through one layer's pointee alone (a
-    // punned reading's layers: Punned, Unowned).
-    private StorageRetention PastEntry(OutputRetention written, int target)
-        => this.writingPlace[target] is (BoundType place, false) ? this.ReachedEntry(written, place) ?? written.All : written.All;
+    // their join); none where W reached it past a holder only through raw layers stating no Origin whose storage no entry names (ReadPart
+    // gives no Type there: Binding's walk stops at that layer, and no storage past it is retained, SPEC 15.6.4, S2-h2; M's raw-c rulings
+    // 31 item (6) and 57 item 4). E takes All (Written counts each of its reaches with no record as several) but through one layer's
+    // pointee alone (a punned reading's layers: Punned, Unowned).
+    private StorageRetention? PastEntry(OutputRetention written, int target) => this.writingPlace[target] switch
+    {
+        (BoundType place, false) => this.ReachedEntry(written, place) ?? written.All,
+        (null, false) => null,
+        _ => written.All,
+    };
 
     // The Reached entry of a Place's erased case Type (PastEntry): the entries whose Types, in the view's case (MirCases.Type) and
     // Origin-erased (TyCtxt.Erase), are that Type, joined; none (null) where no entry names it, never the Abstract one, which only All

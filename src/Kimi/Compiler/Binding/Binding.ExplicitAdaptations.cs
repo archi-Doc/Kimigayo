@@ -330,6 +330,13 @@ public sealed partial class Binding
 
         if (AdaptationBorrow(operation, target) is { } exclusive)
         {
+            // SPEC 5.7 J4: an exclusive case's borrow is final here, the adaptation family's one site; every case row records the same
+            // problem at the conversion, kept once (RecordBeside).
+            if (exclusive)
+            {
+                this.RecordOwningLayerBorrow(conversion.Left, conversion);
+            }
+
             // SPEC 13.5.6, 15.1.5: a borrowing case, shared or exclusive, Reborrows an object view that lends its object in its mode
             // (LendsView), as the concrete @objref and @objuniq do (AdaptObjectBorrow), and otherwise borrows a Place that lends in its
             // mode or a Temporary Value (OwnedLending's written form).

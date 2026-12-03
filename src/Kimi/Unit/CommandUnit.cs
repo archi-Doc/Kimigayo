@@ -112,6 +112,7 @@ public class CommandUnit : UnitBase, IUnitPreparable, IUnitExecutable
                 ServiceProvider = serviceProvider,
                 RequireCommandName = false,
                 RejectUnknownOptionNames = false,
+                ReadCommandFromEnvironment = false, // The first word alone names the command (IMPL 20.3); no environment variable does.
                 SuppressConsoleOutput = Program.SuppressConsoleOutput,
             };
 
@@ -126,6 +127,12 @@ public class CommandUnit : UnitBase, IUnitPreparable, IUnitExecutable
             {
                 // A help request at the command word (help, -help or --help, then a command's name or none): the tables' usage, no command.
                 Console.Out.WriteLine(KimiOptions.Usage(command));
+                return;
+            }
+            else if (parser.IsVersionRequested)
+            {
+                // A version request at the command word (version, -version or --version): kimi's version line, as kimi alone writes it.
+                Console.Out.WriteLine(DefaultCommand.VersionLine);
                 return;
             }
 

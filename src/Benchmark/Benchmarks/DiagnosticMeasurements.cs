@@ -293,7 +293,7 @@ internal static class DiagnosticMeasurements
     {
         if (!Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures))
         {
-            throw new InvalidOperationException(string.Join(Environment.NewLine, failures));
+            throw new InvalidOperationException(string.Join(Environment.NewLine, failures.Select(static x => x.Note)));
         }
 
         return CheckService.Run(loaded, Target, CheckMode.Product, false, CheckInputSource.Disk, CancellationToken.None);

@@ -243,12 +243,15 @@ public sealed partial class MirBorrowsTest
     // local region's bounds are complete, so `T is Owned` over a region whose bounds are all `static` holds: a bound over a Closure's result
     // (s1), a constructor's bound (s4), a local (g4), beside a waiting Closure argument (w1) and through a method (w1m). The rows left
     // AConstraintOverAnEnclosingRegionIsARecordedLimit (s1, s4), valid by SPEC 15.2.3 (Q13: a valid program rejected before).
+    // A raw Borrow's anchor carried into a Closure through a pointer that states `static` is that Origin there (SPEC 15:914; PLAN G1526
+    // P2a so2).
     [Theory]
     [InlineData("func need<T>(x: T)\n    T is Owned\nfunc f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    need(c())\n" + Main)]
     [InlineData(See + "struct Box<T>\n    public var v: T\n    public init(v: T)\n        T is Owned\n        self.v = v@move\nfunc f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let b = Box.init(c())\n    see(b.v)\n" + Main)]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc t(x: ref/i32 during static)\n    var s = x\n    need(s)\n" + Main)]
     [InlineData("func apply<T>(t: T, f: (T) -> ()) -> ()\n    T is Owned\n    return\nfunc t(x: ref/i32 during static)\n    var s = x\n    apply(s, func (v) => ())\n" + Main)]
     [InlineData("struct K\n    public init() => ()\n    public func need<T>(self: ref/Self, t: T) -> ()\n        T is Owned\n        ()\nfunc t(x: ref/i32 during static)\n    let k = K.init()\n    var s = x\n    k.need(s)\n" + Main)]
+    [InlineData("func need<T>(value: T) -> i64\n    T is Owned\n    return 0\nfunc f(p: raw/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> i64 => need(a)\n    return 0\n" + Main)]
     [InlineData(NeedSlot + "func t(p: ref/i32 during static, q: ref/i32)\n    origin q outlives static\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let g: ref/i32 during q = z\n    a = z\n    need(z)\n" + Main)] // b1-q-v: V (SPEC 15.2.3, 15.3.6): a is no proven lower bound of x.s, but q is proven to outlive it from the premise alone, so x.s = q and z is Owned
     [InlineData(NeedSlot + "func t(p: ref/i32 during static)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let g: ref/i32 during static = z\n    a = z\n    need(z)\n" + Main)] // b1-static-v: V (SPEC 15.3.6): a is no proven lower bound of x.s, `static` outlives every Origin, so x.s = static
     [InlineData(NeedSlot + "func t(p: ref/i32 during static)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = a\n    a = z\n    need(z)\n" + Main)] // l8-keep-static: V (SPEC 15.3.6): a and x.s are one outlives variable, solved as invariant, its covariant candidate `static`
@@ -256,10 +259,12 @@ public sealed partial class MirBorrowsTest
     public void AStaticOnlyRegionIsOwnedOnceEveryBodyIsBound(string source) => MirTargetSide.Check(source);
 
     // SPEC 10.1, 15.2.3: the invalid twins, a later local source, so the region is not `static` and the obligation fails at the call (h5, and
-    // w1n beside a waiting argument).
+    // w1n beside a waiting argument), and a raw Borrow's anchor carried into a Closure through a pointer that states no Origin, a fixed
+    // Origin with no premise there (SPEC 15:914; PLAN G1526 P2a so1).
     [Theory]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc t(x: ref/i32 during static)\n    var a: i32 = 1\n    var s = x\n    need(s)\n    s = a@ref\n    see(s)\n" + See + Main, "need(s)")]
     [InlineData("func apply<T>(t: T, f: (T) -> ()) -> ()\n    T is Owned\n    return\nfunc t(x: ref/i32 during static)\n    var a: i32 = 1\n    var s = x\n    apply(s, func (v) => ())\n    s = a@ref\n    see(s)\n" + See + Main, "apply(s, func (v) => ())")]
+    [InlineData("func need<T>(value: T) -> i64\n    T is Owned\n    return 0\nfunc f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> i64 => need(a)\n    return 0\n" + Main, "need(a)")]
     [InlineData(NeedSlot + "func t(p: ref/i32)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    a = z\n    need(z)\n" + Main, "need(z)")] // b1-static-i: I (SPEC 15.3.6): {a}, {x.s} is a reading cycle, so a is no proven lower bound and x.s has no candidate
     [InlineData(NeedSlot + "func t(p: ref/i32)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = a\n    a = z\n    need(z)\n" + Main, "need(z)")] // l8-keep: I (SPEC 15.3.6, 15.2.3): x.s = a = p, which is not `static`
     [InlineData(NeedSlot + "func f(p: ref/i32)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    a = z\n    need(a)\n" + Main, "need(a)")] // l6-keep: I (SPEC 15.3.6, 15.2.3): a = (p and x.s), and p is not `static`

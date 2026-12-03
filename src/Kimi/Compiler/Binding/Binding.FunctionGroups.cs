@@ -17,9 +17,9 @@ namespace Kimi.Compiler;
 //   publication after it: GroupOf, the one constructor of a published use's group and the only reader of the gathered table. The
 //   value path's verdict (ValuePathFailure, for ReceiverShape) reads GroupOf before publication too: a member step has no gathered
 //   row, and its requirement row is the one RequirementMember stored and set Active for the step's receiver. A
-//   declaration's own chain with no use (a scope's init chain) is FunctionGroup.Of alone. ReferenceRequirements is the one decision
-//   that a use is a requirement reference (its Name a member access whose lookup gathered an active group from Constraints, or a
-//   requirement callee its creator pinned with its group, BindSelectedRequirement):
+//   declaration's own chain with no use (a scope's init chain) is FunctionGroup.Of alone; a pinned call's group is its pin's
+//   (GroupOf(CallTarget), DECISIONS R7-M210). ReferenceRequirements is the one decision that a use is a requirement reference (its
+//   Name a member access whose lookup gathered an active group from Constraints):
 //   GroupOf enumerates by it and the reference and item binders route by it, so no other reader decides it from the requirement
 //   table. The head is the walk's own head before publication (the verdict) and lookup's published head after it (GroupOf), never
 //   a selection: a selected declaration would enumerate a suffix of its chain. A null head is allowed only where lookup published a
@@ -30,10 +30,13 @@ namespace Kimi.Compiler;
 // Prohibitions: no lookup, no gathering, no access or applicability judgment, no report.
 public sealed partial class Binding
 {
+    // DECISIONS R7-M210: a pinned call's group: its pin's head with its requirement group (a selected requirement's), never gathered.
+    private static FunctionGroup GroupOf(in CallTarget pin) => new(pin.Symbol, pin.Requirements, null);
+
     private FunctionGroup GroupOf(Koto use, BindingSymbol? head)
         => new(head, this.ReferenceRequirements(use), GatheredGroupRows.GetValueOrDefault(ReferenceName(use)));
 
-    // SPEC 9.6: the active group lookup gathered from Constraints for the use's member access, or a pinned requirement callee's, or none.
+    // SPEC 9.6: the active group lookup gathered from Constraints for the use's member access, or none.
     // A requirement reference retains the requirement declaration, the conforming Self and its bound declaring Contract
     // (Binding.RequirementItems.cs, Binding.SelectedRequirements.cs).
     private RequirementGroup? ReferenceRequirements(Koto use)

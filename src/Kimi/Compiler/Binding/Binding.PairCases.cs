@@ -7,8 +7,8 @@ namespace Kimi.Compiler;
 
 /// <summary>Semantics cases of pair binders (SPEC 8.15): the outer Origin <c>o</c> of a pair's whole Type (SPEC 8.1.1; a raw
 /// argument's binding states none, <c>TyCtxt.PairBinding</c>), the complete Type every pair layer takes in one admitted case, the
-/// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body and the one renumbering of a Condition to a body's
-/// binders (<c>BodyCaseMask</c>).</summary>
+/// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the one enumeration of a node's case assignments
+/// (<c>Cases</c>, <c>ResolvedCases</c>) and the one renumbering of a Condition to a body's binders (<c>BodyCaseMask</c>).</summary>
 public sealed partial class Binding
 {
     /// <summary>The Semantics in <see cref="SemanticsMask"/> bit order, the enumeration order of Semantics cases (SPEC 8.15).</summary>
@@ -271,8 +271,8 @@ public sealed partial class Binding
 
     /// <summary>Forms the complete Type a Type takes in one Semantics case (SPEC 8.15): every pair layer of a binder in
     /// <paramref name="cases"/> becomes the Type of that binder's Semantics over its direct target with the layer's outer-Origin
-    /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components, and
-    /// a Type that mentions no such layer is returned as is.</summary>
+    /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (a
+    /// Struct's or Enum's pair-slot component kept as formed), and a Type that mentions no such layer is returned as is.</summary>
     /// <param name="type">The declared Type.</param>
     /// <param name="cases">The Semantics of each resolved binder in scope.</param>
     /// <returns>The interned case Type.</returns>
@@ -301,13 +301,17 @@ public sealed partial class Binding
             return this.WithContext(type, context);
         }
 
+        // SPEC 8.15.2: a Struct's or Enum's instance is the case its arguments select, so a pair slot, which holds its binder's whole
+        // Type (R4-M246), keeps its component as formed; Component i holds the schema's slot i (TyCtxt.PairBindings).
+        var slots = AdtDef.IsStruct(type) || AdtDef.IsEnum(type) ? type.Symbol!.Schema?.GenericSlots : null;
         var scratch = this.RentTypes(type.Components.Count);
         try
         {
             var changed = false;
             for (var i = 0; i < type.Components.Count; i++)
             {
-                scratch[i] = this.CaseType(type.Components[i], cases);
+                scratch[i] = slots is not null && i < slots.Count && slots[i].Kind == GenericSlotKind.Pair
+                    ? type.Components[i] : this.CaseType(type.Components[i], cases);
                 changed |= !ReferenceEquals(scratch[i], type.Components[i]);
             }
 
@@ -453,6 +457,27 @@ public sealed partial class Binding
         binders.Clear();
     }
 
+    // SPEC 8.15: the one enumeration of the Semantics cases of the resolved pair binders in scope of `node` (PairBinders): cases 0 to the
+    // product of their admitted sets less one, at most PairBinder.CaseBound, each the assignment PairBinder.Case decodes, so case i is a
+    // case mask's bit i (AcquisitionCaseMask). A conversion's guard reads it too. Its binder list and assignment are nested scratch.
+    private ResolvedCases Cases(Koto node)
+    {
+        var binders = this.RentBinders();
+        this.PairBinders(node, binders);
+        var resolved = 0;
+        var count = 1;
+        foreach (var binder in binders)
+        {
+            if (binder.Resolved)
+            {
+                count *= System.Numerics.BitOperations.PopCount((uint)binder.Admitted);
+                resolved++;
+            }
+        }
+
+        return new(this, binders, this.caseScratch.Rent(resolved), resolved, Math.Min(count, PairBinder.CaseBound));
+    }
+
     // SPEC 8.1.1 table: the complete Type of one case over the direct target; only a safe borrow keeps the outer-Origin slot (so the raw
     // case states none, as a raw argument's binding does, TyCtxt.PairBinding).
     private BoundType Form(SemanticsKind semantics, BoundType target, BoundOrigin? origin)
@@ -554,5 +579,41 @@ public sealed partial class Binding
         /// <param name="binding">The Binding whose scopes the use is in.</param>
         /// <returns>The scope.</returns>
         internal BindingScope Scope(Binding binding) => this.scope ??= binding.ConstraintScope(this.Use);
+    }
+
+    // Cases' enumeration: a foreach decodes each case into Current and returns the nested scratch at its end (Dispose), so a warm
+    // enumeration allocates nothing.
+    private ref struct ResolvedCases
+    {
+        private readonly Binding binding;
+        private readonly List<PairBinder> binders;
+        private readonly PairCase[] assignment;
+        private readonly int resolved;
+        private readonly int count;
+        private int index;
+
+        internal ResolvedCases(Binding binding, List<PairBinder> binders, PairCase[] assignment, int resolved, int count)
+            => (this.binding, this.binders, this.assignment, this.resolved, this.count, this.index) = (binding, binders, assignment, resolved, count, -1);
+
+        public readonly ReadOnlySpan<PairCase> Current => this.assignment.AsSpan(0, this.resolved);
+
+        public readonly ResolvedCases GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            if (++this.index >= this.count)
+            {
+                return false;
+            }
+
+            PairBinder.Case(this.binders, this.index, this.assignment.AsSpan(0, this.resolved));
+            return true;
+        }
+
+        public readonly void Dispose()
+        {
+            this.binding.caseScratch.Return(this.assignment, clearArray: true);
+            this.binding.ReturnBinders(this.binders);
+        }
     }
 }

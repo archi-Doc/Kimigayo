@@ -148,8 +148,8 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
                 continue;
             }
 
-            // A synthesized call (a loop's entry and step, a range's or a formatting write's call) names no token: its name spans its
-            // consumer, which owns no hover of its own.
+            // A synthesized call names no token: a pinned call (a range's, a formatting write's) has no Method, and an unpinned one's (a
+            // loop's entry and step) spans its consumer, which owns no hover of its own.
             if (node is IdentifierNameKoto identifier && Written(source, identifier))
             {
                 this.Add(source, node.Span, Effective(node), 1);
@@ -200,11 +200,11 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
     private static bool IsDeclaration(Koto node)
         => node is StructKoto or EnumKoto or ContractKoto or PropertyKoto or GenericParameterKoto or FunctionKoto { IsAnonymous: false };
 
-    private static Koto? Name(Koto syntax) => syntax switch
+    private static Koto? Name(Koto? syntax) => syntax switch
     {
         IdentifierNameKoto or TypeSemanticsKoto { Type: null } or SyntaxFormKoto { Akind: KotoKind.ConstructorReference } => syntax,
         MemberAccessKoto member => Name(member.Right),
-        GenericsKoto { Identifier: { } identifier } => Name(identifier),
+        GenericsKoto { Identifier: var identifier } => Name(identifier),
         OriginApplicationKoto application => Name(application.Type),
         _ => null,
     };
@@ -229,7 +229,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
     {
         TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner } => this.ReferenceSymbol(inner) ?? query.SymbolOf(syntax),
         OriginApplicationKoto application => this.ReferenceSymbol(application.Type) ?? query.SymbolOf(syntax),
-        GenericsKoto { Identifier: { } identifier } => query.SymbolOf(syntax) ?? this.ReferenceSymbol(identifier),
+        GenericsKoto { Identifier: var identifier } => query.SymbolOf(syntax) ?? this.ReferenceSymbol(identifier),
         _ => query.SymbolOf(syntax),
     };
 

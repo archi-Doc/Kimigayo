@@ -67,7 +67,7 @@ public class ValueCallBindingTest
         Assert.Equal(payload ? ArgumentOperationKind.PayloadProjection : ArgumentOperationKind.Value, plan.ReceiverOperation.Kind);
         if (payload)
         {
-            Assert.Same(KotoHelper.UnwrapParentheses(call.Method) is ConversionKoto follow ? follow.Left : call.Method, plan.ReceiverOperation.Source);
+            Assert.Same(KotoHelper.UnwrapParentheses(call.Method!) is ConversionKoto follow ? follow.Left : call.Method, plan.ReceiverOperation.Source);
             Assert.Equal((SemanticsKind.Ref, BoundTypeKind.Function), (plan.ReceiverOperation.AdaptedType!.Semantics, plan.ReceiverOperation.AdaptedType.Components[0].Kind));
         }
     }

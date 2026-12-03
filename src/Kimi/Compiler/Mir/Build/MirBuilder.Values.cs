@@ -326,7 +326,7 @@ internal sealed partial class MirBuilder
             var property = KotoHelper.UnwrapParentheses(assignment.Left);
             if ((CallPlan.Of(compilation.Binding, property, 1) ?? CallPlan.Of(compilation.Binding, property)) is { } setter)
             {
-                this.Call(destination, setter, assignment, assignment.Right);
+                this.Call(destination, setter, assignment, assignment.Right, prepared: null);
             }
             else
             {

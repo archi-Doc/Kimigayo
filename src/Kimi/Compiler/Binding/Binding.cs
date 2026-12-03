@@ -6,8 +6,8 @@ namespace Kimi.Compiler;
 
 // Binding (P2-P5s, COMPILER_ARCHITECTURE "Target pipeline"): the entry of the pass that resolves the selected syntax and publishes its facts.
 // - Responsibility: Bind(mode): its runs and passes through the pass driver (Binding.Passes.cs: BeginBind, then each run's BeginRun
-//   and passes, each pass ResetPass, Index, BindDeclarations, BindBodies, ValidateBoundDeclarations and Check over its modules),
-//   then WalkLints in a Final Bind and the conformance table's sweep (ImplTable.Sweep); CheckBound repeats Check on a Final pass;
+//   and passes, each pass ResetPass, Index, BindDeclarations, BindBodies, ValidateBoundDeclarations, Check and, in a Final pass,
+//   WalkLints over its modules), then the conformance table's sweep (ImplTable.Sweep); CheckBound repeats Check on a Final pass;
 //   Invalidate revokes the latest pass after an edit. Each step lives in its concern's file (Binding.<Concern>.cs); this file holds the
 //   entry points, the state the concerns share and the order of the declaration, body and validation steps.
 // - Inputs: the compilation's source modules, the embedded Kimi library (Library) and the mode.
@@ -83,7 +83,6 @@ public sealed partial class Binding
         this.initializerOrigins = new(this);
         this.propertyCalls = new(this);
         this.storageProjections = new(this);
-        this.propertyUpdateStorage = new(this);
         this.propertyUpdateInputs = new(this);
         this.indexerCalls = new(this);
         this.viewRangeCalls = new(this);
@@ -198,11 +197,6 @@ public sealed partial class Binding
             if (this.Run(mode))
             {
                 this.Result = this.ComposeResult();
-                if (mode == BindingMode.Final)
-                {
-                    this.WalkLints();
-                }
-
                 this.knownMode = mode; // knownBases, if any, are this completed Bind's (StartRuns).
             }
 

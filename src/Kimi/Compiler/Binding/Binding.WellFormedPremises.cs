@@ -356,7 +356,7 @@ public sealed partial class Binding
             this.binding.resultPremiseExcluded = definition;
             try
             {
-                return this.binding.ProvesOriginOutlives(longer, this.layer.Outer, definition, condition);
+                return this.binding.ProvesOriginOutlives(longer, this.layer.Outer, definition, this.binding.formingBody, condition);
             }
             finally
             {

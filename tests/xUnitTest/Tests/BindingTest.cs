@@ -612,7 +612,7 @@ public class BindingTest
         Assert.Same(call, replacement.Parent);
         Assert.Same(old.CodeContext, replacement.CodeContext);
         Assert.Equal(old.Span, replacement.Span);
-        Assert.Throws<InvalidOperationException>(() => call.ReplaceArgument(0, call.Method));
+        Assert.Throws<InvalidOperationException>(() => call.ReplaceArgument(0, call.Method!));
     }
 
     // PLAN G949 S1-r1a (s1r1-design 2.1, v8): a reader outside a pass reads each published list's composed view, the program part's

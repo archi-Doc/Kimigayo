@@ -405,6 +405,10 @@ public sealed class BoundOrigin
     // The body whose binding first formed the atom (Binding.ExecutableBodies.cs; DECISIONS R4-M101 E5): defined for a non-declaration
     // binder, which one body binds; a declaration binder's atom is read by its slot's role instead.
     internal ExecutableBody Body { get; init; }
+
+    // A raw anchor's stated Origin (SPEC 5.2.2): the Origin of the pointer its raw Place is reached through, null when the pointer
+    // states none. RawAnchor writes it as the atom is formed, and the premise graph reads it (OriginPremiseClosure.Node).
+    internal BoundOrigin? Within { get; init; }
 }
 
 /// <summary>A retained semantic requirement, independent of successful name resolution. An <see cref="BindingObligationKind.OriginOutlives"/>

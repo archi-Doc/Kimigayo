@@ -269,12 +269,12 @@ public sealed partial class MirBorrowsTest
     // from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee; S2-h3: a raw argument
     // retains nothing): a call storing through such a raw Field keeps nothing there, by uniq (byUniq), by value (byValue), past two uniq
     // layers (twoLayers' `x = 5`), in a Tuple holder (inTuple) and through a cursor built from w@raw (cursorLive), so each is valid.
-    // twoLayers' `var b` keeps its record (the call's store of what a read through the outer layer carries, b's Loan). Nothing past a
-    // shared layer (pastShared: a write there is undefined).
+    // twoLayers' `var b` (the call's store of what a read through the outer layer carries, b's Loan, into the untied cell) went at raw C
+    // B1b (V, S2-h4: cell, a Raw.allocate result, reaches no storage the body does not own). Nothing past a shared layer (pastShared: a
+    // write there is undefined).
     [Fact]
     public void ACallStoresThroughARawFieldWhereItsPointerReaches()
-        => Assert.Equal(
-            ["twoLayers: var b = RawBox.init(p: cell)"],
+        => Assert.Empty(
             Problems(RawShapes + """
                 func byUniq()
                     var x: i32 = 1
@@ -509,9 +509,9 @@ public sealed partial class MirBorrowsTest
     // destruction whose drop stores through a raw layer; S2-h2: a raw layer is no borrow in what may retain it): the writes through the raw
     // layers without an Origin a by-value argument holds, in a struct's Field (viaBad, via2Bad, viaUntiedBad, deepUntiedBad), an enum's
     // payload (optBad), a Type argument's Field (boxPlainBad, boxUntiedBad, genUntiedBad) or an Array's element (arrPlainBad), and a
-    // consuming callee's cleanup through its drop (consumeWBad, consumeDrop2Bad, arrConsumeBad), keep nothing, so each is valid at `y = 5`.
-    // Valid as before: a Tuple no untied constructor built, used before `y = 5` (tupOk), and arguments whose chain carries no Loan
-    // (viaQuietOk, consumeQuietOk).
+    // consuming callee's cleanup through its drop (consumeWBad, consumeDrop2Bad, arrConsumeBad), keep nothing, so each is valid at `y = 5`;
+    // from B1b (S2-h4) no constructor's raw layer stating no Origin reaches storage the body does not own either (the *Untied* names stay).
+    // Valid as before: a Tuple used before `y = 5` (tupOk), and arguments whose chain carries no Loan (viaQuietOk, consumeQuietOk).
     [Fact]
     public void ACallWritesThroughTheRawLayersOfAByValueArgument()
         => Assert.Equal(
@@ -998,9 +998,10 @@ public sealed partial class MirBorrowsTest
                     y = 5
                 """));
 
-    // SPEC 15.6 (condition 5, D6; DECISIONS R4-M116 S2, S3, R-B2, B-B1; raw C plan B1a): a pointer the contract ties to nothing reaches
-    // storage the body does not own, in a result's raw Field (hiddenInit, hiddenHolder: the ends of v's and t's storage hold nothing, since
-    // S2-h3 removes make's own-pointer store; V, FIRST A2) or written into an input's raw Field by the call (fill). V from B1a (S2-h3: a
+    // SPEC 15.6 (S2-h4; raw C plan B1a, B1b; formerly condition 5, D6, DECISIONS R4-M116 S2, S3, R-B2, B-B1): from B1b a raw layer stating
+    // no Origin that the contract ties to nothing reaches no storage the body does not own, in a result's raw Field (hiddenInit,
+    // hiddenHolder: the ends of v's and t's storage hold nothing, since S2-h3 removes make's own-pointer store; V, FIRST A2) or written
+    // into an input's raw Field by the call (fill). V from B1a (S2-h3: a
     // raw argument retains nothing; S2-h2: a raw layer is no borrow in an argument or in what may retain it): `Raw.initialize` through such
     // a pointer (hiddenInit, hiddenHolder, filled) or through a pointer formed through a Loan-free local (punCall) stores nothing there,
     // and a raw argument's pointee read into the result (snap) is retained by no result, so each `y = 5` and filled's `var v` are valid. A
@@ -1340,13 +1341,14 @@ public sealed partial class MirBorrowsTest
     // those records go. Through two or more Derefs (D-935; 15.6.3's parent Loans): rr2m, rr3m (three), rr2fm (a Field between), rawo (a raw
     // pointer over the reference), rrcm (a stored Reborrow) and sw2 (`swap`'s second target) are valid, as the one-Deref x8m is, and rawi
     // (a raw intermediate) and sh2m (a shared one, which writes nothing) stay valid. mvXm keeps `y = 5` beside the move of c's prefix rr;
-    // its `var x` (a stored Reborrow used through one more Deref) is the open issue D-935 names. The forms' `var q` went with S2-h3: RW's
-    // raw Field without an Origin retains nothing `RW.init(r: u)` stores through it (V, FIRST A2).
+    // its `var x` (a stored Reborrow used through one more Deref, the open issue D-935 names) went at raw C B1b (V, S2-h2, h3, h4: flush's
+    // store through RW's raw p retains nothing, and x, tied to r, reaches no storage the body does not own). The forms' `var q` went with
+    // S2-h3: RW's raw Field without an Origin retains nothing `RW.init(r: u)` stores through it (V, FIRST A2).
     [Fact]
     public void AChainRowIsAReadThroughTheArgument()
         => Assert.Equal(
             ["exchangeRawOwnBad: y = 5", "swapRawBad: y = 5", "swapRawOwnBad: y = 5", "repRawBad: y = 5", "repTupBad: y = 5", "mvXm: rr",
-                "mvXm: y = 5", "mvXm: var x = RW.init(r: v)"],
+                "mvXm: y = 5"],
             Problems("""
                 func usep<T>(p: raw/T) => ()
                 func uset<T>(p: T) => ()
@@ -1933,7 +1935,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("ist", "Unsupported_Kd: b")] // I: CLC at `b@move`; h holds x's value
     [InlineData("vst", "")] // V: ist with h dead at `b@move`
     [InlineData("rbc3v", "")] // V: a Reborrow chain, x dead at `b@move`
-    [InlineData("vws", "UnsatisfiedOriginRelation_Kd: b.data = fresh")] // I by the Origin relation (fresh states no `during`), an independent record
+    [InlineData("vws", "UnsafeBlockRequired_Kd: b.data = fresh")] // I by SPEC 5.7 h31 (a write of a non-null source to an owning raw layer's Place outside an unsafe context), an independent record
     public void AnUnplacedReadInATablingViewCarriesItsParentsRested(string id, string records)
         => Assert.Equal(records.Length == 0 ? [] : records.Split(" | "), RawPointerSyntaxTest.Records(LentShapes + PickR + UnplacedReads[id]));
 
@@ -2539,7 +2541,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("r3SibAddrArrUseBad", P1Sibling + "|p1PutArr(t.1@uniq, z@ref)|z = 3|inspect(t@ref)", "z = 3")]
     [InlineData("r3SibAddrWholeBad", P1Sibling + "|p1PutArrT2(t@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("r3SibAddrDerefBad", P1Sibling + "|p1PutRR(t.0@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
-    [InlineData("r3StatedCellBad", P1Cell + "|var c = P1Cell<raw/(ref/i32)>.init(a@ref, h@raw)|c.put(z@ref)|z = 3", "var a: i32 = 1|z = 3")] // `var y` V from B1a (S2-h2: c holds h, its owning layer's pointee, but nothing through h's raw layer).
+    [InlineData("r3StatedCellBad", P1Cell + "|var c = P1Cell<raw/(ref/i32)>.init(a@ref, h@raw)|c.put(z@ref)|z = 3", "")] // V: `var y` from B1a (S2-h2: c holds h, its owning layer's pointee, but nothing through h's raw layer); `var a` and `z = 3` from B1b (S2-h4: no untie of init's unstated raw layer gives c storage the body does not own, and c is unused after z = 3).
     [InlineData("r3StatedCellOk", P1Cell + "|var c = P1Cell<ref/i32>.init(a@ref, x@raw)|c.put(z@ref)|z = 3", "")]
     [InlineData("r3StatedSubOk", P1Sub + "|c.put(z@ref)|z = 3", "")]
     [InlineData("r3StatedSubUseBad", P1Sub + "|c.put(z@ref)|z = 3|inspect(t@ref)", "z = 3")]
@@ -2579,11 +2581,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("v8", "")] // V (S2-h2): a parameter's referent iterated, then read. A2: 6:5, 6:10.
     [InlineData("v9", "")] // V (S2-h2): b.arr iterated through r = b@uniq, then b read. A2: 6:5, 10:17.
     [InlineData("v10", "")] // V (S2-h2): step<E> over v7's element Type. A2: 4:5.
-    [InlineData("v11", "2:5; 3:5")] // V by text after B1b; interim reject (ST-1 untie): Held's Address untie, kept until B1b (RC-F27 item 2).
+    [InlineData("v11", "")] // V (S2-h2, h4): zs's raw/u64 elements state no Origin, so z reaches no storage the body does not own; 2:5 and 3:5 (Held's Address untie, ST-1) went at B1b.
     [InlineData("adv4", "")] // V (S2-h2; B1d review B5 (i)): no sentence retains a raw value past a borrow, and raw/u8 states no Origin. A2: 9:5, 10:5.
     [InlineData("adv4D2", "")] // V (S2-h2; B5 (i)): adv4 at depth 2. A2: 10:5, 11:5.
     [InlineData("rcRawRef", "")] // V (S2-h2): p is a raw argument whose layer states no Origin, so out's referent keeps nothing through it, the Origin inside its pointee included. A2: 10:5.
     [InlineData("rcRawFit", "")] // V (S2-h2): s, a (raw/u8, i32), cannot hold a ref/i32, and its raw element holds a value only at an owning raw layer's pointee. A2: 8:5.
+    [InlineData("rcAll1", "")] // V (S2-h2, h4): stS retains nothing through t.0's raw layer stating no Origin, and c2 cannot hold v; r, which may hold v through t.1, is unused after y = 5. Before B1b's A5 reader fix 12:5 (PastEntry's All fallback past the Address layer, M's raw-c ruling 57 item 4).
     [InlineData("rcStatedU", "1:51 UnsatisfiedOriginRelation_Kd")] // V (S2-h2): neither src's stated nor dst's unstated raw layer is a borrow, so b keeps nothing from take; 1:51 is mk's body (C1a's), which stays. A2: 1:51 UnsatisfiedOriginRelation_Kd, 11:5.
     [InlineData("i5V", "9:5; 9:13")] // V, a defect row outside the C plan (RC-F27 item 3): zs retains the iterator's own uniq Loan past next() over Array<ref/i32>; open issue, owner Middle (provisional, M 13:55).
     [InlineData("i2Raw", "4:5")] // I at 4:5 (I2; 15.6.4): ArrayUniqIterator's UniqRemainder keeps zs's Loan by its Loan Field, never by a raw layer, and it is used after the append.
@@ -2597,7 +2600,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("mkClaim", "1:51 UnsatisfiedOriginRelation_Kd; 7:5")] // As mk, the record at x@raw itself.
     [InlineData("rcStatedS", "1:51 UnsatisfiedOriginRelation_Kd; 12:5")] // 1:51: mk's body (C1a's); 12:5: V by S2-h2 (a stated raw layer is no borrow either), kept by StatedFits until C1b (ST-3); rc-stated-u's boundary.
     [InlineData("x10", "4:5; 4:5")] // V (S2's X10; 15.6.4): kept by the Origin retention of LentItem(step), not by a raw layer (B1d S3; PLAN open row).
-    [InlineData("b1b1", "5:5")] // V from S2-h4 (B1b); I until then (ST-1): m, a Raw.allocate result, is untied, so w's Loan may reach storage the body does not own. FIRST A3a.
+    [InlineData("b1b1", "5:5")] // V from S2-h4 (B1b): m, a Raw.allocate result, is no longer untied, but m's value holds no direct Loan, so O-60's reach (R4-M183) sends `*m = w` to E and w's Loan escapes until A3a (B4). FIRST A3a.
     [InlineData("b1b2", "7:5")] // As b1b1, through mk's raw result. FIRST A3a.
     [InlineData("i15View", "59:5 CallActivationConflict_Kd")] // I at 59:5 (15.6.7): v's Loan Field keeps b's Loan while r lives; 55:5 went at A2 (S2-h3) and must not return.
     [InlineData("i15ViewV", "")] // V (15.6.1): the view and its result are last used before the push; 55:5 and 60:5 went at A2 (S2-h3) and must not return.
@@ -3453,6 +3456,23 @@ public sealed partial class MirBorrowsTest
                 inspect(s)
 
             public func main() => f()
+            """,
+        ["rcAll1"] = """
+            func stS(t: uniq/((raw/(ref/i64 during c), uniq/(ref/i32 during a) during o)), v: ref/i32 during a) => ()
+            func inspect<T>(value: T) => ()
+
+            func allFallback()
+                var y: i32 = 2
+                var z: i32 = 1
+                var q: i64 = 3
+                var r: ref/i32 = z@ref
+                var c2: ref/i64 = q@ref
+                var t: (raw/(ref/i64), uniq/(ref/i32)) = (c2@raw, r@uniq)
+                stS(t@uniq, y@ref)
+                y = 5
+                inspect(c2)
+
+            public func main() => allFallback()
             """,
         ["rcStatedU"] = """
             func mk(x: ref/u8 during a) -> raw/u8 during a => x@raw@raw/u8

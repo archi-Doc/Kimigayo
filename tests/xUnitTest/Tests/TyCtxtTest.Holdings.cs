@@ -246,7 +246,7 @@ public sealed partial class TyCtxtTest
         var written = TyCtxt.WrittenAt(instance, part, positions);
         if (type.Semantics == SemanticsKind.Raw)
         {
-            var step = types.StoredStep(instance, part, positions);
+            var step = types.StoredStep(instance, part, positions, []);
             into.Clear();
             Assert.True(types.Holdings(type, written, instance, [], into));
             Assert.Equal(step, into[0].Step);
@@ -283,7 +283,7 @@ public sealed partial class TyCtxtTest
     private static string ShownAt(Compilation c, BoundType instance, int part, int[] positions)
     {
         var entries = Entries(c, KeptLayer(c.Types, instance, part, positions), TyCtxt.WrittenAt(instance, part, positions), instance);
-        Assert.Equal(c.Types.StoredStep(instance, part, positions), entries[0].Step);
+        Assert.Equal(c.Types.StoredStep(instance, part, positions, []), entries[0].Step);
         return Shown(entries);
     }
 

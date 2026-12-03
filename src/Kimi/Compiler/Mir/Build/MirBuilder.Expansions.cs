@@ -59,7 +59,7 @@ internal sealed partial class MirBuilder
         }
 
         var iterator = this.Hold(entry.ReturnType, loop);
-        this.Call(iterator, entry, loop, first: null);
+        this.Call(iterator, entry, loop, first: null, prepared: null);
         this.locals[HirTables.Symbol(step.Receiver!)!] = this.Made(iterator).Root;
         var head = this.body.AddBlock();
         this.body.Terminate(this.current, MirTerminator.Goto(head, this.Info(loop)));
@@ -70,7 +70,7 @@ internal sealed partial class MirBuilder
         this.current = head;
         var iteration = this.OpenScope(block: false);
         var subject = this.Hold(step.ReturnType, loop, MirLocalRole.Subject);
-        this.Call(subject, step, loop, first: null);
+        this.Call(subject, step, loop, first: null, prepared: null);
         this.Made(subject);
         CollectionsMarshal.SetCount(this.selected, start + plan.Positions.Count);
         this.Pattern(plan, plan.Arms[0].Pattern, subject, start, none);
@@ -150,7 +150,7 @@ internal sealed partial class MirBuilder
             // A receiver both accessors take is taken by each as the HIR publishes: the setter by the column's Adjust, the getter by the
             // receiver's plan-row Adjust where the two differ (SPEC 11.3: shared), else by the column's (DECISIONS R4-M109).
             var given = plan.Second is null ? null : receiver;
-            this.Call(read, getter, target, null, (given, given is null ? default : this.Taken(getter, given)));
+            this.Call(read, getter, target, null, null, (given, given is null ? default : this.Taken(getter, given)));
             this.Made(read);
         }
 
@@ -163,7 +163,7 @@ internal sealed partial class MirBuilder
         // The result is held apart from the storage where a call computes it, a setter takes it or it is derived: where derived, at the
         // Type the write takes (a setter's Evaluated input, else the storage's), else the call's or the old value's.
         var held = !derived ? arithmetic?.ReturnType ?? this.body.TypeOf(read)
-            : plan.Second is { } set ? Input(set, set.ArgumentOperations[plan.Evaluated].Source!) : this.body.TypeOf(storage);
+            : plan.Second is { } set ? set.ArgumentOperations[set.Evaluated].AdaptedType ?? set.ArgumentOperations[set.Evaluated].ParameterType : this.body.TypeOf(storage);
         var result = plan.Second is null && arithmetic is null && !derived ? storage : this.Hold(held, node);
         if (derived)
         {
@@ -183,7 +183,7 @@ internal sealed partial class MirBuilder
         else if (arithmetic is not null)
         {
             this.located.Add((target, read));
-            this.Call(result, arithmetic, node, null, (right, value));
+            this.Call(result, arithmetic, node, null, null, (right, value));
         }
         else
         {
@@ -216,7 +216,7 @@ internal sealed partial class MirBuilder
         if (plan.Second is { } setter)
         {
             var unit = right is null ? this.Hold(BoundType.Unit, node) : destination;
-            this.Call(unit, setter, node, null, (setter.ArgumentOperations[plan.Evaluated].Source, MirOperand.Move(result)), (receiver, reservation));
+            this.Call(unit, setter, node, null, MirOperand.Move(result), (receiver, reservation));
             if (unit != destination)
             {
                 this.Made(unit);

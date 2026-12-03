@@ -610,10 +610,11 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1, 14.9.2 step 3 at every position: the join's own position (depth 0) and each child position of its Tuple and array
-    // results, one row per kind (PositionKind, ChildPositions). Typed: a waiting nested call, construction or Case takes the Target
-    // Result Type at the position (`target`), the step-1 Type where an outer expectation fixed one (at a call argument the selected
-    // candidate's parameter Type: ArgFlow ruling 63, superseding U1.6g2 for them), every other waiting part, and one with no `target`,
-    // its typed parts' common Type, with no call (U1.6g2; D-735's open issue for an anonymous function); at depth 0 that is
+    // results, one row per kind (PositionKind, ChildPositions). Typed: a part that awaits its call (AwaitsCall, of any kind; a waiting
+    // nested join is flattened into its parts by AddResultPart, and a failed part is not Deferred) takes the Target Result Type at the
+    // position (`target`), the step-1 Type where an outer expectation fixed one (at a call argument the selected candidate's parameter
+    // Type: ArgFlow ruling 63, R7-M212), and every other waiting part, or one with no `target`, its typed parts' common Type, with no
+    // call (U1.6g2); at depth 0 that is
     // DecideResult's step-2 Type, PositionType selecting over the same supplied Types; with no Type it has no part (Never or failed parts
     // only), and a waiting part there is a broken contract. Aggregate: each child position at its element of `target`. The sources are then bound at `target` as wholes
     // (BindWaitedSources), each aggregate adapting its bound parts to its element Type (7.7.4, per element): a typed position's value at
@@ -627,7 +628,7 @@ public sealed partial class Binding
                 {
                     if (this.positionParts[i] is { BoundType: null } part && this.Deferred(part))
                     {
-                        var type = (this.AwaitedKind(part) is PartKind.Call or PartKind.Case ? target : null) ?? common;
+                        var type = (this.AwaitsCall(part) ? target : null) ?? common;
                         _ = type is null ? this.Fail(part, BindingFailure.Internal) : this.BindWaiting(part, type);
                     }
                 }
