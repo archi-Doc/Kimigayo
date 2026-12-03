@@ -181,10 +181,10 @@ public partial class LocalOriginClauseTest
         // invalid: a failed Function part, then a nested part whose `c == d` comes before a Type mismatch, then `c == d`: the mismatch
         // ends the fit (PLAN G900); the nested `c == d` before it is kept.
         { "w2", "func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: (uniq/((ref/i32) -> i32) during p, (uniq/(ref/i32 during c) during p, uniq/i32 during p), uniq/(ref/i32 during c) during p)) -> i32\n    origin p outlives q\n    origin b outlives q\n    origin c outlives q\n    origin d outlives q\n    let r: (uniq/((ref/i32 during b) -> i32) during q, (uniq/(ref/i32 during d) during q, uniq/i64 during q), uniq/(ref/i32 during d) during q) = r0@move\n    return 0\n", "TypeMismatch_Kd@6:147 expected (uniq/(ref/i32) -> i32, (uniq/ref/i32, uniq/i64), uniq/ref/i32), found (uniq/(ref/i32) -> i32, (uniq/ref/i32, uniq/i32), uniq/ref/i32)|UnprovenOriginRelation_Kd@6:147 requires c == d, which is not proven" },
-        // invalid twice: a Function part's arity mismatch (SPEC 10.7) ends no walk, so the later part's `a outlives b` (15.6.1) is an
-        // independent failure and reported (23.1.2; R7-T3 R3).
+        // invalid: a Type mismatch (SPEC 3.8, 10.7); its UnprovenOriginRelation_Kd is G1344's counted form (SPEC 15.6.1 forms no Origin
+        // relation once the structure fails).
         { "r3-d2", "func k(p: ((i32, i32) -> i32, ref/i32 during a), x: ref/i32 during b) -> i32\n    let t: ((i32) -> i32, ref/i32 during b) = p@move\n    return 0\n", "TypeMismatch_Kd@2:47 expected ((i32) -> i32, ref/i32), found ((i32, i32) -> i32, ref/i32)|UnprovenOriginRelation_Kd@2:47 requires a outlives b, which is not proven" },
-        // invalid twice: r3-d2 with its parts swapped.
+        // invalid: a Type mismatch (SPEC 3.8, 10.7), r3-d2 with its parts swapped; its UnprovenOriginRelation_Kd is G1344's counted form.
         { "r3-d2r", "func k(p: (ref/i32 during a, (i32, i32) -> i32), x: ref/i32 during b) -> i32\n    let t: (ref/i32 during b, (i32) -> i32) = p@move\n    return 0\n", "TypeMismatch_Kd@2:47 expected (ref/i32, (i32) -> i32), found (ref/i32, (i32, i32) -> i32)|UnprovenOriginRelation_Kd@2:47 requires a outlives b, which is not proven" },
         // invalid: a Function part failing on `a == b` (15.3.5), then a Type mismatch (3.8): the mismatch is the one record.
         { "r3-d1", "func k(p: ((uniq/(ref/i32 during b)) -> i32, bool), x: ref/i32 during a, y: ref/i32 during b) -> i32\n    let t: ((uniq/(ref/i32 during a)) -> i32, i32) = p@move\n    return 0\n", "TypeMismatch_Kd@2:54 expected ((uniq/ref/i32) -> i32, i32), found ((uniq/ref/i32) -> i32, bool)" },
