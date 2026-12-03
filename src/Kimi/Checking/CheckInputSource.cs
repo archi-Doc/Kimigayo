@@ -45,6 +45,25 @@ internal abstract class CheckInputSource
     /// <exception cref="UnauthorizedAccessException">Access is denied.</exception>
     public abstract SourceContent ReadSource(string path);
 
+    /// <summary>Reads a source for the front end to establish (SPEC 23.2.2): its content, or its read failure kept as data, an I/O or
+    /// access failure as <see cref="ReadSource"/> documents (a desynchronized document's included). The path is a full path already
+    /// named (a listing's entry or a resolved TestSources entry), so any other exception is the caller's broken contract and
+    /// propagates, as a pending input does (SPEC 23.4; DECISIONS R9-M12, R9-M33). Readers: Project's product and TestSources
+    /// reads.</summary>
+    /// <param name="path">The full path.</param>
+    /// <returns>The content or the failure; exactly one is set.</returns>
+    public (SourceContent? Content, Exception? Failure) ReadSourceOrFailure(string path)
+    {
+        try
+        {
+            return (this.ReadSource(path), null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (null, ex);
+        }
+    }
+
     /// <summary>Lists the files of one directory that match a pattern.</summary>
     /// <param name="directory">The full directory path.</param>
     /// <param name="pattern">The file pattern, such as <c>*.kimi</c>.</param>
