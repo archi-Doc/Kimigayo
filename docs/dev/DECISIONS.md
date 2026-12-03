@@ -9122,7 +9122,7 @@ resumed by R4-M86 (2026-10-20).
   scratch field naming the conversion (state for one feature), a `ref` output (`CheckAdaptationRows` is over the parameter limit) and
   reordering the cases. Temporary: the `staticRoot` denial goes when P42 models static Loans; part (b) extends it to the unqualified
   name in the group after G:A5-F9.
-- **BU-19** (2026-10-21; superseded in part by BU-64; PLAN G140 and G153 (2)'s Tuple chains) An interned Type is a DAG (identity is
+- **BU-19** (2026-10-21; superseded in part by BU-64; its eviction clause superseded by BU-285 (C1b) for tables on frames; PLAN G140 and G153 (2)'s Tuple chains) An interned Type is a DAG (identity is
   equality), and a struct's or enum's parts reached through `AdtDef` add sharing; a walk that re-visits a shared part costs one visit
   per path, 2^N on `L{i} { a: L{i-1}, b: L{i-1} }`, a Tuple instantiation chain (`f_i<T>` calling `f_{i+1}<(T, T)>`) or inferred shared
   Tuples (`let a{i} = (a{i-1}, a{i-1})`). Rule: every walk answers a function of the part and of its query's fixed inputs, so each
@@ -9130,7 +9130,7 @@ resumed by R4-M86 (2026-10-20).
   answer table. Component: `TypeMemo<T>` (superseded in part by BU-132: `TypeMemo<TKey, T>` keys an entry by the part or the pair (part, beside),
   compared by the key's own equality) (`Binding.TypeMemo.cs`, its contract at the file's head), the answers of one walk by part
   within one query: `Begin` stamps a query (no other query of the table has its stamp, so an entry of another query, pass or edit is
-  stale and never read; a nested entry call only evicts the outer query's entries), the table drops its Types when a new pass begins a
+  stale and never read; a nested entry call only evicts the outer query's entries (on frames since BU-285's C1b, a nested call has its own frame and evicts nothing; the fallback form EvictingTypeMemo keeps the eviction until G309-R's C2c)), the table drops its Types when a new pass begins a
   query and keeps its capacity (a warm pass allocates nothing). Its users: `SubstituteType` (an outermost call is a query, its binder,
   arguments and lengths fixed; the FamilyCase arm continues it), `CloseClosureTypes` (a call is a query, its instance fixed; a closure
   signature's own instantiation begins its own query) and the existence walks of `Binding.ConstraintOperands` (the parts met):
@@ -9175,7 +9175,7 @@ resumed by R4-M86 (2026-10-20).
     signal begins a new query; only a clear answer is kept).
   - Amended by BU-271 (hold-b, Hold class 1, 2026-11-26): `AddTypeClauseObligations` is a user (a call is a query, its occurrence and
     frame fixed; a part met again forms only rows the obligation set holds, since the premises at the occurrence only grow during the
-    walk), with its own table `clauseParts`, since each clause's proof builds premise environments whose walks are queries of
+    walk), with its own table `clauseParts` (folded into `visitedParts` by BU-285's C1b), since each clause's proof builds premise environments whose walks are queries of
     `visitedParts`. It leaves the Open list.
   - Amended by R7-C2e2 e2-5b 3b3 (CC-83, 2026-11-28): `RelationWalk` (the Type relation's one walk, `Binding.TypeRelations.Walk.cs`) is a
     user, with its own table `fittingParts`, keyed by the pair and its invariance; its value is the Callable comparison the pair was
@@ -9189,7 +9189,7 @@ resumed by R4-M86 (2026-10-20).
     trees, 2^(2n+2) visits of one pair; past 600 s before, about the base's time after). CheckTypeUse's parts walk keeps its own table
     (`enteredParts`, FitPart's answers). InferredEvidence's read pairs and JoinEvidence's joins are users too (`evidencePairs`,
     `evidenceJoins`, `Binding.AssociatedInference.cs`), one query per InferredEvidence call; an answer formed inside another evicts only
-    entries the outer reads again, which repeats what it added (a join is idempotent). Reproducer: AssociatedInferenceTest
+    entries the outer reads again, which repeats what it added (a join is idempotent) (evidencePairs is on BU-285's fallback form; evidenceJoins is on frames: a join is a function of the pair and the binding's part). Reproducer: AssociatedInferenceTest
     `WarmInferenceAndRetainedWitnessesAllocateNothing` (CC-84 (2): 3b3's CompatibleRequirement evidence reaches InferredEvidence on every
     warm pass, whose per-call sets allocated 400 B per warm Bind).
 - **BU-20** (2026-10-21; A5 step 2 plan 2x-R14 under R4-M89) The intrinsic Contract table is a canonical table. `IntrinsicContract.Of`
@@ -20454,7 +20454,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       step and reads only the first decided entry. HeldRun's drop of an incomplete run is the retention walk's Limit rule, which
       Select neither reports nor needs; the case reading has one owner either way (`CaseEntries`), so nothing moves and no twin is
       needed.
-- **BU-285 TypeMemo frames: an entry keyed by what its visit depends on** (2026-11-29; PLAN G309, R7-C8 G309-R commit C1a (kind R);
+- **BU-285 TypeMemo frames: an entry keyed by what its visit depends on** (2026-11-29; PLAN G309, R7-C8 G309-R commit C1a (kind R) and C1b (kind B);
   Front, Binding; Major; `artifacts/units/r7-g309r`, F's G309R-1 to G309R-4, design r2.1 §3.1-§3.3). C1a lands the pairing and the
   stamp stack below; the frames that key an entry by what its visit depends on are C1b's, and C1b's window amends this entry.
   - **Fact.** Every TypeMemo query ends. Each Begin site has its End, in LIFO order per table, so a table's live stamps are a stack
@@ -20486,11 +20486,31 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     - a nested query's eviction of the outer query's entries (PLAN G309's G300 clause);
     - the two fields that keep a stamp for equality only, `AssociatedBinding.Evidence` and the batch's Normalized table.
     So no record, HIR or MIR changes.
-  - **C1b's part (not landed by C1a):**
-    - frames, each keyed by what its visit depends on;
-    - the per-table lines (design §3.3);
-    - the fallback: a table whose line fails keeps C1a's single dictionary as a temporary second form, chosen by its own
-      declaration, with its line as the removal condition and G309-R (R7-C8) as its stage.
+  - **Amended by C1b** (kind B, 2026-12-03; F's G309R-5; the census `c1b-census.md` on d5aa9e46eb, re-read on 2db002919): **frames.**
+    - Each live stamp owns a frame, its nesting depth's entries: `TypeMemo.frames`, one pooled
+      `Dictionary<TKey, (uint Query, T Answer)>` per depth, kept with its capacity. An entry carries the stamp it was written under, so
+      an earlier query's entry at that depth is stale and never read. No per-query Clear (BU-19's rejection stands): a new pass or the
+      number's wrap empties every depth.
+    - TryGet and Set find the stamp's frame by C1a's scan from the innermost; a nested query writes only its own frame, so it evicts
+      nothing. C1a's checks and their InternalInvariant throws are unchanged. The one read under another live stamp is
+      Formation's read of the live outer per-use walk's settled entry (`CheckTypeConstraints`).
+    - Each table's comment states its line: the answer's inputs, and why a kept entry equals the answer recomputing it would give
+      (census §2): proofParts, formedParts, headerParts, evidenceJoins, and visitedParts' walks (TypeMemo.cs). rewrittenParts'
+      no-nesting clause and the eviction sentences of OpenOrigins (CallRegionComplete) and Storage (DemandContainedHeaders) go.
+    - **The folds** (both R under frames): `clauseParts` into `visitedParts` (AddTypeClauseObligations' query is a frame below its
+      clauses' premise walks); `storedParts` into `wellFormedParts` (a borrow layer's stored walk is a frame above its enumeration's).
+    - **The fallback form `EvictingTypeMemo<TKey, T>`** (temporary; `[Transitional("R7")]`): C1a's one dictionary for every depth, a
+      nested query evicting the outer's entries, with C1a's contract and the enclosing-stamp TryGet (its one caller is ContractPart).
+      Two tables declare it, by their field's type, with no flag or mode: `contractParts` (its evidence query reads and writes an
+      enclosing query's entries under the 5-part key without the guard set, so frames could hold the call's and the evidence's entries
+      for one key) and `evidencePairs` (JoinEvidence is not absorbing: two unshaped parts give the right one, so a skipped reread can
+      change an image).
+      - **Removal condition:** each table moves to frames when its line holds there, resting on its table's contract (F's G309R-6
+        (a)): contractParts' one entry per key and frame, the evidence's frame read first (design r3.1, lines 1-3); evidencePairs' each
+        pair read once per InferredEvidence answer. **Stage:** G309-R (R7-C8), commit C2c, which deletes the form with its last
+        table. PLAN G309 stays open until then.
+    - Gates: diagnostic snapshot 0, semantic HIR and MIR 0, the A5 G-O oracle (no record moves, design §5); warm Bind 0 B; cold bytes
+      rise by one dictionary per depth reached.
   - Tests: none new (kind R). Every Binding run exercises the stack's checks.
 - **BU-284 BU-43 C1 deleted: a Dictionary literal argument's keys and values are its parts, one definition with a Tuple's and an
   array's elements (`LiteralPartCount`/`LiteralPart`)** (2026-11-28; PLAN G980, G814-D; Front, Binding; Major, an acceptance mover;
