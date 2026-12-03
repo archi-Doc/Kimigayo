@@ -208,7 +208,7 @@ public sealed partial class Binding
         BoundType? projection;
         try
         {
-            projection = target is MemberAccessKoto member ? this.BindAssociatedProjection(member, scope, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
+            projection = target is MemberAccessKoto member ? this.BindAssociatedProjection(member, scope, out _, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
         }
         finally
         {

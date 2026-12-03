@@ -566,10 +566,10 @@ public sealed partial class Binding
                     return sequenceType;
                 }
 
-                var memberSymbol = this.Member(member, scope, expected);
+                var memberSymbol = this.Member(member, scope, out var recorded, expected);
                 if (memberSymbol is null)
                 {
-                    return this.FailMissing(member, scope, BindingFailure.MissingName, this.RequirementRead(member));
+                    return this.FailMissing(member, scope, BindingFailure.MissingName, this.RequirementRead(member), recorded);
                 }
 
                 return memberSymbol.EnumCase is not null ? this.BindEnumConstruction(member, member, this.PublishedTarget(member, memberSymbol, expected), null, scope, expected) : this.BindReference(member, memberSymbol, scope);
