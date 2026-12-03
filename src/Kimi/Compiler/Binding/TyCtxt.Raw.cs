@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 // BU-46; R4's constraint 2): whether a declaration states a layer without an Origin (RawStated, Binding's), which parts of a raw Place
 // are raw Places (RawPart), whether a Type states Unstated (StatesUnstated), which only a kept part does (MirValidator's Local row), an
 // operation's no-store inputs (NoStore), the parts a written input holds at its own address (OwnLayers) and the Type that names a kept
-// storage's entry (EntryType), which W's keys read (C-189), normalized identity with Origins equal (SameStructure, W's designation
+// storage's entry (EntryType), which W's keys read (C-189), normalized identity with Origins equal (SameStructuralPart, W's designation
 // judge), the nonnull Option's Some Case (NonnullSome, PLAN U8's), the stored parts through which a walk reaches the instance storing a
 // layer (StoredParts, retention's) and an instance's stored Types (Storage), and SPEC 5.2's punnable set (Punnable, its one owner),
 // which PLAN G562's call retention fit is to read.
@@ -165,7 +165,7 @@ internal sealed partial class TyCtxt
     // SPEC 5.2, 3.8, 15.6.1 (C-189): normalized Type identity with Origins treated as equal, raw Origins included: the structural part of a
     // fit (Binding's relation walk, every Origin binding equal, no Never root rule), symmetric; reads no premise. Total, O(size of the
     // smaller Type), allocates nothing. Must not stand for a fit (FitsStructuralPartAt keeps Never's root rule).
-    internal bool SameStructure(BoundType a, BoundType b) => binding.SameStructure(a, b);
+    internal bool SameStructuralPart(BoundType a, BoundType b) => binding.SameStructuralPart(a, b);
 
     // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-24, BU-41, BU-46): a struct's or enum's stored parts under its substitution with
     // the raw Origins it gives, `self` as Holder and Unstated on each raw layer its declaration writes without `during` (RawStated), by

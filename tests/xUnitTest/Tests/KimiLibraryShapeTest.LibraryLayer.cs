@@ -443,6 +443,8 @@ public partial class KimiLibraryShapeTest
             // (SettleViewSerials) and a frozen work is never active, so a later step's write to a library one is a difference.
             ["InlineSummary.Index"] = Rule.Number,
             ["InlineSummary.Low"] = Rule.Number,
+            ["ComponentSummary.Index"] = Rule.Number, // An Owned component summary's (R7-C6 c, DECISIONS R7-M233), as the inline summary's.
+            ["ComponentSummary.Low"] = Rule.Number,
 
             // A per-pass scratch, pool or cache both passes use (G949 S1-r1b; O9, rulings 152 and 178): the program pass's after a Bind.
             ["Binding.enumeratePool"] = Rule.Program, // Enumerate's lists of one outermost request, lent by position, all free at its end.
@@ -511,9 +513,9 @@ public partial class KimiLibraryShapeTest
         // Compilation-wide roots and the source text: never listed (the library's nodes print through R8-M32's printer).
         private static readonly HashSet<Type> Roots = [typeof(Compilation), typeof(Kotonoha), typeof(CodeContext), typeof(SyntaxTable), typeof(HirTables)];
 
-        // Per-query answer tables (Binding.TypeMemo and its fallback form EvictingTypeMemo, DECISIONS BU-19, BU-285): an entry is read only
-        // by the query that wrote it, so after a pass no entry is a fact; never listed.
-        private static readonly HashSet<Type> PerQuery = [typeof(Binding).GetNestedType("TypeMemo`2", BindingFlags.NonPublic)!, typeof(Binding).GetNestedType("EvictingTypeMemo`2", BindingFlags.NonPublic)!];
+        // Per-query answer tables (Binding.TypeMemo, DECISIONS BU-19, BU-285): an entry is read only while the query that wrote it is
+        // live, so after a pass no entry is a fact; never listed.
+        private static readonly Type PerQuery = typeof(Binding).GetNestedType("TypeMemo`2", BindingFlags.NonPublic)!;
 
         // Objects listed as stores, never expanded inside a row.
         private static readonly HashSet<Type> Stores = [.. Roots, typeof(Binding), typeof(TyCtxt), typeof(ImplTable), typeof(KimiLibrary)];
@@ -749,7 +751,7 @@ public partial class KimiLibraryShapeTest
         private void Store(string store, object owner, int nesting)
         {
             this.listed.Add(owner);
-            if (owner.GetType().IsGenericType && PerQuery.Contains(owner.GetType().GetGenericTypeDefinition()))
+            if (owner.GetType().IsGenericType && owner.GetType().GetGenericTypeDefinition() == PerQuery)
             {
                 return;
             }

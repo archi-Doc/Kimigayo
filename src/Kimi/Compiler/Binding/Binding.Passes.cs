@@ -152,6 +152,7 @@ public sealed partial class Binding
         this.termWalks = 0;
         this.relationVisits = 0;
         this.substitutedPartVisits = 0;
+        this.occurrenceVisits = 0;
         this.slotWalks = 0;
         this.slotVariables = 0;
         this.baseSteps = 0;

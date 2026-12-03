@@ -119,8 +119,8 @@ public sealed partial class TyCtxtTest
         var t = c.Types;
         void Same(bool expected, BoundType a, BoundType b)
         {
-            Assert.Equal(expected, t.SameStructure(a, b));
-            Assert.Equal(expected, t.SameStructure(b, a)); // Symmetric (review N1).
+            Assert.Equal(expected, t.SameStructuralPart(a, b));
+            Assert.Equal(expected, t.SameStructuralPart(b, a)); // Symmetric (review N1).
         }
 
         Same(false, locals[("u", "other")], locals[("u", "bytes")]); // raw/u8, raw/usize.
@@ -129,7 +129,7 @@ public sealed partial class TyCtxtTest
         Same(false, p["bare"], p["w"]);
         foreach (var form in p.Values)
         {
-            Assert.True(t.SameStructure(form, form)); // Reflexive without a reference test (review N2: the walk discharges it).
+            Assert.True(t.SameStructuralPart(form, form)); // Reflexive without a reference test (review N2: the walk discharges it).
         }
 
         Same(true, AdtDef.FieldType(c.Types, p["b"], 0)!, c.Types.StoredParts(p["b"], out _)[0]!); // AdtDef's view, kept part.
@@ -172,7 +172,7 @@ public sealed partial class TyCtxtTest
                 _ = t.OwnLayers(PlaceKey.Root(a), [], into);
                 foreach (var b in forms)
                 {
-                    _ = t.SameStructure(a, b);
+                    _ = t.SameStructuralPart(a, b);
                 }
             }
 
