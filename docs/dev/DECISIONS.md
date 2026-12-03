@@ -20197,9 +20197,7 @@ its close)
     program at a merged part. That reason no longer holds: the merge accepts invalid programs at the name (G922's class 1), and the
     owner chose the gate as the interim. The gate reads only a merged region outside its body through a binding no Closure carries;
     every other name keeps R8-M56's reading.
-  - **Removal.** G922 U2 (Place, Copy and binding Subjects) and U3 (Tuple literal and call Subjects, carried path regions) move their
-    forms from the limit, O-540's forms among them, form by form; the last removes `Merged`, `MarkMerged`, `UnmergedSelection` and
-    `CarriesBinding`.
+  - **Removal.** G922 U2 (R7-M215: Place, Copy and binding Subjects, read at their path regions) and U3 (Tuple literal Subjects, carried path regions; call Subjects and `for` slots with PLAN G922's O-2 row) move their forms from the limit, O-540's forms among them, form by form; the last removes `Merged`, `MarkMerged`, `UnmergedSelection` and `CarriesBinding`.
   - **Moves.** Class 1 (invalid, accepted before): pbm, pbmn, pbmn2, pbmu, pbmg2, pbmc1 (b is not carried), rvb and rvn take the
     limit at their names, and so do rvcn and rvcnc (a named function's or a nested Closure's header inside a Closure body names that
     Closure's captures, which carry only its own uses: SPEC 15.6.5's "any other nested body"), and cbu (an omitted-list Closure's body
@@ -34841,6 +34839,73 @@ Replace with:
     - (S)-op within R7 (the design's 3b.2: three units, two of them Major), offered to the owner and not taken (O-630 (A)).
     - A null at the position, a placeholder node, or the input carried beside the argument list (B's ruling on P11d-3's
       condition (c)).
+- **R7-M215 A merged `let` region is read at its slot path where a written name outside its body selects it (PLAN G922 U2)**
+  (2026-12-03; Front, Binding; Major, an acceptance mover; design `artifacts\units\g922\design-u2.md` r2, its independent review
+  `review-u2.md` and recheck `recheck-u2r2.md`, its implementation review `review-impl-u2.md`, and F's rulings G922-47 to G922-53
+  (G922-52 and G922-53 on nclv); the owner's
+  O-534 (path regions); the A5 corpus oracle (`artifacts\verify\f-g922u2-oracle`, 1,764 programs, 0 record differences); the
+  Middle's RP17 consent <C-n> and A5 consent on pbmplq and pbmtmq with their twins pbmpl and pbmtm <C-n>) SPEC 14.8.3, 15.1.6,
+  15.3.4, 15.4.4, 15.6.5. Amends BU-273 in part: BU-273's limit stays for every other form until U3; answers R8-M56's rejected
+  option D.
+  - **Representation.**
+    - The path region is `LocalRegionSlot(owner, slot, R's row)`, published once per pass with R's value (`ValuedRegion`, in the
+      owner's declaring body, `FormingBodyOf`, so its atom is that body's as R's is), never R's Compared bounds (safe by O-400 (b):
+      the bounds only add premises, and the nested body that reads the path region gets none).
+    - Its key is (owner, slot path), with steps `c<i>` (a Tuple component, a layer's referent `c0`, Type argument i), `o` (the
+      part's own Origin) and `a<j>` (Origin argument j). One dictionary keyed by (the owner's symbol, parent slot, step)
+      (`Binding.pathSlots`), built at the first path read and cleared in place per pass (`ResetLocalRegions`), gives each node its
+      slot; a re-opening keeps an owner's paths, so a re-binding gets the same atom.
+    - **Slots (G922-50 R1).** A node's slot is `int.MinValue + count` (count: the dictionary's entries at minting), a floor no
+      opening reaches: every opening slot counts down from -1 (`slot--` in `LocalBorrowType`, `ResolveInitializerOrigins`,
+      `InferLocalOrigins`; `-1 - regions++` in `FixedRegion`; -1 in `SubjectRegion` and `BindingTypeOf`), and a Dictionary holds at
+      most 2,146,435,069 entries, so no path slot is the root's parent sentinel -1 and none meets an opening slot. No int is kept
+      beside the merged row.
+    - It is read only where the selection has a root: each step kind that the plan (`BoundMatch` positions: a Tuple element, a Case
+      payload whose declared Type is the enum's Type parameter, `ImplicitFollows` over safe layers), the Subject acquisition (a Copy
+      or Move of a bare Place; in place, the Owner, Obj, Rc and Arc arm's own Borrow above the Place, the Reborrow and Copied arms at
+      the Place), `SelectedOrigin` (a plain name's `o`; a projection's peeled layers then `a<j>`, a Slice's `o`) and `NextPathStep`
+      (a Member of a Tuple element or of a Field whose declared Type is its receiver's Type parameter, a Follow over a safe layer, the
+      owner or a Pattern binding at the Root) publish either composes or gives no root, with no Closure body between the use's body
+      and the region's body. A named step that misses R is `InternalInvariant`. Every no-root form keeps BU-273's located
+      `Unsupported_Kd`: a Tuple literal or call Subject, a `for` decomposition, a `try` plan, a pair-layer Subject, a meet selected
+      as a whole, a Closure between.
+  - **Owner:** `Binding.LocalRegions.Paths.cs` (`UnmergedSelection`, `PathRegion`).
+  - **Reason.**
+    - The opening's merge is a fact of the local's own body: every reader there reads the one value (R8-M56). Outside it, a nested
+      signature's name is a fixed Origin with no premise (15.6.5), and each binding names the part at its position (14.8.3), so
+      only the path tells t.0 from t.1.
+    - R8-M56's option D was rejected because "a second region ... every consumer must choose between". That reason no longer
+      holds: the path region exists only where a name outside the body selects the merged region, and it carries the same value,
+      so no consumer chooses.
+  - **Rejected.**
+    - Opening a `let` per path as `var` is opened: it expands a DAG's paths (O-R2).
+    - A path computed in `BindingTypeOf` for every binding: it costs every binding and steers the function.
+    - A new OriginKind: every Origin consumer would gain a case.
+    - Path slots from the opening's next slot plus the count: opening slots count down, so such a slot can be R itself or the
+      root's sentinel, and two paths would share an atom (G922-50 R1).
+    - Keeping BU-273's limit: it is a support reduction.
+  - **Cost.** O(path length + Pattern depth) per name that selects a merged region outside its body, and one retained dictionary
+    entry per distinct step; nothing else allocates (the key is a value tuple, the walk recurses with no buffer). A warm pass
+    allocates nothing (`TypeDagScalingTest.AWarmPassOverMergedLeafPathsAllocatesNothing`; `AWarmPassOverAUsedLetDagAllocatesNothing`
+    unchanged). The n = 40 chain's two names walk 39 steps each, never the DAG's paths
+    (`AMergedLeafNamedInANestedSignatureReadsItsPathRegion`).
+  - **Moves** (against dev ea7d5f577; `OriginPremiseCatalogTest.MergedRegionRows`; in-program positions; UPR =
+    `UnprovenOriginRelation_Kd`).
+    - Class 4 (a rejected program's records; the U1 limit leaves): pbm, pbmn, pbmn2, rvn, rvr, call, ota, mvx and pbmtm UPR@5:68;
+      pbmu UPR@6:68; rvb UPR@6:43; acc UPR@9:76; mth UPR@8:72; callb `UnresolvedBinding_Kd`@5:13 (PLAN G230-H (rest)'s own record
+      at the call, back once inner's header binds) and UPR@6:68; pbmlf, pbmlfv and pbmrb UPR@10:82; pbmpl, pbmru and pbmpbr
+      UPR@9:82; pbmfw UPR@6:68; pbmbx UPR@8:68.
+    - Counted (DECISIONS Q13: a record added on a program dev already rejects): nclv (valid; dev rejects it only through PLAN
+      G230-H (rest)'s `InvalidOriginBinding_Kd`@6:24 and @6:35, which it keeps) loses U1's two limits and gains A5's UPR@7:24.
+      Its failed clause holds no Origin and proves nothing, so the relation between its two path regions is a fixed-fixed relation
+      only that clause's repair could prove: R7-M66's F-H1-6, BU-159's counted dependent. It stays beside the clause's records until
+      G230-H (rest) lands (§6).
+    - Class 3 (valid, U1's reductions removed, now accepted): pbmq, pbmm, pbmp, pbmfp, `one`, pbmpb, pbmplq, pbmtmq, otaq and pbmbq.
+    - Adversarial I twins, rejected: pbmb UPR@7:76, pbmd UPR@5:68, pbmdag UPR@11:68, pbmmr UPR@5:76, pbmpr UPR@9:82, pbmfr UPR@5:87.
+    - Unchanged: pbmlo (own layer regions); pbmfor and pbmps (no root); every U3 row and pbmg2.
+  - **Removal.** U3 covers Tuple literal Subjects, carried path regions and rvh; call Subjects and `for` slots leave the limit with
+    PLAN G922's O-2 row (SPEC 10.8). The last of them removes `Merged`, `MarkMerged`, `UnmergedSelection` and `CarriesBinding`, and
+    BU-273 becomes a superseded line.
 - **R7-M216 A deferred binding is a formation's: `ProjectionOutcome.Deferred`, met over ContractType's answer; the proof intake reads
   a deferred part as itself** (Front, 2026-12-03; R7-C2e2 e2-5b 6, T0 950a9a81dd and T1 707212f6e4; Major; PLAN G629; design
   `artifacts/units/g629r/design.md` §1-§5, its review's C1-C3, F's G629R-1 to G629R-4) SPEC 8.6.3, 8.8.2, 8.3.3, 8.5.2.
@@ -38499,8 +38564,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     every omitted slot of an annotation the local's region. A slot's region is one per stored part and place: each projection path of a
     reassignable binding (`IsMutableDeclaration`) is its own place, a `let` local is one place, so a stored part met on several of its
     paths is opened once (`rewrittenParts`, `Binding.TypeMemo.cs`, whose two new users, `ResolveLocalResultOrigins` and
-    `LocalBorrowType`'s opening, run inside no other query), its regions marked merged,
-    which only BU-273's interim limit reads. A `let` local's region has a value, the Origin its declaration fixes for
+    `LocalBorrowType`'s opening, run inside no other query), its regions marked merged, which only a name outside the local's body reads (R7-M215's path region where it has a root, else BU-273's interim limit). A `let` local's region has a value, the Origin its declaration fixes for
     the slot (SPEC 15.3.6, 15.4.4): the initializer's Origin at that slot, or the omitted slot's candidate as `SolveLocalBounds` solves
     it (superseded by R7-M128: the candidate `FixDeclaredRegions` publishes) (dev's `let` rule, an earlier `let` region read as its value), published by `PublishRegionValue`. An Origin read at a use in the
     region's own body (`SuppliedAtUse`, hence `OriginAtUse`) reads the region as its value; a nested function's signature or body, a
