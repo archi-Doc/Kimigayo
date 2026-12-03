@@ -60,7 +60,7 @@ public partial class OptionalTryDiscardTest
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified);
     }
 
-    // SPEC 17.3, 23.1.2 (DECISIONS R7-M<p11e>; R7-P11e's twins, artifacts/units/r7p11/p11e-twins*): one record per failed check of the
+    // SPEC 17.3, 23.1.2 (DECISIONS R7-M227; R7-P11e's twins, artifacts/units/r7p11/p11e-twins*): one record per failed check of the
     // try plan, at the try's span: the target's Type (InvalidTryReturn_Kd), the error's fit (TypeMismatch_Kd), the payload's use
     // (TryPayloadMismatch_Kd), a missing target the lint walk's InvalidJumpTarget_Kd as for a written `return` there, an erasure of the
     // error its own record, where the error and the value are one Type too; a check reading a failed input of the same try records

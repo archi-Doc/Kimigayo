@@ -294,7 +294,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 7.7.4, 17.3, 23.1.2 (DECISIONS BU-107, R7-M<p11e>): the one recorder of an erasure's value-side failure at its use: a limit
+    // SPEC 7.7.4, 17.3, 23.1.2 (DECISIONS BU-107, R7-M227): the one recorder of an erasure's value-side failure at its use: a limit
     // (Unsupported; no facts, `unresolved` for an unformed split), a failed condition (OriginContract; its OriginRecord), the Owned part
     // (its constraint family's failure; RecordOwned's facts) and a derived failure (InvalidConstraint; no facts). Where the use's value
     // is the erased value it fails the use, on which every consumer rests, by its family's rule, and answers true (FailDerived lists

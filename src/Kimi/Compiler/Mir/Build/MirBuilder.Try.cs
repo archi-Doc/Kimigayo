@@ -4,7 +4,7 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler.Mir;
 
-// A try (SPEC 17.3; DECISIONS R7-M<p11e>), lowered from its plan (TryPlan).
+// A try (SPEC 17.3; DECISIONS R7-M227), lowered from its plan (TryPlan).
 // - Responsibility: the operand held once as the Subject, one test of its success Case; on success the payload moved into `$try.value`
 //   and used into the destination; otherwise the failure value (an enum Case Aggregate of the plan's FailureType, an Err holding
 //   `$try.error` as its ErrorFit converts it) delivered to the plan's Target as a written return delivers its operand (Deliver).

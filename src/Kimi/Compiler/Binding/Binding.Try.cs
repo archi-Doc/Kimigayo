@@ -4,7 +4,7 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// A try's binding through its plan (SPEC 17.3; DECISIONS R7-M<p11e>).
+// A try's binding through its plan (SPEC 17.3; DECISIONS R7-M227).
 // - Responsibility: BindTry binds the operand, checks it, builds and publishes the try plan and checks the failure path
 //   (CheckFailurePath, CheckErrorFit); TryFailure is InvalidTry_Kd's adapter row.
 // - Inputs: the try, its scope, the operand's Type, the failure return's target (TransferTarget) and the Type a written return there is

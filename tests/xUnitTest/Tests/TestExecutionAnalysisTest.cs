@@ -83,7 +83,7 @@ public class TestExecutionAnalysisTest
         Assert.True(c.Diagnostics.HasSyntaxErrors(c.Kotonoha) || !c.Binding.Result.IsComplete);
     }
 
-    // SPEC 17.3, 17.6.3 (DECISIONS R7-M<p11e>): a `try` in a message transfers out of it, its failure path returning from the
+    // SPEC 17.3, 17.6.3 (DECISIONS R7-M227): a `try` in a message transfers out of it, its failure path returning from the
     // enclosing Closure (KotoHelper.TransfersControl answers for the try itself), so the verification's one record is
     // InvalidTestDefinition_Kd at it, as on dev; R7-P11e's twin rv-msg-i (artifacts/units/r7p11/p11e-twins-r1).
     [Fact]
