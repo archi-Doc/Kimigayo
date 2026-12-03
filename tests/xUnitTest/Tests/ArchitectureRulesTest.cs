@@ -265,6 +265,8 @@ public class ArchitectureRulesTest
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
         "Binding.ContractTypes.cs:WithConformingSelf=1 unchanged",
         "Binding.Contracts.Expansion.cs:AddArgumentPasses=2 formed",
+        "Binding.Contracts.Expansion.cs:AddReachedPasses=1 declared",
+        "Binding.Contracts.Expansion.cs:PathLength=1 declared",
         "Binding.Contracts.cs:IsSelectionCandidate=1 sufficient",
         "Binding.ControlFlow.cs:EndArrival=1 kind",
         "Binding.ControlFlow.cs:FirstSource=1 kind", // R7-P7b-2 commit 2 (design-b23-stop8 §2.3, C1): a join source against Never.
@@ -676,7 +678,8 @@ public class ArchitectureRulesTest
     // memo's order, or a change counter, is read only by the walk or memo that assigns it. Each row counts every name through which the
     // number is reached, its holder and a member returning it included:
     // - a scope's view serial and the chain state it names: declared in BindingModel and read by ContractSolver's SerialOf, whose callers
-    //   compare the serial for equality only (ContractSolver, its Rows and TypeIdentity's memo). From PLAN G949 S1-1 the library pass
+    //   compare the serial for equality only (ContractSolver, its Rows and TypeIdentity's memo; Contracts.Expansion's T(G) read, G563,
+    //   hands it to GroundsOf's keep test). From PLAN G949 S1-1 the library pass
     //   settles every library scope's serial before the freeze (SettleViewSerials) and the dump compares it by value, so w1 sees a later
     //   step's write to a library scope's (G949 ruling 205 C2);
     // - an Origin requirement work's Consumer mark: read by OriginRequirements' edge collection; compared by value from S1-1 too, since a
@@ -685,7 +688,7 @@ public class ArchitectureRulesTest
     //   member returning one (ComponentSummaries' own Summary shares the name and is counted too); the dump prints them as # and compares
     //   the rest of their row. All are Binding's private members, so only Binding's partial files, in its directory, reach them.
     // A further reader fails here until its use is reviewed (equality only for a serial or a mark; the dump's # rule for a Tarjan number).
-    [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=3;Binding/Binding.ContractSolver.cs=12;Binding/Binding.TypeIdentity.cs=3;Binding/BindingModel.cs=3")]
+    [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=3;Binding/Binding.ContractSolver.cs=12;Binding/Binding.Contracts.Expansion.cs=1;Binding/Binding.TypeIdentity.cs=3;Binding/BindingModel.cs=3")]
     [InlineData("Readers of an Origin requirement work's Consumer mark", "src/Kimi/Compiler", @"\.Consumer\b|\bConsumer:", "Binding/Binding.OriginRequirements.cs=2")]
     [InlineData("Holders of an inline summary's Tarjan numbers", "src/Kimi/Compiler/Binding", @"\b(?:InlineSummary|inlineSummaries|inlineSummaryPool|inlineComponents|Summary)\b", "Binding.ComponentSummaries.cs=7;Binding.InlineLayouts.cs=43")]
     // PLAN G949 S1-0b r3 (the dump's epoch rule): the memos of one capability epoch are the program's because each pass begins with
