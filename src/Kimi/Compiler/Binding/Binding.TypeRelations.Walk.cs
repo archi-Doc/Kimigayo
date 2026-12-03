@@ -19,7 +19,7 @@ namespace Kimi.Compiler;
 //   and whether it is that part's own shape (ComponentPath); a recording root's walk also keeps one fact per failing position
 //   (comparisonFacts, design-r2 Amendment 1 A2), and a parts-keeping root (CheckTypeUse's) one RelationPart per part it walks outside
 //   every Callable comparison and one RelationPosition per differing Origin position of such a part, in walk order, from which its reader
-//   forms its rows without walking again (DECISIONS R7-M<a>). A walk with a row sink appends to it each region conjunct its
+//   forms its rows without walking again (DECISIONS R7-M234). A walk with a row sink appends to it each region conjunct its
 //   comparisons left as rows (LeavesBodyRows); the reader that set the sink forms or drops them, so "holds" there is conditional on them.
 //   Under a comparison's scope (CallableInstance.Scope) a pair with a held side (EvidenceProjection) holds, binds nothing and is counted
 //   in the held sink (heldPairs), so "holds" there is Unknown for the comparison's readers, which read the sink against their mark; a side
@@ -39,7 +39,7 @@ public sealed partial class Binding
     // when it starts (warm 0 B); RecordMismatch reads them when their first is the failure it records.
     private readonly List<ComparisonFailure> comparisonFacts = new();
 
-    // The pair those facts' walk walked, as its intake formed it (RelationWalk.Root): published by the first recording walk after the
+    // The pair those facts' walk walked, as its intake formed it (Intake): published by the first recording walk after the
     // reader that opens the facts clears both, so its parts and facts are parts and facts of this pair (F's C2 ruling 315).
     private (BoundType? Actual, BoundType? Expected) comparisonRoot;
 
@@ -171,7 +171,7 @@ public sealed partial class Binding
             => type.Kind is BoundTypeKind.Tuple or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.FixedArray or BoundTypeKind.Semantics;
     }
 
-    // SPEC 15.6.1, 23.1.2 (DECISIONS R7-M<a>): one part of a parts-keeping root's walk outside every Callable comparison, as a walk rooted
+    // SPEC 15.6.1, 23.1.2 (DECISIONS R7-M234): one part of a parts-keeping root's walk outside every Callable comparison, as a walk rooted
     // at it would answer it: the pair in the fit's orientation with its variance composed down to it (SPEC 15.3.5), whether the relation
     // holds there, whether a position in it held by resting (fitRested), its first failure (a structural one where the walk ended at the
     // pair itself), its facts' range in comparisonFacts, its own positions' range (RelationPosition) and the index after its own parts. A
@@ -182,7 +182,7 @@ public sealed partial class Binding
         BoundType Actual, BoundType Expected, OriginVariance Variance, bool Holds, bool Rested, ComparisonFailure Failure, int FactStart, int FactEnd,
         int PositionStart, int PositionEnd, int End, int Same = 0);
 
-    // SPEC 15.3.5, 15.6.1 (DECISIONS R7-M<a>): one differing Origin position of a RelationPart, its outer Origin (Index -1) or its Origin
+    // SPEC 15.3.5, 15.6.1 (DECISIONS R7-M234): one differing Origin position of a RelationPart, its outer Origin (Index -1) or its Origin
     // argument Index, as the walk relates it: `Longer` outlives `Shorter`, both ways where Equality (an `==` names the fit's actual side's
     // end first); Condition is the pair slot's Semantics cases at the outer Origin (SlotCondition) and none at an Origin argument. A
     // Function part has none: its Callable comparison is its one fact (SPEC 10.7).
@@ -191,8 +191,8 @@ public sealed partial class Binding
     // The composite parts CheckTypeUse's current root walk entered, by the relation's pair and invariance (Oriented): the part's index in
     // its RelationPart list. A meeting of the same relation of two interned Types in the same invariance within one walk relates them as the
     // first did, reading the same premises and Origins, so its verdict, resting and facts are the first's (DECISIONS BU-19's table, one
-    // query per root walk; warm 0 B). One bit is the mode: a contravariant pair keys as its swap, and no walk's variance is Unused (a root
-    // is Covariant or Invariant, and ComposeVariance gives Unused only below Unused).
+    // query per root walk (Intake); warm 0 B). One bit is the mode: a contravariant pair keys as its swap, and no walk's variance is Unused
+    // (a root is Covariant or Invariant, and ComposeVariance gives Unused only below Unused).
     private readonly TypeMemo<(BoundType Sub, BoundType Sup, bool Invariant), int> enteredParts = new();
 
     // DECISIONS BU-19's table for the relation's walk (its pairwise walks; R7-C2e2 e2-5b 3b3): the composite pairs of two distinct
@@ -284,9 +284,6 @@ public sealed partial class Binding
         // identity question reads: such a pair holds for a fit and is identical for none (SPEC 10.8 Unbound slots). A reference-equal
         // pair is discharged before the atom arm, so one atom met by itself never sets it.
         internal readonly bool MetOpenSlot => this.metOpenSlot;
-
-        // The pair the walk walked (Intake), whose parts its recorded parts and facts are: every reader of them reads this pair.
-        internal readonly (BoundType Actual, BoundType Expected) Root => this.root;
 
         // The query's row sink, set by the reader that walks (the file contract's Inputs; CallableInstance.Rows); none: not proven.
         internal List<BindingObligation>? Rows { get; init; }
@@ -408,9 +405,9 @@ public sealed partial class Binding
         // R7-C2c2 c2-4b (design R4.12b, J3), F's C2 ruling 315: the relation's one intake, the one formation of the root's pair: at a use,
         // its two sides in their class's form in the use's view (SPEC 8.2.3: all Type checking in the scope treats identical Types as one
         // Type), the Completion unthreaded (ClassForm's contract; R7-C3: the judge decides its domain); nested parts are parts of formed
-        // Types. Without a use (SameStructuralPart, IsSubtype) the walk reads no premise and compares as written. The walk publishes the pair
-        // (Root), and the first recording walk after its reader opened the facts publishes it with them (comparisonRoot), so no reader of
-        // the parts or facts forms a pair of its own.
+        // Types. Without a use (SameStructuralPart, IsSubtype) the walk reads no premise and compares as written. The first recording walk
+        // after its reader opened the facts publishes it with them (comparisonRoot), so no reader of the parts or facts forms a pair of its
+        // own.
         private (BoundType Actual, BoundType Expected) Intake(BoundType actual, BoundType expected)
         {
             this.formed = true;

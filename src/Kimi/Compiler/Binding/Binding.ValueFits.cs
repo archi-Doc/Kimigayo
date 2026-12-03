@@ -9,10 +9,10 @@ namespace Kimi.Compiler;
 //   Origins the fit reads), FitsValueAt (a value at a position that a local region may reach), FitsStructurallyAt (the structural part
 //   of a fit, SPEC 15.6.1), FitsStructuralPartAt (that part with every Origin equal: a pre-selection fit, and a contextual array
 //   literal's element against its expected element Type, SPEC 4.3.1) and CheckTypeUse, the use-site fit whose differing Origin
-//   positions, once the structure holds, are rows of the body that A5 judges and reports at the value (AddOriginFit, FormBodyRelation;
-//   R7-O1: Binding judges no body relation), so only a non-position fact (a condition, a limit, a structural failure) fails it. Never
-//   fitting (SPEC 3.8) is decided here, at the root: a value of Type Never fits every position (NeverFits); below the root the Type
-//   relation decides.
+//   positions, once the structure holds, are rows of the body that A5 judges and reports at the value (FormPositionRows,
+//   FormBodyRelation; R7-O1: Binding judges no body relation), so only a non-position fact (a condition, a limit, a structural failure)
+//   fails it. Never fitting (SPEC 3.8) is decided here, at the root: a value of Type Never fits every position (NeverFits); below the
+//   root the Type relation decides.
 // - Inputs: the two Types, the use, and the Type relation (RelationWalk, Binding.TypeRelations.Walk.cs), which relates Never only to itself.
 // - Outputs: the verdict and, for FitsTypeAt and CheckTypeUse, the walk's first failure (ComparisonFailure), which a caller
 //   that records the failure passes on (FailMismatch, RecordMismatch); CheckTypeUse records the obligations of a fit whose structure
@@ -23,7 +23,7 @@ namespace Kimi.Compiler;
 //   once, at its root, and forms its rows from that walk's parts and positions (RelationPart, RelationPosition) in one pass. A relation
 //   of composite parts the walk meets again is entered once (RelationPart.Same), so a fit is linear in its distinct pairs.
 // - Prohibitions: a Type-to-Type comparison calls the relation's entries (IsSubtype, IsSubtypeAt, FitsStructuralPart), not these; the
-//   use-site fit's reader walks no Type and reads no variance or shape of its own.
+//   use-site fit's reader relates no Type again and reads no variance or shape of its own.
 public sealed partial class Binding
 {
     // CheckTypeUse's walk's parts and their positions (RelationPart, RelationPosition), read in walk order and truncated back by the
@@ -139,7 +139,7 @@ public sealed partial class Binding
 
     // The relation collects open initializer bounds even beside a local region; regional fits also publish their source edges. Until the
     // facts are trimmed to the failing part's range, only this fit's own walks append to comparisonFacts (at its end), so a read range
-    // stays. The walk's parts are read in one pass, in walk order (DECISIONS R7-M<a>):
+    // stays. The walk's parts are read in one pass, in walk order (DECISIONS R7-M234):
     // - SPEC 15.6.1, 23.1.2 (PLAN G739): a part that failed, held by a resting position, or has a local region at either side forms one
     //   row per position of its own, at its expected Type; any other part holds, and so do its parts, without resting or a local region,
     //   so they form none. A repeat (Same) forms none: its first meeting formed them.
