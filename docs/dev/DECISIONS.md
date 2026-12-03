@@ -31546,6 +31546,7 @@ Closure row of `MirCases.Branch`).
     related role now (Q2 (b), a catalog change: PLAN G1419); SPEC's `Stream` in this unit (Q4 (b): Unbounded Types along a projection
     path, a second structure; PLAN G563); the record at the forming clause, as SPEC's example marks it (C7: the text puts it "at each
     Contract on it"; the clause is a related location).
+  - Extended by R7-M<n> (G563): the associated node kind, identity passes with weights, the decided bit and the supplier's record.
 - **R7-M113 A place's common Type meets its parts' Origins; each element's adapted Type fits the place once (PLAN G1379)** (Back,
   2026-11-25; Q-796, D-1299; Major: design `back\notes\g1379\design.md` Revisions 1, 3 and 4, B's rulings 1, 7 and 10; the Front's
   design review C-567, ACCEPT WITH CONDITIONS C1-C7, its consent to Revision 3 and, as BU-223's owner, to Revision 4 (C1-C4); the
@@ -35169,6 +35170,54 @@ Replace with:
     adaptation off, and a call-less input to `CallEvaluation`'s about 20 `Call` readers); the reference's own arrays and the two Binding
     side fields (`perCallReferenceSlot`, `referenceSlotFailure`) beside the shared rows (a third row representation); a default
     comparison fact supplied by the record's reader for a row whose trial wrote none (the fact is written where the trial fails).
+- **R7-M<n> SPEC 8.3.3's Unbounded Types along a projection path join R7-M112's pass graph** (Front, 2026-12-03; PLAN G563;
+  Major, an acceptance mover (Q17 class 1, five of its invalid forms at `Unsupported_Kd` without their Language record (class 4),
+  and three valid forms to `Unsupported_Kd` (class 3), STATUS); R7 plan revision 69 class 1; designs
+  `artifacts\units\g563\design-d0.md` to `design-d3.md`, check `check-d3.md`, review `review-impl.md`, F's rulings G563-1 to
+  G563-21, d4's review `review-d4.md`; commits e54a72228a, 13c44cec90, 797b434022, 1c17948413, a7d6746fa4, 1ff1069481, 3cf09a40ea,
+  db6d4334e8; a new vocabulary row `AnalysisBound.PassPairs`, the owner's 「O-638 b」, its value the owner's 「(B)」, O-640) SPEC 8.2.3,
+  8.3.2, 8.3.3, 23.1.2.
+  - **Rule.** The pass graph gains a second node kind, the associated position (C, X): X of a subject conforming to C. A
+    Contract's direct ground identity fact `Self.λ.X is T` (conjunction only), and each Decomposition pair of its T(G)
+    (`IdentityClasses.Decomposition`: the last round's agreeing constructor meets' parts), passes from (C, X), each Contract C of
+    Self.λ by Enumerate's rows (the Contract itself where λ is empty), to (C'', Y), each Contract of Self.σ in its view, for each
+    Self-rooted Self.σ.Y that 8.3.3's expansion step reaches in T (`IdentityClasses.ExpansionCount` and `ExpansionPart`, the class
+    graph's own step: never a subject): weight |σ| − |λ|, expanding unless Self.σ.Y is T; a ground with such projections on both
+    sides passes both ways. A parameter pass weighs 1 when expanding. A strongly connected set **grows** when it holds an
+    expanding pass and a positive cycle (a lengthening pass where it holds no shortening one, else one longest-path relaxation); it
+    is **decided** when every pair of a pass into a node and a pass out of it, both inside, follows (q's λ empty, or p's σ ends in
+    q's λ by declaration and the rest refines q's Contract: PremiseRefines).
+  - **Records.** A decided growing set: one `InvalidConstraint_Kd` at each current-pass Contract supplying a pass inside it, each
+    forming clause failed in that Contract's view (related); a Decomposition pair forms no clause. An undecided growing set: one
+    located `Unsupported_Kd` at each such Contract, no premise failed, no limit (the graph cannot decide 8.3.3 there; PLAN G563's
+    pushdown-summary item removes it). The supplier records, not a node's owner (G563-4 item 3: ps-at's clause is D's, its node E's).
+    A Decomposition through a Contract premise on a projection whose Contract states the clauses is such a set (d3-dec-next, V:
+    T(G)'s pairs of Base's clauses supplied at K2's Self.Next; its I counterpart rv-trans-next loses KG's Language record the
+    same way); PLAN G563's next step (b), after c3-3, takes the supplier's Decomposition over its own supply (G563-11). A
+    growing clause restated through an associate (rv-at-restate, I) is undecided too. A decision whose pair loop passes `PassPairLimit`
+    (8,192 units: each pair it enumerates and each Follows it runs) is Limited: one `AnalysisLimit_Kd` (bound `PassPairs`) at the least
+    current-pass supplier of a growing set by full name (module name on a tie; `FullName`, shared with DecideAtLimit), no premise failed, no
+    `InvalidConstraint_Kd` or `Unsupported_Kd` (SPEC 8.3.3 Limits, Finality). The value is the smallest power of two at least 4 times the
+    largest decided measured decision (the hub at N = 32, 2,048). A mixed set (parameter and identity passes) past the bound loses its
+    parameter-pass `InvalidConstraint_Kd` too (PLAN G1759).
+  - **Registry.** Parameter nodes `(K, null)` first; an associated node where a pass first names it, for any Contract; a library
+    Contract with a node is an earlier supplier, its own identity passes read once (its fact can close a cycle: ps-lib-mix-grow),
+    and it gets no record (SPEC 23.1.2). A judged intrinsic Contract (`IntrinsicContract.Judged`: a refinement parent without
+    members, SPEC 8.4.3) has no expansion; every other supplier's scope is read with the throwing indexer (G563-9 item 3).
+  - **Input G.** The direct facts among `ConstraintEnvironment.DeclaredIdentityFacts`: on this tree that list also holds the
+    declaration's own supply instances (a clause supplied at Self.Next), which repeat a fact along longer paths; read, they made a
+    decided set undecided (ps-mixed-grow) and gave a Contract that only names the erroneous one a record (Link, Base2). So a
+    refiner reads no copy of an ancestor's clause, and an ancestor's clause that closes a growing cycle only in its refiner's view
+    stays accepted (r-inh-grow, r-inh-own-grow: PLAN G<g>, class 1; G563's d4 designs the rule, keeping every cell of this entry).
+  - **Cost.** Linear as R7-M112, except the pair loop over a growing set (Σ in·out·|λ|, bounded by `PassPairLimit` per decision; RP8's hub row, G563-7 item 3) and the
+    relaxation (one Bellman-Ford over every set holding an expanding and a shortening pass: O(max|S|·|E|) on accepted programs,
+    O(Σ|S|·|E|) when one set grows; RP8's global-rounds row, G563-9 item 5). Call scratch only, warm 0 B.
+  - **Rejected:** the exact decision by pushdown summaries now (a second structure; the removal item); the premise closure's
+    resource failure for an undecided set (8.3.3 Limits ties it to the analysis that reached the limit; d1 showed no closure
+    expands such a set); a common-suffix form of the pair loop unmeasured (G563-7 item 3); recording at each node owner (F3); a
+    supplier without a scope skipped as "no facts" (a silent default; G563-9 item 3); the owner's O-638 (A), landing the measured cost
+    unbounded (the fan-out hub at N = 8 and 16 takes seconds and grows with the product), and (C), a grouped decision first (a second
+    structure before the bound).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case

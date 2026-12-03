@@ -65,6 +65,7 @@ a SPEC basis and owner approval.
 | `OwnershipOperationKind` | 38 |
 | `OwnershipValueKind` | 31 |
 | `BindingFailure` | 88 |
+| `AnalysisBound` | 3 |
 | `AttributeKind` | 8 |
 | `HoldStep` | 10 |
 | `HoldContent` | 7 |
