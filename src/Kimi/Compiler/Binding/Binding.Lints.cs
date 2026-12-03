@@ -17,6 +17,7 @@
 // Must not re-run inference or a proof to explain a record, or record from a Provisional pass.
 
 using System.Runtime.InteropServices;
+using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -220,7 +221,8 @@ public sealed partial class Binding
     {
         LintRow.DiscardedResult or LintRow.UnusedTrySuccess => (null, null, DiscardRepairs(node, row, store)),
         LintRow.UnnecessaryUnsafeBlock => (null, new SourceSpan(node.Span.Start, Constants.UnsafeKeyword.Length), RemoveUnsafeRepairs((UnsafeBlockKoto)node, store)),
-        LintRow.InvalidJumpTarget => (((JumpKoto)node).Keyword, null, null),
+        // A try's failure return is a `return` (SPEC 17.3).
+        LintRow.InvalidJumpTarget => ((node as JumpKoto)?.Keyword ?? TokenKind.Return.ToText(), null, null),
         LintRow.OverlappingLabel => (((LabeledKoto)node).Label, null, null),
         _ => default,
     };
@@ -473,9 +475,9 @@ public sealed partial class Binding
         {
             this.lints.Add((node, LintRow.StaticWhileTrue, null));
         }
-        else if (node is JumpKoto jump && TransferTarget(jump) is null)
+        else if (KotoHelper.TransfersControl(node, out var resolved) && TransferTarget(node) is null)
         {
-            this.lints.Add((node, KotoHelper.ResolveTransferTarget(jump) is null ? LintRow.InvalidJumpTarget : LintRow.UnlabeledYieldTarget, null));
+            this.lints.Add((node, resolved is null ? LintRow.InvalidJumpTarget : LintRow.UnlabeledYieldTarget, null));
         }
         else if (node is LabeledKoto label && Overlaps(label))
         {
@@ -568,7 +570,7 @@ public sealed partial class Binding
     // Type fixing it, records a non-Unit tail it discards, with the root of the descent.
     private void LintTail(Koto node, StructuralCompletion structural)
     {
-        if (node is DoKoto or IfKoto or MatchKoto and not TryKoto && this.InfersUnit(node))
+        if (node is DoKoto or IfKoto or MatchKoto && this.InfersUnit(node))
         {
             var root = node is DoKoto scoped ? scoped.Body : node;
             this.LintUnitTail(root, root, structural);
@@ -610,7 +612,7 @@ public sealed partial class Binding
                 }
 
                 break;
-            case MatchKoto match when match is not TryKoto:
+            case MatchKoto match:
                 for (var i = 0; i < match.Arms.Count; i++)
                 {
                     this.LintUnitTail(match.Arms[i].Body, root, structural);

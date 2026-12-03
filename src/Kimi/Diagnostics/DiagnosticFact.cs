@@ -204,8 +204,8 @@ internal readonly record struct DiagnosticFact(
 /// reading compilation publishes at their locations): no message argument, no fact beyond its requirement and location.</summary>
 /// <param name="Code">The record's code.</param>
 /// <param name="Requirement">The record's requirement.</param>
-/// <param name="Document">The location's document, or null for a record about an input without a document.</param>
-/// <param name="Span">The location, or null with no document.</param>
+/// <param name="Document">The document of the record's source entry, or null for a record about an input without a document.</param>
+/// <param name="Span">The location, or null for a record about a whole input (DIAGNOSTICS §4.1).</param>
 internal readonly record struct LocatedRecord(DiagnosticCode Code, DiagnosticRequirement Requirement, SourceDocument? Document, SourceSpan? Span);
 
 /// <summary>A module's syntax records taken out of their owner (PLAN G949 Stage 2 U2b; form (R)): the frozen library's syntax list, each

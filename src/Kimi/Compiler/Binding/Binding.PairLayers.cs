@@ -15,7 +15,7 @@ public sealed partial class Binding
 
     /// <summary>Gets the steps the walks of one Type's parts took in the latest pass (PLAN G647): a layer (ref, uniq or pair) followed by
     /// LayersTerminal, a layer followed by PairSubject, PairTerminal, FormedApplication or SharedReferenceThroughLayers, and a part
-    /// entered by CollectCallRelations, FailedOriginRelation, AddTypeClauseObligations, SolveOmittedOrigins, Occurs, Holds, Borrows or
+    /// entered by CollectCallRelations, AddTypeClauseObligations, SolveOmittedOrigins, Occurs, Holds, Borrows or
     /// CExchangeable, and an owner-case level of the bare Reborrow rule (ReborrowedType); read by the scaling tests.</summary>
     internal int TermWalkWork => this.termWalks;
 

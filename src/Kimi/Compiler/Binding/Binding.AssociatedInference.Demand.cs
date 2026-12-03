@@ -60,6 +60,27 @@ public sealed partial class Binding
 
     private int inferenceEmptyHold;
 
+    // A declaration's full name, the order of a limit's one record (SPEC 8.3.3 Finality): the enclosing declarations' names from the
+    // outermost, joined by `.` (below every identifier character, so the ordinal order is the names' order part by part, a shorter path
+    // first): `GA.R0` before `GB.R0` (C4 ruling 17 C1), whichever is declared first; the module's name breaks a tie.
+    private static string FullName(Koto declaration)
+    {
+        var name = ((DeclarationContainerKoto)declaration).Name;
+        for (var outer = declaration.Parent; outer is not null; outer = outer.Parent)
+        {
+            if (outer is DeclarationContainerKoto { Parent: not null, Name.Length: > 0 } enclosing)
+            {
+                name = enclosing.Name + "." + name;
+            }
+        }
+
+        return name;
+    }
+
+    private static bool PrecedesByFullName(Koto declaration, Koto other)
+        => StringComparer.Ordinal.Compare(FullName(declaration), FullName(other)) is var order
+            && (order < 0 || (order == 0 && StringComparer.Ordinal.Compare(declaration.CodeContext.Kotonoha.Name, other.CodeContext.Kotonoha.Name) < 0));
+
     private void PrepareAssociatedInference()
     {
         foreach (var path in this.impls.InPass.Paths)
@@ -726,23 +747,6 @@ public sealed partial class Binding
             {
                 limited.ProblemDetail = least.Use; // the use holding the component's one record (VerifyConformance)
             }
-        }
-
-        // A definition's full name: the enclosing declarations' names from the outermost, joined by `.` (below every identifier
-        // character, so the ordinal order is the names' order part by part, a shorter path first): `GA.R0` before `GB.R0` (C4 ruling 17
-        // C1), whichever is declared first; the module's name breaks a tie.
-        static string FullName(Koto declaration)
-        {
-            var name = ((DeclarationContainerKoto)declaration).Name;
-            for (var outer = declaration.Parent; outer is not null; outer = outer.Parent)
-            {
-                if (outer is DeclarationContainerKoto { Parent: not null, Name.Length: > 0 } enclosing)
-                {
-                    name = enclosing.Name + "." + name;
-                }
-            }
-
-            return name;
         }
     }
 

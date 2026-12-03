@@ -13,7 +13,7 @@ namespace Kimi.Compiler;
 //   BindLengthName's member arm), until BU-122 c-f bring those walks into ResolvePath. A selected function names its Name's function
 //   group (SPEC 9.5.1): its head's chain and each further source the walk gathered for the Name (its ImportGroup steps, which PublishPath
 //   publishes after the verdict). A call's winner and a function item hand their Name one selected function (SupportedFunction).
-// - Outputs: at a refused component the walk ends Unresolved (it names nothing the use may read), and the refused Name carries the
+// - Outputs: at a refused component the walk ends Refused (it names nothing the use may read), and the refused Name carries the
 //   record: an Unsupported step that PublishPath publishes as the Name's failure, so no later step holds its selection; a walk outside ResolvePath gets null with the Name
 //   failed, and a refused winner or item fails its Name. Either way the Name is failed Unsupported and unresolved, so its reader runs its
 //   miss branch and adds nothing to the Name (Fail keeps a node's first failure).
@@ -92,7 +92,7 @@ public sealed partial class Binding
         }
 
         this.nameSteps.Add(new(NameStepKind.Unsupported, component.Use, null, null, default, default, default, null, null, null));
-        return new(PathEnd.Unresolved, null, component.Use, null);
+        return new(PathEnd.Refused, null, component.Use, null);
     }
 
     // What a walk outside ResolvePath hands a written Name: its selection, unless the verdict refuses it.

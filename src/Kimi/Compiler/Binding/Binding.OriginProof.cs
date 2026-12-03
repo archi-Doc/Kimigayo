@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 //   (CheckCallOriginRelations) and Type declarations' Origin contracts (BindTypeOriginContracts); a comparison's region rows
 //   (LeavesBodyRows, ComparedRegionLimit); and the relation judge (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4
 //   alone: the declaration frame (JudgeDeclarationPosition, FailedDeclaredRelation), Owned's static check (RefutedStatic) and a
-//   Callable comparison (OriginFailure, ComparedRegionLimit, LeavesBodyRows).
+//   Callable comparison (PositionFits, ComparedRegionLimit, LeavesBodyRows).
 // - Inputs: the premises at a use (EntailsOrigin, Binding.OriginPremises.cs), the Origin declarations and local initializers, the
 //   classes (Binding.OriginClasses.cs) and the region graph.
 // - Outputs: a proof's answer, a judgment (OriginJudgment), the obligations a fit or a Type's clauses form (AddObligation), an open
@@ -634,19 +634,19 @@ public sealed partial class Binding
     // never a premise of the body. A Function Type's inputs are its callee's premises, judged at each call's input (RequireInputPremises), so they are not entered;
     // a nested signature's written result, a Function Type's or an anonymous function's, is formed at its own occurrence (DECISIONS
     // R4-M162). Its callers: a local's entry (BindVariable), FormNestedResult, and the declaration judge's roots (ValidateOriginRelations).
-    // DECISIONS BU-19: one call is a query of `clauseParts`, its occurrence and frame fixed, so each distinct part is decided once. A part
+    // DECISIONS BU-19: one call is a query of `visitedParts`, its occurrence and frame fixed, so each distinct part is decided once. A part
     // met again forms nothing new: its rows are a function of the part, the occurrence and the frame (the obligation set keeps one), and
     // the premises at the occurrence only grow during the walk (a row adds a region bound), so a clause its first visit proved stays proven.
     private void AddTypeClauseObligations(BoundType type, Koto occurrence)
     {
-        var query = this.clauseParts.Begin(this.storageVersion);
+        var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
             this.ClauseObligationPart(type, occurrence, query);
         }
         finally
         {
-            this.clauseParts.End(query);
+            this.visitedParts.End(query);
         }
     }
 
@@ -676,7 +676,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            if (FirstVisit(this.clauseParts, type.Components[i], query, 1))
+            if (FirstVisit(this.visitedParts, type.Components[i], query, 1))
             {
                 this.ClauseObligationPart(type.Components[i], occurrence, query);
             }

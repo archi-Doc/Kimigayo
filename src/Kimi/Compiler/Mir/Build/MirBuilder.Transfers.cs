@@ -37,7 +37,7 @@ internal sealed partial class MirBuilder
     // (Deliver).
     private void Transfer(JumpKoto jump)
     {
-        var plan = HirTables.PlanOf(jump).Plan;
+        var plan = HirTables.JumpTarget(jump);
         var operand = jump.Expression;
         if (plan is null)
         {
@@ -83,7 +83,7 @@ internal sealed partial class MirBuilder
 
     // SPEC 14.5.2 (DECISIONS BU-101): the open construct a transfer's published target names, innermost first; -1, recorded at node, where
     // no construct around it opened one, though every target construct opens one: a broken HIR contract.
-    private int TargetIndex(object plan, Koto node)
+    private int TargetIndex(Koto plan, Koto node)
     {
         var index = this.targets.Count - 1;
         while (index >= 0 && !ReferenceEquals(this.targets[index].Node, plan))

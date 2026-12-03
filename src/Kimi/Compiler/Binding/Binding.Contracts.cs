@@ -328,8 +328,8 @@ public sealed partial class Binding
                 this.BindUnappliedArguments(generic, this.scopes[contract], this.TypeContext(syntax, this.scopes[contract]).Nested);
                 if (parent is null)
                 {
-                    var site = this.UnselectedTypeSite(name);
-                    this.FailMissing(site, this.scopes[contract], BindingFailure.MissingType, null);
+                    var site = this.UnselectedTypeSite(name, out var recorded);
+                    this.FailMissing(site, this.scopes[contract], BindingFailure.MissingType, null, recorded);
                     if (!ReferenceEquals(name, site))
                     {
                         this.CompleteDependent(name, site);

@@ -31,7 +31,7 @@ internal sealed partial class MirBuilder
     // SPEC 3.8, 14.10.3 (DECISIONS R4-M62, R5-M38, R4-M175): any acquisition takes the Never value as it is, which fits any operand
     // position; a named Place of Type Never that a Never form acquires with no adaptation, a Copy or a Move, is acquired so into a fresh
     // Never temp and gives that Never value, so whatever takes it places nothing, and the read does not complete (SPEC 14.9.3): its
-    // block ends there, and what follows is built where only the checks reach (Diverge); an adapted one (a borrow), or one a node that
+    // block ends there, and what follows is built where only the checks reach (NeverRead); an adapted one (a borrow), or one a node that
     // is no Never form acquires (a Pattern binding, a capture), is built as Binding publishes it.
     private MirOperand Acquire(HirAdjust adjust, MirPlace place, BoundType? expected, bool input, Koto node, MirPlace? into = null)
     {
@@ -45,6 +45,15 @@ internal sealed partial class MirBuilder
             return this.Acquired(adjust, place, expected, input, node, into);
         }
 
+        return this.NeverRead(adjust, place, expected, input, node);
+    }
+
+    // SPEC 3.8, 14.9.3 (DECISIONS R4-M62, R4-M175): a read of a named Place of Type Never, a Copy or a Move with no adaptation, into a
+    // fresh Never temp, which gives that Never value: whatever takes it places nothing, and the read does not complete, so its block
+    // ends there and what follows is built where only the checks reach (Diverge). A Never form's acquisition (Acquire) and a try's
+    // error read (MirBuilder.Try: no node of its own is a Never form) take it.
+    private MirOperand NeverRead(HirAdjust adjust, MirPlace place, BoundType? expected, bool input, Koto node)
+    {
         var value = this.Hold(BoundType.Never, node);
         var acquired = this.body.AddOperand(this.Acquired(adjust, place, expected, input, node));
         this.body.Push(this.current, MirStatement.Assign(value, MirRvalue.Use(acquired), this.Info(node)));

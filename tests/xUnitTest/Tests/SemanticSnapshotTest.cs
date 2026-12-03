@@ -519,11 +519,6 @@ public sealed class SemanticSnapshotTest
                 text.Append(" fill=").Append(Length(fill));
             }
 
-            if (node is TryKoto { SemanticsIndexed: true })
-            {
-                text.Append(" indexed");
-            }
-
             text.Append('\n');
         }
 

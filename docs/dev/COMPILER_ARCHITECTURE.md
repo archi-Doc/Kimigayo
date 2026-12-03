@@ -65,6 +65,7 @@ a SPEC basis and owner approval.
 | `OwnershipOperationKind` | 38 |
 | `OwnershipValueKind` | 31 |
 | `BindingFailure` | 88 |
+| `AnalysisBound` | 3 |
 | `AttributeKind` | 8 |
 | `HoldStep` | 10 |
 | `HoldContent` | 7 |
@@ -111,7 +112,7 @@ entries, the code and CODEMAP. Each entry file begins with the component's contr
 | --- | --- | --- |
 | Child walk | `ForEachChildSlot`, shared by visiting, collecting and replacing | `Parsing/Koto/Common/ChildSlots.cs` |
 | Record-key walk | `ForEachRecordKey`, shared by relocation and root provenance replacement (DECISIONS BU-291, AST2) | `Parsing/Koto/Common/RecordKeys.cs` |
-| Selection parts | `Koto.SelectionRole` and `Koto.SelectionArm`, the part of its `if`, `match` or `try` a child is, stated with the parent link by `Koto.Adopt(child, role, arm)`, cleared by any other attachment and taken by a replacement; `KotoHelper.IsSelectionBody`, the one Body rule. No reader scans `Arms` or `Branches` for a child's role (DECISIONS BU-229) | `Parsing/Koto/Koto.Ownership.cs`, `Parsing/Koto/Common/ControlFlowContext.cs` |
+| Selection parts | `Koto.SelectionRole` and `Koto.SelectionArm`, the part of its `if` or `match` a child is, stated with the parent link by `Koto.Adopt(child, role, arm)`, cleared by any other attachment and taken by a replacement; `KotoHelper.IsSelectionBody`, the one Body rule. No reader scans `Arms` or `Branches` for a child's role (DECISIONS BU-229) | `Parsing/Koto/Koto.Ownership.cs`, `Parsing/Koto/Common/ControlFlowContext.cs` |
 | Syntax identity | Dense pre-order `SyntaxId` per module; `SourceRef(Module, SyntaxId)`, the only way MIR and its records name syntax. Attachment publishes current module/diagnostic ownership while preserving source snapshots; foreign rows are discarded, same-table renumbering preserves rows (DECISIONS AST2); at most `LibraryModule` source modules (`Compilation.PrepareModules`, DECISIONS R8-M37) | `Parsing/Koto/Common/SyntaxTable.cs`, `Core/SourceRef.cs` |
 | Syntax nesting | `SyntaxNesting.Bound`, Parsing's one bound of IMPL A.4's syntax depth L = 1,024, run at the end of both parse entries (`Kotonoha.ParseSource`, `CodeContext.Parse`): a published tree has depth at most L, so no later walk guards its own depth; a node at depth L that has a child is cut (an `ErrorKoto` in its slot, or in its parent's where the slot holds only its own form; a declaration container is emptied in place), one `NestingLimit_Kd` record per cut, its one writer (DECISIONS BU-112, BU-277, BU-286). It publishes the count: `SyntaxNesting.DepthOf(destination)`, where a later document's reader starts. The parser counts `TokenReader.Depth`, a lower bound of that depth: past L a recursive construct is read without nodes, as an `ErrorKoto.IsSkip` mark under the walk's cut; the prefix-operator and right-associative loops raise no count, so the walk alone cuts them. Not yet: a Type's Semantics prefix recurses uncounted (PLAN G444, tw-sem-100k). F-I's entry, `SyntaxNesting.MarkPastLimit(tree, depth)`, marks a tree a parse-time walk reads first (a directive's Condition, a runtime type test's target) at that count, unrecorded (DECISIONS BU-289). The library's trees are checked by KimiLibraryShapeTest, not walked at run time | `Parsing/Koto/Common/SyntaxNesting.cs` |
 | Compile stack | `CompilerThread`, the owner of S, 128 MB (the owner's O-82 (b), DECISIONS BU-135), IMPL A.4's host stack: `Create`, the one maker of compiler threads (the pool's, AllocationMeasurement's, the tests'); `Run`, the one hop, which runs a site's work on a pooled compiler thread under its caller's context and rethrows its exception on the caller. A site, a public phase entry or a member a product host calls that starts a walk recursing on syntax depth or Type height (DECISIONS R4-M178's list), begins `if (!CompilerThread.IsCurrent)` with that hop and runs inline on a compiler thread (DECISIONS R4-M178) | `Core/CompilerThread.cs` |
@@ -270,8 +271,8 @@ is restricted to Parsing/Binding. IntrinsicId's limit is 32 since OSF3b (the own
   difference ledger that recorded them ended at R6-check H10a (the last is W-17's `shared-base/382126932/mir-diff/`). The owner is
   consulted after two consecutive working sessions on the A5 plan that land no unit.
 - **Temporary structures**, with the stage that removes them; Transitional attributes identify these declarations (CR-A7):
-  - the Koto semantic forwarding properties (32 after PLAN G949's U0b-P3, which deleted the four call and conversion currency
-    getters and `Koto.HasCurrentBinding`) and `BaseReferenceKoto.BasePath` (R7; R6-check H14
+  - the Koto semantic forwarding properties (32 after R7-P11e-2, which deleted `TryKoto.SemanticsIndexed`; G843 added
+    `BinaryKoto.RawClaim`) and `BaseReferenceKoto.BasePath` (R7; R6-check H14
     ended their reads outside Binding except the tests', until R7, and the old control-flow analysis', which H10b-2 deleted; DECISIONS
     R5-M9, R5-M190, R5-M193);
   - F1's located `Unsupported_Kd` at a returned Closure's call,
@@ -284,6 +285,8 @@ is restricted to Parsing/Binding. IntrinsicId's limit is 32 since OSF3b (the own
   - R7-E5 c1's: the per-fact origin (`ConstraintEnvironment.origins` and `originCauses`, `PremiseFailure.Origin`; all Transitional),
     the base E5 c's later design starts from; removed in that design's unit if it does not use it (R7-E5 c's later parts; DECISIONS
     R7-M87);
+  - G309-R's `Binding.EvictingTypeMemo` (Transitional, R7), the evicting fallback form of contractParts and evidencePairs, removed by
+    G309-R's C2c (R7-C8; DECISIONS BU-285);
   - R7-E4 E4c's (DECISIONS R7-M119): two first-failure reads, TypeOrigins' stop after a site's first failing uniq slot and
     FailTypeRole's L11 meet arm (Transitional), removed by PLAN G1442; and three `Fail` arms that read a failed input whose
     record is already reported (Aliases' failed Origin clause, BoundContracts' BindContainerReference, Origins.Annotations'

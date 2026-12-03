@@ -523,7 +523,7 @@ public sealed partial class Binding
                 continue; // The later entry of a repeated name declares nothing, so the list binds only the entry it repeats.
             }
 
-            if (this.Lookup(capture.Name, scope.Parent!, function) is not { } source)
+            if (this.Lookup(capture.Name, scope.Parent!, function).Symbol is not { } source)
             {
                 this.Record(capture, BindingFailure.Capture, []); // An unresolved name, without facts.
                 failed ??= capture;

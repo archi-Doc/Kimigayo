@@ -321,7 +321,8 @@ public sealed class EmissionArtifactsTest : IDisposable
     }
 
     // DECISIONS R5-M165: a publication failure, here an output directory a file blocks, is ArtifactPublicationFailed_Kd (Input) in the
-    // Emission partition, its cause the note, at the project file; kimi build renders it there and publishes nothing.
+    // Emission partition, its cause the note, at the unit's input: the project file, or an implicit unit's .kimi (PLAN G1748); kimi build
+    // renders it there and publishes nothing. Fail-before (the implicit unit, its bin/<target>/ blocked): the record had no location.
     [Fact]
     public async Task APublicationFailureIsAnInputRecordAtTheProject()
     {
@@ -342,6 +343,14 @@ public sealed class EmissionArtifactsTest : IDisposable
         Assert.Contains("ArtifactPublicationFailed_Kd", console.Text, StringComparison.Ordinal);
         Assert.Contains("The build artifacts cannot be published", console.Text, StringComparison.Ordinal);
         Assert.Contains("Hello.kimiproj", console.Text, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFiles(this.directory, "*.ll", SearchOption.AllDirectories));
+
+        File.WriteAllText(Path.Combine(this.directory, "bin"), "a file where the output directory goes");
+        var implicitConsole = new DiagnosticContractTest.DiagnosticConsole();
+        Assert.Null(Project.Load(new Kimigayo(implicitConsole), null, Path.Combine(this.directory, "Hello.kimi"), CheckInputSource.Disk, TargetProfile.Windows.Target, out var unit));
+        Assert.NotNull(unit);
+        Assert.False(await unit.Generate(TestContext.Current.CancellationToken));
+        Assert.Contains($" : {nameof(DiagnosticCode.ArtifactPublicationFailed_Kd)}\n --> Hello.kimi\n", implicitConsole.Text, StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFiles(this.directory, "*.ll", SearchOption.AllDirectories));
     }
 

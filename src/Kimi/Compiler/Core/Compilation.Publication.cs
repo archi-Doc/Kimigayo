@@ -145,7 +145,7 @@ public partial class Compilation
     /// <summary>Publishes a refused library (PLAN G949 Stage 2 U2a; design 5.3, R3; C2 (4); B's ruling 40 (i)): each Binding-side record as
     /// InternalInvariant_Kd at its library location in this compilation's store for a library subject (StoreOf), under its own
     /// requirement, and the refusal's own InternalInvariant_Kd at the first counted record's location, so a refused library always
-    /// publishes an Error, a syntax Warning alone included. A record without a document is at the project file, as Binding reports it. A
+    /// publishes an Error, a syntax Warning alone included. A record without a location is at the unit's input, as Binding reports it. A
     /// syntax record is never here: it stays the library module's syntax list's, which that list's owner publishes (form (R)).</summary>
     /// <param name="refusal">The refusal (LibraryLayer.Refusal).</param>
     internal void PublishRefusal(LibraryLayer.Refused refusal)
@@ -294,7 +294,7 @@ public partial class Compilation
         this.StoreOf(node)?.ReportLocation(requirement, node.Span, code, node.CodeContext.SourceDocument);
     }
 
-    // An InternalInvariant_Kd at a located record's place: its library location in the library store, or the project file without one.
+    // An InternalInvariant_Kd at a located record's place: its library location in the library store, or the unit's input without one.
     private void PublishLocated(DiagnosticRequirement requirement, LocatedRecord at)
     {
         if (at is { Document: { } document, Span: { } span })
@@ -303,7 +303,7 @@ public partial class Compilation
         }
         else
         {
-            this.Diagnostics.Report(DiagnosticPartition.Binding, DiagnosticCode.InternalInvariant_Kd, this.Project.FilePath);
+            this.Diagnostics.Report(DiagnosticPartition.Binding, DiagnosticCode.InternalInvariant_Kd, this.Project.Input);
         }
     }
 

@@ -8,7 +8,8 @@ namespace Kimi.Compiler;
 // - Responsibility: the one value a call's signature and its callee's clauses are read under (CallSubstitution: the callee, the owner of
 //   its Type slots, the occurrence of the Type declaring it, its Type and length slots' bindings, the images of its declared Origins and
 //   of its per-call atoms), its one builder for a callee (SubstitutionOf; a selected call's from its plan) and its one application
-//   (Substitute, to a Type or an Origin; a clause's is SubstituteConstraint). The substitution core (Binding.TypeRelations: SubstitutePart,
+//   (Substitute, to a Type or an Origin; a clause's is SubstituteConstraint), to a Type in a substitution query entered fresh or continuing
+//   ContractType's frames (the stamped form, which owns the height refusal). The substitution core (Binding.TypeRelations: SubstitutePart,
 //   SubstituteTypeCore, SubstituteSlotOrigin, AtomImage; SubstituteFamilyArgument, SubstituteLength) reads the value, never its columns
 //   as separate parameters.
 // - Inputs: a candidate's solution (SlotSolution.Substitution), a selected call's plan, a function reference's arguments, a witness
@@ -73,13 +74,20 @@ public sealed partial class Binding
         var query = this.substitutedParts.Begin(this.storageVersion);
         try
         {
-            var result = this.SubstitutePart(type, substitution, query);
-            return OverHeight(result) ? this.RefuseHeight() : result; // IMPL A.4: no Type higher than the limit is formed.
+            return this.Substitute(type, substitution, query);
         }
         finally
         {
             this.substitutedParts.End(query);
         }
+    }
+
+    // One application in the substitution query `query`, begun by the form above or continued from ContractType's frames
+    // (SubstituteContractReference's), whose value is that query's: its height refusal is every application's.
+    private BoundType? Substitute(BoundType type, in CallSubstitution substitution, uint query)
+    {
+        var result = this.SubstitutePart(type, substitution, query);
+        return OverHeight(result) ? this.RefuseHeight() : result; // IMPL A.4: no Type higher than the limit is formed.
     }
 
     // An Origin of the callee's declared relations (SPEC 15.6.4 step 3) under the substitution, in the same one pass.

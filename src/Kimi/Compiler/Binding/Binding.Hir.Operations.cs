@@ -294,7 +294,7 @@ public sealed partial class Binding
                 }
 
                 this.Visited++;
-                if (node is JumpKoto jump && binding.OpOf(jump) != HirOp.Error && ReferenceEquals(HirTables.PlanOf(jump).Plan, this.target))
+                if (node is JumpKoto jump && binding.OpOf(jump) != HirOp.Error && ReferenceEquals(HirTables.JumpTarget(jump), this.target))
                 {
                     this.found = true;
                     return;

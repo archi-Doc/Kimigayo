@@ -69,8 +69,11 @@ internal sealed partial class MirBuilder
             case HirOp.If:
                 this.If(destination, (IfKoto)node, input);
                 break;
-            case HirOp.Match or HirOp.Try:
+            case HirOp.Match:
                 this.Match(destination, (MatchKoto)node, input);
+                break;
+            case HirOp.Try:
+                this.Try(destination, (TryKoto)node);
                 break;
             case HirOp.RuntimeTypeTest:
                 this.TypeTest(destination, (IsKoto)node);

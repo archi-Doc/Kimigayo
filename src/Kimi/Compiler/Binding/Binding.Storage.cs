@@ -666,8 +666,9 @@ public sealed partial class Binding
     // for the instance's arguments under each premise's own kind (SubstitutedPremise; SPEC 8.8.2), never an argument no premise names. A
     // demand that meets the running header is its re-entry, whose rule records the cycle (ReenterHeader); the request then answers as
     // before. Each Type is visited once per kind per walk (headerParts, this walk's own table), a declaration's storage once per instance
-    // and kind; a nested walk, begun by a header a demand binds, can only overwrite entries of headers it completes, so the walks of a pass
-    // stay bounded by the headers times the parts.
+    // and kind; a nested walk, begun by a header a demand binds, keeps its own frame (TypeMemo's contract), so the outer walk skips each
+    // part it met, whose revisit would only demand headers already completed; the walks of a pass stay bounded by the headers times the
+    // parts.
     // Temporary (DECISIONS BU-267): deleted with its gate when the proof's stored-Type reads demand the Signature query during the headers (R7-D2
     // d2 / C2 b, PLAN G381's removal).
     private void DemandContainedHeaders(BoundType type, IntrinsicKind kind, BindingScope scope)
@@ -776,6 +777,13 @@ public sealed partial class Binding
     {
         Span<BoundOrigin> single = [BoundOrigin.Static];
         return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, default, OccurrenceOrigins(owner, single));
+    }
+
+    // StoredType continuing the substitution query `query` (SubstituteContractReference's, in ContractType's frames).
+    private BoundType? StoredType(BoundType field, BoundType owner, uint query)
+    {
+        Span<BoundOrigin> single = [BoundOrigin.Static];
+        return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, OccurrenceOrigins(owner, single), query);
     }
 
     // Substitutes a stored Origin's declared slots and the binder's per-call atoms (PerCallImages): each atom becomes its SlotImage, a meet

@@ -28,7 +28,7 @@ public sealed class MatchArmKoto
 }
 
 /// <summary>Represents a <c>match</c> expression.</summary>
-public class MatchKoto : ExpressionKoto
+public sealed class MatchKoto : ExpressionKoto
 {
     /// <inheritdoc/>
     public override KotoKind Akind => KotoKind.Match;
@@ -112,7 +112,7 @@ public class MatchKoto : ExpressionKoto
 
     /// <summary>Attaches an arm's Pattern and Body as its parts.</summary>
     /// <param name="index">The arm's ordinal.</param>
-    private protected void AdoptArm(int index)
+    private void AdoptArm(int index)
     {
         this.Adopt(this.arms[index].Pattern, SelectionRole.Pattern, index);
         this.Adopt(this.arms[index].Body, SelectionRole.Body, index);

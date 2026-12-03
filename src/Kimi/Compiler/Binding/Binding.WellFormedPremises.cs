@@ -21,7 +21,7 @@ namespace Kimi.Compiler;
 // Invariants: lazy: an item is formed when MoveNext reaches it, so what a consumer adds between items (a bound, an obligation) is seen
 // by the holds after it, in the walk's order. A relation is held, and never an item, where it holds by itself, where the argument's
 // kept Origin satisfies it, or where the named function's definition proves it without its result premise (resultPremiseExcluded).
-// One query of wellFormedParts per enumeration and one of storedParts per borrow layer's stored walk: a pattern part met again beside
+// One query of wellFormedParts per enumeration and one per borrow layer's stored walk, a frame above it: a pattern part met again beside
 // the same argument part and substituted part is skipped (DECISIONS BU-132, R4-M164 U1e), as its first meet, complete in the query,
 // gave its premises, each of which the consumers keep once; so a pattern part is walked at most once per distinct argument part beside
 // it and change of its substituted part between consecutive meets of that pair, and whether that bounds a form whose argument parts
@@ -33,7 +33,6 @@ public sealed partial class Binding
     // The pattern parts one enumeration met, and those one borrow layer's stored walk met, each beside its argument part, with the
     // substituted part it last met that pair with (DECISIONS BU-55, BU-132, R4-M164 U1e).
     private readonly TypeMemo<(BoundType Pattern, BoundType? Argument), BoundType> wellFormedParts = new();
-    private readonly TypeMemo<(BoundType Pattern, BoundType? Argument), BoundType> storedParts = new();
 
     // The enumerations' frame stacks: a consumer may begin another enumeration between the items of one.
     private readonly ScratchBuffers<WellFormedFrame> wellFormedFrames = new();
@@ -139,7 +138,7 @@ public sealed partial class Binding
         {
             if (this.layer.Query != 0)
             {
-                this.binding.storedParts.End(this.layer.Query);
+                this.binding.wellFormedParts.End(this.layer.Query);
             }
 
             this.binding.wellFormedParts.End(this.query);
@@ -259,10 +258,10 @@ public sealed partial class Binding
                 {
                     if (this.layer.Query != 0)
                     {
-                        this.binding.storedParts.End(this.layer.Query); // The previous layer's stored walk has ended.
+                        this.binding.wellFormedParts.End(this.layer.Query); // The previous layer's stored walk has ended.
                     }
 
-                    this.layer = (outer, formed.Outer, RequiredCondition(formed.Condition), this.binding.storedParts.Begin(this.binding.storageVersion));
+                    this.layer = (outer, formed.Outer, RequiredCondition(formed.Condition), this.binding.wellFormedParts.Begin(this.binding.storageVersion));
                     this.EnterStored(pattern.Components[0], formed.Target, frame.Argument?.Components[0]); // The frame moves.
                 }
 
@@ -313,7 +312,7 @@ public sealed partial class Binding
             if (shaped && i < pattern.Components.Count)
             {
                 var child = argument?.Components[i];
-                if (FirstMet(this.binding.storedParts, pattern.Components[i], type.Components[i], child, this.layer.Query))
+                if (FirstMet(this.binding.wellFormedParts, pattern.Components[i], type.Components[i], child, this.layer.Query))
                 {
                     this.EnterStored(pattern.Components[i], type.Components[i], child); // The frame moves.
                 }
