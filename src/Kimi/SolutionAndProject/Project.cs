@@ -353,7 +353,7 @@ public partial class Project
                 return true;
             }
         }
-        catch (Exception ex) when (this.Faults(ex, null))
+        catch (Exception ex) when (this.Faults(ex, null, cancellationToken))
         {
             // The build's own result, after the results finalized at their own points: an empty owner with the fault, finalized over the
             // Emission partition, the last a build's compiler steps reach (a Library's build has none; an empty owner orders no record).
@@ -390,7 +390,7 @@ public partial class Project
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <returns>Whether the selected target passes front-end checks.</returns>
     internal bool Check(CheckContext context, CancellationToken cancellationToken)
-        => this.OwnResult((cancellationToken, context), context, static (project, s, diagnostics) => project.BuildSelectedTarget(false, s.cancellationToken, null, s.context, diagnostics));
+        => this.OwnResult((cancellationToken, context), context, cancellationToken, static (project, s, diagnostics) => project.BuildSelectedTarget(false, s.cancellationToken, null, s.context, diagnostics));
 
     /// <summary>Gets the artifact target (IMPL 20.3, SPEC 22 ¶1), published once: the row of the selected target
     /// (<see cref="ProjectFile.SelectTarget"/>), or null when the selection fails or its target has no row, whose artifacts are
@@ -404,10 +404,10 @@ public partial class Project
     /// <summary>The host rule of run and test (IMPL 20.3, 20.6.1; SPEC 22 ¶1: running or testing a program for a target whose executables
     /// this host does not run is Unsupported), before any build, generation or record write: the selected target is the host's row's
     /// (TargetProfile.Host). Otherwise the project's own result (Input partition) records the selection's failure or the location-only
-    /// Unsupported_Kd at the project.</summary>
+    /// Unsupported_Kd at the project. The rule observes no token, so it has no cancellation (DiagnosticFaults.IsCancellation).</summary>
     /// <returns>Whether the project's program may run on this host.</returns>
     internal bool RunsOnHost()
-        => this.OwnResult(0, null, static (project, _, diagnostics) =>
+        => this.OwnResult(0, null, CancellationToken.None, static (project, _, diagnostics) =>
         {
             if (project.SelectTarget(diagnostics) is not { } target)
             {
@@ -427,7 +427,7 @@ public partial class Project
     /// the generation records, the publication failure, or, for an exception publication does not classify (a broken contract code
     /// generation throws among them), the Faulted result as the front end's (DIAGNOSTICS rule 9; DECISIONS R5-M169). Emission is a later
     /// phase with its own result, rendered after the front-end result, for <c>kimi build</c>, <c>emit</c>, <c>run</c> and <c>test</c> alike
-    /// (R5 C0a).</summary>
+    /// (R5 C0a). Publication observes no token (a started publication keeps its code, IMPL 20.3), so it has no cancellation.</summary>
     /// <param name="compilation">The accepted compilation.</param>
     /// <param name="paths">The artifact paths, or null for the project's.</param>
     /// <param name="context">The check context, or null for a command.</param>
@@ -442,7 +442,7 @@ public partial class Project
                 return true;
             }
         }
-        catch (Exception ex) when (this.Faults(ex, context))
+        catch (Exception ex) when (this.Faults(ex, context, CancellationToken.None))
         {
             fault = ex;
         }
@@ -475,14 +475,14 @@ public partial class Project
     // is synchronous; do not build another async state machine around every compilation.
     // paths requests build artifacts, including a Library's record even when emit is false.
     private async Task<bool> BuildCore(bool emit, CancellationToken cancellationToken = default, ArtifactPaths? paths = null)
-        => this.OwnResult((emit, cancellationToken, paths), null, static (project, s, diagnostics) => project.BuildSelectedTarget(s.emit, s.cancellationToken, s.paths, null, diagnostics));
+        => this.OwnResult((emit, cancellationToken, paths), null, cancellationToken, static (project, s, diagnostics) => project.BuildSelectedTarget(s.emit, s.cancellationToken, s.paths, null, diagnostics));
 
     // The project's own result, the product's (its configuration, lock and target-selection records) or the test unit's (PrepareTests:
     // its configuration, TestSources, test-setting, test-identity, test-target and lock records), which body reports to its owner: a check
     // request's caller finalizes its own diagnostics; a command renders it here, with the fault of an exception that ends it, and returns
     // default (DIAGNOSTICS rule 9; R9-B2): the project's own checks', a target's report after its results (Emit), or a target's
     // preparation before its front end (BuildTarget's, whose own records are then not rendered: a known limit).
-    private TResult? OwnResult<TState, TResult>(TState state, CheckContext? context, Func<Project, TState, DiagnosticOwner, TResult> body)
+    private TResult? OwnResult<TState, TResult>(TState state, CheckContext? context, CancellationToken cancellationToken, Func<Project, TState, DiagnosticOwner, TResult> body)
     {
         var diagnostics = context?.Diagnostics ?? new DiagnosticOwner();
         Exception? fault = null;
@@ -490,7 +490,7 @@ public partial class Project
         {
             return body(this, state, diagnostics);
         }
-        catch (Exception ex) when (this.Faults(ex, context))
+        catch (Exception ex) when (this.Faults(ex, context, cancellationToken))
         {
             fault = ex;
             return default;
@@ -581,7 +581,7 @@ public partial class Project
             accepted = this.CheckFrontEnd(compilation, target, valid, testSources, graph, prepared, context);
             completed = true;
         }
-        catch (Exception ex) when (this.Faults(ex, context))
+        catch (Exception ex) when (this.Faults(ex, context, cancellationToken))
         {
             fault = ex;
         }
@@ -829,9 +829,10 @@ public partial class Project
 
     // SPEC 23.2.2, DIAGNOSTICS rule 9: a command renders an exception that ends a result (the project's own checks', the front end's, the
     // Emission result or the build's) as that result's fault, CheckFaulted_Kd, and then fails; a check request's caller (CheckService)
-    // handles its own, and cancellation propagates.
-    private bool Faults(Exception exception, CheckContext? context)
-        => context is null && this.kimigayo.RendersDiagnostics && exception is not OperationCanceledException;
+    // handles its own, and the command's cancellation, under the token the command passed to the result's operation, propagates
+    // (DiagnosticFaults.IsCancellation; an operation given none has no cancellation).
+    private bool Faults(Exception exception, CheckContext? context, CancellationToken cancellationToken)
+        => context is null && this.kimigayo.RendersDiagnostics && !DiagnosticFaults.IsCancellation(exception, cancellationToken);
 
     // IMPL 20.3, SPEC 23.2.2: a toolchain, output or configuration failure fails the build with the toolchain's message.
     private bool ToolchainFailed(Exception exception)

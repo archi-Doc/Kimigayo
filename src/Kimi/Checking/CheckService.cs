@@ -20,11 +20,12 @@ internal static class CheckService
     /// <param name="mode">The unit's mode.</param>
     /// <param name="debug">The unit's <c>Debug</c> setting.</param>
     /// <param name="inputs">The input source.</param>
-    /// <param name="cancellationToken">Cancels dependency resolution.</param>
+    /// <param name="cancellationToken">The check's cancellation: once it is cancelled, an <see cref="OperationCanceledException"/> leaves the
+    /// check; any other is the check's fault (<see cref="DiagnosticFaults.IsCancellation"/>).</param>
     /// <param name="collectHover">Whether to collect documentation and optional editor information.</param>
     /// <returns>The output.</returns>
     /// <exception cref="PendingInputException">The check needs an input with an event after its base.</exception>
-    /// <exception cref="OperationCanceledException">The check was cancelled; a cancelled check has no output (SPEC 23.2.2).</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled; a cancelled check has no output (SPEC 23.2.2).</exception>
     public static CheckOutput Run(Project project, string target, CheckMode mode, bool debug, CheckInputSource inputs, CancellationToken cancellationToken, bool collectHover = false)
     {
         if (!CompilerThread.IsCurrent)
@@ -50,7 +51,7 @@ internal static class CheckService
             // SPEC 23.2.2: a violated contract discards every partial record.
             return Faulted(ex.Fault, ex, location);
         }
-        catch (Exception ex) when (ex is not (PendingInputException or OperationCanceledException))
+        catch (Exception ex) when (ex is not PendingInputException && !DiagnosticFaults.IsCancellation(ex, cancellationToken))
         {
             failure = ex; // The check threw, before its front end or in it, while collection stayed intact: the valid records are kept.
         }
@@ -62,7 +63,7 @@ internal static class CheckService
             // reports its fallback where the command does, so a violation here is a defect of the check entry's input path.
             result = context.Diagnostics.Finalize(rejected: failure is null && !accepted);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
         {
             return Faulted(ex is DiagnosticContractException contract ? contract.Fault : DiagnosticFault.Collection, ex, location);
         }

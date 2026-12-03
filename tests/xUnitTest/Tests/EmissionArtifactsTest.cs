@@ -401,19 +401,23 @@ public sealed class EmissionArtifactsTest : IDisposable
     // InvalidOperationException at the report of the published pair (it escaped Generate; the pair stays, published before the report).
     // The test unit's own result (PrepareTests through Project.OwnResult, PLAN G1011) has the same fault path: its checks read a null
     // target list (it escaped the preparation; kimi test printed "Internal test runner error", 3).
+    // An OperationCanceledException is such an exception unless the command's token is cancelled (DECISIONS R9-M12, PLAN G1717): the
+    // report's line throws one under a live token (it escaped Generate by its type).
     [Theory]
     [InlineData("check: project checks", 0)]
     [InlineData("test: project checks", 0)]
     [InlineData("project checks", 0)]
     [InlineData("front end", 0)]
     [InlineData("report", 2)]
+    [InlineData("report, not cancelled", 2)]
     [InlineData("publication", 0)]
     public async Task AnExceptionEndsTheCommandsResultAsFaulted(string phase, int published)
     {
         var file = Path.Combine(this.directory, "Hello.kimiproj");
         File.WriteAllText(file, $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputPath=\"out/Hello.ll\"");
         File.WriteAllText(Path.Combine(this.directory, "main.kimi"), "::Kimi.Console.writeLine(\"Hello\")");
-        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = phase == "report" ? ("Generated LLVM inputs", DiagnosticContractTest.DiagnosticConsole.Fail) : null };
+        Action fail = phase == "report, not cancelled" ? static () => throw new OperationCanceledException() : DiagnosticContractTest.DiagnosticConsole.Fail;
+        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = phase.StartsWith("report", StringComparison.Ordinal) ? ("Generated LLVM inputs", fail) : null };
         Assert.True(Project.TryCreate(new Kimigayo(console), null, file, out var project));
         if (phase.EndsWith("project checks", StringComparison.Ordinal))
         {
