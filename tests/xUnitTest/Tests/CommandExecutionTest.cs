@@ -643,6 +643,9 @@ public sealed class CommandExecutionTest : IDisposable
         // input, which the synopsis takes or reports (IMPL 20.3, 20.3.1). A | word is a word like any other, as a value, an input or the
         // command word (the owner's O-627 (a)), and lsp takes no option (IMPL 20.3: --debugwait is unknown).
         // On kimi's own line the first word, an input, is an unknown command beside the invalid options (IMPL 20.3; PLAN G1703).
+        // A command's usage check (build's --Manifest and --Native forms, restore's one input) is reported beside the invalid options,
+        // over every value (SPEC 23.1.2; DECISIONS R9-M12): a word an unknown option leaves is an input restore counts (the owner's
+        // O-623 (a)), and a repeated --Debug's later true is a Debug option with --Manifest.
         // On a report row, the console is the row's whole text and standard output the row's output (test's summary line); standard
         // error is empty in every row, since the console is the host's.
         // A word that is not well-formed UTF-16 (<D800>, a lone surrogate; G1624, O-593 (a)) is an invalid option named by its position:
@@ -661,9 +664,11 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("check <lib> --Target <win> --Target <win>", 1, "report", "Repeated option: --Target")]
         [InlineData("check <lib> --Debug true --debug false", 1, "report", "Repeated option: --Debug")]
         [InlineData("build <lib> --Format json", 1, "report", "Unknown option: --Format")]
-        [InlineData("restore <lib> --Format json", 1, "report", "Unknown option: --Format")]
-        [InlineData("restore <lib> --Debug true", 1, "report", "Unknown option: --Debug")]
-        [InlineData("restore <lib> --locked true", 1, "report", "Unknown option: --locked")]
+        [InlineData("restore <lib> --Format json", 1, "report", "Unknown option: --Format\nRestore requires one .kimiproj input.")]
+        [InlineData("restore <lib> --Debug true", 1, "report", "Unknown option: --Debug\nRestore requires one .kimiproj input.")]
+        [InlineData("restore <lib> --locked true", 1, "report", "Unknown option: --locked\nRestore requires one .kimiproj input.")]
+        [InlineData("build --Manifest m.link.json --Debug false --Debug true", 1, "report", "Repeated option: --Debug\nUse kimi build --Manifest <file> without source, project, target, debug or lock options; generation settings come from the manifest.")]
+        [InlineData("build --Native n.link.json --Debug true --bogus", 1, "report", "Unknown option: --bogus\nkimi build --Native <Name.link.json> <input> is a native build's own child; the compiler starts it.")]
         [InlineData("check <lib> --Target --LlvmBin", 1, "report", "Missing value: --Target\n--LlvmBin was removed: Kimi carries its toolchain.")]
         [InlineData("check <lib> --Debug", 1, "report", "Missing value: --Debug")]
         [InlineData("check <lib> --Debug yes", 1, "report", "Invalid value: --Debug yes")]
@@ -1282,10 +1287,11 @@ public sealed class CommandExecutionTest : IDisposable
         // is read, on a host whose names hold one: a project or solution file name a selected directory lists is the selection's Input
         // error (check: Blocked, exit 1; test: its errors line, exit 2, where the test identity's normalization faulted); an existing
         // input path is an invalid option by its position; the invocation directory is the selection's Input error, and build --Native's
-        // input and pair made full from it are the command's (IMPL 20.3; O-593 (a)'s third read point); the temporary directory (TMP,
-        // TEMP) is the runner's first step (3), before the run directory, so nothing is stored. Each row's twin without <D800> passes,
-        // except build --Native's, which keeps the missing pair's failure ([Failure, ...], exit 1). Files ("|" between two): a .kimiproj
-        // is a library with one passing case, a .kimisln names P.kimiproj.
+        // input and pair made full from it are the command's (IMPL 20.3; O-593 (a)'s third read point), and test's --results-dir made
+        // full from it is collected with test's invalid options (SPEC 23.1.2; DECISIONS R9-M29); the temporary directory (TMP, TEMP) is
+        // the runner's first step (3), before the run directory, so nothing is stored. Each row's twin without <D800> passes, except
+        // build --Native's, which keeps the missing pair's failure ([Failure, ...], exit 1), and test --bogus's, which keeps its unknown
+        // option (exit 2). Files ("|" between two): a .kimiproj is a library with one passing case, a .kimisln names P.kimiproj.
         [Theory]
         [InlineData("check --Format json <root>/P", "P/P<D800>.kimiproj", null, null, 1, "Directory lists a file name that is not well-formed UTF-16: ")]
         [InlineData("check --Format json <root>/P", "P/P.kimiproj", null, null, 0, null)]
@@ -1299,6 +1305,8 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("check --Format json", "C/P.kimiproj", "C", null, 0, null)]
         [InlineData("build --Native P.link.json P.kimiproj", "C<D800>/P.kimiproj", "C<D800>", null, 1, "Invalid path: the invocation directory is not well-formed UTF-16")]
         [InlineData("build --Native P.link.json P.kimiproj", "C/P.kimiproj", "C", null, 1, "[\"Failure\",")]
+        [InlineData("test --list --bogus --results-dir R", "C<D800>/P.kimiproj", "C<D800>", null, 2, "Unknown option: --bogus\nInvalid path: the invocation directory is not well-formed UTF-16")]
+        [InlineData("test --list --bogus --results-dir R", "C/P.kimiproj", "C", null, 2, "Unknown option: --bogus")]
         [InlineData("test --Format json <root>/P", "P/P.kimiproj", null, "T<D800>", 3, "Invalid temporary directory: not well-formed UTF-16")]
         [InlineData("test --Format json <root>/P", "P/P.kimiproj", null, "T", 0, null)]
         public async Task HostTextThatIsNotWellFormedFailsWhereItIsRead(string line, string files, string? current, string? temporary, int expected, string? text)
