@@ -383,7 +383,7 @@ public sealed partial class Binding
                     }
                 }
 
-                var lower = this.StrongestLowerBound(floors.AsSpan(0, count), use, inference.Comparison, out var pair);
+                var lower = this.StrongestLowerBound(floors.AsSpan(0, count), use, inference.Comparison, 0, out var pair);
                 ComparisonFailure conflict = default;
                 for (var (i, k) = (0, 0); pair.Floor >= 0 && i < inference.Bounds.Count; i++)
                 {
@@ -692,18 +692,18 @@ public sealed partial class Binding
     // SPEC 15.3.6 (DECISIONS BU-221): of `lowers` in their order, the lower bound proven to outlive every other: each one proven to outlive
     // the one held so far replaces it; once a pair is incomparable (`conflict`: the one held and the first lower bound that neither outlives
     // nor is outlived by it, as indices; (-1, -1) with none), the first one proven to outlive every lower bound, whatever the order, none
-    // when none is. Proofs at `use` in `comparison`.
-    private BoundOrigin? StrongestLowerBound(ReadOnlySpan<BoundOrigin> lowers, Koto use, in CallableInstance comparison, out (int Lower, int Floor) conflict)
+    // when none is. Proofs at `use` in `comparison`, in the case `condition` (SPEC 15.6.5; 0: every case).
+    private BoundOrigin? StrongestLowerBound(ReadOnlySpan<BoundOrigin> lowers, Koto use, in CallableInstance comparison, ulong condition, out (int Lower, int Floor) conflict)
     {
         conflict = (-1, -1);
         var held = -1;
         for (var i = 0; i < lowers.Length; i++)
         {
-            if (held < 0 || this.ProvesOriginOutlives(lowers[i], lowers[held], use, this.formingBody, comparison))
+            if (held < 0 || this.ProvesOriginOutlives(lowers[i], lowers[held], use, this.formingBody, comparison, condition))
             {
                 held = i;
             }
-            else if (conflict.Floor < 0 && !this.ProvesOriginOutlives(lowers[held], lowers[i], use, this.formingBody, comparison))
+            else if (conflict.Floor < 0 && !this.ProvesOriginOutlives(lowers[held], lowers[i], use, this.formingBody, comparison, condition))
             {
                 conflict = (held, i);
             }
@@ -719,7 +719,7 @@ public sealed partial class Binding
             var every = true;
             for (var k = 0; every && k < lowers.Length; k++)
             {
-                every = this.ProvesOriginOutlives(lowers[i], lowers[k], use, this.formingBody, comparison);
+                every = this.ProvesOriginOutlives(lowers[i], lowers[k], use, this.formingBody, comparison, condition);
             }
 
             if (every)

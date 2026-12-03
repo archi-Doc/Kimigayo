@@ -368,7 +368,7 @@ Each concrete Closure has one minimum **Call Receiver Requirement**, from all re
 
 A Move on any possible path requires Consuming. Where a conditional acquisition plan ([§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects)) gives admitted cases different effects, each case has its own requirement, and every use is checked in every case ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)); for example, a bare acquisition of a captured value whose Type is a pair layer makes the call Exclusive exactly in the cases where it Reborrows.
 
-The requirement comes from the operations, never from the receiver they would run under: deciding it, a path from an environment binding has no receiver layer. Exclusive access includes an exclusive Borrow or Reborrow, a `uniq/Self` receiver and a `match` or `for` Subject in Exclusive mode, which a Subject reached from an environment binding takes from that binding's own layers ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)), also when the arms or the loop body only read and whatever the iteration entry does. It also includes an access that needs write capability (a write, a Take, an in-place destruction or an exclusive borrow) through a raw pointer read from the environment or derived from it ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions) condition 3). In a Shared call such a pointer is read past `ref/Self` and has no write authority, so these accesses make the call Exclusive, and a read leaves it Shared. An access that a call's operation contract ([§5.2](05-raw-pointers-and-unsafe-memory.md#52-raw-places)) performs through such a pointer passed to it as an argument counts as the body's own: `Raw.initialize(p, v)` writes through `p`. A pointer read through a raw Place that the environment reaches is treated as read from the environment for the requirement, whatever authority §5.2.1 gives it: its write-capability accesses make the call Exclusive too. Deciding the requirement, a pointer that a call to a function with a body returns is not derived from that call's arguments, even when the function computes it from one; a write through it that has no write authority under §5.2.1 condition 3 is undefined at run time.
+The requirement comes from the operations, never from the receiver they would run under: deciding it, a path from an environment binding has no receiver layer. Exclusive access includes an exclusive Borrow or Reborrow, a `uniq/Self` receiver and a `match` or `for` Subject in Exclusive mode, which a Subject reached from an environment binding takes from that binding's own layers ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)), also when the arms or the loop body only read and whatever the iteration entry does. What the environment reaches ends at a raw layer: an access through a raw pointer ([§5.2](05-raw-pointers-and-unsafe-memory.md#52-raw-places)), whether the body or a call's operation contract performs it, leaves the requirement unchanged, whichever pointer it uses. Whether such an access is defined is decided by [§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions) alone: in a Shared call the environment lies past `ref/Self` ([§15.8.2](15-ownership-and-lifetime-analysis.md#1582-closure-dependencies)), so a write, Take, in-place destruction or exclusive borrow through a pointer read from it or derived from one, or through the address of a Place it reaches, exceeds its authority (condition 3) and is undefined behavior, not an error.
 
 A direct call acquires the receiver like a method receiver ([§7.3.3](#733-method-calls)). An owned Closure Place is borrowed shared for a Shared call and exclusively for an Exclusive call when its lending point is exclusively writable ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)); `uniq/F` and `ref/F` values are Reborrowed, and `ref/F` cannot supply an Exclusive call. A Consuming call Copies a Copy Closure and otherwise needs `c@move()`.
 
@@ -393,10 +393,10 @@ let p = cell@raw
 let peek = func [p] () -> i32
     unsafe => return *p              // Shared: a read through a pointer read from the environment.
 let poke = func [p] ()
-    unsafe => *p = 1                 // Exclusive: a write needs write capability.
+    unsafe => *p = 1                 // Shared: an access through a raw pointer leaves the requirement unchanged.
 let fresh = Raw.allocate<i32>(1)
 let fill = func [fresh] ()
-    unsafe => Raw.initialize(fresh, 1)   // Exclusive: the operation contract writes through fresh.
+    unsafe => Raw.initialize(fresh, 1)   // Shared: so does an access the operation contract performs.
 var values: Array<i32> = [1, 2]
 let all = values@uniq
 let total = func [all] () -> i32
@@ -404,8 +404,8 @@ let total = func [all] () -> i32
     for v in all => sum += v         // Exclusive: an Exclusive-mode Subject, although the body only reads.
     return sum
 let first = peek()
-// poke()                           // Error: an Exclusive call of a let Closure.
-// fill()                           // Error: an Exclusive call of a let Closure.
+poke()                              // Undefined behavior: p, read past ref/Self, has no write authority (§5.2.1 condition 3).
+fill()                              // Undefined behavior: as for poke().
 // let sum = total()                // Error: an Exclusive call of a let Closure.
 ```
 

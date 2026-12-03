@@ -214,8 +214,7 @@ public sealed partial class Binding
 
     // The Type a Field Place's step projects from (FailedField): the Type Binding resolved the selection on, below every layer, as the
     // publisher counts a projected receiver's layers (HirPublisher.Layers): a member access's receiver, or an accessor's `self` for its
-    // `storage`; null for another node. Where the receiver's MIR Place has another Type (a Type parameter an identity premise makes the
-    // struct, BU-72), the builder's Field step indexes nothing and gives its located Unsupported_Kd (MirBuilder.Field).
+    // `storage`; null for another node. The receiver's MIR Place has the identical Type its body's scope makes it (DECISIONS R7-M157).
     private static BoundType? FieldReceiver(Koto node, BindingSymbol symbol)
     {
         var type = symbol.Kind == BindingSymbolKind.Storage

@@ -19,7 +19,7 @@ public partial class Project
     internal Compilation? PrepareTests(CancellationToken cancellationToken, CheckContext? context)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return this.OwnResult((cancellationToken, context), context, static (project, s, diagnostics) => project.PrepareTests(s.cancellationToken, s.context, diagnostics));
+        return this.OwnResult((cancellationToken, context), context, cancellationToken, static (project, s, diagnostics) => project.PrepareTests(s.cancellationToken, s.context, diagnostics));
     }
 
     // The product build's preparation sequence (BuildSelectedTarget) with the test settings: each failure is its own record (SPEC 23.1.2),

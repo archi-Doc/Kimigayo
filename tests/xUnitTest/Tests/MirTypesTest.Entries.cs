@@ -23,7 +23,8 @@ public sealed partial class MirTypesTest
     // a Field-less Type's argument (`E0<>`) and past a shared reference (`ref/`): every entry past a step gives its mode's fact, and only the
     // value's own storage goes past it; a Type argument has no address, so it gives Loan facts in the value's own storage, and stays
     // Exclusive past an exclusive reference, where a call may replace the whole value. Past an exclusive reference every part that may hold
-    // a Loan is the write fact, and past a shared reference only the Loan remains. Answers: "-" no Loan, else the guard.
+    // a Loan is the write fact, and past a shared reference only the Loan remains. A raw layer carries no Loan, and an owning one passes
+    // its pointee on as stored content (SPEC 15.6, S2-h13, S2-h14; raw C A3b). Answers: "-" no Loan, else the guard.
     [Fact]
     public void TheGuardReadsEachEntryInItsMode()
     {
@@ -39,19 +40,19 @@ public sealed partial class MirTypesTest
             ("UniqSlice<ref/i32 during a>", "Through", "Through", "None"), ("Array<ref/i32 during a>", "None", "Through", "None"),
             ($"Array<{Exclusive}>", "Through", "Through", "None"), ("Dictionary<i32, ref/i32 during a>", "None", "Through", "None"),
             ($"Dictionary<i32, {Exclusive}>", "Through", "Through", "None"), ("() -> ()", "Through", "Through", "None"),
-            ("raw/u8", "None", "Through", "None"), ("raw/(ref/i32 during a)", "Through", "Through", "None"), ($"raw/({Exclusive})", "Through", "Through", "None"),
-            ("raw/u8 during static", "None", "Through", "None"), ("raw/(ref/i32 during a) during static", "Through", "Through", "None"),
+            ("raw/u8", "-", "None", "-"), ("raw/(ref/i32 during a)", "-", "None", "-"), ($"raw/({Exclusive})", "-", "None", "-"),
+            ("raw/u8 during static", "-", "None", "-"), ("raw/(ref/i32 during a) during static", "-", "None", "-"),
             ("E0<i32>", "-", "None", "-"), ("E0<ref/i32 during a>", "None", "Through", "None"), ($"E0<{Exclusive}>", "None", "Through", "None"),
-            ("E0<raw/u8>", "None", "Through", "None"), ("W<ref/i32 during a>", "None", "Through", "None"), ($"W<{Exclusive}>", "Through", "Through", "None"),
+            ("E0<raw/u8>", "-", "None", "-"), ("W<ref/i32 during a>", "None", "Through", "None"), ($"W<{Exclusive}>", "Through", "Through", "None"),
             ("En<ref/i32 during a>", "None", "Through", "None"), ($"En<{Exclusive}>", "Through", "Through", "None"),
             ("Loan<ref/i32 during a>", "None", "Through", "None"), ($"Loan<{Exclusive}>", "None", "Through", "None"),
-            ("Owned<i32>", "None", "Through", "None"), ("Owned<ref/i32 during a>", "None", "Through", "None"), ($"Owned<{Exclusive}>", "Through", "Through", "None"),
+            ("Owned<i32>", "-", "None", "-"), ("Owned<ref/i32 during a>", "None", "Through", "None"), ($"Owned<{Exclusive}>", "Through", "Through", "None"),
             ("OwnedO during a", "Through", "Through", "None"), ("RefKept<ref/i32 during a>", "None", "Through", "None"),
-            ("UniqKept<ref/i32 during a>", "Through", "Through", "None"), ("UniqKept<i32>", "None", "Through", "None"),
-            ("Cursor<i32>", "Through", "Through", "None"), ("Cursor<ref/i32 during a>", "Through", "Through", "None"), ("TF", "Through", "Through", "None"),
-            ("AF", "None", "Through", "None"), ("AL", "Through", "Through", "None"), ("FT<raw/u8>", "None", "Through", "None"),
-            ("W<(i32, raw/u8)>", "None", "Through", "None"), ("EP", "Through", "Through", "None"),
-            ("Text.HeapBuffer", "None", "Through", "None"),
+            ("UniqKept<ref/i32 during a>", "None", "Through", "None"), ("UniqKept<i32>", "None", "Through", "None"),
+            ("Cursor<i32>", "-", "None", "-"), ("Cursor<ref/i32 during a>", "None", "Through", "None"), ("TF", "-", "None", "-"),
+            ("AF", "-", "None", "-"), ("AL", "-", "None", "-"), ("FT<raw/u8>", "-", "None", "-"),
+            ("W<(i32, raw/u8)>", "-", "None", "-"), ("EP", "-", "None", "-"),
+            ("Text.HeapBuffer", "-", "None", "-"),
         ];
         var parameters = forms.SelectMany(static (x, i) => new[] { $"own{i}: {x.Type}", $"uni{i}: uniq/({x.Type}) during a", $"arg{i}: E0<{x.Type}>", $"sha{i}: ref/({x.Type}) during a" });
         var (body, c) = Probe(EntryForms + $"func probe({string.Join(", ", parameters)})\n    return\n");

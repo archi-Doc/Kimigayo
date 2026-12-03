@@ -612,7 +612,7 @@ public sealed partial class Binding
         return Complete(call, result);
     }
 
-    // SPEC 10.4, 23.1.2: the Ambiguous outcome of a call's selection. Under the argument probe a nested call waits (DeferNestedCall);
+    // SPEC 10.4, 23.1.2: the Ambiguous outcome of a call's selection. At a classified position a nested call waits (DeferNestedCall);
     // otherwise the kept candidates explain the failed selection, a failed argument part included (rule W, DECISIONS BU-79).
     private BoundType? CompleteAmbiguous(in CallEvaluation evaluation)
     {

@@ -56,13 +56,15 @@ public sealed partial class MirOriginsTest
     public void AFailingChainAtAnEnclosingCallRegionIsTheLocatedLimit(string source, string problem)
         => Assert.Equal([problem], Origins(MirBuildTest.Compile(source + Main)));
 
-    // SPEC 15.3.6, 15.4.4 and 15.6.5's Closure sentence (PLAN G1544): a call's region with no candidate that a local's declaration fixed is
-    // no call region still forming (Binding.FormingCallRegion), so the view's row 6 leaves it unmarked and A5 judges a failing chain at it
-    // in the Closure's body as its own record, Unknown: an annotated local (`let k: ref/i32`, its declared region fixed to the call's) and
-    // a meet's operand (`choose` fixes k's region to the meet of the call's region and p).
+    // SPEC 15.3.6, 15.4.4 and 15.6.5's Closure sentence (PLAN G1544; FCR's F1): a call's region that a local's declaration fixed is no
+    // call region still forming (Binding.FormingCallRegion), whatever bounds it records, so the view's row 6 leaves it unmarked and A5
+    // judges a failing chain at it in the Closure's body as its own record, Unknown: an annotated local (`let k: ref/i32`, its declared
+    // region fixed to the call's), a meet's operand (`choose` fixes k's region to the meet of the call's region and p) and a region with
+    // a recorded bound (keep0's waiting fit, WaitedSolution's cap12).
     [Theory]
     [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc f() -> i32\n    let k: ref/i32 = constant()\n    let g = func () -> ref/i32 during static => k\n    return 0\n", "UnprovenOriginRelation_Kd k")]
     [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc choose(x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during (a and b) => x\nfunc f(p: ref/i32) -> i32\n    let k = choose(constant(), p)\n    let g = func () -> ref/i32 during p => k\n    return 0\n", "UnprovenOriginRelation_Kd k")]
+    [InlineData("func keep0(x: Option<ref/(ref/i32 during k) during c>) -> ref/i32 during k => $abort(\"no\")\nfunc f(p: ref/i32) -> i32\n    var a = p\n    let r = keep0(.Some(a@ref))\n    let g = func [r] (q: ref/i32) -> ref/i32 during q => r\n    return 0\n", "UnprovenOriginRelation_Kd r")]
     public void AFailingChainAtACallRegionADeclarationFixedIsItsOwnRecord(string source, string problem)
         => Assert.Equal([problem], Origins(MirBuildTest.Compile(source + Main)));
 
