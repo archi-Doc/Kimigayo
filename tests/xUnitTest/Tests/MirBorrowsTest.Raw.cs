@@ -2542,8 +2542,9 @@ public sealed partial class MirBorrowsTest
     // A3a's commit 2 the raw value carried its parents and the address of its Place (15.6 Addresses), and a write through it reached
     // them, so the FIRST A3a rows kept their base cells (e2 5:5, f2i01 9:5, f7Closure 7:5, e7 11:5, x5 5:5, bodyWriteUsed 9:5). bodywrite
     // and f9twinref are (b′)'s guards (a body-formed pointer names nothing, so nothing is reached through it); rawparamread reads through
-    // a raw parameter, which keeps E until A3b (Q1 (a)). The whole programs (raw C corpus e2, f2-i01, f7-closure, e7 and x5; design §3's
-    // probes), their LABEL comment lines left out.
+    // a raw parameter, which keeps E until A3b (Q1 (a)). A3b's rows (design §3.1) keep their base cells until A3b's commit 2: ringPeek,
+    // q1Keep, rawFieldDeref and rawPartUse (V or F), and the I guards refPartUse and slotGet, which must not move. The whole programs (raw
+    // C corpus e2, f2-i01, f7-closure, e7 and x5; A3a's and A3b's design probes), their LABEL comment lines left out.
     [Theory]
     [InlineData("e2", "")] // F (S1-h18, the plan's hole): valid, undefined at the write through p. FIRST A3a.
     [InlineData("f2i01", "")] // V (S1-h18): `w@follow@raw` keeps no Loan live. FIRST A3a (base 9:5; 6:5, 10:5 and 10:10 went before A3a's base).
@@ -2554,6 +2555,13 @@ public sealed partial class MirBorrowsTest
     [InlineData("bodyWriteUsed", "")] // UB by S1-h20 (the write through p retains nothing). FIRST A3a.
     [InlineData("f9TwinRef", "")] // V ((b′)): pp names nothing, so q reads nothing and the write through q reaches nothing. Must stay accepted.
     [InlineData("rawParamRead", "9:5")] // A read through a raw parameter reaches E until A3b (Q1 (a)); it stays at A3a.
+    [InlineData("ringPeek", "11:5")] // V (S2-h13: a raw pointer carries no Loan, alone; J1): p carries nothing past `x = 2`. FIRST A3b.
+    [InlineData("q1Keep", "9:5")] // F (S1-h27, Q1 (a)): s, read through the raw parameter, carries nothing, so keep stores nothing of E. FIRST A3b.
+    [InlineData("rawFieldDeref", "14:5")] // F (S1-h27): e, read through h.p, carries nothing. FIRST A3b (its 10:5, V as rawFieldHeld, went before A3b's base).
+    [InlineData("rawFieldHeld", "")] // V (S2-h13, h14): h's raw Field keeps no Loan; its 9:5 and 11:5 went before A3b's base.
+    [InlineData("rawPartUse", "4:5")] // V (S2-h13: no Loan as a part of a value): reading t.0 is no use of t. FIRST A3b.
+    [InlineData("refPartUse", "4:5")] // I (15.6 Holders): t.1 is a safe reference, so reading it uses t. Must not move.
+    [InlineData("slotGet", "13:5")] // I (S1-h27): the dependency the `Loan<T>` Field and get's signature state keeps x's Loan in r. Must not move.
     public void ARawPointerKeepsNoLoan(string form, string expected)
         => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(RawPointerForms[form])}]");
 
@@ -3803,6 +3811,104 @@ public sealed partial class MirBorrowsTest
                     q@follow = y@ref
                 y = 5
             public func main() => ()
+            """,
+        ["ringPeek"] = """
+            struct Ring {o}
+                let loan: Loan<ref/i32 during o>
+                public let data: raw/i32 during o
+                public init(target: ref/i32 during o)
+                    self.loan = Loan.init(target)
+                    self.data = target@follow@raw
+            func peek()
+                var x: i32 = 1
+                let ring = Ring.init(target: x@ref)
+                let p = ring.data
+                x = 2
+                inspect(p)
+            public func main() => ()
+            func inspect<T>(value: T) => ()
+            """,
+        ["q1Keep"] = """
+            func keep(slot: uniq/(ref/i32 during a), v: ref/i32 during a)
+                slot@follow = v
+            func q1(p: raw/(uniq/i32 during a))
+                var y: i32 = 1
+                let m: raw/(uniq/(ref/i32)) = p@raw/(uniq/(ref/i32))
+                unsafe
+                    let s = *m
+                    keep(s, y@ref)
+                y = 2
+            public func main() => ()
+            func inspect<T>(value: T) => ()
+            """,
+        ["rawFieldDeref"] = """
+            struct HL {a}
+                public var r: ref/(ref/i32 during a) during a
+                public var p: raw/(ref/i32 during a)
+                public init(r: ref/(ref/i32 during a) during a)
+                    self.r = r
+                    self.p = null
+            func rawFieldDeref()
+                var y: i32 = 1
+                var z: i32 = 2
+                let s: ref/i32 = y@ref
+                let h = HL.init(s@ref)
+                var e: ref/i32 = z@ref
+                unsafe => e = *h.p
+                y = 5
+                inspect(e)
+            public func main() => ()
+            func inspect<T>(value: T) => ()
+            """,
+        ["rawFieldHeld"] = """
+            struct HL {a}
+                public var r: ref/(ref/i32 during a) during a
+                public var p: raw/(ref/i32 during a)
+                public init(r: ref/(ref/i32 during a) during a)
+                    self.r = r
+                    self.p = null
+            func rawFieldDeref()
+                var y: i32 = 1
+                let s: ref/i32 = y@ref
+                let h = HL.init(s@ref)
+                y = 5
+            public func main() => ()
+            """,
+        ["rawPartUse"] = """
+            func f()
+                var y: i32 = 1
+                let t: (raw/i32, ref/i32) = (null, y@ref)
+                y = 2
+                inspect(t.0)
+            public func main() => ()
+            func inspect<T>(value: T) => ()
+            """,
+        ["refPartUse"] = """
+            func f()
+                var y: i32 = 1
+                let t: (raw/i32, ref/i32) = (null, y@ref)
+                y = 2
+                inspect(t.1)
+            public func main() => ()
+            func inspect<T>(value: T) => ()
+            """,
+        ["slotGet"] = """
+            struct Slot {a}
+                let loan: Loan<ref/i32 during a>
+                let p: raw/i32
+                public init(target: ref/i32 during a)
+                    self.loan = Loan.init(target)
+                    self.p = target@follow@raw
+                public func get(self: ref/Self) -> ref/i32 during a
+                    unsafe => return (*self.p)@ref
+            func slotGet()
+                var x: i32 = 1
+                let s = Slot.init(target: x@ref)
+                let r = s.get()
+                x = 2
+                inspect(r)
+            public func main() => ()
+            func inspect<T>(value: T) => ()
             """,
         ["noneWrite2"] = """
             func noneWrite()

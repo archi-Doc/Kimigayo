@@ -1016,7 +1016,13 @@ public sealed partial class MirBorrowsTest
     // fact where the instance has an Origin argument (P1: keepPhantom's `y = 5`, which no part names; its `inspect(w)` errs on dev too).
     // A raw layer stating no Origin that the declaration writes retains nothing, a result or storage holding a value through a raw layer
     // only at an owning raw layer's pointee (S2-h2, S1-h11; B1a removed the write fact, S1-h12 and S1-h16): rawBufDead, and a layer
-    // written in a Type argument of the declaration's own Field or Case payload (nestedDead, optionalDead), are accepted.
+    // written in a Type argument of the declaration's own Field or Case payload (nestedDead, optionalDead), are accepted. Beside a layer the
+    // declaration writes (raw C ruling 38 item 3, A3b design r3.3): beside's `var x = 1` is V (h keeps x's Loan through its Origin slot and
+    // ends before x; the raw layer p retains nothing, S2-h2, S2-h13) and its `z = 5` I (a safe reference's Loan, used by `h.look()`);
+    // loanField's `var y = 1` is V as beside's `var x = 1` (the `Loan<>` Field keeps y's Loan) and its `z = 5` I (a `Loan<>` Loan);
+    // phantomRaw's both are V (15.3.5: a Phantom slot grants no Loan; S2-h2, S2-h13); rawAbove's `z = 5` is V (S2-h2: no storage of `RA<T>`
+    // holds a T outside a non-owning raw layer) and control's (rawBufDead with a later use) V (S2-h2, S1-h16). Each V record went before
+    // A3b's base; the two I records stay.
     [Fact]
     public void AStoredRawLayerIsReadByItsStep()
     {
@@ -1038,6 +1044,33 @@ public sealed partial class MirBorrowsTest
                 var data: raw/u8
                 public init() => self.data = null
                 public func put<T>(self: uniq/Self, value: T) => ()
+                public func look(self: ref/Self) => ()
+            struct Beside {o}
+                var w: ref/i32 during o
+                var p: raw/u8
+                public init(a: ref/i32 during o)
+                    self.w = a
+                    self.p = null
+                public func put(self: uniq/Self, value: ref/i32 during o) => ()
+                public func look(self: ref/Self) => ()
+            struct LW {o}
+                var p: raw/u8
+                let loan: Loan<uniq/i32 during o>
+                public init(anchor: uniq/i32 during o)
+                    self.p = null
+                    self.loan = Loan<uniq/i32 during o>.init(anchor)
+                public func put(self: uniq/Self, value: uniq/i32 during o) => ()
+                public func look(self: ref/Self) => ()
+            struct PH {o}
+                var p: raw/u8
+                public init(a: ref/i32 during o) => self.p = null
+                public func put(self: uniq/Self, value: ref/i32 during o) => ()
+                public func look(self: ref/Self) => ()
+            struct RA<T>
+                var p: raw/T
+                public init() => self.p = null
+                public func put(self: uniq/Self, value: T) => ()
+                public func look(self: ref/Self) => ()
             struct Wrap<E>
                 var value: E
                 public init(value: E) => self.value = value@move
@@ -1093,10 +1126,44 @@ public sealed partial class MirBorrowsTest
                 var h = HoldOpt.init()
                 h.put(z@ref)
                 z = 5
+            func beside()
+                var x = 1
+                var z = 3
+                var h = Beside.init(x@ref)
+                h.put(z@ref)
+                z = 5
+                h.look()
+            func loanField()
+                var y = 1
+                var z = 3
+                var h = LW.init(y@uniq)
+                h.put(z@uniq)
+                z = 5
+                h.look()
+            func phantomRaw()
+                var x = 1
+                var z = 3
+                var h = PH.init(x@ref)
+                h.put(z@ref)
+                z = 5
+                h.look()
+            func rawAbove()
+                var z = 3
+                var h = RA<ref/i32>.init()
+                h.put(z@ref)
+                z = 5
+                h.look()
+            func control()
+                var z = 3
+                var b = RawBuf.init()
+                b.put(z@ref)
+                z = 5
+                b.look()
             """);
         Assert.Equal(
             [
                 "erased: z = 5", "erased: inspect(w1)", "typed: z = 5", "typed: inspect(w1)", "keepPhantom: y = 5", "keepPhantom: inspect(w)",
+                "beside: z = 5", "loanField: z = 5",
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }

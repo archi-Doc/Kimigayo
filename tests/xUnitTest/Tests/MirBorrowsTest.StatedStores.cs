@@ -85,6 +85,8 @@ public sealed partial class MirBorrowsTest
             q.1()
         func mks(p: raw/u8) -> raw/u8 during static
             unsafe => return Raw.allocate<u8>(8)@(raw/u8 during static)
+        func usew(v: (raw/u8, u64)) => ()
+        func writeTup(target: uniq/((raw/u8, u64)) during a, q: raw/u8 during a) => ()
         func endOk()
             var spare: raw/u8 = null
             write(spare@uniq, null)
@@ -223,6 +225,10 @@ public sealed partial class MirBorrowsTest
             var spare: raw/u8 = null
             write(spare@uniq, null)
             usep(spare)
+        func readWhole()
+            var spare: (raw/u8, u64) = (null, 0@u64)
+            writeTup(spare@uniq, null)
+            usew(spare)
         func constructorReadBad()
             var spare: raw/u8 = null
             var x = WriterC.init(target: spare@uniq, q: null)
@@ -833,6 +839,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("calledBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("allocatedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("readBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("readWhole", "")] // V by readBad's text (S2-h2); a whole, non-raw read of spare, which (V) and (L) do not touch. Its 6:5 (ST-3's residue in A3b's design) went before A3b's base, with readBad's.
     [InlineData("constructorReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("unrelatedReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("secondHolderBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
