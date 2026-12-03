@@ -69,11 +69,12 @@ public sealed partial class Binding
         }
 
         var parameters = this.RentTypes(function.Parameters.Count);
+        var signature = new FnSig(function);
         try
         {
             for (var i = 0; i < function.Parameters.Count; i++)
             {
-                if (function.Parameters[i].Type.BoundType is not { } parameter || this.ItemType(parameter, type, function) is not { } bound)
+                if (this.ParameterOf(signature, i) is not { } parameter || this.ItemType(parameter, type, function) is not { } bound)
                 {
                     return null;
                 }
