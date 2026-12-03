@@ -292,6 +292,7 @@ public class NeverContinuationTest
     [InlineData("let t = if c => [\"k\": a] else => [\"k\": (return 1)]", "[\"k\": (return 1)]", "Dictionary<string, i64>")]
     [InlineData("let t = if c => (a, [\"k\": a]) else => (a, [\"k\": (return 1)])", "[\"k\": (return 1)]", "Dictionary<string, i64>")]
     [InlineData("let t = if c => [1, 2] else => [(return 1)]", "[(return 1)]", "Array<i32>")]
+    [InlineData("let t = if c => [] else => [(return 1)]", "[(return 1)]", "Array<Never>")] // SPEC 4.3.1: a place only Never reaches is Never (PLAN G1123 (a)).
     public void ANeverElementLiteralTakesItsJoinsType(string statement, string literal, string type = "(i64, i64)")
     {
         var c = MirBuildTest.Compile(Joins + statement + "\n    return 0\n");
@@ -399,15 +400,16 @@ public class NeverContinuationTest
     }
 
     // DECISIONS BU-9 r1, BU-43: a failed part is no waiting part, so no Type is formed over it and no literal is bound twice; its join
-    // rests on it, and so does each source of that join that holds no literal: the program keeps the failed part's one record.
+    // rests on it, and so does each source of that join that holds no literal: the program keeps the failed part's one record. An empty
+    // literal at a place no other part reaches has no Type (SPEC 4.3.1, 14.9.2 step 4): its own record (PLAN G1123 (a)).
     [Theory]
+    [InlineData("let t = if c => (missing, (return 1)) else => ((return 2), [a])")]
     [InlineData("let t = if c => ([], (return 1)) else => ((return 2), [a])")]
-    [InlineData("let t = if c => [] else => [(return 1)]")]
     public void AFailedPartIsNoWaitingPart(string statement)
     {
         var source = "func f(c: bool, a: i64) -> i64\n    " + statement + "\n    return 0\npublic func main() => ()\n";
         var diagnostic = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(nameof(DiagnosticCode.Unsupported_Kd), diagnostic.Code);
+        Assert.Equal(nameof(DiagnosticCode.UnresolvedBinding_Kd), diagnostic.Code);
     }
 
     // SPEC 3.8: Never is a subtype of no other Type, at any depth: a Type holding Never relates only by identity, a Function Type's result
