@@ -17,7 +17,7 @@ public contract Utf8Format
 #Lang("WriteWindow")
 public struct WriteWindow {source}
     Self is not ObjectPayload
-    let state: raw/u8 during source
+    let state: raw/u8
     let start: isize
     public var written: isize
         private set
@@ -29,7 +29,7 @@ public struct WriteWindow {source}
     ///
     /// - safety: `state` addresses a `Text.FixedBuffer` or a `Text.HeapBuffer` in what `source` covers, with write
     ///   authority, whose capacity holds `start + remaining` bytes (SPEC 5.2.1, 22.9.4).
-    internal init(state: raw/u8 during source, start: isize, remaining: isize)
+    internal init(state: raw/u8, start: isize, remaining: isize)
         self.state = state
         self.start = start
         self.written = 0
@@ -269,7 +269,7 @@ public group Text
     public struct FixedBuffer {source}
         Self is BufferWriter
         Self is not ObjectPayload
-        let data: raw/u8 during source
+        let data: raw/u8
         public let capacity: isize
         public var length: isize
             private set
@@ -280,7 +280,7 @@ public group Text
         ///
         /// - safety: `data` addresses `capacity` initialized bytes in what `source` covers, with write authority
         ///   (SPEC 5.2.1, 22.9.2).
-        internal init(data: raw/u8 during source, capacity: isize)
+        internal init(data: raw/u8, capacity: isize)
             self.data = data
             self.capacity = capacity
             self.length = 0
