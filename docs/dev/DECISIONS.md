@@ -39443,9 +39443,10 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     defect.
   - A read of a user's input is classified by one predicate, `CheckInputSource.IsReadFailure` (I/O, access, a path the host cannot
     name), applied only around the read: by the command layer's selection, `DependencyResolver` (with `TinyhandException`)
-    and the language server's `DiskReader` (its five lists). `Project`'s source reads keep their I/O and access
-    kinds (a listed path cannot fail to be named; a null one is a caller's broken contract, the front end's fault), and
-    `DependencyLock.Validate` its own (its catch spans the lock's comparison, compiler code).
+    and the language server's `DiskReader` (its five lists). The source reads the front end establishes, `Project`'s and a graph's
+    (`CheckInputSource.ReadSourceOrFailure`, R9-M33's G1746 amendment), keep their I/O and access kinds (a listed path cannot fail to
+    be named; a null one is a caller's broken contract, the front end's fault), and `DependencyLock.Validate` its own (its catch
+    spans the lock's comparison, compiler code).
   - `kimi test`: the pinned executable, its case manifest and the artifact map are the runner's startup (IMPL 20.6.4: 3), not the
     build (2). Two consequences: a startup failure ends the project loop (later projects' native builds and their failures are not
     reported, where each build failure is collected and the loop continues), and its message has no "<project>: " prefix.
@@ -39492,7 +39493,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     startup's place and consequence stand (a startup failure ends the project loop). The Open line's `TestCommand`'s type lists (G1012)
     close; G1012 keeps the `finally`'s fault.
   - Amended by PLAN G1010 (R9 part B, Q-724, 2026-11-24): `Project.TryCreate` and `DependencyResolver.Load` classify only their own
-    reads, `IsReadFailure` around each read call (the path's naming, the file's read, the listing, each source read, whose failure since R9-M33 is kept in its node and reported by the front end) and the
+    reads, `IsReadFailure` around each read call (the path's naming, the file's read and the listing; each source read is classified and established as the front end's, R9-M33 and its G1746 amendment) and the
     configuration's type around `ProjectFile.Load` (one type since R9-M15; its deserializer's span was a recorded limit, G1363); any other exception in
     a load propagates. The check entry owns the load's unit result (`Project.Load` since R9-M30: Blocked `ProjectLoadFailed_Kd` per failure,
     or one `CheckFaulted_Kd` at the project file), which `check --Format json` publishes and every language-server unit of the
@@ -40493,9 +40494,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   closes R9-M27's known limit)
   - Representation (new): `DependencySource(string LogicalPath, SourceContent? Content, Exception? Failure)`, exactly one of `Content`
     and `Failure` set (`Project.ReadSources`' tuple shape). `DependencyResolver.Load` keeps each product source's read, its content or
-    its failure (classified where it reads, `CheckInputSource.IsReadFailure`, G1010), creates the node and reads the node's other
-    sources. A failure of the path, the project file, the configuration or the listing still fails the load (`Unloaded`; its notes
-    name the project file or its directory).
+    its failure (classified as the front end's source reads, `CheckInputSource.ReadSourceOrFailure`, G1746), creates the node and
+    reads the node's other sources. A failure of the path, the project file, the configuration or the listing still fails the load
+    (`Unloaded`; its notes name the project file or its directory).
   - Owner: a graph source's establishment moves from `DependencyResolver.Load` to `Project.CheckFrontEnd`, which passes
     `source.Failure` where it passed `null`. A graph's reads then take the non-graph path: `Kotonoha.CheckNames` per module first
     (R9-M27), then `AddInput` for each passing path, one `SourceReadFailed_Kd` or `DocumentDesynchronized_Kd` at each read failure's
@@ -40554,7 +40555,17 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     the language server's snapshot); a failed read as a different content (invented evidence) or as the same content (a merged
     input's read failure reaches no record); the read failing resolution only when the partition is unresolved (a try-then-fallback
     that brings the path back).
-  - Open: the two read classifiers now feed one establishment site (PLAN G1746).
+  - Amended by PLAN G1746 (R9, Q-1043, 2026-12-03): every source read the front end establishes, a graph's included, is classified
+    by one rule, `CheckInputSource.ReadSourceOrFailure`: its content, or an I/O or access failure kept as data (`ReadSource`'s
+    documented failures, a desynchronized document's included); any other exception propagates as the caller's broken contract, a
+    listing's entry, an implicit unit's file or a resolved TestSources entry being already named (R9-M12). Its readers are `Project.ReadSources`, `Project.ReadTestSources` and
+    `DependencyResolver.Load`'s source loop, whose three catches it replaces; `IsReadFailure` keeps the load's and the selection's
+    reads, their naming included, and the language server's store (G1010). Moves (Q13): none for any input; a graph
+    source read raising another exception, which only a test seam does, is the check's fault at the project file, as a non-graph
+    read's, no longer `SourceReadFailed_Kd`. Test: `CheckServiceTest.AnySourceReadExceptionButIOOrAccessIsTheChecksFault` (Product,
+    Test; the Test row failed before). Rejected: `IsReadFailure` for every source read (R9-M12's rejected option; since R9-M27 a
+    null path faults at the name check, so `EmissionArtifactsTest`'s "front end" row no longer guards the read's classification);
+    a second predicate with the three catches kept; `IsReadFailure` narrowed (selection and load would lose their naming failures).
 
 ## Tatara (adopted 2026-11-19)
 
