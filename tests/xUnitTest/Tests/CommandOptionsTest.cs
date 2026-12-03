@@ -119,8 +119,8 @@ public class CommandOptionsTest
     [InlineData("test", "kimi test <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --Format text|json\n  --list\n  --allow-empty\n  --no-parallel\n  --filter TEXT\n  --case ID\n  --jobs N\n  --timeout DURATION\n  --recovery-grace <value>\n  --results-dir <value>\n  --case-diagnostic-count <value>\n  --case-diagnostic-bytes <value>\n  --case-log-bytes <value>\n  --run-diagnostic-count <value>\n  --run-diagnostic-bytes <value>\n  --run-log-bytes <value>")]
     public void TheUsageIsTheTables(string command, string usage) => Assert.Equal(usage, KimiOptions.Usage(command).ReplaceLineEndings("\n"));
 
-    // Every command's usage, for the empty name (a help request naming no command): each Commands row's, in IMPL 20.3's
-    // order, one empty line between two; a removed option and the default command have none.
+    // Every command's usage, for the empty name (a help request naming no command): each Commands row's, in IMPL 20.3's order, one
+    // empty line between two; a removed option and the default command have none.
     [Fact]
     public void TheUsageOfEveryCommandIsEachRows()
     {

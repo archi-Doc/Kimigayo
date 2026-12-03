@@ -15,9 +15,10 @@ namespace Kimi.Command;
 // redirected one (read one line at a time without read-ahead). Outputs: each line's command output, its exit code when it is not 0,
 // and the session's exit code (0 when every line succeeded; 1 when any failed, a cancelled line included, or when Tatara's refusal
 // ended the session; 130, CommandExecution's cancellation, when the root's termination ended it: a started console read observes no
-// cancellation, so the session checks its token when a read returns, before the line runs, and once more at its end). Invariants: a line is a command line, its words read by Words and executed by CommandUnit.Product.Execute with a new DI scope's
-// provider and the line's own token, so nothing is reused between lines but the process's library per target, Tatara's one instance
-// per process and its refusal, Kimigayo, the current directory and the runtime; the session owns Ctrl+C while it runs (Program.CancelKey)
+// cancellation, so the session checks its token when a read returns, before the line runs, and once more at its end). Invariants: a
+// line is a command line, its words read by Words and executed by CommandUnit.Product.Execute with a new DI scope's provider and the
+// line's own token, so nothing is reused between lines but the process's library per target, Tatara's one instance per process and its
+// refusal, Kimigayo, the current directory and the runtime; the session owns Ctrl+C while it runs (Program.CancelKey)
 // and restores it at its end (a press with no read or line pending, the redirected reader waiting for input, calls the action the
 // session replaced: by default its first press requests the root's termination and its second ends the process with 130; Tatara
 // design A4 §2.2); a terminal session also sets Kimigayo.RunEnded to end a run program's last line when that output stopped mid-line
@@ -186,8 +187,9 @@ public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitCon
         }
     }
 
-    // The gate (§2.1), on the words of a nonempty line other than exit (Words; null: a line above the limit, not read):
-    // build and run (case-insensitive, as command names compare) are command lines; anything else is that line's error.
+    // The gate (§2.1), on the words of a nonempty line other than exit (Words; null: a line above the limit, not read): a first word
+    // naming build's or run's Commands row (KimiOptions.CommandRow, the one lookup of a command's name) is a command line; anything else
+    // is that line's error.
     private static string? Refusal(string[]? words)
     {
         if (words is null)
@@ -199,7 +201,7 @@ public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitCon
             return "Use exit without arguments.";
         }
 
-        return words[0].Equals("build", StringComparison.OrdinalIgnoreCase) || words[0].Equals("run", StringComparison.OrdinalIgnoreCase) ?
+        return KimiOptions.CommandRow(words[0])?.Name is BuildCommand.Name or RunCommand.Name ?
             null : $"Unknown command '{words[0]}'. A kimi tatara line is build, run or exit.";
     }
 

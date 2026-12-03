@@ -115,8 +115,8 @@ public sealed class TataraCommandTest : IDisposable
         Assert.Equal(position, stream.Position);
     }
 
-    // An unknown option is reported as single-shot reports it (the same parser and options), and a Library's build gives the files,
-    // records and console text single-shot's build gives (the folder replaced).
+    // An unknown option is reported as single-shot reports it (the same command word reading and option table), and a Library's build
+    // gives the files, records and console text single-shot's build gives (the folder replaced).
     [Theory]
     [InlineData("build Lib/Lib.kimiproj --NoSuchOption x")]
     [InlineData("build Lib/Lib.kimiproj")]

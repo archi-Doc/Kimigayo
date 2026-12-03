@@ -8,20 +8,20 @@ namespace Kimi.Command;
 
 // The command line's commands and options (IMPL 20.3, 20.3.1, 20.3.2, 20.5, 20.6.2; PLAN G1236, G1237, G1367): two tables, a row per
 // named command (Commands: its name, IMPL 20.3's synopsis, its inputs and its creation) and a row per option; one reader for every
-// command; and the usage text. Inputs: a command's name (its class's Name) and the words after it on the line, each
-// unchanged. Outputs: the values by row name, a Boolean or a listed value in the table's spelling; the inputs, in order; the
-// invalid options and the inputs the synopsis does not take, in order, each one text, which CommandExecution prints each of (exit 1)
-// and TestOptions raises each of (exit 2); a command's or every command's usage (Usage), which CommandUnit writes for a help
-// request at the command word. The rule (the owner's O-525 and O-526): an option word (SimpleParserHelper.IsOptionName) names the row
-// whose name equals it after their leading dashes, ignoring case; a word of dashes alone is an input; a value is never an option word;
-// a Boolean value is read as bool.TryParse reads it, a listed value ignoring case; --locked and --no-build alone mean true; an option
-// the command does not take, a removed one, a missing or invalid value, a repeated option and a word that is not well-formed UTF-16,
-// wherever it is read (UnicodeNameHelper.IsWellFormed; PLAN G1624), are invalid; the inputs follow the synopsis (Read). Invariants:
-// each command and each option one row; a command takes the rows naming it (IMPL's, with restore's --Target, the owner's O-527); each
-// named command's row creates the command (CommandUnit.Product.Execute, which reads the command word), and the command hands this
-// reader every word after its name; consumers compare values exactly.
-// Prohibitions: no command reads an option word itself, checks a word its synopsis states, or writes its synopsis or option list, and
-// no other copy of the rule; a new command adds a Commands row, a new option or removal a table row.
+// command; and the usage text. Inputs: a command's name (its class's Name) and the words after it on the line, each unchanged.
+// Outputs: the values by row name, a Boolean or a listed value in the table's spelling; the inputs, in order; the invalid options
+// and the inputs the synopsis does not take, in order, each one text, which CommandExecution prints each of (exit 1) and
+// TestOptions raises each of (exit 2); a command's or every command's usage (Usage), which CommandUnit writes for a help request at
+// the command word. The rule (the owner's O-525 and O-526): an option word (SimpleParserHelper.IsOptionName) names the row whose
+// name equals it after their leading dashes, ignoring case; a word of dashes alone is an input; a value is never an option word; a
+// Boolean value is read as bool.TryParse reads it, a listed value ignoring case; --locked and --no-build alone mean true; an option
+// the command does not take, a removed one, a missing or invalid value, a repeated option and a word that is not well-formed
+// UTF-16, wherever it is read (UnicodeNameHelper.IsWellFormed; PLAN G1624), are invalid; the inputs follow the synopsis (Read).
+// Invariants: each command and each option one row; a command takes the rows naming it (IMPL's, with restore's --Target, the
+// owner's O-527); each named command's row creates the command (CommandUnit.Product.Execute, which reads the command word), and the
+// command hands this reader every word after its name; consumers compare values exactly. Prohibitions: no command reads an option
+// word itself, checks a word its synopsis states, or writes its synopsis or option list, and no other copy of the rule; a new
+// command adds a Commands row, a new option or removal a table row.
 public class KimiOptions
 {
     // Each command but the default one, once, in IMPL 20.3's order: its name, the synopsis IMPL spells after it, its inputs: a
@@ -221,9 +221,9 @@ public class KimiOptions
         bool Boolean(string name) => values.GetValueOrDefault(name) == "true";
     }
 
-    /// <summary>The usage text, from the tables: for the command a Commands row names, or for every row in order when none does (a
-    /// help request naming no command), the line <c>kimi name synopsis</c>, then a line per option row
-    /// naming the command, in the table's order, its name and value form; one empty line between two commands.</summary>
+    /// <summary>The usage text, from the tables: for the command a Commands row names, or for every row in order when none does (a help
+    /// request naming no command), the line <c>kimi name synopsis</c>, then a line per option row naming the command, in the table's
+    /// order, its name and value form; one empty line between two commands.</summary>
     /// <param name="command">The command's name, as the line spells it.</param>
     /// <returns>The text, without a final line end.</returns>
     internal static string Usage(string command)

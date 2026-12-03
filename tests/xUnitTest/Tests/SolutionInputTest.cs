@@ -78,9 +78,9 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Contains(path + ".kimi", exception.Message);
     }
 
-    // IMPL 20.3.1 (DECISIONS R9-M12): a word holding a name no file on this host can have (a character of
-    // Path.GetInvalidFileNameChars after its root, the separators aside) is an invalid input, the selection's own Input error naming
-    // the word, decided before any host call; no candidate is tried, and the host's text is not the record. A NUL is every host's.
+    // IMPL 20.3.1 (DECISIONS R9-M12): a word holding a name no file on this host can have (a character of Path.GetInvalidFileNameChars
+    // after its root, the separators aside) is an invalid input, the selection's own Input error naming the word, decided before any
+    // host call; no candidate is tried, and the host's text is not the record. A NUL is every host's.
     [Theory]
     [InlineData("a|b")]
     [InlineData("a<b")]

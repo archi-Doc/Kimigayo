@@ -37,7 +37,7 @@ internal sealed class TestOptions
 
     /// <summary>Reads test's arguments (<see cref="KimiOptions.Read"/>) before any check, so the result form reads its <c>--Format</c>
     /// also when an option is invalid (<see cref="Validate"/>).</summary>
-    /// <param name="args">The arguments, as the parser split them.</param>
+    /// <param name="args">The words after the command's name, each unchanged.</param>
     /// <returns>The options read.</returns>
     internal static TestOptions Read(string[] args) => new(args);
 

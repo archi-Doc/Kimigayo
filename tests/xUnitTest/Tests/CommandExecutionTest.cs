@@ -497,8 +497,8 @@ public sealed class CommandExecutionTest : IDisposable
         [Theory]
         [InlineData("build <lib> --ToolchainRoot C:\\tc", "--ToolchainRoot")]
         [InlineData("toolchain verify --ToolchainRoot x", "--ToolchainRoot")]
-        [InlineData("lsp --ToolchainRoot x --debugwait false", "--ToolchainRoot")]
-        [InlineData("lsp --debugwait false --LlvmBin x --ToolchainRoot y", "--LlvmBin", "--ToolchainRoot")]
+        [InlineData("lsp --ToolchainRoot x", "--ToolchainRoot")]
+        [InlineData("lsp --LlvmBin x --ToolchainRoot y", "--LlvmBin", "--ToolchainRoot")]
         [InlineData("run <lib> --LlvmBin x", "--LlvmBin")]
         [InlineData("build <lib> -ToolchainRoot x", "--ToolchainRoot")]
         [InlineData("build <lib> --TOOLCHAINROOT x", "--ToolchainRoot")]
@@ -533,13 +533,10 @@ public sealed class CommandExecutionTest : IDisposable
             Environment.ExitCode = 0;
             var texts = console.Text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(x => x.Contains(" was removed: ", StringComparison.Ordinal));
             Assert.Equal(removed.Select(x => x + " was removed: Kimi carries its toolchain."), texts);
-            if (removed.Length != 0)
-            {
-                Assert.Equal(1, exit);
-                Assert.Equal(string.Empty, stdout.ToString() + stderr);
-                Assert.DoesNotContain("Project: ", console.Text, StringComparison.Ordinal);
-                Assert.Equal(files, TataraCommandTest.Files(this.directory));
-            }
+            Assert.Equal(1, exit);
+            Assert.Equal(string.Empty, stdout.ToString() + stderr);
+            Assert.DoesNotContain("Project: ", console.Text, StringComparison.Ordinal);
+            Assert.Equal(files, TataraCommandTest.Files(this.directory));
         }
 
         // The removal names only the removed options (C-447 N8): toolchain verify --Report <path> binds its option and writes its report
@@ -615,12 +612,11 @@ public sealed class CommandExecutionTest : IDisposable
         // reads the table as every command does (names in any case, with any dashes); an invalid option (unknown, outside its command's
         // rows, repeated, without its value or with a value outside its listed set) is reported on the console (standard error) where it
         // is read, each, before the command's work: by test with 2, by every other command with 1; --filter takes no option word as its value;
-        // the default command and tatara take no option; a word of dashes alone is an input and an option after it is read; a quoted
-        // option word is an option (a line's words unquote it, TataraCommand.Words, as the C runtime does a shell's); command names
-        // ignore case (the Middle's R4). Every word after a
-        // command's name is its reader's (R9-M20): --help is an option no command takes, help an input, which the synopsis takes or
-        // reports (IMPL 20.3, 20.3.1). A | word is a word like any other, as a value, an input or the command word (the owner's O-627
-        // (a)), and lsp takes no option (IMPL 20.3: --debugwait is unknown).
+        // the default command and tatara take no option; a word of dashes alone is an input and an option after it is read; a quoted option
+        // word is an option (a line's words unquote it, TataraCommand.Words, as the C runtime does a shell's); command names ignore case
+        // (the Middle's R4). Every word after a command's name is its reader's (R9-M20): --help is an option no command takes, help an
+        // input, which the synopsis takes or reports (IMPL 20.3, 20.3.1). A | word is a word like any other, as a value, an input or the
+        // command word (the owner's O-627 (a)), and lsp takes no option (IMPL 20.3: --debugwait is unknown).
         // On a report row, the console is the row's whole text and standard output the row's output (test's summary line); standard
         // error is empty in every row, since the console is the host's.
         // A word that is not well-formed UTF-16 (<D800>, a lone surrogate; G1624, O-593 (a)) is an invalid option named by its position:
@@ -748,10 +744,10 @@ public sealed class CommandExecutionTest : IDisposable
         // CLI's one console (the owner's O-584 (b): SPEC 23.3's rule made general; IMPL 20.3; R9-M25), on the CLI's own unit with its
         // production console: a run's Input error (p1) and, after its "Project: " line, its missing build (p2, on a host that runs the
         // Windows target), an unknown command (p9, and an empty first word, which names none); test's Input error beside its summary
-        // (p10); check --Format json's document (g1);
-        // the version line of kimi alone (v1) and of a version request at the command word (v2; v3, a dashed spelling in another case
-        // whose later words are not read; IMPL 20.3, R9-M28); a native build's protocol line (n1). Each row: the exit code, the text
-        // each stream holds (escapes surround a colored report) and absent from the other stream; an empty text, an empty stream.
+        // (p10); check --Format json's document (g1); the version line of kimi alone (v1) and of a version request at the command word
+        // (v2; v3, a dashed spelling in another case whose later words are not read; IMPL 20.3, R9-M28); a native build's protocol line
+        // (n1). Each row: the exit code, the text each stream holds (escapes surround a colored report) and absent from the other
+        // stream; an empty text, an empty stream.
         [Theory]
         [InlineData("run <dir>/missing.kimi", 1, "Input not found", "")]
         [InlineData("run --no-build <hello>", 1, "No built Application is available.", "")]
@@ -803,16 +799,16 @@ public sealed class CommandExecutionTest : IDisposable
             }
         }
 
-        // The first word alone names the command (IMPL 20.3; R9-M28): with SimpleCommandLine's command variable naming check, a line
-        // without a command's name is kimi's, so its first word, a project check accepts, is an unknown command (exit 1); check does
-        // not run.
+        // The first word alone names the command (IMPL 20.3; R9-M28): with the environment variable Command (the one SimpleCommandLine's
+        // parser read) naming check, a line without a command's name is kimi's, so its first word, a project check accepts, is an unknown
+        // command (exit 1); check does not run.
         [Fact]
         public async Task NoEnvironmentVariableNamesTheCommand()
         {
             var project = WriteTests(Path.Combine(this.directory, "Lib", "Lib.kimiproj"), string.Empty);
             var console = new TataraCommandTest.SessionConsole();
             var product = TataraCommandTest.Unit(console);
-            var name = SimpleCommandLine.SimpleParser.CommandEnvironmentVariableName;
+            const string name = "Command";
             var command = Environment.GetEnvironmentVariable(name);
             Environment.SetEnvironmentVariable(name, "check");
             try
