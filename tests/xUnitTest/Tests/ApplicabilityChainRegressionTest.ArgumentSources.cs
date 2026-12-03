@@ -28,7 +28,7 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string LiteralAtReference = "func see(target: ref/i32) -> i32 => 0\nfunc mk() -> i32 => 1\nfunc k() -> i32\n";
 
-    private const string ElementRanks = "func fq(p: (i32, i32)) -> bool => true\nfunc fq(p: (ref/i32 during a, i32)) -> i32 => 0\nfunc fg(p: (i32, i32)) -> bool => true\nfunc fg<T>(p: (T, i32)) -> i32 => 0\nfunc fb(p: (i32, i32)) -> i32 => 0\nfunc fb(p: (i32, i64)) -> i32 => 1\nfunc fo(p: (ref/i32 during a, i32)) -> i32 => 0\nfunc fo(p: (i32, ref/i32 during a)) -> bool => true\nfunc fn2(p: ((i32, i32), i32)) -> bool => true\nfunc fn2(p: ((ref/i32 during a, i32), i32)) -> i32 => 0\nfunc fa(x: Array<i32>) -> bool => true\nfunc fa(x: Array<ref/i32 during a>) -> i32 => 0\nfunc ff(x: [2 of i32]) -> bool => true\nfunc ff(x: [2 of ref/i32 during a]) -> i32 => 0\nfunc cc(x: Array<i32>) -> i32 => 0\nfunc cc<length N>(x: [N of i32]) -> i32 => 1\nfunc fk(! p: (i32, i32), x: i32) -> bool => true\nfunc fk(! p: (ref/i32 during a, i32), x: i32) -> i32 => 0\nfunc fe(p: (i32, i32)) -> bool => true\nfunc fe(p: (ref/i32 during a, i32), w: i32 = 0) -> i32 => 0\nfunc cd(x: Array<i32>) -> bool => true\nfunc cd<length N>(x: [N of ref/i32 during a]) -> i32 => 0\nfunc sel(p: (i32, i32)) -> i32 => 0\nfunc sel(p: (ref/i32 during a, i32)) -> i32 => 1\nfunc fg2<T>(p: (T, i32)) -> i32 => 0\nfunc fg2<T>(p: (ref/T during a, i32)) -> bool => true\nfunc inc(x: i32) -> i32 => x\nfunc fy(p: (ref/i32 during a, (i32) -> i32)) -> i32 => 0\nfunc fy<F>(p: (i32, F)) -> bool => true\nstruct S\n    public var k: i32\n    public init(k: i32) => self.k = k\n    public func m(self: ref/Self, p: (i32, i32)) -> bool => true\n    public func m(self: ref/Self, p: (ref/i32 during a, i32)) -> i32 => 0\nstruct P\n    public var k: i32\n    public init(p: (i32, i32)) => self.k = 0\n    public init(p: (ref/i32 during a, i32)) => self.k = 1\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32) -> i32\n";
+    private const string ElementRanks = "func fq(p: (i32, i32)) -> bool => true\nfunc fq(p: (ref/i32 during a, i32)) -> i32 => 0\nfunc fg(p: (i32, i32)) -> bool => true\nfunc fg<T>(p: (T, i32)) -> i32 => 0\nfunc fb(p: (i32, i32)) -> i32 => 0\nfunc fb(p: (i32, i64)) -> i32 => 1\nfunc fo(p: (ref/i32 during a, i32)) -> i32 => 0\nfunc fo(p: (i32, ref/i32 during a)) -> bool => true\nfunc fn2(p: ((i32, i32), i32)) -> bool => true\nfunc fn2(p: ((ref/i32 during a, i32), i32)) -> i32 => 0\nfunc fa(x: Array<i32>) -> bool => true\nfunc fa(x: Array<ref/i32 during a>) -> i32 => 0\nfunc ff(x: [2 of i32]) -> bool => true\nfunc ff(x: [2 of ref/i32 during a]) -> i32 => 0\nfunc cc(x: Array<i32>) -> i32 => 0\nfunc cc<length N>(x: [N of i32]) -> i32 => 1\nfunc fk(! p: (i32, i32), x: i32) -> bool => true\nfunc fk(! p: (ref/i32 during a, i32), x: i32) -> i32 => 0\nfunc fe(p: (i32, i32)) -> bool => true\nfunc fe(p: (ref/i32 during a, i32), w: i32 = 0) -> i32 => 0\nfunc cd(x: Array<i32>) -> bool => true\nfunc cd<length N>(x: [N of ref/i32 during a]) -> i32 => 0\nfunc sel(p: (i32, i32)) -> i32 => 0\nfunc sel(p: (ref/i32 during a, i32)) -> i32 => 1\nfunc fg2<T>(p: (T, i32)) -> i32 => 0\nfunc fg2<T>(p: (ref/T during a, i32)) -> bool => true\nfunc inc(x: i32) -> i32 => x\nfunc fy(p: (ref/i32 during a, (i32) -> i32)) -> i32 => 0\nfunc fy<F>(p: (i32, F)) -> bool => true\nfunc fq2(p: (ref/i32 during a, i32), x: (i32, i32)) -> bool => true\nfunc fq2(p: (i32, i32), x: (ref/i32 during a, i32)) -> i32 => 0\nfunc mr(p: (ref/i32 during a, i32)) -> i32 => 0\nfunc mr(p: ref/(i32, i32) during a) -> bool => true\nstruct S\n    public var k: i32\n    public init(k: i32) => self.k = k\n    public func m(self: ref/Self, p: (i32, i32)) -> bool => true\n    public func m(self: ref/Self, p: (ref/i32 during a, i32)) -> i32 => 0\nstruct P\n    public var k: i32\n    public init(p: (i32, i32)) => self.k = 0\n    public init(p: (ref/i32 during a, i32)) => self.k = 1\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32) -> i32\n";
 
     private const string NestedRanks = "func fn3(p: ((i32, i32), i32)) -> bool => true\nfunc fn3(p: (ref/(ref/i32 during a, i32) during a, i32)) -> i32 => 0\nfunc fn4(p: ((i32, i32), i32)) -> bool => true\nfunc fn4(p: (ref/(i32, i32) during a, i32)) -> i32 => 0\nfunc fn5(p: (ref/(ref/i32 during a, i32) during a, i32)) -> i32 => 0\nfunc fa1(p: (ref/(i32, i32) during a, i32)) -> i32 => 0\nfunc fg1<T>(p: (ref/(T, i32) during a, i32)) -> i32 => 0\nfunc fc1(p: (ref/[2 of i32] during a, i32)) -> i32 => 0\nfunc fg(p: ([2 of ref/i32 during a], i32)) -> bool => true\nfunc fg(p: (ref/[2 of ref/i32 during a] during a, i32)) -> i32 => 0\nfunc fh(p: ([2 of i32], i32)) -> bool => true\nfunc fh(p: (ref/[2 of ref/i32 during a] during a, i32)) -> i32 => 0\nfunc fk(p: (((i32, i32), i32), i32)) -> bool => true\nfunc fk(p: ((ref/(ref/i32 during a, i32) during a, i32), i32)) -> i32 => 0\nfunc fl(p: (ref/[2 of i32] during a, i32)) -> bool => true\nfunc fl(p: (ref/[2 of ref/i32 during a] during a, i32)) -> i32 => 0\nfunc fu1(p: (uniq/(i32, i32) during a, i32)) -> i32 => 0\nfunc fu2(p: ((i32, i32), i32)) -> bool => true\nfunc fu2(p: (uniq/(i32, i32) during a, i32)) -> i32 => 0\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32) -> i32\n";
 
@@ -375,15 +375,15 @@ public partial class ApplicabilityChainRegressionTest
     // PLAN G729: the adaptation decides an overload (j16: no numeric conversion to i64); a shared reference beside a uniq slot, value-read
     // into one i32 (j17, the interim above); an explicit T at a ref/T slot (j18, the interim) and its twin (j18n: an i32 Place has no
     // ref/i64 row). A typed Tuple or array literal
-    // part is typed whole (BU-43): its Type, not its elements, fits (j19n, j20n: no element adaptation; j19, j20: the same Type, and a
-    // temporary of it borrowed at ref/(...) ranked below Exact).
+    // part is typed whole (BU-43): its Type, not its elements, fits (j19n, j20n: no element adaptation; j19: the same Type). The join is
+    // one value, ranked by the Expected-Type fitting row at both candidates, so step 2 decides (j20: SPEC 10.4 step 1, PLAN G814-V).
     [InlineData("G729", "j16", "func fo(p: (i32, i32)) -> i32 => 0\nfunc fo(p: (i64, i32)) -> i32 => 1\n" + JoinPositions + "    return fo(if c => (n, 1) else => (m, 2))\n", "")]
     [InlineData("G729", "j17", JoinPositions + "    return pr(if c => (n, 1) else => (u, 2))\n", "")]
     [InlineData("G729", "j18", JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    return gr<i32>(if c => (x, 1) else => (y, 2))\n", "")]
     [InlineData("guard", "j18n", JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    return gr<i64>(if c => (x, 1) else => (y, 2))\n", "NoApplicableOverload_Kd: return gr<i64>(if c => (x, 1) else => (y, 2))")]
     [InlineData("guard", "j19", "func pn2(p: ((ref/i32 during a, ref/i32 during a), i32)) -> i32 => p.1\n" + JoinPositions + "    return pn2(if c => ((n, m), 1) else => ((m, n), 2))\n", "")]
     [InlineData("G924p8", "j19n", JoinPositions + "    return pn(if c => ((n, m), 1) else => ((m, n), 2))\n", "", Explicit = true)] // V by the j20n sentences (label-p7a.md); owed to AF-2 phase 8: a typed Tuple literal part at a fixed parameter is still fitted whole (BU-43).
-    [InlineData("guard", "j20", "func fw(p: ((ref/i32 during a, ref/i32 during a), i32)) -> bool => true\nfunc fw(p: (ref/(ref/i32 during a, ref/i32 during a) during b, i32)) -> i32 => 0\n" + JoinPositions + "    let q2 = (n, m)\n    let q = fw(if c => ((n, m), 1) else => (q2, 2))\n    let z: bool = q\n    return 0\n", "")]
+    [InlineData("G814-V", "j20", "func fw(p: ((ref/i32 during a, ref/i32 during a), i32)) -> bool => true\nfunc fw(p: (ref/(ref/i32 during a, ref/i32 during a) during b, i32)) -> i32 => 0\n" + JoinPositions + "    let q2 = (n, m)\n    let q = fw(if c => ((n, m), 1) else => (q2, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fw(if c => ((n, m), 1) else => (q2, 2))")]
     [InlineData("guard", "j20n", "func fta(p: (Array<i32>, i32)) -> i32 => p.1\n" + JoinPositions + "    return fta(if c => ([n], 1) else => ([m], 2))\n", "")] // SPEC 10.5.1 ¶2, 4.3.1 ¶1: each element is fitted at the candidate's element Type (supersedes BU-43's typed-whole part here; label-p7a.md).
     // SPEC 14.9.2 step 2 (PLAN G729, finding I1): a position holding literals beside safe reference layers over a read Type has that Type,
     // the references value-read, as a join's own sources do (BesideLiterals): no temporary, at a call (j21, j22 the overload it decides, j24
@@ -675,11 +675,12 @@ public partial class ApplicabilityChainRegressionTest
 
     // SPEC 10.4 step 1 (the owner's O-162 (A), PLAN G743): a Tuple or array literal argument is ranked by each element position as an argument
     // there, recursively, beside its own fit (receivers excluded, named arguments by source, before defaults, across the Array and [N of]
-    // pair, inside a nested call and an init); a fill stays one argument (e7n) and step 2 is unchanged (e6n). A join formed part by part
-    // ranks each position as one control-flow argument, once, by its common Type's class there (SPEC 10.5.1, 10.2.2; PLAN G729): e9
-    // (its only non-Never part), e17 (common i32: Exact beats the borrowed value, as its element twin e16), e18 and e19 (one value, two
-    // i32 Places), never by its parts' classes (they oppose in e17). The result Type shows the selected candidate; the n rows tie, oppose or meet an
-    // erasure.
+    // pair, inside a nested call and an init); a fill stays one argument (e7n) and step 2 is unchanged (e6n). A join whose sources are
+    // Tuple or array literals is one value (SPEC 14.9.2 step 3) and ranks as that value, by the Expected-Type fitting row, never by the
+    // operations inside its sources (PLAN G814-V): where both candidates fit it so, step 2 decides (e8, e9 with its Never element, e17-e19,
+    // e20 as a literal's part, e21 a `match`, e22 an array); a position elsewhere decides (e24), the borrow of its one temporary loses to
+    // Expected-Type fitting (e25), and a `let` holding it is a Place (e23). e16's join of Places stays a guard (PLAN G814-L). The result
+    // Type shows the selected candidate; the n rows tie, oppose or meet an erasure.
     [Theory]
     [InlineData("guard", "e1", ElementRanks + "    let q = fq((n, 1))\n    let z: i32 = q\n    return z\n", "")]
     [InlineData("guard", "e2", ElementRanks + "    let q = fq((v, 1))\n    let z: bool = q\n    return 0\n", "")]
@@ -688,8 +689,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "e5", ElementRanks + "    let q = fn2(((n, 1), 2))\n    let z: i32 = q\n    return z\n", "")]
     [InlineData("guard", "e6", ElementRanks + "    let q = fa([n, m])\n    let z: i32 = q\n    return z\n", "")]
     [InlineData("guard", "e7", ElementRanks + "    let q = ff([n, m])\n    let z: i32 = q\n    return z\n", "")]
-    [InlineData("guard", "e8", ElementRanks + "    let q = fq(if c => (n, 1) else => (m, 2))\n    let z: i32 = q\n    return z\n", "")]
-    [InlineData("G729", "e9", ElementRanks + "    let q = fq(if c => (n, 1) else => ((return 0), 2))\n    let z: i32 = q\n    return z\n", "")]
+    [InlineData("G814-V", "e8", ElementRanks + "    let q = fq(if c => (n, 1) else => (m, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fq(if c => (n, 1) else => (m, 2))")]
+    [InlineData("G814-V", "e9", ElementRanks + "    let q = fq(if c => (n, 1) else => ((return 0), 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fq(if c => (n, 1) else => ((return 0), 2))")]
     [InlineData("guard", "e10", ElementRanks + "    let s = S.init(1)\n    let q = s.m((n, 1))\n    let z: i32 = q\n    return z\n", "")]
     [InlineData("guard", "e11", ElementRanks + "    let q = fk(x: v, p: (n, 1))\n    let z: i32 = q\n    return z\n", "")]
     [InlineData("guard", "e12", ElementRanks + "    let q = fe((n, 1))\n    let z: i32 = q\n    return z\n", "")]
@@ -697,9 +698,15 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "e14", ElementRanks + "    let q = fq((n, sel((m, 1))))\n    let z: i32 = q\n    return z\n", "")]
     [InlineData("guard", "e15", ElementRanks + "    let s = P.init((n, 1))\n    return s.k\n", "")]
     [InlineData("guard", "e16", ElementRanks + "    let q = fq((if c => n else => v, 1))\n    let z: bool = q\n    return 0\n", "")]
-    [InlineData("guard", "e17", ElementRanks + "    let q = fq(if c => (n, 1) else => (v, 2))\n    let z: bool = q\n    return 0\n", "")]
-    [InlineData("G729", "e18", ElementRanks + "    let q = fq(if c => (v, 1) else => (v, 2))\n    let z: bool = q\n    return 0\n", "")]
-    [InlineData("G729", "e19", ElementRanks + "    var x: i32 = 1\n    var y: i32 = 2\n    let q = fq(if c => (x, 1) else => (y, 2))\n    let z: bool = q\n    return 0\n", "")]
+    [InlineData("G814-V", "e17", ElementRanks + "    let q = fq(if c => (n, 1) else => (v, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fq(if c => (n, 1) else => (v, 2))")]
+    [InlineData("G814-V", "e18", ElementRanks + "    let q = fq(if c => (v, 1) else => (v, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fq(if c => (v, 1) else => (v, 2))")]
+    [InlineData("G814-V", "e19", ElementRanks + "    var x: i32 = 1\n    var y: i32 = 2\n    let q = fq(if c => (x, 1) else => (y, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fq(if c => (x, 1) else => (y, 2))")]
+    [InlineData("G814-V", "e20", ElementRanks + "    let q = fn2((if c => (v, 1) else => (v, 2), 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fn2((if c => (v, 1) else => (v, 2), 2))")]
+    [InlineData("G814-V", "e21", ElementRanks + "    let q = fq(match c\n        true => (v, 1)\n        false => (v, 2)\n    )\n    return 0\n", "AmbiguousBinding_Kd: let q = fq(match c")]
+    [InlineData("G814-V", "e22", ElementRanks + "    let q = ff(if c => [v, v] else => [v, v])\n    return 0\n", "AmbiguousBinding_Kd: let q = ff(if c => [v, v] else => [v, v])")]
+    [InlineData("guard", "e23", ElementRanks + "    let j = if c => (v, 1) else => (v, 2)\n    let q = fq(j)\n    let z: bool = q\n    return 0\n", "")]
+    [InlineData("G814-V", "e24", ElementRanks + "    let q = fq2(if c => (v, 1) else => (v, 2), (v, 2))\n    let z: bool = q\n    return 0\n", "")]
+    [InlineData("G814-V", "e25", ElementRanks + "    let q = mr(if c => (v, 1) else => (v, 2))\n    let z: i32 = q\n    return z\n", "")]
     [InlineData("guard", "e1n", ElementRanks + "    let q = fb((n, 1))\n    return 0\n", "AmbiguousBinding_Kd: let q = fb((n, 1))")]
     [InlineData("guard", "e4n", ElementRanks + "    let q = fo((n, n))\n    return 0\n", "AmbiguousBinding_Kd: let q = fo((n, n))")]
     [InlineData("guard", "e6n", ElementRanks + "    let q = cc([n, m])\n    return 0\n", "AmbiguousBinding_Kd: let q = cc([n, m])")]
@@ -746,8 +753,9 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 10.4 step 1 and its exception, 10.5.1, 10.8 (PLAN G814): a Tuple or array literal or a join at a candidate's open position is
     // fitted and ranked at the position's open Type. Its closed positions must fit (sh1, sh1j) and are ranked (p1, p1v, p1g, k19, e10l-v,
     // a1, a3f, t-probe); a part held at an atom (an unbound slot that takes it whole, or a projection over one: o5) is ranked whole, and no
-    // position within it is compared (k1, z1, tw, k5, nj1); an array literal's length agrees with a length atom (sh2, fj8); a join keeps no
-    // positions at an open Type (p1j, p1jv: open issue G814-J); a waiting callable at its own F is Exact (ap4, SPEC 10.5.3).
+    // position within it is compared (k1, z1, tw, k5, nj1); an array literal's length agrees with a length atom (sh2, fj8); a join ranks
+    // as one value at every Type, with no positions (p1j, p1jv; gc2-join at a closed Type, PLAN G814-V); a waiting callable at its own F
+    // is Exact (ap4, SPEC 10.5.3).
     [Theory]
     [InlineData("guard", "k1-d", OpenRanks + "    let q = fk(((n, 1), 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fk(((n, 1), 2))")]
     [InlineData("guard", "k1-bool", OpenRanks + "    let q = fk(if c => ((n, 1), 2) else => ((m, 3), 4))\n    let z: bool = q\n    return 0\n", "AmbiguousBinding_Kd: let q = fk(if c => ((n, 1), 2) else => ((m, 3), 4))")]
@@ -774,6 +782,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "k1-typed-int", OpenRanks + "    let q = fk(((n, 1@i32), 2))\n    let z: i32 = q\n    return z\n", "")]
     [InlineData("guard", "fs-one", OpenRanks + "    let q = fs(((n, 1), 2))\n    let z: bool = q\n    return 0\n", "")]
     [InlineData("guard", "gc2-lit", OpenRanks + "    let q = gc2(((v, 1), v))\n    let z: i32 = q\n    return z\n", "")]
+    [InlineData("G814-V", "gc2-join", OpenRanks + "    let q = gc2(if c => ((v, 1), v) else => ((v, 2), v))\n    return 0\n", "AmbiguousBinding_Kd: let q = gc2(if c => ((v, 1), v) else => ((v, 2), v))")]
     [InlineData("guard", "ap4", OpenRanks + "    let q = ap4((inc2, v))\n    let z: bool = q\n    return 0\n", "AmbiguousBinding_Kd: let q = ap4((inc2, v))")]
     [InlineData("guard", "e10l-n", OpenRanks + "    let q = fyl(((v, 1), n, inc))\n    return 0\n", "AmbiguousBinding_Kd: let q = fyl(((v, 1), n, inc))")]
     [InlineData("G814", "e10l-v", OpenRanks + "    let q = fyv(((v, 1), v, inc))\n    let z: i32 = q\n    return z\n", "")]

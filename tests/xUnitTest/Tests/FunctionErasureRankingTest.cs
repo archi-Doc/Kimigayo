@@ -95,8 +95,17 @@ public class FunctionErasureRankingTest(ITestOutputHelper output)
         c.Binding.ReportDiagnostics();
         c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
         var result = c.Diagnostics.Finalize(rejected: true);
-        var error = Assert.Single(result.Diagnostics);
-        Assert.Equal("AmbiguousBinding_Kd", error.Code);
+
+        // SPEC 23.1.2 (PLAN R1e): an inline literal's body is checked on its own once the call is ambiguous, unpublished, so its
+        // UnresolvedBinding_Kd at `missing` is reported beside the call's record.
+        Assert.Equal(unboundBody ? 2 : 1, result.Diagnostics.Length);
+        if (unboundBody)
+        {
+            var unresolved = Assert.Single(result.Diagnostics, static x => x.Code == "UnresolvedBinding_Kd");
+            Assert.Equal("missing", source.Substring(unresolved.Span!.Value.Start, unresolved.Span.Value.Length));
+        }
+
+        var error = Assert.Single(result.Diagnostics, static x => x.Code == "AmbiguousBinding_Kd");
         Assert.Equal(DiagnosticCategory.Language, error.Category);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Equal("no unique best candidate among 2 candidates", error.Label);
@@ -116,9 +125,10 @@ public class FunctionErasureRankingTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var placed = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            Assert.Equal(result.Diagnostics.Length, placed.Length);
+            var sent = Assert.Single(placed, x => x.Message.Contains(error.Label!, StringComparison.Ordinal));
             Assert.Equal(error.Display!.Range, sent.Range);
-            Assert.Contains(error.Label, sent.Message, StringComparison.Ordinal);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
         }
     }
