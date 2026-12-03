@@ -629,12 +629,13 @@ public partial class Project
         var reads = new List<(string Path, SourceContent? Content, Exception? Failure, int Module, bool IsTestOnly)>();
         if (graph is not null)
         {
+            // The graph's reads, made by its resolution: each listed source's content or failure (DependencySource; DECISIONS R9-M<n>).
             for (var i = 0; i < graph.Nodes.Length; i++)
             {
                 var input = graph.Nodes[i].Input;
                 foreach (var source in input.Sources)
                 {
-                    reads.Add((Path.Combine(Path.GetDirectoryName(input.Path)!, source.LogicalPath), source.Content, null, i, false));
+                    reads.Add((Path.Combine(Path.GetDirectoryName(input.Path)!, source.LogicalPath), source.Content, source.Failure, i, false));
                 }
             }
         }
