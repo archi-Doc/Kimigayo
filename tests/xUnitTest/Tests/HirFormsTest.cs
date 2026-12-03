@@ -233,7 +233,7 @@ public sealed partial class HirFormsTest
         HirTables.Publish(c);
         var jump = Assert.Single(Reachable(c.Kotonoha).OfType<JumpKoto>());
         Assert.True(HirTables.Op(jump) is HirOp.Jump or HirOp.Continue, MinimalEmissionTest.Describe(c));
-        Assert.Null(HirTables.PlanOf(jump).Plan);
+        Assert.Null(HirTables.JumpTarget(jump));
         Assert.True(HoldsItsTarget(jump));
         Assert.Contains(CompilationTestHelper.BindingErrors(c), x => x.Code == code && x.Span == jump.Span);
         Assert.DoesNotContain(c.BuildMir().Records(MirRecordClass.Construction), x => x.Subject == SourceRef.Of(jump));

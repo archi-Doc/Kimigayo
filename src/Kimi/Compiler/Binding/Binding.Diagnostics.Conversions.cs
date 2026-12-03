@@ -70,19 +70,23 @@ public sealed partial class Binding
         return new(at, member, instance.Instantiate(failure.Longer!), instance.Instantiate(failure.Shorter!), failure.Equality);
     }
 
-    // SPEC 10.7, 15.6.1: the record of an erasure that failed only its signature's fit (ErasesToFunction's Condition part): a condition,
-    // with the comparison's structure holding, is the comparison's one record at `node`; a structural difference is left to the
-    // consumer's Type mismatch (even where the walk met an Origin first), a limit is the located Unsupported_Kd (design-r2 A1), and no
-    // fact a broken contract (design-r2 §2).
-    private void RecordCondition(Koto node, in ComparisonFailure failure, BoundType implementation, BoundType required)
+    // SPEC 10.7, 15.6.1: the record of an erasure that failed only its signature's fit (ErasesToFunction's Condition part, whose
+    // comparison's structure holds): a condition is the comparison's one record at its use (RecordErasure); a structural difference is
+    // left to the consumer's Type mismatch (even where the walk met an Origin first), a limit is the located Unsupported_Kd (design-r2
+    // A1), and no fact a broken contract (design-r2 §2).
+    private void RecordCondition(Koto node, in ComparisonFailure failure)
     {
-        if (failure.IsCondition && TyCtxt.StorageMatches(required, implementation))
+        if (failure.IsCondition)
         {
-            this.RecordOrigin(node, new(null, this.ContractFact(node, failure, node)));
+            _ = this.RecordErasure(node, BindingFailure.OriginContract, [this.OriginFact(node, new(null, this.ContractFact(node, failure, node)))]);
+        }
+        else if (failure.Kind == ComparisonFailureKind.Limit)
+        {
+            _ = this.RecordErasure(node, BindingFailure.Unsupported, []);
         }
         else if (failure.Kind != ComparisonFailureKind.Shape)
         {
-            this.Fail(node, failure.Kind == ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.Internal);
+            this.Fail(node, BindingFailure.Internal);
         }
     }
 

@@ -122,7 +122,7 @@ public sealed partial class Binding
     }
 
     // The node of a Pattern binding's Type: its position's, with a by-reference binding's own layer above it (BU-269). A binding of
-    // a `for` decomposition or a `try` plan has no root: its positions are over a call's result, not over the acquired Subject.
+    // a `for` decomposition has no root: its positions are over a call's result, not over the acquired Subject.
     private PathNode? BindingNode(BindingSymbol symbol, Koto owner)
     {
         var plan = symbol.Declaration.Parent is { } parent ? PatternPlanOf(this, parent) : null;
@@ -143,7 +143,7 @@ public sealed partial class Binding
             {
                 if (current is MatchKoto match)
                 {
-                    return match is TryKoto ? null : BoundMatch.Of(binding, match);
+                    return BoundMatch.Of(binding, match);
                 }
 
                 if (current is ForKoto)

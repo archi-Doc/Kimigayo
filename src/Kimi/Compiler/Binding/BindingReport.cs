@@ -3,12 +3,13 @@
 // Owns the problems of one Binding pass (DIAGNOSTICS 4.1; R7-E1): Binding's record beside MirReport, over the same fact vocabulary
 // (ProblemFact), one problem per check key (Subject, Requirement, Condition).
 // Input: Add calls of Binding's recorder (Binding.Problems.cs), each a problem and its facts; Keep calls, each a Type-, length- or Origin-valued fact's value
-// (KeepChecked a Checked fact's packed one);
+// (KeepChecked a Checked fact's packed one); KeepSlot calls, each the condition of the record that set a subject's slot;
 // Unlink and Restore calls of a retried or abandoned attempt.
-// Output: a subject's problems in recording order, a problem by its key, its facts, a fact's kept value.
-// Invariants: a linked subject's rows and the key index agree, Unlink and Restore keeping them in step; a report of a linked key equals the
-// first, or it is a broken contract (DIAGNOSTICS 4.3): an InternalInvariant_Kd problem at its subject, as MirReport's; an unlinked problem
-// stays in its rows, unreachable, so that a saved chain can come back, and Count still counts it; a fact's Value is the kind's
+// Output: a subject's problems in recording order, a problem by its key, a subject's slot problem (FindSlot), its facts, a fact's kept value.
+// Invariants: a linked subject's rows, its slot's condition and the key index agree, Unlink and Restore keeping them in step; a report
+// of a linked key equals the first, or it is a broken contract (DIAGNOSTICS 4.3): an InternalInvariant_Kd problem at its subject, as
+// MirReport's; an unlinked problem stays in its rows, unreachable, so that a saved chain can come back, and Count still counts it; a
+// fact's Value is the kind's
 // (ProblemFact.cs), an index in the kept values for a value-holding kind; the storage stays between passes, so a warm pass allocates nothing
 // once its sizes are reached.
 // Must not decide a failure, derive a requirement from a code, or keep or render text.
@@ -50,10 +51,10 @@ internal readonly record struct MismatchSide(BoundType? Type, MismatchForm Form 
 internal sealed class BindingReport
 {
     /// <summary>The chain of a subject without problems.</summary>
-    internal static readonly (int First, int Last) NoChain = (-1, -1);
+    internal static readonly (int First, int Last, ushort Slot) NoChain = (-1, -1, 0);
 
     private readonly Dictionary<(SourceRef Subject, DiagnosticRequirement Requirement, ushort Condition), int> index = new(); // The linked problem of each key.
-    private readonly Dictionary<SourceRef, (int First, int Last)> chains = new(); // Each subject's linked problems.
+    private readonly Dictionary<SourceRef, (int First, int Last, ushort Slot)> chains = new(); // Each subject's linked problems and its slot's condition.
     private readonly List<BindingProblem> problems = [];
     private readonly List<(int Start, int Count, int Next)> rows = []; // Each problem's facts and the next problem of its subject.
     private readonly List<ProblemFact> facts = [];
@@ -91,6 +92,21 @@ internal sealed class BindingReport
     /// <returns>Its index, or -1.</returns>
     internal int Find(SourceRef subject, DiagnosticRequirement requirement, ushort condition)
         => this.index.TryGetValue((subject, requirement, condition), out var found) ? found : -1;
+
+    /// <summary>Finds a subject's slot problem: its problem of the slot's requirement at the condition the slot's record took
+    /// (<see cref="KeepSlot"/>; 0 for a slot set without one), so a problem beside it of the same requirement recorded earlier, which
+    /// <see cref="Condition"/> numbers first, is never taken for it.</summary>
+    /// <param name="subject">The subject.</param>
+    /// <param name="requirement">The slot's requirement.</param>
+    /// <returns>Its index, or -1.</returns>
+    internal int FindSlot(SourceRef subject, DiagnosticRequirement requirement)
+        => this.chains.TryGetValue(subject, out var chain) ? this.Find(subject, requirement, chain.Slot) : -1;
+
+    /// <summary>Keeps the condition of the record that set its subject's slot (its first failure), with the subject's chain, so
+    /// <see cref="Unlink"/> and <see cref="Restore"/> carry it with the problems.</summary>
+    /// <param name="subject">The subject, which the record linked.</param>
+    /// <param name="condition">The record's condition.</param>
+    internal void KeepSlot(SourceRef subject, ushort condition) => CollectionsMarshal.GetValueRefOrNullRef(this.chains, subject).Slot = condition;
 
     /// <summary>Keeps a Type-valued fact's Type: a reference only, so a warm pass boxes nothing.</summary>
     /// <param name="type">The Type.</param>
@@ -179,7 +195,8 @@ internal sealed class BindingReport
     /// problem at one key): an equal problem's condition, else the problem's own condition (its check's ordinal) or, when the subject
     /// has recorded one of the same requirement at or after it, the condition after that requirement's last, in recording order, so new
     /// facts take a new key. Other requirements' problems never move it: the key and the semantic order compare the requirement before
-    /// the condition, and a requirement's first problem stays at its check's condition, where its slot's reads find it.</summary>
+    /// the condition, and a requirement's first problem stays at its check's condition. A slot's record numbered past a problem beside it
+    /// keeps the condition it took (KeepSlot), where its slot's reads find it (FindSlot).</summary>
     /// <param name="problem">The problem, at its check's condition: an Origin record and a refining Contract's conflict at 0.</param>
     /// <param name="facts">Its facts.</param>
     /// <returns>Its condition.</returns>
@@ -232,7 +249,7 @@ internal sealed class BindingReport
         }
         else
         {
-            chain = (added, added);
+            chain = (added, added, 0);
         }
 
         return added;
@@ -241,7 +258,7 @@ internal sealed class BindingReport
     /// <summary>Unlinks a subject's problems: the attempt that found them is retried.</summary>
     /// <param name="subject">The subject.</param>
     /// <returns>Its chain, which <see cref="Restore"/> links back, or <see cref="NoChain"/>.</returns>
-    internal (int First, int Last) Unlink(SourceRef subject)
+    internal (int First, int Last, ushort Slot) Unlink(SourceRef subject)
     {
         if (!this.chains.Remove(subject, out var chain))
         {
@@ -259,7 +276,7 @@ internal sealed class BindingReport
     /// <summary>Gives a subject the chain it had: the retried attempt is abandoned, with what it recorded.</summary>
     /// <param name="subject">The subject.</param>
     /// <param name="chain">The chain <see cref="Unlink"/> returned.</param>
-    internal void Restore(SourceRef subject, (int First, int Last) chain)
+    internal void Restore(SourceRef subject, (int First, int Last, ushort Slot) chain)
     {
         this.Unlink(subject);
         if (chain.First < 0)

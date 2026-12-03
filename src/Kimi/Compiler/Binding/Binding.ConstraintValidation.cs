@@ -977,14 +977,16 @@ public sealed partial class Binding
     // first failure and drops them (the slot's drop). Its callers: RequireConstraint's Refuted arm, FailUnprovenConstraint's fact-less
     // branch, FailConstraint's record and a requirement's named cause (Constraints.Requirements), Enums', Specializations' and
     // FailIterationSubject's outcomes, FunctionReferences' fact-less pending proof and its Error without a held cause, a Pattern Type's
-    // check and recheck (Patterns), a construction's late Type formation (Enums; R7-E3 E3c-2), the Owned conversion's record (RecordOwned)
-    // and the Callable Origin-only record of FailUnprovenConstraint's Callable branch and FailCallableSelection (RecordCallableConstraint;
-    // R7-E4 E4e). FailClauseRecord records always (E2-5b).
-    [Transitional("R7", Reason = "Records only at a use without a failure, so the use keeps its first failure (E2-5a's drop: a Refuted constraint may rest on the use's own rejected registration, probe c2; FailIterationSubject's iterable that already failed, RangeDiagnosticTest's `missing..3`), until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
+    // check and recheck (Patterns), a construction's late Type formation (Enums; R7-E3 E3c-2), the Owned conversion's record (RecordOwned
+    // through RecordErasure) and the Callable Origin-only record of FailUnprovenConstraint's Callable branch and FailCallableSelection
+    // (RecordCallableConstraint; R7-E4 E4e). FailClauseRecord records always (E2-5b).
     private BoundType? RecordConstraint(Koto use, ConstraintProof proof, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
-        => this.RecordedFailure(use) == BindingFailure.None
-            ? this.Record(use, ConstraintFailureOf(proof), facts, unresolved: unresolved)
-            : this.Fail(use, ConstraintFailureOf(proof), unresolved);
+        => this.RecordConstraint(use, ConstraintFailureOf(proof), facts, unresolved);
+
+    // The rule above for a failure already mapped (an erasure's Owned record, RecordErasure).
+    [Transitional("R7", Reason = "Records only at a use without a failure, so the use keeps its first failure (E2-5a's drop: a Refuted constraint may rest on the use's own rejected registration, probe c2; FailIterationSubject's iterable that already failed, RangeDiagnosticTest's `missing..3`), until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
+    private BoundType? RecordConstraint(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
+        => this.RecordedFailure(use) == BindingFailure.None ? this.Record(use, failure, facts, unresolved: unresolved) : this.Fail(use, failure, unresolved);
 
     // The one table of a proof at a use: Error is FailConstraint's record (its guard and cause, R7-E5), unless it rests on a limit's
     // record (ProofRestsOnLimit: the use is that record's dependent, SPEC 23.1.2; R7-C6 a, F's C8 ruling 9 C1), Refuted and the final
