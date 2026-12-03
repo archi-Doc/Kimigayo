@@ -31,14 +31,18 @@ public partial record TestSettings
     internal static TimeSpan Duration(string text)
         => TryDuration(text, out var duration) ? duration : throw new InvalidDataException(DurationFailure);
 
+    // The deadline rule, one record over any number of deadlines (SPEC 23.1.2), or null: Validate reads it for the two fields, and
+    // TestOptions.Validate for every --timeout and --recovery-grace value (PLAN G1715).
+    internal static string? DurationsFailure(IEnumerable<string> texts) => texts.All(x => TryDuration(x, out _)) ? null : DurationFailure;
+
     // SPEC 23.1.2: each deadline, the budgets and each environment entry are independent. The settings hold no null (ProjectFile's load,
     // DECISIONS R9-M31); a C# caller's null is its defect (Faulted).
     internal IReadOnlyList<string> Validate()
     {
         List<string>? failures = null;
-        if (!TryDuration(this.Timeout, out _) || !TryDuration(this.RecoveryGrace, out _))
+        if (DurationsFailure([this.Timeout, this.RecoveryGrace]) is { } durations)
         {
-            (failures ??= []).Add(DurationFailure);
+            (failures ??= []).Add(durations);
         }
 
         if (this.DiagnosticCount < 0 || this.DiagnosticBytes < 0 || this.LogBytes < 0)

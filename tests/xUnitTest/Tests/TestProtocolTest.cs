@@ -153,18 +153,34 @@ public class TestProtocolTest
 
     // SPEC 23.1.2 (PLAN G1649; the owner's O-623 (a)): each independent option failure is its own message, the reader's (IMPL 20.3) and
     // TestOptions' own (20.6.2): first the reader's in argument order, then the input count, the conflict, each number that does not
-    // read in the option table's order, the deadlines and --results-dir (the last row the whole order).
+    // read in the option table's order, the deadlines and --results-dir (the last row the whole order). A repeated option's later value
+    // is checked as the first is, beside its repeat (PLAN G1715: t6-t9; each check still reports once).
     [Theory]
     [InlineData(new[] { "--timeout", "x", "--case-log-bytes", "y" }, new[] { "Invalid nonnegative integer: --case-log-bytes", Durations })]
     [InlineData(new[] { "--jobs", "x", "--no-parallel" }, new[] { Conflict, "Invalid nonnegative integer: --jobs" })]
     [InlineData(new[] { "--run-log-bytes", "y", "--case-log-bytes", "x" }, new[] { "Invalid nonnegative integer: --case-log-bytes", "Invalid nonnegative integer: --run-log-bytes" })]
     [InlineData(new[] { "--bogus", "--Format", "xml" }, new[] { "Unknown option: --bogus", "Invalid value: --Format xml" })]
     [InlineData(new[] { "--bogus", "--timeout", "x" }, new[] { "Unknown option: --bogus", Durations })]
+    [InlineData(new[] { "--jobs", "2", "--jobs", "x" }, new[] { "Repeated option: --jobs", "Invalid nonnegative integer: --jobs" })]
+    [InlineData(new[] { "--jobs", "2", "--jobs", "0" }, new[] { "Repeated option: --jobs", Conflict })]
+    [InlineData(new[] { "--timeout", "1s", "--timeout", "0s" }, new[] { "Repeated option: --timeout", Durations })]
+    [InlineData(new[] { "--recovery-grace", "1s", "--recovery-grace", "x" }, new[] { "Repeated option: --recovery-grace", Durations })]
     [InlineData(
         new[] { "--Format", "xml", "a", "b", "--bogus", "--case", "id", "--filter", "f", "--run-log-bytes", "y", "--case-log-bytes", "x", "--timeout", "0s" },
         new[] { "Invalid value: --Format xml", "Unknown option: --bogus", "Test accepts one project, source, solution or directory input.", Conflict, "Invalid nonnegative integer: --case-log-bytes", "Invalid nonnegative integer: --run-log-bytes", Durations })]
     public void EachIndependentOptionFailureIsItsOwnMessage(string[] args, string[] messages)
         => Assert.Equal(messages, Assert.Throws<CommandInputException>(() => TestOptions.Read(args).Validate()).Messages);
+
+    // A repeated --results-dir's later value is made full as the first is (PLAN G1715): its failure is the one path record, beside the
+    // repeat, with the host's text (IMPL 20.6.4: 2), which keeps the row out of the Theory.
+    [Fact]
+    public void EachResultsDirectoryValueIsMadeFull()
+    {
+        var host = Assert.ThrowsAny<ArgumentException>(() => Path.GetFullPath(string.Empty)).Message;
+        var options = TestOptions.Read(["--results-dir", "R", "--results-dir", string.Empty]);
+        var messages = Assert.Throws<CommandInputException>(() => options.Validate()).Messages;
+        Assert.Equal(new[] { "Repeated option: --results-dir", "Invalid path: --results-dir: " + host }, messages);
+    }
 
     [Fact]
     public void ValidOptionsAreRead()
