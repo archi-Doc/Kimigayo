@@ -284,6 +284,8 @@ is restricted to Parsing/Binding. IntrinsicId's limit is 32 since OSF3b (the own
   - R7-E5 c1's: the per-fact origin (`ConstraintEnvironment.origins` and `originCauses`, `PremiseFailure.Origin`; all Transitional),
     the base E5 c's later design starts from; removed in that design's unit if it does not use it (R7-E5 c's later parts; DECISIONS
     R7-M87);
+  - G309-R's `Binding.EvictingTypeMemo` (Transitional, R7), the evicting fallback form of contractParts and evidencePairs, removed by
+    G309-R's C2c (R7-C8; DECISIONS BU-285);
   - R7-E4 E4c's (DECISIONS R7-M119): two first-failure reads, TypeOrigins' stop after a site's first failing uniq slot and
     FailTypeRole's L11 meet arm (Transitional), removed by PLAN G1442; and three `Fail` arms that read a failed input whose
     record is already reported (Aliases' failed Origin clause, BoundContracts' BindContainerReference, Origins.Annotations'
