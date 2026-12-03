@@ -9126,7 +9126,7 @@ resumed by R4-M86 (2026-10-20).
   scratch field naming the conversion (state for one feature), a `ref` output (`CheckAdaptationRows` is over the parameter limit) and
   reordering the cases. Temporary: the `staticRoot` denial goes when P42 models static Loans; part (b) extends it to the unqualified
   name in the group after G:A5-F9.
-- **BU-19** (2026-10-21; superseded in part by BU-64; its eviction clause superseded by BU-285 (C1b) for tables on frames; PLAN G140 and G153 (2)'s Tuple chains) An interned Type is a DAG (identity is
+- **BU-19** (2026-10-21; superseded in part by BU-64; its eviction clause superseded by BU-285 (C1b, C2c) for tables on frames; PLAN G140 and G153 (2)'s Tuple chains) An interned Type is a DAG (identity is
   equality), and a struct's or enum's parts reached through `AdtDef` add sharing; a walk that re-visits a shared part costs one visit
   per path, 2^N on `L{i} { a: L{i-1}, b: L{i-1} }`, a Tuple instantiation chain (`f_i<T>` calling `f_{i+1}<(T, T)>`) or inferred shared
   Tuples (`let a{i} = (a{i-1}, a{i-1})`). Rule: every walk answers a function of the part and of its query's fixed inputs, so each
@@ -9134,7 +9134,7 @@ resumed by R4-M86 (2026-10-20).
   answer table. Component: `TypeMemo<T>` (superseded in part by BU-132: `TypeMemo<TKey, T>` keys an entry by the part or the pair (part, beside),
   compared by the key's own equality) (`Binding.TypeMemo.cs`, its contract at the file's head), the answers of one walk by part
   within one query: `Begin` stamps a query (no other query of the table has its stamp, so an entry of another query, pass or edit is
-  stale and never read; a nested entry call only evicts the outer query's entries (on frames since BU-285's C1b, a nested call has its own frame and evicts nothing; the fallback form EvictingTypeMemo keeps the eviction until G309-R's C2c)), the table drops its Types when a new pass begins a
+  stale and never read; a nested entry call only evicts the outer query's entries (on frames since BU-285's C1b and C2c, a nested call has its own frame and evicts nothing)), the table drops its Types when a new pass begins a
   query and keeps its capacity (a warm pass allocates nothing). Its users: `SubstituteType` (an outermost call is a query, its binder,
   arguments and lengths fixed; the FamilyCase arm continues it), `CloseClosureTypes` (a call is a query, its instance fixed; a closure
   signature's own instantiation begins its own query) and the existence walks of `Binding.ConstraintOperands` (the parts met):
@@ -9192,8 +9192,7 @@ resumed by R4-M86 (2026-10-20).
     CompatibleRequirement, an evidence, keeps the held leaves, so the two sides share no identical part and Relate walked both diamonds as
     trees, 2^(2n+2) visits of one pair; past 600 s before, about the base's time after). CheckTypeUse's parts walk keeps its own table
     (`enteredParts`, FitPart's answers). InferredEvidence's read pairs and JoinEvidence's joins are users too (`evidencePairs`,
-    `evidenceJoins`, `Binding.AssociatedInference.cs`), one query per InferredEvidence call; an answer formed inside another evicts only
-    entries the outer reads again, which repeats what it added (a join is idempotent) (evidencePairs is on BU-285's fallback form; evidenceJoins is on frames: a join is a function of the pair and the binding's part). Reproducer: AssociatedInferenceTest
+    `evidenceJoins`, `Binding.AssociatedInference.cs`), one query per InferredEvidence call; an answer formed inside another has its own frames: each pair is read once per InferredEvidence answer, evidencePairs' contract (BU-285's C2c, on F's G309R-6 (a)), and evidenceJoins' join is a function of the pair and the binding's part. Reproducer: AssociatedInferenceTest
     `WarmInferenceAndRetainedWitnessesAllocateNothing` (CC-84 (2): 3b3's CompatibleRequirement evidence reaches InferredEvidence on every
     warm pass, whose per-call sets allocated 400 B per warm Bind).
   - Amended by R7-C8 G140 U3 c1 (PLAN G140 U3, 2026-12-03): `RetainsBorrow` (a group stored Property proven Owned, SPEC 11.8, 15.2.3) is a
@@ -16460,6 +16459,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Kept, with its removal condition: `CheckTypeUseCore`'s own shape test (a second copy of `SameShape`, differing on Closure
     contexts and inferred lengths); a part whose walk ended at the pair itself stops the decomposition. Removal: the unit that
     rewrites the fit path's shape decision (PLAN G940).
+    Amended by R7-T3 R3 (R7-M234): the walk publishes RelationPart and RelationPosition and the use-site fit forms its rows
+    from them in one pass, so FitPart, CheckTypeUseCore's decomposition (FitCursor) and this kept shape test go (PLAN G940
+    closed); the pass keeps the G900 bullet's rule (the first failed part's failure and facts; it stops where the walk ended).
 - **BU-217 An override of a slot whose substituted condition is Refuted or Error at its declaration is a declaration error (the
   owner's O-370 (S))** (Front, 2026-11-19; R7-C2c2 c2-4a, Q-514; Binding; Major, an acceptance mover; F's C2 rulings 165-168; the
   settle-point review `review-c24a-settle.md` and its re-check ACCEPT WITH NOTES; D-712) SPEC 6.4.3, 23.1.2.
@@ -20494,10 +20496,10 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       - Formation's openFormation query in its finally.
       - WellFormedPremises: a layer's old stamp, if non-zero, before a new layer begins; Dispose ends the layer, then its own query.
       - LocalBorrowType's rewrittenParts query and its lazily begun merged query after Open, before CheckTypeUse.
-      - enteredParts: CheckTypeUseParts begins it, passes it to the RelationWalk root constructor (6 parameters, CR-R2) and ends it
-        after `walk.Root`.
+      - fitQuery and enteredParts: RelationWalk's queries, begun at its Intake (enteredParts only where the walk keeps parts) and
+        ended in a finally on the root Fits call, the one that runs Intake (R7-T3 R3b: the reader no longer begins enteredParts, since
+        R4 makes JudgeCallFit a second parts-keeping root).
       - evidenceQuery at EndEvidence.
-      - fitQuery in a finally on the root Fits call, the one that runs Intake.
   - **Contract** (the head of `Binding.TypeMemo.cs`).
     - Begin(pass) returns a stamp unique in the table: NextQuery skips 0 and wraps to 1. A new pass or the wrap clears the table.
       Begin pushes the stamp.
@@ -20527,7 +20529,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       no-nesting clause and the eviction sentences of OpenOrigins (CallRegionComplete) and Storage (DemandContainedHeaders) go.
     - **The folds** (both R under frames): `clauseParts` into `visitedParts` (AddTypeClauseObligations' query is a frame below its
       clauses' premise walks); `storedParts` into `wellFormedParts` (a borrow layer's stored walk is a frame above its enumeration's).
-    - **The fallback form `EvictingTypeMemo<TKey, T>`** (temporary; `[Transitional("R7")]`): C1a's one dictionary for every depth, a
+    - **The fallback form `EvictingTypeMemo<TKey, T>`** (temporary; `[Transitional("R7")]`; deleted by C2c, below): C1a's one dictionary for every depth, a
       nested query evicting the outer's entries, with C1a's contract and the enclosing-stamp TryGet (its one caller is ContractPart).
       Two tables declare it, by their field's type, with no flag or mode: `contractParts` (its evidence query reads and writes an
       enclosing query's entries under the 5-part key without the guard set, so frames could hold the call's and the evidence's entries
@@ -20539,6 +20541,37 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
         table. PLAN G309 stays open until then.
     - Gates: diagnostic snapshot 0, semantic HIR and MIR 0, the A5 G-O oracle (no record moves, design §5); warm Bind 0 B; cold bytes
       rise by one dictionary per depth reached.
+  - **Amended by C2c** (kind B, 2026-12-04; F's G309R-6 (a), G309R-10 K4; design r3.2 with r3.1-2): **contractParts and evidencePairs on
+    frames; `EvictingTypeMemo` deleted.**
+    - Both fields declare `TypeMemo<…>`. TypeMemo gains **the base read** `TryGet(key, query, enclosing, out answer, out stamp)`: the
+      live query `enclosing`'s frame first (when non-zero and not `query`), then `query`'s own, each entry matching its frame's stamp,
+      both stamps live (C1a's checks). Its one caller is ContractPart, with `enclosing` = evidenceQuery. Set is unchanged: the stamp
+      chooses the frame, so ContractPart's Set under evidenceQuery (an answer whose formation raised no unkeyed read) is **the base
+      write**. ContractPart's hit arms are unchanged.
+    - **The contract basis (r3.1-2), not equality with a recomputation:** the evidence's entry answers every call of its evidence (read
+      first), and an entry kept for its call answers that call. Dev's one table could instead recompute an entry a nested same-key Set
+      evicted, reading caches that change within the query (IsVerified, an inferred binding's kept Evidence, base entries formed
+      after it). evidencePairs: each (required, formed) pair is read once per InferredEvidence answer (its contract), where dev reread a
+      pair a nested InferredEvidence evicted (JoinEvidence keeps the right of two unshaped parts, r3.4 item 4: F's PLAN line, not C2's).
+      Any record or acceptance move on C2c's gates was a stop: none moved (the diagnostic snapshot and semantic HIR and MIR 0; the
+      A5 oracle owed).
+    - TypeMemo's head contract: the second exception beside Formation's read is contractParts' base read and base write, in the live
+      evidence query's frame; C1b's fallback sentence goes.
+    - **P5 (r3.1-3, G309R-8 item 2):** an uncommitted counter at the base read's hit where the call's own frame also holds the key, on
+      the Order-2 twin (r3.1-3 with K5's fixes): **0** with X declared before S and **0** with S before X. No reach in either order, so
+      the twin rows are dropped and the gates stand as the stop. On C2b and on C2c alike the twin as labelled V gives 13 Error records
+      (`UnsatisfiedConstraint_Kd` at Marker's own requirement's `Wrap<Self>.(HasItem).Item`, 4:10 and 4:38; `UnprovenConstraint_Kd` at
+      Mid's conformance 9:5; `IncompatibleContractImplementation_Kd` at X's 14:5 and S's 18:5), so S is Marker fails and the twin's
+      path to the two-frame read (r3.1-3 steps 2-4) is never taken. The label against dev is named for F (below), not decided here.
+    - The evidencePairs twin (f, g, f under a nested InferredEvidence, r3.4 item 4) is not added: its SPEC label is not decidable
+      (8.5.5 Extraction does not enter unresolved projections, and whether two distinct unshaped parts at one hole give one complete
+      Type or pending depends on when those projections resolve, which SPEC does not order).
+    - **Rejected:** r2.1's push frames (a second base beside the evidence query, `Projected` beside unkeyedReads); a base outside every
+      evidence (it would close BU-64's guard half but extend e2-5b's sharing to formation reads, where dev shares nothing; r3.4 item
+      3); an `Unkeyed` bit in the value (the stamp already says it; a call's query and its base are never one frame); a read of the
+      call's own frame first (it returns the call's entry where the contract returns the evidence's).
+    - Gates: warm Bind 0 B (no Purpose=Allocation row moved in the Session); cold bytes rise by contractParts' and evidencePairs' depths reached.
+    - Tests: none new (the Order-2 twin dropped by P5); KimiLibraryShapeTest's `PerQuery` returns to the single TypeMemo type.
   - Tests: none new (kind R). Every Binding run exercises the stack's checks.
 - **BU-284 BU-43 C1 deleted: a Dictionary literal argument's keys and values are its parts, one definition with a Tuple's and an
   array's elements (`LiteralPartCount`/`LiteralPart`)** (2026-11-28; PLAN G980, G814-D; Front, Binding; Major, an acceptance mover;
@@ -21064,6 +21097,35 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     ContractTypeCore's start, BoundContracts.cs 2 → 1, ContractTypes.cs 3 → 4, total unchanged; ContractSolver.cs's W4 list loses
     ApplyContractEnvironment and its unthreaded reads gain ContractEnvironment.
   - Tests: AConformanceOverAProjectionDagFinishes becomes the ratio row (it fails on C2a and passes on C2b).
+  - **Amended by C2d** (kind B, 2026-12-04; design r3.1-5, §7 F-7, C-6; F's G309R-19): **`OccurrenceWork` and F-7's row: the held-slot
+    path is linear; the ClosureArgumentVariance path is quadratic (R4's bu90 N1 stays open, restated).**
+    - **`OccurrenceWork`** (`Binding.OriginDeclarations.cs`, beside OccurrenceVariance): one per Occurrences call, its root or a part
+      FirstVisit admits, counted on the walk's owner; a private int reset in BeginRun read through an internal property
+      (SubstitutedPartWork's form). Its one raise site is its walk's own, so no other walk's share dilutes it (r3.1-5).
+    - **F-7's row** (`TypeDagScalingTest.AClosureTypeSharedByNestedClosureSignaturesIsWalkedLinearly`, OccurrenceWork at n = 10/20/40
+      sharers, gate (W40 − W20)/(W20 − W10) ≤ 2.3): Q's Field Closure `k` is the shared Closure Type; n Field Closures of P each return
+      `q.k`; two Field Closures of R each return every one of them; one Field Closure of T returns each of those. Label V, 0 records
+      (SPEC 6.1.3, 3.2.1, 7.7.1, 15.3.5), accepted complete with 0 Binding records. It has no local declaration, no call and no Closure
+      Type with Origin arguments, so OccurrenceVariance runs only under the held slots' asks (HeldSlotOccurrence), each a fresh query,
+      nested where a signature names another Field Closure's Type. **3,628 / 7,068 / 13,948 (ratio 2.00: 344 a sharer).** A
+      Closure Type shared under distinct askers is still walked once per ask (sibling frames share nothing, C-6), and that work is a
+      fixed count a sharer at this nesting.
+    - **What the row guards (G309R-19 item 1):** on C2b 8a77ead7dd (C2c reversed in W by a patch with `git apply`, the counter and row
+      kept, then `git apply -R`; W clean after) it gives the same **3,628 / 7,068 / 13,948**: linear before C2c as well. C2c changes
+      neither visitedParts nor Occurrences, so the row guards the held-slot walk's own bound (C1b's frames), not a C2 change.
+    - **The ClosureArgumentVariance path (G309R-19 item 2), not committed (a stop for F):** the same DAG of anonymous Closures in a
+      maker, each Type carrying the maker's input atom `x` as its Origin argument (SPEC 15.3.4): `k` takes `ref/i32 during x`; n
+      Closures capture and return `k`; two capture and return all of them; the maker returns one Closure for each; `var c = outer(q)`,
+      `c = outer(p)` under `origin p outlives q` relates the two images (ClosureResultOriginTest's c1, three levels deeper). Label V, 0
+      records (3.2.1, 7.7.1, 7.7.2, 15.3.5, 15.4.4); accepted complete with 0 Binding records. **OccurrenceWork 28,858 / 100,898 /
+      374,578, ratio 3.80 (about 216 n² + 727 n): quadratic.** An uncommitted probe (removed by Edit) attributes it: every Occurrences
+      root is a ClosureArgumentVariance ask (1,264 / 2,524 / 5,044 asks, linear); the Types of the two Closures the maker returns are
+      asked 48 n + 1 times and the two outer Closures' 36 n times, from Relate, CheckTypeUsePart and LocalBorrowType, and each ask
+      re-walks the nested DAG in fresh frames (3 n + 7 and 2 n + 6 visits); the sharers' and `k`'s asks cost a constant. So
+      ClosureArgumentVariance keeps no answer across asks, and a body whose relations ask the outer Closures' argument variance a number
+      of times that grows with the DAG walks quadratic. The row is kept as `U\c2d-closure-argument-row.patch` (apply with `git apply`
+      on C2d's head).
+    - Not taken: a mutant (the brief names none; the counter changes no behaviour and the row has no fix to revert).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
@@ -35444,6 +35506,38 @@ Replace with:
   BindNode) pass the callee itself as `recorded`, which keeps dev's Fail; c2-call replaces it by each branch's own value.
 - Rejected: decoding the steps again for "recorded" (PublishPath removes them, so the Type re-reads cannot); a mode on FailUnselected
   (`recorded` is the lookup's output); an End test before Member's consultation (BU-286).
+- **R7-M234 The relation's walk publishes its parts and positions; the use-site fit forms its rows from them in one pass** (Back,
+  2026-12-04; R7-T3 a/b R3, Q-1057; Major, one counted move (Q13: r3-d2, §4); design `artifacts/units/r7t3/design-ab.md` I6, I4, I8
+  with Revision 1 and Part 2; reviews `review-design-ab.md`, `review-impl-r3.md`) SPEC 3.8, 15.3.5, 15.6.1, 23.1.2.
+  - Rule (replaces BU-216's decomposition): RelationWalk (Binding.TypeRelations.Walk.cs) is the one walk of the relation. A
+    parts-keeping root (CheckTypeUse's) appends, outside every Callable comparison and in walk order (pre-order):
+    - one `RelationPart` per part (was `FitPart`): the pair in its fit's orientation and its composed variance, the walk's answers
+      (Holds, Rested, Failure), its facts' range, its own positions' range, the index after its own parts, and Same (a repeat names
+      its first meeting and carries its answers and ranges, with the current meeting's pair and variance, B-1);
+    - one `RelationPosition` per differing Origin position of a non-Function part (its outer Origin, Index -1, or Origin argument
+      Index): Longer and Shorter as the walk relates them (an `==` names the fit's actual side's end first), Equality, and the slot's
+      Semantics cases at the outer Origin (SlotCondition; 0 at an Origin argument: M's C4).
+  - Reader: the use-site fit (CheckTypeUse) reads the parts in one pass; it relates no Type again and reads no variance or shape of
+    its own. A part that failed, rested or has a local region at either side forms one row per own position (its expected Type the
+    destination); a holding part without either forms none, nor do its parts; a repeat forms none. The fit fails at its first part
+    with no parts of its own whose failure is no position's (a Function part's comparison, or a structural failure, the walk's last
+    part); the facts left for a record are that part's. The reader follows BU-216's G900 rule where R2's code did not (a Shape-kind
+    failure after another failure; a Function part's arity failure, which ends no walk): r3-d1 is equal, r3-d2 moves (§4).
+  - Removes: `FitCursor`, CheckTypeUseCore, CheckTypeUsePart (with its inline copy of the shape test, BU-216's kept item: PLAN G940
+    closes) and CheckTypeUseParts; `FitPart`'s Shaped and Fails (the reader decides at the failing part itself) and the walk's
+    `endedAt`; `AddOriginFit`; `RelationWalk.Root` (R3c: its one reader was CheckTypeUseParts; Intake publishes the pair as
+    comparisonRoot).
+  - Renames (N6, review item 6): `Binding.SameStructure` and its forwarder `TyCtxt.SameStructure` become `SameStructuralPart` (SPEC
+    15.6.1's structural part, beside FitsStructuralPart); `IdentityClasses.SameStructure` (W13, the identity judge's own structure
+    test) keeps its name.
+  - Invariants: warm 0 B (both lists are Binding's, retained and truncated by the reader); a `Same` part carries its first meeting's
+    ranges; the memo keys stay `(sub, sup, variance == Invariant)` (C-a).
+  - Prohibitions: no reader relates a Type again or reads a variance or shape of its own (Walk.cs: "no reader walks a relation
+    again").
+  - Rejected: a per-reader walk (W5 today: a second shape copy and a second variance read); keeping `FitPart` beside new records (two
+    representations); a part index on each position (the part's own range is the one form R4's per-path re-read reads); keeping R2's
+    corners (a second rule for what ends the decomposition).
+  - Open: C-b, C-e, C-f and P3 g (design Part 2 P2.1).
 - **R7-M235 A raw layer's `during` is the owning mark or an error; a claim is an adaptation Origin; no value Type holds a raw Origin; `Cover` goes** (Front, 2026-12-04; raw-c C1b, commits C1b-1, C1b-2a, C1b-2b and C1b-3; Major, an acceptance mover; O-603, Q5; Q-1059, D-1639) SPEC 3.3.2, 5.7 (S1-h33 to h46), 13.5.1 (S3-h25), 15.6 (S2-h21 to h30); DECISIONS R7-M195.
   - **Rule (R7-M195's Q5 part).** The owner is `Binding.WrittenRawOrigin`: the bare `self` (or `(self)`), with no Origin arguments, on a raw layer in a struct's or enum's inline storage binds the holding value (Holder); every other written raw Origin (a name, a projection, `static`, a meet, `self` elsewhere) is one `InvalidOriginBinding_Kd` at the layer, with no name lookup (`FailOrigin`). Claims are `Syntax.AdaptationOrigin`: `Parser.CheckAdaptationTarget` loses the outer-raw exemption, so `E@(raw/U during o)` is one `MisplacedSyntax_Kd` at the claim's layer, in or outside an unsafe context, and Binding rests on the recovered layer. A raw layer's Origin on a runtime Type test is recovered as written (`RecoverWrittenType`, `Parser.RuntimeTypeTests.cs`), so its `InvalidOriginBinding_Kd` rests on the `MisplacedSyntax_Kd`.
   - **No value Type holds a raw Origin.** A read of an owning layer is `raw/T` (`ReadHolder` is one line), an address `P@raw` is `raw/V` (`BindAddress` gives `Pointer(stored, null)`), a pointer conversion keeps no raw Origin (`CompletePointerConversion` completes to the target), `PayloadRead` is inlined into the pattern binder, and `MemberRead` and `PastThrough` read the Type alone (F-3). `LayerStep` gives `declared == Own && PathAt(at).Dereferences is null ? Unsupported : declared`: a `during self` layer is Own on every path (RC-F82; supersedes design §5.4's Address arm).
