@@ -132,7 +132,9 @@ internal static class TestWorker
             }
             catch (Exception ex) when (FileFailures.IsOutputFailure(ex) || ex is TimeoutException)
             {
-                outcome.Errors.Add("Temporary directory recovery failed: " + ex.Message);
+                // The directory Kimi formed and the failure's type, never the runtime's text, which names an entry the case left there:
+                // no read point checks it (DECISIONS R9-M12; PLAN G1720).
+                outcome.Errors.Add($"Temporary directory recovery failed: {temporary} ({ex.GetType().Name})");
             }
 
             outcome.Microseconds = (long)(Stopwatch.GetElapsedTime(started).TotalMilliseconds * 1000);
