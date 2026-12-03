@@ -9192,6 +9192,26 @@ resumed by R4-M86 (2026-10-20).
     entries the outer reads again, which repeats what it added (a join is idempotent) (evidencePairs is on BU-285's fallback form; evidenceJoins is on frames: a join is a function of the pair and the binding's part). Reproducer: AssociatedInferenceTest
     `WarmInferenceAndRetainedWitnessesAllocateNothing` (CC-84 (2): 3b3's CompatibleRequirement evidence reaches InferredEvidence on every
     warm pass, whose per-call sets allocated 400 B per warm Bind).
+  - Amended by R7-C8 G140 U3 c1 (PLAN G140 U3, 2026-12-03): `RetainsBorrow` (a group stored Property proven Owned, SPEC 11.8, 15.2.3) is a
+    user, with its own table `borrowParts`: its walk also reads the declarations on its path where it cuts at one already there, so a
+    false answer is kept with the deepest path entry it read (its index and entry step; entry 0: none), and a meet is a hit while that
+    entry is still on the path (TypeMemo's further-input-as-value form). Its own table, since StoredType's substitution begins other
+    tables' queries and never this one. The bound: each distinct part is walked at most once per container entry on its path, linear
+    where the DAG holds no container part (a Tuple DAG under the declarations its `rc` handles re-enter); a container ladder (an
+    associated-Type ladder under a container entry) stays Θ(n²), as before (PLAN G1764). Three more walks become users of
+    `visitedParts`, each with one query per entry call (BU-55's form): `HasRuntimeTypeDependency` (a runtime test's target and operand,
+    SPEC 13.6.4), `MentionsSlots` (every entry; G1569's identity entry in Infer, d7db95ce78, walked a closed pattern met as the identical
+    Type over all the call's slots, a class 4 compile-time regression since 12-01) and the call positions' `AddNames` (a bit per
+    polarity; not on the list before, since the census's name patterns missed it). Each has a row of
+    TypeDagScalingTest.BindingWalksOfAClosedChainFinish (runtimeTest, identityArgument, slotFreeOption), and RetainsBorrow three
+    (staticHandles, mutualHandles, staticTuples). They leave the Open list. `ContainsUnspellableType` is deleted (no caller).
+    Census on 2db002919: gone `ContainsRawPointer`, `ReceiverDependentPart`, `Witnesses.Leaves` (now MIR's distinct-node walk) and
+    EffectBounds' `Reachable`, `Conflicts`, `CollectItemParts`, `MentionsItemPart`, `Comparison`; deleted `OwnFunctionBinder`,
+    `CallLocalOrigin`, `FirstUnownedOrigin`, `SubstituteIdentity`, `ContainsUnspellableType`. Open, each with its reason and probe
+    witness (`artifacts\units\g140u3\probes\`, dev CLI 2db002919): `IndependentInputPattern` (not reached: independentinput n20 6.03 s,
+    n40 4.56 s), `IsConservative` and `MentionsSlot` (reached only on an invalid program), `CollectShapeDependencies` and
+    `StoresTypeArgument` (no valid probe written yet), `CExchangeable` and `Closed` (reached: cexchangeable n31 and closed n40 killed at
+    60 s; their own units, c2 and c3).
 - **BU-20** (2026-10-21; A5 step 2 plan 2x-R14 under R4-M89) The intrinsic Contract table is a canonical table. `IntrinsicContract.Of`
   (`Binding/KimiLibraryKinds.cs`) has one row per `IntrinsicKind` and the columns Judged, Declaration, SelfRequirement and
   ConformanceJudged. `ProveConstraint`, a Contract's Self clause, `Register`, the conditional Self clause and `VerifyConformance` read
