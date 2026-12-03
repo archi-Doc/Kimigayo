@@ -273,7 +273,7 @@ public partial class Compilation
             failed = true;
         }
 
-        var languageVersion = this.Project.ProjectFile.LangVersion ?? this.Project.SolutionLanguageVersion ?? CurrentLanguageVersion;
+        var languageVersion = this.Project.LanguageVersion;
         if (languageVersion != CurrentLanguageVersion)
         {
             this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedLanguageVersion_Kd, this.Project.FilePath, languageVersion, CurrentLanguageVersion);

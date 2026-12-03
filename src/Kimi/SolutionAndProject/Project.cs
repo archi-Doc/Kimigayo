@@ -239,6 +239,10 @@ public partial class Project
 
     internal string? SolutionLanguageVersion { get; set; }
 
+    // The unit's language version (IMPL 20.2.2; PLAN G1701): its own LangVersion, else its solution's (Solution.Configure), else the
+    // compiler's current version. Compilation.Prepare checks and records it; BuildTarget resolves the graph in it.
+    internal string LanguageVersion => this.ProjectFile.LangVersion ?? this.SolutionLanguageVersion ?? Compilation.CurrentLanguageVersion;
+
     #endregion
 
     /// <summary>Initializes a new instance of the <see cref="Project"/> class.</summary>
@@ -561,7 +565,7 @@ public partial class Project
         {
             var test = prepared is not null;
             var inputs = context?.Inputs ?? CheckInputSource.Disk;
-            var resolution = DependencyResolver.Resolve(path, target, this.ProjectFile.LangVersion ?? this.SolutionLanguageVersion ?? Compilation.CurrentLanguageVersion, cancellationToken, this.ProjectFile, test, inputs);
+            var resolution = DependencyResolver.Resolve(path, target, this.LanguageVersion, cancellationToken, this.ProjectFile, test, inputs);
             valid &= !this.Reported(diagnostics, DependencyLock.Validate(DependencyLock.PathForProject(path), resolution, test, inputs));
             graph = test ? resolution.Test : resolution.Product;
         }
