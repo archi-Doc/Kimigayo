@@ -9,22 +9,23 @@ namespace Kimi.Compiler;
 // payloads, Tuple and fixed-array elements, and the parts a declaration stores inline of its arguments, a projection's included as SPEC
 // 8.6.1 completes it. A borrow, raw pointer, object handle or sequence is an indirection. An associated binding whose storage reaches
 // itself the same way is invalid at the binding, used or not (SPEC 6.2, the owner's O-70 (a); DECISIONS BU-128).
-// - Inputs: the prepared storage (AdtDef.Types, after PrepareStorage), the conformance paths and their completed bindings,
-//   ProjectionSpecification's outcome (a binding with its Subject, conformance path and identity), the premise proof of a node's scope,
-//   and Binding.IsRecursive (SPEC 8.3.3).
+// - Inputs: the prepared storage (AdtDef.Types, after PrepareStorage), the conformance paths, their completed bindings and an inherited
+//   path's source (InheritedBindingSource), ProjectionSpecification's outcome (a binding with its Subject, conformance path and
+//   identity), the premise proof of a node's scope, and Binding.IsRecursive (SPEC 8.3.3).
 // - Outputs: AdtDef.InlineCycle and one InvalidInlineLayout_Kd at each such declaration, in storageDeclarations order, and one at each
 //   such binding: its specification (SpecificationPart, SPEC 8.5.1), else its conformance clause, an inherited path's at the heir's
 //   base clause after that clause's own checks (ReportInheritedInlineCycles, SPEC 8.6.2); and AssociatedBinding.InlineCycle on a
 //   declared path's binding on a cycle, which an inferred binding's readers read (a written one's failed specification already fails its
 //   conformance's environment), so either kind names no Type after the failed Binding.
 // - Representation: a node per struct or enum declaration (its storage walked and proven in the declaration's scope) and per associated
-//   binding of a conformance path, inherited paths included (InlineBinding: an inherited path's binding is its source's on the base
-//   clause's instance; walked and proven in that path's Scope, SPEC 8.8.2's D + P, which Binding.InheritedConformances builds for an
-//   inherited path; keyed by the path and the identity; a binding's Origin arguments never change what it stores inline), each with its
-//   summary: the abstract parts its storage reaches by value. Every node is a root, declarations first. An instance at a by-value
-//   position adds the edge to its declaration and walks that summary under the instance; a completed projection adds the edge to its
-//   binding's node and walks that summary under the Subject. A node is invalid iff it lies on a cycle of the edges, a declaration and a
-//   binding alike.
+//   binding of a conformance path, inherited paths included (BindingNode; walked and proven in that path's Scope, SPEC 8.8.2's D + P,
+//   which Binding.InheritedConformances builds for an inherited path; keyed by the path and the identity; a binding's Origin arguments
+//   never change what it stores inline), each with its summary: the abstract parts its storage reaches by value. A declared path's node
+//   walks its completed binding; an inherited path's walk is the edge to its source's node (InheritedBindingSource, the one owner of the
+//   source and its original identity) under the base clause's instance (SPEC 8.6.2; DECISIONS BU-141, R7-M<c6c-1>). Every node is a
+//   root, declarations first. An instance at a by-value position adds the edge to its declaration and walks that summary under the
+//   instance; a completed projection adds the edge to its binding's node and walks that summary under the Subject. A node is invalid iff
+//   it lies on a cycle of the edges, a declaration and a binding alike.
 // - Invariants: Tarjan over the edges the walks discover, each summary computed before its first read (every read follows its edge, so
 //   dependencies are edges), a cyclic component re-walked until no summary grows: the result is the cycles of the least-fixpoint edge
 //   graph, whatever the declaration order. Termination: nodes are finite, a walk visits the written DAG, its substituted subterms and
@@ -73,8 +74,7 @@ public sealed partial class Binding
                 var shape = path.Contract.Contract!;
                 for (var i = 0; i < shape.AssociatedTypes.Count; i++)
                 {
-                    if (this.InlineBinding(path, shape.AssociatedTypes[i]) is { } binding &&
-                        this.Summary(new(null, path, shape.AssociatedTypes[i]), binding, path.Scope) is { Index: 0 } summary)
+                    if (this.BindingNode(path, shape.AssociatedTypes[i]) is { Index: 0 } summary)
                     {
                         var site = this.OpenQuerySite(summary.Site); // As above (F2).
                         this.SummarizeInlineStorage(summary);
@@ -195,6 +195,18 @@ public sealed partial class Binding
                 return;
             }
 
+            if (summary.Path is { InheritedBase: { } inheritedBase } path)
+            {
+                // SPEC 8.6.2: an inherited binding is its source's on the base clause's instance, so the heir's walk is the edge to its
+                // source's node under that instance.
+                if (this.InheritedBindingSource(path, summary.Identity, out _) is { } source && this.BindingNode(source.Source, source.Original) is { } node)
+                {
+                    this.VisitInlineNode(summary, node, inheritedBase, query);
+                }
+
+                return;
+            }
+
             var shape = summary.Declaration!.Adt!;
             for (var i = 0; i < shape.Types.Count; i++)
             {
@@ -276,26 +288,21 @@ public sealed partial class Binding
         {
             this.VisitInlinePart(summary, specified, query);
         }
-        else if (this.InlineBinding(outcome.Path!, outcome.Identity) is { } binding)
+        else if (this.BindingNode(outcome.Path!, outcome.Identity) is { } node)
         {
-            this.VisitInlineNode(summary, this.Summary(new(null, outcome.Path, outcome.Identity), binding, outcome.Path!.Scope), subject, query);
+            this.VisitInlineNode(summary, node, subject, query);
         }
     }
 
-    // What a binding node stores, in its subject declaration's terms: a path's completed binding; an inherited path's is its
-    // source's on the base clause's instance (SPEC 8.6.2), the projection of InheritedBase, which the walk resolves to the source's node.
-    // So the heir has a node of its own, on a cycle the heir's base arguments close, and its source is on every cycle it closes itself.
-    private BoundType? InlineBinding(BoundConformancePath path, BoundRequirement identity)
-        => path.InheritedBase is { } inheritedBase ? this.InheritedProjection(inheritedBase, identity) : this.ResolveAssociated(path, identity).Type;
-
-    // The projection of `identity` on an inherited path's base clause instance.
-    private BoundType InheritedProjection(BoundType inheritedBase, BoundRequirement identity)
-        => this.types.Intern(
-            BoundTypeKind.AssociatedProjection,
-            identity.Symbol,
-            SemanticsKind.Owner,
-            [inheritedBase, this.ProjectionContract(identity.Symbol, identity.Contract)],
-            originArguments: this.AssociatedParameters(identity.Symbol.Declaration));
+    // A binding node of this run (SPEC 6.2, 8.6.2; DECISIONS BU-141, R7-M<c6c-1>): a declared path's node stores its completed binding, in
+    // its subject declaration's terms, and a path with none has no node; an inherited path keeps a node of its own, whose walk is the edge
+    // to its source's node (InheritedBindingSource) under the base clause's instance. So the heir is on a cycle the heir's base arguments
+    // close, and its source is on every cycle it closes itself.
+    private InlineSummary? BindingNode(BoundConformancePath path, BoundRequirement identity)
+    {
+        var binding = path.InheritedBase is null ? this.ResolveAssociated(path, identity).Type : null;
+        return binding is null && path.InheritedBase is null ? null : this.Summary(new(null, path, identity), binding, path.Scope);
+    }
 
     // The edge from `summary` to `target` (a Tarjan step), then the target's summary under `instance`, an instance of its declaration.
     private void VisitInlineNode(InlineSummary summary, InlineSummary target, BoundType instance, uint query)
@@ -420,7 +427,7 @@ public sealed partial class Binding
 
         internal BoundRequirement Identity { get; private set; } // A binding node's associated identity in that path.
 
-        internal BoundType? Binding { get; private set; } // A binding node's binding, in its subject declaration's terms.
+        internal BoundType? Binding { get; private set; } // A declared path's node's binding, in its subject declaration's terms; an inherited path's node has none.
 
         internal BindingScope Scope { get; private set; } = null!;
 

@@ -701,29 +701,8 @@ public sealed partial class Binding
 
         if (path.InheritedFrom is not null)
         {
-            BoundType? inheritedResult = null;
-            for (var s = 0; s < path.InheritedSourceCount; s++)
-            {
-                var source = path.InheritedSource(s);
-                foreach (var original in source.Contract.Contract!.AssociatedStorage)
-                {
-                    if (original.Symbol != associated.Symbol || this.SubstituteRequirementContract(original.Contract, path.InheritedBase!) != associated.Contract)
-                    {
-                        continue;
-                    }
-
-                    var answer = this.ResolveAssociated(source, original);
-                    if (answer.Type is not { } inherited || this.StoredType(inherited, path.InheritedBase!) is not { } current ||
-                        (inheritedResult is not null && !this.SameCompleteType(inheritedResult, current)))
-                    {
-                        return answer with { Type = null };
-                    }
-
-                    inheritedResult = current;
-                }
-            }
-
-            return Answer(inheritedResult, pending, false);
+            var inherited = this.InheritedBindingSource(path, associated, out var refusal);
+            return refusal ?? Answer(inherited?.Type, pending, false);
         }
 
         // Refinement paths have exactly the root declaration's D + P environment.
@@ -831,6 +810,40 @@ public sealed partial class Binding
 
         static ProjectionOutcome Answer(BoundType? type, bool incomplete, bool undecided)
             => new(type, null, incomplete, null, default, Completion.Provisional) { Undecided = undecided };
+    }
+
+    // SPEC 8.6.2, 8.9.2 (DECISIONS R7-M<c6c-1>): the source path and original identity an inherited path's binding of `identity` comes from,
+    // with that binding on the base clause's instance. Each source's identity the base clause substitutes to `identity` is read
+    // (ResolveAssociated): agreeing sources give the first source (the Type as last read), no such identity gives none, and a source with
+    // no Type, one the base clause substitutes none for, or one that disagrees gives none, its outcome with no Type in `refusal`. The one
+    // owner of which source and which original identity: the path-level ResolveAssociated reads it, and so does the inline walk's heir node.
+    private (BoundConformancePath Source, BoundRequirement Original, BoundType Type)? InheritedBindingSource(BoundConformancePath path, BoundRequirement identity, out ProjectionOutcome? refusal)
+    {
+        (BoundConformancePath Source, BoundRequirement Original, BoundType Type)? agreed = null;
+        refusal = null;
+        for (var s = 0; s < path.InheritedSourceCount; s++)
+        {
+            var source = path.InheritedSource(s);
+            foreach (var original in source.Contract.Contract!.AssociatedStorage)
+            {
+                if (original.Symbol != identity.Symbol || this.SubstituteRequirementContract(original.Contract, path.InheritedBase!) != identity.Contract)
+                {
+                    continue;
+                }
+
+                var answer = this.ResolveAssociated(source, original);
+                if (answer.Type is not { } inherited || this.StoredType(inherited, path.InheritedBase!) is not { } current ||
+                    (agreed is { } first && !this.SameCompleteType(first.Type, current)))
+                {
+                    refusal = answer with { Type = null };
+                    return null;
+                }
+
+                agreed = agreed is { } earlier ? earlier with { Type = current } : (source, original, current);
+            }
+        }
+
+        return agreed;
     }
 
     // The binding's formation from its candidates (ResolveAssociated): one Type, or none.

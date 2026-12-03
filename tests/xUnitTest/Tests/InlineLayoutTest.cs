@@ -179,6 +179,10 @@ public class InlineLayoutTest
     [InlineData("contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: [1 of T.(C).Item]\nstruct D : B<Box<D>>\n", T08Records)]
     [InlineData("contract C\n    associate Item\ncontract C3: C\nopen struct B<X>\n    Self is C3\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: T.(C).Item\nstruct D : B<Box<D>>\n", T08Records)]
 
+    // R7-C6 c (DECISIONS R7-M<c6c-1>; SPEC 8.6.2, 8.9.2): ih2, D's G<i32> path has two sources (C3<i32>'s G<T> and G<i32>), which agree on
+    // Box<D>; the heir's node is the first source's under B<i32, Box<D>>, and its base clause keeps t08's records, as with one source.
+    [InlineData("contract G<T>\n    associate Item\ncontract C3<T>: G<T>, G<i32>\nopen struct B<X, Y>\n    Self is C3<X>\n    associate G<X>.Item is Y\n    associate G<i32>.Item is Y\nstruct Box<T>\n    T is G<i32>\n    public var next: T.(G<i32>).Item\nstruct D : B<i32, Box<D>>\n", "InvalidTypeFormation_Kd struct | UnprovenConstraint_Kd B<i32, Box<D>> | InvalidConstraint_Kd Box<D>")]
+
     // R7-C2e2 e2-5b (design-e25b-p0.md R1.5, F's CC-44): hw is invalid by SPEC 6.2 and 8.6.2, since W stores D.(C).Item, which D inherits
     // from B<W> as W, so W stores itself; D is C holds through B<W> (forming it reads no storage of W), so the required record is the
     // cycle's at W. The row pins dev's five records as a guard: those at D (11:1, 11:12) rest on no SPEC failure; e2-5b commit 5 (I),
