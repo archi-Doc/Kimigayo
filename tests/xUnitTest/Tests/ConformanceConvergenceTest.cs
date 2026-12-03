@@ -618,11 +618,12 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     // R7-C2e2 e2-5b's valid twins (design-e25b-p0.md section 3 and its review's, CC-37 and CC-38), labelled from SPEC before any run:
     // identical held projections in identification (reqfi, and nested: rid-v), Never against any required result (10.7, 8.6.3: reqr-nv),
     // a formation only, its use outside the verification (8.6.3: late1, cc2f), no condition resting on the conformance (cc2v, reqp-v),
-    // a clause whose route another premise proves (third-sv), an heir's base proven by another path (8.6.2: ih-x, ih-k, ih-r) or by
-    // its argument's own declaration (e2-5b 5, ih-q's twin: B<E> needs `E is C`; B's Item at E is R, as put's x: ih-qv) and a route
-    // condition read with K's closed clause first or second (t-pv, t-pv2).
+    // a clause whose route another premise proves (third-sv; e2-5b 6, an argument's inner route: third-rv), an heir's base proven by
+    // another path (8.6.2: ih-x, ih-k, ih-r) or by its argument's own declaration (e2-5b 5, ih-q's twin: B<E> needs `E is C`; B's Item
+    // at E is R, as put's x: ih-qv) and a route condition read with K's closed clause first or second (t-pv, t-pv2).
     [InlineData("late1", "contract K\n    associate X\ncontract C\n    associate Item\nstruct R\nstruct Box<T>\n    Self is K when T is C\n    associate K.X is R\nstruct S\n    Self is C\n    associate C.Item is Box<S>.(K).X\nfunc f(x: S.(C).Item) -> R => x@move\n")]
     [InlineData("third-sv", "contract D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n    associate C.X is A\nstruct S<U>\n    U is D\n    Box<U>.(C).X is D\n    var u: U\n")]
+    [InlineData("third-rv", "contract E\ncontract C\n    associate X\ncontract K\n    associate Y\nstruct Wrap<A>\n    Self is K when A is E\n    associate K.Y is A\nstruct Box<A>\n    Self is C\n    associate C.X is A\nstruct S<U>\n    U is E\n    Box<Wrap<U>.(K).Y>.(C).X is E\n    var u: U\n")]
     [InlineData("rid-v", "contract K\n    associate X\ncontract C\n    associate Item\n    func put(self: ref/Self, x: Pair<Self.Item, u8>) -> ()\nstruct R\nstruct Pair<A, B>\nstruct Box<T>\n    T is C\n    Self is K\n    associate K.X is R\nstruct S\n    Self is C\n    associate C.Item is Box<S>.(K).X\n    public func put(self: ref/Self, x: Pair<Box<S>.(K).X, u8>) -> () => ()\n")]
     [InlineData("reqr-nv", "contract K\n    associate X\ncontract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct R\nstruct Box<T>\n    T is C\n    Self is K\n    associate K.X is R\nstruct S\n    Self is C\n    associate C.Item is Box<S>.(K).X\n    public func get(self: ref/Self) -> Never => $abort(\"x\")\n")]
     [InlineData("cc2v", "contract K\n    associate X\ncontract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\ncontract D\nstruct R\nstruct Wrap<T>\n    Self is D\nstruct Box<T>\n    Self is K when T is D\n    associate K.X is R\nstruct S\n    Self is C\n    associate C.Item is Box<Wrap<S>>.(K).X\n    public func get(self: ref/Self) -> R => $abort(\"x\")\n")]
@@ -649,8 +650,9 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     // conformance being verified, so the evidence supplies none: the n-forms, through the cache (pp1n, ind1), nested parts (pp3n, nst1n,
     // nst2n), a conjunct (pc1n, nqa, tj1), an identity atom other than the one the binding is formed from (pid2, pid5, cid), a part
     // decided later (pp4n, pl1n), a reentrant read (rr3n), the declarations reversed (ord1) and an unbounded Type through bindings (cyc1,
-    // cyc2: no fault). Each pins its independent Error records (Records: UnprovenConstraint_Kd at the conformance; a failure the
-    // conformance's implementation check owns, IncompatibleContractImplementation_Kd there with the result's formation).
+    // cyc2: no fault). Each pins its Error records but the dependent InvalidConstraint_Kd (Records: UnprovenConstraint_Kd at the
+    // conformance; a failure the conformance's implementation check owns, IncompatibleContractImplementation_Kd there with the result's
+    // formation; a failed base clause's InvalidTypeFormation_Kd at its struct, the base rule's dependent, reported as t08's: FailBaseRule).
     [Theory]
     [InlineData("n1", "contract M\ncontract K\n    associate X\ncontract C\n    associate Item is M\nstruct R\n    Self is M\nstruct Box<T>\n    T is C\n    Self is K\n    associate K.X is R\nstruct S\n    Self is C\n    associate C.Item is Box<S>.(K).X\n", "UnprovenConstraint_Kd@13:5")]
     [InlineData("n1r", "struct S\n    Self is C\n    associate C.Item is Box<S>.(K).X\nstruct Box<T>\n    T is C\n    Self is K\n    associate K.X is R\nstruct R\n    Self is M\ncontract C\n    associate Item is M\ncontract K\n    associate X\ncontract M\n", "UnprovenConstraint_Kd@2:5")]
@@ -721,16 +723,19 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     // run (Q13 class 1, accepted on dev). Active from P1b commit 3: identification and result compatibility read as a requirement's
     // evidence (8.6.3's table, 10.7, 8.3.1: reqr, reqi, cc2 two levels down, reqp's property bridge). Active from commit 5: an inherited
     // path's verification forms its heir's base clause while open (8.6.2, 8.1.3: ih-x0, ih-kc at the heir's base clause, with t08's
-    // InvalidTypeFormation_Kd at the struct, InlineLayoutTest's T08Records). Explicit until its commit: a struct-region clause that
-    // supplies its own subject's condition (8.8.2, 8.3.3: third-s, whose record, InvalidConstraint_Kd at 8:5, is one Records leaves
-    // out). Guards
-    // with dev's record: a refutation holds with the judgment pending (8.3.3: rid-a and rid-b, one order pair, one record) and a refuted
-    // route condition (t-pn).
+    // InvalidTypeFormation_Kd at the struct, InlineLayoutTest's T08Records). Active from commit 6, where a proof reads no binding through
+    // a route whose conditions are not Proven (ProjectionOutcome.Deferred): a struct-region clause that supplies its own subject's
+    // condition (8.8.2, 8.3.3: third-s), also through a written argument's route (8.1.3: third-r), each with two independent records
+    // (R7-C3, F's C2 ruling 255, Q13; F's G629R-4): the unproven input at the struct, the declaration's own requirement, and the
+    // written site's own proof of it in the clause, a site of the input, not a reader of the declaration's record. Guards with dev's
+    // record: a refutation holds with the judgment pending (8.3.3: rid-a and rid-b, one order pair, one record) and a refuted route
+    // condition (t-pn).
     [InlineData("reqr", "contract K\n    associate X\ncontract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct R\nstruct Box<T>\n    T is C\n    Self is K\n    associate K.X is R\nstruct S\n    Self is C\n    associate C.Item is Box<S>.(K).X\n    public func get(self: ref/Self) -> R => $abort(\"x\")\n", "UnprovenConstraint_Kd@12:5")]
     [InlineData("reqi", "contract K\n    associate X\ncontract C\n    associate Item\n    func put(self: ref/Self, x: Self.Item) -> ()\nstruct R\nstruct Box<T>\n    T is C\n    Self is K\n    associate K.X is R\nstruct S\n    Self is C\n    associate C.Item is Box<S>.(K).X\n    public func put(self: ref/Self, x: R) -> () => ()\n", "UnprovenConstraint_Kd@12:5")]
     [InlineData("cc2", "contract K\n    associate X\ncontract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\ncontract D\nstruct R\nstruct Wrap<T>\n    Self is D when T is C\nstruct Box<T>\n    Self is K when T is D\n    associate K.X is R\nstruct S\n    Self is C\n    associate C.Item is Box<Wrap<S>>.(K).X\n    public func get(self: ref/Self) -> R => $abort(\"x\")\n", "UnprovenConstraint_Kd@14:5")]
     [InlineData("reqp", "contract K\n    associate X\ncontract C\n    associate Item\n    property item: ref/Self.Item has get\nstruct R\nstruct Box<T>\n    T is C\n    Self is K\n    associate K.X is R\nstruct S\n    Self is C\n    associate C.Item is Box<S>.(K).X\n    public var item: R\n", "UnprovenConstraint_Kd@12:5")]
-    [InlineData("third-s", "contract D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n    associate C.X is A\nstruct S<U>\n    Box<U>.(C).X is D\n    var u: U\n", "", Explicit = true)] // e2-5b
+    [InlineData("third-s", "contract D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n    associate C.X is A\nstruct S<U>\n    Box<U>.(C).X is D\n    var u: U\n", "UnprovenConstraint_Kd@7:1 UnprovenConstraint_Kd@8:5")]
+    [InlineData("third-r", "contract E\ncontract C\n    associate X\ncontract K\n    associate Y\nstruct Wrap<A>\n    Self is K when A is E\n    associate K.Y is A\nstruct Box<A>\n    Self is C\n    associate C.X is A\nstruct S<U>\n    Box<Wrap<U>.(K).Y>.(C).X is E\n    var u: U\n", "UnprovenConstraint_Kd@12:1 UnprovenConstraint_Kd@13:9")]
     [InlineData("ih-x0", "contract C\nopen struct B<X>\n    Self is C\nstruct Box<T>\n    T is C\n    public var v: i32\nstruct D : B<Box<D>>\n", "InvalidTypeFormation_Kd@7:1 UnprovenConstraint_Kd@7:12")]
     [InlineData("ih-kc", "contract C\n    associate Item\ncontract K\nopen struct B<X>\n    Self is C\n    associate C.Item is i32\nstruct Wrap<T>\n    Self is K when T is C\nstruct Box<T>\n    T is K\n    public var v: i32\nstruct D : B<Box<Wrap<D>>>\nfunc use(x: ref/D.(C).Item) -> i32 => 1\n", "InvalidTypeFormation_Kd@12:1 UnprovenConstraint_Kd@12:12")]
     [InlineData("rid-a", "contract K\n    associate X\ncontract C\n    associate Item\n    func put(self: ref/Self, x: Pair<Self.Item, u8>) -> ()\nstruct R\nstruct Pair<A, B>\nstruct Box<T>\n    T is C\n    Self is K\n    associate K.X is R\nstruct S\n    Self is C\n    associate C.Item is Box<S>.(K).X\n    public func put(self: ref/Self, x: Pair<R, i32>) -> () => ()\n", "MissingContractImplementation_Kd@13:5")]
@@ -1054,7 +1059,8 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     private static CheckDiagnostic[] Errors(string source)
         => [.. DiagnosticCorpus.Check(source, "Library").Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error).OrderBy(static x => x.Span?.Start ?? -1)];
 
-    // A program's independent Error records (Errors'), `Code@line:column`, with no dependent InvalidConstraint_Kd (record selection, Q13).
+    // A program's Error records (Errors'), `Code@line:column`, without the dependent InvalidConstraint_Kd (record selection, Q13); another
+    // dependent the code reports stays (a failed base clause's InvalidTypeFormation_Kd at its struct, FailBaseRule, as T08Records).
     private static string Records(string source, CheckDiagnostic[] errors)
         => string.Join(' ', errors.Where(static x => x.Code != nameof(DiagnosticCode.InvalidConstraint_Kd)).Select(x => $"{x.Code}@{Position(source, x.Span!.Value.Start)}"));
 
