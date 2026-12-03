@@ -330,7 +330,7 @@ public sealed partial class Binding
     }
 
     // A typed part of a position, PositionType's (neither a literal nor an aggregate, with a supplied Type): its Type, which its
-    // evidence adapts (SlotSolution.InferAdaptedParts) and its fit fits (FitsTypedPart); null for any other part.
+    // evidence adapts (SlotSolution.InferAdaptedParts) and its fit fits by the typed row (FitsPosition); null for any other part.
     private BoundType? TypedPositionPart(Koto part)
         => !IsUnfittedLiteral(part) && !this.IsAggregatePart(part) ? this.SuppliedType(part) : null;
 

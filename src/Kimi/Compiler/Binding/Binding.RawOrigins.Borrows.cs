@@ -21,7 +21,7 @@ namespace Kimi.Compiler;
 //   BindMatch (before the arms), a match's or a user iteration's by-reference bindings where their Patterns bind
 //   (AcquireReferenceBindings, before the guards and bodies), a source call's selected operations by CompleteArguments (before an
 //   awaiting argument), an enum construction's payload operations by CompletePayloads (each at its write, before the payloads after
-//   it), a Closure's written capture entries by BindConcreteClosure (before its body); a recorded adaptation by the adaptations
+//   it), a Closure's written capture entries by FormClosure (before its body); a recorded adaptation by the adaptations
 //   column's setter (AdaptationBorrow); and the conversions the HIR publisher publishes, whose limit marks the publisher forms
 //   (MarkLimits: a claim's Origin, ClaimedOrigin; an address's, where its Place's path, folded once by PlaceAuthority's PathFold, is
 //   reached through shared, SPEC 15.6.2's shared layer anywhere on the path (a Deref through a `ref` or `objref` borrow, a pair layer in
@@ -184,7 +184,7 @@ public sealed partial class Binding
     // running part (G147 rulings 19, 25, 36, 37): the node's own facts (OwnBorrows, at BindNode's end), a match's Subject borrow
     // (BindMatch), a match's or for's by-reference bindings (BindingBorrows, by AcquireReferenceBindings), a selected call's operations
     // (CallBorrows, by CompleteArguments), a payload's operation (OperationBorrow, by CompletePayloads), a Closure's written capture
-    // entries (CaptureBorrows, by BindConcreteClosure) and the adaptation a consumer records at a node (AdaptationBorrow, by the
+    // entries (CaptureBorrows, by FormClosure) and the adaptation a consumer records at a node (AdaptationBorrow, by the
     // adaptations column's setter). An address is none (SPEC 5.4). The census reads none of them: it reads the publication itself
     // (ruling 28; Published*).
 
@@ -253,7 +253,7 @@ public sealed partial class Binding
         }
     }
 
-    // A Closure's capture entries that borrow or Reborrow (their Adjust): formed by BindConcreteClosure once its written entries are formed,
+    // A Closure's capture entries that borrow or Reborrow (their Adjust): formed by FormClosure once its written entries are formed,
     // before its body binds (the body states their atoms). Only a written entry borrows or Reborrows: an omitted list captures each binding
     // only by Copy (SPEC 7.7.2; JudgeOmittedCaptures), so the Closure's node has no capture fact of its own.
     private void CaptureBorrows(BoundClosure closure, Dictionary<BoundOrigin, BorrowList> rows)
