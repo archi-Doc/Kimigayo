@@ -9,37 +9,26 @@ namespace Kimi.Compiler;
 // for every position after the last requirement fixed point (JudgeRawOrigin, from ValidateOriginRequirements).
 public sealed partial class Binding
 {
-    // SPEC 5.7 Origins (D17, D18; design-final §5; DECISIONS BU-24): the Origin a raw layer's `during` writes, one atom (never a meet or
-    // Origin arguments), the atom its name binds whatever position it is written in: `self` names the holding value (Holder) on a layer
-    // in inline storage (a Field's or Case payload's Type or a Tuple or fixed-array element of one) and nothing elsewhere in storage; a
-    // borrow's name its outer Origin (BindOriginName accepts no other carrier), a slot projection `x.s` the slot's binding, a declared
-    // slot, a universal name or `static` itself. JudgeRawOrigin judges it after the last fixed point. Null when the annotation failed.
-    private BoundOrigin? WrittenRawOrigin(TypeSemanticsKoto annotation, Koto use, BindingScope scope)
+    // SPEC 3.3.2, 5.7 Origins (S1-h44, S2-h23, S2-h24; DECISIONS BU-24): a raw layer's `during` states only the owning mark: the bare
+    // `self` (no Origin arguments; a parenthesized `(self)` is its operand, F.8) on a layer in inline storage (a Field's or Case payload's
+    // Type or a Tuple or fixed-array element of one) names the holding value (Holder). Every other written Origin, any name, projection,
+    // `static` or meet, and `self` anywhere else, is one InvalidOriginBinding_Kd at the layer with no name lookup; null then.
+    private BoundOrigin? WrittenRawOrigin(TypeSemanticsKoto annotation, Koto use)
     {
-        var name = annotation.OriginExpression is null ? annotation.OriginName : (annotation.OriginExpression as IdentifierNameKoto)?.IdentifierName;
-        if (name == "self" && StorageType(annotation) is not null)
-        {
-            if (!InlineStorage(annotation))
-            {
-                return this.FailOrigin(use);
-            }
-
-            if (annotation.OriginExpression is { } self)
-            {
-                self.BindingState = BindingState.Resolved;
-                self.BoundOrigin = BoundOrigin.Holder;
-            }
-
-            return BoundOrigin.Holder;
-        }
-
-        if (annotation.OriginArguments is not null)
+        var written = annotation.OriginExpression is { } expression ? KotoHelper.UnwrapParentheses(expression) : null;
+        var name = written is null ? annotation.OriginName : (written as IdentifierNameKoto)?.IdentifierName;
+        if (name != "self" || annotation.OriginArguments is not null || StorageType(annotation) is null || !InlineStorage(annotation))
         {
             return this.FailOrigin(use);
         }
 
-        var origin = this.WrittenOrigin(annotation, use, scope);
-        return origin?.Kind == OriginKind.Intersection ? this.FailOrigin(use) : origin;
+        for (var node = annotation.OriginExpression; node is not null; node = (node as ParenthesizedKoto)?.Operand)
+        {
+            node.BindingState = BindingState.Resolved;
+            node.BoundOrigin = BoundOrigin.Holder;
+        }
+
+        return BoundOrigin.Holder;
 
         static bool InlineStorage(Koto node)
         {

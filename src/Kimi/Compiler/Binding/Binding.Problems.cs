@@ -11,9 +11,9 @@ namespace Kimi.Compiler;
 //   CollectProblems); the adapter's reads of a problem's facts (ReportProblem, Mismatch, LocatedPart, FactOf).
 // - Inputs: a node, its failure and the facts its check read.
 // - Outputs: a problem and its facts in the report; the node's state and failure, through Fail, as its first failure; a node's further
-//   issues, each by its own code and condition. Record is a check's way in, and an Origin record's are RecordOrigin and
-//   RecordResolvedOrigin (Binding.CallRelations.Records.cs); a problem that sets no slot is an Origin record beside its node's slot or
-//   at a Resolved node, a problem beside its node (RecordBeside: a selected input's located limit, PLAN G254c, or an exclusive borrow
+//   issues, each by its own code and condition. Record is a check's way in, and an Origin record's is RecordOrigin
+//   (Binding.CallRelations.Records.cs); a problem that sets no slot is an Origin record beside its node's slot, a problem beside its node
+//   (RecordBeside: a selected input's located limit, PLAN G254c, or an exclusive borrow
 //   of an owning raw layer's Place, SPEC 5.7 J4) or a report's Defect.
 // - Invariants: one way in data: a problem writes the slot, and no slot value becomes a problem's key, code or facts. Not one way in control:
 //   until a family migrates, its sites read the slot to decide whether to record. A node without a failure has no linked problem but one
@@ -495,7 +495,7 @@ public sealed partial class Binding
                 ReportUndeclaredStorageOrigin(name, storage, store, problem); // SPEC 15.3.2: BindOriginName's record of an undeclared storage name.
                 break;
             case BindingFailure.OriginRelation or BindingFailure.OriginContract:
-                this.ReportOriginRecord(node, store, index, problem); // RecordOrigin's and RecordResolvedOrigin's, by their own keys (B-4).
+                this.ReportOriginRecord(node, store, index, problem); // RecordOrigin's, by their own keys (B-4).
                 break;
             case var _ when this.FactOf(index, ProblemFactKind.Operand) is not null:
                 this.ReportOperatorOperand(node, store, index, problem);

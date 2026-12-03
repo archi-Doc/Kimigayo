@@ -5,10 +5,9 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Raw Origins, owning raw layers (`during self`; SPEC 5.7 Reading and Writing a Field; DECISIONS BU-24, R4-M105, R7-M195; contract in
-// Binding.RawOrigins.cs): a Type holding one in inline storage (HoldsHolder), the layer a Place's stored part holds (HolderPlace), whether
-// a constructor's or drop's receiver holds a layer a path reaches (ReceiverHolds), the layer read at a Place with the Origin its path is
-// reached through (ReadHolder, ReplaceHolder), and whether a write puts a pointer in a layer (JudgeHolderWrite). An exclusive borrow of
-// its Place is PlaceAuthority's verdict (OwningLayerBorrow, SPEC 5.7 J4), never an access verdict here.
+// Binding.RawOrigins.cs): a Type holding one in inline storage (HoldsHolder), the layer a Place's stored part holds (HolderPlace), the
+// layer read as `raw/T` (ReadHolder, ReplaceHolder), and whether a write puts a pointer in a layer (JudgeHolderWrite). An exclusive borrow
+// of its Place is PlaceAuthority's verdict (OwningLayerBorrow, SPEC 5.7 J4), never an access verdict here.
 public sealed partial class Binding
 {
     // Whether a Type holds a `during self` layer in its inline storage: the layer, or a Tuple or fixed array with a component holding one
@@ -19,15 +18,6 @@ public sealed partial class Binding
     // leaf's stored Type in the stored Field its inline selections start from, on every path) where that holds a layer, else null. A
     // struct or enum value holds no layer inline, so a Place selecting no stored Field is no layer's Place.
     private BoundType? HolderPlace(Koto place) => this.PathOrigin(place).Stored is { } stored && this.HoldsHolder(stored) ? stored : null;
-
-    // SPEC 5.7 Origins, Reading and Writing a Field (DECISIONS R4-M105, OQ-R1 (a); BU-24; PLAN G1119): whether `path` reaches a `during
-    // self` layer "through `self` in the constructors and drop of the struct or enum whose inline storage holds the layer": the stored
-    // Field holding the layer (Field, a Tuple or fixed-array selection below it included: Stored) is selected directly from a special
-    // receiver (Receiver), which then is the layer's holding value ("`self` names the holding value"). There the layer reads with the
-    // receiver's Origin (ReadHolder). Below another stored Field (`self.inner.data`, at any depth) the holding value is that Field's,
-    // which no Origin expression names (15.2.1), so the layer reads with no Origin: construction rights cover the receiver's own Fields
-    // only (6.3.4, 15.1.2).
-    private bool ReceiverHolds(in RawPath path) => Receiver(path.Field?.Left) is not null && path.Stored is { } stored && this.HoldsHolder(stored);
 
     // SPEC 5.1, 5.7 (R4-M105, OQ-R1 (a)): what a write of `source` puts in a `during self` layer that `stored` is or holds inline, other
     // than the null literal: `source` itself at the layer, or the first such element at a layer's position of a Tuple or array literal,
@@ -65,25 +55,9 @@ public sealed partial class Binding
         return elements is null ? source : null;
     }
 
-    // SPEC 5.7, Reading a Field: a `during self` layer read at `place` (a Field, or a Subject a payload is selected from in place)
-    // states the Origin of the last borrow or raw pointer the path dereferences (PathOrigin), the special receiver's where it holds the
-    // layer (ReceiverHolds), or none through no dereference; null after a located Unsupported_Kd at `node` (U2).
-    private BoundType? ReadHolder(BoundType type, Koto place, Koto node)
-    {
-        if (!type.CarriesRawOrigin || !this.HoldsHolder(type))
-        {
-            return type;
-        }
-
-        var path = this.PathOrigin(place);
-        if (path.Dereferences is null)
-        {
-            this.Fail(node, BindingFailure.Unsupported);
-            return null;
-        }
-
-        return this.ReplaceHolder(type, type, path.Dereferences == true || this.ReceiverHolds(path) ? path.Origin : null);
-    }
+    // SPEC 5.7 Reading a Field (S1-h44): a `during self` layer is read as `raw/T`, whatever Place it is read at (a Field, a Case payload
+    // or a key past the layer): a read states no Origin.
+    private BoundType ReadHolder(BoundType type) => type.CarriesRawOrigin && this.HoldsHolder(type) ? this.ReplaceHolder(type, type, null) : type;
 
     // `type` with each `during self` layer that `marks`, a Type of its structure, has at the same position stated with `image`. A part
     // of `marks` holding no layer is `type`'s part unchanged (HoldsHolder, its Origin summary's bit), so only the parts holding one are

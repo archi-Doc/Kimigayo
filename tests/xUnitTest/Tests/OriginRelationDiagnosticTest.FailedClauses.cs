@@ -123,13 +123,6 @@ public partial class OriginRelationDiagnosticTest
             "r.source == zz", "r.source == x.source"
         },
 
-        // A parameter slot named by the result's raw Origin.
-        {
-            SlotV + "func rp(x: V{p}) -> raw/i32 during p.source\n    origin p.source == zz\n    return x.value@follow@raw\n" +
-            "func rpUse(a: ref/i32) -> raw/i32 during a\n    return rp(V.init(a))\n",
-            "    origin p.source == zz\n", string.Empty
-        },
-
         // A parameter slot between two bound clauses.
         {
             SlotV + "func ch(x: ref/i32, y: ref/i32, v: V{p}) -> ref/i32 during x\n    origin p.source == zz\n" +

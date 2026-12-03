@@ -1037,12 +1037,6 @@ public partial class TypeDagScalingTest
         [Fact]
         public void AColdBindOfAnInheritanceChainIsLinear() => ColdBindIsLinear(HeirChain);
 
-        // Z6 Revision 8 (C-462's C1): a cold Bind of HolderChain, whose publication's fixed point takes one round per holder
-        // (TheFitMarkCrossesAChainOfHoldersOneRoundPerHolder), allocates linearly in its length: no round allocates (MayWrite's member
-        // scratch is reused).
-        [Fact]
-        public void AColdBindOfAHolderChainIsLinear() => ColdBindIsLinear(HolderChain);
-
         // SPEC 8.6.2, 8.8.2 (PLAN G665): a warm rebind of a conditional inheritance chain, every heir's scope and every level's
         // conditions included, allocates nothing.
         [Fact]

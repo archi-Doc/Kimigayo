@@ -13,16 +13,16 @@ public sealed partial class TyCtxtTest
     private const string HoldingsSource =
         "open struct Base\n    internal let b: i32\n" +
         "struct Plain: Base\n    internal let pair: (i32, bool)\n    internal let bare: raw/u8\n    internal let deep: Array<raw/u8>\n" +
-        "enum Cell\n    Some(i32, raw/u8 during static)\n    None\n" +
+        "enum Cell\n    Some(i32, raw/u8)\n    None\n" +
         "struct Empty<T>\n" +
         "struct Generic<T>\n    internal let item: T\n" +
         "struct SelfOnly<T>\n    internal let data: raw/i64 during self\n    internal let item: T\n" +
         "struct SelfOrigin {s}\n    internal let data: raw/i64 during self\n    internal let loan: Loan<uniq/i32 during s>\n" +
-        "struct RefSlot {s}\n    internal let loan: Loan<ref/i32 during s>\n    internal let at: raw/i32 during s\n" +
-        "struct UniqSlot {s}\n    internal let loan: Loan<uniq/i64 during s>\n    internal let at: raw/i64 during s\n" +
+        "struct RefSlot {s}\n    internal let loan: Loan<ref/i32 during s>\n    internal let at: raw/i32\n" +
+        "struct UniqSlot {s}\n    internal let loan: Loan<uniq/i64 during s>\n    internal let at: raw/i64\n" +
         "func probe<T, P>(i: i32, unit: (), tuple: (i32, bool), two: [2 of i32], one: [1 of i32], zero: [0 of i32], plain: Plain, cell: Cell, empty: Empty<bool>,\n" +
         "    generic: Generic<bool>, ref: ref/Plain, uniq: uniq/Plain, slice: Slice<i32>, uniqSlice: UniqSlice<i32>, obj: obj/Plain, rc: rc/Plain,\n" +
-        "    arc: arc/Plain, array: Array<i32>, dictionary: Dictionary<i32, i32>, text: string, bare: raw/u8, stated: raw/u8 during static,\n" +
+        "    arc: arc/Plain, array: Array<i32>, dictionary: Dictionary<i32, i32>, text: string, bare: raw/u8,\n" +
         "    parameter: T, projection: P.(Iterator).Item, function: (i32) -> i32, heap: Text.HeapBuffer, start: Start, selfOnly: SelfOnly<bool>, x: uniq/i32,\n" +
         "    selfOrigin: SelfOrigin during x, refSlot: RefSlot during x, uniqSlot: UniqSlot during x) -> ()\n    P is Iterator\n    return ()\n" +
         "func pairs<a/A, b/B, c/C>(all: a/A, some: b/B, rawOnly: c/C) -> ()\n    b is owner or uniq\n    c is raw\n    return ()\n" +
@@ -52,7 +52,6 @@ public sealed partial class TyCtxtTest
     [InlineData("dictionary", "(i32, i32) Own Its Repeated")]
     [InlineData("text", "u8 Own Its Repeated")]
     [InlineData("bare", "u8 Address Its Raw")]
-    [InlineData("stated", "u8 Static Its Raw")]
     [InlineData("parameter", "T Abstract Premised")]
     [InlineData("projection", "P.Item Abstract Premised")]
     [InlineData("function", "- Erased Nothing")]
@@ -94,11 +93,11 @@ public sealed partial class TyCtxtTest
         Assert.Equal("u8 Address Any Raw", ShownAt(c, p["plain"], 1, []));
         var deep = c.Types.StoredParts(p["plain"], out _)[2]!;
         Assert.Equal("u8 Address Any Raw", Shown(Entries(c, deep.Components[0], null, null)));
-        Assert.Equal("u8 Static Its Raw", ShownAt(c, p["cell"], 0, [1]));
+        Assert.Equal("u8 Address Any Raw", ShownAt(c, p["cell"], 0, [1]));
         Assert.Equal("i64 Own Its Raw; bool Own Its Raw", ShownAt(c, p["selfOnly"], 0, []));
         Assert.Equal("i64 Own Its Raw; - Own AnyOf Raw, ExclusiveOrigin holder", ShownAt(c, p["selfOrigin"], 0, []));
-        Assert.Equal("i32 Shared Members Raw", ShownAt(c, p["refSlot"], 1, []));
-        Assert.Equal("i64 Exclusive Members Raw", ShownAt(c, p["uniqSlot"], 1, []));
+        Assert.Equal("i32 Address Any Raw", ShownAt(c, p["refSlot"], 1, []));
+        Assert.Equal("i64 Address Any Raw", ShownAt(c, p["uniqSlot"], 1, []));
     }
 
     // SPEC 8.1.1: a pair layer holds one entry per admitted case, by the view table (rows 5-8), its raw case unstepped until U3b (row 16); an

@@ -21,7 +21,7 @@ public sealed partial class MirBorrowsTest
             unsafe => *(*pp) = v
         func conv(slot: raw/(raw/u8), v: ref/(raw/usize))
             unsafe => *slot = v@follow@raw/u8
-        func putq(target: uniq/(raw/u8) during a, q: raw/u8 during a) => ()
+        func putq(target: uniq/(raw/u8) during a, q: raw/u8) => ()
         func keepPair(t: uniq/(u64, raw/(raw/u8)), value: raw/u8) => ()
         func usep<T>(p: raw/T) => ()
         func setTag(p: raw/u32, v: u32)
@@ -228,7 +228,7 @@ public sealed partial class MirBorrowsTest
             public init(k: T)
                 self.pair = (null, 0)
                 self.k = k@move
-        func pickPK<T>(r: ref/PK<T>) -> ref/(raw/u8 during r, i32) during r => r@follow.pair@ref
+        func pickPK<T>(r: ref/PK<T>) -> ref/(raw/u8, i32) during r => r@follow.pair@ref
         func eDecidedBesideRestedBad()
             var kk: u8 = 1
             let r = kk@uniq
@@ -614,135 +614,6 @@ public sealed partial class MirBorrowsTest
 
         """;
 
-    // The partly stated holder forms (ARawPunAddsNoReach): holders with a raw layer stating `a` beside one
-    // stating no Origin (Mixed, MixedQ, Deep), `static` (MixedS) or an abstract part (MixedT), Pin's every layer stated; C-layout ones whose
-    // first Field the layout places a store at (CMixedT, CMixedQ: keep, not a zero-sized Loan, keeps `a` from being Phantom).
-    private const string CarriedForms = """
-        struct Mixed {a}
-            let loan: Loan<uniq/(raw/u8) during a>
-            public var p: raw/(raw/u8) during a
-            public var q: raw/(raw/u8)
-            public init(target: uniq/(raw/u8) during a, q: raw/(raw/u8))
-                self.p = target@follow@raw
-                self.q = q
-                self.loan = Loan.init(target)
-        struct MixedQ {a}
-            let loan: Loan<uniq/(raw/u8) during a>
-            public var q: raw/(raw/u8)
-            public var p: raw/(raw/u8) during a
-            public init(target: uniq/(raw/u8) during a, q: raw/(raw/u8))
-                self.q = q
-                self.p = target@follow@raw
-                self.loan = Loan.init(target)
-        struct MixedS {a}
-            let loan: Loan<uniq/(raw/u8) during a>
-            public var p: raw/(raw/u8) during a
-            public var s: raw/(raw/u8) during static
-            public init(target: uniq/(raw/u8) during a)
-                self.p = target@follow@raw
-                self.s = null
-                self.loan = Loan.init(target)
-        struct MixedT<T> {a}
-            let loan: Loan<uniq/(raw/u8) during a>
-            public var p: raw/(raw/u8) during a
-            public var t: T
-            public init(target: uniq/(raw/u8) during a, t: T)
-                self.p = target@follow@raw
-                self.t = t@move
-                self.loan = Loan.init(target)
-        struct Pin {a}
-            let loan: Loan<uniq/(raw/u8) during a>
-            public var p: raw/(raw/u8) during a
-            public init(target: uniq/(raw/u8) during a)
-                self.p = target@follow@raw
-                self.loan = Loan.init(target)
-        struct Deep {a}
-            let loan: Loan<uniq/(raw/(raw/u8)) during a>
-            public var p: raw/(raw/(raw/u8)) during a
-            public var q: raw/(raw/u8)
-            public init(target: uniq/(raw/(raw/u8)) during a, q: raw/(raw/u8))
-                self.p = target@follow@raw
-                self.q = q
-                self.loan = Loan.init(target)
-        struct Carry<T>
-            public var w: raw/u8
-            public var t: T
-            public init(w: raw/u8, t: T)
-                self.w = w
-                self.t = t@move
-        #Layout("C")
-        struct CMixedT<T> {a}
-            public var p: raw/(raw/u8) during a
-            let keep: uniq/(raw/u8) during a
-            public var t: T
-            public init(target: uniq/(raw/u8) during a, t: T)
-                self.p = target@follow@raw
-                self.keep = target@move
-                self.t = t@move
-        #Layout("C")
-        struct CMixedQ {a}
-            public var q: raw/(raw/u8)
-            public var p: raw/(raw/u8) during a
-            let keep: uniq/(raw/u8) during a
-            public init(target: uniq/(raw/u8) during a, q: raw/(raw/u8))
-                self.p = target@follow@raw
-                self.keep = target@move
-                self.q = q
-        func stash(slot: raw/(raw/u8), value: raw/u8) => ()
-        func f<T>(t: uniq/T) => ()
-        func take<U>(c: uniq/Carry<U>) => ()
-        func viaCarriedMixedBad()
-            var kk: u8 = 1
-            let r = kk@uniq
-            var spare: raw/u8 = r@follow@raw
-            var slot: raw/u8 = null
-            var other: raw/u8 = null
-            var mx = Mixed.init(target: slot@uniq, q: other@raw)
-            var h: raw/usize = mx@raw@raw/usize
-            f(h@uniq)
-            stash(mx.q, spare)
-            kk = 2
-        func viaCarriedMixedTPOk<T>(x: T)
-            var kk: u8 = 1
-            let r = kk@uniq
-            var spare: raw/u8 = r@follow@raw
-            var slot: raw/u8 = null
-            var mx = MixedT.init(target: slot@uniq, t: x@move)
-            var h: raw/usize = mx@raw@raw/usize
-            f(h@uniq)
-            stash(mx.p, spare)
-            kk = 2
-        func viaCarriedPinOk()
-            var kk: u8 = 1
-            let r = kk@uniq
-            var spare: raw/u8 = r@follow@raw
-            var slot: raw/u8 = null
-            var pin = Pin.init(target: slot@uniq)
-            var h: raw/usize = pin@raw@raw/usize
-            f(h@uniq)
-            stash(pin.p, spare)
-            kk = 2
-        func viaParamQPinOk(x: raw/(raw/u8))
-            var kk: u8 = 1
-            let r = kk@uniq
-            var spare: raw/u8 = r@follow@raw
-            var slot: raw/u8 = null
-            var pin = Pin.init(target: slot@uniq)
-            stash(pin.p, spare)
-            kk = 2
-        func placedUnstatedFirstBad()
-            var kk: u8 = 1
-            let r = kk@uniq
-            var spare: raw/u8 = r@follow@raw
-            var slot: raw/u8 = null
-            var other: raw/u8 = null
-            var mx = CMixedQ.init(target: slot@uniq, q: other@raw)
-            let w = mx@raw@raw/u8
-            unsafe => *w = 0
-            stash(mx.p, spare)
-            kk = 2
-        """;
-
     // Each body read form's statements after its head (BodyRead): kk, its `uniq` borrow r and spare, a raw pointer that holds r's Loan.
     private static readonly Dictionary<string, string> BodyReadForms = new()
     {
@@ -1030,7 +901,7 @@ public sealed partial class MirBorrowsTest
                 let ro = other@uniq
                 var y: i32 = 5
                 var w: ref/i32 = y@ref
-                let pp = at<raw/(raw/u8) during ro>(w@raw@raw/u8)
+                let pp = at<raw/(raw/u8)>(w@raw@raw/u8)
                 unsafe
                     let q = *pp
                     *q = spare
@@ -1041,7 +912,7 @@ public sealed partial class MirBorrowsTest
                 let ro = other@uniq
                 var y: i32 = 5
                 var w: ref/i32 = y@ref
-                let pp = at<raw/(raw/u8) during ro>(w@raw@raw/u8)
+                let pp = at<raw/(raw/u8)>(w@raw@raw/u8)
                 unsafe
                     let q = *pp
                     let z = q
@@ -1339,14 +1210,15 @@ public sealed partial class MirBorrowsTest
     // (storePunBad), a read of punned bytes (readPunBad), a call's write (callPunBad) and the body's store past a call's write
     // (pastPunBodyBad); one per former located Unsupported_Kd family: a write the layout decides (wholeTupleRests), a length that is no
     // constant (lengthArrayRests), an abstract written part (absOnTupleRests), a call through a holder such a write left undecided
-    // (closureMixedRests), a stated layers holder (tuplePunnedBad, StatedForms), partly stated layers (viaCarriedMixedBad) and a placed
-    // write (placedUnstatedFirstBad). Until raw C A3a a record stayed by another rule: a decided route (the vias, ownRested, cutHolder
+    // (closureMixedRests); the stated layers holder (tuplePunnedBad), partly stated layers (CarriedForms: viaCarriedMixedBad and its
+    // twins) and the placed write (placedUnstatedFirstBad) stated a raw layer's Origin and went with raw C C1b-2b (SPEC 5.7, S1-h44).
+    // Until raw C A3a a record stayed by another rule: a decided route (the vias, ownRested, cutHolder
     // and tookPerTier rows, escBesideRestedBad, selfStoreLiveBad, eDecidedBesideRestedBad, dClosureEscBesideBad, rLaterWrite*Bad, rcvMBad,
     // chainPastMBad, sSeedRestedBad, eJoin*, cycRest*; DECISIONS R4-M252), a self-link's escape (selfStoreEscBad), O-60's record
     // (o60StoreSite and its twin) and 15.6 Addresses (chainPastMRests, sSeedRestedRests, eJoinRestOnlyRests and their NoPun twins). Each
     // rested on spare, `r@follow@raw` or an address, a raw pointer's value, which from A3a carries no Loan and reaches no holder, and a
     // write through it retains nothing (SPEC 5, S1-h18; S2-h5), so those rows are valid (V-h18, FIRST A3a, P-a and P-b). Records that
-    // stay: fForkParam's kept `k = 2`: ST-2's class, V, FIRST A3b; and an abstract part's (viaCarriedMixedTPOk). The body read rows (PLAN
+    // stay: fForkParam's kept `k = 2`: ST-2's class, V, FIRST A3b. The body read rows (PLAN
     // G785, BodyReadForms) store spare through a pointer read from bytes no raw pointer wrote: their Bad rows were I by 5.5:172 at A4's
     // text, accepted early with the punned read's removal, and are V by A3a's S1-h18, h24 and h31 (FIRST A3a, O-614 (a)); the rows that
     // kept `kk = 2` at A4 go to accepted at A3a (P-c). Each Ok row is a valid twin. An accepted P-a, P-b or P-c row duplicates an
@@ -1390,7 +1262,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("fForkParam", "")] // V (ST-2's class, raw-c ruling 81): a value read through a raw parameter carries nothing (S1-h27, S2-h13), FIRST A3b
     [InlineData("fForkParamOk", "")]
     [InlineData("fForkParamOnly", "")]
-    [InlineData("tuplePunnedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("uRefBytesBodyBad", "")] // I at A4's text (5.5:172), V by S1-h18, h24 and h31; accepted early at A4 (the punned read goes, S2-h17-h19), FIRST A3a (O-614 (a))
     [InlineData("uUniqBytesBodyBad", "")] // I at A4's text (5.5:172), V by S1-h18, h24 and h31; accepted early at A4 (the punned read goes, S2-h17-h19), FIRST A3a (O-614 (a))
     [InlineData("uScalarPartBodyBad", "")] // I at A4's text (5.5:172), V by S1-h18, h24 and h31; accepted early at A4 (the punned read goes, S2-h17-h19), FIRST A3a (O-614 (a))
@@ -1449,11 +1320,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("r3PartRefsCastOk", "")] // V; raw C A4 removes the punned read's located Unsupported_Kd (S2-h17-h19), accepted early, FIRST A3a (O-614 (a))
     [InlineData("oqPartRefsCallOk", "")] // V; raw C A4 removes the punned read's located Unsupported_Kd (S2-h17-h19), accepted early, FIRST A3a (O-614 (a))
     [InlineData("r5PunPtrRefCastOk", "")] // V; raw C A4 removes the punned read's located Unsupported_Kd (S2-h17-h19), accepted early, FIRST A3a (O-614 (a))
-    [InlineData("viaCarriedMixedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("viaCarriedMixedTPOk", "viaCarriedMixedTPOk: var slot: raw/u8 = null")] // I, an abstract part
-    [InlineData("placedUnstatedFirstBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("viaCarriedPinOk", "")] // V, every layer stated: f leaves at pin.p only what a admits
-    [InlineData("viaParamQPinOk", "")] // V, no unstated layer
     public void ARawPunAddsNoReach(string form, string expected)
     {
         var c = MirBuildTest.Compile(PunSource(form));
@@ -1503,7 +1369,7 @@ public sealed partial class MirBorrowsTest
             return BodyReadShapes + BodyRead(form) + "public func main() => ()\n";
         }
 
-        foreach (var (forms, first) in new (string, string)[] { (PunForms, "func storePunBad("), (TierForms, "func eDecidedBesideRestedBad("), (CarriedForms, "func via"), (StatedForms, "func endOk(") })
+        foreach (var (forms, first) in new (string, string)[] { (PunForms, "func storePunBad("), (TierForms, "func eDecidedBesideRestedBad(") })
         {
             if (forms.Contains($"func {form}(", StringComparison.Ordinal) || forms.Contains($"func {form}<", StringComparison.Ordinal))
             {

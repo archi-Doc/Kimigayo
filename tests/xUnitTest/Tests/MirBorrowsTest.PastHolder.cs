@@ -432,7 +432,7 @@ public sealed partial class MirBorrowsTest
                 let z = r@follow
             """,
         ["n13ParamBad"] = """
-            func stashO(slot: raw/(raw/(raw/u8)) during o, own: uniq/(raw/(raw/u8)) during o, value: raw/u8) => ()
+            func stashO(slot: raw/(raw/(raw/u8)), own: uniq/(raw/(raw/u8)) during o, value: raw/u8) => ()
             func n13ParamBad()
                 var kk: u8 = 1
                 let rk = kk@uniq
@@ -456,7 +456,7 @@ public sealed partial class MirBorrowsTest
         ["n13LensBad"] = """
             struct Lens2 {source}
                 internal let loan: Loan<uniq/(raw/(raw/u8)) during source>
-                internal let at: raw/(raw/(raw/u8)) during source
+                internal let at: raw/(raw/(raw/u8))
                 internal init(target: uniq/(raw/(raw/u8)) during source)
                     self.at = target@follow@raw
                     self.loan = Loan.init(target)
@@ -473,7 +473,7 @@ public sealed partial class MirBorrowsTest
         ["n13LensSharedOk"] = """
             struct Lens2 {source}
                 internal let loan: Loan<uniq/(raw/(raw/u8)) during source>
-                internal let at: raw/(raw/(raw/u8)) during source
+                internal let at: raw/(raw/(raw/u8))
                 internal init(target: uniq/(raw/(raw/u8)) during source)
                     self.at = target@follow@raw
                     self.loan = Loan.init(target)

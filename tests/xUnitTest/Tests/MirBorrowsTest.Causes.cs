@@ -96,7 +96,7 @@ public sealed partial class MirBorrowsTest
             "    target@follow = r\n",
         ["pair-application-part"] = "func pa<s/T>(x: s/i32 during b, m: s/T, target: uniq/(ref/(s/i32 during b) during a))\n" +
             "    s is owner or ref\n    var local = x@copy\n    target@follow = local@ref\n",
-        ["pair-application-null"] = "func write<T>(target: uniq/T during a, q: raw/T during a, v: T) => ()\n" +
+        ["pair-application-null"] = "func write<T>(target: uniq/T during a, q: raw/T, v: T) => ()\n" +
             "func pn<s/U>(x: s/i32 during b, m: s/U, t: uniq/(ref/(s/i32 during b) during c) during a)\n" +
             "    s is owner or ref\n    var local = x@copy\n    write(t, null, local@ref)\n",
         ["inv-var-bad"] = "func g(p: uniq/(ref/i32 during a) during u) -> i32\n    let b = 1\n    var r = p@move\n    r@follow = b@ref\n    return 0\n",

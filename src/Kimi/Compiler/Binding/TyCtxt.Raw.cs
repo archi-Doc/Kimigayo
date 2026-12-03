@@ -197,20 +197,14 @@ internal sealed partial class TyCtxt
     // is P as one Abstract part, Kept Erase(P) (SPEC 16.3.3; DECISIONS R4-M52, BU-47), then what the unmarked key lists; the mark is read
     // once, at the key. Only its Hidden is read there: Shown and WhollyHidden at a marked key are not the erased call's fact.
     // Output, appended to `into` in walk order: (layer, step, Past) for each raw layer met there, not gone past, its step that at the
-    // Place: DeclaredStep under its holding instance, except that a `during self` layer, where the key's path dereferences, has the step of the Origin reading it gives (SPEC 5.7
-    // Writing a Field), and Unsupported through a U2 path; (null, step, Past) for each other part that reaches storage (a borrow or pair
-    // case, an rc or arc view, an abstract, erased or unbound part); nothing for a part with no entry. Past is the key past the entry,
-    // with the path's last dereferenced layer past it (Binding.PastThrough). Unsupported is never a stated Origin: a reader takes
-    // it as no answer (A5: a located Unsupported_Kd or Φ kept, never a dropped Φ). The step is not the walked signature's cap (RawStepAt),
-    // which a covering needs not. A `during self` layer reached through a dereference has StepOf's cap-free kind (DECISIONS BU-24): past a
-    // `ref` it is Exclusive, an over-approximation of write authority that only adds writes (conservative); a borrow entry keeps Holdings'
-    // step (review N12). Named limit (review N13): a path rooted at a constructor's or `drop`'s receiver starts as PlaceKey.Root (no
-    // dereference), where PathOrigin gives the receiver's Origin, so past a `self` layer of the receiver the answer is Address, never a
-    // dropped Φ; where a valid program reaches it A5 gives a located Unsupported_Kd. Removal: a ReceiverRoot(type, receiver) key, the
-    // Origin PathOrigin's Receiver step gives, when a reader keys such a Place, read for a `during self` layer only where the receiver
-    // holds it (Binding.ReceiverHolds, PLAN G1119), as ReadHolder reads it. The key holds Types only (PlaceKey.Through, a layer Type as
-    // every MIR Type is), so MIR reads no Origin from it but through the readers the raw Origin role ratchet covers (review N14). False at
-    // Binding's Limit. Total over what Binding accepts, a function of the key, allocating nothing warm. Must not decide a covering or a pun
+    // Place: DeclaredStep under its holding instance; a `during self` layer's step is Own on every path (SPEC 5.7 Writing a Field, S1-h44:
+    // the owning mark belongs to the layer's position) and Unsupported through a U2 path, the Type past it `raw/T` (SPEC 5.7 Reading a
+    // Field); (null, step, Past) for each other part that reaches storage (a borrow or pair case, an rc or arc view, an abstract, erased or
+    // unbound part); nothing for a part with no entry. Past is the key past the entry, with the path's last dereferenced layer past it
+    // (Binding.PastThrough). Unsupported is never a stated Origin: a reader takes it as no answer (A5: a located Unsupported_Kd or Φ kept,
+    // never a dropped Φ). The step is not the walked signature's cap (RawStepAt), which a covering needs not; a borrow entry keeps
+    // Holdings' step (review N12). The key holds Types only (PlaceKey.Through, a layer Type as every MIR Type is), so MIR reads no Origin
+    // from it but through the readers the raw Origin role ratchet covers (review N14). False at Binding's Limit. Total over what Binding accepts, a function of the key, allocating nothing warm. Must not decide a covering or a pun
     // (A5's), read a call's arguments or solved Origins, or test a Type's Kind or Semantics to restrict a form.
     internal bool OwnLayers(PlaceKey at, ReadOnlySpan<PairCase> cases, List<OwnLayer> into) => binding.OwnLayers(at, cases, into);
 

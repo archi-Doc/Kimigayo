@@ -486,10 +486,7 @@ public sealed partial class MirBorrowsTest
     // that is no V (idFormOtherOk), the holder read before the write (idFormInOk, idAbsOk), the Origin stated only by `ref`
     // (idEnclOk). The callee without the premise (idEnclNoPremBad) errs too since c3-5: its own T holds no `raw/u8`, but the holder
     // T's layer addresses, `*u`, is reached, hidden or not (the owner's O-312 (a); F's ruling 30). Two own abstract Types a premise
-    // identifies (`T is V`) both stay kept and fit each other (idAbsBad, rejected before c3-2 too). A raw layer a premise shows
-    // steps by its binder's declared inputs (DECISIONS BU-113): under `T is raw/(raw/u8) during a`, p is a layer stating `a`, which
-    // x states by `uniq` (idRawStepBad: fr may store v into `*x`) or only by `ref` (idRawStepOk: no write authority, 5.2.1
-    // condition 3). A generic caller whose own premise gives its X the form is read alike (idFormGenBad, idFormGenOk). A handed
+    // identifies (`T is V`) both stay kept and fit each other (idAbsBad, rejected before c3-2 too). A generic caller whose own premise gives its X the form is read alike (idFormGenBad, idFormGenOk). A handed
     // callable's result under `T is U` is a T (retIdWBad: mk's RetW may hold w's address, so dst is used after `y = 5`; F's ruling 52,
     // fail-before on 5f22c9b6c: accepted), as it is under `mk: (E) -> T` (retPlainWBad); without the premise f cannot store mk's U in
     // dst (retNoIdWOk). Identity is closed under replacement inside any Type: under `E is D` a writer `set: (uniq/T, BxI<D>)` takes
@@ -505,10 +502,9 @@ public sealed partial class MirBorrowsTest
     // h4): rvNoIdReqOk (G964's twin) is valid, its `y = 5` gone. Its `var o` record, a pre-existing
     // over-retention (open issue PLAN G989: o recorded as retaining its own `o@uniq` Loan), goes from B1a: no storage retains that Loan
     // (S2-h2: a raw layer is no borrow in what may retain it). V from B1a (S2-h2): idFormBad's `m@ref`, idEnclBad's and
-    // idEnclNoPremBad's `let host` (a raw pointer taken through a shared borrow) and idRawStepBad's `var q` (one taken through `uniq`)
-    // keep nothing, so those records go. From raw C A3a every value these forms keep is a raw pointer (spare, `w@raw@raw/u8`, v, a host
-    // or q taken through a borrow), which carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so every record above went: each Bad
-    // form is valid (V, FIRST A3a: idFormBad, idFormInBad, idAbsBad, idEnclBad, idEnclNoPremBad, idRawStepBad, idFormGenBad,
+    // idEnclNoPremBad's `let host` (a raw pointer taken through a shared borrow) keep nothing, so those records go. From raw C A3a every
+    // value these forms keep is a raw pointer (spare, `w@raw@raw/u8`, v, a host taken through a borrow), which carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so every record above went: each Bad
+    // form is valid (V, FIRST A3a: idFormBad, idFormInBad, idAbsBad, idEnclBad, idEnclNoPremBad, idFormGenBad,
     // retPlainWBad, retIdWBad, structIdBad, structPlainBad, nestIdBad, nestId2Bad, nestPlainBad, nestNoIdBad and nestOuterIdBad), and
     // the view rules above stay observable only where a kept value carries a Loan.
     [Fact]
@@ -537,12 +533,7 @@ public sealed partial class MirBorrowsTest
                     T is E
                     return
                 public func put3n<T>(self: ref/Self, h: uniq/Wrap<T>, v: raw/u8) => ()
-            func fr<T>(x: uniq/(raw/u8) during a, p: uniq/T, v: raw/u8)
-                T is raw/(raw/u8) during a
-                return
-            func frr<T>(x: ref/(raw/u8) during a, p: uniq/T, v: raw/u8)
-                T is raw/(raw/u8) during a
-                return
+
             struct RetW
                 public var q: raw/u8
                 public init(q: raw/u8) => self.q = q
@@ -640,18 +631,7 @@ public sealed partial class MirBorrowsTest
                 let host = Host.init(r@follow@raw)
                 host.put3n(h@uniq, w@raw@raw/u8)
                 z = 5
-            func idRawStepBad(u: uniq/(raw/u8))
-                var z = 3
-                let w = z@ref
-                var q = u@follow@raw
-                fr(u, q@uniq, w@raw@raw/u8)
-                z = 5
-            func idRawStepOk(r: ref/(raw/u8))
-                var z = 3
-                let w = z@ref
-                var q = r@follow@raw
-                frr(r, q@uniq, w@raw@raw/u8)
-                z = 5
+
             func idFormGenBad<X>(m: uniq/X)
                 X is Option<raw/u8>
                 var kk: u8 = 1
@@ -1172,7 +1152,7 @@ public sealed partial class MirBorrowsTest
     // declaration writes at any depth below the holder retains nothing, as the holder's own layer does (direct), a result or storage
     // holding a value through a raw layer only at an owning raw layer's pointee, so a call storing a borrow in the holder keeps no Loan and
     // `z = 5` is accepted: beside a supplied argument (pairM), in a user enum's payload (enumHeld), a Tuple in a Type argument (tupleWrap),
-    // a nested holder (deeper), a pair slot's argument (pairSlot, also stated `static`, hpst) and its application `s/U` (hpu), and outside
+    // a nested holder (deeper), a pair slot's argument (pairSlot) and its application `s/U` (hpu), and outside
     // a stored part, an Array element of a Field (hold2) and a `during self` pointee's `raw/u8` content (selfBuf); as where the parameter's
     // Type expression writes it over a Loan-free pointee (supplied, pairM2, pu, wrap).
     [Fact]
@@ -1232,10 +1212,7 @@ public sealed partial class MirBorrowsTest
                 var p: PS<raw/u8>
                 public init() => self.p = PS<raw/u8>.init(null)
                 public func put<T>(self: uniq/Self, value: T) => ()
-            struct HPSt
-                var p: PS<raw/u8 during static>
-                public init() => self.p = PS<raw/u8>.init(null)
-                public func put<T>(self: uniq/Self, value: T) => ()
+
             struct PU<s/T>
                 s is raw or owner
                 var v: s/i32
@@ -1283,11 +1260,7 @@ public sealed partial class MirBorrowsTest
                 var h = HPSo.init()
                 h.put(z@ref)
                 z = 5
-            func hpst()
-                var z = 3
-                var h = HPSt.init()
-                h.put(z@ref)
-                z = 5
+
             func hpu()
                 var z = 3
                 var h = HPU.init()
@@ -1882,376 +1855,6 @@ public sealed partial class MirBorrowsTest
                 "hidRefEarlyOk: inspect(w)", "hidRefNestBad: z = 5", "hidRefNestBad: inspect(w)", "hidRefDirectBad: z = 5",
                 "hidRefDirectBad: inspect(w)",
             ],
-            Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
-    }
-
-    // SPEC 5.7 Fits and claims, Calls, 5.2.1 condition 3, 15.6.4 item 1 (PLAN G148 (1), R7 plan Z6 Revisions 6-7.1; the owner's O-498
-    // 「O-498 Q1 i, Q2 b」): the named limits keep the located Unsupported_Kd where the stated Origin's borrows do not bound what a raw
-    // layer holds. A value of another Origin fitted into the holder's layer keeps its source's authority (Q1 (i)), so the layer is read by
-    // its stated Origin only where nothing else is fitted into it (Q2 (b)): an assignment (fitAssigned, invalid: `put` may store z's borrow
-    // in v), a written Type (fitWritten), a fit narrowing to another Origin (fitNarrowed: q still writes w), a public Field write
-    // (fitField) and a write through a reference (fitThrough), each invalid, keep it; the typed twin keeps its pointee's records
-    // (fitAssignedTyped); fitWrittenSame (valid) is the whitelist's cost. An address taken past a shared path writes nothing (SPEC 5.2.1
-    // condition 3), which an atom's members do not show: sharedFollow, sharedImplicit and sharedProjection (valid) keep it, and the typed
-    // twin keeps the pointee's records (sharedFollowTyped, a pre-existing conservative pair; removal: route (a)). Decided now (FAIL-FIRST:
-    // the located Unsupported_Kd at the call): nestedExclusive (V from B1a, S2-h2: a raw layer is no borrow in
-    // what may retain it, so put keeps nothing through q's address, r's; formerly `z = 5` and dependent storage-end records at w and x),
-    // anchored (invalid, SPEC
-    // 5.2.2's anchor: `z = 5`) and a layer over an exclusive Field's address whose referent admits no local borrow (fieldExclusive, valid).
-    // `null` is never a fitted value (nullFit, valid). The fit mark is LimitMarks.FittedIntoHolder (Z6-F2), whose paths (a call's
-    // argument, a generic result, a clause) TyCtxtTest.AFitFromAnotherOriginMarksTheHoldersAtoms asserts. Z6 Revision 8 on the owner's
-    // O-507 (B) (a slot judged by the Type declaration that binds it; LimitMarks.FittedExclusive, which also reaches the holder's own
-    // region): a declared layer whose slot keeps only `ref` Loans gives no write authority whatever was fitted (slotRefKept, valid, as on
-    // dev), nor does a layer an abstract callee's Type does not show (slotAbstract, valid, SPEC 15.6.4); a `uniq`-kept slot's layer holding
-    // r's exclusive address keeps it (slotUniqKept), its shared twin not (slotUniqShared, valid), and so does a pointer copied out of it
-    // into a Type argument's layer (slotUniqCopied) or into a second `uniq`-kept holder (slotUniqChained). Those three are valid by the
-    // owner's O-512 R1 (SPEC 5.7 Calls: what the layer's Origin belongs to is judged where it is bound, HU's slot kept by an i32's `uniq`
-    // Loan, so `put` may store only an i32 through it, never z's borrow): their located Unsupported_Kd is the whitelist's cost. Further
-    // rows of that cost (O-498 Q2 (b); valid, the located Unsupported_Kd, Q13 moves named on Q-702): the
-    // same copy out of a `ref`-kept layer (slotCopied, SPEC 5.2.1 condition 3's declared-layer sentence; dev limits it too), and into a
-    // `uniq`-kept slot's layer, which dev accepts (slotUniqFromRefKept); a pointer read from a `uniq`-kept holder's layer fitted into a
-    // second one, its source past a shared path (slotUniqChainedShared, SPEC 5.2.1 condition 3's first limit) or `null`
-    // (slotUniqChainedNull: the holder's region may write by its `uniq` keeper, judged where it is bound); and any value of another
-    // Origin fitted straight into a `uniq`-kept slot's layer by FittedIntoHolder, a shared address too (slotUniqSet, Z6's M3a). From raw
-    // C A3a a store through a raw pointer keeps nothing and the pointer carries no Loan (SPEC 5, S1-h18; S2-h5), so the typed rows'
-    // records went (V, FIRST A3a: fitAssignedTyped's `z = 5` and `inspect(v)`, sharedFollowTyped's `z = 5` and `inspect(w)`, anchored's
-    // `z = 5`); the located Unsupported_Kd rows stayed until A3b, where a raw layer carries no Loan (SPEC 15.6, S2-h13), so the guard
-    // has no undecided raw layer to name and every row is accepted (V, FIRST A3b).
-    [Fact]
-    public void ANamedLimitKeepsTheLocatedUnsupportedWhereTheStatedOriginDoesNotBoundTheLayer()
-    {
-        var c = MirBuildTest.Compile(Prelude + """
-            struct Wrap<E>
-                var value: E
-                public init(value: E) => self.value = value@move
-                public func put<U>(self: uniq/Self, v: U) => ()
-            struct Pub<E>
-                public var value: E
-                public init(value: E) => self.value = value@move
-                public func put<U>(self: uniq/Self, v: U) => ()
-            struct Cell {o}
-                var p: raw/u8 during o
-                var k: uniq/i32 during o
-                public init(p: raw/u8 during o, k: uniq/i32 during o)
-                    self.p = p
-                    self.k = k
-                public func put<U>(self: uniq/Self, v: U) => ()
-            struct HF {s}
-                var p: raw/u8 during s
-                var k: ref/i32 during s
-                public init(k: ref/i32 during s, q: raw/u8 during s)
-                    self.p = q
-                    self.k = k
-                public func put<U>(self: uniq/Self, v: U) => ()
-            struct HU {s}
-                public var p: raw/u8 during s
-                var k: uniq/i32 during s
-                public init(k: uniq/i32 during s, q: raw/u8 during s)
-                    self.p = q
-                    self.k = k
-                public func put<U>(self: uniq/Self, v: U) => ()
-                public func setp(self: uniq/Self, q: raw/u8 during s) => self.p = q
-            struct HP {s}
-                public var p: raw/u8 during s
-                var k: ref/i32 during s
-                public init(k: ref/i32 during s, q: raw/u8 during s)
-                    self.p = q
-                    self.k = k
-            func putg<H>(h: uniq/H, v: ref/i32) => ()
-            struct HB {s}
-                var k: ref/i32 during s
-                var m: uniq/i32 during s
-                public init(k: ref/i32 during s, m: uniq/i32 during s)
-                    self.k = k
-                    self.m = m
-                public func fieldExclusive(self: uniq/Self)
-                    var z = 3
-                    var h = Wrap.init(self.m@follow@raw@raw/u8)
-                    h.put(z@ref)
-                    z = 5
-            func fitAssigned(c: bool)
-                var x = 1
-                var y = 2
-                var z = 3
-                var w: ref/i32 = x@ref
-                var v: ref/i32 = y@ref
-                let s = w@ref
-                var r = v@uniq
-                var h = Wrap.init(s@follow@raw@raw/u8)
-                if c => h = Wrap.init(r@follow@raw@raw/u8)
-                h.put(z@ref)
-                z = 5
-                inspect(v)
-            func fitAssignedTyped(c: bool)
-                var x = 1
-                var y = 2
-                var z = 3
-                var w: ref/i32 = x@ref
-                var v: ref/i32 = y@ref
-                let s = w@ref
-                var r = v@uniq
-                var h = Wrap.init(s@follow@raw)
-                if c => h = Wrap.init(r@follow@raw)
-                h.put(z@ref)
-                z = 5
-                inspect(v)
-            func fitWritten(c: bool)
-                var x = 1
-                var y = 2
-                var z = 3
-                var w: ref/i32 = x@ref
-                var v: ref/i32 = y@ref
-                let s = w@ref
-                var r = v@uniq
-                var h: Wrap<raw/u8 during s> = Wrap.init(s@follow@raw@raw/u8)
-                if c => h = Wrap.init(r@follow@raw@raw/u8)
-                h.put(z@ref)
-                z = 5
-                inspect(v)
-            func fitWrittenSame()
-                var x = 1
-                var z = 3
-                var w: ref/i32 = x@ref
-                let s = w@ref
-                var h: Wrap<raw/u8 during s> = Wrap.init(s@follow@raw@raw/u8)
-                h.put(z@ref)
-                z = 5
-                inspect(w)
-            func fitNarrowed()
-                var x = 1
-                var y = 2
-                var z = 3
-                var w: ref/i32 = x@ref
-                var v: ref/i32 = y@ref
-                var k = v@uniq
-                var r = w@uniq
-                let q: raw/u8 during k = r@follow@raw@raw/u8
-                var h = Wrap.init(q)
-                h.put(z@ref)
-                z = 5
-                inspect(w)
-            func fitField(c: bool)
-                var x = 1
-                var y = 2
-                var z = 3
-                var w: ref/i32 = x@ref
-                var v: ref/i32 = y@ref
-                let s = w@ref
-                var r = v@uniq
-                var h = Pub.init(s@follow@raw@raw/u8)
-                if c => h.value = r@follow@raw@raw/u8
-                h.put(z@ref)
-                z = 5
-                inspect(v)
-            func fitThrough(c: bool)
-                var x = 1
-                var y = 2
-                var z = 3
-                var w: ref/i32 = x@ref
-                var v: ref/i32 = y@ref
-                let s = w@ref
-                var r = v@uniq
-                var h = Wrap.init(s@follow@raw@raw/u8)
-                if c
-                    let hr = h@uniq
-                    hr@follow = Wrap.init(r@follow@raw@raw/u8)
-                h.put(z@ref)
-                z = 5
-                inspect(v)
-            func sharedFollow()
-                var x = 1
-                var z = 3
-                var w: ref/i32 = x@ref
-                var r = w@uniq
-                let c = r@ref
-                var h = Wrap.init(c@follow@follow@raw@raw/u8)
-                h.put(z@ref)
-                z = 5
-                inspect(w)
-            func sharedFollowTyped()
-                var x = 1
-                var z = 3
-                var w: ref/i32 = x@ref
-                var r = w@uniq
-                let c = r@ref
-                var h = Wrap.init(c@follow@follow@raw)
-                h.put(z@ref)
-                z = 5
-                inspect(w)
-            func sharedImplicit()
-                var x = 1
-                var z = 3
-                var w: ref/i32 = x@ref
-                var t = (w@uniq, 0)
-                let c = t@ref
-                var h = Wrap.init(c.0@follow@raw@raw/u8)
-                h.put(z@ref)
-                z = 5
-                inspect(w)
-            func sharedProjection()
-                var x = 1
-                var z = 3
-                var w: ref/i32 = x@ref
-                var t = (w@uniq, 0)
-                let c = t@ref
-                var h = Wrap.init(c@follow.0@follow@raw@raw/u8)
-                h.put(z@ref)
-                z = 5
-                inspect(w)
-            func nestedExclusive()
-                var x = 1
-                var z = 3
-                var w: ref/i32 = x@ref
-                var r = w@uniq
-                var q = r@follow@raw@raw/u8
-                var h = Wrap.init(q@raw)
-                h.put(z@ref)
-                z = 5
-                inspect(w)
-            func anchored()
-                var x = 1
-                var z = 3
-                var w: ref/i32 = x@ref
-                let pw = w@raw
-                unsafe
-                    let e = (*pw)@uniq
-                    var h = Wrap.init(e@follow@raw@raw/u8)
-                    h.put(z@ref)
-                z = 5
-                inspect(w)
-            func nullFit()
-                var z = 3
-                var b = (0, 1)
-                var k = b.0@uniq
-                let s = k@ref
-                let a = s@follow@follow@raw@raw/u8
-                var h = Cell.init(null, k)
-                h.put(z@ref)
-                z = 5
-                inspect(b)
-            func slotRefKept()
-                var x = 1
-                var y = 2
-                var z = 3
-                var v: ref/i32 = y@ref
-                var r = v@uniq
-                var h = HF.init(x@ref, r@follow@raw@raw/u8)
-                h.put(z@ref)
-                z = 5
-                inspect(v)
-            func slotAbstract()
-                var x = 1
-                var y = 2
-                var z = 3
-                var v: ref/i32 = y@ref
-                var r = v@uniq
-                var h = HF.init(x@ref, r@follow@raw@raw/u8)
-                putg(h@uniq, z@ref)
-                z = 5
-                inspect(v)
-            func slotUniqKept()
-                var x = 1
-                var y = 2
-                var z = 3
-                var v: ref/i32 = y@ref
-                var r = v@uniq
-                var h = HU.init(x@uniq, r@follow@raw@raw/u8)
-                h.put(z@ref)
-                z = 5
-                inspect(v)
-            func slotUniqShared()
-                var x = 1
-                var y = 2
-                var z = 3
-                var v: ref/i32 = y@ref
-                let sv = v@ref
-                var h = HU.init(x@uniq, sv@follow@raw@raw/u8)
-                h.put(z@ref)
-                z = 5
-                inspect(v)
-            func slotUniqCopied()
-                var x = 1
-                var y = 2
-                var z = 3
-                var v: ref/i32 = y@ref
-                var r = v@uniq
-                var h = HU.init(x@uniq, r@follow@raw@raw/u8)
-                var w = Wrap.init(h.p)
-                w.put(z@ref)
-                z = 5
-                inspect(v)
-            func slotCopied()
-                var x = 1
-                var y = 2
-                var z = 3
-                var v: ref/i32 = y@ref
-                var r = v@uniq
-                var h = HP.init(x@ref, r@follow@raw@raw/u8)
-                var w = Wrap.init(h.p)
-                w.put(z@ref)
-                z = 5
-                inspect(v)
-            func slotUniqFromRefKept()
-                var x = 1
-                var y = 2
-                var z = 3
-                var n = 4
-                var v: ref/i32 = y@ref
-                var r = v@uniq
-                var hf = HP.init(x@ref, r@follow@raw@raw/u8)
-                var hu = HU.init(n@uniq, hf.p)
-                hu.put(z@ref)
-                z = 5
-                inspect(v)
-            func slotUniqSet()
-                var x = 1
-                var y = 2
-                var z = 3
-                var v: ref/i32 = y@ref
-                let sv = v@ref
-                var h = HU.init(x@uniq, null)
-                h.setp(sv@follow@raw@raw/u8)
-                h.put(z@ref)
-                z = 5
-                inspect(v)
-            func slotUniqChained()
-                var x1 = 1
-                var x2 = 1
-                var y = 2
-                var z = 3
-                var v: ref/i32 = y@ref
-                var r = v@uniq
-                var h1 = HU.init(x1@uniq, r@follow@raw@raw/u8)
-                var h2 = HU.init(x2@uniq, h1.p)
-                h2.put(z@ref)
-                z = 5
-                inspect(v)
-            func slotUniqChainedShared()
-                var x1 = 1
-                var x2 = 1
-                var y = 2
-                var z = 3
-                var v: ref/i32 = y@ref
-                let sv = v@ref
-                var h1 = HU.init(x1@uniq, sv@follow@raw@raw/u8)
-                var h2 = HU.init(x2@uniq, h1.p)
-                h2.put(z@ref)
-                z = 5
-                inspect(v)
-            func slotUniqChainedNull()
-                var x1 = 1
-                var x2 = 1
-                var y = 2
-                var z = 3
-                var v: ref/i32 = y@ref
-                var h1 = HU.init(x1@uniq, null)
-                var h2 = HU.init(x2@uniq, h1.p)
-                h2.put(z@ref)
-                z = 5
-                inspect(v)
-            """);
-        Assert.Equal(
-            [], // The 18 located Unsupported_Kd records went at A3b: a raw layer carries nothing W must judge (V by S2-h13, R4-M147's rows, FIRST A3b).
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 

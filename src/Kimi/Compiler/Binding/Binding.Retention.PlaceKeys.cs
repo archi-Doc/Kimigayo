@@ -287,10 +287,10 @@ public sealed partial class Binding
     private PlaceKey PastKey(BoundType type, in Hold entry, in PlaceKey at, BoundType? declared)
         => new(entry.Part, entry.Written, entry.Holder, -1, this.PastThrough(type, entry, at), this.SignaturePast(declared, type, entry), at.Through is null ? at.ErasedPart : null);
 
-    // SPEC 5.7 Reading a Field (C-189): the path's last dereferenced layer past a value of `prefix`, whose Holdings entry is `entry`. A
-    // `during self` layer (Holdings steps it Own with Raw: DeclaredStep's `self`, review B5) is read with the path's Origin (ReplaceHolder,
-    // as ReadHolder reads it; through a U2 path the path stays U2); any other value that dereferences (Dereferenced, PathOrigin's one
-    // rule) is the new last layer; past any other (an owning handle's payload, a collection's element) the path's stays.
+    // SPEC 5.7 Reading a Field (C-189, S1-h44): the path's last dereferenced layer past a value of `prefix`, whose Holdings entry is
+    // `entry`. A `during self` layer (Holdings steps it Own with Raw: DeclaredStep's `self`, review B5) is read as `raw/T` (ReadHolder;
+    // through a U2 path the path stays U2); any other value that dereferences (Dereferenced, PathOrigin's one rule) is the new last layer;
+    // past any other (an owning handle's payload, a collection's element) the path's stays.
     private BoundType? PastThrough(BoundType prefix, in Hold entry, in PlaceKey at)
     {
         if (entry.Step != HoldStep.Own || (entry.Flags & HoldFlags.Raw) == 0)
@@ -298,22 +298,15 @@ public sealed partial class Binding
             return this.Dereferenced(prefix) is null ? at.Through : prefix;
         }
 
-        var path = this.PathAt(at);
-        return path.Dereferences is null ? at.Through : this.ReplaceHolder(prefix, prefix, path.Origin);
+        return this.PathAt(at).Dereferences is null ? at.Through : this.ReadHolder(prefix);
     }
 
     // SPEC 5.7 (C-189): a key's path dereference, PathOrigin's values: none at a root, else what its last dereferenced layer gives.
     private RawPath PathAt(in PlaceKey at) => at.Through is { } layer && this.Dereferenced(layer) is { } reached ? reached : new(false, null);
 
-    // SPEC 5.7 Writing a Field (C-189): a raw layer's step at its Place, from its Holdings step `declared` (DeclaredStep under its holding
-    // instance; Own exactly for a `during self` layer, review B5): through a path that dereferences, a `during self` layer has the step of the
-    // Origin reading it gives (StepOf, BU-24's cap-free kind: past a `ref` it is Exclusive, an over-approximation of write authority, review
-    // N12); through none it stays Own; through a U2 path Unsupported, which no reader takes for a stated Origin.
+    // SPEC 5.7 Writing a Field (C-189, S1-h44: the owning mark belongs to the layer's position, not to values): a raw layer's step at its
+    // Place is its Holdings step `declared` (DeclaredStep under its holding instance; Own exactly for a `during self` layer, review B5) on
+    // every path; through a U2 path a `during self` layer is Unsupported, which no reader takes for a stated Origin.
     private HoldStep LayerStep(HoldStep declared, in PlaceKey at)
-        => declared != HoldStep.Own ? declared : this.PathAt(at) switch
-        {
-            { Dereferences: true, Origin: var origin } => StepOf(origin),
-            { Dereferences: false } => declared,
-            _ => HoldStep.Unsupported,
-        };
+        => declared == HoldStep.Own && this.PathAt(at).Dereferences is null ? HoldStep.Unsupported : declared;
 }

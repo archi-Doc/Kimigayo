@@ -166,28 +166,19 @@ public class RawAddressTest
         ScalarEmissionTest.EmitFixture("RawAddressPart", source, "parts\n");
     }
 
-    // SPEC 5.7 (Typed paths): P@raw states the Origin of the last borrow or raw pointer P is reached through, whatever the borrow's mode;
-    // through no dereference, or through a pointer that states none, it states none.
+    // SPEC 5.7 (S1-h39; Typed paths removed by S1-h45): an address `P@raw` states no Origin, whatever P is reached through: an exclusive
+    // or shared borrow, no dereference, or a raw pointer.
     [Theory]
-    [InlineData("var number: i32 = 1\n    let r = number@uniq\n    let address = r@follow@raw\n", "r")]
-    [InlineData("var number: i32 = 1\n    let r = number@ref\n    let address = r@follow@raw\n", "r")]
-    [InlineData("var number: i32 = 1\n    let address = number@raw\n", null)]
-    [InlineData("var point = Point.init(1, 2)\n    let p = point@raw\n    unsafe\n        let address = (*p).y@raw\n", null)]
-    public void ATypedPathStatesTheOriginItIsReachedThrough(string body, string? borrow)
+    [InlineData("var number: i32 = 1\n    let r = number@uniq\n    let address = r@follow@raw\n")]
+    [InlineData("var number: i32 = 1\n    let r = number@ref\n    let address = r@follow@raw\n")]
+    [InlineData("var number: i32 = 1\n    let address = number@raw\n")]
+    [InlineData("var point = Point.init(1, 2)\n    let p = point@raw\n    unsafe\n        let address = (*p).y@raw\n")]
+    public void AnAddressStatesNoOrigin(string body)
     {
         var c = MinimalEmissionTest.Analyze(Point + "public func main()\n    " + body);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var fields = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FieldKoto>().ToArray();
-        var raw = fields.Single(static x => x.NameKoto.IdentifierName == "address").TypeOf()!.RawOrigin;
-        if (borrow is null)
-        {
-            Assert.Null(raw);
-            return;
-        }
-
-        // The borrow's slot is its region; the path reads it in its own body, its value (PLAN G492-a (ii); the owner's O-385 (a)).
-        var origin = fields.Single(x => x.NameKoto.IdentifierName == borrow).TypeOf()!.Origin!;
-        Assert.Same(c.Binding.RegionValueAtUse(origin, origin.Binder!), raw);
+        var address = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FieldKoto>().Single(static x => x.NameKoto.IdentifierName == "address");
+        Assert.Null(address.TypeOf()!.RawOrigin);
     }
 
     private static string Text(BoundType type)

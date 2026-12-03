@@ -7,8 +7,8 @@ namespace Kimi.Compiler;
 // Raw Origins (SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, R4-M105): the Origin a raw layer states, BoundType.RawOrigin. It states which
 // storage a pointer reaches and where a call may store through it; it grants no access and decides no access error (the owner,
 // 2026-10-22: no access through a raw pointer is a compile-time error; condition 3 bounds it at run time).
-// - Responsibility: the written raw Origin in every position, the atom its name binds (WrittenRawOrigin), judged once after the last
-//   requirement fixed point (InvalidRawOrigin, from ValidateOriginRequirements: a slot Phantom in a case its Type selects, also through
+// - Responsibility: the written raw Origin in every position, the owning mark or InvalidOrigin (WrittenRawOrigin), judged once after the
+//   last requirement fixed point (InvalidRawOrigin, from ValidateOriginRequirements: a slot Phantom in a case its Type selects, also through
 //   a written projection; an atom no borrow holds; a pair input admitting a non-borrow case); the step of a raw layer (StepOf, by its
 //   Origin's kind; DeclaredStep over StoredLayer, a Field's or Case payload's layer in the instance's kept part, in the cases that
 //   instance selects, which StoredStep and the hold walk read; RawStepAt, a layer a contract's walk meets by its position,
@@ -18,10 +18,9 @@ namespace Kimi.Compiler;
 //   each slot keeper walked once, a keeper cycle that changes its Type arguments, an Origin kind without a row or a raw layer's region
 //   slot an unanswered one (CallRetention.Limit, A5's OwnershipDepthLimit_Kd at the call, R4-M153), never a silent stop; the named
 //   limits a layer's Origin's limit marks give (Marks, one reader of Binding.AtomMarks; LimitsDeclared, LimitsBinder: A5's false,
-//   retention's binder reading with no members); the Origin a `during self` layer is read with at a Place (ReadHolder); a layer's
-//   OwnedOrigins member (OwnedOrigin); the relations with an unstated end (UnstatedRelation, rulings S4); whether a write puts a pointer
-//   in a `during self` layer (JudgeHolderWrite, R7-M195); whether a constructor's or drop's receiver holds the layer it reads
-//   (ReceiverHolds); the borrows keeping a declared slot (Keepers, D15);
+//   retention's binder reading with no members); a `during self` layer read as `raw/T` (ReadHolder); a layer's OwnedOrigins member
+//   (OwnedOrigin); the relations with an unstated end (UnstatedRelation, rulings S4); whether a write puts a pointer in a `during self`
+//   layer (JudgeHolderWrite, R7-M195); the borrows keeping a declared slot (Keepers, D15);
 //   and a Type with every raw layer's Origin dropped (WithoutRawOrigins): AdtDef's view of an instance's stored Types (Instance,
 //   design-final §15; its kept parts keep them, DECISIONS BU-41); the old analysis's view at its Type intake (the D5 exception, the
 //   owner's Q-O3, DECISIONS BU-24) went with that analysis at R6-check H10b.

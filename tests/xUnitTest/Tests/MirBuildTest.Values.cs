@@ -250,11 +250,10 @@ public sealed partial class MirBuildTest
     }
 
     // SPEC 5.4 (PLAN G843): a pointer conversion to its operand's own Type after normalization is an ordinary Copy, an Identity built as a
-    // Use of the operand: a same Type, a kept raw Origin, a stand-in Copy (13.5.1) and Typed Null Formation (5.1). A conversion to another
+    // Use of the operand: a same Type, a stand-in Copy (13.5.1) and Typed Null Formation (5.1). A conversion to another
     // pointer Type, to usize or from usize is a Pointer, a Proven Cast.
     [Theory]
     [InlineData("func f(p: raw/u64) -> raw/u64\n    return p@raw/u64\n", "Identity", "")] // sameType
-    [InlineData("func f(p: raw/u64 during static) -> raw/u64 during static\n    return p@raw/u64\n", "Identity", "")] // keptOrigin
     [InlineData("func f(p: raw/(ref/i32 during a)) -> raw/(ref/i32 during a)\n    return p@raw/ref/i32\n", "Identity", "")] // standInCopy
     [InlineData("func f() -> raw/i32\n    return null@raw/i32\n", "Identity", "")] // typedNull
     [InlineData("func f(p: raw/u64) -> raw/u32\n    return p@raw/u32\n", "Pointer", "Pointer")] // reinterp

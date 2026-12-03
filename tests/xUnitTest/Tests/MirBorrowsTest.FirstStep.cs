@@ -338,21 +338,6 @@ public sealed partial class MirBorrowsTest
                 keepA2(w.0@raw@raw/[2 of raw/u8], spare)
                 kk = 2
             """,
-        ["pStaticViewOk"] = """
-            struct PlainS
-                public var p: raw/u8 during static
-                public init() => self.p = null
-            func viaRawPlainS(slot: raw/PlainS, value: raw/u8) => ()
-            func pStaticViewOk()
-                var kk: u8 = 1
-                let r = kk@uniq
-                var spare: raw/u8 = r@follow@raw
-                var v: raw/u8 = null
-                var h: raw/u64 = v@raw@raw/u64
-                viaRawPlainS(h@raw@raw/PlainS, spare)
-                kk = 2
-                usep(v)
-            """,
         ["pWrapViewOk"] = """
             struct Plain
                 public var p: raw/u8
@@ -784,7 +769,7 @@ public sealed partial class MirBorrowsTest
                 kk = 2
             """,
         ["kStatedPtrOk"] = """
-            func keepS(slot: raw/((raw/(raw/u8) during a, u64)), a: uniq/(raw/u8), value: raw/u8) => ()
+            func keepS(slot: raw/((raw/(raw/u8), u64)), a: uniq/(raw/u8), value: raw/u8) => ()
             func kStatedPtrOk()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -793,12 +778,12 @@ public sealed partial class MirBorrowsTest
                 var v: raw/u8 = null
                 var h: (raw/u16, u64) = (v@raw@raw/u16, 0@u64)
                 let r2 = cell@uniq
-                let p = h@raw@raw/((raw/(raw/u8) during r2, u64))
+                let p = h@raw@raw/((raw/(raw/u8), u64))
                 keepS(p, r2, spare)
                 kk = 2
             """,
         ["kStatedVOk"] = """
-            func keepS(slot: raw/((raw/(raw/u8) during a, u64)), a: uniq/(raw/u8), value: raw/u8) => ()
+            func keepS(slot: raw/((raw/(raw/u8), u64)), a: uniq/(raw/u8), value: raw/u8) => ()
             func kStatedVOk()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -807,13 +792,13 @@ public sealed partial class MirBorrowsTest
                 var v: raw/u8 = null
                 var h: (raw/u16, u64) = (v@raw@raw/u16, 0@u64)
                 let r2 = cell@uniq
-                let p = h@raw@raw/((raw/(raw/u8) during r2, u64))
+                let p = h@raw@raw/((raw/(raw/u8), u64))
                 keepS(p, r2, spare)
                 kk = 2
                 usep(v)
             """,
         ["kStatedPtrBad"] = """
-            func keepS(slot: raw/((raw/(raw/u8) during a, u64)), a: uniq/(raw/u8), value: raw/u8) => ()
+            func keepS(slot: raw/((raw/(raw/u8), u64)), a: uniq/(raw/u8), value: raw/u8) => ()
             func kStatedPtrBad()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -822,7 +807,7 @@ public sealed partial class MirBorrowsTest
                 var v: raw/u8 = null
                 var h: (raw/u16, u64) = (v@raw@raw/u16, 0@u64)
                 let r2 = cell@uniq
-                let p = h@raw@raw/((raw/(raw/u8) during r2, u64))
+                let p = h@raw@raw/((raw/(raw/u8), u64))
                 keepS(p, r2, spare)
                 kk = 2
                 usep(cell)
@@ -1408,7 +1393,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1MixTupleBad"] = """
-            func keepMix(slot: (raw/(raw/(raw/u8)), raw/i32 during a), anchor: ref/i32 during a, value: raw/u8) => ()
+            func keepMix(slot: (raw/(raw/(raw/u8)), raw/i32), anchor: ref/i32 during a, value: raw/u8) => ()
 
             func mixTuple(y: uniq/i32)
                 let w = y@follow@ref
@@ -1420,7 +1405,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1MixTupleOk"] = """
-            func keepMix1(slot: (raw/(raw/u8), raw/i32 during a), anchor: ref/i32 during a, value: raw/u8) => ()
+            func keepMix1(slot: (raw/(raw/u8), raw/i32), anchor: ref/i32 during a, value: raw/u8) => ()
 
             func mixTupleOne(y: uniq/i32)
                 let w = y@follow@ref
@@ -1431,7 +1416,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1MixStaticBad"] = """
-            func keepMixS(slot: (raw/(raw/(raw/u8)), raw/u8 during static), value: raw/u8) => ()
+            func keepMixS(slot: (raw/(raw/(raw/u8)), raw/u8), value: raw/u8) => ()
 
             func mixStatic(y: uniq/i32)
                 let w = y@follow@ref
@@ -1441,7 +1426,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1Mix3Bad"] = """
-            func keepMix3(slot: (raw/(raw/(raw/u8)), raw/u8 during static, uniq/(raw/(raw/u8)) during s), value: raw/u8) => ()
+            func keepMix3(slot: (raw/(raw/(raw/u8)), raw/u8, uniq/(raw/(raw/u8)) during s), value: raw/u8) => ()
 
             func mix3(y: uniq/i32)
                 let w = y@follow@ref
@@ -1453,7 +1438,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1Mix3Ok"] = """
-            func keepMix3One(slot: (raw/(raw/u8), raw/u8 during static, uniq/(raw/u8) during s), value: raw/u8) => ()
+            func keepMix3One(slot: (raw/(raw/u8), raw/u8, uniq/(raw/u8) during s), value: raw/u8) => ()
 
             func mix3One(y: uniq/i32)
                 let w = y@follow@ref
@@ -1463,7 +1448,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1Mix3OnlyBorrowBad"] = """
-            func keepMix3B(slot: (raw/(raw/u8), raw/u8 during static, uniq/(raw/(raw/u8)) during s), value: raw/u8) => ()
+            func keepMix3B(slot: (raw/(raw/u8), raw/u8, uniq/(raw/(raw/u8)) during s), value: raw/u8) => ()
 
             func mix3B(y: uniq/i32)
                 let w = y@follow@ref
@@ -1542,7 +1527,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("sHPairOk", "")] // V, must stay accepted
     [InlineData("sHTupElemOk", "")] // V, must stay accepted
     [InlineData("sHArrElemOk", "")] // V, must stay accepted
-    [InlineData("pStaticViewOk", "")] // V, must stay accepted
     [InlineData("pWrapViewOk", "")] // V, must stay accepted
     [InlineData("zEnumViewOk", "")] // V, must stay accepted
     [InlineData("zEnumFieldOk", "")] // V, must stay accepted
@@ -1575,7 +1559,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("zRecMixBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("kStatedPtrOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("kStatedVOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("kStatedPtrBad", "")] // I at A4's text (15.6 Addresses: spare carries r's Loan; keepS may store value in a's referent cell, S2-h2); V by S1-h18, FIRST A3a; I by C1b's formation record (S1-h33)
+    [InlineData("kStatedPtrBad", "")] // I at A4's text (15.6 Addresses: spare carries r's Loan; keepS may store value in a's referent cell, S2-h2); V by S1-h18, FIRST A3a; the slot states no Origin from C1b-2b (S1-h44), the stated form's record asserted by RawPointerSyntaxTest.ARawLayerStatesOnlyTheOwningMark
     [InlineData("fObjPtrOk", "")] // V, review F2: a safe reference beside a raw pointer; the row raw/u8 stores only a u8
     [InlineData("fObjPtrBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("fRcPtrOk", "")] // V, review F2: a handle beside a raw pointer; its destruction observes nothing (15.6.6)

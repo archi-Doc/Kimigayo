@@ -7,10 +7,10 @@ namespace Kimi.Compiler;
 
 // Origin records (SPEC 15.6.1: every failed chain; SPEC 23.1.2: independent problems). A body's relations are rows A5 judges
 // (FormBodyRelation, DECISIONS R7-M66: calls, fits, local clauses and relations naming a pending atom); Binding judges in the
-// declaration frame (JudgeDeclarationPosition, Binding.OriginClauses.cs) and keeps SPEC 5.7's Unstated rule.
+// declaration frame (JudgeDeclarationPosition, Binding.OriginClauses.cs).
 // - Responsibility: every Origin relation or Origin contract record, a node's first included, as a problem of its node with one
-//   OriginRecord fact, numbered from 0 under its own requirement (DECISIONS R7-M95 E4d): one that fails its node (RecordOrigin, its first
-//   failure only) or one that leaves it Resolved (RecordResolvedOrigin; SPEC 5.7's Unstated rule, R7-O1 B4); the relations the declaration
+//   OriginRecord fact, numbered from 0 under its own requirement (DECISIONS R7-M95 E4d), that fails its node (RecordOrigin, its first
+//   failure only); the relations the declaration
 //   judge collects (callRelationScratch: JudgeDeclarationPosition's, over JudgeDeclarationRows' rows and chains), each recorded at its node
 //   (PublishCallRelations); each record's publication by its own key (ReportOriginRecord, ReportProblem's Origin row), the records outside
 //   Binding.Issues included (ReportOutsideIssues).
@@ -34,11 +34,7 @@ public sealed partial class Binding
         return null;
     }
 
-    // R7-O1 B4 (SPEC 5.7's Unstated rule; 15.6.1: a failed relation adds no constraint, so the use's Loans reach MIR): an Origin relation
-    // record that leaves `at` Resolved, as a problem beside its node does (RecordBeside).
-    private void RecordResolvedOrigin(Koto at, in OriginRelationFact relation) => this.AddOriginRecord(at, new(relation, null));
-
-    // The two recorders' problem: the record's own code and requirement, its kept record as the one fact, numbered from 0.
+    // RecordOrigin's problem: the record's own code and requirement, its kept record as the one fact, numbered from 0.
     private void AddOriginRecord(Koto node, in OriginRecord record)
     {
         var subject = SourceRef.Of(node);

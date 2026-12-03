@@ -356,10 +356,11 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(moves[0] == moves[2], series);
     }
 
-    // SPEC 15.6.5's raw sentence, 5.2.2 (PLAN G1526 P2a): n nested Closures, each capturing in turn the raw Borrow of a pointer that
-    // states `static` and relating it to `static`: in each body that carries it the anchor is no top node but one node with two edges to
-    // its stated Origin (BoundOrigin.Within), so the premise closures' work grows linearly with n = 15, 30, 60 (asserted; the time is
-    // printed). Each is valid.
+    // SPEC 15.6.5's raw sentence, 5.2.2 (PLAN G1526 P2a, G1526-27; RC-F76 2): n nested Closures, each capturing in turn a raw Borrow past
+    // a stored borrow, `(*p).r.x@ref` with `p: raw/(X during a)` (ClosureEnvironmentOriginTest's rwsb), and relating it to `a`: in each
+    // body that carries it the anchor is no top node but one node with two edges to the stored borrow's Origin (BoundOrigin.Within; the
+    // pointer states none, S1-h44), so the premise closures' work grows linearly with n = 15, 30, 60 (asserted; the time is printed). Each
+    // is valid.
     [Fact]
     public void ACarriedAnchorAddsItsStatedOriginOncePerEnvironment()
     {
@@ -758,17 +759,19 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append("public func main() => ()\n").ToString();
     }
 
-    // ACarriedAnchorAddsItsStatedOriginOncePerEnvironment's program: c1 ... c{depth} nested, each capturing x0, a raw Borrow through a
-    // pointer that states `static`, and relating it to `static`.
+    // ACarriedAnchorAddsItsStatedOriginOncePerEnvironment's program: c1 ... c{depth} nested, each capturing x0, a raw Borrow past the
+    // stored borrow `r` of the X a pointer addresses, and relating it to `a`, r's Origin.
     private static string CarriedAnchor(int depth)
     {
-        var source = new StringBuilder("func see(p: ref/i32) => ()\nfunc f(p: raw/i32 during static)\n    unsafe\n        let x0 = (*p)@ref\n");
+        var source = new StringBuilder("struct Y\n    public let x: i32\n    public init(x: i32) => self.x = x\nstruct X {s}\n" +
+            "    public let r: ref/Y during s\n    public init(r: ref/Y during s) => self.r = r\nfunc see(p: ref/i32) => ()\n" +
+            "func f(p: raw/(X during a))\n    unsafe\n        let x0 = (*p).r.x@ref\n");
         var indent = "        ";
         for (var i = 1; i <= depth; i++)
         {
             source.Append(CultureInfo.InvariantCulture, $"{indent}let c{i} = func [x0] ()\n");
             indent += "    ";
-            source.Append(CultureInfo.InvariantCulture, $"{indent}let w{i}: ref/i32 during static = x0\n{indent}see(w{i})\n");
+            source.Append(CultureInfo.InvariantCulture, $"{indent}let w{i}: ref/i32 during a = x0\n{indent}see(w{i})\n");
         }
 
         return Called(source, indent, depth);

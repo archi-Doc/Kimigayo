@@ -36,23 +36,19 @@ public class RawStorageTest
         "        self.arr = [null, null]\n    drop => unsafe => Raw.release(self.data)\n" +
         "enum Cell\n    Some(raw/u8 during self)\n    Two((raw/u8 during self, i32))\n    None\n" +
         "struct Outer\n    internal var inner: Block\n    public init(fresh: raw/u8)\n        self.inner = Block.init()\n        {0}\n" +
-        "func reset(fresh: raw/u8, shared: raw/u8 during static)\n    var b = Block.init()\n    {1}\n";
+        "func reset(fresh: raw/u8)\n    var b = Block.init()\n    {1}\n";
 
     // Block's construction line ({0}) closed, then a struct holding Block inline beside its own `during self` layer, its constructor's
     // last lines or a drop following (SPEC 5.7: in its bodies the nested layer's holding value is `self.inner`, not the receiver).
     private const string Nested = "()\nstruct Nest\n    internal var own: raw/u8 during self\n    internal var inner: Block\n    public init(fresh: raw/u8)\n" +
         "        self.own = null\n        self.inner = Block.init()\n";
 
-    // A view whose raw Field states the slot a shared Loan keeps (bu23 S1), and a remainder whose raw Field states the slot an exclusive
-    // Loan keeps (S2, S3).
-    private const string View = "struct View<T> {source}\n    internal let loan: Loan<ref/T during source>\n    internal let at: raw/T during source\n" +
+    // A view whose slot a shared Loan keeps (bu23 S1), and a remainder whose slot an exclusive Loan keeps (S2, S3); their raw Fields
+    // state no Origin (S1-h44).
+    private const string View = "struct View<T> {source}\n    internal let loan: Loan<ref/T during source>\n    internal let at: raw/T\n" +
         "    public init(target: ref/T during source)\n        self.at = target@follow@raw\n        self.loan = Loan.init(target)\n";
 
-    private const string Remainder = "struct R<E> {source}\n    internal let at: raw/E during source\n    internal let loan: Loan<uniq/E during source>\n";
-
-    // Remainder with a Loan-only slot, whose `at` states no Origin (raw-c C1b-1), for the rows whose subject is another rule; Remainder
-    // keeps its stated Field for its own readers until C1b-2b removes it with the last of them.
-    private const string LoanOnlyRemainder = "struct R<E> {source}\n    internal let at: raw/E\n    internal let loan: Loan<uniq/E during source>\n";
+    private const string Remainder = "struct R<E> {source}\n    internal let at: raw/E\n    internal let loan: Loan<uniq/E during source>\n";
 
     // The remainder's initializer from one exclusive element, and a pair taken from it by two raw Place borrows, written through.
     private const string PairInit = "    public init(target: uniq/E during source)\n        self.at = target@follow@raw\n        self.loan = Loan.init(target)\n";
@@ -64,9 +60,7 @@ public class RawStorageTest
 
     private const string Resource = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => Console.writeLine(\"drop\")\n";
 
-    // A `during self` raw Field read through a shared receiver, and a Field whose exclusive receiver lends its slot, reached through a
-    // pointer stating an exclusive borrow of its holder.
-    private const string SelfStore = "struct Store\n    internal var data: raw/i32 during self\n    public init() => self.data = null\n";
+    // A Field whose exclusive receiver lends its slot, reached through a pointer read from an exclusive borrow of its holder.
     private const string Slots = "struct Counter\n    public var value: i32 = 0\n    public func slot(self: uniq/Self) -> uniq/i32 during self => self.value@uniq\n" +
         "struct Pair\n    public var n: i32 = 0\n    public var c: Counter = Counter.init()\nfunc f() -> i32\n    var b = Pair.init()\n    let u = b@uniq\n    let p = u@follow@raw\n";
 
@@ -347,7 +341,7 @@ public class RawStorageTest
     // false records (removed, Q13).
     [Theory]
     [InlineData("()", "b.data = fresh", "UnsafeBlockRequired_Kd: b.data = fresh")]
-    [InlineData("()", "b.data = shared", "UnsafeBlockRequired_Kd: b.data = shared")]
+
     [InlineData("()", "unsafe => b.data += 1", "")] // V from raw C A3a (S1-h18: the update writes a raw value, which carries no Loan, so none meets b's drop; the release of a displaced pointer is undefined behavior and unchecked); the located Unsupported_Kd at `var b` until then (its rested read's source, the own-step entry, went)
     [InlineData("()", "let w = b.data@uniq", "OwningLayerBorrow_Kd: b.data@uniq")]
     [InlineData("()", "b.pair = (fresh, 1)", "UnsafeBlockRequired_Kd: b.pair = (fresh, 1)")]
@@ -376,8 +370,6 @@ public class RawStorageTest
     [InlineData(Nested + "        self.own = self.inner.data", "()", "UnsafeBlockRequired_Kd: self.own = self.inner.data")]
     [InlineData(Nested + "    drop\n        self.own = self.inner.data", "()", "UnsafeBlockRequired_Kd: self.own = self.inner.data")]
     [InlineData(Nested + "        ()\nstruct Top\n    internal var own: raw/u8 during self\n    internal var mid: Nest\n    public init()\n        self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data", "()", "UnsafeBlockRequired_Kd: self.own = self.mid.inner.data")]
-    // In the holder's own constructor the read keeps the receiver's Origin, which an unstated pointer written to the local does not fit.
-    [InlineData("()\nstruct Own\n    internal var data: raw/u8 during self\n    public init(fresh: raw/u8)\n        self.data = null\n        var p = self.data\n        p = fresh\n        _ = p", "()", "UnsatisfiedOriginRelation_Kd: fresh")]
     [InlineData("()", "let w = b.pair@uniq", "OwningLayerBorrow_Kd: b.pair@uniq")]
     [InlineData("()", "_ = Kimi.Intrinsics.exchange(b.pair@uniq, with: (fresh, 1))", "OwningLayerBorrow_Kd: b.pair@uniq")]
     [InlineData("()", "_ = Kimi.Intrinsics.exchange(b.pair@uniq, with: (null, 1))", "OwningLayerBorrow_Kd: b.pair@uniq")]
@@ -386,10 +378,10 @@ public class RawStorageTest
     [InlineData("()", "var s = b.arr.sliceUniq()\n    s[0] = fresh", "OwningLayerBorrow_Kd: b.arr")]
     // J4 on every path (class 1: each was accepted): through a dereference (a parameter's `@follow`, a raw one's Place, an implicit
     // receiver borrow), in an unsafe context too, beside its unnecessary block, through `self` in the Type's own drop, and in the case
-    // `s = uniq` of an adaptation, once for the conversion; a dereferenced swap keeps its Unproven relation record beside (as on dev).
+    // `s = uniq` of an adaptation, once for the conversion; a dereferenced swap relates no Origin (S1-h44: both borrows refer to `raw/u8`).
     [InlineData("()\nfunc put(h: uniq/Block)\n    _ = Kimi.Intrinsics.exchange(h@follow.data@uniq, with: null)", "()", "OwningLayerBorrow_Kd: h@follow.data@uniq")]
     [InlineData("()\nfunc put(h: uniq/Block)\n    unsafe => _ = Kimi.Intrinsics.exchange(h@follow.data@uniq, with: null)", "()", "UnnecessaryUnsafeBlock_Kd: unsafe | OwningLayerBorrow_Kd: h@follow.data@uniq")]
-    [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    Kimi.Intrinsics.swap(h@follow.data@uniq, k@follow.data@uniq)\n    Kimi.Intrinsics.replace(h@follow.pair@uniq, with: (null, 1))", "()", "OwningLayerBorrow_Kd: h@follow.data@uniq | OwningLayerBorrow_Kd: k@follow.data@uniq | UnprovenOriginRelation_Kd: k@follow.data@uniq | OwningLayerBorrow_Kd: h@follow.pair@uniq")]
+    [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    Kimi.Intrinsics.swap(h@follow.data@uniq, k@follow.data@uniq)\n    Kimi.Intrinsics.replace(h@follow.pair@uniq, with: (null, 1))", "()", "OwningLayerBorrow_Kd: h@follow.data@uniq | OwningLayerBorrow_Kd: k@follow.data@uniq | OwningLayerBorrow_Kd: h@follow.pair@uniq")]
     [InlineData("()\nfunc put(p: raw/Block)\n    unsafe\n        _ = Kimi.Intrinsics.exchange((*p).data@uniq, with: null)", "()", "OwningLayerBorrow_Kd: (*p).data@uniq")]
     [InlineData("()\nfunc put(h: uniq/Block)\n    let s = h@follow.arr.sliceUniq()", "()", "OwningLayerBorrow_Kd: h@follow.arr")]
     [InlineData("()\nstruct M\n    internal var pair: (raw/u8 during self, isize)\n    public init() => self.pair = (null, 1)\n    drop\n        let w = self.pair@uniq", "()", "OwningLayerBorrow_Kd: self.pair@uniq")]
@@ -432,7 +424,7 @@ public class RawStorageTest
     [InlineData("()", "b.data = 5", "TypeMismatch_Kd: 5")]
     // A write or Case construction resting on a failed part has no verdict, so whether it needs an unsafe context is unknown
     // (RequiresUnsafe's null, as for any unresolved operation): only the part's own record stands.
-    [InlineData("()", "b.arr = [nope, shared]", "UnresolvedBinding_Kd: nope")]
+    [InlineData("()", "b.arr = [nope, fresh]", "UnresolvedBinding_Kd: nope")]
     // Q13 rule W (DECISIONS R7-M190, U5): a resting update's computed value carries no Loan, so A5's limit at `var b` is not reached.
     [InlineData("()", "unsafe => b.data += nope", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "let c = Cell.Two((fresh, nope))", "UnresolvedBinding_Kd: nope")]
@@ -453,11 +445,13 @@ public class RawStorageTest
         => Assert.Equal(records.Length == 0 ? [] : records.Split(" | "), RawPointerSyntaxTest.Records(Block.Replace("{0}", construction, StringComparison.Ordinal).Replace("{1}", use, StringComparison.Ordinal)));
 
     // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): in an unsafe context a write puts any `raw/T` in an owning layer, with no claim,
-    // on every path: a local holder's layer or an enclosing Tuple's element, a dereference (a local reference, a parameter's `@follow`,
-    // a Closure's own block), the receiver in drop, a Case payload and an update (class 1: each was an Origin relation error).
+    // on every path: a local holder's layer or an enclosing Tuple's element, a dereference (a local reference, into a Tuple through one,
+    // a parameter's `@follow`, a Closure's own block), the receiver in drop, a Case payload and an update (class 1: each was an Origin
+    // relation error).
     [Theory]
     [InlineData("()", "unsafe => b.data = fresh")]
     [InlineData("()", "let r = b@uniq\n    unsafe => r.data = fresh")]
+    [InlineData("()", "let r = b@uniq\n    unsafe => r.pair = (fresh, 1)")]
     [InlineData("()\nfunc put(h: uniq/Block, q: raw/u8)\n    unsafe => h@follow.data = q", "()")]
     [InlineData("()", "unsafe\n        b.pair.0 = fresh\n        b.pair = (fresh, 1)")]
     [InlineData("()", "unsafe\n        let c = Cell.Some(fresh)\n        let d = Cell.Two((fresh, 1))")]
@@ -481,7 +475,6 @@ public class RawStorageTest
     [InlineData("()", "let w = b.data@move\n    b.data = null")]
     [InlineData("()", "let t = b.pair.0@move\n    b.pair.0 = null")]
     [InlineData("()", "let t = b.arr[0]@move\n    b.arr[0] = null")]
-    [InlineData("()", "let r = b@uniq\n    unsafe => r.pair = (fresh, 1)")]
     // Z5-R2 (SPEC 5.7 Writing a Field, 15.6.2): a Move of an enclosing Tuple or fixed-array Place restored whole for Block's drop reads
     // the layer's element and carries its owner's own-step entry, in the Type's own constructor too (R4-M110).
     [InlineData("()", "let t = b.pair@move\n    b.pair = (null, 2)")]
@@ -550,30 +543,14 @@ public class RawStorageTest
         Assert.Equal((nameof(DiagnosticCode.OwningLayerBorrow_Kd), label), (record.Code, record.Label));
     }
 
-    // SPEC 5.7 (DECISIONS R4-M105, OQ-R2 (a); BU-24): a Field read through a borrow states the borrow's outer Origin, a meet included,
-    // whatever the borrow's mode.
-    [Theory]
-    [InlineData("ref")]
-    [InlineData("uniq")]
-    public void AFieldReadThroughAMeetStatesTheMeet(string mode)
-    {
-        var source = Block.Replace("{0}", "()", StringComparison.Ordinal).Replace("{1}", "()", StringComparison.Ordinal) +
-            $"func choose(c: bool, a: {mode}/Block, b: {mode}/Block) -> {mode}/Block => if c => a else => b\n" +
-            $"func read(c: bool, x: {mode}/Block, y: {mode}/Block) -> raw/u8 => choose(c, x, y).data\npublic func main() => ()\n";
-        var c = MinimalEmissionTest.Analyze(source);
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var read = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single(static x => x.ToString() == "choose(c, x, y).data").TypeOf()!.RawOrigin!;
-        Assert.Equal(OriginKind.Intersection, read.Kind);
-    }
-
     // SPEC 5.6, 5.7 (DECISIONS BU-24, the owner's Q-O3 D5 exception): MIR code generation generates and runs the programs Q-O3's
     // measurement found failing (q-o3-measure: `during self` holders, Case payloads built with null and matched, SPEC 5.6's Buffer and
-    // BufferView, Lenses, typed paths and pointers stating different Origins), the forms B1 made valid and G212's Moves of a layer's
+    // BufferView, Lenses and typed paths), the forms B1 made valid and G212's Moves of a layer's
     // Place restored by null (DECISIONS R4-M110); each runs natively. A generic instance's raw Place borrows of a remainder's raw
     // Field beside its Loan, met with their anchors, generate as the closed twin does (the owner's second D5 exception, design-final §15 B).
     [Theory]
-    [InlineData("RawOriginLegacyPairGeneric", LoanOnlyRemainder + PairInit + "func pair<E>(source: R<E> during a) -> Option<(uniq/E during a, uniq/E during a)>\n" + PairUse, "Pair\n")]
-    [InlineData("RawOriginLegacyPairClosed", LoanOnlyRemainder + PairInit + "func pair(source: R<i32> during a) -> Option<(uniq/i32 during a, uniq/i32 during a)>\n" + PairUse, "Pair\n")]
+    [InlineData("RawOriginLegacyPairGeneric", Remainder + PairInit + "func pair<E>(source: R<E> during a) -> Option<(uniq/E during a, uniq/E during a)>\n" + PairUse, "Pair\n")]
+    [InlineData("RawOriginLegacyPairClosed", Remainder + PairInit + "func pair(source: R<i32> during a) -> Option<(uniq/i32 during a, uniq/i32 during a)>\n" + PairUse, "Pair\n")]
     [InlineData("RawOriginLegacyHolderNull", "struct Buf\n    internal var data: raw/i32 during self\n    public init() => self.data = null\npublic func main()\n    let b = Buf.init()\n    require b.data == null else => $abort(\"data\")\n    Console.writeLine(\"HolderNull\")", "HolderNull\n")]
     [InlineData("RawOriginLegacyHolderClaim", "struct Buf\n    internal let data: raw/i32 during self\n    public init()\n        unsafe\n            self.data = Raw.allocate<i32>(1)\n            Raw.initialize(self.data, 7)\n    public func get(self: ref/Self) -> i32\n        unsafe => return self.data[0]\n    drop => unsafe => Raw.release(self.data)\npublic func main()\n    let b = Buf.init()\n    require b.get() == 7 else => $abort(\"get\")\n    Console.writeLine(\"HolderClaim\")", "HolderClaim\n")]
     [InlineData("RawOriginLegacyHolderDrop", "struct Holder\n    internal var data: raw/i32 during self\n    public init()\n        unsafe => self.data = Raw.allocate<i32>(1)\n    drop => unsafe => Raw.release(self.data)\npublic func main()\n    let h = Holder.init()\n    Console.writeLine(\"HolderDrop\")", "HolderDrop\n")]
@@ -589,10 +566,10 @@ public class RawStorageTest
     [InlineData("RawOriginLegacyBlockWrite", Block + "func use(fresh: raw/u8)\n    var b = Block.init()\n    let r = b@uniq\n    unsafe => r.data = fresh\npublic func main()\n    use(null)\n    Console.writeLine(\"BlockWrite\")", "BlockWrite\n")]
     [InlineData("RawOriginLegacyBlockAggregates", Block + "func use(fresh: raw/u8)\n    var b = Block.init()\n    b.pair = (null, 2)\n    b.arr = [null, null]\n    b.pair.0 = null\n    let c = Cell.Two((null, 1))\npublic func main()\n    use(null)\n    Console.writeLine(\"BlockAggregates\")", "BlockAggregates\n")]
     [InlineData("RawOriginLegacyBlockChoose", Block + "func chooseRef(c: bool, a: ref/Block, b: ref/Block) -> ref/Block => if c => a else => b\nfunc readRef(c: bool, x: ref/Block, y: ref/Block) -> raw/u8 => chooseRef(c, x, y).data\nfunc chooseUniq(c: bool, a: uniq/Block, b: uniq/Block) -> uniq/Block => if c => a else => b\nfunc readUniq(c: bool, x: uniq/Block, y: uniq/Block) -> raw/u8 => chooseUniq(c, x, y).data\npublic func main()\n    var a = Block.init()\n    var b = Block.init()\n    require readRef(true, a@ref, b@ref) != null and readUniq(false, a@uniq, b@uniq) != null else => $abort(\"choose\")\n    Console.writeLine(\"BlockChoose\")", "BlockChoose\n")]
-    [InlineData("RawOriginLegacyLensRead", RawPlaceAccessTest.LoanOnlyLenses + "func f(lens: ref/Lens<i32>) -> i32\n    unsafe => return *lens.at\nfunc g(lens: uniq/Lens<P>) -> ref/P during lens\n    unsafe => return (*lens.at)@ref\npublic func main()\n    let n: i32 = 5\n    let r = n@ref\n    let lens = Lens<i32>.init(r, r@follow@raw)\n    require f(lens@ref) == 5 else => $abort(\"lens\")\n    Console.writeLine(\"LensRead\")", "LensRead\n")]
-    [InlineData("RawOriginLegacyLensWrite", RawPlaceAccessTest.LoanOnlyLenses + "func f(lens: ref/ULens<i32>)\n    unsafe => *lens.at = 0\nfunc g(lens: uniq/ULens<P>)\n    unsafe => _ = (*lens.at)@move\nfunc h(y: uniq/B)\n    unsafe => *y.data = 1\nfunc choose(c: bool, a: uniq/B, b: uniq/B) -> uniq/B => if c => a else => b\nfunc k(c: bool, x: uniq/B, y: uniq/B)\n    unsafe => *choose(c, x, y).data = 1\npublic func main()\n    Console.writeLine(\"LensWrite\")", "LensWrite\n")]
+    [InlineData("RawOriginLegacyLensRead", RawPlaceAccessTest.Lenses + "func f(lens: ref/Lens<i32>) -> i32\n    unsafe => return *lens.at\nfunc g(lens: uniq/Lens<P>) -> ref/P during lens\n    unsafe => return (*lens.at)@ref\npublic func main()\n    let n: i32 = 5\n    let r = n@ref\n    let lens = Lens<i32>.init(r, r@follow@raw)\n    require f(lens@ref) == 5 else => $abort(\"lens\")\n    Console.writeLine(\"LensRead\")", "LensRead\n")]
+    [InlineData("RawOriginLegacyLensWrite", RawPlaceAccessTest.Lenses + "func f(lens: ref/ULens<i32>)\n    unsafe => *lens.at = 0\nfunc g(lens: uniq/ULens<P>)\n    unsafe => _ = (*lens.at)@move\nfunc h(y: uniq/B)\n    unsafe => *y.data = 1\nfunc choose(c: bool, a: uniq/B, b: uniq/B) -> uniq/B => if c => a else => b\nfunc k(c: bool, x: uniq/B, y: uniq/B)\n    unsafe => *choose(c, x, y).data = 1\npublic func main()\n    Console.writeLine(\"LensWrite\")", "LensWrite\n")]
     [InlineData("RawOriginLegacyOwned", "func keep<T>(value: T)\n    T is Owned\n    _ = value@move\nstruct B<T>\n    let data: raw/T during self\n    public init() => self.data = null\nfunc f() => keep(B<i32>.init())\npublic func main()\n    f()\n    Console.writeLine(\"Owned\")", "Owned\n")]
-    [InlineData("RawOriginLegacyLocal", "struct Buffer\n    internal let data: raw/i32 during self\n    public init() => unsafe => self.data = Raw.allocate<i32>(1)\nfunc shared(b: ref/Buffer) -> raw/i32 => b.data\nfunc pass(r: ref/i32, p: raw/i32 during r) -> raw/i32 => p\nfunc local(n: i32)\n    let r = n@ref\n    let p: raw/i32 during r = null\n    let q: raw/i32 = p\npublic func main()\n    local(1)\n    let b = Buffer.init()\n    require shared(b@ref) != null else => $abort(\"local\")\n    Console.writeLine(\"Local\")", "Local\n")]
+    [InlineData("RawOriginLegacyLocal", "struct Buffer\n    internal let data: raw/i32 during self\n    public init() => unsafe => self.data = Raw.allocate<i32>(1)\nfunc shared(b: ref/Buffer) -> raw/i32 => b.data\nfunc pass(r: ref/i32, p: raw/i32) -> raw/i32 => p\nfunc local(n: i32)\n    let r = n@ref\n    let p: raw/i32 = null\n    let q: raw/i32 = p\npublic func main()\n    local(1)\n    let b = Buffer.init()\n    require shared(b@ref) != null else => $abort(\"local\")\n    Console.writeLine(\"Local\")", "Local\n")]
     [InlineData("RawOriginLegacyNullPayloads", "struct Block\n    internal var data: raw/u8 during self\n    internal var pair: (raw/u8 during self, isize)\n    public init()\n        self.data = null\n        self.pair = (null, 1)\n    drop => ()\nenum Cell\n    Some(raw/u8 during self)\n    Two((raw/u8 during self, i32))\n    None\nfunc a1()\n    var b = Block.init()\n    b.pair = (null, 2)\nfunc a10()\n    let c = Cell.Two((null, 1))\nfunc a11()\n    let c = Cell.Some(null)\npublic func main()\n    a1()\n    a10()\n    a11()\n    Console.writeLine(\"NullPayloads\")", "NullPayloads\n")]
     [InlineData("RawOriginLegacyHolderMove", "struct Block\n    internal var data: raw/u8 during self\n    internal var pair: (raw/u8 during self, isize)\n    internal var arr: [2 of raw/u8 during self]\n    public init()\n        self.data = null\n        self.pair = (null, 1)\n        self.arr = [null, null]\n    drop => ()\nfunc f() -> bool\n    var b = Block.init()\n    let w = b.data@move\n    b.data = null\n    let t = b.pair.0@move\n    b.pair.0 = null\n    let u = b.arr[1]@move\n    b.arr[1] = null\n    return w == null and t == null and u == null and b.pair.1 == 1\npublic func main()\n    require f() else => $abort(\"move\")\n    Console.writeLine(\"HolderMove\")", "HolderMove\n")]
     [InlineData("RawOriginLegacyPointerWrite", "struct Block\n    internal var data: raw/u8 during self\n    public init() => self.data = null\nfunc w1(fresh: raw/u8)\n    var b = Block.init()\n    let p = b.data@raw\n    unsafe => *p = fresh\nfunc w2(fresh: raw/u8)\n    var b = Block.init()\n    let r = b.data@ref\n    let s: ref/(raw/u8) = r\npublic func main()\n    w1(null)\n    w2(null)\n    Console.writeLine(\"PointerWrite\")", "PointerWrite\n")]
@@ -602,48 +579,24 @@ public class RawStorageTest
     public void RawOriginsGenerate(string name, string source, string stdout)
         => ScalarEmissionTest.EmitFixture(name, source.Replace("{0}", "()", StringComparison.Ordinal).Replace("{1}", "()", StringComparison.Ordinal), stdout);
 
-    // SPEC 5.7 (design-final §4; bu23 S1, S2): a raw Field stating a slot has a step wherever its holder is held, inline in another
-    // struct (its layout is validated after the slots' requirements exist) or behind a universal name an input binds only as a slot
-    // argument (the slot's requirement is that name's step), through a `let` local and directly.
+    // SPEC 5.2.2, 15.6.5 (bu23 S3): a raw Place borrow's Origin is its anchor, an inferred region, met with the Origin of a stored borrow
+    // it is read through (S1-h44: the pointer states none); the meet outlives an Origin when each operand does, so a borrow kept in a
+    // local and then returned has the direct form's verdict: valid through a `var` local whose region's source is the input, an error
+    // where the stored borrow is a body local's (`bad`, labelled I from SPEC 15.6.5 before its run): one record at the returned borrow
+    // (R7-O1 H: A5's record; the twin at the `return`, DECISIONS R4-M108's until R7, went with Binding's).
     [Theory]
-    [InlineData(View + "struct Outer<T> {source}\n    internal let view: View<T> during source\n    public init(target: ref/T during source) => self.view = View<T>.init(target)\n" +
-        "func use(x: ref/i32) -> i32\n    let o = Outer<i32>.init(x)\n    unsafe => return *o.view.at")]
-    [InlineData(Remainder + "func take<E>(source: R<E> during a) -> uniq/E during a\n    unsafe => return source.at[0]@uniq")]
-    [InlineData(Remainder + "func take<E>(source: R<E> during a) -> uniq/E during a\n    let state = source@move\n    unsafe => return state.at[0]@uniq")]
-    public void ARawSlotHasAStepWhereverItsHolderIsHeld(string declarations)
-        => Assert.Empty(RawPointerSyntaxTest.Records(declarations));
-
-    // SPEC 5.2.2, 15.6.5 (bu23 S3): a raw Place borrow's Origin is its anchor, an inferred region, met with the pointer's Origin; the
-    // meet outlives an Origin when each operand does, so a borrow kept in a local and then returned has the direct form's verdict: valid
-    // through a `var` local whose region's source is the input, an error through a local's own borrow: one record at the returned
-    // borrow (R7-O1 H: A5's record; the twin at the `return`, DECISIONS R4-M108's until R7, went with Binding's).
-    [Theory]
-    [InlineData(LoanOnlyRemainder + "func take<E>(source: R<E> during a) -> uniq/E during a\n    var state = source@move\n    unsafe\n        let item = state.at[0]@uniq\n        return item@move", null)]
-    [InlineData(LoanOnlyRemainder + "func take<E>(source: R<E> during a) -> uniq/E during a\n    var state = source@move\n    unsafe => return state.at[0]@uniq", null)]
-    [InlineData("func bad(x: uniq/i32) -> uniq/i32 during x\n    var n: i32 = 1\n    let r = n@uniq\n    let p = r@follow@raw\n    unsafe\n        let item = p[0]@uniq\n        return item@move", "UnsatisfiedOriginRelation_Kd: item@move")]
+    [InlineData(Remainder + "func take<E>(source: R<E> during a) -> uniq/E during a\n    var state = source@move\n    unsafe\n        let item = state.at[0]@uniq\n        return item@move", null)]
+    [InlineData(Remainder + "func take<E>(source: R<E> during a) -> uniq/E during a\n    var state = source@move\n    unsafe => return state.at[0]@uniq", null)]
+    [InlineData("struct X {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nfunc bad(x: uniq/i32) -> ref/i32 during x\n    var n: i32 = 1\n    var h = X.init(n@ref)\n    let p = h@raw\n    unsafe\n        let item = (*p).r@follow@ref\n        return item@move", "UnsatisfiedOriginRelation_Kd: item@move")]
     public void AKeptRawPlaceBorrowHasTheDirectFormsVerdict(string declarations, string? records)
         => Assert.Equal(records is null ? [] : records.Split(" | "), RawPointerSyntaxTest.Records(declarations));
 
-    // SPEC 5.2.2, 5.6, 5.7 (D14): a borrow of a raw Place, and Raw.slice's result, lie within the Origin the pointer states, so neither
-    // reaches past the borrow the pointer was read through. From raw C A3a the borrow carries its new Loan alone and the pointer carries
-    // none (SPEC 5, S1-h18; 5.2.2 as S1-h21 and h22 revise it: its accesses are the obligation of the code that forms it), so a write of
-    // the pointer's source while the borrow is used meets no Loan: those rows are valid, with undefined behavior at the read (until A3a
-    // the borrow's Loan stayed live while it was used, SPEC 15.6.2, and each erred at the write). An implicit
-    // borrow (SPEC 10.2: a returned or stored value, a receiver, a Subject, an argument) is the same borrow (PLAN G688): the pointer's
-    // Origin stated by a local typed path, a `during self` Field read through the receiver, or a slot Field.
+    // SPEC 5, 5.2.2 (raw C A3a): a borrow of a raw Place carries its new Loan alone and the pointer carries none (S1-h18; 5.2.2 as S1-h21
+    // and h22 revise it: its accesses are the obligation of the code that forms it), so a write of the pointer's source while the borrow
+    // is used meets no Loan: those rows are valid, with undefined behavior at the read (until A3a the borrow's Loan stayed live while it
+    // was used, SPEC 15.6.2, and each erred at the write); each beside its twin that writes after the last use. An implicit borrow (SPEC
+    // 10.2: a returned or stored value, a receiver, a Subject, an argument) is the same borrow (PLAN G688).
     [Theory]
-    [InlineData("func f(b: ref/Buffer<i32>) -> ref/i32 during static\n    unsafe => return b.data[0]@ref", "UnprovenOriginRelation_Kd: b.data[0]@ref")]
-    [InlineData("func f(b: ref/Buffer<i32>) -> Slice<i32> during static\n    unsafe => return Raw.slice(b.data, b.length)", "UnprovenOriginRelation_Kd: b.data")]
-    [InlineData("func f(b: ref/Buffer<i32>) -> ref/i32 during b\n    unsafe => return b.data[0]@ref", null)]
-    [InlineData("func f(b: ref/Buffer<i32>) -> Slice<i32> during b\n    unsafe => return Raw.slice(b.data, b.length)", null)]
-    [InlineData("func pick(anchor: ref/i32 during a, b: ref/i32 during c) -> ref/i32 during c\n    let p = anchor@follow@raw\n    unsafe => return *p", "UnprovenOriginRelation_Kd: *p")]
-    [InlineData("func pick(anchor: ref/i32 during a) -> ref/i32 during a\n    let p = anchor@follow@raw\n    unsafe => return *p", null)]
-    [InlineData("func put(anchor: ref/i32, b: ref/i32, h: uniq/(ref/i32 during b))\n    let p = anchor@follow@raw\n    unsafe => h@follow = *p", "UnprovenOriginRelation_Kd: *p")]
-    [InlineData("func put(anchor: ref/i32, h: uniq/(ref/i32 during anchor))\n    let p = anchor@follow@raw\n    unsafe => h@follow = *p", null)]
-    [InlineData(SelfStore + "    public func get(self: ref/Self, other: ref/i32) -> ref/i32 during other\n        unsafe => return *self.data", "UnprovenOriginRelation_Kd: *self.data")]
-    [InlineData(SelfStore + "    public func get(self: ref/Self) -> ref/i32 during self\n        unsafe => return *self.data", null)]
-    [InlineData(View + "func read(lens: ref/View<i32>, other: ref/i32) -> ref/i32 during other\n    unsafe => return *lens.at", "UnprovenOriginRelation_Kd: *lens.at")]
-    [InlineData(View + "func read(lens: ref/View<i32>) -> ref/i32 during lens.source\n    unsafe => return *lens.at", null)]
     [InlineData(View + "func f() -> i32\n    var b: i32 = 1\n    let u = b@uniq\n    let p = u@follow@raw\n    unsafe\n        let lens = View<i32>.init(*p)\n        b = 2\n        return *lens.at", null)] // V with undefined behavior, FIRST raw C A3a: the raw Place borrow carries its new Loan alone (S1-h21, h22) and p carries no Loan (S1-h18), so `b = 2` meets none; I (CLC at `b = 2`) until then
     [InlineData(Slots + "    unsafe\n        let k = (*p).c.slot()\n        b.n = 9\n        k@follow += 1\n    return b.n", null)] // V with undefined behavior, FIRST raw C A3a: the raw Place borrow carries its new Loan alone (S1-h21, h22) and p carries no Loan (S1-h18), so `b.n = 9` meets none; I (CLC at `b.n = 9`) until then
     [InlineData(Slots + "    unsafe\n        let k = (*p).c.slot()\n        k@follow += 1\n        b.n = 9\n    return b.n", null)]
@@ -651,16 +604,6 @@ public class RawStorageTest
     [InlineData("func f() -> i32\n    var o: Option<i32> = .Some(1)\n    let m: i32 = 0\n    var keep: ref/i32 = m@ref\n    let u = o@uniq\n    let p = u@follow@raw\n    unsafe\n        match (*p)\n            .Some(let x) => keep = x\n            _ => ()\n    let v = keep@follow\n    o = .None\n    return v", null)]
     [InlineData("func f() -> i32\n    var arr: Array<i32> = [1, 2]\n    let m: i32 = 0\n    var keep: ref/i32 = m@ref\n    let u = arr@uniq\n    let p = u@follow@raw\n    unsafe\n        for x in (*p)\n            keep = x\n    arr = []\n    return keep@follow", null)] // V with undefined behavior, FIRST raw C A3a: the raw Place borrow carries its new Loan alone (S1-h21, h22) and p carries no Loan (S1-h18), so `arr = []` meets none; I (CLC at `arr = []`) until then
     [InlineData("func f() -> i32\n    var arr: Array<i32> = [1, 2]\n    let m: i32 = 0\n    var keep: ref/i32 = m@ref\n    let u = arr@uniq\n    let p = u@follow@raw\n    unsafe\n        for x in (*p)\n            keep = x\n    let v = keep@follow\n    arr = []\n    return v", null)]
-    public void ARawPlaceBorrowLiesWithinThePointersOrigin(string declarations, string? record)
+    public void ARawPlaceBorrowCarriesItsNewLoanAlone(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(Buffer + declarations));
-
-    // SPEC 5.2.2, 15.6.5: a pointer stating a body-local borrow's Origin rejects the returned borrow, implicit or explicit; the verdict
-    // only, as A5 records a Refuted returned borrow at the Return and at the borrow, in either form (PLAN G720).
-    [Theory]
-    [InlineData("*p")]
-    [InlineData("(*p)@ref")]
-    public void ABodyLocalPointerOriginRejectsAReturnedRawPlaceBorrow(string borrow)
-        => Assert.Contains(
-            RawPointerSyntaxTest.Records("func make(c: ref/i32) -> ref/i32 during c\n    let n: i32 = 1\n    let r = n@ref\n    let p = r@follow@raw\n    unsafe => return " + borrow),
-            static x => x.StartsWith(nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), StringComparison.Ordinal));
 }

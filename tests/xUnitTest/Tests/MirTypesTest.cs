@@ -20,9 +20,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         "struct Forest {a}\n    let r: ref/i32 during a\n    var children: Array<Forest during a>\n" +
         "struct Table\n    var rows: Dictionary<i32, Table>\nstruct Logged\n    var n: i32\n    var children: Array<Logged>\n    drop\n        _ = self.n\n";
 
-    // Z6's named limit R6.1 in a probe's body: `limit` holds an address taken past the shared nc, whose place nw has an exclusive borrow
-    // (nu), so its raw layer's Origin carries SharedAddress with an exclusive member: Limit at the binder arm, where the stored layer
-    // is read (SPEC 5.2.1 condition 3: the address writes nothing, which the members do not show; removal: Z6's route (a)).
+    // An address in a probe's body taken past the shared nc, whose place nw has an exclusive borrow (nu); the address states no Origin
+    // (SPEC 5.7, S1-h39), so its raw layer, which carries no Loan (S2-h13), gives the guard nothing (Z6's named limit R6.1 went).
     private const string NamedLimit = "    var n = 1\n    var nw: ref/i32 = n@ref\n    var nu = nw@uniq\n    let nc = nu@ref\n" +
         "    let limit = Wrap.init(nc@follow@follow@raw@raw/u8)\n";
 
@@ -62,18 +61,15 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // Utf8Writer's Loan<uniq/u8> and raw Fields), or through a struct's or enum's Type argument, which has no address (an iterator's, a
     // Loan's). An abstract part in the value's own storage (value) writes by provenance, the named fact (SPEC 15.6.4's reach rule): an
     // owner-decision reversal, the owner's G264 (S) instruction of 2026-11-04 (R4-M170) overriding the owner's Q1 (a) of 2026-10-25 (an
-    // abstract part may be an exclusive reference, Through). A stored raw layer is read by its step on its instance: a slot kept only by
-    // `ref` writes nothing past it, nor does any other raw layer from raw C A3b (a raw pointer carries no Loan, SPEC 15.6, S2-h13: toRaw,
-    // raw, uniqKept and cursor; the library's iterators and views whose raw layer states no Origin from L1a and L1b-u: uniqIterator, fixed,
-    // window and entries), but `during self`, which passes the holding instance's Type arguments on by their actual Types (owned,
-    // ownedUniq).
+    // abstract part may be an exclusive reference, Through). A stored raw layer is read by its step on its instance: no raw layer writes
+    // past it from raw C A3b (a raw pointer carries no Loan, SPEC 15.6, S2-h13: toRaw, raw and cursor; the library's iterators and views
+    // whose raw layer states no Origin from L1a and L1b-u: uniqIterator, fixed, window and entries), but `during self`, which passes the
+    // holding instance's Type arguments on by their actual Types (owned, ownedUniq).
     [Fact]
     public void TheGuardSaysWhatACallMayWritePastAValue()
     {
         var (body, c) = Probe(
             "struct Slot {a}\n    var r: uniq/(ref/i32 during a) during a\n" +
-            "struct RefKept<E> {source}\n    let storage: raw/E during source\n    let loan: Loan<ref/E during source>\n" +
-            "struct UniqKept<E> {source}\n    let storage: raw/E during source\n    let loan: Loan<uniq/E during source>\n" +
             "struct Owned<E>\n    let storage: raw/E during self\n" +
             "struct Cursor<E>\n    let p: raw/E\n" +
             "func probe<s/T>(borrow: ref/i32, scalar: uniq/i32, writer: Utf8Writer, shared: ref/(uniq/(ref/i32 during a) during a), " +
@@ -81,7 +77,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             "option: Option<uniq/(ref/i32 during a) during a>, slot: Slot, view: UniqSlice<ref/i32 during a>, scalars: UniqSlice<i32>, " +
             "action: () -> (), toRaw: uniq/(raw/(ref/i32 during a)), value: T, layer: s/T, iterator: ArrayIterator<T>, " +
             "loan: Loan<uniq/(ref/i32 during a) during a>, raw: raw/(ref/i32 during a), rawScalar: raw/i32, number: i32, " +
-            "refKept: RefKept<ref/i32 during a>, uniqKept: UniqKept<ref/i32 during a>, owned: Owned<ref/i32 during a>, " +
+            "owned: Owned<ref/i32 during a>, " +
             "ownedUniq: Owned<uniq/(ref/i32 during a) during a>, cursor: Cursor<ref/i32 during a>, uniqIterator: ArrayUniqIterator<i32>, " +
             "fixed: Text.FixedBuffer, window: WriteWindow, entries: DictionaryIterator<i32, ref/i32 during a>)\n" +
             "    s is owner or uniq\n    return\n");
@@ -92,7 +88,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
                 ("view", MirWrites.Through), ("scalars", MirWrites.None), ("action", MirWrites.Through), ("toRaw", MirWrites.None),
                 ("value", MirWrites.Named), ("layer", MirWrites.Through), ("iterator", MirWrites.None),
                 ("loan", MirWrites.None), ("raw", MirWrites.None), ("rawScalar", MirWrites.None), ("number", MirWrites.None),
-                ("refKept", MirWrites.None), ("uniqKept", MirWrites.None), ("owned", MirWrites.None),
+                ("owned", MirWrites.None),
                 ("ownedUniq", MirWrites.Through), ("cursor", MirWrites.None), ("uniqIterator", MirWrites.None), ("fixed", MirWrites.None),
                 ("window", MirWrites.None), ("entries", MirWrites.None)],
             Parameters(body).Select(x => (x.Name, Writes(x.Type))).ToArray());
@@ -156,7 +152,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // outcome, Deep, never the write fact: past an exclusive reference (unique40) and in the value's own storage (value40), while a decided
     // write elsewhere in the value outranks it (mixed40); past a shared reference nothing is read (shared40), and at depth 10 the walk is
     // exact (unique10: a Tuple of integers past an exclusive reference gives nothing). From raw C A3b a raw layer carries no Loan (SPEC
-    // 15.6, S2-h13), so a stored raw layer stating x gives nothing (w, wDeep10), nor does an address taken past the shared nc (limit,
+    // 15.6, S2-h13), so a stored raw layer gives nothing (w, wDeep10), nor does an address taken past the shared nc (limit,
     // limitDeep10; Z6's R6.1's Limit goes) or over another place (through), and beside them the deep part is the guard's outcome, Deep
     // (wDeep40, limitDeep40: the bound, not the layer).
     [Fact]
@@ -166,8 +162,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             $"struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n" +
             $"func probe(x: uniq/(ref/i32 during a) during a, unique40: uniq/{Nested(40)}, value40: {Nested(40)}, " +
             $"mixed40: (uniq/(ref/i32 during a) during a, uniq/{Nested(40)} during a), shared40: ref/{Nested(40)}, unique10: uniq/{Nested(10)}, " +
-            $"w: Wrap<raw/u8 during x>, wDeep40: (Wrap<raw/u8 during x>, uniq/{Nested(40)} during a), " +
-            $"wDeep10: (Wrap<raw/u8 during x>, uniq/{Nested(10)} during a), deep40: uniq/{Nested(40)}, deep10: uniq/{Nested(10)})\n" +
+            $"w: Wrap<raw/u8>, wDeep40: (Wrap<raw/u8>, uniq/{Nested(40)} during a), " +
+            $"wDeep10: (Wrap<raw/u8>, uniq/{Nested(10)} during a), deep40: uniq/{Nested(40)}, deep10: uniq/{Nested(10)})\n" +
             NamedLimit + "    let limitDeep40 = (Wrap.init(nc@follow@follow@raw@raw/u8), deep40)\n" +
             "    let limitDeep10 = (Wrap.init(nc@follow@follow@raw@raw/u8), deep10)\n" + DecidedHolder + "    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
@@ -229,7 +225,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // nested 40 deep: Deep alone) a decided part is the answer before and after it (Observation: a Logger, whose drop observes;
     // MayNeedDrop, DECISIONS R7-M149: true where a part decides, a string, whose release runs, or an abstract part, whose instance
     // decides, or where a Type stays past the bound, the deep part alone at 40; the guard: an exclusive reference to a borrow), and a
-    // Limit part outranks it (an abstract part not proven Copy). From raw C A3b a stored raw layer stating x, and a holder of an address
+    // Limit part outranks it (an abstract part not proven Copy). From raw C A3b a stored raw layer, and a holder of an address
     // taken past a shared path (NamedLimit: gLimitP, gPLimit), give the guard nothing (a raw layer carries no Loan, SPEC 15.6, S2-h13), so
     // the deep part beside them is the answer. The Loan answer (held) is decided by a borrow beside the deep part, and the deep part beside an i32 is Deep
     // alone. At depth 10 nothing is past the bound (deep: none) and each answer is the same.
@@ -242,7 +238,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         var past = depth > 32 ? "Deep" : "None";
         var observed = Rows("o", "Logger", "T", "Decided", "Limit", past);
         var dropped = Rows("n", "string", "T", "True", "True", (depth > 32).ToString());
-        var guarded = Rows("g", "uniq/(ref/i32 during a) during a", "Wrap<raw/u8 during x>", "Through", past, past);
+        var guarded = Rows("g", "uniq/(ref/i32 during a) during a", "Wrap<raw/u8>", "Through", past, past);
         var held = Rows("h", "ref/i32 during a", "i32", "Decided", past, past);
         var parts = observed.Concat(dropped).Concat(guarded).Concat(held);
         var (body, c) = Probe(
@@ -319,41 +315,27 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     }
 
     // SPEC 5.7 Calls, 15.6.4 (DECISIONS R4-M147, BU-41): a raw layer a holder stores at any depth below it is read on the instance holding it,
-    // as the holder's substitution makes that instance: a Field (w), a nested instance's Field (o), an inline Tuple (t), a Case payload (e,
-    // ow), an Array element in a Field (h), an Own layer's pointee (op) and its Type argument in a nested Field (bb), and a base (d, bw). A
-    // layer a Type argument supplies is read where its Origin is bound (Z6's M3a): `during x` and `during q` state `a`, which keeps x's
-    // exclusive borrow of a `ref/i32` that may hold a Loan (SPEC 5.7 Origins, Authority), so a call writes past it even over a Loan-free
-    // pointee (Through; hs's too), as past a pointee that may hold a Loan (wr, orr, dr) or an exclusive part beside it (mixed), while Z6's
-    // named limit R6.1 (NamedLimit) leaves it undecided (limit); the same layer with no Origin, `static` or a plain scalar pointee writes nothing past it
-    // (plain, plainA, plainE, st, dp). A layer written in a Type argument of the declaration's own base clause is the declaration's, which
-    // its kept part states (ds; DECISIONS BU-46, R4-M151). From raw C A3b a raw layer carries no Loan (SPEC 15.6, S2-h13), so none of them
-    // writes past it: only x and mixed's exclusive part do (Through).
+    // as the holder's substitution makes that instance: a nested instance's Field (plain), an Array element in a Field (plainA), a Case
+    // payload (plainE), a base (dp), beside an exclusive part (mixed), and a layer written in a Type argument of the declaration's own base
+    // clause, which its kept part states (ds; DECISIONS BU-46, R4-M151); an address taken past a shared path (NamedLimit: limit). From raw
+    // C A3b a raw layer carries no Loan (SPEC 15.6, S2-h13), so none of them writes past it: only x and mixed's exclusive part do (Through).
     [Fact]
     public void TheGuardReadsEachStoredLayerOnItsInstance()
     {
         var (body, c) = Probe(
-            "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nstruct Outer<P>\n    var w: Wrap<P>\nstruct Pair2<P>\n    var p: (P, i32)\n" +
-            "enum Opt2<P>\n    Has(Wrap<P>)\n    Not\nstruct Hold<P>\n    var items: Array<Wrap<P>>\nstruct OP<P>\n    var data: raw/Wrap<P> during self\n" +
-            "struct ErasedBag<T>\n    var data: raw/u8 during self\nstruct Box1<P>\n    var b: ErasedBag<Wrap<P>>\n" +
+            "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nstruct Outer<P>\n    var w: Wrap<P>\n" +
+            "enum Opt2<P>\n    Has(Wrap<P>)\n    Not\nstruct Hold<P>\n    var items: Array<Wrap<P>>\n" +
             "open struct BaseW<P>\n    var w: Wrap<P>\nstruct Der<P> : BaseW<P>\n    var n: i32\n" +
             "struct DerS : BaseW<raw/u8>\n    var n: i32\n" +
             "struct Mixed<E> {a}\n    var value: E\n    var u: uniq/(ref/i32 during a) during a\n" +
-            "func probe(x: uniq/(ref/i32 during a) during a, q: ref/(ref/i32 during a) during a, w: Wrap<raw/u8 during x>, " +
-            "wr: Wrap<raw/(ref/i32 during a) during x>, o: Outer<raw/u8 during x>, orr: Outer<raw/(ref/i32 during a) during x>, " +
-            "t: Pair2<raw/u8 during x>, e: Opt2<raw/u8 during x>, h: Hold<raw/u8 during x>, op: OP<raw/u8 during x>, " +
-            "bb: Box1<raw/u8 during x>, ow: Option<Wrap<raw/u8 during x>>, d: Der<raw/u8 during x>, bw: BaseW<raw/u8 during x>, " +
-            "dr: Der<raw/(ref/i32 during a) during x>, hs: Wrap<raw/u8 during q>, mixed: Mixed<raw/u8 during x> during a, " +
-            "plain: Outer<raw/u8>, plainA: Hold<raw/u8>, plainE: Opt2<raw/u8>, st: Outer<raw/u8 during static>, dp: Der<raw/u8>, " +
-            "ds: DerS)\n" + NamedLimit +
+            "func probe(x: uniq/(ref/i32 during a) during a, q: ref/(ref/i32 during a) during a, mixed: Mixed<raw/u8> during a, " +
+            "plain: Outer<raw/u8>, plainA: Hold<raw/u8>, plainE: Opt2<raw/u8>, dp: Der<raw/u8>, ds: DerS)\n" + NamedLimit +
             "    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
         var members = new List<RawMember>();
         Assert.Equal(
-            [("x", MirWrites.Through), ("q", MirWrites.None), ("w", MirWrites.None), ("wr", MirWrites.None), ("o", MirWrites.None),
-                ("orr", MirWrites.None), ("t", MirWrites.None), ("e", MirWrites.None), ("h", MirWrites.None), ("op", MirWrites.None),
-                ("bb", MirWrites.None), ("ow", MirWrites.None), ("d", MirWrites.None), ("bw", MirWrites.None), ("dr", MirWrites.None),
-                ("hs", MirWrites.None), ("mixed", MirWrites.Through), ("plain", MirWrites.None), ("plainA", MirWrites.None),
-                ("plainE", MirWrites.None), ("st", MirWrites.None), ("dp", MirWrites.None), ("ds", MirWrites.None), ("limit", MirWrites.None)],
+            [("x", MirWrites.Through), ("q", MirWrites.None), ("mixed", MirWrites.Through), ("plain", MirWrites.None), ("plainA", MirWrites.None),
+                ("plainE", MirWrites.None), ("dp", MirWrites.None), ("ds", MirWrites.None), ("limit", MirWrites.None)],
             Parameters(body).Concat(Locals(body, "limit")).Select(x => (x.Name, Writes(x.Type))).ToArray());
         Assert.Empty(members);
 
@@ -367,7 +349,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // SPEC 5.7 Calls (DECISIONS BU-46, R4-M151): past a raw layer without an Origin that a declaration writes, at any depth below the
     // holder, a call may write (Through), as past the holder's own (direct): in a Type argument of a Field (holder2, holdOpt, holdEnum,
     // holdTW, hfa, how), a base clause (derS, d2, d3, b3), beside a supplied argument (m), a nested holder (h3, oh), a pair slot's argument
-    // (hpso, hpss, hpst) and its application `s/U` (hpu, hpus), a Case payload's Tuple (ep), and outside a stored part, read by the same
+    // (hpso) and its application `s/U` (hpu), a Case payload's Tuple (ep), and outside a stored part, read by the same
     // rule: an Array element of a Field (hold2) and a `during self` pointee's content (sb, hb2); the kept Type tells the holders apart, so
     // the walk's per-Type memo gives one answer in either order (g, g2, top); where the parameter's Type expression writes the layer over a
     // Loan-free pointee, nothing (the twins, box2 the `during self` one). From raw C A3b none of them gives the write fact: a raw layer
@@ -382,17 +364,16 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             "struct D2 : B2<raw/u8>\n    var n: i32\nstruct D3 : B3<i32>\n    var n: i32\nstruct Two<A, B>\n    var a: A\n    var b: B\n" +
             "struct M<P>\n    var w: Two<raw/u8, P>\nstruct M2<P>\n    var w: Two<P, P>\nenum MyOpt<T>\n    Has(T)\n    Not\n" +
             "struct HoldEnum\n    var e: MyOpt<raw/u8>\nstruct HoldTW\n    var t: Wrap<(raw/u8, i32)>\nstruct H3\n    var h: Holder2\n" +
-            "struct PS<s/T>\n    var t: s/T\nstruct HPSo\n    var p: PS<raw/u8>\nstruct HPSs {s}\n    var loan: Loan<uniq/i32 during s>\n" +
-            "    var p: PS<raw/u8 during s>\nstruct HPSt\n    var p: PS<raw/u8 during static>\nstruct PU<s/T>\n    s is raw or owner\n" +
-            "    var v: s/i32\nstruct HPU\n    var p: PU<raw/u8>\nstruct HPUs {s}\n    var loan: Loan<uniq/i32 during s>\n    var p: PU<raw/u8 during s>\n" +
+            "struct PS<s/T>\n    var t: s/T\nstruct HPSo\n    var p: PS<raw/u8>\nstruct PU<s/T>\n    s is raw or owner\n" +
+            "    var v: s/i32\nstruct HPU\n    var p: PU<raw/u8>\n" +
             "struct HFA\n    var f: Wrap<[2 of raw/u8]>\nenum EP\n    A((Wrap<raw/u8>, i32))\n    B\nstruct HOW\n    var o: Option<Wrap<raw/u8>>\n" +
             "struct G<P>\n    var a: Outer<P>\n    var b: Holder2\nstruct G2<P>\n    var b: Holder2\n    var a: Outer<P>\n" +
             "struct Hold<P>\n    var items: Array<Wrap<P>>\nenum Opt2<P>\n    Has(Wrap<P>)\n    Not\nstruct DerX<P> : B1<Wrap<P>>\n    var n: i32\n" +
             "struct Hold2\n    var items: Array<raw/u8>\nstruct SB\n    var data: raw/(raw/u8) during self\nstruct Box2<T>\n    var p: raw/T during self\n" +
             "struct HB2\n    var b: Box2<raw/u8>\n" +
             "func probe(yu: uniq/i32, direct: RawBuf, holder2: Holder2, holdOpt: HoldOpt, derS: DerS, d2: D2, d3: D3, b3: B3<i32>, m: M<raw/u8>, " +
-            "holdEnum: HoldEnum, holdTW: HoldTW, h3: H3, oh: Outer<Holder2>, hpso: HPSo, hpss: HPSs during yu, hpst: HPSt, hpu: HPU, " +
-            "hpus: HPUs during yu, hfa: HFA, ep: EP, how: HOW, hold2: Hold2, sb: SB, hb2: HB2, g: G<raw/u8>, g2: G2<raw/u8>, " +
+            "holdEnum: HoldEnum, holdTW: HoldTW, h3: H3, oh: Outer<Holder2>, hpso: HPSo, hpu: HPU, " +
+            "hfa: HFA, ep: EP, how: HOW, hold2: Hold2, sb: SB, hb2: HB2, g: G<raw/u8>, g2: G2<raw/u8>, " +
             "top: (Outer<raw/u8>, Holder2), outer: Outer<raw/u8>, wrap: Wrap<raw/u8>, m2: M2<raw/u8>, ps: PS<raw/u8>, pu: PU<raw/u8>, " +
             "hold: Hold<raw/u8>, opt2: Opt2<raw/u8>, derX: DerX<raw/u8>, arr: Array<raw/u8>, ow: Outer<Wrap<raw/u8>>, box2: Box2<raw/u8>)\n" +
             "    return\n");
