@@ -341,16 +341,17 @@ public sealed partial class Binding
         var unbound = this.UnboundMemberReference(use);
         var declaring = this.ReferenceDeclaringType(use);
         var group = this.GroupOf(use, symbol);
+        if (UnsupportedGroup(group, unbound, declaring))
+        {
+            return this.Fail(use, BindingFailure.Unsupported); // No later context makes the form a value (SPEC 23.1.1).
+        }
+
         var count = 0;
         FunctionKoto? only = null;
         foreach (var candidate in group)
         {
             this.BindHeader(candidate);
-            if (candidate.Declaration is not FunctionKoto function || UnsupportedReference(candidate, unbound, declaring))
-            {
-                return this.Fail(use, BindingFailure.Unsupported); // No later context makes the form a value (SPEC 23.1.1).
-            }
-
+            var function = (FunctionKoto)candidate.Declaration;
             if (function.GenericArguments.Count == 0 && function.TypeConstraints.Count != 0 && !ContainerBound(candidate, declaring))
             {
                 return this.Fail(use, BindingFailure.Unsupported, true);
