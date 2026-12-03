@@ -107,10 +107,10 @@ public struct Utf8Writer {target}
     Self is not ObjectPayload
     // `destination` and `dispatch` are the adapter's first two words, which the kept runtime's `__kimi_erased_reserve`
     // reads (`RuntimeLayoutsAreFixed` pins them).
-    let destination: raw/u8 during target
+    let destination: raw/u8
     // The code of a user Writer's `reserve` implementation (`Storage.reserveDispatch`), or null for a standard
     // buffer: nothing reads or writes through it.
-    let dispatch: raw/u8 during static
+    let dispatch: raw/u8
     // What `destination` addresses: a `Text.FixedBuffer`, a `Text.HeapBuffer`, or a user Writer, reserved through
     // `dispatch`.
     let kind: WriterDestination
@@ -120,7 +120,7 @@ public struct Utf8Writer {target}
     internal var hint: isize
         private get
     // A deferred string literal's bytes, which are static storage (SPEC 3.1.2).
-    var pending: raw/u8 during static
+    var pending: raw/u8
     var pendingLength: isize
     let loan: Loan<uniq/u8 during target>
 
@@ -129,7 +129,7 @@ public struct Utf8Writer {target}
     /// - safety: `destination` addresses, in what `target` covers and with write authority, the Writer `kind` names
     ///   (SPEC 5.2.1, 22.9.2); for `Erased`, `dispatch` is the code of that Writer's `reserve` implementation
     ///   (`Storage.reserveDispatch`), which no other kind reads.
-    internal init(destination: raw/u8 during target, dispatch: raw/u8 during static, kind: WriterDestination)
+    internal init(destination: raw/u8, dispatch: raw/u8, kind: WriterDestination)
         self.destination = destination
         self.dispatch = dispatch
         self.kind = kind
@@ -187,8 +187,8 @@ public struct Utf8Writer {target}
         if self.pendingLength != 0 => return self.writeUtf8(Text.utf8(text))
         let repr = text@follow@raw@raw/Storage.StringRepr
         unsafe
-            // A claim: the caller's obligation makes the bytes static storage (SPEC 5.7).
-            self.pending = (*repr).data@(raw/u8 during static)
+            // The caller's obligation (the `safety` item) makes the bytes static storage (SPEC 3.1.2).
+            self.pending = (*repr).data
             self.pendingLength = (*repr).length
         return .Ok(())
 
