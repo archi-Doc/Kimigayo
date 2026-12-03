@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler.Parsing;
+
 namespace Kimi.Compiler;
 
 // Binding.Contracts' expanding recursion and unbounded projection paths (SPEC 8.3.3; PLAN G563-C, G563; F's rulings G563C-1, G563-1 to
@@ -36,7 +38,9 @@ namespace Kimi.Compiler;
 //   the 8.3.3 errors use existing codes), after admission point 3, where the arguments' normalization exists (a binding is admitted only
 //   from there; F's G563C-5); else, where it supplies a pass inside an undecided growing set, one located Unsupported_Kd there, no
 //   premise failed and no limit (8.3.3 cannot be decided on this graph: AGENTS' Unsupported row, F's G563-3 item 2; removed by PLAN
-//   G563's pushdown-summary item). An earlier supplier gets no record: its own cycles were decided in its pass (SPEC 23.1.2). Every use and
+//   G563's pushdown-summary item). A decision whose pair loop passes PassPairLimit is Limited (the owner's O-638 b, SPEC 8.3.3 Limits): one
+//   AnalysisLimit_Kd at the least of those suppliers by full name, no premise failed, no InvalidConstraint_Kd and no Unsupported_Kd. An
+//   earlier supplier gets no record: its own cycles were decided in its pass (SPEC 23.1.2). Every use and
 //   refiner reads the failed Contract through the failed-context read (AvailableContractPremise's InvalidDeclarationContext) and rests,
 //   and ValidateConformances' publication carries it into the source states (R7-M46). The window: PrepareAssociatedBindings forms its
 //   bindings before an expanding Contract fails, which only a program carrying that Contract's own record can show, so no acceptance
@@ -51,14 +55,20 @@ namespace Kimi.Compiler;
 //   Type) and the passes, and linear per argument in its parts; a qualifier nested in a qualifier's argument walks the inner parts once
 //   per enclosing qualifier (quadratic in that nesting depth of one written Type, bounded by the source; F's G563C-11 N2). The strongly
 //   connected sets by an iterative Tarjan walk with no depth bound. Not linear: the pair loop over a growing set, Σ in·out·|λ| (G563-7
-//   C3, the hub row), and one longest-path relaxation for the sets holding an expanding and a shortening pass, at most Σ|S| rounds of
-//   the passes.
-// - Prohibitions: no limit (SPEC 8.3.3: the error depends on the declarations alone); no read of clause syntax (bound facts only); no
+//   C3, the hub row), bounded by PassPairLimit per decision (each pair and each Follows one unit), and one longest-path relaxation for
+//   the sets holding an expanding and a shortening pass, at most Σ|S| rounds of the passes.
+// - Prohibitions: no limit but PassPairLimit on the pair loop (the passes and sets themselves depend on the declarations alone); no
+//   counter outside the decision (expansionWork is call scratch); no read of clause syntax (bound facts only); no
 //   proof (pairs are IdentityClasses', rows Enumerate's); no second enumeration of the supply; no second growth or decidedness test; no
 //   record for a net-0 lap (8.2.3's cycles are IdentityClasses'); no record at a Contract on no such set (a refiner or a user of an
 //   erroneous Contract reads its failure and rests, SPEC 23.1.2).
 public sealed partial class Binding
 {
+    // The pair loop's work limit (AnalysisBound.PassPairs; the owner's O-638 b, SPEC 8.3.3 Limits): each pass pair one decision enumerates
+    // and each Follows it runs spends one unit; past it the decision is Limited (MarkGrowingSets, RecordGrowingSets). 16 times the largest
+    // decision measured outside the fan-out hub (G563Hub32's 2,048; the whole suite's largest is 28), a power of two (F's G563-18).
+    internal const int PassPairLimit = 1 << 15;
+
     // The nodes: (K, null) is K's first parameter node, registered first; (C, X) an associated position of any Contract (AssociatedNode).
     private readonly Dictionary<(BindingSymbol Contract, BindingSymbol? Associated), int> expansionNodes = new();
     private readonly List<BoundContract> expansionEarlier = new(); // earlier-pass suppliers: supplier contractShapes.Count + i
@@ -90,6 +100,7 @@ public sealed partial class Binding
     private readonly List<(int Node, int At)> expansionStack = new();
     private int expansionNodeCount;
     private int expansionSupplier;
+    private int expansionWork; // the pair loop's spent units (PassPairLimit)
 
     // The length of a projection path rooted at `self` (Self.σ.Y has |σ| + 1), else 0.
     private static int PathLength(BoundType type, BoundType self)
@@ -163,6 +174,7 @@ public sealed partial class Binding
             this.expansionOpen.Clear();
             this.expansionStack.Clear();
             this.expansionNodeCount = 0;
+            this.expansionWork = 0;
         }
     }
 
@@ -498,7 +510,8 @@ public sealed partial class Binding
         this.RelaxSets();
 
         // The one pair loop: a growing set is undecided where a pass inside it into a node meets a pass out of that node it does not
-        // follow (a parameter pass, Sigma null, always follows).
+        // follow (a parameter pass, Sigma null, always follows). Each pair it enumerates and each Follows it runs (a row scan in
+        // PremiseRefines) spend one unit of PassPairLimit; past it the loop stops and the decision is Limited (RecordGrowingSets).
         for (var i = 0; i < this.expansionPasses.Count; i++)
         {
             var (from, to, _, _, _, sigma, _, _) = this.expansionPasses[i];
@@ -510,7 +523,14 @@ public sealed partial class Binding
 
             for (var j = this.expansionFirst[to]; (this.expansionSets[root] & 16) == 0 && j < this.expansionFirst[to + 1]; j++)
             {
-                if (this.expansionComponent[this.expansionPasses[j].To] == root && !this.Follows(i, j))
+                var inside = this.expansionComponent[this.expansionPasses[j].To] == root;
+                this.expansionWork += inside ? 2 : 1;
+                if (this.expansionWork > PassPairLimit)
+                {
+                    return;
+                }
+
+                if (inside && !this.Follows(i, j))
                 {
                     this.expansionSets[root] |= 16;
                 }
@@ -625,7 +645,9 @@ public sealed partial class Binding
 
     // Over the passes inside growing sets, by current-pass supplier (an earlier supplier's own cycles were decided in its pass, SPEC
     // 23.1.2): a decided set's forming premises fail in the supplier's view, and each supplier of one has its record, once; a supplier
-    // of undecided sets only has one located Unsupported_Kd.
+    // of undecided sets only has one located Unsupported_Kd. A Limited decision (PassPairLimit spent) fails no premise and has one
+    // AnalysisLimit_Kd, at the least of those suppliers by full name, so the record does not depend on the order of checks (SPEC 8.3.3
+    // Limits and Finality).
     private void RecordGrowingSets()
     {
         for (var c = 0; c < this.contractShapes.Count; c++)
@@ -633,6 +655,7 @@ public sealed partial class Binding
             this.expansionRecords.Add(0);
         }
 
+        var limited = this.expansionWork > PassPairLimit;
         foreach (var (from, to, _, _, _, _, premise, supplier) in this.expansionPasses)
         {
             var root = this.expansionComponent[from];
@@ -644,18 +667,33 @@ public sealed partial class Binding
             var decided = (this.expansionSets[root] & 16) == 0;
             var owner = this.contractShapes[supplier].Symbol.Declaration;
             this.expansionRecords[supplier] = Math.Max(this.expansionRecords[supplier], decided ? (byte)2 : (byte)1);
-            if (decided && premise is not null && this.scopes[owner].Constraints is { } environment)
+            if (!limited && decided && premise is not null && this.scopes[owner].Constraints is { } environment)
             {
                 this.FailPremise(environment, premise, owner);
             }
         }
 
+        Koto? least = null;
         for (var c = 0; c < this.contractShapes.Count; c++)
         {
-            if (this.expansionRecords[c] != 0)
+            var declaration = this.contractShapes[c].Symbol.Declaration;
+            if (this.expansionRecords[c] == 0)
             {
-                this.Record(this.contractShapes[c].Symbol.Declaration, this.expansionRecords[c] == 2 ? BindingFailure.InvalidConstraint : BindingFailure.Unsupported, []);
+                continue;
             }
+            else if (!limited)
+            {
+                this.Record(declaration, this.expansionRecords[c] == 2 ? BindingFailure.InvalidConstraint : BindingFailure.Unsupported, []);
+            }
+            else if (least is null || PrecedesByFullName(declaration, least))
+            {
+                least = declaration;
+            }
+        }
+
+        if (least is not null)
+        {
+            this.Record(least, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(least), (long)AnalysisBound.PassPairs)]);
         }
     }
 }

@@ -66,7 +66,9 @@ public sealed partial class Binding
         => bound switch
         {
             AnalysisBound.PremiseClosure => (PremiseClosureLimit, "rounds of the premises' closure (a request's extension rounds, or one associated-Type binding's uses along a chain of completed bindings)"),
-            _ => (InferenceStateLimit, "held states of one component of associated-Type inference"),
+            AnalysisBound.InferenceStates => (InferenceStateLimit, "held states of one component of associated-Type inference"),
+            AnalysisBound.PassPairs => (PassPairLimit, "pass pairs and their follow tests of one decision on expanding recursion among Contracts"),
+            _ => throw new InvalidOperationException("An analysis bound without a row of AnalysisLimitOf (InternalInvariant)."),
         };
 
     // SPEC 4.3.4: a noinit directive's closed reason, with the declaration it initializes.
