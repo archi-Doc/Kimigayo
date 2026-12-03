@@ -5,7 +5,7 @@
 // Input: IntrinsicId; IntrinsicKind. Output: an intrinsic's written inputs; an intrinsic Contract's row; the categories of a function
 // without a MIR body (BodylessKind, which TyCtxt.Bodyless gives).
 // Each function has one disposition, set where its symbol is made (the library's registration from `#Intrinsic` or its catalog entry's
-// Form row, $abort's, Binding.PrepareBuiltinTargets' shims), and each intrinsic Contract one row; temporary intrinsics keep their
+// Form flag, $abort's, Binding.PrepareBuiltinTargets' shims), and each intrinsic Contract one row; temporary intrinsics keep their
 // recorded removal stage.
 // Must not create a second intrinsic allowlist or hand-written library path.
 
@@ -139,7 +139,7 @@ internal enum DispositionKind : byte
     Body, // A Kimigayo body, the declaration's own.
     Intrinsic, // An IntrinsicId; a family's id (IntrinsicDisposition.TakesMember) carries its member, Fail its SPEC 22.5.2 code.
     Shim, // A built-in witness (equality, comparison, arithmetic), whose body the backend generates for its instance.
-    Form, // A call the builder writes as a MIR form, never a Call: its catalog entry's Form row (KimiLibraryCatalog.Entry).
+    Form, // A call the builder writes as a MIR form, never a Call: its catalog entry's Form flag (KimiLibraryCatalog.EntryFlags).
 }
 
 /// <summary>How a call of a function is served (plan 5.8), which its symbol publishes (<see cref="BindingSymbol.Definition"/>): a library
