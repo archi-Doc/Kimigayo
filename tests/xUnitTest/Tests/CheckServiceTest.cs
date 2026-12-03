@@ -18,6 +18,7 @@ public sealed partial class CheckServiceTest : IDisposable
     private const string Valid = "func one() -> i32 => 1\n";
     private const string Broken = "func one() -> i32 => 1 +\n";
     private const string Several = "Targets={\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"}";
+    private const string Unreadable = "<unreadable>"; // An OverlayInputSource text: the file exists and is listed, but its reads fail.
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-check-" + Guid.NewGuid().ToString("N"));
 
@@ -169,6 +170,38 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), Assert.Single(output.Diagnostics, x => Location(output, x) != SourceIdentity.FromPath(z)).Code);
         Assert.Contains(output.Diagnostics, x => Location(output, x) == SourceIdentity.FromPath(z));
         Assert.Equal([SourceIdentity.FromPath(project), SourceIdentity.FromPath(z)], output.Sources.Select(static x => SourceIdentity.FromPath(x.Path)));
+    }
+
+    // SPEC 23.1.2, 23.2.2, IMPL 20.1 (DECISIONS R9-M27, R9-M33): in a graph (a Test-mode unit) the resolution keeps each source's read,
+    // and the front end checks the module's names before it establishes any read, as outside a graph: a name not in NFC beside an
+    // unreadable z.kimi gives both records, a name in NFC beside it z.kimi's read record alone, and an unreadable name that is not
+    // well-formed only its name's record, which never echoes it. Fail-before: each row was one ProjectPreparationFailed_Kd at the
+    // project file, the read's note naming its path (U+D800 included), and no name was checked.
+    [Theory]
+    [InlineData("e\u0301.kimi", "z.kimi", "'e\u0301.kimi' is not in Unicode Normalization Form C", true)]
+    [InlineData("e.kimi", "z.kimi", null, true)]
+    [InlineData("", "T<D800>.kimi", "source 1 in logical declaration order is not well-formed UTF-16", false)]
+    public void AGraphChecksNamesBeforeItEstablishesItsReads(string readable, string unreadable, string? note, bool readRecord)
+    {
+        var project = this.WriteProject("App");
+        var folder = Path.GetDirectoryName(project)!;
+        var failing = Path.Combine(folder, unreadable.Replace("<D800>", "\uD800", StringComparison.Ordinal));
+        var overlays = new Dictionary<string, string> { [failing] = Unreadable };
+        if (readable.Length != 0)
+        {
+            overlays.Add(Path.Combine(folder, readable), Valid);
+        }
+
+        var output = this.Run(project, CheckMode.Test, inputs: new OverlayInputSource(overlays));
+        Assert.Equal(CheckOutcome.Blocked, output.Outcome);
+        var names = output.Diagnostics.Where(static x => x.Code == nameof(DiagnosticCode.ProjectPreparationFailed_Kd)).ToArray();
+        var reads = output.Diagnostics.Where(static x => x.Code == nameof(DiagnosticCode.SourceReadFailed_Kd)).ToArray();
+        Assert.Equal(names.Length + reads.Length, output.Diagnostics.Length);
+        Assert.Equal(note is null ? 0 : 1, names.Length);
+        Assert.All(names, x => Assert.Contains(note!, x.Note, StringComparison.Ordinal));
+        Assert.All(output.Diagnostics, static x => Assert.False(x.Note!.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF')));
+        Assert.Equal(readRecord ? 1 : 0, reads.Length);
+        Assert.All(reads, x => Assert.Equal(SourceIdentity.FromPath(failing), Location(output, x)));
     }
 
     // SPEC 23.1.2, 11.6 (DECISIONS G52-1; G812 ruling 174): a Property whose header query failed (its cycle) still binds its accessor
@@ -542,8 +575,13 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.True(this.Run(project).Accepted);
     }
 
-    [Fact]
-    public void EveryFailedSourceReadIsExplainedAtItsOwnInput()
+    // SPEC 23.1.2, 23.2.2: each failed read is its own record at its input, in a product check and in a graph (a Test-mode unit, whose
+    // resolution reads the sources; DECISIONS R9-M33). Fail-before: the Test row was one ProjectPreparationFailed_Kd at the project
+    // file, the first read's note.
+    [Theory]
+    [InlineData(CheckMode.Product)]
+    [InlineData(CheckMode.Test)]
+    public void EveryFailedSourceReadIsExplainedAtItsOwnInput(CheckMode mode)
     {
         var project = this.WriteProject("ReadFailures", ("a.kimi", Valid));
         var first = this.PathOf("ReadFailures", "a.kimi");
@@ -552,7 +590,7 @@ public sealed partial class CheckServiceTest : IDisposable
         using (new FileStream(first, FileMode.Open, FileAccess.Read, FileShare.None))
         using (new FileStream(second, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            var output = this.Run(project);
+            var output = this.Run(project, mode);
             Assert.Equal(CheckOutcome.Blocked, output.Outcome);
             Assert.False(output.Accepted);
             Assert.Equal([first, second], output.Diagnostics.Select(x => output.Sources[x.Source].Path));
@@ -565,7 +603,45 @@ public sealed partial class CheckServiceTest : IDisposable
             });
         }
 
-        Assert.True(this.Run(project).Accepted);
+        Assert.True(this.Run(project, mode).Accepted);
+    }
+
+    // SPEC 23.2.1, 23.2.2, DIAGNOSTICS rule 9 (DECISIONS R9-M12, R9-M33; PLAN G1746): a source read the front end establishes keeps
+    // only an I/O or access failure as its input's failure, in a product check and in a graph (a Test-mode unit, whose resolution
+    // reads the sources); any other exception is the caller's broken contract, the check's fault at the project file. Fail-before:
+    // the Test row was Blocked, one SourceReadFailed_Kd at main.kimi.
+    [Theory]
+    [InlineData(CheckMode.Product)]
+    [InlineData(CheckMode.Test)]
+    public void AnySourceReadExceptionButIOOrAccessIsTheChecksFault(CheckMode mode)
+    {
+        var project = this.WriteProject("ReadFault", ("main.kimi", Valid));
+        var main = this.PathOf("ReadFault", "main.kimi");
+        var output = this.Run(project, mode, inputs: new FailingInputSource(main, new ArgumentException("bad")));
+
+        Assert.Equal(CheckOutcome.Faulted, output.Outcome);
+        var fault = Assert.Single(output.Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.CheckFaulted_Kd), fault.Code);
+        Assert.Equal("System.ArgumentException: bad", fault.Note);
+        Assert.Equal(SourceIdentity.FromPath(project), Location(output, fault));
+    }
+
+    // SPEC 23.1.2, 23.2.2 (DECISIONS R9-M33): a dependency's unreadable source leaves the graph resolved under a lock written while it
+    // was readable, and the check reports it at its own path beside the root's records (main.kimi's syntax error). Fail-before: one
+    // ProjectPreparationFailed_Kd at App.kimiproj, the read's note, and no syntax record.
+    [Fact]
+    public void ADependencysUnreadableSourceIsReportedAtItsPath()
+    {
+        this.WriteLibrary("Leaf", "leaf", Valid);
+        var project = this.WriteProject("App", ("main.kimi", Broken), dependencies: "Leaf={PackageId=\"leaf\" PackageVersion=\"1\" Project=\"../Leaf/Leaf.kimiproj\"}");
+        DependencyLock.Update(DependencyLock.PathForProject(project), DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        var leaf = this.PathOf("Leaf", "main.kimi");
+        var output = this.Run(project, inputs: new FailingInputSource(leaf, new IOException($"The process cannot access the file '{leaf}'.")));
+        Assert.Equal(CheckOutcome.Blocked, output.Outcome);
+        var read = Assert.Single(output.Diagnostics, static x => x.Code == nameof(DiagnosticCode.SourceReadFailed_Kd));
+        Assert.Equal(SourceIdentity.FromPath(leaf), Location(output, read));
+        Assert.Contains(output.Diagnostics, x => x.Category == DiagnosticCategory.Language && Location(output, x) == SourceIdentity.FromPath(this.PathOf("App", "main.kimi")));
+        Assert.DoesNotContain(output.Diagnostics, static x => x.Code == nameof(DiagnosticCode.ProjectPreparationFailed_Kd));
     }
 
     [Fact]
@@ -619,18 +695,44 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.True(this.Run(project, CheckMode.Test).Accepted);
     }
 
+    // SPEC 23.2.2, 23.4 (DECISIONS R9-M12, PLAN G1717): a failed product input does not swallow a later test read's pending input or the
+    // check's cancellation, which propagate; any other OperationCanceledException there is the check's fault, a Faulted check with one
+    // CheckFaulted_Kd at the project file. The cancelled row's token is cancelled at the read itself (a token cancelled earlier ends the
+    // check at its first token read, before any source). Fail-before: "not cancelled" propagated by its type, which the row expected as
+    // its cancelled row until G1717.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AFailedProductInputDoesNotSwallowPendingOrCancelledTestReads(bool cancelled)
+    [InlineData("pending")]
+    [InlineData("cancelled")]
+    [InlineData("not cancelled")]
+    public void ATestReadPassesOnlyAPendingInputOrTheChecksCancellation(string failure)
     {
         var project = this.WriteProject("PendingTest", ("main.kimi", Valid), settings: "TestSources={\"pending.kimi\"}");
         File.WriteAllBytes(this.PathOf("PendingTest", "main.kimi"), [0xff]);
         var path = this.PathOf("PendingTest", "pending.kimi");
-        Exception exception = cancelled ? new OperationCanceledException() : new PendingInputException(path);
-        var inputs = new FailingInputSource(path, exception);
-        var thrown = Record.Exception(() => this.Run(project, CheckMode.Test, inputs: inputs));
-        Assert.Same(exception, thrown);
+        using var cancellation = new CancellationTokenSource();
+        Exception exception = failure == "pending" ? new PendingInputException(path) : new OperationCanceledException();
+        CheckInputSource inputs = failure == "cancelled" ? new CancellingInputSource(path, cancellation) : new FailingInputSource(path, exception);
+        Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, project, inputs, out var loaded, out _));
+        CheckOutput? output = null;
+        var thrown = Record.Exception(() => output = CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Test, false, inputs, cancellation.Token));
+        if (failure == "pending")
+        {
+            Assert.Same(exception, thrown);
+            return;
+        }
+
+        if (failure == "cancelled")
+        {
+            Assert.Equal(cancellation.Token, Assert.IsType<OperationCanceledException>(thrown).CancellationToken);
+            return;
+        }
+
+        Assert.Null(thrown);
+        Assert.Equal(CheckOutcome.Faulted, output!.Outcome);
+        var fault = Assert.Single(output.Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.CheckFaulted_Kd), fault.Code);
+        Assert.Equal("System.OperationCanceledException: " + exception.Message, fault.Note);
+        Assert.Equal(SourceIdentity.FromPath(project), Location(output, fault));
     }
 
     [Fact]
@@ -929,6 +1031,28 @@ public sealed partial class CheckServiceTest : IDisposable
         return this.WriteProject("App", ("main.kimi", Valid), settings, "Use={PackageId=\"leaf\" PackageVersion=\"1\" Project=\"../Leaf/Leaf.kimiproj\"}");
     }
 
+    // The disk, but the read of one source cancels the check's token and throws its OperationCanceledException: a check cancelled at that
+    // read and not before it.
+    private sealed class CancellingInputSource(string cancelling, CancellationTokenSource cancellation) : CheckInputSource
+    {
+        public override bool Exists(string path) => Disk.Exists(path);
+
+        public override byte[] ReadAllBytes(string path) => Disk.ReadAllBytes(path);
+
+        public override SourceContent ReadSource(string path)
+        {
+            if (SourceIdentity.PathComparer.Equals(path, cancelling))
+            {
+                cancellation.Cancel();
+                cancellation.Token.ThrowIfCancellationRequested();
+            }
+
+            return Disk.ReadSource(path);
+        }
+
+        public override string[] GetFiles(string directory, string pattern) => Disk.GetFiles(directory, pattern);
+    }
+
     private sealed class OverlayInputSource(Dictionary<string, string> overlays) : CheckInputSource
     {
         public List<string> Listed { get; } = [];
@@ -937,10 +1061,10 @@ public sealed partial class CheckServiceTest : IDisposable
             => overlays.ContainsKey(path) || Disk.Exists(path);
 
         public override byte[] ReadAllBytes(string path)
-            => overlays.TryGetValue(path, out var text) ? Encoding.UTF8.GetBytes(text) : Disk.ReadAllBytes(path);
+            => overlays.TryGetValue(path, out var text) ? Encoding.UTF8.GetBytes(Read(path, text)) : Disk.ReadAllBytes(path);
 
         public override SourceContent ReadSource(string path)
-            => overlays.TryGetValue(path, out var text) ? SourceContent.FromText(text, false) : Disk.ReadSource(path);
+            => overlays.TryGetValue(path, out var text) ? SourceContent.FromText(Read(path, text), false) : Disk.ReadSource(path);
 
         public override string[] GetFiles(string directory, string pattern)
         {
@@ -956,6 +1080,10 @@ public sealed partial class CheckServiceTest : IDisposable
             this.Listed.AddRange(files);
             return files.ToArray();
         }
+
+        // An Unreadable overlay's read fails as the disk's would, with a message naming its path.
+        private static string Read(string path, string text)
+            => text == Unreadable ? throw new IOException($"The process cannot access the file '{path}'.") : text;
     }
 
     private sealed class CapturingConsole : IConsoleService

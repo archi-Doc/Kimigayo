@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Checking;
+using Kimi.Compiler;
 
 namespace Kimi.Lsp;
 
@@ -128,7 +129,7 @@ internal sealed partial class LspSession
                 }
             }
         }
-        catch (Exception ex) when (ex is not (OperationCanceledException or PendingInputException))
+        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
         {
             this.DiscardHover();
             this.Log(2, "Hover adoption failed: " + ex.Message);

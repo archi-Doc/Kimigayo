@@ -16,8 +16,8 @@
 //   (Binding.AccessorFunction): Second, its BoundAccessor.
 // - BinaryKoto, an arithmetic operator: Plan, its BoundArithmetic; a comparison: Second, its library call, and Flag, whether that call is
 //   active; a write (`=` or an update): Mode, its undecided placement (UndecidedPlacement); an `=`: Flag, its HolderWrite.
-// - MemberAccessKoto: Mode, whether it is a direct storage access; Second, its identity premise. IndexKoto: Mode, its selection by case,
-//   whose decider Type is Plan in Mode 2 (CaseDecider); Second, its identity premise.
+// - MemberAccessKoto: Mode, whether it is a direct storage access. IndexKoto: Mode, its selection by case, whose decider Type is Plan in
+//   Mode 2 (CaseDecider).
 // - ConversionKoto: Mode, its ConversionBinding; Second, an object creation's call; Plan, its explicit adaptation.
 // - IsKoto: Plan, its BoundConstraint; Second, the box of its runtime test.
 // - UnaryKoto, an arithmetic operator: Plan, its BoundArithmetic. InvocationKoto: Plan, its CallPlan; a Case construction: Flag, its
@@ -100,14 +100,6 @@ internal partial struct HirTables
     internal static bool IsDirectStorage(MemberAccessKoto access) => PlanOf(access).Mode != 0;
 
     internal static void WriteIsDirectStorage(MemberAccessKoto access, bool direct) => PlanFor(access, direct).Mode = direct ? (byte)1 : (byte)0;
-
-    /// <summary>Gets the Type identity a member access or an element access was resolved through (SPEC 8.2.3; DECISIONS BU-72):
-    /// <c>P is U</c>, whose Subject P is the Type parameter its receiver's Type has through its Semantics layers and whose RequiredType U
-    /// is the identical complete Type Binding resolved the access on; null for any other node.</summary>
-    /// <param name="node">The node.</param>
-    /// <returns>The interned identity, or null.</returns>
-    [Transitional("R7", Reason = "DECISIONS BU-72: removed when G170's identity query lands (C3), when TyCtxt answers the identical Type under premises.")]
-    internal static BoundConstraint? IdentityPremise(Koto node) => PlanOf(node).Second as BoundConstraint;
 
     /// <summary>Gets the decider of a node whose acquisition is by case, through which consumers read either stored decider (the HIR
     /// publisher, which writes the index's row and walks an invocation's calls, and HasFacts read the stored members); null for any other

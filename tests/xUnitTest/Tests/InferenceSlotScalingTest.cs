@@ -261,19 +261,21 @@ public class InferenceSlotScalingTest
     // leaves (n distinct parts). The count is exact at any depth; the depths stay small because Binding's other walks over two
     // distinct bindings of a DAG still take time exponential in it (PLAN G1152, outside G1128). Two identical bindings `pick2(d, d)`
     // take no variables: one Type solves to itself (R1.3 (e)'s shortcut theorem). The rows bind only (the 2^n-leaf local is the
-    // layout's limit).
+    // layout's limit). The relation's walks (RelationVisitWork) take the same steps at each level too.
     [Fact]
     public void ASlotsDagBindingIsWalkedOncePerDistinctPart()
     {
-        var (w4, v4) = Work(4, "pick2(x, y)");
-        var (w8, v8) = Work(8, "pick2(x, y)");
-        var (w12, v12) = Work(12, "pick2(x, y)");
+        var (w4, v4, r4) = Work(4, "pick2(x, y)");
+        var (w8, v8, r8) = Work(8, "pick2(x, y)");
+        var (w12, v12, r12) = Work(12, "pick2(x, y)");
         Assert.True(w4 > 0 && v4 > 0, $"{w4} {v4}");
         Assert.Equal(w8 - w4, w12 - w8);
+        Assert.True(r4 < r8 && r8 - r4 == r12 - r8, $"{r4} {r8} {r12}");
         Assert.Equal((v4, v4), (v8, v12));
-        Assert.Equal((0, 0), Work(32, "pick2(d, d)"));
+        var (w32, v32, _) = Work(32, "pick2(d, d)");
+        Assert.Equal((0, 0), (w32, v32));
 
-        static (int Walks, int Variables) Work(int depth, string call)
+        static (int Walks, int Variables, long Relation) Work(int depth, string call)
         {
             var chain = "p";
             for (var i = 0; i < depth; i++)
@@ -283,7 +285,7 @@ public class InferenceSlotScalingTest
 
             var c = CompilationTestHelper.BindSuccess("func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc pick2<T>(x: T, y: T) -> T => $abort(\"no\")\n" +
                 $"func u(p: ref/i32 during a, q: ref/i32 during b) -> i32\n    let d = {chain}\n    let x = (d, p)\n    let y = (d, q)\n    let r = {call}\n    return 0\n");
-            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork);
+            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
         }
     }
 
@@ -332,7 +334,7 @@ public class InferenceSlotScalingTest
     // give their part 2^(j-1) distinct Types at depth j, so the queries grow as 2^d: 3 * 2^d - 3 (the g levels 2^d - 1, the mkb levels,
     // checked only below a Box, 2^(d+1) - 2), plus d(d-1)/2 checks at open positions (one per level for each outer level: the check SPEC
     // 10.5.1 asks at each remaining candidate's expected Type; the owner's O-510 (a)); past 4,096, at d = 11, the resolution is refused
-    // (ResolutionWorkLimit_Kd, the owner's O-351 (a)).
+    // (ResolutionWorkLimit_Kd, the owner's O-351 (a)). The relation's walks (RelationVisitWork) grow linearly in d.
     [Theory]
     [InlineData(2)]
     [InlineData(4)]
@@ -341,9 +343,11 @@ public class InferenceSlotScalingTest
     {
         string[] others = ["bool", "string", "f64", "i32", "i64", "u8", "i16"];
         var overloads = "func fok(x: ref/[2 of i64]) -> i32 => 0\n" + string.Concat(others.Take(k - 1).Select(t => $"func fok(x: {t}) -> i32 => 1\n"));
-        long[] queries = [.. new[] { 10, 20, 40 }.Select(d => Bound("func idf<T>(value: T) -> T => value@move\n" + overloads +
-            $"func k() -> i32\n    return fok({string.Concat(Enumerable.Repeat("idf(", d))}[2 of 1]{new string(')', d)})\n()").Binding.InferenceMetrics.Queries)];
-        Assert.Equal(new long[] { k * 10L, k * 20L, k * 40L }, queries);
+        var bindings = new[] { 10, 20, 40 }.Select(d => Bound("func idf<T>(value: T) -> T => value@move\n" + overloads +
+            $"func k() -> i32\n    return fok({string.Concat(Enumerable.Repeat("idf(", d))}[2 of 1]{new string(')', d)})\n()").Binding).ToArray();
+        Assert.Equal(new long[] { k * 10L, k * 20L, k * 40L }, bindings.Select(static x => x.InferenceMetrics.Queries));
+        long[] relation = [.. bindings.Select(static x => x.RelationVisitWork)];
+        Assert.True(relation[0] < relation[1] && relation[2] - relation[1] == 2 * (relation[1] - relation[0]), string.Join(' ', relation));
     }
 
     [Fact]

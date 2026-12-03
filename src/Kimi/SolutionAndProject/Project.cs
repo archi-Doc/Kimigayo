@@ -231,13 +231,18 @@ public partial class Project
     internal string? FilePath { get; private set; }
 
     // The project's input, derived as the summary states: publication writes it into the link manifest, every native build of the pair
-    // names it in its record, and run --no-build runs a build only of this input (PLAN G1256).
+    // names it in its record, run --no-build runs a build only of this input (PLAN G1256), and a unit's fault is located at it, in its
+    // load, its check and a command's results (PLAN G1730).
     internal string? Input => this.FilePath ?? (this.kimiFiles.Count == 1 ? this.kimiFiles.First() : null);
 
     /// <summary>Gets the discovered source files.</summary>
     internal IReadOnlyCollection<string> KimiFiles => this.kimiFiles;
 
     internal string? SolutionLanguageVersion { get; set; }
+
+    // The unit's language version (IMPL 20.2.2; PLAN G1701): its own LangVersion, else its solution's (Solution.Configure), else the
+    // compiler's current version. Compilation.Prepare checks and records it; BuildTarget resolves the graph in it.
+    internal string LanguageVersion => this.ProjectFile.LangVersion ?? this.SolutionLanguageVersion ?? Compilation.CurrentLanguageVersion;
 
     #endregion
 
@@ -353,7 +358,7 @@ public partial class Project
                 return true;
             }
         }
-        catch (Exception ex) when (this.Faults(ex, null))
+        catch (Exception ex) when (this.Faults(ex, null, cancellationToken))
         {
             // The build's own result, after the results finalized at their own points: an empty owner with the fault, finalized over the
             // Emission partition, the last a build's compiler steps reach (a Library's build has none; an empty owner orders no record).
@@ -390,7 +395,7 @@ public partial class Project
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <returns>Whether the selected target passes front-end checks.</returns>
     internal bool Check(CheckContext context, CancellationToken cancellationToken)
-        => this.OwnResult((cancellationToken, context), context, static (project, s, diagnostics) => project.BuildSelectedTarget(false, s.cancellationToken, null, s.context, diagnostics));
+        => this.OwnResult((cancellationToken, context), context, cancellationToken, static (project, s, diagnostics) => project.BuildSelectedTarget(false, s.cancellationToken, null, s.context, diagnostics));
 
     /// <summary>Gets the artifact target (IMPL 20.3, SPEC 22 ¶1), published once: the row of the selected target
     /// (<see cref="ProjectFile.SelectTarget"/>), or null when the selection fails or its target has no row, whose artifacts are
@@ -404,10 +409,10 @@ public partial class Project
     /// <summary>The host rule of run and test (IMPL 20.3, 20.6.1; SPEC 22 ¶1: running or testing a program for a target whose executables
     /// this host does not run is Unsupported), before any build, generation or record write: the selected target is the host's row's
     /// (TargetProfile.Host). Otherwise the project's own result (Input partition) records the selection's failure or the location-only
-    /// Unsupported_Kd at the project.</summary>
+    /// Unsupported_Kd at the project. The rule observes no token, so it has no cancellation (DiagnosticFaults.IsCancellation).</summary>
     /// <returns>Whether the project's program may run on this host.</returns>
     internal bool RunsOnHost()
-        => this.OwnResult(0, null, static (project, _, diagnostics) =>
+        => this.OwnResult(0, null, CancellationToken.None, static (project, _, diagnostics) =>
         {
             if (project.SelectTarget(diagnostics) is not { } target)
             {
@@ -427,7 +432,7 @@ public partial class Project
     /// the generation records, the publication failure, or, for an exception publication does not classify (a broken contract code
     /// generation throws among them), the Faulted result as the front end's (DIAGNOSTICS rule 9; DECISIONS R5-M169). Emission is a later
     /// phase with its own result, rendered after the front-end result, for <c>kimi build</c>, <c>emit</c>, <c>run</c> and <c>test</c> alike
-    /// (R5 C0a).</summary>
+    /// (R5 C0a). Publication observes no token (a started publication keeps its code, IMPL 20.3), so it has no cancellation.</summary>
     /// <param name="compilation">The accepted compilation.</param>
     /// <param name="paths">The artifact paths, or null for the project's.</param>
     /// <param name="context">The check context, or null for a command.</param>
@@ -442,7 +447,7 @@ public partial class Project
                 return true;
             }
         }
-        catch (Exception ex) when (this.Faults(ex, context))
+        catch (Exception ex) when (this.Faults(ex, context, CancellationToken.None))
         {
             fault = ex;
         }
@@ -452,20 +457,14 @@ public partial class Project
         return false;
     }
 
-    // Test sources were read without a handler; a failure is rethrown where the read used to happen.
+    // Reads the TestSources in ordinal order, keeping each read's content or failure.
     private static List<(string Path, SourceContent? Content, Exception? Failure)> ReadTestSources(CheckInputSource inputs, HashSet<string> testSources)
     {
         var reads = new List<(string Path, SourceContent? Content, Exception? Failure)>(testSources.Count);
         foreach (var path in testSources.Order(StringComparer.Ordinal))
         {
-            try
-            {
-                reads.Add((path, inputs.ReadSource(path), null));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                reads.Add((path, null, ex));
-            }
+            var (content, failure) = inputs.ReadSourceOrFailure(path);
+            reads.Add((path, content, failure));
         }
 
         return reads;
@@ -475,14 +474,14 @@ public partial class Project
     // is synchronous; do not build another async state machine around every compilation.
     // paths requests build artifacts, including a Library's record even when emit is false.
     private async Task<bool> BuildCore(bool emit, CancellationToken cancellationToken = default, ArtifactPaths? paths = null)
-        => this.OwnResult((emit, cancellationToken, paths), null, static (project, s, diagnostics) => project.BuildSelectedTarget(s.emit, s.cancellationToken, s.paths, null, diagnostics));
+        => this.OwnResult((emit, cancellationToken, paths), null, cancellationToken, static (project, s, diagnostics) => project.BuildSelectedTarget(s.emit, s.cancellationToken, s.paths, null, diagnostics));
 
     // The project's own result, the product's (its configuration, lock and target-selection records) or the test unit's (PrepareTests:
     // its configuration, TestSources, test-setting, test-identity, test-target and lock records), which body reports to its owner: a check
     // request's caller finalizes its own diagnostics; a command renders it here, with the fault of an exception that ends it, and returns
     // default (DIAGNOSTICS rule 9; R9-B2): the project's own checks', a target's report after its results (Emit), or a target's
     // preparation before its front end (BuildTarget's, whose own records are then not rendered: a known limit).
-    private TResult? OwnResult<TState, TResult>(TState state, CheckContext? context, Func<Project, TState, DiagnosticOwner, TResult> body)
+    private TResult? OwnResult<TState, TResult>(TState state, CheckContext? context, CancellationToken cancellationToken, Func<Project, TState, DiagnosticOwner, TResult> body)
     {
         var diagnostics = context?.Diagnostics ?? new DiagnosticOwner();
         Exception? fault = null;
@@ -490,7 +489,7 @@ public partial class Project
         {
             return body(this, state, diagnostics);
         }
-        catch (Exception ex) when (this.Faults(ex, context))
+        catch (Exception ex) when (this.Faults(ex, context, cancellationToken))
         {
             fault = ex;
             return default;
@@ -561,7 +560,7 @@ public partial class Project
         {
             var test = prepared is not null;
             var inputs = context?.Inputs ?? CheckInputSource.Disk;
-            var resolution = DependencyResolver.Resolve(path, target, this.ProjectFile.LangVersion ?? this.SolutionLanguageVersion ?? Compilation.CurrentLanguageVersion, cancellationToken, this.ProjectFile, test, inputs);
+            var resolution = DependencyResolver.Resolve(path, target, this.LanguageVersion, cancellationToken, this.ProjectFile, test, inputs);
             valid &= !this.Reported(diagnostics, DependencyLock.Validate(DependencyLock.PathForProject(path), resolution, test, inputs));
             graph = test ? resolution.Test : resolution.Product;
         }
@@ -581,7 +580,7 @@ public partial class Project
             accepted = this.CheckFrontEnd(compilation, target, valid, testSources, graph, prepared, context);
             completed = true;
         }
-        catch (Exception ex) when (this.Faults(ex, context))
+        catch (Exception ex) when (this.Faults(ex, context, cancellationToken))
         {
             fault = ex;
         }
@@ -629,12 +628,13 @@ public partial class Project
         var reads = new List<(string Path, SourceContent? Content, Exception? Failure, int Module, bool IsTestOnly)>();
         if (graph is not null)
         {
+            // The graph's reads, made by its resolution: each listed source's content or failure (DependencySource; DECISIONS R9-M33).
             for (var i = 0; i < graph.Nodes.Length; i++)
             {
                 var input = graph.Nodes[i].Input;
                 foreach (var source in input.Sources)
                 {
-                    reads.Add((Path.Combine(Path.GetDirectoryName(input.Path)!, source.LogicalPath), source.Content, null, i, false));
+                    reads.Add((Path.Combine(Path.GetDirectoryName(input.Path)!, source.LogicalPath), source.Content, source.Failure, i, false));
                 }
             }
         }
@@ -764,14 +764,8 @@ public partial class Project
                 continue;
             }
 
-            try
-            {
-                reads.Add((path, inputs.ReadSource(path), null));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                reads.Add((path, null, ex));
-            }
+            var (content, failure) = inputs.ReadSourceOrFailure(path);
+            reads.Add((path, content, failure));
         }
 
         return reads;
@@ -829,9 +823,10 @@ public partial class Project
 
     // SPEC 23.2.2, DIAGNOSTICS rule 9: a command renders an exception that ends a result (the project's own checks', the front end's, the
     // Emission result or the build's) as that result's fault, CheckFaulted_Kd, and then fails; a check request's caller (CheckService)
-    // handles its own, and cancellation propagates.
-    private bool Faults(Exception exception, CheckContext? context)
-        => context is null && this.kimigayo.RendersDiagnostics && exception is not OperationCanceledException;
+    // handles its own, and the command's cancellation, under the token the command passed to the result's operation, propagates
+    // (DiagnosticFaults.IsCancellation; an operation given none has no cancellation).
+    private bool Faults(Exception exception, CheckContext? context, CancellationToken cancellationToken)
+        => context is null && this.kimigayo.RendersDiagnostics && !DiagnosticFaults.IsCancellation(exception, cancellationToken);
 
     // IMPL 20.3, SPEC 23.2.2: a toolchain, output or configuration failure fails the build with the toolchain's message.
     private bool ToolchainFailed(Exception exception)
@@ -848,15 +843,16 @@ public partial class Project
             DiagnosticResult result;
             try
             {
-                // SPEC 23.2.2: an exception keeps the valid records and adds the fault; a violated contract discards them.
-                result = fault is DiagnosticContractException contract ? DiagnosticFaults.Create(contract.Fault, contract, this.FilePath) :
-                    fault is not null ? DiagnosticFaults.Create(DiagnosticFault.Exception, fault, this.FilePath, diagnostics.Finalize(first, last)) :
+                // SPEC 23.2.2: an exception keeps the valid records and adds the fault; a violated contract discards them. A fault is at the
+                // unit's input (SPEC 23.2.3, IMPL 20.3.1), as its load's is.
+                result = fault is DiagnosticContractException contract ? DiagnosticFaults.Create(contract.Fault, contract, this.Input) :
+                    fault is not null ? DiagnosticFaults.Create(DiagnosticFault.Exception, fault, this.Input, diagnostics.Finalize(first, last)) :
                     diagnostics.Finalize(first, last, rejected);
             }
             catch (DiagnosticContractException ex)
             {
                 // SPEC 23.2.2: a violated contract discards every partial record and reports the fault.
-                result = DiagnosticFaults.Create(ex.Fault, ex, this.FilePath);
+                result = DiagnosticFaults.Create(ex.Fault, ex, this.Input);
             }
 
             this.kimigayo.Render(result, this.Directory);

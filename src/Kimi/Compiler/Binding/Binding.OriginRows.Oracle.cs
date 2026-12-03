@@ -7,8 +7,8 @@
 // Invariants: a request changes no inference or obligation state (originStateVersion); the structural instances (I1-I4) answer first; a
 // local region the body carries, in turn included (CarriedWalk, the Closure's one walk per region-graph version; the owner's O-466 (b)), is
 // read through its value (RegionValue, SPEC 15.3.6's candidate; 15.6.5's Closure sentence; R7-O2 A1): Open and Close add its value edges
-// (below) to the rented environment alone (Equate), so it is read so at either end and at an inner node;
-// a value naming a call's open region is not read (Value, NamesOpenRegion: J2's located limit stays, RegionValue's contract); any other
+// (below) to the rented environment alone (Equate), so it is read so at either end and at an inner node; a value naming a call region
+// still forming is not read (Value, FormingCallRegion: J2's located limit stays, RegionValue's contract); any other
 // region of an enclosing body is a node no premise names. A carried region the closure did not reach reads as its candidate's entries
 // (CandidateEntries, behind Value), a region of the body itself and a call's open region as their sources (BU-127's each-bound reading;
 // at Final SolvedStatic asks it for a call's open region only, R7-O2 A1+A2, removed with PLAN G936's late solve): some entry present in
@@ -340,12 +340,12 @@ public sealed partial class Binding
 
         // A region slot's value in the case with every pair binder a borrow (RegionValue(origin, 0)), read where the body carries it or a
         // carried value names it: some case's value exists (LowerEnds: any L_k implies the case with every binder a borrow); each entry and
-        // edge reads its own case. Null without one, and for a value naming a call's open region, whose bounds the waiting part gives after
-        // selection: a nested body meets that region as BU-127's located limit (MirOrigins.NestedLimit; PLAN G936's J2), so the value is
-        // not read here.
+        // edge reads its own case. Null without one, and for a value naming a call region still forming (FormingCallRegion), whose bounds
+        // the waiting part gives after selection: a nested body meets that region as BU-127's located limit (MirOrigins.NestedLimit; PLAN
+        // G936's J2), so the value is not read here.
         private BoundOrigin? Value(BoundOrigin origin)
         {
-            if (!SlotRegion(origin) || binding.RegionValue(origin, 0).Value is not { } value || NamesOpenRegion(value))
+            if (!SlotRegion(origin) || binding.RegionValue(origin, 0).Value is not { } value || binding.FormingCallRegion(value))
             {
                 return null;
             }

@@ -142,7 +142,7 @@ public partial class TypeDagScalingTest
         for (var i = 0; i < levels.Length; i++)
         {
             var chain = TypeHeightLimitTest.Chain(levels[i], leaf);
-            (steps[i], times[i]) = RetentionWork(TypeHeightLimitTest.Doubling(9) +
+            (steps[i], _, times[i]) = RetentionWork(TypeHeightLimitTest.Doubling(9) +
                 $"func make(x: ref/i32 during q) -> {chain} => $abort(\"x\")\nfunc f(d: {chain}, r: ref/i32 during q) -> ref/i32 during q => $abort(\"x\")\n" +
                 "func g()\n    var x = 1\n    var d = make(x@ref)\n    var k = f(d@move, x@ref)\n" + LayerMain);
         }
@@ -170,7 +170,7 @@ public partial class TypeDagScalingTest
             }
 
             var tuple = "(" + string.Join(", ", Enumerable.Range(1, counts[i]).Select(static j => $"S{j}")) + ")";
-            (steps[i], times[i]) = RetentionWork(structs.ToString() +
+            (steps[i], _, times[i]) = RetentionWork(structs.ToString() +
                 $"func f(h: uniq/{tuple} during q, r: ref/i32 during q) -> ref/i32 during q => $abort(\"x\")\n" +
                 $"func g(v: {tuple})\n    var x = 1\n    var t = v@move\n    var k = f(t@uniq, x@ref)\n" + LayerMain);
         }
@@ -298,30 +298,38 @@ public partial class TypeDagScalingTest
 
     private static string Operand(string type) => type.Contains('/') || type.Contains(' ') ? $"({type})" : type;
 
-    // The Binding's work (TermWalkWork) and the milliseconds of one compilation and its analysis, which records no internal failure.
-    private static (long Work, long Ms) RetentionWork(string source)
+    // The Binding's work (TermWalkWork), the relation's walks (RelationVisitWork) and the milliseconds of one compilation and its
+    // analysis, which records no internal failure.
+    private static (long Work, long Relation, long Ms) RetentionWork(string source)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var c = MirBuildTest.Compile(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         c.Analyze();
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
-        return (c.Binding.TermWalkWork, watch.ElapsedMilliseconds);
+        return (c.Binding.TermWalkWork, c.Binding.RelationVisitWork, watch.ElapsedMilliseconds);
     }
 
     // PLAN G408 (G408B-21): one call's steps are its program's TermWalkWork less its twin's, the same program without the call's
     // statement, at n = 0, 1,024 and 8,190 levels. The twin holds the rest of the run, which is not the call's: the prelude's
     // declarations, among them the declaration judge's clause walk at each written Type's root (Q-823: 6 + 12 x 10 entries over
     // Doubling(12)). The twin's work is equal at every n, so no work that grows with n hides in it; the call's grows from n = 0 to 1,024
-    // and is at most perLevel * n + fixedSteps.
+    // and is at most perLevel * n + fixedSteps. The call's relation steps (RelationVisitWork, the fits' walks) keep the same bound.
     private static void AssertOneCallsWork(Func<int, string, string> program, string call, long perLevel, long fixedSteps)
     {
         int[] levels = [0, 1024, 8190];
-        var twins = levels.Select(n => RetentionWork(program(n, string.Empty)).Work).ToArray();
-        var steps = levels.Select((n, i) => RetentionWork(program(n, call)).Work - twins[i]).ToArray();
-        var text = $"{string.Join(' ', steps)}; twin {string.Join(' ', twins)}";
-        TestContext.Current.TestOutputHelper?.WriteLine(text);
-        Assert.True(twins.All(x => x == twins[0]), text);
-        Assert.True(steps[1] > steps[0] && steps.Zip(levels).All(x => x.First <= (perLevel * x.Second) + fixedSteps), text);
+        var twins = levels.Select(n => RetentionWork(program(n, string.Empty))).ToArray();
+        var runs = levels.Select(n => RetentionWork(program(n, call))).ToArray();
+        Check(static x => x.Work);
+        Check(static x => x.Relation);
+
+        void Check(Func<(long Work, long Relation, long Ms), long> counter)
+        {
+            var steps = runs.Select((x, i) => counter(x) - counter(twins[i])).ToArray();
+            var text = $"{string.Join(' ', steps)}; twin {string.Join(' ', twins.Select(counter))}";
+            TestContext.Current.TestOutputHelper?.WriteLine(text);
+            Assert.True(twins.All(x => counter(x) == counter(twins[0])), text);
+            Assert.True(steps[1] > steps[0] && steps.Zip(levels).All(x => x.First <= (perLevel * x.Second) + fixedSteps), text);
+        }
     }
 }
