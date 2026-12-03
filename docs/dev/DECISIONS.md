@@ -4548,6 +4548,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     reader. Rejected: a new column or `Flag` for the discard (a second fact for one form; `Result` and `Statement` both change); the
     builder testing Discard Context itself (a syntax decision the ratchet forbids); keeping the builder's ByCase (R5's condition 3).
   - Amended by R7-M6: the finder takes an operation's use by the same member.
+  - Amended by R7-M230: `AdaptationRows` keys by `Grouped` too (parentheses and a label deliver their operand's Place, context and expected Type).
 - **R4-M146 Pooled analysis tables: a Clear costs the entries of the view or body it empties (MirTable; PLAN G136, V16 "per-view
   clearing", 2x-E5)** (2026-10-27; 2x-E5's design with its Revisions 1 and 2; the owner's acceptance of its cost, 2026-10-26: 「2x-E5 の
   +0.5% 程度のコストは受け入れます。再開後に実装を進めてください。」).
@@ -17157,6 +17158,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     owner's node (a node family kept across passes at library ids, B8's rejected (a)); `SourceRef` keys (an edit renumbers; B8's
     rejected (b)); the owner's `BoundSymbol` (a Transitional read; the callee's symbol names the same declaration). Sites in B7's
     row after B8b: no `TyCtxt`; with B7c and B8a, no table of Binding's own that G1342 names remains.
+  - Amended by R7-M230 (PLAN G814-L part 1): the `adaptations` family's row is that of the node its consumer takes (`Grouped`, R4-M145), so a group and the operands it delivers share one row.
 - **BU-221 A call's bounds never hold a nested Function Type's own per-call Origin (PLAN G913)** (2026-11-15; Front, Binding;
   Q17 class 1; Major, an acceptance mover; the owner's O-348 (a) 「両方とも (a)」 and O-350 (a) 「O-350 は推奨の (a) でよいです」;
   the Middle's C-356 CONSENT WITH CONDITIONS, C1 and C3 met) SPEC 15.3.4, 15.3.6 (its invariant row, revised under O-348 (a) and
@@ -35346,6 +35348,14 @@ Replace with:
     UnprovenOriginContract_Kd 3:47 and m2-bv (V) is accepted. M2b's commit message calls (b) unreachable by reading; that reading was
     wrong (B-1: a direction held as a row). The pushed message is not amended; this entry corrects it.
   - Open: none. Stop R-1 (which direction an `==` that fails both ways names first) is ruled record selection, counted below.
+- **R7-M230 The `adaptations` family keeps one row per group: a group and the operands it delivers share the row of the node their consumer takes (PLAN G814-L part 1)** (Front, Binding, 2026-12-04; Major, an acceptance mover (Q17 class 3); F's G814L-7 item 1 and G814L-8 item 2; design `artifacts\units\g814l\design.md` R2.8.1 (H5'); commit f137a7f745) SPEC 3.4.1, 14.2.2, 14.4. Amends BU-220 and R4-M145.
+  - **Rule (H5').** `AdaptationRows` (`Binding.ArgumentOperations.cs`), the family's one accessor, stores and reads every recorded adaptation at `Grouped(node)`, the node its consumer takes (parentheses and a label, R4-M145): a group delivers its operand's Place, context and expected Type, so an adaptation of the operand and one of its group are one fact of one use. An expected Type passed through parentheses to the operand (Expressions.cs's parentheses row) and a consumer's write at the group (ReadReferent, CompareInPlace, ReceiverElement) meet one row; every reader (`ChildAdjust` unchanged, `IsSynthesizedAccess`, `AccessType`, `ReadsReferent`, the census, Elements.cs:54's `Remove`) answers for the chain. Cost: one `Parent is ParenthesizedKoto or LabeledKoto` test per accessor call, no allocation.
+  - **Owner:** `AdaptationRows`, no new component, representation or vocabulary entry. The change is two lines of code (store and read under `Grouped`) and no reader moves.
+  - **Removes:** the two keys of one use (a consumer's written child and the operand an expected or late Type reaches) and with them the `InternalInvariant_Kd` that a parenthesized operand at a fixed borrowing or reading Type gave (the HIR read the adaptation at the parentheses, Binding had recorded it at the operand).
+  - **Moves (Q13), all class 3** (V programs: `InternalInvariant_Kd` on dev d5aa9e46e -> accepted; the HIR reads the borrow or referent read at the group): pl `let s: ref/i32 = (v)`, pj `let s: ref/i32 = if c => (v) else => w`, ps `let s: i32 = (n)` with `n: ref/i32`, g2 `func neg(b: ref/bool) -> bool => not (b)`, and the native fixture `ParenthesizedRecordedReads`' pr. Record moves on I programs (M's consent C1; `m-twins-part1\`): i-labelp, i-loan, i-loanj and i-read go from `InternalInvariant_Kd` to `ComparisonLoanConflict_Kd` (the group borrow forms a real Loan), and i-moved goes to `MovedPlace_Kd`; every I twin keeps a Language record. No other move: the 34 twins (`twins\`, `twins-r3\`) give equal cells on dev and on c1's CLI (F's G814L-20 run); no program is newly rejected or accepted otherwise, and no ranking changes (the class 1 ranking, c2, is part 2). Guards, unchanged (a consumer's write at the group keeps its Adjust): g1 `(r) + 1`, g3 `(s) == t`, g4 `(r).x`.
+  - **Tests:** HirFormsTest `AGroupReadsTheAdaptationRecordedForItsOperand` (pl, pj, ps, g2 fail first on the base; g1, g3, g4 guards) and the native fixture `ParenthesizedRecordedReads` (HirFormsTest `AGroupedReadGeneratesTheRecordedRead`; fails first on the base at g2).
+  - **Rejected:** a nearest-record walk in `ChildAdjust` (the family's other readers and `Remove` keep a second key); reading at `UnwrapParentheses(child)` (R2.7's P: it drops the reads a consumer records at its written child, `(r) + 1`: a copy of the reference in the HIR).
+  - **Labels** are covered by the same key (`IsGroup` includes `LabeledKoto`); no V program reaches a label target that needs a row by reading.
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
