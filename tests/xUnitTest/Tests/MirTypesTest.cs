@@ -64,7 +64,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // owner-decision reversal, the owner's G264 (S) instruction of 2026-11-04 (R4-M170) overriding the owner's Q1 (a) of 2026-10-25 (an
     // abstract part may be an exclusive reference, Through). A stored raw layer is read by its step on its instance: a slot kept only by
     // `ref` writes nothing past it, nor does any other raw layer from raw C A3b (a raw pointer carries no Loan, SPEC 15.6, S2-h13: toRaw,
-    // raw, uniqKept and cursor), but `during self`, which passes the holding instance's Type arguments on by their actual Types (owned,
+    // raw, uniqKept and cursor; the library's iterators and views whose raw layer states no Origin from L1a and L1b-u: uniqIterator, fixed,
+    // window and entries), but `during self`, which passes the holding instance's Type arguments on by their actual Types (owned,
     // ownedUniq).
     [Fact]
     public void TheGuardSaysWhatACallMayWritePastAValue()
@@ -81,7 +82,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             "action: () -> (), toRaw: uniq/(raw/(ref/i32 during a)), value: T, layer: s/T, iterator: ArrayIterator<T>, " +
             "loan: Loan<uniq/(ref/i32 during a) during a>, raw: raw/(ref/i32 during a), rawScalar: raw/i32, number: i32, " +
             "refKept: RefKept<ref/i32 during a>, uniqKept: UniqKept<ref/i32 during a>, owned: Owned<ref/i32 during a>, " +
-            "ownedUniq: Owned<uniq/(ref/i32 during a) during a>, cursor: Cursor<ref/i32 during a>)\n" +
+            "ownedUniq: Owned<uniq/(ref/i32 during a) during a>, cursor: Cursor<ref/i32 during a>, uniqIterator: ArrayUniqIterator<i32>, " +
+            "fixed: Text.FixedBuffer, window: WriteWindow, entries: DictionaryIterator<i32, ref/i32 during a>)\n" +
             "    s is owner or uniq\n    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
@@ -91,7 +93,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
                 ("value", MirWrites.Named), ("layer", MirWrites.Through), ("iterator", MirWrites.None),
                 ("loan", MirWrites.None), ("raw", MirWrites.None), ("rawScalar", MirWrites.None), ("number", MirWrites.None),
                 ("refKept", MirWrites.None), ("uniqKept", MirWrites.None), ("owned", MirWrites.None),
-                ("ownedUniq", MirWrites.Through), ("cursor", MirWrites.None)],
+                ("ownedUniq", MirWrites.Through), ("cursor", MirWrites.None), ("uniqIterator", MirWrites.None), ("fixed", MirWrites.None),
+                ("window", MirWrites.None), ("entries", MirWrites.None)],
             Parameters(body).Select(x => (x.Name, Writes(x.Type))).ToArray());
 
         MirWrites Writes(BoundType type)

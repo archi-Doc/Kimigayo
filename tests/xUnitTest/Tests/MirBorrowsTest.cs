@@ -1840,19 +1840,18 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     _ = buffer.text()
                 """));
 
-    // SPEC 15.6.4, 15.6 (A3 E16, DECISIONS R4-M73, R4-M147): retention is decided per argument, never per Origin, and E may be used after
-    // every point, so a call's store reaches the holders of its argument's route with every Loan it stores, the route's own included;
-    // rustc accepts each of these, and SPEC's letter rejects them (no loss; PLAN's G148-X precision candidate would recover the first
-    // three). Each is a Language problem: a self-row returning a route's own Loan to its holder, read twice (twoLayersRead,
-    // acrossLayersRead); and through an iterator, whose stored raw layer states an Origin (`raw/E during source`, read by the stated-layer
-    // route until L1b), an exclusive iteration over a local collection of shared references, then reads (iterated), or over exclusive elements,
-    // then a shared one (exclusiveElements, MemberThroughLayersTest's program; the iterator's stores land in b, an exposed holder, and
-    // the array, so the ends of b and the array observe no Loan: the A5 value redesign's U6, where R4-M116 PQ-2's untracked rule carried
-    // them to E), and an
-    // exclusive parameter's iteration whose stores reach E, then an append (bumpRefs, its Loan met once, where the loop's Borrow of values
-    // is formed, R4-M68). iterated's and exclusiveElements' records (V: the iterator's raw layer retains nothing, SPEC 15.6, S2-h13,
-    // 14.6.2) stays at A3b; predicted to move at L1b, raw-c ruling 83 item 1: the library iterator's `UniqRemainder.storage: raw/E during source` states an Origin, so its
-    // record rests on the stated-layer route A3b keeps, not on HoldsLoans' raw arm; L1b makes the layer a plain `raw/E`.
+    // SPEC 15.6.4, 15.6 (A3 E16, DECISIONS R4-M73): retention is decided per argument, never per Origin, and E may be used after every
+    // point, so a call's store reaches the holders of its argument's route with every Loan it stores, the route's own included; rustc
+    // accepts each of these (no loss; PLAN's G148-X precision candidate would recover the self-rows and iterated). SPEC's letter rejects
+    // the self-rows returning a route's own Loan to its holder, read twice (twoLayersRead, acrossLayersRead), and an exclusive
+    // parameter's iteration whose stores reach E, then an append (bumpRefs, its Loan met once, where the loop's Borrow of values is
+    // formed, R4-M68): each is a Language problem. An exclusive iteration over a local collection of shared references, then reads
+    // (iterated), or over exclusive elements, then a shared one (exclusiveElements, MemberThroughLayersTest's program; the iterator's
+    // stores land in b, an exposed holder, and the array, so the ends of b and the array observe no Loan: the A5 value redesign's U6,
+    // where R4-M116 PQ-2's untracked rule carried them to E), is valid (SPEC 14.6.2, 15.6.4, S2-h13: the iterator keeps the Subject Loan
+    // only while it or an escaped item needs it) and still rejected: `next`'s store steps past the iterator by its record ((b2): the
+    // entry it names by the Type E, the `Loan<uniq/E during source>` Field's referent, read at `UniqRemainder.storage`'s raw
+    // layer) into the collection the Subject Loan names. Their records stay at A3b: PLAN G<A3b-row> (class 3, raw-c ruling 86).
     [Fact]
     public void ACallStoreFollowsSpecsPerArgumentRule()
     {
