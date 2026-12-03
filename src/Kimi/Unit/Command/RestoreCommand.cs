@@ -6,7 +6,6 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(RestoreCommand.Name, IsCommandGroup = true)]
 public sealed class RestoreCommand : ISimpleCommand
 {
     public const string Name = "restore";
