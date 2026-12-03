@@ -39,6 +39,10 @@ public sealed class CommandExecutionTest : IDisposable
     //   the projects (printed as a plain failure), at restore's lock line, and at the line that renders a toolchain failure (escaped).
     //   An OperationCanceledException the command's token did not cause (build's project line) is such an exception, not cancellation
     //   (IMPL 20.3: the command's token owns 130; PLAN G1650): fail-before 130 and "Command cancelled.".
+    // - CheckFaulted_Kd, a failed write of a record the command's own result writes (PLAN G1744; DIAGNOSTICS §6): the reader's error
+    //   (an unknown command; lsp's unknown option, before any protocol stream), an Input error's message (a missing input) and the
+    //   fault's record after the selected project's line failed; when the reader step's record fails as well, the fault arm records it
+    //   once more, the reader step running inside the try. Fail-before, each exception left the command.
     // No production seam: the console is the host's.
     [Theory]
     [InlineData("missing input", null, false, "Input not found")]
@@ -67,16 +71,27 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData("check selection", "Project: ", true, null)]
     [InlineData("emit selection", "Project: ", true, null)]
     [InlineData("restore lock line", "Dependency lock", true, null)]
+    [InlineData("unknown command", "Unknown command", true, null)]
+    [InlineData("unknown command, record", "Unknown command", true, null)]
+    [InlineData("missing input", "Input not found", true, null)]
+    [InlineData("selection, record", "Project: ", true, null)]
+    [InlineData("lsp", "Unknown option: ", true, null)]
     public async Task ACommandFailsByItsInputItsToolchainOrItsOwnFault(string origin, string? failingLine, bool faulted, string? message)
     {
         Assert.SkipUnless(origin != "no build" || TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
+        var console = new DiagnosticContractTest.DiagnosticConsole();
         Action fail = origin switch
         {
             "selection, unlisted" => () => throw new FormatException("The host's console failed."),
             "selection, not cancelled" => () => throw new OperationCanceledException("The host's console failed."),
+            "selection, record" or "unknown command, record" => () =>
+            {
+                console.LineAction = (nameof(DiagnosticCode.CheckFaulted_Kd), DiagnosticContractTest.DiagnosticConsole.Fail); // The fault's record.
+                DiagnosticContractTest.DiagnosticConsole.Fail();
+            },
             _ => DiagnosticContractTest.DiagnosticConsole.Fail,
         };
-        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = failingLine is null ? null : (failingLine, fail) };
+        console.LineAction = failingLine is null ? null : (failingLine, fail);
         var kimigayo = new Kimigayo(console);
         var project = Write(this.directory, "Hello");
         var exit = await this.Execute(origin, kimigayo, project);
@@ -109,10 +124,14 @@ public sealed class CommandExecutionTest : IDisposable
             console.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
-    [Fact]
-    public async Task ACancelledCommandReturns130()
+    // IMPL 20.3: a cancelled command returns 130 and says so. A failed write of that line is the command's fault (PLAN G1744): one
+    // CheckFaulted_Kd, and the exit stays 130 (fail-before, the exception left the command).
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Command cancelled.")]
+    public async Task ACancelledCommandReturns130(string? failingLine)
     {
-        var console = new DiagnosticContractTest.DiagnosticConsole();
+        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = failingLine is null ? null : (failingLine, DiagnosticContractTest.DiagnosticConsole.Fail) };
         var kimigayo = new Kimigayo(console);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
@@ -120,7 +139,8 @@ public sealed class CommandExecutionTest : IDisposable
         var exit = Environment.ExitCode;
         Environment.ExitCode = 0;
         Assert.Equal(130, exit);
-        Assert.Contains("Command cancelled.", console.Text, StringComparison.Ordinal);
+        Assert.Equal(failingLine is null, console.Text.Contains("Command cancelled.", StringComparison.Ordinal));
+        Assert.Equal(failingLine is null ? 0 : 1, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1);
     }
 
     // Kimigayo.RunEnded (Tatara unit SP1) runs once per run attempt, also when no program ran: here the build fails.
@@ -373,7 +393,11 @@ public sealed class CommandExecutionTest : IDisposable
 
                 break;
             case "unknown command":
+            case "unknown command, record":
                 await new DefaultCommand(kimigayo).Execute(["bulid"], token);
+                break;
+            case "lsp":
+                await new LspCommand(null!, kimigayo).Execute(["--bogus"], token);
                 break;
             case "restore without input":
                 await new RestoreCommand(kimigayo).Execute([], token);
