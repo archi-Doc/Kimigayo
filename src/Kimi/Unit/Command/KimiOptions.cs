@@ -20,9 +20,9 @@ namespace Kimi.Command;
 // PLAN G1624), are invalid; the inputs follow the synopsis (Read).
 // Invariants: each command and each option one row; a command takes the rows naming it (IMPL's, with restore's --Target, the
 // owner's O-527); each named command's row creates the command (CommandUnit.Product.Execute, which reads the command word), and the
-// command hands this reader every word after its name; consumers compare values exactly and use a row's first value. Prohibitions:
-// no command reads an option word itself, checks a word its synopsis states, or writes its synopsis or option list, and no other
-// copy of the rule; a new command adds a Commands row, a new option or removal a table row.
+// command hands this reader every word after its name; consumers compare values exactly, use a row's first value and run each check
+// on every value (SPEC 23.1.2). Prohibitions: no command reads an option word itself, checks a word its synopsis states, or writes
+// its synopsis or option list, and no other copy of the rule; a new command adds a Commands row, a new option or removal a table row.
 public class KimiOptions
 {
     // Each command but the default one, once, in IMPL 20.3's order: its name, the synopsis IMPL spells after it, its inputs: a
