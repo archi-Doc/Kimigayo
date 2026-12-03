@@ -496,12 +496,12 @@ public sealed partial class MirOriginsTest
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
     // (s2) at a call's region (m-s2-cond's s3-a2, V, and s3-a2-i, I): t's region q is mk's call region, bounded by p's `static` and,
-    // where s is ref, x's slot o; g reads it through t as its candidate against r, which w's well-formedness gives o where s is ref. Before,
-    // o's fit is unproven under no borrow, so q is still forming and g's failing chain is the nested-body limit; s3-a2-i keeps it (no
-    // premise names o).
+    // where s is ref, x's slot o; g reads it through t as its candidate against r, which w's well-formedness gives o where s is ref. The
+    // `let` fixes q, so it is no call region still forming (Binding.FormingCallRegion; FCR's F1): s3-a2-i's failing chain at it is its
+    // own record (no premise names o).
     [Theory]
     [InlineData(PairMk + "func k<s/T>(w: ref/Option<s/T> during r, x: s/T, p: ref/i32 during static) -> i32\n" + S3A2)]
-    [InlineData(PairMk + "func k<s/T>(w: ref/i32 during r, x: s/T, p: ref/i32 during static) -> i32\n" + S3A2, "Unsupported_Kd t")]
+    [InlineData(PairMk + "func k<s/T>(w: ref/i32 during r, x: s/T, p: ref/i32 during static) -> i32\n" + S3A2, "UnprovenOriginRelation_Kd t")]
     public void AConditionalEntryOfACallRegionIsJudgedUnderItsCondition(string source, params string[] problems)
         => Assert.Equal(problems, Origins(MirBuildTest.Compile(source + Main)));
 
