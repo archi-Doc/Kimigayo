@@ -17,7 +17,9 @@ public class CommandOptionsTest
     // is invalid in any spelling (O-526 Q3), and each occurrence's value that reads is kept (PLAN G1715); each command takes its rows
     // (IMPL 20.3, 20.5, 20.6.2; restore's --Target, O-527); a word of dashes alone is an input, and an option after it is read (O-526
     // Q2); the inputs follow the command's synopsis (IMPL 20.3; R9-M20): a placeholder takes any, tatara and lsp none, toolchain the
-    // word verify, compared exactly, and each other input or a missing word is its own error.
+    // word verify, compared exactly, and each other input or a missing word is its own error; on kimi's own line (the empty command,
+    // which has no row) the first word, when it is an input, is an unknown command after the invalid options, and an option word or an
+    // ill-formed word there is only its invalid option (IMPL 20.3; PLAN G1703).
     [Theory]
     [InlineData("check", "T --format json", "--Format=json", "T", "")]
     [InlineData("check", "T --FORMAT JSON", "--Format=json", "T", "")]
@@ -61,6 +63,11 @@ public class CommandOptionsTest
     [InlineData("lsp", "a b", "", "a b", "Unexpected input: a. Use kimi help lsp.|Unexpected input: b. Use kimi help lsp.")]
     [InlineData("toolchain", "Verify", "", "Verify", "Unexpected input: Verify. Use kimi help toolchain.")]
     [InlineData("lsp", "", "", "", "")]
+    [InlineData("", "bulid --Target x", "", "bulid x", "Unknown option: --Target|Unknown command 'bulid'. Use kimi help to list the commands.")]
+    [InlineData("", "-- --Debug true", "", "-- true", "Unknown option: --Debug|Unknown command '--'. Use kimi help to list the commands.")]
+    [InlineData("", "bulid x", "", "bulid x", "Unknown command 'bulid'. Use kimi help to list the commands.")]
+    [InlineData("", "--Target x", "", "x", "Unknown option: --Target")]
+    [InlineData("", "<D800> --Target x", "", "x", "Invalid argument 1: not well-formed UTF-16|Unknown option: --Target")]
     [InlineData("test", "T --filter A<D800> --Format json --list", "--Format=json;--list=true", "T", "Invalid argument 3: not well-formed UTF-16")]
     [InlineData("check", "T --x<D800>", "", "T", "Invalid argument 2: not well-formed UTF-16")]
     [InlineData("check", "P<D800>.kimiproj --Format json", "--Format=json", "", "Invalid argument 1: not well-formed UTF-16")]

@@ -28,11 +28,12 @@ public sealed class CommandExecutionTest : IDisposable
     // code, exit 1; an exception no result owns ends the command's own result as Faulted: one CheckFaulted_Kd (Exception), exit 1
     // (SPEC 23.2.3: an internal selection failure is Faulted; DIAGNOSTICS rule 9); cancellation returns 130. Rows, the expected record
     // first:
-    // - The message, no code: a missing input (build, check, restore), a directory without projects, the usage errors (build, build --Native,
-    //   restore's input, an unknown command), run's selection, the toolchain's calls (a missing manifest, run --no-build without a build
-    //   on a host that runs its Windows target, a missing executable), restore's lock write (an output failure naming the lock, then the
-    //   system's message, which is the host's: PLAN G1257), a malformed solution file and two files nested deeper than the configuration reader reads (the parse of a user's
-    //   file is the file's failure), and a project file check cannot read (the load's reason, PLAN G1010).
+    // - The message, no code: a missing input (build, check, restore), a directory without projects, the usage errors (build, build
+    //   --Native, restore's input), an unknown command (the reader's input error: PLAN G1703), run's selection, the toolchain's calls
+    //   (a missing manifest, run --no-build without a build on a host that runs its Windows target, a missing executable), restore's
+    //   lock write (an output failure naming the lock, then the system's message, which is the host's: PLAN G1257), a malformed
+    //   solution file and two files nested deeper than the configuration reader reads (the parse of a user's file is the file's
+    //   failure), and a project file check cannot read (the load's reason, PLAN G1010).
     // - CheckFaulted_Kd: the host's console throwing at the selected project's line (build with a type the toolchain's classification
     //   lists, which printed as a plain failure, and with one it does not, which escaped the command; check and emit), at the line after
     //   the projects (printed as a plain failure), at restore's lock line, and at the line that renders a toolchain failure (escaped).
@@ -617,6 +618,7 @@ public sealed class CommandExecutionTest : IDisposable
         // (the Middle's R4). Every word after a command's name is its reader's (R9-M20): --help is an option no command takes, help an
         // input, which the synopsis takes or reports (IMPL 20.3, 20.3.1). A | word is a word like any other, as a value, an input or the
         // command word (the owner's O-627 (a)), and lsp takes no option (IMPL 20.3: --debugwait is unknown).
+        // On kimi's own line the first word, an input, is an unknown command beside the invalid options (IMPL 20.3; PLAN G1703).
         // On a report row, the console is the row's whole text and standard output the row's output (test's summary line); standard
         // error is empty in every row, since the console is the host's.
         // A word that is not well-formed UTF-16 (<D800>, a lone surrogate; G1624, O-593 (a)) is an invalid option named by its position:
@@ -642,6 +644,7 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("check <lib> --Debug", 1, "report", "Missing value: --Debug")]
         [InlineData("check <lib> --Debug yes", 1, "report", "Invalid value: --Debug yes")]
         [InlineData("--Target x", 1, "report", "Unknown option: --Target")]
+        [InlineData("bulid --Target x", 1, "report", "Unknown option: --Target\nUnknown command 'bulid'. Use kimi help to list the commands.")]
         [InlineData("tatara --Target x", 1, "report", "Unknown option: --Target\nUnexpected input: x. Use kimi help tatara.")]
         [InlineData("run <lib> -- --no-build", 1, "console", "Input not found")]
         [InlineData("check <lib> \"--Target\" <win>", 0, "console", "")]
