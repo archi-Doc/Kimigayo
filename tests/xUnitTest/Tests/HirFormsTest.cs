@@ -53,6 +53,7 @@ public sealed partial class HirFormsTest
     private const string ByCaseBody = "        let local = value\n        _ = local\n";
     private const string ByCaseLive = "    let r = h@ref\n    h()\n    inspect(r)\n";
     private const string ByCaseResult = "    var h = func [value] () => value\n"; // A by-case Closure whose inferred result names ρ (SPEC 15.8.2).
+    private const string ParenthesizedPoint = "struct Point\n    public var x: i32\n    public init(x: i32) => self.x = x\n";
 
     // The programs AnAcceptedProgramLeavesNoDiscardRowUnsetOrFailed sweeps: every SPEC example variant without an expected record that the MIR
     // accepts too (Binding records none), the library and the milestone programs.
@@ -291,6 +292,38 @@ public sealed partial class HirFormsTest
             "\"adjust\" Temporary/None",
         ];
         Assert.Equal(expected, adjusted);
+    }
+
+    // SPEC 3.4.1, 14.2.2, 10.2 (PLAN G814-L): an adaptation recorded for a parenthesized operand, by an expected Type passed through the
+    // parentheses to the operand (pl, pj, ps, g2) or by its consumer at the group (g1, g3, g4), is the group's one row (AdaptationRows),
+    // which the consumer's Adjust reads: the Place is borrowed or read where it is, never acquired as a copy of the reference.
+    [Theory]
+    [InlineData("func k(c: bool, v: i32) -> i32\n    let s: ref/i32 = (v)\n    let z: i32 = s\n    return z\n", "None/SharedBorrow")]
+    [InlineData("func k(c: bool, v: i32, w: i32) -> i32\n    let s: ref/i32 = if c => (v) else => w\n    let z: i32 = s\n    return z\n", "None/SharedBorrow")]
+    [InlineData("func k(n: ref/i32) -> i32\n    let s: i32 = (n)\n    return s\n", "None/ReferentRead")]
+    [InlineData("func neg(b: ref/bool) -> bool => not (b)\n", "None/ReferentRead")]
+    [InlineData("func f(r: ref/i32) -> i32 => (r) + 1\n", "None/ReferentRead")]
+    [InlineData("func e(s: ref/(ref/string during a), t: string) -> bool => (s) == t\n", "None/ReferenceRead")]
+    [InlineData(ParenthesizedPoint + "func m(r: ref/(ref/Point during a)) -> i32 => (r).x\n", "None/ReferenceRead")]
+    public void AGroupReadsTheAdaptationRecordedForItsOperand(string source, string adjust)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        HirTables.Publish(c);
+        Assert.Empty(Problems(c, c.Kotonoha));
+        var group = HirTables.AdjustOf(Reachable(c.Kotonoha).OfType<ParenthesizedKoto>().Single());
+        Assert.Equal(adjust, $"{group.Acquire}/{group.Adaptation}");
+    }
+
+    // The generated code of AGroupReadsTheAdaptationRecordedForItsOperand's consumer forms: each reads its operand's referent.
+    [Fact]
+    public void AGroupedReadGeneratesTheRecordedRead()
+    {
+        const string Source = ParenthesizedPoint + "func f(r: ref/i32) -> i32 => (r) + 1\nfunc neg(b: ref/bool) -> bool => not (b)\n" +
+            "func e(s: ref/(ref/string during a), t: string) -> bool => (s) == t\nfunc m(r: ref/(ref/Point during a)) -> i32 => (r).x\n" +
+            "let n: i32 = 4\nlet yes = true\nlet a = \"x\"\nlet ra = a@ref\nlet p = Point.init(7)\nlet rp = p@ref\n" +
+            "require f(n@ref) == 5 and not neg(yes@ref) and e(ra@ref, \"x\") and m(rp@ref) == 7 else => $abort(\"groups\")\n";
+        ScalarEmissionTest.EmitFixture("ParenthesizedRecordedReads", Source, string.Empty);
     }
 
     // SPEC 3.5, 8.14: a bare Place whose Type's Copy is unproven needs a Move, Binding's TransferRequired_Kd (R6-check H1, DECISIONS

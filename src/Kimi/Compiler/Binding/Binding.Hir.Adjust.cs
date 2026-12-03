@@ -313,8 +313,8 @@ public sealed partial class Binding
         }
     }
 
-    // The Adjust of a child its consumer acquires or uses: an adaptation Binding recorded at the node itself (at its fixed expected Type,
-    // or as a receiver) wins over its consumer's operation, except Binding's in-place read of a selection (a shared borrow of the child's
+    // The Adjust of a child its consumer acquires or uses: an adaptation Binding recorded for the node (at it or at an operand its group
+    // delivers: one row, AdaptationRows; at its fixed expected Type, or as a receiver) wins over its consumer's operation, except Binding's in-place read of a selection (a shared borrow of the child's
     // own stored Type, IsSynthesizedAccess), which this use's exclusive borrow of the child or the child's claim overrides
     // (claimed: this use's operation's target or an earlier use needed exclusive capability of it, as the contract states, in some admitted
     // case or in every one, since the child has one Adjust; SPEC 4.7.1, 7.3). An erasure to its Function Type (SPEC 7.7.4) is the node's
