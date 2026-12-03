@@ -23,7 +23,7 @@ namespace Kimi.Compiler;
 //   which Binding.InheritedConformances builds for an inherited path; keyed by the path and the identity; a binding's Origin arguments
 //   never change what it stores inline), each with its summary: the abstract parts its storage reaches by value. A declared path's node
 //   walks its completed binding; an inherited path's walk is the edge to its source's node (InheritedBindingSource, the one owner of the
-//   source and its original identity) under the base clause's instance (SPEC 8.6.2; DECISIONS BU-141, R7-M<c6c-1>). Every node is a
+//   source and its original identity) under the base clause's instance (SPEC 8.6.2; DECISIONS BU-141, R7-M232). Every node is a
 //   root, declarations first. An instance at a by-value position adds the edge to its declaration and walks that summary under the
 //   instance; a completed projection adds the edge to its binding's node and walks that summary under the Subject. A node is invalid iff
 //   it lies on a cycle of the edges, a declaration and a binding alike.
@@ -288,7 +288,7 @@ public sealed partial class Binding
         }
     }
 
-    // A binding node of this run (SPEC 6.2, 8.6.2; DECISIONS BU-141, R7-M<c6c-1>): a declared path's node stores its completed binding, in
+    // A binding node of this run (SPEC 6.2, 8.6.2; DECISIONS BU-141, R7-M232): a declared path's node stores its completed binding, in
     // its subject declaration's terms, and a path with none has no node; an inherited path keeps a node of its own, whose walk is the edge
     // to its source's node (InheritedBindingSource) under the base clause's instance. So the heir is on a cycle the heir's base arguments
     // close, and its source is on every cycle it closes itself.

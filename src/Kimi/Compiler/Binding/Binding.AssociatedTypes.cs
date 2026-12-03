@@ -812,7 +812,7 @@ public sealed partial class Binding
             => new(type, null, incomplete, null, default, Completion.Provisional) { Undecided = undecided };
     }
 
-    // SPEC 8.6.2, 8.9.2 (DECISIONS R7-M<c6c-1>): the source path and original identity an inherited path's binding of `identity` comes from,
+    // SPEC 8.6.2, 8.9.2 (DECISIONS R7-M232): the source path and original identity an inherited path's binding of `identity` comes from,
     // with that binding on the base clause's instance. Each source's identity the base clause substitutes to `identity` is read
     // (ResolveAssociated): agreeing sources give the first source (the Type as last read), no such identity gives none, and a source with
     // no Type, one the base clause substitutes none for, or one that disagrees gives none, its outcome with no Type in `refusal`. The one

@@ -55,7 +55,7 @@ public sealed partial class Binding
     }
 
     // A projection a storage walk meets at a by-value position, read in the walking node's scope (SPEC 6.2, 8.2.3, 8.6.1; DECISIONS
-    // R7-M<c6c-2>): the one identity judge first, so a projection the scope identifies with another Type by a premise is that Type
+    // R7-M233): the one identity judge first, so a projection the scope identifies with another Type by a premise is that Type
     // (ClassForm; R7-C3, F's C2 ruling 304), a Type with no Subject; else its specification (ProjectionSpecification). One outcome, which
     // each walk reads by its own contract: the inline walk, a formation fact, reads the Type, Deferred included.
     private ProjectionOutcome ProjectionReading(BoundType projection, BindingScope scope, QuerySite site)
