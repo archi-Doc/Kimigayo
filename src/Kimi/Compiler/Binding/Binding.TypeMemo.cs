@@ -60,6 +60,12 @@ public sealed partial class Binding
     // ClearQuery): the one table whose query is not one walk's, its fixed inputs the declaration contexts' states during the request.
     private readonly TypeMemo<BoundType, byte> clearParts = new();
 
+    // RetainsBorrow's false answers (PLAN G140 U3), a walk whose visit also reads the declarations on its path, but only where it cuts at
+    // one already there: the value is the deepest path entry the false walk read (its path index and entry step; Entry 0 marks none), and
+    // a meet is a hit while that entry is still on the path. Its own table: StoredType's substitution begins other tables' queries, never
+    // this one.
+    private readonly TypeMemo<BoundType, (int Index, uint Entry)> borrowParts = new();
+
     // The query number after a query's: the one step every query-stamped memo advances by (TypeMemo.Begin, StructuralCompletion.Clear;
     // R7-N5 B6b, the Front's C6), the HIR publisher's publication number (FormReads, DECISIONS D-986) and the prerequisite walks' number
     // (PrerequisiteVisitRows, R7-N5 E). It skips 0, the number an absent row or entry carries, restarting at FirstQuery after
