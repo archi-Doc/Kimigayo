@@ -619,18 +619,44 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.True(this.Run(project, CheckMode.Test).Accepted);
     }
 
+    // SPEC 23.2.2, 23.4 (DECISIONS R9-M12, PLAN G1717): a failed product input does not swallow a later test read's pending input or the
+    // check's cancellation, which propagate; any other OperationCanceledException there is the check's fault, a Faulted check with one
+    // CheckFaulted_Kd at the project file. The cancelled row's token is cancelled at the read itself (a token cancelled earlier ends the
+    // check at its first token read, before any source). Fail-before: "not cancelled" propagated by its type, which the row expected as
+    // its cancelled row until G1717.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AFailedProductInputDoesNotSwallowPendingOrCancelledTestReads(bool cancelled)
+    [InlineData("pending")]
+    [InlineData("cancelled")]
+    [InlineData("not cancelled")]
+    public void ATestReadPassesOnlyAPendingInputOrTheChecksCancellation(string failure)
     {
         var project = this.WriteProject("PendingTest", ("main.kimi", Valid), settings: "TestSources={\"pending.kimi\"}");
         File.WriteAllBytes(this.PathOf("PendingTest", "main.kimi"), [0xff]);
         var path = this.PathOf("PendingTest", "pending.kimi");
-        Exception exception = cancelled ? new OperationCanceledException() : new PendingInputException(path);
-        var inputs = new FailingInputSource(path, exception);
-        var thrown = Record.Exception(() => this.Run(project, CheckMode.Test, inputs: inputs));
-        Assert.Same(exception, thrown);
+        using var cancellation = new CancellationTokenSource();
+        Exception exception = failure == "pending" ? new PendingInputException(path) : new OperationCanceledException();
+        CheckInputSource inputs = failure == "cancelled" ? new CancellingInputSource(path, cancellation) : new FailingInputSource(path, exception);
+        Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, project, inputs, out var loaded, out _));
+        CheckOutput? output = null;
+        var thrown = Record.Exception(() => output = CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Test, false, inputs, cancellation.Token));
+        if (failure == "pending")
+        {
+            Assert.Same(exception, thrown);
+            return;
+        }
+
+        if (failure == "cancelled")
+        {
+            Assert.Equal(cancellation.Token, Assert.IsType<OperationCanceledException>(thrown).CancellationToken);
+            return;
+        }
+
+        Assert.Null(thrown);
+        Assert.Equal(CheckOutcome.Faulted, output!.Outcome);
+        var fault = Assert.Single(output.Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.CheckFaulted_Kd), fault.Code);
+        Assert.Equal("System.OperationCanceledException: " + exception.Message, fault.Note);
+        Assert.Equal(SourceIdentity.FromPath(project), Location(output, fault));
     }
 
     [Fact]
@@ -927,6 +953,28 @@ public sealed partial class CheckServiceTest : IDisposable
         File.WriteAllText(Path.Combine(folder, "Leaf.kimiproj"), $"OutputKind=\"Library\" PackageId=\"leaf\" PackageVersion=\"1\" Targets={{\"{TargetProfile.Windows.Target}\"}}{tests}");
         File.WriteAllText(Path.Combine(folder, "main.kimi"), Valid);
         return this.WriteProject("App", ("main.kimi", Valid), settings, "Use={PackageId=\"leaf\" PackageVersion=\"1\" Project=\"../Leaf/Leaf.kimiproj\"}");
+    }
+
+    // The disk, but the read of one source cancels the check's token and throws its OperationCanceledException: a check cancelled at that
+    // read and not before it.
+    private sealed class CancellingInputSource(string cancelling, CancellationTokenSource cancellation) : CheckInputSource
+    {
+        public override bool Exists(string path) => Disk.Exists(path);
+
+        public override byte[] ReadAllBytes(string path) => Disk.ReadAllBytes(path);
+
+        public override SourceContent ReadSource(string path)
+        {
+            if (SourceIdentity.PathComparer.Equals(path, cancelling))
+            {
+                cancellation.Cancel();
+                cancellation.Token.ThrowIfCancellationRequested();
+            }
+
+            return Disk.ReadSource(path);
+        }
+
+        public override string[] GetFiles(string directory, string pattern) => Disk.GetFiles(directory, pattern);
     }
 
     private sealed class OverlayInputSource(Dictionary<string, string> overlays) : CheckInputSource
