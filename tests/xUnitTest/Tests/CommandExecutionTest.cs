@@ -2,6 +2,8 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Text;
 using System.Text.Json;
 using Kimi;
@@ -9,6 +11,7 @@ using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
+using Kimi.Testing;
 using Kimi.Unit;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -1097,6 +1100,58 @@ public sealed class CommandExecutionTest : IDisposable
                 Assert.Equal(0, document.RootElement.GetProperty("errors").GetArrayLength());
                 Assert.True(File.Exists(Path.Combine(run, ".kimi-test-run")));
                 Assert.False(File.Exists(Path.Combine(run, ".active")));
+            }
+        }
+
+        // Result retention's failure names the result root and the failure's type, never an entry it listed, which no read point checks
+        // (DECISIONS R9-M12; O-593 (a); PLAN G1720): over 11 marked runs, the oldest holding `name`, Prune fails at its deletion (a
+        // read-only file) or at its sizing (a subdirectory whose listing is denied) with one IOException, "<root>
+        // (UnauthorizedAccessException)", and no inner exception; RunnerFailed prefixes it with "Result retention failed: " as every
+        // runner step's. `Zq` is the well-formed twin. Fail-before: the runtime's UnauthorizedAccessException, which names `name` (the
+        // file's name, the subdirectory's full path). No production seam.
+        [Theory]
+        [InlineData("Zq<D800>", "deletion")]
+        [InlineData("Zq", "deletion")]
+        [InlineData("Zq<D800>", "sizing")]
+        [InlineData("Zq", "sizing")]
+        [SupportedOSPlatform("windows")]
+        public void RetentionNamesItsRootNeverAnEntryItListed(string name, string step)
+        {
+            Assert.SkipUnless(OperatingSystem.IsWindows(), "A read-only file and an access rule fail a delete and a listing on Windows.");
+            name = name.Replace("<D800>", "\uD800", StringComparison.Ordinal);
+            var root = Path.Combine(this.directory, "results");
+            Action? allow = null;
+            try
+            {
+                for (var i = 0; i < 11; i++)
+                {
+                    var run = Directory.CreateDirectory(Path.Combine(root, "run-" + Guid.NewGuid().ToString("N")));
+                    File.WriteAllText(Path.Combine(run.FullName, ".kimi-test-run"), "1");
+                    if (i == 0 && step == "deletion")
+                    {
+                        File.WriteAllText(Path.Combine(run.FullName, name), "x");
+                        File.SetAttributes(Path.Combine(run.FullName, name), FileAttributes.ReadOnly);
+                    }
+                    else if (i == 0)
+                    {
+                        allow = TestFolder.Deny(run.CreateSubdirectory(name), FileSystemRights.ListDirectory);
+                    }
+
+                    run.CreationTimeUtc = DateTime.UtcNow.AddDays(i - 30);
+                }
+
+                var failure = Assert.Throws<IOException>(() => TestResultStore.Prune(root));
+                Assert.Equal(root + " (UnauthorizedAccessException)", failure.Message);
+                Assert.DoesNotContain(name, failure.Message, StringComparison.Ordinal);
+                Assert.Null(failure.InnerException);
+            }
+            finally
+            {
+                allow?.Invoke();
+                foreach (var entry in Directory.EnumerateFileSystemEntries(root, "*", SearchOption.AllDirectories))
+                {
+                    File.SetAttributes(entry, FileAttributes.Normal);
+                }
             }
         }
 
