@@ -269,11 +269,13 @@ public partial class TypeDagScalingTest
     // check has a deadline and fails, never hangs; its asserts end at Binding, whose walks these are. SPEC 11.8, 15.2.3: proving a group
     // stored Property Owned walks each distinct part of its Type once per container entry on its path, whether the shared parts lie below
     // a declaration the walk re-enters through `rc` handles or in the Property's own Type (the instance collection then reports a settable
-    // non-scalar static as a capability gap, PLAN P42).
+    // non-scalar static as a capability gap, PLAN P42). SPEC 13.6.4: a runtime test asks whether its target or operand depends on an
+    // abstract part (runtimeTest).
     [Theory]
     [InlineData("staticHandles", 40)]
     [InlineData("mutualHandles", 40)]
     [InlineData("staticTuples", 40)]
+    [InlineData("runtimeTest", 40)]
     public async Task BindingWalksOfAClosedChainFinish(string shape, int size)
     {
         var source = Source(shape, size);
@@ -912,7 +914,7 @@ public partial class TypeDagScalingTest
                 }
 
                 return text.Append($"func f{size}<T>(x: T) -> ()\n    return\npublic func main() -> ()\n    f0<i32>(1)\n    return\n").ToString();
-            case "staticHandles" or "mutualHandles" or "staticTuples":
+            case "staticHandles" or "mutualHandles" or "staticTuples" or "runtimeTest":
                 var leaf = shape switch
                 {
                     "staticHandles" => "[0 of rc/D]",
@@ -924,6 +926,7 @@ public partial class TypeDagScalingTest
                 {
                     "staticHandles" => $"struct D\n    var f: Option<{item}> = .None\ngroup G\n    var s = D.init()\n",
                     "mutualHandles" => $"struct D\n    var f: Option<{item}> = .None\nstruct E\n    var d: D = D.init()\ngroup G\n    var s = E.init()\n",
+                    "runtimeTest" => $"struct S<T>\n    public init() => ()\nfunc probe(o: rc/S<{item}>) -> bool\n    return o is S<{item}>\n",
                     _ => $"group G\n    var s: {item} = {string.Concat(Enumerable.Repeat("mk(", size))}1{new string(')', size)}\n    func mk<T>(x: T) -> (T, T)\n        T is Copy\n        return (x, x)\n",
                 }).Append("public func main() -> ()\n    return\n").ToString();
             default:
