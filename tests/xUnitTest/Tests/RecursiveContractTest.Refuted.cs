@@ -598,6 +598,13 @@ public sealed partial class RecursiveContractTest
     // Decomposition through a Contract premise on a projection whose Contract states the clauses (T(G)'s pairs of Base's clauses supplied at
     // Self.Next leave K2's set undecided). PLAN G563's next step (b), the Decomposition over the supplier's own supply, accepts it.
     [InlineData("d3-dec-next", "contract Root\n    associate Next is Root\n    associate W\n    associate B\ncontract Base: Root\n    Self.(Root).W is Option<Self.(Root).B>\n    Self.(Root).W is Option<Option<Self.(Root).Next.(Root).B>>\ncontract K2: Root\n    Self.(Root).Next is Base\n    Self.(Root).W is Option<Self.(Root).B>\n    Self.(Root).W is Option<Option<Self.(Root).Next.(Root).B>>\n", "Unsupported_Kd: contract K2: Root")]
+    // Class 4 at the same boundary (G563-10 item 2, G563-11; d4's review, artifacts/units/g563/review-d4.md): invalid programs rejected with
+    // the located Unsupported_Kd in place of their Language record. rv-at-restate, I (SPEC 8.3.3; ps-at-grow's D): D's P.Up has no finite
+    // expansion, the independent record at D (8.2.3); K4 restates D's clause at Q, a D. rv-trans-next, I (SPEC 8.2.3 Decomposition, 8.3.3;
+    // ps-trans-grow's KG): KG's B has no finite expansion, the independent record at KG; K2 (C is i32, Next is a KG) is valid alone, and its
+    // T(G) holds KG's clauses supplied at its Self.Next: d3-dec-next's I counterpart.
+    [InlineData("rv-at-restate", "contract E\n    associate Next is E\n    associate Up\ncontract D\n    associate P is E\n    associate Next is D\n    Self.(D).P.(E).Up is Option<Self.(D).Next.(D).P.(E).Up>\ncontract K4\n    associate Q is D\n    associate Z\n    Self.(K4).Q.(D).P.(E).Up is Option<Self.(K4).Q.(D).Next.(D).P.(E).Up>\n", "Unsupported_Kd: contract D | Unsupported_Kd: contract K4")]
+    [InlineData("rv-trans-next", "contract KG\n    associate Next is KG\n    associate W\n    associate B\n    Self.(KG).W is Option<Self.(KG).B>\n    Self.(KG).W is Option<Option<Self.(KG).Next.(KG).B>>\ncontract K2\n    associate Next is KG\n    associate C\n    Self.(K2).C is i32\n", "Unsupported_Kd: contract KG | Unsupported_Kd: contract K2")]
     // Pinned at their current cell, not SPEC's (G563-9 item 2; PLAN's class 1 row naming both twins, fixed by G563's d4): an ancestor's
     // clause that closes a growing cycle only in its refiner's view stays accepted (I: in K's view Next is a K, so X is Option<Next.Next.Y>;
     // SPEC 8.3.3 makes it InvalidConstraint_Kd at K only). A refiner reads only its direct facts; the ancestor's passes are its own view's.
