@@ -6,14 +6,14 @@
 // verdicts (MirProgram.Drops), Binding's call retention (TyCtxt.Retains), published rows (TyCtxt.Published), what a value holds
 // (TyCtxt.Holdings), A4's key rows of the program version (MirEffects.Keys), the Origin stratum's causes and classes of the body it
 // judged before (MirOrigins.Causes, Refutes, Fixed; rule W, R4-M132), and W's key facts (TyCtxt.PlaceKey, OwnLayers, EntryType, ParameterKey, ReceiverKey, NoStore; its designation judge's
-// Leading and SameStructure; C-189, C-211).
+// SameStructure; C-189, C-211).
 // Output: each Loan conflict at its access, activation or Call's or Drop's effects, coded by A3 5's A6 table (CallReservationConflict_Kd
 // for a Loan in its reservation holder, CallActivationConflict_Kd or PlacementActivationConflict_Kd for an activation at a Call or at the
 // writeback write, else ComparisonLoanConflict_Kd, also for a value that keeps a guard candidate's guard-local Origin past its EndBorrow),
 // with the Loan's anchor, its witness's next use or the store that carries it, an activation's reservation and, inside an inline default
 // copy, the default's operation (Evaluated, the problem at the outermost omitting call; R4-M97) as facts, a failure whose events all lie in
-// one evaluation of a copy left to its template; Unsupported_Kd at a call or a Borrow or read it does not classify (a call whose W
-// reaches a holder the guard leaves undecided, MirWrites.Limit, R4-M147, and the cases of the rules below); OwnershipDepthLimit_Kd where a
+// one evaluation of a copy left to its template; Unsupported_Kd at a call or a Borrow or read it does not classify (the cases of the
+// rules below); OwnershipDepthLimit_Kd where a
 // check's verdict rests on a part past a walk's bound or on a call's retention limit (R4-M153: a borrowed root's Drop, a destroying call,
 // a store W or its referent leaves undecided there, A4's Deep at a call or Drop, and a conflict only drop-liveness gives, at the drop-live
 // holder's declaration); each a limit record at its operation also inside a copy, through MirReport; InternalInvariant_Kd at a Value
