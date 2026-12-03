@@ -65,9 +65,10 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // The pair loop's work limit (AnalysisBound.PassPairs; the owner's O-638 b, SPEC 8.3.3 Limits): each pass pair one decision enumerates
-    // and each Follows it runs spends one unit; past it the decision is Limited (MarkGrowingSets, RecordGrowingSets). 16 times the largest
-    // decision measured outside the fan-out hub (G563Hub32's 2,048; the whole suite's largest is 28), a power of two (F's G563-18).
-    internal const int PassPairLimit = 1 << 15;
+    // and each Follows it runs spends one unit; past it the decision is Limited (MarkGrowingSets, RecordGrowingSets). The smallest power
+    // of two at least 4 times the largest decided decision measured (G563Hub32's 2,048), so the fan-out hub at n = 4 (6,912) stays
+    // decided; the largest valid decision measured is 28 (the owner's O-640 (B), F's G563-21).
+    internal const int PassPairLimit = 1 << 13;
 
     // The nodes: (K, null) is K's first parameter node, registered first; (C, X) an associated position of any Contract (AssociatedNode).
     private readonly Dictionary<(BindingSymbol Contract, BindingSymbol? Associated), int> expansionNodes = new();
