@@ -40050,8 +40050,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     caller where the configuration's own check exists).
 - **R9-M31 A nil is no value (PLAN G1644)** (Middle, 2026-12-03; Major; under the owner's O-628 (c), IMPL 20.2 and SPEC 23.1.2;
   amends R9-M19 and R9-M15)
-  - Rule: a nil setting or record field is not written: the setting or field takes its Default, as an omitted key does (IMPL 20.2's
-    Default column; Tinyhand's member rule, under which a nil member keeps its initializer). A nil map entry, native target or
+  - Rule: a setting or record field written as nil takes its Default, as an omitted key does, and its key still meets the repeat,
+    unknown and removal checks (IMPL 20.2's Default column; Tinyhand's member rule, under which a nil member keeps its
+    initializer). A nil map entry, native target or
     array element is an ill-typed value (IMPL 20.2), one note at load naming its position. A member has two spellings of "not
     written" (no key, `null`): Principle 1 allows it for a distinct practical benefit, since Tinyhand, the format's own writer,
     writes `null` for every unwritten member, and that text loads.
