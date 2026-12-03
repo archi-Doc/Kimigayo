@@ -278,7 +278,6 @@ public sealed partial class TyCtxtTest
     [
         "(*p)@uniq Anchor 0: i32 X",
         "let n = match o@ref Projection 0: i32 S",
-        "let s = w@ref Inference -1:  Claimed",
         "let view = values[0..2] Projection 0: Slice<i32> S",
         "var b = (0, x@ref) Projection 0: i32 X",
         "var h = 4 Projection 0: i32 S",
@@ -950,17 +949,16 @@ public sealed partial class TyCtxtTest
         BoundType Kept(int i) => types.StoredParts(p[i], out _)[0]!;
     }
 
-    // SPEC 5.7 Origins ("the outer Origin of a borrow value ... in a body, a local's, to that borrow"), 15.6.5, 5.7 Fits and claims
-    // (PLAN G148 (1), the Origin-atom borrows): each Projection or Anchor atom lists the Borrows formed with it as their outer Origin,
-    // each Borrow of a local its own atom (SPEC 15.6.5: w's shared and exclusive borrows, S and X; x's two shared borrows), a part's
-    // borrow under its root's atom (b.0), a Slice view, a Subject and its by-reference binding, a capture's slot borrow, a raw Place's
-    // fresh anchor and the implicit argument borrows; a claim marks the Origin its Type states (s's region). Labels: originpub
-    // labels-r1.txt row1 (V); G922 tms labels.md #5.
+    // SPEC 5.7 Origins ("the outer Origin of a borrow value ... in a body, a local's, to that borrow"), 15.6.5 (PLAN G148 (1), the
+    // Origin-atom borrows): each Projection or Anchor atom lists the Borrows formed with it as their outer Origin, each Borrow of a local
+    // its own atom (SPEC 15.6.5: w's shared and exclusive borrows, S and X; x's two shared borrows), a part's borrow under its root's atom
+    // (b.0), a Slice view, a Subject and its by-reference binding, a capture's slot borrow, a raw Place's fresh anchor and the implicit
+    // argument borrows. Labels: originpub labels-r1.txt row1 (V); G922 tms labels.md #5; raw C C1b-2a took the claim out (SPEC 13.5.1).
     [Fact]
     public void ABodyAtomListsTheBorrowsFormedWithIt()
     {
         var c = MinimalEmissionTest.Analyze(BorrowsPrelude + "func row1()\n    var x = 1\n    var w: ref/i32 = x@ref\n    let s = w@ref\n" +
-            "    var q: raw/u8 during s = null\n    unsafe => q = w@raw@(raw/u8 during s)\n    inspect(s)\n    var r = w@uniq\n    inspect(r)\n" +
+            "    inspect(s)\n    var r = w@uniq\n    inspect(r)\n" +
             "    var b = (0, x@ref)\n    var t = b.0@uniq\n    inspect(t)\n    var values: [2 of i32] = [1, 2]\n    let view = values[0..2]\n" +
             "    inspect(view)\n    var o: Option<i32> = .Some(3)\n    let n = match o@ref\n        .Some(let m) => m\n        _ => 0\n" +
             "    var h = 4\n    let c = func [h@ref] () => ()\n    c()\n    let p = values@raw@raw/i32\n    unsafe\n        let e = (*p)@uniq\n" +
@@ -1026,20 +1024,20 @@ public sealed partial class TyCtxtTest
     // layer, marks the atom that layer states FittedIntoHolder (the raw fit's target; at swap's invariant position its value's too),
     // whatever form places it: an assignment (t6, t6t, the written-Type t6w, n01), a written-Type initializer (t4k), an argument through
     // Self's E (t6m) or a callee's own Origin (t6c), replace and swap (t6r, t6rx), a generic result (t6g), a Field write (t6f), a write
-    // through `h@uniq` (t6p), a conversion restating the Origin outside unsafe (t6x), a constructor's slot (d04, d04t: each operand of its
+    // through `h@uniq` (t6p), a constructor's slot (d04, d04t: each operand of its
     // meet), and a callee's clause relating an input raw layer's Origin to another (the raw fit's second source). ce2 isolates the clause
     // (`origin b outlives a`): `a and static` is a (SPEC 15.2.2), so a's solution is kx's Origin and every argument's raw Origin is its
     // parameter's, and x's projection is marked by the clause alone (store2's own body fit marks its `a`); its twin ce2t (`origin a
     // outlives b`, the shorter end on no raw layer) marks none. t6e does not isolate it: the clause also makes a's solution a meet (`a
     // and b`: the atoms of w's two Borrows, s's and the argument's, and of y's argument Borrow, each its own by SPEC 15.6.5), so h's
     // own argument fit marks every operand without it (store's body fit marks its `a`). t6's reassignment also as an overloaded call's
-    // argument (t6o) and in a Closure body (t6k). `null` and an equal Origin form none (p02, t08x, x01, d01, t9, t9k). h's layer states
+    // argument (t6o) and in a Closure body (t6k). `null` and an equal Origin form none (p02, x01, d01, t9, t9k). h's layer states
     // the atom `s@follow@raw` states, w's projection (which also carries SharedAddress), and `during s` names s's own region: by SPEC one Origin, the outer Origin of s's borrow (5.4, 15.2.1), which
     // Binding splits into two atoms (PathOrigin reads a `let` borrow's region as its initializer borrow's atom, the Origin expression the
     // let's own region), so t6w's, t6wn's and p10's initializers are raw fits too, a sound over-mark (labels.txt's addendum (2)). The
     // split is a PLAN open issue (Front); its removal unmarks t6wn and p10. Labels from SPEC (`G147\z6f2i\labels.txt`, before any run;
     // t6c's and t6e's forms after their invalid first forms; ce2 and ce2t `G147\z6f\dl\labels.txt`): the marked rows but ce2 I (h's layer
-    // may hold r's exclusive address of v, so put may store z's borrow in v), ce2, ce2t, t6wn, x01, d01, t9 and t9k V, p02, p10 and t08x
+    // may hold r's exclusive address of v, so put may store z's borrow in v), ce2, ce2t, t6wn, x01, d01, t9 and t9k V, p02 and p10
     // I for other reasons. Z6 Revision 8 (the owner's O-507 (B)): each such atom whose fitted value may write is also FittedExclusive (r's,
     // k's, u's exclusive addresses, the clause's `static` value in ce2); store's and store2's own `a` (their value b is kept only by `kb:
     // ref`) and the written-Type and raw-local twins' s (w's projection, kept only by s's shared borrow) are not.
@@ -1057,7 +1055,6 @@ public sealed partial class TyCtxtTest
     [InlineData(FitStore, FitHead + "var h = Wrap.init(s@follow@raw@raw/u8)|if c => store(h@uniq, r@follow@raw@raw/u8, w@ref, y@ref)" + FitTail, "func store(h: uniq/Wrap<raw/u8 during a>, q: raw/u8 during b, ka: ref/(ref/i32 during c) during a, kb: ref/i32 during b) Parameter 0:  FittedIntoHolder|var w: ref/i32 = x@ref Projection 0: ref/i32 S FittedIntoHolder, FittedExclusive|" + FitS + "|var y = 2 Projection 0: i32 S FittedIntoHolder, FittedExclusive")]
     [InlineData(FitClause + FitClauseCaller + "store2(kx, ks, hp@uniq, qs)|", "return", "func store2(ka: ref/i32 during a, kb: ref/i32 during b, h: uniq/(raw/u8 during a), q: raw/u8 during b) Parameter 0:  FittedIntoHolder|var x = 1 Projection 0: i32 S SharedAddress, FittedIntoHolder, FittedExclusive")]
     [InlineData(FitClauseT + FitClauseCaller + "store5(kx, ks, hp@uniq, kx@follow@raw@raw/u8)|", "return", "")]
-    [InlineData("", FitHead + "var h = Wrap.init(r@follow@raw@(raw/u8 during s))" + FitTail, "let s = w@ref Inference -1:  FittedIntoHolder, FittedExclusive")]
     [InlineData("func g(v: ()) => ()|func g(v: i32) => ()|", FitHead + "var h = Wrap.init(s@follow@raw@raw/u8)|if c => g(h = Wrap.init(r@follow@raw@raw/u8))" + FitTail, FitS)]
     [InlineData("", FitHead + "var h = Wrap.init(s@follow@raw@raw/u8)|let pr = r@follow@raw@raw/u8|let hr = h@uniq|var put2 = func [hr, pr] () => hr@follow = Wrap.init(pr)|if c => put2()" + FitTail, FitS)]
     [InlineData("", "var x = 1|var y = 2|var z = 3|var w: ref/i32 = x@ref|var v: ref/i32 = y@ref|var k = v@uniq|var r = w@uniq|let q: raw/u8 during k = r@follow@raw@raw/u8|var h = Wrap.init(q)|h.put(z@ref)|z = 5|inspect(w)", "var k = v@uniq Inference -1:  FittedIntoHolder, FittedExclusive")]
@@ -1067,7 +1064,6 @@ public sealed partial class TyCtxtTest
     [InlineData("", "var x = 1|var z = 3|var w: ref/i32 = x@ref|let s = w@ref|var h: Wrap<raw/u8 during s> = Wrap.init(s@follow@raw@raw/u8)|h.put(z@ref)|z = 5|inspect(w)", "let s = w@ref Inference -1:  FittedIntoHolder")]
     [InlineData("", "var x = 1|var z = 3|var w: ref/i32 = x@ref|var r = w@uniq|var h = Wrap.init(r@follow@raw@raw/u8)|h.put(z@ref)|z = 5|inspect(w)", "")]
     [InlineData("", "var x = 1|var z = 3|var w: ref/i32 = x@ref|let s = w@ref|let q: raw/u8 during s = s@follow@raw@raw/u8|var h = Wrap.init(q)|h.put(z@ref)|z = 5|inspect(w)", "let s = w@ref Inference -1:  FittedIntoHolder")]
-    [InlineData("", "var x = 1|var z = 3|var w: ref/i32 = x@ref|var r = w@uniq|var q: raw/u8 during r = null|unsafe => q = w@raw@(raw/u8 during r)|var h = Wrap.init(q)|h.put(z@ref)|z = 5|inspect(w)", "")]
     [InlineData("", "var x = 1|var z = 3|var w: ref/i32 = x@ref|var r = w@uniq|let c2 = r@ref|var h = Wrap.init(c2@follow@follow@raw@raw/u8)|h.put(z@ref)|z = 5|inspect(w)", "")]
     [InlineData("struct HD {s}|    var p: raw/u8 during s|    var k: ref/i32 during s|    var m: uniq/i32 during s|    public init(k: ref/i32 during s, m: uniq/i32 during s)|        self.p = k@follow@raw@raw/u8|        self.k = k|        self.m = m|    public func put<U>(self: uniq/Self, v: U) => ()|    public func store(self: uniq/Self)|        var z = 3|        self.put(z@ref)|        z = 5|", "return", "")]
     [InlineData(FitCell, "var z = 3|var b = (0, 1)|let s = b.0@ref|let a = s@follow@raw@raw/u8|var h = Cell.init(null, b.0@uniq)|h.put(z@ref)|z = 5|inspect(b)", "")]
@@ -1076,40 +1072,6 @@ public sealed partial class TyCtxtTest
     {
         string[] expected = marked.Length == 0 ? [] : marked.Split('|');
         Assert.Equal(expected, FitRows(declarations, body, Binding.LimitMarks.FittedIntoHolder));
-    }
-
-    // SPEC 5.7 Fits and claims, 13.5.5, 14.3 (G843): a claim, formed in an unsafe context in any admitted case, marks the Origin it states
-    // Claimed, a claim with an unproven fit also FittedIntoHolder; a fit marks as it does outside one, since an Unsafe Block relaxes no
-    // ownership check: a narrowing fit FittedIntoHolder, a fit of the same Origin nothing.
-    [Theory]
-    [InlineData("func g(y: raw/u64, r: ref/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(y: raw/u64, r: ref/u32) -> raw/u32 during r Input 1:  Claimed")] // claimMarkPlain
-    [InlineData("func f<s/T>(y: s/(u64), r: ref/u32) -> raw/u32 during r\n    s is raw\n    unsafe => return y@(raw/u32 during r)", "func f<s/T>(y: s/(u64), r: ref/u32) -> raw/u32 during r Input 1:  Claimed")] // claimMarkCase
-    [InlineData("func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r\n    return y@(raw/u32 during r)", "func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkOut
-    [InlineData("func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkIn
-    [InlineData("func f<s/T>(y: s/(raw/u64 during static), r: uniq/u32) -> raw/u32 during r\n    s is owner\n    return y@(raw/u32 during r)", "func f<s/T>(y: s/(raw/u64 during static), r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkCaseOut
-    [InlineData("func g(r: uniq/u32, y: raw/u64 during r) -> raw/u32 during r\n    return y@(raw/u32 during r)", "")] // fitSameOut
-    [InlineData("func g(r: uniq/u32, y: raw/u64 during r) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "")] // fitSameIn
-    [InlineData("func g(x: ref/u32, r: ref/u32, y: raw/u64 during x) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(x: ref/u32, r: ref/u32, y: raw/u64 during x) -> raw/u32 during r Input 1:  Claimed, FittedIntoHolder")] // unprovenClaimIn
-    public void AClaimMarksItsStatedOriginInEveryCase(string declarations, string marked)
-    {
-        var c = MinimalEmissionTest.Analyze(declarations + "\npublic func main() => ()\n");
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Equal(marked.Length == 0 ? [] : marked.Split('|'), BorrowRows(c).Where(static x => x.Contains("Claimed", StringComparison.Ordinal) || x.Contains("FittedIntoHolder", StringComparison.Ordinal)));
-    }
-
-    // G843: claimMarkRead, claimMarkCase's claim of an exclusive input borrow's Origin, has its plain twin's cell (SPEC 5.7, 13.5.5).
-    [Fact]
-    public void ACaseClaimOfAnExclusiveOriginHasThePlainClaimsCell()
-    {
-        static string Cell(string declarations)
-        {
-            var c = MinimalEmissionTest.Analyze(declarations + "\npublic func main() => ()\n");
-            return string.Join("|", c.Binding.Issues.Select(static x => x.Code.ToString()).Concat(BorrowRows(c).Where(static x => x.Contains("Claimed", StringComparison.Ordinal)).Select(static x => x[x.IndexOf(" Input", StringComparison.Ordinal)..])));
-        }
-
-        var plain = Cell("func g(y: raw/u64, r: uniq/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)");
-        Assert.Contains("Claimed", plain, StringComparison.Ordinal);
-        Assert.Equal(plain, Cell("func f<s/T>(y: s/(u64), r: uniq/u32) -> raw/u32 during r\n    s is raw\n    unsafe => return y@(raw/u32 during r)"));
     }
 
     // SPEC 5.7 Authority, 5.2.1 condition 3 under O-498 Q1 (i) (Z6 Revision 8; the owner's O-507 (B)): a value that may write (its Origin's

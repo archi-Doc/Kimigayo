@@ -1,12 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // The conversions of raw pointers and raw Places (SPEC 5.2.2, 5.4, 5.5): pointer casts, Typed Null Formation, the @raw address and
-// a borrow of a raw Place. CheckPointerClaim owns SPEC 5.4 and 5.7's fit-or-claim decision for each admitted case of a pointer
-// conversion, on the plain and case paths.
-// Inputs: the case's operand and target Types, their raw Origins, the unsafe context and the premise proof.
-// Outputs: outside an unsafe context, RawClaim None and CheckTypeUse's record and rows; inside one, RawClaim from that walk (a
-// conversion takes its strongest case), whose raw fit FittedIntoHolder reads as outside one.
-// Must not: let a reader decide a claim from the conversion kind, the operand's written Type or the context.
+// a borrow of a raw Place.
+// Inputs: the operand and target Types, their raw Origins and the operand's Place.
+// Outputs: the conversion's Type and binding kind.
 
 using Kimi.Compiler.Parsing;
 
@@ -61,7 +58,7 @@ public sealed partial class Binding
 
     // SPEC 5.4, 5.5: a pointer converts to another pointer Type or usize, and usize to a pointer, by the adaptation table's Pointer row
     // (ExplicitAdaptationPlan.PointerOperation, CheckAdaptationCase). SPEC 5.7: a pointer keeps its raw Origin unless the target states
-    // one (CheckPointerClaim, which reads the target after the stand-ins, so only an Origin it states).
+    // one.
     private BoundType? CompletePointerConversion(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target)
     {
         // SPEC 5.4: a Copy keeps the operand's Origins; a reinterpretation keeps the target omissions for inference (13.5.1); PLAN G203 (4).
@@ -95,30 +92,6 @@ public sealed partial class Binding
 
         conversion.ConversionBinding = operation;
         return Complete(conversion, completed);
-    }
-
-    // SPEC 5.7 Fits and claims: one admitted case of a pointer conversion whose target states a raw Origin. Outside an unsafe context
-    // no claim exists, and CheckTypeUse's one walk decides the fit or the error; inside one, the same walk (no rows, so A5 reports no
-    // claim) with the pass's raw fits answers Fit, otherwise Claim for an operand stating no raw Origin (S4 refutes it) and Unproven
-    // for one that states it. A null operand has the target's Type (PointerInput), so it fits.
-    private void CheckPointerClaim(ConversionKoto conversion, BoundType source, BoundType target)
-    {
-        var operand = source.RawOrigin;
-        if (target.RawOrigin is null)
-        {
-            return;
-        }
-
-        var fitted = this.types.Pointer(target.Components[0], operand);
-        if (!KotoHelper.IsUnsafeContext(conversion))
-        {
-            _ = this.CheckTypeUse(fitted, target, conversion.Left, OriginVariance.Covariant, out _);
-            return;
-        }
-
-        var claim = this.FitsTypeAt(fitted, target, conversion.Left, out _, this.rawFits) && !this.fitRested ? RawClaim.Fit
-            : operand is null ? RawClaim.Claim : RawClaim.Unproven;
-        conversion.RawClaim = claim > conversion.RawClaim ? claim : conversion.RawClaim;
     }
 
     // SPEC 5.2.2: a borrow of a raw Place recovers no owner or Loan. Its Origin is RawAnchor's, which fits every destination, a

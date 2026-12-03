@@ -13,7 +13,7 @@ public sealed partial class MirBorrowsTest
 {
     private const string PunForms = """
         func heap() -> raw/u8
-            unsafe => return Raw.allocate<u8>(8)@(raw/u8 during static)
+            return Raw.allocate<u8>(8)
         func stash(slot: raw/(raw/u8), value: raw/u8) => ()
         func punAt(p: raw/usize, v: usize)
             unsafe => *p = v
@@ -1025,18 +1025,6 @@ public sealed partial class MirBorrowsTest
                         (let q, let q2) => *(q@follow) = spare
                 kk = 2
             """,
-        ["sOriginLetOk"] = """
-                var other: raw/u8 = null
-                let ro = other@uniq
-                var y: i32 = 5
-                var w: ref/i32 = y@ref
-                var cell: raw/(raw/u8) during ro = null
-                unsafe
-                    let q = *(w@raw@raw/(raw/(raw/u8)))
-                    cell = q@(raw/(raw/u8) during ro)
-                    *cell = spare
-                kk = 2
-            """,
         ["sOriginGenSpareBad"] = """
                 var other: raw/u8 = null
                 let ro = other@uniq
@@ -1434,7 +1422,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("rvBorrowRelentTwiceBad", "")] // I at A4's text (5.5:172), V by S1-h18, h24 and h31; accepted early at A4 (the punned read goes, S2-h17-h19), FIRST A3a (O-614 (a))
     [InlineData("rvMatchPunTupleSharedBad", "")] // I at A4's text (5.5:172), V by S1-h18, h24 and h31; accepted early at A4 (the punned read goes, S2-h17-h19), FIRST A3a (O-614 (a))
     [InlineData("rvMatchPunTupleUniqBad", "")] // I at A4's text (5.5:172), V by S1-h18, h24 and h31; accepted early at A4 (the punned read goes, S2-h17-h19), FIRST A3a (O-614 (a))
-    [InlineData("sOriginLetOk", "")] // V at A4's text (S2-h2); I by C1b's formation record (S1-h33); raw C A4 removes the punned read's record (S2-h17-h19)
     [InlineData("sOriginGenSpareBad", "")] // V at A3a's text (S1-h18), FIRST raw C A3a (accepted early at A4, O-614 (a)); I by C1b's formation record (S1-h33), C1b's move (raw-c rulings 72, 73)
     [InlineData("absEnumUniqBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("sOriginGenReadOk", "")] // V, the read at a Type stating an Origin, no store; V at A3a's text, I by C1b's formation record (S1-h33), C1b's move (raw-c ruling 73)

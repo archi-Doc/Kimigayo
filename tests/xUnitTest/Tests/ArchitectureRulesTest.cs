@@ -24,11 +24,11 @@ public class ArchitectureRulesTest
         "Binding/TyCtxt.Instances.cs=1;Binding/TyCtxt.cs=1";
 
     private const string RawOriginRole = @"\.RawOrigin\b|\bPointer\((?:[^()]|\([^()]*\))*,";
-    private const string RawOriginRoleSites = "Binding/Binding.ClosureInstances.cs=1;Binding/Binding.Conversions.Raw.cs=7;" +
+    private const string RawOriginRoleSites = "Binding/Binding.ClosureInstances.cs=1;Binding/Binding.Conversions.Raw.cs=4;" +
         "Binding/Binding.DiagnosticTypes.cs=1;Binding/Binding.LocalRegions.Types.cs=2;" +
         "Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.OriginSummaries.cs=2;" +
         "Binding/Binding.PlaceAuthority.Raw.cs=1;" +
-        "Binding/Binding.RawOrigins.Borrows.cs=2;Binding/Binding.RawOrigins.Holder.cs=3;Binding/Binding.RawOrigins.Steps.cs=3;Binding/Binding.RawOrigins.cs=3;" +
+        "Binding/Binding.RawOrigins.Borrows.cs=1;Binding/Binding.RawOrigins.Holder.cs=3;Binding/Binding.RawOrigins.Steps.cs=3;Binding/Binding.RawOrigins.cs=3;" +
         "Binding/Binding.Storage.cs=3;Binding/Binding.TypeOrigins.cs=3;" +
         "Binding/Binding.TypeRelations.Origins.cs=5;Binding/Binding.TypeRelations.cs=2;" +
         "Binding/TyCtxt.Raw.cs=1;Binding/TyCtxt.Substitutions.cs=2;Binding/TyCtxt.cs=4";

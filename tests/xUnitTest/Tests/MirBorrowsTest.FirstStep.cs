@@ -536,7 +536,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["sConvFieldBad"] = """
             func s() -> raw/u8
-                unsafe => return Raw.allocate<u8>(8)@(raw/u8 during static)
+                return Raw.allocate<u8>(8)
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             struct PQ
                 public var p: raw/(raw/(raw/u8))

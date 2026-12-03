@@ -10,9 +10,8 @@ namespace Kimi.Compiler;
 // rulings 18, 19, 66 and 75; DECISIONS BU-243, Z6).
 // - Responsibility: for each Projection or Anchor atom, the Borrows Binding commits with it as their outer Origin (each such operand of a
 //   meet), each as RawMember(-1, referent, exclusive) by BorrowReferent of its Type, equal referents joining their modes, in commit order;
-//   and for any atom, its limit marks (LimitMarks, one value per named limit): Claimed where a published claim's Type states it (5.7 Fits
-//   and claims), SharedAddress where a published address whose authority is shared does (5.2.1 condition 3, 5.4), FittedIntoHolder
-//   where a raw fit's target does, or at an invariant position its value (5.7 under O-498 Q1 (i)), and FittedExclusive where a value
+//   and for any atom, its limit marks (LimitMarks, one value per named limit): SharedAddress where a published address whose
+//   authority is shared does (5.2.1 condition 3, 5.4), FittedIntoHolder where a raw fit's target does, or at an invariant position its value (5.7 under O-498 Q1 (i)), and FittedExclusive where a value
 //   that may write is fitted into a layer stating the atom, also through a region graph row's finite sources (5.7 Authority, Z6 Revision 8).
 // - Inputs: the borrow facts Binding commits (the facts HIR publishes, BU-27's HIR contract), each formed once by its writer, outside
 //   candidate trials and collected fits (FitConjunct's rule; G147 rulings 19, 25, 36, 37): the node's own facts at BindNode's end
@@ -23,7 +22,7 @@ namespace Kimi.Compiler;
 //   awaiting argument), an enum construction's payload operations by CompletePayloads (each at its write, before the payloads after
 //   it), a Closure's written capture entries by FormClosure (before its body); a recorded adaptation by the adaptations
 //   column's setter (AdaptationBorrow); and the conversions the HIR publisher publishes, whose limit marks the publisher forms
-//   (MarkLimits: a claim's Origin, ClaimedOrigin; an address's, where its Place's path, folded once by PlaceAuthority's PathFold, is
+//   (MarkLimits: an address's Origin, where its Place's path, folded once by PlaceAuthority's PathFold, is
 //   reached through shared, SPEC 15.6.2's shared layer anywhere on the path (a Deref through a `ref` or `objref` borrow, a pair layer in
 //   a shared case and a Slice element among them), or passes a conformance selection, SPEC 5.4 and 4.7.1 (a user index, an Array or
 //   Dictionary element: PathPrefix.Conformance)); and the pass's raw fits (Binding.ValueFits.cs' rawFits) and the region graph rows' finite
@@ -104,11 +103,6 @@ public sealed partial class Binding
     {
         None = 0,
 
-        // SPEC 5.7 Fits and claims: a published claim's Type states the atom. An address has no mode, so neither which borrow a claimed
-        // value's Origin is nor whether an address it carries lies in what that Origin covers is bounded (Z6's R2.3, named limit 1).
-        // Removal: per-layer address provenance in A5.
-        Claimed = 1,
-
         // SPEC 5.2.1 condition 3: a published address `P@raw` whose authority is shared states the atom: P's path is reached through
         // shared, or passes a conformance selection, through which the address selects `index` (SPEC 5.4, 4.7.1). It has no write
         // authority, which its members do not show, since an address forms no borrow fact (SPEC 5.4; Z6's R6.1; G147 ruling 72).
@@ -138,12 +132,6 @@ public sealed partial class Binding
 
     // The program part's rows as tests read them (TyCtxtTest), every pass's rows being their own part's.
     internal IEnumerable<KeyValuePair<BoundOrigin, BorrowList>> ProgramBorrows => this.programPart.Borrows;
-
-    // SPEC 5.7 Fits and claims: a claim, `E@(raw/U during o)` in an unsafe context with a case the premises do not prove a fit
-    // (RawClaim Claim or Unproven, CheckPointerClaim's verdict); its stated Origin, null for any other node (the publication's marks
-    // read it).
-    internal static BoundOrigin? ClaimedOrigin(Koto node)
-        => node is ConversionKoto { RawClaim: RawClaim.Claim or RawClaim.Unproven, Right.BoundType.RawOrigin: { } stated } ? stated : null;
 
     // The Borrows of `atom`, appended to `members`; false where the atom has no entry (its reader's limit, never a default). It reads no
     // mark (R6.2): the marks are AtomMarks'.
@@ -454,16 +442,12 @@ public sealed partial class Binding
         }
     }
 
-    // A published conversion's limit mark, one row per named limit (LimitMarks): Claimed, a claim's Origin (ClaimedOrigin);
-    // SharedAddress, an address's whose authority is shared: its Place's path, folded once (PathFold), is reached through shared (SPEC
-    // 15.6.2) or passes a conformance selection, through which the address selects `index` (SPEC 5.4).
+    // A published conversion's limit mark (LimitMarks): SharedAddress, an address's whose authority is shared: its Place's path, folded
+    // once (PathFold), is reached through shared (SPEC 15.6.2) or passes a conformance selection, through which the address selects
+    // `index` (SPEC 5.4).
     private void MarkLimits(ConversionKoto conversion)
     {
-        if (ClaimedOrigin(conversion) is { } claimed)
-        {
-            this.Mark(claimed, LimitMarks.Claimed);
-        }
-        else if (conversion is { ConversionBinding: ConversionBinding.Address, BoundType.RawOrigin: { } address } &&
+        if (conversion is { ConversionBinding: ConversionBinding.Address, BoundType.RawOrigin: { } address } &&
             this.PathFold(conversion.Left, []) is { Access: SemanticsKind.Ref } or { Conformance: true })
         {
             this.Mark(address, LimitMarks.SharedAddress);

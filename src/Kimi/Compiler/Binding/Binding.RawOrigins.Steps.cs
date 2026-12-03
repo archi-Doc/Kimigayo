@@ -121,7 +121,7 @@ public sealed partial class Binding
         var declared = written is { IsPointer: true };
         var complete = declared ? this.RawMembers(origin, new ReadOnlySpan<BoundType>(in holder), members) : this.AtomMembers(origin, members);
         var range = CollectionsMarshal.AsSpan(members)[first..];
-        complete = complete && !(declared ? LimitsDeclared(this.Marks(origin), range) : LimitsBinder(this.Marks(origin), range));
+        complete = complete && !(declared ? LimitsDeclared(this.Marks(origin)) : LimitsBinder(this.Marks(origin), range));
         if (!complete)
         {
             members.RemoveRange(first, members.Count - first);
@@ -165,19 +165,19 @@ public sealed partial class Binding
     private static bool Names(BoundOrigin? stated, BoundOrigin origin)
         => ReferenceEquals(stated, origin) || (stated?.Kind == OriginKind.Intersection && stated.Operands.Contains(origin));
 
-    // The named limits' rule at a declared layer (Z6's C1a, R7.1.2), the members read there given: a fit from another Origin, or a
+    // The named limits' rule at a declared layer (Z6's C1a, R7.1.2): a fit from another Origin, or a
     // value that may write fitted through a region graph row (the fit's source may carry more authority than the slot's keepers admit, SPEC
-    // 5.7 Fits and claims under O-498 Q1 (i); Revision 8), or a claim with an exclusive member (R2.3). An address past a shared path is
-    // no limit here: it writes less than the keepers admit (C2).
-    private static bool LimitsDeclared(LimitMarks marks, ReadOnlySpan<RawMember> members)
-        => (marks & (LimitMarks.FittedIntoHolder | LimitMarks.FittedExclusive)) != 0 || ((marks & LimitMarks.Claimed) != 0 && AnyExclusive(members));
+    // 5.7 Fits and claims under O-498 Q1 (i); Revision 8). An address past a shared path is no limit here: it writes less than the
+    // keepers admit (C2).
+    private static bool LimitsDeclared(LimitMarks marks)
+        => (marks & (LimitMarks.FittedIntoHolder | LimitMarks.FittedExclusive)) != 0;
 
     // The named limits' rule at the binder arm (Z6's C1a, R7.1, R6.8), the members read there given: a fit from another Origin or a
     // value that may write fitted through a region graph row (O-498 Q2 (b): the layer is read by its stated Origin only where nothing else
-    // is fitted into it; Revision 8), or a claim or an address past a shared path with an exclusive member.
+    // is fitted into it; Revision 8), or an address past a shared path with an exclusive member.
     private static bool LimitsBinder(LimitMarks marks, ReadOnlySpan<RawMember> members)
         => (marks & (LimitMarks.FittedIntoHolder | LimitMarks.FittedExclusive)) != 0 ||
-            ((marks & (LimitMarks.Claimed | LimitMarks.SharedAddress)) != 0 && AnyExclusive(members));
+            ((marks & LimitMarks.SharedAddress) != 0 && AnyExclusive(members));
 
     private static bool AnyExclusive(ReadOnlySpan<RawMember> members)
     {

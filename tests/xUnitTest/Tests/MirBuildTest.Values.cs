@@ -251,7 +251,7 @@ public sealed partial class MirBuildTest
 
     // SPEC 5.4 (PLAN G843): a pointer conversion to its operand's own Type after normalization is an ordinary Copy, an Identity built as a
     // Use of the operand: a same Type, a kept raw Origin, a stand-in Copy (13.5.1) and Typed Null Formation (5.1). A conversion to another
-    // pointer Type, to usize or from usize is a Pointer, a Proven Cast. None of them is a claim (RawClaim None or Fit, SPEC 5.7).
+    // pointer Type, to usize or from usize is a Pointer, a Proven Cast.
     [Theory]
     [InlineData("func f(p: raw/u64) -> raw/u64\n    return p@raw/u64\n", "Identity", "")] // sameType
     [InlineData("func f(p: raw/u64 during static) -> raw/u64 during static\n    return p@raw/u64\n", "Identity", "")] // keptOrigin
@@ -264,7 +264,7 @@ public sealed partial class MirBuildTest
         var c = Compile(declarations);
         Assert.Empty(c.Binding.Issues);
         var conversion = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<ConversionKoto>());
-        Assert.Equal((operation, true), (conversion.ConversionOf().Kind.ToString(), HirTables.PlanOf(conversion).RawClaim <= RawClaim.Fit));
+        Assert.Equal(operation, conversion.ConversionOf().Kind.ToString());
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "f");

@@ -2538,7 +2538,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("rcLentI", "")] // I at 10:5 until A3a (the address of w, S2-h2's own-value sentence: get stores h.0 through r into cell); V from A3a (S1-h18, S2-h5: `w@raw@raw/u8` carries nothing), FIRST A3a.
     [InlineData("adv3", "12:5")] // I at 12:5 (S1-h11 Calls; 15.3.5): Own<ref/i32>'s owning layer's pointee is stored content, so put may keep v in o.
     [InlineData("mk", "1:51 UnsatisfiedOriginRelation_Kd")] // 1:51: mk's body omits its raw Origin (C1a's); 7:5 went: V by S2-h2 and S2-h13 (a stated raw layer keeps no Loan), FIRST A3b.
-    [InlineData("mkClaim", "1:51 UnsatisfiedOriginRelation_Kd")] // As mk, the record at x@raw itself; 7:5 went, FIRST A3b.
     [InlineData("rcStatedS", "1:51 UnsatisfiedOriginRelation_Kd")] // 1:51: mk's body (C1a's); 12:5 went: V by S2-h2 and S2-h13 (a stated raw layer is no borrow and keeps no Loan), FIRST A3b; rc-stated-u's boundary.
     [InlineData("x10", "4:5; 4:5")] // V (S2's X10; 15.6.4): kept by the Origin retention of LentItem(step), not by a raw layer (B1d S3; PLAN open row).
     [InlineData("b1b1", "")] // V from S2-h4 (B1b): m, a Raw.allocate result, is no longer untied; O-60's reach (R4-M183) sent `*m = w` to E until A3a, which removes the exposed holders (S1-h18, S2-h31: a write through m retains nothing). FIRST A3a.
@@ -3612,18 +3611,6 @@ public sealed partial class MirBorrowsTest
             """,
         ["mk"] = """
             func mk(x: ref/u8 during a) -> raw/u8 during a => x@raw@raw/u8
-            func usep(p: raw/u8) => ()
-
-            func f()
-                var y: u8 = 1
-                let p = mk(x: y@ref)
-                y = 2
-                usep(p)
-
-            public func main() => f()
-            """,
-        ["mkClaim"] = """
-            func mk(x: ref/u8 during a) -> raw/u8 during a => x@raw@(raw/u8 during a)
             func usep(p: raw/u8) => ()
 
             func f()

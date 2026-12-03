@@ -12,7 +12,7 @@ public sealed partial class TyCtxtTest
 {
     // pStatedOk (G338's qPunOver, V) and pOver (I): the pun target's own layers with their stated step and pointee.
     private const string StatedSource =
-        "func s() -> raw/u8 during static\n    unsafe => return Raw.allocate<u8>(8)@(raw/u8 during static)\n" +
+        "func s() -> raw/u8\n    return Raw.allocate<u8>(8)\n" +
         "func put(target: uniq/(raw/u8) during a, q: raw/u8 during a) => ()\n" +
         "func keep(slot: raw/(raw/u8), value: raw/u8) => ()\n" +
         "func t(c: bool)\n    var kk: u8 = 1\n    let r = kk@uniq\n    var spare: raw/u8 = r@follow@raw\n    var other: raw/u8 = null\n" +

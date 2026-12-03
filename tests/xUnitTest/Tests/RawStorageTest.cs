@@ -54,11 +54,6 @@ public class RawStorageTest
     // keeps its stated Field for its own readers until C1b-2b removes it with the last of them.
     private const string LoanOnlyRemainder = "struct R<E> {source}\n    internal let at: raw/E\n    internal let loan: Loan<uniq/E during source>\n";
 
-    // A `during self` raw Field beside a scalar, and SPEC 5.7's Lens with a writable raw Field stating its slot (the final review's B1).
-    private const string SelfField = "struct B\n    internal var data: raw/u8 during self\n    internal var n: i32\n    public init()\n        self.data = null\n        self.n = 0\n";
-    private const string SlotField = "struct Lens {source}\n    internal let loan: Loan<ref/i32 during source>\n    internal var at: raw/i32 during source\n" +
-        "    public init(t: ref/i32 during source)\n        self.at = t@follow@raw\n        self.loan = Loan.init(t)\n";
-
     // The remainder's initializer from one exclusive element, and a pair taken from it by two raw Place borrows, written through.
     private const string PairInit = "    public init(target: uniq/E during source)\n        self.at = target@follow@raw\n        self.loan = Loan.init(target)\n";
 
@@ -483,7 +478,6 @@ public class RawStorageTest
     [InlineData("()", "b.arr = [null, null]")]
     [InlineData("()", "b.arr = [2 of null]")]
     [InlineData("()", "let c = Cell.Two((null, 1))")]
-    [InlineData("()", "let r = b@uniq\n    unsafe => r.data = fresh@(raw/u8 during r)")]
     [InlineData("()", "let w = b.data@move\n    b.data = null")]
     [InlineData("()", "let t = b.pair.0@move\n    b.pair.0 = null")]
     [InlineData("()", "let t = b.arr[0]@move\n    b.arr[0] = null")]
@@ -592,7 +586,7 @@ public class RawStorageTest
     [InlineData("RawOriginLegacyBlockRead", Block + "func use(fresh: raw/u8)\n    var b = Block.init()\n    let p: raw/u8 = b.data\npublic func main()\n    use(null)\n    Console.writeLine(\"BlockRead\")", "BlockRead\n")]
     [InlineData("RawOriginLegacyBlockNull", Block + "func use(fresh: raw/u8)\n    var b = Block.init()\n    b.data = null\npublic func main()\n    use(null)\n    Console.writeLine(\"BlockNull\")", "BlockNull\n")]
     [InlineData("RawOriginLegacyBlockCase", Block + "func use(fresh: raw/u8)\n    var b = Block.init()\n    let c = Cell.Some(null)\npublic func main()\n    use(null)\n    Console.writeLine(\"BlockCase\")", "BlockCase\n")]
-    [InlineData("RawOriginLegacyBlockClaim", Block + "func use(fresh: raw/u8)\n    var b = Block.init()\n    let r = b@uniq\n    unsafe => r.data = fresh\npublic func main()\n    use(null)\n    Console.writeLine(\"BlockClaim\")", "BlockClaim\n")]
+    [InlineData("RawOriginLegacyBlockWrite", Block + "func use(fresh: raw/u8)\n    var b = Block.init()\n    let r = b@uniq\n    unsafe => r.data = fresh\npublic func main()\n    use(null)\n    Console.writeLine(\"BlockWrite\")", "BlockWrite\n")]
     [InlineData("RawOriginLegacyBlockAggregates", Block + "func use(fresh: raw/u8)\n    var b = Block.init()\n    b.pair = (null, 2)\n    b.arr = [null, null]\n    b.pair.0 = null\n    let c = Cell.Two((null, 1))\npublic func main()\n    use(null)\n    Console.writeLine(\"BlockAggregates\")", "BlockAggregates\n")]
     [InlineData("RawOriginLegacyBlockChoose", Block + "func chooseRef(c: bool, a: ref/Block, b: ref/Block) -> ref/Block => if c => a else => b\nfunc readRef(c: bool, x: ref/Block, y: ref/Block) -> raw/u8 => chooseRef(c, x, y).data\nfunc chooseUniq(c: bool, a: uniq/Block, b: uniq/Block) -> uniq/Block => if c => a else => b\nfunc readUniq(c: bool, x: uniq/Block, y: uniq/Block) -> raw/u8 => chooseUniq(c, x, y).data\npublic func main()\n    var a = Block.init()\n    var b = Block.init()\n    require readRef(true, a@ref, b@ref) != null and readUniq(false, a@uniq, b@uniq) != null else => $abort(\"choose\")\n    Console.writeLine(\"BlockChoose\")", "BlockChoose\n")]
     [InlineData("RawOriginLegacyLensRead", RawPlaceAccessTest.LoanOnlyLenses + "func f(lens: ref/Lens<i32>) -> i32\n    unsafe => return *lens.at\nfunc g(lens: uniq/Lens<P>) -> ref/P during lens\n    unsafe => return (*lens.at)@ref\npublic func main()\n    let n: i32 = 5\n    let r = n@ref\n    let lens = Lens<i32>.init(r, r@follow@raw)\n    require f(lens@ref) == 5 else => $abort(\"lens\")\n    Console.writeLine(\"LensRead\")", "LensRead\n")]
@@ -617,23 +611,6 @@ public class RawStorageTest
     [InlineData(Remainder + "func take<E>(source: R<E> during a) -> uniq/E during a\n    unsafe => return source.at[0]@uniq")]
     [InlineData(Remainder + "func take<E>(source: R<E> during a) -> uniq/E during a\n    let state = source@move\n    unsafe => return state.at[0]@uniq")]
     public void ARawSlotHasAStepWhereverItsHolderIsHeld(string declarations)
-        => Assert.Empty(RawPointerSyntaxTest.Records(declarations));
-
-    // SPEC 5.7 Writing a Field, Typed paths (the final review's B1): a raw Field stating `self` or a slot, read or written through a
-    // dereference of a raw pointer stating an Origin (a typed path, a parameter, `static`, an element), checks as through one stating
-    // none: the old analysis compared the stored part's Type without raw Origins (the D5 exception, the owner's 「D5 例外を広げる
-    // (推奨)」), so no InternalInvariant_Kd remained.
-    [Theory]
-    [InlineData(SelfField + "func f(x: ref/B) -> raw/u8 during x\n    let p = x@follow@raw\n    unsafe\n        let q = (*p).data\n        return q")]
-    [InlineData(SelfField + "func f(x: ref/B, p: raw/B during x) -> raw/u8 during x\n    unsafe => return (*p).data")]
-    [InlineData(SelfField + "func f(x: ref/B) -> raw/u8 during x\n    let p = x@follow@raw\n    unsafe => return p[0].data")]
-    [InlineData(SelfField + "func f(x: uniq/B, p: raw/B during x)\n    unsafe => (*p).data = null")]
-    [InlineData(SelfField + "func f(p: raw/B during static)\n    unsafe => (*p).data = null")]
-    [InlineData(SelfField + "func f(x: uniq/B, p: raw/B during x, fresh: raw/u8)\n    unsafe => (*p).data = fresh@(raw/u8 during x)")]
-    [InlineData(SlotField + "func f(x: ref/Lens) -> raw/i32 during x\n    let p = x@follow@raw\n    unsafe => return (*p).at")]
-    [InlineData(SlotField + "func f(x: uniq/Lens, p: raw/Lens during x)\n    unsafe => (*p).at = null")]
-    [InlineData(SlotField + "func f(x: ref/Lens, p: raw/Lens during x) -> i32\n    unsafe => return *(*p).at")]
-    public void AStatedRawFieldThroughAStatedRawPointerChecks(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(declarations));
 
     // SPEC 5.2.2, 15.6.5 (bu23 S3): a raw Place borrow's Origin is its anchor, an inferred region, met with the pointer's Origin; the

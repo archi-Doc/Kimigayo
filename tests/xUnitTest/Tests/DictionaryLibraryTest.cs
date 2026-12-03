@@ -265,7 +265,7 @@ public class DictionaryLibraryTest
                 let address: usize = 4096
                 let expected = address@raw/u8
                 let concrete = func [address] (offset: isize) -> raw/u8
-                    unsafe => return address@raw/u8@(raw/u8 during static)
+                    return address@raw/u8
                 let erased: (isize) -> raw/u8 = concrete
                 require concrete(0) == expected and erased(0) == expected else => $abort("pointer result")
                 require invoke(erased@move) == expected else => $abort("forwarded result")

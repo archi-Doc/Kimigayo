@@ -33,12 +33,6 @@ public class RawPlaceAccessTest
     private const string Resource = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => Console.writeLine(\"drop\")\n";
     private const string View = "struct View {source}\n    public let item: ref/Resource during source\n    public init(item: ref/Resource during source) => self.item = item\n";
 
-    // SPEC 5.7's example as written.
-    private const string SpecLens = "struct Lens<T> {source}\n    internal let loan: Loan<ref/T during source>\n    internal let at: raw/T during source\n" +
-        "    internal init(target: ref/T during source)\n        self.at = target@follow@raw\n        self.loan = Loan.init(target)\n" +
-        "func read(lens: ref/Lens<i32>) -> i32\n    unsafe => return *lens.at\nfunc clear(lens: uniq/Lens<i32>)\n    unsafe => *lens.at = 0\n" +
-        "func adopt(pointer: raw/i32) -> raw/i32 during static\n    unsafe => return pointer@(raw/i32 during static)";
-
     // A destroyed Res prints whether it was destroyed in place, its address equal to its `home`.
     private const string Res = "struct Res\n    public var home: usize = 0\n    drop\n" +
         "        if self@raw@usize == self.home => Console.writeLine(\"in place\") else => Console.writeLine(\"moved\")\n" +
@@ -464,11 +458,6 @@ public class RawPlaceAccessTest
     [InlineData("func f<s/T>(x: s/i32) -> i32\n    s is ref or uniq\n    let p = x@follow@raw\n    unsafe => return *p")]
     public void NoRawOriginDeniesAnAccess(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(LoanOnlyLenses + declarations));
-
-    // SPEC 5.7's example: `clear`'s write is undefined behavior, no compile-time error.
-    [Fact]
-    public void TheSpecLensHasNoError()
-        => Assert.Empty(RawPointerSyntaxTest.Records(SpecLens));
 
     // SPEC 15.6.2: a safe shared layer inside a pointee still grants Read only: the write through the pointee's `ref` Field is denied by
     // that layer, not by a raw Origin.

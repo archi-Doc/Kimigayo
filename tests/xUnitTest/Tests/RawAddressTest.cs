@@ -89,12 +89,12 @@ public class RawAddressTest
     }
 
     // SPEC 5, 5.4 (G843): a pointer conversion of a Place Copies its operand, raw/T being Copy for every pointee (a pair layer's, a Type
-    // parameter's), with no unsafe context for @usize and a claim inside one; a warm bind of each allocates nothing.
+    // parameter's), with no unsafe context for @usize or a reinterpretation; a warm bind of each allocates nothing.
     [Theory]
     [Trait("Purpose", "Allocation")]
     [InlineData("func f<s/T>(p: raw/(s/u64 during a)) -> usize\n    s is ref or uniq\n    return p@usize\n")] // pairPointee2
     [InlineData("func g<T>(p: raw/T) -> usize\n    return p@usize\n")] // genericPointee
-    [InlineData("func h()\n    var x: u64 = 1\n    unsafe\n        let q = x@raw@(raw/u32 during static)\n")] // plainClaimIn
+    [InlineData("func h()\n    var x: u64 = 1\n    let q = x@raw@raw/u32\n")] // plainReinterpret
     public void APointerConversionCopiesItsOperandWithoutAllocation(string declarations)
     {
         var c = MinimalEmissionTest.Analyze(declarations + "public func main() => ()\n");

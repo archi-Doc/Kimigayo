@@ -13,8 +13,8 @@ public sealed partial class MirBorrowsTest
         func usep<T>(p: raw/T) => ()
         func write(target: uniq/(raw/u8) during a, q: raw/u8 during a) => ()
         func writek(target: uniq/(raw/u8) during a, k: ref/u8, q: raw/u8 during a) => ()
-        func heap() -> raw/u8 during static
-            unsafe => return Raw.allocate<u8>(8)@(raw/u8 during static)
+        func heap() -> raw/u8
+            return Raw.allocate<u8>(8)
         func pun(p: raw/usize, v: usize)
             unsafe => *p = v
         func writet(target: uniq/(raw/u8) during a, q: (raw/u8 during a, i32)) => ()
@@ -83,8 +83,8 @@ public sealed partial class MirBorrowsTest
         func writec<F>(target: uniq/(raw/u8) during a, q: (raw/u8 during a, F))
             F is Callable<() -> ()>
             q.1()
-        func mks(p: raw/u8) -> raw/u8 during static
-            unsafe => return Raw.allocate<u8>(8)@(raw/u8 during static)
+        func mks(p: raw/u8) -> raw/u8
+            return Raw.allocate<u8>(8)
         func usew(v: (raw/u8, u64)) => ()
         func writeTup(target: uniq/((raw/u8, u64)) during a, q: raw/u8 during a) => ()
         func endOk()
@@ -109,9 +109,6 @@ public sealed partial class MirBorrowsTest
         func parenNullOk()
             var spare: raw/u8 = null
             write(spare@uniq, (null))
-        func staticNullOk()
-            var spare: raw/u8 = null
-            write(spare@uniq, null@(raw/u8 during static))
         func defaultNullOk()
             var spare: raw/u8 = null
             writed(spare@uniq)
@@ -196,22 +193,6 @@ public sealed partial class MirBorrowsTest
             pun(q@raw@raw/usize, heap()@usize)
             let q2 = q
             write(spare@uniq, q2)
-            kk = 2
-        func calledBad()
-            var kk: u8 = 1
-            let r = kk@uniq
-            var spare: raw/u8 = r@follow@raw
-            var q: raw/u8 during static = null
-            unsafe => q = mk(null)@(raw/u8 during static)
-            write(spare@uniq, q)
-            kk = 2
-        func allocatedBad()
-            var kk: u8 = 1
-            let r = kk@uniq
-            var spare: raw/u8 = r@follow@raw
-            var q: raw/u8 during static = null
-            unsafe => q = Raw.allocate<u8>(8)@(raw/u8 during static)
-            write(spare@uniq, q)
             kk = 2
         func punnedBad()
             var kk: u8 = 1
@@ -786,10 +767,10 @@ public sealed partial class MirBorrowsTest
     // a raw parameter's stated layer writes the holders that Origin's Loans name, whose storage end or whole write ends what it put there,
     // so a null q leaves nothing in E (the Ok rows, each an error at spare's end or the write before the fix, and at `kk = 1` in
     // unrelatedOk). Null is A5's must-null fact, the empty argument set (PLAN G598; SPEC 5.1, 5.3, 5.4, 5.7 Fits): held, parenthesized,
-    // claimed to `static`, a default, joined, copied, replaced after a heap address, displaced by zero, or only borrowed shared (5.2.1
+    // a default, joined, copied, replaced after a heap address, displaced by zero, or only borrowed shared (5.2.1
     // condition 3), each an error at spare's declaration before. An exposed holder (a non-shared pointer to it formed anywhere in the
     // body) and a call result are never null, so a scalar written through a raw pointer A5 does not follow, a store over q, a heap address
-    // on one arm, a later iteration, in a Tuple, from a call or from Raw.allocate keeps E (the Bad rows from punnedBad to allocatedBad,
+    // on one arm, a later iteration or in a Tuple keeps E (the Bad rows from punnedBad to copiedPunBad,
     // dev's records; tuplePunnedBad, a Scalar at a Tuple's whole address, is accepted from B1a (S2-h3) and adds no reach from raw C A4
     // (S2-h17-h19): MirBorrowsTest.Puns' ARawPunAddsNoReach). A null A5 cannot prove at the
     // store stays dev's false error under the owner's exception O-60 (DECISIONS R4-M183):
@@ -821,7 +802,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("constructorOk", "")]
     [InlineData("heldNullOk", "")]
     [InlineData("parenNullOk", "")]
-    [InlineData("staticNullOk", "")]
     [InlineData("defaultNullOk", "")]
     [InlineData("joinedNullOk", "")]
     [InlineData("copiedNullOk", "")]
@@ -836,8 +816,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("loopHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("tupleHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("copiedPunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("calledBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("allocatedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("readBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("readWhole", "")] // V by readBad's text (S2-h2); a whole, non-raw read of spare, which (V) and (L) do not touch. Its 6:5 (ST-3's residue in A3b's design) went before A3b's base, with readBad's.
     [InlineData("constructorReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)

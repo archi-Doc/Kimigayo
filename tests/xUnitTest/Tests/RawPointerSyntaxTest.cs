@@ -67,7 +67,6 @@ public class RawPointerSyntaxTest
     [InlineData("enum Cell\n    Some(raw/i32 during self)\n    None")]
     [InlineData("func f(b: ref/i32, p: Option<raw/i32 during b>) => ()")]
     [InlineData("func f(b: ref/i32, p: raw/(raw/i32 during b)) => ()")]
-    [InlineData("func f(p: raw/i32) -> raw/i32 during static\n    unsafe => return p@(raw/i32 during static)")]
     [InlineData("func f<T>(x: T)\n    T is raw/i32 during static\n    ()")]
     public void AWrittenRawOriginIsStated(string declarations)
         => Assert.Empty(Records(declarations));
@@ -173,7 +172,6 @@ public class RawPointerSyntaxTest
     // value whose unstated Origin does not outlive the stated one. An invariant position relates both ways.
     [Theory]
     [InlineData("func adopt(pointer: raw/i32) -> raw/i32 during static\n    return pointer", "UnsatisfiedOriginRelation_Kd: pointer")]
-    [InlineData("func adopt(pointer: raw/i32) -> raw/i32 during static => pointer@(raw/i32 during static)", "UnsatisfiedOriginRelation_Kd: pointer")]
     [InlineData("func f(r: ref/i32, p: raw/i32)\n    let q: raw/i32 during r = p", "UnsatisfiedOriginRelation_Kd: p")]
     [InlineData("func g(b: ref/i32, p: raw/i32 during b) => ()\nfunc f(b: ref/i32, q: raw/i32) => g(b, q)", "UnsatisfiedOriginRelation_Kd: q")]
     [InlineData("func f(r: ref/i32, a: uniq/Array<raw/i32 during r>)\n    let b: uniq/Array<raw/i32> = a", "UnsatisfiedOriginRelation_Kd: a")]
@@ -183,14 +181,30 @@ public class RawPointerSyntaxTest
         => Assert.Equal([record], Records(declarations));
 
     [Theory]
-    [InlineData("func adopt(pointer: raw/i32) -> raw/i32 during static\n    unsafe => return pointer@(raw/i32 during static)")]
     [InlineData("func f(r: ref/i32, p: raw/i32 during r) -> raw/i32 => p")]
-    [InlineData("func f(r: ref/i32, p: raw/i32 during r) -> raw/i32 during r => p@(raw/i32 during r)")]
-    [InlineData("func f(r: ref/i32) -> raw/i32 during r => null@(raw/i32 during r)")]
     [InlineData("func g(p: raw/i32) => ()\nfunc f(r: ref/i32, p: raw/i32 during r) => g(p)")]
     [InlineData("func f(r: ref/i32, p: raw/i32 during r) -> raw/u8 during r => p@raw/u8")]
     public void DroppingOrKeepingARawOriginIsAFit(string declarations)
         => Assert.Empty(Records(declarations));
+
+    // SPEC 13.5.1: an adaptation target's outer Semantics chain states no Origin, a raw layer's included, so a claim `E@(raw/U during o)`
+    // is one MisplacedSyntax_Kd at the claim's layer, inside or outside an unsafe context, for `self` and `static` and in a generic body;
+    // the claim is no unsafe operation, so an unsafe block holding only it adds no UnnecessaryUnsafeBlock_Kd.
+    [Theory]
+    [InlineData("func f(r: ref/i32, p: raw/i32) -> raw/i32\n    let q = p@(raw/i32 during r)\n    return q", "2:16")]
+    [InlineData("func f(p: raw/i32) -> raw/i32\n    unsafe => return p@(raw/i32 during static)", "2:25")]
+    [InlineData("func adopt(pointer: raw/i32) -> raw/i32 => pointer@(raw/i32 during static)", "1:53")]
+    [InlineData("struct B\n    let data: raw/i32 during self\n    public init()\n        unsafe => self.data = Raw.allocate<i32>(1)@(raw/i32 during self)\n    drop\n        unsafe => Raw.release(self.data)", "4:53")]
+    [InlineData("func f<T>(a: ref/T, p: raw/T) -> raw/T\n    var q: raw/T = null\n    unsafe => q = p@(raw/T during a)\n    return q\nfunc g()\n    let x: i32 = 1\n    let r = f<i32>(x@ref, x@raw)", "3:22")]
+    [InlineData("struct G<T>\n    internal var d: raw/T during self\n    public init() => self.d = null\n    public func get(self: ref/Self, p: raw/T) -> raw/T\n        var q: raw/T = self.d\n        unsafe => q = p@(raw/T during self)\n        return q\nfunc h()\n    let g = G<i32>.init()\n    let x: i32 = 1\n    let r = g@ref.get(x@raw)", "6:26")]
+    [InlineData("func f<s/T>(y: s/(u64)) -> u32\n    s is raw\n    let q = y@(raw/u32 during static)\n    unsafe => return *q", "3:16")] // pairClaimOut
+    [InlineData("func f<s/T>(y: s/(raw/u64)) -> u32\n    s is owner or raw\n    let q = y@(raw/u32 during static)\n    unsafe => return *q", "3:16")] // twoCaseClaimOut
+    [InlineData("func f(p: raw/i32) -> usize\n    unsafe => return (p@(raw/i32 during static))@usize", "2:26")]
+    [InlineData("func f(p: raw/(raw/u8)) -> raw/(raw/u8)\n    unsafe => return p@(raw/(raw/u8) during static)", "2:25")]
+    public void AClaimIsAnAdaptationOrigin(string declarations, string at)
+        => Assert.Equal(
+            [$"{nameof(DiagnosticCode.MisplacedSyntax_Kd)} {at}"],
+            DiagnosticCorpus.LocatedRecords(declarations + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2))));
 
     // SPEC 5.7, 15.3.5 (B′ §8 keep-rebuilds): an instance, a closure's inferred result and a Semantics case view keep a raw Origin, so an
     // invariant position still compares it.
@@ -359,7 +373,7 @@ public class RawPointerSyntaxTest
     [Fact]
     public void NoObligationNamesARawOnlyOrigin()
     {
-        const string Source = "struct Buffer\n    internal let data: raw/i32 during self\n    public init() => unsafe => self.data = Raw.allocate<i32>(1)@(raw/i32 during self)\n" +
+        const string Source = "struct Buffer\n    internal let data: raw/i32 during self\n    public init() => unsafe => self.data = Raw.allocate<i32>(1)\n" +
             "func shared(b: ref/Buffer) -> raw/i32 => b.data\nfunc pass(r: ref/i32, p: raw/i32 during r) -> raw/i32 => p\n" +
             "func local(n: i32)\n    let r = n@ref\n    let p: raw/i32 during r = null\n    let q: raw/i32 = p\npublic func main() => ()\n";
         var c = MinimalEmissionTest.Analyze(Source);
@@ -391,31 +405,6 @@ public class RawPointerSyntaxTest
         Assert.NotNull(result.RawOrigin);
         Assert.False(Binding.IsLocalRegion(result.RawOrigin!));
     }
-
-    // SPEC 5.4, 5.7: a provable claim needs no unsafe context, so an unsafe block holding only it is unnecessary; an unprovable one needs it.
-    [Theory]
-    [InlineData("func f(r: ref/i32, p: raw/i32 during r) -> raw/i32 during r\n    unsafe => return p@(raw/i32 during r)", "UnnecessaryUnsafeBlock_Kd: unsafe")]
-    [InlineData("func f(r: ref/i32, p: raw/i32) -> raw/i32 during r\n    unsafe => return p@(raw/i32 during r)", null)]
-    [InlineData("func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "UnnecessaryUnsafeBlock_Kd: unsafe")] // fitMarkIn
-    [InlineData("func g(x: ref/u32, r: ref/u32, y: raw/u64 during x) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", null)] // unprovenClaimIn
-    public void AClaimNeedsAnUnsafeContextOnlyWhenItIsNoFit(string declarations, string? record)
-        => Assert.Equal(record is null ? [] : [record], Records(declarations));
-
-    // SPEC 13.5.5, 5.4, 5.7 Fits and claims (G843): a pair binder's case whose operand is a pointer, in the raw case or the owner case, is a
-    // fit or a claim as on the plain path: outside an unsafe context a claim is an Origin relation error in each admitted case (23.1.2), and
-    // two cases' equal records are one (twoCaseClaimOut);
-    // inside one it is formed and uses the block's permission (14.3).
-    [Theory]
-    [InlineData("func f<s/T>(y: s/(u64)) -> u32\n    s is raw\n    let q = y@(raw/u32 during static)\n    unsafe => return *q", "UnsatisfiedOriginRelation_Kd: y")] // pairClaimOut
-    [InlineData("func f<s/T>(y: s/(raw/u64)) -> u32\n    s is owner\n    let q = y@(raw/u32 during static)\n    unsafe => return *q", "UnsatisfiedOriginRelation_Kd: y")] // ownerClaimOut
-    [InlineData("func f<s/T>(y: s/(raw/u64)) -> u32\n    s is owner or raw\n    let q = y@(raw/u32 during static)\n    unsafe => return *q", "UnsatisfiedOriginRelation_Kd: y")] // twoCaseClaimOut
-    [InlineData("func f<s/T>(y: s/(u64)) -> u32\n    s is raw\n    var r: u32 = 0\n    unsafe\n        let q = y@(raw/u32 during static)\n        r = *q\n    return r", "")] // pairClaimIn
-    [InlineData("func f<s/T>(y: s/(raw/u64)) -> u32\n    s is owner\n    var r: u32 = 0\n    unsafe\n        let q = y@(raw/u32 during static)\n        r = *q\n    return r", "")] // ownerClaimIn
-    [InlineData("func f<s/T>(y: s/(u64)) -> raw/u32 during static\n    s is raw\n    unsafe => return y@(raw/u32 during static)", "")] // pairClaimLint
-    [InlineData("func f<s/T>(y: s/(u64), r: ref/u32) -> raw/u32 during r\n    s is raw\n    unsafe => return y@(raw/u32 during r)", "")] // claimMarkCase
-    [InlineData("func f<s/T>(y: s/(raw/u64 during static), r: uniq/u32) -> raw/u32 during r\n    s is owner\n    return y@(raw/u32 during r)", "")] // fitMarkCaseOut
-    public void EachCaseOfAPointerConversionIsAFitOrAClaim(string declarations, string records)
-        => Assert.Equal(records.Length == 0 ? [] : records.Split('|'), Records(declarations));
 
     // PLAN G765: a Phantom slot's failing cases are rows reused between passes, so a warm rebind of the rejected declaration allocates
     // nothing, for an unconditional slot and for one Phantom in the case its instance selects (SPEC 5.7, 15.3.5, 23.1.2).
