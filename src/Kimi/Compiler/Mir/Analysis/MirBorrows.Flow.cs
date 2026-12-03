@@ -21,12 +21,12 @@ internal sealed partial class MirBorrows
     private int entryCount;
 
     // E's stores by location (SPEC 7.2.3's stores into storage the body does not own; DIAGNOSTICS' `Store`): the union of what its
-    // entries put into E, each element at its tier (DECISIONS R4-M252), from its last plan, gathered where every entry is added
+    // entries put into E, from its last plan, gathered where every entry is added
     // (AddSlot), so a plan pays only its entries at E. A location's last plan in the forward solve is on its
     // converged state, as the replay's is, so from the solve's end every reached location holds the replay's sets. The transfer is
     // monotone in what a location stores into E (W's targets and received values grow with the state; Keep's covered-only stores are a
     // subset of its referents), so an element that entered a head's state from an earlier carry of a predecessor is in that
-    // predecessor's converged stores too. Read by R26-borrow's place (MirBorrows.Defaults' DefaultStores, its decided entries) and by the
+    // predecessor's converged stores too. Read by R26-borrow's place (MirBorrows.Defaults' DefaultStores) and by the
     // Store witness of what a check found in E (MirBorrows.Witnesses' EStore, every entry).
     private int[] eStores = [];
 
@@ -158,10 +158,10 @@ internal sealed partial class MirBorrows
 
         var through = last == count - 1 ? pointer : 0; // A write of the whole referent (rule W's write-through).
         var written = this.writeCount > 0 ? this.WriteStored(state, last < count - 1) : 0;
-        foreach (var (target, _, _, by) in this.refs) // Every holder, whatever its mode, each at its entry's tier (a receipt).
+        foreach (var (target, _, _) in this.refs) // Every holder, whatever its mode.
         {
-            var arrived = this.sets.At(this.Arrive(target, receiving, false, through, value), by);
-            this.AddSlot(target, arrived, this.sets.At(this.Arrive(target, receiving, false, through, own), by), JoinedThrough, issue);
+            var arrived = this.Arrive(target, receiving, false, through, value);
+            this.AddSlot(target, arrived, this.Arrive(target, receiving, false, through, own), JoinedThrough, issue);
             if (written != 0 && this.slotWrites[target] >= 0)
             {
                 this.AddSlot(this.slotWrites[target], written, 0, Joined, issue: false); // Its write slot (MirBorrows.Holders' WriteSlots).

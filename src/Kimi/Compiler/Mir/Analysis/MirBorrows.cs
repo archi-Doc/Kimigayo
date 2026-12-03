@@ -79,9 +79,6 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     private const int Built = 3; // The element of the marker Φ_B, written only into write slots by Store, direct or through a Deref: a value that is no call's result (MirBorrows.Holders' WriteStored; R4-M250).
     private const int Markers = 4; // The element of local 0's marker, after Φ_E to Φ_B: local L's is Markers + L, which its role decides (Marker).
 
-    // Φ_E's own entry, decided: the tier Φ_N's reach gives E's first reach, where no entry reached E (MirBorrows.Reach; DECISIONS R4-M252).
-    private static readonly TieredElement EscapedDecided = new(Escaped, false);
-
     private readonly MirLoanSets sets = new();
     private MirBody body = null!;
     private MirProgram program = null!;

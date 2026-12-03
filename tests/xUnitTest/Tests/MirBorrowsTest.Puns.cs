@@ -217,7 +217,7 @@ public sealed partial class MirBorrowsTest
             kk = 2
         """;
 
-    // The per-entry tier's forms (ARawPunAddsNoReach; DECISIONS R4-M252): the declarations, then the forms.
+    // The per-entry tier's forms (ARawPunAddsNoReach; DECISIONS R4-M252, the tier gone at raw C A3a): the declarations, then the forms.
     private const string TierForms = """
         func usep<T>(p: raw/T) => ()
         func stash(slot: raw/(raw/u8), value: raw/u8) => ()

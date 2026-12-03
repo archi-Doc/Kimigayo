@@ -141,7 +141,7 @@ internal sealed partial class MirBorrows
     }
 
     // The store through one output: W from its argument's value (at a referent store, its first step alone; R4-M143), each holder taking its
-    // storage's record (Received) at the tier of its receipt (Deliver; DECISIONS R4-M252). With covering inputs (Cover), W from theirs too (PLAN G338); an argument whose value names
+    // storage's record (Received) (Deliver). With covering inputs (Cover), W from theirs too (PLAN G338); an argument whose value names
     // nothing (null, or a raw value: SPEC 5) has no first step of its own (MirBorrows.Reach's ReachesE). A Drop's drops store through the same path (MirBorrows.Destructions). `plan` is
     // the retention `written` belongs to, a Call's or a drop row's: the walk composes as it does (walkComposes).
     private void Keep(ulong[] state, in MirTerminator call, CallRetention plan, OutputRetention written)
@@ -166,8 +166,8 @@ internal sealed partial class MirBorrows
     }
 
     // The one delivery of a store's walk (Keep's): into each target W reached, what the output's store puts there (Received), arriving at
-    // the receiving Type through the value `through` (Arrive), Φ_N besides into a holder, each at the target's reach (rested where no
-    // decided entry reached it: W's ViaDecided; DECISIONS R4-M252); into a target's write slot the values the output sources (Sourcing).
+    // the receiving Type through the value `through` (Arrive), Φ_N besides into a holder; into a target's write slot the values the output
+    // sources (Sourcing).
     private void Deliver(ulong[] state, in MirTerminator call, OutputRetention written, BoundType? receiving, int through)
     {
         var sourced = this.writeCount > 0 ? this.Sourcing(written) : 0;
@@ -176,7 +176,6 @@ internal sealed partial class MirBorrows
             var target = this.targets[t];
             var value = this.Arrive(target, receiving, false, through, this.Received(state, call, written, target));
             value = target == Escaped ? value : this.sets.Union(value, this.unformedSet); // W writes exposed holders and E only (Written).
-            value = (this.writingVia[target] & ViaDecided) != 0 ? value : this.sets.Rest(value);
             this.AddSlot(target, value, 0, JoinedThrough, issue: false);
             if (sourced != 0 && this.slotWrites[target] >= 0)
             {
@@ -268,7 +267,7 @@ internal sealed partial class MirBorrows
             var operand = this.Input(call, this.slotPositions[i]);
             var position = this.slotPositions[i];
             this.limit |= (entry.Undecided & ~entry.Proven & (1UL << Math.Min(i, 63))) != 0 && (record.Kinds[i] & RetentionKind.Value) == 0 &&
-                this.sets.Elements(this.Retained(state, operand, position, RetentionKind.Value)) is [.., var last] && last.Element >= this.loanBase;
+                this.sets.Elements(this.Retained(state, operand, position, RetentionKind.Value)) is [.., var last] && last >= this.loanBase;
         }
 
         return entry.Proven;

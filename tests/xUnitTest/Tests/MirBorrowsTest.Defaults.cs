@@ -308,14 +308,14 @@ public sealed partial class MirBorrowsTest
                 ) => ()
                 """));
 
-    // R26-borrow reads its Loans' tier (R4-M198's undecided class; PLAN G793): a Reborrow of the slot that a Closure stores through its
+    // R26-borrow reads its Loans (PLAN G793): a Reborrow of the slot that a Closure stores through its
     // environment's pointer, past a u16 written at the Closure's address (its layout is not promised, IMPL 21.1.2), is kept by nothing:
     // V from B1a (S2-h3: a raw argument retains nothing), so keepU is valid and keepB's verdict rests on no write, its kept Reborrow's
     // record alone; the one Loan the result also keeps is decided (keepS); an exclusive Borrow
     // of the slot fails R26-access in every layout (keepX). Controls: no write (keepN) and a store through a parameter (keepE), whose
     // record is at the store (SPEC 7.2.3 as clarified by O-254 Q2 A). keepN is valid: `other`, a raw layer without an Origin the call
-    // writes, retains nothing the call stores through it (S2-h2/h3; V, FIRST A2). The tier is an entry's (DECISIONS R4-M252): a decided
-    // store of rz beside `other`, which rests on the u16 write, placed its record at the store until raw C A3a. From A3a a write through a
+    // writes, retains nothing the call stores through it (S2-h2/h3; V, FIRST A2). Until raw C A3a a store of rz beside `other`, decided
+    // at its entry's tier (DECISIONS R4-M252; the tier went at A3a), placed its record at the store. From A3a a write through a
     // raw pointer makes no storage retain anything (SPEC 5, S1-h18), so keepE's and the rest rows' stores keep nothing past entry: keepE
     // and restStoreOnly are valid, and restBeside keeps its result's record alone (FIRST A3a; the store records went).
     [Fact]
