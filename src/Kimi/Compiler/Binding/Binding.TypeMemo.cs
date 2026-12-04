@@ -37,9 +37,9 @@ public sealed partial class Binding
 
     private readonly TypeMemo<BoundType, BoundType?> closedParts = new(); // CloseNestedTypes' images.
 
-    // The images of the leaf rewrites, WithoutRawOrigins, WithUnstatedOrigins, WithoutUnstated, SubstituteStoredOrigins, PublishedResult and
-    // ResolveLocalResultOrigins (DECISIONS BU-58, BU-63; PLAN G492-a (ii)), RegionValuesAt, and LocalBorrowType's opening of a `let`
-    // local, whose answer mints a part's regions the first time the query meets it (a function of the part within its query).
+    // The images of the leaf rewrites, WithoutRawOrigins, SubstituteStoredOrigins, PublishedResult and ResolveLocalResultOrigins
+    // (DECISIONS BU-58, BU-63; PLAN G492-a (ii)), RegionValuesAt, and LocalBorrowType's opening of a `let` local, whose answer mints a
+    // part's regions the first time the query meets it (a function of the part within its query).
     private readonly TypeMemo<BoundType, BoundType?> rewrittenParts = new();
 
     // Viewed's images of a declared Type's parts as its function's body sees them (PLAN G935 c3-2), each keyed by its depth too: the depth

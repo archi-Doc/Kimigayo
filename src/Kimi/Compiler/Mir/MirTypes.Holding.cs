@@ -61,8 +61,8 @@ internal readonly record struct MirHoldingKey(BoundType Type, bool Stored, Bound
 /// <param name="Writes">What a call may write past it (None where it holds no Loan).</param>
 /// <param name="Writable">Whether it reaches storage past its own writable.</param>
 /// <param name="Unstated">Whether its own storage, within the walk's bound, holds storage its Type does not state (Past's arms that
-/// decide by what an entry holds: an erased environment, a layer a declaration wrote without an Origin, a `during self` layer's values
-/// of Origins that may keep an exclusive Loan; SPEC 5.7 Calls, 15.6.4; the owner's O-13 Q3 (a); DECISIONS BU-46, BU-225).</param>
+/// decide by what an entry holds: an erased environment, a `during self` layer's values of Origins that may keep an exclusive Loan;
+/// SPEC 5.2.1 Calls, 15.6.4; the owner's O-13 Q3 (a); DECISIONS BU-225).</param>
 internal readonly record struct MirHolding(MirOutcome Loan, MirWrites Writes, bool Writable, bool Unstated);
 
 // What a value may hold: raw authority (HoldsRaw) and Loans with what a call may write past them (HoldsLoans), each a walk of its parts.

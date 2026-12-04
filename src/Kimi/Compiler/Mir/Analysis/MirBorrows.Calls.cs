@@ -9,7 +9,7 @@ namespace Kimi.Compiler.Mir;
 // is: a local W reaches at its first step (the argument's direct Loans or receiver entries name it) the output's root (Own), E reached there its
 // root and everything past it (Own and Reached.All), E reached past a holder Reached.All (through one reading layer's kept entry alone,
 // that entry: MirBorrows.Reach's ReadPart), and a local reached past a holder the Reached entry whose Type, in the view's case and
-// Origin-erased, is that of the storage by which W reached it (the reading layer's pointee or referent where W read the holder before it at
+// Origin-erased, is that of the storage by which W reached it (the reading layer's referent where W read the holder before it at
 // a reading key, MirBorrows.Reach's ReadPart; else the Place the reaching Loan names, Revision 8) (PastEntry, ReachedEntry; Reached.All
 // where none names it, never the Abstract entry; none where the reading borrow's storage has no entry), joined over the ways the walk
 // reached it. A Closure callee's call receiver is its input at position call.Count, the
@@ -192,7 +192,7 @@ internal sealed partial class MirBorrows
 
     // The value a holder W reached receives through one output (DECISIONS R4-M154): each input's value by its kinds in the records of the
     // ways the walk reached the holder (Keep's), their pairs judged (Solved); an output's records untie nothing (Join). Past another
-    // holder, the record is the Reached entry of the storage by which W reached it (PastEntry: a reading layer's pointee or referent, or
+    // holder, the record is the Reached entry of the storage by which W reached it (PastEntry: a reading layer's referent, or
     // the reaching Loan's Place, Revision 8); E's is All, but one reading layer's kept entry where the walk reached E only through it
     // (ReadPart; Written).
     private int Received(ulong[] state, in MirTerminator call, OutputRetention written, int target)
@@ -290,7 +290,7 @@ internal sealed partial class MirBorrows
     }
 
     // The record a holder W reached past another holder receives (DECISIONS R4-M154, Revision 8): the storage by which W reached it, the
-    // reading layer's pointee or referent where W read the holder before it at a reading key (MirBorrows.Reach's ReadPart), else the
+    // reading layer's referent where W read the holder before it at a reading key (MirBorrows.Reach's ReadPart), else the
     // Place a Loan reaching the holder names, the holder its root; the holder takes the Reached entry of that storage's Type
     // (ReachedEntry); All where none names it, or where W reached it by storages of several Types (All joins every entry, so it bounds
     // their join); none where the reading borrow's storage has no entry (ReadPart gives no Type there; past a raw layer stating no Origin

@@ -33,9 +33,8 @@ public enum OriginKind : byte
     // Types, never in an instance's stored Types; every read replaces it (Binding.ReadHolder).
     Holder,
 
-    // SPEC 5.7 (DECISIONS BU-24, BU-46): the Origin a raw layer without `during` counts as stating, which every Origin outlives; in
-    // relations and their records (Binding.UnstatedRelation), and on a kept part's raw layer its declaration writes without `during`
-    // (Binding.WithUnstatedOrigins), never in any other Type.
+    // SPEC 5.7 (DECISIONS BU-24): the Origin a raw layer without `during` counts as stating, which every Origin outlives; only in
+    // relations and their records (Binding.UnstatedRelation), never in a Type.
     Unstated,
 
     // SPEC 15.3.4 (DECISIONS BU-100): the Origin of a slot of a binding set that a Constraint names, that its declaration holds and that

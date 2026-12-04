@@ -24,11 +24,10 @@ internal enum MirViolation : byte
     Entry, // An edge into a region, the body or an Inlined scope's locations, elsewhere than its first location, or from it into that block.
     Diverged, // A read, move or borrow, where runtime edges reach, of a Temp whose only writes are diverging Calls' destinations (G131).
     NeverWrite, // A Temp of Type Never written by other than an unadapted Copy or Move of a Never Place, an Opaque value or a diverging Call.
-    Local, // Local 0 is not the Return local, an Arg local does not directly follow it, a local has a Type stating Unstated (a kept part's
-    // mark only, DECISIONS BU-46), or a Result local is no Temp of local 0's Type or is read other than by the whole Move into _0 that
-    // delivers it (R4-M132); _0 or an Arg of no Type other than exactly where Binding failed its signature slot, a receiver of no Type,
-    // a slot of no Type accessed other than whole as no reader judges its Type (PLAN G1073), or a Field step of no Type other than
-    // written (PLAN G1184).
+    Local, // Local 0 is not the Return local, an Arg local does not directly follow it, or a Result local is no Temp of local 0's Type
+    // or is read other than by the whole Move into _0 that delivers it (R4-M132); _0 or an Arg of no Type other than exactly where
+    // Binding failed its signature slot, a receiver of no Type, a slot of no Type accessed other than whole as no reader judges its Type
+    // (PLAN G1073), or a Field step of no Type other than written (PLAN G1184).
     Scope, // A scope that its outer scope does not precede, or a source outside the scopes.
     StorageLocal, // StorageLive of a Place other than a Var or Temp local, or StorageDead of one other than a Var, Temp or Arg local.
     EndBorrowLocal, // EndBorrow of a Place other than a reference local.
@@ -88,7 +87,6 @@ internal sealed partial class MirValidator(TyCtxt types)
     private readonly MirCases cases = new(types);
     private readonly List<(MirRvalue Site, SourceInfo Source, int Block)> caseSites = []; // The body's case sites, its Adapts and PairAcquire Uses (Views).
     private readonly MirReach reach = new();
-    private readonly HashSet<BoundType> parts = new(ReferenceEqualityComparer.Instance); // StatesUnstated's scratch (the Local row).
     private byte[] writes = []; // Per local, its writes' kinds.
     private ulong[] blockViews = []; // In a body with a case branch, per block the views whose walk reaches it (Views).
 
@@ -113,7 +111,7 @@ internal sealed partial class MirValidator(TyCtxt types)
         Array.Clear(this.writes, 0, body.Locals.Length);
         this.caseSites.Clear();
         this.accesses.Clear();
-        var checker = new Checker(body, findings, this.Unknown(body), this.Ensured(body), this.accesses, this.caseSites, this.writes, this.parts, types);
+        var checker = new Checker(body, findings, this.Unknown(body), this.Ensured(body), this.accesses, this.caseSites, this.writes, types);
         if (!checker.Tables())
         {
             body.HasFinding = findings.Count > count;
@@ -185,7 +183,6 @@ internal sealed partial class MirValidator(TyCtxt types)
         List<(int Block, int Slot, SourceInfo Source)> accesses,
         List<(MirRvalue Site, SourceInfo Source, int Block)> caseSites,
         byte[] writes,
-        HashSet<BoundType> parts,
         TyCtxt types) : IMirUses
     {
         private readonly TyCtxt.CopyFacts copies = types.Copies(body.Key.Decl); // The body definition's, resolved once per body (BU-88).
