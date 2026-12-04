@@ -164,7 +164,7 @@ public sealed partial class Binding
         // A call Binding selected has its complete plan; no call is no plan.
         static bool Planned(InvocationKoto? call, out CallPlan? plan)
         {
-            plan = call?.CallStorage;
+            plan = call is null ? null : HirTables.CallStorage(call);
             return call is null || (plan is not null && Complete(plan));
         }
 

@@ -292,7 +292,7 @@ public sealed partial class Binding
     private BoundType? BindEntryRequirement(ForKoto source, BindingScope scope, BoundType subject, Koto operand, BindingSymbol entry)
     {
         var entryCall = HirTables.EntryCall(source);
-        if (entryCall?.CallStorage?.Pin?.Receiver is not { } receiver || !ReferenceEquals(receiver, operand))
+        if (entryCall is null || HirTables.CallStorage(entryCall)?.Pin?.Receiver is not { } receiver || !ReferenceEquals(receiver, operand))
         {
             HirTables.WriteEntryCall(source, entryCall = EntryCallee(source, operand, new InvocationKoto(source, [])));
         }

@@ -35,13 +35,6 @@ public sealed class InvocationKoto : ApplicationKoto
     /// <summary>Gets the written callee, or null for a pinned call (the contract above).</summary>
     public Koto? Method => this.Target;
 
-    [Transitional("R7", Reason = "Call plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal CallPlan? CallStorage
-    {
-        get => HirTables.CallStorage(this);
-        set => HirTables.WriteCallStorage(this, value);
-    }
-
     // Allocated only when at least one argument is labeled.
     private string?[]? argumentLabels;
 
