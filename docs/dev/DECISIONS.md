@@ -35673,8 +35673,8 @@ Replace with:
     record at 11:72 (SPEC 23.1.2: `(p and G) outlives t` needs both conjuncts, each Unknown); o1-lp-v0, o1-lp-tr-v, o1-lp-tr-i and g-let-v rejected -> accepted (V). Expectations changed for (A): MirOriginsTest.Unknown's
     rt-weak2 (I) reads its Unknown source as `a: in3 > in2` (was `a: Inference > in2`); rt-weak2-v is accepted (was `a: Inference > in2`; S9: M's blind label owed). Guards: o1-lp-v (accepted on dev and on the head),
     o1-lp-lo-v (stays rejected, PLAN G1777), cyc-var, cyc-let (PLAN G1778), g-let-i, o1-cov-v/-i (PLAN G1480's), o1-par-ann-v, the S3 demo's `let` and `var` rows (O-544's example), FCR's forms.
-  - Open: SPEC 15.3.4's clause (b) (a body inference variable stays an inferred region also in a `let` local's Type) waits for the owner's answer to S8 (`artifacts\units\g1756\owner-question-s8.md`); no code, cell or
-    label of this entry depends on it.
+  - Clause (b), decided by the owner's 「O-646 R2」 (2026-12-04) and landed by D-1643: SPEC 15.3.4 states that a body inference variable stays an inferred region also in a `let` local's
+    Type, never an Origin the declaration fixes; with it cyc-let is V (PLAN G1778, closed). No code or cell of this entry moves.
   - Rejected:
     - r2.2's RecordedLeaf and commit 2a2 (the SPEC rule under (A) is the filter; a proof leaf with one reader is a speculative mechanism);
     - deferring B (R alone also rejects o1-lp-v, S1);
