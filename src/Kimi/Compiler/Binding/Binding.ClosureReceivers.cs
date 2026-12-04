@@ -89,7 +89,7 @@ public sealed partial class Binding
         {
             if (node is FunctionKoto nested)
             {
-                if (nested.ClosureDefinition is { } child)
+                if (BoundClosure.Of(nested) is { } child)
                 {
                     this.VisitEntries(nested, child);
                 }

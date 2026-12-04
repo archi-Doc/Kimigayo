@@ -134,7 +134,7 @@ public sealed partial class Binding
             var variance = exclusive ? OriginVariance.Invariant : OriginVariance.Covariant;
             if (ReceiverClosure(outer, referent) is { } receiver)
             {
-                var (captures, environment) = (receiver.ClosureDefinition!.Captures, this.ClosureEnvironment(referent));
+                var (captures, environment) = (BoundClosure.Of(receiver)!.Captures, this.ClosureEnvironment(referent));
                 for (var i = 0; i < environment.Components.Count; i++)
                 {
                     var field = captures[i].Environment.MutableCapture ? variance : OriginVariance.Covariant;

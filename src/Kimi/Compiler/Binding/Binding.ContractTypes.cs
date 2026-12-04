@@ -12,11 +12,10 @@ namespace Kimi.Compiler;
 // PLAN G457 (R1)(a)) and CheckSignatureTypeConstraints' bracket around a requirement candidate's signature (R7-C2 (b), PLAN G375); a
 // call's boundary (BindCall, SelectionQuery) clears and restores it; a call's requirement reference is otherwise its DeclaringType,
 // substituted through its call slots (SPEC 8.6.4, 9.7.1).
-// Reads the conformance tables and the scope's facts; publishes each answer's hops (ResolutionHops): the conformance paths a projection's
-// specification resolved it through, outermost first, each with the step it resolved, written by the run that made the image and carried
-// by the memo and the associated collection's batch, so a hit never resolves again (DECISIONS BU-76); and whether the image rests on a
-// Deferred route at any part (ProjectionOutcome.Deferred, met as Completion is, since a route's condition reads every argument), carried
-// as hops are.
+// Reads the conformance tables and the scope's facts; publishes with each answer whether the image rests on a Deferred route at any part
+// (ProjectionOutcome.Deferred, met as Completion is, since a route's condition reads every argument), written by the run that made the
+// image and carried by the memo and the associated collection's batch, so a hit never resolves again. No answer names the conformance
+// paths it resolved through: a component summary reads a binding's node (DECISIONS R7-M233).
 public sealed partial class Binding
 {
     // The images of ContractType's queries (DECISIONS BU-64): one outermost call is a query, its scope, Self, normalize flag,
@@ -31,7 +30,7 @@ public sealed partial class Binding
     // every call of its evidence, and an entry kept for its call answers that call. A hit on an entry an evidence kept for its call
     // counts as an unkeyed read, as its formation did, so an image formed over it is kept for its call too (CC-53 B1); the batch's
     // entries likewise (BatchedContractType). A hit on one it kept for itself is that evidence's read (evidenceReads).
-    private readonly TypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract), (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred)> contractParts = new();
+    private readonly TypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract), (BoundType Image, Completion Completion, bool Deferred)> contractParts = new();
 
     // SPEC 8.6.3 (R7-C2e2 e2-5b, design R3.1.1): the query of contractParts the innermost requirement's evidence began (BeginEvidence),
     // spanning every ContractType call until EndEvidence; 0 where none is open, a formation read (BeginFormation) included. Written only
@@ -54,10 +53,6 @@ public sealed partial class Binding
     // The scaling rows' measure: the parts ContractType rewrote past its memo in this compilation (ContractTypeCore's runs).
     internal int ContractPartWork { get; private set; }
 
-    // The compilation's level of the hop chains through a frozen library path (Hop; PLAN G949 Stage 2 U3, Revision 3): the chains first
-    // formed after the seal, kept for the compilation's life as an interner's compilation level, so a warm pass allocates none.
-    private readonly Dictionary<(BoundConformancePath Path, BoundType Step, ResolutionHops? Inner), ResolutionHops> frozenPathHops = new();
-
     /// <summary>Substitutes Contract Self and normalizes completed associated identities without performing member selection.</summary>
     /// <remarks>A Type with neither an abstract part nor an Origin is its own image: the environment substitutes slots and Origins, a
     /// Contract's Self is a Parameter and normalization rewrites only abstract kinds, so a shared closed part is never walked
@@ -65,13 +60,13 @@ public sealed partial class Binding
     private BoundType ContractType(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
         => this.ContractTypeAnswer(type, scope, self, normalize).Image;
 
-    // ContractType's answer with the hops it resolved through (the component summaries' walk), its Completion (W4, ContractSolver's) and
-    // whether it rests on a Deferred route: Complete and not Deferred for its own image, else ContractTypeCore's; the associated
-    // collection's batch is Provisional whatever it stored. The outer entry: a query of its own over the given inputs. A Type that is
-    // not its own image (the inner entry's test) has its scope's Contract environment found once (ContractEnvironment) and begins a
-    // substitution frame for it where one is found (Environment) and for the bound requirement where one is set (Requirement), each
-    // continued by every query of its tower and ended, the requirement's first, after the tower returns.
-    private (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred) ContractTypeAnswer(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
+    // ContractType's answer with its Completion (W4, ContractSolver's) and whether it rests on a Deferred route: Complete and not Deferred
+    // for its own image, else ContractTypeCore's; the associated collection's batch is Provisional whatever it stored. The outer entry: a
+    // query of its own over the given inputs. A Type that is not its own image (the inner entry's test) has its scope's Contract
+    // environment found once (ContractEnvironment) and begins a substitution frame for it where one is found (Environment) and for the
+    // bound requirement where one is set (Requirement), each continued by every query of its tower and ended, the requirement's first,
+    // after the tower returns.
+    private (BoundType Image, Completion Completion, bool Deferred) ContractTypeAnswer(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
     {
         var formed = type.HasAbstractPart || type.CarriesOrigin;
         var contract = formed ? this.ContractEnvironment(scope) : null;
@@ -98,11 +93,11 @@ public sealed partial class Binding
     // The inner entry: a nested query with `running`'s fixed inputs, its own contractParts frame begun here and ended in its finally
     // (the calls under ContractTypeCore's guard push, whose scope, Self and normalize are their query's), continuing `running`'s
     // substitution frames: their values are the tower's, since its scope and activeRequirementContract are.
-    private (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred) ContractTypeAnswer(BoundType type, in ContractQuery running)
+    private (BoundType Image, Completion Completion, bool Deferred) ContractTypeAnswer(BoundType type, in ContractQuery running)
     {
         if (!type.HasAbstractPart && !type.CarriesOrigin)
         {
-            return (type, null, Completion.Complete, false);
+            return (type, Completion.Complete, false);
         }
 
         var query = this.contractParts.Begin(this.storageVersion);
@@ -133,7 +128,7 @@ public sealed partial class Binding
         var type = this.ContractReferenceType(contract);
         var substituted = completion;
         var written = reference is null ? type : this.SubstituteContractReference(self is null ? type : this.WithConformingSelf(type, self), reference, out substituted);
-        var (image, _, formed, _) = this.ContractTypeAnswer(written, scope, reference is null ? self : null, normalize);
+        var (image, formed, _) = this.ContractTypeAnswer(written, scope, reference is null ? self : null, normalize);
         completion = Meet(completion, Meet(substituted, formed));
         return ReferenceEquals(image, type) ? contract : this.BoundContractReference(image);
     }
@@ -183,11 +178,11 @@ public sealed partial class Binding
 
     // A component of a query: the associated collection's batch answers it where one is open (unchanged); otherwise a component with
     // components is recorded, a leaf being cheaper to rewrite again than to record and a query's root met once (DECISIONS BU-55).
-    private (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred) ContractPart(BoundType type, in ContractQuery q)
+    private (BoundType Image, Completion Completion, bool Deferred) ContractPart(BoundType type, in ContractQuery q)
     {
         if (!type.HasAbstractPart && !type.CarriesOrigin)
         {
-            return (type, null, Completion.Complete, false);
+            return (type, Completion.Complete, false);
         }
 
         if (this.Batched)
@@ -227,7 +222,7 @@ public sealed partial class Binding
     // Provisional (W4) whatever the batch stored, as the batch is open. An entry whose formation made an unkeyed read (unkeyedReads)
     // keeps its call's query and answers that call only (design R3.1.1), a hit on it counting as that read (CC-53 B1); any other (Query 0)
     // answers the batch.
-    private (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred) BatchedContractType(BoundType type, in ContractQuery q)
+    private (BoundType Image, Completion Completion, bool Deferred) BatchedContractType(BoundType type, in ContractQuery q)
     {
         var batch = this.collectingAssociated!;
         var key = (type, q.Scope, q.Self, q.Normalize, this.activeRequirementContract);
@@ -235,23 +230,22 @@ public sealed partial class Binding
         {
             var reads = this.unkeyedReads;
             var result = this.ContractTypeCore(type, in q);
-            batch.Normalized[key] = known = (result.Image, result.Hops, result.Deferred, reads == this.unkeyedReads ? 0 : q.Parts);
+            batch.Normalized[key] = known = (result.Image, result.Deferred, reads == this.unkeyedReads ? 0 : q.Parts);
         }
         else if (known.Query != 0)
         {
             this.unkeyedReads++; // An entry kept for its call: its formation's unkeyed read.
         }
 
-        return (known.Image, known.Hops, Completion.Provisional, known.Deferred);
+        return (known.Image, Completion.Provisional, known.Deferred);
     }
 
-    // The image and its hops: a projection resolved by a specification adds its path and itself, its components normalized, to its
-    // subject's (component 0's) hops. W4: the meet of the environment's and the requirement's substitutions, the parts', the held
+    // The image of one part of a query. W4: the meet of the environment's and the requirement's substitutions, the parts', the held
     // Type's, the length's and the projection's specification (W5); a Contract Self, a kind not normalized and the guard's hit
     // (normalizingAssociated, empty when a reading's formation starts) add nothing. Deferred is met over the same answers. No identity step (R7-C2c2 c2-4b, design R4.12): a
     // projection or parameter that (E) and the specification leave unresolved is returned as written, never in a class's form, since
     // the image is stored and read in other views; a judgment that needs it identified forms it at its own intake (ClassForm's readers).
-    private (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred) ContractTypeCore(BoundType type, in ContractQuery q)
+    private (BoundType Image, Completion Completion, bool Deferred) ContractTypeCore(BoundType type, in ContractQuery q)
     {
         this.ContractPartWork++;
         var completion = Completion.Complete;
@@ -270,7 +264,7 @@ public sealed partial class Binding
         // reference to a Contract, such as a projection's declaring Contract, only has its Type arguments substituted.
         if (IsContractSelf(type))
         {
-            return (q.Self ?? this.EnclosingContractSelf(q.Scope) ?? type, null, completion, false);
+            return (q.Self ?? this.EnclosingContractSelf(q.Scope) ?? type, completion, false);
         }
 
         var count = type.Components.Count;
@@ -279,12 +273,10 @@ public sealed partial class Binding
         {
             var changed = false;
             var deferred = false;
-            ResolutionHops? inner = null;
             for (var i = 0; i < count; i++)
             {
                 var part = this.ContractPart(type.Components[i], in q);
                 components![i] = part.Image;
-                inner = i == 0 ? part.Hops : inner;
                 completion = Meet(completion, part.Completion);
                 deferred |= part.Deferred;
                 changed |= !ReferenceEquals(components[i], type.Components[i]);
@@ -294,34 +286,34 @@ public sealed partial class Binding
             if (this.types.HeldInstance(type) is { } held)
             {
                 // DECISIONS BU-60: the Type instance a closure's context holds is normalized with the Closure Type.
-                (var image, _, var heldPart, var heldDeferred) = this.ContractPart(held, in q);
+                (var image, var heldPart, var heldDeferred) = this.ContractPart(held, in q);
                 completion = Meet(completion, heldPart);
                 deferred |= heldDeferred;
                 result = this.WithContext(result, this.types.MapHeld(type, image));
             }
 
-            (result, _, var length, var lengthDeferred) = this.ContractLength(result, in q);
+            (result, var length, var lengthDeferred) = this.ContractLength(result, in q);
             completion = Meet(completion, length);
             deferred |= lengthDeferred;
             if (!q.Normalize || result.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication))
             {
-                return (result, null, completion, deferred);
+                return (result, completion, deferred);
             }
 
             if (!this.normalizingAssociated.Add((result, q.Scope)))
             {
                 this.unkeyedReads++; // The guard's hit: the image reads the set, which no key carries.
-                return (result, null, completion, deferred);
+                return (result, completion, deferred);
             }
 
             try
             {
                 // R7-C2c2 c2-4 (design (E), S3): a projection whose subject has a constructed Member is specified on it, through the one
                 // unconditional lookup the identity table's grounds read (SPEC 8.2.3 Projections). The table's Completion is met (W4): a
-                // non-Final or re-entered table leaves the projection's form Provisional, specified or not. Hops: the binding's resolution
-                // gives none, so a use keeps the subject's (a named limit for hover and diagnostics' "identical Type it used"). The
-                // Member is formed first, as the subject was (its components' images), so the instance grows only through the binding's
-                // substitution (StoredType's, IMPL A.4's checked growth site, refused at its frame), as a specification's does.
+                // non-Final or re-entered table leaves the projection's form Provisional, specified or not. No answer names the binding
+                // it resolved through (PLAN G1054). The Member is formed first, as the subject was (its components' images), so the
+                // instance grows only through the binding's substitution (StoredType's, IMPL A.4's checked growth site, refused at its
+                // frame), as a specification's does.
                 if (result.Kind == BoundTypeKind.AssociatedProjection)
                 {
                     var member = this.MemberOf(result.Components[0], q.Scope, out var table);
@@ -330,7 +322,7 @@ public sealed partial class Binding
                         this.UnconditionalBinding(formed.Image, result, QuerySite.Nested, out var unfinished) is { } grounded)
                     {
                         var instance = this.ContractTypeAnswer(grounded, in q);
-                        return (instance.Image, inner, Meet(Meet(completion, formed.Completion), unfinished ? Completion.Provisional : instance.Completion), deferred || formed.Deferred || instance.Deferred);
+                        return (instance.Image, Meet(Meet(completion, formed.Completion), unfinished ? Completion.Provisional : instance.Completion), deferred || formed.Deferred || instance.Deferred);
                     }
                 }
 
@@ -341,26 +333,24 @@ public sealed partial class Binding
                     deferred |= outcome.Deferred;
                     if (outcome.Type is { } specified)
                     {
-                        var hops = outcome.Path is { } path ? this.Hop(path, result, inner) : inner;
-
                         // A container substitution can expose another associated projection (Wrapper<S>.Element -> S.Element). Normalize
                         // that identity too; the active query above still guards recursive specifications.
                         if (outcome.Subject is not { } subject)
                         {
-                            return (specified, hops, completion, deferred);
+                            return (specified, completion, deferred);
                         }
 
                         if (this.StoredType(specified, subject) is not { } stored)
                         {
-                            return (result, hops, Completion.Provisional, deferred);
+                            return (result, Completion.Provisional, deferred);
                         }
 
                         var instance = this.ContractTypeAnswer(stored, in q);
-                        return (instance.Image, hops, Meet(completion, instance.Completion), deferred || instance.Deferred);
+                        return (instance.Image, Meet(completion, instance.Completion), deferred || instance.Deferred);
                     }
                 }
 
-                return (result, null, completion, deferred);
+                return (result, completion, deferred);
             }
             finally
             {
@@ -380,60 +370,17 @@ public sealed partial class Binding
     // this rewrite normalizes the Type, a Contract's Self and a completed projection included, which a substitution leaves
     // (Binding.SubstituteLength), and the term folded again (TyCtxt.Refold); any other Type itself. A term is only a fixed
     // array's length, a substitution's length entry (Binding.InstanceLength) or a MIR Length constant's value (R8-W2 c2a: the operand of a
-    // length read as an isize value, SPEC 4.4.1), never an Item's length argument (R8-W2 a2). Answered as ContractPart is, without hops.
-    private (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred) ContractLength(BoundType type, in ContractQuery q)
+    // length read as an isize value, SPEC 4.4.1), never an Item's length argument (R8-W2 a2). Answered as ContractPart is.
+    private (BoundType Image, Completion Completion, bool Deferred) ContractLength(BoundType type, in ContractQuery q)
     {
         if (type is not { Kind: BoundTypeKind.FixedArray, LengthExpression: { Values: { HasAbstractPart: true } values } term })
         {
-            return (type, null, Completion.Complete, false);
+            return (type, Completion.Complete, false);
         }
 
-        var (image, _, completion, deferred) = this.ContractPart(values, in q);
+        var (image, completion, deferred) = this.ContractPart(values, in q);
         var length = this.types.Refold(term, image);
-        return (this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [type.Components[0]], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length), null, completion, deferred);
-    }
-
-    // The interned chain of a hop resolving step through path before inner: one per path, step and inner chain, kept with the path it
-    // names (BoundConformancePath.HopChains), so a warm pass allocates none. Over U4's two levels (PLAN G949 Stage 2 U3, Revision 3): a
-    // frozen path's chains are the library pass's, found first and never extended; a chain first formed after the seal is the
-    // compilation's (frozenPathHops), as an interner's insert after the seal goes to the compilation's level, so no compilation writes a
-    // frozen path.
-    private ResolutionHops Hop(BoundConformancePath path, BoundType step, ResolutionHops? inner)
-    {
-        var chains = path.HopChains;
-        for (var i = 0; chains is not null && i < chains.Count; i++)
-        {
-            if (ReferenceEquals(chains[i].Step, step) && ReferenceEquals(chains[i].Inner, inner))
-            {
-                return chains[i];
-            }
-        }
-
-        if (path.Stamp == Frozen)
-        {
-            if (!this.frozenPathHops.TryGetValue((path, step, inner), out var own))
-            {
-                this.frozenPathHops.Add((path, step, inner), own = new(path, step, inner));
-            }
-
-            return own;
-        }
-
-        var hop = new ResolutionHops(path, step, inner);
-        (path.HopChains ??= new()).Add(hop);
-        return hop;
-    }
-
-    // The conformance paths one ContractType answer resolved through, outermost hop first, each with the projection step it resolved;
-    // interned (Hop), so one chain is one object. No cause: a component summary reads a binding's node, never a hop (DECISIONS R7-M233).
-    internal sealed class ResolutionHops(BoundConformancePath path, BoundType step, ResolutionHops? inner)
-    {
-        internal BoundConformancePath Path { get; } = path;
-
-        // The associated projection this hop resolved, its components normalized.
-        internal BoundType Step { get; } = step;
-
-        internal ResolutionHops? Inner { get; } = inner;
+        return (this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [type.Components[0]], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length), completion, deferred);
     }
 
     // A query of ContractType (DECISIONS BU-64): the fixed inputs it carries (the scope, Self and normalize flag; activeRequirementContract

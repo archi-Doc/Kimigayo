@@ -87,7 +87,7 @@ public sealed partial class Binding
     private static void ResetRow(Koto node)
     {
         HirTables.Reset(node);
-        if (node is FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan })
+        if (node is FunctionKoto { IsAnonymous: true } literal && HirTables.ClosureStorage(literal) is { } plan)
         {
             plan.ResetPass();
         }

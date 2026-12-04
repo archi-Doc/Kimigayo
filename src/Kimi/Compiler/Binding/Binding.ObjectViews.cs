@@ -151,7 +151,7 @@ public sealed partial class Binding
                 return alias;
             }
 
-            if (value is not { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto { ClosureStorage: { } closure } })
+            if (value is not { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto declaration } || HirTables.ClosureStorage(declaration) is not { } closure)
             {
                 break;
             }

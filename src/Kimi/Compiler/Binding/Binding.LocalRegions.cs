@@ -740,7 +740,7 @@ public sealed partial class Binding
     private bool RegionBounded(BoundOrigin region)
     {
         var owner = this.RegionBody(region);
-        if (!this.formingBody.IsBody || owner is FunctionKoto { IsAnonymous: true, ClosureStorage.Classified: true } || this.CallRegionComplete(region))
+        if (!this.formingBody.IsBody || (owner is FunctionKoto { IsAnonymous: true } literal && HirTables.ClosureStorage(literal) is { Classified: true }) || this.CallRegionComplete(region))
         {
             return true;
         }

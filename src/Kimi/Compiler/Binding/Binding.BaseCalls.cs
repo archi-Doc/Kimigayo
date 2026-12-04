@@ -72,7 +72,7 @@ public sealed partial class Binding
         }
 
         if (function.Captures is null || this.BaseReceiver(this.scopes[function].Parent?.Function, lexical) is not { } source ||
-            function.ClosureStorage is not { } closure)
+            HirTables.ClosureStorage(function) is not { } closure)
         {
             return null;
         }
