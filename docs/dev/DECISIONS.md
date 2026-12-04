@@ -13718,6 +13718,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     end (`PathEnd[]`).
   - Amended by BU-249 (R7-N1 e3): the two-environment clause (`t25`) is superseded: the conflict stays `AmbiguousBinding_Kd`, the
     limit records the located `Unsupported_Kd` at the use (PLAN G633's remainder); the exception goes with `SelectQualifier`.
+  - Amended by R7-M239 (Q-1067, 2026-12-04): the record's facts are computed once at the resolver's miss (R7-M239); the report-time walk and the `qualificationFailures` family are deleted.
 - **BU-132 `TypeMemo<TKey, T>`: a per-query table keys an entry by what its walk's visit depends on, the part or the pair (part, beside),
   compared by the key's own equality** (2026-11-08; R7-C8 U0, Major, behavior-preserving; design review 2 ACCEPT; supersedes in part
   BU-19 and R4-M164 U1e; amends R4-M161) SPEC 3.8.
@@ -18126,6 +18127,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     repair on a qualified use (ruling 41's B1); deciding the record's cause from the use's syntax (`Qualified`; ruling 44's N1).
   - Open (PLAN): a use's verdict depends on a sibling use's premise supply (G1196, O-441 (a)'s L1); the shared catalog Message of
     `QualificationRequired_Kd` (G1197).
+  - Amended by R7-M239 (Q-1067, 2026-12-04): the TypePath record is written once at SelectMember's one exit in QualificationRequired's layout (subject Related 0-2, a Reason of the cause alone); `QualificationFact.Cause` is deleted.
 - **BU-239 A projection path in a member access's left is evaluated before the left's reading is decided and formed after it:
   `EvaluateProjection`, `BindingScope.EvaluatedPremises`** (2026-11-21; Front, Binding; Major, a new representation; R7-N1 c-b, Q-598:
   6f7d35c10, 870058dba, 4cfbf210f, 33b12484f; F's N1c rulings 22-28, 31-33; the owner's O-439 (b), O-441 (a); W-314) SPEC 8.5.2,
@@ -20824,6 +20826,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (both declaration-order dependent).
   - Rejected: O2, a verdict for the called form only (a one-form clause and a second rule); O3, reading S's receiver-evaluation
     form (a SPEC gap and another phase's call form); B2 (b), keeping PickReading's head test (a known second copy).
+  - Amended by R7-M239 (Q-1067, 2026-12-04): the ValuePath record is written once at SelectMember's one exit in QualificationRequired's layout (subject Related 0-2, a Reason of the cause alone); `QualificationFact.Cause` is deleted.
 - **BU-294 A call's slots are named only by the callee's declaration and fixed only by its seeding: a self-call's identical Types
   meet part by part (`SlotFrame.Open`, AllSlots)** (2026-11-28; PLAN G1516; Front, Binding; Major: commit 1 behaviour-preserving,
   commit 2 an acceptance mover; design `artifacts/units/selfcall/design.md` Revision 4, F's rulings SF-1 to SF-5) SPEC 8.1.3,
@@ -35727,6 +35730,41 @@ Replace with:
   - **Evidence (per phase, RC-F73 item 7).** Whole suite: P1 51,897/0, P2 51,869/0, P2b 51,861/0, P3 51,861/0, the merged head 51,884/0 (dev's 51,921 minus B2's 37) against shared-base 71aee8012; diagnostic snapshot 0; natives 12,754; semantic 0 (HIR=1, MIR=1); compare-fixtures IDENTICAL (6,377 .ll); strict build 0 warnings; verify-commit matched; the A5 oracle: F's, recorded in the Ready post.
   - **Rejected.** Keeping `Select` and `Base` (RC-F74 item 1 (b): no reader); deleting `NonnullSome` (RC-F74 item 3 (b): U8's reader); the rename as M's own unit (RC-F74 item 5 (b)); a `Case`-keyed `OwnLayers` branch kept for a producer that no longer exists.
   - **Q5.** src +194 -549 (net -355: P1 -162, P2 -97, P2b -96, P3 0), tests net -137 (P1 -12, P2 -95, P2b -30), net -492. The merge adds 0.
+- **R7-M239 A qualification stop's record is computed once at the resolver's miss (R7-N1 d-2, R7-N3 c; PLAN G635)** SPEC 9.5,
+  9.6, 7.3.2, 18.1, 18.2.1, 18.2.3, 22.1, 23.1.2, 23.3. Amends R7-M231 (FailUnselected's outcome), BU-131 and the record clauses of
+  BU-238 and BU-293.
+  - Rule: `FailUnselected` is the one place a 9.5 stop becomes a failure. When its lookup recorded nothing (`recorded` null) it records
+    `QualificationRequired` with typed facts in QualificationRequired's own layout (ProblemFact.cs): subject Related 0 (the stopped use),
+    1 (the member), 2 (the Container), 3 (the base clause, an inherited stop) and a Reason (cause | namespace << 8 | instance << 16); per
+    candidate qualifier a party: Related 4-7 (`self.`, `Self.`, the Container's name, a `::` path) at the qualifier's declaration,
+    Related 8 at the candidate, a Reason (verified | required << 8 | reference << 16) and, for another module's path, Related 9 at its
+    root, the reference packed as 0 `Kimi` or one more than the name's ordinal among the use module's reference names (N1D-11 4). The
+    candidates are decided once, at the miss, by the walk's own functions (the receiver its function declares, the Self context, the two
+    ProbePath evaluations of the Container's name, MemberTypes with AddTypeCandidates at the stop's arity, LookupMember over a struct
+    Container's Type, RootPath); the adapter (ReportQualification, a ReportProblem row) renders text, edits and the path's spelling from
+    the facts by position. Any other miss records its failure with no facts, unresolved. The miss records only where `recorded` is null
+    and its site holds no failure (RecordedFailure); elsewhere it keeps the fact-less Fail, as RecordSelection does, until R7-E5's
+    per-problem inputs.
+  - The path causes (TypePath, BU-238; ValuePath, BU-293) record in the same layout, once, at SelectMember's one exit: subject Related
+    0-2 and a Reason of the cause alone, no party. That exit is the lookup's own record, so the miss after it records nothing.
+  - A non-null `recorded` keeps the fact-less Fail (a first-failure drop at the site, a dependent's slot at another node) until
+    R7-E5's per-problem inputs (Transitional). BindAssociatedProjection's not-found exit gives the projection where FindAssociated
+    recorded an ambiguity there, which an access over the projection reads; BaseMember gives null for a member that is no identifier
+    (N1D-11 1, 6; N1D-12).
+  - A writer that replaces a node's failure inside a pass clears it through ClearFailure, so its problems go with it
+    (VerifyEarlyProjections, VerifyEarlyReads).
+  - Moves (mark B): one named Q13 class 4 repair move, r09i's `::C.` (SPEC 9.6's inherited lookup over a later Container: the member
+    lookup reaches the member C inherits, which the raw table missed); no record, state or semantic move. N1D-5's S-a has no reaching
+    form (sa1i, sa1t are CLI probe rows only).
+  - Deletes: the report's own walk (AddScope's raw-table read, the self scan at report time, the report-time ProbePath and RootQualifier,
+    per-source alias evaluation, Add's second selection), the `qualificationFailures` family with its two writers and its column
+    (NodeColumns.QualificationFailures), `QualificationFact.Cause`, ReportIssue's QualificationRequired arm.
+  - Keeps: `qualificationStops` (provisional; BU-220); Calls' non-lookup branches and slot read (R7-E5 c2-call); the census of name
+    evaluations (Binding.Qualification.cs=2, the two ProbePath calls, now at record time).
+  - Rejected: computing candidates at report time (a lookup re-run to explain a failure); a side family or kind for candidates; recording
+    at every miss (false not-found facts where the walk recorded); a reference index into the References Dictionary's enumeration; a mode
+    on FailUnselected or a writer per path cause; `recorded` at each exit where a check inside the lookup failed the site (an open
+    family; it cannot serve a failure replaced after the miss).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
