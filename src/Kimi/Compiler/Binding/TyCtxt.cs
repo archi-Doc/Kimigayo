@@ -12,8 +12,7 @@
 // Interned identity is equality, over two levels (PLAN G949 Stage 2 U4; Binding.PassPart.Levels): the library layer's frozen level, filled
 // until the library's seal, and the compilation's, filled after it; values live with the compilation and survive warm rebinds. A
 // compilation-level Type's id is above L (LibraryLayer.TypeCount), from which the numbering goes on. No instance or Item states a raw Origin on
-// a pair slot's argument (SPEC 8.1.1): no value Type holds one (raw-c C1b), so Intern binds none; Unstated in kept parts stays, so there
-// one SPEC Type is two interned Types, a declaration's (`PS<raw/u8 during Unstated>`) and a parameter's (`PS<raw/u8>`) (DECISIONS BU-46).
+// a pair slot's argument (SPEC 8.1.1): no value Type holds one (raw-c C1b) and no kept part marks one (raw-c C1d), so Intern binds none.
 // Must not resolve source expressions or let consumers duplicate Type construction: every Type but BoundType's statics is made and
 // numbered here (Intern, Parameter; the dense id, DECISIONS BU-220).
 
@@ -182,7 +181,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             ? this.Reference(SemanticsKind.Ref, declaring, receiver.Origin) : null;
     }
 
-    // SPEC 15.6.4, 5.7 Calls, 8.2.3 (PLAN G823): a called function's parameter key: the root key of `input` (the slot's instantiated Type
+    // SPEC 15.6.4, 5.2.1 Calls, 8.2.3 (PLAN G823): a called function's parameter key: the root key of `input` (the slot's instantiated Type
     // as the caller reads it) on the path of the Type the function's declaration writes at `slot` (Signature without the substitution), so
     // that OwnLayers there, and at every key it gives past it, marks as Hidden each part whose declared
     // counterpart, in the function's view (its identity classes at every part, Binding.TypeIdentity), is an abstract Type of the function's
@@ -415,12 +414,10 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         => this.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Raw, [referent], origin: rawOrigin);
 
     // SPEC 8.1.1, 8.1.2: the binding a pair slot holds for a Type argument, which the slot's original `s/T` denotes and from which `s/U`
-    // is formed: a raw layer states no Origin in a pair (`raw/T during o` fits by dropping it) but Unstated, a kept part's mark of a layer
-    // its declaration writes (DECISIONS BU-46; the one exception, so the mark follows the binding); any other argument is itself, its
+    // is formed: a raw layer states no Origin in a pair (`raw/T during o` fits by dropping it); any other argument is itself, its
     // components' Origins kept.
     internal BoundType PairBinding(BoundType whole)
-        => whole is { IsPointer: true, RawOrigin: not (null or { Kind: OriginKind.Unstated }) }
-            ? this.Pointer(whole.Components[0]) : whole;
+        => whole is { IsPointer: true, RawOrigin: not null } ? this.Pointer(whole.Components[0]) : whole;
 
     // The same Type with these components, Origin and Origin arguments, every other part kept, a raw layer's Origin included: the one form
     // of a rebuild that keeps a Type's shape (DECISIONS BU-24). A raw layer takes no `origin` (its role's getter gives none).

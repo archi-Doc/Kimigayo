@@ -122,8 +122,6 @@ public sealed partial class Binding
                 // PLAN G239: an Open stand-in (a call's region, an argument's per-call stand-in) is an unnamed Origin that occurs at its
                 // Binder node, shown by that node's text as a local's region is by its local.
                 return new("omitted", node.ToString());
-            case OriginKind.Unstated:
-                return new("omitted", origin.Name); // SPEC 5.7: a raw pointer without `during`.
             case OriginKind.Holder:
                 return new("expression", "self"); // SPEC 5.7: `during self`.
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&

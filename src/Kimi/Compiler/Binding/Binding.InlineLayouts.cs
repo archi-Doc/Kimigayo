@@ -325,18 +325,18 @@ public sealed partial class Binding
     }
 
     // A summary part under an instance of its node's declaration: a projection with its components substituted (its subject completed),
-    // for VisitInlineProjection to resolve as a by-value projection; any other part as a stored part reads it (PartType).
+    // for VisitInlineProjection to resolve as a by-value projection; any other part as a stored part reads it (KeptType).
     private BoundType? InlinePartUnder(BoundType part, BoundType instance)
     {
         if (part.Kind != BoundTypeKind.AssociatedProjection)
         {
-            return this.PartType(part, instance);
+            return this.KeptType(part, instance);
         }
 
         var result = part;
         for (var i = 0; i < part.Components.Count; i++)
         {
-            if (this.PartType(part.Components[i], instance) is not { } component)
+            if (this.KeptType(part.Components[i], instance) is not { } component)
             {
                 return null;
             }
