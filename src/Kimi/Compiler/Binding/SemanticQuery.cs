@@ -53,11 +53,7 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
     internal (ConversionBinding Kind, InvocationKoto? Creation, ExplicitAdaptationPlan? Adaptation, Int128? Folded) ConversionOf(ConversionKoto node)
         => (HirTables.Conversion(node), binding.CreationOf(node), binding.AdaptationOf(node), HirTables.PlanOf(node).Folded);
 
-    internal (InvocationKoto? Entry, BoundIteration? Plan) IterationOf(ForKoto node)
-    {
-        ref readonly var row = ref HirTables.PlanOf(node);
-        return (row.Second as InvocationKoto, row.Plan as BoundIteration);
-    }
+    internal (InvocationKoto? Entry, BoundIteration? Plan) IterationOf(ForKoto node) => (HirTables.EntryCall(node), HirTables.Iteration(node));
 
     internal BoundType? ErasedTypeOf(Koto node) => HirTables.ErasedType(node);
 

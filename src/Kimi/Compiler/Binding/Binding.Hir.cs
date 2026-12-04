@@ -179,7 +179,7 @@ public sealed partial class Binding
 
             (this.parent, this.parentOp, this.position) = (node, parts, parts == op ? position : HirPosition.None);
             node.VisitChildren(this);
-            if (node is ForKoto { Iteration: { } iteration } && op == HirOp.For)
+            if (node is ForKoto loop && HirTables.Iteration(loop) is { } iteration && op == HirOp.For)
             {
                 this.Visit(iteration.Receiver); // The step's receiver, the iterator local the loop declares (SPEC 14.6.2).
                 if (iteration.Subject.BoundSymbol is not null)

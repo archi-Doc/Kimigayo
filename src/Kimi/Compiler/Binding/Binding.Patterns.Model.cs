@@ -125,7 +125,7 @@ public sealed class BoundMatch
     internal static BoundMatch? Of(Binding binding, Koto node) => node switch
     {
         MatchKoto match => binding.TryGetMatch(match, out var plan) ? plan : null,
-        ForKoto { Iteration.Decomposition: { IsCurrent: true } decomposition } => decomposition,
+        ForKoto loop when HirTables.Iteration(loop) is { Decomposition: { IsCurrent: true } decomposition } => decomposition,
         _ => null,
     };
 

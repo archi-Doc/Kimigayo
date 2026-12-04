@@ -54,7 +54,7 @@ public sealed partial class Binding
         TupleLiteralKoto tuple => shape is TupleLiteralKoto other && other.Elements.Count == tuple.Elements.Count && (known is null || TupleShapeAt(tuple, known)),
         DictionaryLiteralKoto => shape is DictionaryLiteralKoto && known is null or { Kind: BoundTypeKind.Dictionary },
         ArrayLiteralKoto array => shape is ArrayLiteralKoto &&
-            (array.FillCount is not null || fill is null || (fill.FillCount is { IsConstant: true } length && length.Value == array.Elements.Count)) &&
+            (HirTables.FillCount(array) is not null || fill is null || (HirTables.FillCount(fill) is { IsConstant: true } length && length.Value == array.Elements.Count)) &&
             (known is null || ProbeArrayShape(array, known)),
         _ => false,
     };
@@ -64,7 +64,7 @@ public sealed partial class Binding
         => known is { Kind: BoundTypeKind.FixedArray or BoundTypeKind.Array, Semantics: SemanticsKind.Owner } &&
             (array.FillLength is null || known.Kind == BoundTypeKind.FixedArray) &&
             (known.Kind != BoundTypeKind.FixedArray || (array.FillLength is null ? known.LengthExpression is null && known.Length == array.Elements.Count :
-                array.FillCount is { } count && (count.IsConstant
+                HirTables.FillCount(array) is { } count && (count.IsConstant
                     ? known.LengthExpression is null && known.Length == count.Value
                     : ReferenceEquals(known.LengthExpression, count))));
 
@@ -209,10 +209,10 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (part is ArrayLiteralKoto { FillCount: { } } candidate && this.IsAggregatePart(candidate))
+            if (part is ArrayLiteralKoto candidate && HirTables.FillCount(candidate) is not null && this.IsAggregatePart(candidate))
             {
                 fill ??= candidate;
-                if (!ReferenceEquals(fill.FillCount, candidate.FillCount))
+                if (!ReferenceEquals(HirTables.FillCount(fill), HirTables.FillCount(candidate)))
                 {
                     return false;
                 }
