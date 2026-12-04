@@ -96,7 +96,7 @@ public sealed partial class Binding
         {
             if (Parser.IsComparison(binary.Akind))
             {
-                HirTables.WriteComparisonActive(binary, false);
+                HirTables.WriteComparisonActive(binary, active: false);
             }
 
             if (HirTables.ArithmeticStorage(binary) is { } arithmetic)

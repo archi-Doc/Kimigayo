@@ -43,12 +43,14 @@ internal readonly record struct ExpansionPlan(ExpansionKind Kind, CallPlan? Firs
                 return new(ExpansionKind.DictionaryLiteral);
             case HirOp.CompoundAssign:
                 var target = node is BinaryKoto update ? update.Left : ((UnaryKoto)node).Operand;
-                return new(ExpansionKind.CompoundAssign, binding.PropertyCall(target, PropertyAccessorKind.Get)?.CallStorage, binding.PropertyCall(target, PropertyAccessorKind.Set)?.CallStorage);
+                var getter = binding.PropertyCall(target, PropertyAccessorKind.Get);
+                var setter = binding.PropertyCall(target, PropertyAccessorKind.Set);
+                return new(ExpansionKind.CompoundAssign, getter is null ? null : HirTables.CallStorage(getter), setter is null ? null : HirTables.CallStorage(setter));
             case HirOp.Index or HirOp.Call when node is IndexKoto index:
-                var key = binding.ResolvedKeyCall(index)?.CallStorage;
+                var key = binding.ResolvedKeyCall(index) is { } resolved ? HirTables.CallStorage(resolved) : null;
                 var selected = binding.SelectedIndexCall(index, HirTables.Selection(index) != 0);
-                var shared = HirTables.CaseDecider(binding, index) is null ? null : binding.IndexerCall(index, exclusive: false)?.CallStorage;
-                return new(ExpansionKind.Index, key, selected?.CallStorage, Shared: shared);
+                var shared = HirTables.CaseDecider(binding, index) is not null && binding.IndexerCall(index, exclusive: false) is { } indexer ? HirTables.CallStorage(indexer) : null;
+                return new(ExpansionKind.Index, key, selected is null ? null : HirTables.CallStorage(selected), Shared: shared);
             default:
                 return null;
         }

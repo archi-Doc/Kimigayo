@@ -155,7 +155,7 @@ public sealed partial class Binding
         var kind = binary.Akind;
         if (Parser.IsComparison(kind))
         {
-            HirTables.WriteComparisonActive(binary, false);
+            HirTables.WriteComparisonActive(binary, active: false);
         }
 
         var assignment = kind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals;

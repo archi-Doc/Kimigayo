@@ -262,12 +262,13 @@ public sealed partial class Binding
             }
         }
 
-        var unselected = node is not IndexKoto ? null : this.SelectionMode(node, need) switch
+        var indexer = node is not IndexKoto ? null : this.SelectionMode(node, need) switch
         {
-            0 => this.IndexerCall(node, exclusive: true)?.CallStorage,
-            1 => this.IndexerCall(node, exclusive: false)?.CallStorage,
+            0 => this.IndexerCall(node, exclusive: true),
+            1 => this.IndexerCall(node, exclusive: false),
             _ => null,
         };
+        var unselected = indexer is null ? null : HirTables.CallStorage(indexer);
         for (var i = 0; CallPlan.Of(this, node, i) is { } call; i++)
         {
             uses.Call(i);

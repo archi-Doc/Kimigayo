@@ -625,7 +625,7 @@ public sealed partial class Binding
 
             if (call is not null)
             {
-                call.CallStorage = null;
+                HirTables.WriteCallStorage(call, null);
             }
 
             if (inferred)
