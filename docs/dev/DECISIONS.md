@@ -28697,6 +28697,7 @@ Closure row of `MirCases.Branch`).
     `Unsupported`; lost before and after E2-2) until the pending override rests on its original without a failure of its own (PLAN
     G1131: E2-5's override family or R7-E5), after which the branch goes; the limit derived by a node's recorded inputs (a rejected
     `#LibraryImport`, a consulted unresolved part) waits for R7-E5's per-problem inputs (PLAN G1141).
+  - Superseded in part by R7-M243 (G1141-in B1): its Moves line's constructor-`self` record (k8t) and its Temporary line's split-struct record.
 - **R7-M62 A family-1 problem's explanation is its typed facts, in three appended Binding kinds** (Back, 2026-11-20; R7-E2 E2-3a,
   Q-575, D-930; Major unit of a Major design, R7 plan §5.1 E2; design `back\notes\r7-e2\e2-design.md` with B's E2 rulings 7, 8, 11
   and 14, the delta `e2-3-delta.md` §3 and §7 reviewed by the Front on C-405 (REVISE B1, ruled by ruling 8, then re-checked); the
@@ -35913,6 +35914,55 @@ Replace with:
     never-committed hook counted 53,712 derived verdicts and 4,599 key lists (suite; the corpus 36 and 0) over the whole suite and the A5 corpus: 0 differ from dev's
     `IsDerived` (with CollectProblem's `MissingInformationCause`) and ReportDerived's keys, and 0 nodes have their own Duplicate group's
     later as their first part (S4).
+  - **B1 (Q-1081, W-<n>, dd36d842c and a4a63096a; F's rulings G1141-8 item 4, G1141-9, G1141-13, G1141-18).** `InvalidTypeFormation` and
+    `InvalidInlineLayout` are Stated (the Node rows' ratchet 88 -> 86). Their sites name a failed input as a `Cause` through the
+    recorder (`FailedInput`): a misplaced length slot (Expressions, Origins.Schemas), a Case construction's failed Case, enum or
+    declaration context (Enums), a specialization's failed length argument where every other argument is closed (Specializations), the
+    declaration an arity count read where it is a recovery (`RecordArity`: the count reads only the written parameter list), a base
+    clause's failed parent (rule C below) and a struct's failed base clause (below). Every other site names none: a length's own 4.2
+    failure (Lengths: ConstraintBindingTest r2's 2:20 stays, G1141-9 item 1), a receiver's written form (Functions, Properties:
+    `self: ref/ref/Self` is its own failure though its Type formed nothing) and a Semantics parameter's name (Types: the name is the
+    node itself). A sealed or inaccessible clause's own record names the base it judged as `Related`, which the record shows as its
+    related declaration (`InvalidTypeFormation`'s adapter row, role 0, `ReportProblem`; DIAGNOSTICS 4.4 "Base rule"). A clause whose
+    binding formed no Type or failed records nothing (the same-node rule). The Resource exemption R0 left to B1 (G1141-8 item 4) does
+    not arise: neither code is Resource, and their limit inputs derive under `FailureReported` as dev's `RestsOnRecoveryOrLimit`
+    derived them. Its InvalidTypeFormation copies through ConstraintValidation's implementing Type and Properties' implicit setter,
+    unreached by the suite, are taken by G1141-B4a, which names their source as a `Cause` for any code (F's G1141-22).
+  - **The owners (amends design §4 B1, G1141-13).** A split C-layout struct rests on its split Field with no record (rule W,
+    `RestOnPart`, which lists it among its owners): `ValidateLayoutFragments`' Transitional goes. A struct whose base clause failed keeps
+    its own `InvalidTypeFormation_Kd` as a derived problem naming the clause, `Record(structure, InvalidTypeFormation, [Cause(clause)])`
+    after its read of the clause (`ReadForFailure`), not rule W: its other readers read that failure (a use's TypeHeightLimit_Kd past H,
+    a constraint record's slot rule), and rule W there lost one record and added another (TypeHeightLimitTest's M row, OriginRedesignTest
+    :278). `FailBaseRule` goes: `ValidateBaseDeclaration` calls `ReadForFailure` and `Record` at the clause and at the struct, so its
+    mentions in R7-M97 (a2-1), R7-M106, R7-M124 and BU-286 read `ReadForFailure`, whose own guard is the caller guard they name. A
+    constructor's or destructor's written `self` is no receiver (SPEC 9.3, 6.3.1): its Duplicate is its one record and the receiver
+    check records nothing (k8t).
+  - **Rule C (a base cycle's record; SPEC 6.2.2, 23.1.2).** `ValidateBaseDeclaration` reads the parent's base rule whatever the clause's
+    own requirements gave, since a cycle is a failure of its own. A parent the walk finds failed (state 3) is the clause's input, where
+    the clause's own requirements held; a parent still in progress (state 1) closes the cycle at this clause: one record per cycle, no
+    input, numbered beside the clause's own (`RecordNumbered`). **Record location:** SPEC 6.2.2 does not say where a base cycle is
+    reported, and 23.1.2 leaves a record's location to the implementation; this implementation reports it at the clause that closes the
+    walk in 6.2.1's logical declaration order (an earlier outside heir moves it; FailedDeclarationUseTest's located rows pin both). A
+    cycle with a sealed member keeps both records (m2x).
+  - **Supersedes in part R7-M61** (N1). Its Moves line: `InvalidTypeFormation_Kd` at a constructor whose parameter `self` also
+    duplicates its receiver is no longer an independent record. Its Ind label no longer holds: SPEC 9.3 (`self` cannot be redeclared
+    while active; 6.3.1, no explicit receiver) makes it the same `self` whose `DuplicateBinding_Kd`@3:5 is the one Ind record, so the
+    formation record is Dep (k8t). Its Temporary line's split-struct sentence (the struct's own record, rule W now). Its Open line
+    closes for these two rows. **Its Temporary line's BU-141 sentence stays open, restated:** `ReportInheritedInlineCycles`' record
+    stands at the heir's base clause, so naming that clause as its cause is a self-node `Cause`, which this entry rejects; the deferred
+    write goes when the inherited path's `InvalidInlineLayout` reads the clause's own verdict as a same-node input and joins the declared
+    ones in `ValidateInlineLayouts` (PLAN G1141's remaining item). Until then its write order is load-bearing: `ValidateBaseDeclaration`'s
+    guard (`RecordedFailure(syntax) == None`) reads it.
+  - **Moves (Q13 class 4, each Dep removed; labels `artifacts\units\g1141\labels-b1.md`, `probes\LABELS.md`; test rows only, the
+    diagnostic snapshot 0 differences):** `InvalidTypeFormation_Kd` at a struct over its failed base clause, whatever failed the clause
+    (y3's form, M1: y3 2:8 and the rows of 14 test classes that dd36d842c's message lists, among them FailedDeclarationUseTest,
+    InlineLayoutTest, InstanceCollectorTest and ErasureOwnedDiagnosticTest); at the members of a base cycle beside the one record rule C
+    keeps (FailedDeclarationUseTest :124, :125 -3 each, :126 -1); at a clause over its own failed Type (UseLookupTest :458;
+    InstanceCollectorTest noConformanceArity); at a split C-layout struct over its split Field's record (q1a's form: q1a, r1, q1e and
+    its twin); at a constructor's written `self` beside its Duplicate (k8t's form: k8t, DuplicateDiagnosticTest r1 -1, r1b -2); at a
+    Case construction over a failed enum (M4: PropertyBindingTest :778, :779). Must stay: q1e's `InvalidInlineLayout_Kd`, y3's 2:23,
+    ConstraintBindingTest r2's 2:20, m2x's three records. The fix moves no record: the sealed or inaccessible clause's record gains its
+    shown related location.
   - **Rejected.** Deriving every `Cause` (C2's explanations would derive records dev rightly publishes direct, E5-15 item 1); a self-node
     `Cause` (the node's own record is always reported); a fifth fact kind for an input; a per-problem migration marker; Duplicate's later
     as `Related` (it is never shown: R7-M62's rejected second meaning of `Related`; G1141-5 item 1).
