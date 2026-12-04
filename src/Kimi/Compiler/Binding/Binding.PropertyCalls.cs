@@ -99,7 +99,7 @@ public sealed partial class Binding
     // owned-part climb; NextPathStep's InlinePart case, IsBarePlace, IsStaticField and TakeJudgment still decide the Field's Place on
     // their own (D-827).
     private static bool IsGetterResult(Koto node)
-        => KotoHelper.UnwrapParentheses(node) is var place && place is not MemberAccessKoto { IsDirectStorage: true } &&
+        => KotoHelper.UnwrapParentheses(node) is var place && (place is not MemberAccessKoto access || !HirTables.IsDirectStorage(access)) &&
             place.BoundSymbol?.Property is { Getter.IsStandard: false } property && !(property.Setter.IsStandard && IsWriteTarget(place, out _));
 
     // PLAN G949 S1-e: every library accessor with a body gets its executing function, numbered, by the last declaration step, after the
@@ -202,7 +202,8 @@ public sealed partial class Binding
         if (!this.storageProjections.TryGetValue(node, out var projection))
         {
             var receiver = new IdentifierNameKoto(node, "self");
-            projection = new(node, receiver, accessor.Property.Declaration.NameKoto) { IsDirectStorage = true };
+            projection = new(node, receiver, accessor.Property.Declaration.NameKoto);
+            HirTables.WriteIsDirectStorage(projection, true);
             this.storageProjections.Add(node, projection);
         }
 

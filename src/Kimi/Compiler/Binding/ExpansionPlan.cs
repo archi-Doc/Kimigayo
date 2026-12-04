@@ -46,7 +46,7 @@ internal readonly record struct ExpansionPlan(ExpansionKind Kind, CallPlan? Firs
                 return new(ExpansionKind.CompoundAssign, binding.PropertyCall(target, PropertyAccessorKind.Get)?.CallStorage, binding.PropertyCall(target, PropertyAccessorKind.Set)?.CallStorage);
             case HirOp.Index or HirOp.Call when node is IndexKoto index:
                 var key = binding.ResolvedKeyCall(index)?.CallStorage;
-                var selected = binding.SelectedIndexCall(index, HirTables.PlanOf(index).Mode != 0);
+                var selected = binding.SelectedIndexCall(index, HirTables.Selection(index) != 0);
                 var shared = HirTables.CaseDecider(binding, index) is null ? null : binding.IndexerCall(index, exclusive: false)?.CallStorage;
                 return new(ExpansionKind.Index, key, selected?.CallStorage, Shared: shared);
             default:

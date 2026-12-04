@@ -62,16 +62,6 @@ public class UnaryKoto : ExpressionKoto
     /// <summary>Gets the spelling of a prefix or postfix operator, without the operand or spaces.</summary>
     public string OperatorText => (PrefixTexts[(int)this.Akind] ?? PostfixTexts[(int)this.Akind] ?? string.Empty).Trim();
 
-    [Transitional("R7", Reason = "Arithmetic plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundArithmetic? ArithmeticStorage
-    {
-        get => HirTables.ArithmeticStorage(this);
-        set => HirTables.WriteArithmeticStorage(this, value);
-    }
-
-    [Transitional("R7", Reason = "Arithmetic plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal InvocationKoto? ArithmeticCall => this.BindingState == BindingState.Resolved && this.ArithmeticStorage is { Active: true } plan ? plan.Call : null;
-
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
     {

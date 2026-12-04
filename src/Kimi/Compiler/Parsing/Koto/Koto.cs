@@ -513,7 +513,7 @@ public abstract partial class Koto
     }
 
     [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundFormatting? Formatting => this.FormattingStorage is { Active: true } plan ? plan : null;
+    internal BoundFormatting? Formatting => HirTables.Formatting(this);
 
     [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal BindingFailure BindingFailure

@@ -195,7 +195,7 @@ public sealed class CallPlan
     /// <returns>The call, or null when the node has no call at that position.</returns>
     internal static CallPlan? Of(Binding binding, Koto node, int ordinal = 0)
     {
-        if (node.Formatting is { } format)
+        if (HirTables.Formatting(node) is { } format)
         {
             // A $tryWrite's acquisition is no call: it only acquires the writer operand.
             var write = format.Acquisition is null ? ordinal - 2 : ordinal;
@@ -211,15 +211,18 @@ public sealed class CallPlan
             IndexKoto index => Nth(ordinal, Plan(binding.ResolvedKeyCall(index)), Plan(binding.IndexerCall(index, false)), Plan(binding.IndexerCall(index, true)), Plan(binding.ViewRangeCall(index))),
             RangeKoto or FromEndIndexKoto => Nth(ordinal, Plan(binding.RangeValueCall(node))),
             MemberAccessKoto or IdentifierNameKoto => Nth(ordinal, Plan(binding.PropertyCall(node, PropertyAccessorKind.Get)), Plan(binding.PropertyCall(node, PropertyAccessorKind.Set))),
-            BinaryKoto binary => Nth(ordinal, Plan(binary.ArithmeticCall ?? binary.ComparisonCall)),
-            UnaryKoto unary => Nth(ordinal, Plan(unary.ArithmeticCall)),
-            ForKoto { BindingState: BindingState.Resolved } loop => Nth(ordinal, Plan(loop.EntryCall), Plan(loop.Iteration?.Next)),
-            DictionaryLiteralKoto { BindingState: BindingState.Resolved, BoundType: { Kind: BoundTypeKind.Dictionary, Components: [var key, var value] } } when ordinal == 0 =>
-                binding.DictionaryStorageCall(key, value),
+            BinaryKoto binary when HirTables.State(binary) == BindingState.Resolved =>
+                Nth(ordinal, Plan(ActiveCall(HirTables.ArithmeticStorage(binary)) ?? (HirTables.ComparisonActive(binary) ? HirTables.ComparisonStorage(binary) : null))),
+            UnaryKoto unary when HirTables.State(unary) == BindingState.Resolved => Nth(ordinal, Plan(ActiveCall(HirTables.ArithmeticStorage(unary)))),
+            ForKoto loop when HirTables.State(loop) == BindingState.Resolved => Nth(ordinal, Plan(HirTables.EntryCall(loop)), Plan(HirTables.Iteration(loop)?.Next)),
+            DictionaryLiteralKoto dictionary when ordinal == 0 && HirTables.State(dictionary) == BindingState.Resolved &&
+                HirTables.TypeOf(dictionary) is { Kind: BoundTypeKind.Dictionary, Components: [var key, var value] } => binding.DictionaryStorageCall(key, value),
             _ => null,
         };
 
-        static CallPlan? Plan(InvocationKoto? call) => call is { BindingState: BindingState.Resolved } ? call.CallStorage : null;
+        static CallPlan? Plan(InvocationKoto? call) => call is not null && HirTables.State(call) == BindingState.Resolved ? HirTables.CallStorage(call) : null;
+
+        static InvocationKoto? ActiveCall(BoundArithmetic? plan) => plan is { Active: true } ? plan.Call : null;
 
         static CallPlan? Nth(int ordinal, params ReadOnlySpan<CallPlan?> calls)
         {

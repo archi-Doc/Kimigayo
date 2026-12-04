@@ -38,7 +38,7 @@ public sealed partial class Binding
     {
         if (binary.Akind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals)
         {
-            HirTables.PlanFor(binary, undecided).Mode = undecided ? (byte)1 : (byte)0;
+            HirTables.WriteUndecidedPlacement(binary, undecided);
         }
     }
 
@@ -155,7 +155,7 @@ public sealed partial class Binding
         var kind = binary.Akind;
         if (Parser.IsComparison(kind))
         {
-            binary.ComparisonActive = false;
+            HirTables.WriteComparisonActive(binary, false);
         }
 
         var assignment = kind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals;

@@ -468,15 +468,15 @@ public sealed class SemanticSnapshotTest
                 this.Call(" call", invocation);
             }
 
-            if (node is BinaryKoto binary)
+            if (node is BinaryKoto binary && HirTables.State(binary) == BindingState.Resolved)
             {
-                this.Call(" arithmetic", binary.ArithmeticCall);
-                this.Call(" comparison", binary.ComparisonCall);
+                this.Call(" arithmetic", HirTables.ArithmeticStorage(binary) is { Active: true } arithmetic ? arithmetic.Call : null);
+                this.Call(" comparison", HirTables.ComparisonActive(binary) ? HirTables.ComparisonStorage(binary) : null);
             }
 
-            if (node is UnaryKoto unary)
+            if (node is UnaryKoto unary && HirTables.State(unary) == BindingState.Resolved)
             {
-                this.Call(" arithmetic", unary.ArithmeticCall);
+                this.Call(" arithmetic", HirTables.ArithmeticStorage(unary) is { Active: true } arithmetic ? arithmetic.Call : null);
             }
 
             if (node is ConversionKoto conversion)
@@ -498,7 +498,7 @@ public sealed class SemanticSnapshotTest
                 }
             }
 
-            if (node is MemberAccessKoto { IsDirectStorage: true })
+            if (node is MemberAccessKoto access && HirTables.IsDirectStorage(access))
             {
                 text.Append(" direct");
             }

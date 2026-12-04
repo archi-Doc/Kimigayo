@@ -99,33 +99,6 @@ public class BinaryKoto : ExpressionKoto
     /// <summary>Gets the infix operator spelling, including surrounding spaces.</summary>
     public string InfixText => this is IsKoto { IsNegated: true } ? NegatedIsText : InfixTexts[(int)this.Akind] ?? string.Empty;
 
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundArithmetic? ArithmeticStorage
-    {
-        get => HirTables.ArithmeticStorage(this);
-        set => HirTables.WriteArithmeticStorage(this, value);
-    }
-
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal InvocationKoto? ArithmeticCall => this.BindingState == BindingState.Resolved && this.ArithmeticStorage is { Active: true } plan ? plan.Call : null;
-
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal InvocationKoto? ComparisonStorage
-    {
-        get => HirTables.ComparisonStorage(this);
-        set => HirTables.WriteComparisonStorage(this, value);
-    }
-
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal bool ComparisonActive
-    {
-        get => HirTables.ComparisonActive(this);
-        set => HirTables.WriteComparisonActive(this, value);
-    }
-
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal InvocationKoto? ComparisonCall => this.ComparisonActive && this.BindingState == BindingState.Resolved ? this.ComparisonStorage : null;
-
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
     {
@@ -168,13 +141,6 @@ public sealed class MemberAccessKoto : BinaryKoto
 
     /// <summary>Gets the accessed member expression.</summary>
     public Koto Accessor => this.Right;
-
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal bool IsDirectStorage
-    {
-        get => HirTables.IsDirectStorage(this);
-        set => HirTables.WriteIsDirectStorage(this, value);
-    }
 
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
