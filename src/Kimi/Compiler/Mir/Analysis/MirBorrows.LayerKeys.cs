@@ -18,7 +18,7 @@ internal sealed partial class MirBorrows
     private readonly List<BoundType[]> layerFolds = [[]]; // The Handed lists keys are folded under, by fold; 0 the empty one. Kept across versions (a list is its content), so a warm run allocates none.
     private readonly List<LayerKey> layerKeys = []; // By index: a key's folded facts.
     private readonly List<BoundType> layerViewTypes = []; // The keys' write Types (LayerKey's spans).
-    private readonly List<OwnLayer> layerLayers = []; // OwnLayers' scratch.
+    private readonly List<OwnLayer> ownLayers = []; // OwnLayers' scratch.
     private readonly List<PlaceKey> layerPastKeys = []; // The keys past each key's writable entries (LayerKey's spans).
     private readonly List<PastLayer> layerPastLayers = []; // Beside layerPastKeys: the class of the layer each lies past (PastLayer).
     private ulong layerVersion; // The program version whose keys layerKeys answers.
@@ -111,12 +111,12 @@ internal sealed partial class MirBorrows
             return index;
         }
 
-        this.layerLayers.Clear();
-        var complete = types.OwnLayers(key, keyCases, this.layerLayers);
+        this.ownLayers.Clear();
+        var complete = types.OwnLayers(key, keyCases, this.ownLayers);
         var facts = new LayerKey { Declared = !complete, Shown = !complete };
         var start = this.layerViewTypes.Count;
         var pastStart = this.layerPastKeys.Count;
-        foreach (var own in this.layerLayers)
+        foreach (var own in this.ownLayers)
         {
             var (layer, step, past) = own;
 
