@@ -96,8 +96,8 @@ public partial class TypeDagScalingTest
     }
 
     // A closed projection writes a Tuple DAG of 2^n positions from O(n) text (ProjectionChain): Bind (TypeAccessCovers,
-    // CollectRequirementEdges, WithUnstatedOrigins), the kept part and WrittenAt down the written DAG are linear in n, and the leaf steps
-    // by its declared layer. The raw leaves reach Binding's raw-Origin walks (AccumulateRequirements, SubstituteStoredOrigins,
+    // CollectRequirementEdges, WithUnstatedOrigins), the kept part and the written Type Holdings publishes down the written DAG
+    // (Hold.Written) are linear in n, and the leaf steps by its declared layer. The raw leaves reach Binding's raw-Origin walks (AccumulateRequirements, SubstituteStoredOrigins,
     // WithoutUnstated, HoldsHolder), each distinct part once per call too (PLAN G309).
     [Theory]
     [InlineData("i32", 40, "")]
@@ -110,7 +110,7 @@ public partial class TypeDagScalingTest
         var path = new int[size];
         for (var k = 0; k < size; k++)
         {
-            var written = Binding.WrittenAt(holder, 1, path.AsSpan(0, k), out _)!;
+            var written = TyCtxtTest.HeldWritten(c.Types, holder, 1, path.AsSpan(0, k))!;
             Assert.Equal((BoundTypeKind.Tuple, BoundTypeKind.Tuple), (written.Kind, kept.Kind));
             Assert.Same(written.Components[0], written.Components[1]);
             Assert.Same(kept.Components[0], kept.Components[1]);
@@ -118,7 +118,7 @@ public partial class TypeDagScalingTest
         }
 
         var entries = new List<Hold>();
-        if (Binding.WrittenAt(holder, 1, path, out _) is { } writtenLeaf)
+        if (TyCtxtTest.HeldWritten(c.Types, holder, 1, path) is { } writtenLeaf)
         {
             Assert.True(c.Types.Holdings(kept, writtenLeaf, holder, [], entries));
         }

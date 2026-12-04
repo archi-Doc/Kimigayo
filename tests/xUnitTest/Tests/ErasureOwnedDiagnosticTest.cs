@@ -83,9 +83,8 @@ public class ErasureOwnedDiagnosticTest
 
     // SPEC 7.7.4, 15.2.3 (PLAN G148 (1), the Origin-atom borrows read while a body binds; G147 rulings 11, 36): a named Closure erased at
     // a call's applicability in a nested body, whose environment holds an enclosing body's Borrow atom (Owned Unknown there), is judged by
-    // ReceiverIndependence while the bodies bind, through that atom's Borrows so far, and keeps its Unproven record, not the located
-    // limit. The atom: a capture's borrow of the enclosing Closure's entry (pm2rn: `h@ref`, under a Pattern binding of a bare Place
-    // Subject). It has no Borrow while the row binds if the formation comes later, so a reader of the rows (Z6) fails it first. pv3 and
+    // ReceiverIndependence while the bodies bind and keeps its Unproven record, not the located limit. The atom: a capture's borrow of the
+    // enclosing Closure's entry (pm2rn: `h@ref`, under a Pattern binding of a bare Place Subject). pv3 and
     // pv4 (a Binding past a qualifying pair layer of an owned Subject or item) keep the record by the inherited Type argument `s/T`, not
     // proven Owned; their `h` is `Wrap<raw/u8>`, an atom-free Type (raw C C1b-2b's probe). Labels: originpub rvc\labels.txt pm2rn,
     // d1d3\labels.txt pv3, pv4 (I). The rows whose

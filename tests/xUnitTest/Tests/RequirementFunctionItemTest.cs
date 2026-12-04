@@ -192,7 +192,7 @@ public class RequirementFunctionItemTest
 
     // SPEC 7.3, 10.5 (PLAN G244; DECISIONS BU-34): Binding.ItemComponent's layout. A requirement Item holds no own Type argument and its
     // Components are its Self and Contract reference only; a generic requirement's Item, explicit or not, is a located Unsupported_Kd, so no
-    // requirement Item holds a pair slot's argument for TyCtxt's PairBindings.
+    // requirement Item holds a pair slot's argument.
     [Fact]
     public void ARequirementItemHoldsItsSelfAndContractReferenceOnly()
     {

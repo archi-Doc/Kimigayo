@@ -84,7 +84,7 @@ public sealed partial class TyCtxtTest
         Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.Holdings(type, null, null, [], [])).Message, StringComparison.Ordinal);
     }
 
-    // SPEC 5.7, 5.2.1 condition 3, 8.1.1: a raw layer's entries through its stored part, by its declared step (DeclaredStep; rows 12,
+    // SPEC 5.7, 5.2.1 condition 3, 8.1.1: a raw layer's entries through its stored part, by its step (StepOf; rows 12,
     // 13 with and without an Origin argument, 14 and 15); a declaration's mark at any depth (N7), where a parameter's layer is row 11.
     [Fact]
     public void ARawLayerHoldsByItsStoredStep()
@@ -98,6 +98,31 @@ public sealed partial class TyCtxtTest
         Assert.Equal("i64 Own Its Raw; - Own AnyOf Raw, ExclusiveOrigin holder", ShownAt(c, p["selfOrigin"], 0, []));
         Assert.Equal("i32 Address Any Raw", ShownAt(c, p["refSlot"], 1, []));
         Assert.Equal("i64 Address Any Raw", ShownAt(c, p["uniqSlot"], 1, []));
+    }
+
+    // DECISIONS BU-58 (rows moved from TyCtxtTest's two WrittenAt tests, which raw-c C1c deleted with WrittenAt): a stored part's entries
+    // carry the Type its declaration writes there (Hold.Written): a struct Field's root, a Case payload's component at its first position,
+    // a Tuple's component and a fixed array's element below them, a raw-free written Tuple included; down a closed projection's written
+    // DAG (TypeDagScalingTest's projection chain) to its leaf, the kept part's own nodes, where the leaf states `static` (as written).
+    [Fact]
+    public void AStoredPartsEntriesCarryTheTypeItsDeclarationWrites()
+    {
+        var (types, p) = StoredLayers();
+        (BoundType Instance, int Part, int[] Positions)[] rows =
+            [(p[3], 0, []), (p[4], 0, [0]), (p[5], 0, []), (p[5], 0, [0]), (p[5], 1, []), (p[5], 1, [1]), (p[11], 0, []), (p[12], 0, [])];
+        Assert.Equal(
+            ["raw/u8 during Holder", "raw/u8 during Holder", "(raw/u8, isize)", "raw/u8 during Holder", "[2 of raw/u8]", "raw/u8 during Holder", "(T, i32)", "[2 of T]"],
+            rows.Select(x => Shown(HeldWritten(types, x.Instance, x.Part, x.Positions))));
+        var c = MirBuildTest.Compile(TypeDagScalingTest.ProjectionChain("(ref/i32 during static, i32)", 8));
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var holder = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "pv").Parameters[1].Type.TypeOf()!;
+        var kept = c.Types.StoredParts(holder, out _)[1]!;
+        var path = new int[8];
+        for (var k = 0; k <= 8; k++)
+        {
+            Assert.Same(kept, HeldWritten(c.Types, holder, 1, path.AsSpan(0, k)));
+            kept = k < 8 ? kept.Components[0] : kept;
+        }
     }
 
     // SPEC 8.1.1: a pair layer holds one entry per admitted case, by the view table (rows 5-8), its raw case unstepped until U3b (row 16); an
@@ -224,6 +249,33 @@ public sealed partial class TyCtxtTest
         }));
     }
 
+    // The Type an instance's declaration writes at a part and inline positions as Holdings publishes it (Hold.Written): the instance's
+    // entry for the stored part (an enum Case's payload component at the first position), then per position its inline entry's.
+    internal static BoundType? HeldWritten(TyCtxt types, BoundType instance, int part, ReadOnlySpan<int> positions)
+    {
+        var entries = new List<Hold>();
+        var parts = types.StoredParts(instance, out _);
+        var enumCase = AdtDef.IsEnum(instance);
+        Assert.True(types.Holdings(instance, null, null, [], entries));
+        var at = enumCase ? positions[0] : part;
+        for (var i = 0; enumCase && i < part; i++)
+        {
+            at += parts[i]?.Components.Count ?? 0;
+        }
+
+        var stored = entries.FindAll(static x => x.Holder is not null)[at];
+        var (layer, written) = (stored.Part, stored.Written);
+        foreach (var position in positions[(enumCase ? 1 : 0)..])
+        {
+            entries.Clear();
+            Assert.True(types.Holdings(layer, written, instance, [], entries));
+            var inline = entries[layer!.Kind == BoundTypeKind.FixedArray ? 0 : position];
+            (layer, written) = (inline.Part, inline.Written);
+        }
+
+        return written;
+    }
+
     // The Types of every MIR local of a compilation, the library's bodies' included (the library check's root range, PLAN G951 U2-T).
     private static List<BoundType?> LocalTypes(Compilation c)
     {
@@ -242,9 +294,9 @@ public sealed partial class TyCtxtTest
     // A stored part's raw layers at inline positions: each one's entries against RawStated; the number of layers.
     private static int StoredLayers(TyCtxt types, BoundType instance, int part, BoundType type, int[] positions, List<Hold> into)
     {
-        var written = Binding.WrittenAt(instance, part, positions, out _);
         if (type.Semantics == SemanticsKind.Raw)
         {
+            var written = HeldWritten(types, instance, part, positions);
             into.Clear();
             Assert.True(types.Holdings(type, written, instance, [], into));
             Assert.Equal(into[0].Step == HoldStep.Address && TyCtxt.RawStated(type), into[0].Holds == HoldContent.Any);
@@ -279,7 +331,7 @@ public sealed partial class TyCtxtTest
     // The entries of the raw layer an instance stores at a part and inline positions, read with its declaration's key.
     private static string ShownAt(Compilation c, BoundType instance, int part, int[] positions)
     {
-        return Shown(Entries(c, KeptLayer(c.Types, instance, part, positions), Binding.WrittenAt(instance, part, positions, out _), instance));
+        return Shown(Entries(c, KeptLayer(c.Types, instance, part, positions), HeldWritten(c.Types, instance, part, positions), instance));
     }
 
     private static string Shown(List<Hold> entries) => string.Join("; ", entries.Select(static x =>

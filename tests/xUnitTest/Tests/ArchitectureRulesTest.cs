@@ -27,9 +27,8 @@ public class ArchitectureRulesTest
     private const string RawOriginRoleSites = "Binding/Binding.ClosureInstances.cs=1;Binding/Binding.Conversions.Raw.cs=1;" +
         "Binding/Binding.DiagnosticTypes.cs=1;Binding/Binding.LocalRegions.Types.cs=2;" +
         "Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.OriginSummaries.cs=2;" +
-        "Binding/Binding.PlaceAuthority.Raw.cs=1;" +
-        "Binding/Binding.RawOrigins.Holder.cs=3;Binding/Binding.RawOrigins.Steps.cs=2;Binding/Binding.RawOrigins.cs=3;" +
-        "Binding/Binding.Storage.cs=3;Binding/Binding.TypeOrigins.cs=3;" +
+        "Binding/Binding.RawOrigins.Holder.cs=2;Binding/Binding.RawOrigins.Steps.cs=1;Binding/Binding.RawOrigins.cs=2;" +
+        "Binding/Binding.Storage.cs=3;Binding/Binding.TypeOrigins.cs=1;" +
         "Binding/Binding.TypeRelations.Origins.cs=5;Binding/Binding.TypeRelations.cs=2;" +
         "Binding/TyCtxt.Raw.cs=1;Binding/TyCtxt.Substitutions.cs=2;Binding/TyCtxt.cs=4";
 
@@ -380,8 +379,6 @@ public class ArchitectureRulesTest
         "Binding.Ranges.cs:FromEndOffset=1 kind",
         "Binding.Ranges.cs:IndependentBoundary=1 kind",
         "Binding.Ranges.cs:TryBindKeyedSelection=2 kind",
-        "Binding.RawOrigins.Borrows.cs:Join=1 key",
-        "Binding.RawOrigins.Borrows.cs:Mode=1 key",
         "Binding.RawOrigins.cs:SameExceptRawOrigins=1 sufficient",
         "Binding.ReadTypes.cs:ReadTerminal=1 unchanged",
         "Binding.RecursiveContracts.cs:IsRecursive=2 declared",
@@ -410,7 +407,7 @@ public class ArchitectureRulesTest
         "Binding.Retention.Sources.cs:Fits=1 declared",
         "Binding.Retention.Storage.cs:Parts=1 key",
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
-        "Binding.Retention.cs:AddErasedSignature=2 kind",
+        "Binding.Retention.cs:AddErasedSignature=1 kind",
         "Binding.Retention.cs:Handed=2 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
@@ -470,7 +467,6 @@ public class ArchitectureRulesTest
         "TyCtxt.cs:CoreContent=1 kind",
         "TyCtxt.cs:Intern=2 representation",
         "TyCtxt.cs:IsStoredReference=2 kind",
-        "TyCtxt.cs:PairBindings=1 representation",
         "TyCtxt.cs:StorageMatches=1 representation",
     ];
 

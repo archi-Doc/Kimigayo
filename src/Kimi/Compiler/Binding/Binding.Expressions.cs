@@ -260,10 +260,6 @@ public sealed partial class Binding
         // none (RestsBelowOpenPosition).
         var parent = this.BeginConsultation(node);
         var type = this.HeightChecked(node, this.BindAndAdaptNode(node, scope, expected));
-        if (this.RecordsFacts)
-        {
-            this.OwnBorrows(node, this.borrows); // The node's own borrow facts (Binding.RawOrigins.Borrows).
-        }
 
         // SPEC 23.1.2 (E3e Revision 2): a decision that read a written Type whose occurrence's judgment fails rests on it where it
         // is made, so its readers, bound after it, rest by their own binding; a decision deferred without a Type too (ruling 18 P1: a

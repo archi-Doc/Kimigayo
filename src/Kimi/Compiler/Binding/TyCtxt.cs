@@ -12,8 +12,8 @@
 // Interned identity is equality, over two levels (PLAN G949 Stage 2 U4; Binding.PassPart.Levels): the library layer's frozen level, filled
 // until the library's seal, and the compilation's, filled after it; values live with the compilation and survive warm rebinds. A
 // compilation-level Type's id is above L (LibraryLayer.TypeCount), from which the numbering goes on. No instance or Item states a raw Origin on
-// a pair slot's argument: Intern binds each by PairBinding (SPEC 8.1.1; DECISIONS BU-34), but Unstated in kept parts, so there one SPEC
-// Type is two interned Types, a declaration's (`PS<raw/u8 during Unstated>`) and a parameter's (`PS<raw/u8>`) (DECISIONS BU-46).
+// a pair slot's argument (SPEC 8.1.1): no value Type holds one (raw-c C1b), so Intern binds none; Unstated in kept parts stays, so there
+// one SPEC Type is two interned Types, a declaration's (`PS<raw/u8 during Unstated>`) and a parameter's (`PS<raw/u8>`) (DECISIONS BU-46).
 // Must not resolve source expressions or let consumers duplicate Type construction: every Type but BoundType's statics is made and
 // numbered here (Intern, Parameter; the dense id, DECISIONS BU-220).
 
@@ -41,9 +41,6 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     /// <summary>Gets the last id this compilation gave a Type (Binding's freeze reads it as the library's L).</summary>
     internal int TypeCount => this.typeCount;
-
-    // The Components PairBindings binds, reused by every Intern (nothing interned while it is filled reaches PairBindings).
-    private BoundType[] pairScratch = [];
 
     // CasesOf's scratch, before interning (caseLists).
     private PairCase[] caseScratch = [];
@@ -323,11 +320,6 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             }
         }
 
-        if (kind is BoundTypeKind.Constructed or BoundTypeKind.FunctionItem && AnyCarriesRawOrigin(components))
-        {
-            components = this.PairBindings(kind, symbol, components);
-        }
-
         var hash = default(HashCode);
         hash.Add(kind);
         hash.Add(instanceContext is null ? 0 : RuntimeHelpers.GetHashCode(instanceContext));
@@ -491,56 +483,6 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         this.ResetDispatch();
         this.copies.Clear();
         this.topLevelCopies = null;
-    }
-
-    // Intern's guard of PairBindings: whether a Component's subtree states a raw Origin (BoundType.CarriesRawOrigin), so any other instance
-    // or Item pays one summary bit per Component, inlined in Binding's hottest path.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool AnyCarriesRawOrigin(ReadOnlySpan<BoundType> components)
-    {
-        var carries = false;
-        for (var i = 0; i < components.Length; i++)
-        {
-            carries |= components[i].CarriesRawOrigin;
-        }
-
-        return carries;
-    }
-
-    // SPEC 8.1.1 (this file's invariant): an instance's (Constructed) or Item's (FunctionItem) Components, some carrying a raw Origin, with
-    // each pair slot's argument its PairBinding, in the reused scratch when one changes, else `components`. A Constructed's Component i
-    // holds its schema's slot i (an enclosing declaration's slots included), an Item's the Component Binding.ItemComponent gives.
-    // PairBinding interns a Semantics layer, which never comes here.
-    private ReadOnlySpan<BoundType> PairBindings(BoundTypeKind kind, BindingSymbol? symbol, ReadOnlySpan<BoundType> components)
-    {
-        if (symbol?.Schema is not { } schema)
-        {
-            return components;
-        }
-
-        var bound = Span<BoundType>.Empty;
-        for (var slot = 0; slot < schema.GenericSlots.Count; slot++)
-        {
-            if (schema.GenericSlots[slot].Kind != GenericSlotKind.Pair)
-            {
-                continue;
-            }
-
-            var at = kind == BoundTypeKind.Constructed ? slot : Binding.ItemComponent((FunctionKoto)symbol.Declaration, slot);
-            if (at < components.Length && this.PairBinding(components[at]) is var binding && !ReferenceEquals(binding, components[at]))
-            {
-                if (bound.IsEmpty)
-                {
-                    this.pairScratch = this.pairScratch.Length < components.Length ? new BoundType[components.Length] : this.pairScratch;
-                    bound = this.pairScratch.AsSpan(0, components.Length);
-                    components.CopyTo(bound);
-                }
-
-                bound[at] = binding;
-            }
-        }
-
-        return bound.IsEmpty ? components : bound;
     }
 
     // The one fold and interning of an interpolation term: the constant its operation's formatting rule (TyCtxt.Formatting.cs) gives,

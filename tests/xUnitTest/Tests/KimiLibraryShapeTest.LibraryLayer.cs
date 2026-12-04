@@ -100,7 +100,6 @@ public partial class KimiLibraryShapeTest
     {
         var dump = LibraryLayer.Dump(Bound(string.Empty));
         Assert.Contains(dump, static x => x.StartsWith("Binding.Library.Layer.Part.Nodes ", StringComparison.Ordinal));
-        Assert.Contains(dump, static x => x.StartsWith("Binding.Library.Layer.Part.Keepers ", StringComparison.Ordinal));
         Assert.DoesNotContain(dump, static x => x.StartsWith("Binding.programPart.", StringComparison.Ordinal) || x.StartsWith("Binding.nodes ", StringComparison.Ordinal));
     }
 
@@ -247,7 +246,6 @@ public partial class KimiLibraryShapeTest
         "ConstraintEnvironment.Version", // An environment's change counter, which the contract solver's view serial reads.
         "BindingScope.LinkVersion", // A scope's link counter, read with it.
         "OriginRequirementWork.Pass", // The requirement call that last visited a work.
-        "KeeperList.Pass", // The requirement call that kept a slot's list.
         "BoundConformance.Stamp", // A conformance identity's reset stamp, the run's counter.
         "BoundConformancePath.Stamp", // A conformance path's reset stamp, the run's counter.
         "InstanceStorage.Version", // The run whose substitution formed an instance (Binding.instances, a Type-keyed memo): from S1-1's freeze a restart reruns the program pass alone, so an instance the library pass formed keeps the first run's.
@@ -453,7 +451,6 @@ public partial class KimiLibraryShapeTest
             ["Binding.identityPool"] = Rule.Program, // The free identity tables each capability epoch's end returns (ResetIdentityClasses).
             ["Binding.inlineSummaries"] = Rule.Program, // ValidateInlineLayouts' summaries, emptied at its start in each pass.
             ["Binding.inlineSummaryPool"] = Rule.Program, // Their pool: its live prefix is inlineSummaries' values (AssertLivePrefix).
-            ["Binding.rawFits"] = Rule.Program, // The running pass's raw fits (G147 ruling 75), emptied at each pass's start; the publication reads them.
             ["Binding.resultStructure.outward"] = Rule.Program, // That walk's Outward target chains, emptied by its Clear for each body.
             ["Binding.hirPublisher.completion.outward"] = Rule.Program, // The publisher's Outward target chains for the body it published last (M4).
             ["Binding.memberSelections.rows"] = Rule.Program, // MemberSelections' rows its column's slots index (R7-N5 B1b-2), emptied by each pass's ResetContracts.
@@ -470,8 +467,6 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionContracts"] = Rule.Program, // HandedSignatures' walk.
             ["Binding.retentionReached"] = Rule.Program,
             ["Binding.retentionWalk"] = Rule.Program,
-            ["Binding.retentionScope"] = Rule.Program, // BeginRetention's walk and its erased signatures'.
-            ["Binding.retentionErasedScope"] = Rule.Program,
             ["Binding.retentionPositions"] = Rule.Program,
             ["Binding.retentionStored"] = Rule.Program, // StoredRawSources' visits (D-933), cleared with retentionPositions.
             ["Binding.retentionSources"] = Rule.Program, // The retention sources' walk.
@@ -483,7 +478,6 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionHiddenSeen"] = Rule.Program, // HiddenKind's walk, per input.
             ["Binding.retentionReaches"] = Rule.Program, // Writes' walk (WrittenThrough), per handed callable.
             ["Binding.retentionHandedTypes"] = Rule.Program, // HandedTypes' answer for the output written last.
-            ["Binding.retentionStated"] = Rule.Program, // The stated raw layers one hold walk met (Hold).
             ["Binding.retentionWrites"] = Rule.Program, // The computation's OutputRetentions (a kept one names its library callee: PLAN G935).
             ["Binding.ownSeen"] = Rule.Program, // OwnLayers' walk.
             ["Binding.storageSeen"] = Rule.Program, // The storage walk (BeginStorages).

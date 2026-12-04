@@ -25,7 +25,7 @@ internal sealed partial class MirBorrows
 
     // The class of the layer a key's past entry lies past (Key; SPEC 5.7 Calls, 15.6.4): a raw layer at the Place's own address stating no
     // Origin that the walked Type expression writes (Its: HoldContent.Its at HoldStep.Address) or that a declaration states (Any:
-    // TyCtxt.RawStated, HoldContent.Any), a raw layer with any other step (Stated: an Origin, `static`, an undecided step), or an
+    // TyCtxt.RawStated, HoldContent.Any), a raw layer with any other step (Stated: an Origin, an undecided step), or an
     // exclusive borrow (Borrow).
     private enum PastLayer : byte
     {
@@ -96,7 +96,7 @@ internal sealed partial class MirBorrows
         return position == this.Receiver(call) ? types.ReceiverKey(input) : PlaceKey.Root(input);
     }
 
-    // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer there states an Origin, `static` included
+    // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer there states an Origin
     // (AnyStated); the write Types (the Part past each raw layer and each exclusive borrow) and the keys past them; whether W reads the
     // key by the declared step (Declared). A key at Binding's Limit is read by the declared step.
     // Under `fold` (Fold: an output's Handed list), a hidden layer whose kept Type the list holds is folded as shown. Read in `view`'s
@@ -131,9 +131,9 @@ internal sealed partial class MirBorrows
             };
             var its = layer is not null ? at == PastLayer.Its : step is HoldStep.Exclusive or HoldStep.Shared;
             facts = facts with { Declared = facts.Declared || !its };
-            if (layer is not null && step is HoldStep.Own or HoldStep.Shared or HoldStep.Exclusive or HoldStep.Static)
+            if (layer is not null && step is HoldStep.Own or HoldStep.Shared or HoldStep.Exclusive)
             {
-                facts = facts with { AnyStated = true }; // A stated Origin, `static` included.
+                facts = facts with { AnyStated = true }; // A stated Origin.
             }
 
             // A layer hidden in a called function's own Type parameter's binding adds no reach of its own (SPEC 15.6.4; OwnLayer.Hidden at

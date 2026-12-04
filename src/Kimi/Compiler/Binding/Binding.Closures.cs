@@ -333,7 +333,7 @@ public sealed partial class Binding
     }
 
     // The literal before its body: its reset receiver facts, its header against `expected` (restated over its binder, or null) and its
-    // environment, then the entries' Borrows; the Environment query's state.
+    // environment; the Environment query's state.
     private DeclState FormClosure(FunctionKoto function, BoundType? expected, OpenParts open)
     {
         var plan = HirTables.ClosureStorage(function);
@@ -351,13 +351,7 @@ public sealed partial class Binding
         // The declaration identity distinguishes environments with identical storage.
         plan.EnvironmentType = this.types.Intern(BoundTypeKind.Closure, symbol, SemanticsKind.Owner, []);
         this.BindClosureHeader(function, expected, open, plan);
-        var environment = this.FormEnvironment(function);
-        if (environment != DeclState.NotStarted && this.RecordsFacts)
-        {
-            this.CaptureBorrows(plan, this.borrows); // The entries' Borrows, before the body that states their atoms (Binding.RawOrigins.Borrows).
-        }
-
-        return environment;
+        return this.FormEnvironment(function);
     }
 
     // The body and what reads it: the receiver's classification, the result's sources and the omitted captures (SPEC 7.7.3, 15.8.2).

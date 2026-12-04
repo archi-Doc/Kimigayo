@@ -416,10 +416,6 @@ public sealed partial class Binding
 
             public void Call(int ordinal) => (this.call, this.preceding) = (ordinal, null);
 
-            public readonly void Unselected(CallPlan call)
-            {
-            }
-
             public void Use(Koto? child, HirAdaptation adaptation, UseKind kind)
             {
                 if (child is not null)

@@ -25,7 +25,7 @@ namespace Kimi.Compiler.Mir;
 // - P9 (SPEC 7.2.3, R4-M93): a default template's call keeps each input's Content in its untied result: its inputs are the prologue's
 //   shared borrows of the slots, and each input's Content, its slot's value, reaches the result; no store (the omitting call's own
 //   records apply the default's raw stores, SPEC 7.2.3, 5.2.1 Retained dependencies; R4-M116 PQ-5).
-// Invariants: a CallRetention.Limit, a genuine limit (Binding's storage bounds or a keeper cycle), retains nothing the stratum follows;
+// Invariants: a CallRetention.Limit, a genuine limit (Binding's storage bounds), retains nothing the stratum follows;
 // a Deep contract's rows (CallRetention.IsDeep, a part past a walk's bound beside them) are planned as any rows, a lower bound;
 // another terminator, an intrinsic without a declaration and a default template's call have no CallRetention.
 // Must not read a state or apply a record (MirBorrows.Calls), derive retention (TyCtxt.Retains) or record a problem: the checks record the

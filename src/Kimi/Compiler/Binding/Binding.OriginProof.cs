@@ -49,7 +49,7 @@ public sealed partial class Binding
     // bounds of Origins omitted in open initializers are recorded for that call (FitsOriginOutlives).
     private bool collectingFits;
 
-    // Whether a fit or a node's commit records its facts now (its Origin bounds and rows, a rested fit's record, its borrow facts):
+    // Whether a fit records its facts now (its Origin bounds and rows, a rested fit's record):
     // outside candidate trials and collected fits, whose facts are the selected candidate's, recorded when its node is bound; a
     // collected fit records only the bounds of its open initializers' omitted Origins (FitsOriginOutlives).
     private bool RecordsFacts => this.candidateTrials == 0 && !this.collectingFits;

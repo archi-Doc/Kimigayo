@@ -16,7 +16,7 @@ namespace Kimi.Compiler;
 // - Invariants: a pass is never reentered; a pass that does not finish leaves no Result, and the later phases' facts are discarded
 //   when a pass starts; storage is reused across passes (ResetPass, Binding.Pass.cs). The published per-pass lists (nodes, issues,
 //   derived issues, obligations, imports, the effect obligations' sources, the Contract shapes, the effect bounds and the import
-//   declarations) and the slots' keepers are parts (PassPart, Binding.Passes.cs): a pass writes the part the driver hands it, the
+//   declarations) are parts (PassPart, Binding.Passes.cs): a pass writes the part the driver hands it, the
 //   library pass LibraryLayer.Part and the program pass Binding's own (PLAN G949 S1-r1b), and a reader outside a pass reads the
 //   composed views, both parts.
 // - Prohibitions: no read of Mir or the Backend (COMPILER_ARCHITECTURE "Dependency rules"); readers outside Binding use its published
@@ -289,7 +289,7 @@ public sealed partial class Binding
         }
 
         this.PrepareStorage();
-        // SPEC 5.7, 15.3.5: the slots' requirements and keepers exist before inline layouts substitute instances.
+        // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances.
         this.ComputeOriginRequirements();
         this.ValidateInlineLayouts();
         this.ValidateLibraryImports(); // Reads the C-layout fact and the prepared storage (SPEC 22.6).

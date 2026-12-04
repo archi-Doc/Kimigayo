@@ -55,7 +55,6 @@ internal sealed partial class MirBorrows
     private readonly List<int> chained = []; // A closure's holders to read, each queued once, again where first reached writable (Chain).
     private readonly List<int> parts = []; // The states a closure read, each through rule W's clause, which one n-ary union joins.
     private readonly Dictionary<MirHoldingKey, MirModeDepths> walked = new(); // HoldsLoans' scratch.
-    private readonly List<RawMember> members = []; // HoldsLoans' unread argument (C1c P3 removes it with RawMember; DECISIONS R7-M223).
     private readonly List<Hold> holds = []; // HoldsLoans' scratch for the entries it reads.
     // Holding's memo: each case Type's answer for the program version holdingVersion names, keyed with the view's cases of the binders it
     // reads (TyCtxt.CasesOf), both by reference (BoundType's and an array's equality).
@@ -376,7 +375,7 @@ internal sealed partial class MirBorrows
         ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(this.holding, (type, types.CasesOf(type, cases.View)), out var exists);
         if (!exists)
         {
-            known = MirTypes.HoldsLoans(type, cases.View, types, this.walked, this.members, this.holds);
+            known = MirTypes.HoldsLoans(type, cases.View, types, this.walked, this.holds);
         }
 
         return known;

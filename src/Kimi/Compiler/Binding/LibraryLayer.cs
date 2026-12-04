@@ -5,7 +5,7 @@ namespace Kimi.Compiler;
 // LibraryLayer (PLAN G949; DECISIONS BU-220), owned by KimiLibrary: the one home of what the library leaves outside its SyntaxTable.
 // - Responsibility: holding the base stores, each a store of its own: ImplTable's base (Impls), the library Types' identities and paths
 //   (S1-b1); the library pass's part of the per-pass collections (Part: the published lists, nodes, issues, obligations, imports, the
-//   effect obligations' sources and the counts, S1-r1a; the local-region graph, PLAN G949's localRegions batch; the keepers, the
+//   effect obligations' sources and the counts, S1-r1a; the local-region graph, PLAN G949's localRegions batch; the
 //   Contract shapes, the effect bounds, the import declarations, the prune steps' sets, the closure index and the aliases, S1-r1b),
 //   which only the library pass writes (PLAN G949 S1-r1b); the interners' frozen levels (Types, Substs, Intersections, Lengths,
 //   Constraints; PLAN G949 Stage 2 U4); a refused library pass's refusal (Refusal, PLAN G949 Stage 2 U2a).
