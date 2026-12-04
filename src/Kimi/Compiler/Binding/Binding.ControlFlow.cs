@@ -280,7 +280,7 @@ public sealed partial class Binding
         if (KotoHelper.IsBodyExpression(item) && IsValueContext(item))
         {
             // SPEC 3.5.3, 10.2: an adapted source supplies the Type of its one adaptation.
-            context.Add(body, this.adaptations.TryGetValue(item, out var adaptation) ? adaptation.Type : item.ErasedFunctionType ?? item.BoundType);
+            context.Add(body, this.adaptations.TryGetValue(item, out var adaptation) ? adaptation.Type : HirTables.ErasedType(item) ?? item.BoundType);
         }
         else if (structural.CanComplete(body))
         {

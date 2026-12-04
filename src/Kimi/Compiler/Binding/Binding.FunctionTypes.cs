@@ -369,7 +369,7 @@ public sealed partial class Binding
     // 353a12e81). A Closure's or Function Item's erasure that recorded its failed condition or Owned part, or the located limit of an
     // unformed split (ErasesToFunction; DECISIONS BU-240), is the value's failure. The value's Type at the position: null when it failed;
     // the expected Type when it converted, written to the node's own Type (unlike an erasure, which keeps the node's Type and publishes
-    // ErasedFunctionType for HIR's Erasure; subtyping inserts no operation, SPEC 3.8, so no adaptation records it), so every consumer's
+    // HirTables.ErasedType for HIR's Erasure; subtyping inserts no operation, SPEC 3.8, so no adaptation records it), so every consumer's
     // fit (a declaration, a join, a store, a return) is identity and the conversion's comparison has one judge; otherwise its own.
     private BoundType? ConvertFunctionValue(Koto node, BoundType actual, BoundType expected)
     {

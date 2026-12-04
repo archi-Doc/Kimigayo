@@ -38,7 +38,7 @@ public sealed partial class Binding
         arguments.CopyTo((Koto[])call.ArgumentNodes);
         call.BindingState = BindingState.Unvisited;
         this.ClearFailure(call);
-        call.BoundMeaning = null;
+        HirTables.WriteMeaning(call, null);
         call.BoundSymbol = null;
         plan.Pin = new(requirement, null, receiver, Unrestricted: false, [], group);
         this.BindSynthesizedCall(root, call, scope);
