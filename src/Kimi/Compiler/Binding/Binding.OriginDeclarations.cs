@@ -222,7 +222,7 @@ public sealed partial class Binding
             }
 
             var parts = owner.PartsOf(type);
-            seen = Names(OwnedOrigin(type), atom) ? JoinVariance(seen, polarity) : seen;
+            seen = Names(type.Origin, atom) ? JoinVariance(seen, polarity) : seen;
             for (var i = 0; i < parts.Origins.Count; i++)
             {
                 seen = Names(parts.Origins[i], atom) ? JoinVariance(seen, ComposeVariance(polarity, owner.OriginArgumentVariance(type, i, binding))) : seen;

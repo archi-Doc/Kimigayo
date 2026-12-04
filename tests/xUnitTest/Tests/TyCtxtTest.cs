@@ -113,8 +113,8 @@ public sealed partial class TyCtxtTest
         "enum Cell\n    Some(raw/u8 during self)\n    None\n" +
         "func local(x: ref/i32) -> i32\n    let b = Block.init()\n    let c = Cell.None\n    return 0\n";
 
-    // Holders whose declarations write an Origin-less raw layer at some depth below them (DECISIONS BU-46): in a Field, a Tuple, a Type
-    // argument of a Field (Holder2, HoldOpt, HoldEnum, HoldTW, HFA, HOW, Hold2), a base clause (DerS, D2, D3 through B3's), beside a
+    // Holders whose declarations write an Origin-less raw layer at some depth below them (raw-c C1d: unmarked): in a Field, a Tuple, a
+    // Type argument of a Field (Holder2, HoldOpt, HoldEnum, HoldTW, HFA, HOW, Hold2), a base clause (DerS, D2, D3 through B3's), beside a
     // supplied argument (M), in a nested holder (H3), a pair slot's argument (HPSo) and its application `s/U` (HPU), a
     // Case payload's Tuple (EP) and a `during self` pointee (SB, HB2); then the twins whose layers a Type argument supplies.
     private const string DeclaredSource = "struct Wrap<E>\n    var value: E\nstruct Outer<P>\n    var w: Wrap<P>\nstruct RawBuf\n    var data: raw/u8\n" +

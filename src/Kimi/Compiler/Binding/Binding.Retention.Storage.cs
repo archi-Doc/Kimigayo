@@ -581,7 +581,7 @@ public sealed partial class Binding
             return nodes;
         }
 
-        if (OwnedOrigin(type) is { Kind: not OriginKind.Unstated } origin)
+        if (type.Origin is { } origin)
         {
             nodes.Add((this.PremiseNode(environment, origin), true));
         }
@@ -697,7 +697,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (OwnedOrigin(type) is { Kind: not OriginKind.Unstated } origin && !(callable && origin is { Kind: OriginKind.Input, Binder: FunctionTypeKoto }))
+        if (type.Origin is { } origin && !(callable && origin is { Kind: OriginKind.Input, Binder: FunctionTypeKoto }))
         {
             nodes.Add(this.PremiseNode(environment, origin));
         }

@@ -106,11 +106,6 @@ public sealed partial class Binding
             return true;
         }
 
-        if (UnstatedRelation(a, b) is { } decided)
-        {
-            return decided;
-        }
-
         if (a.Kind == OriginKind.Intersection)
         {
             for (var i = 0; i < a.Operands.Count; i++)

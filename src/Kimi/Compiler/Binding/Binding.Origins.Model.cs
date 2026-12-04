@@ -33,10 +33,6 @@ public enum OriginKind : byte
     // Types, never in an instance's stored Types; every read replaces it (Binding.ReadHolder).
     Holder,
 
-    // SPEC 5.7 (DECISIONS BU-24): the Origin a raw layer without `during` counts as stating, which every Origin outlives; only in
-    // relations and their records (Binding.UnstatedRelation), never in a Type.
-    Unstated,
-
     // SPEC 15.3.4 (DECISIONS BU-100): the Origin of a slot of a binding set that a Constraint names, that its declaration holds and that
     // no relation fixes; Binder is the set occurrence, Slot the set Type's aggregate slot, Name the set's (shown `set.slot`). A fixed
     // Origin about which only its declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and
@@ -373,9 +369,6 @@ public sealed class BoundOrigin
     public int InputIndex { get; internal init; }
 
     internal static BoundOrigin Holder { get; } = new(OriginKind.Holder, name: "self");
-
-    // Displayed as an omitted Origin (SPEC 23.1).
-    internal static BoundOrigin Unstated { get; } = new(OriginKind.Unstated, name: "a raw pointer without `during`");
 
     internal Koto? Occurrence { get; init; }
 

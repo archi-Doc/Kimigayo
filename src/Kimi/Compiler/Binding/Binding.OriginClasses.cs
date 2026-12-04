@@ -143,10 +143,9 @@ public sealed partial class Binding
     internal static bool RegionChain(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
         => body.IsBody && (HasLocalRegion(longer) || HasLocalRegion(shorter));
 
-    // SPEC 15.6.1: whether a relation is Refuted in `body`: its longer end is a finite Origin local to it and its shorter end fixed in it, or
-    // its longer end is Unstated (UnstatedRelation).
+    // SPEC 15.6.1: whether a relation is Refuted in `body`: its longer end is a finite Origin local to it and its shorter end fixed in it.
     internal static bool RefutesOriginRelation(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
-        => UnstatedRelation(longer, shorter) == false || (BodyLocalIn(longer, body) && FixedIn(shorter, body));
+        => BodyLocalIn(longer, body) && FixedIn(shorter, body);
 
     // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`: an anchor `body` formed
     // does (RootOf's own-body row), and so does every anchor where no body is named; in a body that carries it, an anchor is a fixed Origin

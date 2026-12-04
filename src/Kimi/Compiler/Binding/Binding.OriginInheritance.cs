@@ -16,15 +16,6 @@ public sealed partial class Binding
             return new(at, member, required, written, true, Required: definition);
         }
 
-        if (!ReferenceEquals(expected.RawOrigin, actual.RawOrigin))
-        {
-            // SPEC 5.7, 15.3.7: raw Origins compare by subtyping; the record names the direction that fails, an Unstated end first.
-            var stated = expected.RawOrigin ?? BoundOrigin.Unstated;
-            var own = actual.RawOrigin ?? BoundOrigin.Unstated;
-            return OriginOutlives(own, stated) ? new(at, member, stated, own, Equality: false, definition)
-                : new(at, member, own, stated, Equality: false, definition);
-        }
-
         for (var i = 0; i < Math.Min(expected.OriginArguments.Count, actual.OriginArguments.Count); i++)
         {
             if (!ReferenceEquals(expected.OriginArguments[i], actual.OriginArguments[i]))
@@ -253,11 +244,11 @@ public sealed partial class Binding
                 Reset(syntax);
                 var actual = this.BindType(syntax, scope);
                 this.ParameterSymbol(function, i).Type = actual;
-                // SPEC 5.7, 15.3.7: an input whose raw Origins differ must accept the required one. R7-C3 (design §3, J3; C-f2's third
-                // comparison): the two are compared in the implementation's view, each in its form there (8.2.3); the parameter keeps
-                // its Type as bound and a record names the Types as written.
+                // SPEC 15.3.7, 5.7: an input's Type is the required one (a raw layer states no Origin, so no two differ by one). R7-C3
+                // (design §3, J3; C-f2's third comparison): the two are compared in the implementation's view, each in its form there
+                // (8.2.3); the parameter keeps its Type as bound and a record names the Types as written.
                 var (required, bound) = (this.ClassForm(pattern, scope, out _), actual is null ? null : this.ClassForm(actual, scope, out _));
-                var fits = ReferenceEquals(required, bound) || (bound is not null && this.SameExceptRawOrigins(required, bound) && this.IsSubtype(required, bound));
+                var fits = ReferenceEquals(required, bound);
                 valid &= fits;
                 if (actual is not null && !fits)
                 {
@@ -280,8 +271,7 @@ public sealed partial class Binding
 
             function.BoundSymbol!.Type = actualResult;
             var (requiredResult, boundResult) = (this.ClassForm(result, scope, out _), actualResult is null ? null : this.ClassForm(actualResult, scope, out _));
-            var resultFits = ReferenceEquals(requiredResult, boundResult) ||
-                (boundResult is not null && this.SameExceptRawOrigins(requiredResult, boundResult) && this.IsSubtype(boundResult, requiredResult));
+            var resultFits = ReferenceEquals(requiredResult, boundResult);
             if (actualResult is not null && !resultFits)
             {
                 incompatible ??= ImplementationOriginMismatch(function.ReturnType ?? function, definition, result, actualResult, "the result");

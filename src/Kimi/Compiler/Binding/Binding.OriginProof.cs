@@ -193,11 +193,6 @@ public sealed partial class Binding
     // end included, whose value is no premise: no reader takes it as holding. A caller that leaves a row asks ConstrainsRegions first.
     private OriginJudgment JudgeOriginAtoms(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, ulong condition = 0)
     {
-        if (UnstatedRelation(longer, shorter) is { } holds)
-        {
-            return holds ? OriginJudgment.Proven : OriginJudgment.Refuted; // Rulings S4.
-        }
-
         if (RegionIn(shorter, body))
         {
             return OriginJudgment.Proven;

@@ -123,8 +123,8 @@ public class RawPointerSyntaxTest
     public void AClaimIsAnAdaptationOrigin(string declarations, string at)
         => Assert.Equal($"{nameof(DiagnosticCode.MisplacedSyntax_Kd)} {at}", LocatedCodes(declarations));
 
-    // SPEC 5.7 (rulings S4, design-final §13 A2): a relation with an unstated end forms no obligation, and no obligation names Shared,
-    // Holder or Unstated.
+    // SPEC 5.7 (design-final §13 A2, raw-c C1d): a raw layer states no Origin but the owning mark, which no fit relates, so no obligation
+    // names Holder.
     [Fact]
     public void NoObligationNamesARawOnlyOrigin()
     {
@@ -136,7 +136,7 @@ public class RawPointerSyntaxTest
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         Assert.DoesNotContain(c.Binding.Obligations, static x => RawOnly(x.Longer) || RawOnly(x.Shorter));
 
-        static bool RawOnly(BoundOrigin? origin) => origin?.Kind is OriginKind.Holder or OriginKind.Unstated;
+        static bool RawOnly(BoundOrigin? origin) => origin?.Kind is OriginKind.Holder;
     }
 
     // SPEC 13.5.1, 15.4.2, 5.4 (PLAN G203, DECISIONS R7-M147, R7-M176): a pointer conversion's target omits its borrow layers'
