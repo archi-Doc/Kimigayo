@@ -134,7 +134,7 @@ public sealed partial class Binding
     // ElementRead), and of AdaptInput's object-terminal arm, which takes the terminals it is not.
     private static bool ReachesReferent(BoundType below, BoundType referent) => ReferenceEquals(below, referent);
 
-    private static bool IsTransfer(Koto source) => KotoHelper.UnwrapParentheses(source) is ConversionKoto { ConversionBinding: ConversionBinding.Transfer };
+    private static bool IsTransfer(Koto source) => KotoHelper.UnwrapParentheses(source) is ConversionKoto transfer && HirTables.Conversion(transfer) == ConversionBinding.Transfer;
 
     // SPEC 3.4.3, 13.5.5: an input read through a followed pair top layer publishes that layer's admitted set (ImplicitPairAdmitted, the
     // set FollowablePair gives), which HIR's Layers and PreparedOrigin read: the one write of the walk's readers (TryPairReceiver through
@@ -602,7 +602,7 @@ public sealed partial class Binding
             if (actual.Semantics == SemanticsKind.Ref && !projected)
             {
                 // An explicit shared string borrow (text@ref) is prepared at the call like the implicit one (SPEC 22.1).
-                if (ReferenceEquals(referent, BoundType.String) && KotoHelper.UnwrapParentheses(source) is ConversionKoto { ConversionBinding: ConversionBinding.Borrow })
+                if (ReferenceEquals(referent, BoundType.String) && KotoHelper.UnwrapParentheses(source) is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow)
                 {
                     kind = ArgumentOperationKind.Borrow;
                 }

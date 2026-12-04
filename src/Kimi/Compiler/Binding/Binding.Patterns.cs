@@ -530,7 +530,7 @@ public sealed partial class Binding
         if (position.Parent < 0)
         {
             var subject = KotoHelper.UnwrapParentheses(plan.Syntax.Expression);
-            var path = this.PathOrigin(subject is ConversionKoto { ConversionBinding: ConversionBinding.Borrow } borrow ? borrow.Left : subject);
+            var path = this.PathOrigin(subject is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow ? borrow.Left : subject);
             return (path.Stored, path.Field?.Accessor);
         }
 

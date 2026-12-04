@@ -108,8 +108,8 @@ public sealed partial class Binding
             case HirOp.Closure: // Its definition's parts and the creation's Type, both read by Closure; a failed environment's has none.
                 return this.ClosureParts((FunctionKoto)node) && HirTables.TypeOf(node) is not null;
             case HirOp.Convert:
-                return ((ConversionKoto)node).ConversionBinding is not ConversionBinding.None and var binding &&
-                    (binding != ConversionBinding.CaseAdaptation || HirTables.PlanOf(node).Plan is ExplicitAdaptationPlan);
+                return HirTables.Conversion((ConversionKoto)node) is not ConversionBinding.None and var binding &&
+                    (binding != ConversionBinding.CaseAdaptation || HirTables.AdaptationStorage((ConversionKoto)node) is not null);
             case HirOp.Aggregate: // A Tuple, a fixed array, an Array without a fill (SPEC 4.3.3) or an enum Case construction.
                 return node switch
                 {

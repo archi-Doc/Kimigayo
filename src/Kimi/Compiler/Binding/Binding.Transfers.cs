@@ -26,7 +26,7 @@ public sealed partial class Binding
             parent = parent.Parent;
         }
 
-        return parent is ConversionKoto { ConversionBinding: ConversionBinding.Transfer };
+        return parent is ConversionKoto transfer && HirTables.Conversion(transfer) == ConversionBinding.Transfer;
     }
 
     // Whether a Place is a prepared parameter or its owned contents (SPEC 7.2.3): rooted in one through parentheses and projections of owned

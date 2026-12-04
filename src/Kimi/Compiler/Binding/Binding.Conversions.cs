@@ -309,7 +309,7 @@ public sealed partial class Binding
             return null;
         }
 
-        conversion.ConversionBinding = ConversionBinding.Identity;
+        HirTables.WriteConversion(conversion, ConversionBinding.Identity);
         return Complete(conversion, type);
     }
 
@@ -357,7 +357,7 @@ public sealed partial class Binding
             source = KotoHelper.UnwrapParentheses(projection.Left);
         }
 
-        conversion.ConversionBinding = this.IsNeverValue(conversion.Left, type) ? ConversionBinding.Abrupt : ConversionBinding.Transfer;
+        HirTables.WriteConversion(conversion, this.IsNeverValue(conversion.Left, type) ? ConversionBinding.Abrupt : ConversionBinding.Transfer);
         return Complete(conversion, type);
     }
 
@@ -408,14 +408,14 @@ public sealed partial class Binding
 
             if (ReferenceEquals(reference, BoundType.Never))
             {
-                conversion.ConversionBinding = ConversionBinding.Abrupt;
+                HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
                 return Complete(conversion, reference);
             }
 
             if (reference.SafeReferent is { } referent)
             {
                 Complete(conversion.Right, referent);
-                conversion.ConversionBinding = ConversionBinding.Follow;
+                HirTables.WriteConversion(conversion, ConversionBinding.Follow);
                 return Complete(conversion, referent);
             }
 
@@ -423,7 +423,7 @@ public sealed partial class Binding
                 this.ProveSealed(reference.Components[0], scope, conversion) == ConstraintProof.Proven)
             {
                 Complete(conversion.Right, reference.Components[0]);
-                conversion.ConversionBinding = ConversionBinding.PayloadFollow;
+                HirTables.WriteConversion(conversion, ConversionBinding.PayloadFollow);
                 return Complete(conversion, reference.Components[0]);
             }
 
@@ -442,7 +442,7 @@ public sealed partial class Binding
 
                 this.pairFollows[conversion] = admitted;
                 Complete(conversion.Right, pairTarget);
-                conversion.ConversionBinding = ConversionBinding.PairFollow;
+                HirTables.WriteConversion(conversion, ConversionBinding.PairFollow);
                 return Complete(conversion, pairTarget);
             }
 
@@ -465,7 +465,7 @@ public sealed partial class Binding
 
             if (this.IsNeverValue(conversion.Left, actual))
             {
-                conversion.ConversionBinding = ConversionBinding.Abrupt;
+                HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
                 return Complete(conversion, actual);
             }
 
@@ -522,7 +522,7 @@ public sealed partial class Binding
             {
                 var storage = this.types.Intern(BoundTypeKind.Semantics, null, pattern.Semantics, [actual], origin: this.SlotOrigin(conversion.Left));
                 Complete(conversion.Right, storage);
-                conversion.ConversionBinding = ConversionBinding.Borrow;
+                HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
                 return Complete(conversion, storage);
             }
 
@@ -541,7 +541,7 @@ public sealed partial class Binding
 
             var result = pattern.Origin is null ? adapted : pattern;
             Complete(conversion.Right, result);
-            conversion.ConversionBinding = ConversionBinding.Borrow;
+            HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
             return Complete(conversion, result);
         }
 
@@ -573,7 +573,7 @@ public sealed partial class Binding
                 return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.Record(conversion, BindingFailure.NonCopyOperand, []);
             }
 
-            conversion.ConversionBinding = this.IsNeverValue(conversion.Left, copied) ? ConversionBinding.Abrupt : ConversionBinding.Identity;
+            HirTables.WriteConversion(conversion, this.IsNeverValue(conversion.Left, copied) ? ConversionBinding.Abrupt : ConversionBinding.Identity);
             return Complete(conversion, copied);
         }
 
@@ -600,7 +600,7 @@ public sealed partial class Binding
                 (semantics is SemanticsKind.Ref or SemanticsKind.Uniq && this.IsNeverValue(conversion.Left, operandType)))
             {
                 Complete(conversion.Right, operandType);
-                conversion.ConversionBinding = ConversionBinding.Abrupt;
+                HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
                 return Complete(conversion, operandType);
             }
 
@@ -625,7 +625,7 @@ public sealed partial class Binding
                 }
 
                 Complete(conversion.Right, adapted);
-                conversion.ConversionBinding = ConversionBinding.Borrow;
+                HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
                 return Complete(conversion, adapted);
             }
 
@@ -645,7 +645,7 @@ public sealed partial class Binding
                 }
 
                 Complete(conversion.Right, adapted);
-                conversion.ConversionBinding = ConversionBinding.Borrow;
+                HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
                 return Complete(conversion, adapted);
             }
 
@@ -720,7 +720,7 @@ public sealed partial class Binding
         // A conversion of a Never operand passes it on (Abrupt); its same-Type acquisition of a Place is an Identity (IsNeverValue).
         if (ReferenceEquals(source, BoundType.Never) && (!ReferenceEquals(target, source) || this.IsNeverValue(conversion.Left, source)))
         {
-            conversion.ConversionBinding = ConversionBinding.Abrupt;
+            HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
             return Complete(conversion, BoundType.Never);
         }
 
@@ -805,7 +805,7 @@ public sealed partial class Binding
             (this.IsGenericWrapping(source, scope, conversion) && (ReferenceEquals(target, source) || ReferenceEquals(target, source.Components[0]))) ||
             (this.IsGenericWrapping(target, scope, conversion) && ReferenceEquals(source, target.Components[0])))
         {
-            conversion.ConversionBinding = fit ? ConversionBinding.Literal : ConversionBinding.Integer;
+            HirTables.WriteConversion(conversion, fit ? ConversionBinding.Literal : ConversionBinding.Integer);
             return Complete(conversion, target);
         }
 
@@ -819,7 +819,7 @@ public sealed partial class Binding
                 return this.FailMismatch(conversion, conversion, source, target, ComparisonFailure.Shape);
             }
 
-            conversion.ConversionBinding = fit ? ConversionBinding.Literal : ConversionBinding.Integer;
+            HirTables.WriteConversion(conversion, fit ? ConversionBinding.Literal : ConversionBinding.Integer);
             return Complete(conversion, target);
         }
 
@@ -827,7 +827,7 @@ public sealed partial class Binding
         {
             if (source.IsFloatingPoint && target.IsFloatingPoint)
             {
-                conversion.ConversionBinding = fit ? ConversionBinding.Literal : ConversionBinding.Floating;
+                HirTables.WriteConversion(conversion, fit ? ConversionBinding.Literal : ConversionBinding.Floating);
                 return Complete(conversion, target);
             }
 
@@ -838,14 +838,14 @@ public sealed partial class Binding
                 var integer = source.IsInteger ? source : target;
                 if (integer.Width <= 64)
                 {
-                    conversion.ConversionBinding = ConversionBinding.Numeric;
+                    HirTables.WriteConversion(conversion, ConversionBinding.Numeric);
                     return Complete(conversion, target);
                 }
 
                 return this.Fail(conversion, BindingFailure.Unsupported, true);
             }
 
-            conversion.ConversionBinding = fit ? ConversionBinding.Literal : ConversionBinding.Integer;
+            HirTables.WriteConversion(conversion, fit ? ConversionBinding.Literal : ConversionBinding.Integer);
             return Complete(conversion, target);
         }
 

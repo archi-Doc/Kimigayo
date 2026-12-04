@@ -53,7 +53,7 @@ internal static class SemanticQueryTestExtensions
 
     internal static void SetSymbol(this Koto node, BindingSymbol? symbol) => node.BoundSymbol = symbol;
 
-    internal static void SetConversion(this ConversionKoto node, ConversionBinding kind) => node.ConversionBinding = kind;
+    internal static void SetConversion(this ConversionKoto node, ConversionBinding kind) => HirTables.WriteConversion(node, kind);
 
     private static SemanticQuery Query(Koto node) => node.CodeContext.Compilation.Semantics;
 }

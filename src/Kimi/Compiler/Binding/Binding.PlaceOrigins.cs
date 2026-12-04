@@ -310,14 +310,14 @@ public sealed partial class Binding
             return this.OriginAtom(source, OriginKind.Projection, 0);
         }
 
-        if (KotoHelper.UnwrapParentheses(source) is ConversionKoto { ConversionBinding: ConversionBinding.PairFollow } pair)
+        if (KotoHelper.UnwrapParentheses(source) is ConversionKoto pair && HirTables.Conversion(pair) == ConversionBinding.PairFollow)
         {
             // SPEC 13.5.5: an admitted owner selects the operand Place itself; with only borrows admitted, the selected
             // referent keeps the dependencies of the stored reference, like a Reborrow.
             return this.PairOrigin(pair.Left, pair.Left.BoundType, this.PairAdmitted(pair));
         }
 
-        if (KotoHelper.UnwrapParentheses(source) is ConversionKoto { ConversionBinding: ConversionBinding.Follow or ConversionBinding.PayloadFollow } selected)
+        if (KotoHelper.UnwrapParentheses(source) is ConversionKoto selected && HirTables.Conversion(selected) is ConversionBinding.Follow or ConversionBinding.PayloadFollow)
         {
             // SPEC 13.5.5, 15.6.3: a selected referent or payload keeps the dependencies of its reference or handle,
             // so a Reborrow depends on the referent and the parent Loan, not on the slot holding the parent; through an
@@ -340,7 +340,7 @@ public sealed partial class Binding
             return contained;
         }
 
-        if (source is ConversionKoto { ConversionBinding: ConversionBinding.Follow or ConversionBinding.PayloadFollow } reached)
+        if (source is ConversionKoto reached && HirTables.Conversion(reached) is ConversionBinding.Follow or ConversionBinding.PayloadFollow)
         {
             // SPEC 13.5.5, 15.6.3: a part of a selected payload that no borrow layer reaches keeps the dependencies of its handle.
             return this.FollowOrigin(reached.Left, reached.Left.BoundType);
