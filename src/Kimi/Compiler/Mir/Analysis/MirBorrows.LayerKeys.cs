@@ -2,12 +2,13 @@
 
 namespace Kimi.Compiler.Mir;
 
-// W's reading keys (PLAN G667b; SPEC 5.7 Calls, 15.6 Holders, 15.6.4). Responsibility: Binding's facts at a Place's key
-// (TyCtxt.OwnLayers), folded once per program version (R4-M140): whether a layer there states an Origin (AnyStated), the Types a
-// write through its layers writes and the keys past them, each past key with the class of its layer (PastLayer), a hidden layer
-// (OwnLayer.Hidden) with none, and whether every part there is hidden (WhollyHidden: a value that adds no reach of its own); whether W
-// reads a holder at the key by the declared step (Declared: a part there is no layer the walked Type expression writes); a call input's
-// key and a Closure call receiver's (InputKey); an output's fold (Fold).
+// W's reading keys (PLAN G667b; SPEC 15.6 Holders, 15.6.4). Responsibility: Binding's facts at a Place's key (TyCtxt.OwnLayers),
+// folded once per program version (R4-M140): whether a layer there states an Origin (AnyStated), the Types a write through its layers
+// writes and the keys past them, each past key with the class of its layer (PastLayer), a hidden layer (OwnLayer.Hidden) and a raw
+// layer stating no Origin (HoldStep.Address) with none, and whether every part there is hidden (WhollyHidden: a value that adds no reach
+// of its own); whether W reads a holder at the key by the declared step (Declared: a raw layer at a step other than Address, a part that
+// is no exclusive or shared borrow, or an unknown part); a call input's key and a Closure call receiver's (InputKey); an output's fold
+// (Fold).
 // Input: TyCtxt.OwnLayers, ParameterKey, ReceiverKey and CasesOf; OutputRetention.Handed. Output: key indices into layerKeys, read by
 // MirBorrows.Reach and MirBorrows.Calls. Must not: decide which holders a key's layers reach (MirBorrows.Reach) or what a call retains
 // (Binding's retention).
@@ -23,21 +24,15 @@ internal sealed partial class MirBorrows
     private readonly List<PastLayer> layerPastLayers = []; // Beside layerPastKeys: the class of the layer each lies past (PastLayer).
     private ulong layerVersion; // The program version whose keys layerKeys answers.
 
-    // The class of the layer a key's past entry lies past (Key; SPEC 5.7 Calls, 15.6.4): a raw layer at the Place's own address stating no
-    // Origin that the walked Type expression writes (Its: HoldContent.Its at HoldStep.Address) or that a declaration states (Any:
-    // TyCtxt.RawStated, HoldContent.Any), a raw layer with any other step (Stated: an Origin, an undecided step), or an
-    // exclusive borrow (Borrow).
+    // The class of the layer a key's past entry lies past (Key; SPEC 15.6.4): a raw layer at a step other than Address (Stated: the owning
+    // mark's Own, an undecided step), which W reads by the declared step, or an exclusive borrow (Borrow), which W reads layer by layer. A
+    // raw layer stating no Origin (the published HoldStep.Address) has no past entry: it is no borrow and adds no reach, so nothing is read
+    // on or recorded past it, whoever writes it (SPEC 15.6.4, S2-h2).
     private enum PastLayer : byte
     {
-        Its,
-        Any,
         Stated,
         Borrow,
     }
-
-    // Whether a past entry's layer is a raw layer stating no Origin (Its, Any: the published HoldStep.Address, as Key reads the step),
-    // where Binding's retention walk stops, so no storage past it is retained (SPEC 15.6.4, S2-h2; raw C plan B1a's Address stop).
-    private static bool Address(PastLayer at) => at is PastLayer.Its or PastLayer.Any;
 
     // Whether a fold's list holds `kept`: OwnLayer.Kept and OutputRetention.Handed name a kept Type by the one interned
     // erased Type (TyCtxt.Erase), compared by identity.
@@ -82,7 +77,7 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // A call input's key, W's (SPEC 15.6.4, 5.7 Calls, 8.2.3; PLAN G823): a called function's parameter key
+    // A call input's key, W's (SPEC 15.6.4, 8.2.3; PLAN G823): a called function's parameter key
     // (TyCtxt.ParameterKey), at which OwnLayers marks Hidden the layers its own Type parameters' bindings hold; a Closure call's receiver
     // key at its receiver input (TyCtxt.ReceiverKey, Receiver; SPEC 15.8.2); the root key of the input for any other callee (a value, an
     // intrinsic).
@@ -97,8 +92,8 @@ internal sealed partial class MirBorrows
     }
 
     // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer there states an Origin
-    // (AnyStated); the write Types (the Part past each raw layer and each exclusive borrow) and the keys past them; whether W reads the
-    // key by the declared step (Declared). A key at Binding's Limit is read by the declared step.
+    // (AnyStated); the write Types (the Part past each raw layer at a step other than Address and each exclusive borrow) and the keys past
+    // them; whether W reads the key by the declared step (Declared). A key at Binding's Limit is read by the declared step.
     // Under `fold` (Fold: an output's Handed list), a hidden layer whose kept Type the list holds is folded as shown. Read in `view`'s
     // cases of the binders the key reads (TyCtxt.CasesOf, LayerKey.Cases; `[]` for a stated key), in which its past keys and its write
     // Types are read too: a Closure key's cases cover its body-seen parts (BodySees, CasesOf's rule).
@@ -120,20 +115,15 @@ internal sealed partial class MirBorrows
         {
             var (layer, step, past) = own;
 
-            // What W reads layer by layer (SPEC 5.7 Calls: a layer the walked Type expression writes bounds a store to its pointee): a raw
-            // layer of class Its and a borrow; any other part keeps the declared step.
-            var at = layer switch
+            // A raw layer stating no Origin (the published HoldStep.Address) is no borrow and adds no reach (SPEC 15.6.4, S2-h2): it gives
+            // no past entry and keeps no declared step. A raw layer at another step, and a part that is no exclusive or shared borrow, keep
+            // the declared step; W reads an exclusive borrow layer by layer.
+            var address = layer is not null && step == HoldStep.Address;
+            var declared = layer is not null ? !address : step is not (HoldStep.Exclusive or HoldStep.Shared);
+            facts = facts with { Declared = facts.Declared || declared };
+            if (layer is not null && step == HoldStep.Own)
             {
-                null => PastLayer.Borrow,
-                _ when step != HoldStep.Address => PastLayer.Stated,
-                _ when TyCtxt.RawStated(layer) => PastLayer.Any,
-                _ => PastLayer.Its,
-            };
-            var its = layer is not null ? at == PastLayer.Its : step is HoldStep.Exclusive or HoldStep.Shared;
-            facts = facts with { Declared = facts.Declared || !its };
-            if (layer is not null && step is HoldStep.Own or HoldStep.Shared or HoldStep.Exclusive)
-            {
-                facts = facts with { AnyStated = true }; // A stated Origin.
+                facts = facts with { AnyStated = true }; // A stated Origin: the owning mark's.
             }
 
             // A layer hidden in a called function's own Type parameter's binding adds no reach of its own (SPEC 15.6.4; OwnLayer.Hidden at
@@ -143,11 +133,11 @@ internal sealed partial class MirBorrows
             // (handedOtherOk).
             var hidden = own.Hidden && !Lists(this.layerFolds[fold], own.Kept!);
             facts = hidden ? facts with { Hidden = true } : facts with { Shown = true };
-            if ((layer is not null || step == HoldStep.Exclusive) && past.Type is { } to && !hidden && !own.Loan)
+            if ((layer is not null || step == HoldStep.Exclusive) && !address && past.Type is { } to && !hidden && !own.Loan)
             {
                 this.layerViewTypes.Add(types.CaseType(to, keyCases));
                 this.layerPastKeys.Add(past);
-                this.layerPastLayers.Add(at);
+                this.layerPastLayers.Add(layer is null ? PastLayer.Borrow : PastLayer.Stated);
             }
         }
 
@@ -203,8 +193,8 @@ internal sealed partial class MirBorrows
         internal bool WhollyHidden => this.Hidden && !this.Shown;
 
         // Whether W reads a holder at the key by the declared step, not layer by layer (MirBorrows.Reach): a part there is neither a raw
-        // layer the walked Type expression writes without an Origin nor a borrow (a declaration's own layer, a layer stating an Origin,
-        // an own step, an abstract or unbound part), or the layers are not all known.
+        // layer stating no Origin nor an exclusive or shared borrow (a raw layer at another step, an own step, an abstract or unbound
+        // part), or the layers are not all known.
         internal bool Declared { get; init; }
 
         internal int PastStart { get; init; }
