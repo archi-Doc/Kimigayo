@@ -151,7 +151,8 @@ internal partial struct HirTables
     /// <returns>The module's columns.</returns>
     internal static ref HirTables In(SyntaxTable table) => ref table.Hir;
 
-    /// <summary>Gets the columns that hold a node's row for a write, giving the node an id first when it has none.</summary>
+    /// <summary>Gets the columns that hold a node's row for a write, giving the node an id first when it has none; it reaches the
+    /// store through <see cref="In"/>, the one path to it.</summary>
     /// <param name="node">The node.</param>
     /// <returns>The columns of the node's table.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -160,7 +161,7 @@ internal partial struct HirTables
         SyntaxTable.EnsureId(node);
         var table = node.SyntaxOwner!;
         table.EnsureWritable(nameof(Of));
-        return ref table.Hir;
+        return ref In(table);
     }
 
     /// <summary>Clears a node's base row, as Binding's first visit of a pass does; its plan row stays for reuse.</summary>
