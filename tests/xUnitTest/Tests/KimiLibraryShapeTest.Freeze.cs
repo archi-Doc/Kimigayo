@@ -120,7 +120,8 @@ public partial class KimiLibraryShapeTest
         var requirements = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<PropertyKoto>().Where(static x => x.DeclarationKind == PropertyDeclarationKind.Requirement).Select(static x => Line(x)).ToArray();
         var removal = "A library contract declares a Property requirement, so a standard witness on a frozen path is a Storage target " +
             "(TyCtxt.Property, the collector's PropertyWitness shim) and OperationOrigins extends its PropertyWitnessOrigins: route them by " +
-            "U4's two levels, as Binding.Hop's (PLAN G949 Stage 2 U3), with k3's E4 eager step, then remove this row: ";
+            "U4's two levels (the frozen entries found first, an entry formed after the seal the compilation's; DECISIONS R8-M55), with k3's " +
+            "E4 eager step, then remove this row: ";
         Assert.True(requirements.Length == 0, removal + string.Join(", ", requirements));
         var paths = DeclaredSymbols(c)
             .Where(x => x.Kind == BindingSymbolKind.Type && ReferenceEquals(x.Declaration.CodeContext?.Kotonoha, c.Library.Kotonoha))
@@ -756,7 +757,8 @@ public partial class KimiLibraryShapeTest
         var open = KotoTree.Walk(Bound(string.Empty).Library.Kotonoha.RootKoto).OfType<StructKoto>().Where(static x => (x.Modifier & ModifierKind.Open) != 0).Select(static x => Line(x)).ToArray();
         var removal = "A library struct is open, so a library base makes a frozen path an inherited path's source, which a program pass " +
             "writes (PublishInheritedInference's AddInferenceConsumer; VerifyConformance of an inherited source): route those writes by U4's " +
-            "two levels, as Binding.Hop's (PLAN G949 Stage 2 U3), then remove this row and F-2: ";
+            "two levels (the frozen entries found first, an entry formed after the seal the compilation's; DECISIONS R8-M55), then remove this " +
+            "row and F-2: ";
         Assert.True(open.Length == 0, removal + string.Join(", ", open));
     }
 
