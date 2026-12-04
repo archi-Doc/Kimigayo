@@ -3,7 +3,7 @@
 // Owns module-local dense syntax identity and semantic-column capacity.
 // Input: parsed children and Binding's synthetic nodes. Output: SyntaxIds, their capacity and each renumbering's previous ids.
 // Parsed nodes use pre-order ids; zero means no node; a renumbering publishes each id's previous id in this table (PreviousIds), by
-// which Binding moves only this module's semantic rows with their nodes (DECISIONS R7-M<d>).
+// which Binding moves only this module's semantic rows with their nodes (DECISIONS R7-M244).
 // A module's ordinal is its position among the source modules; the Kimi library's is LibraryModule in every compilation, above them all,
 // given when its table is created (ForLibrary), so its sources parse under the library mark (IsLibrary).
 // A compilation has at most LibraryModule source modules (IMPL A.4): Compilation.PrepareModules refuses more before one is numbered.
@@ -148,9 +148,9 @@ public sealed class SyntaxTable
         this.Version++;
     }
 
-    /// <summary>Clears the id of every node the table holds, when its module replaces it (<see cref="Kotonoha.OnDeserialized"/>): the
-    /// table's ids, and the rows keyed by them, end with it, so a node kept across the replacement (a configured alias) takes an id
-    /// in the new table at its next semantic write or reference (<see cref="EnsureId"/>), as a node another module held does.</summary>
+    /// <summary>Clears the id of every node the table holds and owns, when its module replaces it
+    /// (<see cref="Kotonoha.OnDeserialized"/>): the table's ids, and the rows keyed by them, end with it, so a node kept across the replacement
+    /// (a configured alias) takes an id in the new table at its next semantic write or reference (<see cref="EnsureId"/>), as a node another module held does.</summary>
     internal void ClearIds()
     {
         this.EnsureWritable(nameof(this.ClearIds));

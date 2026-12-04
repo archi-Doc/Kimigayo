@@ -3,10 +3,10 @@
 // Owns one source unit (a module): its documents, merged syntax tree and diagnostics, its sources' logical names (IMPL 20.1) and
 // their logical declaration order (SPEC 6.2.1).
 // Input: source documents (disk, in-memory, deserialized, generated) and its compilation's project. Output: RootKoto, Syntax, Hir
-// (the module's HIR store, which only Binding's HirTables reads and writes; DECISIONS R7-M<d>), DiagnosticCollection, Base (the
-// directory its logical names are relative to), LogicalName(document), which every reader of a source's name asks (the location
-// table, the test catalog, documentation, hover, the collection name), and SourceDocuments in logical declaration order, the order
-// RootKoto merges their declarations in.
+// (the module's HIR store, which only Binding's HirTables reads and writes and Kotonoha empties when it replaces its table; DECISIONS
+// R7-M244), DiagnosticCollection, Base (the directory its logical names are relative to), LogicalName(document), which every reader of a
+// source's name asks (the location table, the test catalog, documentation, hover, the collection name), and SourceDocuments in logical
+// declaration order, the order RootKoto merges their declarations in.
 // Invariants: AddSources records and parses one call's documents sorted by logical name under UnicodeNameHelper.ScalarOrder (stable,
 // so equal names keep their given order), after every earlier call's; a producer adds a module's ordinary
 // sources in one call, so a generated fragment (CodeContext.Parse, recorded later) follows them all.
@@ -218,7 +218,8 @@ public sealed partial class Kotonoha
     }
 
     /// <summary>The module's HIR store: Binding's columns keyed by the ids of <see cref="Syntax"/>, read and written only through
-    /// HirTables (<see cref="HirTables.In"/>, <see cref="HirTables.Of"/>); empty for a new table.</summary>
+    /// HirTables (<see cref="HirTables.In"/>, <see cref="HirTables.Of"/>) and emptied when the module replaces its table
+    /// (<see cref="OnDeserialized"/>); empty for a new table.</summary>
     [IgnoreMember]
     internal HirTables Hir;
 
@@ -336,7 +337,9 @@ public sealed partial class Kotonoha
         this.Compilation = compilation;
         this.SetBase(); // A change point: the compilation, so its project, and the deserialized Url are new.
         this.RootKoto = new(new CodeContext(this), default, default);
-        this.Syntax?.ClearIds(); // A module's HIR store lives exactly as long as its table (review B1), and so do the table's ids.
+        // A module's HIR store lives exactly as long as its table (review B1), and so do the table's ids. Syntax is null here only on a
+        // Tinyhand-created instance before its first OnDeserialized.
+        this.Syntax?.ClearIds();
         this.Syntax = new(this);
         this.Hir = default;
         this.GeneratedFunction = null;

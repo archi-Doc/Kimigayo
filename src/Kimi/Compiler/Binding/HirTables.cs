@@ -4,7 +4,7 @@
 // Input: Binding's decisions and syntax identity. Output: reusable columns and PlanRows for readers; a node's row facts are read and
 // written through HirTables.Slots.cs, which states each Koto class's plan-row slots.
 // The columns are the module's Kotonoha's; column rows move with renumbered nodes (Renumber, by the table's PreviousIds; DECISIONS
-// R7-M<d>) and are cleared for the current pass; a node family's kept rows move with their nodes too,
+// R7-M244) and are cleared for the current pass; a node family's kept rows move with their nodes too,
 // and a pass or edit family's rows read absent once the counter its column follows advances, until its first write (StampedColumn).
 // Must not let consumers reconstruct semantic facts from syntax; no file outside Compiler/Binding names NodeColumns (DECISIONS BU-220).
 
