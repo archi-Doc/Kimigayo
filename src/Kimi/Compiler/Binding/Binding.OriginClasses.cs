@@ -113,7 +113,7 @@ public sealed partial class Binding
     // is not classified: its receiver mode, by which they read (the receiver resolution, ResolveReceiver), is not known yet, so it is
     // neither fixed nor finite and a relation naming it is a row like any other (ConstrainsRegions; DECISIONS R7-M66).
     internal static bool PendingAtom(BoundOrigin atom)
-        => ReceiverAtom(atom) && atom.Binder is Parsing.FunctionKoto { ClosureStorage: { Classified: false } };
+        => ReceiverAtom(atom) && atom.Binder is Parsing.FunctionKoto binder && HirTables.ClosureStorage(binder) is { Classified: false };
 
     // SPEC 15.8.2 (DECISIONS R4-M126 P2): an atom of a Closure's call receiver, the Closure value ρ or an environment binding's atom (its
     // own, or a Borrow's of it), which the receiver resolution reads (ResolveReceiver, the step after SuppliedAtUse; DECISIONS R4-M133)
@@ -211,7 +211,7 @@ public sealed partial class Binding
     // not carried by that name: either stays a fixed Origin with no premise (SPEC 15.3.4). Readers: the view's row 6 Value, StaticOrigin
     // (ValueIn; a Closure's header and body, O-443 (a)) and the walk's admission.
     internal bool CarriedRegion(BoundOrigin region, Parsing.Koto? function)
-        => RegionVariable(region) && function is Parsing.FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan } &&
+        => RegionVariable(region) && function is Parsing.FunctionKoto { IsAnonymous: true } literal && HirTables.ClosureStorage(literal) is { } plan &&
             (this.formingBody.IsBody ? plan.Carried.Contains(region) && this.AdmittedEntry(this.symbols[function].DeclaringBody, region) : this.CarriedWalk(function).Contains(region));
 
     // The regions the body of `function` carries (CarriedRegions), formed once per Closure per region-graph version (BoundClosure.Walk,
@@ -219,7 +219,7 @@ public sealed partial class Binding
     // body is being bound (no walk is read then).
     internal List<BoundOrigin> CarriedWalk(Parsing.Koto? function)
     {
-        if (this.formingBody.IsBody || function is not Parsing.FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan })
+        if (this.formingBody.IsBody || function is not Parsing.FunctionKoto { IsAnonymous: true } literal || HirTables.ClosureStorage(literal) is not { } plan)
         {
             return NoCarriedRegions;
         }

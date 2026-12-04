@@ -337,7 +337,7 @@ public sealed partial class Binding
             return result ?? origin;
         }
 
-        if (!ReceiverAtom(origin) || origin.Binder is not FunctionKoto { ClosureStorage: { Classified: true } plan } closure)
+        if (!ReceiverAtom(origin) || origin.Binder is not FunctionKoto closure || HirTables.ClosureStorage(closure) is not { Classified: true } plan)
         {
             return origin;
         }

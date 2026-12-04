@@ -781,7 +781,7 @@ public sealed partial class Binding
         in BoundArgumentOperation acquisition)
     {
         var result = signature.Components[1];
-        var closure = ownBinder is FunctionKoto { IsAnonymous: true, ClosureDefinition: not null } binder ? binder : null;
+        var closure = ownBinder is FunctionKoto { IsAnonymous: true } binder && BoundClosure.Of(binder) is not null ? binder : null;
         var atoms = closure is null ? CallAtoms.None : this.CallAtomsOf(result, closure, call);
         if ((atoms & CallAtoms.Foreign) != 0)
         {

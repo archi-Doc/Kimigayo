@@ -129,7 +129,7 @@ public sealed partial class Binding
     {
         if (this.BorrowReferent(input, out var outer, out var exclusive) is { } referent && ReceiverClosure(outer, referent) is { } receiver)
         {
-            var (captures, bindings) = (receiver.ClosureDefinition!.Captures, this.ClosureEnvironment(referent));
+            var (captures, bindings) = (BoundClosure.Of(receiver)!.Captures, this.ClosureEnvironment(referent));
             if (exclusive)
             {
                 this.retentionHolders.Add((bindings, this.retentionViews.Instantiated.Cases)); // The receiver's referent: its environment, an Own root.

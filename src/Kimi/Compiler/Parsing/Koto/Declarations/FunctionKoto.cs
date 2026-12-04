@@ -296,25 +296,6 @@ public sealed class FunctionKoto : DeclarationKoto
         }
     }
 
-    /// <summary>Gets the closure's definition (DECISIONS R5-M63 (1) as amended, R4-M152): its latest binding's plan once that binding
-    /// published it, whatever the creation's outcome, with no Signature where a slot failed; null for a named function and until it is
-    /// published. Binding's forwarding to <see cref="BoundClosure.Of(FunctionKoto)"/>, the literal route every reader outside Binding
-    /// takes (BoundClosure's contract, its Access paragraph; DECISIONS R5-M193).</summary>
-    [Transitional("R7", Reason = "Closure plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundClosure? ClosureDefinition => BoundClosure.Of(this);
-
-    /// <summary>Gets the closure as created at this literal (DECISIONS R4-M152): its definition while the creation is Resolved, null
-    /// when the creation failed. Only a reader that asks whether the creation at this position succeeded reads it.</summary>
-    [Transitional("R7", Reason = "Closure plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundClosure? ClosureAsCreated => this.BindingState == BindingState.Resolved ? this.ClosureDefinition : null;
-
-    [Transitional("R7", Reason = "Closure plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundClosure? ClosureStorage
-    {
-        get => HirTables.ClosureStorage(this);
-        set => HirTables.WriteClosureStorage(this, value);
-    }
-
     /// <summary>Gets or sets the end of the header, the closing parenthesis of the parameter list (SPEC 23.1 relates a closure end there).</summary>
     internal int HeaderEnd { get; set; }
 

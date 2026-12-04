@@ -263,7 +263,7 @@ public sealed partial class Binding
     // if any. The plan is read even when the closure's own conversion failed.
     private static BindingSymbol? PreparedCapture(FunctionKoto closure, string name)
     {
-        if (closure.ClosureStorage is { } bound)
+        if (HirTables.ClosureStorage(closure) is { } bound)
         {
             for (var i = 0; i < bound.Captures.Count; i++)
             {

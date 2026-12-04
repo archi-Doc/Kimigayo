@@ -643,7 +643,7 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            if (node is FunctionKoto { ClosureDefinition: { } plan } closure)
+            if (node is FunctionKoto closure && BoundClosure.Of(closure) is { } plan)
             {
                 binding.JudgeHelperCapture(closure, plan, this.helper);
             }

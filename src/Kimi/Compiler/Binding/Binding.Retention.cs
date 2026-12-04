@@ -305,7 +305,7 @@ public sealed partial class Binding
     // The declaration that states a callee's signature (DeclareSignature's `target`): a call's target, else the callee's own symbol; null
     // for a Closure.
     private static BindingSymbol? DeclaredTarget(FunctionKoto callee, Subst? types)
-        => types?.Target ?? (callee.ClosureDefinition is null ? callee.BoundSymbol : null);
+        => types?.Target ?? (BoundClosure.Of(callee) is null ? callee.BoundSymbol : null);
 
     // A fixed Origin of an erased signature (Revision 9): a carrier's hidden Origins (R4-M36), or an Origin neither `static` nor one of its
     // per-call Origins, an input or parameter Origin its own syntax binds (`binder`, the signature's Binder; SPEC 8.10, 15.3.4).

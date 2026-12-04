@@ -142,7 +142,12 @@ public sealed partial class Binding
     private BindingScope ClosureHeaderScope(FunctionKoto literal)
     {
         var scope = this.scopes[literal];
-        var plan = literal.ClosureStorage ??= new();
+        var plan = HirTables.ClosureStorage(literal);
+        if (plan is null)
+        {
+            HirTables.WriteClosureStorage(literal, plan = new());
+        }
+
         foreach (var capture in literal.Captures ?? [])
         {
             if (this.Lookup(capture.Name, scope.Parent!, literal).Symbol is not { Type: { } type } source)
@@ -151,7 +156,7 @@ public sealed partial class Binding
             }
 
             this.CarryRegions(plan, type);
-            for (var at = scope; ForwardsThrough(source, at, out var outer) && outer is { ClosureStorage: { } enclosing }; at = this.scopes[outer])
+            for (var at = scope; ForwardsThrough(source, at, out var outer) && outer is { } enclosingLiteral && HirTables.ClosureStorage(enclosingLiteral) is { } enclosing; at = this.scopes[outer])
             {
                 this.CarryRegions(enclosing, type);
             }
@@ -236,7 +241,12 @@ public sealed partial class Binding
         // SPEC 7.7.2, 8.15: an environment binding holds the source's complete Type, whatever it is, as a local would; each instance
         // lowers it at its case Type (a pair target, a projection, a Type parameter alike). The plan is created here when a use in the
         // body forms the entry before the literal binds (PLAN G230-H (i): a demand from its body, FormEnvironment).
-        var plan = function.ClosureStorage ??= new();
+        var plan = HirTables.ClosureStorage(function);
+        if (plan is null)
+        {
+            HirTables.WriteClosureStorage(function, plan = new());
+        }
+
         for (var i = 0; i < plan.Storage.Count; i++)
         {
             if (ReferenceEquals(plan.Storage[i].Source, source))
