@@ -17382,6 +17382,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     not kept as the evidence binds them; J2's opening splits (`OpenWaited` before the solve, `OpenWaitedSlots` after it, a slot
     opening only when every binding is covariant).
   - Amended by R7-M147 (G1127 R1's readers): IsOpenStandIn is also read for an adaptation target's omitted Origin (`IsTargetOmission`, `HoldsTargetOmission`; R7-M176 adds a Local row's variable); OpensAsSlotRegion keeps it, and FillOpenOrigins may fill a reinterpretation's from a generic call's other evidence (SPEC 13.5.1).
+  - Amended by R7-M237 (PLAN G1756): IsOpenStandIn is also read by the each-bound reading of a call's open region (the body oracle's source arm, `UniversalRelations.Outlives`), SolvedStatic, OriginClasses and Capabilities.Facts, which a local input (a region variable, read only as its value) never takes.
   - Amended by R7-M155 (PLAN G1544, 2026-11-29; D1's run sentence, not superseded): every run of the candidate writes the same spelling
     and records its bounds on the one row of (call, Origin) while the call's body is bound; `CallRegion(use, RegionKey(..))` stays
     the region's identity, and G1544's mark reads the row once no body is being bound, so it never asks which writer opened the
@@ -35619,6 +35620,86 @@ Replace with:
   - **Open issue.** PLAN G1774 (pre-existing: a failed projection base is bound twice per level, 2^n on a projection chain). build-3's 17.5 GB growth was TypeDagScalingTest.AWrittenProjectionDagIsWalkedOncePerPart's raw-leaf rows (S1 makes them invalid; deleted here): a failed qualifier base is bound twice per level (AssociatedTypes.cs:313-314, Types.cs:374, Diagnostics.cs:747-750), 2^n on a projection chain, pre-existing for any failing leaf.
   - **Rejected:** keeping `Cover` for C1c (C1c lands after B2, which deletes `LayerMembers`, its reader); `if (planned is { })` at Keep (a silent skip); LayerStep's Address arm for an own layer (accepts anyUniqBad); a claim exemption kept for raw layers (S1-h44, 13.5.1).
   - **Q5.** Net sizes are in each commit's message (C1b-2a net -717, C1b-2b net -4091, C1b-3 net -115).
+- **R7-M236 A selected call's fit walks once and forms its rows from the walk's parts** (Back, 2026-12-04; R7-T3 a/b R4; Major,
+  behaviour unchanged; design `artifacts/units/r7t3/design-ab.md` I7, I4, I5, R1.3) SPEC 3.8, 10.7, 15.3.5, 15.6.1.
+  - Rule (replaces W6, CollectCallRelations): JudgeCallFit walks (adapted, parameter) once with RelationWalk's parts constructor at
+    `OriginPart.Everywhere` (the constructor takes the reader's OriginPart: CheckTypeUse Judged, JudgeCallFit Everywhere), at
+    `context.At`, with `RawFits = this.rawFits`. FormCallFitRows reads the parts per path: a `Same` part re-reads its first meeting's
+    range under the current path's pattern and slot; every position is a CallFitRow (FixedBy as W6; the obligations' set takes a
+    repeat once); a Function part forms none (SPEC 10.7). An `==` names its ends in W6's order (the relation's pair's at a
+    contravariant part and at the invariant parts below it). A false walk answer is `BindingFailure.Internal` (R1.3 (c): the selected
+    input's structural fit held at applicability; an Everywhere walk fails only at a Shape end or FitOuterOrigins' Mismatch). The
+    root applies SPEC 3.8's Never rule first (NeverFits), as every walk root does: a Never argument relates nothing and forms no row
+    (review B-1: on R3b's rules a Never argument at a raw-layer parameter reached the walk and became InternalInvariant_Kd; W6
+    returned at its count test. Since R7-M235 no program reaches it, so its regression row was withdrawn in R4b, and twin r4-never
+    is I by SPEC 5.7; the root's NeverFits stays as every walk root's form).
+  - RelationPart publishes `Component`, its Type part's index among its parent's (PartsOf numbering; -1 at the root), written by
+    Relate's components loop into the part Fits entered for that component; FormCallFitRows takes the pattern's component from it
+    (review B-2: the reader no longer re-tests the walk's Discharged rule to align the pattern).
+  - The walk records, in a parts-keeping walk, the outer position's SlotCondition and every Origin argument's position whatever
+    OriginPart is (M's C5 (a); B's N-4); it judges a position only where it compares Origins.
+  - **F's C1, as Part 2 restates it (P-4)**: the walk is `{ RawFits = this.rawFits }` (also M's C5 (b)); JudgeCallFit's queries begin
+    at its Intake and end in its root call's finally (R3b), each in a frame of its own (BU-285 C1b); R4 adds no Begin or End of its
+    own; the per-pair `Same` skip there is exact without C8's rule: an Everywhere walk fits no Origin (Walk.cs's Everywhere gates), so
+    it makes no fact, no `fitRested` and no FitOrigin effect; FitOuterOrigins is otherwise pure (TypeRelations.Origins.cs:89-93); raw
+    fits are idempotent marks ("an entry may repeat", ValueFits.cs:30-37); rows are re-read per path (R1.3 (a)).
+  - Sources: F's C1 (`f-read-ab.md`), and F's Check 1 table row C-c's R4 cell ("C1a's eviction is exact" goes). Cost: one
+    PartVariance per part (I5); Occurrences per ask is bu90 N1's (C-e, open until C2d's F-7).
+  - **C-b's per-path cell, restated (P-4):** "Per path: today's, and the use-site and call-fit roots keep `enteredParts` (the call-fit
+    walk's per-pair `Same` skip is exact without C8's rule, F's C1); or the call-fit root drops it with no row change." C-b itself
+    stays open (PLAN G1335, paused new R7 work): no C8 choice is taken.
+  - TermWalkWork: W6's count moves to the reader, one per part read, re-reads included, none for a Function part or a discharged
+    pair: W6's per-path count, except where Intake's formation makes components identical, and below an Open part (review N-2).
+    RelationVisitWork now also counts the call fit's Relate entries (W6 had none): one per call at the fit's root on
+    TheHoldFitsOfOneCallAreLinearInTheLevels (5, 2,053, 16,385; bound 2n + 5 by O-644 (A)); every other row's bound holds unchanged.
+  - Open (C5 (c), review N-1): R4 forms no row at or below an Open part (rule W, as the use-site walk); W6 formed some; records
+    identical on r4-open and the suite.
+  - N7: CollectCallRelations leaves PairLayers.cs's TermWalkWork list, which names FormCallFitRows instead. RelationPart.Variance and
+    RelationPosition.Index gain their reader (B's N-7).
+  - ArchitectureRulesTest TypeComparisonSites: `CollectCallRelations=1 sufficient` goes with no new row: RelationPart publishes
+    `Component`, its place among its parent's Type parts, written by Relate's components loop.
+  - Rejected: an explicit stack of frames (the reader recurses per part as W6 did; the height-limit row bounds the depth).
+- **R7-M237 A local input is a region variable; an enclosing body reads it only as its value; a reading-cycle member is not compared among the other lower bounds (PLAN G1756)** (Front, 2026-12-04;
+  Binding; R7 plan revision 69 (B) class 1; Major, an acceptance mover (Q17 class 1: o1-par-v, o1-par-let-i, anon-in-i, anon-own-i newly rejected; class 3: o1-lp-v0, o1-lp-tr-v,
+  o1-lp-tr-i, g-let-v newly accepted; o1-par one counted added record); designs `artifacts\units\g1756\design.md` (r1, r2, r2.3; r2.2 withdrawn), review `review.md`, recheck `recheck-r2.md`,
+  M's labels `m-labels.md`, `m-labels-r2.md`, `m-labels-r22.md`, `m-labels-r23.md`, SPEC review `review-spec-a.md`, F's rulings G1756-1 to G1756-16; the owner's O-643 (A) (「O-643 と O-644 いずれもa」, 12-04);
+  commits 76ef12e258 (2a, behaviour-preserving), 78966aaaaa (2b with r2.3)) SPEC 15.3.4, 15.3.5, 15.3.6, 15.4.4, 15.6.5.
+  - **B (a local input is a region variable).** SPEC 15.3.4's body inference variable in a local's initialized Type or an anonymous function's parameters (`BoundOrigin.IsLocalInput`) joins the
+    region slots in one family: `RegionVariable` = `SlotRegion || IsLocalInput` (`Binding.LocalRegions.cs`), a body region that 15.3.6 solves and whose value RegionValue owns.
+    - Its row is OccurrenceVariance's (15.3.5) over its declaration's Type at that Type's position (`LocalInputRows`, through `RegionRow`), written where the Type is bound in every pass, before any bound
+      or reader meets it: a local's annotation in BindVariableCore after its Origin declaration completes and before the initializer's fit; an anonymous function's parameter in FormEnvironment's parameter
+      loop, contravariant. A missing or `Unused` row on one is InternalInvariant (`WrittenRow`, read by CandidateRegion), never read as covariant.
+    - It records lower bounds (RecordRegionTarget) and takes RegionValue's `var` path over all its recorded bounds (`VarRegion`), never FixDeclaredRegions'. A `let` local's input takes it too (F's ruling G1756-5).
+    - Every local region's owning body is the body that formed it (`RegionBody`: `BodyRoot(origin.Body)` mapped through BodyOwner, a scope's Function naming a body): a literal's parameter's local input belongs
+      to the literal's evaluating body, not to the literal.
+    - Its Type occurrence stays its proof site: VarCandidate, LowerEnds and EveryCase read the premises and pair binders visible there, its declaring body's.
+    - Readers: the candidate role reads RegionVariable (OwnVarRegion, CandidateRegion, RecordRegionTarget, LocalRegions.Types' Resolve, CarriedRegion, CarriedRegions, CarryOrigin, the oracle's Value); the owner
+      role, a local's own slots (FixDeclaredRegions, MarkMerged, MergedElsewhere, OriginClauses' LocalSlot), keeps SlotRegion.
+  - **R (the oracle's source arm).** `UniversalRelations.Outlives` reads a region through its recorded bounds (BU-127's each-bound reading) only where it is a region of the body itself or a call's open region
+    (`BoundOrigin.IsOpenStandIn`; OriginClasses and Capabilities.Facts read it too, "a call's open region" no longer being `!SlotRegion`); an enclosing body's local input is read only as its value where the body
+    carries it, otherwise with no answer (15.6.5: "its candidate gives no premise"). Before, `!SlotRegion` admitted a local input and read one with no candidate as its upper bound (o1-par-v: G read as q).
+    SolvedStatic reads the same fact. BU-223's "a local input is fixed in its enclosing body" stands.
+  - **r2.3 (the filter, under O-643 (A)).** LowerEnds' read loop reads a lower bound that is a waiting region of another variable of the reading cycle (an atom, `NamesWaiting`) as the variable itself, so it is not
+    compared and is none of the other lower bounds a candidate is proven to outlive (SPEC 15.3.6, 15.2.2: proofs use the declaration's premises only; the owner's 「O-643 と O-644 いずれもa」). A meet naming a
+    member stays compared and, as the strongest, gives no candidate (BU-301). StrongestLowerBound and the call solve (premise-only proofs, as G1208) are unchanged. It walks nothing, so no scaling row is owed.
+    One filter, one owner, no proof leaf, no mode and no second walk: r2.2's RecordedLeaf (a lower bound's recorded upper bounds read as proof) is not SPEC's rule under (A), and its commit 2a2 is dropped because
+    its proof leaf would have no second reader.
+  - Moves (Q13): o1-par-v and o1-par-let-i accepted -> `UnprovenOriginRelation_Kd` 12:72; anon-in-i accepted -> `UnprovenOriginRelation_Kd` 5:43; anon-own-i accepted -> `UnprovenConstraint_Kd` 6:9; o1-par one added
+    record at 11:72 (SPEC 23.1.2: `(p and G) outlives t` needs both conjuncts, each Unknown); o1-lp-v0, o1-lp-tr-v, o1-lp-tr-i and g-let-v rejected -> accepted (V). Expectations changed for (A): MirOriginsTest.Unknown's
+    rt-weak2 (I) reads its Unknown source as `a: in3 > in2` (was `a: Inference > in2`); rt-weak2-v is accepted (was `a: Inference > in2`; S9: M's blind label owed). Guards: o1-lp-v (accepted on dev and on the head),
+    o1-lp-lo-v (stays rejected, PLAN G1777), cyc-var, cyc-let (PLAN G1778), g-let-i, o1-cov-v/-i (PLAN G1480's), o1-par-ann-v, the S3 demo's `let` and `var` rows (O-544's example), FCR's forms.
+  - Open: SPEC 15.3.4's clause (b) (a body inference variable stays an inferred region also in a `let` local's Type) waits for the owner's answer to S8 (`artifacts\units\g1756\owner-question-s8.md`); no code, cell or
+    label of this entry depends on it.
+  - Rejected:
+    - r2.2's RecordedLeaf and commit 2a2 (the SPEC rule under (A) is the filter; a proof leaf with one reader is a speculative mechanism);
+    - deferring B (R alone also rejects o1-lp-v, S1);
+    - naming o1-lp-v a class 3 by exception (a V program newly rejected);
+    - o1-lp-lo-v as part of this unit: it is a pre-existing class 3 that no filter fixes (PLAN G1777);
+    - a local input as its local's region slot (a literal's parameter has no region owner, and the Type would be rewritten);
+    - a reversal count where the atom is formed (a second copy of 15.3.5's composition);
+    - `BodyOwner(use)` (it gives a literal's parameter the literal);
+    - `origin.Body.Definition?.Declaration` alone as the owning body (an accessor's body, a Property's initializer and a module's top-level statements would move apart from BodyOwner and a scope's Function);
+    - the `let` path for a `let` local's input (FixDeclaredRegions publishes only the local's own slots, `Binder == local`).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
