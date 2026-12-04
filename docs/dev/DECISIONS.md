@@ -26225,6 +26225,7 @@ structure is recorded here by the unit that first implements it.
     Kept: a Tinyhand syntax failure stays one `TinyhandException`; a test target that cannot be selected stays a throw.
   - Rejected: validating the configuration only at preparation (the language server's project item reads the maps after the load); a
     mode flag or an optional directory steering one `Validate`; joining the notes into one record's text.
+  - Superseded in part by R9-M34 (2026-12-03): `KotonohaArray` is no `Validate` check; the member is deleted, and the name, no IMPL 20.2 setting, is a `Removed` row of the walk with the same note.
 - **R5-M178 The built-in Conditions `os` and `arch` by IMPL 20.2.1's table: `TargetTriple.OsFamily` and `ArchFamily` (PLAN G370)**
   (2026-11-02, G363's review) Major.
   - Cause: `Compilation.Prepare` derived `os` from LLVM's OS classification (`OsType`: two switch arms, any other OS its enum name)
@@ -40471,6 +40472,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - Rejected: a catch per caller (four copies; the toolchain's list would still read a naming failure); `IsReadFailure` in
       `Execute`'s Input arm (a type list over the action); an empty value as the reader's invalid option (no path kind, R9-M13,
       R9-M29); the host's text alone (it names no word); the option's name as a parameter (an input has none).
+  - Superseded in part by R9-M35 (2026-12-03): a configuration text's parse failure is the file's note in `ConfigurationText.Read` (`ToBinary` is private); a solution's failures are the selection's Input errors, one per cause (`Solution.ReadFile`, private), and `TryReadFile` is gone.
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
@@ -40615,6 +40617,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `ASettingNameThatIsNotANameFailsTheLoad`, `DependencyResolutionTest.ADependencysConfigurationFailureFailsItsLoad` (t13) and
     `ADependencysTextThatDoesNotParseFailsItsConfiguration` (t14), `StartupBindingTest.OutputKindRoundTripsAndDefaultsToApplication`,
     `CheckJsonOutputTest.AProjectThatDoesNotLoadIsBlockedByItsLoadAndFaultedByAnyOtherException`.
+  - Superseded in part by R9-M34 and R9-M35 (2026-12-03): `WalkReadsValue` is the settings table's `Output` and `Supplies` kinds; `KotonohaIdentifier` leaves the prohibition's type list (deleted); the walk and the value read live in `ConfigurationText`, generic over the file's record, and the prohibition holds there for both file kinds.
 
 - **R9-M16 IMPL 20.3's target selection is decided once: `ProjectFile.SelectTarget` (PLAN G1364)** (Middle, 2026-12-01; Major;
   amends R9-M10's G1011 amendment and T-M51; under R9-M12; design r0 ae542de8, review a89e63a6 approve with non-blocking, M's ruling
@@ -40724,6 +40727,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (its rows e1-e12, e14, n1, n2 and the
     two rows where both occurrences of a repeated name fail, and a nil target after a failed target, `NativeRequirements={t=5 u=null}`;
     row :174's note) and `ATopLevelNilMapSettingLoadsAsEmpty` (a guard: dev's cell) (amended by R9-M31: now `ANilSettingOrFieldIsNotWritten`).
+  - Superseded in part by R9-M35 (2026-12-03): `Kept` and the walk live in `ConfigurationText`.
 - **R9-M20 The command line's commands and usage are KimiOptions' tables; a command reads every word after its name (PLAN G1367)**
   (Middle, 2026-12-01; Q-956, D-1508; Major; amends R9-M13, supersedes T-M15's consequence (2) after a command's name)
   - `KimiOptions` owns two tables: `Commands` (each named command Kimi registers, with IMPL 20.3's synopsis, in IMPL's order), found by one
@@ -40807,6 +40811,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `CommandExecutionTest+ConsoleTests.OneFoldersTwoSpellingsFollowTheHostsPathComparison` and the U+FF21/U+1F600 row of
     `SolutionProjectsConflictByTheirSpelledIdentitiesAndFollowTheirInputs` (`kimi test`'s order);
     `TataraCommandNativeTest+Fatal.ALaterProjectBuilds` places its valid project under `later/` so it builds last.
+  - Superseded in part by R9-M35 (2026-12-03): `TryReadFile`'s normalization is `Solution.ReadFile`'s, over the walk's kept entries; an entry the host cannot name is its own Input error.
 - **R9-M22 The server's Test unit takes its target; test preparation decides (PLAN G1617)** (Middle, 2026-12-01; Major; under
   R9-M16 and T-M55; design r0 aa37a88a, review ac10c335 ACCEPT WITH CONDITIONS, r0.1 a7301664; M's rulings 2 to 4)
   - **Rule:** a Test key carries one of `Discover`'s product targets: the first with a row, else the first. An implicit source's
@@ -40866,6 +40871,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Tests: `SolutionInputTest.ASolutionIsTheOnlyInput` (rows 1-15, I4a, I4b, X2; guards X1, V1-V3; R9-M21's two solution rows of
     `EachIndependentSelectionFailureIsReported` moved here as exact lists); `CheckJsonOutputTest.TheInputIsEveryCommandsSelection`
     (G1 replacing L1, R13, A2; note i asserted in record i).
+  - Superseded in part by R9-M35 (2026-12-03): each solution's read adds one record per failure, not one per solution.
 - **R9-M24 A selected input that cannot be loaded is a failed unit; every command continues (PLAN G1621)** (Middle, 2026-12-01;
   Major; under SPEC 23.2.3 and 23.1.2, IMPL 20.3.1, 20.3.2 and 20.6.1; amends R9-M12; design review ACCEPT WITH CONDITIONS,
   implementation review ACCEPT WITH CONDITIONS)
@@ -41155,6 +41161,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `Solution.FullPath`'s own Input error (an invocation directory that is not well-formed UTF-16) to the collected errors, which it
     ended before. Test: `ConsoleTests.HostTextThatIsNotWellFormedFailsWhereItIsRead`'s `test --list --bogus --results-dir R` row
     (fail-first: the directory's record alone) and its twin.
+  - Superseded in part by R9-M34 and R9-M35 (2026-12-03): a name that is not a setting never reaches the top-level repeat (the repeat set is the table's rows); `IsArraySetting` is the table's `Array` kind; the walk lives in `ConfigurationText`.
 - **R9-M30 A selected unit is loaded once: `Project.Load` (PLAN G1653)** (Middle, 2026-12-03; Q-1008; Major; under IMPL 20.3.1,
   SPEC 23.1.2, 23.2.1 and 23.2.3; amends R9-M12's G1010 and G1650/G1654 bullets, R9-M15, R9-M24 and R9-M26; design review ACCEPT
   WITH CONDITIONS, its B1 taken; implementation review ACCEPT WITH CONDITIONS, its C1 taken as M5, M ruling 3)
@@ -41309,6 +41316,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (rows :180, :186, :196 and s1-s8,
     s3 `TestDependencies={a=null}` the defect's regression), `ANilSettingOrFieldIsNotWritten` (guards and the two Test rows),
     `ARemovedSettingFailsTheLoad`'s `LlvmBin=null`.
+  - Superseded in part by R9-M34 and R9-M35 (2026-12-03): the walk, with this entry's nil step, lives in `ConfigurationText` (re-applied there by the refresh merge, one walk for both file kinds); the removal check at the key is the settings table's `Removed` rows; `ARemovedSettingFailsTheLoad` is `ANameThatIsNotASettingFailsTheLoad`; a solution file's nil follows the same step (R9-M35).
 - **R9-M32 The command line is words, and Kimi reads the command word: SimpleCommandLine's parser leaves the CLI (PLAN G1603, G1250,
   G1704; G1253's option half; the owner's O-627 (a))** (Front, 2026-12-03; Major; under IMPL 20.3, 20.3.1 and SPEC 23.1.2; amends
   R9-M12, R9-M13, R9-M20, R9-M25 and R9-M28; supersedes T-M15's `|` clause in part; designs `artifacts\units\r9-g1603-words\design.md`,
@@ -41465,6 +41473,71 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     Test; the Test row failed before). Rejected: `IsReadFailure` for every source read (R9-M12's rejected option; since R9-M27 a
     null path faults at the name check, so `EmissionArtifactsTest`'s "front end" row no longer guards the read's classification);
     a second predicate with the three catches kept; `IsReadFailure` narrowed (selection and load would lose their naming failures).
+- **R9-M34 A project file's names are one table; a name that is not a setting fails the load (PLAN G1253's settings half)** (Front,
+  2026-12-03; Major; under IMPL 20.2 and SPEC 23.1.2; amends T-M10, R5-M177, R9-M15, R9-M29 and R9-M31; design
+  `artifacts\units\r9-g1253-settings\design.md` with its amendment, rulings G1253S-1 and G1253S-2)
+  - Representation: `ProjectFile.Settings`, one row per name the walk knows, in IMPL 20.2's order, then the removed names: its name,
+    its `ConfigurationText.Kind` (how the walk reads the value: `Value`, `Array`, `Map`, `Native`, `Supplies`, `Test`, `Output`,
+    `Removed`) and the kind's text (a `Map` row's entry noun, a `Removed` row's note). It is the walk's one dispatch: every name
+    comparison and name list of the walk went (the four arms, the map noun, `IsArraySetting`, `Removed`, `WalkReadsValue`). `Output`
+    and `Supplies` are the kinds whose read runs compiler code (R9-M15's prohibition). A new setting adds a row and its member, a
+    removal a `Removed` row, as `KimiOptions.Table` does for options (R9-M13). The Test map's names are that map's own keys
+    (`ValidateTestMap`), not a second list of top-level names.
+  - Rule: one verdict at the key, in `KimiOptions.Read`'s order: no row, "Unknown setting: {key}"; a `Removed` row, its note; a
+    setting's row already seen, "Duplicate {key} setting." (R9-M29, its value still walked); else the first occurrence. A name that is
+    not a setting ends at its key: its note at each occurrence, whatever its value (never read), the element failed, never a repeat
+    (the repeat set is the table's rows); every other element is walked and `Validate` still runs (SPEC 23.1.2). Names compare
+    ordinally, as the members' keys.
+  - `KotonohaArray` is no IMPL 20.2 setting: a `Removed` row with its migration note, whatever its value. Deleted:
+    `ProjectFile.KotonohaArray`, `KotonohaIdentifier`, `Compilation.KotonohaArray`, R5-M177's check in `DependencyConfiguration.Collect`
+    and the Playground lines.
+  - Why T-M10's and R5-M177's forms no longer hold: T-M10 kept the removed names in a table of their own because the general
+    unknown-setting rule was outside B6b5; with one table of every name the walk knows, a separate list of removed names would be a
+    second list. R5-M177 checked `KotonohaArray` in `Validate` because the member existed for migration diagnostics; the member is
+    deleted and the name is no setting (IMPL 20.2).
+  - Rejected: a list of the setting names beside the walk; names derived from a serialized default `ProjectFile`; the unknown check
+    in the value read; two facts at the key (a repeat over every name); one note per unknown name; `KotonohaArray` kept as a known
+    row with a staged removal; the solution file in this unit (R9-M35, the same landing).
+  - Tests: `DependencyConfigurationTest.ANameThatIsNotASettingFailsTheLoad` (renamed from `ARemovedSettingFailsTheLoad`; rows n1-n6
+    and R9-M29's a5 moved in: `KotonohaArray={5 {...}}` gives the note alone), `AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote`
+    (n7), `ConfigurationRoundTripsWithoutReadingSources` (every IMPL 20.2 setting once; `KotonohaArray={}` -> `Alias={}`).
+- **R9-M35 A solution file is read by the configuration walk** (Front, 2026-12-03; Major; under IMPL 20.1, 20.2, 20.2.2, 20.3.1 and
+  SPEC 23.1.2, 23.2.3; amends R9-M12, R9-M15, R9-M19, R9-M21, R9-M23, R9-M29 and R9-M31; design
+  `artifacts\units\r9-solution-walk\design.md` with its amendment, rulings SW-1 to SW-5)
+  - Cause: `Solution.TryReadFile` deserialized `SolutionFile` whole, so an unknown name, a repeated setting and a name inside
+    `Configuration` loaded silently, a top-level `LangVersion` was skipped, and every failure was one "Cannot load solution: <path>"
+    without its cause. `Configuration.Version` was no IMPL 20.1 setting and was read nowhere.
+  - Owner: `ConfigurationText` is a configuration file's one reader, `Read<T>`: the parse (`ToBinary`, private), the walk (moved from
+    `ProjectFile` unchanged, generic over the file's record, taking its kind's settings table and noun; R9-M31's nil step with it) and
+    construction. Each record owns its table beside its members: `ProjectFile.Settings` (R9-M34) and `SolutionFile.Settings`.
+    `ProjectFile.Load` is `Read`, then `DependencyConfiguration.Validate`, then `ProjectConfigurationException`, as before; it returns a
+    file, never null. `Read` returns null only for a text that does not parse, with its note: a root that is not a map, nil included,
+    is `ReadSettingMap`'s "The <file> must be a map." (F's SW-3 item 1: the nil-text arm was a second answer for one case of it).
+  - A nil in a solution file (R9-M31's step, in the one walk): a nil setting is not written (`Projects=null` an empty selection,
+    `LangVersion=null` absent, as before) and a nil Projects element is ill-typed ("Projects element 1 has an ill-typed value.").
+    IMPL 20.2's nil sentence covers both file kinds (the owner's O-647 (a)); the solution's acceptance is unchanged by it, one record
+    moves (Q row line).
+  - The solution's settings (IMPL 20.1; F's R-1 (a)): `Projects` (Array) and `LangVersion` (Value; null is the compiler's current
+    version, IMPL 20.2.2), and the removed `Configuration` ("Configuration was removed: LangVersion is a top-level solution setting.
+    Write it beside Projects."). `ProjectConfiguration` and its `Version` are deleted; `Solution.Configure` reads
+    `SolutionFile.LangVersion`.
+  - IMPL 20.2.2 (SW-2 item 1): a present `LangVersion` names a supported version by one predicate, `Compilation.SupportsLanguageVersion`,
+    called by the project's site (`Prepare`) and by the solution's read; the solution's note is `UnsupportedLanguageVersion_Kd`'s
+    catalog message (`DiagnosticEntry.FormatMessage`).
+  - Records: the selection's read (`Solution.ReadFile`, private; `LoadForBuild` its one caller) adds one Input error per failure to
+    the selection's collection (R9-M21, in R9-M23's order): the file's read, "The solution '<p>' could not be loaded: <message>"; each
+    note of the walk and of the LangVersion check, "Invalid solution configuration '<p>': <note>" (`null` among them: "The solution
+    file must be a map."); a kept entry the host cannot name, "Invalid solution configuration '<p>': a Projects entry is not a path
+    the host can name: <message>". `IsReadFailure` spans the two host calls only. No record has a null result without a note: the
+    solution's "Empty solution configuration", the project's "Empty project configuration" (`Project`) and a dependency's "Empty
+    Project configuration" (`DependencyResolver`) went with the nil-text arm (unreachable; no test reached them).
+  - Rejected: a second walk or a `Configuration` name list; one table with a file-kind column; the walk left in `ProjectFile` and
+    read as `ProjectFile.Read<SolutionFile>`; dev's nested spelling (a nested-table kind); "Cannot load
+    solution" kept beside the causes; a second LangVersion comparison in the solution's read; a public `TryReadFile` kept.
+  - Tests: `SolutionInputTest.ASolutionFilesSettingsAreReadByTheWalk` (w1-w9), `ASolutionThatCannotBeReadIsOneInputErrorWithItsReason`
+    (the read; `null`), `ASolutionEntryTheHostCannotNameIsItsOwnInputError`; moved: `ASolutionIsTheOnlyInput`'s read record (rows
+    12, 14, I4b), `CommandExecutionTest`'s malformed and deep solution rows (the cause); `ALoadedUnitCarriesItsSelectionsSettings`
+    spells `LangVersion="0.0.2"` at the top level; `CheckJsonOutputTest` F3' is a selection row (`ProjectLoadFailed_Kd`).
 
 ## Tatara (adopted 2026-11-19)
 
@@ -41827,6 +41900,7 @@ current plan's prefix (R7-M* during R7).
     a PLAN open issue with B6b4's docs).
   - Amended by T-M11 (unit B6b3, 2026-11-21): `toolchain verify` reads no `--LlvmBin` (it takes no such option, its usage
     error until B6b4's named error); B6b4 makes the option an error for every command.
+  - Superseded in part by R9-M34 (2026-12-03): the removed settings are `Removed` rows of the walk's one table, `ProjectFile.Settings`, read at the key before the repeat (T-M15's `ProjectFile.Removed` is these rows); the general unknown-setting rule is that table's no-row verdict.
 - **T-M11 `toolchain verify` as a self-check** (Tatara, 2026-11-21; the plan's unit B6b3, D-1023; Major; design
   `artifacts\handoff\tatara\units\B6\design-b6b.md` Revision 1 §4 with T's rulings R3, R4 and N3-1..N3-6; design review C-437;
   implementation review C-444, ACCEPT; the owner's decision 20 (O-469 Q3 (a))). Amends T-M6's verify and tool runs, T-M8's
