@@ -35914,7 +35914,7 @@ Replace with:
     never-committed hook counted 53,712 derived verdicts and 4,599 key lists (suite; the corpus 36 and 0) over the whole suite and the A5 corpus: 0 differ from dev's
     `IsDerived` (with CollectProblem's `MissingInformationCause`) and ReportDerived's keys, and 0 nodes have their own Duplicate group's
     later as their first part (S4).
-  - **B1 (Q-1081, W-<n>, dd36d842c and a4a63096a; F's rulings G1141-8 item 4, G1141-9, G1141-13, G1141-18).** `InvalidTypeFormation` and
+  - **B1 (Q-1081, W-479, dd36d842c and a4a63096a; F's rulings G1141-8 item 4, G1141-9, G1141-13, G1141-18).** `InvalidTypeFormation` and
     `InvalidInlineLayout` are Stated (the Node rows' ratchet 88 -> 86). Their sites name a failed input as a `Cause` through the
     recorder (`FailedInput`): a misplaced length slot (Expressions, Origins.Schemas), a Case construction's failed Case, enum or
     declaration context (Enums), a specialization's failed length argument where every other argument is closed (Specializations), the
