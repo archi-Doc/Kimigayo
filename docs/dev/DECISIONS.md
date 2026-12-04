@@ -21399,6 +21399,7 @@ structure is recorded here by the unit that first implements it.
   - Superseded in part by R7-M214 (2026-12-03, the owner's O-630 (A)): EvaluatedKoto (a range key's length receiver) and
     FormattingKoto's Storage and Capacity operations go at R9, not R7, when R9's ArgumentPart units land (`[Transitional("R9")]`).
   - Progress (R7-P11e, 2026-12-03, Back; b1edb9d9fd): the `TryKoto` arms are deleted; a `try` binds through its try plan (R7-M227).
+  - Progress (R7-Y4 b, 2026-12-04, Front; 4d2c44d6ca): FunctionKoto's ClosureDefinition, ClosureAsCreated and ClosureStorage and BaseReferenceKoto.BasePath (R5-M190's 38th member) are deleted; their readers take BoundClosure.Of, SemanticQuery.ClosureOf and HirTables.ClosureStorage (R7-M167); 28 Koto members keep [Transitional("R7")].
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
