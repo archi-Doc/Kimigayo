@@ -35870,6 +35870,51 @@ Replace with:
     `JudgeHolderWrite`'s); keeping `FitOuterOrigins`' raw branch for `pms-i` (it rejected by an Origin relation SPEC 5.7 does not form);
     PastLayer {Address, Stated, Borrow} tested at five readers (F's (a); `Key` decides once, RC-F115 (b) with recheck C1);
     `Unsupported_Kd` for `pms-i` (it is invalid by SPEC, a Language record).
+- **R7-M243 A problem's inputs are its check's `Cause` facts, and a Stated requirement is derived by them alone** (Front, 2026-12-05;
+  PLAN G1141, G1141-in R0, Q-1079, D-1661, W-477; design `artifacts\units\g1141\design.md` r2.1, F's rulings G1141-1, G1141-2, G1141-4,
+  G1141-5 and G1141-7) SPEC 23.1.2. Supersedes in part R7-M62 (its `Cause` line's "when the part's own record is missing information,
+  else directly", for Stated rows; its E2-3b Duplicates line's `IsDerived` row `JudgedByDeclaredNames` and its E2-3b Temporary line's
+  `JudgedByDeclaredNames`, by the Declared value) and R7-M61's Open line (answered by the Stated value; it closes for a row when that
+  row turns Stated (q1a's in B1)). Amends R7-M152's c2-0 line (below).
+  - **Meaning.** In a requirement row marked Stated (`DiagnosticRequirement.tinyhand`'s `Inputs`), each `Cause` fact of a problem is an
+    input: a failed node its check read (`InputsOf`, never the problem's own node). A row turns Stated in the commit that converts every
+    recording site of it.
+  - **Representation.** The requirement table's `Inputs` column (`RequirementInputs`: Node, Stated, Declared), stated on every
+    `Binding.<Kind>` row and on no other (a load anomaly otherwise), read by `DiagnosticRequirements.Inputs`. `IsDerived` is the derived
+    test's one place and switches on it; `DerivedKeys` gives ReportDerived's keys by the same column (a Node row keeps dev's key choice:
+    the missing-information cause's key only where the node's own inputs do not derive the problem).
+  - **Declared (supersedes R7-M62's E2-3b lines in part).** A row marked Declared compares only what declarations declare (Duplicate, at
+    every site): its derived test reads no `Cause` and no syntax, so its problem is never derived. The value replaces E2-3b Duplicates'
+    `IsDerived` row `JudgedByDeclaredNames` and ends that Temporary line's `JudgedByDeclaredNames` (deleted). The Duplicates line's
+    representation stays: each later `Related` its group's first, the first `Cause` its earliest later, a never-shown "caused only by"
+    cause read by the render (and, until the last Node row, by the Node rows' `NamesPart`).
+  - **Rule.** A Stated problem is derived exactly when one of its inputs is a recovery, holds a limit, or has
+    its own record, or the record it rests on, reported; or its subject rests on the parser's record its requirement reads
+    (`RestsOnSyntaxRecord`). `IsDerived` over `InputsOf` is that rule's one place (`RestsOnStatedInputs`); a check whose input is an
+    earlier problem of its own node records nothing: the earlier problem's record, or the record it rests on, is reported; a same-node
+    input whose problem is unreported is the census stop, `artifacts/units/g1141/design.md` §5 S6. The rule has no Resource exemption:
+    `FailureReported` answers for any failed input. Whether a Resource problem is exempt is B1's question (G1141-8 item 4).
+  - **What a Stated row departs from.** R7-M61's Rule line ("by `IsDerived(node, failure)` over the inputs recorded at the node") and
+    R7-M87's "every problem still reads its node's rows" no longer hold for a Stated row. Reason: those checks named no inputs, while a
+    Stated row's check names them. Node rows keep both until they turn Stated.
+  - **Amends R7-M152's c2-0 line.** That line has `MissingInformationCause` "tested after IsDerived" in `CollectProblem` and
+    `ReportDerived` reading `IsDerived` again for those rows. Now `MissingInformationCause` is `IsDerived`'s Node arm, and `ReportDerived`
+    reads `DerivedKeys` over `RestsOnNodeInputs`; the summary still decides the derivation.
+  - **Why R7-M62's narrowing no longer holds for Stated rows.** It derived only a missing-information cause because a FailConstraint
+    `Cause` could be an explanation, not an input (E5-15 item 1). A Stated row's Causes are inputs only, so AGENTS' Diagnostics rule
+    applies to any failed input. Node rows keep R7-M62's rule (`MissingInformationCause`, folded into `IsDerived`'s Node branch) until
+    InvalidConstraint turns Stated.
+  - **Temporary.** The `Inputs` column's Node value, with `RestsOnNodeInputs` (`[Transitional("R7")]`, dev's `IsDerived` expression),
+    `InputPart`, `NamesPart`, `ConstraintCause` and `MissingInformationCause`, goes when the last row is Stated (R7-E5 c2-rw). A
+    consistency-test ratchet keeps the Node rows only falling (`DiagnosticOwnerTest`: at most 88 in R0; each B commit lowers it by the
+    rows it turns Stated; a new Binding row is Stated or Declared).
+  - **R0 (behaviour-preserving).** Duplicate is Declared and every other Binding row Node; no row is Stated yet. A temporary,
+    never-committed hook counted 53,712 derived verdicts and 4,599 key lists (suite; the corpus 36 and 0) over the whole suite and the A5 corpus: 0 differ from dev's
+    `IsDerived` (with CollectProblem's `MissingInformationCause`) and ReportDerived's keys, and 0 nodes have their own Duplicate group's
+    later as their first part (S4).
+  - **Rejected.** Deriving every `Cause` (C2's explanations would derive records dev rightly publishes direct, E5-15 item 1); a self-node
+    `Cause` (the node's own record is always reported); a fifth fact kind for an input; a per-problem migration marker; Duplicate's later
+    as `Related` (it is never shown: R7-M62's rejected second meaning of `Related`; G1141-5 item 1).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
