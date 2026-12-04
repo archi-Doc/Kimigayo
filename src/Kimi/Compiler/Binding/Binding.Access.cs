@@ -458,7 +458,7 @@ public sealed partial class Binding
                 var premises = (SyntaxFormKoto)conditional.Operands[1];
                 for (var p = 0; p < premises.Operands.Length; p++)
                 {
-                    if (premises.Operands[p] is IsKoto { BoundConstraint: { } premise } && this.InaccessibleConstraint(premise, member) is { } inaccessible)
+                    if (premises.Operands[p] is IsKoto clause && HirTables.Constraint(clause) is { } premise && this.InaccessibleConstraint(premise, member) is { } inaccessible)
                     {
                         this.RecordAccess(this.nodes[i], inaccessible, null); // The premise is the block's, outside the member's syntax.
                     }
@@ -492,7 +492,7 @@ public sealed partial class Binding
 
             for (var c = 0; c < function.TypeConstraints.Count; c++)
             {
-                if (function.TypeConstraints[c] is IsKoto { BoundConstraint: { } constraint } && this.InaccessibleConstraint(constraint, symbol) is { } inaccessible)
+                if (function.TypeConstraints[c] is IsKoto clause && HirTables.Constraint(clause) is { } constraint && this.InaccessibleConstraint(constraint, symbol) is { } inaccessible)
                 {
                     this.RecordAccess(function, inaccessible, function.TypeConstraints[c]);
                 }
@@ -530,7 +530,7 @@ public sealed partial class Binding
         for (var c = 0; c < container.ConstraintNodes.Count; c++)
         {
             var clause = container.ConstraintNodes[c];
-            if (!IsSelfConstraint(clause) && clause.BoundConstraint is { } constraint &&
+            if (!IsSelfConstraint(clause) && HirTables.Constraint(clause) is { } constraint &&
                 (this.InaccessibleConstraint(constraint, domain) ?? (clause.Left.BoundType is { } subject ? this.InaccessibleType(subject, domain, domain) : null)) is { } inaccessible)
             {
                 this.RecordAccess(clause, inaccessible, null);

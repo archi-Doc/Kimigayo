@@ -538,7 +538,7 @@ public sealed partial class Binding
         if (IsRecovery(clause, out _))
         {
             // Every entry path, including conditional premises, depends on the clause's complete syntax.
-            clause.BoundConstraint = this.InternConstraint(new(ConstraintKind.Error));
+            HirTables.WriteConstraint(clause, this.InternConstraint(new(ConstraintKind.Error)));
             this.Record(clause, BindingFailure.InvalidConstraint, []);
             if (IsRecovery(clause.Left, out _))
             {
@@ -651,7 +651,7 @@ public sealed partial class Binding
             this.Record(clause, BindingFailure.InvalidConstraint, []);
         }
 
-        clause.BoundConstraint = requirement;
+        HirTables.WriteConstraint(clause, requirement);
         Complete(clause, BoundType.Boolean);
         if (input || requirement.Kind == ConstraintKind.Error)
         {

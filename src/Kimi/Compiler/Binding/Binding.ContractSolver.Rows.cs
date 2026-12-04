@@ -568,7 +568,7 @@ public sealed partial class Binding
         var clauses = scope.Owner is FunctionKoto function ? function.TypeConstraints : scope.Owner is DeclarationContainerKoto container ? container.ConstraintNodes : [];
         for (var i = 0; i < clauses.Count; i++)
         {
-            if (clauses[i] is IsKoto clause && Contains(clause.BoundConstraint, fact))
+            if (clauses[i] is IsKoto clause && Contains(HirTables.Constraint(clause), fact))
             {
                 return fact.Contract is { } contract ? ContractUse(clause.Right, contract) ?? clause : clause;
             }

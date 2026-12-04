@@ -821,7 +821,7 @@ public sealed partial class Binding
             // A function's environment that is invalid only through its one Callable clause rests on that clause's failed part.
             for (var i = 0; i < function.TypeConstraints.Count; i++)
             {
-                if (function.TypeConstraints[i] is IsKoto { Right: { } requirement } clause && ReferenceEquals(clause.BoundConstraint, fact) &&
+                if (function.TypeConstraints[i] is IsKoto { Right: { } requirement } clause && ReferenceEquals(HirTables.Constraint(clause), fact) &&
                     this.ConstraintCause(KotoHelper.UnwrapParentheses(requirement)) is { } part)
                 {
                     return part;
@@ -834,7 +834,7 @@ public sealed partial class Binding
             for (var i = 0; i < container.ConstraintNodes.Count; i++)
             {
                 var clause = container.ConstraintNodes[i];
-                if (ReferenceEquals(clause.BoundConstraint, fact) && this.FindMissingConformanceName(clause) is { } cause)
+                if (ReferenceEquals(HirTables.Constraint(clause), fact) && this.FindMissingConformanceName(clause) is { } cause)
                 {
                     return cause;
                 }
@@ -874,7 +874,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < function.TypeConstraints.Count; i++)
             {
-                if (function.TypeConstraints[i] is IsKoto { Left: { } subject, Right: { } requirement } clause && clause.BoundConstraint?.Kind == ConstraintKind.Error &&
+                if (function.TypeConstraints[i] is IsKoto { Left: { } subject, Right: { } requirement } clause && HirTables.Constraint(clause)?.Kind == ConstraintKind.Error &&
                     ReferenceEquals(subject.BoundType, owner) && this.ConstraintCause(KotoHelper.UnwrapParentheses(requirement)) is not null)
                 {
                     return KotoHelper.UnwrapParentheses(requirement);
@@ -887,7 +887,7 @@ public sealed partial class Binding
 
     private Koto? FindMissingConformanceName(IsKoto clause)
     {
-        if (!DeclaresConformance(clause) || clause.BoundConstraint is null)
+        if (!DeclaresConformance(clause) || HirTables.Constraint(clause) is null)
         {
             return null;
         }
