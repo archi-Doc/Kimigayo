@@ -17062,7 +17062,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     without its Container absent; its writer refuses a frozen library use, as WriteSymbol refuses that use's Selected publication.
     All three are released at the freeze: BeginRun advances the counter once per run, so the freeze compilation's library and
     program passes share a value, and dev's program pass cleared the library pass's rows (B2a-2's line). QualificationRequired's
-    record, `qualificationFailures` and the TypePath Note stay until R7-E5 (E2-4b's ruling 3, C-405 12:17). Rejected: two member
+    record and the TypePath Note stay until R7-E5 (E2-4b's ruling 3, C-405 12:17; `qualificationFailures` went in R7-M239). Rejected: two member
     families, a Pass (Freeze) column for any of the three, named presence bools, and `qualificationStops` left to R7-E5. Readings:
     SPEC 9.5, 9.5.1, 9.6 (qualification), 9.6 and 10.2 (member access sides), 9.7, 9.7.1, 10.8.1 (construction targets), 23.1.2 (no
     record moves). Ratchet ("Node-keyed table members in Binding"): 19 -> 15. With B's ruling 4 (O2; `b1b2-bytes\proposal.md` §5):
@@ -18081,7 +18081,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `TypePathMember`, which `LeftValue`'s static-value step reads too) and by `SelectMember`: Ambiguous; MissingName;
     QualificationRequired for an instance member that is no function (its static or instance use: the path supplies no receiver; a
     Type-qualified instance function takes its receiver as an argument, 9.6.1); Access for an inaccessible member that is no function.
-    The access records `QualificationRequired_Kd` with its own cause `TypePath`, written by the check (`QualificationFact.Cause`), its
+    The access records `QualificationRequired_Kd` with its own cause `TypePath`, recorded by the check (its Reason; R7-M239), its
     Container the member's declaring Type and no qualifying repair (DIAGNOSTICS Qualification; rulings 38, 41, 44): rb30i and rb31i
     (`T.n` for an instance Field `n`), dev's `InternalInvariant_Kd` and BU-117's `Unsupported_Kd` before.
   - P2 (rulings 42-44): a member missing over a projection still in its class form is the located `Unsupported_Kd`, not a missing
@@ -18126,6 +18126,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     repair on a qualified use (ruling 41's B1); deciding the record's cause from the use's syntax (`Qualified`; ruling 44's N1).
   - Open (PLAN): a use's verdict depends on a sibling use's premise supply (G1196, O-441 (a)'s L1); the shared catalog Message of
     `QualificationRequired_Kd` (G1197).
+  - Amended by R7-M239: the TypePath cause is the record's own Reason, recorded once at SelectMember's exit (`QualificationFact.Cause` is gone).
 - **BU-239 A projection path in a member access's left is evaluated before the left's reading is decided and formed after it:
   `EvaluateProjection`, `BindingScope.EvaluatedPremises`** (2026-11-21; Front, Binding; Major, a new representation; R7-N1 c-b, Q-598:
   6f7d35c10, 870058dba, 4cfbf210f, 33b12484f; F's N1c rulings 22-28, 31-33; the owner's O-439 (b), O-441 (a); W-314) SPEC 8.5.2,
@@ -20809,8 +20810,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     member that is no function (against the receiver). `ValueStepMember` (PickReading's, LeftValue's and ValueWalk's unpublished
     evaluation) and `SelectMember`'s value branch read it; an uncalled function step with a receiver shape still fails in
     ValueStepMember (SPEC 7.3.4; FunctionItems' `BoundMethodValue_Kd`).
-  - The record: `QualificationRequired_Kd` at the member access with the cause `ValuePath`, written once where `SelectMember`
-    writes `TypePath`'s, its Container the scope declaring the member, no repair (`V.B(1)` would drop the receiver's evaluation).
+  - The record: `QualificationRequired_Kd` at the member access with the cause `ValuePath`, recorded once where `SelectMember`
+    records `TypePath`'s (one Record, the cause in its Reason; R7-M239), its Container the scope declaring the member, no repair
+    (`V.B(1)` would drop the receiver's evaluation).
     The adapter reports both path causes in one branch; the Note and the related label are a two-arm conditional on the cause
     (the adapter has no per-cause data to read them from).
   - `FunctionGroup.ReceiverShape` (`Binding.FunctionGroups`): a function of the group taking a receiver (the lookup head's chain, the
@@ -20824,6 +20826,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (both declaration-order dependent).
   - Rejected: O2, a verdict for the called form only (a one-form clause and a second rule); O3, reading S's receiver-evaluation
     form (a SPEC gap and another phase's call form); B2 (b), keeping PickReading's head test (a known second copy).
+  - Amended by R7-M239: the ValuePath cause is recorded once at SelectMember's exit, in the record's Reason.
 - **BU-294 A call's slots are named only by the callee's declaration and fixed only by its seeding: a self-call's identical Types
   meet part by part (`SlotFrame.Open`, AllSlots)** (2026-11-28; PLAN G1516; Front, Binding; Major: commit 1 behaviour-preserving,
   commit 2 an acceptance mover; design `artifacts/units/selfcall/design.md` Revision 4, F's rulings SF-1 to SF-5) SPEC 8.1.3,
@@ -28845,6 +28848,8 @@ Closure row of `MirCases.Branch`).
       implementing Type and AssociatedInference's consumer, owners over a failed part spelled as a failure, carry a Transitional.
       So do FailConstraint's first-failure guard and Constraints.Requirements' cause-less branch; the guard names each caller's
       kept verdict (this supersedes the Temporary line's "until E2-5 decides each caller"; the sites: PLAN G1141).
+      Amended by R7-M240: the guard went at R7-E5 c2-con-2; each caller's kept verdict is RecordConstraint's slot rule's
+      drop until c2-con-2b (D-924), and the cause-less branch's `[Transitional]` is on BindRequirement.
     - **Deleted.** `overrideFailures`, its `OverrideFailure` record, its ReportIssue arm and ResetVirtualDeclarations' Clear.
     - **Rejected.** Recording at the dependent sites now: it publishes a dependent record as direct (probes c1, c2, c4, a1, q1,
       f1). A per-site precondition "record only when the node holds no failure from this path": a second copy of the
@@ -30208,6 +30213,8 @@ Closure row of `MirCases.Branch`).
   - **Temporary, with its removal condition (ruling 348).** The per-fact origin (`origins`, `originCauses`, `PremiseFailure.Origin`,
     each `[Transitional("R7", ...)]`) is the base E5 c's later design starts from (PLAN's open issue for E5 c's later parts, G1323,
     ruling 348's D row; C3d reads it too); **if that design does not use it, it is removed then**, in its unit.
+    Amended by R7-M240: the removal unit is R7-E5 c2-d4, which makes the origin FailConstraint's Cause once the origin's failed
+    input is a fact a reader has (E5-16 item 2); `origins` is also read by ClauseOf's bound arm (G1418 r7).
   - **Rejected.** Writing the limit record first so that order decides (C4 ruling 20); `HoldsLimit` over problems only (B1: a check
     resting on a `Fail`-only limit would publish its own record, against 8.3.3); a flag choosing the node's or the problem's category;
     an origin inside the interned `BoundConstraint` (shared across clauses, R2.7); the origin as an optional parameter (each writer
@@ -35496,8 +35503,11 @@ Replace with:
 - The lookup's statement of what it recorded is one value, `Koto? recorded`: the site itself, another node the site rests on, or none.
   A name path's is `ResolvedPath.Recorded` (an Ambiguous end's node, a Refused end's step; else null). `Lookup` returns its
   ResolvedPath; `UnselectedTypeSite`, `Member` (with SelectMember, BaseMember and ConstructorMember) and `BindAssociatedProjection`
-  give `recorded` at each exit. FailMissing passes it to FailUnselected, beside E27's `read`. FailUnselected's body is unchanged in
-  d-1: a non-null `recorded` keeps its Fail (a first-failure drop at the site, a dependent's slot at another node).
+  give `recorded` at each exit. FailMissing passes it to FailUnselected, beside E27's `read`. Since d-2 (R7-M239) FailUnselected
+  records only where `recorded` is null and its site holds no failure (RecordedFailure, N1D-12, as RecordSelection's guard): the
+  "none" Record (a 9.5 stop's QualificationRequired with its facts and repair parties, decided with no consultation frame open,
+  N1D-14; any other miss its failure, fact-less and unresolved); elsewhere it keeps the fact-less Fail (a first-failure drop at the
+  site, a dependent's slot at another node) until R7-E5's per-problem inputs.
 - BindAssociatedProjection's not-found exit: `recorded` is the projection when ReadIdentityLimit answers the miss (the site rests on
   the limit's refusal, ReadIdentityLimit's RestOnPart), else none (F's N1D-5 S-a).
 - Transitional, removed by R7-E5 c2-call (E5-4, E5-5 R2-B4): BindCallCore's non-lookup branches (BaseReference, InferredCase,
@@ -35727,6 +35737,93 @@ Replace with:
   - **Evidence (per phase, RC-F73 item 7).** Whole suite: P1 51,897/0, P2 51,869/0, P2b 51,861/0, P3 51,861/0, the merged head 51,884/0 (dev's 51,921 minus B2's 37) against shared-base 71aee8012; diagnostic snapshot 0; natives 12,754; semantic 0 (HIR=1, MIR=1); compare-fixtures IDENTICAL (6,377 .ll); strict build 0 warnings; verify-commit matched; the A5 oracle: F's, recorded in the Ready post.
   - **Rejected.** Keeping `Select` and `Base` (RC-F74 item 1 (b): no reader); deleting `NonnullSome` (RC-F74 item 3 (b): U8's reader); the rename as M's own unit (RC-F74 item 5 (b)); a `Case`-keyed `OwnLayers` branch kept for a producer that no longer exists.
   - **Q5.** src +194 -549 (net -355: P1 -162, P2 -97, P2b -96, P3 0), tests net -137 (P1 -12, P2 -95, P2b -30), net -492. The merge adds 0.
+- **R7-M239 A qualification stop's record is computed once at the resolver's miss (R7-N1 d-2, R7-N3 c; PLAN G635)** SPEC 9.5,
+  9.6, 7.3.2, 18.1, 18.2.1, 18.2.3, 22.1, 23.1.2, 23.3. Amends R7-M231 (FailUnselected's outcome), BU-131 and the record clauses of
+  BU-238 and BU-293.
+  - Rule: `FailUnselected` is the one place a 9.5 stop becomes a failure. When its lookup recorded nothing (`recorded` null) it records
+    `QualificationRequired` with typed facts in QualificationRequired's own layout (ProblemFact.cs): subject Related 0 (the stopped use),
+    1 (the member), 2 (the Container), 3 (the base clause, an inherited stop) and a Reason (cause | namespace << 8 | instance << 16); per
+    candidate qualifier a party: Related 4-7 (`self.`, `Self.`, the Container's name, a `::` path) at the qualifier's declaration,
+    Related 8 at the candidate, a Reason (verified | required << 8 | reference << 16) and, for another module's path, Related 9 at its
+    root, the reference packed as 0 `Kimi` or one more than the name's ordinal among the use module's reference names (N1D-11 4). The
+    candidates are decided once, at the miss, with no consultation frame open (a later Container's failed base is not the stopped
+    use's prerequisite; N1D-14), by the walk's own functions (the receiver its function declares, the Self context, the two
+    ProbePath evaluations of the Container's name, MemberTypes with AddTypeCandidates at the stop's arity, LookupMember over a struct
+    Container's Type, RootPath); the adapter (ReportQualification, a ReportProblem row) renders text, edits and the path's spelling from
+    the facts by position. Any other miss records its failure with no facts, unresolved. The miss records only where `recorded` is null
+    and its site holds no failure (RecordedFailure); elsewhere it keeps the fact-less Fail, as RecordSelection does, until R7-E5's
+    per-problem inputs.
+  - The path causes (TypePath, BU-238; ValuePath, BU-293) record in the same layout, once, at SelectMember's one exit: subject Related
+    0-2 and a Reason of the cause alone, no party. That exit is the lookup's own record, so the miss after it records nothing.
+  - A non-null `recorded` keeps the fact-less Fail (a first-failure drop at the site, a dependent's slot at another node) until
+    R7-E5's per-problem inputs (Transitional). BindAssociatedProjection's not-found exit gives the projection where FindAssociated
+    recorded an ambiguity there, which an access over the projection reads; BaseMember gives null for a member that is no identifier
+    (N1D-11 1, 6; N1D-12).
+  - A writer that replaces a node's failure inside a pass clears it through ClearFailure, so its problems go with it
+    (VerifyEarlyProjections, VerifyEarlyReads).
+  - Moves (mark B): one named Q13 class 4 repair move, r09i's `::C.` (SPEC 9.6's inherited lookup over a later Container: the member
+    lookup reaches the member C inherits, which the raw table missed); no record, state or semantic move. N1D-5's S-a has no reaching
+    form (sa1i, sa1t are CLI probe rows only).
+  - Deletes: the report's own walk (AddScope's raw-table read, the self scan at report time, the report-time ProbePath and RootQualifier,
+    per-source alias evaluation, Add's second selection), the `qualificationFailures` family with its two writers and its column
+    (NodeColumns.QualificationFailures), `QualificationFact.Cause`, ReportIssue's QualificationRequired arm.
+  - Keeps: `qualificationStops` (provisional; BU-220); Calls' non-lookup branches and slot read (R7-E5 c2-call); the census of name
+    evaluations (Binding.Qualification.cs=2, the two ProbePath calls, now at record time).
+  - Rejected: computing candidates at report time (a lookup re-run to explain a failure); a side family or kind for candidates; recording
+    at every miss (false not-found facts where the walk recorded); a reference index into the References Dictionary's enumeration; a mode
+    on FailUnselected or a writer per path cause; `recorded` at each exit where a check inside the lookup failed the site (an open
+    family; it cannot serve a failure replaced after the miss).
+- **R7-M240: R7-E5 c2-con-1 and c2-con-2, NamesPart and FailConstraint's guard** (Front, 2026-12-04; R7-E5 c2-con, design
+  r3 accepted by F's E5-21, split by E5-27 item 1; Q-1068, D-1649; SPEC 23.1.2, AGENTS Diagnostics rule W.)
+  - **c2-con-1 (R).** `NamesPart` is InputPart's one test of a problem naming the node's part as its Cause: the part, or the clause
+    whose Right it is (SettleSpecificationLinks moves a specification rest's part to the Right). InputPart's loop reads it; IsDerived's
+    arm 1 is unchanged. FailConstraint's part read stays with FirstRest's other readers (E5-15 item 4). D4's origin and R7-M87's three
+    marks are c2-d4's, after the origin's failed input (the record holder) is a fact a reader has (E5-16 item 2).
+  - **c2-con-2 (R; F1 alone).** FailConstraint's first-failure guard goes (O-470 (a)). Its calls at a use that already failed now end
+    in RecordConstraint's slot rule, whose `Fail` returns at the failed use: every drop is kept (D4's: RequireConstraint's Error proof
+    at a use that already failed; the two repeat callers', InheritVirtualConstraints and BindArrayFill; E5-21 item 2). Its side effects
+    there (the part read, FactSite, Fail's change signal and frame read; N5, N-b) move no record: the whole suite's diagnostic snapshot
+    and HIR/MIR semantic check have no difference. The cause-less Error `Fail` in BindRequirement keeps the node's first failure (BindType's
+    record of the complete Type) under its own `[Transitional]` until R7-E5 b2's InvalidConstraint family records the requirement's own
+    problem (the guard's mark named it; N4).
+  - **c2-con-2b (F2, waits for D-924's per-problem inputs).** RecordConstraint's slot rule goes in c2-con-2b. S8's P8 gate failed
+    for it (32,783 new keys, 32,611 of them published direct, and 11 derived records turned direct; E5-27 item 1). Its (b) collisions
+    are recorded with `RecordNumbered`, after G1782's two callers are named, with an equal-facts column in its census (E5-27 item 3.1).
+    TypeIdentity's after-the-record writer and the PLAN row's removal condition are its design's (E5-27 item 3.2).
+  - **c2-con-3 (B).** A check S8 clears writes `Rest(node, part)` and records nothing (rule W, R7-M61): R2 (FailOperator) and the
+    writers whose pairs are all before and equal. IsDerived's arm 1 stays as dev's for R1' (unexercised), each writer with a differing
+    or after pair (per writer, E5-8) and arm 5's four unpaired inputs, under the PLAN row (E5-27 items 2-5).
+  - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
+    registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
+    (every unequal collision a Defect; E5-27 item 3.1).
+- **R7-M241 raw-c C1c: Raw Origins reduced to the owning mark** (Front, Binding, 2026-12-04; raw-c C1c P1 72a41ed2ee, P2a f19924ed42,
+  P2b cf9c496b38, P3 3796b0091; the owner's C plan, O-603; behaviour-preserving: every phase 0 diagnostic, 0 semantic, natives and
+  compare-fixtures IDENTICAL against the previous one, the A5 oracle 0).
+  - **Removed:** the stated-layer retention rows (`retentionStated`, `StatedFits`, `retentionRawStated`, `RawContent`, `Members`,
+    `ContractMembers`, the binder readings and scopes), Holdings' Static and Members arms (`HoldContent.Members`), Steps' `RawStepAt`,
+    `SignatureStep`, `Statements`, `BoundElsewhere`, `LimitsBinder`, `Marks`, `BinderReading`, `BinderStep` (P1); `Binding.RawOrigins.Borrows.cs`
+    with its hooks, `PassPart.Borrows` and the `rawFits` sink, the hinge (`AtomMembers`, `RegionMembers`, `RegionLayer`, `BinderMembers`,
+    `BinderInputs`, `SharedOnly`, `AnyExclusive`, `retentionBinderInputs`), `DeclaredStep` and `HoldStep.Static` (P2a); the keepers
+    (`Binding.RawOrigins.Keepers.cs` but `RawMember`, `PassPart.Keepers`, `RequirementCall`), the written judgment with its Phantom branch
+    (`InvalidRawOrigin`, `JudgeRawOrigin`, `RecordFailingCase`'s `failing`), `StatedWithin`, `Reached`'s raw Origin, `ReplaceHolder`'s
+    `image` and `marks` (P2b); `TyCtxt.PairBindings` with Intern's guard and scratch, `RawMember` with `HoldsLoans`' `members` and
+    `MirBorrows.Reach`'s field, and `Binding.WrittenAt` (R7-M238's temporary structure: its removal condition, "C1c reads it or deletes
+    it", is met; its BU-58 tests' rows moved into TyCtxtTest.Holdings, `AStoredPartsEntriesCarryTheTypeItsDeclarationWrites`) (P3).
+  - **Remaining contract:** a raw layer's `during` is the owning mark (`WrittenRawOrigin`, `FailOrigin`); `StepOf` gives Own at Holder,
+    else Address; `SelfAdmitted`; `ReadHolder` reads a `during self` layer as `raw/T` everywhere (the Field initializer and `PayloadTypeAt`
+    included, so G1712's temporary is gone and R7-M205's "Temporary" line is answered); `UnstatedRelation` and BU-46's mark stay (P3's
+    checks, G1784, G1785).
+  - **Departures from the design, each ruled:** Stop 1 (MirSteps/MirOrigins stay), Stop 3 (Borrows before Keepers), Q-M1 (b) with F-3;
+    RC-F111: `Reached`'s raw arm states no Origin (S1-h44's reading), since D's "returns null" check fired on Unstated at kept parts,
+    whose `PlaceKeys` readers read only `Dereferences`; P3: check A1 failed (family A stays) and family B moves A5 records (it stays).
+  - **Deadness:** P1 none fired; P2a no new throw; P2b throw 2 (Reached) fired on Unstated only, the rest never; P3 `PairBindings`'
+    throw never fired, A1's `FitOuterOrigins` throw fired (`T\dead-P*.md` copies in `artifacts\units\raw-c\c1c\`).
+  - **M's hunks (R7-M2):** `LayerKeys`' `HoldStep.Static` disjunct and comments (P2a), `HoldsLoans`' `members` and
+    `MirBorrows.Reach`'s field with the 18 test calls (P3), MirBorrows.CallRows' keeper-cycle comment (P3).
+  - **Superseded or amended (each a short line naming this entry):** BU-24's raw-step parts; BU-100; BU-113; D14/D15 (keepers); R4-M153's
+    raw limit row; B1d §1.4's stated rows; G147 rulings 75-76 (raw fits); BU-34's scratch part and BU-283's `TyCtxt.PairBindings` mention;
+    R7-M119 E4c's Phantom raw slot (the Phantom arm and `failing` went; Reason 1's layout `uniq | index << 8` stays); R7-M205's "Temporary"
+    line; R7-M223's `HoldsLoans` `members` temporary structure (removed); R7-M238's `Binding.WrittenAt` temporary structure (removed).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
