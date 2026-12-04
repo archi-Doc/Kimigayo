@@ -553,6 +553,8 @@ public class ArchitectureRulesTest
     [InlineData("Private walks of what a value holds", "src/Kimi/Compiler/Binding", "*.cs", @"\b(?:HeldParts|BorrowShaped|BorrowTarget|PartPlace|HeldPart|Stores)\b(?=\()|\bPartPlace\b", 0)]
     // R7-N4 (RP6): Binding names no attribute by string; AttributeKoto.Classify is the one read of an attribute's Name.
     [InlineData("Attribute Name strings in Binding", "src/Kimi/Compiler/Binding", "*.cs", @"""(?:Layout|LibraryImport|Test|Lang|Intrinsic|CallerLocation|Unsupported)""", 0)]
+    // PLAN G1261 (R7 §10.1 item 2): no Supports* gate in Binding; an unverified adaptation is its table's located Unsupported_Kd.
+    [InlineData("Supports* gates in Binding", "src/Kimi/Compiler/Binding", "*.cs", @"\bSupports[A-Z]\w*", 0)]
     public void SourcePatternDoesNotGrow(string rule, string directory, string pattern, string regex, int limit)
     {
         var expression = new Regex(regex);
