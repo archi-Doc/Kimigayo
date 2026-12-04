@@ -51,7 +51,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
                 ("borrow", "Decided"), ("borrows", "Decided"), ("tuple", "Decided"), ("fixed", "Decided"), ("table", "Decided"),
                 ("option", "Decided"), ("holder", "Decided"), ("handle", "Decided"), ("slice", "Decided"), ("view", "Decided"),
                 ("loan", "Decided"), ("iterator", "Decided"), ("action", "Decided"), ("layer", "Decided"), ("nest", "Deep")],
-            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, [], []).Loan.ToString())).ToArray());
+            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, []).Loan.ToString())).ToArray());
     }
 
     // A3 E16 (SPEC 15.6, 15.6.2, 15.6.4, 15.3.5; DECISIONS R4-M73, R4-M147, R4-M170): a call may write past a value that may hold, past no
@@ -95,7 +95,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
 
         MirWrites Writes(BoundType type)
         {
-            var holding = MirTypes.HoldsLoans(type, [], c.Types, seen, [], []);
+            var holding = MirTypes.HoldsLoans(type, [], c.Types, seen, []);
             Assert.True(holding.Writes == MirWrites.None || holding.Writable, $"{type}"); // Every guard but None keeps the value writable.
             return holding.Writes;
         }
@@ -119,7 +119,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         Assert.Equal(
             [("sharedShared", false), ("sharedValue", false), ("fields", false), ("sharedUniq", false), ("loan", false),
                 ("uniqShared", true), ("scalar", true), ("rawByte", false), ("value", true), ("action", true), ("deep40", true)],
-            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, [], []).Writable)).ToArray());
+            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, []).Writable)).ToArray());
 
         static string Nested(int levels) => new string('(', levels) + "i32" + string.Concat(Enumerable.Repeat(", i32)", levels));
     }
@@ -145,7 +145,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         Assert.Equal(
             [("selfOrigin", true), ("uniqFirst", true), ("declared", false), ("action", true), ("selfNoOrigin", false),
                 ("sharedHolder", false), ("uniqHolder", false), ("rawByte", false), ("value", false)],
-            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, [], []).Unstated)).ToArray());
+            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, []).Unstated)).ToArray());
     }
 
     // SPEC 23.1.1, IMPL 21.3.2 (DECISIONS R4-M153): a part past the walk's bound where the write fact would be read is the guard's own
@@ -176,7 +176,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
 
         MirWrites Writes(BoundType type)
         {
-            var holding = MirTypes.HoldsLoans(type, [], c.Types, seen, [], []);
+            var holding = MirTypes.HoldsLoans(type, [], c.Types, seen, []);
             Assert.True(holding.Writes == MirWrites.None || holding.Writable, $"{type}"); // Every guard but None keeps the value writable.
             return holding.Writes;
         }
@@ -198,7 +198,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         var walked = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
             [("x", MirWrites.Through, "Decided"), ("deepFirst", MirWrites.Through, "Decided"), ("shallowFirst", MirWrites.Through, "Decided")],
-            Parameters(body).Select(x => (x.Name, Holding: MirTypes.HoldsLoans(x.Type, [], c.Types, walked, [], [])))
+            Parameters(body).Select(x => (x.Name, Holding: MirTypes.HoldsLoans(x.Type, [], c.Types, walked, [])))
                 .Select(static x => (x.Name, x.Holding.Writes, x.Holding.Loan.ToString())).ToArray());
 
         static string Nested(string inner, int levels) => new string('(', levels) + inner + string.Concat(Enumerable.Repeat(", i32)", levels));
@@ -255,7 +255,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         {
             'o' => MirTypes.Observation(type, [], c.Types, body.Key.Decl, entered).ToString(),
             'n' => Drops(type),
-            'h' => MirTypes.HoldsLoans(type, [], c.Types, walked, [], []).Loan.ToString(),
+            'h' => MirTypes.HoldsLoans(type, [], c.Types, walked, []).Loan.ToString(),
             _ => Guard(type),
         };
 
@@ -263,7 +263,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
 
         string Guard(BoundType type)
         {
-            var writes = MirTypes.HoldsLoans(type, [], c.Types, walked, [], []).Writes;
+            var writes = MirTypes.HoldsLoans(type, [], c.Types, walked, []).Writes;
             return writes.ToString();
         }
 
@@ -311,7 +311,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         Assert.Equal(
             ["Through", "None", "None", "no Loan", "Named", "Through", "no Loan", "no Loan"],
             KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.FunctionKoto>().Where(static x => x.IsAnonymous)
-                .Select(x => MirTypes.HoldsLoans(BoundClosure.Of(x)!.EnvironmentType, [], c.Types, seen, [], []) is { Loan.IsNone: false, Writes: var writes } ? $"{writes}" : "no Loan").ToArray());
+                .Select(x => MirTypes.HoldsLoans(BoundClosure.Of(x)!.EnvironmentType, [], c.Types, seen, []) is { Loan.IsNone: false, Writes: var writes } ? $"{writes}" : "no Loan").ToArray());
     }
 
     // SPEC 5.7 Calls, 15.6.4 (DECISIONS R4-M147, BU-41): a raw layer a holder stores at any depth below it is read on the instance holding it,
@@ -332,16 +332,14 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             "plain: Outer<raw/u8>, plainA: Hold<raw/u8>, plainE: Opt2<raw/u8>, dp: Der<raw/u8>, ds: DerS)\n" + NamedLimit +
             "    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        var members = new List<RawMember>();
         Assert.Equal(
             [("x", MirWrites.Through), ("q", MirWrites.None), ("mixed", MirWrites.Through), ("plain", MirWrites.None), ("plainA", MirWrites.None),
                 ("plainE", MirWrites.None), ("dp", MirWrites.None), ("ds", MirWrites.None), ("limit", MirWrites.None)],
             Parameters(body).Concat(Locals(body, "limit")).Select(x => (x.Name, Writes(x.Type))).ToArray());
-        Assert.Empty(members);
 
         MirWrites Writes(BoundType type)
         {
-            var writes = MirTypes.HoldsLoans(type, [], c.Types, seen, members, []).Writes;
+            var writes = MirTypes.HoldsLoans(type, [], c.Types, seen, []).Writes;
             return writes;
         }
     }
@@ -378,15 +376,13 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             "hold: Hold<raw/u8>, opt2: Opt2<raw/u8>, derX: DerX<raw/u8>, arr: Array<raw/u8>, ow: Outer<Wrap<raw/u8>>, box2: Box2<raw/u8>)\n" +
             "    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        var members = new List<RawMember>();
         Assert.Equal(
             Parameters(body).Skip(1).Select(static x => (x.Name, MirWrites.None)).ToArray(),
             Parameters(body).Skip(1).Select(x => (x.Name, Writes(x.Type))).ToArray());
-        Assert.Empty(members);
 
         MirWrites Writes(BoundType type)
         {
-            var writes = MirTypes.HoldsLoans(type, [], c.Types, seen, members, []).Writes;
+            var writes = MirTypes.HoldsLoans(type, [], c.Types, seen, []).Writes;
             return writes;
         }
     }
@@ -476,7 +472,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         Assert.False(MirTypes.MayNeedDrop(c.Types, pairs, [], new(ReferenceEqualityComparer.Instance)));
         Assert.True(MirTypes.Observation(pairs, [], c.Types, body.Key.Decl, new(ReferenceEqualityComparer.Instance)).IsNone);
         Assert.False(MirTypes.HoldsRaw(c.Types, pairs, seen));
-        Assert.True(MirTypes.HoldsLoans(pairs, [], c.Types, new(), [], []).Loan.IsNone);
+        Assert.True(MirTypes.HoldsLoans(pairs, [], c.Types, new(), []).Loan.IsNone);
     }
 
     // V16 (DECISIONS R4-M153's revision 3): an outcome walk enters a Type again only where it meets it shallower than before (MirDepths),
@@ -538,7 +534,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         {
             foreach (var local in body.Locals.ToArray())
             {
-                var holds = !MirTypes.HoldsLoans(local.Type, [], c.Types, walked, [], []).Loan.IsNone;
+                var holds = !MirTypes.HoldsLoans(local.Type, [], c.Types, walked, []).Loan.IsNone;
                 var raw = local.Type!.Semantics == Kimi.Compiler.Parsing.SemanticsKind.Raw;
                 Assert.True(raw ? !holds : holds || !MirTypes.IsReference(local.Type), $"{body.Key.Decl?.Name}: {local.Name}");
                 var observation = MirTypes.Observation(local.Type, [], c.Types, body.Key.Decl, entered);

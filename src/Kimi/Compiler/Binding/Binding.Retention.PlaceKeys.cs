@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 // holds at its own address with each raw layer's step at the Place and the key past each (OwnLayers, over OwnParts: the storage walk's
 // by-value criterion, ByValue; PastKey); on a parameter path, each key's declared
 // counterpart (Signature) and the kept Type whose binding the declaration does not show a part lies in (OwnLayer.Kept, SPEC 15.6.4; PLAN G823).
-// Inputs: Holdings' entries and the stored parts Binding's instances keep (Instance, WrittenAt); a path's dereference is PathOrigin's one
+// Inputs: Holdings' entries and the stored parts Binding's instances keep (Instance); a path's dereference is PathOrigin's one
 // rule (Dereferenced over Reached, Binding.PlaceAuthority.Raw.cs), a `during self` layer read as ReadHolder reads it (ReplaceHolder); the
 // declaring function's identity classes (Binding.TypeIdentity, the one judge: View).
 // Outputs: a key per Place (Types only), and per key its layers with their steps, their kept Type (Kept) and the key past each; rows are

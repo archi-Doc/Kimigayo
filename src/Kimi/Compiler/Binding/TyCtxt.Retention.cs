@@ -53,14 +53,10 @@
 // An unproven absence of retention is a row. Raw layers (SPEC 5.7 Calls, 15.6.4; D6, D10, D15; DECISIONS BU-24, R4-M116): a raw layer
 // stating no Origin is no borrow (SPEC 15.6.4): in an input nothing past it gives a row, and in an output no storage past it is
 // retained; a result or storage holds a value through a raw layer only at an owning raw layer's pointee (`during self` content).
-// Nothing is written past a shared layer or a raw layer whose step is Shared; a raw parameter layer with `static` lets the call write
-// its pointee, one whose Origin steps Exclusive what that Origin's borrows admit (their referents, a slot's Keepers) as that input's
-// storage. A raw input stating an Origin is retained as a borrowed one, its pointee as the referent: an Origin inside its pointee is
-// Content, and its own layer's Origin gives no row. A raw input's own value is a Value row only of an output that can hold it where
-// the call may write it (a raw layer stating no Origin the call writes, not lent; a raw layer stating an Origin or `static` where one
-// of its own layers states an Origin that one's premise closure reaches, whatever its pointee Type: a raw layer stating none never fits
-// it (no claim states an Origin, SPEC 13.5.1), so it is no row there, the owner's O-329 (a); or an abstract part where a callable the
-// call may run may retain it there, DECISIONS BU-66; each at or below a position of the output's writable storage: a value stored there brings its
+// Nothing is written past a shared layer; a raw layer steps Own (`during self`) or Address, never Shared or Exclusive (raw-c C1b, C1c).
+// A raw input's own value is a Value row only of an output that can hold it where the call may write it (a raw layer stating no Origin
+// the call writes, not lent; or an abstract part where a callable the call may run may retain it there, DECISIONS BU-66; each at or
+// below a position of the output's writable storage: a value stored there brings its
 // whole Type, every layer but a callable's, a struct's or enum's stored content included), or of a result the call forms within its
 // storage (Raw.slice); never of its own pointee. A raw result layer with an Origin retains as that borrow would. A raw layer stating
 // no Origin or `static`, in the result or in storage the call may write, unties nothing: it reaches no storage the body does not own

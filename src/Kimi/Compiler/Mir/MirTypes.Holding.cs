@@ -118,12 +118,11 @@ internal static partial class MirTypes
     /// closed or stated Type).</param>
     /// <param name="types">The Type context, whose holdings the walk reads.</param>
     /// <param name="seen">Scratch for the depth each key was entered at in each mode (<see cref="MirModeDepths"/>), cleared first.</param>
-    /// <param name="members">Unread: a temporary structure whose callers C1c P3 updates when it removes RawMember (raw C A3b).</param>
     /// <param name="entries">Scratch for the entries the walk is reading, used in stack order and left as given.</param>
     /// <returns>Whether the value may hold a Loan (decided within the bound, Deep past it, or none), what a call may write past it,
     /// whether it reaches past its own writable and whether its own storage holds storage its Type does not state.</returns>
     internal static MirHolding HoldsLoans(
-        BoundType? type, ReadOnlySpan<PairCase> cases, TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<RawMember> members, List<Hold> entries)
+        BoundType? type, ReadOnlySpan<PairCase> cases, TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<Hold> entries)
     {
         seen.Clear();
         var within = new Holding(types, seen, entries, cases).Holds(type, null, null, Own, 0);

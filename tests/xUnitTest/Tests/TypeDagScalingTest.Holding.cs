@@ -10,7 +10,7 @@ namespace XunitTest;
 
 /// <summary>PLAN G307, DECISIONS R4-M157 and BU-58 (V16): the holding walk (<see cref="MirTypes.HoldsLoans"/>) keys a stored part's inline
 /// Tuples and fixed arrays by what their facts read (<see cref="MirHoldingKey"/>): the Type the declaration writes there
-/// (<see cref="Binding.WrittenAt"/>) with the holding instance, or where it writes nothing their Type in a stored part. So a Type shared in a
+/// (<see cref="Hold.Written"/>) with the holding instance, or where it writes nothing their Type in a stored part. So a Type shared in a
 /// DAG is walked once per query, inside the written structure and below it. Each row builds its Types with TyCtxt over one checked
 /// program, so a Tuple of 2^k positions costs k Types: a walk that visits positions meets 2^30 of them (a hang the runner's timeout
 /// reports), the keyed walk tens. Every row is in Own mode, where the stored part is walked; its answers are pinned at a size the
@@ -76,7 +76,7 @@ public partial class TypeDagScalingTest
 
         var d = With(c, p["d"], doubled[40]);
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        _ = MirTypes.HoldsLoans(reference ? Uniq(c, d) : d, [], c.Types, seen, [], []).Loan;
+        _ = MirTypes.HoldsLoans(reference ? Uniq(c, d) : d, [], c.Types, seen, []).Loan;
         var stored = seen.Where(static x => x.Key.Stored).ToArray();
         Assert.Equal(
             [.. Enumerable.Range(past, 41 - past).Select(k => new MirHoldingKey(doubled[k], true, null, null))],
@@ -107,7 +107,7 @@ public partial class TypeDagScalingTest
         var (c, p) = HoldingProbe();
         var kept = c.Types.StoredParts(p["q3"], out _)[1]!;
         Assert.Same(kept.Components[0], kept.Components[1]);
-        Assert.NotSame(Binding.WrittenAt(p["q3"], 1, [0], out _), Binding.WrittenAt(p["q3"], 1, [1], out _));
+        Assert.NotSame(TyCtxtTest.HeldWritten(c.Types, p["q3"], 1, [0]), TyCtxtTest.HeldWritten(c.Types, p["q3"], 1, [1]));
         Assert.Equal("Decided None", Holding(c, p["q3"], out _));
     }
 
@@ -237,7 +237,7 @@ public partial class TypeDagScalingTest
             var f = p[$"f{20 * (i + 1)}"];
             var counter = new Meetings();
             var seen = new Dictionary<MirHoldingKey, MirModeDepths>(counter);
-            var holding = MirTypes.HoldsLoans(Tuple(c, With(c, p["d"], f), Uniq(c, f)), [], c.Types, seen, [], []);
+            var holding = MirTypes.HoldsLoans(Tuple(c, With(c, p["d"], f), Uniq(c, f)), [], c.Types, seen, []);
             Assert.True(holding.Loan.IsDecided);
             Assert.Equal(MirWrites.Through, holding.Writes);
             (meetings[i], keys[i]) = (counter.Count, seen.Count); // 402, 1229 and 1569 over 26, 46 and 66 keys on dev 5f5a3c67a.
@@ -280,7 +280,7 @@ public partial class TypeDagScalingTest
     private static string Holding(Compilation c, BoundType type, out Dictionary<MirHoldingKey, MirModeDepths> seen)
     {
         seen = new();
-        var (holds, writes, _, _) = MirTypes.HoldsLoans(type, [], c.Types, seen, [], []);
+        var (holds, writes, _, _) = MirTypes.HoldsLoans(type, [], c.Types, seen, []);
         return $"{holds} {writes}"; // HoldsLoans gives None where the value holds no Loan.
     }
 

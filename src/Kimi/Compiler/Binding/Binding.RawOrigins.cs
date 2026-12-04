@@ -6,9 +6,9 @@ namespace Kimi.Compiler;
 // storage a pointer reaches and where a call may store through it; it grants no access and decides no access error (the owner,
 // 2026-10-22: no access through a raw pointer is a compile-time error; condition 3 bounds it at run time).
 // - Responsibility: the written raw Origin in every position, the owning mark or InvalidOrigin (WrittenRawOrigin); the step of a raw
-//   layer (StepOf, by its Origin, which the hold walk reads), which retention and A5 read, an Origin kind without a row or a raw layer's
-//   region slot an unanswered one (CallRetention.Limit, A5's OwnershipDepthLimit_Kd at the call, R4-M153), never a silent stop; a
-//   `during self` layer read and written as `raw/T` (ReadHolder); a layer's OwnedOrigins member (OwnedOrigin); the relations with an
+//   layer (StepOf: Own at the owning mark, else Address, which the hold walk reads), which retention and A5 read; what a `during self`
+//   layer admits past it (SelfAdmitted); a `during self` layer read and written as `raw/T` (ReadHolder); a layer's OwnedOrigins member
+//   (OwnedOrigin); the relations with an
 //   unstated end (UnstatedRelation, rulings S4); whether a write puts a pointer in a `during self` layer (JudgeHolderWrite, R7-M195);
 //   and a Type with every raw layer's Origin dropped (WithoutRawOrigins): AdtDef's view of an instance's stored Types (Instance,
 //   design-final §15; its kept parts keep them, DECISIONS BU-41); the old analysis's view at its Type intake (the D5 exception, the
@@ -20,10 +20,10 @@ namespace Kimi.Compiler;
 //   relations and their records and, marking a layer its declaration writes without `during`, on raw layers of an instance's kept parts
 //   (Binding.WithUnstatedOrigins, the one producer, DECISIONS BU-46), whose readers read it by its step and TyCtxt.RawStated, never in
 //   any other Type (MirValidator's Local row checks a MIR local's), so no premise, obligation or row names Holder or Unstated
-//   (design-final §13 A2). A formed raw Origin is the Origin it is formed with; every step is total and never Shared by default, and only
-//   retention and the TyCtxt views read one, after Binding's last pass.
-// - Files: this one (relations, the Types without raw Origins); .Steps.cs (a raw layer's step and its readers); .Written.cs (the written
-//   form); .Holder.cs (`during self` layers read and written at a Place); .Keepers.cs (RawMember alone, until raw-c C1c P3).
+//   (design-final §13 A2). A formed raw Origin is the Origin it is formed with; every step is total, Own or Address, and only retention
+//   and the TyCtxt views read one, after Binding's last pass.
+// - Files: this one (relations, the Types without raw Origins); .Steps.cs (a raw layer's step, SelfAdmitted, a declaration's inline
+//   written Type); .Written.cs (the written form); .Holder.cs (`during self` layers read and written at a Place).
 // - Prohibitions: no region, Loan or retention facts, no Place walk of its own (PathOrigin is PlaceAuthority's), no access verdict, no
 //   message text.
 public sealed partial class Binding

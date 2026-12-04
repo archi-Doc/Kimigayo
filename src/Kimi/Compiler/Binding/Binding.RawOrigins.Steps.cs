@@ -3,8 +3,8 @@
 namespace Kimi.Compiler;
 
 // Raw Origins, steps (SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-41, BU-46, BU-113; contract in Binding.RawOrigins.cs): the
-// authority a raw layer's Origin can keep, which retention and the TyCtxt views read after Binding: by its Origin (StepOf, which the hold
-// walk reads) and a layer an instance stores (by WrittenAt, the Type its declaration writes there).
+// authority a raw layer's Origin can keep, which retention and the TyCtxt views read after Binding (StepOf, which the hold walk reads),
+// what a `during self` layer admits (SelfAdmitted), and the Type a declaration writes at an inline position (InlinePart, Written).
 public sealed partial class Binding
 {
     // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-24; R4's constraint 2): the authority a raw layer's Origin can keep, by its Origin: `self`
@@ -24,34 +24,13 @@ public sealed partial class Binding
         return write;
     }
 
-    // DECISIONS BU-58: the Type an instance's declaration writes (WrittenType) at a struct's Field `part`, or at the payload an enum's
-    // Case `part` selects by the first position, then at the inline positions below it, while it is a Tuple, a fixed array or a raw layer
-    // (Written): null at or past any other Type (a Type parameter, a pair layer, a nominal, an open
-    // projection) and where the declaration writes no such part (`writes` false; an enum's [] is null). Monotone from a part's first
-    // positions; it reads the declaration only, never an instance's kept part, in O(|positions|).
-    internal static BoundType? WrittenAt(BoundType instance, int part, ReadOnlySpan<int> positions, out bool writes)
-    {
-        var adt = instance.Symbol?.Adt;
-        var structure = AdtDef.IsStruct(instance);
-        var written = WrittenType(structure ? (uint)part < (uint)adt!.Fields.Length ? adt.Fields[part] : null
-            : adt is not null && (uint)part < (uint)adt.Cases.Length && adt.Cases[part] is { } selected && positions.Length > 0 &&
-                (uint)positions[0] < (uint)selected.Payload.Length ? selected.Payload[positions[0]] : null);
-        writes = written is not null;
-        for (var i = structure ? 0 : 1; i < positions.Length && written is not null; i++)
-        {
-            written = InlinePart(written, positions[i]);
-        }
-
-        return Written(written);
-    }
-
     // The component a Tuple's or fixed array's inline position selects; null for any other Type or none.
     private static BoundType? InlinePart(BoundType? type, int position)
         => type is { Kind: BoundTypeKind.Tuple } && (uint)position < (uint)type.Components.Count ? type.Components[position]
             : type is { Kind: BoundTypeKind.FixedArray } ? type.Components[0] : null;
 
     // BU-35's `written` (DECISIONS BU-58): a Type a declaration writes while it is a Tuple, a fixed array or a raw layer, the one form
-    // WrittenAt and the hold walk (Held) read; null for any other.
+    // the hold walk (Held) reads; null for any other.
     private static BoundType? Written(BoundType? written)
         => written is { IsPointer: true } || written?.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray ? written : null;
 }

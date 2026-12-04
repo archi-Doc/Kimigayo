@@ -468,7 +468,6 @@ public class ArchitectureRulesTest
         "TyCtxt.cs:CoreContent=1 kind",
         "TyCtxt.cs:Intern=2 representation",
         "TyCtxt.cs:IsStoredReference=2 kind",
-        "TyCtxt.cs:PairBindings=1 representation",
         "TyCtxt.cs:StorageMatches=1 representation",
     ];
 

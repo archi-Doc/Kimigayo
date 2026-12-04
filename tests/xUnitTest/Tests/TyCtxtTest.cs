@@ -431,49 +431,6 @@ public sealed partial class TyCtxtTest
         Assert.All(layers, x => Assert.False(TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))));
     }
 
-    // DECISIONS BU-58: WrittenAt is the Type a part's declaration writes at inline positions while it is a Tuple, a fixed array or a raw
-    // layer: a struct Field's root, a Case payload's component at its first position, a Tuple's component and a fixed array's element
-    // below them, a raw-free written Tuple included; null at or past a scalar, a Type parameter, a pair layer or an open projection, and
-    // at an enum's [], so null at p is null below p.
-    [Fact]
-    public void WrittenAtIsTheTypeADeclarationWritesInline()
-    {
-        var (_, p) = StoredLayers();
-        (BoundType Instance, int Part, int[] Positions)[] rows =
-        [
-            (p[3], 0, []), (p[4], 0, [0]), (p[5], 0, []), (p[5], 0, [0]), (p[5], 1, []), (p[5], 1, [1]), (p[11], 0, []),
-            (p[12], 0, []), (p[5], 0, [1]), (p[4], 0, []), (p[11], 0, [0]), (p[12], 0, [1]), (p[6], 0, []), (p[8], 0, []),
-            (p[10], 0, [0]), (p[10], 1, [0]),
-        ];
-        Assert.Equal(
-            [
-                "raw/u8 during Holder", "raw/u8 during Holder", "(raw/u8, isize)", "raw/u8 during Holder", "[2 of raw/u8]",
-                "raw/u8 during Holder", "(T, i32)", "[2 of T]", "-", "-", "-", "-", "-", "-", "-", "-",
-            ],
-            rows.Select(static x => Shown(Binding.WrittenAt(x.Instance, x.Part, x.Positions, out _))));
-        var c = MirBuildTest.Compile("contract HasElem\n    associate Element\nstruct Src\n    Self is HasElem\n    associate Element is i32\nstruct W<S>\n" +
-            "    S is HasElem\n    internal var e: S.Element\nfunc probe(w: W<Src>) => ()\npublic func main() => ()\n");
-        var w = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[0].Type.TypeOf()!;
-        Assert.Equal((BoundType.I32, null), (c.Types.StoredParts(w, out _)[0], Binding.WrittenAt(w, 0, [], out _)));
-    }
-
-    // DECISIONS BU-58: a closed projection's resolution is the Type the declaration writes, so WrittenAt follows the written DAG of
-    // TypeDagScalingTest's projection chain down to its leaf, the kept part's own nodes where the leaf states `static` (as written).
-    [Fact]
-    public void WrittenAtFollowsAWrittenProjectionDag()
-    {
-        var c = MirBuildTest.Compile(TypeDagScalingTest.ProjectionChain("(ref/i32 during static, i32)", 8));
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var holder = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "pv").Parameters[1].Type.TypeOf()!;
-        var kept = c.Types.StoredParts(holder, out _)[1]!;
-        var path = new int[8];
-        for (var k = 0; k <= 8; k++)
-        {
-            Assert.Same(kept, Binding.WrittenAt(holder, 1, path.AsSpan(0, k), out _));
-            kept = k < 8 ? kept.Components[0] : kept;
-        }
-    }
-
     // SPEC 8.6.1, 8.2.3, 5.7 Calls (DECISIONS BU-50, PLAN G271): an instance's kept part completes an associated projection of a struct
     // or enum subject by the subject's conformance, as a kept part of the subject: a binding the subject's declaration writes states
     // Unstated (Src's, an enum subject's, DerI's base clause's argument, a nested binding's through Src3<Src>), one the subject's argument
@@ -668,7 +625,7 @@ public sealed partial class TyCtxtTest
     }
 
     // design-final §15 (DECISIONS BU-41, BU-46, BU-58): the kept parts allocate nothing when warm, also on one whose kept part states
-    // Unstated (Holder2's Wrap); so do Binding's WrittenAt and StatesUnstated over the caller's scratch.
+    // Unstated (Holder2's Wrap); so does StatesUnstated over the caller's scratch.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmStoredRawLayerReadAllocatesNothing()
@@ -679,7 +636,6 @@ public sealed partial class TyCtxtTest
         var wrap = declared.Types.StoredParts(holder2, out _)[0]!;
         _ = declared.Types.StoredParts(wrap, out _);
         var seen = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
-        int[] one = [1];
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
             if (TyCtxt.RawStated(types.StoredParts(p[3], out _)[0]!))
@@ -692,10 +648,9 @@ public sealed partial class TyCtxtTest
                 throw new InvalidOperationException("A declared raw layer's reads changed.");
             }
 
-            if (Binding.WrittenAt(p[5], 1, one, out _) is null || Binding.WrittenAt(p[5], 0, one, out _) is not null || !TyCtxt.StatesUnstated(wrap, seen) ||
-                TyCtxt.StatesUnstated(types.StoredParts(p[5], out _)[0]!, seen))
+            if (!TyCtxt.StatesUnstated(wrap, seen) || TyCtxt.StatesUnstated(types.StoredParts(p[5], out _)[0]!, seen))
             {
-                throw new InvalidOperationException("The written and Unstated views changed.");
+                throw new InvalidOperationException("The Unstated view changed.");
             }
         }));
     }
@@ -1525,7 +1480,7 @@ public sealed partial class TyCtxtTest
     private static HoldStep HeldStep(TyCtxt types, BoundType instance, int part, int[] positions)
     {
         var entries = new List<Hold>();
-        Assert.True(types.Holdings(KeptLayer(types, instance, part, positions), Binding.WrittenAt(instance, part, positions, out _), instance, [], entries));
+        Assert.True(types.Holdings(KeptLayer(types, instance, part, positions), HeldWritten(types, instance, part, positions), instance, [], entries));
         return entries[0].Step;
     }
 
