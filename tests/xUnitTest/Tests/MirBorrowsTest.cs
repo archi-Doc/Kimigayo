@@ -1842,16 +1842,15 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // SPEC 15.6.4, 15.6 (A3 E16, DECISIONS R4-M73): retention is decided per argument, never per Origin, and E may be used after every
     // point, so a call's store reaches the holders of its argument's route with every Loan it stores, the route's own included; rustc
-    // accepts each of these (no loss; PLAN's G148-X precision candidate would recover the self-rows and iterated). SPEC's letter rejects
-    // the self-rows returning a route's own Loan to its holder, read twice (twoLayersRead, acrossLayersRead), and an exclusive
-    // parameter's iteration whose stores reach E, then an append (bumpRefs, its Loan met once, where the loop's Borrow of values is
-    // formed, R4-M68): each is a Language problem. An exclusive iteration over a local collection of shared references, then reads
-    // (iterated), or over exclusive elements, then a shared one (exclusiveElements, MemberThroughLayersTest's program; the iterator's
-    // stores land in b, an exposed holder, and the array, so the ends of b and the array observe no Loan: the A5 value redesign's U6,
-    // where R4-M116 PQ-2's untracked rule carried them to E), is valid (SPEC 14.6.2, 15.6.4, S2-h13: the iterator keeps the Subject Loan
-    // only while it or an escaped item needs it) and still rejected: `next`'s store steps past the iterator by its record ((b2): the
-    // entry it names by the Type E, the `Loan<uniq/E during source>` Field's referent, read at `UniqRemainder.storage`'s raw
-    // layer) into the collection the Subject Loan names. Their records stay at A3b: PLAN G1742 (class 3, raw-c ruling 86).
+    // accepts each of these (no loss; PLAN's G148-X precision candidate would recover the self-rows). SPEC's letter rejects the self-rows
+    // returning a route's own Loan to its holder, read twice (twoLayersRead, acrossLayersRead): each is a Language problem. An exclusive
+    // iteration over a local collection of shared references, then reads (iterated), over exclusive elements, then a shared one
+    // (exclusiveElements, MemberThroughLayersTest's program), or over an exclusive parameter's elements, then an append (bumpRefs), is
+    // valid and accepted from raw-c C1d (SPEC 14.6.2: the iterator keeps the Subject Loan only while it or an escaped item needs it;
+    // 15.6.4, S2-h2: `next` writes only its iterator, whose `UniqRemainder.storage` is a raw layer stating no Origin that adds no reach,
+    // and 15.3.5: its `Loan<uniq/E during source>` Field has no address). Their I twins stay rejected: a read inside the loop conflicts
+    // with the next `next` (iteratedInLoop, mtlNested's inner shared iteration; 14.6.2), and `exclusive` carries b's exclusive Loan while
+    // it is used (exclusiveB; 15.6).
     [Fact]
     public void ACallStoreFollowsSpecsPerArgumentRule()
     {
@@ -1881,11 +1880,38 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                         e@follow = y@ref
                     inspect(refs@ref)
                     inspect(refs@ref)
+                func iteratedInLoop()
+                    var x = 1
+                    var y = 2
+                    var refs: Array<ref/i32> = []
+                    refs.append(x@ref)
+                    for e in refs@uniq
+                        e@follow = y@ref
+                        inspect(refs@ref)
+                    inspect(refs@ref)
+                    inspect(refs@ref)
                 func exclusiveElements()
                     var b = Data.init()
                     var exclusive: [1 of uniq/Data] = [b@uniq]
                     for v in exclusive@uniq
                         v.value += 10
+                    for v in exclusive
+                        inspect(v)
+                func exclusiveB()
+                    var b = Data.init()
+                    var exclusive: [1 of uniq/Data] = [b@uniq]
+                    for v in exclusive@uniq
+                        v.value += 10
+                    inspect(b)
+                    for v in exclusive
+                        inspect(v)
+                func mtlNested()
+                    var b = Data.init()
+                    var exclusive: [1 of uniq/Data] = [b@uniq]
+                    for v in exclusive@uniq
+                        v.value += 10
+                        for w in exclusive
+                            inspect(w)
                     for v in exclusive
                         inspect(v)
                 func bumpRefs(values: uniq/Array<ref/i32 during a>, y: ref/i32 during a)
@@ -1896,7 +1922,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         Assert.Equal(
             [
                 "twoLayersRead: w@follow@ref", "twoLayersRead: w@follow@ref", "acrossLayersRead: w@follow@ref", "acrossLayersRead: w@follow@ref",
-                "iterated: refs@ref", "iterated: refs@ref", "exclusiveElements: exclusive", "bumpRefs: values",
+                "iteratedInLoop: refs@ref", "exclusiveB: b", "mtlNested: exclusive",
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }

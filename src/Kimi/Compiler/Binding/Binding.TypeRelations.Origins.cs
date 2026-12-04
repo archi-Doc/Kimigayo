@@ -84,25 +84,14 @@ public sealed partial class Binding
     // `shorter`; none unless Relation). Two written Origins relate. Two pair layers of one binder relate their slots, the implicit `o` of
     // an original `s/T` included, so the original `W` fits `s/T during a` when `o` outlives `a`. A pair layer that stores no slot although
     // a borrow case is admitted is unformed: its formation failure is recorded where it is declared, so the fit derives from that failure
-    // instead of adding a mismatch. Any other difference in presence is structural.
+    // instead of adding a mismatch. Any other difference in presence is structural. SPEC 5.7: a raw layer states no Origin and the owning
+    // mark is its position's, so two raw layers relate none (their `Origin` is null).
     // It reads this Binding's premises, the binder's, whether or not the walk asking has a premises reader (PLAN G758).
     // RelationWalk (CheckTypeUse's, JudgeCallFit's) and a place (PlaceOuterOrigin) share this one decision; each states the comparison
     // its relation belongs to (InactiveOuterOrigin), `default` outside any comparison. It is pure.
     private (OuterOriginFit Fit, BoundOrigin Longer, BoundOrigin Shorter) FitOuterOrigins(
         BoundType actual, BoundType expected, Koto? use, QuerySite site, in CallableInstance comparison)
     {
-        if (actual.IsPointer)
-        {
-            // SPEC 5.7: a raw layer's Origins relate by their regions; a missing one is Unstated, the one producer of that end (S4).
-            var (value, target) = (actual.RawOrigin, expected.RawOrigin);
-            if (ReferenceEquals(value, target))
-            {
-                return (OuterOriginFit.None, value ?? BoundOrigin.Unstated, target ?? BoundOrigin.Unstated);
-            }
-
-            return (OuterOriginFit.Relation, value ?? BoundOrigin.Unstated, target ?? BoundOrigin.Unstated);
-        }
-
         if (ReferenceEquals(actual.Origin, expected.Origin) || this.InactiveOuterOrigin(actual, this, use, site, comparison))
         {
             return (OuterOriginFit.None, null!, null!);

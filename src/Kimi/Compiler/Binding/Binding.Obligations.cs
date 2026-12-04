@@ -8,8 +8,8 @@ namespace Kimi.Compiler;
 // Binding's obligations (DECISIONS BU-85). Responsibility: record each obligation a rule requires (AddObligation), one entry per
 // distinct obligation, and judge at the Final pass the obligations still recorded. Inputs: the obligations the Type, Origin, length,
 // call and erasure rules form while binding. Outputs: Binding.Obligations, read by the Origin judgment, and the failures published at
-// the obligations' uses. Invariants: an obligation with an Unstated end is never recorded (it holds; a Refuted one has no producer, SPEC
-// 5.7 S1-h44, and is InternalInvariant_Kd at its use); each is stamped with the body Binding formed it in, but an Origin relation formed in a
+// the obligations' uses. Invariants: no obligation has a raw layer's end (SPEC 5.7: a raw layer states no Origin, so no fit relates
+// one); each is stamped with the body Binding formed it in, but an Origin relation formed in a
 // body with an end foreign to it (ForeignEnd) is its nested signature's declaration row (R7-O3 U-O3); a local's clause is also
 // recorded as a region bound at its declaration with no obligation, stamped as one (Stamped; FixDeclaredRegions), and formed as one
 // row after its body (FormLocalClause), which A5 judges; a Definition obligation still
@@ -95,7 +95,7 @@ public sealed partial class Binding
     // (SPEC 15.4.4), inside them the pure FitsOriginOutlives; (3) a body chain (an end not fixed in the body, an Unbound end included,
     // or a region chain) is the row whatever (2) said, since its obligation bounds the region graph (RecordLocalRegionBound), its ends
     // read as the fit reads them, a `let` region of the use's body as its value (RegionValueAtUse; PLAN G492-a (ii)); (4) a fixed-fixed
-    // relation (2) proves needs no row; (5) any other is the row, through AddObligation, whose Unstated rule is SPEC 5.7's.
+    // relation (2) proves needs no row; (5) any other is the row, through AddObligation.
     private void FormBodyRelation(in BindingObligation row)
     {
         var (at, longer, shorter, equality, condition) = (row.Use, row.Longer!, row.Shorter!, row.Equality, row.Condition);
@@ -125,19 +125,6 @@ public sealed partial class Binding
 
     private void AddObligation(BindingObligation obligation)
     {
-        // Rulings S4, design-final §13 A2: a relation with an Unstated end forms no obligation: `x outlives Unstated` holds. SPEC 5.7
-        // (S1-h44): a raw layer states no Origin but the owning mark, and a write into it forms no relation (h31), so no relation has an
-        // Unstated longer end; one would be a broken contract at its use (InternalInvariant_Kd), never an accepted relation.
-        if (obligation is { Longer: { } longer, Shorter: { } shorter } && UnstatedRelation(longer, shorter) is { } holds)
-        {
-            if (!holds || (obligation.Equality && UnstatedRelation(shorter, longer) == false))
-            {
-                this.Fail(obligation.Site ?? obligation.Use, BindingFailure.Internal);
-            }
-
-            return;
-        }
-
         obligation = this.Stamped(obligation);
         if (this.obligationSet.Add(new(obligation)))
         {

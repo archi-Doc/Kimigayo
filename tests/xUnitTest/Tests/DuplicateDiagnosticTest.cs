@@ -70,7 +70,7 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics.Select(static x => x.Code + string.Concat(x.Related?.Select(static r => ", " + r.Label) ?? []))));
 
     // SPEC 6.1, 9.1, 23.1.2 (R7-E2 E2-3b, the Front's d4): the repeated Name is judged from the two declarations alone, so the later's
-    // initializer's syntax error, which its own binding consulted, does not derive it (IsDerived's JudgedByDeclaredNames row): both are
+    // initializer's syntax error, which its own binding consulted, does not derive it (the Duplicate row's Inputs, Declared): both are
     // reported, as dev's group walk did; the twin with another name reports the syntax error alone.
     [Theory]
     [InlineData("x", "1*DuplicateBinding_Kd 1*ExpectedSyntax_Kd")]
