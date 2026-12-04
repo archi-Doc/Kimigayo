@@ -1927,9 +1927,10 @@ public sealed partial class RetentionTest
 
     // SPEC 4.9.6, 15.6.4 (DECISIONS BU-42, PLAN G255's C3): an operation of SPEC 4.6 to 4.9 writes the store at its receiver, an
     // exclusive borrow, only in the storage the receiver refers to (CallRetention.ReferentStores, `referent store j`), by declaring
-    // identity whatever its element Type: an Array holding no raw layer (`Array<ref/i32>`; `Array<uniq/(ref/i32)>`, whose premise rows
-    // at the added input stay ordinary stores), one whose element's `drop` writes through a raw layer (`Array<Writer>`,
-    // `Array<raw/Writer>`: the destruction is the callers' to compose, A5's guard), Array `swap`, a 4.6 to 4.8 operation (Slice
+    // identity whatever its element Type: an Array holding no raw layer (`Array<ref/i32>`; `Array<uniq/(ref/i32)>`, whose added input
+    // is no store, SPEC 4.9.6, DECISIONS R7-M165: before it, `store 1: own {0 Content, 1 Content}, reached {}`), one whose element's
+    // `drop` writes through a raw layer (`Array<Writer>`, `Array<raw/Writer>`: the destruction is the callers' to compose, A5's guard),
+    // Array `swap`, a 4.6 to 4.8 operation (Slice
     // `iterateUniq`, UniqSlice `sliceUniq` after Array's and `indexUniq`, ResolvedRange `iterateUniq`, whose contract has no row) and the
     // fixed array's (`sliceUniq`, `iterateUniq`, `tryGetPairUniq`). None where the receiver is no exclusive borrow (Array `slice`, a
     // shared one; `intoIterator`, by value, though its elements' pointees are a store) or the callee no such operation (SliceIterator's
@@ -1943,7 +1944,7 @@ public sealed partial class RetentionTest
     [InlineData(
         "var a: Array<uniq/(ref/i32)> = []\nvar x = 1\nvar r = x@ref\na.append(r@uniq)\n",
         "append",
-        "store 0: own {0 Content, 1 Value}, reached {0 Content, 1 Content}, store 1: own {0 Content, 1 Content}, reached {}, referent store 0")]
+        "store 0: own {0 Content, 1 Value}, reached {0 Content, 1 Content}, referent store 0")]
     [InlineData(Writer + "var a: Array<Writer> = []\na.clear()\n", "clear", "referent store 0")]
     [InlineData(Writer + "var a: Array<raw/Writer> = []\na.clear()\n", "clear", "referent store 0")]
     [InlineData("var a: Array<raw/u8> = [null]\na.swap(0, 0)\n", "swap", "referent store 0")]

@@ -21,7 +21,8 @@ internal readonly record struct WithinRow(KimiDeclarationId Id, sbyte Within);
 internal readonly record struct AddedRow(KimiDeclarationId Id, byte Mask);
 
 // SPEC 5.2 Placement, 5.6, 15.7 (C-189): the inputs through which an operation contract stores no value, by parameter slot (bit i: slot
-// i); read by call retention (no output there, TyCtxt.Retention.cs) and A5's site 5 (no store there, MirBorrows.Calls), one meaning.
+// i); Binding.NoStore's catalog half, which it unites with every input a 4.9 operation does not write (SPEC 4.9.6), read by call
+// retention (no output there, TyCtxt.Retention.cs) and A5's site 5 (no store there, MirBorrows.Calls), one meaning.
 internal readonly record struct NoStoreRow(KimiDeclarationId Id, byte Mask);
 
 // The rows a library operation publishes beyond its signature, by its catalog ID (the recognition entries,
