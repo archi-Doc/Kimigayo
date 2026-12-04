@@ -85,7 +85,7 @@ public partial class KimiLibraryShapeTest
         var c = Bound(string.Empty);
         var dump = LibraryLayer.Dump(c);
         Assert.All(
-            typeof(NodeColumns).GetFields(BindingFlags.Instance | BindingFlags.NonPublic).Where(x => LibraryLayer.RowObjects(x.GetValue(c.Library.Kotonoha.Syntax.Hir.Families)!, c.Binding).Any()),
+            typeof(NodeColumns).GetFields(BindingFlags.Instance | BindingFlags.NonPublic).Where(x => LibraryLayer.RowObjects(x.GetValue(HirTables.In(c.Library.Kotonoha.Syntax).Families)!, c.Binding).Any()),
             x => Assert.Contains(dump, row => row.StartsWith(x.Name + " ", StringComparison.Ordinal)));
     }
 
@@ -135,7 +135,7 @@ public partial class KimiLibraryShapeTest
         Assert.Equal(atoms, LibraryAtoms(c), ReferenceEqualityComparer.Instance);
 
         static object[] LibraryAtoms(Compilation c)
-            => [.. LibraryLayer.Families().Where(static x => x.Name is "OriginAtoms" or "OpenOrigins").SelectMany(x => LibraryLayer.RowObjects(x.GetValue(c.Library.Kotonoha.Syntax.Hir.Families)!, c.Binding))];
+            => [.. LibraryLayer.Families().Where(static x => x.Name is "OriginAtoms" or "OpenOrigins").SelectMany(x => LibraryLayer.RowObjects(x.GetValue(HirTables.In(c.Library.Kotonoha.Syntax).Families)!, c.Binding))];
     }
 
     // The epoch rule's invariant: ResetCapabilities, which begins every pass (its one call is ResetPass's, which the pass driver's RunPass
@@ -562,7 +562,7 @@ public partial class KimiLibraryShapeTest
             // its printed form) by the family's name, whatever they name (a program fact there is a difference, never filtered).
             foreach (var family in Families())
             {
-                foreach (var value in RowObjects(family.GetValue(c.Library.Kotonoha.Syntax.Hir.Families)!, c.Binding))
+                foreach (var value in RowObjects(family.GetValue(HirTables.In(c.Library.Kotonoha.Syntax).Families)!, c.Binding))
                 {
                     layer.FamilyRow(Name(family), value);
                 }
