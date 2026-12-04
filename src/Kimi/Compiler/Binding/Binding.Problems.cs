@@ -245,13 +245,12 @@ public sealed partial class Binding
     private SourceRef FactSite(Koto at) => SourceRef.Written(at) is { Id: > 0 } site ? site
         : throw new InvalidOperationException("A fact's site is a node no numbering or semantic write reached (InternalInvariant; DECISIONS R7-M152).");
 
-    // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when its own requirement rests on the
-    // node's recorded inputs (IsDerived, rule W), or, where it does not, when it names a cause whose own record is missing information
-    // (MissingInformationCause, R7-M62); else direct (SPEC 23.1.2).
+    // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when IsDerived derives it by what its
+    // requirement's Inputs column names, else direct (SPEC 23.1.2).
     private void CollectProblem(Koto node, BindingFailure failure, DiagnosticCode code, int problem)
     {
         BindingIssue issue = new(node, code) { Failure = failure, Problem = problem };
-        (this.IsDerived(node, issue) || this.MissingInformationCause(issue) is not null ? this.derivedIssues : this.issues).Add(issue);
+        (this.IsDerived(node, issue) ? this.derivedIssues : this.issues).Add(issue);
     }
 
     // The summary's walk (DIAGNOSTICS 4.3, several problems of one node): each problem of a failed node but its slot's own issue is an issue of

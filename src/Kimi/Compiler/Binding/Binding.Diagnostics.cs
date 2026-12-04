@@ -800,7 +800,7 @@ public sealed partial class Binding
 
     // R7-M62 (F's C2 ruling 306): an Error outcome's record whose one fact names its cause (FailConstraint's record, a requirement's named
     // part, Constraints.Requirements) is derived from that cause when the cause's own record is missing information: that cause; null for
-    // any other problem. CollectProblem tests it after IsDerived, and ReportDerived keys such a record by it.
+    // any other problem. IsDerived reads it for a Node row after the node's inputs, and DerivedKeys keys such a record by it.
     private Koto? MissingInformationCause(in BindingIssue issue)
         => issue.Failure == BindingFailure.InvalidConstraint && issue.Problem >= 0 && this.report.Facts(issue.Problem) is [{ Kind: ProblemFactKind.Cause } named] &&
             this.compilation.SyntaxOf(named.Site) is { } cause && IsMissingInformation(cause) ? cause : null;

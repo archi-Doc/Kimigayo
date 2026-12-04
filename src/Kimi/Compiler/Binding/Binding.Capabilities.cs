@@ -768,7 +768,7 @@ public sealed partial class Binding
             }
 
             // A layer's own Origin is its first Origin part (CapabilityPart).
-            var own = OwnedOrigin(type);
+            var own = type.Origin;
             var origin = own is null ? ConstraintProof.Proven : this.StaticOrigin(own, work.Scope);
             this.ScopeReads.Origin = work.Part(type.Components.Count, origin, own, this.ScopeReads.Origin, null);
             return this.InstanceCapability(work, CombineProof(origin, this.StructuralCapability(work), true));

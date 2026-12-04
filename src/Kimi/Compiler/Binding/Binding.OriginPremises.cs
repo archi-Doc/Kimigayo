@@ -91,11 +91,6 @@ public sealed partial class Binding
             return true;
         }
 
-        if (UnstatedRelation(longer, shorter) is not null)
-        {
-            return false; // Rulings S4: Refuted before any premise node is built.
-        }
-
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
         var environment = this.BeginRequest(use, body, comparison, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
