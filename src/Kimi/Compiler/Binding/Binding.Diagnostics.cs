@@ -770,14 +770,8 @@ public sealed partial class Binding
     private BoundType? FailObjectPayload(Koto use, BindingSymbol renounced)
         => this.Record(use, BindingFailure.NotObjectPayload, [new(ProblemFactKind.Related, this.FactSite(renounced.Declaration), 0)]);
 
-    [Transitional("R7", Reason = "Records only at a node without a failure, so the node keeps its first failure until R7-E5's per-problem inputs (the owner's O-470 (a); R7-E2 E2-5's O2, the Front's C4): RequireConstraint's Error proof at a node that already failed, which would otherwise publish a dependent record (a clause's own Refuted conformance) or an internal error; InheritVirtualConstraints and BindArrayFill, where no program records otherwise (a repeat records the same key). Constraints.Requirements' cause-less Fail keeps the requirement's own Type record (BindType's, at the node).")]
     private void FailConstraint(Koto use, Koto? diagnosticCause = null)
     {
-        if (this.RecordedFailure(use) != BindingFailure.None)
-        {
-            return;
-        }
-
         // SPEC 23.1.1, 23.1.2 (rule W; R7-C3 b, F's ruling 5): a cause whose failure rests on a part that is missing information (a
         // conformance on its unsupported specification, RestOnSpecification) carries that part's record, which this record then rests on.
         if (!IsMissingInformation(diagnosticCause) && diagnosticCause is not null && this.FirstRest(diagnosticCause) is { } part &&
@@ -793,8 +787,7 @@ public sealed partial class Binding
 
         // SPEC 8.3, 23.1.2: an invalid Constraint, with the part its check named as the cause it rests on (a Cause fact, Value -1: a Binding
         // cause at the site, never shown); a cause whose own record is missing information makes this record derived from that one
-        // (CollectProblem, MissingInformationCause). Later validators still see an invalid node. The guard above leaves RecordConstraint's
-        // read always passing.
+        // (CollectProblem, MissingInformationCause). Later validators still see an invalid node.
         this.RecordConstraint(use, ConstraintProof.Error, diagnosticCause is null ? [] : [new(ProblemFactKind.Cause, this.FactSite(diagnosticCause), -1)]);
     }
 
