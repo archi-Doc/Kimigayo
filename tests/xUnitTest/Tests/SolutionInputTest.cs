@@ -507,9 +507,11 @@ public sealed class SolutionInputTest : IDisposable
     }
 
     // IMPL 20.1, 20.2, 20.2.2 (PLAN G1253's solution file): a solution file passes the configuration walk over its settings (Projects,
-    // LangVersion; SolutionFile.Settings): an unknown or removed name, a repeated setting, an ill-typed value and an unsupported
-    // LangVersion each fail the solution with its own Input error naming the file and its note (SPEC 23.1.2, 23.2.3); a valid file
-    // selects its projects. Fail-before: w1-w4, w7 and w8 selected A (w7 read no LangVersion); w5 and w6 were one "Cannot load solution".
+    // LangVersion; SolutionFile.Settings): an unknown or removed name, a repeated setting, an ill-typed value (a nil Projects element
+    // among them, w9) and an unsupported LangVersion each fail the solution with its own Input error naming the file and its note (SPEC
+    // 23.1.2, 23.2.3); a nil setting is not written (w9's LangVersion=null: R9-M31's nil step, one walk for both file kinds); a valid file
+    // selects its projects. Fail-before: w1-w4, w7 and w8 selected A (w7 read no LangVersion); w5 and w6 were one "Cannot load solution";
+    // w9 selected the solution's own directory (its nil element named it).
     [Theory]
     [InlineData("w1", "Projects={\"A/A.kimiproj\"} Foo=1 Bar={a=1}", "Unknown setting: Foo", "Unknown setting: Bar")]
     [InlineData("w2", "Projects={\"A/A.kimiproj\"} Configuration={LangVersion=\"0.0.2\"}", "Configuration was removed: LangVersion is a top-level solution setting. Write it beside Projects.")]
@@ -519,6 +521,7 @@ public sealed class SolutionInputTest : IDisposable
     [InlineData("w6", "Projects={5 \"A/A.kimiproj\"}", "Projects element 1 has an ill-typed value.")]
     [InlineData("w7", "Projects={\"A/A.kimiproj\"} LangVersion=\"0.0.2\"")]
     [InlineData("w8", "Projects={\"A/A.kimiproj\"} LangVersion=\"9.9.9\"", "Unsupported language version '9.9.9'; this compiler supports '0.0.2'")]
+    [InlineData("w9", "Projects={null} LangVersion=null", "Projects element 1 has an ill-typed value.")]
     public void ASolutionFilesSettingsAreReadByTheWalk(string row, string text, params string[] notes)
     {
         _ = row;
@@ -534,8 +537,7 @@ public sealed class SolutionInputTest : IDisposable
     }
 
     // IMPL 20.3.1, SPEC 23.1.2: a solution file that cannot be read, or whose text is no settings map (`null`), is one Input error with
-    // its cause; a Projects entry the host cannot name is its own Input error beside the walk's notes, and no failed entry is named.
-    // Fail-before: each was one "Cannot load solution: <path>".
+    // its cause. Fail-before: each was one "Cannot load solution: <path>".
     [Fact]
     public void ASolutionThatCannotBeReadIsOneInputErrorWithItsReason()
     {
@@ -550,6 +552,8 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Equal([$"Invalid solution configuration '{solution}': The solution file must be a map."], Assert.Throws<CommandInputException>(() => this.Select("S.kimisln")).Messages);
     }
 
+    // IMPL 20.3.1, SPEC 23.1.2: a kept Projects entry the host cannot name is its own Input error beside the walk's notes, and no failed
+    // entry is named. Fail-before: the solution was one "Cannot load solution: <path>".
     [Fact]
     public void ASolutionEntryTheHostCannotNameIsItsOwnInputError()
     {
