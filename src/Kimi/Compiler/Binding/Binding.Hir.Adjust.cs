@@ -398,7 +398,7 @@ public sealed partial class Binding
         var own = parent switch
         {
             ConversionKoto conversion => ReferenceEquals(conversion.Left, child) && this.BorrowsExclusively(conversion),
-            ForKoto loop => ReferenceEquals(loop.Iterable, child) && loop.Mode == SubjectMode.Exclusive,
+            ForKoto loop => ReferenceEquals(loop.Iterable, child) && HirTables.Mode(loop) == SubjectMode.Exclusive,
             MatchKoto match => ReferenceEquals(match.Expression, child) && BoundMatch.Of(this, match) is { Mode: SubjectMode.Exclusive },
             _ => !IsGroup(parent) && IsWriteTarget(child, out _),
         };

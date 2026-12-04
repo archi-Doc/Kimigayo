@@ -970,7 +970,7 @@ public sealed partial class Binding
             return array.FillLength is null && target.Kind == BoundTypeKind.Array && ReferenceEquals(target.Symbol, this.Library.DynamicArray);
         }
 
-        return target.LengthExpression is { ContainsOpenSlot: true } || (array.FillCount is not { } count
+        return target.LengthExpression is { ContainsOpenSlot: true } || (HirTables.FillCount(array) is not { } count
             ? array.FillLength is null && target.LengthExpression is null && target.Length == array.Elements.Count
             : count.IsConstant ? target.LengthExpression is null && target.Length == count.Value : ReferenceEquals(target.LengthExpression, count));
     }

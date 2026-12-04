@@ -47,7 +47,7 @@ public sealed class MirPublicationTest
     {
         var (c, program) = Program(Valid);
         var loop = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<ForKoto>().Single();
-        foreach (var arm in loop.Iteration!.Match.Arms)
+        foreach (var arm in HirTables.Iteration(loop)!.Match.Arms)
         {
             var site = SourceRef.Of(arm.Pattern);
             program.Report(site);

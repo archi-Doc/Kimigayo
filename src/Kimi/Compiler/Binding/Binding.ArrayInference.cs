@@ -82,7 +82,8 @@ public sealed partial class Binding
 
     private BoundType? BindArrayFill(ArrayLiteralKoto fill, BindingScope scope, BoundType? expected)
     {
-        var length = fill.FillCount = this.BindLength(fill.FillLength!, scope);
+        var length = this.BindLength(fill.FillLength!, scope);
+        HirTables.WriteFillCount(fill, length);
         var element = this.BindNode(fill.Elements[0], scope, expected?.Kind == BoundTypeKind.FixedArray ? expected.Components[0] : null);
         if (length is not null && element is null && this.Deferred(fill.Elements[0]))
         {

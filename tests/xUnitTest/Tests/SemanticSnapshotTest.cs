@@ -514,7 +514,7 @@ public sealed class SemanticSnapshotTest
                     .Append(" receiver=").Append(closure.Receiver).Append(" captures=").Append(closure.Captures.Count);
             }
 
-            if (node is ArrayLiteralKoto { FillCount: { } fill })
+            if (node is ArrayLiteralKoto array && HirTables.FillCount(array) is { } fill)
             {
                 text.Append(" fill=").Append(Length(fill));
             }

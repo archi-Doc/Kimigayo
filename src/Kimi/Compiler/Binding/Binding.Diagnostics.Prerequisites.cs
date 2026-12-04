@@ -517,7 +517,7 @@ public sealed partial class Binding
 
     // Whether a match or `for` takes `node` as its Subject (SPEC 15.1.6), as its consumer takes it (Grouped,
     // R4-M145), and holds it by borrow, in place: by its plan's mode for a match (BoundMatch.Of, as HIR's Subject rule reads it; a loop
-    // step's synthetic match has none, its decomposition holding `next()`'s item by value), by the loop's own (ForKoto.Mode) for a `for`.
+    // step's synthetic match has none, its decomposition holding `next()`'s item by value), by the loop's own (HirTables.Mode) for a `for`.
     // CompleteDependent's walk stops short of it; since the walk climbs only groups and Place steps (BuiltOn), a mode other than ByValue
     // is a Subject Place borrowed in place.
     private bool IsBorrowedSubject(Koto node)
@@ -526,7 +526,7 @@ public sealed partial class Binding
         return taken.Parent switch
         {
             MatchKoto match => ReferenceEquals(taken, match.Expression) && BoundMatch.Of(this, match) is { Mode: not SubjectMode.ByValue },
-            ForKoto loop => ReferenceEquals(taken, loop.Iterable) && loop.Mode != SubjectMode.ByValue,
+            ForKoto loop => ReferenceEquals(taken, loop.Iterable) && HirTables.Mode(loop) != SubjectMode.ByValue,
             _ => false,
         };
     }

@@ -219,7 +219,7 @@ public sealed class CompilationEntryTest
         Assert.True(Analyze(c, OutputKind.Application), MinimalEmissionTest.Describe(c));
         var loop = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<ForKoto>().Single();
         var program = c.BuildMir();
-        foreach (var arm in loop.Iteration!.Match.Arms)
+        foreach (var arm in HirTables.Iteration(loop)!.Match.Arms)
         {
             program.Report(SourceRef.Of(arm.Pattern));
         }
