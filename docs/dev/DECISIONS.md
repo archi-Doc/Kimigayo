@@ -312,7 +312,7 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
   - Amends Q11: a unit that does not converge on record selection is the planning session's. Q12 stands.
   - Removal stage: the record-selection machinery that the AGENTS bullet now forbids stays until two units remove it. D1
     (rule W on G216 (a) Part 1) removes FailedFit and PublishJudged before the joint landing. D2 (a re-entry as a limit)
-    removes bu97's hop chain after it.
+    removes bu97's hop chain after it (met: R7-M233 made hops no cause, and R7-C6 c c-4, D-1645, deleted the chain).
   - Reason:
     - Since 2026-11-01, G216 (a) Part 1 and bu97 spent most of their effort keeping dependent records out. SPEC 23.1.2
       does not require that, and it cannot be decided exactly, so each review found a new form.
@@ -12084,7 +12084,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     answer has none; its memo (`contractParts`, BU-64) and batch (`Normalized`) values carry the (image, hops) pair, written by the run
     that made the image, so a hit never resolves again; the chains are interned per (path, step, inner) for the Binding's lifetime, as the
     paths they name. The settle points a use at the first hop whose clause failed by the prologue, the prerequisite its derived fact
-    names.
+    names. Superseded: R7-M233 made a hop no cause (a held cause is one node), and R7-C6 c c-4 (D-1645) deleted the publication, which
+    then had no reader (`ResolutionHops`, `Hop`, `frozenPathHops`, `BoundConformancePath.HopChains`, and the Hops of `contractParts`' values,
+    of the batch's `Normalized` and of every ContractType answer).
     - By SPEC 8.3.3 some hop revisits itself and fails with its own record.
     - By SPEC 23.1.2 any failed hop gives the same records.
     - If none failed, the use rests on the re-entry's site, which the settle fails as FailNeededSites fails a site (BU-22, bu97 unit
@@ -34904,7 +34906,7 @@ Replace with:
   - **Decision.** A proof names a projection's binding only through a route whose conditions are Proven; a deferred binding (a route
     whose condition is not Proven at the receiver, ResolveAssociated's fallback) belongs to a written Type's formation alone, whose
     retained obligation its written site proves (8.6.3). `ProjectionOutcome.Deferred` (beside Held and Undecided) is set by the
-    fallback only. ContractType's answer (Image, Hops, Completion) carries `Deferred` and meets it as Completion is: the memo value
+    fallback only. ContractType's answer (Image, Completion; Hops until R7-C6 c c-4, D-1645) carries `Deferred` and meets it as Completion is: the memo value
     (`contractParts`), `ContractTypeAnswer`, `ContractPart`, `BatchedContractType` (the batch's stored answer) and
     `ContractTypeCore`, `ContractLength` included; `InstantiatedContract` and the two 3-field deconstructions (ComponentSummaries,
     Contracts' `Instantiate`) discard it.
@@ -39145,10 +39147,12 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **After the seal no compilation writes a frozen library object.** The freeze checks every base conformance path verified (none
     `Checking` or `Unsupported`, `ImplTable.UnsettledPath`), so no reading compilation verifies one; a memo hung on a frozen object
     takes U4's two levels (the frozen entries found first, an entry formed after the seal the compilation's), as the interners do.
-    Today `Binding.Hop` is the one such memo; a second gets one shared owner of the level choice, not a copy. A test that writes a
-    library object uses a library of its own. Two tripwires bound it (`KimiLibraryShapeTest.TheLibraryDeclaresNoOpenStruct`,
-    `TheLibraryDeclaresNoStandardPropertyWitness`), each naming its removal condition (route those writes by U4's two levels, as
-    `Hop`'s). `VerifyConformance`'s two `IsVerified = false` stores before its `IsVerified` return (the invalid path or declaration
+    No such memo exists today: `Binding.Hop`, the one there was, went with the hop chains (R7-C6 c c-4, D-1645), and with it U3's r3a
+    row (`KimiLibraryShapeTest.NoCompilationExtendsAFrozenPathsHopChains`); a first one gets one shared owner of the level choice, not a
+    copy. A test that writes a library object uses a library of its own. Two tripwires bound it
+    (`KimiLibraryShapeTest.TheLibraryDeclaresNoOpenStruct`, `TheLibraryDeclaresNoStandardPropertyWitness`), each naming its removal
+    condition (route those writes by U4's two levels, the frozen entries found first, an entry formed after the seal the compilation's).
+    `VerifyConformance`'s two `IsVerified = false` stores before its `IsVerified` return (the invalid path or declaration
     context branch and the unresolved Type declaration context branch) do not run on a frozen path: their predicates read library
     states the library pass left Resolved; a change that lets them read a reading compilation's facts (for example its foreign
     failures) makes them a frozen-path write. A frozen library holds no lazily filled field (R8-L1 U3c, PLAN G1072, 2026-11-19;
