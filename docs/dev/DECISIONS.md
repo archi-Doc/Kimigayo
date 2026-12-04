@@ -28845,6 +28845,8 @@ Closure row of `MirCases.Branch`).
       implementing Type and AssociatedInference's consumer, owners over a failed part spelled as a failure, carry a Transitional.
       So do FailConstraint's first-failure guard and Constraints.Requirements' cause-less branch; the guard names each caller's
       kept verdict (this supersedes the Temporary line's "until E2-5 decides each caller"; the sites: PLAN G1141).
+      Amended by R7-M240: the guard went at R7-E5 c2-con-2; each caller's kept verdict is RecordConstraint's slot rule's
+      drop until c2-con-2b (D-924), and the cause-less branch's `[Transitional]` is on BindRequirement.
     - **Deleted.** `overrideFailures`, its `OverrideFailure` record, its ReportIssue arm and ResetVirtualDeclarations' Clear.
     - **Rejected.** Recording at the dependent sites now: it publishes a dependent record as direct (probes c1, c2, c4, a1, q1,
       f1). A per-site precondition "record only when the node holds no failure from this path": a second copy of the
@@ -30208,6 +30210,8 @@ Closure row of `MirCases.Branch`).
   - **Temporary, with its removal condition (ruling 348).** The per-fact origin (`origins`, `originCauses`, `PremiseFailure.Origin`,
     each `[Transitional("R7", ...)]`) is the base E5 c's later design starts from (PLAN's open issue for E5 c's later parts, G1323,
     ruling 348's D row; C3d reads it too); **if that design does not use it, it is removed then**, in its unit.
+    Amended by R7-M240: the removal unit is R7-E5 c2-d4, which makes the origin FailConstraint's Cause once the origin's failed
+    input is a fact a reader has (E5-16 item 2); `origins` is also read by ClauseOf's bound arm (G1418 r7).
   - **Rejected.** Writing the limit record first so that order decides (C4 ruling 20); `HoldsLimit` over problems only (B1: a check
     resting on a `Fail`-only limit would publish its own record, against 8.3.3); a flag choosing the node's or the problem's category;
     an origin inside the interned `BoundConstraint` (shared across clauses, R2.7); the origin as an optional parameter (each writer
@@ -35727,6 +35731,29 @@ Replace with:
   - **Evidence (per phase, RC-F73 item 7).** Whole suite: P1 51,897/0, P2 51,869/0, P2b 51,861/0, P3 51,861/0, the merged head 51,884/0 (dev's 51,921 minus B2's 37) against shared-base 71aee8012; diagnostic snapshot 0; natives 12,754; semantic 0 (HIR=1, MIR=1); compare-fixtures IDENTICAL (6,377 .ll); strict build 0 warnings; verify-commit matched; the A5 oracle: F's, recorded in the Ready post.
   - **Rejected.** Keeping `Select` and `Base` (RC-F74 item 1 (b): no reader); deleting `NonnullSome` (RC-F74 item 3 (b): U8's reader); the rename as M's own unit (RC-F74 item 5 (b)); a `Case`-keyed `OwnLayers` branch kept for a producer that no longer exists.
   - **Q5.** src +194 -549 (net -355: P1 -162, P2 -97, P2b -96, P3 0), tests net -137 (P1 -12, P2 -95, P2b -30), net -492. The merge adds 0.
+- **R7-M240: R7-E5 c2-con-1 and c2-con-2, NamesPart and FailConstraint's guard** (Front, 2026-12-04; R7-E5 c2-con, design
+  r3 accepted by F's E5-21, split by E5-27 item 1; Q-1068, D-1649; SPEC 23.1.2, AGENTS Diagnostics rule W.)
+  - **c2-con-1 (R).** `NamesPart` is InputPart's one test of a problem naming the node's part as its Cause: the part, or the clause
+    whose Right it is (SettleSpecificationLinks moves a specification rest's part to the Right). InputPart's loop reads it; IsDerived's
+    arm 1 is unchanged. FailConstraint's part read stays with FirstRest's other readers (E5-15 item 4). D4's origin and R7-M87's three
+    marks are c2-d4's, after the origin's failed input (the record holder) is a fact a reader has (E5-16 item 2).
+  - **c2-con-2 (R; F1 alone).** FailConstraint's first-failure guard goes (O-470 (a)). Its calls at a use that already failed now end
+    in RecordConstraint's slot rule, whose `Fail` returns at the failed use: every drop is kept (D4's: RequireConstraint's Error proof
+    at a use that already failed; the two repeat callers', InheritVirtualConstraints and BindArrayFill; E5-21 item 2). Its side effects
+    there (the part read, FactSite, Fail's change signal and frame read; N5, N-b) move no record: the whole suite's diagnostic snapshot
+    and HIR/MIR semantic check have no difference. The cause-less Error `Fail` in BindRequirement keeps the node's first failure (BindType's
+    record of the complete Type) under its own `[Transitional]` until R7-E5 b2's InvalidConstraint family records the requirement's own
+    problem (the guard's mark named it; N4).
+  - **c2-con-2b (F2, waits for D-924's per-problem inputs).** RecordConstraint's slot rule goes in c2-con-2b. S8's P8 gate failed
+    for it (32,783 new keys, 32,611 of them published direct, and 11 derived records turned direct; E5-27 item 1). Its (b) collisions
+    are recorded with `RecordNumbered`, after G1782's two callers are named, with an equal-facts column in its census (E5-27 item 3.1).
+    TypeIdentity's after-the-record writer and the PLAN row's removal condition are its design's (E5-27 item 3.2).
+  - **c2-con-3 (B).** A check S8 clears writes `Rest(node, part)` and records nothing (rule W, R7-M61): R2 (FailOperator) and the
+    writers whose pairs are all before and equal. IsDerived's arm 1 stays as dev's for R1' (unexercised), each writer with a differing
+    or after pair (per writer, E5-8) and arm 5's four unpaired inputs, under the PLAN row (E5-27 items 2-5).
+  - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
+    registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
+    (every unequal collision a Defect; E5-27 item 3.1).
 - **R7-M241 raw-c C1c: Raw Origins reduced to the owning mark** (Front, Binding, 2026-12-04; raw-c C1c P1 72a41ed2ee, P2a f19924ed42,
   P2b cf9c496b38, P3 3796b0091; the owner's C plan, O-603; behaviour-preserving: every phase 0 diagnostic, 0 semantic, natives and
   compare-fixtures IDENTICAL against the previous one, the A5 oracle 0).
