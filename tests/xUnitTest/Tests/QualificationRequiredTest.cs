@@ -422,7 +422,8 @@ public class QualificationRequiredTest
     // records a stop's QualificationRequired_Kd once, with the repairs the walk selects at the miss (`self.` in a constructor only for an
     // own stored Field, none from a closure; an opened or default alias target's and an enclosing Container's path; none for a mismatched
     // arity or an inaccessible candidate), and nothing beside a record its lookup made
-    // (an ambiguity, an access, a dependent's rest). Repairs: text, then verified/required conditions.
+    // (an ambiguity, an access, a dependent's rest). The repairs are decided with no consultation frame open, so a later Container's
+    // failed base clause is no prerequisite of the stopped use (M's B1: b1c, b1r, b1r2). Repairs: text, then verified/required conditions.
     [Theory]
     [InlineData("struct S\n    public var count: i32 = 0\n    public init()\n        let k: i32 = count\n", "", "QualificationRequired_Kd count", "self. Selection/UsageLegality")] // r01i
     [InlineData("struct S\n    public var count: i32 = 0\n    public computed total: i32\n        get(self: ref/Self) -> i32 => self.count\n    public init()\n        let k: i32 = total\n", "", "QualificationRequired_Kd total", "")] // r01c
@@ -443,6 +444,9 @@ public class QualificationRequiredTest
     [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f(v: A.B) -> () => ()\n", "", "AmbiguousBinding_Kd A", "")] // p4
     [InlineData("func f() -> i32\n    return (missing)(1)\n", "", "UnresolvedBinding_Kd missing", "")] // p6
     [InlineData("alias Nowhere\nfunc f() -> i32 => foo\n", "", "UnresolvedBinding_Kd Nowhere", "")] // s2m
+    [InlineData("struct C: Missing\n    public init() => ()\n    struct S\n        public init() => ()\n        public func m(self) -> i32 => 2\n        func f() -> ()\n            let k = m()\n", "", "InvalidTypeFormation_Kd struct; QualificationRequired_Kd m; UnresolvedBinding_Kd Missing", "")] // b1c
+    [InlineData("struct C:\n    public init() => ()\n    struct S\n        public var count: i32 = 0\n        public init() => ()\n        func g() -> i32 => count\n", "", "MissingSyntax_Kd ; QualificationRequired_Kd count", "")] // b1r
+    [InlineData("struct C: ,\n    public init() => ()\n    struct S\n        public var count: i32 = 0\n        public init() => ()\n        func g() -> i32 => count\n", "", "ExpectedSyntax_Kd ,; MissingSyntax_Kd ; QualificationRequired_Kd count", "")] // b1r2
     public void TheMissRecordsOnceWithTheRepairsTheWalkSelects(string source, string settings, string records, string repairs)
     {
         var diagnostics = DiagnosticCorpus.Check(source, "Library", settings).Diagnostics;

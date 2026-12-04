@@ -213,7 +213,18 @@ public sealed partial class Binding
             return this.Record(name, missing, [], unresolved: true);
         }
 
-        this.QualificationFacts(name, qualification);
+        // SPEC 23.1.2: the repair candidates are no input of the stopped use, which never read them (the stop ended its lookup), so they
+        // are decided with no frame open, as DirectBase binds a clause: a later Container's failed base is not the use's prerequisite.
+        var consultation = this.SuspendConsultation();
+        try
+        {
+            this.QualificationFacts(name, qualification);
+        }
+        finally
+        {
+            this.ResumeConsultation(consultation);
+        }
+
         this.Record(name, BindingFailure.QualificationRequired, CollectionsMarshal.AsSpan(this.candidateFacts));
         this.candidateFacts.Clear();
         return null;
