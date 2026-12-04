@@ -164,7 +164,7 @@ internal sealed class PremiseFailure(Koto owner, IsKoto? origin) : ICheckCause
 {
     public Koto Use { get; } = owner;
 
-    [Transitional("R7", Reason = "The per-fact origin E5 c's later design starts from; removed in its unit if that design does not use it (F's ruling 348).")]
+    [Transitional("R7", Reason = "The per-fact origin R7-E5 c2-d4 makes FailConstraint's Cause once the origin's failed input (the record holder) is a fact a reader has (F's E5-16 item 2); removed in c2-d4.")]
     public IsKoto? Origin { get; } = origin;
 
     public void Rest()
@@ -176,7 +176,7 @@ internal sealed class ConstraintEnvironment
 {
     private PremiseFailure? premiseFailure; // R7-C3 B1': FailedPremise's cause, made once
 
-    [Transitional("R7", Reason = "The per-fact origin E5 c's later design starts from; removed in its unit if that design does not use it (F's ruling 348).")]
+    [Transitional("R7", Reason = "The per-fact origin R7-E5 c2-d4 makes FailConstraint's Cause once the origin's failed input (the record holder) is a fact a reader has (F's E5-16 item 2); removed in c2-d4.")]
     private List<PremiseFailure>? originCauses; // R7-E5 c1: one cause per origin (CauseOf), made once and kept across passes
 
     // R7-E5 c1 (Rev 2 R2.2 (1), F's ruling 343; review C6): a failed direct fact's origin, the clause whose own check failed it, written
@@ -184,7 +184,7 @@ internal sealed class ConstraintEnvironment
     // failure whose clause stays Resolved, so it names no record; F's ruling 351 C1). Keyed by the fact in this environment (Facts is
     // a reference set, so an interned Error shared by two failed clauses is one entry: the first origin is kept, and every failed clause
     // has its own record). Allocated at the first entry (rejected programs only); Reset clears it and keeps its capacity.
-    [Transitional("R7", Reason = "The per-fact origin E5 c's later design starts from; removed in its unit if that design does not use it (F's ruling 348), with ClauseOf's bound arm, its reader since G1418 r7.")]
+    [Transitional("R7", Reason = "The per-fact origin R7-E5 c2-d4 makes FailConstraint's Cause once the origin's failed input (the record holder) is a fact a reader has (F's E5-16 item 2); removed in c2-d4. ClauseOf's bound arm reads it too (G1418 r7).")]
     private List<(BoundConstraint Fact, IsKoto Origin)>? origins;
 
     // SPEC 6.4.2 step 3, 8.11.4: the Statements recorded for direct facts, a set: the declaration stating a premise this environment
