@@ -8172,22 +8172,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     call path's order, and PLAN G1396 closes (R7-M208).
   - Amended by R7-M208 (PLAN G1514 commit 3): a nested Type's key is the whole view.
 - **R4-M247** (2026-11-25; the Middle; A5; records only, no acceptance mover; design `artifacts\units\g1106\design.md` Revision 1 and its reviews) G1106: a call's write at any layer of partly stated raw layers takes its own verdict; a placed pun there stays undecided: superseded by R7-M217 (A4, f68a00a926); full text: 715ff9007.
-- **R4-M248 G941 rule L: rule 4 never at a layer Binding marks `Let`; the class column unchanged** (2026-11-25; the Middle;
-  A5; G941 unit 1, Q-789, D-1292; Major, an acceptance mover; design `artifacts\units\g941\design.md` Revision 1 R1.4, its reviews)
-  SPEC 15.6.4, 15.8.2, 5.7 Calls; the owner's O-254 Q1 D.
-  - **Rule.** Rule 4 (15.6.4's composition: the call's own pointer at a raw layer without an Origin) applies only where the call
-    may write that layer, never at a layer Binding marks `OwnLayer.Let` (BU-261). `MirBorrows.PunKeys`' `punPastLayers` holds per
-    past entry `(PastLayer Class, bool Let)`, `Let` copied from the layer in `Key`'s fold; `OwnPointer` alone reads `Let`.
-    `Punned`, `Keyed`, `ReadLayers` and `ReadPart` read `.Class`: the mark is no class, so a `let`-held layer is read past by its
-    class (Its layer by layer, Any by the declared step). `KeepResult`'s `OwnPointer` at a result key is unchanged (no mark there).
-  - **Stays:** a `var` environment layer, a binding past another exclusive layer and a Closure's result keep rule 4 (pair L's
-    record at `let mk`); G939 keeps the holders' reading past every `Any` layer.
-  - **Supersedes** R4-M241's line "until then a Closure's `let` layer is `Its`" for rule 4; the reason that no longer holds: the
-    mark exists (BU-261).
-  - **Records (Q13):** the valid cloLetRefPtrOk moves from rejected (`ComparisonLoanConflict_Kd` at `var hop` and `kk = 2`) to
-    accepted (Q17 class 3). No other program moves (48 probes; the whole suite's diagnostic and semantic snapshots, 0 differences; the A5
-    corpus oracle, 0 of 1,764).
-  - **Rejected:** `PastLayer.ReadOnly` (revision 0: a class row that changed the declared step of `Any` layers).
+- **R4-M248 G941 rule L: rule 4 never at a layer Binding marks `Let`** (2026-11-25; the Middle; A5; G941 unit 1, Q-789, D-1292) Superseded by R7-M195's table and R7-M238: its last live part, Binding's `OwnLayer.Let`, went at raw-c B2 (PLAN G1708; rule 4 and its reader went with A2); full text: 77e8f42400.
 - **R4-M249 E is written by its reach's mode at every step of W past a holder, and a parameter forms that mode from its Type (PLAN
   G419's E half; G415-N3 P1)** (2026-11-26; the Middle, the planning session; class Major, an acceptance and record mover) SPEC
   15.6.4 item 1 and its reads-only sentence, 5.2.1 condition 3, 15.6 Holders, 5.7 Calls.
@@ -34199,7 +34184,7 @@ Closure row of `MirCases.Branch`).
   `during self` AnyOf content stay), R4-M250 (its borrow-Deref Φ_B rule stays), R4-M251 (its drop-rule half stays), R4-M252,
   R4-M254 (Φ_B for body stores stays), BU-24 (its `during self` owning mark, no static raw authority and G212's element-wise table
   stay), BU-30, BU-34, BU-35, BU-39, BU-40, BU-41 (the kept parts' `self` mark stays), BU-46, BU-50 (`KeptType`'s projection
-  completion stays), BU-52 (callee cleanup's drop rows stay), BU-58 (`TyCtxt.WrittenAt` stays), BU-63 (`originSummaries`' Nodes
+  completion stays), BU-52 (callee cleanup's drop rows stay), BU-58 (`TyCtxt.WrittenAt` stays; deleted by R7-M238, `Binding.WrittenAt` stays), BU-63 (`originSummaries`' Nodes
   and holder bit stay), BU-66, BU-67, BU-91 (its unstated raw layer's Admitted pointee; the `during self` fit stays), BU-108,
   BU-113, BU-121 (`Holdings` without its raw steps stays), BU-143 (`OwnLayers` stays (Q-M1 (b))), BU-145, BU-166 (`IsRawRoot`, the Place classification and the
   fresh anchor stay), BU-179 (`NoStore` read by `Retains` stays), BU-189, BU-193 (`RawPart`'s forms stay), BU-195 (`NonnullSome`
@@ -34952,7 +34937,7 @@ Replace with:
     (RawInline, Stated, SomeStated, PartlyStated, Unsupported, FirstUnknown, Stamp, Below, EntryKey, KeyOf, Writes, AnyScalar and their scratch); and route 1's
     OwnWrite tail in HiddenCarried. `Stops`' ViaPun clause goes with its only producer, PunnedAt (behavior unchanged). `PunRun` keeps its version half as `KeyVersion`.
   - **Moved, not deleted.** `OutputAt` and `NoStore` to `MirBorrows.Calls`; `PunEntry` and `AnyEntry`, `Designates`, `Leads` and `Lead` to `MirBorrows.Reach`.
-    `PunKeys` keeps W's key facts (Q-M1 (b)); its rename is B2's (N5).
+    `PunKeys` keeps W's key facts (Q-M1 (b)); its rename is B2's (N5), done: `MirBorrows.LayerKeys` (R7-M238).
   - **Kept (design §1.3).** c1's readers, c4's route 1 at sites 1-5, `KeptKey`, the `Handed` fold (`OutputRetention.Handed` keeps its one reader, `PunKeys.Fold`;
     Q-M2), `NoStore` as site 5's gate and LeftOut's ViaDeep clause (R4-M153). The tier stays, with R7-M129's Rest, until A3a (R7-M218).
   - **Temporary structure:** `Designates`' leading chain (it becomes `TyCtxt.SameStructure` at A3b, where `Leads` and `Lead` go). Owner the Middle; removal at A3b. Removed by R7-M223 (A3b, cd8d296dd6).
@@ -35700,6 +35685,37 @@ Replace with:
     - `BodyOwner(use)` (it gives a literal's parameter the literal);
     - `origin.Body.Definition?.Declaration` alone as the owning body (an accessor's body, a Property's initializer and a module's top-level statements would move apart from BodyOwner and a scope's Function);
     - the `let` path for a `let` local's input (FixDeclaredRegions publishes only the local's own slots, `Binder == local`).
+- **R7-M238 raw-c B2: the raw step views, the pun Place facts and the `let` mark go; `PunKeys` is `LayerKeys`** (Front, Binding, 2026-12-04; the owner's C plan, O-603; plan 6.1 B2; behaviour-preserving, no fact moves; Q-1062, D-1642; design `artifacts/units/raw-c/design-b2.md` r0 and Revision 1; F's RC-F74, RC-F75 item 10, RC-F99 to RC-F104) SPEC 5.7, 15.8.2; DECISIONS R7-M195, R7-M217, R7-M235.
+  - **Rule.** None changes. Every deleted member had no live `src` reader after A3a, A3b, A4 and C1b (anchors in each commit). Four commits and a merge: P1 4dc55b43d4, P2 b690fd3ac5, P2b 005cff7a56, P3 e96204ce9d, the merge of dev 71aee8012e (370a13a6d6).
+  - **Deleted, P1 (the views A4 and A3a left).** `TyCtxt.StoredStep` and the `TyCtxt.WrittenAt` wrapper (`Binding.WrittenAt` is the one reading and stays: a temporary structure with no `src` reader after B2, kept for C1c, whose design reads the positions it states (`design-c1c.md` :23, :180); removal condition: C1c reads it or deletes it), `TyCtxt.RawPlaces` with `Decided` and the `rawForm` scratch, `Binding.RawPlace` and `RawPlacesAnswer` (R7-M217's "For B2" list), `Binding.StoredStep` and `StoredLayer` (its one reader). `TyCtxt.Punnable` and its memo stay (RC-F75 item 10: PLAN G562's planned reader), their comments naming G562's call retention fit.
+  - **Deleted, P2 (the views A3b and C1b-3 left; the `let` mark).** `TyCtxt.RawMembers`, `TyCtxt.LayerMembers` (PLAN G1776 closed), `TyCtxt.Leading`; `Binding.StoredMembers`, `Binding.LimitsDeclared` (`LimitsBinder` keeps its reader, BinderReading) and `Binding.LayerMembers`; `OwnLayer.Let`, `ownLet`, `ownSeen`'s Let component and its two stamps (PLAN G1708 closed: A2 deleted A5's rule 4, its one reader), and the receiver branch's `captures` and `receiver` locals. `TyCtxt.NonnullSome` stays, comment only (RC-F74 item 3 (a): PLAN U8's Backend `Layout` is its planned reader, BU-195). `Binding.RawMembers` (the members walk of `Binding.RawOrigins.Keepers.cs`) stays.
+  - **Deleted, P2b.** `TyCtxt.Select` and `TyCtxt.Base`, `Binding.Select` and `Binding.Base` (no `src` reader since A4 deleted `KeyOf` and A3a deleted `Lent`; W reads only `OwnLayers`' Past keys; RC-F74 item 1 (a)), `OwnLayers`' Case branch, and `PlaceKey.Case` (unread; every producer wrote -1). `PastKey` stays, `OwnParts`' one former of the key past a part.
+  - **Renamed, P3 (R7-M217 N5, "its rename is B2's").** `MirBorrows.PunKeys.cs` is `MirBorrows.LayerKeys.cs`; `PunKey` is `LayerKey`; the fields `punKeys`, `punKeyIndex`, `punFolds`, `punViewTypes`, `punLayers` (now `ownLayers`, OwnLayers' rows; Cover's name for the same scratch until C1b-3), `punPastKeys`, `punPastLayers` and `punVersion` are `layer*`; `PunEntry` is `WriteEntry` (the non-shared direct Loan, or the drop's receiver entry, that a write through the element reaches; `AnyEntry` keeps its name). Identifiers and the comments naming them only.
+  - **No fact moves.** F's 6 (design Revision 1) predicted that, without the `let` mark, `TyCtxtTest.OwnLayers`' cSame row would list one entry. It does not: `ownSeen` still lists cSame's `let q` and `var q2`, since their walked keys differ apart from the mark, so the row keeps both entries and only " Let" leaves it (RC-F100 item 2). The whole suite's diagnostic, semantic and fixture-IR comparisons are 0 per phase (below).
+  - **Kept (and why).** W's keys: `OwnLayers`, `ParameterKey`, `ReceiverKey`, `EntryType` (Q-M1 (b)); `ReceiverClosure`; site 5's `NoStore`, the destruction receiver keys and `PlaceKey.ErasedPart`; `SameStructuralPart`, W's designation judge; `Punnable` (G562); `NonnullSome` (U8); `Binding.WrittenAt`; Holdings' raw part and `SelfAdmitted` (C1c's).
+  - **Tests (`temp/raw-c-b2/moves-P1.md`, `moves-P2.md`, `moves-P2b.md`; each phase's commit message).** Deleted with their subject: `AFormedPairSlotInstancesLayerIsReadInTheView`; `C211TheLeadingStepIsThePartAtAPlacesOwnAddress` (26 rows), `C211AnUnboundKeyLeadsNowhere` and the allocation row `C211AWarmLeadingStepAllocatesNothing` (R7-M217 N6's precedent); `BaseKeepsAParameterKeysPath` and `SelectKeepsAParameterKeysPath`; rows `b "0 0"`, `h` and `rb` of the C189 theory (duplicates). Read from Holdings' entry step with expectations unchanged: `AStoredRawLayerHasItsDeclaredStep` (Own x4), `ARawLayerATypeArgumentSuppliesStepsByItsOwnOrigin` (Address x8; its two `InternalInvariant` throws go with `StoredLayer`), the Holdings rows and `TypeDagScalingTest`'s step column. Moved: the rule of `BaseKeepsAParameterKeysPath` to rows `rb` and `rbp` of `AParameterKeyHidesTheBindingOfTheCalledFunctionsOwnTypeParameter` at the parameter key (they list DB's own `d` beside the base's two Fields: the same rule at the key that remains); the C189 theory's path column is an index into `OwnLayers`' parts, 21 expectations unchanged; `AReceiverKeyMarksThePartsOfItsLetBindings` is `AReceiverKeyListsItsEnvironmentBindings` (" Let" leaves every expectation). Ratchets: `RawOriginRoleSites` `Binding.RawOrigins.Steps.cs` 3 -> 2 (lowered only); no allocation budget moves.
+  - **Superseded in part (one line each, naming the member).**
+    - BU-24: its stored-layer readers, `TyCtxt.RawStep(instance, …)` (`TyCtxt.StoredStep` since BU-121) with its contract, `TyCtxt.RawMembers` and `StoredMembers`; the stored cap stays in `DeclaredStep`, which Holdings reads.
+    - BU-39: its Kept bullet's `TyCtxt.RawStep(instance, part, positions)` (`TyCtxt.StoredStep`); its deletions, its signature-cap bullet and Binding's `StepOf`, `SignatureStep` and `RawMembers` stay.
+    - BU-58: the `TyCtxt.WrittenAt` view (its title's one TyCtxt view) and its invariants' `StoredLayer`; `Binding.WrittenAt` and the memos stay.
+    - BU-121: Q2 (a)'s `TyCtxt.StoredStep` (the renamed `TyCtxt.RawStep`), Holdings' twin reader of `DeclaredStep`; Holdings and `DeclaredStep` stay.
+    - BU-145: `PlaceKey`'s payload `Case` and its steppers `TyCtxt.Select` and `TyCtxt.Base`; `PlaceKey`, `Root`, `OwnLayers`, `NoStore` and `SameStructure` (now `SameStructuralPart`) stay.
+    - BU-193: its Rule's `TyCtxt.RawPlaces` with `RawPlacesAnswer` and the rows' `Lead` (`RawPlace`; its readers went with R7-M217); `RawPart` stays.
+    - BU-195: `TyCtxt.Leading`'s Some row and its "`TyCtxt.RawPlaces` is unchanged" clause; `NonnullSome` stays (PLAN U8).
+    - BU-243 and R7-M86: the marks' A5 arm, `StoredMembers` (read through `TyCtxt.RawMembers`) and `LimitsDeclared`; `LimitsBinder` and the binder reading stay.
+    - BU-261: the Mark `OwnLayer.Let` and the seen set's Let component only; the seen set still lists a `let` and a `var` binding whose walked keys differ; the receiver key and `ReceiverClosure` stay.
+    - BU-283: Commit 3's "`Select`'s partial-run read is kept", and `Select`, `Base`, `Leading` and `RawPlaces` in its key path; `OwnLayers` and `OwnParts` stay.
+    - R4-M181: `TyCtxt.RawMembers` at a Holdings read's key (its A5 reader went at A3b, R7-M223).
+    - R4-M183: `TyCtxt.LayerMembers` over `Binding.LayerMembers`, Cover's members reader (Cover's code went at C1b-3, R7-M235).
+    - R7-M195: its BU-58 clause that `TyCtxt.WrittenAt` stays (restated, D2).
+    - R7-M208: its bullet "A5's stored raw layer is read in the view" (`StoredLayer`'s and `StoredStep`'s `cases`) and its removal clause (done here).
+    - R7-M217: its N5 rename (done here) and its "For B2" list, from which `Punnable` departs (it stays: PLAN G562's planned reader, RC-F75 item 10).
+    - R7-M235: its Temporary structures' `TyCtxt.LayerMembers` and `Binding.LayerMembers` (PLAN G1776, done here).
+    - R4-M248: whole (short line, D3 below).
+  - **Amended (names only).** BU-202 and BU-297 (`Select`, `Base` and `Leading` as key producers; `PastKey` is now `OwnParts`' one former; BU-297's rejected `ownLet`), R7-M88 (`PlaceKeys.Select`), R7-M141 (its walks' `Select`, `Base`, `Leading` and `RawPlaces`; `punKeyIndex`, `PunKey`) and R4-M157 (`TyCtxt.WrittenAt`; W is Holdings' `Hold.Written`, R4-M181): their rules stand through the members that remain.
+  - **Evidence (per phase, RC-F73 item 7).** Whole suite: P1 51,897/0, P2 51,869/0, P2b 51,861/0, P3 51,861/0, the merged head 51,884/0 (dev's 51,921 minus B2's 37) against shared-base 71aee8012; diagnostic snapshot 0; natives 12,754; semantic 0 (HIR=1, MIR=1); compare-fixtures IDENTICAL (6,377 .ll); strict build 0 warnings; verify-commit matched; the A5 oracle: F's, recorded in the Ready post.
+  - **Rejected.** Keeping `Select` and `Base` (RC-F74 item 1 (b): no reader); deleting `NonnullSome` (RC-F74 item 3 (b): U8's reader); the rename as M's own unit (RC-F74 item 5 (b)); a `Case`-keyed `OwnLayers` branch kept for a producer that no longer exists.
+  - **Q5.** src +194 -549 (net -355: P1 -162, P2 -97, P2b -96, P3 0), tests net -137 (P1 -12, P2 -95, P2b -30), net -492. The merge adds 0.
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
