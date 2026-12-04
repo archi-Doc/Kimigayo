@@ -106,9 +106,10 @@ public class DependencyConfigurationTest
 
     // IMPL 20.2 (PLAN G1253): a name that is no setting, a removed one included (Tatara B6b5, decision 20), fails the load with its note
     // at each occurrence, whatever its value, which is never read; it is never a repeated setting, and every other element is still
-    // walked (SPEC 23.1.2: they are independent). Names compare ordinally. KotonohaArray is no IMPL 20.2 setting: a removed name whose
-    // note names its replacement, with any value (n5 empty, n6 a valid element, a5 an ill-typed one). Fail-before: n1-n3 and n5 loaded;
-    // n4 was "Duplicate Foo setting." alone; n6 had the two notes in the other order; a5 also had an ill-typed element's note.
+    // walked (SPEC 23.1.2: they are independent). Names compare ordinally. A Test field the same, named by its path (PLAN G1716: tf10
+    // was "Unknown or duplicate Test setting: Foo" twice). KotonohaArray is no IMPL 20.2 setting: a removed name whose note names its
+    // replacement, with any value (n5 empty, n6 a valid element, a5 an ill-typed one). Fail-before: n1-n3 and n5 loaded; n4 was
+    // "Duplicate Foo setting." alone; n6 had the two notes in the other order; a5 also had an ill-typed element's note.
     [Theory]
     [InlineData("NativeBindings={}", new[] { NativeConfiguration.SupersededBindings })]
     [InlineData("NativeBindings={\"x86_64-pc-windows-msvc\"={codec=\"codec.lib\"}}", new[] { NativeConfiguration.SupersededBindings })]
@@ -119,6 +120,7 @@ public class DependencyConfigurationTest
     [InlineData("Targets={\"t\"} Foo=1 Bar={a=1}", new[] { "Unknown setting: Foo", "Unknown setting: Bar" })]
     [InlineData("targets={\"t\"}", new[] { "Unknown setting: targets" })]
     [InlineData("Foo=1 Foo=2", new[] { "Unknown setting: Foo", "Unknown setting: Foo" })]
+    [InlineData("Test={Foo=1 Foo=2}", new[] { "Unknown setting: Test.Foo", "Unknown setting: Test.Foo" })]
     [InlineData("KotonohaArray={}", new[] { KotonohaArrayRemoved })]
     [InlineData("KotonohaArray={{Name=\"Math\" Version=\"1\"}} LlvmBin=\"x\"", new[] { KotonohaArrayRemoved, LlvmBinRemoved })]
     [InlineData("KotonohaArray={5 {Name=\"Math\" Version=\"1\"}}", new[] { KotonohaArrayRemoved })]
@@ -149,30 +151,31 @@ public class DependencyConfigurationTest
     // NativeLibraries record rules are the configuration's failures, each its own note naming its setting or position (SPEC 23.1.2),
     // never a reader exception. A failed setting reads as its default, so the configuration's rules still report (t11, t12). A settings
     // map's entries, an array's elements and a target's records are read alone (PLAN G1606, G1642): a failed entry, target or self record
-    // is left out at every occurrence of its name, a failed element alone, and its siblings' rules still report. A nil entry, element
-    // or Test.Environment value is an ill-typed value of its position and a nil target a target that is not a map, one note each at
-    // the load (IMPL 20.2, PLAN G1644).
+    // is left out at every occurrence of its name, a failed element alone, and its siblings' rules still report. Test is a node of its
+    // fields and Test.Environment of its entries, each read alone (PLAN G1716: tf1-tf9; before it a note inside Test hid every other
+    // field's, and Test's ill-typed fields gave one "Test has an ill-typed value."). A nil entry, element or Test.Environment value is
+    // an ill-typed value of its position and a nil target a target that is not a map, one note each at the load (IMPL 20.2, PLAN G1644).
     // A repeated setting is its own note at its key, and its value is read as a first occurrence's (PLAN G1643, IMPL 20.2). The rows are the R9 probes' (c, g, t), the review's (m: one per map
     // position; r: the moved record rules) and G1606's (from the first Dependencies row); a shorthand record's rules are ValidateSupply's.
     [Theory]
     [InlineData("OutputKind={", OutputKindNote)]
     [InlineData("OutputKind=\"Foo\"", OutputKindNote)]
     [InlineData("OutputKind=5", OutputKindNote)]
-    [InlineData("Test={DiagnosticCount=\"x\"}", "Test has an ill-typed value.")]
-    [InlineData("Test={DiagnosticCount=99999999999}", "Test has an ill-typed value.")]
+    [InlineData("Test={DiagnosticCount=\"x\"}", "Test.DiagnosticCount has an ill-typed value.")]
+    [InlineData("Test={DiagnosticCount=99999999999}", "Test.DiagnosticCount has an ill-typed value.")]
     [InlineData("Targets=5", "Targets has an ill-typed value.")]
     [InlineData("Optimization={a=1}", "Optimization has an ill-typed value.")]
     [InlineData("2=\"a\" Dependencies=5", "A setting name in the project file must be a name.", "Dependencies must be a map.")]
     [InlineData("LlvmBin=\"x\" Dependencies=5", LlvmBinRemoved, "Dependencies must be a map.")]
     [InlineData("PackageId=5", "PackageId has an ill-typed value.")]
     [InlineData("Foo=1 PackageId=5", "Unknown setting: Foo", "PackageId has an ill-typed value.")]
-    [InlineData("Optimization={a=1} Test={DiagnosticCount=\"x\"}", "Optimization has an ill-typed value.", "Test has an ill-typed value.")]
+    [InlineData("Optimization={a=1} Test={DiagnosticCount=\"x\"}", "Optimization has an ill-typed value.", "Test.DiagnosticCount has an ill-typed value.")]
     [InlineData("LlvmBin=\"x\" Optimization={a=1}", LlvmBinRemoved, "Optimization has an ill-typed value.")]
     [InlineData("Test=5", "Test must be a map.")]
     [InlineData("NativeLibraries={t={codec={Name=\"other\" Kind=\"static\" Input=\"a.lib\"}}}", SupplyNote)]
     [InlineData("Dependencies=5 Test=5", "Dependencies must be a map.", "Test must be a map.")]
     [InlineData("Dependencies=5", "Dependencies must be a map.")]
-    [InlineData("OutputKind=\"Foo\" Test={DiagnosticCount=\"x\"}", OutputKindNote, "Test has an ill-typed value.")]
+    [InlineData("OutputKind=\"Foo\" Test={DiagnosticCount=\"x\"}", OutputKindNote, "Test.DiagnosticCount has an ill-typed value.")]
     [InlineData("PackageId=5 PackageVersion=\"1.0.0\"", "PackageId has an ill-typed value.", "PackageId and PackageVersion must both be supplied with valid exact identity spellings.")]
     [InlineData("Optimization={a=1} Alias={\" \"}", "Optimization has an ill-typed value.", "Alias requires nonempty Container paths.")]
     [InlineData("NativeLibraries=5", "NativeLibraries must be a map.")]
@@ -228,10 +231,24 @@ public class DependencyConfigurationTest
     [InlineData("NativeRequirements={} NativeRequirements={t=5}", "Duplicate NativeRequirements setting.", "NativeRequirements target 't' must be a map.")]
     [InlineData("Dependencies={a={PackageId=\"a\" PackageVersion=\"1\"}} Dependencies={a={PackageId=\"a\" PackageVersion=\"1\"}}", "Duplicate Dependencies setting.")]
     [InlineData("NativeRequirements={t={codec={Kind=\"static\"}}} NativeRequirements={t={codec={Kind=\"import\"}}}", "Duplicate NativeRequirements setting.")]
-    [InlineData("Test={} Test={Timeout=5}", "Duplicate Test setting.", "Test has an ill-typed value.")]
+    [InlineData("Test={} Test={Timeout=5}", "Duplicate Test setting.", "Test.Timeout has an ill-typed value.")]
     [InlineData("Optimization=\"O0\" Optimization=5", "Duplicate Optimization setting.", "Optimization has an ill-typed value.")]
     [InlineData("Alias={\"a\"} Alias={5}", "Duplicate Alias setting.", "Alias element 1 has an ill-typed value.")]
     [InlineData("Optimization=\"O0\" Optimization=\"O2\"", "Duplicate Optimization setting.")]
+
+    // Test's fields, each at its path (PLAN G1716; tf1-tf9; fail-before: tf1, tf2 and tf9 "Unknown or duplicate Test setting: X" alone,
+    // tf3 "Test has an ill-typed value.", tf4 the note of entry 'Y' alone, tf5-tf7 the first note alone, tf8 "Unknown or duplicate Test
+    // setting: Environment" alone; tf9 also "Duplicate test environment name: x" on Windows: an environment name's case is
+    // TestSettings.Validate's, at preparation).
+    [InlineData("Test={Foo=1 Timeout=5}", "Unknown setting: Test.Foo", "Test.Timeout has an ill-typed value.")]
+    [InlineData("Test={Timeout=\"1s\" Timeout=5}", "Duplicate Test.Timeout setting.", "Test.Timeout has an ill-typed value.")]
+    [InlineData("Test={Timeout=5 DiagnosticCount=\"x\"}", "Test.Timeout has an ill-typed value.", "Test.DiagnosticCount has an ill-typed value.")]
+    [InlineData("Test={Environment={X=5 Y=null}}", "Test.Environment entry 'X' has an ill-typed value.", "Test.Environment entry 'Y' has an ill-typed value.")]
+    [InlineData("Test={Environment=5 Timeout=5}", "Test.Environment must be a map.", "Test.Timeout has an ill-typed value.")]
+    [InlineData("Test={Environment={A=\"1\" A=5}}", "Duplicate test environment name: A", "Test.Environment entry 'A' has an ill-typed value.")]
+    [InlineData("Test={1=2 Timeout=5}", "A setting name in Test must be a name.", "Test.Timeout has an ill-typed value.")]
+    [InlineData("Test={Environment={} Environment={X=null}}", "Duplicate Test.Environment setting.", "Test.Environment entry 'X' has an ill-typed value.")]
+    [InlineData("Test={Foo=1 Environment={X=\"a\" x=\"b\"}}", "Unknown setting: Test.Foo")]
     public void AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote(string source, params string[] notes)
     {
         Assert.Equal(notes, Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures);
@@ -252,6 +269,17 @@ public class DependencyConfigurationTest
         => Assert.Equal(
             Encoding.UTF8.GetString(TinyhandSerializer.SerializeToUtf8(new ProjectFile())),
             Encoding.UTF8.GetString(TinyhandSerializer.SerializeToUtf8(ProjectFile.Load(Encoding.UTF8.GetBytes(source))!)));
+
+    // IMPL 20.2, 20.6.2 (PLAN G1716): every Test field written once loads, each read alone over its path, so every field has its row
+    // in Test's table (TestSettings.Settings), and construction reads every kept field of the Test node; no value is its default.
+    [Fact]
+    public void TestFieldsAreReadAlone()
+    {
+        var source = "Test={Timeout=\"5s\" RecoveryGrace=\"1s\" DiagnosticCount=0 DiagnosticBytes=1 LogBytes=2 Environment={X=\"a\" Y=\"b\"}}";
+        var test = ProjectFile.Load(Encoding.UTF8.GetBytes(source))!.Test;
+        Assert.Equal(("5s", "1s", 0, 1, 2), (test.Timeout, test.RecoveryGrace, test.DiagnosticCount, test.DiagnosticBytes, test.LogBytes));
+        Assert.Equal((2, "a", "b"), (test.Environment.Count, test.Environment.GetValueOrDefault("X"), test.Environment.GetValueOrDefault("Y")));
+    }
 
     [Fact]
     public void IndentedNativeRequirementIsRead()
