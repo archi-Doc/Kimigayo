@@ -9,6 +9,9 @@ namespace XunitTest;
 /// <summary>SPEC 8.7.3 and 13.5.1: payload role evidence and independent adaptation-target lookup.</summary>
 public class AdaptationTargetBindingTest
 {
+    // The Non-Copy struct of ATypeTargetsAdaptationIsItsTablesRow's rows.
+    private const string Res = "struct Res\n    public var n: i32\n    public init(n: i32)\n        self.n = n\n";
+
     [Theory]
     [InlineData("T is ObjectPayload", "")]
     [InlineData("T is Payload", "contract Payload\n    Self is ObjectPayload\n")]
@@ -184,6 +187,32 @@ public class AdaptationTargetBindingTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
         Assert.Equal(records, c.Binding.Issues.Select(static x => x.Code.ToString()));
     }
+
+    // SPEC 13.5.3 (PLAN G1261): a Type target's adaptation that no route above takes is its table's row at BindConversion's tail, by the
+    // operand's and the target's outer Semantics; the rows are artifacts/units/g1261/twins, labelled from SPEC before the run. Identity
+    // Acquisition of an owning operand's own Type: a Temporary Value, a Copy Place and the value read of a reference to a read Type (13.5.2)
+    // are accepted, a Non-Copy Place is TransferRequired_Kd. No defined operation reaches an owned target from another owned Core (Shape for
+    // a Core primitive on one side only), an object handle or a safe reference: TypeMismatch_Kd. Every other pair is the located
+    // Unsupported_Kd: objref or objuniq to owner (13.6.2), r@T with T identical with ref/U (13.5.6) and an owned local to a Type-named ref/U
+    // are Language errors recorded as Unsupported (a PLAN open issue), and v@follow@T and t@T with T identical with objref/U (13.5.6) are
+    // valid forms without a verified path.
+    [Theory]
+    [InlineData(Res + "func make() -> Res => Res.init(1)\nfunc probe() -> ()\n    let r = make()@Res")] // idTemp
+    [InlineData("func probe() -> ()\n    let b: bool = true\n    let c = b@bool")] // idCopyPlace
+    [InlineData("func probe() -> ()\n    var b: bool = true\n    let rb = b@ref\n    let c = rb@bool")] // idValueRead
+    [InlineData(Res + "func make() -> Res => Res.init(1)\nfunc probe() -> ()\n    let r = make()\n    let s = r@Res", "TransferRequired_Kd: r")] // idNonCopyPlace
+    [InlineData(Res + "func probe() -> ()\n    let n: i32 = 1\n    let x = n@Res", "TypeMismatch_Kd: n@Res")] // mmShape
+    [InlineData(Res + "struct Other\n    public var n: i32\n    public init(n: i32)\n        self.n = n\nfunc make() -> Res => Res.init(1)\nfunc probe() -> ()\n    let o = make()@Other", "TypeMismatch_Kd: make()@Other")] // mmOwned
+    [InlineData(Res + "func make() -> Res => Res.init(1)\nfunc probe() -> ()\n    let x = make()@obj@Res", "TypeMismatch_Kd: make()@obj@Res")] // mmHandle
+    [InlineData(Res + "func make() -> Res => Res.init(1)\nfunc probe() -> ()\n    let p = make()\n    let rp = p@ref\n    let x = rp@Res", "TypeMismatch_Kd: rp@Res")] // mmSafeRef
+    [InlineData(Res + "func make() -> Res => Res.init(1)\nfunc probe() -> ()\n    let o = make()@obj\n    let v = o@objref\n    let x = v@Res", "Unsupported_Kd: v@Res")] // unObjrefOwned, I
+    [InlineData(Res + "func make() -> Res => Res.init(1)\nfunc probe() -> ()\n    var o = make()@obj\n    let v = o@objuniq\n    let x = v@Res", "Unsupported_Kd: v@Res")] // unObjuniqOwned, I
+    [InlineData("func pick<T>(v: ref/i32 during a, t: T) -> ()\n    T is ref/i32 during a\n    let x = t@T", "Unsupported_Kd: t@T")] // unRefTarget, I
+    [InlineData("func pick<T>(v: ref/i32 during a, t: T) -> ()\n    T is ref/i32 during a\n    var n: i32 = 1\n    let x = n@T", "Unsupported_Kd: n@T")] // unRefTargetPlace, I
+    [InlineData("func pick<T>(v: ref/i32 during a, t: T) -> T\n    T is ref/i32 during a\n    return v@follow@T", "Unsupported_Kd: v@follow@T")] // unRefTargetFollow, V
+    [InlineData(Res + "func pick<T>(v: objref/Res during a, t: T) -> ()\n    T is objref/Res during a\n    let x = t@T", "Unsupported_Kd: t@T")] // unObjrefTarget, V
+    public void ATypeTargetsAdaptationIsItsTablesRow(string declarations, params string[] records)
+        => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
     private static string Describe(Compilation c) => string.Join("; ", c.Binding.Issues);
 }
