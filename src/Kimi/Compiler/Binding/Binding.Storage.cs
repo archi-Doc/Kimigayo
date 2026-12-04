@@ -23,7 +23,7 @@ public sealed partial class Binding
     // instance first requested after the last pass on that request. One substitution, two forms (DECISIONS BU-41): the kept parts
     // (Parts, PartsBase; TyCtxt.StoredParts) with the raw Origins it gives, `self` as Holder and Unstated on each raw layer the declaration
     // writes without `during` (KeptType, DECISIONS BU-46), each associated projection completed as its subject specifies
-    // (CompleteProjections, DECISIONS BU-50), which StoredLayer and the hold walk read, and AdtDef's view, the same Types
+    // (CompleteProjections, DECISIONS BU-50), which the hold walk reads, and AdtDef's view, the same Types
     // WithoutRawOrigins (DECISIONS BU-24; design-final §15): an erased instance is often the user's own
     // Type (no Origins, or only `static`), so the erasure of an AdtDef stored Type is the stored Type of the erased instance only then
     // (R5-M39). The formation owns its height refusals inside the instance collector's answer frame (Binding.TypeHeight, R7-T1) and,
@@ -233,12 +233,12 @@ public sealed partial class Binding
         => WrittenType(syntax) is { } written ? this.PartTypeIn(written, owner, scope) : null;
 
     // SPEC 5.7, 8.2.3: the Type a member access `node` of `symbol` reads in `scope`: the stored part of the declaring Type member
-    // selection published, as a body reads it (PartTypeIn), else the symbol's Type; its `during self` layer read through the access.
+    // selection published, as a body reads it (PartTypeIn), else the symbol's Type; its `during self` layer read as `raw/T` (ReadHolder).
     private BoundType? MemberRead(Koto node, BindingSymbol symbol, BindingScope scope)
     {
         var type = symbol.Type is { } declared && node is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) &&
             selection.DeclaringType is { } owner ? this.PartTypeIn(declared, owner, scope) : symbol.Type;
-        return type is null ? null : this.ReadHolder(type, node, node);
+        return type is null ? null : this.ReadHolder(type);
     }
 
     // SPEC 8.6.1, 5.7 Calls (DECISIONS BU-50): a part with each associated projection replaced by ProjectionSpecification's outcome: a
@@ -666,8 +666,9 @@ public sealed partial class Binding
     // for the instance's arguments under each premise's own kind (SubstitutedPremise; SPEC 8.8.2), never an argument no premise names. A
     // demand that meets the running header is its re-entry, whose rule records the cycle (ReenterHeader); the request then answers as
     // before. Each Type is visited once per kind per walk (headerParts, this walk's own table), a declaration's storage once per instance
-    // and kind; a nested walk, begun by a header a demand binds, can only overwrite entries of headers it completes, so the walks of a pass
-    // stay bounded by the headers times the parts.
+    // and kind; a nested walk, begun by a header a demand binds, keeps its own frame (TypeMemo's contract), so the outer walk skips each
+    // part it met, whose revisit would only demand headers already completed; the walks of a pass stay bounded by the headers times the
+    // parts.
     // Temporary (DECISIONS BU-267): deleted with its gate when the proof's stored-Type reads demand the Signature query during the headers (R7-D2
     // d2 / C2 b, PLAN G381's removal).
     private void DemandContainedHeaders(BoundType type, IntrinsicKind kind, BindingScope scope)
@@ -776,6 +777,13 @@ public sealed partial class Binding
     {
         Span<BoundOrigin> single = [BoundOrigin.Static];
         return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, default, OccurrenceOrigins(owner, single));
+    }
+
+    // StoredType continuing the substitution query `query` (SubstituteContractReference's, in ContractType's frames).
+    private BoundType? StoredType(BoundType field, BoundType owner, uint query)
+    {
+        Span<BoundOrigin> single = [BoundOrigin.Static];
+        return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, OccurrenceOrigins(owner, single), query);
     }
 
     // Substitutes a stored Origin's declared slots and the binder's per-call atoms (PerCallImages): each atom becomes its SlotImage, a meet

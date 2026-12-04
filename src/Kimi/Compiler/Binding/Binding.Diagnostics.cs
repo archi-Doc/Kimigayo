@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -262,7 +263,7 @@ public sealed partial class Binding
     // if any. The plan is read even when the closure's own conversion failed.
     private static BindingSymbol? PreparedCapture(FunctionKoto closure, string name)
     {
-        if (closure.ClosureStorage is { } bound)
+        if (HirTables.ClosureStorage(closure) is { } bound)
         {
             for (var i = 0; i < bound.Captures.Count; i++)
             {
@@ -280,6 +281,11 @@ public sealed partial class Binding
     // A missing-information record (a missing Name or Type, or Unsupported_Kd): the one test of a Constraint record's diagnostic cause.
     private static bool IsMissingInformation(Koto? node)
         => node?.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported;
+
+    // SPEC 23.1.2: whether a position's expected Type is missing because the written syntax that supplies it failed, so a check that needs
+    // it rests on that failure: BindExpected's operand and a try's failure return (Binding.Try) alike.
+    private static bool RestsOnSupplier(BoundType? expected, [NotNullWhen(true)] Koto? supplier)
+        => expected is null && supplier is not null && supplier.BindingState != BindingState.Resolved;
 
     // SPEC 9.7.1: a Type or container named with the wrong number of its own Type arguments, or without the Type arguments of the generic
     // container that declares it: that declaration (Related) and its declared and written counts (Count, in that order).
@@ -321,7 +327,7 @@ public sealed partial class Binding
     /// needs the expected Type names it as the prerequisite (SPEC 23.1.2).</summary>
     private BoundType? BindExpected(Koto node, BindingScope scope, BoundType? expected, Koto? supplier)
     {
-        if (expected is not null || supplier is null || supplier.BindingState == BindingState.Resolved)
+        if (!RestsOnSupplier(expected, supplier))
         {
             return this.BindNode(node, scope, expected);
         }
@@ -697,10 +703,10 @@ public sealed partial class Binding
 
     // A Name that no lookup selects, at a Type position (MissingType) or as a value member (MissingName): an inaccessible qualifier
     // explains the miss, a Limited reading of the search's rows (`read`: a requirement's or an associated Type's) is the limit's
-    // (ReadIdentityLimit, SPEC 8.3.3), otherwise it is the resolver's miss (FailUnselected).
-    private BoundType? FailMissing(Koto name, BindingScope scope, BindingFailure missing, IdentityClasses? read)
+    // (ReadIdentityLimit, SPEC 8.3.3), otherwise it is the resolver's miss (FailUnselected, with what the lookup `recorded`).
+    private BoundType? FailMissing(Koto name, BindingScope scope, BindingFailure missing, IdentityClasses? read, Koto? recorded)
         => this.ReportUnavailableQualifier(name, scope) is { } qualifier ? this.CompleteDependent(name, qualifier)
-            : this.ReadIdentityLimit(name, scope, read) ? null : this.FailUnselected(name, this.MissingFailure(name, missing));
+            : this.ReadIdentityLimit(name, scope, read) ? null : this.FailUnselected(name, this.MissingFailure(name, missing), recorded);
 
     // Called only after both value and Type lookup failed. A tentative Type path must not
     // publish access errors when a valid value path exists in the other namespace.
@@ -764,14 +770,8 @@ public sealed partial class Binding
     private BoundType? FailObjectPayload(Koto use, BindingSymbol renounced)
         => this.Record(use, BindingFailure.NotObjectPayload, [new(ProblemFactKind.Related, this.FactSite(renounced.Declaration), 0)]);
 
-    [Transitional("R7", Reason = "Records only at a node without a failure, so the node keeps its first failure until R7-E5's per-problem inputs (the owner's O-470 (a); R7-E2 E2-5's O2, the Front's C4): RequireConstraint's Error proof at a node that already failed, which would otherwise publish a dependent record (a clause's own Refuted conformance) or an internal error; InheritVirtualConstraints and BindArrayFill, where no program records otherwise (a repeat records the same key). Constraints.Requirements' cause-less Fail keeps the requirement's own Type record (BindType's, at the node).")]
     private void FailConstraint(Koto use, Koto? diagnosticCause = null)
     {
-        if (this.RecordedFailure(use) != BindingFailure.None)
-        {
-            return;
-        }
-
         // SPEC 23.1.1, 23.1.2 (rule W; R7-C3 b, F's ruling 5): a cause whose failure rests on a part that is missing information (a
         // conformance on its unsupported specification, RestOnSpecification) carries that part's record, which this record then rests on.
         if (!IsMissingInformation(diagnosticCause) && diagnosticCause is not null && this.FirstRest(diagnosticCause) is { } part &&
@@ -787,8 +787,7 @@ public sealed partial class Binding
 
         // SPEC 8.3, 23.1.2: an invalid Constraint, with the part its check named as the cause it rests on (a Cause fact, Value -1: a Binding
         // cause at the site, never shown); a cause whose own record is missing information makes this record derived from that one
-        // (CollectProblem, MissingInformationCause). Later validators still see an invalid node. The guard above leaves RecordConstraint's
-        // read always passing.
+        // (CollectProblem, MissingInformationCause). Later validators still see an invalid node.
         this.RecordConstraint(use, ConstraintProof.Error, diagnosticCause is null ? [] : [new(ProblemFactKind.Cause, this.FactSite(diagnosticCause), -1)]);
     }
 

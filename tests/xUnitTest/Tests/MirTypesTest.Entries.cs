@@ -11,10 +11,8 @@ public sealed partial class MirTypesTest
 {
     private const string EntryForms = "struct W<E>\n    var value: E\nstruct E0<T>\nenum En<T>\n    A(T)\n    B\nstruct Two<A, B>\n    var a: A\n    var b: B\n" +
         "struct Leaf : Base\n    var m: i32\nopen struct BaseL {a}\n    let r: ref/i32 during a\n" +
-        "struct RefKept<E> {source}\n    let storage: raw/E during source\n    let loan: Loan<ref/E during source>\n" +
-        "struct UniqKept<E> {source}\n    let storage: raw/E during source\n    let loan: Loan<uniq/E during source>\n" +
         "struct Owned<E>\n    let storage: raw/E during self\nstruct OwnedO {a}\n    let storage: raw/i32 during self\n    let r: ref/i32 during a\n" +
-        "struct Cursor<E>\n    let p: raw/E\nstruct TF\n    var t: (raw/u8, i32)\nstruct AF\n    var t: [2 of raw/u8 during static]\n" +
+        "struct Cursor<E>\n    let p: raw/E\nstruct TF\n    var t: (raw/u8, i32)\n" +
         "struct AL\n    var t: Array<raw/u8>\nstruct FT<T>\n    var t: (T, i32)\nenum EP\n    A((W<raw/u8>, i32))\n    C(raw/u8, i32)\n    B\n";
 
     private const string Exclusive = "uniq/(ref/i32 during a) during a";
@@ -23,7 +21,8 @@ public sealed partial class MirTypesTest
     // a Field-less Type's argument (`E0<>`) and past a shared reference (`ref/`): every entry past a step gives its mode's fact, and only the
     // value's own storage goes past it; a Type argument has no address, so it gives Loan facts in the value's own storage, and stays
     // Exclusive past an exclusive reference, where a call may replace the whole value. Past an exclusive reference every part that may hold
-    // a Loan is the write fact, and past a shared reference only the Loan remains. Answers: "-" no Loan, else the guard.
+    // a Loan is the write fact, and past a shared reference only the Loan remains. A raw layer carries no Loan, and an owning one passes
+    // its pointee on as stored content (SPEC 15.6, S2-h13, S2-h14; raw C A3b). Answers: "-" no Loan, else the guard.
     [Fact]
     public void TheGuardReadsEachEntryInItsMode()
     {
@@ -39,29 +38,26 @@ public sealed partial class MirTypesTest
             ("UniqSlice<ref/i32 during a>", "Through", "Through", "None"), ("Array<ref/i32 during a>", "None", "Through", "None"),
             ($"Array<{Exclusive}>", "Through", "Through", "None"), ("Dictionary<i32, ref/i32 during a>", "None", "Through", "None"),
             ($"Dictionary<i32, {Exclusive}>", "Through", "Through", "None"), ("() -> ()", "Through", "Through", "None"),
-            ("raw/u8", "None", "Through", "None"), ("raw/(ref/i32 during a)", "Through", "Through", "None"), ($"raw/({Exclusive})", "Through", "Through", "None"),
-            ("raw/u8 during static", "None", "Through", "None"), ("raw/(ref/i32 during a) during static", "Through", "Through", "None"),
+            ("raw/u8", "-", "None", "-"), ("raw/(ref/i32 during a)", "-", "None", "-"), ($"raw/({Exclusive})", "-", "None", "-"),
             ("E0<i32>", "-", "None", "-"), ("E0<ref/i32 during a>", "None", "Through", "None"), ($"E0<{Exclusive}>", "None", "Through", "None"),
-            ("E0<raw/u8>", "None", "Through", "None"), ("W<ref/i32 during a>", "None", "Through", "None"), ($"W<{Exclusive}>", "Through", "Through", "None"),
+            ("E0<raw/u8>", "-", "None", "-"), ("W<ref/i32 during a>", "None", "Through", "None"), ($"W<{Exclusive}>", "Through", "Through", "None"),
             ("En<ref/i32 during a>", "None", "Through", "None"), ($"En<{Exclusive}>", "Through", "Through", "None"),
             ("Loan<ref/i32 during a>", "None", "Through", "None"), ($"Loan<{Exclusive}>", "None", "Through", "None"),
-            ("Owned<i32>", "None", "Through", "None"), ("Owned<ref/i32 during a>", "None", "Through", "None"), ($"Owned<{Exclusive}>", "Through", "Through", "None"),
-            ("OwnedO during a", "Through", "Through", "None"), ("RefKept<ref/i32 during a>", "None", "Through", "None"),
-            ("UniqKept<ref/i32 during a>", "Through", "Through", "None"), ("UniqKept<i32>", "None", "Through", "None"),
-            ("Cursor<i32>", "Through", "Through", "None"), ("Cursor<ref/i32 during a>", "Through", "Through", "None"), ("TF", "Through", "Through", "None"),
-            ("AF", "None", "Through", "None"), ("AL", "Through", "Through", "None"), ("FT<raw/u8>", "None", "Through", "None"),
-            ("W<(i32, raw/u8)>", "None", "Through", "None"), ("EP", "Through", "Through", "None"),
-            ("Text.HeapBuffer", "None", "Through", "None"),
+            ("Owned<i32>", "-", "None", "-"), ("Owned<ref/i32 during a>", "None", "Through", "None"), ($"Owned<{Exclusive}>", "Through", "Through", "None"),
+            ("OwnedO during a", "Through", "Through", "None"),
+            ("Cursor<i32>", "-", "None", "-"), ("Cursor<ref/i32 during a>", "None", "Through", "None"), ("TF", "-", "None", "-"),
+            ("AL", "-", "None", "-"), ("FT<raw/u8>", "-", "None", "-"),
+            ("W<(i32, raw/u8)>", "-", "None", "-"), ("EP", "-", "None", "-"),
+            ("Text.HeapBuffer", "-", "None", "-"),
         ];
         var parameters = forms.SelectMany(static (x, i) => new[] { $"own{i}: {x.Type}", $"uni{i}: uniq/({x.Type}) during a", $"arg{i}: E0<{x.Type}>", $"sha{i}: ref/({x.Type}) during a" });
         var (body, c) = Probe(EntryForms + $"func probe({string.Join(", ", parameters)})\n    return\n");
-        var (seen, members, entries) = (new Dictionary<MirHoldingKey, MirModeDepths>(), new List<RawMember>(), new List<Hold>());
+        var (seen, entries) = (new Dictionary<MirHoldingKey, MirModeDepths>(), new List<Hold>());
         var expected = forms.SelectMany(static x => new[] { (x.Type, x.Own), (x.Type, x.Uniq), (x.Type, x.Argument), (x.Type, "None") });
         Assert.Equal(expected, Parameters(body).Select((x, i) => (forms[i / 4].Type, Guard(x.Type))));
-        Assert.Empty(members);
         Assert.Empty(entries);
 
-        string Guard(BoundType type) => MirTypes.HoldsLoans(type, [], c.Types, seen, members, entries) is { Loan.IsNone: false, Writes: var writes } ? writes.ToString() : "-";
+        string Guard(BoundType type) => MirTypes.HoldsLoans(type, [], c.Types, seen, entries) is { Loan.IsNone: false, Writes: var writes } ? writes.ToString() : "-";
     }
 
     // IMPL 21.3.2 (the limit is implementation-defined; fact.md §1, row 9; PLAN G416 U2): a level is one entry. A Case's payload component
@@ -84,7 +80,7 @@ public sealed partial class MirTypesTest
         var (seen, entries) = (new Dictionary<MirHoldingKey, MirModeDepths>(), new List<Hold>());
         Assert.Equal(
             [("x", "Through"), ("eb", enumBorrow), ("ei", enumInteger), ("db", dictionaryBorrow), ("di", dictionaryInteger)],
-            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, [], entries) is { Loan.IsNone: false, Writes: var writes } ? writes.ToString() : "-")));
+            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, entries) is { Loan.IsNone: false, Writes: var writes } ? writes.ToString() : "-")));
 
         static string Nested(string open, string close, string inner, int levels)
             => string.Concat(Enumerable.Repeat(open, levels)) + inner + string.Concat(Enumerable.Repeat(close, levels));

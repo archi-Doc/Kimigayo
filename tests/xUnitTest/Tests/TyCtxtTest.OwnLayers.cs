@@ -16,40 +16,40 @@ public sealed partial class TyCtxtTest
         "struct SelfHeld\n    internal let data: raw/i64 during self\n" +
         "struct Empty<T>\n" +
         "enum Slot<T>\n    Full(T, i32)\n    Vacant\n" +
-        "open struct Base0\n    internal let at: raw/u8 during static\n" +
+        "open struct Base0\n    internal let at: raw/u8\n" +
         "struct Derived: Base0\n    internal let n: i32\n" +
-        "func probe<T>(x: uniq/u8 during a, tuple: (raw/u8 during a, i32), option: Option<raw/u8 during a>, field: Wrap<raw/u8 during a>,\n" +
-        "    nested: Option<Outer<raw/u8 during a>>, array: Array<raw/u8 during a>, selfHeld: SelfHeld, borrow: (uniq/u8 during a, raw/u8 during static),\n" +
-        "    loan: Loan<uniq/u8 during a>, empty: Empty<raw/u8 during a>, scalar: i32, bare: raw/u8, rc: rc/Wrap<raw/u8 during a>,\n" +
-        "    abstract: (T, raw/u8 during a), slot: Slot<raw/u8 during a>, derived: Derived, object: obj/Wrap<raw/u8 during a>,\n" +
-        "    loanPair: (Loan<uniq/u8 during a>, raw/u8 during a), loanRaw: Loan<uniq/(raw/u8) during a>,\n" +
+        "func probe<T>(x: uniq/u8 during a, tuple: (raw/u8, i32), option: Option<raw/u8>, field: Wrap<raw/u8>,\n" +
+        "    nested: Option<Outer<raw/u8>>, array: Array<raw/u8>, selfHeld: SelfHeld, borrow: (uniq/u8 during a, raw/u8),\n" +
+        "    loan: Loan<uniq/u8 during a>, empty: Empty<raw/u8>, scalar: i32, bare: raw/u8, rc: rc/Wrap<raw/u8>,\n" +
+        "    abstract: (T, raw/u8), slot: Slot<raw/u8>, derived: Derived, object: obj/Wrap<raw/u8>,\n" +
+        "    loanPair: (Loan<uniq/u8 during a>, raw/u8), loanRaw: Loan<uniq/(raw/u8) during a>,\n" +
         "    loanBorrow: (Loan<uniq/u8 during a>, uniq/u8 during a), borrowLoan: (uniq/u8 during a, Loan<uniq/u8 during a>)) -> ()\n    return ()\n" +
-        "func pairs<b/B>(x: uniq/u8 during a, pair: b/(raw/u8 during a)) -> ()\n    b is owner or uniq\n    return ()\n" +
+        "func pairs<b/B>(x: uniq/u8 during a, pair: b/(raw/u8)) -> ()\n    b is owner or uniq\n    return ()\n" +
         "public func main() => ()\n";
 
-    // SPEC 5.2.1, 5.7 Calls, 15.6.4: a stated layer at any holder by the storage walk's by-value relation (a Tuple, an Option payload, a Field
+    // SPEC 5.2.1, 5.7 Calls, 15.6.4: a raw layer at any holder by the storage walk's by-value relation (a Tuple, an Option payload, a Field
     // of T, a nested holder, an Array's elements, an enum's payload, a struct's base, an `obj/T` payload, a pair layer's owner case), a
     // `during self` layer by its own step, a borrow element, a pair layer's borrow case, an rc view, an abstract part and a Loan<T>'s
-    // argument as a part with no layer, a Type argument and a scalar as nothing (a layer shown without its Origin, by its step).
+    // argument as a part with no layer, a Type argument and a scalar as nothing (a layer shown by its step).
     [Theory]
     [InlineData("x", "- Exclusive")]
-    [InlineData("tuple", "raw/u8 Exclusive")]
-    [InlineData("option", "raw/u8 Exclusive")]
-    [InlineData("field", "raw/u8 Exclusive")]
-    [InlineData("nested", "raw/u8 Exclusive")]
-    [InlineData("array", "raw/u8 Exclusive")]
+    [InlineData("tuple", "raw/u8 Address")]
+    [InlineData("option", "raw/u8 Address")]
+    [InlineData("field", "raw/u8 Address")]
+    [InlineData("nested", "raw/u8 Address")]
+    [InlineData("array", "raw/u8 Address")]
     [InlineData("selfHeld", "raw/i64 Own")]
-    [InlineData("borrow", "- Exclusive; raw/u8 Static")]
+    [InlineData("borrow", "- Exclusive; raw/u8 Address")]
     [InlineData("loan", "- Exclusive")]
     [InlineData("empty", "")]
     [InlineData("scalar", "")]
     [InlineData("bare", "raw/u8 Address")]
     [InlineData("rc", "- Own")]
-    [InlineData("abstract", "- Abstract; raw/u8 Exclusive")]
-    [InlineData("slot", "raw/u8 Exclusive")]
-    [InlineData("derived", "raw/u8 Static")]
-    [InlineData("object", "raw/u8 Exclusive")]
-    [InlineData("pair", "raw/u8 Exclusive; - Exclusive")]
+    [InlineData("abstract", "- Abstract; raw/u8 Address")]
+    [InlineData("slot", "raw/u8 Address")]
+    [InlineData("derived", "raw/u8 Address")]
+    [InlineData("object", "raw/u8 Address")]
+    [InlineData("pair", "raw/u8 Address; - Exclusive")]
     public void EachFormListsTheLayersItHoldsAtItsOwnAddress(string parameter, string expected)
     {
         var (c, p) = OwnLayersForms();
@@ -66,10 +66,10 @@ public sealed partial class TyCtxtTest
     // two fail with the walked key's Loan bit removed). Fail-before: no Loan mark on 4d510bf64.
     [Theory]
     [InlineData("loan", "- Exclusive L")]
-    [InlineData("loanPair", "- Exclusive L; raw/u8 Exclusive")]
+    [InlineData("loanPair", "- Exclusive L; raw/u8 Address")]
     [InlineData("loanRaw", "- Exclusive L")]
     [InlineData("x", "- Exclusive")]
-    [InlineData("borrow", "- Exclusive; raw/u8 Static")]
+    [InlineData("borrow", "- Exclusive; raw/u8 Address")]
     [InlineData("loanBorrow", "- Exclusive L; - Exclusive")]
     [InlineData("borrowLoan", "- Exclusive; - Exclusive L")]
     public void APartPastALoansTypeArgumentIsMarked(string parameter, string expected)
@@ -81,73 +81,72 @@ public sealed partial class TyCtxtTest
     }
 
     // A Closure part as the contract's body sees it (DECISIONS R4-M148, the storage walk's BodyRun): its environment's bindings, a raw layer
-    // captured by value with the Origin its definition names (`p`'s), not a local region its inferred Type names; a binding past Binding's
-    // Limit makes the answer false.
+    // captured by value stating no Origin (S1-h44: a raw value states none), so Address; a binding past Binding's Limit makes the answer false.
     [Fact]
     public void AClosureListsItsEnvironmentAsItsBodySeesIt()
     {
         var c = MinimalEmissionTest.Analyze(
             "struct N<X>\n    internal var next: raw/N<(X, X)>\n" +
-            "func probe(x: uniq/u8 during a, p: raw/u8 during a, n: N<i32>) -> ()\n    let k = func [p] () => p\n    _ = k()\n" +
+            "func probe(x: uniq/u8 during a, p: raw/u8, n: N<i32>) -> ()\n    let k = func [p] () => p\n    _ = k()\n" +
             "    let m = func [n@move] () => ()\n    m()\n    return ()\npublic func main() => ()\n");
         var closures = LocalTypes(c).Where(static x => x is { Kind: BoundTypeKind.Closure }).Distinct().ToArray();
-        var p = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[1].Type.TypeOf()!;
         var (into, answers) = (new List<OwnLayer>(), new List<string>());
         foreach (var closure in closures)
         {
             into.Clear();
             var complete = c.Types.OwnLayers(PlaceKey.Root(closure!), [], into);
-            answers.Add($"{complete}: {string.Join("; ", into.Select(x => $"{x.Step} {(x.Layer is null ? "-" : ReferenceEquals(x.Layer.RawOrigin, p.RawOrigin) ? "p's Origin" : x.Layer.RawOrigin?.Kind.ToString())}"))}");
+            answers.Add($"{complete}: {string.Join("; ", into.Select(static x => $"{x.Step} {x.Layer?.RawOrigin?.Kind.ToString() ?? "-"}"))}");
         }
 
-        Assert.Equal(["True: Exclusive p's Origin", "False: "], answers.Order(StringComparer.Ordinal).Reverse());
+        Assert.Equal(["True: Address -", "False: "], answers.Order(StringComparer.Ordinal).Reverse());
     }
 
     private const string ReceiverKeysSource =
         "struct ZHold\n    public var p: raw/u64\n    public init(p: raw/u64) => self.p = p\n" +
-        "func letLeaf(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let n: u64 = 3\n    let q: raw/(ref/u8) = w@raw\n" +
-        "    var cLet = func [n, q] (v: raw/u8)\n        unsafe => *q = *q\n    cLet(spare)\n" +
-        "func letStruct(spare: raw/u8)\n    var z: u64 = 0\n    let h = ZHold.init(p: z@raw)\n" +
-        "    var cStruct = func [h@move] (v: raw/u8)\n        unsafe => *(h.p) = 0@u64\n    cStruct(spare)\n" +
-        "func letTup(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let t: (raw/(ref/u8), u64) = (w@raw, 0)\n" +
-        "    var cTup = func [t] (v: raw/u8)\n        unsafe => *(t.0) = *(t.0)\n    cTup(spare)\n" +
+        "func letLeaf(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let n: u64 = 3\n    let k: u64 = 5\n    let q: raw/(ref/u8) = w@raw\n" +
+        "    var cLet = func [n, q, var k] (v: raw/u8)\n        unsafe => *q = *q\n        k = 4\n    cLet(spare)\n" +
+        "func letStruct(spare: raw/u8)\n    var z: u64 = 0\n    let k: u64 = 5\n    let h = ZHold.init(p: z@raw)\n" +
+        "    var cStruct = func [h@move, var k] (v: raw/u8)\n        unsafe => *(h.p) = 0@u64\n        k = 4\n    cStruct(spare)\n" +
+        "func letTup(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let k: u64 = 5\n    let t: (raw/(ref/u8), u64) = (w@raw, 0)\n" +
+        "    var cTup = func [t, var k] (v: raw/u8)\n        unsafe => *(t.0) = *(t.0)\n        k = 4\n    cTup(spare)\n" +
         "func nestLet(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let n: u64 = 3\n    let k: u64 = 5\n    let q: raw/(ref/u8) = w@raw\n" +
         "    var inner = func [n, var q] (v: raw/u8)\n        unsafe => *q = *q\n    var outerLet = func [inner@move, var k] (v: raw/u8)\n        k = 4\n" +
         "    outerLet(spare)\n" +
-        "func nestVar(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let n: u64 = 3\n    let q: raw/(ref/u8) = w@raw\n" +
-        "    var inner = func [n, q] (v: raw/u8)\n        unsafe => *q = *q\n    var outerVar = func [var inner@move] (v: raw/u8)\n        inner(v)\n" +
+        "func nestVar(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let n: u64 = 3\n    let k: u64 = 5\n    let q: raw/(ref/u8) = w@raw\n" +
+        "    var inner = func [n, q] (v: raw/u8)\n        unsafe => *q = *q\n    var outerVar = func [var inner@move, var k] (v: raw/u8)\n        inner(v)\n        k = 4\n" +
         "    outerVar(spare)\n" +
-        "func sameType(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let q: raw/(ref/u8) = w@raw\n    let q2: raw/(ref/u8) = w@raw\n" +
-        "    var cSame = func [q, var q2] (v: raw/u8)\n        unsafe => *q2 = *q2\n    cSame(spare)\n" +
-        "func uniqLet(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let q: raw/(ref/u8) = w@raw\n" +
-        "    var c = func [q] (v: raw/u8)\n        unsafe => *q = *q\n    let cu = c@uniq\n    var d = func [cu@move] (v: raw/u8)\n        cu(v)\n    d(spare)\n" +
-        "func pastLet(spare: raw/u8)\n    var hop: raw/u8 = null\n    var w2: uniq/(raw/u8) = hop@uniq\n    let q: raw/(uniq/(raw/u8)) = w2@raw\n" +
-        "    var cUniq = func [q] (v: raw/u8)\n        unsafe => (*q)@follow = null\n    cUniq(spare)\n" +
+        "func sameType(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let k: u64 = 5\n    let q: raw/(ref/u8) = w@raw\n    let q2: raw/(ref/u8) = w@raw\n" +
+        "    var cSame = func [q, var q2, var k] (v: raw/u8)\n        unsafe => *q2 = *q2\n        k = 4\n    cSame(spare)\n" +
+        "func uniqLet(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let k: u64 = 5\n    let q: raw/(ref/u8) = w@raw\n" +
+        "    var c = func [q] (v: raw/u8)\n        unsafe => *q = *q\n    let cu = c@uniq\n    var d = func [cu@move, var k] (v: raw/u8)\n        cu(v)\n        k = 4\n    d(spare)\n" +
+        "func pastLet(spare: raw/u8)\n    var hop: raw/u8 = null\n    let k: u64 = 5\n    var w2: uniq/(raw/u8) = hop@uniq\n    let q: raw/(uniq/(raw/u8)) = w2@raw\n" +
+        "    var cUniq = func [q, var k] (v: raw/u8)\n        unsafe => (*q)@follow = null\n        k = 4\n    cUniq(spare)\n" +
         "public func main() => ()\n";
 
-    // SPEC 15.8.2, 7.7.2 (the owner's O-254 Q1 D, DECISIONS R4-M219; PLAN G941): at the key past a Closure call's receiver borrow
-    // (TyCtxt.ReceiverKey) each part within a `let` environment binding, at any depth by value, is marked Let: a `let` raw layer (cLet), a
-    // declaration's Field in a `let` binding (cStruct's h.p), a Tuple's element (cTup's t.0), a nested Closure's `var q` within the outer
-    // Closure's `let inner` (outerLet); none within a `var inner` (outerVar), past a marked layer (cUniq: w2's borrow and hop's layer),
-    // past another Closure's exclusive reference (d: its `let cu` marked, c's q past it not) or at a root key (a result's, or a by-value
-    // receiver's: cLet's Closure as a root); a `let` and a `var` binding of one Type are both listed, only the `let` one marked (cSame).
-    // Fail-before: 14400eeb0 has no ReceiverKey and no Let mark, and lists cSame's second binding once.
+    // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148, BU-261; PLAN G941): at the key past a Closure call's receiver borrow (TyCtxt.ReceiverKey)
+    // OwnLayers lists the environment bindings' parts, at any depth by value: a raw layer (cLet), a declaration's Field (cStruct's h.p), a
+    // Tuple's element (cTup's t.0), a nested Closure's `var q` within the outer Closure's `let inner` (outerLet) or `var inner` (outerVar),
+    // past an exclusive layer (cUniq: w2's borrow and hop's layer) and past another Closure's exclusive reference (d: its `let cu`, c's q
+    // past it); a by-value receiver's root key (cLet's Closure as a root) lists the Closure's own parts. A `let` and a `var` binding written
+    // with one Type are both listed (cSame). Each Closure writes its `var k` capture, which adds no layered part, so its call is Exclusive
+    // (SPEC 7.7.3: an access through a raw pointer leaves the requirement unchanged).
+    // Fail-before: 14400eeb0 has no ReceiverKey.
     [Theory]
-    [InlineData("cLet", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}}")]
-    [InlineData("cStruct", true, "- Exclusive {raw/u64 Address Let}")]
-    [InlineData("cTup", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}}")]
-    [InlineData("outerLet", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}}")]
+    [InlineData("cLet", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
+    [InlineData("cStruct", true, "- Exclusive {raw/u64 Address}")]
+    [InlineData("cTup", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
+    [InlineData("outerLet", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
     [InlineData("outerVar", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
-    [InlineData("cSame", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}; raw/ref/u8 Address {- Shared}}")]
-    [InlineData("d", true, "- Exclusive {- Exclusive Let {raw/ref/u8 Address {- Shared}}}")]
-    [InlineData("cUniq", true, "- Exclusive {raw/uniq/raw/u8 Address Let {- Exclusive {raw/u8 Address}}}")]
+    [InlineData("cSame", true, "- Exclusive {raw/ref/u8 Address {- Shared}; raw/ref/u8 Address {- Shared}}")]
+    [InlineData("d", true, "- Exclusive {- Exclusive {raw/ref/u8 Address {- Shared}}}")]
+    [InlineData("cUniq", true, "- Exclusive {raw/uniq/raw/u8 Address {- Exclusive {raw/u8 Address}}}")]
     [InlineData("cLet", false, "raw/ref/u8 Address {- Shared}")]
-    public void AReceiverKeyMarksThePartsOfItsLetBindings(string local, bool receiver, string expected)
+    public void AReceiverKeyListsItsEnvironmentBindings(string local, bool receiver, string expected)
     {
         var c = MinimalEmissionTest.Analyze(ReceiverKeysSource);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var closure = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1).Bodies.ToArray().SelectMany(static x => x.Locals.ToArray()).First(x => x.Name == local).Type!;
-        Assert.Equal(expected, Marks(c.Types, receiver ? c.Types.ReceiverKey(closure) : PlaceKey.Root(closure), 0));
+        Assert.Equal(expected, Layers(c.Types, receiver ? c.Types.ReceiverKey(closure) : PlaceKey.Root(closure), 0, "; ", static x => $"{x.Step}"));
     }
 
     // Binding's Limit: a growing Type answers false.
@@ -254,7 +253,9 @@ public sealed partial class TyCtxtTest
     // node of the view's identity table but congruent with one takes its class's form (R7-C2c2 c2-4b commit (1), the class lookup
     // ClassOf; 8.2.3's closure, BU-202): the subject congruent through `S is T` (cg1) or a Contract argument through `U is V` (cg2)
     // shows the raw layer as the node spelling does (cg0), and without the identity (cg1n, cg2n) it is hidden (before commit (1)
-    // cg1 and cg2 were hidden). Labels: F's G823 labels.md and its reviews' twins; cg*: the Middle's C-390 probe.
+    // cg1 and cg2 were hidden). A derived struct's base Fields are its by value: rb's base Field of U hidden beside the Field RB states,
+    // shown under the premise `U is raw/u8` (rbp; labels.md b1, b2). Labels: F's G823 labels.md and its reviews' twins; cg*: the Middle's
+    // C-390 probe.
     [Theory]
     [InlineData("wa", "p", "t", "raw/(raw/uniq/u8, raw/raw/raw/u8) S {raw/uniq/u8 H {- S}, raw/raw/raw/u8 H {raw/raw/u8 S {raw/u8 S}}}")]
     [InlineData("wa", "p", "n", "raw/raw/raw/u8 S {raw/raw/u8 H {raw/u8 S}}")]
@@ -298,6 +299,8 @@ public sealed partial class TyCtxtTest
     [InlineData("cg1n", "p", "a13", "- S {raw/u8 H}")]
     [InlineData("cg2", "p", "a13", "- S {raw/u8 S}")]
     [InlineData("cg2n", "p", "a13", "- S {raw/u8 H}")]
+    [InlineData("rb", "p", "ab", "- S {raw/u8 H, raw/u8 S, raw/u8 H}")]
+    [InlineData("rbp", "p", "ab", "- S {raw/u8 S, raw/u8 S, raw/u8 S}")]
     public void AParameterKeyHidesTheBindingOfTheCalledFunctionsOwnTypeParameter(string callee, string parameter, string argument, string expected)
     {
         var c = MinimalEmissionTest.Analyze(ParameterKeysSource);
@@ -360,10 +363,7 @@ public sealed partial class TyCtxtTest
     // From B1a (S1-h12; S2-h2/h3: a raw layer stating no Origin retains nothing), output 0 over `raw/(raw/u8)` is gone where only that
     // layer's retention made it: the writer taking only the T, the shared-borrow callable, the writer of another kept Type (output 1
     // still lists U), the by-value input, both `Bx<T>` rows and the premise-free identity contract list no output 0, so the root
-    // rule's pair lists nothing either way. The by-value input whose raw layers state Origins (the B1a review's inst-2 shape: slot's
-    // outer raw layer `during p`, the value `v: raw/u8 during q`, p and q g's borrows; RC-F44 C2) keeps output 0 instantiated: by
-    // S2-h3's text a raw layer, stated or not, is no borrow and retains nothing, but under ST-3 (b) B1a still retains through a raw
-    // layer that states an Origin, until C1b, which removes this write.
+    // rule's pair lists nothing either way.
     [Theory]
     [InlineData("func f<T, E>(slot: uniq/T, y: E, set: (uniq/T, E) -> ()) => set(slot, y@move)\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T")]
     [InlineData("contract Absorb<E>\n    func absorb(self: uniq/Self, r: E) -> ()\nstruct HoldR\n    Self is Absorb<raw/u8>\n    public var held: raw/(raw/u8)\n    public init() => self.held = null\n    public func absorb(self: uniq/Self, r: raw/u8) -> () => ()\nfunc f<T, E>(slot: uniq/T, y: E)\n    T is Absorb<E>\n    slot.absorb(y@move)\n", "x: uniq/HoldR, v: raw/u8", "x, v", "0 kept: T")]
@@ -380,7 +380,6 @@ public sealed partial class TyCtxtTest
     [InlineData("func f<T, U, E>(slot: uniq/(T, U), y: E, set: (uniq/(T, U), E) -> ()) => ()\n", "x: uniq/(u64, raw/(raw/u8)), v: raw/u8, set: (uniq/(u64, raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T, U")]
     [InlineData("func f<T, U, E>(slot: uniq/T, y: E, set: (uniq/U, E) -> ())\n    T is U\n    return\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T")]
     [InlineData("func f<T, U, E>(slot: uniq/T, y: E, set: (uniq/U, E) -> ()) => ()\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "")] // From B1a (S1-h12, S2-h2/h3)
-    [InlineData("func f<T, E>(slot: T, y: E) => ()\n", "p: uniq/(raw/u8), q: ref/u8, x: raw/(raw/u8) during p, v: raw/u8 during q", "x, v", "0 instantiated")] // Kept by ST-3 (b) until C1b (S2-h3's text retains nothing)
     public void AnOutputSaysWhetherAHandedCallableWritesItsKeptType(string callee, string parameters, string arguments, string expected)
     {
         var c = MinimalEmissionTest.Analyze(callee + $"func g({parameters})\n    f({arguments})\n");
@@ -428,44 +427,6 @@ public sealed partial class TyCtxtTest
             : $"{Binding.DiagnosticTypeName(x.Layer!)} {Binding.DiagnosticTypeName(kept)} {(handed.Any(y => ReferenceEquals(y, kept)) ? "listed" : "not listed")}")));
     }
 
-    // Base steps a parameter key's Signature by Select's rule (SPEC 8.2.3, 15.6.4; review N3, N5): a generic derived struct's base, its
-    // Field of U hidden beside the Field RB states, shown under the premise `U is raw/u8` and at a body's key (labels.md b1-b3).
-    [Theory]
-    [InlineData("rb", "raw/u8 H, raw/u8 S")]
-    [InlineData("rbp", "raw/u8 S, raw/u8 S")]
-    [InlineData("", "raw/u8 S, raw/u8 S")]
-    public void BaseKeepsAParameterKeysPath(string callee, string expected)
-    {
-        var c = MinimalEmissionTest.Analyze(ParameterKeysSource);
-        var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().ToArray();
-        var input = functions.Single(static x => x.Name == "args").Parameters.Single(static x => x.InternalName == "ab").Type.TypeOf()!;
-        var function = functions.SingleOrDefault(x => x.Name == callee);
-        var key = function is null ? PlaceKey.Root(input) : c.Types.ParameterKey(HirTables.Of(function).Symbols[function.SyntaxId]!, 0, input);
-        var into = new List<OwnLayer>();
-        Assert.True(c.Types.OwnLayers(key, [], into));
-        Assert.Equal(expected, Hiding(c.Types, c.Types.Base(into.Single().Past, []), 1));
-    }
-
-    // Select steps a parameter key's Signature by OwnParts' rule (SPEC 8.2.3, 15.6.4): each part of the borrow's referent, then OwnLayers
-    // there (r2 against r3's premise, Pair3's T, stated q and V, a Tuple's U beside a stated raw/u8).
-    [Theory]
-    [InlineData("r2", "a2", "raw/u8 H")]
-    [InlineData("r3", "a2", "raw/u8 S")]
-    [InlineData("r6", "a6", "raw/u8 H | raw/u8 S | raw/u8 H")]
-    [InlineData("r9", "a9", "raw/u8 H | raw/u8 S")]
-    public void SelectKeepsAParameterKeysPath(string callee, string argument, string expected)
-    {
-        var c = MinimalEmissionTest.Analyze(ParameterKeysSource);
-        var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().ToArray();
-        var function = functions.Single(x => x.Name == callee);
-        var input = functions.Single(static x => x.Name == "args").Parameters.Single(x => x.InternalName == argument).Type.TypeOf()!;
-        var into = new List<OwnLayer>();
-        Assert.True(c.Types.OwnLayers(c.Types.ParameterKey(HirTables.Of(function).Symbols[function.SyntaxId]!, 0, input), [], into));
-        var referent = into.Single().Past;
-        var parts = expected.Split(" | ").Select((_, i) => Hiding(c.Types, c.Types.Select(referent, i, []), 1));
-        Assert.Equal(expected, string.Join(" | ", parts));
-    }
-
     // Any key a body forms for its own Places hides nothing (no walked signature): the rows above with PlaceKey.Root.
     [Fact]
     public void ARootKeyHidesNothing()
@@ -510,10 +471,6 @@ public sealed partial class TyCtxtTest
 
     // The keys' layers with their Hidden bit.
     private static string Hiding(TyCtxt types, PlaceKey key, int depth) => Layers(types, key, depth, ", ", static x => x.Hidden ? "H" : "S");
-
-    // The keys' layers with their step and Let mark.
-    private static string Marks(TyCtxt types, PlaceKey key, int depth)
-        => Layers(types, key, depth, "; ", static x => $"{x.Step}{(x.Let ? " Let" : string.Empty)}");
 
     // The keys' layers, each with its `column` text, and each Past key's nested (four keys deep).
     private static string Layers(TyCtxt types, PlaceKey key, int depth, string separator, Func<OwnLayer, string> column)

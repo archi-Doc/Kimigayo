@@ -111,7 +111,7 @@ public sealed partial class Binding
         => declaration is DeclarationKoto { BindingState: BindingState.Invalid } &&
             (declaration.BindingFailure is BindingFailure.CaseLimit ||
             declaration is FunctionKoto { BindingFailure: BindingFailure.ParameterShapeMismatch or BindingFailure.ReceiverShapeMismatch } ||
-            declaration is FunctionKoto { IsAnonymous: true, ClosureDefinition: not null });
+            (declaration is FunctionKoto { IsAnonymous: true } literal && BoundClosure.Of(literal) is not null));
 
     // SPEC 7.4, 10.1, 10.8: explicit Type arguments reach only the declarations whose generic parameter lists have the same
     // length and the same kinds position by position; a length slot takes no explicit Type argument.

@@ -432,7 +432,7 @@ public sealed partial class MirBorrowsTest
                 let z = r@follow
             """,
         ["n13ParamBad"] = """
-            func stashO(slot: raw/(raw/(raw/u8)) during o, own: uniq/(raw/(raw/u8)) during o, value: raw/u8) => ()
+            func stashO(slot: raw/(raw/(raw/u8)), own: uniq/(raw/(raw/u8)) during o, value: raw/u8) => ()
             func n13ParamBad()
                 var kk: u8 = 1
                 let rk = kk@uniq
@@ -443,7 +443,7 @@ public sealed partial class MirBorrowsTest
                 kk = 2
             """,
         ["n13ParamOk"] = """
-            func stashO1(slot: raw/(raw/u8) during o, own: uniq/(raw/u8) during o, value: raw/u8) => ()
+            func stashO1(slot: raw/(raw/u8), own: uniq/(raw/u8) during o, value: raw/u8) => ()
             func n13ParamOk()
                 var kk: u8 = 1
                 let rk = kk@uniq
@@ -456,7 +456,7 @@ public sealed partial class MirBorrowsTest
         ["n13LensBad"] = """
             struct Lens2 {source}
                 internal let loan: Loan<uniq/(raw/(raw/u8)) during source>
-                internal let at: raw/(raw/(raw/u8)) during source
+                internal let at: raw/(raw/(raw/u8))
                 internal init(target: uniq/(raw/(raw/u8)) during source)
                     self.at = target@follow@raw
                     self.loan = Loan.init(target)
@@ -473,7 +473,7 @@ public sealed partial class MirBorrowsTest
         ["n13LensSharedOk"] = """
             struct Lens2 {source}
                 internal let loan: Loan<uniq/(raw/(raw/u8)) during source>
-                internal let at: raw/(raw/(raw/u8)) during source
+                internal let at: raw/(raw/(raw/u8))
                 internal init(target: uniq/(raw/(raw/u8)) during source)
                     self.at = target@follow@raw
                     self.loan = Loan.init(target)
@@ -876,21 +876,21 @@ public sealed partial class MirBorrowsTest
                 kk = 2
             """,
         ["r4MixHopBad"] = """
-            func keep2m(slot: raw/((raw/(raw/u8), raw/u8 during static)), value: raw/u8) => ()
+            func keep2m(slot: raw/((raw/(raw/u8), raw/u8)), value: raw/u8) => ()
 
             func mixHop(y: uniq/i32)
                 let w = y@follow@ref
                 var cell: raw/u8 = null
-                var hop: (raw/(raw/u8), raw/u8 during static) = (cell@raw, null)
+                var hop: (raw/(raw/u8), raw/u8) = (cell@raw, null)
                 keep2m(hop@raw, w@raw@raw/u8)
                 y@follow = 5
             """,
         ["r4MixHopOk"] = """
-            func keep1m(slot: raw/((raw/u8, raw/u8 during static)), value: raw/u8) => ()
+            func keep1m(slot: raw/((raw/u8, raw/u8)), value: raw/u8) => ()
 
             func mixHopOne(y: uniq/i32)
                 let w = y@follow@ref
-                var hop: (raw/u8, raw/u8 during static) = (null, null)
+                var hop: (raw/u8, raw/u8) = (null, null)
                 keep1m(hop@raw, w@raw@raw/u8)
                 y@follow = 5
             """,
@@ -1240,7 +1240,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("d4AggGenUseOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("aggGenShownBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("letRefLeafOk", "")] // V
-    [InlineData("dDeepOk", "f: var d = (r.0@raw@raw/u32, n2@uniq); f: var n1 = ((((((((((((((((((((((((((((((((((((((((0, 0), 1), 2), 3), 4), 5), 6), 7), 8), 9), 10), 11), 12), 13), 14), 15), 16), 17), 18), 19), 20), 21), 22), 23), 24), 25), 26), 27), 28), 29), 30), 31), 32), 33), 34), 35), 36), 37), 38), 39)")] // V by SPEC; records beside the depth limit: E's record by the reading layer (R3d.5) is not in this unit
+    [InlineData("dDeepOk", "")] // V by S2-h13 (d's and t's raw/u32 layers carry no Loan), FIRST A3b: the records at d and n1 went
     [InlineData("uUniqBytesYBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("rAliasBorrowBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("rAliasBorrowU64Bad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)

@@ -121,6 +121,13 @@ public partial class ClosureResultOriginTest
 
     private const string Unsatisfied = nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd);
 
+    private const string Invalid = nameof(DiagnosticCode.InvalidOriginBinding_Kd);
+
+    // RawRetain's records from raw C C1b-2b: its two stated layers, and the dependent UnresolvedBinding_Kd at `var t`'s `= null` over the
+    // failed layer Type (raw-c ruling 89 X1).
+    private const string RawRetainRecords = Invalid + " let outer = func (x: ref/i32) => func [x] (slot: uniq/(raw/i32 during x)) => slot@follow = x@follow@raw; " +
+        Invalid + " var t: raw/i32 during lr = null; " + nameof(DiagnosticCode.UnresolvedBinding_Kd) + " var t: raw/i32 during lr = null";
+
     private const string NoApplicable = nameof(DiagnosticCode.NoApplicableOverload_Kd);
 
     private const string UnprovenOwned = nameof(DiagnosticCode.UnprovenConstraint_Kd);
@@ -328,48 +335,47 @@ public partial class ClosureResultOriginTest
     public void AReturnedClosureKeepsItsImagesAtACallableProof(string form, string source)
         => Assert.Equal((form, $"{nameof(DiagnosticCode.UnprovenConstraint_Kd)} a@ref"), (form, Records(source)));
 
-    // Raw-layer positions (problem-draft §4.5; SPEC 5.7, 15.6.5): an Origin a raw layer obtains by substituting the maker's input or
-    // receiver belongs to what that Origin comes from, so returning or storing it fits a written Origin it outlives (a17, a18_ok) and is
-    // Refuted where it is a local's borrow (a17_bad, a17_static_bad, a18_bad, a20); with no Origin stated every Origin fits (a16, a18_gen, a19,
-    // a21). Through a raw layer whose Origin is the maker's input a call stores what that Origin's borrow admits, and the storage retains as
-    // the borrow would (SPEC 5.7 Calls): w1's `t` keeps lr's Loan while it is used (problem-check, rows to add: the soundness row).
+    // Raw-layer positions (problem-draft §4.5; SPEC 5.7, 15.6.5): a raw layer's image of the maker's input or receiver is returned or
+    // stored; with no Origin stated every image fits (a16, a18_gen, a19), and a stated one is the layer's own error (below).
     // a18_gen stores the image through the Type argument raw/i32 the result's Type expression writes, bounded by its pointee i32;
     // a18_raw_input_store, its filed form, stores it in Holder.p, a raw Field without an Origin: no owning raw layer, so it retains
     // nothing (S2-h2), and no call stores through a pointer of its own there (S2-h3; S1-h16 removes 5.7 Calls), so `local = 2` is
     // valid: V, FIRST A2 (O-609's S2 supersedes O-528 (a)).
-    // With `a` a `let` region (PLAN G492-a (ii)) the bad rows also report the Loan conflict at the local's (a20: the outer Closure's)
-    // declaration, as their `var a` twins do: caused only by the Refuted relation (R4-M104), so SPEC 23.1.2 permits it; rule W does not
-    // derive it through a raw layer, for `var` and `let` alike (the Middle's open issue; its consent on C-350).
+    // The returned or stored image is a raw pointer, which carries no Loan (S2-h13), so the bad rows' Loan conflict at the local's (a20:
+    // the outer Closure's) declaration went, FIRST A3b (raw-c ruling 90). From raw C C1b-2b a raw layer states no Origin but the owning
+    // mark (S1-h44): each stated layer is one InvalidOriginBinding_Kd at its declaration, the Refuted relations resting on the failed Type
+    // go (record selection; a17_bad, a17_static_bad, a18_bad, a20), and `var t`'s `= null` over its failed layer Type is the dependent
+    // UnresolvedBinding_Kd (raw-c ruling 89 X1), so w1_raw_retain_bad, V from A3b, is I again (V -> I, RC-F76 6).
     [Theory]
     [InlineData("a16_raw_input", "func use() -> i32\n    var local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    let p = a()\n    return 0\n" + MainUnit, "", null)]
-    [InlineData("a17_raw_input_ret", RawReturnH + RawInput + "    let a = outer(q)\n    return a()\n" + MainUnit, "", null)]
+    [InlineData("a17_raw_input_ret", RawReturnH + RawInput + "    let a = outer(q)\n    return a()\n" + MainUnit, Invalid + " func h(q: ref/i32) -> raw/i32 during q", null)]
     [InlineData(
         "a17_bad",
         RawReturnH + "    let local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    return a()\n" + MainUnit,
-        Conflict + " let local: i32 = 1; " + Unsatisfied + " return a()",
-        Conflict + " let local: i32 = 1; " + Unsatisfied + " a()")]
+        Invalid + " func h(q: ref/i32) -> raw/i32 during q",
+        Invalid + " raw/i32 during q")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
     [InlineData(
         "a17_static_bad",
         "func h() -> raw/i32 during static\n    let local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    return a()\n" + MainUnit,
-        Conflict + " let local: i32 = 1; " + Unsatisfied + " return a()",
-        Conflict + " let local: i32 = 1; " + Unsatisfied + " a()")]
+        Invalid + " func h() -> raw/i32 during static",
+        Invalid + " raw/i32 during static")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
     [InlineData("a18_raw_input_store", RawStore, "", null)]
     [InlineData("a18_gen", RawStoreGeneric, "", null)]
-    [InlineData("a18_ok", RawOut + RawInput + "    let a = outer(q)\n    out@follow = a()\n" + MainUnit, "", null)]
+    [InlineData("a18_ok", RawOut + RawInput + "    let a = outer(q)\n    out@follow = a()\n" + MainUnit, Invalid + " func h(q: ref/i32, out: uniq/(raw/i32 during q))", null)]
     [InlineData(
         "a18_bad",
         RawOut + "    let local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    out@follow = a()\n" + MainUnit,
-        Conflict + " let local: i32 = 1; " + Unsatisfied + " out@follow = a()",
-        Conflict + " let local: i32 = 1; " + Unsatisfied + " a()")]
+        Invalid + " func h(q: ref/i32, out: uniq/(raw/i32 during q))",
+        Invalid + " raw/i32 during q")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
     [InlineData("a19_raw_receiver", "func use() -> i32\n" + RawReceiver + "    let a = outer()\n    let p = a()\n    return 0\n" + MainUnit, "", null)]
     [InlineData(
         "a20_raw_receiver_ret_bad",
         RawReturnH + RawReceiver + "    let a = outer()\n    return a()\n" + MainUnit,
-        Conflict + " let outer = func [n] () => func [n@ref] () => n@follow@raw; " + Unsatisfied + " return a()",
-        Conflict + " let outer = func [n] () => func [n@ref] () => n@follow@raw; " + Unsatisfied + " a()")]
-    [InlineData("a21_raw_in_ref_store", RawInRefStore, "", null)]
-    [InlineData("w1_raw_retain", RawRetain + "    usep(t)\n    local = 2\n", "", null)]
-    [InlineData("w1_raw_retain_bad", RawRetain + "    local = 2\n    usep(t)\n", Conflict + " local = 2", null)]
+        Invalid + " func h(q: ref/i32) -> raw/i32 during q",
+        Invalid + " raw/i32 during q")] // I by its stated layer, published as its record (record selection: the Refuted relation goes), FIRST C1b-2b.
+    [InlineData("a21_raw_in_ref_store", RawInRefStore, Invalid + " var p: ref/(raw/i32 during s) during s; " + Invalid + " public init(p: ref/(raw/i32 during s) during s) => self.p = p", null)]
+    [InlineData("w1_raw_retain", RawRetain + "    usep(t)\n    local = 2\n", RawRetainRecords, null)]
+    [InlineData("w1_raw_retain_bad", RawRetain + "    local = 2\n    usep(t)\n", RawRetainRecords, null)] // I (V -> I, RC-F76 6): its stated layers, FIRST C1b-2b; V from A3b (S2-h13, S2-h2, S1-h16).
     public void AReturnedClosureKeepsItsImagesInARawLayer(string form, string source, string mir, string? published)
         => AssertSides(form, source, mir, published);
 

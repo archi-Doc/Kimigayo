@@ -31,6 +31,9 @@ namespace Kimi.Compiler;
 //   is erased or an Origin per-call; each reads the pair.
 public sealed partial class Binding
 {
+    // RetentionState's value once the pass's bodies are bound and checked: outside every region version within a run.
+    internal const int RetentionComplete = int.MaxValue;
+
     // The occurrences in the contract being computed (RetentionAtom), the erased callable Types it names and each carrier's node,
     // reused.
     private readonly List<RetentionAtom> retentionAtoms = new();
@@ -59,26 +62,13 @@ public sealed partial class Binding
     // signature and where the declaration's parameters are not the contract's inputs (a `drop`'s receiver). Reused.
     private readonly List<BoundType> retentionDeclared = new();
 
-    // A binder's declared inputs while BinderStep reads them (TyCtxt.Signature in place), reused.
-    private readonly List<BoundType> retentionBinderInputs = new();
-
-    // The computation's binder readings (BinderReading: one per Origin, its range of binderReadingMembers, whether it is answered, and its
-    // step), reused.
-    private readonly Dictionary<BoundOrigin, (int Start, int Count, bool Complete, HoldStep Step)> binderReadings = new(ReferenceEqualityComparer.Instance);
-    private readonly List<RawMember> binderReadingMembers = new();
-
     // The (subject, Contract) premises whose requirement signatures HandedSignatures has listed, and the Types the contract reaches
     // (Reach), as a set and in the order reached (the walk's list: the signature's first), reused.
     private readonly HashSet<(BoundType Subject, BindingSymbol Contract)> retentionContracts = new();
     private readonly HashSet<BoundType> retentionReached = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> retentionWalk = new();
 
-    // The inputs (and declaring Type) of the contract or erased signature being walked, whose borrows a raw layer's Origin belongs to
-    // (RawContent), reused, and how many of them are a callee's own signature inputs (none for an erased signature, a Function Type's or
-    // a Callable bound's, whose raw layers read their kind, RawStepAt: SPEC 5.2.1 caps a layer written in a function's own signature); the (Origin, input) pairs whose content that walk has added and the positions its atom walk has met
-    // (RetentionWalk), so each is walked once; and whether a member walk was incomplete (CallRetention.Limit).
-    private readonly List<BoundType> retentionErasedScope = new();
-    private readonly HashSet<(BoundOrigin Origin, int Input)> retentionRawVisits = new();
+    // The positions the atom walk of the contract or erased signature being walked has met (RetentionWalk), so each is walked once.
     private readonly HashSet<(BoundType Type, RetentionAtom At, OriginVariance Variance, bool Callable)> retentionPositions = new();
     private readonly HashSet<(BoundType Type, RetentionAtom At)> retentionStored = new(); // StoredRawSources' visits, once per Type and position.
 
@@ -94,13 +84,11 @@ public sealed partial class Binding
     // holds HandedSignatures' and DeclareSignature's readings, which come before BeginRetention.
     // Each subject carries the cases of the view it was read in (its writer's RetentionView.Cases), the one member MayCarry reads.
     private readonly List<(BoundType? Type, PairCase[] Cases)> retentionPast = new();
-    private List<BoundType> retentionScope = new();
-    private int retentionInputs;
 
     // SPEC 15.6.4's abstract-Type sentence (DECISIONS BU-66): the computation is an erased callee's own (RetainsErased), whose
     // implementation may retain any input at any abstract part (Binding.Retention.Rows.cs, Filled); every other fill is per input.
     private bool retentionErased;
-    private bool retentionLimit;
+    private bool retentionLimit; // Whether a walk of the computation was incomplete (CallRetention.Limit).
 
     // Whether the walked declaration's premises identify Types (HasTypeIdentity over its constraint scope): then its declared inputs,
     // result and handed signatures are taken in its view (Viewed; DeclareSignature, RetentionPremises).
@@ -114,6 +102,13 @@ public sealed partial class Binding
     // instance's, Kept the callee's declared reading's ([] for a declared callee, R4-M246; a Closure's, whose declared Types are its
     // inputs, the instance's). Only Retains and RetainsErased set them, at their entry, from their own argument; EndRetention resets them.
     private (RetentionView Kept, RetentionView Instantiated) retentionViews;
+
+    // Whether the running pass's bodies are bound and checked (RunPass after Check; StartPass clears it): true between Binds.
+    private bool retentionComplete;
+
+    // The key field of TyCtxt's retention memo (DECISIONS G570): until the pass's bodies are bound and checked, the region graph's version,
+    // which only rises within a run, so distinct states have distinct keys; Complete afterwards, which no mid-binding answer has.
+    internal int RetentionState => this.retentionComplete ? RetentionComplete : this.regionVersion;
 
     // CI-F3 R3-Q1 (DECISIONS R7-M208): the cases of a callee's kept reading (Kept; the subjects HandedSignatures reads before the
     // computation): [] for a callee with a declared target, whose declaration states its Types (DeclareSignature, R4-M246); a Closure's,
@@ -145,7 +140,7 @@ public sealed partial class Binding
         {
             this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases)), view);
             this.DeclareSignature(target, inputs, result);
-            environment = this.BeginRetention(use, inputs, result, declaring, inputs.Length);
+            environment = this.BeginRetention(use, inputs, result);
             this.retentionParts.Clear();
             foreach (var type in types is null ? [] : types.Types)
             {
@@ -184,7 +179,7 @@ public sealed partial class Binding
             this.retentionDeclared.Clear();
             this.retentionPast.Clear(); // No declaration and no premise walk (HandedSignatures): it begins with no subject.
             this.retentionViews = (new(null, []), new(null, cases));
-            environment = this.BeginRetention(use, inputs, result, null, 0);
+            environment = this.BeginRetention(use, inputs, result);
             this.RetentionPremises(environment, null, inputs, result, null, default);
             if (this.retentionLimit)
             {
@@ -305,7 +300,7 @@ public sealed partial class Binding
     // The declaration that states a callee's signature (DeclareSignature's `target`): a call's target, else the callee's own symbol; null
     // for a Closure.
     private static BindingSymbol? DeclaredTarget(FunctionKoto callee, Subst? types)
-        => types?.Target ?? (callee.ClosureDefinition is null ? callee.BoundSymbol : null);
+        => types?.Target ?? (BoundClosure.Of(callee) is null ? callee.BoundSymbol : null);
 
     // A fixed Origin of an erased signature (Revision 9): a carrier's hidden Origins (R4-M36), or an Origin neither `static` nor one of its
     // per-call Origins, an input or parameter Origin its own syntax binds (`binder`, the signature's Binder; SPEC 8.10, 15.3.4).
@@ -361,9 +356,8 @@ public sealed partial class Binding
     }
 
     // Begins a retention computation at `use`: resets the per-computation fields, registers each input's atoms and the result's atoms,
-    // over the scope of the inputs and declaring Type, of which `signatureInputs` are a callee's own signature inputs (none for an erased
-    // signature), then rents the premise environment, which EndRetention returns.
-    private OriginPremiseEnvironment BeginRetention(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, BoundType? declaring, int signatureInputs)
+    // then rents the premise environment, which EndRetention returns.
+    private OriginPremiseEnvironment BeginRetention(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result)
     {
         this.retentionAtoms.Clear();
         this.retentionCallables.Clear();
@@ -373,17 +367,7 @@ public sealed partial class Binding
         this.retentionCarriers.Clear();
         this.retentionReachedNodes.Clear();
         this.retentionRawSources.Clear();
-        this.retentionRawStated.Clear();
         this.retentionErased = false;
-        this.retentionScope.Clear();
-        this.retentionScope.AddRange(inputs);
-        this.retentionInputs = signatureInputs;
-        if (declaring is not null)
-        {
-            this.retentionScope.Add(declaring);
-        }
-
-        this.retentionRawVisits.Clear();
         this.retentionPositions.Clear();
         this.retentionStored.Clear();
         this.retentionLimit = false;
@@ -416,11 +400,8 @@ public sealed partial class Binding
         this.retentionCarriers.Clear();
         this.retentionReachedNodes.Clear();
         this.retentionRawSources.Clear();
-        this.retentionRawStated.Clear();
         this.retentionErased = false;
         this.retentionInstantiated.Clear();
-        this.binderReadings.Clear();
-        this.binderReadingMembers.Clear();
         this.retentionDeclared.Clear();
         this.retentionCarried.Clear(); // CanCarryLoan's walk holds no Type past its computation (KimiLibraryShapeTest).
         this.retentionHolders.Clear();
@@ -626,22 +607,13 @@ public sealed partial class Binding
         }
     }
 
-    // An erased signature's own atoms, walked after the contract's in its own scope (retentionErasedScope, the contract's restored after
-    // it, which the storage walk reads), its relations added, then dropped with its raw sources, which are no inputs of the contract.
+    // An erased signature's own atoms, walked after the contract's, its relations added, then dropped with its raw sources, which are no
+    // inputs of the contract.
     private void AddErasedSignature(OriginPremiseEnvironment environment, ErasedSignature erased)
     {
         var (atoms, signature) = (this.retentionAtoms, erased.Signature);
-        var (start, raws, stated) = (atoms.Count, this.retentionRawSources.Count, this.retentionRawStated.Count);
+        var (start, raws) = (atoms.Count, this.retentionRawSources.Count);
         var inputs = signature.Components[0];
-        var (contract, signatureInputs) = (this.retentionScope, this.retentionInputs);
-        (this.retentionScope, this.retentionInputs) = (this.retentionErasedScope, 0);
-        this.retentionScope.Clear();
-        if (!ReferenceEquals(inputs, BoundType.Unit))
-        {
-            this.retentionScope.AddRange(inputs.Components);
-        }
-
-        this.retentionRawVisits.Clear();
         this.retentionPositions.Clear();
         this.retentionStored.Clear();
         for (var i = 0; !ReferenceEquals(inputs, BoundType.Unit) && i < inputs.Components.Count; i++)
@@ -654,8 +626,6 @@ public sealed partial class Binding
         this.AddErasedRelations(environment, start, erased.Binder);
         atoms.RemoveRange(start, atoms.Count - start);
         this.retentionRawSources.RemoveRange(raws, this.retentionRawSources.Count - raws);
-        this.retentionRawStated.RemoveRange(stated, this.retentionRawStated.Count - stated);
-        (this.retentionScope, this.retentionInputs) = (contract, signatureInputs);
     }
 
     // An erased callable's relations (owner decision 2026-10-17, DECISIONS R4-M52): its implementation was compared where it was

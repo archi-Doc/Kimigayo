@@ -29,6 +29,9 @@ public class ComponentSummaryTest
 
     private const string OwnerPair = "contract Has\n    associate Out\nstruct EP<s/T>\n    s is owner\n    T is Has\n    let v: s/T\n";
 
+    // EP2 stores a projection of its pair target, which Owned's summary of a declaration storing EP2<A> maps through A (BU-22's option 2).
+    private const string StoredPair = "contract Has\n    associate Out\nstruct EP2<s/T>\n    s is owner\n    T is Has\n    let v: T.(Has).Out\n";
+
     private const string ManyWide = "contract Many\n    associate A1 is Deep\nstruct Wide<T>\n    T is Many\n";
 
     private const string InspectWide = "func inspect<U>(x: Wide<U>)\n    U is Many and Owned\n    need(x@move)\n";
@@ -60,6 +63,24 @@ public class ComponentSummaryTest
         "struct Owner<s/T>\n    s is owner\n    T is Has\n    let v: T.(Has).Out\nstruct Whole<s/T>\n    s is owner\n    T is Has\n    let e: Owner<s/T>\n";
 
     private const string Need = "func need<T>(x: T)\n    T is Owned\n    ()\n";
+
+    // R7-C6 c's binding-node twins (design P'; ABindingNodeLeavesOptionTwoToItsReader): D's binding under `when X is ObjectPayload`, E's
+    // reading it, and a capture through `need`.
+    private const string ReaderPair = "contract Has\n    associate Out\ncontract K\n    associate B\n";
+
+    private const string WhenBinding = "struct D<X>\n    X is Has\n    Self is K when X is ObjectPayload\n        associate K.B is EP2<X>\n    let x: X\nstruct PK<T>\n    T is K\n    let v: T.(K).B\n";
+
+    private const string WhenReader = "struct E<W>\n    W is Has\n    Self is K when W is ObjectPayload\n        associate K.B is PK<D<W>>\n    let w: W\nstruct S<Y>\n    Y is Has and ObjectPayload\n    let p: PK<E<Y>>\n";
+
+    private const string NeedsS = "func need<T>(x: T) -> ()\n    T is Owned\n    return\nfunc inspect<U>(s: S<U>) -> ()\n    U is Has and ObjectPayload and Owned\n    U.(Has).Out is Owned\n    need(s@move)\n    return\n" +
+        "public func main() -> ()\n    return\n";
+
+    private const string OriginalPairs = "struct EP2<s/T>\n    T is Has\n    let v: T.(Has).Out\nstruct D<t/Z>\n    Z is Has\n    Self is K\n    associate K.B is EP2<t/Z>\n    let x: t/Z\n" +
+        "struct PK<T>\n    T is K\n    let v: T.(K).B\nstruct E<u/V>\n    V is Has\n    Self is K\n    associate K.B is PK<D<u/V>>\n    let w: u/V\nstruct S<Y>\n    Y is Has and ObjectPayload\n    let p: PK<E<Y>>\n";
+
+    private const string DeferredRoute = "contract D\ncontract C\n    associate X\ncontract K\n    associate B\nstruct Box<A>\n    Self is C when A is D\n        associate C.X is A\n    let a: A\nstruct E<T>\n    T is C\n    let t: T.(C).X\n" +
+        "struct Q<Z>\n    Self is K\n    associate K.B is E<Box<Z>>\n    let z: Z\nstruct PK<T>\n    T is K\n    let v: T.(K).B\nstruct S<V>\n    V is D\n    let p: PK<Q<V>>\nfunc need<T>(x: T) -> ()\n    T is Owned\n    return\n" +
+        "func inspect<W>(s: S<W>) -> ()\n    W is D and Owned\n    need(s@move)\n    return\npublic func main() -> ()\n    return\n";
 
     // R7-C2e2 e2-5a's valid twin of an instance family beside a Proof (T is K, Wrap is K): no record (AnIndependentRecordBesideAnInstanceFamilyIsKept).
     private const string MixValid = "contract K\nstruct S2<U, V>\n    U is Owned\n    V is K\n    public var u: U\nstruct Wrap<A>\n    Self is K\n    public var a: A\nstruct R<T>\n    T is Owned\n    T is K\n    let next: Array<S2<R<Wrap<T>>, T>>\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(r: ref/R<Wrap<Wrap<i32>>>) -> ()\n    needOwned(r)\npublic func main() => ()\n";
@@ -226,10 +247,10 @@ public class ComponentSummaryTest
         Assert.Equal(again.InvalidCount, bound.InvalidCount);
     }
 
-    // SPEC 8.3.3 (DECISIONS BU-22): a conformance binding that uses itself at a deeper instance grows a proof without end, at the use
-    // (the growth guard) and in a summary's walk (Error resting on the stored Type); the binding, which stores itself inline, has its own
-    // record (SPEC 6.2, DECISIONS BU-128), and Binding ends. A deeper instance of a declaration reached through another conformance is no
-    // such growth and stays exact.
+    // SPEC 8.3.3, 6.2 (DECISIONS BU-22, BU-128, R7-M233): a conformance binding that uses itself at a deeper instance grows a proof
+    // without end at the use (the growth guard); the binding, which stores itself inline, has its own record, and a summary's walk reads
+    // it as rejected (ProjectionOutcome.Failed): Error resting on that specification, never an expansion. A deeper instance of a
+    // declaration reached through another conformance is a binding node read under its Subject and stays exact.
     [Theory]
     [InlineData("n1", "func inspect(a: PH<W<i32>>)\n    need(a@move)", "PH<W<(X, X)>>", "Unknown")]
     [InlineData("n2", "struct S\n    let p: PH<W<i32>>\nfunc inspect(a: S)\n    need(a@move)", "PH<W<(X, X)>>", "Error")]
@@ -248,6 +269,23 @@ public class ComponentSummaryTest
         Assert.Equal(!complete, records.Contains("InvalidInlineLayout_Kd Has2.Out is " + binding));
         Assert.DoesNotContain(records, static x => x.StartsWith("Unsupported_Kd", StringComparison.Ordinal));
     }
+
+    // SPEC 8.8.1, 8.8.2, 8.6.3, 8.7.3, 15.2.3 (DECISIONS R7-M233, design P'): a binding node's proofs read its path's D + P, and option 2 on
+    // its own formal is decided by its reader at the Subject. r1p4 (V): D<t/Z> binds EP2<t/Z> and E<u/V> binds PK<D<u/V>>, each passing its
+    // pair's original, so each node maps its part to its own formal's target untested and S decides at E<Y>, Y an owner Type: no record.
+    // r1p, r1p2, r1p3 (V by SPEC): D's binding EP2<X> under `when X is ObjectPayload` is UnprovenConstraint_Kd where written (PLAN G886 (3)),
+    // a rejected binding its readers rest on, so the capture adds none. r4e (I): Q's specification E<Box<Z>> needs `Box<Z> is C`, Unknown
+    // in Q (Z is not proven D there): its record. Q's node reads `Box<Z>.(C).X`, Deferred in Q's path Scope, so Owned is Unknown at
+    // need(s@move), a dependent record (SPEC 23.1.2: it goes once Q has `Z is D`; R7-C6 c, F's C6C-16, DECISIONS Q13: + 1 on a rejected
+    // program).
+    [Theory]
+    [InlineData("r1p", ReaderPair + "struct EP2<s/T>\n    s is owner\n    T is Has\n    let v: T.(Has).Out\n" + WhenBinding + "struct S<Y>\n    Y is Has and ObjectPayload\n    let p: PK<D<Y>>\n" + NeedsS, "UnprovenConstraint_Kd: associate K.B is EP2<X>")]
+    [InlineData("r1p2", ReaderPair + "struct EP2<s/T>\n    s is owner\n    T is Has\n    let v: T.(Has).Out\n" + WhenBinding + WhenReader + NeedsS, "UnprovenConstraint_Kd: associate K.B is EP2<X>")]
+    [InlineData("r1p3", ReaderPair + "struct EP2<s/T>\n    T is Has\n    let v: T.(Has).Out\n" + WhenBinding + WhenReader + NeedsS, "UnprovenConstraint_Kd: associate K.B is EP2<X>")]
+    [InlineData("r1p4", ReaderPair + OriginalPairs + NeedsS, "")]
+    [InlineData("r4e", DeferredRoute, "UnprovenConstraint_Kd: associate K.B is E<Box<Z>> | UnprovenConstraint_Kd: need(s@move)")]
+    public void ABindingNodeLeavesOptionTwoToItsReader(string id, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(id, program, records);
 
     // SPEC 15.3.5 Fixed points, 8.3.3 Finality (R7-C2e2 e2-5a): an instance family. R<T> stores S<R<Wrap<T>>> and S needs its argument
     // Owned. The stored instance is formed once, in R's formals under R's premises, never at an instance of R, so nothing grows: the
@@ -446,6 +484,24 @@ public class ComponentSummaryTest
     [InlineData("C6", "g201-call", OwnerPair + "func take<s/T>(w: s/T, t: ref/T) -> ()\n    s is owner\n    T is Has\n    ()\nfunc use2<X>(x: X, y: ref/X) -> ()\n    X is Has and ObjectPayload\n    take(x@move, y)\n", "")]
     [InlineData("guard", "g201-pair", OwnerPair + "struct DQ<t/U>\n    t is owner\n    U is Has\n    let e: EP<U>\n", "")]
     [InlineData("guard", "g201n", OwnerPair + "struct DP<X>\n    X is Has\n    let e: EP<X>\n", "UnprovenConstraint_Kd: let e: EP<X>")]
+
+    // SPEC 15.2.3, 8.7.2, 8.7.3, 8.1.1 owner row (DECISIONS BU-22's option 2 with R2-1's owner-known split, R7-C6 b): a pair argument its
+    // premises prove owner (ObjectPayload, Sealed) is its own target, so Owned's summary maps a stored projection of the pair target exactly:
+    // a formal asked from a call (c15) or first from D's assertion (c15d), a projection (c15p) and a pair target under `t is owner` (c13n);
+    // an unproven mapped projection is the call's own record (c16). Where D's premises leave the outer Semantics unknown, D's Field is
+    // rejected (c15w, c17), whoever asks Owned of D (c15mg, c15mng: a call inside D's member). c15mq4 keeps dev's InvalidConstraint_Kd at
+    // the assertion, which follows the asker (PLAN G1550).
+    [InlineData("C6", "c15", StoredPair + Need + "struct DP2<X>\n    X is Has and ObjectPayload\n    let e: EP2<X>\nfunc inspect<U>(d: DP2<U>)\n    U is Has and ObjectPayload and Owned\n    U.(Has).Out is Owned\n    need(d@move)\n", "")]
+    [InlineData("C6", "c15d", StoredPair + Need + "struct DP2<X>\n    X is Has and ObjectPayload\n    Self is Owned when X is Owned, X.(Has).Out is Owned\n    let e: EP2<X>\nfunc inspect<U>(d: DP2<U>)\n    U is Has and ObjectPayload and Owned\n    U.(Has).Out is Owned\n    need(d@move)\n", "")]
+    [InlineData("C6", "c15s", StoredPair + Need + "struct DP2s<X>\n    X is Has and Sealed\n    let e: EP2<X>\nfunc inspects<U>(d: DP2s<U>)\n    U is Has and Sealed and Owned\n    U.(Has).Out is Owned\n    need(d@move)\n", "")]
+    [InlineData("C6", "c15p", "contract Src\n    associate Item\n" + StoredPair + Need + "struct DP2p<X>\n    X is Src\n    X.(Src).Item is Has and ObjectPayload\n    let e: EP2<X.(Src).Item>\nfunc inspectp<U>(d: DP2p<U>)\n    U is Src and Owned\n    U.(Src).Item is Has and ObjectPayload and Owned\n    U.(Src).Item.(Has).Out is Owned\n    need(d@move)\n", "")]
+    [InlineData("C6", "c13n", StoredPair + Need + "struct DQ2<t/U>\n    t is owner\n    U is Has\n    let e: EP2<U>\nfunc inspectq<V>(d: DQ2<V>)\n    V is Has and ObjectPayload and Owned\n    V.(Has).Out is Owned\n    need(d@move)\n", "")]
+    [InlineData("C6", "c16", StoredPair + Need + "struct DP2<X>\n    X is Has and ObjectPayload\n    let e: EP2<X>\nfunc inspect<U>(d: DP2<U>)\n    U is Has and ObjectPayload and Owned\n    need(d@move)\n", "UnprovenConstraint_Kd: need(d@move)")]
+    [InlineData("guard", "c15w", StoredPair + Need + "struct DP2w<X>\n    X is Has\n    Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned\n    let e: EP2<X>\nfunc inspectw<U>(d: DP2w<U>)\n    U is Has and ObjectPayload and Owned\n    U.(Has).Out is Owned\n    need(d@move)\n", "UnprovenConstraint_Kd: let e: EP2<X>")]
+    [InlineData("guard", "c15mg", StoredPair + "group Kq\n    public func need<T>(x: T)\n        T is Owned\n        ()\nstruct DP2m<X>\n    X is Has\n    Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned\n    let e: EP2<X>\n    public func m(self: ref/Self, d: DP2m<X>) -> ()\n        X is ObjectPayload and Owned\n        X.(Has).Out is Owned\n        Kq.need(d@move)\n", "UnprovenConstraint_Kd: let e: EP2<X>")]
+    [InlineData("guard", "c15mng", StoredPair + "group Kq\n    public func need<T>(x: T)\n        T is Owned\n        ()\nstruct DP2n<X>\n    X is Has\n    let e: EP2<X>\n    public func m(self: ref/Self, d: DP2n<X>) -> ()\n        X is ObjectPayload and Owned\n        X.(Has).Out is Owned\n        Kq.need(d@move)\n", "UnprovenConstraint_Kd: let e: EP2<X>")]
+    [InlineData("guard", "c17", "contract Has\n    associate Out\n" + Need + "struct EP3<s/T>\n    T is Has\n    let v: T.(Has).Out\nstruct DP3<X>\n    X is Has\n    let e: EP3<X>\nfunc inspect3<U>(d: DP3<U>)\n    U is Has\n    U.(Has).Out is Owned\n    need(d@move)\n", "UnprovenConstraint_Kd: let e: EP3<X>")]
+    [InlineData("guard", "c15mq4", StoredPair + "struct DP2m<X>\n    X is Has\n    Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned\n    let e: EP2<X>\n    public func m(self: ref/Self) -> () => ()\n", "InvalidConstraint_Kd: Self is Owned when X is ObjectPayload and Owned, X.(Has).Out is Owned | UnprovenConstraint_Kd: let e: EP2<X>")]
 
     // SPEC 15.2.3, 8.3.2: `contract Deep: Owned` proves every step of a stored projection of the formal; without it the step is Unknown.
     [InlineData("C6", "g208-2", "contract Deep: Owned\n    associate Next is Deep\n" + ManyWide + "    let field1: T.(Many).A1.(Deep).Next\n" + Need + InspectWide, "")]

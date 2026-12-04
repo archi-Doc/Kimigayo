@@ -324,6 +324,18 @@ public sealed partial class Binding
             return this.WithClassPremises(leaf, type, intrinsic, scope);
         }
 
+        // SPEC 8.2.3, 8.7.3 Proof, 8.3.2 (DECISIONS R7-M224): an abstract Type (a Type parameter, a pair target, a Contract's Self, an
+        // unresolved projection) has no structure of its own: its only evidence is a premise or its refinement (PremiseRefines), a leaf of
+        // the judgment graph (BU-199), so its request forms no work and a reader inside an evaluation (a component summary) reads its final
+        // verdict. It answers in the request's own frame, which settles a limit the premises rest on as a work's request does, and keeps
+        // the Error of a failed operand context, as CapabilityByStructure does for a work. A pair layer keeps its work (SymbolicCapability).
+        if (!derivation && type.IsAbstractType)
+        {
+            this.BeginProof(site);
+            return this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error
+                : this.PremiseRefines(type, intrinsic, scope) ? ConstraintProof.Proven : ConstraintProof.Unknown);
+        }
+
         // A proof can re-enter a declaration with ever larger arguments (Copy's conditional premise over a projection; Owned's projection
         // normalized at the use through a conformance binding that uses itself): each re-entry forms a higher Type, so the first one past
         // the height limit is refused where it is formed, the limit's one Resource record, which the proof rests on (SPEC 8.3.3 Limits,
@@ -498,8 +510,7 @@ public sealed partial class Binding
     }
 
     // A fixed total order on Causes (SettleCauses): by the source of the syntax a record rests on, its position, its syntax and the kind
-    // of Cause, then by the same key along what a record lists beside it, its next candidates and its re-entry site (DECISIONS BU-76), so
-    // two hop chains of one path differ by key; a missing Cause is above every Cause. Causes equal by key rest on the same nodes.
+    // of Cause (a cause is one node, DECISIONS R7-M233); a missing Cause is above every Cause. Causes equal by key rest on the same node.
     private static class CauseKey
     {
         internal static bool Less(ICheckCause? left, ICheckCause? right) => Compare(left, right) < 0;
@@ -519,13 +530,11 @@ public sealed partial class Binding
             var order = string.CompareOrdinal(left.Use.CodeContext.SourceName, right.Use.CodeContext.SourceName);
             order = order != 0 ? order : left.Use.Span.Start.CompareTo(right.Use.Span.Start);
             order = order != 0 ? order : left.Use.SyntaxId.CompareTo(right.Use.SyntaxId);
-            order = order != 0 ? order : Kind(left).CompareTo(Kind(right));
-            order = order != 0 ? order : Compare(left.Next, right.Next);
-            return order != 0 ? order : Compare(left.ReentrySite, right.ReentrySite);
+            return order != 0 ? order : Kind(left).CompareTo(Kind(right));
         }
 
         private static int Kind(ICheckCause cause)
-            => cause switch { ComponentSite => 0, ComponentSummary => 1, BoundConformancePath => 2, ResolutionHops => 3, _ => 4 };
+            => cause switch { ComponentSite => 0, ComponentSummary => 1, BoundConformancePath => 2, _ => 3 };
     }
 
     private void RequeueDependents(CapabilityWork work)
@@ -690,7 +699,7 @@ public sealed partial class Binding
 
     // R7-C2c2 c2-4 (SPEC 8.2.3, 8.3.2): a constructed Type's premise rows are its identity class's (ClassKey), joined with its closed
     // world by PremiseJoin; every answer of the capability judge for a constructed Type passes here (the leaf shortcuts and the
-    // computed work). An abstract Type reads its premises in SymbolicCapability.
+    // computed work). An abstract Type reads its premises at the request boundary (RequestCapability), a pair layer in SymbolicCapability.
     private ConstraintProof WithClassPremises(ConstraintProof proof, BoundType type, BindingSymbol intrinsic, BindingScope scope)
         => PremiseJoin(proof != ConstraintProof.Error && !type.IsAbstract && HasTypeIdentity(scope) && this.PremiseRefines(type, intrinsic, scope), proof);
 
@@ -729,8 +738,8 @@ public sealed partial class Binding
 
         if (type.IsAbstract)
         {
-            // A Contract's Self, a Type parameter, has no structure of its own; its ObjectPayload evidence is the Contract's clause
-            // (SPEC 8.7.3).
+            // A pair layer (a pair's own `s/T`, a Semantics application) is judged over its admitted cases. An abstract Type has a work
+            // only for a derivation: RequestCapability answers its other requests from its premises, with the Invalid test above.
             return this.SymbolicCapability(work);
         }
 
@@ -1021,6 +1030,8 @@ public sealed partial class Binding
         return result;
     }
 
+    // A pair layer's work (BU-228): its own premises, then the verdict common to its admitted cases; an abstract Type's derivation has
+    // its premises alone.
     private ConstraintProof SymbolicCapability(CapabilityWork work)
     {
         var negative = false;

@@ -259,7 +259,7 @@ public enum OriginDischarge : byte
 /// (GenericSlot.Position).</summary>
 public enum StoragePosition : byte
 {
-    /// <summary>No chain of the declaration reaches the part (SPEC 15.3.5): a variance position only, with no use, no keeper and no
+    /// <summary>No chain of the declaration reaches the part (SPEC 15.3.5): a variance position only, with no use and no
     /// mark. Such a part is invariant (Phantom with no chain in a stored signature), so the walk meets it at sign 0 only.</summary>
     Unstored,
 
@@ -395,8 +395,10 @@ public sealed class BoundOrigin
 
     // An open stand-in, which later evidence or the body's solve fills (a call's region, an argument's per-call stand-in): Open and
     // not a local input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the display
-    // of an omitted Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the fill of open positions
-    // by another argument's Origin (FillOpenOrigins), which fills only a stand-in. `HasOpenOrigin` and Fill's `supplied.Open` ask
+    // of an omitted Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, the fill of open positions
+    // by another argument's Origin (FillOpenOrigins), which fills only a stand-in, and the each-bound reading of a call's open region
+    // (the body oracle's source arm, UniversalRelations.Outlives, and SolvedStatic; PLAN G1756), which a local input, a region
+    // variable (Binding.LocalRegions' RegionVariable), never takes. `HasOpenOrigin` and Fill's `supplied.Open` ask
     // about any open Origin (a pre-gate, an inferred value no identity refutes, two open positions keeping the earlier region).
     internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 

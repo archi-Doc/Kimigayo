@@ -265,6 +265,31 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // Binding's walks over a closed `Dup<…>.Item` chain (PLAN G140 U3), each shape sized so that a walk per path meets 2^40 visits, so the
+    // check has a deadline and fails, never hangs; its asserts end at Binding, whose walks these are. SPEC 11.8, 15.2.3: proving a group
+    // stored Property Owned walks each distinct part of its Type once per container entry on its path, whether the shared parts lie below
+    // a declaration the walk re-enters through `rc` handles or in the Property's own Type (the instance collection then reports a settable
+    // non-scalar static as a capability gap, PLAN P42). SPEC 13.6.4: a runtime test asks whether its target or operand depends on an
+    // abstract part (runtimeTest). SPEC 10.8, 6.5.2: a call's positions name the callee's variables at their polarities, a closed
+    // position none (slotFreeOption). SPEC 10.8 (DECISIONS BU-294 (b)): a generic callee's parameter met as the identical Type of its
+    // argument holds where it names no slot of the call (identityArgument).
+    [Theory]
+    [InlineData("staticHandles", 40)]
+    [InlineData("mutualHandles", 40)]
+    [InlineData("staticTuples", 40)]
+    [InlineData("runtimeTest", 40)]
+    [InlineData("slotFreeOption", 40)]
+    [InlineData("identityArgument", 40)]
+    public async Task BindingWalksOfAClosedChainFinish(string shape, int size)
+    {
+        var source = Source(shape, size);
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => MirBuildTest.Compile(source), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        var c = await run;
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
     // SPEC 9.6 (R7-N2c): member lookup's walk is linear in the layers it reads, on a chain and on a cycle, where its test may go three times round.
     [Theory]
     [InlineData(false)]
@@ -361,6 +386,58 @@ public partial class TypeDagScalingTest
             }
 
             source.Append("    return 0\n");
+            var c = CompilationTestHelper.Parse(source.ToString());
+            c.Bind();
+            return (c.Binding.NameWalkWork, c.Binding.MemberWalkWork);
+        }
+    }
+
+    // SPEC 9.5, 18.2.1, 23.3 (R7-N1 d-2, Q20 B1): a stop's repair parties are decided once, at the miss: a use stopped in a struct under N
+    // nested groups, each declaring a receiverless candidate, with N opened aliases to groups declaring one, records one
+    // QualificationRequired_Kd with path repairs (the record publishes the first few), its name and member work linear in N; N
+    // provisional Type stops whose value paths succeed are valid and record nothing.
+    [Fact]
+    public void AStopsRepairPartiesAreDecidedOnceAtTheMiss()
+    {
+        var work = new[] { 30, 60 }.Select(Work).ToArray();
+        var text = string.Join(' ', work);
+        Assert.True(work[1].Name <= (2 * work[0].Name) + 400, text);
+        Assert.True(work[1].Member <= (2 * work[0].Member) + 400, text);
+
+        var valid = new System.Text.StringBuilder("struct Value\n    public var item: i32 = 1\nopen struct Base\n    public struct Name\nstruct Derived: Base\n");
+        for (var i = 0; i < 30; i++)
+        {
+            valid.Append($"    func read{i}(Name: ref/Value) -> i32 => Name.item\n");
+        }
+
+        Assert.Empty(DiagnosticCorpus.Check(valid + "public func main() => ()").Diagnostics);
+
+        (int Name, int Member) Work(int n)
+        {
+            var source = new System.Text.StringBuilder();
+            for (var i = 1; i <= n; i++)
+            {
+                source.Append($"alias A{i}\n");
+            }
+
+            for (var i = 1; i <= n; i++)
+            {
+                source.Append($"group A{i}\n    public func marker() -> i32 => {i}\n");
+            }
+
+            for (var i = 1; i <= n; i++)
+            {
+                source.Append(' ', 4 * (i - 1)).Append(i == 1 ? "group G1" : $"public group G{i}").Append('\n');
+                source.Append(' ', 4 * i).Append($"public func marker() -> i32 => {i}\n");
+            }
+
+            var indent = new string(' ', 4 * (n + 1));
+            source.Append(' ', 4 * n).Append("public struct S\n").Append(indent).Append("public init() => ()\n").Append(indent).Append("public func marker(self) -> i32 => 0\n")
+                .Append(indent).Append("func f() -> i32 => marker()\n");
+            var record = Assert.Single(DiagnosticCorpus.Check(source.ToString(), "Library", string.Empty).Diagnostics);
+            Assert.Equal("QualificationRequired_Kd", record.Code);
+            Assert.NotEmpty(record.Repairs!);
+            Assert.All(record.Repairs!, static x => Assert.StartsWith("::", x.Edits.Single().Text, StringComparison.Ordinal));
             var c = CompilationTestHelper.Parse(source.ToString());
             c.Bind();
             return (c.Binding.NameWalkWork, c.Binding.MemberWalkWork);
@@ -705,6 +782,37 @@ public partial class TypeDagScalingTest
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
+    // R7-T3 R1 (DECISIONS BU-19): the relation's walks (RelationVisitWork, one step per pair past fittingParts and enteredParts) take the
+    // same steps at each level the rows above add, on the shapes where they grow: BindingWalksAreLinearInDistinctParts' and
+    // WalksAreLinearInDistinctParts' chains, structs and enums, AUsedLetDagIsLinearInDistinctParts' meet and
+    // InstanceChainWalksAreLinearInDistinctParts' ref. The `let` DAGs' row is below.
+    [Theory]
+    [InlineData("chain")]
+    [InlineData("chainValues")]
+    [InlineData("structs")]
+    [InlineData("structUses")]
+    [InlineData("enums")]
+    [InlineData("meet")]
+    [InlineData("ref")]
+    public void TheRelationWalksTakeTheSameStepsAtEachLevel(string shape)
+    {
+        long[] work = [.. new[] { 8, 12, 16 }.Select(n => MirBuildTest.Compile(shape switch { "meet" => LetDagUse(shape, n), "ref" => InstanceChain(shape, n), _ => Source(shape, n) }).Binding.RelationVisitWork)];
+        Assert.True(work[0] < work[1] && work[2] - work[1] == work[1] - work[0], string.Join(' ', work));
+    }
+
+    // R7-T3 part 2 (DECISIONS BU-19): the use, capture and originLets `let` DAGs: each `let`'s one fit is LocalBorrowType's use-site fit
+    // into its opened Type, which walks the pairs of its own regions once, so the steps grow by the same step at each level (the step
+    // itself, one more pair per level, is measured, not asserted).
+    [Theory]
+    [InlineData("use")]
+    [InlineData("capture")]
+    [InlineData("originLets")]
+    public void ALetDagsRelationWalkStepsGrowEquallyAtEachLevel(string shape)
+    {
+        long[] work = [.. new[] { 8, 12, 16, 20 }.Select(n => MirBuildTest.Compile(shape == "originLets" ? Source(shape, n) : LetDagUse(shape, n)).Binding.RelationVisitWork)];
+        Assert.True(work[0] < work[1] && work[3] - (2 * work[2]) + work[1] == work[2] - (2 * work[1]) + work[0], string.Join(' ', work));
+    }
+
     // A warm rebind and a warm Analyze of a used `let` DAG allocate nothing: the opening's and the walks' tables keep their capacity.
     [Theory]
     [InlineData("use")]
@@ -823,12 +931,15 @@ public partial class TypeDagScalingTest
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
 
-    // A warm rebind of a program whose Types share parts allocates nothing: the answer tables keep their capacity.
-    [Fact]
+    // A warm rebind of a program whose Types share parts allocates nothing: the answer tables keep their capacity, RetainsBorrow's
+    // (staticHandles) included.
+    [Theory]
+    [InlineData("chainValues", 16)]
+    [InlineData("staticHandles", 8)]
     [Trait("Purpose", "Allocation")]
-    public void WarmBindOfSharedTypesAllocatesNothing()
+    public void WarmBindOfSharedTypesAllocatesNothing(string shape, int size)
     {
-        var c = MirBuildTest.Compile(Source("chainValues", 16));
+        var c = MirBuildTest.Compile(Source(shape, size));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var complete = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => complete &= c.Bind().IsComplete));
@@ -837,8 +948,10 @@ public partial class TypeDagScalingTest
 
     // The source of a shape: structs storing the previous struct twice (PLAN G140), with constructions, a path read, a move and a drop;
     // enums whose two Cases carry the previous enum (storage linear in the size); a chain of generic functions, each calling the next with
-    // the Tuple of two of its argument (PLAN G153 (2)), passing a value or nothing; a body whose locals pair the previous local, over i32,
-    // a Copy parameter or a borrow.
+    // the Tuple of two of its argument (PLAN G153 (2)), passing a value or nothing; a group stored Property over the closed `Dup<…>.Item`
+    // chain, which binds as the Tuple DAG (SPEC 8.4), held by D through `rc` handles to D, or to D and E where E stores D, or the
+    // Property's own Type, given by nested calls of G's own `mk` (SPEC 6.1.1, 10.8, 11.8); a body whose locals pair the previous local, over i32, a Copy
+    // parameter or a borrow.
     internal static string Source(string shape, int size)
     {
         var text = new System.Text.StringBuilder();
@@ -888,6 +1001,24 @@ public partial class TypeDagScalingTest
                 }
 
                 return text.Append($"func f{size}<T>(x: T) -> ()\n    return\npublic func main() -> ()\n    f0<i32>(1)\n    return\n").ToString();
+            case "staticHandles" or "mutualHandles" or "staticTuples" or "runtimeTest" or "slotFreeOption" or "identityArgument":
+                var leaf = shape switch
+                {
+                    "staticHandles" => "[0 of rc/D]",
+                    "mutualHandles" => "[0 of (rc/D, rc/E)]",
+                    "slotFreeOption" or "identityArgument" => "[0 of i32]",
+                    _ => "i32",
+                };
+                var item = string.Concat(Enumerable.Repeat("Dup<", size)) + leaf + string.Concat(Enumerable.Repeat(">.Item", size));
+                return text.Append("contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n").Append(shape switch
+                {
+                    "staticHandles" => $"struct D\n    var f: Option<{item}> = .None\ngroup G\n    var s = D.init()\n",
+                    "mutualHandles" => $"struct D\n    var f: Option<{item}> = .None\nstruct E\n    var d: D = D.init()\ngroup G\n    var s = E.init()\n",
+                    "runtimeTest" => $"struct S<T>\n    public init() => ()\nfunc probe(o: rc/S<{item}>) -> bool\n    return o is S<{item}>\n",
+                    "slotFreeOption" => $"func take(x: Option<{item}>, y: i32) -> ()\n    return\nfunc call() -> ()\n    take(.None, 1)\n    return\n",
+                    "identityArgument" => $"func take<T>(x: {item}, y: T) -> ()\n    return\nfunc pass(c: {item}) -> ()\n    take(c, 1)\n    return\n",
+                    _ => $"group G\n    var s: {item} = {string.Concat(Enumerable.Repeat("mk(", size))}1{new string(')', size)}\n    func mk<T>(x: T) -> (T, T)\n        T is Copy\n        return (x, x)\n",
+                }).Append("public func main() -> ()\n    return\n").ToString();
             default:
                 text.Append(shape switch
                 {
@@ -965,6 +1096,18 @@ public partial class TypeDagScalingTest
         return text.Append($"struct D : L{depth - 1}<Option<i32>>\nfunc use(x: D.(C).Item) -> i32 => 1\n").ToString();
     }
 
+    // A chain of stored declarations (valid, SPEC 6.3.6, 11.8, 15.2.3): S(k) stores S(k-1) inline, S0 an i32, and a group stores S(depth).
+    private static string StoredChain(int depth)
+    {
+        var text = new System.Text.StringBuilder("struct S0\n    var x: i32 = 0\n");
+        for (var i = 1; i <= depth; i++)
+        {
+            text.Append($"struct S{i}\n    var a: S{i - 1} = S{i - 1}.init()\n");
+        }
+
+        return text.Append($"group G\n    var s = S{depth}.init()\n").ToString();
+    }
+
     // A deep-heir chain of a conditional conformance (valid, SPEC 8.8.1, 8.8.2, 8.6.2): L0 conforms when X is Copy, L(k) : L(k-1), and a
     // use of L(k)<i32>.(C).Item at every level.
     private static string ConditionalHeirChain(int depth)
@@ -1018,11 +1161,10 @@ public partial class TypeDagScalingTest
         [Fact]
         public void AColdBindOfAnInheritanceChainIsLinear() => ColdBindIsLinear(HeirChain);
 
-        // Z6 Revision 8 (C-462's C1): a cold Bind of HolderChain, whose publication's fixed point takes one round per holder
-        // (TheFitMarkCrossesAChainOfHoldersOneRoundPerHolder), allocates linearly in its length: no round allocates (MayWrite's member
-        // scratch is reused).
+        // SPEC 11.8, 15.2.3 (PLAN G140 U3): proving a group stored Property Owned walks a chain of declarations, each storing the one
+        // before, one path entry per level; a cold Bind of it allocates linearly in its depth.
         [Fact]
-        public void AColdBindOfAHolderChainIsLinear() => ColdBindIsLinear(HolderChain);
+        public void AColdBindOfAStoredDeclarationChainIsLinear() => ColdBindIsLinear(StoredChain);
 
         // SPEC 8.6.2, 8.8.2 (PLAN G665): a warm rebind of a conditional inheritance chain, every heir's scope and every level's
         // conditions included, allocates nothing.

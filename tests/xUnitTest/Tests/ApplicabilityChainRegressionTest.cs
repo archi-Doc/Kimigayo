@@ -103,6 +103,15 @@ public partial class ApplicabilityChainRegressionTest
         Assert.True(DiagnosticCorpus.Check(repaired).Accepted);
     }
 
+    // SPEC 14.9.2 step 2 (PLAN G1723; g586h6): a join whose Tuple places are formed part by part runs at the formed Type, the checked
+    // call bound at place 0's i32 and the reference value-read at place 1's.
+    [Fact]
+    public void AJoinFormedPlaceByPlaceRuns()
+        => ScalarEmissionTest.EmitFixture(
+            "ApplicabilityChainJoinPlaces",
+            "func identity<T>(v: T) -> T => v@move\nfunc pick(c: bool, y: i32) -> i32\n    var u: i32 = 1\n    let j = if c => (identity(1), u@ref) else => (2, y)\n    return j.0 + j.1\nrequire pick(true, 7) == 2 and pick(false, 7) == 9 else => $abort(\"places\")",
+            string.Empty);
+
     [Fact]
     public void APerCallResultDoesNotMakeTheGenericCandidateBetter()
         => ScalarEmissionTest.EmitFixture("ApplicabilityChainRank", "func make<T>(action: (ref/i32) -> T) -> i32 => 1\nfunc make(action: (ref/i32) -> ref/i32) -> i32 => 2\nfunc pick(n: ref/i32) -> ref/i32 during n => n\nrequire make(pick) == 2 else => $abort(\"rank\")", string.Empty);

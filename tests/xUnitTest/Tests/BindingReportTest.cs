@@ -141,7 +141,7 @@ public sealed class BindingReportTest
         var report = new BindingReport();
         var first = report.Add(Problem(Subject, Mismatch), [new(ProblemFactKind.Span, Subject, 1)]);
         report.Add(Problem(Other, Mismatch));
-        Assert.Equal((first, first), report.Unlink(Subject));
+        Assert.Equal((first, first, (ushort)0), report.Unlink(Subject));
         Assert.Equal(-1, report.First(Subject));
         Assert.Equal(-1, report.Find(Subject, Mismatch, 0));
         var second = report.Add(Problem(Subject, Mismatch), [new(ProblemFactKind.Span, Subject, 2)]);
@@ -167,6 +167,26 @@ public sealed class BindingReportTest
         Assert.NotEqual(attempt, report.Add(Problem(Subject, Mismatch, 1)));
     }
 
+    // The slot's record numbered past a problem beside it of its requirement (a try's failure-path record, RecordBeside, R7-P11e-2) is
+    // found at the condition it took (KeepSlot), not at 0; an abandoned attempt gives the condition back with the chain.
+    [Fact]
+    public void TheSlotsProblemIsFoundAtTheConditionItsRecordTook()
+    {
+        var report = new BindingReport();
+        var beside = report.Add(Problem(Subject, Mismatch, 1), [new(ProblemFactKind.Span, Subject, 1)]);
+        Assert.Equal(-1, report.FindSlot(Subject, Mismatch));
+        var condition = report.Condition(Problem(Subject, Mismatch), [new(ProblemFactKind.Span, Subject, 2)]);
+        Assert.Equal(2, condition);
+        var slot = report.Add(Problem(Subject, Mismatch, condition), [new(ProblemFactKind.Span, Subject, 2)]);
+        report.KeepSlot(Subject, condition);
+        Assert.NotEqual(beside, slot);
+        Assert.Equal(slot, report.FindSlot(Subject, Mismatch));
+        var chain = report.Unlink(Subject);
+        Assert.Equal(-1, report.FindSlot(Subject, Mismatch));
+        report.Restore(Subject, chain);
+        Assert.Equal(slot, report.FindSlot(Subject, Mismatch));
+    }
+
     // The attempt of a subject that had no problem leaves none, and no other subject's problem takes its place.
     [Fact]
     public void AnAbandonedAttemptOfACleanSubjectLeavesNone()
@@ -186,21 +206,20 @@ public sealed class BindingReportTest
     {
         var report = new BindingReport();
         report.Add(Problem(Subject, Mismatch), [new(ProblemFactKind.Actual, Other, report.Keep(BoundType.Boolean))]);
-        report.IdlessSites = 1;
         report.Clear();
         Assert.Equal(0, report.Count);
-        Assert.Equal(0, report.IdlessSites);
         Assert.Equal(-1, report.First(Subject));
         Assert.Equal(-1, report.Find(Subject, Mismatch, 0));
         Assert.Equal(0, report.Add(Problem(Subject, Mismatch)));
         Assert.Equal(0, report.Keep(BoundType.Boolean));
     }
 
-    // The bridge: the slot's issue names its problem, and a failure no site records as a problem has none.
+    // The bridge: the slot's issue names its problem, and a failure no site records as a problem has none (p1: Calls' fact-less Fail, R7-E5 c2-call).
     [Theory]
     [InlineData("let x: i32 = true", "TypeMismatch_Kd", true)]
     [InlineData(Import, "Unsupported_Kd", true)]
-    [InlineData("let x = missing", "UnresolvedBinding_Kd", false)]
+    [InlineData("let x = missing", "UnresolvedBinding_Kd", true)]
+    [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "UnresolvedBinding_Kd", false)]
     public void AnIssueNamesItsProblem(string source, string code, bool recorded)
     {
         var c = MinimalEmissionTest.Analyze(source);

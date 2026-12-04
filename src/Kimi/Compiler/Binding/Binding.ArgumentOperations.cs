@@ -470,8 +470,8 @@ public sealed partial class Binding
             // SPEC 10.2: where the reference does not fit but its Copy referent does, the referent is read. The conjuncts are asked in
             // that order: the reference's fit, its terminal (ReadTerminal), the terminal's fit, then whether it is a read Type (SPEC
             // 3.5.3), so no read-Type question is asked of a terminal that does not fit (G1406-75).
-            if (!fixedPattern.NamesOpenSlot && !this.FitsTypeAt(actual, pattern, source, out _, null) && this.ReadTerminal(actual, scope) is { } read &&
-                this.FitsTypeAt(read, pattern, source, out _, null) && this.IsReadType(read, scope, source))
+            if (!fixedPattern.NamesOpenSlot && !this.FitsTypeAt(actual, pattern, source, out _) && this.ReadTerminal(actual, scope) is { } read &&
+                this.FitsTypeAt(read, pattern, source, out _) && this.IsReadType(read, scope, source))
             {
                 adapted = read;
                 quality = ArgumentAdaptation.CrossSemanticsBorrow;
@@ -499,7 +499,7 @@ public sealed partial class Binding
         // A comparison's Copy read is a temporary value, even though its syntax retains ref/T.
         // Borrow that snapshot; borrowing the original storage would change left-to-right semantics.
         if (!projected && pattern.Semantics == SemanticsKind.Ref && this.ReadsReferent(source) &&
-            ScalarReferent(actual) is { } snapshot && !fixedPattern.NamesOpenSlot && this.FitsTypeAt(snapshot, pattern.Components[0], source, out _, null))
+            ScalarReferent(actual) is { } snapshot && !fixedPattern.NamesOpenSlot && this.FitsTypeAt(snapshot, pattern.Components[0], source, out _))
         {
             adapted = this.PreparedBorrowType(source, pattern);
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
@@ -705,19 +705,18 @@ public sealed partial class Binding
     }
 
     /// <summary>The `adaptations` family's one accessor (DECISIONS BU-220): a pass family, the implicit adaptation selected for an
-    /// expression (SPEC 10.2), kept in its node's module's NodeColumns at its SyntaxId (an adaptation always has its Type, so the column's
-    /// default is none); absent after a pass until the column's first write. Its members keep the names its readers use.</summary>
+    /// expression (SPEC 10.2), kept in its node's module's NodeColumns at the SyntaxId of the node its consumer takes (Grouped: a group
+    /// delivers its operand's Place, context and expected Type, SPEC 3.4.1, 14.2.2, 14.4; PLAN G814-L), so a group and the operands it
+    /// delivers have one row, whichever of them a writer or reader names (an adaptation always has its Type, so the column's default is
+    /// none); absent after a pass until the column's first write. Its members keep the names its readers use.</summary>
     private readonly struct AdaptationRows(Binding binding)
     {
         internal BoundAdaptation this[Koto node]
         {
             set
             {
-                HirTables.Of(node).Families.Adaptations.Ref(node.SyntaxId, binding) = value;
-                if (binding.RecordsFacts)
-                {
-                    binding.AdaptationBorrow(value, binding.borrows); // An adaptation is a borrow fact of its node (Binding.RawOrigins.Borrows).
-                }
+                var taken = Grouped(node);
+                HirTables.Of(taken).Families.Adaptations.Ref(taken.SyntaxId, binding) = value;
             }
         }
 
@@ -732,7 +731,7 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto node, out BoundAdaptation adaptation)
-            => (adaptation = node.SyntaxOwner is { } table ? table.Hir.Families.Adaptations.Get(node.SyntaxId, binding) : default) != default;
+            => (adaptation = Grouped(node) is { SyntaxOwner: { } table } taken ? table.Hir.Families.Adaptations.Get(taken.SyntaxId, binding) : default) != default;
     }
 
     /// <summary>The `receiverOperations` family's one accessor (DECISIONS BU-220): a working-state family, the receiver or storage

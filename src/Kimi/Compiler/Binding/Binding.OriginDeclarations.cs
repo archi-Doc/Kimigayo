@@ -48,7 +48,7 @@ public sealed partial class Binding
         => this.HeldSlotOccurrence(type, slot) is var variance && variance == OriginVariance.Unused ? OriginVariance.Invariant : variance;
 
     // SPEC 15.3.5 (R7-P7b-2, B's ruling (m)): the variance of a Type's Type part `index` in PartsOf's numbering (a precondition), the one
-    // every walk over a Type's parts reads for a Type part (Relate, CollectCallRelations, Occurrences, PlaceCommonType, ComponentPolarity,
+    // every walk over a Type's parts reads for a Type part (Relate, Occurrences, PlaceCommonType, ComponentPolarity,
     // RequirementPart; B's ruling (z15)): an own component's ComponentVariance, a held Type slot's HeldSlotVariance, in design-b3a §3e's
     // numbering (the held Origin slots first). `use` and `comparison` are the reading site's relation scope, which ComponentVariance's
     // layer arm reads (B's ruling (z14)); `null, default` is the binder's declaring scope.
@@ -185,6 +185,13 @@ public sealed partial class Binding
             : type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentVariance(type, index, binding)
             : type.Symbol?.Schema?.Origins[index].Variance ?? OriginVariance.Invariant;
 
+    // The parts OccurrenceVariance's walk visited in the latest pass: one per Occurrences call, its root or a part FirstVisit admits.
+    private int occurrenceVisits;
+
+    /// <summary>Gets the parts OccurrenceVariance's walk (Occurrences) visited in the latest pass, its root or a part FirstVisit admits,
+    /// which the scaling checks read.</summary>
+    internal int OccurrenceWork => this.occurrenceVisits;
+
     // SPEC 15.3.5: the variance of a target's occurrences in `type` (a meet operand included), each position's variance composed from the
     // Type's own as RelationWalk composes it (ComponentVariance, OriginArgumentVariance); equal occurrences keep their variance, different
     // ones are invariant, and none is Unused (JoinVariance). The targets: `atom`, an Origin (named in any operand), and `parameter`, a Type
@@ -208,6 +215,7 @@ public sealed partial class Binding
 
         static OriginVariance Occurrences(BoundType type, BoundOrigin? atom, BoundType? parameter, OriginVariance polarity, Binding? binding, OriginVariance seen, Binding owner, uint query)
         {
+            owner.occurrenceVisits++;
             if (!type.CarriesOriginOrSlot)
             {
                 return seen;

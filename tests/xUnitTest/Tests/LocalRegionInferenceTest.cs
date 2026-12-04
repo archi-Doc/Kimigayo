@@ -326,10 +326,11 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [Fact]
     public void TheS3DemosComparisonIsItsBodysRow() => Assert.Empty(DiagnosticCorpus.Check(S3Demo).Diagnostics);
 
-    // C4: V, SPEC 15.3.6 under the owner's O-544 (b): the S3 demo without its premise, `let` and `var`. The Function input's k has the
-    // lower bounds s and w, and w reads k back, so w stays that variable and is no proven lower bound: k has no candidate and stays a
-    // region (the body's open region), and w is x.source and k. The comparison row `k.source outlives s` and the return's
-    // `k outlives x.source` are chains with an inferred end (15.6.5), no record (R7-O2 A4-L; o544 ruling 2).
+    // C4: V, SPEC 15.3.6 with D-1641, 15.6.5 under the owner's O-544 (b): the S3 demo without its premise, `let` and `var`. The
+    // Function input's k has the lower bounds s and w, and w reads k back, so w stays that variable, neither a proven lower bound nor
+    // one s must be proven to outlive: k's candidate is s, and w is x.source and k. k is an inferred region of demo's body that no edge
+    // enters, its candidate never read there, in the `let` form too (the owner's O-646 R2). The comparison row `k.source outlives s`
+    // and the return's `k outlives x.source` are chains with an inferred end, no record (R7-O2 A4-L; o544 ruling 2).
     [Theory]
     [InlineData("let")]
     [InlineData("var")]
@@ -341,8 +342,8 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
 
     // SPEC 15.3.6, 15.4.4 (R7-O2 A4-L): an annotated `let` local's omitted slots are regions whose values its declaration fixes, each
     // the candidate of its own row over the declaration's bounds, a sibling region read as its candidate in turn, and one that reads
-    // back staying that variable, no proven lower bound (FixDeclaredRegions; the owner's O-544 (b)). Each row's records by code,
-    // labelled from SPEC before any run.
+    // back staying that variable, neither a proven lower bound nor one a contravariant candidate must be proven to outlive
+    // (FixDeclaredRegions; the owner's O-544 (b); D-1641). Each row's records by code, labelled from SPEC before any run.
     [Theory]
     // s3_swap: V, as the S3 demo with its components swapped; the slot order changes nothing (15.3.6).
     [InlineData(S3Signature + "    let pair: ((View<T>{k}) -> (), View<T>{w}) = (sink@move, x@move)\n        origin k.source outlives w.source\n    return pair.1@move\n", "clean")]
@@ -357,8 +358,8 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     // (15.6.5 Unknown).
     [InlineData(SibRev + "p" + SibRevBody, "clean")]
     [InlineData(SibRev + "q" + SibRevBody, "1*UnprovenOriginRelation_Kd")]
-    // C5's s3_ref: V, 15.3.6 under O-544 (b): as C4, the Function input's k has no candidate and stays a region, and w is l@ref's
-    // Borrow and k; no chain from k reaches a fixed end, so no record (o544 ruling 2).
+    // C5's s3_ref: V, 15.3.6 with D-1641 under O-544 (b) and O-646 R2: as C4, k's candidate is s, unread in demo's body, and w is l@ref's
+    // Borrow and k; no edge enters k, an inferred region (15.6.5), so no chain passes it to a fixed end: no record (o544 ruling 2).
     [InlineData(S3ViewInit + "func demo(anchor: ref/i32 during s, sink: (View<i32> during s) -> ()) -> i32\n    let l = 5\n    let pair: (View<i32>{w}, (View<i32>{k}) -> ()) = (View<i32>.init(l@ref), sink@move)\n        origin k.source outlives w.source\n    return pair.0.data@follow\n", "clean")]
     // C5's cl_cut: I, 15.3.6 with 15.6.5 Refuted: the sibling clause replaced by one on another local's `var` region, k is at least s by
     // its fit and at most v's region, which holds l@ref.

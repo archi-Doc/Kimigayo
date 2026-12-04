@@ -274,8 +274,12 @@ public sealed partial class Binding
         }
     }
 
-    private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, bool applyingOrigins = false)
+    // The projection's former. Where it forms nothing, `recorded` says where its failure is recorded, which a miss through it reads
+    // (FailUnselected): the projection itself (a cycle, an unapplied family, a hidden member, an ambiguity, the limit's refusal), another
+    // node it rests on (the Contract reference or `.(C)`, the receiver's lookup or Type), or none (null: the miss records).
+    private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
     {
+        recorded = null;
         if (TypeSpelling(syntax.Right) is not { } name)
         {
             return null;
@@ -289,7 +293,14 @@ public sealed partial class Binding
             // nothing; one naming no Contract is the path's failing step, missing there.
             if (this.ProjectionQualifier(qualified, scope) is not { } contract)
             {
-                return WrittenReference(qualified.Right) is { BindingFailure: not BindingFailure.None } ? null : this.FailMissing(qualified, scope, BindingFailure.MissingType, null);
+                if (WrittenReference(qualified.Right) is { BindingFailure: not BindingFailure.None } reference)
+                {
+                    recorded = reference;
+                    return null;
+                }
+
+                recorded = qualified;
+                return this.FailMissing(qualified, scope, BindingFailure.MissingType, null, null);
             }
 
             qualifier = contract;
@@ -301,6 +312,7 @@ public sealed partial class Binding
         var receiverPath = this.NamePath(receiver, scope);
         if (receiverPath.End is PathEnd.QualificationStop or PathEnd.Ambiguous)
         {
+            recorded = receiverPath.Recorded;
             return null;
         }
 
@@ -313,11 +325,13 @@ public sealed partial class Binding
         var type = this.SubjectType(receiver, receiverSymbol, scope);
         if (type is null || type.Semantics != SemanticsKind.Owner)
         {
+            recorded = type is null ? receiver : null; // The receiver's BindType failed there.
             return null;
         }
 
         if (this.ProjectsThroughItsOwnClause(syntax, type, scope))
         {
+            recorded = syntax;
             return this.Record(syntax, BindingFailure.Cycle, [], unresolved: true);
         }
 
@@ -335,10 +349,14 @@ public sealed partial class Binding
                 if (member.Hidden is { } hidden)
                 {
                     this.PublishHiddenMember(syntax, hidden); // SPEC 9.4: a member Type of the normal form inaccessible from the use.
+                    recorded = syntax;
                 }
                 else
                 {
-                    this.ReadIdentityLimit(syntax, scope, search.MissRead); // SPEC 8.3.3: a miss over cut rows is the limit's
+                    // SPEC 8.3.3: a miss over cut rows is the limit's; the site rests on the limit's refusal (ReadIdentityLimit's
+                    // RestOnPart), so the miss records nothing more (N1D-5); nor does an ambiguity FindAssociated recorded here,
+                    // which an access over the projection reads (Member, ConstructorMember; R7-M239).
+                    recorded = this.ReadIdentityLimit(syntax, scope, search.MissRead) || search.Alternative is not null ? syntax : null;
                 }
 
                 return null;
@@ -350,6 +368,7 @@ public sealed partial class Binding
 
         if (this.UnappliedFamily(associated.Declaration, applyingOrigins))
         {
+            recorded = syntax;
             return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
         }
 
@@ -690,40 +709,21 @@ public sealed partial class Binding
     // (DECISIONS BU-50): nothing specifies the binding, Binding rejected it (state 3), or an inherited path's base gives none, its base
     // clause substitutes none or its sources disagree. Undecided (R7-C2e2 e2-5b, design R3.3.5, CC-63; SPEC 8.5.5): no Type because the
     // binding itself is not decided yet, each arm's own fact, never the pass-wide flag or a hold: an inference hole before the pass's
-    // inference is ready or whose batch is not published, a revisit, or an inferred binding's evidence with no image yet.
+    // inference is ready or whose batch is not published, a revisit, or an inferred binding's evidence with no image yet. Failed
+    // (DECISIONS R7-M233): no Type because Binding rejected the binding, the owner's fact: its conformance refused, its formation failed
+    // (state 3) or an inferred binding on an inline cycle; an inherited path's is its source's.
     private ProjectionOutcome ResolveAssociated(BoundConformancePath path, BoundRequirement associated)
     {
         var pending = this.AssociatedEvidencePending;
         if (this.RefusedConformance(path))
         {
-            return Answer(null, false, false);
+            return Answer(null, false, false) with { Failed = true };
         }
 
         if (path.InheritedFrom is not null)
         {
-            BoundType? inheritedResult = null;
-            for (var s = 0; s < path.InheritedSourceCount; s++)
-            {
-                var source = path.InheritedSource(s);
-                foreach (var original in source.Contract.Contract!.AssociatedStorage)
-                {
-                    if (original.Symbol != associated.Symbol || this.SubstituteRequirementContract(original.Contract, path.InheritedBase!) != associated.Contract)
-                    {
-                        continue;
-                    }
-
-                    var answer = this.ResolveAssociated(source, original);
-                    if (answer.Type is not { } inherited || this.StoredType(inherited, path.InheritedBase!) is not { } current ||
-                        (inheritedResult is not null && !this.SameCompleteType(inheritedResult, current)))
-                    {
-                        return answer with { Type = null };
-                    }
-
-                    inheritedResult = current;
-                }
-            }
-
-            return Answer(inheritedResult, pending, false);
+            var inherited = this.InheritedBindingSource(path, associated, out var refusal);
+            return refusal ?? Answer(inherited?.Type, pending, false);
         }
 
         // Refinement paths have exactly the root declaration's D + P environment.
@@ -755,7 +755,7 @@ public sealed partial class Binding
                 // An inference hole whose batch is not published yet is undecided; a conflict, an inline cycle or no inferred Type is none.
                 if (!batch.Published || binding.InferenceConflict || binding.InlineCycle || binding.Inferred is null)
                 {
-                    return Answer(null, pending, !batch.Published);
+                    return Answer(null, pending, !batch.Published) with { Failed = batch.Published && binding.InlineCycle };
                 }
 
                 if (this.FormationRead)
@@ -827,10 +827,44 @@ public sealed partial class Binding
             binding.Result = null;
         }
 
-        return Answer(read, pending, revisited);
+        return Answer(read, pending, revisited) with { Failed = binding.State == 3 };
 
         static ProjectionOutcome Answer(BoundType? type, bool incomplete, bool undecided)
             => new(type, null, incomplete, null, default, Completion.Provisional) { Undecided = undecided };
+    }
+
+    // SPEC 8.6.2, 8.9.2 (DECISIONS R7-M232): the source path and original identity an inherited path's binding of `identity` comes from,
+    // with that binding on the base clause's instance. Each source's identity the base clause substitutes to `identity` is read
+    // (ResolveAssociated): agreeing sources give the first source (the Type as last read), no such identity gives none, and a source with
+    // no Type, one the base clause substitutes none for, or one that disagrees gives none, its outcome with no Type in `refusal`. The one
+    // owner of which source and which original identity: the path-level ResolveAssociated reads it, and so does the inline walk's heir node.
+    private (BoundConformancePath Source, BoundRequirement Original, BoundType Type)? InheritedBindingSource(BoundConformancePath path, BoundRequirement identity, out ProjectionOutcome? refusal)
+    {
+        (BoundConformancePath Source, BoundRequirement Original, BoundType Type)? agreed = null;
+        refusal = null;
+        for (var s = 0; s < path.InheritedSourceCount; s++)
+        {
+            var source = path.InheritedSource(s);
+            foreach (var original in source.Contract.Contract!.AssociatedStorage)
+            {
+                if (original.Symbol != identity.Symbol || this.SubstituteRequirementContract(original.Contract, path.InheritedBase!) != identity.Contract)
+                {
+                    continue;
+                }
+
+                var answer = this.ResolveAssociated(source, original);
+                if (answer.Type is not { } inherited || this.StoredType(inherited, path.InheritedBase!) is not { } current ||
+                    (agreed is { } first && !this.SameCompleteType(first.Type, current)))
+                {
+                    refusal = answer with { Type = null };
+                    return null;
+                }
+
+                agreed = agreed is { } earlier ? earlier with { Type = current } : (source, original, current);
+            }
+        }
+
+        return agreed;
     }
 
     // The binding's formation from its candidates (ResolveAssociated): one Type, or none.

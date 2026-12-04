@@ -5,10 +5,9 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Call relations (SPEC 15.6.1, 15.6.5, 10.1): the Origin relations of a selected call, formed after selection at their own sources
-// (the receiver's and each argument's fit to its completed parameter Type, CallFitRow, then each substituted clause and a Within row,
+// (the receiver's and each argument's fit to its completed parameter Type, CallFitRow, then each substituted clause,
 // FormCallClauses) as rows of the body, which A5 judges (FormBodyRelation; R7-O1: Binding judges no call position and records none), a
-// fit's `==` with the input that fixed its equality (FixedBy); and the bounds its fits give omitted Origins (CollectFitBounds). Its input
-// fits and its substituted clauses that relate an input raw layer's Origin to another form the call's raw fits (rawFits; G147 ruling 75).
+// fit's `==` with the input that fixed its equality (FixedBy); and the bounds its fits give omitted Origins (CollectFitBounds).
 // Files: this one; .Records.cs (the Origin records).
 public sealed partial class Binding
 {
@@ -137,7 +136,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.4, 10.7: the bounds that a selected call's fits give the Origins omitted in open initializers at the Function Type
-    // positions that CollectCallRelations leaves to applicability. Applicability compares such a position as a whole contract and
+    // positions that a call's fit (FormCallFitRows) leaves to applicability. Applicability compares such a position as a whole contract and
     // finds the Origin satisfiable (FitsOriginOutlives); the same fit of each selected input, collected at its source as the call's
     // judgment is, records the value as the Origin's bound.
     private void CollectFitBounds(ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount)
@@ -168,7 +167,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3: the declared relations of a selected call, or of a value call's named callee (ValueCalls),
     // as rows of the body (FormBodyRelation), which A5 judges: each substituted clause of the callee's at the first input whose parameter
-    // names its longer Origin, with the raw fit it summarizes, a constructor's owner Type's clauses (RequireResultClause) and a Within row.
+    // names its longer Origin and a constructor's owner Type's clauses (RequireResultClause).
     // `operations` holds the arguments' and, last, the receiver's; `solved` is the call's solve, whose published Marked fact a clause over
     // a marked variable rests on (rule W, SPEC 23.1.2).
     private void FormCallClauses(InvocationKoto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType? declaringType, OriginInference? solved)
@@ -189,13 +188,6 @@ public sealed partial class Binding
                 var longer = this.SubstituteClauseOrigin(relation.Longer, selected, origins, inputs, declaringType);
                 var shorter = this.SubstituteClauseOrigin(relation.Shorter, selected, origins, inputs, declaringType);
                 this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax));
-
-                // G147 ruling 75 Q-B: a clause letting another Origin outlive (or equal) an input raw layer's Origin summarizes a fit the
-                // callee may make into that layer, so the call forms that raw fit (the second source of rawFits, by its one entry rule).
-                if (this.InputRawLayerStates(selected, signature, relation.Shorter) || (relation.Equality && this.InputRawLayerStates(selected, signature, relation.Longer)))
-                {
-                    this.AddRawFit(this.rawFits, shorter, longer, relation.Equality);
-                }
             }
         }
 
@@ -212,13 +204,6 @@ public sealed partial class Binding
                 var shorter = this.SubstituteStoredOrigin(relation.Shorter, owner.Declaration, (BoundOrigin[])declaringType.OriginArguments);
                 this.RequireResultClause(call, longer, shorter, relation.Equality, relation.Syntax);
             }
-        }
-
-        if (this.StatedWithin(selected, operations, out var storage) is { } within && selected.BoundSymbol!.Type?.Origin is { } result)
-        {
-            // SPEC 5.6, 5.7 (D14): the result of an operation whose catalog row names Within lies within the Origin its argument states.
-            var bound = this.SubstituteClauseOrigin(result, selected, origins, inputs, declaringType);
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, storage, BindingDeadline.BodyOrigins, null, within, bound));
         }
     }
 
@@ -253,24 +238,48 @@ public sealed partial class Binding
 
         var pattern = operation.ParameterIndex >= 0 && operation.ParameterIndex < selected.Parameters.Count ? this.ParameterOf(signature, operation.ParameterIndex) : null;
         var context = new CallFit(selected, signature, operations, argumentCount, at, parameter);
-        this.CollectCallRelations(adapted, parameter, pattern, false, context, null);
-    }
 
-    // SPEC 15.6.1: the Origin positions of a fit, in the order of the outer borrow layer, the Semantics target, then slots and Type
-    // arguments, each with the variance of the relation table; `pattern` follows the uninstantiated parameter while it has the same
-    // structure, so that a fresh Origin's equality can be related to the input that fixed it; `slot` is the callee's Type parameter
-    // whose solution holds the positions below it, so that an equality with that solution is related to the input that fixed it.
-    private void CollectCallRelations(BoundType actual, BoundType expected, BoundType? pattern, bool invariant, in CallFit context, BoundType? slot)
-    {
-        if (actual.Kind == BoundTypeKind.Function || actual.Components.Count != expected.Components.Count || actual.OriginArguments.Count != expected.OriginArguments.Count)
+        // SPEC 15.6.1 (DECISIONS R7-M236): the fit is walked once, comparing no Origin binding (Everywhere), and its rows are read from
+        // the walk's parts and positions (FormCallFitRows). A call's fit is judged at the call, in no comparison. The selected input's
+        // structural fit held at applicability (FitsStructuralPartAt: a Never argument by SPEC 3.8's root rule, NeverFits, which relates
+        // nothing), so a failure here (a Shape end or FitOuterOrigins' Mismatch) is a broken contract, never a silent loss of rows.
+        var (parts, positions) = (this.relationParts, this.relationPositions);
+        var (start, positionStart) = (parts.Count, positions.Count);
+        var walk = new RelationWalk(this, this, at, this.comparisonFacts, parts, positions, OriginPart.Everywhere);
+        if (!NeverFits(adapted) && !walk.Fits(adapted, parameter))
         {
-            return; // SPEC 10.7: a Function Type is a whole contract, compared during applicability.
+            this.Fail(at, BindingFailure.Internal);
+        }
+        else if (parts.Count > start)
+        {
+            this.FormCallFitRows(start, pattern, null, false, context);
         }
 
-        if (ReferenceEquals(actual, expected))
+        parts.RemoveRange(start, parts.Count - start);
+        positions.RemoveRange(positionStart, positions.Count - positionStart);
+    }
+
+    // SPEC 15.6.1: the rows of a selected call's fit, read from its walk's parts per path, as W6's walk of each path formed them: part
+    // `index` and its own parts, with each Origin position as a row (CallFitRow), in the walk's order (the outer borrow layer, the
+    // Semantics target, then slots and Type arguments). `pattern` follows the uninstantiated parameter while it has the part's
+    // structure, none below a contravariant step, so that a fresh Origin's equality can be related to the input that fixed it; `slot` is
+    // the callee's Type parameter whose solution holds the part, so that an equality with that solution is related to the input that
+    // fixed it. A repeat (RelationPart.Same) reads its first meeting's parts again under this path; the obligations' set takes a
+    // repeated row once. A Function part is a whole contract, compared during applicability (SPEC 10.7), and a pair identity discharges
+    // has no part. An `==` names its ends in W6's order (FixedBy reads the shorter end): the relation's pair's (Oriented) at a
+    // contravariant part, and below it, where `swapped`, at the invariant parts it reaches; the walk names the fit's actual side's end
+    // first there. One TermWalkWork step per part read, re-reads included.
+    private void FormCallFitRows(int index, BoundType? pattern, BoundType? slot, bool swapped, in CallFit context)
+    {
+        var part = this.relationParts[index];
+        if (part.Same != 0)
         {
-            // An interned Type is a DAG (DECISIONS BU-19): one part relates each of its Origins to itself, which forms no row
-            // (FormBodyRelation), so a shared part is never walked again along each of its paths (PLAN G1115).
+            this.FormCallFitRows(part.Same - 1, pattern, slot, swapped, context);
+            return;
+        }
+
+        if (part.Actual.Kind == BoundTypeKind.Function)
+        {
             return;
         }
 
@@ -280,52 +289,28 @@ public sealed partial class Binding
             slot = pattern;
         }
 
-        if (pattern is not null && (pattern.Kind != actual.Kind || pattern.Components.Count != actual.Components.Count || pattern.OriginArguments.Count != actual.OriginArguments.Count))
+        if (pattern is not null && (pattern.Kind != part.Actual.Kind || pattern.Components.Count != part.Actual.Components.Count || pattern.OriginArguments.Count != part.Actual.OriginArguments.Count))
         {
             pattern = null;
         }
 
-        // A call's fit is judged at the call, in no comparison (default); it places the argument, so it forms its raw fits (rawFits).
-        if (this.FitOuterOrigins(actual, expected, context.At, context.At, default, this.rawFits, invariant) is (OuterOriginFit.Relation, var longer, var shorter))
-        {
-            // SPEC 8.1.2, 15.6.5: a pair layer's slot, `o` included, exists only in its binder's borrow cases.
-            var variable = pattern is null ? null : this.OuterOrigin(pattern);
-            var condition = SlotCondition(actual, this, context.At, default);
-            this.FormBodyRelation(this.CallFitRow(context, longer, shorter, invariant, variable, slot) with { Condition = condition });
-        }
-
-        var (actualParts, expectedParts) = (this.PartsOf(actual), this.PartsOf(expected));
+        swapped = part.Variance == OriginVariance.Invariant ? swapped : part.Variance == OriginVariance.Contravariant;
         var patternParts = pattern is null ? (TypeParts?)null : this.PartsOf(pattern);
-        for (var i = 0; i < actualParts.Origins.Count; i++)
+        for (var p = part.PositionStart; p < part.PositionEnd; p++)
         {
-            var variance = this.OriginArgumentVariance(actual, i, this);
-            var both = invariant || variance is OriginVariance.Invariant or OriginVariance.Unused;
-            if (both || variance == OriginVariance.Covariant)
-            {
-                this.FormBodyRelation(this.CallFitRow(context, actualParts.Origins[i], expectedParts.Origins[i], both, patternParts?.Origins[i], slot));
-            }
-            else
-            {
-                this.FormBodyRelation(this.CallFitRow(context, expectedParts.Origins[i], actualParts.Origins[i], equality: false, patternParts?.Origins[i], slot));
-            }
+            var position = this.relationPositions[p];
+            var (longer, shorter) = position.Equality && swapped ? (position.Shorter, position.Longer) : (position.Longer, position.Shorter);
+            var variable = pattern is null ? null : position.Index < 0 ? this.OuterOrigin(pattern) : patternParts!.Value.Origins[position.Index];
+            this.FormBodyRelation(this.CallFitRow(context, longer, shorter, position.Equality, variable, slot) with { Condition = position.Condition });
         }
 
-        // SPEC 15.3.5: a part's variance is PartVariance's, the canonical table, read at the call (B's ruling (z15) 1).
-        for (var i = 0; i < actualParts.Types.Count; i++)
+        // The parts follow the components in order, each naming its own (RelationPart.Component); a step is contravariant where
+        // neither end is invariant and the variance turns.
+        for (var child = index + 1; child < part.End; child = this.relationParts[child].End)
         {
-            var variance = this.PartVariance(actual, i, this, context.At, default);
-            if (invariant || variance is OriginVariance.Invariant or OriginVariance.Unused)
-            {
-                this.CollectCallRelations(actualParts.Types[i], expectedParts.Types[i], patternParts?.Types[i], true, context, slot);
-            }
-            else if (variance == OriginVariance.Covariant)
-            {
-                this.CollectCallRelations(actualParts.Types[i], expectedParts.Types[i], patternParts?.Types[i], false, context, slot);
-            }
-            else
-            {
-                this.CollectCallRelations(expectedParts.Types[i], actualParts.Types[i], null, false, context, slot);
-            }
+            var next = this.relationParts[child];
+            var turns = part.Variance != OriginVariance.Invariant && next.Variance != OriginVariance.Invariant && next.Variance != part.Variance;
+            this.FormCallFitRows(child, turns ? null : patternParts?.Types[next.Component], slot, swapped, context);
         }
     }
 
@@ -371,21 +356,6 @@ public sealed partial class Binding
         }
 
         return null;
-    }
-
-    // Whether a raw layer of one of the callee's parameter Types states `origin` (a meet's operand included): a test of their Origin
-    // summaries' RawNodes.
-    private bool InputRawLayerStates(FunctionKoto selected, in FnSig signature, BoundOrigin origin)
-    {
-        for (var i = 0; i < selected.Parameters.Count; i++)
-        {
-            if (this.ParameterOf(signature, i) is { } type && Array.IndexOf(this.SummaryOf(type).RawNodes, origin) >= 0)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // The first input, receiver first, whose parameter Type names `origin`.

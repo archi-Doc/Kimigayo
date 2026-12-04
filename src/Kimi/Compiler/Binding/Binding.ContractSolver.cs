@@ -119,7 +119,7 @@
 //   ArchitectureRulesTest): NormalizeProofConstraint, NormalizeProofType (W1); ClassForm (as MemberOf: Complete without an identity
 //   premise in the view, else the view's table's W7; a re-entered build answers the Type itself, Provisional, and keeps nothing; forms
 //   are kept by their table alone; R7-C2c2 c2-4b, whose deletion of SubstituteIdentity and IdentityPremise left W7 for W2 and W3);
-//   ContractType, ContractPart, ContractTypeCore, ContractLength, ApplyContractEnvironment, SubstituteContractReference, and
+//   ContractType, ContractPart, ContractTypeCore, ContractLength, SubstituteContractReference, and
 //   InstantiatedContract and the ContractConstraint overload taking a `ref Completion`, each meeting its parts' into it (W4; G1406-31:
 //   the walk's supply memo keeps a Complete supply alone, SupplyOf, from ContractSupply's empty meet);
 //   ProjectionSpecification, ResolveAssociated(receiver), BuiltinArithmeticOutput's and FixedArrayIteratorType's gates (W5);
@@ -132,7 +132,7 @@
 //   publication of the source states (SourceStates resets them at each), so every table kept here lives one publication.
 // - Within a member an unthreaded call counts as Complete, so a member calls only these besides the members above, each pure or
 //   final in the capability phase; each change to a member is reviewed against this list: the view's reads (HasTypeIdentity,
-//   EnclosingContractSelf, a chain environment's sets), FactStates, NegateConstraint, InternConstraint, interning and Type rewriting
+//   EnclosingContractSelf, ContractEnvironment, a chain environment's sets), FactStates, NegateConstraint, InternConstraint, interning and Type rewriting
 //   (TyCtxt.Rebuild, Intern, HeldContext, HeldType, InterpolationBound, WithContext, RentTypes, StoredType and SubstituteType where
 //   they return a Type), the static gates (KimiLibraryCatalog.IsArithmeticContract, WitnessGroup), SubstituteStoredOrigins (declared
 //   Origins), SelectConformance for a query by declaration (final after the InheritedConformances query, Binding.cs's

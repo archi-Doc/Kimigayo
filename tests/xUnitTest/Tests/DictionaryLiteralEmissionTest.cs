@@ -12,6 +12,8 @@ public class DictionaryLiteralEmissionTest
     [InlineData("Inferred", "let entries = [1: 10, 2: 20]\nif entries.length == 2 and entries[1] == 10 and entries[2] == 20 => Console.writeLine(\"ok\")")]
     [InlineData("Strings", "let entries: Dictionary<i32, string> = [1: \"first\", 2: \"second\"]\nConsole.writeLine(entries[1])\nConsole.writeLine(entries[2])", "first\nsecond\n")]
     [InlineData("Order", "func key(value: i32) -> i32\n    Console.writeLine(\"key\")\n    return value\nfunc value() -> i32\n    Console.writeLine(\"value\")\n    return 1\nlet entries = [key(1): value(), key(2): value()]", "key\nvalue\nkey\nvalue\n")]
+    // PLAN G1123 (a): an empty value waits for the value Type its siblings form (SPEC 4.3.1).
+    [InlineData("EmptyValue", "let w = [1: [2], 2: []]\nrequire w[1].length == 1 and w[2].length == 0 else => $abort(\"dict\")\nConsole.writeLine(\"ok\")")]
     public void NonemptyLiteralsConstructEntriesInOrder(string name, string source, string expected = "ok\n")
         => ScalarEmissionTest.EmitFixture("DictionaryLiteral" + name, source, expected);
 

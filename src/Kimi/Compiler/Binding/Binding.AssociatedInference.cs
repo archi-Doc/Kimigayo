@@ -11,10 +11,13 @@ public sealed partial class Binding
 
     private readonly List<ProblemFact> inferenceFacts = []; // An inference hole's facts, kept across passes (InferenceFacts).
 
-    // InferredEvidence's tables (DECISIONS BU-19), one query per answer: the (requirement part, formed part) pairs it read and
-    // JoinEvidence's joins. An answer formed inside another (a ContractType of a source) only evicts the outer's entries, which the outer
-    // then reads again: a reread adds a part the image already joined, and a join is idempotent.
+    // InferredEvidence's tables (DECISIONS BU-19), one query per answer. The (requirement part, formed part) pairs it read: its contract
+    // (InferredEvidence's, each pair read once per answer), which an answer formed inside another (a ContractType of a source) keeps in its
+    // own frame (DECISIONS BU-285).
     private readonly TypeMemo<(BoundType Required, BoundType Formed), byte> evidencePairs = new();
+
+    // JoinEvidence's joins: an answer is a function of the pair and of the binding's part (`normal`), fixed in an InferredEvidence query,
+    // so a kept join is the one recomputing it would give, and an answer formed inside another has its own frame.
     private readonly TypeMemo<(BoundType Left, BoundType Right), BoundType> evidenceJoins = new();
 
     // The pass's inference sources, each path whose consumer list (BoundConformancePath.InferenceConsumers) this pass filled, in the order
@@ -786,7 +789,7 @@ public sealed partial class Binding
 
         internal Dictionary<BindingSymbol, List<AssociatedEvidence>> Evidence { get; } = new(ReferenceEqualityComparer.Instance);
 
-        internal Dictionary<(BoundType Type, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract), (BoundType Image, ResolutionHops? Hops, bool Deferred, uint Query)> Normalized { get; } = new();
+        internal Dictionary<(BoundType Type, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract), (BoundType Image, bool Deferred, uint Query)> Normalized { get; } = new();
 
         internal Dictionary<(BoundConformancePath Path, BoundType Type), bool> Holes { get; } = new();
 

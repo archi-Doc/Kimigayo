@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 //   version) and per pass (ResetPass); the runs, a new one whenever the program pass asks for it (VerifyEarlyReads); the library's
 //   freeze (FreezeLibrary: verify, stamp, publish); each pass's steps in order
 //   over its module set (BindingPass); each pass's part of the per-pass collections (PassPart: the published lists, the local-region
-//   graph, the slots' keepers, the Contract shapes, the effect bounds, the import declarations, the prune steps' sets, the contract
+//   graph, the Contract shapes, the effect bounds, the import declarations, the prune steps' sets, the contract
 //   solver's Closure(view) entries and the documents' unnamed aliases), handed over as the fields every step writes (EnterPass);
 //   R1.1's one composition point per aggregate: the composed views, the program part then the library layer's, and the Bind's Result
 //   (ComposeResult); a keyed collection's one find (PassPart.Find) and the one level order of the keyed parts and the interners
@@ -98,8 +98,8 @@ public sealed partial class Binding
     // The one currency rule: a stamp is current when it equals its counter's value or is Frozen. A counter that could reach a Frozen
     // value skips it: the run counter's uint image (BeginRun) and the requirement counter (SolveOriginRequirements); the edit counter
     // (ulong) and the region version (one run's bounds) stay far below theirs. Every stamp compared with a counter is read here: a
-    // declaration query's (BindingSymbol), a stamped column's (StampedColumn), an instance's ADT (Instance), a VTable (FillVTable), a local
-    // region (LocalRegionSources) and a slot's keepers (Keepers). Not ImplTable's objects, current by their own store's Pass, and not an
+    // declaration query's (BindingSymbol), a stamped column's (StampedColumn), an instance's ADT (Instance), a VTable (FillVTable) and a
+    // local region (LocalRegionSources). Not ImplTable's objects, current by their own store's Pass, and not an
     // Origin requirement work, active only in its own call. Only S1-1's freeze writes Frozen; until then no stamp holds it.
     internal static bool Current(ulong stamp, ulong counter) => stamp == counter || stamp == Frozen;
 
@@ -144,12 +144,14 @@ public sealed partial class Binding
 
         this.regionVersion = 0;
         this.valueInVersion = -1;
-        this.borrowVersion = 0;
         this.signatureWalks = 0;
         this.duplicateSteps = 0;
         this.memberWalks = 0;
         this.unreadIdentityWork = 0;
         this.termWalks = 0;
+        this.relationVisits = 0;
+        this.substitutedPartVisits = 0;
+        this.occurrenceVisits = 0;
         this.slotWalks = 0;
         this.slotVariables = 0;
         this.baseSteps = 0;
@@ -260,7 +262,6 @@ public sealed partial class Binding
         this.Library.Kotonoha.Syntax.Hir.Families.Freeze(this);
         this.FreezeLocalRegions();
         this.FreezeRequirementWorks();
-        this.FreezeKeepers();
         this.Library.Layer.TypeCount = this.types.TypeCount;
         this.Library.Kotonoha.Syntax.Freeze(); // Last: also the seal of the layer's interner levels (KimiLibrary.Frozen; PLAN G949 Stage 2 U4).
         return true;
@@ -281,7 +282,7 @@ public sealed partial class Binding
         this.BindBodies();
         this.ValidateBoundDeclarations(mode);
         this.Check(mode);
-        this.borrowsComplete = true; // RetentionState's complete value from here: no borrow writer runs after Check (Binding.RawOrigins.Borrows.cs).
+        this.retentionComplete = true; // RetentionState's complete value from here: the pass's bodies are bound and checked (Binding.Retention.cs).
         if (pass.Library is not null)
         {
             // The library module's place in the pass's set, never which pass runs (RB1): the facts a later pass would otherwise form
@@ -306,15 +307,15 @@ public sealed partial class Binding
     // ends the capability epoch): each pass's start, and a refused library pass's end, which leaves both parts empty (PLAN G949 Stage 2 U2a).
     private void StartPass(BindingPass pass, BindingMode mode)
     {
-        this.borrowsComplete = false;
+        this.retentionComplete = false;
         this.EnterPass(pass);
         this.ResetPass(mode);
     }
 
     // Hands a pass its part: the fields every step writes become the part's lists.
     [MemberNotNull(nameof(nodes), nameof(issues), nameof(derivedIssues), nameof(obligations), nameof(obligationSet), nameof(libraryImports))]
-    [MemberNotNull(nameof(virtualDeclarations), nameof(callableEffectUses), nameof(callableEffectClauses), nameof(localRegions), nameof(borrows))]
-    [MemberNotNull(nameof(keepers), nameof(contractShapes), nameof(boundedRequirements), nameof(importDeclarations), nameof(foreignFailures))]
+    [MemberNotNull(nameof(virtualDeclarations), nameof(callableEffectUses), nameof(callableEffectClauses), nameof(localRegions))]
+    [MemberNotNull(nameof(contractShapes), nameof(boundedRequirements), nameof(importDeclarations), nameof(foreignFailures))]
     [MemberNotNull(nameof(enumerateIndex), nameof(enumerateGrounds), nameof(enumerateGroundsPool), nameof(enumerateIndexPool))]
     [MemberNotNull(nameof(aliasesByDocument), nameof(boundContracts))]
     private void EnterPass(BindingPass pass)
@@ -333,8 +334,6 @@ public sealed partial class Binding
         var layer = this.Library.Layer.Part;
         this.selectableEffectClauses = new(part.CallableEffectClauses, ReferenceEquals(part, layer) ? this.noClauses : layer.CallableEffectClauses);
         this.localRegions = part.Regions;
-        this.borrows = part.Borrows;
-        this.keepers = part.Keepers;
         this.contractShapes = part.ContractShapes;
         this.boundedRequirements = part.BoundedRequirements;
         this.importDeclarations = part.ImportDeclarations;
@@ -363,11 +362,11 @@ public sealed partial class Binding
     // A pass's part of the per-pass collections (DECISIONS BU-220's pass driver): exactly two for a Binding's life, Binding's own (the
     // program pass's) and LibraryLayer.Part (the library pass's, PLAN G949 S1-r1b). Its collections are never
     // replaced, only emptied by its pass's resets and refilled, so a view built over them once stays current. A list is read through its
-    // composed view; a keyed collection (Regions, Keepers, BoundContracts) through one find (Find): the layer's part first, then the running pass's, a
-    // write going into the row found or, for a key in neither part, into the running pass's, so a key has one row, and a reader then
-    // reads the stamp of the part the row was found in (Keepers: RequirementCall); a keyed collection whose values index a per-pass list
-    // keeps that list in its own part. An in-pass read of a list another pass also fills reads the pass's view: the running part, then
-    // the layer's when the running part is not the layer's (R1.1's list order), which the driver hands over with the part
+    // composed view; a keyed collection (Regions, BoundContracts) through one find (Find): the layer's part first, then the running pass's, a
+    // write going into the row found or, for a key in neither part, into the running pass's, so a key has one row; a keyed collection
+    // whose values index a per-pass list keeps that list in its own part. An in-pass read of a list another pass also fills reads the
+    // pass's view: the running part, then the layer's when the running part is not the layer's (R1.1's list order), which the driver
+    // hands over with the part
     // (selectableEffectClauses), so no pass reads another pass's part of the previous Bind. Two forms of access, by meaning: a composed
     // list, a collection found by the find and a per-pass memo (EnumerateIndex) are handed over as the fields their steps write or read
     // (EnterPass); a previous-run list (PreviousPatternNodes, PreviousCandidateScopes) is read through the running pass's part
@@ -401,16 +400,6 @@ public sealed partial class Binding
 
         // The local-region graph's rows by their target Origin (Binding.LocalRegions.cs), keyed by reference.
         internal Dictionary<BoundOrigin, LocalRegion> Regions { get; } = new(ReferenceEqualityComparer.Instance);
-
-        // Each declared slot's keepers (Binding.RawOrigins.Keepers.cs), keyed by reference: a slot is kept only by its declaration's
-        // pass, and a list is current while its Pass is RequirementCall, the requirement counter's value at the pass's latest call.
-        internal Dictionary<OriginParameter, KeeperList> Keepers { get; } = new(ReferenceEqualityComparer.Instance);
-
-        // The Origin-atom borrows by atom (Binding.RawOrigins.Borrows.cs), keyed by reference: formed while the pass's bodies bind,
-        // checked and marked at its HIR publication.
-        internal Dictionary<BoundOrigin, BorrowList> Borrows { get; } = new(ReferenceEqualityComparer.Instance);
-
-        internal uint RequirementCall { get; set; }
 
         // The bound Contract references by their reference Type (Binding.BoundContracts.cs): each made and reset (ResetContracts) by its
         // pass, so the layer's part holds exactly the entries the library pass made, each filled from entries found first in the layer's
@@ -479,7 +468,7 @@ public sealed partial class Binding
             return null;
         }
 
-        // A keyed part's levels (Regions, Keepers, BoundContracts): the layer's part, then the running pass's, its open level (the
+        // A keyed part's levels (Regions, BoundContracts): the layer's part, then the running pass's, its open level (the
         // layer's own in the library pass).
         internal static Levels<T> Parts<T>(T layer, T running)
             where T : class

@@ -6,7 +6,8 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly HashSet<BindingSymbol> borrowVisiting = new(ReferenceEqualityComparer.Instance);
+    // RetainsBorrow's path: each container entered, its entry step and the last step that read it (a cut or a hit; 0: none).
+    private readonly List<(BindingSymbol Symbol, uint Entry, uint Read)> borrowPath = new();
 
     // The layer sites of local annotations whose declarations have not formed their rows yet (SPEC 15.6.1, 15.4.4; R7-O2 A4-L).
     // - Contract: CompleteOrigins, the one owner of a layer's site rule, appends each site it decides inside a local's annotation, with
@@ -15,6 +16,8 @@ public sealed partial class Binding
     // - Invariants: a site appears once per completion of its node; no reader but the declaration's step; ResetPass clears it, so an
     //   entry a demand completed for a declaration that did not bind outlives no pass.
     private readonly List<(VariableKoto Local, Koto Site)> localLayerSites = new();
+
+    private uint borrowStep; // RetainsBorrow's composite visits in its query, from 1.
 
     internal BoundType SelfType(BindingSymbol symbol)
     {
@@ -213,7 +216,7 @@ public sealed partial class Binding
             // SPEC 5.7: a raw layer states the Origin its `during` writes (WrittenRawOrigin) or none, and forms no borrow Origin.
             if (written)
             {
-                if (this.WrittenRawOrigin(annotation!, use, scope) is not { } raw)
+                if (this.WrittenRawOrigin(annotation!, use) is not { } raw)
                 {
                     return null;
                 }
@@ -385,7 +388,7 @@ public sealed partial class Binding
     }
 
     // One query of the requirement fixed point's visit of a declared Type: each distinct part once per polarity and position (visitedParts'
-    // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins and keepers, duplicates only; a join
+    // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins, duplicates only; a join
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
     // self-edge, CollectRequirementEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
     private void AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity, ref bool changed)
@@ -402,9 +405,9 @@ public sealed partial class Binding
         }
     }
 
-    // A part's own layer, reached by one edge of the walk: its occurrence of a slot, its Origin and its raw Origin (G1466b). Each edge
-    // walks it, revisits included, so the layer's positions need no bit of visitedParts' state: the joins are idempotent and
-    // KeeperList drops duplicates. `outer` is where the edge stores the layer's outer Origin (SPEC 8.1.1), never above `position`.
+    // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits
+    // included, so the layer's positions need no bit of visitedParts' state: the joins are idempotent. `outer` is where the edge stores
+    // the layer's outer Origin (SPEC 8.1.1), never above `position`.
     private void RequirementLayer(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, StoragePosition outer, ref bool changed)
     {
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
@@ -451,25 +454,14 @@ public sealed partial class Binding
 
         if (type.Origin is { } origin)
         {
-            // SPEC 15.3.5 (DECISIONS BU-44): a pair layer's slot is a conditional use (ConditionalUse), kept by its target in those cases;
-            // a use of none still counts toward variance. Only stored content is a use; an outer Origin is stored where the edge stores
-            // it (G1466b), another layer's Origin (a Slice's) where its part is.
+            // SPEC 15.3.5 (DECISIONS BU-44): a pair layer's slot is a conditional use (ConditionalUse); a use of none still counts
+            // toward variance. Only stored content is a use; an outer Origin is stored where the edge stores it (G1466b), another
+            // layer's Origin (a Slice's) where its part is.
             var at = HasOuterOrigin(type) ? outer : position;
-            var conditional = TryPairLayer(type, out var whole, out var target);
+            var conditional = TryPairLayer(type, out var whole, out _);
             var loan = IsExclusive(type.Semantics) ? LoanRequirement.Uniq : LoanRequirement.Ref;
             var use = at != StoragePosition.Stored ? default : conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default);
             this.AccumulateOrigin(origin, schema, polarity, use, at, ref changed);
-            if (use != default)
-            {
-                this.Keep(schema, origin, conditional ? target : this.BorrowReferent(type, out _, out _), null, use.Binders);
-            }
-        }
-
-        if (type.RawOrigin is { Kind: not OriginKind.Holder } raw)
-        {
-            // SPEC 5.7: a raw layer's Origin is a covariant position, no use of a slot for Loan requirements or Phantom status. So is
-            // every layer of a stored Function Type's signature, which stores nothing (SPEC 15.2.4, 15.3.5; StoragePosition.Signature).
-            this.AccumulateOrigin(raw, schema, polarity, default, position, ref changed);
         }
     }
 
@@ -501,10 +493,6 @@ public sealed partial class Binding
             var sign = source.Variance == OriginVariance.Invariant ? 0 : source.Variance == OriginVariance.Contravariant ? -polarity : polarity;
             var use = position != StoragePosition.Stored ? default : this.NestedUse(source.Requirement, type, schema);
             this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, source.InStoredSignature ? inSignature : position, ref changed);
-            if (use != default)
-            {
-                this.Keep(schema, type.OriginArguments[i], type, source, default);
-            }
         }
 
         // SPEC 15:393, 03:102 (R7-P7b-3): a held part (PartsOf's entries past the own ones) that its definition's signature never names
@@ -638,11 +626,6 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (node is TypeSemanticsKoto { BoundType.RawOrigin: { } raw } written)
-            {
-                this.JudgeRawOrigin(written, raw); // SPEC 5.7: every written raw Origin, after the last fixed point.
-            }
-
             // SPEC 15.3.2 (DECISIONS BU-100): storage holds only public Origins; a written Origin there that is a Constraint set's
             // unrelated slot is a hidden Origin, judged once every declaration completed.
             if (node is TypeSemanticsKoto { OriginExpression: { } expression, BoundType.Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
@@ -662,7 +645,7 @@ public sealed partial class Binding
                         // annotation owns formation; its declaration and names only repeat the already invalid Type.
                         // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
                         var site = OriginFormationSite(node, type);
-                        this.RecordFailingCase(site, schema.Origins[i], type, LoanRequirement.Uniq);
+                        this.RecordFailingCase(site, schema.Origins[i], type);
                         if (!ReferenceEquals(site, node))
                         {
                             this.CompleteDependent(node, site);
@@ -695,8 +678,7 @@ public sealed partial class Binding
                 var owned = this.ProveOwned(type, property);
                 this.RequireConstraint(property, owned, this.capabilityMode);
 
-                this.borrowVisiting.Clear();
-                if (owned == ConstraintProof.Proven && this.RetainsBorrow(type, this.borrowVisiting))
+                if (owned == ConstraintProof.Proven && this.RetainsBorrow(type))
                 {
                     this.Fail(node, BindingFailure.Unsupported, true);
                 }
@@ -704,57 +686,107 @@ public sealed partial class Binding
         }
     }
 
-    private bool RetainsBorrow(BoundType type, HashSet<BindingSymbol> visiting)
+    // Whether a group stored Property's Type retains a borrow through its stored Fields and components, a container met again on its own
+    // path cutting to false (SPEC 11.8, 15.2.3; one query of borrowParts). A part's false answer is kept with the deepest path entry it
+    // read, so each distinct part is walked at most once per container entry on its path: linear in the distinct parts where the DAG
+    // holds no container part (a Tuple DAG under the declarations its `rc` handles re-enter). The residual (PLAN G140 U3): a container
+    // ladder, an associated-Type ladder under a container entry, re-walks a part once per entry its stored read names, Θ(n²) as before.
+    private bool RetainsBorrow(BoundType type)
+    {
+        this.borrowPath.Clear();
+        this.borrowStep = 0;
+        var query = this.borrowParts.Begin(this.storageVersion);
+        try
+        {
+            return this.RetainsBorrow(type, query);
+        }
+        finally
+        {
+            this.borrowParts.End(query);
+        }
+    }
+
+    private bool RetainsBorrow(BoundType type, uint query)
     {
         if (IsBorrow(type.Semantics))
         {
             return true;
         }
 
-        if (type.IsPointer || type.Kind == BoundTypeKind.Function)
+        var container = type.Symbol?.Declaration as DeclarationContainerKoto;
+        if (type.IsPointer || type.Kind == BoundTypeKind.Function || (container is null && type.Components.Count == 0))
         {
             return false;
         }
 
-        if (type.Symbol?.Declaration is DeclarationContainerKoto container)
+        // A cut (the container is on the path) or a hit (the deepest entry its answer read is still there) reads that entry.
+        var read = container is null ? -1 : this.borrowPath.Count - 1;
+        while (read >= 0 && !ReferenceEquals(this.borrowPath[read].Symbol, type.Symbol))
         {
-            if (!visiting.Add(type.Symbol))
+            read--;
+        }
+
+        if (read < 0 && this.borrowParts.TryGet(type, query, out var known) && (known.Entry == 0 || (known.Index < this.borrowPath.Count && this.borrowPath[known.Index].Entry == known.Entry)))
+        {
+            if (known.Entry == 0)
             {
                 return false;
             }
 
-            try
-            {
-                if (container.BoundSymbol?.Adt is not { } shape)
-                {
-                    return false;
-                }
+            read = known.Index;
+        }
 
-                for (var i = 0; i < shape.Types.Count; i++)
+        if (read >= 0)
+        {
+            this.borrowPath[read] = this.borrowPath[read] with { Read = this.borrowStep };
+            return false;
+        }
+
+        var start = ++this.borrowStep;
+        if (container is not null)
+        {
+            this.borrowPath.Add((type.Symbol!, start, 0));
+        }
+
+        try
+        {
+            if (container is null)
+            {
+                for (var i = 0; i < type.Components.Count; i++)
                 {
-                    var actual = this.StoredType(shape.Types[i], type);
-                    if (actual is not null && this.RetainsBorrow(actual, visiting))
+                    if (this.RetainsBorrow(type.Components[i], query))
                     {
                         return true;
                     }
                 }
             }
-            finally
+            else if (container.BoundSymbol?.Adt is { } shape)
             {
-                visiting.Remove(type.Symbol);
+                for (var i = 0; i < shape.Types.Count; i++)
+                {
+                    var actual = this.StoredType(shape.Types[i], type);
+                    if (actual is not null && this.RetainsBorrow(actual, query))
+                    {
+                        return true;
+                    }
+                }
             }
-
-            return false;
         }
-
-        for (var i = 0; i < type.Components.Count; i++)
+        finally
         {
-            if (this.RetainsBorrow(type.Components[i], visiting))
+            if (container is not null)
             {
-                return true;
+                this.borrowPath.RemoveAt(this.borrowPath.Count - 1);
             }
         }
 
+        var deepest = this.borrowPath.Count - 1;
+        while (deepest >= 0 && this.borrowPath[deepest].Read < start)
+        {
+            deepest--;
+        }
+
+        this.borrowParts.Set(type, query, deepest < 0 ? (0, 0u) : (deepest, this.borrowPath[deepest].Entry));
         return false;
     }
 }

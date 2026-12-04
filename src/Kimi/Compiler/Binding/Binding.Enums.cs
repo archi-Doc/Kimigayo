@@ -565,7 +565,7 @@ public sealed partial class Binding
                 // fact its walk gives (RecordMismatch).
                 if (!this.FitsStructurallyAt(result, expected, use))
                 {
-                    return !this.FitsTypeAt(result, expected, use, out var contract, null) && contract.IsCondition
+                    return !this.FitsTypeAt(result, expected, use, out var contract) && contract.IsCondition
                         ? this.RecordMismatch(use, use, result, expected, contract) : this.RecordTypeMismatch(use, use, result, expected);
                 }
 
@@ -696,7 +696,7 @@ public sealed partial class Binding
 
             this.UnsolvedSlots(solution.Call, solution.Signature, solution.Types, solution.Lengths, solution.Mapping, ref unsolved);
 
-            // SPEC 10.5.1 (D4): under the argument probe a construction waits while its result, which holds all its slots, holds one
+            // SPEC 10.5.1 (D4): at a classified position a construction waits while its result, which holds all its slots, holds one
             // that neither evidence nor a waiting callable fixes, as a nested call does.
             if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected))
             {
@@ -907,12 +907,6 @@ public sealed partial class Binding
 
             operations[i] = new(source, actual, type, kind, quality, ParameterIndex: i, AdaptedType: adaptedType);
             adapted[i] = adaptedType;
-            if (this.RecordsFacts)
-            {
-                // Its writer forms its Borrow, before the payloads after it bind: an awaiting one's header can state its atom
-                // (Binding.RawOrigins.Borrows).
-                this.OperationBorrow(this.borrows, operations[i]);
-            }
         }
 
         return true;
@@ -923,7 +917,7 @@ public sealed partial class Binding
     private BoundType PayloadTypeAt(Koto payload, BoundType result, BindingScope scope, out BoundType stored)
     {
         stored = this.PartTypeIn(payload, result, scope)!;
-        return this.ReplaceHolder(stored, stored, null);
+        return this.ReadHolder(stored);
     }
 
     private void CompleteEnumAcquisitions()

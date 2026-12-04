@@ -1024,7 +1024,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     }
 
     // G136 (DECISIONS R5-M72): A5 reads the Place a Ref lends into a Call's input temp flow-insensitively (MirBorrows.lent), so each body
-    // of an if, a match or try and a do builds its value for an input that reserves (MirCases.Reserves) in a temp of its own, moved into
+    // of an if, a match and a do builds its value for an input that reserves (MirCases.Reserves) in a temp of its own, moved into
     // the input temp, as an exit's secured value is: the golden's program is valid (a match, an if and a destroying replace; a do of exits
     // and a do of an if; a labeled if's yield; a try; a receiver; a Value callee), and with each move into chosen's input temps replaced by
     // the Ref it moves (the earlier shape) each input temp is a Lent finding at it. A shared input does not reserve, so its two Refs are

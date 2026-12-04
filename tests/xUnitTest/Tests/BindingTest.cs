@@ -697,10 +697,9 @@ public class BindingTest
 
     // PLAN G949 S1-1 (k1; s11-design 2.1, DECISIONS BU-105 as S1-1 amends it): the pass driver's counters skip the Frozen image of the
     // stamps that copy them, so no run's value reads as a frozen stamp: the run counter's uint image (BindingSymbol's query stamp copies
-    // the low 32 bits) skips uint.MaxValue, and the requirement counter (each pass's call, its part's RequirementCall) skips it too. The
-    // counters start two values before their images; a Bind of Hello advances each past it, and every Bind's Result is the first's.
-    // From S1-1's freeze (B4) the layer's RequirementCall is Frozen32 (s10) and no later pass calls in it, so the counter itself and the
-    // program part's call are read.
+    // the low 32 bits) skips uint.MaxValue, and the requirement counter (each pass's call, which a requirement work's Pass copies) skips
+    // it too. The counters start two values before their images; a Bind of Hello advances each past it, and every Bind's Result is the
+    // first's.
     [Fact]
     public void TheRunCountersSkipTheirFrozenImages()
     {
@@ -709,7 +708,6 @@ public class BindingTest
         Assert.True(first.IsComplete);
         var run = typeof(Binding).GetField("storageVersion", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var call = typeof(Binding).GetField("originRequirementPass", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         run.SetValue(c.Binding, 0x1_FFFF_FFFEUL);
         call.SetValue(c.Binding, uint.MaxValue - 1);
         for (var bind = 0; bind < 2; bind++)
@@ -717,8 +715,6 @@ public class BindingTest
             Assert.Equal(first, c.Bind());
             Assert.NotEqual(uint.MaxValue, (uint)(ulong)run.GetValue(c.Binding)!);
             Assert.NotEqual(uint.MaxValue, (uint)call.GetValue(c.Binding)!);
-            Assert.NotEqual(uint.MaxValue, own.RequirementCall);
-            Assert.Equal(Binding.Frozen32, c.Library.Layer.Part.RequirementCall);
         }
     }
 
@@ -771,11 +767,11 @@ public class BindingTest
     // the recorder's one decision, so a library node the program pass fails with a fact is the program part's entry and its fact the
     // part's foreign row, which the family's reader reads; no library column is written, and CheckBound gives the node its issue. No
     // program fails one today (the census), so the row fails one through the private writer after a Final Bind, as a check of the
-    // program pass would (ALibraryNodeTheProgramPassFailsIsRecordedOnce): a qualification stop's QualificationRequired (B1a's
-    // `qualificationFailures`, written by FailUnselected, the resolver's miss (R7-E2 E2-0), where B1a's HirTables.Of refused the frozen
-    // library table). A program pass never stops a library use's lookup, and
-    // the frozen library's QualificationStops column refuses such a stop (R7-N5 B1b-2), so the row writes the two effects FailUnselected
-    // writes after it reads one: the stop as the failure's fact, and the failure.
+    // program pass would (ALibraryNodeTheProgramPassFailsIsRecordedOnce): a rejected effect item's rejection (`effectBoundRejections`,
+    // written by RejectEffectBound, a pass family stored through SetRecordedFact as every failure-fact family is; it hosts the row since
+    // R7-N1 d-2 deleted `qualificationFailures`, its first host, the families' one store path unchanged). A program pass never stops a
+    // library use's lookup, and the frozen library's QualificationStops column refuses such a stop (R7-N5 B1b-2), so the row writes the
+    // two effects a rejecting check writes: the rejection as the failure's fact, and the failure.
     [Fact]
     public void AFactALibraryNodesFailureCarriesIsRecordedWithIt()
     {
@@ -790,17 +786,20 @@ public class BindingTest
         var record = typeof(Binding).GetMethod("RecordQualificationStop", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var refused = Assert.IsType<InvalidOperationException>(Assert.Throws<TargetInvocationException>(() => record.Invoke(c.Binding, [node, stop])).InnerException);
         Assert.Contains("wrote the frozen library table", refused.Message);
-        var rows = typeof(Binding).GetField("qualificationFailures", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        rows.GetType().GetProperty("Item", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(rows, stop with { At = node }, [node]);
-        typeof(Binding).GetMethod("Fail", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(Koto), typeof(BindingFailure), typeof(bool)])!.Invoke(c.Binding, [node, BindingFailure.QualificationRequired, false]);
+        var rejection = new Binding.EffectBoundRejection(Binding.EffectRejection.NotContract, node);
+        typeof(Binding).GetMethod("RejectEffectBound", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [node, rejection]);
+        typeof(Binding).GetMethod("Fail", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(Koto), typeof(BindingFailure), typeof(bool)])!.Invoke(c.Binding, [node, BindingFailure.InvalidEffectBound, false]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        Assert.Equal((node, BindingFailure.QualificationRequired), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].Failure));
+        Assert.Equal((node, BindingFailure.InvalidEffectBound), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].Failure));
         Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
-        Assert.Equal(stop with { At = node }, rows.GetType().GetProperty("Item", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(rows, [node]));
-        Assert.Equal(0, c.Library.Kotonoha.Syntax.Hir.Families.QualificationFailures.Used);
+        var rows = typeof(Binding).GetField("effectBoundRejections", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
+        object?[] kept = [node, null];
+        Assert.True((bool)rows.GetType().GetMethod("TryGetValue", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(rows, kept)!);
+        Assert.Equal(rejection, kept[1]);
+        Assert.Equal(0, c.Library.Kotonoha.Syntax.Hir.Families.EffectBoundRejections.Used);
         Assert.Empty(c.Library.Layer.Part.ForeignFailures); // So the library part's ForeignFacts has no row a reader reaches.
         c.Binding.CheckBound();
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.QualificationRequired);
+        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.InvalidEffectBound);
     }
 
     // R7-N5 E (B4's precedent, AFactALibraryNodesFailureCarriesIsRecordedWithIt): a node's dependence row is stored by the recorder's

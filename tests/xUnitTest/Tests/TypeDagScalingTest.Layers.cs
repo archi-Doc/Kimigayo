@@ -66,10 +66,10 @@ public partial class TypeDagScalingTest
     // PLAN G348, DECISIONS BU-134: the recursive walks of a Type's components recurse once per level, so at most H deep, inside the
     // compile stack's margin. D13<i32>.Item has height H = 8,192 (TypeHeightLimitTest's doubling declarations) and D12<i32>.Item half
     // of it, which a borrow or a Function Type of it stays under: an annotated local (AddTypeClauseObligations), calls that take one by
-    // value and by reference (CollectCallRelations), a generic call that infers it and returns it (MentionsSlots, the fit's
-    // FailedOriginRelation) and a function reference with it written (SameExceptOmittedOrigins, SolveOmittedOrigins, InputOrigins) are
-    // judged with no stack failure, and the counted walks went the Type's height; one doubling higher is the height record at each Type
-    // over the limit, and p's body, published beside its failed result, keeps its own generation limit record.
+    // value and by reference (JudgeCallFit's walk, FormCallFitRows), a generic call that infers it and returns it (MentionsSlots, the
+    // fit's FailedOriginRelation) and a function reference with it written (SameExceptOmittedOrigins, SolveOmittedOrigins, InputOrigins)
+    // are judged with no stack failure, and the counted walks went the Type's height; one doubling higher is the height record at each
+    // Type over the limit, and p's body, published beside its failed result, keeps its own generation limit record.
     [Fact]
     public void TheComponentWalksReachTheHeightLimitWithoutAStackFailure()
     {
@@ -99,7 +99,8 @@ public partial class TypeDagScalingTest
     // each level a position whose fit may walk down to the leaf. Holds keeps its answers for one output's positions (G408B-10), so each of
     // the call's two hold walks enters each level once: at most 2n + 4 steps (the call's TermWalkWork, AssertOneCallsWork) at n = 0, 1,024
     // and 8,190 levels (4, 2,052, 16,384; with the leaf's ref and i32, H = 8,192), with no stack failure. A fit walking the levels below
-    // each position anew reads (n + 1)(n + 2) + 2, 67.1 million at 8,190.
+    // each position anew reads (n + 1)(n + 2) + 2, 67.1 million at 8,190. The call's relation steps (RelationVisitWork) are at most 2n + 5
+    // (5, 2,053, 16,385): the call fit's walk enters the relation once at its root (R7-T3 R4; the owner's decision O-644 (A), 12-04).
     [Fact]
     public void TheHoldFitsOfOneCallAreLinearInTheLevels()
         => AssertOneCallsWork(
@@ -108,7 +109,8 @@ public partial class TypeDagScalingTest
                 "func g()\n    var x = 1\n" + call + LayerMain,
             "    var d = make(x@ref)\n",
             2,
-            4);
+            4,
+            5);
 
     // SPEC 15.6.4, PLAN G408 (G408B-11, G408B-12): the same chain where x's own Type, `uniq/(i64, i32) during q`, fits no level, so each
     // position's fit asks Borrows whether it is a borrow formed through x's layer: down to the leaf `ref/i32 during q`, whose referent i32
@@ -124,6 +126,7 @@ public partial class TypeDagScalingTest
                 "func g(v: (i64, i32))\n    var x = v@move\n" + call + LayerMain,
             "    var d = make(x@uniq)\n",
             4,
+            14,
             14);
 
     // SPEC 15.6.4, PLAN G408 (G408B-17; design section 4's s1, s2): a call's retention asks once, over all the subjects its walks left past
@@ -142,7 +145,7 @@ public partial class TypeDagScalingTest
         for (var i = 0; i < levels.Length; i++)
         {
             var chain = TypeHeightLimitTest.Chain(levels[i], leaf);
-            (steps[i], times[i]) = RetentionWork(TypeHeightLimitTest.Doubling(9) +
+            (steps[i], _, times[i]) = RetentionWork(TypeHeightLimitTest.Doubling(9) +
                 $"func make(x: ref/i32 during q) -> {chain} => $abort(\"x\")\nfunc f(d: {chain}, r: ref/i32 during q) -> ref/i32 during q => $abort(\"x\")\n" +
                 "func g()\n    var x = 1\n    var d = make(x@ref)\n    var k = f(d@move, x@ref)\n" + LayerMain);
         }
@@ -170,7 +173,7 @@ public partial class TypeDagScalingTest
             }
 
             var tuple = "(" + string.Join(", ", Enumerable.Range(1, counts[i]).Select(static j => $"S{j}")) + ")";
-            (steps[i], times[i]) = RetentionWork(structs.ToString() +
+            (steps[i], _, times[i]) = RetentionWork(structs.ToString() +
                 $"func f(h: uniq/{tuple} during q, r: ref/i32 during q) -> ref/i32 during q => $abort(\"x\")\n" +
                 $"func g(v: {tuple})\n    var x = 1\n    var t = v@move\n    var k = f(t@uniq, x@ref)\n" + LayerMain);
         }
@@ -298,30 +301,39 @@ public partial class TypeDagScalingTest
 
     private static string Operand(string type) => type.Contains('/') || type.Contains(' ') ? $"({type})" : type;
 
-    // The Binding's work (TermWalkWork) and the milliseconds of one compilation and its analysis, which records no internal failure.
-    private static (long Work, long Ms) RetentionWork(string source)
+    // The Binding's work (TermWalkWork), the relation's walks (RelationVisitWork) and the milliseconds of one compilation and its
+    // analysis, which records no internal failure.
+    private static (long Work, long Relation, long Ms) RetentionWork(string source)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var c = MirBuildTest.Compile(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         c.Analyze();
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
-        return (c.Binding.TermWalkWork, watch.ElapsedMilliseconds);
+        return (c.Binding.TermWalkWork, c.Binding.RelationVisitWork, watch.ElapsedMilliseconds);
     }
 
     // PLAN G408 (G408B-21): one call's steps are its program's TermWalkWork less its twin's, the same program without the call's
     // statement, at n = 0, 1,024 and 8,190 levels. The twin holds the rest of the run, which is not the call's: the prelude's
     // declarations, among them the declaration judge's clause walk at each written Type's root (Q-823: 6 + 12 x 10 entries over
     // Doubling(12)). The twin's work is equal at every n, so no work that grows with n hides in it; the call's grows from n = 0 to 1,024
-    // and is at most perLevel * n + fixedSteps.
-    private static void AssertOneCallsWork(Func<int, string, string> program, string call, long perLevel, long fixedSteps)
+    // and is at most perLevel * n + fixedSteps. The call's relation steps (RelationVisitWork, the fits' walks) keep the same per-level
+    // bound, with their own fixed steps (relationFixedSteps).
+    private static void AssertOneCallsWork(Func<int, string, string> program, string call, long perLevel, long fixedSteps, long relationFixedSteps)
     {
         int[] levels = [0, 1024, 8190];
-        var twins = levels.Select(n => RetentionWork(program(n, string.Empty)).Work).ToArray();
-        var steps = levels.Select((n, i) => RetentionWork(program(n, call)).Work - twins[i]).ToArray();
-        var text = $"{string.Join(' ', steps)}; twin {string.Join(' ', twins)}";
-        TestContext.Current.TestOutputHelper?.WriteLine(text);
-        Assert.True(twins.All(x => x == twins[0]), text);
-        Assert.True(steps[1] > steps[0] && steps.Zip(levels).All(x => x.First <= (perLevel * x.Second) + fixedSteps), text);
+        var twins = levels.Select(n => RetentionWork(program(n, string.Empty))).ToArray();
+        var runs = levels.Select(n => RetentionWork(program(n, call))).ToArray();
+        Check(static x => x.Work, fixedSteps);
+        Check(static x => x.Relation, relationFixedSteps);
+
+        void Check(Func<(long Work, long Relation, long Ms), long> counter, long bound)
+        {
+            var steps = runs.Select((x, i) => counter(x) - counter(twins[i])).ToArray();
+            var text = $"{string.Join(' ', steps)}; twin {string.Join(' ', twins.Select(counter))}";
+            TestContext.Current.TestOutputHelper?.WriteLine(text);
+            Assert.True(twins.All(x => counter(x) == counter(twins[0])), text);
+            Assert.True(steps[1] > steps[0] && steps.Zip(levels).All(x => x.First <= (perLevel * x.Second) + bound), text);
+        }
     }
 }

@@ -50,9 +50,9 @@ public sealed partial class Binding
     /// key resolution its Evaluated argument, an assignment or update of a Property its accessors' plans (an update's setter with its
     /// Evaluated argument) and, for an update with one standard accessor, the Property's symbol; an interpolation its Type, heap,
     /// adapter (or a <c>$tryWrite</c>'s status) and writes, each with its two arguments and a value's Type; a for loop its Type and
-    /// its entry, step, iterator symbol and decomposition; a match or a try its current plan, settled (not pending), whose Invalid
+    /// its entry, step, iterator symbol and decomposition; a match its current plan, settled (not pending), whose Invalid
     /// positions are leaves that test, select and bind nothing and whose other positions are buildable
-    /// (<see cref="BoundPatternKind.Invalid"/>); a dictionary literal its lookup; a closure's creation its Type, which a failed
+    /// (<see cref="BoundPatternKind.Invalid"/>); a try its plan (<see cref="TryPlan"/>); a dictionary literal its lookup; a closure's creation its Type, which a failed
     /// environment or a failed slot leaves null, beside its parts (which HirPublisher.Parts publishes: its definition and its slots
     /// stated, whatever the creation, DECISIONS R5-M63 (1) as amended); a
     /// conversion its binding (a case adaptation its plan); a Tuple literal its Type, an array literal a fixed-array Type or, without a
@@ -60,7 +60,7 @@ public sealed partial class Binding
     /// function's name Binding resolved, whose value its consumer forms from the selection, and an accessor's <c>storage</c> of a Field
     /// whose slot failed (<see cref="FailedField"/>), its Type (DECISIONS Z16: a name of another binding without a Type, or of a function
     /// Binding left unresolved, is an Error, which rests on that binding's failure or on its signature's); and every slot a declared
-    /// local, a definition's Body, a match, a try or a for loop declares stated (<see cref="SlotsStated"/>, PLAN G1073).</summary>
+    /// local, a definition's Body, a match or a for loop declares stated (<see cref="SlotsStated"/>, PLAN G1073).</summary>
     /// <param name="node">An evaluated node.</param>
     /// <param name="op">The Op its form calls for.</param>
     /// <returns>Whether the node has its facts.</returns>
@@ -99,8 +99,10 @@ public sealed partial class Binding
                 return HirTables.Meaning(node) is not null && BoundMatch.Of(this, node) is not null && CallPlan.Of(this, node) is { } entry &&
                     CallPlan.Of(this, node, 1) is { Receiver: { } receiver } step && Complete(entry) && Complete(step) && HirTables.Symbol(receiver) is not null &&
                     this.SlotsStated(node);
-            case HirOp.Match or HirOp.Try:
+            case HirOp.Match:
                 return BoundMatch.Of(this, node) is { IsCurrent: true, Pending: false } && this.SlotsStated(node);
+            case HirOp.Try: // A failure path not rejected has its Target by construction (Binding.CheckFailurePath).
+                return HirTables.TryPlanOf((TryKoto)node) is not null && HirTables.TypeOf(node) is not null;
             case HirOp.DictionaryLiteral:
                 return CallPlan.Of(this, node) is { } find && Complete(find);
             case HirOp.Closure: // Its definition's parts and the creation's Type, both read by Closure; a failed environment's has none.
@@ -214,8 +216,7 @@ public sealed partial class Binding
 
     // The Type a Field Place's step projects from (FailedField): the Type Binding resolved the selection on, below every layer, as the
     // publisher counts a projected receiver's layers (HirPublisher.Layers): a member access's receiver, or an accessor's `self` for its
-    // `storage`; null for another node. Where the receiver's MIR Place has another Type (a Type parameter an identity premise makes the
-    // struct, BU-72), the builder's Field step indexes nothing and gives its located Unsupported_Kd (MirBuilder.Field).
+    // `storage`; null for another node. The receiver's MIR Place has the identical Type its body's scope makes it (DECISIONS R7-M157).
     private static BoundType? FieldReceiver(Koto node, BindingSymbol symbol)
     {
         var type = symbol.Kind == BindingSymbolKind.Storage
@@ -232,11 +233,11 @@ public sealed partial class Binding
     // The facts a Closure's parts are published with (HirPublisher.Parts; DECISIONS R5-M63 (1) as amended by PLAN G1110): the definition
     // this binding published and every slot of the literal stated, whatever the creation. The creation (HasFacts' Closure row) also needs
     // its own Type, which the literal's binding completes only when no slot and no environment failed.
-    private bool ClosureParts(FunctionKoto literal) => literal.ClosureDefinition is not null && this.SlotsStated(literal);
+    private bool ClosureParts(FunctionKoto literal) => BoundClosure.Of(literal) is not null && this.SlotsStated(literal);
 
     // PLAN G1073 (SPEC 23.1.2): whether every slot a node declares is stated (Stated): a declared local's; a definition's result and
-    // parameters (an accessor's executing function's, with its self and value; a static's or Field's Type); the bindings of a match's, a
-    // try's or a for loop's plan; a Closure's parameters and result as a named function's once its definition is published (PLAN G1110:
+    // parameters (an accessor's executing function's, with its self and value; a static's or Field's Type); the bindings of a match's or a
+    // for loop's plan; a Closure's parameters and result as a named function's once its definition is published (PLAN G1110:
     // a literal whose binding failed before its header formed, such as a header refuted by its expected Type, publishes no slot). A node with a slot neither typed
     // nor failed lacks its facts (HirTables.Broken) whatever its state: Binding records every failed slot's cause at its TypeSource. No
     // other node declares a slot the builder reads: a Closure's environment holds typed captures only (a capture of a source whose Type
@@ -255,7 +256,7 @@ public sealed partial class Binding
                 var bound = Accessor(accessor);
                 return this.Stated(CallPlan.Accessor(this, accessor)) && (bound.SelfSymbol is not { } self || this.Stated(self)) &&
                     (bound.ValueSymbol is not { } value || this.Stated(value));
-            case FunctionKoto function when HirTables.Symbol(function) is { } symbol && (!function.IsAnonymous || function.ClosureDefinition is not null):
+            case FunctionKoto function when HirTables.Symbol(function) is { } symbol && (!function.IsAnonymous || BoundClosure.Of(function) is not null):
                 if (!this.Stated(symbol))
                 {
                     return false;

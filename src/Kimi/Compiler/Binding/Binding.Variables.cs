@@ -91,15 +91,20 @@ public sealed partial class Binding
             declared = variable.TypeKoto?.BoundType ?? declared;
         }
 
+        if (declared is not null)
+        {
+            this.LocalInputRows(declared, OriginVariance.Covariant); // Before the initializer's fit records a bound on one (SPEC 15.3.4).
+        }
+
         // A Property's initializer and its fit are its initializer's body (SPEC 11.8, 6.3.3; DECISIONS R4-M101 E1, E4); a local's are
         // its declaring body, which BindVariable entered. The local's region slots are numbered once, in binding order: the slots its
         // equalities fix first (FixedRegions, whoever completed the declaration), then its initializer's Origins with no candidate
         // (ResolveInitializerOrigins), then its Type's (InferLocalOrigins, LocalBorrowType; SPEC 15.3.6).
         var slot = -1 - FixedRegions(this.originDeclarations.GetValueOrDefault(variable));
         // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): a Field's initializer writes its owning raw layers, so it binds and fits at
-        // their `raw/T` (ReplaceHolder with no Origin) and its write is judged on the declaration (JudgeHolderWrite); the Field's Type stays.
+        // their `raw/T` (ReadHolder) and its write is judged on the declaration (JudgeHolderWrite); the Field's Type stays.
         var holder = symbol.Property is not null && declared is not null && this.HoldsHolder(declared) ? declared : null;
-        var fitted = holder is null ? null : this.ReplaceHolder(holder, holder, null);
+        var fitted = holder is null ? null : this.ReadHolder(holder);
         var saved = this.EnterBody(symbol.Property is null ? this.formingBody : InitializerBody(symbol));
         BoundType? inferred;
         try

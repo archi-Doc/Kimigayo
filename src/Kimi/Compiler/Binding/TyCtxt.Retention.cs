@@ -27,13 +27,12 @@
 // an abstract part hides, and All, their join), each storage with the hold walk's rows of the raw layers it holds itself (a raw layer
 // the call writes retains in the storage holding it, never in every storage of the output; C-352);
 // CallRetention.Limit, a genuine limit only, where the contract or a Type its hold walk reaches has storage past Binding's limits (nested
-// past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches; Binding.StorageOutcome.Limit), the contract's
-// substitution does not complete (no reproducer), or a raw layer's member walk is incomplete (a keeper cycle that changes its Type
-// arguments; Binding.RawMembers); a Deep contract (CallRetention.IsDeep), its rows with a part past the bound beside them, where a walk
-// over a contract Type leaves a finding undecided past its own bound and both a holder the rows name and the finding's subject can carry
-// a Loan or an address (Binding.Retention.cs, retentionPast; G408B-17, R4-M153's Join). Storage a Binding failure left Rejected is no
-// limit: its parts that do not substitute hold nothing and the rows that hold whatever they are stay (SPEC 23.1.2; DECISIONS BU-36); in
-// a complete compilation it is a broken contract, an exception, which ends the check as CheckFaulted_Kd.
+// past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches; Binding.StorageOutcome.Limit) or the contract's
+// substitution does not complete (no reproducer); a Deep contract (CallRetention.IsDeep), its rows with a part past the bound beside
+// them, where a walk over a contract Type leaves a finding undecided past its own bound and both a holder the rows name and the
+// finding's subject can carry a Loan or an address (Binding.Retention.cs, retentionPast; G408B-17, R4-M153's Join). Storage a Binding
+// failure left Rejected is no limit: its parts that do not substitute hold nothing and the rows that hold whatever they are stay (SPEC
+// 23.1.2; DECISIONS BU-36); in a complete compilation it is a broken contract, an exception, which ends the check as CheckFaulted_Kd.
 // Invariants: a storage retains an input when the callee's body may move a value of the input there under the premises its body is
 // checked under: the instantiated contract (the Subst's Types, Self and declaring Type substituted, the callee's own Origins left as the
 // call's fresh regions, so retention is per argument) and the premises of its enclosing declarations; or when both name one abstract
@@ -54,14 +53,10 @@
 // An unproven absence of retention is a row. Raw layers (SPEC 5.7 Calls, 15.6.4; D6, D10, D15; DECISIONS BU-24, R4-M116): a raw layer
 // stating no Origin is no borrow (SPEC 15.6.4): in an input nothing past it gives a row, and in an output no storage past it is
 // retained; a result or storage holds a value through a raw layer only at an owning raw layer's pointee (`during self` content).
-// Nothing is written past a shared layer or a raw layer whose step is Shared; a raw parameter layer with `static` lets the call write
-// its pointee, one whose Origin steps Exclusive what that Origin's borrows admit (their referents, a slot's Keepers) as that input's
-// storage. A raw input stating an Origin is retained as a borrowed one, its pointee as the referent: an Origin inside its pointee is
-// Content, and its own layer's Origin gives no row. A raw input's own value is a Value row only of an output that can hold it where
-// the call may write it (a raw layer stating no Origin the call writes, not lent; a raw layer stating an Origin or `static` where one
-// of its own layers states an Origin that one's premise closure reaches, whatever its pointee Type: a raw layer stating none fits it
-// only by a claim, SPEC 5.7, so it is no row there, the owner's O-329 (a); or an abstract part where a callable the call may run may
-// retain it there, DECISIONS BU-66; each at or below a position of the output's writable storage: a value stored there brings its
+// Nothing is written past a shared layer; a raw layer steps Own (`during self`) or Address, never Shared or Exclusive (raw-c C1b, C1c).
+// A raw input's own value is a Value row only of an output that can hold it where the call may write it (a raw layer stating no Origin
+// the call writes, not lent; or an abstract part where a callable the call may run may retain it there, DECISIONS BU-66; each at or
+// below a position of the output's writable storage: a value stored there brings its
 // whole Type, every layer but a callable's, a struct's or enum's stored content included), or of a result the call forms within its
 // storage (Raw.slice); never of its own pointee. A raw result layer with an Origin retains as that borrow would. A raw layer stating
 // no Origin or `static`, in the result or in storage the call may write, unties nothing: it reaches no storage the body does not own
@@ -70,9 +65,10 @@
 // Binding.Retention.Transfers.cs) keeps, at `exchange`'s and `swap`'s outputs, a target's old value (SPEC 15.7); an operation of
 // SPEC 4.6 to 4.9 writes the store at its borrowed receiver only in the storage that receiver refers to (ReferentStores; 4.9.6).
 // Content and Chain are two measures: Content what one read through the input carries (premises, step 4), Chain any chain of reads.
-// An input through which the callee's operation contract stores no value (KimiLibraryCatalog.NoStore, C-189, e.g. Raw.slice's storage;
-// SPEC 5.2 Placement, 5.6; the value `replace` and `exchange` place in their target, 15.7) is no output: the call writes no storage
-// through it, so it has no Writes entry and nothing unties it (PLAN G780).
+// An input through which the callee's operation contract stores no value (Binding.NoStore: the catalog's rows, C-189, e.g. Raw.slice's
+// storage, SPEC 5.2 Placement, 5.6, and the value `replace` and `exchange` place in their target, 15.7; and every input a 4.9 operation
+// does not write, 4.9.6, DECISIONS R7-M165) is no output: the call writes no storage through it, so it has no Writes entry and nothing
+// unties it (PLAN G780).
 // Keeps: whether the result or a storage the call may write may hold an input (MirValidator.ConstantRecords).
 // Files: this one (the contract and its records RetentionKind, RetentionUntie, StorageRetention, OutputRetention, CallRetention); TyCtxt.Retention.Calls.cs
 // (TyCtxt.Retains, RetainsErasedDestruction and their memo, the callables handed to a body); Binding.Retention.cs with .Atoms.cs,
@@ -220,10 +216,9 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     internal const int ResultOutput = -1;
 
     /// <summary>A genuine limit: the retention of a call whose contract, or a Type its hold walk reaches, has storage past Binding's limits
-    /// under its Subst (nested past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches), or whose raw layer's
-    /// member walk is incomplete (a keeper cycle that changes its Type arguments), as A4's effects take it: nothing is computed, and A5
-    /// records a located Unsupported_Kd at the call. Storage a Binding failure left Rejected is not a Limit (DECISIONS BU-36). Reading its
-    /// Result, Writes or ReferentStores is a broken contract.</summary>
+    /// under its Subst (nested past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches), as A4's effects take
+    /// it: nothing is computed, and A5 records a located Unsupported_Kd at the call. Storage a Binding failure left Rejected is not a Limit
+    /// (DECISIONS BU-36). Reading its Result, Writes or ReferentStores is a broken contract.</summary>
     internal static readonly CallRetention Limit = new(null, [], [], composes: true, deep: false);
 
     private readonly StorageRetention? result = result;

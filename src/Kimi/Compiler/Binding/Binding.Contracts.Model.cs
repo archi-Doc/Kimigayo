@@ -282,10 +282,6 @@ public sealed class BoundConformancePath : ICheckCause
 
     Koto ICheckCause.Use => this.Use;
 
-    ICheckCause? ICheckCause.Next => null;
-
-    ICheckCause? ICheckCause.ReentrySite => null;
-
     internal BoundConformance Identity { get; set; } = null!;
 
     internal BindingScope Scope { get; private set; }
@@ -375,9 +371,6 @@ public sealed class BoundConformancePath : ICheckCause
 
     // Binding.ConditionalConformances: the overlap scope of this path, the pair's left, with each right path (VerifyConformanceAgreement).
     internal List<(BoundConformancePath Right, BindingScope Scope)>? OverlapScopes { get; set; }
-
-    // Binding.ContractTypes: the hop chains resolving a step through this path, one per step and inner chain (Hop).
-    internal List<Binding.ResolutionHops>? HopChains { get; set; }
 
     // Binding.AssociatedInference: the pass's identification of each requirement in this path (IdentifyRequirement), and the paths
     // whose inferred bindings rest on this path's evidence (AddInferenceConsumer); the first is per-pass state of the path, the second
@@ -484,7 +477,6 @@ public sealed class BoundConformancePath : ICheckCause
         this.WitnessScopes?.Clear();
         this.PropertyWitnessOrigins?.Clear();
         this.OverlapScopes?.Clear();
-        this.HopChains?.Clear();
         this.InferenceConsumers?.Clear();
         this.AssociatedBindings?.Clear();
         this.InheritedFrom = null;

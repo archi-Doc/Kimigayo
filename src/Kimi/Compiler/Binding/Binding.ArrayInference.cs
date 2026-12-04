@@ -44,6 +44,17 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 4.3.1, 10.2 (PLAN G1116, G1123 (a); R7-M221): whether a list literal without a fixed-array or Array expectation takes its own
+    // Type by the place rule now (BindIndependentArrayLiteral), the position's fit judging that Type as it judges a fill's or a Dictionary
+    // literal's; at a place decided later an empty one waits there, as one whose elements establish no Type does, and AwaitsFor publishes
+    // its wait (PartsAwait). One place decides its Type where no implemented rule does, and keeps the located Unsupported_Kd (the owner's
+    // O-449 (a)): an abstract expectation (BoundType.IsAbstract: a Type parameter, a projection or a pair term, a pair layer or a pair
+    // target, still abstract after the scope's identity premises are substituted), which has no form for SPEC 4.3.1 to take the literal's
+    // from (8.2.3: an abstract Type takes the form its binding, a completed projection or its admitted set fixes, which the fit does not
+    // resolve). PLAN G1123 (b) removes it: with a pair target's identity premises substituted before this dispatch as a Type parameter's
+    // are, only an expectation with no array form is left abstract, which the place rule and the fit then judge.
+    private static bool TypedByPlaceRule(BoundType? expected) => expected?.IsAbstract != true;
+
     // SPEC 4.3.1: a hole or dimension the initializer leaves undetermined or contradicts, with its closed reason, the syntax that supplies or
     // requires the evidence (Related) and, for a conflict, the sides it compared: a dimension's two lengths, or the Type found where the
     // annotation requires a fixed array.
@@ -282,19 +293,6 @@ public sealed partial class Binding
         return this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], expected.Length < 0 ? actual.Length : expected.Length, lengthExpression: expected.Length < 0 ? actual.LengthExpression : expected.LengthExpression);
     }
 
-    // SPEC 4.3.1, 10.2 (PLAN G1116): whether a list literal without a fixed-array or Array expectation takes its own Type by the place
-    // rule now (BindIndependentArrayLiteral), the position's fit judging that Type as it judges a fill's or a Dictionary literal's.
-    // Two places decide its Type where no implemented rule does, and keep the located Unsupported_Kd (the owner's O-449 (a)): an abstract
-    // expectation (BoundType.IsAbstract: a Type parameter, a projection or a pair term, a pair layer or a pair target, still abstract
-    // after the scope's identity premises are substituted), which has no form for SPEC 4.3.1 to take the literal's from (8.2.3: an
-    // abstract Type takes the form its binding, a completed projection or its admitted set fixes, which the fit does not resolve); and,
-    // for an empty literal, a place decided later (SPEC 4.3.1 Places, 14.9.2 step 3), where only parts publish a literal as waiting
-    // (AwaitsFor), so an empty one would wait with nothing to bind it. PLAN G1123 removes both clauses: its (a) publishes an empty
-    // literal's wait; its (b), with a pair target's identity premises substituted before this dispatch as a Type parameter's are,
-    // leaves abstract only an expectation with no array form, which the place rule and the fit then judge.
-    private bool TypedByPlaceRule(ArrayLiteralKoto literal, BoundType? expected)
-        => expected?.IsAbstract != true && (literal.Elements.Count != 0 || !this.DecidedLater(literal));
-
     // SPEC 4.3: without a fixed-array or Array expectation (none, or a constructed Type no array literal has, whose fit then fails at
     // the position; TypedByPlaceRule) an independent literal constructs an Array whose element Type is the
     // one complete Type its elements establish; unfitted numeric literals follow ordinary inference. Call arguments keep
@@ -347,9 +345,10 @@ public sealed partial class Binding
 
         if ((established ?? literalDefault) is not { } element)
         {
-            // Transitional, R7-E5 (FailUnselected's reason): an empty literal at a place decided later may already hold its located
-            // Unsupported_Kd (TypedByPlaceRule; NeverContinuationTest's failed part), so the miss keeps the slot's Fail; a Record would
-            // publish a dependent miss beside it.
+            // Transitional, R7-E5 (FailUnselected's reason): a waiting part the default step bound at no Type (DefaultWaitingPart) may hold
+            // its own record, since an empty literal or `null` in it has no default (SPEC 4.3.1, 10.5.1: `[([], 1)]`), so the miss keeps the
+            // slot's Fail; a Record would publish a dependent miss beside it. This miss is also an empty literal's own when the default step
+            // binds it at no Type, which RequireAtPosition retries at the element Type (`[([], 1), ([2], 3)]`); a Record keeps that retry.
             return this.Fail(literal, BindingFailure.MissingType, true);
         }
 
@@ -445,7 +444,7 @@ public sealed partial class Binding
 
         var expectation = this.ArrayAnnotationExpectation(shape, scope);
         var target = source is LabeledKoto label ? label.Target : source;
-        if (expectation is null && shape is FixedArrayTypeKoto && target is not TryKoto && target is IfKoto or MatchKoto or DoKoto or LoopKoto)
+        if (expectation is null && shape is FixedArrayTypeKoto && target is IfKoto or MatchKoto or DoKoto or LoopKoto)
         {
             // Preserve written dimensions through result-producing syntax even when its leaf Type is a hole. Result
             // inference gathers the same array evidence after Pattern bindings exist, then fits the ordinary bodies.

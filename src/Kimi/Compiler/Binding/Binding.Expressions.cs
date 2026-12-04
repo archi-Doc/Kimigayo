@@ -260,10 +260,6 @@ public sealed partial class Binding
         // none (RestsBelowOpenPosition).
         var parent = this.BeginConsultation(node);
         var type = this.HeightChecked(node, this.BindAndAdaptNode(node, scope, expected));
-        if (this.RecordsFacts)
-        {
-            this.OwnBorrows(node, this.borrows); // The node's own borrow facts (Binding.RawOrigins.Borrows).
-        }
 
         // SPEC 23.1.2 (E3e Revision 2): a decision that read a written Type whose occurrence's judgment fails rests on it where it
         // is made, so its readers, bound after it, rest by their own binding; a decision deferred without a Type too (ruling 18 P1: a
@@ -336,7 +332,6 @@ public sealed partial class Binding
                 node.BoundType = substituted;
             }
 
-            this.PublishIdentityPremise(node, actual, substituted);
             actual = substituted;
         }
 
@@ -348,7 +343,7 @@ public sealed partial class Binding
 
         if (actual is null && expected?.Kind != BoundTypeKind.Function && node.BindingState == BindingState.Resolved &&
             node.BoundSymbol is { Kind: BindingSymbolKind.Function } item && IsValueUse(node) &&
-            (expected is not null || !this.AtArgumentPosition(node)))
+            (expected is not null || !this.AtArgumentPosition(node, item, scope)))
         {
             actual = this.BindFunctionItem(node, item, scope);
         }
@@ -567,10 +562,10 @@ public sealed partial class Binding
                     return sequenceType;
                 }
 
-                var memberSymbol = this.Member(member, scope, expected);
+                var memberSymbol = this.Member(member, scope, out var recorded, expected);
                 if (memberSymbol is null)
                 {
-                    return this.FailMissing(member, scope, BindingFailure.MissingName, this.RequirementRead(member));
+                    return this.FailMissing(member, scope, BindingFailure.MissingName, this.RequirementRead(member), recorded);
                 }
 
                 return memberSymbol.EnumCase is not null ? this.BindEnumConstruction(member, member, this.PublishedTarget(member, memberSymbol, expected), null, scope, expected) : this.BindReference(member, memberSymbol, scope);
@@ -584,6 +579,8 @@ public sealed partial class Binding
                 return this.BindRuntimeTypeTest(test, scope);
             case BinaryKoto binary:
                 return this.BindBinary(binary, scope, expected);
+            case TryKoto attempt:
+                return this.BindTry(attempt, scope);
             case MatchKoto match:
                 return this.BindMatch(match, scope, expected);
             case IfKoto conditional:
@@ -619,33 +616,12 @@ public sealed partial class Binding
             case JumpKoto jump:
                 var target = BindTransferTarget(jump);
                 this.resultContexts.TryGetValue(target ?? jump, out var targetResult);
-                var resultType = targetResult?.Target;
-                if (target is FunctionKoto f)
-                {
-                    resultType = this.symbols.GetValueOrDefault(f)?.Type ?? resultType;
-                }
-                else if (target is PropertyAccessorKoto a)
-                {
-                    resultType = Accessor(a).Result;
-                }
-                else if (target is ForKoto or WhileKoto or DeferredBlockKoto)
-                {
-                    resultType = BoundType.Unit;
-                }
+                var resultType = this.ResultTypeOf(target, targetResult);
 
                 var actual = jump.Expression is { } operand ? this.BindExpected(operand, scope, resultType, (target as FunctionKoto)?.ReturnType) : BoundType.Unit;
-                if (jump.Parent is TryKoto propagation && actual?.Symbol != propagation.Expression.BoundType?.Symbol)
-                {
-                    this.Fail(jump, BindingFailure.TypeMismatch);
-                }
-
                 if (jump is not ContinueKoto)
                 {
-                    if (jump.Parent is not TryKoto)
-                    {
-                        targetResult?.Add(jump.Expression, actual);
-                    }
-
+                    targetResult?.Add(jump.Expression, actual);
                     if (actual is not null && resultType is not null &&
                         !this.FitsValueAt(actual, resultType, node, jump.Expression ?? jump, out var failure))
                     {
@@ -677,7 +653,7 @@ public sealed partial class Binding
                 return this.CompleteDependent(array, holeCause);
             case ArrayLiteralKoto { Elements.Count: 0 } array when expected is null && this.MissingExpectationCause(array) is { } arrayCause:
                 return this.CompleteDependent(array, arrayCause);
-            case ArrayLiteralKoto array when this.TypedByPlaceRule(array, expected):
+            case ArrayLiteralKoto array when TypedByPlaceRule(expected):
                 return this.BindIndependentArrayLiteral(array, scope);
             case PropertyAccessorKoto accessor:
                 return this.BindAccessorBody(accessor, scope);

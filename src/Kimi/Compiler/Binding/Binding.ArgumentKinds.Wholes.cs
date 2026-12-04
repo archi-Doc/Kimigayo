@@ -192,8 +192,8 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8 Solving: two bindings of one place agree in structure and Semantics, without adaptation; Origins are judged after
-    // selection (15.6.1), so they are aside here (SameStructure both ways).
-    private bool SameBinding(BoundType a, BoundType b) => ReferenceEquals(a, b) || (this.SameStructure(a, b) && this.SameStructure(b, a));
+    // selection (15.6.1), so they are aside here (SameStructuralPart both ways).
+    private bool SameBinding(BoundType a, BoundType b) => ReferenceEquals(a, b) || (this.SameStructuralPart(a, b) && this.SameStructuralPart(b, a));
 
     // SPEC 10.8, 4.3.1, 4.3.3: whether the aggregate parts of [start, end) agree with `shape` and with `known`: Tuples of one arity,
     // Dictionaries, array literals and fills whose length a fill or a fixed array fixes; no literal beside them. `fill` is the place's

@@ -18,9 +18,9 @@ internal sealed partial class TyCtxt
     // Per callee, signature or erased destruction's receiver, Type instantiation, the view (the premise scope and the view's cases of the
     // pair binders the call reads, CasesOf) or owner the computation reads and a Closure's call receiver (RetentionKey); kept across passes with no edit, whose contracts are the
     // same, and discarded with the source analysis at an edit (Binding.Invalidate). A contract reads its local regions' bounds
-    // (Binding.AddRegionMeet) and the Origin-atom borrows (Binding.RawOrigins.Borrows), so its key holds Binding.RetentionState: the
-    // region graph's and the borrows' versions until the pass's borrow writers have run, Complete afterwards, so a read while a body binds
-    // (Binding.ReceiverIndependence) is kept apart from the whole-body one A5 reads (DECISIONS: G570, as the publication amends it).
+    // (Binding.AddRegionMeet), so its key holds Binding.RetentionState: the region graph's version until the pass's bodies are bound and
+    // checked, Complete afterwards, so a read while a body binds (Binding.ReceiverIndependence) is kept apart from the whole-body one A5
+    // reads (DECISIONS: G570).
     private readonly Dictionary<RetentionKey, CallRetention> retentions = new();
 
     // The Callable bounds of the computation's premises, instantiated as its inputs; reused.
@@ -161,12 +161,6 @@ internal sealed partial class TyCtxt
     // callee, without its acquisition layer (Binding.CallableCore), is a Closure whose definition is bound. The one predicate Retains and
     // MirBorrows' slot mapping read; a Function value, a function item and a Callable-bounded value have none.
     internal bool HasReceiverInput(BoundType callee) => Closure(callee) is not null;
-
-    // SPEC 7.7.4, 15.6.4 (PLAN G584): the Function Item a Value callee calls, the callee without its acquisition layer
-    // (Binding.CallableCore) where that is the Item of a function declaration; null for a Closure, a Function value or a Callable-bounded
-    // value. Its declaration and Item substitution (SubstOfItem) are the call's, its slots in declared order (7.3.4).
-    internal BoundType? CalledItem(BoundType callee)
-        => Binding.CallableCore(callee) is { Kind: BoundTypeKind.FunctionItem, Symbol.Declaration: FunctionKoto } item ? item : null;
 
     // SPEC 15.8.2 (DECISIONS R4-M148): the environment a Closure Type's value holds as its body sees it, the one reading of every Closure
     // part of a contract input (a Closure callee's receiver, Binding.RetentionInput; one nested in an input, RetentionParts): its definition's

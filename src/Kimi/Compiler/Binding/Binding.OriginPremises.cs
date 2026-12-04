@@ -375,7 +375,7 @@ public sealed partial class Binding
                     }
                 }
 
-                if (signature is FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan } literal)
+                if (signature is FunctionKoto { IsAnonymous: true } literal && HirTables.ClosureStorage(literal) is { } plan)
                 {
                     this.AddReceiverPremises(environment, literal, plan);
                 }

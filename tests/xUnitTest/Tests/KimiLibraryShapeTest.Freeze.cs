@@ -54,7 +54,6 @@ public partial class KimiLibraryShapeTest
         ["NodeColumns.DeferredDefaults"] = "never written: no library Closure header's result default reads a region with no answer yet (R7-O2 O2-F)",
         ["NodeColumns.ShapeContractHeads"] = "never written: the library declares no shape contract (TheLibraryDeclaresNoShapeContract)",
         ["NodeColumns.ImportedContainers"] = "never written: the library's one alias, its configured `Kimi` (N1-13 C2), binds no environment, so no qualifier selects an alias import",
-        ["NodeColumns.QualificationFailures"] = "never written: the library pass records no failure (one refuses it: FreezeLibrary)",
         ["NodeColumns.PairFollows"] = "never written: the library follows no pair layer",
         ["NodeColumns.ImplicitPairFollows"] = "never written: the library follows no pair layer",
         ["NodeColumns.EffectBoundRejections"] = "never written: the library pass records no failure (one refuses it: FreezeLibrary)",
@@ -120,7 +119,8 @@ public partial class KimiLibraryShapeTest
         var requirements = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<PropertyKoto>().Where(static x => x.DeclarationKind == PropertyDeclarationKind.Requirement).Select(static x => Line(x)).ToArray();
         var removal = "A library contract declares a Property requirement, so a standard witness on a frozen path is a Storage target " +
             "(TyCtxt.Property, the collector's PropertyWitness shim) and OperationOrigins extends its PropertyWitnessOrigins: route them by " +
-            "U4's two levels, as Binding.Hop's (PLAN G949 Stage 2 U3), with k3's E4 eager step, then remove this row: ";
+            "U4's two levels (the frozen entries found first, an entry formed after the seal the compilation's; DECISIONS R8-M55), with k3's " +
+            "E4 eager step, then remove this row: ";
         Assert.True(requirements.Length == 0, removal + string.Join(", ", requirements));
         var paths = DeclaredSymbols(c)
             .Where(x => x.Kind == BindingSymbolKind.Type && ReferenceEquals(x.Declaration.CodeContext?.Kotonoha, c.Library.Kotonoha))
@@ -256,8 +256,8 @@ public partial class KimiLibraryShapeTest
         var (target, row) = c.Library.Layer.Part.Regions.First(static x => x.Value.Parents.Count != 0);
         var source = c.Library.Layer.Part.Regions.Keys.First(x => !ReferenceEquals(x, target) && !row.Parents.Exists(p => ReferenceEquals(p.Origin, x)));
         var record = typeof(Binding).GetMethod("RecordRegionBound", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Condition]);
-        Refused(() => record.Invoke(c.Binding, [source, target, node, 0UL]));
+        _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Condition, default(ExecutableBody)]);
+        Refused(() => record.Invoke(c.Binding, [source, target, node, 0UL, default(ExecutableBody)]));
         Assert.DoesNotContain(row.Parents, p => ReferenceEquals(p.Origin, source));
 
         // A new solution: RecordOpening on a library row and one of its parents, so its bound is an identical re-record and only the
@@ -278,7 +278,7 @@ public partial class KimiLibraryShapeTest
         // A row of frozen library atoms only: a bound on a library atom that has no row makes none, in either part.
         var atom = LibraryLayer.Families().Where(static x => x.Name == "OriginAtoms")
             .SelectMany(x => LibraryLayer.RowObjects(x.GetValue(table.Hir.Families)!, c.Binding)).OfType<BoundOrigin>().First(x => x.Binder is not null && !regions.ContainsKey(x));
-        Refused(() => record.Invoke(c.Binding, [source, atom, node, 0UL]));
+        Refused(() => record.Invoke(c.Binding, [source, atom, node, 0UL, default(ExecutableBody)]));
         var program = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.False(regions.ContainsKey(atom) || program.Regions.ContainsKey(atom));
 
@@ -408,10 +408,10 @@ public partial class KimiLibraryShapeTest
         Assert.Empty(library.Where(x => x.Declaration is StructKoto && x.QueryState(DeclQueryKind.InheritedConformances, pass) != DeclState.Done).Select(static x => x.Name));
         Assert.Contains(library, static x => x.Contract is not null);
         Assert.Empty(library.Where(x => x.Contract is not null && x.QueryState(DeclQueryKind.EffectBounds, pass) != DeclState.Done).Select(static x => x.Name));
-        // SPEC 22.1 (T's ruling 197): a `Kimi.X86` catalog entry (Entry.X86) is present exactly where `arch == "x86_64"` holds; every other
-        // entry is present on each target.
+        // SPEC 22.1 (T's ruling 197): a `Kimi.X86` catalog entry (EntryFlags.X86) is present exactly where `arch == "x86_64"` holds; every
+        // other entry is present on each target.
         var x86 = target.StartsWith("x86_64-", StringComparison.Ordinal);
-        Assert.All(KimiLibraryCatalog.Entries.ToArray(), x => Assert.Equal(!x.X86 || x86, c.Library.GetSymbol(x.Id) is not null));
+        Assert.All(KimiLibraryCatalog.Entries.ToArray(), x => Assert.Equal(!x.Flags.HasFlag(KimiLibraryCatalog.EntryFlags.X86) || x86, c.Library.GetSymbol(x.Id) is not null));
     }
 
     // k4 (B1: E3's effect bounds, E7, R): the library pass completes the facts a later pass would otherwise form lazily on a library
@@ -664,13 +664,11 @@ public partial class KimiLibraryShapeTest
         }
     }
 
-    // e5 (s11-design annex m6, K; s10): a program reaching a library slot's keepers reads the layer part's lists, frozen. SPEC 22.2.1's
-    // example, valid by it and by SPEC 15.3.5 (a Type's UniqIterable entry returns Kimi.Iteration.BorrowingIterator<Self> during its
-    // source, whose `source` slot the library keeps): its records and MIR are the same after the first and a second Bind and Analyze,
-    // and the layer's keeper lists, the RequirementCall they follow included, are Frozen32, the same objects with the same keepers.
-    // Before S1-1 they held the library pass's latest requirement call, rewritten in every run.
+    // e5 (s11-design annex m6, K; s10): a program reaching a library slot reads the frozen layer. SPEC 22.2.1's example, valid by it and
+    // by SPEC 15.3.5 (a Type's UniqIterable entry returns Kimi.Iteration.BorrowingIterator<Self> during its source, whose `source` slot
+    // is the library's): its records and MIR are the same after the first and a second Bind and Analyze.
     [Fact]
-    public void AProgramReadsTheLibrarysFrozenKeepers()
+    public void AProgramOverTheFrozenLayerKeepsItsMirAndRecords()
     {
         var c = CompilationTestHelper.Parse("struct Countdown\n    Self is Iterator\n    Self is IntoIterable\n    Self is UniqIterable\n    associate Iterator.Item is i32\n" +
             "    associate IntoIterable.IteratorType is Self\n    associate UniqIterable.IteratorType(a) is Kimi.Iteration.BorrowingIterator<Self> during a\n    var remaining: i32 = 3\n    public init() => ()\n" +
@@ -679,22 +677,17 @@ public partial class KimiLibraryShapeTest
             "    public func iterateUniq(self: uniq/Self during source) -> Kimi.Iteration.BorrowingIterator<Self> during source\n        return Kimi.Iteration.borrowing(self)\n" +
             "var total: i32 = 0\nvar countdown = Countdown.init()\nfor number in countdown@uniq\n    total += number\n    exit\nfor number in countdown@move\n    total += number\n" +
             "require total == 3 else => $abort(\"total\")\nConsole.writeLine(\"countdown\")");
-        var layer = c.Library.Layer.Part;
-        (string Mir, string[] Records, object[] Keepers)? first = null;
+        (string Mir, string[] Records)? first = null;
         for (var bind = 0; bind < 2; bind++)
         {
             Assert.True(c.Bind().IsComplete);
             c.Analyze();
             var mir = new StringBuilder();
             MirDump.Write(c.ConstructMir(), 0, mir);
-            var now = (mir.ToString(), TestDiagnostics.Of(c).Select(static x => $"{x.Code} {x.Span}").ToArray(), layer.Keepers.SelectMany(static x => new object[] { x.Key, x.Value, x.Value.Pass, string.Join(',', x.Value.Items.ToArray()) }).ToArray());
-            Assert.NotEmpty(now.Item3);
-            Assert.Equal(Binding.Frozen32, layer.RequirementCall);
-            Assert.All(layer.Keepers.Values, static x => Assert.Equal(Binding.Frozen32, x.Pass));
+            var now = (mir.ToString(), TestDiagnostics.Of(c).Select(static x => $"{x.Code} {x.Span}").ToArray());
             first ??= now;
             Assert.Equal(first.Value.Mir, now.Item1);
             Assert.Equal(first.Value.Records, now.Item2);
-            Assert.Equal(first.Value.Keepers, now.Item3);
         }
     }
 
@@ -756,7 +749,8 @@ public partial class KimiLibraryShapeTest
         var open = KotoTree.Walk(Bound(string.Empty).Library.Kotonoha.RootKoto).OfType<StructKoto>().Where(static x => (x.Modifier & ModifierKind.Open) != 0).Select(static x => Line(x)).ToArray();
         var removal = "A library struct is open, so a library base makes a frozen path an inherited path's source, which a program pass " +
             "writes (PublishInheritedInference's AddInferenceConsumer; VerifyConformance of an inherited source): route those writes by U4's " +
-            "two levels, as Binding.Hop's (PLAN G949 Stage 2 U3), then remove this row and F-2: ";
+            "two levels (the frozen entries found first, an entry formed after the seal the compilation's; DECISIONS R8-M55), then remove this " +
+            "row and F-2: ";
         Assert.True(open.Length == 0, removal + string.Join(", ", open));
     }
 

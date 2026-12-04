@@ -86,13 +86,10 @@ public sealed partial class Binding
     // a borrow case is admitted is unformed: its formation failure is recorded where it is declared, so the fit derives from that failure
     // instead of adding a mismatch. Any other difference in presence is structural.
     // It reads this Binding's premises, the binder's, whether or not the walk asking has a premises reader (PLAN G758).
-    // RelationWalk, CheckTypeUse, CollectCallRelations, FailedOriginRelation and a place (PlaceOuterOrigin) share this one decision; each states the comparison
-    // its relation belongs to (InactiveOuterOrigin), `default` outside any comparison. A placing fit's walk passes its raw-fit sink
-    // (`fits`, Binding.ValueFits.cs' rawFits; null where the fit places no value) and whether the position is invariant: at a raw layer,
-    // outside a Callable comparison, the decision appends the raw fit by its one entry rule (AddRawFit; G147 rulings 75, 76); it is
-    // otherwise pure.
+    // RelationWalk (CheckTypeUse's, JudgeCallFit's) and a place (PlaceOuterOrigin) share this one decision; each states the comparison
+    // its relation belongs to (InactiveOuterOrigin), `default` outside any comparison. It is pure.
     private (OuterOriginFit Fit, BoundOrigin Longer, BoundOrigin Shorter) FitOuterOrigins(
-        BoundType actual, BoundType expected, Koto? use, QuerySite site, in CallableInstance comparison, List<RawFit>? fits, bool invariant)
+        BoundType actual, BoundType expected, Koto? use, QuerySite site, in CallableInstance comparison)
     {
         if (actual.IsPointer)
         {
@@ -101,11 +98,6 @@ public sealed partial class Binding
             if (ReferenceEquals(value, target))
             {
                 return (OuterOriginFit.None, value ?? BoundOrigin.Unstated, target ?? BoundOrigin.Unstated);
-            }
-
-            if (fits is not null && comparison.Expected is null)
-            {
-                this.AddRawFit(fits, target, value, invariant);
             }
 
             return (OuterOriginFit.Relation, value ?? BoundOrigin.Unstated, target ?? BoundOrigin.Unstated);
@@ -232,7 +224,7 @@ public sealed partial class Binding
     // layer, whose formation record explains it) keeps only an equal Origin; a difference in presence no relation explains is Shape.
     private BoundOrigin? PlaceOuterOrigin(BoundType left, BoundType right, OriginVariance polarity, QuerySite site, ref ComparisonFailure failure)
     {
-        var (fit, longer, shorter) = this.FitOuterOrigins(left, right, null, site, default, null, false);
+        var (fit, longer, shorter) = this.FitOuterOrigins(left, right, null, site, default);
         if (fit == OuterOriginFit.Relation)
         {
             return this.PlaceCandidate(longer, shorter, polarity, ref failure);

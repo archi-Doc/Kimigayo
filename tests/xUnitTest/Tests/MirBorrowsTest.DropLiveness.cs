@@ -77,11 +77,11 @@ public sealed partial class MirBorrowsTest
     // verdict's: z's write conflicts with the Loan the store put in dd only through dd's Drop past the bound. A shared Loan names no holder
     // the step writes (SPEC 15.6.4 item 1, DECISIONS R4-M177): dd holding k@ref (deepRef) leaves putAny decided.
     [Theory]
-    [InlineData("limit", 40, "h.put(z@ref) Unsupported_Kd")]
+    [InlineData("limit", 40, "")] // V by S2-h13, FIRST A3b: h's raw layer carries nothing W must judge (R4-M147's row).
     [InlineData("deep", 40, "putAny(dd@uniq, z@ref) OwnershipDepthLimit_Kd|{dd} OwnershipDepthLimit_Kd")]
     [InlineData("deepRef", 40, "{dd} OwnershipDepthLimit_Kd")]
-    [InlineData("limit+deep", 40, "putTwo(h@uniq, dd@uniq, z@ref) Unsupported_Kd|{dd} OwnershipDepthLimit_Kd")]
-    [InlineData("limit+deep", 10, "putTwo(h@uniq, dd@uniq, z@ref) Unsupported_Kd")]
+    [InlineData("limit+deep", 40, "putTwo(h@uniq, dd@uniq, z@ref) OwnershipDepthLimit_Kd|{dd} OwnershipDepthLimit_Kd")] // A named move at A3b (raw-c ruling 83 item 2): h's Limit half went (S2-h13), so dd's Deep step (deep's own record) is no longer outranked by MirOutcome.Join.
+    [InlineData("limit+deep", 10, "")] // V by S2-h13, FIRST A3b (R4-M147's row).
     public void OneVerdictAnUnsupportedPartAndAPartPastTheBoundMeetAtGetsOneRecord(string form, int depth, string expected)
     {
         const string Wrap = "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n    public func put<U>(self: uniq/Self, v: U) => ()\n" +
@@ -168,8 +168,8 @@ public sealed partial class MirBorrowsTest
     // depth 40 replace's contract is Deep (z's `ref` lies 41 entries down), its decided Writes row (s, with) beside that part, so W
     // reaches the store and the call's verdict joins W's Limit over Deep (the Middle's A5 ruling C4, C5): dev's three records.
     [Theory]
-    [InlineData(40, "{call} Unsupported_Kd|{call} OwnershipDepthLimit_Kd|{s} OwnershipDepthLimit_Kd")]
-    [InlineData(10, "{call} Unsupported_Kd")]
+    [InlineData(40, "{call} OwnershipDepthLimit_Kd|{s} OwnershipDepthLimit_Kd")] // The call's Unsupported_Kd went at A3b (V by S2-h13: s's raw layer carries nothing W must judge; R4-M147's row).
+    [InlineData(10, "")] // V by S2-h13, FIRST A3b (R4-M147's row).
     public void IndependentChecksAtOneSubjectKeepTheirOwnRecords(int depth, string expected)
     {
         const string Wrap = "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n";

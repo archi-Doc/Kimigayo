@@ -6,7 +6,8 @@ namespace Kimi.Compiler;
 // receiver, through the builtin routes, a chain scope's conformance path naming the receiver, or the receiver's conformances registered
 // by declaration or selected by a bound reference, whose paths must agree (PathsAgree). R7-C2c2 c2-4's UnconditionalBinding is the
 // unconditional, proof-free restriction of the by-declaration route, with the same qualifier selection, which the identity table's
-// grounds and ContractTypeCore's Member specification read. Reads the associated bindings
+// grounds and ContractTypeCore's Member specification read. ProjectionReading is a storage walk's reading of a projection: the identity
+// judge (ClassForm), then the specification. Reads the associated bindings
 // (ResolveAssociated(path), AssociatedInPath: Binding.AssociatedTypes) and the conformance tables.
 public sealed partial class Binding
 {
@@ -52,6 +53,15 @@ public sealed partial class Binding
 
         return resolved with { Type = this.SubstituteStoredOrigins(binding, projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments) };
     }
+
+    // A projection a storage walk meets at a by-value position, read in the walking node's scope (SPEC 6.2, 8.2.3, 8.6.1; DECISIONS
+    // R7-M233): the one identity judge first, so a projection the scope identifies with another Type by a premise is that Type
+    // (ClassForm; R7-C3, F's C2 ruling 304), a Type with no Subject; else its specification (ProjectionSpecification). One outcome, which
+    // each walk reads by its own contract: the inline walk, a formation fact, reads the Type, Deferred included.
+    private ProjectionOutcome ProjectionReading(BoundType projection, BindingScope scope, QuerySite site)
+        => this.ClassForm(projection, scope, out var completion) is { Kind: not BoundTypeKind.AssociatedProjection } identified
+            ? new(identified, null, false, null, default, completion)
+            : this.ProjectionSpecification(projection, scope, site);
 
     // R7-C2c2 c2-4 (design RB3, S3; SPEC 8.2.3 "the available completed associated-Type bindings" are grounds): the binding a
     // constructed member's own unconditional conformance (no `when`, not inherited) declares for a projection, as the member's Type;
@@ -122,7 +132,7 @@ public sealed partial class Binding
                 if (this.AssociatedInPath(path, receiver, associated, qualifier, scope, site) is { } selected)
                 {
                     var found = this.ResolveAssociated(path, selected);
-                    return found.Type is not { } type ? found : new(type, receiver, false, path, selected, Completion.Provisional);
+                    return found.Type is { } type ? new(type, receiver, false, path, selected, Completion.Provisional) : found.Failed ? found with { Path = path, Identity = selected } : found;
                 }
             }
         }
@@ -136,6 +146,7 @@ public sealed partial class Binding
 
         (BoundType Binding, BoundConformancePath Path, BoundRequirement Identity)? available = null;
         (BoundType Binding, BoundConformancePath Path, BoundRequirement Identity)? unproven = null;
+        (BoundConformancePath Path, BoundRequirement Identity)? failed = null;
         var conflicting = false;
         var heldRoute = false;
         var undecided = false;
@@ -145,7 +156,7 @@ public sealed partial class Binding
             var condition = this.PathConditions(path, receiver, scope, site, out var held);
             if (condition == ConstraintProof.Error)
             {
-                return new(null, null, pending, null, default, Completion.Provisional);
+                return new(null, null, pending, path, this.AssociatedInPath(path, receiver, associated, qualifier, scope, site) ?? default, Completion.Provisional) { Failed = true };
             }
 
             if (condition == ConstraintProof.Refuted || this.AssociatedInPath(path, receiver, associated, qualifier, scope, site) is not { } selected)
@@ -165,6 +176,7 @@ public sealed partial class Binding
             {
                 pending |= answer.Pending;
                 undecided |= answer.Undecided;
+                failed ??= answer.Failed && condition == ConstraintProof.Proven ? (path, selected) : null;
                 continue;
             }
 
@@ -183,7 +195,7 @@ public sealed partial class Binding
         }
 
         return (available ?? (conflicting ? null : unproven)) is { } chosen ? new(chosen.Binding, receiver, false, chosen.Path, chosen.Identity, Completion.Provisional) { Deferred = available is null }
-            : new(null, null, pending, null, default, Completion.Provisional) { Held = heldRoute, Undecided = undecided };
+            : new(null, null, pending, failed?.Path, failed?.Identity ?? default, Completion.Provisional) { Held = heldRoute, Undecided = undecided, Failed = failed is not null };
     }
 
     // SPEC 8.2.3, 8.6.1, 8.6.3, 8.3.3 Finality (R7-C2e2 e2-5b, e2-3b Revision 4): a path's conditions at a receiver, and whether the
@@ -280,5 +292,11 @@ public sealed partial class Binding
         // fallback of ResolveAssociated): a written Type's formation reads it (8.6.3's deferred binding, whose retained obligation its
         // written site proves); no proof reads it (ContractTypes' Deferred, NormalizeProofTypeCore).
         internal bool Deferred { get; init; }
+
+        // R7-C6 c (SPEC 8.3.2, 8.6.3; DECISIONS R7-M233): no Type because the binding of a route the receiver meets is rejected: its
+        // conformance refused (RefusedConformance), its specification failed (BU-50's state 3, an inline cycle) or its path's conditions
+        // are Error at the receiver. ResolveAssociated(path) publishes it and the receiver's loop carries it with Path and Identity; only
+        // a component summary's reading reads it (Error resting on the failed node), every other reader tests Type first.
+        internal bool Failed { get; init; }
     }
 }

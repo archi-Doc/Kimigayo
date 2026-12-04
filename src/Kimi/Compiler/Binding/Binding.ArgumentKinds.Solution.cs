@@ -232,7 +232,7 @@ public sealed partial class Binding
                 }
 
                 return !unsolved.IsEmpty &&
-                    (this.Signature.ResultHoldsEverySlot || (this.Function.BoundSymbol?.Type is { } result && MentionsSlots(result, this.SlotOwner, unsolved)));
+                    (this.Signature.ResultHoldsEverySlot || (this.Function.BoundSymbol?.Type is { } result && this.Binding.MentionsSlots(result, this.SlotOwner, unsolved)));
             }
             finally
             {

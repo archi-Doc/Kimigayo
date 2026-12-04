@@ -285,7 +285,7 @@ public sealed partial class Binding
             this.BindNode(function.EffectBounds[i], scope);
         }
 
-        if (function.ClosureStorage is { } previous)
+        if (HirTables.ClosureStorage(function) is { } previous)
         {
             previous.Signature = null;
             previous.Published = false; // BoundClosure.Of is this binding's definition, set once it is published.
@@ -321,7 +321,7 @@ public sealed partial class Binding
             return null; // A pending entry source it rests on (SPEC 23.1.2).
         }
 
-        var plan = function.ClosureStorage!;
+        var plan = HirTables.ClosureStorage(function)!;
         if (this.TypedByHeader(function, scope, plan, open) is { } property)
         {
             // Typing the Property needs this Type, not the body, which its variable binding binds with its parts (BindLeftBodies).
@@ -333,10 +333,15 @@ public sealed partial class Binding
     }
 
     // The literal before its body: its reset receiver facts, its header against `expected` (restated over its binder, or null) and its
-    // environment, then the entries' Borrows; the Environment query's state.
+    // environment; the Environment query's state.
     private DeclState FormClosure(FunctionKoto function, BoundType? expected, OpenParts open)
     {
-        var plan = function.ClosureStorage ??= new();
+        var plan = HirTables.ClosureStorage(function);
+        if (plan is null)
+        {
+            HirTables.WriteClosureStorage(function, plan = new());
+        }
+
         plan.Walk.Clear();
         plan.WalkVersion = -1;
         plan.Receiver = plan.CaseFreeReceiver = SemanticsKind.Ref;
@@ -346,13 +351,7 @@ public sealed partial class Binding
         // The declaration identity distinguishes environments with identical storage.
         plan.EnvironmentType = this.types.Intern(BoundTypeKind.Closure, symbol, SemanticsKind.Owner, []);
         this.BindClosureHeader(function, expected, open, plan);
-        var environment = this.FormEnvironment(function);
-        if (environment != DeclState.NotStarted && this.RecordsFacts)
-        {
-            this.CaptureBorrows(plan, this.borrows); // The entries' Borrows, before the body that states their atoms (Binding.RawOrigins.Borrows).
-        }
-
-        return environment;
+        return this.FormEnvironment(function);
     }
 
     // The body and what reads it: the receiver's classification, the result's sources and the omitted captures (SPEC 7.7.3, 15.8.2).
@@ -380,14 +379,6 @@ public sealed partial class Binding
         foreach (var use in effects.Unlisted)
         {
             this.Fail(use, BindingFailure.Internal);
-        }
-
-        // A use whose need no published fact decides leaves the receiver undecided, a located Unsupported_Kd: a call of a foreign import
-        // passed a pointer the environment reaches, until imports state their writes (SPEC 5.2, 7.7.3; DECISIONS R7-Y2); a write through a
-        // body local only some definitions derive from an environment pointer, until a flow fact states which reaches it (R7-Y2c).
-        foreach (var use in effects.Undecided)
-        {
-            this.Fail(use, BindingFailure.Unsupported);
         }
     }
 
@@ -465,6 +456,10 @@ public sealed partial class Binding
 
                 var parameter = this.ParameterSymbol(literal, i);
                 parameter.Type = written.BindingState == BindingState.Unvisited ? this.BindType(written, scope) : written.BoundType;
+                if (parameter.Type is { } type)
+                {
+                    this.LocalInputRows(type, OriginVariance.Contravariant); // SPEC 15.3.4, 15.3.5: the evaluating body's, every pass.
+                }
             }
 
             // The entries before the expected input (F's G230H-11 C-1): each entry's Type reads only its own source, never a parameter.
@@ -531,7 +526,7 @@ public sealed partial class Binding
                 continue; // The later entry of a repeated name declares nothing, so the list binds only the entry it repeats.
             }
 
-            if (this.Lookup(capture.Name, scope.Parent!, function) is not { } source)
+            if (this.Lookup(capture.Name, scope.Parent!, function).Symbol is not { } source)
             {
                 this.Record(capture, BindingFailure.Capture, []); // An unresolved name, without facts.
                 failed ??= capture;
@@ -586,7 +581,7 @@ public sealed partial class Binding
             // `Storage[environment.Slot]` only because Capture returned a row's Environment: it returns the held binding itself only
             // where its Type failed, and that Type is the lookup's (an enclosing omitted list declares its environment binding with
             // its source's Type, Capture's `source.Type is { } type`), so the test above has left that case and `held.Type` is set.
-            var held = function.ClosureStorage!.Storage[environment.Slot].Source;
+            var held = HirTables.ClosureStorage(function)!.Storage[environment.Slot].Source;
             environment.MutableCapture = capture.IsMutable;
             if (this.CaptureEntry(function, capture, held, environment) is { } failure)
             {
@@ -689,7 +684,7 @@ public sealed partial class Binding
         for (var i = 0; i < left.Count; i++)
         {
             var (literal, expected) = left[i];
-            this.BindClosureChecks(literal, this.scopes[literal], literal.ClosureStorage!, expected, default);
+            this.BindClosureChecks(literal, this.scopes[literal], HirTables.ClosureStorage(literal)!, expected, default);
         }
 
         left.Clear();
@@ -735,7 +730,7 @@ public sealed partial class Binding
                 this.formingBody = saved;
             }
 
-            this.ClassifyReceiver(closure, closure.ClosureStorage!);
+            this.ClassifyReceiver(closure, HirTables.ClosureStorage(closure)!);
         }
         finally
         {

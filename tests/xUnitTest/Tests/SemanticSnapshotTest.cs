@@ -508,7 +508,7 @@ public sealed class SemanticSnapshotTest
                 this.Call(" next", iteration.Next);
             }
 
-            if (node is FunctionKoto { ClosureStorage: { } closure })
+            if (node is FunctionKoto function && HirTables.ClosureStorage(function) is { } closure)
             {
                 text.Append(" closure=").Append(this.Type(closure.Signature)).Append(" environment=").Append(this.Type(closure.EnvironmentType))
                     .Append(" receiver=").Append(closure.Receiver).Append(" captures=").Append(closure.Captures.Count);
@@ -517,11 +517,6 @@ public sealed class SemanticSnapshotTest
             if (node is ArrayLiteralKoto { FillCount: { } fill })
             {
                 text.Append(" fill=").Append(Length(fill));
-            }
-
-            if (node is TryKoto { SemanticsIndexed: true })
-            {
-                text.Append(" indexed");
             }
 
             text.Append('\n');

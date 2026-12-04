@@ -8,20 +8,24 @@ namespace Kimi.Command;
 
 // The command line's commands and options (IMPL 20.3, 20.3.1, 20.3.2, 20.5, 20.6.2; PLAN G1236, G1237, G1367): two tables, a row per
 // named command (Commands: its name, IMPL 20.3's synopsis, its inputs and its creation) and a row per option; one reader for every
-// command; and the usage text. Inputs: a command's name (its class's Name) and the words after it on the line, each unchanged.
-// Outputs: the values by row name, a Boolean or a listed value in the table's spelling; the inputs, in order; the invalid options
-// and the inputs the synopsis does not take, in order, each one text, which CommandExecution prints each of (exit 1) and
-// TestOptions raises each of (exit 2); a command's or every command's usage (Usage), which CommandUnit writes for a help request at
-// the command word. The rule (the owner's O-525 and O-526): an option word (SimpleParserHelper.IsOptionName) names the row whose
-// name equals it after their leading dashes, ignoring case; a word of dashes alone is an input; a value is never an option word; a
-// Boolean value is read as bool.TryParse reads it, a listed value ignoring case; --locked and --no-build alone mean true; an option
-// the command does not take, a removed one, a missing or invalid value, a repeated option and a word that is not well-formed
-// UTF-16, wherever it is read (UnicodeNameHelper.IsWellFormed; PLAN G1624), are invalid; the inputs follow the synopsis (Read).
+// command; and the usage text. Inputs: a command's name (its class's Name; kimi's own, DefaultCommand's, is empty and has no row)
+// and the words after it on the line, each unchanged (on kimi's own line every word, the first the command word).
+// Outputs: each occurrence's value by row name, in argument order, a Boolean or a listed value in the table's spelling (a rejected
+// value is its invalid option, not kept); the inputs, in order; the invalid options, then the inputs the synopsis does not take or,
+// on kimi's own line, its first word when it is an input, an unknown command (IMPL 20.3), in order, each one text, which
+// CommandExecution prints each of (exit 1) and TestOptions raises each of (exit 2); a command's or every
+// command's usage (Usage), which DefaultCommand writes for a help request at the command word. The rule (the owner's O-525 and
+// O-526): an option word (SimpleParserHelper.IsOptionName) names the row whose name equals it after their leading dashes, ignoring
+// case; a word of dashes alone is an input; a value is never an option word; a Boolean value is read as bool.TryParse reads it, a
+// listed value ignoring case; --locked and --no-build alone mean true; an option the command does not take, a removed one, a missing
+// or invalid value, a repeated option and a word that is not well-formed UTF-16, wherever it is read (UnicodeNameHelper.IsWellFormed;
+// PLAN G1624), are invalid; the inputs follow the synopsis (Read).
 // Invariants: each command and each option one row; a command takes the rows naming it (IMPL's, with restore's --Target, the
 // owner's O-527); each named command's row creates the command (CommandUnit.Product.Execute, which reads the command word), and the
-// command hands this reader every word after its name; consumers compare values exactly. Prohibitions: no command reads an option
-// word itself, checks a word its synopsis states, or writes its synopsis or option list, and no other copy of the rule; a new
-// command adds a Commands row, a new option or removal a table row.
+// command hands this reader every word after its name, kimi's own command every word of a line that is no request (R9-M20);
+// consumers compare values exactly, use a row's first value and run each check on every value (SPEC 23.1.2). Prohibitions: no
+// command reads an option word itself, checks a word its synopsis states, or writes its synopsis or option list, and no other copy
+// of the rule; a new command adds a Commands row, a new option or removal a table row.
 public class KimiOptions
 {
     // Each command but the default one, once, in IMPL 20.3's order: its name, the synopsis IMPL spells after it, its inputs: a
@@ -106,10 +110,10 @@ public class KimiOptions
     /// <param name="args">The words after the command's name, each unchanged.</param>
     /// <param name="inputs">The inputs, in order.</param>
     /// <param name="errors">The invalid options' and the inputs' errors, in order.</param>
-    /// <returns>The values by row name; a flag's value is <c>true</c>.</returns>
-    internal static Dictionary<string, string> Read(string command, string[] args, out List<string> inputs, out List<string> errors)
+    /// <returns>Each occurrence's value by row name, in argument order (none for an absent row); a flag's value is <c>true</c>.</returns>
+    internal static ILookup<string, string> Read(string command, string[] args, out List<string> inputs, out List<string> errors)
     {
-        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        var values = new List<(string Option, string Value)>();
         var seen = new bool[Table.Length];
         inputs = [];
         errors = [];
@@ -179,13 +183,15 @@ public class KimiOptions
             }
             else
             {
-                values.TryAdd(option, read);
+                values.Add((option, read));
             }
         }
 
         // The inputs, by the command's synopsis (IMPL 20.3): a word is the input in its place, a placeholder takes the rest, which the
         // command resolves (20.3.1); another input in a word's place or after the synopsis, and a word without its input, are the
-        // command's input errors. The default command has no row: its first word is the command word, which it reports itself.
+        // command's input errors. kimi's own line has no row (R9-M20): its first word, the command word, is an unknown command when it
+        // is an input (IMPL 20.3; PLAN G1703); no row takes the empty command, so no word there is a value, and inputs[0] is args[0]
+        // exactly then.
         if (CommandRow(command) is { Synopsis: var synopsis })
         {
             var words = synopsis.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -197,28 +203,34 @@ public class KimiOptions
                 }
             }
         }
+        else if (inputs.Count != 0 && inputs[0] == args[0])
+        {
+            errors.Add($"Unknown command '{args[0]}'. Use kimi help to list the commands.");
+        }
 
-        return values;
+        return values.ToLookup(x => x.Option, x => x.Value, StringComparer.Ordinal);
     }
 
-    /// <summary>The compiler options among a command's values.</summary>
+    /// <summary>The compiler options among a command's values: each row's first value.</summary>
     /// <param name="values">The values <see cref="Read"/> returned.</param>
     /// <returns>The options.</returns>
-    internal static KimiOptions From(Dictionary<string, string> values)
+    internal static KimiOptions From(ILookup<string, string> values)
     {
         return new()
         {
-            Target = values.GetValueOrDefault("--Target") ?? string.Empty,
+            Target = First("--Target") ?? string.Empty,
             Debug = Boolean("--Debug"),
             Locked = Boolean("--locked"),
-            Format = values.GetValueOrDefault("--Format") ?? "text",
-            Manifest = values.GetValueOrDefault("--Manifest"),
-            Native = values.GetValueOrDefault("--Native"),
+            Format = First("--Format") ?? "text",
+            Manifest = First("--Manifest"),
+            Native = First("--Native"),
             NoBuild = Boolean("--no-build"),
-            Report = values.GetValueOrDefault("--Report"),
+            Report = First("--Report"),
         };
 
-        bool Boolean(string name) => values.GetValueOrDefault(name) == "true";
+        string? First(string name) => values[name].FirstOrDefault();
+
+        bool Boolean(string name) => First(name) == "true";
     }
 
     /// <summary>The usage text, from the tables: for the command a Commands row names, or for every row in order when none does (a help

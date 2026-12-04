@@ -25,10 +25,10 @@ namespace Kimi.Compiler;
 // ReportOwnedConversion).
 public sealed partial class Binding
 {
-    // The uses FailDerived failed in this pass, each with its held cause's candidates at failure, its first and the rest (none for an
-    // operand context, recorded at once), and a re-entry's site, settled in Binding.Check's Final prologue (DECISIONS BU-76; removed
-    // once the erasure's Owned failure is decided after the prologue).
-    private List<(Koto Use, Koto? First, ICheckCause? Next, ICheckCause? ReentrySite)>? derivedUses;
+    // The uses FailDerived failed in this pass, each with its held cause's node at failure (none for an operand context, recorded at
+    // once), settled in Binding.Check's Final prologue (DECISIONS BU-76, R7-M233; removed once the erasure's Owned failure is decided
+    // after the prologue).
+    private List<(Koto Use, Koto? Cause)>? derivedUses;
 
     // SPEC 15.2.3, 7.7.4: the kind of the member an Owned record names, its Reason fact's row, with the member's ordinal above its byte: a
     // Closure's capture, an Item's bound Type argument (its component), or a nested definition's inherited Type argument or inherited
@@ -121,7 +121,7 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(borrow), 3);
         }
 
-        this.RecordConstraint(use, refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown, facts[..count]);
+        _ = this.RecordErasure(use, ConstraintFailureOf(refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown), facts[..count]);
     }
 
     // SPEC 7.7.4, 15.2.3, 23.1.2 (C-359 B4; G812 rulings 89-91, the owner's O-369 (a)): a reference at a common Function Type whose
@@ -193,17 +193,19 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.2.3, 8.3.3 Finality (R7-O2 A1+A2; the owner's O-471 (a)): an erasure's Owned obligation (BindingObligationKind.Owned, recorded
-    // by ErasesToFunction and RequireObjectErasure when the proof read a region with no answer yet while a body is bound), judged by
-    // JudgeObligations in Binding.Check's Final prologue, once no body is being bound, so every candidate it reads is complete (RegionValue,
-    // CarriedRegion's walk). Its subject is the obligation's Type and the use's published erasure the other half: a function erasure's
-    // expected Type is the use's ErasedFunctionType over the use's own Type, an object view's its objectErasures row over its Source, and an
-    // obligation whose Type is not that subject (a trial's, or a use that erased nothing at last) records nothing. A function erasure's record
-    // facts are judged in the obligation's body (RefutedStatic) and its failure recorded at the converted value as at the literal
-    // (FailOwnedConversion); an object view's failure is its Constraint record at the use, as at the literal, its evidence withdrawn. A value
-    // failed since is judged like any other, and RecordConstraint keeps its first failure. A function erasure whose target names a deferred
-    // result slot's atom refuted at Final (R7-O2 O2-F, DeferredAtomIn) read that failed slot: it rests on it with no record (FailDerived).
-    // No region bound is recorded after it at Final (ProduceFailures).
+    // SPEC 15.2.3, 8.3.3 Finality (R7-O2 A1+A2; the owner's O-471 (a)): an erasure's Owned obligation (BindingObligationKind.Owned,
+    // recorded by ErasesToFunction and RequireObjectErasure when the proof read a region with no answer yet while a body is bound), judged
+    // by JudgeObligations in Binding.Check's Final prologue, once no body is being bound, so every candidate it reads is complete
+    // (RegionValue, CarriedRegion's walk). Its subject is the obligation's Type and the use's published erasure the other half: a function
+    // erasure's expected Type is each erasure the use published of it, a try's failure value's first, judged as the failure path's own
+    // check (FailureType withheld, ErasingFailurePath; JudgeDeferredErasure), then the use's own (its ErasedFunctionType over its Type),
+    // an object view's its objectErasures row over its Source, and an obligation whose Type is not that subject (a trial's, or a use that
+    // erased nothing at last) records nothing. A function erasure's record facts are judged in the obligation's body (RefutedStatic) and
+    // its failure recorded at the converted value as at the literal (FailOwnedConversion); an object view's failure is its Constraint
+    // record at the use, as at the literal, its evidence withdrawn. A value failed since is judged like any other, and RecordConstraint
+    // keeps its first failure. A function erasure whose target names a deferred result slot's atom refuted at Final (R7-O2 O2-F,
+    // DeferredAtomIn) read that failed slot: it rests on it with no record (FailDerived). No region bound is recorded after it at Final
+    // (ProduceFailures).
     private void JudgeErasedOwned(in BindingObligation obligation)
     {
         var (node, actual) = (obligation.Use, obligation.Type!);
@@ -219,7 +221,21 @@ public sealed partial class Binding
             return;
         }
 
-        if (node.ErasedFunctionType is { } target && this.DeferredAtomIn(target) is { Binder: { BindingFailure: not BindingFailure.None } slot })
+        if (ErasingFailurePath(node) is { FailureType: { } result } plan)
+        {
+            plan.FailureType = null; // Under the failure path's own check, as CheckErrorFit judged the rest: its records beside the try.
+            this.JudgeDeferredErasure(node, actual, plan.Error, result.Components[1], obligation.Body);
+            plan.FailureType = plan.ErrorFit.Adaptation == HirAdaptation.Erasure ? result : null;
+        }
+
+        this.JudgeDeferredErasure(node, actual, node.BoundType, node.ErasedFunctionType, obligation.Body);
+    }
+
+    // An erasure's deferred Owned part (JudgeErasedOwned): `subject` into `erased` at `node`, as one use published it, judged where
+    // `subject` is the obligation's Type `actual`.
+    private void JudgeDeferredErasure(Koto node, BoundType actual, BoundType? subject, BoundType? erased, ExecutableBody body)
+    {
+        if (erased is { } target && this.DeferredAtomIn(target) is { Binder: { BindingFailure: not BindingFailure.None } slot })
         {
             // R7-O2 O2-F: the conversion's target Type names a slot refuted at Final, so the check read a failed part: a derived
             // failure with no record (BU-75), the value's Type kept for MIR's published inputs.
@@ -227,8 +243,8 @@ public sealed partial class Binding
             return;
         }
 
-        if (node.ErasedFunctionType is { } expected && ReferenceEquals(node.BoundType, actual) &&
-            this.ProveErasedOwned(actual, node, obligation.Body, out var owned) != ConstraintProof.Proven)
+        if (erased is { } expected && ReferenceEquals(subject, actual) &&
+            this.ProveErasedOwned(actual, node, body, out var owned) != ConstraintProof.Proven)
         {
             (this.erasureOutcomes ??= new())[(actual, expected)] = new(ErasurePart.Owned, owned);
             this.FailOwnedConversion(actual, expected, node, node);
@@ -237,60 +253,51 @@ public sealed partial class Binding
 
     // SPEC 23.1.2 (DECISIONS BU-75, BU-76): a conversion whose own check failed because a part it judged failed is a derived failure, with
     // no record: the part is its prerequisite, and IsDerived's row (InvalidConstraint whose part is Invalid) classifies it. A held cause's
-    // use is listed and rests on its first candidate that failed by Binding.Check's Final prologue (SettleDerivedUses), since a held
-    // cause's node fails only there (a Type node at the Definition deadline, a hop's clause at its binding's formation, a limit's Use when
-    // the prologue fails it), after the erasure ran in body binding. The candidates are read at failure: a summary re-solved in a later
-    // epoch may hold another cause by then.
+    // use is listed and rests on the cause's node once it failed by Binding.Check's Final prologue (SettleDerivedUses), since a held
+    // cause's node fails only there (a Type node at the Definition deadline, a binding's specification or clause at its formation or
+    // verification, a limit's Use when the prologue fails it), after the erasure ran in body binding. The node is read at failure: a
+    // summary re-solved in a later epoch may hold another cause by then. Beside a try's failure value (RecordErasure) it has no record
+    // and no listing.
     private void FailDerived(Koto use, ICheckCause held)
     {
-        (this.derivedUses ??= []).Add((use, held.Use, held.Next, held.ReentrySite));
-        this.Fail(use, BindingFailure.InvalidConstraint);
+        if (this.RecordErasure(use, BindingFailure.InvalidConstraint, []))
+        {
+            (this.derivedUses ??= []).Add((use, held.Use));
+        }
     }
 
     // An Owned failure no work judged rests on its subject's failed operand context, Invalid by construction (InvalidOperandContext),
     // listed with no held cause. Without one, before the capability engine judges (an inferred Field's header, which binds its initializer
     // before every capability), the subject was not judged: the use is the located Unsupported_Kd until Owned is judged during header
     // binding (DECISIONS BU-107; R7-D2 d with C2/C6). After, an unjudged subject is one in an unresolved context: a broken contract
-    // (InternalInvariant_Kd) at once.
+    // (InternalInvariant_Kd) at once, which fails `use` with no recovery. The others are recorded through RecordErasure (beside a try,
+    // the limit located there, the derived failure with no record, and neither listed).
     private void FailDerived(Koto use, Koto? part)
     {
-        if (part is not null)
+        var failure = part is not null ? BindingFailure.InvalidConstraint : this.capabilitiesReady ? BindingFailure.Internal : BindingFailure.Unsupported;
+        if (failure == BindingFailure.Internal)
+        {
+            this.Fail(use, failure);
+        }
+        else if (this.RecordErasure(use, failure, []) && part is not null)
         {
             this.AddPendingPrerequisite(use, part);
-            (this.derivedUses ??= []).Add((use, null, null, null));
+            (this.derivedUses ??= []).Add((use, null));
         }
-
-        var failure = part is not null ? BindingFailure.InvalidConstraint : this.capabilitiesReady ? BindingFailure.Internal : BindingFailure.Unsupported;
-        this.Fail(use, failure);
     }
 
-    // DECISIONS BU-76: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed use with no
-    // recorded part rests on its held cause's first candidate that failed (a part another site recorded first is kept, BU-61); a use
+    // DECISIONS BU-76, R7-M233: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed
+    // use with no recorded part rests on its held cause's node, which failed (a part another site recorded first is kept, BU-61); a use
     // whose part is not Invalid is a broken contract (BU-75), whose InternalInvariant_Kd replaces the use's own InvalidConstraint, which
-    // Fail keeps as a node's first failure, except a re-entry none of whose clauses failed: the depth test is no proof of growth, so the
-    // use rests on its site, failed here as FailNeededSites fails one (BU-22; removal condition: PLAN G369, an exact re-entry test). A
-    // site is a stored Type, which no other use's candidates name unless already Invalid. A resolution's candidates are the hops
-    // ContractTypes published, outermost first; a specification with no conformance path adds no hop and forwards its subject's.
+    // Fail keeps as a node's first failure. A cause is one node: no candidate list and no exception.
     private void SettleDerivedUses()
     {
         for (var i = 0; this.derivedUses is { } uses && i < uses.Count; i++)
         {
-            var (use, candidate, next, site) = uses[i];
-            while (candidate is not null && this.FirstRest(use) is null)
+            var (use, cause) = uses[i];
+            if (cause is { BindingState: BindingState.Invalid } && this.FirstRest(use) is null)
             {
-                if (candidate.BindingState == BindingState.Invalid)
-                {
-                    this.Rest(use, RestRole.Part, candidate);
-                }
-
-                candidate = next?.Use;
-                next = next?.Next;
-            }
-
-            if (site is not null && this.FirstRest(use) is null)
-            {
-                this.Fail(site.Use, BindingFailure.Unsupported);
-                this.Rest(use, RestRole.Part, site.Use);
+                this.Rest(use, RestRole.Part, cause);
             }
 
             if (this.FirstRest(use) is not { BindingState: BindingState.Invalid })

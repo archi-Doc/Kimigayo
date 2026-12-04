@@ -118,10 +118,9 @@ public sealed partial class Binding
         // stamp keeps declarations that dropped out from accumulating dependents forever.
         if (++this.originRequirementPass == Frozen32)
         {
-            this.originRequirementPass++; // A part's RequirementCall and its keeper lists copy it: never Frozen32 (Current).
+            this.originRequirementPass++; // A work's Pass copies it: never Frozen32, a frozen work's (FreezeRequirementWorks).
         }
 
-        this.pass.Part.RequirementCall = this.originRequirementPass; // The running part's keepers are current by this call (Keepers).
         for (var i = 0; i < this.nodes.Count; i++)
         {
             var node = this.nodes[i];
@@ -424,13 +423,13 @@ public sealed partial class Binding
         return (weakest, strongest);
     }
 
-    // SPEC 23.1.2, 15.3.5 (DECISIONS BU-44; R7-E4 E4c): a slot case's record at `node`, a slot whose requirement is `failing` in some
-    // case of `instance` (a `during static` uniq slot, a Phantom raw slot), by position (ReportOriginSlotCase): the declaration of the
-    // schema listing the slot (ListingSchema; Related, role 0) with the instance (Instance) when there is one; Reason 1 the failing row,
-    // the slot's index in that schema above bit 8; then one Reason per binder of the slot's requirement, in its order, always present:
-    // that binder's cases of the failing class where the instance leaves them open (SelectedCases: a pair layer's or a family's, or the
-    // declaring binder with no instance) and they are some but not all of its cases, else 0, as the concrete twin's record names none.
-    private void RecordFailingCase(Koto node, OriginParameter slot, BoundType? instance, LoanRequirement failing)
+    // SPEC 23.1.2, 15.3.5 (DECISIONS BU-44; R7-E4 E4c): a slot case's record at `node`, a slot whose requirement is `uniq` in some case
+    // of `instance` (a `during static` uniq slot), by position (ReportOriginSlotCase): the declaration of the schema listing the slot
+    // (ListingSchema; Related, role 0) with the instance (Instance) when there is one; Reason 1 the failing row (`uniq`), the slot's index
+    // in that schema above bit 8; then one Reason per binder of the slot's requirement, in its order, always present: that binder's `uniq`
+    // cases where the instance leaves them open (SelectedCases: a pair layer's or a family's, or the declaring binder with no instance) and
+    // they are some but not all of its cases, else 0, as the concrete twin's record names none.
+    private void RecordFailingCase(Koto node, OriginParameter slot, BoundType? instance)
     {
         var schema = ListingSchema(slot, instance);
         var index = schema.Origins.Count - 1;
@@ -455,7 +454,7 @@ public sealed partial class Binding
             facts.Add(new(ProblemFactKind.Instance, related, this.report.Keep(instance)));
         }
 
-        facts.Add(new(ProblemFactKind.Reason, subject, (long)failing | ((long)index << 8)));
+        facts.Add(new(ProblemFactKind.Reason, subject, (long)LoanRequirement.Uniq | ((long)index << 8)));
         var (weakest, strongest) = this.RequirementAt(slot, instance);
         var binders = slot.Requirement.Binders;
         for (var ordinal = binders.Next(0); ordinal >= 0; ordinal = binders.Next(ordinal + 1))
@@ -465,7 +464,8 @@ public sealed partial class Binding
             var named = SemanticsMask.None;
             foreach (var mode in SemanticsOrder)
             {
-                if (weakest != strongest && binder is not null && (modes & mode.ToMask()) != 0 && ClassOf(Taken(argument, mode)) == failing)
+                if (weakest != strongest && binder is not null && (modes & mode.ToMask()) != 0 &&
+                    ClassOf(Taken(argument, mode)) == LoanRequirement.Uniq)
                 {
                     named |= mode.ToMask();
                 }

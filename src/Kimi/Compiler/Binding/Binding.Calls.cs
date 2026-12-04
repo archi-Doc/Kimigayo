@@ -111,6 +111,11 @@ public sealed partial class Binding
             callee = generic.Identifier;
         }
 
+        // Where a callee no lookup selected recorded its failure (FailUnselected's `recorded`): the lookup's or Member's.
+        // Transitional, R7-E5 c2-call (E5-4, E5-5 R2-B4): a callee no lookup selects (BaseReference, InferredCase, BindNode) passes itself,
+        // which keeps dev's Fail; nothing is recorded at the callee of (x)(1) or (1)(2), whose only record that Fail is, until c2-call
+        // passes each branch's own recorded value (NotCallable at the call: F's open issue).
+        Koto? recorded = callee;
         BindingSymbol? group;
         if (callee is BaseReferenceKoto baseReference)
         {
@@ -119,13 +124,15 @@ public sealed partial class Binding
         }
         else if (callee is IdentifierNameKoto name)
         {
-            group = this.Lookup(name.IdentifierName, scope, name);
+            var path = this.Lookup(name.IdentifierName, scope, name);
+            group = path.Symbol;
+            recorded = path.Recorded;
         }
         else if (callee is MemberAccessKoto member && member.Right is not NumberLiteralKoto)
         {
             // The callee is checked in its own frame: what its lookup consults is its prerequisite, not the call's.
             var frame = this.BeginConsultation(member);
-            group = this.Member(member, scope, expected);
+            group = this.Member(member, scope, out recorded, expected);
             this.EndConsultation(member, frame);
         }
         else if (callee is SyntaxFormKoto { Akind: KotoKind.InferredCase } inferred)
@@ -148,7 +155,7 @@ public sealed partial class Binding
                 if (named is MemberAccessKoto calleeMember)
                 {
                     var frame = this.BeginConsultation(calleeMember);
-                    group = this.Member(calleeMember, scope, expected);
+                    group = this.Member(calleeMember, scope, out recorded, expected);
                     this.EndConsultation(calleeMember, frame);
                 }
             }
@@ -214,7 +221,7 @@ public sealed partial class Binding
             }
             else if (!this.ReadIdentityLimit(callee, scope, this.RequirementRead(callee)))
             {
-                this.FailUnselected(callee, callee.BindingFailure == BindingFailure.Ambiguous ? BindingFailure.Ambiguous : this.MissingFailure(callee, BindingFailure.MissingName));
+                this.FailUnselected(callee, callee.BindingFailure == BindingFailure.Ambiguous ? BindingFailure.Ambiguous : this.MissingFailure(callee, BindingFailure.MissingName), recorded);
             }
 
             return Complete(call, null);
@@ -367,7 +374,7 @@ public sealed partial class Binding
             if (LacksRequirementSubject(candidates.Requirements, evaluated[winnerIndex].Symbol!))
             {
                 // SPEC 8.6.4 (F's rulings N1-7 (1), N1-13 B3): the selected candidate, never a gathered group's first, is read.
-                this.FailUnselected(evaluation.CalleeSite, BindingFailure.MissingName);
+                this.FailUnselected(evaluation.CalleeSite, BindingFailure.MissingName, null);
                 return Complete(call, null);
             }
 
@@ -455,7 +462,7 @@ public sealed partial class Binding
         var mapping = evaluation.MappingOf(winner);
         for (var i = 0; i < call.ArgumentNodes.Count; i++)
         {
-            if (KotoHelper.UnwrapParentheses(call.ArgumentNodes[i]) is FunctionKoto { ClosureDefinition: { } closure } &&
+            if (KotoHelper.UnwrapParentheses(call.ArgumentNodes[i]) is FunctionKoto literal && BoundClosure.Of(literal) is { } closure &&
                 this.TryCallable(this.ParameterOf(evaluation.Evaluated[winner].Signature, mapping[i])!, this.ConstraintScope(selected), out _, out var required) &&
                 !CallableReceiverFits(closure.Receiver, CallableReceiverMask(required)))
             {
@@ -612,7 +619,7 @@ public sealed partial class Binding
         return Complete(call, result);
     }
 
-    // SPEC 10.4, 23.1.2: the Ambiguous outcome of a call's selection. Under the argument probe a nested call waits (DeferNestedCall);
+    // SPEC 10.4, 23.1.2: the Ambiguous outcome of a call's selection. At a classified position a nested call waits (DeferNestedCall);
     // otherwise the kept candidates explain the failed selection, a failed argument part included (rule W, DECISIONS BU-79).
     private BoundType? CompleteAmbiguous(in CallEvaluation evaluation)
     {

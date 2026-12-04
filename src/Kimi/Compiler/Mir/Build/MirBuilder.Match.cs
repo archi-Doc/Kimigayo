@@ -12,17 +12,16 @@ internal sealed partial class MirBuilder
 {
     private readonly List<MirPlace> selected = []; // The Place each Pattern position of the matches being built selects, before its follows.
 
-    // SPEC 14.8, 17.3: a match, or a try with its synthesized arms, a target for a yield. The Subject and the tests' temporaries end
-    // when the match does, after the selected arm's scope (SPEC 15.1.6); a link whose Pattern tests nothing and has no guard still branches,
-    // on a constant, to the next one, so that even a catch-all can fail for the analyses; as a call's input, each arm's value as Result
-    // places it (input). Its plan is current and settled (HasFacts' Match/Try row): an Invalid position is a leaf, an untested link, and
-    // every other position is buildable.
+    // SPEC 14.8: a match, a target for a yield. The Subject and the tests' temporaries end when the match does, after the selected arm's
+    // scope (SPEC 15.1.6); a link whose Pattern tests nothing and has no guard still branches, on a constant, to the next one, so that even
+    // a catch-all can fail for the analyses; as a call's input, each arm's value as Result places it (input). Its plan is current and
+    // settled (HasFacts' Match row): an Invalid position is a leaf, an untested link, and every other position is buildable.
     private void Match(MirPlace destination, MatchKoto match, bool input)
     {
         var plan = BoundMatch.Of(compilation.Binding, match)!;
 
         var scope = this.OpenScope(block: false);
-        var subject = this.HoldSubject(plan, match.Expression);
+        var subject = this.HoldSubject(plan.SubjectBorrow ?? plan.SubjectType, match.Expression);
         var after = this.Open(match, destination);
         var start = this.selected.Count;
         CollectionsMarshal.SetCount(this.selected, start + plan.Positions.Count);
@@ -64,13 +63,14 @@ internal sealed partial class MirBuilder
         this.CloseScope(scope);
     }
 
-    // SPEC 15.1.6: the Subject acquired once into its Subject Place, at its plan's borrow (a bare Place borrowed in place), else at the
-    // Type its binding read (BoundMatch.SubjectType), which a late rest of the expression leaves, as a local keeps its Type over a
-    // late-rested initializer: the value is then derived (Assign, rule W). None for a Subject that failed at binding, whose Patterns are
-    // resting leaves with no access and whose guards read nothing of it (Guard).
-    private MirPlace HoldSubject(BoundMatch plan, Koto expression)
+    // SPEC 15.1.6, 17.3: the Subject acquired once into its Subject Place, held at the Type its construct gives: a match's or a for loop's
+    // plan's borrow (a bare Place borrowed in place), else the Type its binding read (BoundMatch.SubjectType), which a late rest of the
+    // expression leaves, as a local keeps its Type over a late-rested initializer: the value is then derived (Assign, rule W); a try's
+    // operand Type (TryPlan.Operand). None for a Subject that failed at binding, whose Patterns are resting leaves with no access and
+    // whose guards read nothing of it (Guard).
+    private MirPlace HoldSubject(BoundType? type, Koto expression)
     {
-        var subject = this.Hold(plan.SubjectBorrow ?? plan.SubjectType, expression, MirLocalRole.Subject);
+        var subject = this.Hold(type, expression, MirLocalRole.Subject);
         this.Assign(subject, expression);
         return this.Made(subject);
     }

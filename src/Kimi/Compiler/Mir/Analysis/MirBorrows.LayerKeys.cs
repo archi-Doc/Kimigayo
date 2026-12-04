@@ -8,24 +8,24 @@ namespace Kimi.Compiler.Mir;
 // (OwnLayer.Hidden) with none, and whether every part there is hidden (WhollyHidden: a value that adds no reach of its own); whether W
 // reads a holder at the key by the declared step (Declared: a part there is no layer the walked Type expression writes); a call input's
 // key and a Closure call receiver's (InputKey); an output's fold (Fold).
-// Input: TyCtxt.OwnLayers, ParameterKey, ReceiverKey and CasesOf; OutputRetention.Handed. Output: key indices into punKeys, read by
+// Input: TyCtxt.OwnLayers, ParameterKey, ReceiverKey and CasesOf; OutputRetention.Handed. Output: key indices into layerKeys, read by
 // MirBorrows.Reach and MirBorrows.Calls. Must not: decide which holders a key's layers reach (MirBorrows.Reach) or what a call retains
 // (Binding's retention).
 internal sealed partial class MirBorrows
 {
     // The version's keys, indexed by key, fold and the view's cases of the binders the key reads (TyCtxt.CasesOf; by reference).
-    private readonly Dictionary<(PlaceKey Key, int Fold, PairCase[] Cases), int> punKeyIndex = [];
-    private readonly List<BoundType[]> punFolds = [[]]; // The Handed lists keys are folded under, by fold; 0 the empty one. Kept across versions (a list is its content), so a warm run allocates none.
-    private readonly List<PunKey> punKeys = []; // By index: a key's folded facts.
-    private readonly List<BoundType> punViewTypes = []; // The keys' write Types (PunKey's spans).
-    private readonly List<OwnLayer> punLayers = []; // OwnLayers' scratch.
-    private readonly List<PlaceKey> punPastKeys = []; // The keys past each key's writable entries (PunKey's spans).
-    private readonly List<PastLayer> punPastLayers = []; // Beside punPastKeys: the class of the layer each lies past (PastLayer).
-    private ulong punVersion; // The program version whose keys punKeys answers.
+    private readonly Dictionary<(PlaceKey Key, int Fold, PairCase[] Cases), int> layerKeyIndex = [];
+    private readonly List<BoundType[]> layerFolds = [[]]; // The Handed lists keys are folded under, by fold; 0 the empty one. Kept across versions (a list is its content), so a warm run allocates none.
+    private readonly List<LayerKey> layerKeys = []; // By index: a key's folded facts.
+    private readonly List<BoundType> layerViewTypes = []; // The keys' write Types (LayerKey's spans).
+    private readonly List<OwnLayer> ownLayers = []; // OwnLayers' scratch.
+    private readonly List<PlaceKey> layerPastKeys = []; // The keys past each key's writable entries (LayerKey's spans).
+    private readonly List<PastLayer> layerPastLayers = []; // Beside layerPastKeys: the class of the layer each lies past (PastLayer).
+    private ulong layerVersion; // The program version whose keys layerKeys answers.
 
     // The class of the layer a key's past entry lies past (Key; SPEC 5.7 Calls, 15.6.4): a raw layer at the Place's own address stating no
     // Origin that the walked Type expression writes (Its: HoldContent.Its at HoldStep.Address) or that a declaration states (Any:
-    // TyCtxt.RawStated, HoldContent.Any), a raw layer with any other step (Stated: an Origin, `static`, an undecided step), or an
+    // TyCtxt.RawStated, HoldContent.Any), a raw layer with any other step (Stated: an Origin, an undecided step), or an
     // exclusive borrow (Borrow).
     private enum PastLayer : byte
     {
@@ -71,14 +71,14 @@ internal sealed partial class MirBorrows
     // The keys belong to one program version.
     private void KeyVersion()
     {
-        if (this.punVersion != this.program.Version)
+        if (this.layerVersion != this.program.Version)
         {
-            this.punVersion = this.program.Version;
-            this.punKeyIndex.Clear();
-            this.punKeys.Clear();
-            this.punViewTypes.Clear();
-            this.punPastKeys.Clear();
-            this.punPastLayers.Clear();
+            this.layerVersion = this.program.Version;
+            this.layerKeyIndex.Clear();
+            this.layerKeys.Clear();
+            this.layerViewTypes.Clear();
+            this.layerPastKeys.Clear();
+            this.layerPastLayers.Clear();
         }
     }
 
@@ -96,27 +96,27 @@ internal sealed partial class MirBorrows
         return position == this.Receiver(call) ? types.ReceiverKey(input) : PlaceKey.Root(input);
     }
 
-    // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer there states an Origin, `static` included
+    // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer there states an Origin
     // (AnyStated); the write Types (the Part past each raw layer and each exclusive borrow) and the keys past them; whether W reads the
     // key by the declared step (Declared). A key at Binding's Limit is read by the declared step.
     // Under `fold` (Fold: an output's Handed list), a hidden layer whose kept Type the list holds is folded as shown. Read in `view`'s
-    // cases of the binders the key reads (TyCtxt.CasesOf, PunKey.Cases; `[]` for a stated key), in which its past keys and its write
+    // cases of the binders the key reads (TyCtxt.CasesOf, LayerKey.Cases; `[]` for a stated key), in which its past keys and its write
     // Types are read too: a Closure key's cases cover its body-seen parts (BodySees, CasesOf's rule).
     private int Key(in PlaceKey key, int fold, ReadOnlySpan<PairCase> view)
     {
         this.KeyVersion();
         var keyCases = types.CasesOf(key, view);
-        if (this.punKeyIndex.TryGetValue((key, fold, keyCases), out var index))
+        if (this.layerKeyIndex.TryGetValue((key, fold, keyCases), out var index))
         {
             return index;
         }
 
-        this.punLayers.Clear();
-        var complete = types.OwnLayers(key, keyCases, this.punLayers);
-        var facts = new PunKey { Declared = !complete, Shown = !complete };
-        var start = this.punViewTypes.Count;
-        var pastStart = this.punPastKeys.Count;
-        foreach (var own in this.punLayers)
+        this.ownLayers.Clear();
+        var complete = types.OwnLayers(key, keyCases, this.ownLayers);
+        var facts = new LayerKey { Declared = !complete, Shown = !complete };
+        var start = this.layerViewTypes.Count;
+        var pastStart = this.layerPastKeys.Count;
+        foreach (var own in this.ownLayers)
         {
             var (layer, step, past) = own;
 
@@ -131,9 +131,9 @@ internal sealed partial class MirBorrows
             };
             var its = layer is not null ? at == PastLayer.Its : step is HoldStep.Exclusive or HoldStep.Shared;
             facts = facts with { Declared = facts.Declared || !its };
-            if (layer is not null && step is HoldStep.Own or HoldStep.Shared or HoldStep.Exclusive or HoldStep.Static)
+            if (layer is not null && step is HoldStep.Own or HoldStep.Shared or HoldStep.Exclusive)
             {
-                facts = facts with { AnyStated = true }; // A stated Origin, `static` included.
+                facts = facts with { AnyStated = true }; // A stated Origin.
             }
 
             // A layer hidden in a called function's own Type parameter's binding adds no reach of its own (SPEC 15.6.4; OwnLayer.Hidden at
@@ -141,29 +141,29 @@ internal sealed partial class MirBorrows
             // hands its body writes that layer's kept Type (the fold's Handed list holds OwnLayer.Kept; SPEC 15.6.4 "through its result or
             // its writes"): then the layer is read as shown (hidRawWTwoBad, handedSameBad, hidPunWBad), and another kept Type's stays hidden
             // (handedOtherOk).
-            var hidden = own.Hidden && !Lists(this.punFolds[fold], own.Kept!);
+            var hidden = own.Hidden && !Lists(this.layerFolds[fold], own.Kept!);
             facts = hidden ? facts with { Hidden = true } : facts with { Shown = true };
             if ((layer is not null || step == HoldStep.Exclusive) && past.Type is { } to && !hidden && !own.Loan)
             {
-                this.punViewTypes.Add(types.CaseType(to, keyCases));
-                this.punPastKeys.Add(past);
-                this.punPastLayers.Add(at);
+                this.layerViewTypes.Add(types.CaseType(to, keyCases));
+                this.layerPastKeys.Add(past);
+                this.layerPastLayers.Add(at);
             }
         }
 
-        index = this.punKeys.Count;
-        this.punKeys.Add(facts with
+        index = this.layerKeys.Count;
+        this.layerKeys.Add(facts with
         {
-            FirstStart = start, FirstCount = this.punViewTypes.Count - start, PastStart = pastStart, PastCount = this.punPastKeys.Count - pastStart,
+            FirstStart = start, FirstCount = this.layerViewTypes.Count - start, PastStart = pastStart, PastCount = this.layerPastKeys.Count - pastStart,
             Fold = fold, Cases = keyCases,
         });
-        this.punKeyIndex.Add((key, fold, keyCases), index);
+        this.layerKeyIndex.Add((key, fold, keyCases), index);
         return index;
     }
 
     // The fold of a call's output, the one read of OutputRetention.Handed (the kept Types a callable the callee's
     // declaration hands its body writes; SPEC 15.6.4 "through its result or its writes"): 0 for none, else the list's index in
-    // punFolds, equal lists one fold. W's walk of the output reads it (Keep).
+    // layerFolds, equal lists one fold. W's walk of the output reads it (Keep).
     private int Fold(OutputRetention? output)
     {
         var handed = output is null ? default : output.Handed;
@@ -172,20 +172,20 @@ internal sealed partial class MirBorrows
             return 0;
         }
 
-        for (var fold = 1; fold < this.punFolds.Count; fold++)
+        for (var fold = 1; fold < this.layerFolds.Count; fold++)
         {
-            if (Same(handed, this.punFolds[fold]))
+            if (Same(handed, this.layerFolds[fold]))
             {
                 return fold;
             }
         }
 
-        this.punFolds.Add(handed.ToArray());
-        return this.punFolds.Count - 1;
+        this.layerFolds.Add(handed.ToArray());
+        return this.layerFolds.Count - 1;
     }
 
     /// <summary>A key's facts (Key), W's (MirBorrows.Reach).</summary>
-    private readonly record struct PunKey
+    private readonly record struct LayerKey
     {
         internal bool AnyStated { get; init; }
 

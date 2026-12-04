@@ -17,6 +17,10 @@ public sealed class SolutionInputTest : IDisposable
 
     public SolutionInputTest() => Directory.CreateDirectory(this.directory);
 
+    // APathTheHostCannotMakeFullIsTheCommandsInputError's words: the empty word and a NUL, which every host refuses to make full, and
+    // a word of spaces (empty to Windows) and a name past Windows' length limit (its GetFullPathNameW refuses it).
+    public static TheoryData<string> WordsTheHostCannotMakeFull => [string.Empty, "a\0b", "   ", new string('a', 40_000)];
+
     public void Dispose() => Directory.Delete(this.directory, true);
 
     // IMPL 20.3.1: any input not ending in .kimi, .kimiproj, .kimisln or .exe, with or without another extension (PLAN G1274), resolves
@@ -94,6 +98,24 @@ public sealed class SolutionInputTest : IDisposable
         var path = Path.Combine(this.directory, name);
         var exception = Assert.Throws<CommandInputException>(() => Solution.ResolveInputPath(path));
         Assert.Equal($"Invalid path: '{path}' holds a name no file on this host can have.", exception.Message);
+    }
+
+    // IMPL 20.3 (SPEC 23.1.1; DECISIONS R9-M12; PLAN G1760): a path word the host cannot make full is the command's Input error
+    // naming the word, with the host's text, where it is made full (Solution.FullPath, every path word's), never the host's
+    // exception; an input's selection gives the same record, but for a NUL, which the selection's naming record judges first
+    // (AWordNamingNoFileIsItsOwnInputError). Fail-before: FullPath let the host's exception leave, and the selection's record was the
+    // host's text alone.
+    [Theory]
+    [MemberData(nameof(WordsTheHostCannotMakeFull))]
+    public void APathTheHostCannotMakeFullIsTheCommandsInputError(string word)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() || word.Length == 0 || word.Contains('\0', StringComparison.Ordinal), "Only Windows refuses a word of spaces or a name past its length limit.");
+        var expected = $"Invalid path: '{word}': {Assert.ThrowsAny<Exception>(() => Path.GetFullPath(word)).Message}";
+        Assert.Equal(expected, Assert.Throws<CommandInputException>(() => Solution.FullPath(word)).Message);
+        if (!word.Contains('\0', StringComparison.Ordinal))
+        {
+            Assert.Equal(expected, Assert.Throws<CommandInputException>(() => Solution.ResolveInputPath(word)).Message);
+        }
     }
 
     [Fact]

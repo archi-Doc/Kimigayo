@@ -28,7 +28,7 @@ public sealed partial class Binding
     // bound (JudgeErasedOwned, the one deferral path; the owner's O-481 (b), R7-O2 A1+A2's D2): the view's evidence stands until then.
     private bool RequireObjectErasure(Koto use, Koto operand, BoundType source, BoundType target)
     {
-        if (this.SameStructure(source, target))
+        if (this.SameStructuralPart(source, target))
         {
             return true;
         }
@@ -151,7 +151,7 @@ public sealed partial class Binding
                 return alias;
             }
 
-            if (value is not { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto { ClosureStorage: { } closure } })
+            if (value is not { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto declaration } || HirTables.ClosureStorage(declaration) is not { } closure)
             {
                 break;
             }
@@ -194,7 +194,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (this.SameStructure(parent, target.Components[0]))
+            if (this.SameStructuralPart(parent, target.Components[0]))
             {
                 // SPEC 13.6.1, 15.8.1, 23.1.2: the matched base under the target's layer fits the target, and the payload's erasure
                 // holds; both are judged, their inputs independent.

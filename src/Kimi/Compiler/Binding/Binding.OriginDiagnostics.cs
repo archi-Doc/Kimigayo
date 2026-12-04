@@ -168,13 +168,11 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 23.1.2 (DECISIONS BU-44): the Semantics cases a slot's check recorded (RecordFailingCase) where its requirement is `failing`,
-    // as ` in the Semantics case s = owner`: per binder, its Semantics joined by `or`; binders joined by `, ` where every binder must give
-    // the class (`none`, the weakest: a product) and listed by `; ` where one suffices (`uniq`, the strongest: a union); empty for none, a
-    // failure in every case.
-    private static string CaseText(LoanRequirement failing, ReadOnlySpan<PairCase> cases)
+    // SPEC 23.1.2 (DECISIONS BU-44): the Semantics cases a slot's check recorded (RecordFailingCase) where its requirement is `uniq`,
+    // as ` in the Semantics case s = owner`: per binder, its Semantics joined by `or`; binders listed by `; `, since one suffices (`uniq`,
+    // the strongest: a union); empty for none, a failure in every case.
+    private static string CaseText(ReadOnlySpan<PairCase> cases)
     {
-        var union = failing == LoanRequirement.Uniq;
         var text = new StringBuilder();
         var several = false;
         for (var i = 0; i < cases.Length; i++)
@@ -186,9 +184,8 @@ public sealed partial class Binding
             }
             else
             {
-                var separator = union ? "; " : ", ";
-                text.Append(i == 0 ? string.Empty : separator).Append(BinderName(cases[i].Target)).Append(" = ");
-                several |= union && i > 0;
+                text.Append(i == 0 ? string.Empty : "; ").Append(BinderName(cases[i].Target)).Append(" = ");
+                several |= i > 0;
             }
 
             text.Append(cases[i].Semantics.ToText());
@@ -356,7 +353,7 @@ public sealed partial class Binding
     private string? OmittedResultNote(Koto node)
     {
         var returned = node as ReturnKoto ?? node.Parent as ReturnKoto;
-        var function = returned is not null ? KotoHelper.ResolveTransferTarget(returned) as FunctionKoto : node.Parent as FunctionKoto;
+        var function = (returned is not null && KotoHelper.TransfersControl(returned, out var target) ? target : node.Parent) as FunctionKoto;
         var syntax = function?.ReturnType;
         while (syntax is ParenthesizedTypeKoto group)
         {
@@ -487,11 +484,11 @@ public sealed partial class Binding
         call.ReportIn(store, problem.Requirement, problem.Code, evidence: [$"only a per-call Origin of {argument} would satisfy {slot}"], related: [("argument", argument, null)], condition: problem.Condition);
     }
 
-    // SPEC 15.2.3: a static Origin bound to a slot that requires uniq (ValidateOriginRequirements); SPEC 5.7: a Phantom slot a raw layer
-    // states (InvalidRawOrigin); each with that slot related and, for a conditional slot, the Semantics cases its check recorded
-    // (CaseText; SPEC 23.1.2, DECISIONS BU-44). RecordFailingCase's facts by position: the declaration of the schema listing the slot
-    // (role 0), its Instance when there is one, Reason 1 the failing row with the slot's index, then row k, Reason 2 + k, for binder k of
-    // the slot's requirement, whose set modes name the cases of the binder that argument selects. Any other shape is a broken contract.
+    // SPEC 15.2.3: a static Origin bound to a slot that requires uniq (ValidateOriginRequirements), with that slot related and, for a
+    // conditional slot, the Semantics cases its check recorded (CaseText; SPEC 23.1.2, DECISIONS BU-44). RecordFailingCase's facts by
+    // position: the declaration of the schema listing the slot (role 0), its Instance when there is one, Reason 1 the failing row with
+    // the slot's index, then row k, Reason 2 + k, for binder k of the slot's requirement, whose set modes name the cases of the binder
+    // that argument selects. Any other shape is a broken contract.
     private void ReportOriginSlotCase(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
@@ -505,7 +502,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (slot, failing) = (schema.Origins[slotIndex], (LoanRequirement)(byte)facts[at].Value);
+        var slot = schema.Origins[slotIndex];
         var cases = new List<PairCase>();
         var binders = slot.Requirement.Binders;
         for (var ordinal = binders.Next(0); ordinal >= 0; ordinal = binders.Next(ordinal + 1))
@@ -532,29 +529,15 @@ public sealed partial class Binding
             return;
         }
 
-        var found = CaseText(failing, CollectionsMarshal.AsSpan(cases));
-        if (failing == LoanRequirement.Uniq)
-        {
-            node.ReportIn(
-                store,
-                problem.Requirement,
-                problem.Code,
-                evidence: [$"static cannot supply uniq for Origin slot {slot.Name}{found}"],
-                note: $"Origin slot {slot.Name} requires uniq{found} and cannot bind to static; a static Origin admits no exclusive loan (SPEC 15.2.3)",
-                condition: problem.Condition,
-                relatedSpans: [("Origin slot", slot.Origin.Binder!, slot.Span, "requires uniq")]);
-            return;
-        }
-
-        var note = $"a raw layer states a slot that no stored safe reference or Loan<T> Field keeps{found}; add a Loan Field over {slot.Name}";
+        var found = CaseText(CollectionsMarshal.AsSpan(cases));
         node.ReportIn(
             store,
             problem.Requirement,
             problem.Code,
-            evidence: [$"Origin slot {slot.Name} is Phantom{found}"],
-            note: note + " (SPEC 5.7, 15.3.5)",
+            evidence: [$"static cannot supply uniq for Origin slot {slot.Name}{found}"],
+            note: $"Origin slot {slot.Name} requires uniq{found} and cannot bind to static; a static Origin admits no exclusive loan (SPEC 15.2.3)",
             condition: problem.Condition,
-            relatedSpans: [("Origin slot", slot.Origin.Binder!, slot.Span, "Phantom")]);
+            relatedSpans: [("Origin slot", slot.Origin.Binder!, slot.Span, "requires uniq")]);
     }
 
     // The first Borrow in a value whose Origin supplies an atom (LocalBorrow), in source order: an explicit Borrow, or a call's implicit
