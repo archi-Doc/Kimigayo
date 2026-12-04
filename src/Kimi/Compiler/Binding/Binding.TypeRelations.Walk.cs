@@ -17,10 +17,11 @@ namespace Kimi.Compiler;
 // - Outputs: whether the relation holds and, when it does not, its first failure where the walk found it (ComparisonFailure), which the
 //   reader that records the failure takes from the walk that decided, with the components down to the failure that ended it
 //   and whether it is that part's own shape (ComponentPath); a recording root's walk also keeps one fact per failing position
-//   (comparisonFacts, design-r2 Amendment 1 A2), and a parts-keeping root (CheckTypeUse's) one RelationPart per part it walks outside
-//   every Callable comparison and one RelationPosition per differing Origin position of such a part, in walk order, from which its reader
-//   forms its rows without walking again (DECISIONS R7-M234). A walk with a row sink appends to it each region conjunct its
-//   comparisons left as rows (LeavesBodyRows); the reader that set the sink forms or drops them, so "holds" there is conditional on them.
+//   (comparisonFacts, design-r2 Amendment 1 A2), and a parts-keeping root (CheckTypeUse's, JudgeCallFit's) one RelationPart per part
+//   it walks outside every Callable comparison and one RelationPosition per differing Origin position of such a part, in walk order,
+//   from which its reader forms its rows without walking again (DECISIONS R7-M234). A walk with a row sink appends to it each region
+//   conjunct its comparisons left as rows (LeavesBodyRows); the reader that set the sink forms or drops them, so "holds" there is
+//   conditional on them.
 //   Under a comparison's scope (CallableInstance.Scope) a pair with a held side (EvidenceProjection) holds, binds nothing and is counted
 //   in the held sink (heldPairs), so "holds" there is Unknown for the comparison's readers, which read the sink against their mark; a side
 //   the evidence determines is related as its image.
@@ -39,8 +40,8 @@ public sealed partial class Binding
     // when it starts (warm 0 B); RecordMismatch reads them when their first is the failure it records.
     private readonly List<ComparisonFailure> comparisonFacts = new();
 
-    // The pair those facts' walk walked, as its intake formed it (Intake): published by the first recording walk after the
-    // reader that opens the facts clears both, so its parts and facts are parts and facts of this pair (F's C2 ruling 315).
+    // The pair those facts' walk walked, as Intake formed it: published by the first recording walk after the reader that opens
+    // the facts clears both, so its parts and facts are parts and facts of this pair (F's C2 ruling 315).
     private (BoundType? Actual, BoundType? Expected) comparisonRoot;
 
     // What failed where a relation does not hold (SPEC 10.7, 15.6.1); the closed rows of ComparisonFailure.Kind.
@@ -174,13 +175,14 @@ public sealed partial class Binding
     // SPEC 15.6.1, 23.1.2 (DECISIONS R7-M234): one part of a parts-keeping root's walk outside every Callable comparison, as a walk rooted
     // at it would answer it: the pair in the fit's orientation with its variance composed down to it (SPEC 15.3.5), whether the relation
     // holds there, whether a position in it held by resting (fitRested), its first failure (a structural one where the walk ended at the
-    // pair itself), its facts' range in comparisonFacts, its own positions' range (RelationPosition) and the index after its own parts. A
-    // part that identity discharges has none. A relation of composite parts the walk entered before in the same invariance is entered
-    // once (PLAN G492-a (ii)): a later meeting, in either orientation, is a part of its own pair and variance that names the earlier one
-    // (Same, its index + 1), with the earlier's answers and ranges and no parts of its own.
+    // pair itself), its facts' range in comparisonFacts, its own positions' range (RelationPosition) and the index after its own parts,
+    // and its Type part's index among its parent's (Component, PartsOf numbering; -1 at the root). A part that identity discharges has
+    // none. A relation of composite parts the walk entered before in the same invariance is entered once (PLAN G492-a (ii)): a later
+    // meeting, in either orientation, is a part of its own pair and variance that names the earlier one (Same, its index + 1), with the
+    // earlier's answers and ranges and no parts of its own.
     internal readonly record struct RelationPart(
         BoundType Actual, BoundType Expected, OriginVariance Variance, bool Holds, bool Rested, ComparisonFailure Failure, int FactStart, int FactEnd,
-        int PositionStart, int PositionEnd, int End, int Same = 0);
+        int PositionStart, int PositionEnd, int End, int Same = 0, int Component = -1);
 
     // SPEC 15.3.5, 15.6.1 (DECISIONS R7-M234): one differing Origin position of a RelationPart, its outer Origin (Index -1) or its Origin
     // argument Index, as the walk relates it: `Longer` outlives `Shorter`, both ways where Equality (an `==` names the fit's actual side's
@@ -188,11 +190,11 @@ public sealed partial class Binding
     // Function part has none: its Callable comparison is its one fact (SPEC 10.7).
     internal readonly record struct RelationPosition(int Index, BoundOrigin Longer, BoundOrigin Shorter, bool Equality, ulong Condition);
 
-    // The composite parts CheckTypeUse's current root walk entered, by the relation's pair and invariance (Oriented): the part's index in
-    // its RelationPart list. A meeting of the same relation of two interned Types in the same invariance within one walk relates them as the
-    // first did, reading the same premises and Origins, so its verdict, resting and facts are the first's (DECISIONS BU-19's table, one
-    // query per root walk (Intake); warm 0 B). One bit is the mode: a contravariant pair keys as its swap, and no walk's variance is Unused
-    // (a root is Covariant or Invariant, and ComposeVariance gives Unused only below Unused).
+    // The composite parts a parts-keeping root walk (CheckTypeUse's, JudgeCallFit's) entered, by the relation's pair and invariance
+    // (Oriented): the part's index in its RelationPart list. A meeting of the same relation of two interned Types in the same invariance
+    // within one walk relates them as the first did, reading the same premises and Origins, so its verdict, resting and facts are the
+    // first's (DECISIONS BU-19's table, one query per root walk (Intake); warm 0 B). One bit is the mode: a contravariant pair keys as its
+    // swap, and no walk's variance is Unused (a root is Covariant or Invariant, and ComposeVariance gives Unused only below Unused).
     private readonly TypeMemo<(BoundType Sub, BoundType Sup, bool Invariant), int> enteredParts = new();
 
     // DECISIONS BU-19's table for the relation's walk (its pairwise walks; R7-C2e2 e2-5b 3b3): the composite pairs of two distinct
@@ -265,12 +267,15 @@ public sealed partial class Binding
         }
 
         // A root that also keeps one RelationPart per part outside every Callable comparison, appended to `parts`, and its positions,
-        // appended to `positions`, which its reader truncates; its query of enteredParts is the walk's (Intake).
-        internal RelationWalk(Binding owner, Binding binding, Koto use, List<ComparisonFailure> facts, List<RelationPart> parts, List<RelationPosition> positions)
+        // appended to `positions`, which its reader truncates; its query of enteredParts is the walk's (Intake). `part` is the reader's:
+        // Judged for the use-site fit (CheckTypeUse), Everywhere for a selected call's fit (JudgeCallFit), whose positions are its rows.
+        internal RelationWalk(
+            Binding owner, Binding binding, Koto use, List<ComparisonFailure> facts, List<RelationPart> parts, List<RelationPosition> positions, OriginPart part)
             : this(owner, binding, use, facts)
         {
             this.parts = parts;
             this.positions = positions;
+            this.part = part;
         }
 
         // The first failure of the walk's last false answer.
@@ -288,8 +293,8 @@ public sealed partial class Binding
         // The query's row sink, set by the reader that walks (the file contract's Inputs; CallableInstance.Rows); none: not proven.
         internal List<BindingObligation>? Rows { get; init; }
 
-        // The query's raw-fit sink, set by a placing fit's walk (FitsTypeAt's for a placing caller, CheckTypeUse's; G147 ruling 75 Q-A
-        // (a)); none: the walk places no value.
+        // The query's raw-fit sink, set by a placing fit's walk (FitsTypeAt's for a placing caller, CheckTypeUse's, JudgeCallFit's; G147
+        // ruling 75 Q-A (a)); none: the walk places no value.
         internal List<RawFit>? RawFits { get; init; }
 
         // The node of its proofs' judgment (QuerySite): its use, else Nested (the context-free relations Fits reads).
@@ -406,8 +411,8 @@ public sealed partial class Binding
         // its two sides in their class's form in the use's view (SPEC 8.2.3: all Type checking in the scope treats identical Types as one
         // Type), the Completion unthreaded (ClassForm's contract; R7-C3: the judge decides its domain); nested parts are parts of formed
         // Types. Without a use (SameStructuralPart, IsSubtype) the walk reads no premise and compares as written. The first recording walk
-        // after its reader opened the facts publishes it with them (comparisonRoot), so no reader of the parts or facts forms a pair of its
-        // own.
+        // after its reader opened the facts publishes the root pair with them (comparisonRoot), so no reader of the parts or facts forms a
+        // pair of its own.
         private (BoundType Actual, BoundType Expected) Intake(BoundType actual, BoundType expected)
         {
             this.formed = true;
@@ -475,15 +480,16 @@ public sealed partial class Binding
                 (outer, longer, shorter) = this.owner.FitOuterOrigins(sub, sup, this.use, this.Site, instance, this.RawFits, invariant);
             }
 
-            var condition = outer == OuterOriginFit.Relation && !structural ? SlotCondition(sub, this.binding, this.use, instance) : 0;
             if (outer == OuterOriginFit.Mismatch)
             {
                 return this.End(instance);
             }
 
             // A parts-keeping walk records the part's own differing Origin positions outside every Callable comparison, as it relates
-            // them (RelationPosition); a Function part has none.
+            // them (RelationPosition), whatever Origin bindings it compares (an Everywhere walk's are its reader's rows); a Function part
+            // has none.
             var positions = instance.Expected is null && sub.Kind != BoundTypeKind.Function ? this.positions : null;
+            var condition = outer == OuterOriginFit.Relation && (!structural || positions is not null) ? SlotCondition(sub, this.binding, this.use, instance) : 0;
             if (outer == OuterOriginFit.Relation)
             {
                 positions?.Add(new(-1, longer, shorter, invariant, condition));
@@ -504,7 +510,7 @@ public sealed partial class Binding
             {
                 var a = subParts.Origins[i];
                 var b = supParts.Origins[i];
-                if (ReferenceEquals(a, b) || structural)
+                if (ReferenceEquals(a, b) || (structural && positions is null))
                 {
                     continue;
                 }
@@ -518,7 +524,7 @@ public sealed partial class Binding
                     positions.Add(new(i, fitLonger, fitShorter, both, 0));
                 }
 
-                if (!this.PositionFits(x, y, both, instance, 0, out var failed))
+                if (!structural && !this.PositionFits(x, y, both, instance, 0, out var failed))
                 {
                     holds = false;
                     if (!this.Keep(failed, instance))
@@ -573,7 +579,14 @@ public sealed partial class Binding
                 // `instance`), composed with this position's; an Open mark's parts are never walked (Relate stops on it) (B's rulings
                 // (m), (z15)).
                 var position = ComposeVariance(variance, this.owner.PartVariance(sub, i, this.binding, this.use, instance));
-                if (!this.Fits(actualParts.Types[i], expectedParts.Types[i], position, instance: instance))
+                var child = this.parts?.Count ?? 0;
+                var fits = this.Fits(actualParts.Types[i], expectedParts.Types[i], position, instance: instance);
+                if (this.parts is { } kept && kept.Count > child)
+                {
+                    kept[child] = kept[child] with { Component = i }; // The part Fits entered for this component (RelationPart.Component).
+                }
+
+                if (!fits)
                 {
                     holds = false;
                     if (!this.Goes(instance))
