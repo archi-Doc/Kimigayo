@@ -257,27 +257,11 @@ public sealed class IsKoto : BinaryKoto, IOriginClauseOwner
     /// <summary>Gets the formation Type of an Origin-parameterized associated requirement.</summary>
     public Koto? FormationType { get; internal set; }
 
-    /// <summary>Gets the bound compile-time proposition; ordinary runtime tests leave this null.</summary>
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    public BoundConstraint? BoundConstraint
-    {
-        get => HirTables.Constraint(this);
-        internal set => HirTables.WriteConstraint(this, value);
-    }
-
     /// <summary>Gets a value indicating whether syntax selected a runtime test rather than a Requirement Test.</summary>
     public bool IsRuntimeTest { get; internal set; }
 
     /// <summary>Gets a value indicating whether the runtime test uses <c>is not</c>. Its right child remains Type syntax.</summary>
     public bool IsNegated { get; internal set; }
-
-    /// <summary>Gets this binding pass's runtime test, mutually exclusive with BoundConstraint.</summary>
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    public BoundRuntimeTypeTest? BoundRuntimeTest
-    {
-        get => HirTables.RuntimeTest(this);
-        internal set => HirTables.WriteRuntimeTest(this, value);
-    }
 
     List<OriginRelationKoto>? IOriginClauseOwner.OriginClauses { get; set; }
 

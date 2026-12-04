@@ -528,7 +528,7 @@ public sealed partial class Binding
         node = KotoHelper.UnwrapParentheses(node);
         if (node is IsKoto { IsRuntimeTest: true } test)
         {
-            return test is { BindingState: BindingState.Resolved, BoundRuntimeTest: not null } && IsStableName(test.Left);
+            return test is { BindingState: BindingState.Resolved } && HirTables.RuntimeTest(test) is not null && IsStableName(test.Left);
         }
 
         if (node is TupleLiteralKoto tuple)

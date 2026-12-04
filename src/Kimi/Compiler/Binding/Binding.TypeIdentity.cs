@@ -917,7 +917,7 @@ public sealed partial class Binding
         var clauses = scope.Owner is FunctionKoto function ? function.TypeConstraints : scope.Owner is DeclarationContainerKoto container ? container.ConstraintNodes : [];
         for (var i = 0; i < clauses.Count; i++)
         {
-            if (clauses[i] is IsKoto { BoundConstraint: { } premise } clause && Reaches(premise))
+            if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } premise && Reaches(premise))
             {
                 site = clause;
             }
@@ -976,7 +976,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (origin is not { BoundConstraint: { } clause, Parent: { } declaration } ||
+            if (origin is not { Parent: { } declaration } || HirTables.Constraint(origin) is not { } clause ||
                 (this.HoldsClause(scope, source.Declaration, clause) ? source.Declaration : this.HoldsClause(scope, declaration, clause) ? declaration : null) is not { } holder)
             {
                 return null;

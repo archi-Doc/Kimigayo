@@ -60,7 +60,7 @@ public sealed partial class Binding
 
     private BoundType? BindRuntimeTypeTest(IsKoto test, BindingScope scope)
     {
-        Debug.Assert(test.IsRuntimeTest && test.BoundConstraint is null);
+        Debug.Assert(test.IsRuntimeTest && HirTables.Constraint(test) is null);
         var operand = this.BindNode(test.Left, scope);
         // Use ordinary Type binding, including aliases, argument access and invalidation.
         // There is no expected Type from the operand and no fallback to a Requirement Test.
@@ -122,11 +122,12 @@ public sealed partial class Binding
 
         // SPEC 15.6.3: the shared view of a borrowed operand is contained in the operand and the layers reaching it; of a handle, its Place's.
         var origin = ReferenceEquals(operand, BoundType.Never) ? null : operand.Origin is null ? this.PlaceOrigin(test.Left) : this.ReferentOrigin(test.Left, operand);
-        test.BoundRuntimeTest = plan with
+        var runtimeTest = plan with
         {
             SharedType = ReferenceEquals(operand, BoundType.Never) ? null :
                 this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.ObjRef, [operand.Components[0]], origin: origin),
         };
+        HirTables.WriteRuntimeTest(test, runtimeTest);
         return Complete(test, BoundType.Boolean);
     }
 

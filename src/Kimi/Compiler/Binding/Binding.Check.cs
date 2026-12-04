@@ -108,13 +108,13 @@ public sealed partial class Binding
                     this.CompleteDependent(node, consumer);
                 }
             }
-            else if (node is IsKoto { BoundRuntimeTest: { } runtimeTest } test)
+            else if (node is IsKoto test && HirTables.RuntimeTest(test) is { } runtimeTest)
             {
                 var proof = this.CheckRuntimeTestTypeConstraints(runtimeTest, this.ConstraintScope(test), test);
                 this.RequireConstraint(test, proof, mode);
                 if (proof != ConstraintProof.Proven)
                 {
-                    test.BoundRuntimeTest = null;
+                    HirTables.WriteRuntimeTest(test, null);
                 }
             }
 

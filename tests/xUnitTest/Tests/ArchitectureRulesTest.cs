@@ -993,7 +993,8 @@ public class ArchitectureRulesTest
     // a key: they read the built table (KeyOf, Representative) and intern (Rebuild). R7-C2c3 (d) α: the recording's ask (Ask), its
     // answer's recorder (RecordDeclaredIdentities) and the declaration's rows at a holder (DeclaredRows) are members; they read the
     // availability of facts and Contracts (AvailableConstraintFact, AvailableContractPremise, WalkAvailable), supply instances and
-    // written subjects (AssociatedIdentityMatches), and keep the asked holders in a list searched by reference (IndexOf).
+    // written subjects (AssociatedIdentityMatches), and keep the asked holders in a list searched by reference (IndexOf). R7-Y4 e: a
+    // clause's bound constraint is read through its row accessor (HirTables.Constraint), which reads the plan row and judges nothing.
     [Fact]
     public void EnumeratesWalkCallsNoJudgment()
     {
@@ -1006,7 +1007,7 @@ public class ArchitectureRulesTest
         string[] allowed =
         [
             "Add", "AddConjuncts", "AddRow", "AddSupplyRows", "Applied", "AppliedAssociatedContract", "AsSpan", "Ask", "AssociatedIdentityMatches", "AvailableConstraintFact",
-            "AvailableContractPremise", "CauseOf", "ChecksOwnSite", "ClassKey", "ClauseHeads", "CongruentKey", "Contains", "ContractConstraint", "DeclaredRows",
+            "AvailableContractPremise", "CauseOf", "ChecksOwnSite", "ClassKey", "ClauseHeads", "CongruentKey", "Constraint", "Contains", "ContractConstraint", "DeclaredRows",
             "DerivedFailure", "DropSupply", "Enumerate", "EnumerateLink", "EnumerateMates", "FactStates", "GetValueOrDefault", "HeadDepth", "Heads", "HoldsOpenLink",
             "IndexOf", "InstantiatedContract", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "JoinRoot", "KeyOf", "Max", "Meet", "MoveNext",
             "ProjectionMembers", "ReadSourceState", "Rebuild", "RecordDeclaredIdentities", "RecordIdentity", "RecordLinkIdentities", "ReferenceEquals", "RemoveAt", "RemoveRange", "RentTypes", "Representative", "Return",

@@ -446,14 +446,18 @@ public sealed partial class Binding
         var requirement = this.BindSpecification(clause, scope, owner);
         if (requirement is not null)
         {
-            clause.BoundConstraint = requirement;
+            HirTables.WriteConstraint(clause, requirement);
             Complete(clause, BoundType.Boolean);
         }
 
         if (owner.Declaration is ContractKoto)
         {
-            clause.BoundConstraint ??= this.InternConstraint(new(ConstraintKind.Error));
-            var fact = clause.BoundConstraint;
+            var fact = HirTables.Constraint(clause);
+            if (fact is null)
+            {
+                HirTables.WriteConstraint(clause, fact = this.InternConstraint(new(ConstraintKind.Error)));
+            }
+
             this.AddConstraintFact(scope.Constraints ??= new(), fact, origin: fact.Kind == ConstraintKind.Error ? clause : null); // An Error fact fails alone (R7-C3 gate 2), its origin the clause (R7-E5 c1).
 
             if (requirement is null)
@@ -627,7 +631,7 @@ public sealed partial class Binding
             {
                 for (var j = 0; j < block.Items.Count; j++)
                 {
-                    if (block.Items[j] is not IsKoto { IsAssociatedConstraint: true, BoundConstraint: { } constraint } clause)
+                    if (block.Items[j] is not IsKoto { IsAssociatedConstraint: true } clause || HirTables.Constraint(clause) is not { } constraint)
                     {
                         continue;
                     }
@@ -649,7 +653,7 @@ public sealed partial class Binding
             var container = (DeclarationContainerKoto)path.Type.Declaration;
             for (var j = 0; j < container.Members.Count; j++)
             {
-                if (container.Members[j] is IsKoto { IsAssociatedConstraint: true, BoundConstraint: { } constraint } clause)
+                if (container.Members[j] is IsKoto { IsAssociatedConstraint: true } clause && HirTables.Constraint(clause) is { } constraint)
                 {
                     Collect(constraint, path);
                 }
@@ -678,7 +682,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < shape.ClauseStorage.Count; i++)
             {
-                if (shape.ClauseStorage[i].BoundConstraint is { } constraint)
+                if (HirTables.Constraint(shape.ClauseStorage[i]) is { } constraint)
                 {
                     Collect(constraint, path, shape.Symbol);
                 }

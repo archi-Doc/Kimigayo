@@ -527,7 +527,7 @@ public sealed partial class Binding
         for (var i = 0; i < bounds.Count; i++)
         {
             this.unreadIdentityWork++;
-            if (bounds[i].BoundConstraint is { Kind: ConstraintKind.Contract, Subject.Symbol: { } boundSubject, Contract: { Contract: { } shape } refined } &&
+            if (HirTables.Constraint(bounds[i]) is { Kind: ConstraintKind.Contract, Subject.Symbol: { } boundSubject, Contract: { Contract: { } shape } refined } &&
                 ReferenceEquals(boundSubject, subject) && refined.Declaration.BoundSymbol is { } child && !ReferenceEquals(child, qualifier) &&
                 IsRefinement(child, qualifier) && this.SuppliesIdentity(shape, self, associated, scope, ref restsOn))
             {

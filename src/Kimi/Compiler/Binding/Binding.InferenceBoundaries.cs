@@ -144,7 +144,7 @@ public sealed partial class Binding
                 var clauses = CandidateClauses(solution.Binder, owner, list);
                 for (var c = 0; clauses is not null && c < clauses.Count; c++)
                 {
-                    if (clauses[c] is IsKoto { BoundConstraint: { Kind: ConstraintKind.Callable, Subject: { } subject, RequiredType: { } required } } &&
+                    if (clauses[c] is IsKoto clause && HirTables.Constraint(clause) is { Kind: ConstraintKind.Callable, Subject: { } subject, RequiredType: { } required } &&
                         this.MentionsSlots(required, owner, boundary) && !this.MentionsSlots(subject, owner, unlinked))
                     {
                         return true;
