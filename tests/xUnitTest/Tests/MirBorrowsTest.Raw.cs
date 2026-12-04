@@ -605,6 +605,85 @@ public sealed partial class MirBorrowsTest
                     y = 5
                 """));
 
+    // SPEC 4.9.6 (a row is the operation's complete published effect; added inputs' dependencies join the collection's set), 15.6.4
+    // (DECISIONS R7-M165, Binding.NoStore): `append` and `insert` store nothing through their added `uniq/(ref/i32)`, so `r` keeps only
+    // y's Loan: premiseStoreOk and premiseInsertOk (`x = 5` while `r` is live, `a` dead) and premiseStoreOk2 (`inspect(s)` while `r` is
+    // live) are valid (fail-before: each erred at `x = 5` or `inspect(s)`, the added input's premise rows keeping x's Loan in `r`).
+    // premiseStoreBad and premiseInsertBad, which use `a` after `x = 5`, err: a's set keeps s's Loan of x. userStoreBad, a user `put2`
+    // with the shape of `append`, is no 4.9 operation (the key is declaring identity): its signature lets `v`'s referent retain what a
+    // read through `a` gives, so `r` may hold x's Loan and `inspect(r)` after `x = 5` errs.
+    [Fact]
+    public void AFourNineOperationStoresNothingThroughAnAddedInput()
+        => Assert.Equal(
+            ["premiseStoreBad: x = 5", "premiseInsertBad: x = 5", "userStoreBad: x = 5"],
+            Problems("""
+                func put2(a: uniq/Array<uniq/(ref/i32 during o) during p>, v: uniq/(ref/i32 during o)) => ()
+                func premiseStoreOk()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.append(r@uniq)
+                    inspect(a)
+                    x = 5
+                    inspect(r)
+                func premiseStoreOk2()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.append(r@uniq)
+                    inspect(a)
+                    inspect(s)
+                    inspect(r)
+                func premiseStoreBad()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.append(r@uniq)
+                    x = 5
+                    inspect(a)
+                func premiseInsertOk()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.insert(0, r@uniq)
+                    inspect(a)
+                    x = 5
+                    inspect(r)
+                func premiseInsertBad()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    a.insert(0, r@uniq)
+                    x = 5
+                    inspect(a)
+                func userStoreBad()
+                    var x: i32 = 1
+                    var y: i32 = 2
+                    var s: ref/i32 = x@ref
+                    var r: ref/i32 = y@ref
+                    var a: Array<uniq/(ref/i32)> = []
+                    a.append(s@uniq)
+                    put2(a@uniq, r@uniq)
+                    inspect(a)
+                    x = 5
+                    inspect(r)
+                """));
+
     // SPEC 15.6.4 (the owner's 「(B)」 of 2026-10-30, PLAN G264 S1; DECISIONS BU-67; raw C plan B1a): a value an untied constructor made
     // (Plain.init's, Writer.init's or Bx.init's result) may reach storage the body does not own through every raw Field, also after the
     // caller rewrote one, but a call that writes through such a value stores nothing there. V from B1a (S2-h3: a raw argument retains

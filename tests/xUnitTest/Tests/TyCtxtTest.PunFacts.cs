@@ -145,6 +145,13 @@ public sealed partial class TyCtxtTest
         Assert.Equal([true, false], [TyCtxt.NoStore(slice, 0), TyCtxt.NoStore(slice, 1)]);
         Assert.Equal([false, true], [TyCtxt.NoStore(initialize, 0), TyCtxt.NoStore(initialize, 1)]);
         Assert.Equal([false, false], [TyCtxt.NoStore(keep, 0), TyCtxt.NoStore(keep, 1)]);
+
+        // SPEC 4.9.6 (DECISIONS R7-M165): a 4.9 operation stores nothing through an input but its receiver, and a construction
+        // through none.
+        var append = c.Library.GetSymbol(KimiDeclarationId.ArrayAppend);
+        var repeating = c.Library.GetSymbol(KimiDeclarationId.ArrayRepeating);
+        Assert.Equal([false, true], [TyCtxt.NoStore(append, 0), TyCtxt.NoStore(append, 1)]);
+        Assert.Equal([true, true], [TyCtxt.NoStore(repeating, 0), TyCtxt.NoStore(repeating, 1)]);
     }
 
     [Fact]

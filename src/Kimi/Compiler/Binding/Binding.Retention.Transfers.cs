@@ -10,7 +10,8 @@ namespace Kimi.Compiler;
 // Inputs: the callee of the contract being computed and its instantiated inputs.
 // Outputs: the contract's Transfer, its declaring-identity key (TransferKey), read by RetentionRows once per contract; from the identity
 // key alone, the contract's CallRetention.ReferentStores (ReferentStores) and whether its writes compose (StatesWrites); at the hold
-// walk's raw layers stating no Origin, what an output keeps where `exchange` or `swap` moves a target's old value (Moved).
+// walk's raw layers stating no Origin, what an output keeps where `exchange` or `swap` moves a target's old value (Moved); the inputs its
+// contract stores no value through, which are no output (NoStore, the catalog's rows and SPEC 4.9.6's; TyCtxt.NoStore publishes it).
 // Keys, each a published declaring identity, never a name or a file (SPEC 22.1): `exchange` and `swap` by their catalog IDs; an operation
 // of SPEC 4.6 to 4.9: a member of Array or Dictionary (4.9), of a Type of TransferTypes, or of the fixed array's two groups
 // (WitnessMembers.FixedArray, its members, and FixedArrayEntries, its entry witnesses, through KimiLibrary.MembersOf).
@@ -39,6 +40,16 @@ public sealed partial class Binding
         Elements,
     }
 
+    // SPEC 5.2 Placement, 5.6, 15.7, 4.9.6 (C-189; DECISIONS R7-M165): whether the operation contract stores no value through parameter
+    // slot `input`: the catalog's rows (KimiLibraryCatalog.NoStore) and every input a 4.9 operation does not write, its row being its
+    // complete published effect (its result and its receiver's element storage): an Array or Dictionary member's every input but its
+    // receiver, so every input of one without a receiver (construction, ReceiverIndex -1). `input` is a parameter slot of `callee` (A5's
+    // site 5 also asks the callee operand's slot past them, which holds no argument); the result (CallRetention.ResultOutput, -1) is never
+    // asked. The one answer: RetentionRows' output loop reads it, and TyCtxt.NoStore publishes it. Static; allocates nothing.
+    internal static bool NoStore(BindingSymbol? callee, int input)
+        => KimiLibraryCatalog.NoStore(callee, input) ||
+            (callee is { } symbol && input != symbol.ReceiverIndex && OwnerKey(symbol.Declaration) == Transfer.Elements);
+
     // SPEC 15.7 (a call is checked against its declaration's identity, never its body): at a storage of `output` where the hold walk met a
     // raw layer stating no Origin that the output writes (Hold: Holding.Unstated), the old value a 15.7 operation moves there, with what it
     // carries (15.6's Holders and Addresses items), which no Origin relates: `exchange`'s result is its target's old value, so it keeps
@@ -59,6 +70,15 @@ public sealed partial class Binding
         }
     }
 
+    // The key a function's owner gives by declaring identity (SPEC 4.6 to 4.9): Elements for a member of Array or Dictionary, Values for
+    // one of TransferTypes, None for any other; the one owner reading TransferKey and NoStore make.
+    private static Transfer OwnerKey(Koto? function) => function?.Parent?.BoundSymbol?.LibraryDeclaration switch
+    {
+        KimiDeclarationId.Array or KimiDeclarationId.Dictionary => Transfer.Elements,
+        { } type when Array.IndexOf(TransferTypes, type) >= 0 => Transfer.Values,
+        _ => Transfer.None,
+    };
+
     // The declaring-identity key of a callee (the file's contract): `exchange`, a 4.9 operation, `swap` or a 4.6 to 4.8 operation; None
     // for any other.
     private Transfer TransferKey(FunctionKoto? callee)
@@ -73,14 +93,9 @@ public sealed partial class Binding
             return symbol.LibraryDeclaration == KimiDeclarationId.Exchange ? Transfer.Exchange : Transfer.Swap;
         }
 
-        var owner = callee.Parent?.BoundSymbol?.LibraryDeclaration;
-        if (owner is KimiDeclarationId.Array or KimiDeclarationId.Dictionary)
-        {
-            return Transfer.Elements;
-        }
-
-        return (callee.Parent is { } parent && this.Library.MembersOf(parent) is WitnessMembers.FixedArray or WitnessMembers.FixedArrayEntries) ||
-            (owner is { } type && Array.IndexOf(TransferTypes, type) >= 0) ? Transfer.Values : Transfer.None;
+        var owner = OwnerKey(callee);
+        return owner == Transfer.None && callee.Parent is { } parent &&
+            this.Library.MembersOf(parent) is WitnessMembers.FixedArray or WitnessMembers.FixedArrayEntries ? Transfer.Values : owner;
     }
 
     // SPEC 15.6.4 ("Except for the operations whose writes SPEC states, namely `replace`, `exchange` and `swap` (15.7), `Raw.initialize`

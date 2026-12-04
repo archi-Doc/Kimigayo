@@ -249,9 +249,9 @@ public sealed partial class Binding
         writes.Clear();
         for (var output = 0; output < inputs.Length; output++)
         {
-            if (KimiLibraryCatalog.NoStore(callee?.BoundSymbol, output))
+            if (NoStore(callee?.BoundSymbol, output))
             {
-                continue; // SPEC 5.2 Placement, 5.6: KimiLibraryCatalog.NoStore, the contract stores no value here, so writes no storage.
+                continue; // SPEC 5.2 Placement, 5.6, 4.9.6: NoStore, the contract stores no value here, so writes no storage.
             }
 
             // A by-value input that is the callee's own kept Type (x: T): the callee may destroy it, and its cleanup runs the binding's own
