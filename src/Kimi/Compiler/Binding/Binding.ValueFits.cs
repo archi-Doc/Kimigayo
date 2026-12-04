@@ -16,10 +16,8 @@ namespace Kimi.Compiler;
 // - Inputs: the two Types, the use, and the Type relation (RelationWalk, Binding.TypeRelations.Walk.cs), which relates Never only to itself.
 // - Outputs: the verdict and, for FitsTypeAt and CheckTypeUse, the walk's first failure (ComparisonFailure), which a caller
 //   that records the failure passes on (FailMismatch, RecordMismatch); CheckTypeUse records the obligations of a fit whose structure
-//   holds, among them the region conjuncts its comparisons that held left in the row sink (FormComparisonRows); the placing fits
-//   (FitsValueAt, CheckTypeUse, a placing caller's FitsTypeAt) append the pass's raw fits (rawFits) through their walks' raw-fit sink.
-// - Invariants: a fit adds no Constraint, reopens no inference and publishes nothing but CheckTypeUse's obligations and the placing
-//   fits' raw fits; nothing below the root fits by Never (a Type holding Never is an ordinary Type). CheckTypeUse walks the relation
+//   holds, among them the region conjuncts its comparisons that held left in the row sink (FormComparisonRows).
+// - Invariants: a fit adds no Constraint, reopens no inference and publishes nothing but CheckTypeUse's obligations; nothing below the root fits by Never (a Type holding Never is an ordinary Type). CheckTypeUse walks the relation
 //   once, at its root, and forms its rows from that walk's parts and positions (RelationPart, RelationPosition) in one pass. A relation
 //   of composite parts the walk meets again is entered once (RelationPart.Same), so a fit is linear in its distinct pairs.
 // - Prohibitions: a Type-to-Type comparison calls the relation's entries (IsSubtype, IsSubtypeAt, FitsStructuralPart), not these; the
@@ -31,34 +29,18 @@ public sealed partial class Binding
     private readonly List<RelationPart> relationParts = new();
     private readonly List<RelationPosition> relationPositions = new();
 
-    // SPEC 5.7 under O-498 Q1 (i) (G147 ruling 75; DECISIONS BU-243): the running pass's raw fits, Binding's record that a value of another
-    // Origin is fitted into a raw layer (a fitted pointer keeps its source's authority, which the layer's Origin does not show). Formed
-    // by the placing fits (FitsValueAt, CheckTypeUse, JudgeCallFit's decomposition, a join's source fits in ResultPropagation), each at
-    // FitOuterOrigins' pointer arm through its walk's raw-fit sink outside Callable comparisons, and by a call's substituted clause that
-    // relates an input raw layer's Origin to another (FormCallClauses: the callee's fit its signature summarizes), both through the one
-    // entry rule (AddRawFit: outside candidate trials and collected fits, both ends stated and different); an entry may repeat.
-    // Read only by the publisher, for LimitMarks.FittedIntoHolder and FittedExclusive (BeginBorrowPublication); emptied at the pass's start
-    // (ResetPass), reused (warm 0 B). No HIR column. Removal: Z6's route (a), the fit's source Origins published and read.
-    private readonly List<RawFit> rawFits = new();
-
-    // A raw fit (rawFits): a value whose raw layer states `Value` fitted into a raw layer stating `Target`, `==` where the position is
-    // invariant, so that both ends receive a value (G147 ruling 75 Q-C). Internal only because FitsTypeAt's signature names it.
-    internal readonly record struct RawFit(BoundOrigin Target, BoundOrigin Value, bool Equality);
-
     /// <summary>Proves the implemented structural subtype rules without performing a value operation.</summary>
     /// <param name="actual">The supplied complete type.</param>
     /// <param name="expected">The required complete type.</param>
     /// <returns>Whether the implemented rules prove the relation.</returns>
     public bool FitsType(BoundType actual, BoundType expected) => NeverFits(actual) || this.IsSubtype(actual, expected);
 
-    // `rawFits`: a placing fit's raw-fit sink (FitsValueAt's; a join's bound source and a waited source's late Type, ResultPropagation);
-    // null for a fit that places no value.
-    internal bool FitsTypeAt(BoundType actual, BoundType expected, Koto use, out ComparisonFailure failure, List<RawFit>? rawFits)
+    internal bool FitsTypeAt(BoundType actual, BoundType expected, Koto use, out ComparisonFailure failure)
     {
         this.comparisonFacts.Clear();
         this.comparisonRoot = default;
         this.fitRested = false;
-        var walk = new RelationWalk(this, this, use, this.comparisonFacts) { RawFits = rawFits }; // No reader of region conjuncts: FitsValueAt's CheckTypeUse is.
+        var walk = new RelationWalk(this, this, use, this.comparisonFacts); // No reader of region conjuncts: FitsValueAt's CheckTypeUse is.
         var fits = NeverFits(actual) || walk.Fits(actual, expected);
         failure = walk.Failure;
         return fits;
@@ -96,18 +78,6 @@ public sealed partial class Binding
     // SPEC 3.8: an expression of Type Never fits any expected value Type, at the root of a value position only.
     private static bool NeverFits(BoundType actual) => ReferenceEquals(actual, BoundType.Never);
 
-    // The raw fit's one entry rule (G147 ruling 76 C4), for both sources (FitOuterOrigins' pointer arm, a call's substituted clause): a
-    // fit of a value whose raw layer states `value` into a raw layer stating `target` forms one where it places (RecordsFacts: outside a
-    // candidate trial and a collected fit) and both ends are stated (`null` states none, SPEC 5.1; a layer stating none has no atom) and
-    // differ (one atom is no fit of another Origin).
-    private void AddRawFit(List<RawFit> fits, BoundOrigin? target, BoundOrigin? value, bool equality)
-    {
-        if (this.RecordsFacts && (target, value) is ({ } holder, { } source) && !ReferenceEquals(holder, source))
-        {
-            fits.Add(new(holder, source, equality));
-        }
-    }
-
     // SPEC 10.2, 15.4.4, 15.6.1: a value at a value position: the fit at the use, or else the use-site fit at `value`, whose Origin
     // positions are rows A5 judges (R7-O1). A fit that holds by a resting position (fitRested) leaves its positions as rows too, as its
     // failing path does (SPEC 23.1.2, PLAN G739); a pure FitsTypeAt forms none (H11b D2, PLAN G820), its proven body chains bounding the
@@ -115,7 +85,7 @@ public sealed partial class Binding
     // chain is the row whatever the pure fit says, since its obligation bounds the region graph (FormBodyRelation's rule (3); PLAN G1526
     // P2a). `failure` is the use-site fit's, which a caller that records it passes on.
     private bool FitsValueAt(BoundType actual, BoundType expected, Koto use, Koto value, out ComparisonFailure failure)
-        => (!this.RegionalAt(actual, expected, value) && this.FitsTypeAt(actual, expected, use, out failure, this.rawFits) && !this.fitRested) ||
+        => (!this.RegionalAt(actual, expected, value) && this.FitsTypeAt(actual, expected, use, out failure) && !this.fitRested) ||
             this.CheckTypeUse(actual, expected, value, OriginVariance.Covariant, out failure);
 
     // SPEC 15.6.1, 15.6.5 (R7-O1): a fit whose structure holds leaves each differing Origin position the premises do not prove as a row
@@ -153,7 +123,7 @@ public sealed partial class Binding
         this.comparisonRoot = default;
         this.fitRested = false;
         var (start, positionStart) = (parts.Count, positions.Count);
-        var walk = new RelationWalk(this, this, use, facts, parts, positions, OriginPart.Judged) { Rows = this.comparisonRows, RawFits = this.rawFits };
+        var walk = new RelationWalk(this, this, use, facts, parts, positions, OriginPart.Judged) { Rows = this.comparisonRows };
         _ = walk.Fits(actual, expected, root);
 
         var failed = -1;

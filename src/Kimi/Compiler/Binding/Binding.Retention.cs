@@ -31,6 +31,9 @@ namespace Kimi.Compiler;
 //   is erased or an Origin per-call; each reads the pair.
 public sealed partial class Binding
 {
+    // RetentionState's value once the pass's bodies are bound and checked: outside every region version within a run.
+    internal const int RetentionComplete = int.MaxValue;
+
     // The occurrences in the contract being computed (RetentionAtom), the erased callable Types it names and each carrier's node,
     // reused.
     private readonly List<RetentionAtom> retentionAtoms = new();
@@ -58,9 +61,6 @@ public sealed partial class Binding
     // the walks pair with an instantiated position (StorageAt.Signature, RetentionAtom.Signature; DECISIONS BU-113); empty for an erased
     // signature and where the declaration's parameters are not the contract's inputs (a `drop`'s receiver). Reused.
     private readonly List<BoundType> retentionDeclared = new();
-
-    // A binder's declared inputs while BinderMembers reads them (TyCtxt.Signature in place), reused.
-    private readonly List<BoundType> retentionBinderInputs = new();
 
     // The (subject, Contract) premises whose requirement signatures HandedSignatures has listed, and the Types the contract reaches
     // (Reach), as a set and in the order reached (the walk's list: the signature's first), reused.
@@ -102,6 +102,13 @@ public sealed partial class Binding
     // instance's, Kept the callee's declared reading's ([] for a declared callee, R4-M246; a Closure's, whose declared Types are its
     // inputs, the instance's). Only Retains and RetainsErased set them, at their entry, from their own argument; EndRetention resets them.
     private (RetentionView Kept, RetentionView Instantiated) retentionViews;
+
+    // Whether the running pass's bodies are bound and checked (RunPass after Check; StartPass clears it): true between Binds.
+    private bool retentionComplete;
+
+    // The key field of TyCtxt's retention memo (DECISIONS G570): until the pass's bodies are bound and checked, the region graph's version,
+    // which only rises within a run, so distinct states have distinct keys; Complete afterwards, which no mid-binding answer has.
+    internal int RetentionState => this.retentionComplete ? RetentionComplete : this.regionVersion;
 
     // CI-F3 R3-Q1 (DECISIONS R7-M208): the cases of a callee's kept reading (Kept; the subjects HandedSignatures reads before the
     // computation): [] for a callee with a declared target, whose declaration states its Types (DeclareSignature, R4-M246); a Closure's,

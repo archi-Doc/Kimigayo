@@ -565,7 +565,7 @@ public sealed partial class Binding
                 // fact its walk gives (RecordMismatch).
                 if (!this.FitsStructurallyAt(result, expected, use))
                 {
-                    return !this.FitsTypeAt(result, expected, use, out var contract, null) && contract.IsCondition
+                    return !this.FitsTypeAt(result, expected, use, out var contract) && contract.IsCondition
                         ? this.RecordMismatch(use, use, result, expected, contract) : this.RecordTypeMismatch(use, use, result, expected);
                 }
 
@@ -907,12 +907,6 @@ public sealed partial class Binding
 
             operations[i] = new(source, actual, type, kind, quality, ParameterIndex: i, AdaptedType: adaptedType);
             adapted[i] = adaptedType;
-            if (this.RecordsFacts)
-            {
-                // Its writer forms its Borrow, before the payloads after it bind: an awaiting one's header can state its atom
-                // (Binding.RawOrigins.Borrows).
-                this.OperationBorrow(this.borrows, operations[i]);
-            }
         }
 
         return true;

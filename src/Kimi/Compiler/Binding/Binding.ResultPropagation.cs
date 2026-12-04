@@ -602,7 +602,7 @@ public sealed partial class Binding
 
             var awaits = !waited && type is not null && this.AwaitsPosition(source);
             var fit = default(ComparisonFailure);
-            if (waited ? !bound && !held && !this.Deferred(source) : type is null || (!awaits && this.FitsTypeAt(context.Sources[i]!, type, node, out fit, this.rawFits)))
+            if (waited ? !bound && !held && !this.Deferred(source) : type is null || (!awaits && this.FitsTypeAt(context.Sources[i]!, type, node, out fit)))
             {
                 continue;
             }
@@ -649,7 +649,7 @@ public sealed partial class Binding
             else if (type is not null || bound)
             {
                 late = bound ? this.SuppliedType(source) : this.BindWaiting(source, type);
-                fits = late is not null && (type is null || this.FitsTypeAt(late, type, node, out _, this.rawFits));
+                fits = late is not null && (type is null || this.FitsTypeAt(late, type, node, out _));
             }
             else if (!rests || held || this.SuppliesDefault(source))
             {
@@ -752,7 +752,7 @@ public sealed partial class Binding
         var checkedPart = this.trialChecked;
         try
         {
-            if (this.LateType(node, target) is not { } late || !this.FitsTypeAt(late, target, use, out _, null))
+            if (this.LateType(node, target) is not { } late || !this.FitsTypeAt(late, target, use, out _))
             {
                 return false;
             }
@@ -994,7 +994,7 @@ public sealed partial class Binding
         return target;
     }
 
-    private bool LateFits(Koto part, BoundType target) => this.LateType(part, target) is { } late && this.FitsTypeAt(late, target, part, out _, null);
+    private bool LateFits(Koto part, BoundType target) => this.LateType(part, target) is { } late && this.FitsTypeAt(late, target, part, out _);
 
     // SPEC 14.9.2: nested results propagate the same way; each value source of an awaiting result target takes the target Type.
     private BoundType? LateResultType(Koto node, BoundType target)
@@ -1003,7 +1003,7 @@ public sealed partial class Binding
         for (var i = 0; i < context.Sources.Count; i++)
         {
             if (!ReferenceEquals(context.Sources[i], BoundType.Never) &&
-                (this.LateType(context.SourceNodes[i]!, target) is not { } source || !this.FitsTypeAt(source, target, node, out _, null)))
+                (this.LateType(context.SourceNodes[i]!, target) is not { } source || !this.FitsTypeAt(source, target, node, out _)))
             {
                 return null;
             }

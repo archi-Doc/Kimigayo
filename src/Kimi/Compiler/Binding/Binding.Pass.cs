@@ -79,8 +79,6 @@ public sealed partial class Binding
         this.obligations.Clear();
         this.completedDefaults = 0;
         this.ResetLocalRegions();
-        this.ResetBorrows();
-        this.rawFits.Clear();
         this.obligationSet.Clear();
         this.ResetCapabilities(mode);
         this.ResetContracts();

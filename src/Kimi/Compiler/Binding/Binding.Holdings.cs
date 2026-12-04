@@ -13,7 +13,7 @@ namespace Kimi.Compiler;
 // Invariants: total over the Types Binding forms (SPEC 3, 8.1.1, 8.2.3): every form has a row, and a Type with none breaks Binding's
 // formation contract and throws (NoRow, InternalInvariant), never an entry, so Holdings never gives HoldStep.Unsupported (PLAN G147
 // D-940); a function of (type, written, holder) only, so each reader's memo stays sound (R4-M151); O(entries); allocates nothing when
-// warm. A stored raw layer's step is DeclaredStep's, the one statement of a declared layer's cap.
+// warm. A raw layer's step is StepOf's, the one reading of its Origin.
 // Formation premise, the facts the throw rests on, each published by its owner: a `Semantics`, Slice, Array or Dictionary kind has the
 // component count its kind fixes, except a library declaration's own unapplied `symbol.Type` (Indexing), which no value has (SPEC 9.7:
 // BindContainerReference and BindConstructedType apply every written position's arity); a `Semantics` layer's Semantics is built in (a
@@ -38,14 +38,10 @@ internal enum HoldStep : byte
     /// <summary>An own step past a layer: `during self` in a stored shape, an owning handle's payload, a collection's elements.</summary>
     Own,
 
-    /// <summary>`during static`: static storage.</summary>
-    Static,
-
-    /// <summary>A shared dereference. A raw layer has read authority only: a Field's or Case payload's layer stating a slot whose Loan
-    /// requirement is `ref` in every case its holder selects.</summary>
+    /// <summary>A shared dereference.</summary>
     Shared,
 
-    /// <summary>An exclusive dereference. At a raw layer, any other Origin: a write through the pointer may be defined.</summary>
+    /// <summary>An exclusive dereference.</summary>
     Exclusive,
 
     /// <summary>A part at the value's own address.</summary>
@@ -176,7 +172,7 @@ public sealed partial class Binding
         switch (type.Kind)
         {
             case BoundTypeKind.Semantics when type is { IsPointer: true, Components: [var pointee] }:
-                this.RawHoldings(type, pointee, written, holder, into);
+                this.RawHoldings(type, pointee, holder, into);
                 return true;
             case BoundTypeKind.Semantics when type.Components is [var referent]:
                 Layer(type.Semantics, referent, HoldFlags.None, holder, into);
@@ -277,13 +273,13 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 5.7, 5.2: what a raw layer reaches, by its step (DeclaredStep): `self` the pointee and, by the holder's Origin arguments, any
+    // SPEC 5.7, 5.2: what a raw layer reaches, by its step (StepOf): `self` the pointee and, by the holder's Origin arguments, any
     // value of them, else its Type arguments (SelfAdmitted); none the pointee, or, where a declaration wrote the layer at any depth of a
     // kept part (TyCtxt.RawStated, BU-46), storage it does not state. A layer's own Origin is the owning mark, Unstated or none (raw-c
     // C1b), so no other step has a row.
-    private void RawHoldings(BoundType layer, BoundType pointee, BoundType? written, BoundType? holder, List<Hold> into)
+    private void RawHoldings(BoundType layer, BoundType pointee, BoundType? holder, List<Hold> into)
     {
-        switch (this.DeclaredStep(layer, written, holder))
+        switch (StepOf(layer))
         {
             case HoldStep.Own:
                 into.Add(new(pointee, HoldStep.Own, HoldContent.Its, HoldFlags.Raw, null, null));

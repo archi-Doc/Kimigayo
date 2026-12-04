@@ -315,11 +315,6 @@ public sealed partial class Binding
             borrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [type], origin: this.PlaceOrigin(expression));
         }
 
-        if (this.RecordsFacts)
-        {
-            this.RecordBorrow(this.borrows, borrow); // Its writer forms it, before the arms bind (Binding.RawOrigins.Borrows).
-        }
-
         return this.SubjectRegion(construct, expression, borrow ?? type!);
     }
 
@@ -716,10 +711,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.1.6: a binding reached with shared or exclusive access borrows the Place its step selected, which its access alone decides
-    // (AcquireBinding reads no Copy proof for it): it is acquired where its plan's Patterns are bound, and its Borrow is formed there, before
-    // the guards and bodies that state its atom bind (Binding.RawOrigins.Borrows; G147 ruling 37, D3: a Binding past a qualifying pair layer
-    // of an owned Subject depends on the Subject Place itself, whose atom no other Borrow fills). Check acquires every binding again, the
-    // owned ones by AcquireBinding's rule.
+    // (AcquireBinding reads no Copy proof for it): it is acquired where its plan's Patterns are bound. Check acquires every binding again,
+    // the owned ones by AcquireBinding's rule.
     private void AcquireReferenceBindings(BoundMatch plan)
     {
         for (var i = 0; i < plan.PositionStorage.Count; i++)
@@ -728,11 +721,6 @@ public sealed partial class Binding
             {
                 this.AcquireBinding(plan, i);
             }
-        }
-
-        if (this.RecordsFacts)
-        {
-            this.BindingBorrows(plan, this.borrows);
         }
     }
 

@@ -84,7 +84,7 @@ public sealed partial class TyCtxtTest
         Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.Holdings(type, null, null, [], [])).Message, StringComparison.Ordinal);
     }
 
-    // SPEC 5.7, 5.2.1 condition 3, 8.1.1: a raw layer's entries through its stored part, by its declared step (DeclaredStep; rows 12,
+    // SPEC 5.7, 5.2.1 condition 3, 8.1.1: a raw layer's entries through its stored part, by its step (StepOf; rows 12,
     // 13 with and without an Origin argument, 14 and 15); a declaration's mark at any depth (N7), where a parameter's layer is row 11.
     [Fact]
     public void ARawLayerHoldsByItsStoredStep()

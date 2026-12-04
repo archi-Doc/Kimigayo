@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // hold walk, DECISIONS BU-52) and the input fold into an input's sources (Binding.Retention.Sources.cs, Source), over a value's entries
 // (Holdings), which the fits read too; Binding.Retention.Rows.cs reads the storages into StorageRetentions.
 // Inputs: the contract's instantiated inputs and result, its premise environment's nodes (Binding.Retention.cs), and the stored parts
-// Binding's instances keep (Instance), with each raw layer's step its entry's (Holdings: DeclaredStep under the holding instance).
+// Binding's instances keep (Instance), with each raw layer's step its entry's (Holdings: StepOf).
 // Outputs: per walk, the storages (the root, Own; the Abstract one, what an abstract part hides, at each carrier's ReachedNode; one per
 // contract Type past an exclusive layer, keyed for its Origin-erased Type), each position's node and the Type its fit reads (Value
 // tests: the position's Type; no Type: any value) and its untie (R1, R2: the
@@ -283,7 +283,7 @@ public sealed partial class Binding
 
     // The step of a Type's own layer (SPEC 5.2.1 condition 3, 5.7; DECISIONS BU-278), evaluated once per visit (StorageWalk; `run`, its
     // entries) for the position's untie and what the walk goes past it to (Position, Reach, RawReach): a pair layer's is Exclusive where it
-    // is invariant (admits an exclusive case), else Shared; a raw layer's its entry's (DeclaredStep under its holding instance; in an input
+    // is invariant (admits an exclusive case), else Shared; a raw layer's its entry's (StepOf; in an input
     // fold's walk unread); an rc or arc handle's Shared (EntryStep); any other Type's its first entry's (a borrow's Shared or Exclusive),
     // Inline where it has none.
     private HoldStep VisitStep(BoundType type, HeldRange run)

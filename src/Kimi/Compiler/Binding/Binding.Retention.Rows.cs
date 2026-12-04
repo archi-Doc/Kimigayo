@@ -1170,11 +1170,10 @@ public sealed partial class Binding
     // storage); at a raw layer without
     // an Origin the output may write, not lent, each raw source by its own value (SPEC 15.6.4, "the argument's own value ... is retained
     // only by a result or storage that can hold a value of its Type"), at a lent one nothing (the call writes nothing there, and a borrow's
-    // referent is no stored content, 15.3.5); a pointer is never part of its own pointee. A raw layer steps by DeclaredStep (its
-    // declaration's cap where `written` states the layer, its Origin's kind elsewhere, DECISIONS BU-24): Unstated is what the call writes
-    // there, not lent (Holding.Unstated, which Moved reads); no raw layer unties (SPEC 15.6, S2-h4). A value stored at a
-    // writable position brings its whole Type (BU-1), so the walk goes below every layer that stores (IsCallable), as RetentionParts'
-    // writable positions do, and into a struct's or enum's stored content, never past a raw layer stating no Origin (no borrow: past it no
+    // referent is no stored content, 15.3.5); a pointer is never part of its own pointee. A raw layer steps by StepOf (its Origin,
+    // DECISIONS BU-24): Unstated is what the call writes there, not lent (Holding.Unstated, which Moved reads); no raw layer unties
+    // (SPEC 15.6, S2-h4). A value stored at a writable position brings its whole Type (BU-1), so the walk goes below every layer that
+    // stores (IsCallable), as RetentionParts' writable positions do, and into a struct's or enum's stored content, never past a raw layer stating no Origin (no borrow: past it no
     // storage is retained, SPEC 15.6.4). What a position gives depends on its Type, `written`, its holder, `held` and `storage` alone and
     // only accumulates, so each position is walked once per HeldIn, storage and output (retentionMet): the work is linear in the
     // distinct positions per storage, not in the paths to them through the interned Types (V16). A struct or enum whose storage is a Limit, a

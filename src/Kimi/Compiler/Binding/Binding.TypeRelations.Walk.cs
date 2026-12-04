@@ -11,9 +11,8 @@ namespace Kimi.Compiler;
 // - Inputs: the walk's owner, the Binding whose member made it (always the maker), which decides its outer-Origin fits and Origin
 //   argument variances; the query: the premises reader, the Binding and use whose premises and Origins the Origin part reads, and in
 //   whose view the root's two sides are formed (ClassForm, R7-C2c2 c2-4b's J3; none: the relation as written), which Origin bindings
-//   count (OriginPart), the row sink of a reader of a comparison's region conjuncts (CallableInstance.Rows: its root comparisons
-//   take it, a nested one inherits its enclosing comparison's; none: such a conjunct is not proven), and a placing fit's raw-fit sink
-//   (RawFits), to which FitOuterOrigins appends each raw fit of the parts outside every Callable comparison.
+//   count (OriginPart) and the row sink of a reader of a comparison's region conjuncts (CallableInstance.Rows: its root comparisons
+//   take it, a nested one inherits its enclosing comparison's; none: such a conjunct is not proven).
 // - Outputs: whether the relation holds and, when it does not, its first failure where the walk found it (ComparisonFailure), which the
 //   reader that records the failure takes from the walk that decided, with the components down to the failure that ended it
 //   and whether it is that part's own shape (ComponentPath); a recording root's walk also keeps one fact per failing position
@@ -201,7 +200,7 @@ public sealed partial class Binding
     // Origin-free Types the current root walk found holding, by the relation's pair and invariance (as enteredParts), with the Callable
     // comparison it related them under
     // (the visit's further input, TypeMemo's contract), one query per root walk (Intake). A repeat under the same comparison holds as the
-    // first did and adds nothing: without an Origin it fits no Origin and appends no fact, row or raw fit; a held pair's count already grew
+    // first did and adds nothing: without an Origin it fits no Origin and appends no fact or row; a held pair's count already grew
     // (heldPairs, read only against an earlier mark) and an open slot's mark is already set (MetOpenSlot); a failing pair is not kept.
     private readonly TypeMemo<(BoundType Sub, BoundType Sup, bool Invariant), CallableInstance> fittingParts = new();
 
@@ -292,10 +291,6 @@ public sealed partial class Binding
 
         // The query's row sink, set by the reader that walks (the file contract's Inputs; CallableInstance.Rows); none: not proven.
         internal List<BindingObligation>? Rows { get; init; }
-
-        // The query's raw-fit sink, set by a placing fit's walk (FitsTypeAt's for a placing caller, CheckTypeUse's, JudgeCallFit's; G147
-        // ruling 75 Q-A (a)); none: the walk places no value.
-        internal List<RawFit>? RawFits { get; init; }
 
         // The node of its proofs' judgment (QuerySite): its use, else Nested (the context-free relations Fits reads).
         private readonly QuerySite Site => this.use is { } at ? at : QuerySite.Nested;
@@ -477,7 +472,7 @@ public sealed partial class Binding
             var (outer, longer, shorter) = (OuterOriginFit.None, BoundOrigin.Static, BoundOrigin.Static);
             if (!skipOrigin)
             {
-                (outer, longer, shorter) = this.owner.FitOuterOrigins(sub, sup, this.use, this.Site, instance, this.RawFits, invariant);
+                (outer, longer, shorter) = this.owner.FitOuterOrigins(sub, sup, this.use, this.Site, instance);
             }
 
             if (outer == OuterOriginFit.Mismatch)

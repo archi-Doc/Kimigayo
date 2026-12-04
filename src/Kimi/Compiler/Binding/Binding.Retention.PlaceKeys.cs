@@ -170,7 +170,7 @@ public sealed partial class Binding
         => new(entry.Part, entry.Written, entry.Holder, this.PastThrough(type, entry, at), this.SignaturePast(declared, type, entry), at.Through is null ? at.ErasedPart : null);
 
     // SPEC 5.7 Reading a Field (C-189, S1-h44): the path's last dereferenced layer past a value of `prefix`, whose Holdings entry is
-    // `entry`. A `during self` layer (Holdings steps it Own with Raw: DeclaredStep's `self`, review B5) is read as `raw/T` (ReadHolder;
+    // `entry`. A `during self` layer (Holdings steps it Own with Raw: StepOf's `self`, review B5) is read as `raw/T` (ReadHolder;
     // through a U2 path the path stays U2); any other value that dereferences (Dereferenced, PathOrigin's one rule) is the new last layer;
     // past any other (an owning handle's payload, a collection's element) the path's stays.
     private BoundType? PastThrough(BoundType prefix, in Hold entry, in PlaceKey at)
@@ -187,7 +187,7 @@ public sealed partial class Binding
     private RawPath PathAt(in PlaceKey at) => at.Through is { } layer && this.Dereferenced(layer) is { } reached ? reached : new(false, null);
 
     // SPEC 5.7 Writing a Field (C-189, S1-h44: the owning mark belongs to the layer's position, not to values): a raw layer's step at its
-    // Place is its Holdings step `declared` (DeclaredStep under its holding instance; Own exactly for a `during self` layer, review B5) on
+    // Place is its Holdings step `declared` (StepOf; Own exactly for a `during self` layer, review B5) on
     // every path; through a U2 path a `during self` layer is Unsupported, which no reader takes for a stated Origin.
     private HoldStep LayerStep(HoldStep declared, in PlaceKey at)
         => declared == HoldStep.Own && this.PathAt(at).Dereferences is null ? HoldStep.Unsupported : declared;

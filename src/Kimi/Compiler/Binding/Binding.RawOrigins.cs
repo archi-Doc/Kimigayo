@@ -10,9 +10,8 @@ namespace Kimi.Compiler;
 // - Responsibility: the written raw Origin in every position, the owning mark or InvalidOrigin (WrittenRawOrigin), judged once after the
 //   last requirement fixed point (InvalidRawOrigin, from ValidateOriginRequirements: a slot Phantom in a case its Type selects, also through
 //   a written projection; an atom no borrow holds; a pair input admitting a non-borrow case); the step of a raw layer (StepOf, by its
-//   Origin's kind; DeclaredStep, a Field's or Case payload's layer in the instance's kept part capped by the layer its declaration
-//   states there, which the hold walk reads), which retention and A5 read, and the borrows its Origin belongs to (within a scope,
-//   RawMembers, which InvalidRawOrigin reads; or where the Origin is bound, AtomMembers),
+//   Origin, which the hold walk reads), which retention and A5 read, and the borrows its Origin belongs to within a scope (RawMembers,
+//   which InvalidRawOrigin reads),
 //   each slot keeper walked once, a keeper cycle that changes its Type arguments, an Origin kind without a row or a raw layer's region
 //   slot an unanswered one (CallRetention.Limit, A5's OwnershipDepthLimit_Kd at the call, R4-M153), never a silent stop; a `during
 //   self` layer read as `raw/T` (ReadHolder); a layer's OwnedOrigins member
@@ -31,8 +30,7 @@ namespace Kimi.Compiler;
 //   (design-final §13 A2). A formed raw Origin is the Origin it is formed with; every step is total and never Shared by default, and only
 //   retention and the TyCtxt views read one, after Binding's last pass.
 // - Files: this one (relations, the Types without raw Origins); .Steps.cs (a raw layer's step and its readers); .Written.cs (the written
-//   forms and their judgment); .Holder.cs (`during self` layers read and written at a Place); .Keepers.cs (member borrows and slot keepers);
-//   .Borrows.cs (the borrows each body Borrow atom belongs to, formed with each Borrow, and the published addresses' marks).
+//   forms and their judgment); .Holder.cs (`during self` layers read and written at a Place); .Keepers.cs (member borrows and slot keepers).
 // - Prohibitions: no region, Loan or retention facts beyond the member borrows, no Place walk of its own (PathOrigin is PlaceAuthority's),
 //   no access verdict, no message text.
 public sealed partial class Binding
