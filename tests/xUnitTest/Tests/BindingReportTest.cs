@@ -214,11 +214,12 @@ public sealed class BindingReportTest
         Assert.Equal(0, report.Keep(BoundType.Boolean));
     }
 
-    // The bridge: the slot's issue names its problem, and a failure no site records as a problem has none.
+    // The bridge: the slot's issue names its problem, and a failure no site records as a problem has none (p1: Calls' fact-less Fail, R7-E5 c2-call).
     [Theory]
     [InlineData("let x: i32 = true", "TypeMismatch_Kd", true)]
     [InlineData(Import, "Unsupported_Kd", true)]
-    [InlineData("let x = missing", "UnresolvedBinding_Kd", false)]
+    [InlineData("let x = missing", "UnresolvedBinding_Kd", true)]
+    [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "UnresolvedBinding_Kd", false)]
     public void AnIssueNamesItsProblem(string source, string code, bool recorded)
     {
         var c = MinimalEmissionTest.Analyze(source);

@@ -153,13 +153,16 @@ public class QualificationRequiredTest
     [Fact]
     public void ValidAndRejectedLookupsReuseTheirStorage()
     {
-        foreach (var qualifier in new[] { string.Empty, "Self." })
+        // The third form's stop records its parties at each miss (R7-N1 d-2): `Self.`, an enclosing Container's and an opened alias target's path.
+        const string Derived = "open struct Base\n    public func marker() -> i32 => 1\nstruct Derived: Base\n    func read() -> i32 => ";
+        const string Candidates = "alias Tools\ngroup Tools\n    public func marker() -> i32 => 2\ngroup Outer\n    public func marker() -> i32 => 3\n    open struct Base\n        public func marker() -> i32 => 1\n    struct Derived: Base\n        func read() -> i32 => marker()";
+        foreach (var (source, valid) in new[] { (Derived + "marker()", false), (Derived + "Self.marker()", true), (Candidates, false) })
         {
-            var c = MinimalEmissionTest.Analyze("open struct Base\n    public func marker() -> i32 => 1\nstruct Derived: Base\n    func read() -> i32 => " + qualifier + "marker()");
-            var valid = true;
-            Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete == (qualifier.Length != 0)));
-            Assert.True(valid);
-            Assert.Equal(qualifier.Length != 0, CompilationTestHelper.Reload(c).Bind().IsComplete);
+            var c = MinimalEmissionTest.Analyze(source);
+            var expected = true;
+            Assert.Equal(0, AllocationMeasurement.Measure(() => expected &= c.Bind().IsComplete == valid));
+            Assert.True(expected);
+            Assert.Equal(valid, CompilationTestHelper.Reload(c).Bind().IsComplete);
         }
     }
 
@@ -412,6 +415,55 @@ public class QualificationRequiredTest
         var source = declarations + "\npublic func main() => ()";
         var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(("UnresolvedBinding_Kd", "Opt.None"), (record.Code, source.Substring(record.Span!.Value.Start, record.Span.Value.Length)));
+    }
+
+    // SPEC 9.4, 9.5, 9.6, 12.5.2, 18.2.1, 18.2.3, 23.1.2, 23.3 (R7-N1 d-2; design 1's rows, labelled from SPEC before any run; records and
+    // repairs are dev 6cc6a7c6f's, but r09i's ::C., P2's named Q13 class 4 move by SPEC 9.6's inherited lookup): the resolver's miss
+    // records a stop's QualificationRequired_Kd once, with the repairs the walk selects at the miss (`self.` in a constructor only for an
+    // own stored Field, none from a closure; an opened or default alias target's and an enclosing Container's path; none for a mismatched
+    // arity or an inaccessible candidate), and nothing beside a record its lookup made
+    // (an ambiguity, an access, a dependent's rest). The repairs are decided with no consultation frame open, so a later Container's
+    // failed base clause is no prerequisite of the stopped use (M's B1: b1c, b1r, b1r2). Repairs: text, then verified/required conditions.
+    [Theory]
+    [InlineData("struct S\n    public var count: i32 = 0\n    public init()\n        let k: i32 = count\n", "", "QualificationRequired_Kd count", "self. Selection/UsageLegality")] // r01i
+    [InlineData("struct S\n    public var count: i32 = 0\n    public computed total: i32\n        get(self: ref/Self) -> i32 => self.count\n    public init()\n        let k: i32 = total\n", "", "QualificationRequired_Kd total", "")] // r01c
+    [InlineData("alias Color\nenum Color\n    Red\n    Green\nfunc f() -> Color => Red\n", "", "QualificationRequired_Kd Red", "Color. /UsageLegality,Selection|::Color. /UsageLegality,Selection")] // r02i
+    [InlineData("alias Outer.Inner\ngroup Outer\n    public group Inner\n        public func marker() -> i32 => 1\nstruct S\n    public init() => ()\n    public func marker(self) -> i32 => 2\n    func f() -> i32 => marker()\n", "", "QualificationRequired_Kd marker", "::Outer.Inner. /UsageLegality,Selection")] // r04i
+    [InlineData("group Outer\n    public struct Item\n        public init() => ()\n    open struct Base\n        public struct Item<T>\n            public init() => ()\n        public init() => ()\n    struct Derived: Base\n        public init(): base() => ()\n        func read(x: Item<i32>) => ()\n", "", "QualificationRequired_Kd Item", "Self. Selection/")] // r05i
+    [InlineData("alias Tools\ngroup Tools\n    private func marker() -> i32 => 1\nstruct S\n    public init() => ()\n    public func marker(self) -> i32 => 2\n    func f() -> i32 => marker()\n", "", "QualificationRequired_Kd marker", "")] // r06i
+    [InlineData("group Outer\n    public func marker() -> i32 => 1\nstruct S\n    public init() => ()\n    public func marker(self) -> i32 => 2\n    func f() -> i32 => marker()\n", "Alias=\n  \"Outer\"\n", "QualificationRequired_Kd marker", "::Outer. /UsageLegality,Selection")] // r07i
+    [InlineData("struct S\n    public var count: i32 = 0\n    public init() => ()\n    func f(self: ref/Self) -> i32\n        let g = func () -> i32 => count\n        return 0\n", "", "QualificationRequired_Kd count", "")] // r08i
+    [InlineData("open struct B\n    public init() => ()\n    public func m() -> i32 => 1\nstruct C: B\n    public init(): base() => ()\n    struct S\n        public init() => ()\n        public func m(self) -> i32 => 2\n        func f() -> i32 => m()\n", "", "QualificationRequired_Kd m", "::C. /UsageLegality,Selection")] // r09i
+    [InlineData("struct S\n    private var p: i32 = 0\n    public init() => ()\nfunc f(o: S) -> i32 => o.p\n", "", "InaccessibleBinding_Kd o.p", "")] // f01i
+    [InlineData("struct S\n    public init() => ()\n    func g<T>(self: ref/Self) -> i32 => 0\n    func h(self: ref/Self) -> i32 => g<i32>()\n", "", "QualificationRequired_Kd g", "self. /UsageLegality,Selection")] // f04i
+    [InlineData("func f<T>(v: T.(Nope).X) -> () => ()\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // f05i
+    [InlineData("struct P\n    public var x: i32 = 0\n    public init() => ()\nstruct S\n    public var count: P = P.init()\n    public init() => ()\n    func second(self: ref/Self) -> i32 => count.x\n", "", "QualificationRequired_Kd count", "self. Selection/UsageLegality")] // f06i
+    [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "", "UnresolvedBinding_Kd (x)", "")] // p1
+    [InlineData("func f() -> i32\n    return (1)(2)\n", "", "UnresolvedBinding_Kd (1)", "")] // p2
+    [InlineData("func h(x: i32) -> i32 => x\nfunc f() -> i32\n    return (h)(1)\n", "", "", "")] // p3
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f(v: A.B) -> () => ()\n", "", "AmbiguousBinding_Kd A", "")] // p4
+    [InlineData("func f() -> i32\n    return (missing)(1)\n", "", "UnresolvedBinding_Kd missing", "")] // p6
+    [InlineData("alias Nowhere\nfunc f() -> i32 => foo\n", "", "UnresolvedBinding_Kd Nowhere", "")] // s2m
+    [InlineData("struct C: Missing\n    public init() => ()\n    struct S\n        public init() => ()\n        public func m(self) -> i32 => 2\n        func f() -> ()\n            let k = m()\n", "", "InvalidTypeFormation_Kd struct; QualificationRequired_Kd m; UnresolvedBinding_Kd Missing", "")] // b1c
+    [InlineData("struct C:\n    public init() => ()\n    struct S\n        public var count: i32 = 0\n        public init() => ()\n        func g() -> i32 => count\n", "", "MissingSyntax_Kd ; QualificationRequired_Kd count", "")] // b1r
+    [InlineData("struct C: ,\n    public init() => ()\n    struct S\n        public var count: i32 = 0\n        public init() => ()\n        func g() -> i32 => count\n", "", "ExpectedSyntax_Kd ,; MissingSyntax_Kd ; QualificationRequired_Kd count", "")] // b1r2
+    public void TheMissRecordsOnceWithTheRepairsTheWalkSelects(string source, string settings, string records, string repairs)
+    {
+        var diagnostics = DiagnosticCorpus.Check(source, "Library", settings).Diagnostics;
+        Assert.Equal(records, string.Join("; ", diagnostics.Select(x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}").Order(StringComparer.Ordinal)));
+        Assert.Equal(repairs, string.Join("|", diagnostics.SelectMany(static x => x.Repairs ?? []).Select(static x => $"{x.Edits.Single().Text} {string.Join(",", x.Verified)}/{string.Join(",", x.Required.Select(static c => c.Condition))}")));
+    }
+
+    // r03i (SPEC 9.5, 18.1, 18.2.1; R7-N1 d-2): the candidate in a direct dependency's group, opened by an alias: its path repair spells
+    // the use module's reference name (dev 6cc6a7c6f's repair).
+    [Fact]
+    public void ADependencysCandidateIsQualifiedByItsReferenceName()
+    {
+        var c = ModuleBindingTest.Create("alias Lib.Outer\nstruct S\n    public init() => ()\n    public func marker(self) -> i32 => 2\n    func f() -> i32 => marker()", "public group Outer\n    public func marker() -> i32 => 1");
+        Assert.False(c.Bind().IsComplete);
+        c.Binding.ReportDiagnostics();
+        var record = Assert.Single(c.Diagnostics.Finalize().Diagnostics);
+        Assert.Equal(("QualificationRequired_Kd", "::Lib.Outer."), (record.Code, Assert.Single(record.Repairs!).Edits.Single().Text));
     }
 
     // SPEC 9.5, 8.6.4 (PLAN G656): an opened Type-function requirement needs no receiver and is no Case, so 9.5 does not stop it; its

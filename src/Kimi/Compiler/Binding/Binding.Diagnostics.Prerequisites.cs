@@ -299,7 +299,7 @@ public sealed partial class Binding
     }
 
     // A node's pass fact, stored by the recorder's one decision (DECISIONS G949 S1 as R7-N5 B4 and E amend it): the fact a failure
-    // carries (a failure-fact family's row, such as `qualificationFailures`' stop), a node's rest row (RestRows, which a rest with no
+    // carries (a failure-fact family's row, such as `effectBoundRejections`' cause), a node's rest row (RestRows, which a rest with no
     // failure carries too) and a walk's visit mark (PrerequisiteVisitRows). A node
     // of a module the running pass binds keeps it in its module's column at its SyntaxId, any other node in the part's foreign columns at
     // its entry's index (PassPart.ForeignFacts), the row its entry names; its readers read it as RecordedFailure reads the failure, so

@@ -275,8 +275,8 @@ public sealed partial class Binding
     }
 
     // The projection's former. Where it forms nothing, `recorded` says where its failure is recorded, which a miss through it reads
-    // (FailUnselected): the projection itself (a cycle, an unapplied family, a hidden member, the limit's refusal), another node it rests on
-    // (the Contract reference or `.(C)`, the receiver's lookup or Type), or none (null: the miss records).
+    // (FailUnselected): the projection itself (a cycle, an unapplied family, a hidden member, an ambiguity, the limit's refusal), another
+    // node it rests on (the Contract reference or `.(C)`, the receiver's lookup or Type), or none (null: the miss records).
     private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
     {
         recorded = null;
@@ -354,8 +354,9 @@ public sealed partial class Binding
                 else
                 {
                     // SPEC 8.3.3: a miss over cut rows is the limit's; the site rests on the limit's refusal (ReadIdentityLimit's
-                    // RestOnPart), so the miss records nothing more (N1D-5).
-                    recorded = this.ReadIdentityLimit(syntax, scope, search.MissRead) ? syntax : null;
+                    // RestOnPart), so the miss records nothing more (N1D-5); nor does an ambiguity FindAssociated recorded here,
+                    // which an access over the projection reads (Member, ConstructorMember; R7-M239).
+                    recorded = this.ReadIdentityLimit(syntax, scope, search.MissRead) || search.Alternative is not null ? syntax : null;
                 }
 
                 return null;

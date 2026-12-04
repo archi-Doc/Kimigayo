@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -7,7 +8,6 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly QualificationFailureRows qualificationFailures;
     private readonly QualificationStopRows qualificationStops;
 
     internal enum QualificationCause : byte
@@ -25,8 +25,7 @@ public sealed partial class Binding
         Value,
     }
 
-    // A qualification failure's facts. Cause: the cause the check wrote where it failed (F's N1c ruling 44's N1), TypePath or ValuePath for a
-    // path's member (SelectMember); none for an unqualified Name's stop, whose cause its member and base clause state (Receiver, Case, Inherited).
+    // A qualification stop's facts (RecordQualificationStop), provisional until the resolver's miss records them (QualificationFacts).
     internal readonly record struct QualificationFact(
         BindingScope Container,
         BindingScope Scope,
@@ -35,8 +34,7 @@ public sealed partial class Binding
         LookupRole Role,
         int Arity,
         Koto? At = null,
-        Koto? BaseClause = null,
-        QualificationCause? Cause = null)
+        Koto? BaseClause = null)
     {
         internal bool Type => !InValueNamespace(this.Role);
     }
@@ -48,54 +46,101 @@ public sealed partial class Binding
     // member that needs a receiver (an inherited declaration is InheritedStop's).
     private static bool NeedsQualification(BindingSymbol symbol) => symbol.EnumCase is not null || IsInstanceMember(symbol);
 
-    private string? RootQualifier(BindingScope scope, QualificationFact fact)
+    // A reference name's ordinal among a module's reference names in ordinal order (RootPath's packed reference).
+    private static int ReferenceOrdinal(Dictionary<string, Kotonoha> references, string name)
     {
-        List<string>? names = null;
+        var ordinal = 0;
+        foreach (var key in references.Keys)
+        {
+            if (string.CompareOrdinal(key, name) < 0)
+            {
+                ordinal++;
+            }
+        }
+
+        return ordinal;
+    }
+
+    // The `Self.` party's question: whether the nearest Self context a scope is in, the Container whose Self it sees (SPEC 6.1.5, 9.1: a
+    // struct, enum or Contract declares its Self; a group declares none), is `container`.
+    private static bool IsNearestSelf(BindingScope? scope, BindingSymbol container)
+    {
+        for (; scope is not null; scope = scope.Parent)
+        {
+            if (scope.Owner is DeclarationContainerKoto and not GroupKoto)
+            {
+                return ReferenceEquals(scope.Owner.BoundSymbol, container);
+            }
+        }
+
+        return false;
+    }
+
+    // The reference name of an ordinal (ReferenceOrdinal).
+    private static string ReferenceName(Dictionary<string, Kotonoha> references, long ordinal)
+    {
+        foreach (var key in references.Keys)
+        {
+            if (ReferenceOrdinal(references, key) == ordinal)
+            {
+                return key;
+            }
+        }
+
+        throw new InvalidOperationException("A path party's reference names no reference of the use's module (InternalInvariant).");
+    }
+
+    // SPEC 9.6, 18.1: whether a `::` path reaches the Container `scope` from the stop's use, each level a generic-free Container the use's
+    // scope may access, and, from another module, by which reference: that module's root declaration and the packed reference (0 `Kimi`,
+    // else one more than the name's ordinal among the use module's reference names, the dependency graph's ordinal order). Decided once,
+    // at the miss (QualificationFacts); the adapter spells the path from it (RootPathText).
+    private bool RootPath(BindingScope scope, in QualificationFact fact, out Koto? module, out long reference)
+    {
+        module = null;
+        reference = 0;
         for (var current = scope; current is not null; current = current.Parent)
         {
             if (current.Owner is DeclarationContainerKoto { IsRoot: true })
             {
-                var module = current.Owner.CodeContext.Kotonoha;
-                if (!ReferenceEquals(module, fact.At!.CodeContext.Kotonoha))
+                var target = current.Owner.CodeContext.Kotonoha;
+                var use = fact.At!.CodeContext.Kotonoha;
+                if (ReferenceEquals(target, use))
                 {
-                    string? reference = ReferenceEquals(this.ModuleReference(fact.At, "Kimi")?.Declaration, current.Owner) ? "Kimi" : null;
-                    if (reference is null && this.compilation.References(fact.At.CodeContext.Kotonoha) is { } references)
-                    {
-                        foreach (var entry in references)
-                        {
-                            if (ReferenceEquals(entry.Value, module) && this.TestReferenceAllowed(fact.At, entry.Key))
-                            {
-                                reference = entry.Key;
-                                break;
-                            }
-                        }
-                    }
-
-                    if (reference is null)
-                    {
-                        return null;
-                    }
-
-                    (names ??= []).Add(reference);
+                    return true;
                 }
 
-                names?.Reverse();
-                return names is null ? "::" : "::" + string.Join('.', names) + ".";
+                module = current.Owner;
+                if (ReferenceEquals(this.ModuleReference(fact.At, "Kimi")?.Declaration, current.Owner))
+                {
+                    return true;
+                }
+
+                if (this.compilation.References(use) is { } references)
+                {
+                    foreach (var entry in references)
+                    {
+                        if (ReferenceEquals(entry.Value, target) && this.TestReferenceAllowed(fact.At, entry.Key))
+                        {
+                            reference = 1 + ReferenceOrdinal(references, entry.Key);
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
             }
 
             if (current.Owner is not DeclarationContainerKoto { GenericParameterNodes.Count: 0, OriginNames.Count: 0 } declaration ||
                 declaration.BoundSymbol is not { } symbol || !this.Accessible(symbol, fact.Scope))
             {
-                return null;
+                return false;
             }
-
-            (names ??= []).Add(declaration.Name);
         }
 
-        return null;
+        return false;
     }
 
-    // A candidate qualified by its Type (no receiver): the repair's `Self.` or `Container.` (ReportQualification).
+    // A candidate qualified by its Type (no receiver): the repair's `Self.` or `Container.` (QualificationFacts).
     private bool HasReceiverlessCandidate(BindingSymbol head, BindingScope scope, LookupRole role)
     {
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
@@ -149,23 +194,196 @@ public sealed partial class Binding
     }
 
     // SPEC 9.5.1, 9.6: the resolver's miss, the one decision of a Name or Type that no lookup selected: a missing one whose lookup
-    // stopped at a declaration requiring qualification (QualificationStop) fails as QualificationRequired, a definite failure that
-    // carries its stop (`qualificationFailures`); any other miss fails unresolved as given. `recorded` is the lookup's statement of what
-    // it recorded (DECISIONS R7-M231): the site itself or another node, whose record the miss rests on (a non-null value keeps the
-    // Fail below: a first-failure drop at the site, a dependent's slot at another node), or null, nothing recorded.
-    // Transitional, R7-E5 (R7-E2 E2-4b's O-m1 (a)): both keep the slot's Fail, fact-less: a lookup falls back here after a failure it
-    // already recorded (Expressions' FailMissing after SelectMember's Access: Member returns null for both outcomes), so a Record would
-    // publish a dependent miss beside it; R7-E5's per-problem inputs decide the fallback. QualificationRequired keeps its stop's one store
-    // for the repairs (ReportQualification) until then.
+    // stopped at a declaration requiring qualification (QualificationStop) fails as QualificationRequired, with the stop's facts
+    // (QualificationFacts); any other miss fails unresolved as given. It records only where nothing is recorded (R7-M239): `recorded`,
+    // the lookup's statement of what it recorded elsewhere (DECISIONS R7-M231), is null, and the site holds no failure (RecordedFailure:
+    // a check inside the lookup failed it there, and the miss is that failure's dependent, SPEC 23.1.2).
+    // Transitional, R7-E5 (R7-E2 E2-4b's O-m1 (a); as RecordSelection): otherwise the slot's Fail, fact-less (a first-failure drop at the
+    // site, a dependent's slot at another node), until R7-E5's per-problem inputs decide the dependent's record.
     private BoundType? FailUnselected(Koto name, BindingFailure missing, Koto? recorded)
     {
-        if (missing is BindingFailure.MissingName or BindingFailure.MissingType && this.QualificationStop(name) is { } qualification)
+        var stop = missing is BindingFailure.MissingName or BindingFailure.MissingType ? this.QualificationStop(name) : null;
+        if (recorded is not null || this.RecordedFailure(name) != BindingFailure.None)
         {
-            this.qualificationFailures[name] = qualification;
-            return this.Fail(name, BindingFailure.QualificationRequired);
+            return stop is null ? this.Fail(name, missing, true) : this.Fail(name, BindingFailure.QualificationRequired);
         }
 
-        return this.Fail(name, missing, true);
+        if (stop is not { } qualification)
+        {
+            return this.Record(name, missing, [], unresolved: true);
+        }
+
+        // SPEC 23.1.2: the repair candidates are no input of the stopped use, which never read them (the stop ended its lookup), so they
+        // are decided with no frame open, as DirectBase binds a clause: a later Container's failed base is not the use's prerequisite.
+        var consultation = this.SuspendConsultation();
+        try
+        {
+            this.QualificationFacts(name, qualification);
+        }
+        finally
+        {
+            this.ResumeConsultation(consultation);
+        }
+
+        this.Record(name, BindingFailure.QualificationRequired, CollectionsMarshal.AsSpan(this.candidateFacts));
+        this.candidateFacts.Clear();
+        return null;
+    }
+
+    // SPEC 9.5, 9.6, 23.3 (R7-M239): a 9.5 stop's facts in QualificationRequired's layout (ProblemFact.cs), decided once at the miss in
+    // the selection family's scratch: the subject's Related 0 (the stopped use), 1 (the member), 2 (the Container), 3 (the base clause, an
+    // inherited stop) and its Reason, cause | namespace << 8 | instance << 16; then a party per qualifier a repair writes, in the repair
+    // order: `self.` (role 4, the use's receiver), `Self.` (5) or the Container's name (6), then the path `::...` (7) to each later
+    // lexical Container, opened alias target and default alias target whose qualified path selects a receiverless candidate.
+    private void QualificationFacts(Koto node, in QualificationFact fact)
+    {
+        var at = SourceRef.Of(fact.At!);
+        var container = fact.Container.Owner.BoundSymbol!;
+        var instance = false;
+        for (var member = fact.Member; member is not null; member = member.Next)
+        {
+            instance |= IsInstanceMember(member) && this.Accessible(member, fact.Scope, declarationOnly: true);
+        }
+
+        var cause = fact.BaseClause is not null ? QualificationCause.Inherited : fact.Member.EnumCase is null ? QualificationCause.Receiver : QualificationCause.Case;
+        var nameSpace = fact.Type ? QualificationNamespace.Type : QualificationNamespace.Value;
+        this.candidateFacts.Add(new(ProblemFactKind.Related, at, 0));
+        this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(fact.Member.Declaration), 1));
+        this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(fact.Container.Owner), 2));
+        if (fact.BaseClause is { } clause)
+        {
+            this.candidateFacts.Add(new(ProblemFactKind.Related, SourceRef.Of(clause), 3));
+        }
+
+        this.candidateFacts.Add(new(ProblemFactKind.Reason, at, (long)cause | (long)nameSpace << 8 | (instance ? 1L : 0) << 16));
+        if (instance && this.ReceiverOf(node, fact, container) is { } receiver)
+        {
+            this.AddQualificationParty(fact, 4, receiver.Declaration, fact.Member, null, 0);
+        }
+
+        if (this.HasReceiverlessCandidate(fact.Member, fact.Scope, fact.Role))
+        {
+            if (IsNearestSelf(fact.Scope, container))
+            {
+                this.AddQualificationParty(fact, 5, fact.Container.Owner, fact.Member, null, 0);
+            }
+            else if (container.Declaration is DeclarationContainerKoto { GenericParameterNodes.Count: 0, OriginNames.Count: 0 } &&
+                ReferenceEquals(this.ProbePath(container.Name, fact.Scope, node, LookupRole.Qualifier), container) &&
+                (fact.Type || this.ProbePath(container.Name, fact.Scope, node, LookupRole.Value) is null))
+            {
+                this.AddQualificationParty(fact, 6, fact.Container.Owner, fact.Member, null, 0);
+            }
+        }
+
+        // Later lexical Containers are diagnostic alternatives only; they never become fallback binding targets.
+        for (var scope = fact.Container.Parent; scope is not null; scope = scope.Parent)
+        {
+            this.AddContainerParty(scope, fact);
+        }
+
+        if (fact.At!.CodeContext.SourceDocument is { } source && this.aliasesByDocument.TryGetValue(source, out var aliases))
+        {
+            for (var i = 0; i < aliases.Count; i++)
+            {
+                this.AddContainerParty(this.AliasTarget(aliases[i].Declaration!), fact);
+            }
+        }
+
+        foreach (var row in this.compilation.DefaultAliases(fact.At.CodeContext.Kotonoha))
+        {
+            this.AddContainerParty(this.DefaultAliasTarget(row).Target, fact);
+        }
+    }
+
+    // The `self.` party's receiver: the receiver its function declares (a `self` parameter, a constructor's or destructor's), read in the
+    // use's function's scopes, when its Type's Effective Core is the Container; in a constructor, only for the Container's own stored
+    // Field used in the body (SPEC 6.1.4).
+    private BindingSymbol? ReceiverOf(Koto node, in QualificationFact fact, BindingSymbol container)
+    {
+        for (var scope = fact.Scope; scope is not null && ReferenceEquals(scope.Function, fact.Scope.Function); scope = scope.Parent)
+        {
+            if (scope.Values.GetValueOrDefault("self") is { Type: { } type } receiver && ReferenceEquals(EffectiveCore(type).Symbol, container) &&
+                (fact.Scope.Function is not { IsConstructor: true } constructor || (ReferenceEquals(fact.Member.Scope, fact.Container) && fact.Member.Property is { IsStored: true } && (constructor.Body ?? constructor.ExpressionBody) is { } body && IsWithin(node, body))))
+            {
+                return receiver;
+            }
+        }
+
+        return null;
+    }
+
+    // A path party (role 7, QualificationFacts) for a Container whose `::` path the use may write (RootPath): the candidate that path's
+    // member step selects (SPEC 9.6), for a Type the Container's own Types, which AddQualificationParty selects at the stop's arity, for
+    // a value the member lookup over a struct's Type, its inherited layers included (LookupMember), or another Container's own Values;
+    // receiverless, role-compatible and accessible.
+    private void AddContainerParty(BindingScope? scope, in QualificationFact fact)
+    {
+        if (scope?.Owner is not DeclarationContainerKoto declaration || !this.RootPath(scope, fact, out var module, out var reference))
+        {
+            return;
+        }
+
+        if (fact.Type)
+        {
+            if (MemberTypes(scope, fact.Name) is { } type)
+            {
+                this.AddQualificationParty(fact, 7, declaration, type, module, reference);
+            }
+
+            return;
+        }
+
+        var head = declaration is StructKoto && declaration.BoundSymbol is { } owner
+            ? this.LookupMember(this.SelfType(owner), fact.Name, fact.Scope, fact.Role).Member : scope.Values.GetValueOrDefault(fact.Name);
+        for (var candidate = head; candidate is not null; candidate = candidate.Next)
+        {
+            if (!IsInstanceMember(candidate) && HasLookupRole(candidate, fact.Role) && this.Accessible(candidate, fact.Scope))
+            {
+                this.AddQualificationParty(fact, 7, declaration, candidate, module, reference);
+                return;
+            }
+        }
+    }
+
+    // One party (QualificationFacts), once per role and qualifier: Related `role` at the qualifier, Related 8 at the candidate, a Reason
+    // verified | required << 8 | reference << 16 and, for another module's path, Related 9 at its root. A Type's candidate group is
+    // selected at the stop's arity (verified; else no party); a value's is verified only for a Property read without a call, and requires
+    // the use's legality.
+    private void AddQualificationParty(in QualificationFact fact, int role, Koto qualifier, BindingSymbol candidate, Koto? module, long reference)
+    {
+        var site = this.FactSite(qualifier);
+        foreach (var known in this.candidateFacts)
+        {
+            if (known.Kind == ProblemFactKind.Related && known.Value == role && known.Site == site)
+            {
+                return;
+            }
+        }
+
+        var selected = candidate.Kind == BindingSymbolKind.Property && fact.At?.Parent is not InvocationKoto;
+        if (fact.Type)
+        {
+            var candidates = default(TypeCandidates);
+            this.AddTypeCandidates(ref candidates, MemberTypes(candidate.Scope, fact.Name), fact.Scope, fact.Role, fact.Arity, fact.At);
+            if (candidates.Ambiguous || candidates.Match is not { } match)
+            {
+                return;
+            }
+
+            selected = true;
+            candidate = match;
+        }
+
+        var verified = selected ? RepairConditionSet.Selection : RepairConditionSet.None;
+        var required = (selected ? RepairConditionSet.None : RepairConditionSet.Selection) | (fact.Type ? RepairConditionSet.None : RepairConditionSet.UsageLegality);
+        var at = SourceRef.Of(fact.At!);
+        this.candidateFacts.Add(new(ProblemFactKind.Related, site, role));
+        this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(candidate.Declaration), 8));
+        this.candidateFacts.Add(new(ProblemFactKind.Reason, at, (long)verified | (long)required << 8 | reference << 16));
+        if (module is not null)
+        {
+            this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(module), 9));
+        }
     }
 
     private QualificationFact? InheritedStop(BindingScope container, BindingScope scope, Koto use, string name, LookupRole role, int arity)
@@ -207,179 +425,86 @@ public sealed partial class Binding
         return null;
     }
 
-    // Its repairs locate their edits in the store Core's decision gives (PLAN G1083); a node that records nowhere publishes nothing.
-    private void ReportQualification(Koto node, DiagnosticCollection? store, DiagnosticRequirement requirement)
+    // SPEC 9.5, 9.6, 23.3: a QualificationRequired problem's record from its facts by position (QualificationFacts; SelectMember's path
+    // causes; ProblemFact.cs): the message located at the stopped use, its evidence and related declarations, and per party the repair's
+    // text and edit. Its repairs locate their edits in the store Core's decision gives (PLAN G1083); a node that records nowhere publishes
+    // nothing.
+    private void ReportQualification(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         if (store is null)
         {
             return;
         }
 
-        var fact = this.qualificationFailures[node];
-        var container = fact.Container.Owner.BoundSymbol!;
-        if (fact.Cause is QualificationCause.TypePath or QualificationCause.ValuePath)
+        var facts = this.report.Facts(index);
+        var at = this.compilation.SyntaxOf(facts[0].Site);
+        var declaration = this.compilation.SyntaxOf(facts[1].Site);
+        var member = declaration.BoundSymbol!;
+        var container = this.compilation.SyntaxOf(facts[2].Site).BoundSymbol!;
+        var baseClause = facts[3] is { Kind: ProblemFactKind.Related, Value: 3 } inherited ? this.compilation.SyntaxOf(inherited.Site) : null;
+        var next = baseClause is null ? 3 : 4;
+        var cause = (QualificationCause)(byte)facts[next].Value;
+        if (cause is QualificationCause.TypePath or QualificationCause.ValuePath)
         {
             // A path's cause (SPEC 9.6; F's N1c rulings 41, 44; O-569 (a)): the member and the scope declaring it (the Container), the member's
             // declaration related; the cause's own Note and related label and no Label or repair (its evidence alternative is not the 9.5
             // stop's), since the use is qualified and a value path's receiver is evaluated.
-            var (note, label) = fact.Cause == QualificationCause.TypePath
-                ? ($"'{fact.Name}' is an instance member of {container.Name} and needs a receiver, which a Type path does not supply", "instance member")
-                : ($"'{fact.Name}' is a Type function of {container.Name} and takes no receiver, which a value path supplies", "Type function");
-            node.ReportIn(
-                store,
-                requirement,
-                DiagnosticCode.QualificationRequired_Kd,
-                fact.Name,
-                container.Name,
-                note: note,
-                at: fact.At,
-                evidence: [fact.Cause.Value],
-                related: [("declaration", fact.Member.Declaration, label)]);
+            var (note, label) = cause == QualificationCause.TypePath
+                ? ($"'{member.Name}' is an instance member of {container.Name} and needs a receiver, which a Type path does not supply", "instance member")
+                : ($"'{member.Name}' is a Type function of {container.Name} and takes no receiver, which a value path supplies", "Type function");
+            node.ReportIn(store, problem.Requirement, DiagnosticCode.QualificationRequired_Kd, member.Name, container.Name, note: note, at: at, evidence: [cause], related: [("declaration", declaration, label)]);
             return;
         }
 
-        var instance = false;
-        for (var member = fact.Member; member is not null; member = member.Next)
-        {
-            instance |= IsInstanceMember(member) && this.Accessible(member, fact.Scope, declarationOnly: true);
-        }
-
-        string? qualifier = null;
-        string? receiverQualifier = null;
-        if (instance)
-        {
-            for (var scope = fact.Scope; scope is not null && ReferenceEquals(scope.Function, fact.Scope.Function); scope = scope.Parent)
-            {
-                if (scope.Values.GetValueOrDefault("self")?.Type is { } self && ReferenceEquals(EffectiveCore(self).Symbol, container) &&
-                    (fact.Scope.Function is not { IsConstructor: true } constructor || (ReferenceEquals(fact.Member.Scope, fact.Container) && fact.Member.Property is { IsStored: true } && (constructor.Body ?? constructor.ExpressionBody) is { } body && IsWithin(node, body))))
-                {
-                    receiverQualifier = "self.";
-                    break;
-                }
-            }
-        }
-
-        if (this.HasReceiverlessCandidate(fact.Member, fact.Scope, fact.Role))
-        {
-            for (var scope = fact.Scope; scope is not null; scope = scope.Parent)
-            {
-                if (scope.Owner is DeclarationContainerKoto and not GroupKoto)
-                {
-                    if (ReferenceEquals(scope.Owner.BoundSymbol, container))
-                    {
-                        qualifier = "Self.";
-                    }
-
-                    break;
-                }
-            }
-
-            if (qualifier is null && container.Declaration is DeclarationContainerKoto { GenericParameterNodes.Count: 0, OriginNames.Count: 0 } &&
-                ReferenceEquals(this.ProbePath(container.Name, fact.Scope, node, LookupRole.Qualifier), container) &&
-                (fact.Type || this.ProbePath(container.Name, fact.Scope, node, LookupRole.Value) is null))
-            {
-                qualifier = container.Name + ".";
-            }
-        }
-
+        var nameSpace = (QualificationNamespace)(byte)(facts[next].Value >> 8);
+        var instance = (facts[next].Value >> 16) != 0;
         List<DiagnosticRepairFact>? repairs = null;
-        Add(receiverQualifier, fact.Member);
-        Add(qualifier, fact.Member);
-        // Later lexical Containers are diagnostic alternatives only; they never become fallback binding targets.
-        for (var scope = fact.Container.Parent; scope is not null; scope = scope.Parent)
+        for (var i = next + 1; i < facts.Length; i += 3)
         {
-            AddScope(scope);
-        }
-
-        if (fact.At!.CodeContext.SourceDocument is { } source && this.aliasesByDocument.TryGetValue(source, out var aliases))
-        {
-            for (var i = 0; i < aliases.Count; i++)
+            var qualifier = this.compilation.SyntaxOf(facts[i].Site);
+            var party = facts[i + 2].Value;
+            var referenced = i + 3 < facts.Length && facts[i + 3] is { Kind: ProblemFactKind.Related, Value: 9 };
+            var prefix = facts[i].Value switch
             {
-                AddScope(this.AliasTarget(aliases[i].Declaration!));
-            }
+                4 => "self.",
+                5 => "Self.",
+                6 => qualifier.BoundSymbol!.Name + ".",
+                _ => this.RootPathText(qualifier, at, referenced, party >> 16),
+            };
+
+            i += referenced ? 1 : 0;
+            (repairs ??= []).Add(new(RepairKind.Qualify, [member.Name, prefix], [store.Edit(new(at.Span.Start, 0), prefix, at.CodeContext.SourceDocument)], (RepairConditionSet)(byte)party, (RepairConditionSet)(byte)(party >> 8)));
         }
 
-        foreach (var row in this.compilation.DefaultAliases(fact.At.CodeContext.Kotonoha))
-        {
-            AddScope(this.DefaultAliasTarget(row).Target);
-        }
-
-        var at = fact.At!;
-        var nameSpace = fact.Type ? QualificationNamespace.Type : QualificationNamespace.Value;
         node.ReportIn(
             store,
-            requirement,
+            problem.Requirement,
             DiagnosticCode.QualificationRequired_Kd,
-            fact.Name,
+            member.Name,
             container.Name,
             at: at,
-            evidence: fact.BaseClause is null ? [nameSpace, fact.Member.EnumCase is null ? QualificationCause.Receiver : QualificationCause.Case, instance] : [nameSpace, QualificationCause.Inherited, instance, fact.Member.Scope.Owner.BoundSymbol!.Name],
-            related: fact.BaseClause is null ? [("declaration", fact.Member.Declaration, "declaration requiring qualification")] : [("declaration", fact.Member.Declaration, "inherited declaration"), ("base", fact.BaseClause, "base clause of " + container.Name)],
+            evidence: baseClause is null ? [nameSpace, cause, instance] : [nameSpace, QualificationCause.Inherited, instance, member.Scope.Owner.BoundSymbol!.Name],
+            related: baseClause is null ? [("declaration", declaration, "declaration requiring qualification")] : [("declaration", declaration, "inherited declaration"), ("base", baseClause, "base clause of " + container.Name)],
             repairs: repairs?.ToArray());
-
-        void AddScope(BindingScope? scope)
-        {
-            if (scope?.Owner is not DeclarationContainerKoto || this.RootQualifier(scope, fact) is not { } path)
-            {
-                return;
-            }
-
-            for (var member = (fact.Type ? scope.Types : scope.Values).GetValueOrDefault(fact.Name); member is not null; member = member.Next)
-            {
-                if (!IsInstanceMember(member) && HasLookupRole(member, fact.Role) && this.Accessible(member, fact.Scope))
-                {
-                    Add(path, member);
-                    break;
-                }
-            }
-        }
-
-        void Add(string? prefix, BindingSymbol member)
-        {
-            if (prefix is null)
-            {
-                return;
-            }
-
-            for (var i = 0; repairs is not null && i < repairs.Count; i++)
-            {
-                if (Equals(repairs[i].Facts![1], prefix))
-                {
-                    return;
-                }
-            }
-
-            var selected = member.Kind == BindingSymbolKind.Property && fact.At?.Parent is not InvocationKoto;
-            if (fact.Type)
-            {
-                var candidates = default(TypeCandidates);
-                this.AddTypeCandidates(ref candidates, MemberTypes(member.Scope, fact.Name), fact.Scope, fact.Role, fact.Arity, fact.At);
-                selected = !candidates.Ambiguous && candidates.Match is not null;
-                if (!selected)
-                {
-                    return;
-                }
-            }
-
-            var verified = selected ? RepairConditionSet.Selection : RepairConditionSet.None;
-            var required = (selected ? RepairConditionSet.None : RepairConditionSet.Selection) | (fact.Type ? RepairConditionSet.None : RepairConditionSet.UsageLegality);
-            (repairs ??= []).Add(new(RepairKind.Qualify, [fact.Name, prefix], [store!.Edit(new(fact.At!.Span.Start, 0), prefix, fact.At.CodeContext.SourceDocument)], verified, required));
-        }
     }
 
-    /// <summary>The `qualificationFailures` family's one accessor (DECISIONS BU-220): a pass family, the qualification stop a failed
-    /// Name or Type at a node required (FailUnselected), stored with its failure by the recorder (RecordedFact; a present fact always has its
-    /// Container, so the column's default is none). Its members keep the names its readers use.</summary>
-    private readonly struct QualificationFailureRows(Binding binding)
+    // A path party's text (ReportQualification): `::`, the reference name RootPath packed (from another module), then each Container from
+    // the module's root down to the qualifier, each level RootPath decided at the miss.
+    private string RootPathText(Koto qualifier, Koto use, bool referenced, long reference)
     {
-        // The family's column in a NodeColumns, the store the recorder decides (RecordedFact, SetRecordedFact).
-        internal static ref StampedColumn<QualificationFact, PassCounter> Family(ref NodeColumns columns) => ref columns.QualificationFailures;
-
-        internal QualificationFact this[Koto node]
+        var names = new List<string>();
+        for (var scope = this.scopes[qualifier]; scope.Owner is not DeclarationContainerKoto { IsRoot: true }; scope = scope.Parent!)
         {
-            get => binding.RecordedFact(node, Family) is { Container: not null } fact ? fact : throw new KeyNotFoundException($"`{node}` has no qualification failure in this pass.");
-            set => binding.SetRecordedFact(node, Family, value);
+            names.Add(((DeclarationContainerKoto)scope.Owner).Name);
         }
+
+        if (referenced)
+        {
+            names.Add(reference == 0 ? "Kimi" : ReferenceName(this.compilation.References(use.CodeContext.Kotonoha)!, reference - 1));
+        }
+
+        names.Reverse();
+        return names.Count == 0 ? "::" : "::" + string.Join('.', names) + ".";
     }
 
     /// <summary>The `qualificationStops` family's one accessor (DECISIONS BU-220): a working-state family, the provisional stop of a

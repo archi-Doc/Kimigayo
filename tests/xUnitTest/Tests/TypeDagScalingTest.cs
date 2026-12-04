@@ -392,6 +392,58 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 9.5, 18.2.1, 23.3 (R7-N1 d-2, Q20 B1): a stop's repair parties are decided once, at the miss: a use stopped in a struct under N
+    // nested groups, each declaring a receiverless candidate, with N opened aliases to groups declaring one, records one
+    // QualificationRequired_Kd with path repairs (the record publishes the first few), its name and member work linear in N; N
+    // provisional Type stops whose value paths succeed are valid and record nothing.
+    [Fact]
+    public void AStopsRepairPartiesAreDecidedOnceAtTheMiss()
+    {
+        var work = new[] { 30, 60 }.Select(Work).ToArray();
+        var text = string.Join(' ', work);
+        Assert.True(work[1].Name <= (2 * work[0].Name) + 400, text);
+        Assert.True(work[1].Member <= (2 * work[0].Member) + 400, text);
+
+        var valid = new System.Text.StringBuilder("struct Value\n    public var item: i32 = 1\nopen struct Base\n    public struct Name\nstruct Derived: Base\n");
+        for (var i = 0; i < 30; i++)
+        {
+            valid.Append($"    func read{i}(Name: ref/Value) -> i32 => Name.item\n");
+        }
+
+        Assert.Empty(DiagnosticCorpus.Check(valid + "public func main() => ()").Diagnostics);
+
+        (int Name, int Member) Work(int n)
+        {
+            var source = new System.Text.StringBuilder();
+            for (var i = 1; i <= n; i++)
+            {
+                source.Append($"alias A{i}\n");
+            }
+
+            for (var i = 1; i <= n; i++)
+            {
+                source.Append($"group A{i}\n    public func marker() -> i32 => {i}\n");
+            }
+
+            for (var i = 1; i <= n; i++)
+            {
+                source.Append(' ', 4 * (i - 1)).Append(i == 1 ? "group G1" : $"public group G{i}").Append('\n');
+                source.Append(' ', 4 * i).Append($"public func marker() -> i32 => {i}\n");
+            }
+
+            var indent = new string(' ', 4 * (n + 1));
+            source.Append(' ', 4 * n).Append("public struct S\n").Append(indent).Append("public init() => ()\n").Append(indent).Append("public func marker(self) -> i32 => 0\n")
+                .Append(indent).Append("func f() -> i32 => marker()\n");
+            var record = Assert.Single(DiagnosticCorpus.Check(source.ToString(), "Library", string.Empty).Diagnostics);
+            Assert.Equal("QualificationRequired_Kd", record.Code);
+            Assert.NotEmpty(record.Repairs!);
+            Assert.All(record.Repairs!, static x => Assert.StartsWith("::", x.Edits.Single().Text, StringComparison.Ordinal));
+            var c = CompilationTestHelper.Parse(source.ToString());
+            c.Bind();
+            return (c.Binding.NameWalkWork, c.Binding.MemberWalkWork);
+        }
+    }
+
     // SPEC 8.3.2, 8.5.2 (R7-N1 c-b, F's N1c ruling 28: K3; Q20 B1): a member access's left through a projection chain
     // `T.(C1).X.(C2).X...(CN).X`, each level's Contract supplying the next level's requirement and the last one's clause the normal form M,
     // is evaluated under its use scope's one kept layer (BindingScope.EvaluatedPremises), so the identity classes binding 10 uses of M's
