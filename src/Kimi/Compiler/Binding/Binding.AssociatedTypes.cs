@@ -355,7 +355,7 @@ public sealed partial class Binding
                 {
                     // SPEC 8.3.3: a miss over cut rows is the limit's; the site rests on the limit's refusal (ReadIdentityLimit's
                     // RestOnPart), so the miss records nothing more (N1D-5); nor does an ambiguity FindAssociated recorded here,
-                    // which an access over the projection reads (Member, ConstructorMember; R7-M<n1d2>).
+                    // which an access over the projection reads (Member, ConstructorMember; R7-M239).
                     recorded = this.ReadIdentityLimit(syntax, scope, search.MissRead) || search.Alternative is not null ? syntax : null;
                 }
 

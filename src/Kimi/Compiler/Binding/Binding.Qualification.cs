@@ -195,7 +195,7 @@ public sealed partial class Binding
 
     // SPEC 9.5.1, 9.6: the resolver's miss, the one decision of a Name or Type that no lookup selected: a missing one whose lookup
     // stopped at a declaration requiring qualification (QualificationStop) fails as QualificationRequired, with the stop's facts
-    // (QualificationFacts); any other miss fails unresolved as given. It records only where nothing is recorded (R7-M<n1d2>): `recorded`,
+    // (QualificationFacts); any other miss fails unresolved as given. It records only where nothing is recorded (R7-M239): `recorded`,
     // the lookup's statement of what it recorded elsewhere (DECISIONS R7-M231), is null, and the site holds no failure (RecordedFailure:
     // a check inside the lookup failed it there, and the miss is that failure's dependent, SPEC 23.1.2).
     // Transitional, R7-E5 (R7-E2 E2-4b's O-m1 (a); as RecordSelection): otherwise the slot's Fail, fact-less (a first-failure drop at the
@@ -219,7 +219,7 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 9.5, 9.6, 23.3 (R7-M<n1d2>): a 9.5 stop's facts in QualificationRequired's layout (ProblemFact.cs), decided once at the miss in
+    // SPEC 9.5, 9.6, 23.3 (R7-M239): a 9.5 stop's facts in QualificationRequired's layout (ProblemFact.cs), decided once at the miss in
     // the selection family's scratch: the subject's Related 0 (the stopped use), 1 (the member), 2 (the Container), 3 (the base clause, an
     // inherited stop) and its Reason, cause | namespace << 8 | instance << 16; then a party per qualifier a repair writes, in the repair
     // order: `self.` (role 4, the use's receiver), `Self.` (5) or the Container's name (6), then the path `::...` (7) to each later

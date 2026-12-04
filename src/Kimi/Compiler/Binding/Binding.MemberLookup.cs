@@ -447,7 +447,7 @@ public sealed partial class Binding
             // SPEC 9.6 ¶2 (F's N1c rulings 38, 41, 44; O-569 (a)): a member its path cannot use, an instance member a Type path reaches (no
             // receiver) or a Type function group a value path reaches (a receiver none takes): QualificationRequired_Kd at the access with its
             // path's cause, TypePath or ValuePath, its Container the scope declaring the member, with no repair (the use is qualified, and a
-            // value path's receiver is evaluated): one record in QualificationRequired's layout, Related 0-2 and the cause (R7-M<n1d2>).
+            // value path's receiver is evaluated): one record in QualificationRequired's layout, Related 0-2 and the cause (R7-M239).
             var at = SourceRef.Of(member);
             var cause = typeMember is not null ? QualificationCause.TypePath : QualificationCause.ValuePath;
             this.Record(member, failure, [new(ProblemFactKind.Related, at, 0), new(ProblemFactKind.Related, this.FactSite(selected.Declaration), 1), new(ProblemFactKind.Related, this.FactSite(selected.Scope.Owner), 2), new(ProblemFactKind.Reason, at, (long)cause)]);

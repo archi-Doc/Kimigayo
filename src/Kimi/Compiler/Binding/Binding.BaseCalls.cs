@@ -100,7 +100,7 @@ public sealed partial class Binding
 
         if (member.Right is not IdentifierNameKoto name)
         {
-            recorded = null; // Nothing is recorded, so the miss records its own problem (R7-M<n1d2>).
+            recorded = null; // Nothing is recorded, so the miss records its own problem (R7-M239).
             return null;
         }
 
