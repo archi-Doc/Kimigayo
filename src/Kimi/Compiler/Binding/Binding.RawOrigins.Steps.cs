@@ -1,7 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using Kimi.Compiler.Parsing;
-
 namespace Kimi.Compiler;
 
 // Raw Origins, steps (SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-41, BU-46, BU-113; contract in Binding.RawOrigins.cs): the
@@ -45,21 +43,6 @@ public sealed partial class Binding
         }
 
         return Written(written);
-    }
-
-    // The declared slot a raw Origin names: an Input atom's target slot (a projection `x.s` whose slot argument is omitted) with the
-    // Type of the input it projects (`instance`), a declaration's own slot (no instance: its declaration's cases); null for any other.
-    private static OriginParameter? NamedSlot(BoundOrigin? atom, out BoundType? instance)
-    {
-        instance = atom?.Kind == OriginKind.Input ? atom.Occurrence?.BoundType : null;
-        return atom switch
-        {
-            { Kind: OriginKind.Input, Occurrence.BoundType.Symbol.Schema: { } schema } when (uint)atom.TargetSlot < (uint)schema.Origins.Count
-                => schema.Origins[atom.TargetSlot],
-            { Kind: OriginKind.Parameter, Slot: >= 0, Binder: DeclarationContainerKoto { BoundSymbol.Schema: { } schema } }
-                when atom.Slot < schema.Origins.Count => schema.Origins[atom.Slot],
-            _ => null,
-        };
     }
 
     // The component a Tuple's or fixed array's inline position selects; null for any other Type or none.

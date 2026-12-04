@@ -664,13 +664,11 @@ public partial class KimiLibraryShapeTest
         }
     }
 
-    // e5 (s11-design annex m6, K; s10): a program reaching a library slot's keepers reads the layer part's lists, frozen. SPEC 22.2.1's
-    // example, valid by it and by SPEC 15.3.5 (a Type's UniqIterable entry returns Kimi.Iteration.BorrowingIterator<Self> during its
-    // source, whose `source` slot the library keeps): its records and MIR are the same after the first and a second Bind and Analyze,
-    // and the layer's keeper lists, the RequirementCall they follow included, are Frozen32, the same objects with the same keepers.
-    // Before S1-1 they held the library pass's latest requirement call, rewritten in every run.
+    // e5 (s11-design annex m6, K; s10): a program reaching a library slot reads the frozen layer. SPEC 22.2.1's example, valid by it and
+    // by SPEC 15.3.5 (a Type's UniqIterable entry returns Kimi.Iteration.BorrowingIterator<Self> during its source, whose `source` slot
+    // is the library's): its records and MIR are the same after the first and a second Bind and Analyze.
     [Fact]
-    public void AProgramReadsTheLibrarysFrozenKeepers()
+    public void AProgramOverTheFrozenLayerKeepsItsMirAndRecords()
     {
         var c = CompilationTestHelper.Parse("struct Countdown\n    Self is Iterator\n    Self is IntoIterable\n    Self is UniqIterable\n    associate Iterator.Item is i32\n" +
             "    associate IntoIterable.IteratorType is Self\n    associate UniqIterable.IteratorType(a) is Kimi.Iteration.BorrowingIterator<Self> during a\n    var remaining: i32 = 3\n    public init() => ()\n" +
@@ -679,22 +677,17 @@ public partial class KimiLibraryShapeTest
             "    public func iterateUniq(self: uniq/Self during source) -> Kimi.Iteration.BorrowingIterator<Self> during source\n        return Kimi.Iteration.borrowing(self)\n" +
             "var total: i32 = 0\nvar countdown = Countdown.init()\nfor number in countdown@uniq\n    total += number\n    exit\nfor number in countdown@move\n    total += number\n" +
             "require total == 3 else => $abort(\"total\")\nConsole.writeLine(\"countdown\")");
-        var layer = c.Library.Layer.Part;
-        (string Mir, string[] Records, object[] Keepers)? first = null;
+        (string Mir, string[] Records)? first = null;
         for (var bind = 0; bind < 2; bind++)
         {
             Assert.True(c.Bind().IsComplete);
             c.Analyze();
             var mir = new StringBuilder();
             MirDump.Write(c.ConstructMir(), 0, mir);
-            var now = (mir.ToString(), TestDiagnostics.Of(c).Select(static x => $"{x.Code} {x.Span}").ToArray(), layer.Keepers.SelectMany(static x => new object[] { x.Key, x.Value, x.Value.Pass, string.Join(',', x.Value.Items.ToArray()) }).ToArray());
-            Assert.NotEmpty(now.Item3);
-            Assert.Equal(Binding.Frozen32, layer.RequirementCall);
-            Assert.All(layer.Keepers.Values, static x => Assert.Equal(Binding.Frozen32, x.Pass));
+            var now = (mir.ToString(), TestDiagnostics.Of(c).Select(static x => $"{x.Code} {x.Span}").ToArray());
             first ??= now;
             Assert.Equal(first.Value.Mir, now.Item1);
             Assert.Equal(first.Value.Records, now.Item2);
-            Assert.Equal(first.Value.Keepers, now.Item3);
         }
     }
 

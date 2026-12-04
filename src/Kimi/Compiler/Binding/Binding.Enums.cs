@@ -917,7 +917,7 @@ public sealed partial class Binding
     private BoundType PayloadTypeAt(Koto payload, BoundType result, BindingScope scope, out BoundType stored)
     {
         stored = this.PartTypeIn(payload, result, scope)!;
-        return this.ReplaceHolder(stored, stored, null);
+        return this.ReadHolder(stored);
     }
 
     private void CompleteEnumAcquisitions()

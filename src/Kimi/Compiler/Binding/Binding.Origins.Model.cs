@@ -259,7 +259,7 @@ public enum OriginDischarge : byte
 /// (GenericSlot.Position).</summary>
 public enum StoragePosition : byte
 {
-    /// <summary>No chain of the declaration reaches the part (SPEC 15.3.5): a variance position only, with no use, no keeper and no
+    /// <summary>No chain of the declaration reaches the part (SPEC 15.3.5): a variance position only, with no use and no
     /// mark. Such a part is invariant (Phantom with no chain in a stored signature), so the walk meets it at sign 0 only.</summary>
     Unstored,
 

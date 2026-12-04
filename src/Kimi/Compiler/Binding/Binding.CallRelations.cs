@@ -5,7 +5,7 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Call relations (SPEC 15.6.1, 15.6.5, 10.1): the Origin relations of a selected call, formed after selection at their own sources
-// (the receiver's and each argument's fit to its completed parameter Type, CallFitRow, then each substituted clause and a Within row,
+// (the receiver's and each argument's fit to its completed parameter Type, CallFitRow, then each substituted clause,
 // FormCallClauses) as rows of the body, which A5 judges (FormBodyRelation; R7-O1: Binding judges no call position and records none), a
 // fit's `==` with the input that fixed its equality (FixedBy); and the bounds its fits give omitted Origins (CollectFitBounds).
 // Files: this one; .Records.cs (the Origin records).
@@ -167,7 +167,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3: the declared relations of a selected call, or of a value call's named callee (ValueCalls),
     // as rows of the body (FormBodyRelation), which A5 judges: each substituted clause of the callee's at the first input whose parameter
-    // names its longer Origin, a constructor's owner Type's clauses (RequireResultClause) and a Within row.
+    // names its longer Origin and a constructor's owner Type's clauses (RequireResultClause).
     // `operations` holds the arguments' and, last, the receiver's; `solved` is the call's solve, whose published Marked fact a clause over
     // a marked variable rests on (rule W, SPEC 23.1.2).
     private void FormCallClauses(InvocationKoto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType? declaringType, OriginInference? solved)
@@ -204,13 +204,6 @@ public sealed partial class Binding
                 var shorter = this.SubstituteStoredOrigin(relation.Shorter, owner.Declaration, (BoundOrigin[])declaringType.OriginArguments);
                 this.RequireResultClause(call, longer, shorter, relation.Equality, relation.Syntax);
             }
-        }
-
-        if (this.StatedWithin(selected, operations, out var storage) is { } within && selected.BoundSymbol!.Type?.Origin is { } result)
-        {
-            // SPEC 5.6, 5.7 (D14): the result of an operation whose catalog row names Within lies within the Origin its argument states.
-            var bound = this.SubstituteClauseOrigin(result, selected, origins, inputs, declaringType);
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, storage, BindingDeadline.BodyOrigins, null, within, bound));
         }
     }
 

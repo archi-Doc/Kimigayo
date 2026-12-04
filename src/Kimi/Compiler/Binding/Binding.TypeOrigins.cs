@@ -388,7 +388,7 @@ public sealed partial class Binding
     }
 
     // One query of the requirement fixed point's visit of a declared Type: each distinct part once per polarity and position (visitedParts'
-    // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins and keepers, duplicates only; a join
+    // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins, duplicates only; a join
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
     // self-edge, CollectRequirementEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
     private void AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity, ref bool changed)
@@ -405,9 +405,9 @@ public sealed partial class Binding
         }
     }
 
-    // A part's own layer, reached by one edge of the walk: its occurrence of a slot, its Origin and its raw Origin (G1466b). Each edge
-    // walks it, revisits included, so the layer's positions need no bit of visitedParts' state: the joins are idempotent and
-    // KeeperList drops duplicates. `outer` is where the edge stores the layer's outer Origin (SPEC 8.1.1), never above `position`.
+    // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits
+    // included, so the layer's positions need no bit of visitedParts' state: the joins are idempotent. `outer` is where the edge stores
+    // the layer's outer Origin (SPEC 8.1.1), never above `position`.
     private void RequirementLayer(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, StoragePosition outer, ref bool changed)
     {
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
@@ -454,25 +454,14 @@ public sealed partial class Binding
 
         if (type.Origin is { } origin)
         {
-            // SPEC 15.3.5 (DECISIONS BU-44): a pair layer's slot is a conditional use (ConditionalUse), kept by its target in those cases;
-            // a use of none still counts toward variance. Only stored content is a use; an outer Origin is stored where the edge stores
-            // it (G1466b), another layer's Origin (a Slice's) where its part is.
+            // SPEC 15.3.5 (DECISIONS BU-44): a pair layer's slot is a conditional use (ConditionalUse); a use of none still counts
+            // toward variance. Only stored content is a use; an outer Origin is stored where the edge stores it (G1466b), another
+            // layer's Origin (a Slice's) where its part is.
             var at = HasOuterOrigin(type) ? outer : position;
-            var conditional = TryPairLayer(type, out var whole, out var target);
+            var conditional = TryPairLayer(type, out var whole, out _);
             var loan = IsExclusive(type.Semantics) ? LoanRequirement.Uniq : LoanRequirement.Ref;
             var use = at != StoragePosition.Stored ? default : conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default);
             this.AccumulateOrigin(origin, schema, polarity, use, at, ref changed);
-            if (use != default)
-            {
-                this.Keep(schema, origin, conditional ? target : this.BorrowReferent(type, out _, out _), null, use.Binders);
-            }
-        }
-
-        if (type.RawOrigin is { Kind: not OriginKind.Holder } raw)
-        {
-            // SPEC 5.7: a raw layer's Origin is a covariant position, no use of a slot for Loan requirements or Phantom status. So is
-            // every layer of a stored Function Type's signature, which stores nothing (SPEC 15.2.4, 15.3.5; StoragePosition.Signature).
-            this.AccumulateOrigin(raw, schema, polarity, default, position, ref changed);
         }
     }
 
@@ -504,10 +493,6 @@ public sealed partial class Binding
             var sign = source.Variance == OriginVariance.Invariant ? 0 : source.Variance == OriginVariance.Contravariant ? -polarity : polarity;
             var use = position != StoragePosition.Stored ? default : this.NestedUse(source.Requirement, type, schema);
             this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, source.InStoredSignature ? inSignature : position, ref changed);
-            if (use != default)
-            {
-                this.Keep(schema, type.OriginArguments[i], type, source, default);
-            }
         }
 
         // SPEC 15:393, 03:102 (R7-P7b-3): a held part (PartsOf's entries past the own ones) that its definition's signature never names
@@ -641,11 +626,6 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (node is TypeSemanticsKoto { BoundType.RawOrigin: { } raw } written)
-            {
-                this.JudgeRawOrigin(written, raw); // SPEC 5.7: every written raw Origin, after the last fixed point.
-            }
-
             // SPEC 15.3.2 (DECISIONS BU-100): storage holds only public Origins; a written Origin there that is a Constraint set's
             // unrelated slot is a hidden Origin, judged once every declaration completed.
             if (node is TypeSemanticsKoto { OriginExpression: { } expression, BoundType.Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
@@ -665,7 +645,7 @@ public sealed partial class Binding
                         // annotation owns formation; its declaration and names only repeat the already invalid Type.
                         // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
                         var site = OriginFormationSite(node, type);
-                        this.RecordFailingCase(site, schema.Origins[i], type, LoanRequirement.Uniq);
+                        this.RecordFailingCase(site, schema.Origins[i], type);
                         if (!ReferenceEquals(site, node))
                         {
                             this.CompleteDependent(node, site);

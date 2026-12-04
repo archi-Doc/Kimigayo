@@ -27,13 +27,12 @@
 // an abstract part hides, and All, their join), each storage with the hold walk's rows of the raw layers it holds itself (a raw layer
 // the call writes retains in the storage holding it, never in every storage of the output; C-352);
 // CallRetention.Limit, a genuine limit only, where the contract or a Type its hold walk reaches has storage past Binding's limits (nested
-// past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches; Binding.StorageOutcome.Limit), the contract's
-// substitution does not complete (no reproducer), or a raw layer's member walk is incomplete (a keeper cycle that changes its Type
-// arguments; Binding.RawMembers); a Deep contract (CallRetention.IsDeep), its rows with a part past the bound beside them, where a walk
-// over a contract Type leaves a finding undecided past its own bound and both a holder the rows name and the finding's subject can carry
-// a Loan or an address (Binding.Retention.cs, retentionPast; G408B-17, R4-M153's Join). Storage a Binding failure left Rejected is no
-// limit: its parts that do not substitute hold nothing and the rows that hold whatever they are stay (SPEC 23.1.2; DECISIONS BU-36); in
-// a complete compilation it is a broken contract, an exception, which ends the check as CheckFaulted_Kd.
+// past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches; Binding.StorageOutcome.Limit) or the contract's
+// substitution does not complete (no reproducer); a Deep contract (CallRetention.IsDeep), its rows with a part past the bound beside
+// them, where a walk over a contract Type leaves a finding undecided past its own bound and both a holder the rows name and the
+// finding's subject can carry a Loan or an address (Binding.Retention.cs, retentionPast; G408B-17, R4-M153's Join). Storage a Binding
+// failure left Rejected is no limit: its parts that do not substitute hold nothing and the rows that hold whatever they are stay (SPEC
+// 23.1.2; DECISIONS BU-36); in a complete compilation it is a broken contract, an exception, which ends the check as CheckFaulted_Kd.
 // Invariants: a storage retains an input when the callee's body may move a value of the input there under the premises its body is
 // checked under: the instantiated contract (the Subst's Types, Self and declaring Type substituted, the callee's own Origins left as the
 // call's fresh regions, so retention is per argument) and the premises of its enclosing declarations; or when both name one abstract
@@ -220,10 +219,9 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     internal const int ResultOutput = -1;
 
     /// <summary>A genuine limit: the retention of a call whose contract, or a Type its hold walk reaches, has storage past Binding's limits
-    /// under its Subst (nested past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches), or whose raw layer's
-    /// member walk is incomplete (a keeper cycle that changes its Type arguments), as A4's effects take it: nothing is computed, and A5
-    /// records a located Unsupported_Kd at the call. Storage a Binding failure left Rejected is not a Limit (DECISIONS BU-36). Reading its
-    /// Result, Writes or ReferentStores is a broken contract.</summary>
+    /// under its Subst (nested past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches), as A4's effects take
+    /// it: nothing is computed, and A5 records a located Unsupported_Kd at the call. Storage a Binding failure left Rejected is not a Limit
+    /// (DECISIONS BU-36). Reading its Result, Writes or ReferentStores is a broken contract.</summary>
     internal static readonly CallRetention Limit = new(null, [], [], composes: true, deep: false);
 
     private readonly StorageRetention? result = result;

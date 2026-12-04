@@ -6,8 +6,8 @@ namespace Kimi.Compiler;
 
 // Raw Origins, owning raw layers (`during self`; SPEC 5.7 Reading and Writing a Field; DECISIONS BU-24, R4-M105, R7-M195; contract in
 // Binding.RawOrigins.cs): a Type holding one in inline storage (HoldsHolder), the layer a Place's stored part holds (HolderPlace), the
-// layer read as `raw/T` (ReadHolder, ReplaceHolder), and whether a write puts a pointer in a layer (JudgeHolderWrite). An exclusive borrow
-// of its Place is PlaceAuthority's verdict (OwningLayerBorrow, SPEC 5.7 J4), never an access verdict here.
+// layer read and written as `raw/T` (ReadHolder, ReplaceHolder), and whether a write puts a pointer in a layer (JudgeHolderWrite). An
+// exclusive borrow of its Place is PlaceAuthority's verdict (OwningLayerBorrow, SPEC 5.7 J4), never an access verdict here.
 public sealed partial class Binding
 {
     // Whether a Type holds a `during self` layer in its inline storage: the layer, or a Tuple or fixed array with a component holding one
@@ -55,22 +55,22 @@ public sealed partial class Binding
         return elements is null ? source : null;
     }
 
-    // SPEC 5.7 Reading a Field (S1-h44): a `during self` layer is read as `raw/T`, whatever Place it is read at (a Field, a Case payload
-    // or a key past the layer): a read states no Origin.
-    private BoundType ReadHolder(BoundType type) => type.CarriesRawOrigin && this.HoldsHolder(type) ? this.ReplaceHolder(type, type, null) : type;
+    // SPEC 5.7 Reading and Writing a Field (S1-h44, h31): a `during self` layer is read and written as `raw/T`, whatever Place it is read
+    // at (a Field, a Case payload or a key past the layer) or written at (an `=`'s target, a Field's initializer, a Case payload's
+    // construction, PayloadTypeAt): neither states an Origin.
+    private BoundType ReadHolder(BoundType type) => type.CarriesRawOrigin && this.HoldsHolder(type) ? this.ReplaceHolder(type) : type;
 
-    // `type` with each `during self` layer that `marks`, a Type of its structure, has at the same position stated with `image`. A part
-    // of `marks` holding no layer is `type`'s part unchanged (HoldsHolder, its Origin summary's bit), so only the parts holding one are
-    // rebuilt, each a Tuple or fixed array a declaration writes inline: no Type argument or projection states `during self` (SPEC 5.7;
-    // PLAN G309).
-    private BoundType ReplaceHolder(BoundType marks, BoundType type, BoundOrigin? image)
+    // `type` with each `during self` layer stating no Origin. A part holding no layer is unchanged (HoldsHolder, its Origin summary's
+    // bit), so only the parts holding one are rebuilt, each a Tuple or fixed array a declaration writes inline: no Type argument or
+    // projection states `during self` (SPEC 5.7; PLAN G309).
+    private BoundType ReplaceHolder(BoundType type)
     {
-        if (marks.RawOrigin?.Kind == OriginKind.Holder)
+        if (type.RawOrigin?.Kind == OriginKind.Holder)
         {
-            return this.types.Pointer(type.Components[0], image);
+            return this.types.Pointer(type.Components[0]);
         }
 
-        if (!this.HoldsHolder(marks))
+        if (!this.HoldsHolder(type))
         {
             return type;
         }
@@ -80,7 +80,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < type.Components.Count; i++)
             {
-                components[i] = this.ReplaceHolder(marks.Components[i], type.Components[i], image);
+                components[i] = this.ReplaceHolder(type.Components[i]);
             }
 
             return this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), type.Origin, (BoundOrigin[])type.OriginArguments);
@@ -94,7 +94,7 @@ public sealed partial class Binding
     // SPEC 5.7 Writing a Field (DECISIONS R7-M195): a write of `source` to storage whose Type `stored` is or holds a layer (an `=`'s
     // HolderPlace, a Case payload's stored Type, a Field's declared Type at its initializer) needs an unsafe context unless it puts null in
     // every layer (NonNullAtLayers). The verdict, true or false, is `at`'s HolderWrite, which the unsafe-context rule reads
-    // (RequiresUnsafe). It records nothing: the source fits the layer's raw/T (ReplaceHolder with no Origin), so no relation forms.
+    // (RequiresUnsafe). It records nothing: the source fits the layer's raw/T (ReadHolder), so no relation forms.
     private bool JudgeHolderWrite(BoundType stored, Koto source, Koto at)
     {
         var write = this.NonNullAtLayers(stored, source) is not null;

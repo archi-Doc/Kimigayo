@@ -100,7 +100,6 @@ public partial class KimiLibraryShapeTest
     {
         var dump = LibraryLayer.Dump(Bound(string.Empty));
         Assert.Contains(dump, static x => x.StartsWith("Binding.Library.Layer.Part.Nodes ", StringComparison.Ordinal));
-        Assert.Contains(dump, static x => x.StartsWith("Binding.Library.Layer.Part.Keepers ", StringComparison.Ordinal));
         Assert.DoesNotContain(dump, static x => x.StartsWith("Binding.programPart.", StringComparison.Ordinal) || x.StartsWith("Binding.nodes ", StringComparison.Ordinal));
     }
 
@@ -247,7 +246,6 @@ public partial class KimiLibraryShapeTest
         "ConstraintEnvironment.Version", // An environment's change counter, which the contract solver's view serial reads.
         "BindingScope.LinkVersion", // A scope's link counter, read with it.
         "OriginRequirementWork.Pass", // The requirement call that last visited a work.
-        "KeeperList.Pass", // The requirement call that kept a slot's list.
         "BoundConformance.Stamp", // A conformance identity's reset stamp, the run's counter.
         "BoundConformancePath.Stamp", // A conformance path's reset stamp, the run's counter.
         "InstanceStorage.Version", // The run whose substitution formed an instance (Binding.instances, a Type-keyed memo): from S1-1's freeze a restart reruns the program pass alone, so an instance the library pass formed keeps the first run's.

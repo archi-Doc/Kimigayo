@@ -201,13 +201,13 @@ public sealed partial class Binding
             : prefix is { Symbol.LibraryDeclaration: KimiDeclarationId.UniqSlice, OriginArguments: [var slice] } ? new(true, slice)
             : this.IsDereferencedLayer(prefix) ? this.Reached(prefix) : null;
 
-    // The layer a path dereferences: a raw pointer's Origin, a borrow's outer Origin, or a pair layer's slot; Dereferences is null for a
-    // pair layer admitting a non-borrow case or a layer that is no borrow (U2).
+    // The layer a path dereferences: a raw pointer, which states no Origin where it is read (S1-h44), a borrow's outer Origin, or a pair
+    // layer's slot; Dereferences is null for a pair layer admitting a non-borrow case or a layer that is no borrow (U2).
     private RawPath Reached(BoundType layer)
     {
         if (layer.IsPointer)
         {
-            return new(true, layer.RawOrigin);
+            return new(true, null);
         }
 
         return new(this.HasBorrowSemantics(layer) ? true : null, this.OuterOrigin(layer));

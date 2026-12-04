@@ -102,9 +102,9 @@ public sealed partial class Binding
         // (ResolveInitializerOrigins), then its Type's (InferLocalOrigins, LocalBorrowType; SPEC 15.3.6).
         var slot = -1 - FixedRegions(this.originDeclarations.GetValueOrDefault(variable));
         // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): a Field's initializer writes its owning raw layers, so it binds and fits at
-        // their `raw/T` (ReplaceHolder with no Origin) and its write is judged on the declaration (JudgeHolderWrite); the Field's Type stays.
+        // their `raw/T` (ReadHolder) and its write is judged on the declaration (JudgeHolderWrite); the Field's Type stays.
         var holder = symbol.Property is not null && declared is not null && this.HoldsHolder(declared) ? declared : null;
-        var fitted = holder is null ? null : this.ReplaceHolder(holder, holder, null);
+        var fitted = holder is null ? null : this.ReadHolder(holder);
         var saved = this.EnterBody(symbol.Property is null ? this.formingBody : InitializerBody(symbol));
         BoundType? inferred;
         try
