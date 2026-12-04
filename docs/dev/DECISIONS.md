@@ -13718,7 +13718,6 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     end (`PathEnd[]`).
   - Amended by BU-249 (R7-N1 e3): the two-environment clause (`t25`) is superseded: the conflict stays `AmbiguousBinding_Kd`, the
     limit records the located `Unsupported_Kd` at the use (PLAN G633's remainder); the exception goes with `SelectQualifier`.
-  - Amended by R7-M239: a 9.5 stop's record is FailUnselected's, its facts computed once at the resolver's miss.
 - **BU-132 `TypeMemo<TKey, T>`: a per-query table keys an entry by what its walk's visit depends on, the part or the pair (part, beside),
   compared by the key's own equality** (2026-11-08; R7-C8 U0, Major, behavior-preserving; design review 2 ACCEPT; supersedes in part
   BU-19 and R4-M164 U1e; amends R4-M161) SPEC 3.8.
