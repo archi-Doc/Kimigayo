@@ -295,8 +295,8 @@ public class ErasureOwnedDiagnosticTest
         Assert.Equal(BindingFailure.Internal, c.Semantics.FailureOf(use));
     }
 
-    // DECISIONS BU-76: FailDerived snapshots the held cause's candidates in a pooled list, so a warm rebind that derives a use from the
-    // hops of a resolution using itself, and settles it, allocates nothing.
+    // DECISIONS BU-76, R7-M233: FailDerived lists a use with its held cause's one node in a kept list, so a warm rebind that derives a use
+    // from a resolution using itself (W's rejected binding's node), and settles it, allocates nothing.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmRebindSettlesADerivedUseWithoutAllocating()

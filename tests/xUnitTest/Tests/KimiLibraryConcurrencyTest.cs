@@ -13,11 +13,12 @@ namespace XunitTest;
 public sealed class KimiLibraryConcurrencyTest
 {
     // s11, r3b, h9 and s7c: the empty program, Milestones 26, 27, 30, 31, 32 and 35, every one-file docs/examples program and
-    // KimiLibraryShapeTest.HopChainProgram (which forms hop chains through frozen paths: the one writer U3's Revision 3 fixed), each Checked
-    // and Analyzed on eight threads at once over one library (Of), twice. No run throws (no reading compilation reaches a frozen object's
-    // refusal or a library node's compilation), each program's records equal its sequential run's, and the frozen library is unchanged:
+    // KimiLibraryShapeTest.HopChainProgram (which resolves projections through frozen paths, where it formed hop chains, the one writer U3's
+    // Revision 3 fixed, until R7-C6 c c-4 deleted them), each Checked and Analyzed on eight threads at once over one library (Of), twice.
+    // No run throws (no reading compilation reaches a frozen object's refusal or a library node's compilation), each program's records
+    // equal its sequential run's, and the frozen library is unchanged:
     // its nodes and published columns (FrozenDump), every store of its layer as a reading compilation lists them (w1's dump: the base
-    // conformance paths with their hop chains and satellites, the library scopes' view serials and states, the constraints' negations, the
+    // conformance paths with their satellites, the library scopes' view serials and states, the constraints' negations, the
     // levels, the part, the region map), and every field of every object reachable from it and of every library node (FieldSnapshot).
     // Its limits (the implementation review's N1): it compares values after each round, so a store of the value already held, a write
     // undone before the comparison, a field no snapshot reaches and a write no listed program makes pass it, and no barrier forces two
@@ -64,8 +65,8 @@ public sealed class KimiLibraryConcurrencyTest
         return c;
     }
 
-    // The empty program, six milestones, every one-file program of docs/examples (Hello, Ranges and Utf8Formatting among them) and the
-    // hop-chain program.
+    // The empty program, six milestones, every one-file program of docs/examples (Hello, Ranges and Utf8Formatting among them) and
+    // KimiLibraryShapeTest.HopChainProgram.
     private static string[] Programs()
     {
         var examples = Directory.GetDirectories(DiagnosticCorpus.RepositoryPath("docs", "examples")).Select(static x => Directory.GetFiles(x, "*.kimi"))
