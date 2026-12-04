@@ -35727,6 +35727,34 @@ Replace with:
   - **Evidence (per phase, RC-F73 item 7).** Whole suite: P1 51,897/0, P2 51,869/0, P2b 51,861/0, P3 51,861/0, the merged head 51,884/0 (dev's 51,921 minus B2's 37) against shared-base 71aee8012; diagnostic snapshot 0; natives 12,754; semantic 0 (HIR=1, MIR=1); compare-fixtures IDENTICAL (6,377 .ll); strict build 0 warnings; verify-commit matched; the A5 oracle: F's, recorded in the Ready post.
   - **Rejected.** Keeping `Select` and `Base` (RC-F74 item 1 (b): no reader); deleting `NonnullSome` (RC-F74 item 3 (b): U8's reader); the rename as M's own unit (RC-F74 item 5 (b)); a `Case`-keyed `OwnLayers` branch kept for a producer that no longer exists.
   - **Q5.** src +194 -549 (net -355: P1 -162, P2 -97, P2b -96, P3 0), tests net -137 (P1 -12, P2 -95, P2b -30), net -492. The merge adds 0.
+- **R7-M241 raw-c C1c: Raw Origins reduced to the owning mark** (Front, Binding, 2026-12-04; raw-c C1c P1 72a41ed2ee, P2a f19924ed42,
+  P2b cf9c496b38, P3 3796b0091; the owner's C plan, O-603; behaviour-preserving: every phase 0 diagnostic, 0 semantic, natives and
+  compare-fixtures IDENTICAL against the previous one, the A5 oracle 0).
+  - **Removed:** the stated-layer retention rows (`retentionStated`, `StatedFits`, `retentionRawStated`, `RawContent`, `Members`,
+    `ContractMembers`, the binder readings and scopes), Holdings' Static and Members arms (`HoldContent.Members`), Steps' `RawStepAt`,
+    `SignatureStep`, `Statements`, `BoundElsewhere`, `LimitsBinder`, `Marks`, `BinderReading`, `BinderStep` (P1); `Binding.RawOrigins.Borrows.cs`
+    with its hooks, `PassPart.Borrows` and the `rawFits` sink, the hinge (`AtomMembers`, `RegionMembers`, `RegionLayer`, `BinderMembers`,
+    `BinderInputs`, `SharedOnly`, `AnyExclusive`, `retentionBinderInputs`), `DeclaredStep` and `HoldStep.Static` (P2a); the keepers
+    (`Binding.RawOrigins.Keepers.cs` but `RawMember`, `PassPart.Keepers`, `RequirementCall`), the written judgment with its Phantom branch
+    (`InvalidRawOrigin`, `JudgeRawOrigin`, `RecordFailingCase`'s `failing`), `StatedWithin`, `Reached`'s raw Origin, `ReplaceHolder`'s
+    `image` and `marks` (P2b); `TyCtxt.PairBindings` with Intern's guard and scratch, `RawMember` with `HoldsLoans`' `members` and
+    `MirBorrows.Reach`'s field, and `Binding.WrittenAt` (R7-M238's temporary structure: its removal condition, "C1c reads it or deletes
+    it", is met; its BU-58 tests' rows moved into TyCtxtTest.Holdings, `AStoredPartsEntriesCarryTheTypeItsDeclarationWrites`) (P3).
+  - **Remaining contract:** a raw layer's `during` is the owning mark (`WrittenRawOrigin`, `FailOrigin`); `StepOf` gives Own at Holder,
+    else Address; `SelfAdmitted`; `ReadHolder` reads a `during self` layer as `raw/T` everywhere (the Field initializer and `PayloadTypeAt`
+    included, so G1712's temporary is gone and R7-M205's "Temporary" line is answered); `UnstatedRelation` and BU-46's mark stay (P3's
+    checks, G1784, G1785).
+  - **Departures from the design, each ruled:** Stop 1 (MirSteps/MirOrigins stay), Stop 3 (Borrows before Keepers), Q-M1 (b) with F-3;
+    RC-F111: `Reached`'s raw arm states no Origin (S1-h44's reading), since D's "returns null" check fired on Unstated at kept parts,
+    whose `PlaceKeys` readers read only `Dereferences`; P3: check A1 failed (family A stays) and family B moves A5 records (it stays).
+  - **Deadness:** P1 none fired; P2a no new throw; P2b throw 2 (Reached) fired on Unstated only, the rest never; P3 `PairBindings`'
+    throw never fired, A1's `FitOuterOrigins` throw fired (`T\dead-P*.md` copies in `artifacts\units\raw-c\c1c\`).
+  - **M's hunks (R7-M2):** `LayerKeys`' `HoldStep.Static` disjunct and comments (P2a), `HoldsLoans`' `members` and
+    `MirBorrows.Reach`'s field with the 18 test calls (P3), MirBorrows.CallRows' keeper-cycle comment (P3).
+  - **Superseded or amended (each a short line naming this entry):** BU-24's raw-step parts; BU-100; BU-113; D14/D15 (keepers); R4-M153's
+    raw limit row; B1d §1.4's stated rows; G147 rulings 75-76 (raw fits); BU-34's scratch part and BU-283's `TyCtxt.PairBindings` mention;
+    R7-M119 E4c's Phantom raw slot (the Phantom arm and `failing` went; Reason 1's layout `uniq | index << 8` stays); R7-M205's "Temporary"
+    line; R7-M223's `HoldsLoans` `members` temporary structure (removed); R7-M238's `Binding.WrittenAt` temporary structure (removed).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
