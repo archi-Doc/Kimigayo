@@ -1230,7 +1230,7 @@ public sealed partial class Binding
     /// order (ascending id), which UnformedFieldRead's walk reads.</summary>
     private readonly struct FormationCauseRows(Binding binding)
     {
-        internal FamilyRows<TypeRoleCause> Values => new(binding, static (table, _) => table.Hir.Families.FormationCauses.Enumerate());
+        internal FamilyRows<TypeRoleCause> Values => new(binding, static (table, _) => HirTables.In(table).Families.FormationCauses.Enumerate());
 
         internal TypeRoleCause this[Koto use]
         {
@@ -1241,14 +1241,14 @@ public sealed partial class Binding
         internal bool ContainsKey(Koto use) => this.TryGetValue(use, out _);
 
         internal bool TryGetValue(Koto use, out TypeRoleCause causes)
-            => (causes = use.SyntaxOwner is { } table ? table.Hir.Families.FormationCauses.Get(use.SyntaxId) : TypeRoleCause.None) != TypeRoleCause.None;
+            => (causes = use.SyntaxOwner is { } table ? HirTables.In(table).Families.FormationCauses.Get(use.SyntaxId) : TypeRoleCause.None) != TypeRoleCause.None;
 
         // The Final check's step: the running pass's modules lose every row (a pass judges its own obligations only).
         internal void Empty()
         {
             for (var i = 0; i < binding.pass.Count; i++)
             {
-                binding.pass[i].Syntax.Hir.Families.FormationCauses.Empty();
+                HirTables.In(binding.pass[i].Syntax).Families.FormationCauses.Empty();
             }
         }
     }
@@ -1260,7 +1260,7 @@ public sealed partial class Binding
     {
         internal void Set(Koto node, bool judged) => HirTables.Of(node).Families.JudgedOccurrences.Ref(node.SyntaxId, binding) = judged;
 
-        internal bool Contains(Koto node) => node.SyntaxOwner is { } table && table.Hir.Families.JudgedOccurrences.Get(node.SyntaxId, binding);
+        internal bool Contains(Koto node) => node.SyntaxOwner is { } table && HirTables.In(table).Families.JudgedOccurrences.Get(node.SyntaxId, binding);
     }
 
     // FailedWrittenType's walk over one node's children: the first written Type among them that failed or holds a failed written Type

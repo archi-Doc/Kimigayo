@@ -144,6 +144,13 @@ internal partial struct HirTables
         return ref hir.Plans[added];
     }
 
+    /// <summary>Gets a module's columns by its table: the read path of a table's HIR store, which a writer that holds the table and
+    /// checked it (the publisher, a pass's emptying of a family, the freeze) takes too. It gives no id and checks no writability, so a
+    /// node's own write takes <see cref="Of"/>, the write path.</summary>
+    /// <param name="table">The module's table.</param>
+    /// <returns>The module's columns.</returns>
+    internal static ref HirTables In(SyntaxTable table) => ref table.Hir;
+
     /// <summary>Gets the columns that hold a node's row for a write, giving the node an id first when it has none.</summary>
     /// <param name="node">The node.</param>
     /// <returns>The columns of the node's table.</returns>

@@ -313,6 +313,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto declaration, [NotNullWhen(true)] out BoundOrigin[]? origins)
-            => (origins = declaration.SyntaxOwner is { } table ? table.Hir.Families.AssociatedOrigins.Get(declaration.SyntaxId, binding) : null) is not null;
+            => (origins = declaration.SyntaxOwner is { } table ? HirTables.In(table).Families.AssociatedOrigins.Get(declaration.SyntaxId, binding) : null) is not null;
     }
 }

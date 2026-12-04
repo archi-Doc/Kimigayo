@@ -923,7 +923,7 @@ public sealed partial class Binding
 
         internal bool TryGetValue(IsKoto clause, out bool deferred)
         {
-            var row = clause.SyntaxOwner is { } table ? table.Hir.Families.DeferredConstraints.Get(clause.SyntaxId, binding) : null;
+            var row = clause.SyntaxOwner is { } table ? HirTables.In(table).Families.DeferredConstraints.Get(clause.SyntaxId, binding) : null;
             deferred = row ?? false;
             return row.HasValue;
         }

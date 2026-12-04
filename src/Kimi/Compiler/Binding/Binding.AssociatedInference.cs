@@ -739,7 +739,7 @@ public sealed partial class Binding
     internal readonly struct InferenceBatches(Binding binding)
     {
         // Every kept batch in G949 D2b-d's d8 order: the source modules by ordinal, then the library, each by ascending id.
-        internal FamilyRows<AssociatedInference?> Values => new(binding, static (table, _) => table.Hir.Families.AssociatedInference.Enumerate());
+        internal FamilyRows<AssociatedInference?> Values => new(binding, static (table, _) => HirTables.In(table).Families.AssociatedInference.Enumerate());
 
         // The slots the family's columns hold over the compilation's modules (AssociatedMetrics' retained storage).
         internal int Capacity
@@ -754,7 +754,7 @@ public sealed partial class Binding
 
                 return capacity;
 
-                static int Slots(SyntaxTable table) => table.Hir.Families.AssociatedInference.Used + table.Hir.Families.AssociatedInference.Free;
+                static int Slots(SyntaxTable table) => HirTables.In(table).Families.AssociatedInference.Used + HirTables.In(table).Families.AssociatedInference.Free;
             }
         }
 
@@ -766,7 +766,7 @@ public sealed partial class Binding
         internal static void Remove(AssociatedInference batch) => HirTables.Of(batch.Type.Declaration).Families.AssociatedInference.Ref(batch.Type.Declaration.SyntaxId) = null;
 
         internal bool TryGetValue(BindingSymbol type, [NotNullWhen(true)] out AssociatedInference? batch)
-            => (batch = Own(type.Declaration.SyntaxOwner is { } table ? table.Hir.Families.AssociatedInference.Get(type.Declaration.SyntaxId) : null, type)) is not null;
+            => (batch = Own(type.Declaration.SyntaxOwner is { } table ? HirTables.In(table).Families.AssociatedInference.Get(type.Declaration.SyntaxId) : null, type)) is not null;
 
         // A declaration's row is its Type symbol's, the one a path names (a container's BoundSymbol): any other symbol of the declaration
         // reaching it is a broken contract (DECISIONS BU-220's symbol rule).
