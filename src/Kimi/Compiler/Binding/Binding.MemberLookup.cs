@@ -61,12 +61,13 @@ public sealed partial class Binding
 
     // SPEC 6.2.2, 9.5, 23.1.2 (PLAN G1141, G1141-in B1): the base rule of a struct, by the walk's state of each declaration (1 in progress,
     // 2 available, 3 failed). The clause's own requirements (an open accessible struct whose access covers the heir) record at the clause
-    // with no input, the base declaration it judged its Related fact; a clause whose binding formed no Type or failed rests on its own
-    // record and records nothing. The parent's base rule is read whatever the clause's own requirements gave, since an inheritance cycle
-    // is a failure of its own: a parent in progress closes the cycle at this clause (rule C: one record per cycle, no input, numbered
-    // beside the clause's own, at the clause that closes the walk in logical declaration order); a failed parent is this clause's input
-    // (Cause), where the clause's own requirements held. A struct whose clause failed keeps its own failure, which names the clause as its
-    // input (Cause), so it is derived; its other readers, such as a use judged against it, read that failure (G1141-13).
+    // with no input, the base declaration it judged its Related fact, which the record shows (ReportProblem's role 0, "declaration"); a
+    // clause whose binding formed no Type or failed rests on its own record and records nothing. The parent's base rule is read whatever
+    // the clause's own requirements gave, since an inheritance cycle is a failure of its own: a parent in progress closes the cycle at this
+    // clause (rule C: one record per cycle, no input, numbered beside the clause's own, at the clause that closes the walk in logical
+    // declaration order); a failed parent is this clause's input (Cause), where the clause's own requirements held. A struct whose clause
+    // failed keeps its own failure, which names the clause as its input (Cause), so it is derived; its other readers, such as a use judged
+    // against it, read that failure (G1141-13).
     private bool ValidateBaseDeclaration(StructKoto structure)
     {
         var symbol = structure.BoundSymbol!;

@@ -132,6 +132,16 @@ public sealed class FailedDeclarationUseTest
     public void AReaderOfAnHeirsFailedBaseRestsAndKeepsItsIndependentRecords(string declarations, string codes)
         => Assert.Equal(codes, string.Join(' ', Codes(declarations)));
 
+    // SPEC 6.2.2, 23.1.2 (G1141-in B1, rule C): a base cycle's one record is at the clause that closes the node-order walk (B's clause; an
+    // earlier outside heir moves it to A's, m2o), and a sealed base's record shows the base it judged as its related declaration, beside
+    // the cycle's record at the same clause (m2x).
+    [Theory]
+    [InlineData("open struct A : B\n    public init() : base() => ()\nopen struct B : A\n    public init() => ()\n", "InvalidInlineLayout_Kd@1:6 | InvalidInlineLayout_Kd@3:6 | InvalidTypeFormation_Kd@3:17")]
+    [InlineData("open struct X : B\nopen struct A : B\nopen struct B : A\n", "InvalidInlineLayout_Kd@2:6 | InvalidTypeFormation_Kd@2:17 | InvalidInlineLayout_Kd@3:6")]
+    [InlineData("struct A : B\nopen struct B : A\n", "InvalidInlineLayout_Kd@1:1 | InvalidInlineLayout_Kd@2:6 | InvalidTypeFormation_Kd@2:17 <- 1:1 | InvalidTypeFormation_Kd@2:17")]
+    public void ABaseCyclesRecordIsAtTheClauseThatClosesTheWalk(string declarations, string sites)
+        => Assert.Equal(sites, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations));
+
     // SPEC 15.3.3, 23.1.2 (H11b-0 B1): a failed Origin clause fails itself, not its owner or the declaration's other clauses, so a
     // program's records are its twin's (the clause repaired or removed) beside the clause's own: each check of the owner, its members and
     // its uses that rested on the owner's failure is reported (PLAN G611, G612, G613), and a slot only the clause names rests on it.
