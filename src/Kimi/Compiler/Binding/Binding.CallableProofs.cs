@@ -96,7 +96,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (fact is not { Clause: { BoundConstraint.Subject: { Kind: BoundTypeKind.Parameter, Symbol: { } slot } } clause } || !fact.Failure.IsCondition)
+        if (fact is not { Clause: { } clause } || HirTables.Constraint(clause)?.Subject is not { Kind: BoundTypeKind.Parameter, Symbol: { } slot } || !fact.Failure.IsCondition)
         {
             return null;
         }

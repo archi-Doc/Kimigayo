@@ -519,7 +519,7 @@ public sealed partial class Binding
             for (var i = 0; i < conditions.Operands.Length; i++)
             {
                 var condition = (IsKoto)conditions.Operands[i];
-                if (condition.BoundConstraint is not { } bound)
+                if (HirTables.Constraint(condition) is not { } bound)
                 {
                     this.CompleteDependent(function, condition);
                     break;

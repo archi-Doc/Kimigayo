@@ -122,8 +122,8 @@ public sealed partial class Binding
 
         if (node is IsKoto clause)
         {
-            clause.BoundConstraint = null;
-            clause.BoundRuntimeTest = null;
+            HirTables.WriteConstraint(clause, null);
+            HirTables.WriteRuntimeTest(clause, null);
         }
     }
 

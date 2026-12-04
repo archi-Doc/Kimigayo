@@ -358,7 +358,7 @@ public sealed partial class Binding
                 }
 
                 EffectRejection? rejection = null;
-                if (clause.Right is not GenericsKoto || clause.BoundConstraint?.Kind != ConstraintKind.Callable)
+                if (clause.Right is not GenericsKoto || HirTables.Constraint(clause)?.Kind != ConstraintKind.Callable)
                 {
                     rejection = EffectRejection.CallableForm;
                 }

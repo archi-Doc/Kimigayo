@@ -430,7 +430,7 @@ public sealed partial class Binding
                 else if (recovered is IsKoto clause)
                 {
                     // A recovery Constraint keeps an Error constraint and binds none of its parts, as a function's does.
-                    clause.BoundConstraint = this.InternConstraint(new(ConstraintKind.Error));
+                    HirTables.WriteConstraint(clause, this.InternConstraint(new(ConstraintKind.Error)));
                 }
                 else
                 {
