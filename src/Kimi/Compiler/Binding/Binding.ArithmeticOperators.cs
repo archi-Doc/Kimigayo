@@ -117,7 +117,12 @@ public sealed partial class Binding
             return false;
         }
 
-        var plan = binary.ArithmeticStorage ??= new();
+        var plan = HirTables.ArithmeticStorage(binary);
+        if (plan is null)
+        {
+            HirTables.WriteArithmeticStorage(binary, plan = new());
+        }
+
         plan.Active = false;
         var self = ordinary ? leftCore! : rightCore!;
         var other = ordinary ? binary.Right : binary.Left;
@@ -174,7 +179,12 @@ public sealed partial class Binding
             return false;
         }
 
-        var plan = unary.ArithmeticStorage ??= new();
+        var plan = HirTables.ArithmeticStorage(unary);
+        if (plan is null)
+        {
+            HirTables.WriteArithmeticStorage(unary, plan = new());
+        }
+
         plan.Active = false;
         var selected = this.SelectArithmetic(unary, plan, self, null, null, KimiDeclarationId.Negatable, scope);
         if (selected is null)
