@@ -59,6 +59,14 @@ public sealed partial class Binding
     private void RequireBaseClauseConstraints(Koto clause, BoundType type, BindingScope scope, BindingMode mode)
         => this.RequireConstraint(clause, this.CheckTypeConstraints(type, scope, clause), mode);
 
+    // SPEC 6.2.2, 9.5, 23.1.2 (PLAN G1141, G1141-in B1): the base rule of a struct, by the walk's state of each declaration (1 in progress,
+    // 2 available, 3 failed). The clause's own requirements (an open accessible struct whose access covers the heir) record at the clause
+    // with no input, the base declaration it judged its Related fact; a clause whose binding formed no Type or failed rests on its own
+    // record and records nothing. The parent's base rule is read whatever the clause's own requirements gave, since an inheritance cycle
+    // is a failure of its own: a parent in progress closes the cycle at this clause (rule C: one record per cycle, no input, numbered
+    // beside the clause's own, at the clause that closes the walk in logical declaration order); a failed parent is this clause's input
+    // (Cause), where the clause's own requirements held. A struct whose clause failed keeps its own failure, which names the clause as its
+    // input (Cause), so it is derived; its other readers, such as a use judged against it, read that failure (G1141-13).
     private bool ValidateBaseDeclaration(StructKoto structure)
     {
         var symbol = structure.BoundSymbol!;
@@ -73,15 +81,35 @@ public sealed partial class Binding
         if (structure.BaseClause is { } syntax)
         {
             var type = this.BindType(syntax, scope);
-            if (syntax.BindingState == BindingState.Invalid ||
-                type is not { Kind: BoundTypeKind.Nominal or BoundTypeKind.Constructed, Symbol.Declaration: StructKoto parent } ||
-                (parent.Modifier & ModifierKind.Open) == 0 || !this.Accessible(parent.BoundSymbol!, scope) || !this.TypeAccessCovers(type, symbol, symbol) ||
-                !this.ValidateBaseDeclaration(parent))
+            var parent = type is { Kind: BoundTypeKind.Nominal or BoundTypeKind.Constructed, Symbol.Declaration: StructKoto declaration } ? declaration : null;
+            valid = type is not null && syntax.BindingState != BindingState.Invalid && this.RecordedFailure(syntax) == BindingFailure.None;
+            if (valid && (parent is null || (parent.Modifier & ModifierKind.Open) == 0 || !this.Accessible(parent.BoundSymbol!, scope) || !this.TypeAccessCovers(type!, symbol, symbol)))
             {
-                this.FailBaseRule(syntax, type?.Symbol?.Declaration as StructKoto);
+                this.Record(syntax, BindingFailure.InvalidTypeFormation, parent is null ? [] : [new(ProblemFactKind.Related, this.FactSite(parent), 0)]);
                 valid = false;
             }
-            else if (structure.BindingState != BindingState.Invalid && !this.ValidateInheritedNames(structure, type, scope))
+
+            if (parent is not null && !this.ValidateBaseDeclaration(parent))
+            {
+                if (this.inheritanceStates[parent.BoundSymbol!] == 1)
+                {
+                    this.RecordNumbered(syntax, BindingFailure.InvalidTypeFormation, []);
+                }
+                else if (valid)
+                {
+                    this.ReadForFailure(syntax, parent); // The clause's read, which its readers' Node-row walks follow (R7-E5 c2-rw).
+                    this.Record(syntax, BindingFailure.InvalidTypeFormation, this.FailedInput(parent) is { } input ? [input] : []);
+                }
+
+                valid = false;
+            }
+
+            if (!valid)
+            {
+                this.ReadForFailure(structure, syntax); // The struct's read, which its readers' Node-row walks follow (R7-E5 c2-rw).
+                this.Record(structure, BindingFailure.InvalidTypeFormation, this.FailedInput(syntax) is { } input ? [input] : []);
+            }
+            else if (structure.BindingState != BindingState.Invalid && !this.ValidateInheritedNames(structure, type!, scope))
             {
                 valid = false;
             }
@@ -90,23 +118,7 @@ public sealed partial class Binding
         // An earlier rejection prevents use of the declaration; it does not fail a base rule.
         var available = valid && structure.BindingState != BindingState.Invalid;
         this.inheritanceStates[symbol] = available ? (byte)2 : (byte)3;
-        if (!valid)
-        {
-            this.FailBaseRule(structure, structure.BaseClause);
-        }
-
         return available;
-    }
-
-    // SPEC 23.1.2, DIAGNOSTICS 4.3 (G651 a2-1): a base rule's failure this check writes records the part it read (a clause its base
-    // declaration, a struct its base clause) as the check's one read (RecordRead), so publication derives it from that part's recovery or
-    // limit record (RestsOnRecoveryOrLimit); never as the node's resting part (AddPrerequisite), which InvalidDeclarationCause reads first,
-    // over a kept signature or premise-error context (G651 a2-1b, C8 ruling 21's B2). A node an earlier check failed keeps that check's
-    // record and gains no read: its failure did not read this one.
-    private void FailBaseRule(Koto node, Koto? read)
-    {
-        this.ReadForFailure(node, read);
-        this.Fail(node, BindingFailure.InvalidTypeFormation);
     }
 
     // SPEC 9.5 (PLAN G602): a projection T.(C).X in a struct's base clause is an unresolvable dependency cycle when T is the struct or

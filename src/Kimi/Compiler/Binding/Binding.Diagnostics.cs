@@ -288,15 +288,20 @@ public sealed partial class Binding
         => expected is null && supplier is not null && supplier.BindingState != BindingState.Resolved;
 
     // SPEC 9.7.1: a Type or container named with the wrong number of its own Type arguments, or without the Type arguments of the generic
-    // container that declares it: that declaration (Related) and its declared and written counts (Count, in that order).
+    // container that declares it: that declaration (Related) and its declared and written counts (Count, in that order), then the
+    // declaration as the count's input (Cause) where it is a recovery, such as one SyntaxNesting emptied (SPEC 23.1.2): the count reads
+    // only its written parameter list, so the declaration's other failures leave it independent.
     private BoundType? RecordArity(Koto node, BindingSymbol declaration, int declared, int written)
     {
-        this.ReadForFailure(node, declaration.Declaration); // The count read the declaration: one SyntaxNesting emptied rests it.
+        var read = declaration.Declaration;
+        this.ReadForFailure(node, read); // The node's read for its Node-row problems (R7-E5 c2-rw).
         var subject = SourceRef.Of(node);
-        return this.Record(
-            node,
-            BindingFailure.InvalidTypeFormation,
-            [new(ProblemFactKind.Related, this.FactSite(declaration.Declaration), 0), new(ProblemFactKind.Count, subject, declared), new(ProblemFactKind.Count, subject, written)]);
+        ProblemFact related = new(ProblemFactKind.Related, this.FactSite(read), 0);
+        ProblemFact counted = new(ProblemFactKind.Count, subject, declared);
+        ProblemFact found = new(ProblemFactKind.Count, subject, written);
+        return IsRecovery(read, out _) && this.FailedInput(read) is { } input
+            ? this.Record(node, BindingFailure.InvalidTypeFormation, [related, counted, found, input])
+            : this.Record(node, BindingFailure.InvalidTypeFormation, [related, counted, found]);
     }
 
     private void ReportArity(Koto node, DiagnosticCollection? store, int problem, in BindingProblem record)

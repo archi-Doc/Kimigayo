@@ -933,11 +933,13 @@ public sealed partial class Binding
 
             this.CompleteEnumOrigins(use, plan);
 
-            if (plan.Case.Symbol.Declaration.BindingState != BindingState.Resolved ||
-                plan.Case.Owner.Declaration.BindingState != BindingState.Resolved || this.InvalidDeclarationContext(plan.Case.Owner.Declaration))
+            // SPEC 23.1.2: a construction of a Case whose declaration, enum or declaration context failed has that failed node as its input.
+            if ((plan.Case.Symbol.Declaration.BindingState != BindingState.Resolved ? plan.Case.Symbol.Declaration
+                : plan.Case.Owner.Declaration.BindingState != BindingState.Resolved ? plan.Case.Owner.Declaration
+                : this.InvalidDeclarationContextCause(plan.Case.Owner.Declaration)) is { } failed)
             {
                 plan.IsValid = false;
-                this.Fail(use, BindingFailure.InvalidTypeFormation);
+                this.Record(use, BindingFailure.InvalidTypeFormation, this.FailedInput(failed) is { } input ? [input] : []);
                 continue;
             }
 

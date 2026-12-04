@@ -495,7 +495,7 @@
 
   + Name="Binding.InvalidTypeFormation"
     Description="the declaration can form this Type"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.InvalidConstraint"
     Description="the Constraint is well formed"
@@ -591,7 +591,7 @@
 
   + Name="Binding.InvalidInlineLayout"
     Description="the Type has a finite inline layout"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.TransferRequired"
     Description="the transfer is written explicitly"

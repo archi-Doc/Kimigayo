@@ -245,6 +245,11 @@ public sealed partial class Binding
     private SourceRef FactSite(Koto at) => SourceRef.Written(at) is { Id: > 0 } site ? site
         : throw new InvalidOperationException("A fact's site is a node no numbering or semantic write reached (InternalInvariant; DECISIONS R7-M152).");
 
+    // SPEC 23.1.2 (PLAN G1141): a part a check read as its problem's input, a Cause fact, where the part failed (not resolved, or a
+    // recovery); none where it holds, so a Stated problem names only its failed inputs (InputsOf).
+    private ProblemFact? FailedInput(Koto? part)
+        => part is not null && this.IsUnresolvedPrerequisite(part) ? new(ProblemFactKind.Cause, this.FactSite(part), -1) : null;
+
     // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when IsDerived derives it by what its
     // requirement's Inputs column names, else direct (SPEC 23.1.2).
     private void CollectProblem(Koto node, BindingFailure failure, DiagnosticCode code, int problem)

@@ -33,7 +33,7 @@ namespace Kimi.Compiler;
 // walk binds it, a call's obligation before its Types' frame) keeps its own inputs and gains no read, since its failure did not read
 // them. Held is a snapshot taken when the check begins (BeginConsultation; ConsultedFor, which its check calls before it writes): no
 // check clears its frame's node inside the frame (ClearFailure resets a node before it is bound, or re-fails one outside any frame).
-// RecordRead writes its read whatever the node holds; a caller whose node an earlier check may have failed guards it (FailBaseRule).
+// RecordRead writes its read whatever the node holds; a caller whose node an earlier check may have failed guards it (ReadForFailure).
 // The continuation rule (SPEC 23.1.2, R7-N6): a construct binds each part whatever an earlier part's verdict; its own checks that read
 // no failed part record beside the parts' records; a check reading a failed part, and the construct's value, rest on the first failed
 // part (HasFailureCauses; the rest forms CompleteDependent, RestOnPart, RestOnSpecification, JoinOrSettle). A rest's problem names its
