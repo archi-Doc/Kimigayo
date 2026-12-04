@@ -11,24 +11,24 @@ public sealed partial class Binding
     // The plan of a conversion bound as a case adaptation (BindCaseAdaptation below) of the current pass (IsCurrent); null for any other
     // conversion.
     internal ExplicitAdaptationPlan? AdaptationOf(ConversionKoto conversion)
-        => this.IsCurrent(conversion) && conversion.ConversionBinding == ConversionBinding.CaseAdaptation ? conversion.AdaptationStorage : null;
+        => this.IsCurrent(conversion) && HirTables.Conversion(conversion) == ConversionBinding.CaseAdaptation ? HirTables.AdaptationStorage(conversion) : null;
 
     // SPEC 13.5.6, 15.1.5, 8.14: whether an explicit adaptation borrows its operand exclusively (AdaptationBorrow), a case adaptation in
     // some admitted case: every case of its plan holds, and a case whose target is an exclusive reference or object view borrows there.
     internal bool BorrowsExclusively(ConversionKoto conversion)
-        => conversion.ConversionBinding == ConversionBinding.CaseAdaptation
+        => HirTables.Conversion(conversion) == ConversionBinding.CaseAdaptation
             ? this.AdaptationOf(conversion) is { } plan &&
                 (this.ResultSemantics(plan.Target, this.ConstraintScope(conversion), conversion) & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0
-            : conversion.BoundType is { } target && AdaptationBorrow(conversion.ConversionBinding, target) == true;
+            : conversion.BoundType is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) == true;
 
     // SPEC 13.5.6, 5.4, 8.14 (G1615): whether an explicit adaptation lends its operand, its result a reference, object view or address
     // of the operand's Place (AdaptationBorrow), a case adaptation in some admitted case: a case whose target is a reference or object
     // view, or an address (the plan's AddressBorrow).
     internal bool LendsOperand(ConversionKoto conversion)
-        => conversion.ConversionBinding == ConversionBinding.CaseAdaptation
+        => HirTables.Conversion(conversion) == ConversionBinding.CaseAdaptation
             ? this.AdaptationOf(conversion) is { } plan && (plan.AddressBorrow is not null ||
                 (this.ResultSemantics(plan.Target, this.ConstraintScope(conversion), conversion) & SemanticsMask.Borrow) != 0)
-            : conversion.BoundType is { } target && AdaptationBorrow(conversion.ConversionBinding, target) is not null;
+            : conversion.BoundType is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) is not null;
 
     // Inputs and acquisition were verified at definition. A context substitutes them and selects the canonical factory.
     internal CallPlan ResolveObjectCreation(ConversionKoto conversion, BoundType source, BoundType target, CallPlan destination)
@@ -58,7 +58,7 @@ public sealed partial class Binding
         if (ReferenceEquals(source, BoundType.Never))
         {
             Complete(conversion.Right, source);
-            conversion.ConversionBinding = ConversionBinding.Abrupt;
+            HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
             return Complete(conversion, source);
         }
 
@@ -156,7 +156,12 @@ public sealed partial class Binding
             return Complete(conversion, null);
         }
 
-        var plan = conversion.AdaptationStorage ??= new();
+        var plan = HirTables.AdaptationStorage(conversion);
+        if (plan is null)
+        {
+            HirTables.WriteAdaptationStorage(conversion, plan = new());
+        }
+
         plan.Source = source;
         plan.Target = target;
         plan.Operations = operations;
@@ -165,11 +170,11 @@ public sealed partial class Binding
             : this.types.Reference(SemanticsKind.Ref, source, this.SlotOrigin(conversion.Left));
         if (plan.Creates)
         {
-            Complete(conversion.CreationStorage!, target);
+            Complete(HirTables.CreationStorage(conversion)!, target);
         }
 
         Complete(conversion.Right, target);
-        conversion.ConversionBinding = ConversionBinding.CaseAdaptation;
+        HirTables.WriteConversion(conversion, ConversionBinding.CaseAdaptation);
         return Complete(conversion, target);
     }
 

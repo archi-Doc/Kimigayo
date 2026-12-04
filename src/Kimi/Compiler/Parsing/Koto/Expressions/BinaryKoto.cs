@@ -200,37 +200,6 @@ public sealed class ConversionKoto : BinaryKoto
         : base(source, KotoKind.Conversion, left, right)
     {
     }
-
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal ConversionBinding ConversionBinding
-    {
-        get => HirTables.Conversion(this);
-        set => HirTables.WriteConversion(this, value);
-    }
-
-    // The syntax owns its retained plan; edits can release it with the source tree.
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal InvocationKoto? CreationStorage
-    {
-        get => HirTables.CreationStorage(this);
-        set => HirTables.WriteCreationStorage(this, value);
-    }
-
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal ExplicitAdaptationPlan? AdaptationStorage
-    {
-        get => HirTables.AdaptationStorage(this);
-        set => HirTables.WriteAdaptationStorage(this, value);
-    }
-
-    /// <summary>Gets or sets the result of a direct-literal conversion folded at compile time (SPEC 13.5.4), as the
-    /// sign-extended N-bit payload of the target Type, or null when the conversion runs on a value.</summary>
-    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal Int128? FoldedConstant
-    {
-        get => HirTables.PlanOf(this).Folded;
-        set => HirTables.PlanFor(this, value is not null).Folded = value;
-    }
 }
 
 /// <summary>Represents an <c>is</c> expression.</summary>

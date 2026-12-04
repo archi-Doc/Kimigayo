@@ -13,10 +13,11 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 13.5.4: a direct literal converted at compile time. The literal, its sign and its parentheses take the target Type,
-    // and the conversion carries the folded constant that is produced instead of evaluating the literal.
+    // and the conversion carries the folded constant that is produced instead of evaluating the literal (its plan row's Folded: the
+    // sign-extended N-bit payload of the target Type).
     private static BoundType? CompleteFolded(ConversionKoto conversion, NumberLiteralKoto number, BoundType target, Int128 folded, ConversionBinding binding)
     {
-        conversion.FoldedConstant = folded;
+        HirTables.PlanFor(conversion, written: true).Folded = folded;
         for (var node = conversion.Left; ; node = ((UnaryKoto)node).Operand)
         {
             Complete(node, target);
@@ -26,7 +27,7 @@ public sealed partial class Binding
             }
         }
 
-        conversion.ConversionBinding = binding;
+        HirTables.WriteConversion(conversion, binding);
         return Complete(conversion, target);
     }
 
@@ -169,7 +170,7 @@ public sealed partial class Binding
 
         if (ReferenceEquals(source, BoundType.Never))
         {
-            conversion.ConversionBinding = ConversionBinding.Abrupt;
+            HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
             return Complete(conversion, BoundType.Never);
         }
 
@@ -179,7 +180,7 @@ public sealed partial class Binding
             return this.Record(conversion, BindingFailure.InvalidWrapConversion, []);
         }
 
-        conversion.ConversionBinding = ConversionBinding.Wrap;
+        HirTables.WriteConversion(conversion, ConversionBinding.Wrap);
         Complete(conversion.Right, target);
         return Complete(conversion, target);
     }
@@ -231,7 +232,7 @@ public sealed partial class Binding
 
         if (ReferenceEquals(source, BoundType.Never))
         {
-            conversion.ConversionBinding = ConversionBinding.Abrupt;
+            HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
             return Complete(conversion, BoundType.Never);
         }
 
@@ -248,7 +249,7 @@ public sealed partial class Binding
             return this.Record(conversion, BindingFailure.InvalidBitConversion, []);
         }
 
-        conversion.ConversionBinding = ConversionBinding.Bits;
+        HirTables.WriteConversion(conversion, ConversionBinding.Bits);
         Complete(conversion.Right, target);
         return Complete(conversion, target);
     }

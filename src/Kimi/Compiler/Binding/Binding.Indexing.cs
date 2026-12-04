@@ -117,7 +117,7 @@ public sealed partial class Binding
 
         if (node is ConversionKoto conversion)
         {
-            conversion.ConversionBinding = ConversionBinding.None;
+            HirTables.WriteConversion(conversion, ConversionBinding.None);
         }
 
         if (node is IsKoto clause)

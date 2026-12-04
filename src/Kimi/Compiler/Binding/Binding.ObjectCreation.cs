@@ -9,7 +9,7 @@ public sealed partial class Binding
     // The creation call of a conversion bound as an object creation (BindObjectCreationCall below) of the current pass (IsCurrent); null
     // for any other conversion.
     internal InvocationKoto? CreationOf(ConversionKoto conversion)
-        => this.IsCurrent(conversion) && conversion.ConversionBinding == ConversionBinding.ObjectCreation ? conversion.CreationStorage : null;
+        => this.IsCurrent(conversion) && HirTables.Conversion(conversion) == ConversionBinding.ObjectCreation ? HirTables.CreationStorage(conversion) : null;
 
     private static KimiDeclarationId ObjectFactoryId(SemanticsKind mode)
         => mode switch
@@ -52,11 +52,11 @@ public sealed partial class Binding
             return this.Fail(conversion, BindingFailure.Internal);
         }
 
-        var call = conversion.CreationStorage;
+        var call = HirTables.CreationStorage(conversion);
         if (call is null || !call.Span.Equals(conversion.Span))
         {
             call = new InvocationKoto(conversion, new Koto[1]);
-            conversion.CreationStorage = call;
+            HirTables.WriteCreationStorage(conversion, call);
         }
 
         var plan = HirTables.CallStorage(call);
@@ -81,7 +81,7 @@ public sealed partial class Binding
         }
 
         Complete(conversion.Right, target);
-        conversion.ConversionBinding = ConversionBinding.ObjectCreation;
+        HirTables.WriteConversion(conversion, ConversionBinding.ObjectCreation);
         return Complete(conversion, target);
     }
 }
