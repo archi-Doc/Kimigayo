@@ -14100,6 +14100,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Rejected: a separate Type-level dereference rule (review 2 B2); a closed step vocabulary (Select takes MIR's Arg); the nearest
     instance's key (review 1 B1); a path-span reader; a `LayerOrigin` reader; a raw Origin in the key (review 3 N14); an
     Origin-erased key; Binding computing the pun facts; a `CallRetention` or `MirDescriptors` column for the no-store bit.
+  - Amended by R7-M165 (Q-909, 2026-12-04): `TyCtxt.NoStore` publishes `Binding.NoStore`, which is also true at a 4.9 operation's every input but its receiver, so at every input of a construction (SPEC 4.9.6); "false for a body" holds for every other body.
 - **BU-146 A raw Place's parts: `TyCtxt.RawPart`** (2026-11-10; PLAN G672; Major, an acceptance mover; design review 2 ACCEPT,
   implementation review ACCEPT; the Middle's consent C-194; supersedes R4-M21's untracked-Take clause; superseded in part by BU-166)
   SPEC 3.4, 4.7.1, 5.2, 5.2.2,
@@ -14917,6 +14918,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     declaration's body. Moves: `replace(r@follow@uniq, with: W)` (W a `Writer` whose `drop` stores through a raw Field) is accepted;
     rule A had kept the target's own value in storage written through `with`'s raw Field (records at `var x` and `x@ref`).
     Rejected: a `TransferWrites` case for `replace` (a clause for one form; `replace` is no transfer operation).
+  - Amended by R7-M165 (Q-909, 2026-12-04): Retains reads `Binding.NoStore`, which `TyCtxt.NoStore` publishes: the catalog's rows and every input a 4.9 operation does not write (SPEC 4.9.6), so BU-40 N5's `append` store-1 half is closed (that input is no output).
 - **BU-175 A Type walk has no count of its own (PLAN G647)** (2026-11-12; Front, Binding and MIR; Major; the Binding half's design
   review 1 REVISE, design review 2 ACCEPT, implementation review 1 REJECT and its re-check ACCEPT, F's rulings 1-3; the Middle's
   consent C-205, REVISE then ACCEPT WITH NOTES) IMPL A.4; SPEC 13.5.3, 22.6.
@@ -32961,6 +32963,12 @@ Closure row of `MirCases.Branch`).
   demands, so it is not a view derived for a later reader. Rejected: (b) the byte beside `State` with its two resets and the copy
   (two state machines for one fact, design-v2f (c)); the kind on references' symbols with `SetQueryState`'s frozen rule narrowed
   (loosens G949 S1-1); a per-reference memo of the substituted table (the copy again).
+- **R7-M165 "The contract stores no value through input j" has one answer: `Binding.NoStore` (PLAN G160 item 1, G160-r3; PLAN G1290)** (Front, Binding, 2026-12-04; the started R7 unit Q-909, restarted from dev 00940467b6 under O-607 and rev 69 as an R7 exit-item blocker (class 3), F's G160r-8 and G160r-9; design d1 with d1b and its review ACCEPT WITH CONDITIONS C1-C5, F's G160r-1 to G160r-4; re-scope `artifacts/units/g160r/rescope-1203.md`; an acceptance mover, the Middle's RP17 and A5 consent) SPEC 4.9.6, 5.2 Placement, 5.6, 15.6.4, 15.7; DECISIONS BU-145, BU-179, R7-M195.
+  - **Rule.** `Binding.NoStore(callee, input)` answers "the operation contract stores no value through parameter slot `input`": the catalog's rows (`KimiLibraryCatalog.NoStore`: `NoStoreRows` and the Instruction family's clause) united with every input a 4.9 operation does not write, its row being its complete published effect (SPEC 4.9.6: its result and its receiver's element storage): an Array or Dictionary member's every input but its receiver, so every input of a construction (`ReceiverIndex` -1). The key is declaring identity (`OwnerKey`, the owner's key, which `TransferKey` also reads), never a name or a body. `TyCtxt.NoStore` publishes it; RetentionRows' output loop reads it, so such an input is no output (no premise, Hold or Written row, nothing untied), and A5's site 5 reads it through `TyCtxt.NoStore` as its gate.
+  - **Moves (DECISIONS Q13; class 3, valid programs rejected).** premiseStoreOk (`x = 5`), premiseStoreOk2 (`inspect(s)`) and premiseInsertOk (`x = 5`), ComparisonLoanConflict_Kd each, are accepted (`MirBorrowsTest.AFourNineOperationStoresNothingThroughAnAddedInput`); premiseStoreBad, premiseInsertBad and the identity control userStoreBad (a user `put2` of `append`'s shape) keep their records at `x = 5`. `RetentionTest`'s `append` over `Array<uniq/(ref/i32)>` loses `store 1: own {0 Content, 1 Content}, reached {}`. Site 5 changes no A5 step: it calls `CarriedInput` only with the call's own plan, which returns unless the plan composes, and a 4.6-4.9 operation's plan has `composes: false` (`StatesWrites`).
+  - **Unchanged.** The `BoundSymbol` reads in `Binding.Retention*.cs` stay 7. `TransferWrites` and Hold's `writes` gate went with raw-c B1a and B1b (R7-M195), and PunCall with A4 (R7-M217), before this unit; the earlier branch's edits to them are obsolete.
+  - **Related.** PLAN G1290: its one per-input table must also cover `Binding.NoStore`'s declaring-identity clause (F's G160r-9 item 3).
+  - **Rejected.** A skip of the output loop's own (by `TransferKey`) with A5's site 5 on the catalog's rows alone: one question with two answers, and A5 would judge a store the contract rules out (design d1; the precedent is BU-179's D-933 amendment, which moved `exchange`'s `with` into NoStore).
 - **R7-M166 (G1502, G1504) A declaration's outlives cycles are read from one strongly connected pass, OutlivesCycles; each is
   one variable whose members keep their own rows** (Middle, 2026-11-29; Major, behaviour-preserving: records unchanged; design
   `artifacts/units/g1504/design.md` r2.8, its reviews `review-r2.md` and `review-f-r2.md`, the implementation reviews
