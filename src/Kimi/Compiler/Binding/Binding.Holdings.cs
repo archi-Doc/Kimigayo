@@ -24,12 +24,12 @@ namespace Kimi.Compiler;
 // position admits a group, whose symbol is a Container (Indexing; SPEC 9.2) that BindNamedType rejects, and a written
 // argument list on a group meets BindConstructedType's arity check (SPEC 6.1: no own parameters).
 // Must not: decide a fit, a row, a Loan or a write fact; read a call's argument, a solved Origin, the premise closure or a signature's
-// scope (an output fold steps every raw layer by RawStepAt, the cap of a contract's walk, DECISIONS BU-113);
-// read a raw Origin itself. No reader tests `Semantics`, `Kind`, `IsAbstract` or a layer's Origin to decide a step, a flag or a stater.
+// scope; read a raw Origin itself. No reader tests `Semantics`, `Kind`, `IsAbstract` or a layer's Origin to decide a step, a flag or a
+// stater.
 
-/// <summary>A held part's path kind and its access (SPEC 15.6.2, 5.2.1 condition 3, 5.7; DECISIONS BU-24, BU-113). The five values
-/// a raw layer takes come first, in the order SignatureStep's join reads; the step of a stored raw layer is an over-approximation that the safe
-/// analyses read and no diagnostic reads (<see cref="Binding.StepOf"/>, <see cref="Binding.RawStepAt"/>).</summary>
+/// <summary>A held part's path kind and its access (SPEC 15.6.2, 5.2.1 condition 3, 5.7; DECISIONS BU-24, BU-113). The values a raw
+/// layer takes come first; the step of a stored raw layer is an over-approximation that the safe analyses read and no diagnostic reads
+/// (<see cref="Binding.StepOf"/>).</summary>
 internal enum HoldStep : byte
 {
     /// <summary>A raw layer stating no Origin: the pointer reaches what its value carries, storage the layer does not state.</summary>
@@ -42,8 +42,7 @@ internal enum HoldStep : byte
     Static,
 
     /// <summary>A shared dereference. A raw layer has read authority only: a Field's or Case payload's layer stating a slot whose Loan
-    /// requirement is `ref` in every case its holder selects, a layer the walked signature declares whose Origin its declared inputs state
-    /// only by shared borrows and `ref` slots, or a Type argument's layer whose Origin its binder states so.</summary>
+    /// requirement is `ref` in every case its holder selects.</summary>
     Shared,
 
     /// <summary>An exclusive dereference. At a raw layer, any other Origin: a write through the pointer may be defined.</summary>
@@ -80,9 +79,6 @@ internal enum HoldContent : byte
 
     /// <summary>Any value of an `Owned` Type (SPEC 15.2.3).</summary>
     Owned,
-
-    /// <summary>What the Referent Types of the borrows the layer's Origin belongs to admit (SPEC 5.7 Origins).</summary>
-    Members,
 
     /// <summary>SPEC 15.6.4's abstract-Type sentence.</summary>
     Premised,
@@ -239,7 +235,7 @@ public sealed partial class Binding
             SemanticsKind.Uniq or SemanticsKind.ObjUniq => (HoldStep.Exclusive, HoldFlags.None),
             SemanticsKind.Obj => (HoldStep.Own, HoldFlags.None),
             SemanticsKind.Rc or SemanticsKind.Arc => (HoldStep.Own, HoldFlags.ReadOnly),
-            SemanticsKind.Raw => (HoldStep.Exclusive, HoldFlags.Raw), // A pair's raw case, unstepped until U3b: not Holds' Members.
+            SemanticsKind.Raw => (HoldStep.Exclusive, HoldFlags.Raw), // A pair's raw case, unstepped until U3b: no dereference.
             _ => throw new InvalidOperationException($"Semantics {semantics} has no layer row (InternalInvariant; PLAN G147 D-940)."),
         };
         into.Add(new(target, step, HoldContent.Its, marks | flags, null, holder));
@@ -282,9 +278,9 @@ public sealed partial class Binding
     }
 
     // SPEC 5.7, 5.2: what a raw layer reaches, by its step (DeclaredStep): `self` the pointee and, by the holder's Origin arguments, any
-    // value of them, else its Type arguments (SelfAdmitted); `static` the pointee; any other Origin what the borrows it belongs to admit;
-    // none the pointee, or, where a declaration wrote the layer at any depth of a kept part (TyCtxt.RawStated, BU-46), storage it does not
-    // state.
+    // value of them, else its Type arguments (SelfAdmitted); none the pointee, or, where a declaration wrote the layer at any depth of a
+    // kept part (TyCtxt.RawStated, BU-46), storage it does not state. A layer's own Origin is the owning mark, Unstated or none (raw-c
+    // C1b), so no other step has a row.
     private void RawHoldings(BoundType layer, BoundType pointee, BoundType? written, BoundType? holder, List<Hold> into)
     {
         switch (this.DeclaredStep(layer, written, holder))
@@ -302,15 +298,11 @@ public sealed partial class Binding
                 }
 
                 break;
-            case HoldStep.Static:
-                into.Add(new(pointee, HoldStep.Static, HoldContent.Its, HoldFlags.Raw, null, null));
-                break;
             case HoldStep.Address:
                 into.Add(new(pointee, HoldStep.Address, TyCtxt.RawStated(layer) ? HoldContent.Any : HoldContent.Its, HoldFlags.Raw, null, null));
                 break;
-            case var step:
-                into.Add(new(pointee, step, HoldContent.Members, HoldFlags.Raw, null, null));
-                break;
+            default:
+                throw NoRow(layer);
         }
     }
 

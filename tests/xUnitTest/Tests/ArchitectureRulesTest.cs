@@ -411,7 +411,7 @@ public class ArchitectureRulesTest
         "Binding.Retention.Sources.cs:Fits=1 declared",
         "Binding.Retention.Storage.cs:Parts=1 key",
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
-        "Binding.Retention.cs:AddErasedSignature=2 kind",
+        "Binding.Retention.cs:AddErasedSignature=1 kind",
         "Binding.Retention.cs:Handed=2 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",

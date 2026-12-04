@@ -32,7 +32,6 @@ public sealed partial class Binding
     private readonly List<RetentionKind[]> retentionKinds = new();
     private readonly List<RetentionKind[]> retentionKindPool = new(); // retentionKinds' arrays, by storage, for the computation's input count.
     private readonly List<RetentionKind[]> retentionKept = new(); // What the hold walk keeps, by storage (Hold), arrays as retentionKindPool's.
-    private readonly List<(int Storage, BoundOrigin Origin)> retentionStated = new(); // The stated raw layers the hold walk met (Held).
     private readonly List<(BoundType? Type, StorageRetention Retention)> retentionEntries = new();
     private readonly List<OutputRetention> retentionWrites = new();
     private readonly List<BoundType> retentionHandedTypes = new(); // HandedTypes' answer for the output being written, reused.
@@ -227,7 +226,7 @@ public sealed partial class Binding
         this.Restore(site);
         var kept = this.Kept(inputs.Length);
         var whole = (new HoldAt(result, null, null, this.SignatureResult), ResultStorage);
-        this.Hold(environment, CallRetention.ResultOutput, new(in whole), key);
+        this.Hold(CallRetention.ResultOutput, new(in whole), key);
         if (within >= 0)
         {
             kept[ResultStorage][within] |= RetentionKind.Value;
@@ -260,7 +259,7 @@ public sealed partial class Binding
             this.BeginStorages();
             this.RootWalk(environment, inputs[output], this.SignatureInput(output));
             kept = this.Kept(inputs.Length);
-            this.Hold(environment, output, CollectionsMarshal.AsSpan(this.storageHolds), key);
+            this.Hold(output, CollectionsMarshal.AsSpan(this.storageHolds), key);
             this.Storages(environment, links, kept, output);
             if (this.Written(output) is { } written)
             {
@@ -290,7 +289,7 @@ public sealed partial class Binding
         this.StorageWalk(environment, result, StorageAt.Output(OwnStorage, writable: true) with { Signature = this.SignatureResult });
         this.Restore(site);
         var kept = this.Kept(inputs);
-        this.Hold(environment, CallRetention.ResultOutput, CollectionsMarshal.AsSpan(this.storageHolds), call.Key);
+        this.Hold(CallRetention.ResultOutput, CollectionsMarshal.AsSpan(this.storageHolds), call.Key);
         site = this.OpenRetentionSite(call.Callee, -1); // As in RetentionRows: the fits read the result's walk's owner.
         this.Storages(environment, links, kept, CallRetention.ResultOutput);
         this.Restore(site);
@@ -577,10 +576,7 @@ public sealed partial class Binding
     // How a declared Type holds an abstract Type (HiddenKinds): `kind` where it is that Type, Origins erased; through a part by value the
     // same kind, through a borrow or raw layer a read (Content), and past a second layer a chain (Chain), never past a raw layer stating
     // no Origin (HoldStep.Address: no borrow, so nothing below it is held, SPEC 15.6.4); each (Type, kind) entered at
-    // the shallowest depth it is met at (Enters), so the depth bound cuts no row a shallower route reaches. A raw
-    // layer stating an Origin that steps Exclusive reads what each borrow that Origin belongs to in the declared signature admits (SPEC
-    // 5.7 Calls, 15.6.4 "with an Origin, as the borrow that Origin belongs to would"; RawContent's members, over the declared inputs): its
-    // members' referents are read through it too (`p: raw/u8 during a` beside `n: uniq/(K<T> during a)` reads K's kept T).
+    // the shallowest depth it is met at (Enters), so the depth bound cuts no row a shallower route reaches.
     private RetentionKind HiddenKind(BoundType? declared, BoundType hidden, RetentionKind kind, int depth)
     {
         if (declared is null)
@@ -611,19 +607,6 @@ public sealed partial class Binding
         }
 
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
-        if (declared.IsPointer && this.retentionDeclared.Count > 0 && this.RawStepAt(declared, null, null, declared) == HoldStep.Exclusive)
-        {
-            var first = this.rawMembers.Count;
-            this.ContractMembers(OwnedOrigin(declared)!, null, declared, CollectionsMarshal.AsSpan(this.retentionDeclared)[..^1]);
-            var last = this.rawMembers.Count;
-            for (var i = first; i < last; i++)
-            {
-                found |= this.HiddenKind(this.rawMembers[i].Referent, hidden, kind == RetentionKind.Value ? RetentionKind.Content : RetentionKind.Chain, depth + 1);
-            }
-
-            this.rawMembers.RemoveRange(first, last - first);
-        }
-
         return found;
     }
 
@@ -1144,19 +1127,13 @@ public sealed partial class Binding
     // An output's hold walk (Held from each of its holds: the result's whole Type, or each position of input j's storages the storage walk
     // emits with the Type its declaration writes there and the instance holding it, DECISIONS BU-52; each position once per HeldIn and
     // storage) and what it keeps, by storage (retentionKept; C-352: the rows of a raw layer belong to the storage holding it, never to
-    // every storage of the output): at a raw layer the output may write, not lent, the raw sources' own values (Held), at a stated layer
-    // the raw sources its Origin admits (StatedFits), and at an abstract part the walk met at no position rule 3's fill alone, in the
-    // Abstract storage (HiddenFills; BU-225); and at a storage where it met a raw layer stating no Origin that the output writes, the old
-    // value `exchange` or `swap` (`transfer`, the declaring-identity key) moves there (Moved, SPEC 15.7). It unties nothing: a raw layer
-    // reaches no storage the body does not own (SPEC 15.6, S2-h4).
-    private void Hold(
-        OriginPremiseEnvironment environment,
-        int output,
-        ReadOnlySpan<(HoldAt At, int Storage)> holds,
-        Transfer transfer)
+    // every storage of the output): at a raw layer the output may write, not lent, the raw sources' own values (Held), and at an abstract
+    // part the walk met at no position rule 3's fill alone, in the Abstract storage (HiddenFills; BU-225); and at a storage where it met a
+    // raw layer stating no Origin that the output writes, the old value `exchange` or `swap` (`transfer`, the declaring-identity key)
+    // moves there (Moved, SPEC 15.7). It unties nothing: a raw layer reaches no storage the body does not own (SPEC 15.6, S2-h4).
+    private void Hold(int output, ReadOnlySpan<(HoldAt At, int Storage)> holds, Transfer transfer)
     {
         this.retentionMet.Clear();
-        this.retentionStated.Clear();
         var count = this.storageTypes.Count;
         var met = Reused(ref this.retentionHolding, count);
         Array.Clear(met, 0, count);
@@ -1166,7 +1143,6 @@ public sealed partial class Binding
         }
 
         this.HiddenFills(output);
-        this.StatedFits(environment, output);
         for (var s = 0; s < count; s++)
         {
             if ((met[s] & Holding.Unstated) != 0)
@@ -1181,49 +1157,17 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.4 "with an Origin, as the borrow that Origin belongs to would", 5.7 Fits and claims (the owner's O-329 (a); C-352): at each
-    // raw layer stating an Origin the hold walk met (retentionStated), in its storage, each input but `output` (a pointer is never part of
-    // its own pointee) by the kind it holds its raw layers by where one of them states an Origin that the stated one's premise closure
-    // reaches, whatever the pointee Types (a conversion between raw pointer Types keeps the Origin, SPEC 5.4; DECISIONS BU-66's P2): it
-    // fits there, a raw argument by its own value, else by its entry's joined kind (DECISIONS BU-66, A2). A layer stating none
-    // (retentionRawStated has no entry) fits no stated layer (no claim states an Origin, SPEC 13.5.1).
-    private void StatedFits(OriginPremiseEnvironment environment, int output)
-    {
-        foreach (var (storage, origin) in this.retentionStated)
-        {
-            var target = this.PremiseNode(environment, origin);
-            var stamp = ++this.retentionStamp;
-            var closure = this.Closure(environment, target);
-            var marks = Reused(ref this.retentionMarks, environment.Closure.NodeCount + 1);
-            foreach (var reached in closure)
-            {
-                marks[reached] = stamp;
-            }
-
-            foreach (var (input, stated, kind) in this.retentionRawStated)
-            {
-                if (input != output && this.PremiseNode(environment, stated) is var node && node < marks.Length && marks[node] == stamp)
-                {
-                    this.retentionKept[storage][input] |= kind ?? RetentionKind.Value;
-                }
-            }
-        }
-    }
-
     // SPEC 15.6.4, 5.7 Calls (DECISIONS R4-M116 items 2 and 5, R-B2, BU-30, BU-35, BU-40), the hold walk: a position of `output` the call may
     // write or lend, a hold (Hold's: the result's whole Type, or a position of input j's writable storage) or a position below one, in
     // `storage` (the hold's: a value stored at a position brings its whole Type there), with `written`, the Type a struct's Field or an enum's
     // Case payload declares there while it is a Tuple, a fixed array or a raw layer (Written; null elsewhere: off a declaration, or below a
     // Type parameter or another part it does not write inline), the instance holding it there (`holder`, whose case a declared slot's step
     // reads, SPEC 15.3.5; DECISIONS BU-44), and where it is met (`held`): Lent below a borrow in the result (BorrowReferent: a borrow layer, a pair
-    // layer admitting only borrows, a Slice's or UniqSlice's elements) or below a result raw layer stating an input's or slot's Origin
-    // (stepping Exclusive or Shared: it retains as that borrow would, SPEC 5.7 Calls, so what it addresses is that borrow's storage, 5.2.1;
-    // PLAN G255's C1), Dependency in a Type argument that is no part by value (ByValue: a Loan entry, row 3b), whose layers give nothing.
-    // Each input other than `output` with a stated raw layer (retentionRawStated) is kept by its joined kind at a raw layer stating an
-    // Origin or `static` where one of its layers fits that Origin, whatever its pointee Type (it retains as the borrow its Origin belongs to would, SPEC 15.6.4, and a raw cast keeps the
-    // address and the Origin, 5.4; StatedFits judges the fit by the premise closure), at a `during self` layer or a pair layer's raw case, which
-    // state no Origin the closure judges, as before, and at an abstract part only where a callable the call may run may retain it there
-    // (Filled, per input: rule 3, DECISIONS BU-66, PLAN G935 R1.3; no premise makes an abstract part such storage); at a raw layer without
+    // layer admitting only borrows, a Slice's or UniqSlice's elements), Dependency in a Type argument that is no part by value (ByValue: a
+    // Loan entry, row 3b), whose layers give nothing. Each raw source of an input other than `output` is kept at a `during self` layer or
+    // a pair layer's raw case, which state no Origin the closure judges, and an input at an abstract part only where a callable the call
+    // may run may retain it there (Filled, per input: rule 3, DECISIONS BU-66, PLAN G935 R1.3; no premise makes an abstract part such
+    // storage); at a raw layer without
     // an Origin the output may write, not lent, each raw source by its own value (SPEC 15.6.4, "the argument's own value ... is retained
     // only by a result or storage that can hold a value of its Type"), at a lent one nothing (the call writes nothing there, and a borrow's
     // referent is no stored content, 15.3.5); a pointer is never part of its own pointee. A raw layer steps by DeclaredStep (its
@@ -1272,17 +1216,9 @@ public sealed partial class Binding
             hidden |= places && entry.Step == HoldStep.Abstract;
         }
 
-        var stated = stepped && type is { IsPointer: true } &&
-            OwnedOrigin(type) is { Kind: not OriginKind.Unstated } origin ? origin : null;
-        if (stated is not null && this.retentionRawStated.Count > 0)
-        {
-            this.retentionStated.Add((storage, stated)); // StatedFits keeps the inputs whose stated raw layers fit it.
-        }
-
-        var holds = stepped && stated is null;
         foreach (var (input, kind) in this.retentionRawSources)
         {
-            this.retentionKept[storage][input] |= input != output && holds ? kind ?? RetentionKind.Value : RetentionKind.None;
+            this.retentionKept[storage][input] |= input != output && stepped ? kind ?? RetentionKind.Value : RetentionKind.None;
         }
 
         if (hidden)

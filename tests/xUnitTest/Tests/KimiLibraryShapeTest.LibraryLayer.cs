@@ -470,8 +470,6 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionContracts"] = Rule.Program, // HandedSignatures' walk.
             ["Binding.retentionReached"] = Rule.Program,
             ["Binding.retentionWalk"] = Rule.Program,
-            ["Binding.retentionScope"] = Rule.Program, // BeginRetention's walk and its erased signatures'.
-            ["Binding.retentionErasedScope"] = Rule.Program,
             ["Binding.retentionPositions"] = Rule.Program,
             ["Binding.retentionStored"] = Rule.Program, // StoredRawSources' visits (D-933), cleared with retentionPositions.
             ["Binding.retentionSources"] = Rule.Program, // The retention sources' walk.
@@ -483,7 +481,6 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionHiddenSeen"] = Rule.Program, // HiddenKind's walk, per input.
             ["Binding.retentionReaches"] = Rule.Program, // Writes' walk (WrittenThrough), per handed callable.
             ["Binding.retentionHandedTypes"] = Rule.Program, // HandedTypes' answer for the output written last.
-            ["Binding.retentionStated"] = Rule.Program, // The stated raw layers one hold walk met (Hold).
             ["Binding.retentionWrites"] = Rule.Program, // The computation's OutputRetentions (a kept one names its library callee: PLAN G935).
             ["Binding.ownSeen"] = Rule.Program, // OwnLayers' walk.
             ["Binding.storageSeen"] = Rule.Program, // The storage walk (BeginStorages).
