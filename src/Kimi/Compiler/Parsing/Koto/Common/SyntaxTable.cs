@@ -1,8 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns module-local dense syntax identity and semantic-column capacity.
-// Input: parsed children and Binding's synthetic nodes. Output: SyntaxIds and their indexed storage.
-// Parsed nodes use pre-order ids; zero means no node; renumbering moves only this module's semantic rows with their nodes.
+// Input: parsed children and Binding's synthetic nodes. Output: SyntaxIds, their capacity and each renumbering's previous ids.
+// Parsed nodes use pre-order ids; zero means no node; a renumbering publishes each id's previous id in this table (PreviousIds), by
+// which Binding moves only this module's semantic rows with their nodes (DECISIONS R7-M<d>).
 // A module's ordinal is its position among the source modules; the Kimi library's is LibraryModule in every compilation, above them all,
 // given when its table is created (ForLibrary), so its sources parse under the library mark (IsLibrary).
 // A compilation has at most LibraryModule source modules (IMPL A.4): Compilation.PrepareModules refuses more before one is numbered.
@@ -15,8 +16,6 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
-
-#pragma warning disable SA1401 // Fields should be private: the HIR columns are indexed in place.
 
 namespace Kimi.Compiler.Parsing;
 
@@ -31,7 +30,8 @@ namespace Kimi.Compiler.Parsing;
 /// every edit outside Binding change it, Binding's own normalization does not, so a warm rebind keeps every id. Renumbering keeps
 /// the ids of nodes outside the tree after the reachable range in their relative order and clears the id of a parsed node that
 /// left the tree; an id the table owns always names its node. Attachment clears foreign ids before numbering.
-/// A node's row of <see cref="Hir"/> moves within this table only; another module's facts and plans are rebuilt by Binding.
+/// A row keyed by an id moves with its node within this table only, by <see cref="PreviousIds"/>; another module's facts and plans
+/// are rebuilt by Binding.
 /// </remarks>
 public sealed class SyntaxTable
 {
@@ -39,13 +39,17 @@ public sealed class SyntaxTable
     /// library <see cref="SourceRef"/> does not depend on the program's module count (<see cref="SourceRef.IsLibrary"/>).</summary>
     public const ushort LibraryModule = ushort.MaxValue;
 
-    /// <summary>The base HIR columns of the ids, sized with the nodes.</summary>
-    internal HirTables Hir;
-
     private static readonly Koto?[] Unnumbered = new Koto?[1];
+    private static readonly int[] NoPreviousIds = new int[1];
     private Koto?[] nodes = Unnumbered;
+    private int[] previousIds = NoPreviousIds;
     private Numbering? numbering;
     private int numberedVersion;
+    private int numberedCount;
+
+    /// <summary>Initializes a new instance of the <see cref="SyntaxTable"/> class.</summary>
+    /// <param name="kotonoha">The module whose syntax the table numbers.</param>
+    internal SyntaxTable(Kotonoha kotonoha) => this.Kotonoha = kotonoha;
 
     /// <summary>Gets the version of the module's syntax; it changes with every parse into the module and every edit outside Binding.</summary>
     public int Version { get; private set; } = 1;
@@ -72,10 +76,24 @@ public sealed class SyntaxTable
     /// which no step writes it; a fact a later pass makes at one of its nodes is that pass's (Binding's OriginAtomRows).</summary>
     internal bool Frozen { get; private set; }
 
+    /// <summary>Gets the module whose syntax the table numbers, which holds the module's rows keyed by its ids
+    /// (<see cref="Kotonoha.Hir"/>).</summary>
+    internal Kotonoha Kotonoha { get; }
+
+    /// <summary>Gets the number of ids the table has room for, id 0 included: a holder of rows keyed by id sizes its columns to it
+    /// when an id is beyond them.</summary>
+    internal int Capacity => this.nodes.Length;
+
+    /// <summary>Gets the previous id of each id from 0 to <see cref="Count"/> at the latest numbering: the id its node held in this table
+    /// before that numbering, or 0 when it held none here (a node new here or taken over from another module). It is the renumbering a
+    /// holder of rows keyed by id applies (Binding, to its HIR rows), valid until the next numbering.</summary>
+    internal ReadOnlySpan<int> PreviousIds => this.previousIds.AsSpan(0, this.numberedCount + 1);
+
     /// <summary>Creates the Kimi library's table, numbered <see cref="LibraryModule"/> before its sources are parsed
     /// (<see cref="Kotonoha.ForKimiLibrary"/>).</summary>
+    /// <param name="kotonoha">The library's module.</param>
     /// <returns>The table.</returns>
-    internal static SyntaxTable ForLibrary() => new() { Module = LibraryModule };
+    internal static SyntaxTable ForLibrary(Kotonoha kotonoha) => new(kotonoha) { Module = LibraryModule };
 
     /// <summary>Gets the id of a node, giving a node without one the next id of its module's table.</summary>
     /// <param name="node">The node.</param>
@@ -130,7 +148,23 @@ public sealed class SyntaxTable
         this.Version++;
     }
 
-    /// <summary>Gives a node the next id.</summary>
+    /// <summary>Clears the id of every node the table holds, when its module replaces it (<see cref="Kotonoha.OnDeserialized"/>): the
+    /// table's ids, and the rows keyed by them, end with it, so a node kept across the replacement (a configured alias) takes an id
+    /// in the new table at its next semantic write or reference (<see cref="EnsureId"/>), as a node another module held does.</summary>
+    internal void ClearIds()
+    {
+        this.EnsureWritable(nameof(this.ClearIds));
+        foreach (var node in this.Nodes)
+        {
+            if (node is not null && ReferenceEquals(node.SyntaxOwner, this))
+            {
+                node.SyntaxOwner = null;
+                node.SyntaxId = 0;
+            }
+        }
+    }
+
+    /// <summary>Gives a node the next id, growing the table's <see cref="Capacity"/> when the id reaches it.</summary>
     /// <param name="node">A node without an id, or one the current numbering has not reached.</param>
     internal void Allocate(Koto node)
     {
@@ -139,7 +173,6 @@ public sealed class SyntaxTable
         if (id == this.nodes.Length)
         {
             Array.Resize(ref this.nodes, Math.Max(64, id * 2));
-            this.Hir.Resize(this.nodes.Length);
         }
 
         this.nodes[id] = node;
@@ -147,10 +180,12 @@ public sealed class SyntaxTable
         node.SyntaxId = id;
     }
 
-    /// <summary>Numbers the tree under the module root when the syntax changed since the latest numbering.</summary>
+    /// <summary>Numbers the tree under the module root when the syntax changed since the latest numbering, and publishes each id's
+    /// previous id (<see cref="PreviousIds"/>).</summary>
     /// <param name="root">The module root.</param>
     /// <param name="module">The module's ordinal; the library's table is numbered only as <see cref="LibraryModule"/>.</param>
-    internal void Number(Koto root, ushort module)
+    /// <returns>Whether the table was renumbered.</returns>
+    internal bool Number(Koto root, ushort module)
     {
         if (this.IsLibrary != (module == LibraryModule))
         {
@@ -160,11 +195,11 @@ public sealed class SyntaxTable
         this.Module = module;
         if (this.numberedVersion == this.Version)
         {
-            return;
+            return false;
         }
 
         this.numberedVersion = this.Version;
-        var (previous, previousHir, previousCount, previousParsed) = (this.nodes, this.Hir, this.Count, this.ParsedCount);
+        var (previous, previousCount, previousParsed) = (this.nodes, this.Count, this.ParsedCount);
         var count = (this.numbering ??= new(this)).Run(root, previousCount, previousCount - previousParsed);
         this.Count = this.ParsedCount = count;
         for (var id = 1; id <= previousCount; id++)
@@ -178,7 +213,7 @@ public sealed class SyntaxTable
             if (id > previousParsed)
             {
                 this.Allocate(node);
-                previousHir.Move(id, ref this.Hir, node.SyntaxId);
+                this.previousIds[node.SyntaxId] = id;
             }
             else
             {
@@ -187,7 +222,8 @@ public sealed class SyntaxTable
             }
         }
 
-        this.Hir.Retire();
+        this.numberedCount = this.Count;
+        return true;
     }
 
     [DoesNotReturn]
@@ -222,29 +258,28 @@ public sealed class SyntaxTable
             node.VisitChildren(this);
         }
 
-        // The walk fills a pooled buffer, so the table keeps one array per column: the tree, then room for the nodes outside it.
-        // A row follows its node only within this table. Foreign semantic state cannot cross a module boundary. Binding's node
-        // families take their kept rows over into their spare arenas (HirTables.Renumbered).
+        // The walk fills a pooled buffer, so the table keeps one array of nodes: the tree, then room for the nodes outside it, and
+        // one of previous ids, reused while it is large enough. A node's previous id is kept only within this table: foreign semantic
+        // state cannot cross a module boundary.
         internal int Run(Koto root, int previousCount, int room)
         {
             this.walked = ArrayPool<Walked>.Shared.Rent(Math.Max(256, previousCount + 1));
             this.count = 0;
             this.Visit(root);
             var nodes = new Koto?[this.count + room + 1];
+            if (table.previousIds.Length < nodes.Length)
+            {
+                table.previousIds = new int[nodes.Length];
+            }
 
-            // About one node in fourteen has a plan row (the library: 658 of 9,596).
-            var hir = table.Hir.Renumbered(nodes.Length, Math.Max(table.Hir.PlanCount, this.count / 8) + 16);
             for (var id = 1; id <= this.count; id++)
             {
                 var (node, owner, previous) = this.walked[id];
                 nodes[id] = node;
-                if (ReferenceEquals(owner, table))
-                {
-                    table.Hir.Move(previous, ref hir, id);
-                }
+                table.previousIds[id] = ReferenceEquals(owner, table) ? previous : 0;
             }
 
-            (table.nodes, table.Hir) = (nodes, hir);
+            table.nodes = nodes;
             this.Release();
             this.walked = [];
             return this.count;

@@ -2,10 +2,11 @@
 
 // Owns one source unit (a module): its documents, merged syntax tree and diagnostics, its sources' logical names (IMPL 20.1) and
 // their logical declaration order (SPEC 6.2.1).
-// Input: source documents (disk, in-memory, deserialized, generated) and its compilation's project. Output: RootKoto, Syntax,
-// DiagnosticCollection, Base (the directory its logical names are relative to), LogicalName(document), which every reader of a
-// source's name asks (the location table, the test catalog, documentation, hover, the collection name), and SourceDocuments in
-// logical declaration order, the order RootKoto merges their declarations in.
+// Input: source documents (disk, in-memory, deserialized, generated) and its compilation's project. Output: RootKoto, Syntax, Hir
+// (the module's HIR store, which only Binding's HirTables reads and writes; DECISIONS R7-M<d>), DiagnosticCollection, Base (the
+// directory its logical names are relative to), LogicalName(document), which every reader of a source's name asks (the location
+// table, the test catalog, documentation, hover, the collection name), and SourceDocuments in logical declaration order, the order
+// RootKoto merges their declarations in.
 // Invariants: AddSources records and parses one call's documents sorted by logical name under UnicodeNameHelper.ScalarOrder (stable,
 // so equal names keep their given order), after every earlier call's; a producer adds a module's ordinary
 // sources in one call, so a generated fragment (CodeContext.Parse, recorded later) follows them all.
@@ -20,6 +21,8 @@ using Arc.Collections;
 using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
+
+#pragma warning disable SA1401 // Fields should be private: the HIR columns are indexed in place.
 
 namespace Kimi.Compiler;
 
@@ -75,7 +78,7 @@ public sealed partial class Kotonoha
 
     /// <summary>Gets the SyntaxId numbering of this source unit's syntax.</summary>
     [IgnoreMember]
-    public SyntaxTable Syntax { get; private set; } = new();
+    public SyntaxTable Syntax { get; private set; }
 
     /// <summary>
     /// Gets the generated function that owns executable top-level syntax.
@@ -214,6 +217,11 @@ public sealed partial class Kotonoha
         return failures;
     }
 
+    /// <summary>The module's HIR store: Binding's columns keyed by the ids of <see cref="Syntax"/>, read and written only through
+    /// HirTables (<see cref="HirTables.In"/>, <see cref="HirTables.Of"/>); empty for a new table.</summary>
+    [IgnoreMember]
+    internal HirTables Hir;
+
     [IgnoreMember]
     private string baseDirectory = string.Empty;
 
@@ -289,6 +297,7 @@ public sealed partial class Kotonoha
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(url);
 
+        this.Syntax = new(this);
         this.DiagnosticCollection = compilation.Diagnostics.GetOrAddCollection(name, this);
         this.Compilation = compilation;
         this.sourceFormat = 1;
@@ -327,7 +336,9 @@ public sealed partial class Kotonoha
         this.Compilation = compilation;
         this.SetBase(); // A change point: the compilation, so its project, and the deserialized Url are new.
         this.RootKoto = new(new CodeContext(this), default, default);
-        this.Syntax = new();
+        this.Syntax?.ClearIds(); // A module's HIR store lives exactly as long as its table (review B1), and so do the table's ids.
+        this.Syntax = new(this);
+        this.Hir = default;
         this.GeneratedFunction = null;
         this.documentationSources = null;
         this.restingSelection = null;
@@ -406,7 +417,11 @@ public sealed partial class Kotonoha
     /// <param name="url">The library's URL.</param>
     /// <returns>The Kotonoha, before any source is parsed into it.</returns>
     internal static Kotonoha ForKimiLibrary(Compilation compilation, string url)
-        => new(compilation, "Kimi", url) { Syntax = SyntaxTable.ForLibrary() };
+    {
+        var library = new Kotonoha(compilation, "Kimi", url);
+        library.Syntax = SyntaxTable.ForLibrary(library);
+        return library;
+    }
 
     /// <summary>Records a document parsed into the root for subsequent serialization.</summary>
     /// <param name="sourceDocument">The original source document.</param>
