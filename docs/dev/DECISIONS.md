@@ -21358,6 +21358,7 @@ structure is recorded here by the unit that first implements it.
   - Progress (R7-Y4 c1, 2026-12-05, Front; 8ca314bb42): BinaryKoto's ArithmeticStorage, ArithmeticCall, ComparisonStorage, ComparisonActive and ComparisonCall, UnaryKoto's ArithmeticStorage and ArithmeticCall, MemberAccessKoto.IsDirectStorage and ForKoto's EntryCall and Iteration are deleted; their readers and writers take the HirTables accessors and writers (R7-M167), CallPlan.Of reads every fact through HirTables (its operator arms compose the calls), and the raw plan-row writes of a write's Mode, an index's selection and a discard's Flag take HirTables writers; 16 Koto members keep [Transitional("R7")].
   - Progress (R7-Y4 g, 2026-12-05, Front; f854058346): InvocationKoto.CallStorage is deleted; its readers and writers take HirTables.CallStorage and WriteCallStorage (R7-M167), each get-or-create a read, then on null a create and a write, and each object-initializer write a statement after the call's construction; 15 Koto members keep [Transitional("R7")].
   - Progress (R7-Y4 e, 2026-12-05, Front; 014965ecc and acd0826db): IsKoto.BoundConstraint and BoundRuntimeTest are deleted; their readers and writers take HirTables.Constraint, WriteConstraint, RuntimeTest and WriteRuntimeTest (R7-M167), each property pattern a type pattern with a variable and then the accessor, and SemanticQuery.ConstraintOf and RuntimeTestOf read the accessors; 13 Koto members keep [Transitional("R7")].
+  - Progress (R7-Y4 h, 2026-12-05, Front; 56e3164fc and 4ec8b2b1c): Koto.BoundOrigin, ErasedFunctionType, FormattingStorage, Formatting and BoundMeaning are deleted; their readers and writers take HirTables.Meaning (as BoundOrigin), WriteMeaning, ErasedType, WriteErasedType, PlanOf(n).Formatting and HirTables.Formatting (R7-M167); FormattingKoto.Resolve is deleted and BoundFormatting.Node writes its nodes' Type and state (R1-a, R7-M214 amended), so Parsing writes no Binding row and ArchitectureRulesTest's Parsing semantic-slot row is a zero row; 8 Koto members keep [Transitional("R7")].
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
@@ -34783,8 +34784,10 @@ Replace with:
   - **Removal condition:** R9's ArgumentPart units land: the argument binder's position input becomes a part, a node or a prepared
     input keyed by (call, position), on every binder path (`ArgumentPart`, `PartAt`, `CallTarget.Prepared`; the design's (S)-op-1 to
     -3, about +475/−375); then both classes go with their class tests (Binding.Expressions.cs, Binding.Hir.Adjust.cs,
-    Binding.Transfers.cs) and ArchitectureRulesTest's `FormattingKoto.cs=2` row entry. R9's exit gate (the R7 plan §10.3 item 1, no
-    `[Transitional]`) enforces it.
+    Binding.Transfers.cs). R9's exit gate (the R7 plan §10.3 item 1, no `[Transitional]`) enforces it. Amended by R7-Y4 h (R1-a,
+    2026-12-05, 4ec8b2b1c; F's Y4-7 item 3, B's yes): BoundFormatting.Node writes a FormattingKoto's Type and state, and
+    FormattingKoto.Resolve is deleted, so Parsing writes no Binding row; ArchitectureRulesTest's `FormattingKoto.cs=2` row entry
+    went then, and its Parsing semantic-slot row is a zero row. The six prepared operands keep their nodes until R9.
   - **Consequences for R9's ArgumentPart design:**
     - The prepared position has three names: `CallPlan.Evaluated` (Binding's plan), `BoundFormatting.Prepared` (formatting's writer of
       it) and MIR Call's `prepared`. In MirBuilder `prepared` already names a default template's prepared parameters (`this.prepared`
