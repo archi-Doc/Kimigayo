@@ -142,7 +142,7 @@ public sealed partial class Binding
             return false;
         }
 
-        part.ErasedFunctionType = erased;
+        HirTables.WriteErasedType(part, erased);
         return true;
     }
 
@@ -179,7 +179,7 @@ public sealed partial class Binding
             return typed;
         }
 
-        part.ErasedFunctionType = parameter;
+        HirTables.WriteErasedType(part, parameter);
         return parameter;
     }
 

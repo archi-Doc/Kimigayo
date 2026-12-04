@@ -110,7 +110,7 @@ public sealed partial class Binding
             unaryArithmetic.Active = false;
         }
 
-        if (node.FormattingStorage is { } formatting)
+        if (HirTables.PlanOf(node).Formatting is { } formatting)
         {
             formatting.Active = false;
         }

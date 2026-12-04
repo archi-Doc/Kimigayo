@@ -462,7 +462,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return this.adaptations.TryGetValue(node, out var adaptation) ? adaptation.Type : node.ErasedFunctionType ?? node.BoundType;
+        return this.adaptations.TryGetValue(node, out var adaptation) ? adaptation.Type : HirTables.ErasedType(node) ?? node.BoundType;
     }
 
     // The rows judged at one evaluated node: while true (SPEC 14.9.3), an owning write argument (SPEC 17.5, 22.10.4), a transfer's

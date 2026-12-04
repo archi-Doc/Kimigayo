@@ -877,7 +877,7 @@ public sealed partial class Binding
     // operation, written when the whole fits (AdaptAtPosition), where the erasure's conversion judges its Origin and Loan contract.
     private BoundType? LateAdaptation(Koto node, BoundType target)
     {
-        if (this.SuppliedType(node) is not { } actual || node.ErasedFunctionType is not null || this.adaptations.ContainsKey(node) ||
+        if (this.SuppliedType(node) is not { } actual || HirTables.ErasedType(node) is not null || this.adaptations.ContainsKey(node) ||
             this.FitsType(actual, target))
         {
             return this.SuppliedType(node);

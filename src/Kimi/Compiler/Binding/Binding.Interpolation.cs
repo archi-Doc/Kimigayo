@@ -42,7 +42,12 @@ internal sealed class BoundFormatting(Koto root)
 
     internal static BoundFormatting Begin(Koto root, int prepared)
     {
-        var plan = root.FormattingStorage ??= new(root);
+        var plan = HirTables.PlanOf(root).Formatting;
+        if (plan is null)
+        {
+            HirTables.PlanFor(root, written: true).Formatting = plan = new(root);
+        }
+
         plan.Active = true;
         plan.Prepared = prepared;
         plan.Acquisition = null;
@@ -66,7 +71,8 @@ internal sealed class BoundFormatting(Koto root)
             this.nodes[index] = node = new(this.Root, operation) { Parent = this.Root };
         }
 
-        node.Resolve(type);
+        HirTables.WriteMeaning(node, type);
+        HirTables.WriteState(node, BindingState.Resolved);
         return node;
     }
 
@@ -94,9 +100,9 @@ internal sealed class BoundFormatting(Koto root)
         arguments.CopyTo((Koto[])call.ArgumentNodes);
         call.BindingState = BindingState.Unvisited;
         binding.ClearFailure(call);
-        call.BoundMeaning = null;
+        HirTables.WriteMeaning(call, null);
         call.BoundSymbol = null;
-        call.ErasedFunctionType = null;
+        HirTables.WriteErasedType(call, null);
         return call;
 
         InvocationKoto Create(int count) => new(this.Root, new Koto[count]); // A pinned call (DECISIONS R7-M210).
@@ -230,7 +236,7 @@ public sealed partial class Binding
         // Never needs only an acquisition check; no formatter can run for it.
         var never = identity == KimiDeclarationId.WriterWrite && arguments.Length == 2 && !IsUnfittedLiteral(arguments[1]) &&
             ReferenceEquals(this.BindNode(arguments[1], scope), BoundType.Never);
-        var call = root.Formatting!.Call(this, target, arguments, declaringType, never);
+        var call = HirTables.Formatting(root)!.Call(this, target, arguments, declaringType, never);
         this.BindSynthesizedCall(root, call, scope);
         return call;
     }
