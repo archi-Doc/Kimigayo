@@ -249,6 +249,10 @@ public class DependencyConfigurationTest
     [InlineData("Test={1=2 Timeout=5}", "A setting name in Test must be a name.", "Test.Timeout has an ill-typed value.")]
     [InlineData("Test={Environment={} Environment={X=null}}", "Duplicate Test.Environment setting.", "Test.Environment entry 'X' has an ill-typed value.")]
     [InlineData("Test={Foo=1 Environment={X=\"a\" x=\"b\"}}", "Unknown setting: Test.Foo")]
+
+    // A native target's name rule (PLAN G1731; nt1, nt2; fail-before: "... target entries must be mappings.", a kind the walk owns).
+    [InlineData("NativeRequirements={\" \"={codec={Kind=\"static\"}}}", "NativeRequirements requires nonempty, non-blank target names.")]
+    [InlineData("NativeLibraries={\" \"={codec={Kind=\"static\" Input=\"a.lib\"}}}", "NativeLibraries requires nonempty, non-blank target names.")]
     public void AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote(string source, params string[] notes)
     {
         Assert.Equal(notes, Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures);

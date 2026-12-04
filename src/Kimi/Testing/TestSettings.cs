@@ -61,7 +61,7 @@ public partial record TestSettings
 
         if (this.DiagnosticCount < 0 || this.DiagnosticBytes < 0 || this.LogBytes < 0)
         {
-            (failures ??= []).Add("Test retention budgets must be nonnegative and Environment must be a map.");
+            (failures ??= []).Add("Test retention budgets must be nonnegative.");
         }
 
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
