@@ -96,21 +96,21 @@ public sealed partial class Binding
         {
             if (Parser.IsComparison(binary.Akind))
             {
-                binary.ComparisonActive = false;
+                HirTables.WriteComparisonActive(binary, active: false);
             }
 
-            if (binary.ArithmeticStorage is { } arithmetic)
+            if (HirTables.ArithmeticStorage(binary) is { } arithmetic)
             {
                 arithmetic.Active = false;
             }
         }
 
-        if (node is UnaryKoto { ArithmeticStorage: { } unaryArithmetic })
+        if (node is UnaryKoto unary && HirTables.ArithmeticStorage(unary) is { } unaryArithmetic)
         {
             unaryArithmetic.Active = false;
         }
 
-        if (node.FormattingStorage is { } formatting)
+        if (HirTables.PlanOf(node).Formatting is { } formatting)
         {
             formatting.Active = false;
         }
@@ -122,8 +122,8 @@ public sealed partial class Binding
 
         if (node is IsKoto clause)
         {
-            clause.BoundConstraint = null;
-            clause.BoundRuntimeTest = null;
+            HirTables.WriteConstraint(clause, null);
+            HirTables.WriteRuntimeTest(clause, null);
         }
     }
 

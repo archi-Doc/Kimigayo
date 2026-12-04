@@ -40,7 +40,7 @@ public sealed partial class Binding
             for (var i = 0; i < container.ConstraintNodes.Count; i++)
             {
                 var clause = container.ConstraintNodes[i];
-                if (DeclaresConformance(clause) && clause.BoundConstraint is { } bound && this.DeclaresCopy(bound))
+                if (DeclaresConformance(clause) && HirTables.Constraint(clause) is { } bound && this.DeclaresCopy(bound))
                 {
                     this.RegisterCopy(clause, container, this.scopes[container], null);
                 }

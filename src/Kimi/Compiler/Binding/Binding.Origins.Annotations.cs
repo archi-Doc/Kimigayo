@@ -312,7 +312,7 @@ public sealed partial class Binding
                     if (result is not null)
                     {
                         input.BindingState = target.BindingState = BindingState.Resolved;
-                        target.BoundOrigin = result;
+                        HirTables.WriteMeaning(target, result);
                     }
                 }
                 else if (type?.Symbol is { Schema: not null } symbol)
@@ -327,7 +327,7 @@ public sealed partial class Binding
         {
             result = this.SlotAtUse(result, syntax);
             syntax.BindingState = BindingState.Resolved;
-            syntax.BoundOrigin = result;
+            HirTables.WriteMeaning(syntax, result);
         }
 
         if (result is null || !OriginVisible(result, syntax))

@@ -149,7 +149,7 @@ public sealed partial class Binding
         else if (input is { IsPointer: true })
         {
             this.retentionRawSources.Add((index, null));
-            this.AddRetentionAtom(new(index, Kind: null, Writable: false, OwnedOrigin(input), null, null), callable: false);
+            this.AddRetentionAtom(new(index, Kind: null, Writable: false, input.Origin, null, null), callable: false);
             var content = new RetentionAtom(index, RetentionKind.Content, Writable: true, null, null, null, Signature: declared, HiddenWritable: true);
             this.RetentionParts(input, content, OriginVariance.Covariant, callable: false);
         }
@@ -216,7 +216,7 @@ public sealed partial class Binding
             this.retentionAtoms.Add(here with { Carrier = type, Signature = null });
         }
 
-        this.AddRetentionAtom(here with { Origin = OwnedOrigin(type) }, callable);
+        this.AddRetentionAtom(here with { Origin = type.Origin }, callable);
         for (var i = 0; i < type.OriginArguments.Count; i++)
         {
             var position = ComposeVariance(variance, this.OriginArgumentVariance(type, i, this));
@@ -276,7 +276,7 @@ public sealed partial class Binding
     // borrow it is none, since a raw layer is no borrow and retains nothing there.
     private void RawSource(BoundType layer, in RetentionAtom at)
     {
-        if (this.ReadOrigin(layer, at) is null or { Kind: OriginKind.Unstated } && at.Kind == RetentionKind.Value)
+        if (this.ReadOrigin(layer, at) is null && at.Kind == RetentionKind.Value)
         {
             this.retentionRawSources.Add((at.Input, RetentionKind.Value));
         }
@@ -319,10 +319,10 @@ public sealed partial class Binding
 
     // SPEC 5.7 ("Reading a Field"): the Origin a raw layer of an input states as it is read at its position: a `during self` layer
     // (HoldsHolder: for a raw layer, the layer itself) the holder's, which past a dereference is the Origin of the nearest borrow above it
-    // (`at.Layer`) and by value none; any other layer the Origin it states (OwnedOrigin; Unstated for one its declaration writes without
-    // `during`).
+    // (`at.Layer`) and by value none; any other layer its own Origin, none for a raw layer (SPEC 5.7: it states no Origin, whoever
+    // writes it).
     private BoundOrigin? ReadOrigin(BoundType layer, in RetentionAtom at)
-        => this.HoldsHolder(layer) ? (at.Kind == RetentionKind.Value ? null : at.Layer) : OwnedOrigin(layer);
+        => this.HoldsHolder(layer) ? (at.Kind == RetentionKind.Value ? null : at.Layer) : layer.Origin;
 
     // A Closure part of a contract input as its body sees it (TyCtxt.ClosureEnvironment, DECISIONS R4-M148): its environment, read at every
     // Closure part, the call receiver's (RetentionInput) and a nested one's (RetentionParts); one that does not substitute is the

@@ -113,8 +113,8 @@ public sealed partial class TyCtxtTest
         "enum Cell\n    Some(raw/u8 during self)\n    None\n" +
         "func local(x: ref/i32) -> i32\n    let b = Block.init()\n    let c = Cell.None\n    return 0\n";
 
-    // Holders whose declarations write an Origin-less raw layer at some depth below them (DECISIONS BU-46): in a Field, a Tuple, a Type
-    // argument of a Field (Holder2, HoldOpt, HoldEnum, HoldTW, HFA, HOW, Hold2), a base clause (DerS, D2, D3 through B3's), beside a
+    // Holders whose declarations write an Origin-less raw layer at some depth below them (raw-c C1d: unmarked): in a Field, a Tuple, a
+    // Type argument of a Field (Holder2, HoldOpt, HoldEnum, HoldTW, HFA, HOW, Hold2), a base clause (DerS, D2, D3 through B3's), beside a
     // supplied argument (M), in a nested holder (H3), a pair slot's argument (HPSo) and its application `s/U` (HPU), a
     // Case payload's Tuple (EP) and a `during self` pointee (SB, HB2); then the twins whose layers a Type argument supplies.
     private const string DeclaredSource = "struct Wrap<E>\n    var value: E\nstruct Outer<P>\n    var w: Wrap<P>\nstruct RawBuf\n    var data: raw/u8\n" +
@@ -401,8 +401,7 @@ public sealed partial class TyCtxtTest
 
     // SPEC 5.7 (design-final §15; DECISIONS BU-24, BU-41): a raw layer an instance stores has the step of its declared Field Type or Case
     // payload under the instance's substitution, the step Holdings publishes at it (StepOf): `self`, the only Origin a raw layer
-    // states (S1-h44), the holder's own, also an inline Tuple's or fixed array's layer by its positions; the declaration states each with
-    // an Origin, so none states Unstated (RawStated); AdtDef's stored Types state none.
+    // states (S1-h44), the holder's own, also an inline Tuple's or fixed array's layer by its positions; AdtDef's stored Types state none.
     [Fact]
     public void AStoredRawLayerHasItsDeclaredStep()
     {
@@ -411,14 +410,13 @@ public sealed partial class TyCtxtTest
         Assert.Equal(
             [HoldStep.Own, HoldStep.Own, HoldStep.Own, HoldStep.Own],
             layers.Select(x => HeldStep(types, x.Instance, x.Part, x.Positions)));
-        Assert.All(layers, x => Assert.False(TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))));
         Assert.All([AdtDef.FieldType(types, p[3], 0)!, AdtDef.CaseTypes(types, p[4])![0]!.Components[0]], static x => Assert.Null(x.RawOrigin));
     }
 
     // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-24; R4's constraint 2): a raw layer a Type argument supplies, where the declaration states a
     // Type parameter or a pair layer (a Field, a Case payload, a Tuple or array element, or above the layer in a Tuple argument), is no
     // declared layer: the argument states no Origin (S1-h44), so it steps Address, never the stored cap, and a pair's raw case states none
-    // (SPEC 8.1.2). No declaration states such a layer (RawStated).
+    // (SPEC 8.1.2).
     [Fact]
     public void ARawLayerATypeArgumentSuppliesStepsByItsOwnOrigin()
     {
@@ -428,17 +426,15 @@ public sealed partial class TyCtxtTest
         Assert.Equal(
             [HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address],
             layers.Select(x => HeldStep(types, x.Instance, x.Part, x.Positions)));
-        Assert.All(layers, x => Assert.False(TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))));
     }
 
-    // SPEC 8.6.1, 8.2.3, 5.7 Calls (DECISIONS BU-50, PLAN G271): an instance's kept part completes an associated projection of a struct
-    // or enum subject by the subject's conformance, as a kept part of the subject: a binding the subject's declaration writes states
-    // Unstated (Src's, an enum subject's, DerI's base clause's argument, a nested binding's through Src3<Src>), one the subject's argument
-    // supplies carries that argument's mark (Src2<raw/u8>'s and Src3<Src2<raw/u8>>'s and SrcC<raw/u8>'s through a condition, none; below
-    // a Field `HA<Src2<raw/u8>>` or `HA<SrcC<raw/u8>>`, Unstated), a closed binding is itself (W<Src>'s i32). A declared part's own
-    // projections are completed before the mark: DerQ's `BaseI<Src2<raw/u8>.Item>` and DerF's `BaseF<Src2<raw/u8>.Item>` are written
-    // `raw/u8` layers, so `HA<DerQ>`'s and DerF's base Field state Unstated. A Case payload completes too (EH<Src>). AdtDef's view is the
-    // completed part WithoutRawOrigins and a body's read (StoredType) the same part without its mark, neither with an abstract part left.
+    // SPEC 8.6.1, 8.2.3 (DECISIONS BU-50, PLAN G271): an instance's kept part completes an associated projection of a struct or enum
+    // subject by the subject's conformance, as a kept part of the subject: a binding the subject's declaration writes (Src's, an enum
+    // subject's, DerI's base clause's argument, a nested binding's through Src3<Src>), one the subject's argument supplies (Src2<raw/u8>'s
+    // and Src3<Src2<raw/u8>>'s and SrcC<raw/u8>'s through a condition, also below a Field `HA<Src2<raw/u8>>` or `HA<SrcC<raw/u8>>`), a
+    // closed binding is itself (W<Src>'s i32). A declared part's own projections are completed: DerQ's `BaseI<Src2<raw/u8>.Item>` and
+    // DerF's `BaseF<Src2<raw/u8>.Item>` are `raw/u8` layers. A Case payload completes too (EH<Src>). AdtDef's view is the completed part
+    // WithoutRawOrigins and a body's read (StoredType) the same part, neither with an abstract part left.
     // A projection whose subject is a parameter (`unbound`'s HA<T>) or has an abstract part (`wrapped`'s HAd<Wrapping<T>>, whose
     // builtin Output the use's premise `T is PrimitiveInteger` decides) stays a projection; its closed instance HAd<Wrapping<i32>> completes it.
     [Fact]
@@ -466,15 +462,15 @@ public sealed partial class TyCtxtTest
         BoundType[] holders = [p[0], p[1], p[2], Kept(p[3]), p[4], p[5], derF!, p[7], p[8], Kept(p[9]), p[10], p[11], p[12]];
         Assert.Equal(
             [
-                "raw/u8 True", "raw/u8 False", "raw/u8 True", "raw/u8 True", "i32 False", "raw/u8 True", "raw/u8 True", "raw/u8 True", "raw/u8 False",
-                "raw/u8 True", "raw/u8 False", "raw/u8 True", "Wrapping<i32> False",
+                "raw/u8", "raw/u8", "raw/u8", "raw/u8", "i32", "raw/u8", "raw/u8", "raw/u8", "raw/u8", "raw/u8", "raw/u8", "raw/u8",
+                "Wrapping<i32>",
             ],
-            holders.Select(x => $"{TyCtxt.Name(Kept(x))} {TyCtxt.RawStated(Kept(x))}"));
+            holders.Select(x => TyCtxt.Name(Kept(x))));
         Assert.All(holders, x => Assert.Same(c.Binding.WithoutRawOrigins(Kept(x)), AdtDef.FieldType(c.Types, x, 0)));
         Assert.All(holders, x => Assert.Same(AdtDef.FieldType(c.Types, x, 0), c.Binding.StoredType(x.Symbol!.Adt!.Fields[0], x)));
         Assert.All(holders, x => Assert.False(AdtDef.FieldType(c.Types, x, 0)!.HasAbstractPart));
         var payload = types.StoredParts(u[1], out _)[Array.FindIndex(u[1].Symbol!.Adt!.Cases, static x => x is { Payload.Length: 1 })]!;
-        Assert.Equal("(raw/u8) True", $"{TyCtxt.Name(payload)} {TyCtxt.RawStated(payload.Components[0])}");
+        Assert.Equal("(raw/u8)", TyCtxt.Name(payload));
         Assert.Equal(BoundTypeKind.AssociatedProjection, Kept(u[0]).Kind);
         Assert.Equal("Wrapping<T>.Output", TyCtxt.Name(Kept(w[0])));
 
@@ -560,72 +556,7 @@ public sealed partial class TyCtxtTest
                 .Select(static x => $"{TyCtxt.Name(x.Item1)} {x.Item2.Kind} {x.Item2.Target?.Name}"));
     }
 
-    // SPEC 5.7 Calls, Fits (DECISIONS BU-46): a kept part states Unstated on each raw layer its declaration writes without `during`, so an
-    // instance's kept parts tell such a layer from one a Type argument supplies at any depth below it (RawStated): in a Field, a Tuple, a
-    // Type argument of a Field, a base clause (also an intermediate one's), beside a supplied argument, a nested holder, a pair slot's
-    // argument and its application `s/U`, a Case payload's Tuple and a `during self` pointee; never where the parameter's Type writes the
-    // layer (the twins) or for a layer stating an Origin. Holder2's kept Wrap is another Type than Outer<raw/u8>'s, which is the
-    // parameter's own Wrap<raw/u8>. AdtDef's parts are the kept ones WithoutRawOrigins and state no raw Origin, and no MIR local's Type
-    // states Unstated (MirValidator's Local row; MirCensusTest asserts it over the census).
-    [Fact]
-    public void ADeclarationStatesEachUnstatedLayerItWrites()
-    {
-        var (c, p) = DeclaredLayers();
-        var types = c.Types;
-        (string Name, BoundType[] Layers)[] rows =
-        [
-            ("rawBuf", [Part(p["rawBuf"], 0)]), ("holdTuple", [Part(p["holdTuple"], 0).Components[0]]),
-            ("holder2", [Part(Part(p["holder2"], 0), 0)]), ("holdOpt", [Payload(Part(p["holdOpt"], 0)).Components[0]]),
-            ("derS", [Part(Part(p["derS"], -1), 0)]), ("d2", [Part(Part(Part(p["d2"], -1), -1), 0)]),
-            ("d3", [Part(Part(Part(Part(p["d3"], -1), -1), 0), 0)]), ("b3", [Part(Part(Part(p["b3"], -1), 0), 0)]),
-            ("m", [Part(Part(p["m"], 0), 0), Part(Part(p["m"], 0), 1)]), ("holdEnum", [Payload(Part(p["holdEnum"], 0)).Components[0]]),
-            ("holdTW", [Part(Part(p["holdTW"], 0), 0).Components[0]]), ("h3", [Part(Part(Part(p["h3"], 0), 0), 0)]),
-            ("oh", [Part(Part(Part(Part(p["oh"], 0), 0), 0), 0)]), ("hpso", [Part(Part(p["hpso"], 0), 0)]),
-            ("hpu", [Part(Part(p["hpu"], 0), 0)]), ("hfa", [Part(Part(p["hfa"], 0), 0).Components[0]]),
-            ("ep", [Part(Payload(p["ep"]).Components[0].Components[0], 0)]), ("how", [Part(Payload(Part(p["how"], 0)).Components[0], 0)]),
-            ("hold2", [Part(p["hold2"], 0).Components[0]]), ("sb", [Part(p["sb"], 0).Components[0], Part(p["sb"], 0)]),
-            ("hb2", [Part(Part(p["hb2"], 0), 0).Components[0]]), ("outer", [Part(Part(p["outer"], 0), 0)]), ("wrap", [Part(p["wrap"], 0)]),
-            ("m2", [Part(Part(p["m2"], 0), 0), Part(Part(p["m2"], 0), 1)]), ("ps", [Part(p["ps"], 0)]), ("pu", [Part(p["pu"], 0)]),
-            ("hold", [Part(Part(p["hold"], 0).Components[0], 0)]), ("opt2", [Part(Payload(p["opt2"]).Components[0], 0)]),
-            ("derX", [Part(Part(Part(p["derX"], -1), 0), 0)]), ("arr", [p["arr"].Components[0]]), ("box2", [Part(p["box2"], 0).Components[0]]),
-            ("ow", [Part(Part(Part(p["ow"], 0), 0), 0)]),
-        ];
-        Assert.Equal(
-            [
-                "rawBuf True", "holdTuple True", "holder2 True", "holdOpt True", "derS True", "d2 True", "d3 True", "b3 True", "m True False",
-                "holdEnum True", "holdTW True", "h3 True", "oh True", "hpso True", "hpu True", "hfa True",
-                "ep True", "how True", "hold2 True", "sb True False", "hb2 True", "outer False", "wrap False", "m2 False False", "ps False",
-                "pu False", "hold False", "opt2 False", "derX False", "arr False", "box2 False", "ow False",
-            ],
-            rows.Select(static x => $"{x.Name} {string.Join(" ", x.Layers.Select(TyCtxt.RawStated))}"));
-        Assert.NotSame(Part(p["holder2"], 0), Part(p["outer"], 0));
-        Assert.Same(p["wrap"], Part(p["outer"], 0));
-        foreach (var holder in p.Values.Where(static x => AdtDef.IsStruct(x) || AdtDef.IsEnum(x)))
-        {
-            var erased = Stored(c.Types, holder).ToArray();
-            var parts = types.StoredParts(holder, out var parent).ToArray();
-            BoundType?[] kept = AdtDef.IsStruct(holder) ? [.. parts, parent] : parts;
-            Assert.Equal(erased.Length, kept.Length);
-            Assert.All(Enumerable.Range(0, kept.Length), i => Assert.Same(erased[i], c.Binding.WithoutRawOrigins(kept[i])));
-            Assert.DoesNotContain(erased, static x => x?.CarriesRawOrigin == true);
-        }
-
-        var seen = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
-        Assert.DoesNotContain(c.BuildMir().Bodies.ToArray().SelectMany(static x => x.Locals.ToArray()), x => x.Type is { } type && TyCtxt.StatesUnstated(type, seen));
-
-        // A kept Field (the kept base at -1), or the kept payload Tuple of an enum's Case `part`.
-        BoundType Part(BoundType x, int part)
-        {
-            var parts = types.StoredParts(x, out var parent);
-            return (part < 0 ? parent : parts[part])!;
-        }
-
-        // The kept payload Tuple of an enum's first Case with a payload.
-        BoundType Payload(BoundType x) => Part(x, Array.FindIndex(x.Symbol!.Adt!.Cases, static y => y is { Payload.Length: > 0 }));
-    }
-
-    // design-final §15 (DECISIONS BU-41, BU-46, BU-58): the kept parts allocate nothing when warm, also on one whose kept part states
-    // Unstated (Holder2's Wrap); so does StatesUnstated over the caller's scratch.
+    // design-final §15 (DECISIONS BU-41, BU-58): the kept parts allocate nothing when warm, also through a nested holder (Holder2's Wrap).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmStoredRawLayerReadAllocatesNothing()
@@ -635,31 +566,24 @@ public sealed partial class TyCtxtTest
         var holder2 = q["holder2"];
         var wrap = declared.Types.StoredParts(holder2, out _)[0]!;
         _ = declared.Types.StoredParts(wrap, out _);
-        var seen = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
-            if (TyCtxt.RawStated(types.StoredParts(p[3], out _)[0]!))
+            if (types.StoredParts(p[3], out _)[0] is null || types.StoredParts(p[5], out _)[0] is null)
             {
                 throw new InvalidOperationException("A stored raw layer's reads changed.");
             }
 
-            if (!ReferenceEquals(declared.Types.StoredParts(holder2, out _)[0], wrap) || !TyCtxt.RawStated(declared.Types.StoredParts(wrap, out _)[0]!))
+            if (!ReferenceEquals(declared.Types.StoredParts(holder2, out _)[0], wrap) || declared.Types.StoredParts(wrap, out _)[0] is null)
             {
                 throw new InvalidOperationException("A declared raw layer's reads changed.");
-            }
-
-            if (!TyCtxt.StatesUnstated(wrap, seen) || TyCtxt.StatesUnstated(types.StoredParts(p[5], out _)[0]!, seen))
-            {
-                throw new InvalidOperationException("The Unstated view changed.");
             }
         }));
     }
 
     // DECISIONS BU-24: a layer's stated Origin is one slot whose role its Semantics decides: Origin never reads a raw layer's, RawOrigin
-    // only a raw layer's, and a rebuild keeps both. The constructor stores Unstated in the raw role only (a kept part's mark of a layer its
-    // declaration writes, which RawStated reads; DECISIONS BU-46, the owner's 「許可して設計 1 (推奨)」 of 2026-10-27), and neither Unstated,
-    // Shared nor Holder in the borrow role; a pair binding keeps Unstated and drops a stated Origin; a raw Origin enters no instance key
-    // (R5-M39: Erase gives the unstated layer), nor AdtDef's view (WithoutRawOrigins).
+    // only a raw layer's, and a rebuild keeps both. The constructor stores neither Shared nor Holder in the borrow role; a pair binding
+    // drops a stated Origin; a raw Origin enters no instance key (R5-M39: Erase gives the unstated layer), nor AdtDef's view
+    // (WithoutRawOrigins).
     [Fact]
     public void ARawLayerKeepsItsOriginRole()
     {
@@ -669,15 +593,8 @@ public sealed partial class TyCtxtTest
         var borrow = types.Reference(SemanticsKind.Ref, BoundType.I32, origin);
         var pointer = types.Pointer(borrow);
         var stated = types.Pointer(BoundType.I32, origin);
-        var marked = types.Pointer(BoundType.I32, BoundOrigin.Unstated);
-        Assert.Equal((null, BoundOrigin.Unstated, false, true), (marked.Origin, marked.RawOrigin, marked.CarriesOrigin, marked.CarriesRawOrigin));
-        var seen = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
-        Assert.Equal(
-            (true, false, true, false),
-            (TyCtxt.RawStated(marked), TyCtxt.RawStated(stated), TyCtxt.StatesUnstated(types.Tuple([BoundType.I32, marked]), seen), TyCtxt.StatesUnstated(stated, seen)));
-        Assert.Equal((marked, types.Pointer(BoundType.I32)), (types.PairBinding(marked), types.PairBinding(stated)));
-        Assert.Same(types.Erase(types.Pointer(BoundType.I32)), types.Erase(marked));
-        Assert.Same(types.Pointer(BoundType.I32), c.Binding.WithoutRawOrigins(marked));
+        Assert.Same(types.Pointer(BoundType.I32), types.PairBinding(stated));
+        Assert.Same(types.Pointer(BoundType.I32), c.Binding.WithoutRawOrigins(stated));
         Assert.Equal((origin, null, true, false, true), (borrow.Origin, borrow.RawOrigin, borrow.CarriesOrigin, borrow.CarriesRawOrigin, borrow.CarriesAnyOrigin));
         Assert.Equal((null, null, true, false), (pointer.Origin, pointer.RawOrigin, pointer.CarriesOrigin, pointer.CarriesRawOrigin));
         Assert.Equal((null, origin, false, true, true), (stated.Origin, stated.RawOrigin, stated.CarriesOrigin, stated.CarriesRawOrigin, stated.CarriesAnyOrigin));
@@ -686,7 +603,6 @@ public sealed partial class TyCtxtTest
         Assert.Same(borrow, types.Rebuild(borrow, [BoundType.I32], borrow.Origin, []));
         Assert.Same(stated, types.Rebuild(stated, [BoundType.I32], null, []));
         Assert.Same(types.Erase(types.Pointer(BoundType.I32)), types.Erase(stated));
-        Assert.Throws<InvalidOperationException>(() => types.Reference(SemanticsKind.Ref, BoundType.I32, BoundOrigin.Unstated));
         Assert.Throws<InvalidOperationException>(() => types.Reference(SemanticsKind.Ref, BoundType.I32, BoundOrigin.Holder));
     }
 

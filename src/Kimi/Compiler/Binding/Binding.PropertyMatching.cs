@@ -116,10 +116,13 @@ public sealed partial class Binding
         {
             var signature = new FnSig(implementation);
             if (selection.DeclaringType is null || this.WrittenSignaturePart(signature, signature.InputCount + 1) is not { } storageType || // the Field, as written
-                this.PartTypeIn(storageType, selection.DeclaringType, scope) is not { } field)
+                this.PartTypeIn(storageType, selection.DeclaringType, scope) is not { } stored)
             {
                 return ConstraintProof.Unknown; // An early Unknown (R2.1): every later part reads the Field's Type.
             }
+
+            // SPEC 5.7 Reading and Writing a Field: a bridge reads and writes the Field's Place as `raw/T`, whatever layer it holds.
+            var field = this.ReadHolder(stored);
 
             var getter = requirement.Kind == PropertyAccessorKind.Get;
             var held = this.heldPairs; // The held sink's mark (RestsOnHeld): a bridge fit that read a held pair is Unknown.
@@ -131,8 +134,10 @@ public sealed partial class Binding
             if (!getter)
             {
                 kind = PropertyWitnessKind.StorageSet;
+                // SPEC 11.9.2, 5.7 Writing a Field: the bridge writes its input where no unsafe context can enclose it, so a write that
+                // needs one (WritesHolder, the unsafe-context write rule's judgment) refutes it.
                 proof = input is not null && implementation.Property.Declaration.DeclarationKind == PropertyDeclarationKind.Var &&
-                    SignatureEquals(input, field, requirement.Binder, implementation.Binder) &&
+                    !this.WritesHolder(stored, null) && SignatureEquals(input, field, requirement.Binder, implementation.Binder) &&
                     this.IsSubtypeAt(input, field, requirement.Binder, Bridge()) && ReferenceEquals(result, BoundType.Unit) ?
                     this.RestsOnHeld(held, ConstraintProof.Proven) : ConstraintProof.Refuted;
             }

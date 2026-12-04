@@ -5267,6 +5267,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
     layerless-ok, V), while DepthLimit's existing non-raw rows keep their cells (`first`'s h is read at a layerless key, but g is
     reached only at the first step), and a key mixing the stop with a borrow keeps the step's Place Type and the limit (the I guard
     `mixedKeyBad` at 40, twin d40-mixkey-bad: the limit alone rejects it; rows and comment in b3e8657068).
+  - That amendment is superseded in part by R7-M242: no past entry exists at a raw layer stating no Origin, so no none record is
+    read past one, and `Stops` reads only the past entries a key has (`PastCount`).
 - **R4-M155 A failed comparison's record reads the comparison's one fact, produced once where it is judged (G216 (a) U2.1)**
   (2026-10-31; superseded in part by R4-M162; amended by R4-M161; amended in part by BU-221 (PLAN G913: a failed solve's bound names
   a variable's representative, not only fixed ends) and by R4-M213 (G379 (a): a Closure's erasure fit reads the structural part);
@@ -8077,6 +8079,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     element's Place may also be read punned at another element's raw layer (as past a holder, `ReadPart`); no valid row moved by it
     (PLAN G1361: p3CrossU8Ok, a valid by-value Tuple form, rejected on dev before this unit as after it).
   - Amended by R7-M217 (A4, f68a00a926): the punned arm (`Reach.Punned`) goes.
+  - Superseded in part by R7-M242: past a raw layer without an Origin (Its) no node is given at the key, no layer a declaration
+    states (`PastLayer.Any`) keeps the declared step, and `ReadAt` reads on at no Its layer; from raw-c C1d only an exclusive borrow
+    is a reading layer.
 - **R4-M244** (2026-11-24; the Middle; G1276, Q-753, D-1250; Major, an acceptance mover, class 1; design `middle\notes\g1276-design.md` Revision 1a (E-a with N-0) and 1b, review g1276r ACCEPT WITH CONDITIONS; Revision 1c `middle\notes\g1276-rev1c.md` after the implementation review g1276ir's B1, N1 and N2; amends R4-M234's representation and R4-M235's outcomes) G1276: a lent position keeps the body Place each step applies to; an owner step past a Deref is that Place's entry: superseded by R7-M195 (A3a, faf85df2ae); full text: 715ff9007.
 - **R4-M245** (2026-11-24; the Middle; G841c, Q-755, D-1253) Rule 4 at a call's result: superseded by R7-M195 (A2, 023f326cf3); O-524 (a) and
   O-528 (a) are superseded by O-609's S2: a raw layer stating no Origin retains nothing, and a call stores nothing through its own
@@ -9365,7 +9370,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     derivation). Open: A's `IsDerived` widening for an associated specification's record.
 - **BU-24** (superseded in part by BU-30, BU-34, BU-39, BU-41, BU-46, BU-113 (G160-2b's rejected binder cap), BU-166
   (`BorrowRawPlace`'s declared-result fit deleted; `RawAnchor`), BU-242 (G212: a Move of an enclosing Place is a read;
-  `JudgeHolderAccess`); amended by R5-M164)
+    `JudgeHolderAccess`), R7-M242 (the `Unstated` kind, `OwnedOrigin`, `UnstatedRelation` (rulings S4) and contracts comparing raw
+  Origins by subtyping); amended by R5-M164)
   (2026-10-22; designs A′ and B′, design-final
   §14 "B′+"; unit bu20 C1a; CR-R2) A raw layer's Origin (SPEC 5.7) is a role of its own: `BoundType.RawOrigin` beside `Origin`, one
   slot whose role the Semantics decides (0 B; B′'s +8 B field is not taken). `Origin` never reads a raw layer's; `RawOrigin` only a raw
@@ -9992,7 +9998,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     CallPlan (extra state while retaining the redundant Group), or a new IR/table. The existing view row corrects the public subject
     without another allocation; removing Group work is expected to preserve compilation and native costs.
 
-- **BU-34 A pair slot binds a raw argument without its Origin** (amended by BU-46: Unstated in kept parts) (2026-10-25; designs A and
+- **BU-34 A pair slot binds a raw argument without its Origin** (amended by BU-46, which R7-M242 supersedes: no kept part states Unstated, so P1 holds without its kept-part exception) (2026-10-25; designs A and
   B, B's structure with A's name; unit bu34) SPEC 8.1.1's raw row, which the owner kept (R4-M117 item 4, 「推奨の通り、落とす規則を残します。SPEC
   は変えず、Binding を SPEC に合わせます。」): a `raw/T during o` argument fits a pair by dropping its Origin, so the slot binds `raw/T`, which its
   original `s/T` denotes (8.1.2). Binding kept the argument whole: it rejected valid forms (`Holder<raw/i32 during x>.init(v: q)`, `q`
@@ -10500,69 +10506,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Superseded in part by BU-96 (2026-11-05, G421): a value call's failed acquisition stops none of its other judgments, so that
     UnprovenOriginRelation_Kd is published beside Binding's TransferRequired_Kd. It no longer holds for the refused input (R7-M95's E4a-4 line): `g(x@follow)` records TransferRequired_Kd alone; another
     input's relation is still published beside it.
-- **BU-46 A kept part states Unstated on each raw layer its declaration writes without `during`: `Binding.WithUnstatedOrigins`,
-  `TyCtxt.RawStated`** (amended by BU-58: the Local row's walk enters each part once) (2026-10-27; design 1 revision 1 with design 2's
-  findings; PLAN G148 (1), U0's revision, unit bu50; class Full; the owner at the choice, 「許可して設計 1 (推奨)」, 2026-10-27) SPEC 5.7 Calls
-  decides an Origin-less raw layer per parameter: the write fact unless the parameter's Type expression writes it (a Type argument's or
-  a pair slot's argument's included), also below the holder. BU-41's kept parts carried nothing for such a layer and a nested instance
-  is interned (`Wrap<raw/u8>` below `Holder2.b` and below `Outer<raw/u8>.w` is one Type), so `RawSupplied`, answering per nested
-  instance, read a layer a declaration writes in a Type argument of its own Field, Case payload or base clause as supplied (R4-M147's
-  Known limits, an unsound acceptance on the MIR). An answer relative to the route in A5 is order-dependent under the walk's per-Type
-  memo (design 1's (A): `G<raw/u8>` None, `G2<raw/u8>`, its Fields swapped, Through), and a memo keyed by route is unbounded (V16).
-  - Decision (the mark): `Binding.WithUnstatedOrigins(declared)` (Binding.Storage.cs) is the declared Type with each raw layer it
-    writes without `during` stating `BoundOrigin.Unstated`, the Origin such a layer counts as stating (5.7 Fits); a layer stating an
-    Origin, an abstract part but a pair binder's application `s/U` (whose `U` the declaration writes) and a callable are kept as written,
-    and an Unbound layer, a reported error's dependent, is not marked. `Substitute` keeps `StoredType(WithUnstatedOrigins(written),
-    owner)` for `Parts`, `PartsBase` and the Case payload Tuples (`KeptType`, the one producer); `Fields`, `Cases` and `Base` stay
-    their `WithoutRawOrigins`, so AdtDef's view is unchanged (the same Types by reference). No kind and no cache: the mark is formed in
-    each instance refill, linear in the declared part. The kept Type now tells the holders apart (Holder2's `Wrap<raw/u8 during
-    Unstated>`, Outer<raw/u8>'s the parameter's `Wrap<raw/u8>`), so every answer is a function of the kept Type and A5's memo stays sound.
-  - Provenance follows the binding (revision 1's one rule for review 1's B1): substitution copies a layer with its mark (a Type slot's
-    argument, a component); both pair formations, 8.1.1's `s/T` and 8.1.2's `s/U`, read W only through `TyCtxt.PairBinding(W)`, the
-    one exception, which drops a stated Origin and keeps Unstated; `ApplySemantics` forms a concrete `s/U` as `Rebuild(PairBinding(W),
-    [U], a borrow's annotation)`, `Form`'s Type for every unmarked W (R4's assertion over 1,500 tests). So `HPU { p: PU<raw/u8> }`'s
-    `v: s/i32` is `raw/i32 during Unstated`, its parameter twin `PU<raw/u8>`'s `raw/i32`.
-  - Readers: `StepOf` steps Unstated as Unstated (members complete and empty, as before); `TyCtxt.RawStated(layer)`, a read of the
-    layer Type (total, allocation-free), replaces `RawSupplied` and `StoredSupplied` in A5's `Past` (R4-M151).
-  - Confinement (review 2's N4): Unstated stands only on raw layers of kept parts and of the nested instances and pair arguments they
-    reach; `BoundType`'s constructor admits it in the raw role only; kept parts are read only by walks returning facts (`StoredLayer`,
-    retention's `Held` and `Stores`, A5's `Holding`), so no relation, premise, obligation or row is formed from it (design-final §13 A2
-    holds as written). MirValidator's `Local` row reports a local whose Type states Unstated (`TyCtxt.StatesUnstated`, gated by
-    `CarriesRawOrigin`, an indexed walk) as `InternalInvariant_Kd` in every configuration, so a leak, which would make A5 read a
-    parameter's or local's layer as a declaration's, fails where it would change a verdict. `TyCtxt.Name` prints the unmarked spelling.
-  - Invariant (N2): no declared part writes a Semantics family; a family comes only from an expression's adaptation, and a Field
-    initializer's adaptation forms a `SemanticsApplication` (review 2's eight forms). `WithUnstatedOrigins` throws InternalInvariant on
-    one instead of keeping it unmarked, where a family case would read as the parameter's (a silent unsound acceptance).
-  - Retention needs no stated or supplied reading (N3): rule A (5.7 Calls' last sentence) governs every Origin-less layer a call may
-    write, whoever wrote it; rows are equal with and without the mark.
-  - The owner's decisions (verbatim above): BU-24 C1b's Q-O2 clause ("only in relations and their records, never stored") departs for
-    raw layers of kept parts only; `BoundType`'s constructor admits Unstated in the raw role (`TyCtxtTest.ARawLayerKeepsItsOriginRole`:
-    `Pointer(I32, Unstated)` forms, a borrow stating it still throws); BU-34's P1 gains a kept-part exception (there one SPEC Type is two
-    interned Types, `PS<raw/u8 during Unstated>` and `PS<raw/u8>`; AdtDef's view, signatures and bodies keep P1, and R4-M117 item 4's
-    drop rule stays for stated Origins); the raw-role ratchet grows by two sites (`Binding.Storage.cs` 2 to 3, `TyCtxt.Raw.cs` 0 to 1).
-  - Supersedes: BU-41's TyCtxt bullet (`RawSupplied`, and "A walk reads a layer … only through these three on the instance holding
-    it": `RawStated` reads the layer) and its reason that only the part before erasure distinguishes holders (for an Origin-less layer
-    the mark does); amends BU-24 C1b's Q-O2 clause, the RawOrigins invariant "never in a Type" (now: never in any Type but a kept part's
-    raw layer, never in AdtDef's) and BU-34's invariant (TyCtxt.cs's head: but Unstated in kept parts).
-  - Rejected: (A), a chain in `Past` (order-dependent, above; it also needed a position grammar and a frame stack in A5); the Limit at
-    every nested supplied layer (`Unsupported_Kd` on valid twins: `Outer<raw/u8>`, `Hold<raw/u8>`, `Opt2<raw/u8>`, `M2<raw/u8>`); a
-    dedicated OriginKind (two names, one concept); a `BoundType` bit (moves no rule, an eleventh `Intern` parameter); marking the
-    declared Field Types themselves (changes AdtDef's view, Hover and identity); marking after substitution (cannot tell a written
-    layer from a supplied one); design 2's memoized `Stated` (a second stored form) and its second carrier at the family arm
-    (`BinderLayer`: a second fix for one symptom, and no kept part reaches a family).
-  - Not covered: G271 (`HA<S> { x: S.Item }`: `Substitute` leaves an associated projection uncompleted; completing it adds a second
-    producer of the mark, an associate binding a declaration writes); `sharedSupplied` (a layer stating a slot inside a nested argument,
-    `HS {s} { b: Wrap<raw/i32 during s> }`, stays R4-M147's Limit); the default pipeline accepts the stated forms until R6-check (it
-    reads AdtDef's view).
-  - Cost: Warm: `Bind(Final)` and 39 guard walks over marked holders allocate 0 B (also
-    `TyCtxtTest.AWarmStoredRawLayerReadAllocatesNothing`). No slowdown.
-  - Amended by BU-232 (PLAN G964, F's G964 ruling 7, F1): past the holder that a raw layer of the callee's kept binding addresses,
-    no declaration's `Holds Any` statement applies, the holder's own Type's included, unless the declaring code acts there
-    (`StorageAt.Routed`); the holder itself is still written as that hidden layer states it, and a declaration shown to the call
-    keeps its statement.
-  - Superseded in part by R7-M195 (B1a, 46b8dec161): `Held`'s `unbounded` (the `Holds Any` read at Address), `RawReach`'s hold of no Type, N3's "rule A governs
-    every Origin-less layer", and BU-232's amendment of BU-46.
-  - Superseded in part by R7-M223 (A3b): in A5, Unstated's `RawStated` Any reading by `Past`.
+- **BU-46** (2026-10-27) A kept part states Unstated on each raw layer its declaration writes without `during`: superseded by R7-M242; full text: 2f0114c5f.
 
 - **BU-48 An unavailable C layout is judged by Layout and reported at each by-value use of the checked set at check on every pipeline;
   Binding publishes the declaration facts; a constructor's construction receiver is no use** (2026-10-27; superseded in part by
@@ -10743,6 +10687,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (it instantiates the binding by `StoredType`, without the mark); marking inside a projection's subject and Contract arguments
     instead of completing first (a second rule beside BU-46's); a (projection, scope) or Type-set guard (an expanding specification
     never repeats a Type); a mode on the completion for the read form (the read form is the kept part without its marks).
+  - Superseded in part by R7-M242: the marking step in `KeptType`'s chain (`WithUnstatedOrigins`, BU-46's one producer), the read form
+    `PartType` (`WithoutUnstated(KeptType)`), the "Clarification of BU-46" bullet and the conformance proved on a marked subject;
+    readers outside a body read `KeptType` through `StoredType`, a body `PartTypeIn`; the one producer and its completion stand.
 
 - **BU-43 Where no source supplies a candidate, a join's Type is formed part by part; a call classifies such a join's results by
   position; Never supplies nothing at any position** (2026-10-26; superseded in part by BU-78, BU-79, BU-97 and BU-284; PLAN G159 (2), unit bu47; SPEC
@@ -11269,6 +11216,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Open (PLAN G309): with raw leaves (`raw/i32 during static`, `raw/i32 during s`) the chain reaches Binding's raw-Origin walks, still
     exponential; their TypeDagScalingTest rows are Explicit until G309.
   - Amended by R4-M181 (PLAN G416 U2): `TyCtxt.RawMembers` takes a Holdings read's key, and its positions form goes.
+  - Superseded in part by R7-M242: the Local row's walk (`TyCtxt.StatesUnstated` over MirValidator's scratch) and
+    `WithUnstatedOrigins`' mark memo go with the mark.
 
 - **BU-59 A premise source's own check is published on its source, `BindingSymbol.SourceState` and `SourceCause`, in rounds of a fresh
   capability epoch, each in the reverse of the previous round's order** (2026-10-30; PLAN G170 N6 under C1 §5, unit U1, bu74; the
@@ -21406,6 +21355,10 @@ structure is recorded here by the unit that first implements it.
   - Progress (R7-P11e, 2026-12-03, Back; b1edb9d9fd): the `TryKoto` arms are deleted; a `try` binds through its try plan (R7-M227).
   - Progress (R7-Y4 b, 2026-12-04, Front; 4d2c44d6ca): FunctionKoto's ClosureDefinition, ClosureAsCreated and ClosureStorage and BaseReferenceKoto.BasePath (R5-M190's 38th member) are deleted; their readers take BoundClosure.Of, SemanticQuery.ClosureOf and HirTables.ClosureStorage (R7-M167); 28 Koto members keep [Transitional("R7")].
   - Progress (R7-Y4 f, 2026-12-05, Front; f7355ad6f2): ArrayLiteralKoto.FillCount and ForKoto.Mode are deleted, and ForKoto.EntryCall and ForKoto.Iteration lose their setters; their readers and writers take HirTables.FillCount, Mode, EntryCall and Iteration and their writers (R7-M167), MirBuilder.Expansions included (the Middle's consent); EntryCall's and Iteration's getters stay for CallPlan.Of's ForKoto arm until R7-Y4 c1; 26 Koto members keep [Transitional("R7")].
+  - Progress (R7-Y4 c1, 2026-12-05, Front; 8ca314bb42): BinaryKoto's ArithmeticStorage, ArithmeticCall, ComparisonStorage, ComparisonActive and ComparisonCall, UnaryKoto's ArithmeticStorage and ArithmeticCall, MemberAccessKoto.IsDirectStorage and ForKoto's EntryCall and Iteration are deleted; their readers and writers take the HirTables accessors and writers (R7-M167), CallPlan.Of reads every fact through HirTables (its operator arms compose the calls), and the raw plan-row writes of a write's Mode, an index's selection and a discard's Flag take HirTables writers; 16 Koto members keep [Transitional("R7")].
+  - Progress (R7-Y4 g, 2026-12-05, Front; f854058346): InvocationKoto.CallStorage is deleted; its readers and writers take HirTables.CallStorage and WriteCallStorage (R7-M167), each get-or-create a read, then on null a create and a write, and each object-initializer write a statement after the call's construction; 15 Koto members keep [Transitional("R7")].
+  - Progress (R7-Y4 e, 2026-12-05, Front; 014965ecc and acd0826db): IsKoto.BoundConstraint and BoundRuntimeTest are deleted; their readers and writers take HirTables.Constraint, WriteConstraint, RuntimeTest and WriteRuntimeTest (R7-M167), each property pattern a type pattern with a variable and then the accessor, and SemanticQuery.ConstraintOf and RuntimeTestOf read the accessors; 13 Koto members keep [Transitional("R7")].
+  - Progress (R7-Y4 h, 2026-12-05, Front; 56e3164fc and 4ec8b2b1c): Koto.BoundOrigin, ErasedFunctionType, FormattingStorage, Formatting and BoundMeaning are deleted; their readers and writers take HirTables.Meaning (as BoundOrigin), WriteMeaning, ErasedType, WriteErasedType, PlanOf(n).Formatting and HirTables.Formatting (R7-M167); FormattingKoto.Resolve is deleted and BoundFormatting.Node writes its nodes' Type and state (R1-a, R7-M214 amended), so Parsing writes no Binding row and ArchitectureRulesTest's Parsing semantic-slot row is a zero row; 8 Koto members keep [Transitional("R7")].
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
@@ -34248,6 +34201,8 @@ Closure row of `MirCases.Branch`).
     keeping `UnsatisfiedOriginRelation_Kd` (invented Origin evidence once C1b lands); a lint-time recomputation; a Koto-keyed set or
     a bool for one record per node (the report's key keeps it); `RawClaim` reuse; h44's read rule at C1a (it would reject I11's
     `during` reads early); the initializer node as a Field write's node (the declaration locates the write and the construction).
+  - Amended by R7-M242: `WritesHolder` is the write rule's one judgment; `JudgeHolderWrite` records it at a write expression and the
+    standard `set` bridge reads it.
 - **R7-M206 The lint walk is the last step of every Final pass, over the running pass's modules** (Front, 2026-12-03; raw-c C1a
   commits A and B; F's RC-F42 item 3 and RC-F45 on `artifacts/units/raw-c/c1a-library-lint.md`, design D2) SPEC §5, 5.3, 5.7 (S1
   h31), 7.6, 14.3. Supersedes in part R5-M31; extends R8-M53 (as amended by PLAN G1684).
@@ -34829,8 +34784,10 @@ Replace with:
   - **Removal condition:** R9's ArgumentPart units land: the argument binder's position input becomes a part, a node or a prepared
     input keyed by (call, position), on every binder path (`ArgumentPart`, `PartAt`, `CallTarget.Prepared`; the design's (S)-op-1 to
     -3, about +475/−375); then both classes go with their class tests (Binding.Expressions.cs, Binding.Hir.Adjust.cs,
-    Binding.Transfers.cs) and ArchitectureRulesTest's `FormattingKoto.cs=2` row entry. R9's exit gate (the R7 plan §10.3 item 1, no
-    `[Transitional]`) enforces it.
+    Binding.Transfers.cs). R9's exit gate (the R7 plan §10.3 item 1, no `[Transitional]`) enforces it. Amended by R7-Y4 h (R1-a,
+    2026-12-05, 4ec8b2b1c; F's Y4-7 item 3, B's yes): BoundFormatting.Node writes a FormattingKoto's Type and state, and
+    FormattingKoto.Resolve is deleted, so Parsing writes no Binding row; ArchitectureRulesTest's `FormattingKoto.cs=2` row entry
+    went then, and its Parsing semantic-slot row is a zero row. The six prepared operands keep their nodes until R9.
   - **Consequences for R9's ArgumentPart design:**
     - The prepared position has three names: `CallPlan.Evaluated` (Binding's plan), `BoundFormatting.Prepared` (formatting's writer of
       it) and MIR Call's `prepared`. In MirBuilder `prepared` already names a default template's prepared parameters (`this.prepared`
@@ -35130,14 +35087,14 @@ Replace with:
     - **Stated raw layers, FIRST A3b (raw-c ruling 90; commit 2's moves, found by commit 5's whole suite, set by commit 6 4ddb309ec6):** ClosureResultOriginTest `AReturnedClosureKeepsItsImagesInARawLayer`'s a17_bad, a17_static_bad, a18_bad and a20_raw_receiver_ret_bad lose their CLC at the local's declaration (a20: `let outer`), MIR side and published (V-h13: the returned or stored image is a raw pointer, which carries no Loan); each stays I by its UnsatisfiedOriginRelation_Kd, which the stated `during` still requires until C1b (STATUS). w1_raw_retain_bad (`var t: raw/i32 during lr`) is V and accepted (S2-h13 "alone"; S2-h2: a raw layer is no borrow in what may retain it; S1-h16: 5.7 Calls' retention is gone); its name keeps "bad" as history. The consent probe s4min loses its CLC 7:5 (V-h13: s.p, a raw pointer, carries no Loan); its IOB 2:19 (a Phantom slot) and ODL 8:5 stay, so it is still rejected (no test row).
     - Internal facts: MirTypesTest (and .Entries) raw rows fall to None, wDeep40/limitDeep40 to Deep; TypeDagScalingTest's 12 answers (counts; bounds unchanged). Commit 4 adds `uniqIterator`, `fixed`, `window` and `entries` at None (review-l1bu N1, review-l1a N1; 5,990/0 at 459cc1d21e's tree).
   - **Named stays at A3b** (ruling 86), each V and still rejected, citing PLAN G1742 unless noted:
-    - `MirBorrowsTest.ACallStoreFollowsSpecsPerArgumentRule`'s "iterated: refs@ref" ×2 and "exclusiveElements: exclusive", and `MemberThroughLayersTest.FieldsAndTupleElementsAreSelectedThroughLayers`' CLC (rows 1-3; commit 4's comments);
-    - the consent cells e3ForRawItemOk 9:10, e3ForRefItemBad 9:10 (its 8:5 is I and stays), e4ClosureForRawOk 10:14 (its `Unsupported_Kd` 8:13 is G1682's), e4ClosureForRefBad 10:14 (its 9:9 is I) and e3p-safe 9:10 (cells on the head CLI);
+    - `MirBorrowsTest.ACallStoreFollowsSpecsPerArgumentRule`'s "iterated: refs@ref" ×2 and "exclusiveElements: exclusive", and `MemberThroughLayersTest.FieldsAndTupleElementsAreSelectedThroughLayers`' CLC (rows 1-3; commit 4's comments); moved by R7-M242 (FIRST C1d; M's raw-c ruling 99);
+    - the consent cells e3ForRawItemOk 9:10, e3ForRefItemBad 9:10 (its 8:5 is I and stays), e4ClosureForRawOk 10:14 (its `Unsupported_Kd` 8:13 is G1682's), e4ClosureForRefBad 10:14 (its 9:9 is I) and e3p-safe 9:10 (cells on the head CLI); moved by R7-M242 (FIRST C1d; M's raw-c ruling 99; the Bad cells keep their labelled I records);
     - u2-rawfield-V-pub 14:10 and p5ring's CLC 10:5 rest on their own stated layer (PLAN G339), not on PLAN G1742: they end at C1b.
     - **The L1b prediction is withdrawn** (ruling 86 item 1): the iterator records stand with `raw/E during source` (commits 2, 3) and with L1b-u's plain `raw/E` (the merge), so no L1b unit is predicted to move them.
   - **Not a move: layerOutlived** (commit 2 moved it, commit 5 restores it; raw-c ruling 88): `MirBorrowsTest.ACopyOrBorrowOfADuringSelfLayersEnclosingPlaceIsPrecise` keeps "layerOutlived: var y: i32 = 1" (I by 15.6 Liveness: r, a borrow of b's raw part b.data, carries a Loan on a Place overlapping b). Whether a borrow of a raw part should be exempt is in `raw-c/open-questions.md` for U10's scrutiny (ruling 88 item 3), not in this entry.
   - **P0 notes** (ruling 83 item 5): readwhole and rawagg are accepted on A3b's base, so they no longer discriminate; no replacement is owed. u1/u2 were defective twins; their `-pub` copies replace them.
   - **I guards unchanged:** refPartUse, slotGet, beside/loanField `z = 5`, F8 `live`, the A0 guards and I1-I17.
-  - **Supersedes:** R4-M147 in part (every raw-layer row but Own: an Exclusive layer's pointee and members' referents, Static, Unstated and a raw layer outside an instance; and the Limit, `MirWrites.Limit` with its located `Unsupported_Kd`; its Own row stays, BU-91, Q2 (a)); BU-46 in A5 in part (Unstated's `RawStated` Any reading by `Past`); R4-M204 in part ("`Leading`'s Some payload stays in `Designates` until A3b"); R4-M170 in part (its Writable at a raw layer, viaUniqMixed's move); R4-M183 in part (a store through a stated raw layer still writes what its Origin covers, `Cover`, until C1b, but the raw holder keeps nothing afterwards, so a later raw read is no conflict: class S, O-606, O-609); R7-M217's temporary-structure line for `Designates`' leading chain (removed by A3b commit 3 cd8d296dd6); and **R4-M151 whole** (class W: A3b's commit 2 removes `Past`'s Any arm; its rule rested only on S1-h16 plus BU-46; the write fact stays for `Loan<>`, owning and safe-reference layers). No R4-M241 line (A2's row and R7-M195 already supersede it). R7-M183 becomes a short line (G1301's closing, D-1600).
+  - **Supersedes:** R4-M147 in part (every raw-layer row but Own: an Exclusive layer's pointee and members' referents, Static, Unstated and a raw layer outside an instance; and the Limit, `MirWrites.Limit` with its located `Unsupported_Kd`; its Own row stays, BU-91, Q2 (a)); BU-46 in A5 in part (Unstated's `RawStated` Any reading by `Past`; completed by R7-M242, which supersedes BU-46 whole); R4-M204 in part ("`Leading`'s Some payload stays in `Designates` until A3b"); R4-M170 in part (its Writable at a raw layer, viaUniqMixed's move); R4-M183 in part (a store through a stated raw layer still writes what its Origin covers, `Cover`, until C1b, but the raw holder keeps nothing afterwards, so a later raw read is no conflict: class S, O-606, O-609); R7-M217's temporary-structure line for `Designates`' leading chain (removed by A3b commit 3 cd8d296dd6); and **R4-M151 whole** (class W: A3b's commit 2 removes `Past`'s Any arm; its rule rested only on S1-h16 plus BU-46; the write fact stays for `Loan<>`, owning and safe-reference layers). No R4-M241 line (A2's row and R7-M195 already supersede it). R7-M183 becomes a short line (G1301's closing, D-1600).
   - **Temporary structure** (stop S1, option (a)): `MirTypes.HoldsLoans`' `List<RawMember> members` parameter is unread from A3b. Owner the Middle; removed by C1c P3 with `RawMember`. Reach's `members` field is, from raw-c C1b-3 (which removed `Cover`, its other reader), only HoldsLoans' unread argument; C1c P3 removes it with `RawMember`.
   - **Open issue.** PLAN G1742 (Q17 class 3): an exclusive `for` over a collection whose element Type may hold a Loan leaves the Subject Loan in the collection; its route is `next`'s store (ruling 87), not a raw-layer route (L1b-u's plain layer keeps it).
   - **Q5.** Net sizes are in each commit's message (bf7e83755a, a7e7916d64, cd8d296dd6, 459cc1d21e, 103650e699, 4ddb309ec6).
@@ -35812,8 +35769,8 @@ Replace with:
     it", is met; its BU-58 tests' rows moved into TyCtxtTest.Holdings, `AStoredPartsEntriesCarryTheTypeItsDeclarationWrites`) (P3).
   - **Remaining contract:** a raw layer's `during` is the owning mark (`WrittenRawOrigin`, `FailOrigin`); `StepOf` gives Own at Holder,
     else Address; `SelfAdmitted`; `ReadHolder` reads a `during self` layer as `raw/T` everywhere (the Field initializer and `PayloadTypeAt`
-    included, so G1712's temporary is gone and R7-M205's "Temporary" line is answered); `UnstatedRelation` and BU-46's mark stay (P3's
-    checks, G1784, G1785).
+    included, so G1712's temporary is gone and R7-M205's "Temporary" line is answered); `UnstatedRelation` and BU-46's mark stayed (P3's
+    checks, G1784, G1785); R7-M242 removed both.
   - **Departures from the design, each ruled:** Stop 1 (MirSteps/MirOrigins stay), Stop 3 (Borrows before Keepers), Q-M1 (b) with F-3;
     RC-F111: `Reached`'s raw arm states no Origin (S1-h44's reading), since D's "returns null" check fired on Unstated at kept parts,
     whose `PlaceKeys` readers read only `Dereferences`; P3: check A1 failed (family A stays) and family B moves A5 records (it stays).
@@ -35825,6 +35782,93 @@ Replace with:
     raw limit row; B1d §1.4's stated rows; G147 rulings 75-76 (raw fits); BU-34's scratch part and BU-283's `TyCtxt.PairBindings` mention;
     R7-M119 E4c's Phantom raw slot (the Phantom arm and `failing` went; Reason 1's layout `uniq | index << 8` stays); R7-M205's "Temporary"
     line; R7-M223's `HoldsLoans` `members` temporary structure (removed); R7-M238's `Binding.WrittenAt` temporary structure (removed).
+- **R7-M242 raw-c C1d: BU-46's mark, the Address layer's reach and the Unstated relations removed** (Front with Middle (A5),
+  2026-12-05; Major, an acceptance mover; Q-1076, D-1658; raw-c C1d P1 d018480c1 (A5, M's files), P2 c30a1620c7, P3 ed010eb08 and
+  d070c358a (comments); the owner's C plan, O-603; design `artifacts/units/raw-c/design-c1d.md` r1.1; F's RC-F114 to RC-F118; M's
+  raw-c rulings 95 to 99) SPEC 5.7 (S1-h44, S1-h16), 15.6.4 (S2-h2), 15.3.5, 5, 11.9.2.
+  - **P1, A5's Address class (MirBorrows, M's files; M's ruling 97, F's RC-F114 to RC-F116).** SPEC 15.6.4 (S2-h2): a raw layer is no
+    borrow and adds no reach, and storage holds a value through a raw layer only at an owning raw layer's pointee; 15.3.5: a `Loan<T>`
+    Field has no address. So past a raw layer stating no Origin (the published `HoldStep.Address`), nothing is read on or recorded,
+    whoever writes it. `MirBorrows.LayerKeys.Key` is the one site that decides it: an Address layer adds no past entry, no write Type
+    and no `Declared`. An Own-step raw layer (the owning mark) keeps its Stated entry. The past-entry column `layerPastLayers` stays
+    published with {Stated, Borrow}; `Keyed` and `ReadLayers` read only Borrow; `PastRecord`, `ReadPart`, `Retains`, `NamedRetains`,
+    `CarriedInput` and `Stops` test no class. Deleted: `PastLayer.Its`, `PastLayer.Any` (LayerKeys :129, MIR's one `TyCtxt.RawStated`
+    reader), `Address(PastLayer)`, `PastRecord`'s null arm, `Stops`' record loop. LayerKeys :134's AnyStated arm becomes
+    `step == HoldStep.Own` (behaviour-preserving: a raw layer's step is Own or Address, or `LayerStep`'s Unsupported).
+  - **Moves on V programs** (FIRST C1d, class 3; labels from SPEC before any run; M's consent, raw-c ruling 99): MirBorrowsTest.Raw
+    `ARawLayerStatingNoOriginRetainsNothing` i5V 9:5, 9:13; MirBorrowsTest `ACallStoreFollowsSpecsPerArgumentRule` "iterated:
+    refs@ref" ×2, "exclusiveElements: exclusive" and "bumpRefs: values" (V by M's ruling 96; its record went, so a named move);
+    MemberThroughLayersTest `FieldsAndTupleElementsAreSelectedThroughLayers` (one record at the shared `for`'s `exclusive`; it runs to
+    "a\nok\n"); the new V rows elemLoan (dev 14:10), caseRemV (17:10) and baseRemV (15:10); R7-M223's named stays e3ForRawItemOk 9:10,
+    e3p-safe 9:10 and e4ClosureForRawOk 10:14 (its 8:13 `Unsupported_Kd` is G1682's and stays); and uniqElemV's form (an exclusive
+    `for` over `uniq` elements, then a shared use: the Subject Loan kept past a fixed array iterator's raw storage), G1742's family
+    (ruling 99 C4).
+  - **Records on I programs** (ruling 99: every I program keeps its labelled records and loses only G1742-route records): R7-M223's
+    named stays e3ForRefItemBad 9:10 and e4ClosureForRefBad 10:14 go, their labelled 8:5 and 9:9 staying; so do the G1742-route
+    records of the consent programs capZsI, exclusiveB, genericI, i5Late, iteratedInLoop, mtlNested, ownLayerI and uniqElemI. Held I
+    test rows: i5Late 9:5, i5InLoop 9:9 and 9:17, e3ForRefItemBad 8:5, elemLoanBad 14:5, iteratedInLoop, exclusiveB, mtlNested; the
+    guards i2Raw, i12, adv1, adv3, x10 and i15View keep their cells.
+  - **A named V stay (ruling 99 C3):** keyedStoreV (`store<E>(h: It<E> during s, v: E)` taking `It<E>` by value) keeps
+    `ComparisonLoanConflict_Kd` 15:5 on P1's head and its base: Binding walks a `Loan<T>`'s Type argument by value "until G416 U3a"
+    (Retention.Storage `ByValue`'s `HoldStep.Loan` row and the storage walk's Loan step), so W's first step writes the holder the
+    `Loan.init` Loan names; P1 does not touch it (PLAN G1788). hiddenV (17:10, the same on both CLIs) is unsettled (15.6.4 route 1
+    against 15.3.5) and is G1788's second form, outside the acceptance set.
+  - **Cover:** the Deep guard (`Stops`, and `ReadAt`'s key at a Deep guard) and `CarriedInput`'s Address skip have no twin; the A5
+    corpus oracle is their only cover (rulings 96, 99).
+  - **The reader M's ruling 36 item 2 did not count:** LayerKeys :129 (ruling 95). `RawStated` was taken as false for every program,
+    which holds only once the mark goes; while it existed, kept parts marked `UniqRemainder.storage: raw/E` and similar layers, and
+    :129 made W read their keys by the declared step, whose (b2) step wrote the holder the Subject Loan names (G1742's route).
+    **Correction to G1742's "no stated-layer route":** it meant layers stating an Origin; the route used a layer a declaration states
+    in BU-46's sense.
+  - **P2, family B: BU-46's mark removed (Binding, MirValidator; behaviour-preserving against P1).** After P1 no reader decides by the
+    mark: A5 classes a raw layer stating no Origin by its published step (`StepOf`, Address). So the producer and its views go:
+    `Binding.WithUnstatedOrigins` with `MarkedPart(s)`, its inverse `WithoutUnstated` with `UnmarkedPart(s)`, `PartType` (its readers
+    read `KeptType`), the `KeptType(Koto, …)` overload (its callers read `StoredType(Koto, …)`, now `KeptType` of the written Type),
+    `TyCtxt.RawStated` and `TyCtxt.StatesUnstated`. Holdings gives a raw layer at Address `HoldContent.Its` whoever wrote it (`Any`
+    stays "a part Binding did not bind", BU-36); `TyCtxt.PairBinding` drops every raw Origin; `BoundType`'s constructor guards Holder
+    only; MirValidator's Local row no longer walks a local's Type (its scratch `parts` goes). A kept part's raw layer states the owning
+    mark or nothing, so one SPEC Type is one interned Type again (BU-34's P1 without its kept-part exception). Tests whose subject is
+    deleted: TyCtxtTest `ADeclarationStatesEachUnstatedLayerItWrites`, MirValidatorTest `ALocalsTypeStatesNoUnstatedOrigin`,
+    TypeDagScalingTest `StatesUnstatedEntersEachRawPartOnce`; the `RawStated` columns and mark rows of four TyCtxtTest tests go
+    (RC-F107 item 4); TyCtxtTest.Holdings asserts a raw layer's entry is never Any.
+  - **P3, family A: the Unstated relations removed (Binding; behaviour-preserving against P2).** SPEC 5.7: a raw layer states no
+    Origin, and the owning mark belongs to its position, not to values ("which a read gives (Reading a Field), a write takes (Writing a
+    Field)"; Writing a Field: "no fit by Origins applies"). So no fit relates two raw layers' Origins: `FitOuterOrigins`' raw branch
+    goes (a pointer's `Origin` is null, so a pointer pair takes the general `ReferenceEquals` arm and relates none), and with it every
+    reader of the Unstated relation: `UnstatedRelation` (rulings S4) and its six readers (`AddObligation`, `FixDeclaredRegions`,
+    `RefutesOriginRelation`, `EntailsOrigin`, `JudgeOriginAtoms`, `OriginOutlives`), `SameExceptRawOrigins` (an input's and a result's
+    Types now fit an implementation's by identity), `ImplementationOriginMismatch`'s raw block, the diagnostics adapter's Unstated arm,
+    `OwnedOrigin` (its raw arm gave none: inlined as `Origin` at its ten readers, with their Unstated filters), `BoundOrigin.Unstated`
+    and `OriginKind.Unstated`.
+  - **The write the branch covered (`pms-i`, I by SPEC 5 and 5.7 Writing a Field; 11.9.2).** The unsafe-context write rule's one
+    judgment is split out of `JudgeHolderWrite` as `WritesHolder(stored, source)`: whether a write to storage holding an owning raw
+    layer puts a source other than the `null` literal in a layer (`source` null: a write no expression states, the standard `set`
+    bridge's input, puts a value in every layer). `JudgeHolderWrite` records it (`HolderWrite`, read by `RequiresUnsafe`); the standard
+    `set` bridge reads it, since a conformance clause is in no unsafe context: `StorageSet` is Refuted when `WritesHolder(stored, null)`.
+    The bridges read the Field at `ReadHolder` (`raw/T`), as a Field read does (G1784's removal condition). `pms-i` keeps
+    `IncompatibleContractImplementation_Kd` at 4:5; `pmt-v` (V) is accepted before and after P3. Enums' `HoldsHolder` guard before
+    `JudgeHolderWrite` goes (`WritesHolder` holds it; an unjudged payload's Flag stays false, recheck N-b).
+  - **Deadness (P3's throws, never landed):** throws 2 (`OwnedOrigin`'s raw arm), 3 (`UnstatedRelation` non-null), 4
+    (`SameExceptRawOrigins` true past identity), 6 (`ImplementationOriginMismatch`'s raw block), 7 (a record naming Unstated) and A1-r
+    (a verdict-forming fit, `!structural || positions is not null`, putting a raw layer stating no Origin into `during self`), on P2
+    with the bridge, the Enums guard and the A1 edit, in one whole suite with natives: none fired, and the diagnostic snapshot equals
+    P2's. A1-r tests the covariant case only (no Origin into Holder). The invariant case the old branch also refuted (`Unstated
+    outlives Holder`) is unreachable: Holder stands only at by-value positions of a Field's or payload's Type (`WrittenRawOrigin`'s
+    `InlineStorage`: Tuple and fixed-array elements), and the bridges read `ReadHolder`. P1 and P2 added no throw.
+  - **PLAN:** closes G1742 (the moves above, uniqElemV's form among them; ruling 99 C4), G1784 (the bridges read `ReadHolder` and A1's
+    throws did not fire) and G1785 (the mark and its A5 reader are gone); opens G1788 (keyedStoreV's by-value `Loan<T>` walk, hiddenV
+    its second form) and G1789 (comments that still cite the deleted 5.7 Calls and 5.2.1 Retained dependencies, or BU-46 as current);
+    G1158's `RawStated` clause goes.
+  - **Supersedes or amends (each a short line naming this entry):** BU-46 (whole); BU-24, BU-34, BU-50, BU-58, R4-M154 (its raw-c B1b
+    amendment) and R4-M243 in part; R7-M205 amended; R7-M223's BU-46 clause completed and its G1742 stays moved; R7-M241's
+    "`UnstatedRelation` and BU-46's mark stay" answered.
+  - **Erratum (D-1561).** D-1561 (raw-c B1a's docs) applied only S1-h17 of B1a's SPEC hunks h10-h17 (C1a carried h15), so DECISIONS
+    BU-116 (its "Superseded in part by R7-M195" bullets), R7-M223 and M's raw-c rulings 34 and 95 read S1-h12 and S1-h16 as landed
+    before this entry; this entry's docs commit lands S1-h10 to S1-h14 and S1-h16.
+  - **Rejected:** the review's `StorageSet`-over-`HoldsHolder` Refuted in PropertyMatching (a second copy of the write rule beside
+    `JudgeHolderWrite`'s); keeping `FitOuterOrigins`' raw branch for `pms-i` (it rejected by an Origin relation SPEC 5.7 does not form);
+    PastLayer {Address, Stated, Borrow} tested at five readers (F's (a); `Key` decides once, RC-F115 (b) with recheck C1);
+    `Unsupported_Kd` for `pms-i` (it is invalid by SPEC, a Language record).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case

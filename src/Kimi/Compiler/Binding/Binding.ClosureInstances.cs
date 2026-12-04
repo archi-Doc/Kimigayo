@@ -134,7 +134,7 @@ public sealed partial class Binding
         }
 
         this.termWalks++;
-        count = Add(OwnedOrigin(type), subject, scratch, count);
+        count = Add(type.Origin, subject, scratch, count);
         for (var i = 0; i < type.OriginArguments.Count; i++)
         {
             count = Add(type.OriginArguments[i], subject, scratch, count);

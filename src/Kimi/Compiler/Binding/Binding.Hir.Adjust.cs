@@ -224,7 +224,8 @@ public sealed partial class Binding
                 Subject(loop.Iterable, iteration, ref uses);
                 Bindings(iteration, ref uses);
                 break;
-            case MacroKoto { Formatting.Acquisition: { } acquisition } when this.CallOf(acquisition) is { ArgumentOperations: [var writer, ..] }:
+            case MacroKoto macro when HirTables.Formatting(macro) is { Acquisition: { } acquisition } &&
+                this.CallOf(acquisition) is { ArgumentOperations: [var writer, ..] }:
                 uses.Use(writer.Source, writer); // A $tryWrite acquires its writer operand (SPEC 22.10.4).
                 break;
             case InvocationKoto application when application.BindingState != BindingState.Resolved:
@@ -262,12 +263,13 @@ public sealed partial class Binding
             }
         }
 
-        var unselected = node is not IndexKoto ? null : this.SelectionMode(node, need) switch
+        var indexer = node is not IndexKoto ? null : this.SelectionMode(node, need) switch
         {
-            0 => this.IndexerCall(node, exclusive: true)?.CallStorage,
-            1 => this.IndexerCall(node, exclusive: false)?.CallStorage,
+            0 => this.IndexerCall(node, exclusive: true),
+            1 => this.IndexerCall(node, exclusive: false),
             _ => null,
         };
+        var unselected = indexer is null ? null : HirTables.CallStorage(indexer);
         for (var i = 0; CallPlan.Of(this, node, i) is { } call; i++)
         {
             uses.Call(i);

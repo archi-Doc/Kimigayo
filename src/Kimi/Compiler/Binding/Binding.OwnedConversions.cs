@@ -198,7 +198,7 @@ public sealed partial class Binding
     // by JudgeObligations in Binding.Check's Final prologue, once no body is being bound, so every candidate it reads is complete
     // (RegionValue, CarriedRegion's walk). Its subject is the obligation's Type and the use's published erasure the other half: a function
     // erasure's expected Type is each erasure the use published of it, a try's failure value's first, judged as the failure path's own
-    // check (FailureType withheld, ErasingFailurePath; JudgeDeferredErasure), then the use's own (its ErasedFunctionType over its Type),
+    // check (FailureType withheld, ErasingFailurePath; JudgeDeferredErasure), then the use's own (its HirTables.ErasedType over its Type),
     // an object view's its objectErasures row over its Source, and an obligation whose Type is not that subject (a trial's, or a use that
     // erased nothing at last) records nothing. A function erasure's record facts are judged in the obligation's body (RefutedStatic) and
     // its failure recorded at the converted value as at the literal (FailOwnedConversion); an object view's failure is its Constraint
@@ -228,7 +228,7 @@ public sealed partial class Binding
             plan.FailureType = plan.ErrorFit.Adaptation == HirAdaptation.Erasure ? result : null;
         }
 
-        this.JudgeDeferredErasure(node, actual, node.BoundType, node.ErasedFunctionType, obligation.Body);
+        this.JudgeDeferredErasure(node, actual, node.BoundType, HirTables.ErasedType(node), obligation.Body);
     }
 
     // An erasure's deferred Owned part (JudgeErasedOwned): `subject` into `erased` at `node`, as one use published it, judged where

@@ -43,9 +43,9 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
     // Resolved by the running or the last completed pass, not by an earlier one.
     internal bool IsCurrent(Koto node) => binding.IsCurrent(node);
 
-    internal BoundConstraint? ConstraintOf(IsKoto node) => node.BoundConstraint;
+    internal BoundConstraint? ConstraintOf(IsKoto node) => HirTables.Constraint(node);
 
-    internal BoundRuntimeTypeTest? RuntimeTestOf(IsKoto node) => node.BoundRuntimeTest;
+    internal BoundRuntimeTypeTest? RuntimeTestOf(IsKoto node) => HirTables.RuntimeTest(node);
 
     internal BoundClosure? ClosureOf(FunctionKoto node) => HirTables.State(node) == BindingState.Resolved ? BoundClosure.Of(node) : null;
 

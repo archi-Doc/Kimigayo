@@ -241,7 +241,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < shape.ClauseStorage.Count; i++)
             {
-                if (shape.ClauseStorage[i].BoundConstraint is { } clause && HoldsClause(clause))
+                if (HirTables.Constraint(shape.ClauseStorage[i]) is { } clause && HoldsClause(clause))
                 {
                     return true;
                 }
@@ -703,7 +703,7 @@ public sealed partial class Binding
 
                     for (var p = 0; p < a.TypeConstraints.Count; p++)
                     {
-                        if (((IsKoto)a.TypeConstraints[p]).BoundConstraint is { } constraint && this.InaccessibleConstraint(constraint, declaringContract) is { } inaccessible)
+                        if (HirTables.Constraint((IsKoto)a.TypeConstraints[p]) is { } constraint && this.InaccessibleConstraint(constraint, declaringContract) is { } inaccessible)
                         {
                             this.RecordAccess(a, inaccessible, a.TypeConstraints[p]);
                         }
@@ -746,7 +746,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < shape.ClauseStorage.Count; i++)
             {
-                if (shape.ClauseStorage[i].BoundConstraint is { } constraint && (this.InaccessibleConstraint(constraint, shape.Symbol) ??
+                if (HirTables.Constraint(shape.ClauseStorage[i]) is { } constraint && (this.InaccessibleConstraint(constraint, shape.Symbol) ??
                     (shape.ClauseStorage[i].Left.BoundType is { } subject ? this.InaccessibleType(subject, shape.Symbol, shape.Symbol) : null)) is { } inaccessible)
                 {
                     // The clause's own record; the Contract keeps its failure beside it until R7-E5 (ValidateConstraintProjectionAccess' y2).

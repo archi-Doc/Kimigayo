@@ -61,7 +61,7 @@ public sealed partial class Binding
 
     // The checked plan of a callable value's call (SetValue below) of the current pass (IsCurrent); null before selection and for a named
     // callee's call.
-    internal CallPlan? ValueCallOf(InvocationKoto call) => this.IsCurrent(call) && call.CallStorage is { Kind: CalleeKind.Value } plan ? plan : null;
+    internal CallPlan? ValueCallOf(InvocationKoto call) => this.IsCurrent(call) && HirTables.CallStorage(call) is { Kind: CalleeKind.Value } plan ? plan : null;
 
     // The unimplemented acquisition of an object callee's payload, as its reason (SPEC 7.3): a temporary handle, a handle reached through
     // a reference or an element, or an Exclusive call of a payload not proven Sealed.
@@ -661,7 +661,12 @@ public sealed partial class Binding
             // A Closure callee declares its definition's signature, the world retention reads (R4-M159).
             var declaredSignature = closureType is not null ? this.ClosureDefinitionSignature(closureType)! : signature;
             signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs, result]);
-            var plan = call.CallStorage ??= new();
+            var plan = HirTables.CallStorage(call);
+            if (plan is null)
+            {
+                HirTables.WriteCallStorage(call, plan = new());
+            }
+
             plan.SetValue(call.Method!, signature, operations.AsSpan(0, count), declaredSignature, receiverOperation, receiver);
             plan.SetCaseReceiver(decider, sharedReceiver);
             return Complete(call, result);

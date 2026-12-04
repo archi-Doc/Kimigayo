@@ -264,18 +264,18 @@ public sealed partial class Binding
                 this.ValidateConditionalBlock(syntax, container);
                 this.BindConstraint(target, outer);
                 // A subject other than Self is Parsing's record (F.6.2, ParseConformanceConditions); its head rests (the prerequisite above).
-                if (container.BoundSymbol!.Schema!.GenericSlots.Count == 0 || target.BoundConstraint is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } || premises.Operands.Length == 0)
+                if (container.BoundSymbol!.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
                 {
                     this.Record(syntax, BindingFailure.InvalidConstraint, []);
                     continue;
                 }
 
-                if (target.BoundConstraint.Kind == ConstraintKind.Unresolved)
+                if (head.Kind == ConstraintKind.Unresolved)
                 {
                     continue; // A pending Contract reference (SPEC 9.2, 9.5) registers nothing yet; the pending loop leaves the conformance and its Type pending (PendingDeclaration).
                 }
 
-                var contract = target.BoundConstraint.Contract!;
+                var contract = head.Contract!;
 
                 if (this.IsClosedContractGrant(contract, container.BoundSymbol!))
                 {
@@ -317,14 +317,14 @@ public sealed partial class Binding
                     this.BindConstraint(condition, scope);
                     this.AddPrerequisite(syntax, condition);
                     this.AddPrerequisite(target, condition);
-                    var subject = condition.BoundConstraint?.Subject ?? condition.Left.BoundType;
+                    var subject = HirTables.Constraint(condition)?.Subject ?? condition.Left.BoundType;
                     while (subject?.Kind == BoundTypeKind.AssociatedProjection)
                     {
                         subject = subject.Components[0];
                     }
 
                     // A pending subject (BindConstraint) is judged by its root, the base its projection chain published.
-                    valid &= condition.BoundConstraint is { } requirement && PositiveRequirement(requirement) &&
+                    valid &= HirTables.Constraint(condition) is { } requirement && PositiveRequirement(requirement) &&
                         (subject?.Symbol ?? SubjectBase(condition.Left).BoundSymbol) is { } parameter && ContainerSlot(container, parameter) >= 0;
                 }
 
@@ -718,5 +718,5 @@ public sealed partial class Binding
     // SPEC 8.8.2 "a proof of P for the substituted arguments": a condition at `type`'s arguments in `scope`, as ProveConditionalPremises
     // proves it and an inferred header's walk follows it (DemandPremiseHeaders).
     private BoundConstraint? SubstitutedPremise(IsKoto condition, BoundType type, BindingScope scope)
-        => condition.BoundConstraint is { } written ? this.ContractConstraint(this.StoredConstraint(written, type), scope, type) : null;
+        => HirTables.Constraint(condition) is { } written ? this.ContractConstraint(this.StoredConstraint(written, type), scope, type) : null;
 }

@@ -309,7 +309,7 @@ public sealed partial class Binding
                     return this.FailMismatch(use, use, item, required, default);
                 }
 
-                use.ErasedFunctionType = required;
+                HirTables.WriteErasedType(use, required);
                 return required;
             }
 
@@ -325,7 +325,7 @@ public sealed partial class Binding
                 return this.FailMismatch(use, use, concrete, required, default);
             }
 
-            use.ErasedFunctionType = required;
+            HirTables.WriteErasedType(use, required);
             return required;
         }
         finally

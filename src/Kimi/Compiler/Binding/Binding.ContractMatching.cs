@@ -214,7 +214,7 @@ public sealed partial class Binding
             {
                 for (var p = 0; p < premises.Operands.Length; p++)
                 {
-                    if (premises.Operands[p] is IsKoto { BoundConstraint: { } constraint } clause &&
+                    if (premises.Operands[p] is IsKoto clause && HirTables.Constraint(clause) is { } constraint &&
                         this.InaccessibleConstraint(constraint, conformance.Type, conformance.Contract) is { } inaccessible)
                     {
                         // The premise's own record; the conditional and the conformance use keep their failures beside it, fact-less
@@ -339,7 +339,7 @@ public sealed partial class Binding
             this.BeginProof(conformance.Use);
             for (var i = 0; i < shape.ClauseStorage.Count; i++)
             {
-                if (shape.ClauseStorage[i].BoundConstraint is not { } constraint)
+                if (HirTables.Constraint(shape.ClauseStorage[i]) is not { } constraint)
                 {
                     // SPEC 8.3.1, 23.1.2 (R7-C2e2 e2-5b R2.1): an unbound clause supplies no evidence and no later part reads it, so every
                     // other part is judged and a later Refuted is independent.
@@ -365,7 +365,7 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        if (clause.BoundConstraint is { } constraint && this.AssociatedIdentity(clause.Left.BoundType) is { } identity && this.IsPathAssociated(conformance, identity))
+                        if (HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(clause.Left.BoundType) is { } identity && this.IsPathAssociated(conformance, identity))
                         {
                             var clauseScope = this.AssociatedFormationScope(conformance, identity, scope);
                             proof = CombineProof(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use), true);
@@ -376,7 +376,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < container.Members.Count; i++)
             {
-                if (container.Members[i] is IsKoto { IsAssociatedConstraint: true, BoundConstraint: { } constraint } clause && this.AssociatedIdentity(clause.Left.BoundType) is { } identity && this.IsPathAssociated(conformance, identity))
+                if (container.Members[i] is IsKoto { IsAssociatedConstraint: true } clause && HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(clause.Left.BoundType) is { } identity && this.IsPathAssociated(conformance, identity))
                 {
                     if (clause.BindingState == BindingState.Invalid)
                     {
@@ -707,7 +707,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < requirement.TypeConstraints.Count; i++)
             {
-                if (((IsKoto)requirement.TypeConstraints[i]).BoundConstraint is not { } constraint)
+                if (HirTables.Constraint((IsKoto)requirement.TypeConstraints[i]) is not { } constraint)
                 {
                     // SPEC 8.3.1, 23.1.2 (R7-C2e2 e2-5b R2.1): an unbound premise supplies no evidence; the obligations below are judged.
                     proof = CombineProof(proof, ConstraintProof.Unknown, true);
@@ -744,7 +744,7 @@ public sealed partial class Binding
             var substitution = SubstitutionOf(implementation, selection.DeclaringType, arguments.AsSpan(0, requirement.GenericArguments.Count), default, origins, inputs);
             for (var i = 0; i < implementation.TypeConstraints.Count; i++)
             {
-                if (((IsKoto)implementation.TypeConstraints[i]).BoundConstraint is not { } constraint)
+                if (HirTables.Constraint((IsKoto)implementation.TypeConstraints[i]) is not { } constraint)
                 {
                     proof = CombineProof(proof, ConstraintProof.Unknown, true); // An unbound clause: no evidence; the others are judged.
                     continue;

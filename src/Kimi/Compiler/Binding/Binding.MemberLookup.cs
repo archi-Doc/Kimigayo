@@ -527,7 +527,7 @@ public sealed partial class Binding
         for (var i = 0; i < bounds.Count; i++)
         {
             this.unreadIdentityWork++;
-            if (bounds[i].BoundConstraint is { Kind: ConstraintKind.Contract, Subject.Symbol: { } boundSubject, Contract: { Contract: { } shape } refined } &&
+            if (HirTables.Constraint(bounds[i]) is { Kind: ConstraintKind.Contract, Subject.Symbol: { } boundSubject, Contract: { Contract: { } shape } refined } &&
                 ReferenceEquals(boundSubject, subject) && refined.Declaration.BoundSymbol is { } child && !ReferenceEquals(child, qualifier) &&
                 IsRefinement(child, qualifier) && this.SuppliesIdentity(shape, self, associated, scope, ref restsOn))
             {
@@ -619,7 +619,7 @@ public sealed partial class Binding
             // A clause not ready is not bound here; the walk reaching a clause under binding is the cycle BindType reports (SPEC 9.5).
             var next = this.DirectBase(structure);
             var baseType = syntax.BoundType ?? (next is not null ? this.knownBases.GetValueOrDefault(structure) ?? this.BindType(syntax, scope) : this.resolvingTypes.Contains(syntax) ? this.BindType(syntax, scope) : null);
-            if (baseType is null || this.PartType(baseType, layer) is not { } substituted)
+            if (baseType is null || this.KeptType(baseType, layer) is not { } substituted)
             {
                 if (syntax.BindingState != BindingState.Unvisited)
                 {

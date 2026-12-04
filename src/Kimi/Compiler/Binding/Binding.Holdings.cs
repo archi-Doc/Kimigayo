@@ -5,7 +5,7 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // The storage a value of a Type holds, SPEC 3.3.4's table (G416's unit S writes it; fact.md rows 1-21) one level at a time (DECISIONS
-// BU-41, BU-46, BU-58, BU-91).
+// BU-41, BU-58, BU-91).
 // Responsibility: the one reading of a held part's step, flags and stater, each row a value of Hold.
 // Inputs: the Type and, for a stored part, the Type its declaration writes there and the holding instance (the keys a reader's memo holds).
 // Outputs: a run appended to the caller's list, in stack order; false at Binding's Limit (a struct's or enum's storage past its limits),
@@ -67,7 +67,7 @@ internal enum HoldContent : byte
     /// <summary>Values of the part's Type, read on through that Type's entries.</summary>
     Its,
 
-    /// <summary>Any value: storage a raw layer does not state, or a part Binding did not bind.</summary>
+    /// <summary>Any value: a part Binding did not bind.</summary>
     Any,
 
     /// <summary>Any value whose Origins are in the holder's set.</summary>
@@ -274,9 +274,8 @@ public sealed partial class Binding
     }
 
     // SPEC 5.7, 5.2: what a raw layer reaches, by its step (StepOf): `self` the pointee and, by the holder's Origin arguments, any
-    // value of them, else its Type arguments (SelfAdmitted); none the pointee, or, where a declaration wrote the layer at any depth of a
-    // kept part (TyCtxt.RawStated, BU-46), storage it does not state. A layer's own Origin is the owning mark, Unstated or none (raw-c
-    // C1b), so no other step has a row.
+    // value of them, else its Type arguments (SelfAdmitted); none the pointee, whoever wrote the layer (SPEC 15.6.4: a raw layer adds no
+    // reach). A layer's own Origin is the owning mark or none (raw-c C1b, C1d), so no other step has a row.
     private void RawHoldings(BoundType layer, BoundType pointee, BoundType? holder, List<Hold> into)
     {
         switch (StepOf(layer))
@@ -295,7 +294,7 @@ public sealed partial class Binding
 
                 break;
             case HoldStep.Address:
-                into.Add(new(pointee, HoldStep.Address, TyCtxt.RawStated(layer) ? HoldContent.Any : HoldContent.Its, HoldFlags.Raw, null, null));
+                into.Add(new(pointee, HoldStep.Address, HoldContent.Its, HoldFlags.Raw, null, null));
                 break;
             default:
                 throw NoRow(layer);

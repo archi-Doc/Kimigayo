@@ -61,8 +61,8 @@ internal readonly record struct MirHoldingKey(BoundType Type, bool Stored, Bound
 /// <param name="Writes">What a call may write past it (None where it holds no Loan).</param>
 /// <param name="Writable">Whether it reaches storage past its own writable.</param>
 /// <param name="Unstated">Whether its own storage, within the walk's bound, holds storage its Type does not state (Past's arms that
-/// decide by what an entry holds: an erased environment, a layer a declaration wrote without an Origin, a `during self` layer's values
-/// of Origins that may keep an exclusive Loan; SPEC 5.7 Calls, 15.6.4; the owner's O-13 Q3 (a); DECISIONS BU-46, BU-225).</param>
+/// decide by what an entry holds: an erased environment, a `during self` layer's values of Origins that may keep an exclusive Loan;
+/// SPEC 5.2.1 Calls, 15.6.4; the owner's O-13 Q3 (a); DECISIONS BU-225).</param>
 internal readonly record struct MirHolding(MirOutcome Loan, MirWrites Writes, bool Writable, bool Unstated);
 
 // What a value may hold: raw authority (HoldsRaw) and Loans with what a call may write past them (HoldsLoans), each a walk of its parts.
@@ -100,7 +100,7 @@ internal static partial class MirTypes
     /// a Function value) to storage that may hold a Loan; an abstract part in the value's own storage gives the named fact instead (SPEC
     /// 15.6.4, DECISIONS R4-M170), a part past the bound there the walk's Deep fact, never the write fact (DECISIONS R4-M153); a struct's or
     /// enum's Type argument adds only whether the value may hold one (SPEC 15.3.5). An owning raw layer is read by its entry on the
-    /// instance that stores it (SPEC 5.7 Calls, 15.6.4; DECISIONS BU-41, BU-91). Each part is entered by its key
+    /// instance that stores it (SPEC 5.2.1 Calls, 15.6.4; DECISIONS BU-41, BU-91). Each part is entered by its key
     /// (<see cref="MirHoldingKey"/>) once per query and mode at the shallowest depth the walk meets it at, again where it is met shallower
     /// (<see cref="MirDepths"/>, at most once per depth), and a raw layer is read at each meeting of its keyed parent. So a repeating
     /// recursive Type ends exactly, a Type shared in a DAG is walked once, and the answer is the same in every order of the parts. A level

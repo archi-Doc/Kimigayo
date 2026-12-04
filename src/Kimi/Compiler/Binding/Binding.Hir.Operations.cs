@@ -112,7 +112,7 @@ public sealed partial class Binding
     {
         BoolLiteralKoto or CharLiteralKoto or NumberLiteralKoto or StringLiteralKoto or UnitLiteralKoto or NullLiteralKoto => HirOp.Literal,
         UnaryKoto when KotoHelper.SignedNumber(node, out _) is not null && CallPlan.Of(this, node) is null => HirOp.Literal, // Binding fits a signed number once.
-        InterpolatedStringKoto or MacroKoto when node.Formatting is not null => HirOp.Interpolation,
+        InterpolatedStringKoto or MacroKoto when HirTables.Formatting(node) is not null => HirOp.Interpolation,
         InterpolatedStringKoto => HirOp.Syntax, // The text a $tryWrite writes: its segments and expressions are the macro's writes.
         LabeledKoto or ParenthesizedKoto or ConversionKoto { ConversionBinding: ConversionBinding.Identity or ConversionBinding.Transfer } => HirOp.Group,
         ConversionKoto { ConversionBinding: ConversionBinding.Borrow or ConversionBinding.Address } => HirOp.Borrow,

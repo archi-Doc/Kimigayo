@@ -59,7 +59,12 @@ public sealed partial class Binding
             conversion.CreationStorage = call;
         }
 
-        var plan = call.CallStorage ??= new();
+        var plan = HirTables.CallStorage(call);
+        if (plan is null)
+        {
+            HirTables.WriteCallStorage(call, plan = new());
+        }
+
         plan.Pin = new(factory, null, null, Unrestricted: true, plan.PinnedTypes([source]), null);
         ((Koto[])call.ArgumentNodes)[0] = conversion.Left;
         this.ResetSynthetic(call);
@@ -67,7 +72,7 @@ public sealed partial class Binding
         {
             // Every row already proved the exact payload and acquisition. The written operand remains symbolic;
             // checking it again against one representative row would apply that row to the other cases.
-            call.BoundSymbol = this.ResolveObjectCreation(conversion, source, target, call.CallStorage ??= new()).Target;
+            call.BoundSymbol = this.ResolveObjectCreation(conversion, source, target, plan).Target;
             Complete(call, target);
         }
         else if (this.BindSynthesizedCall(conversion, call, scope) is null)

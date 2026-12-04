@@ -625,7 +625,7 @@ public sealed partial class Binding
 
             if (call is not null)
             {
-                call.CallStorage = null;
+                HirTables.WriteCallStorage(call, null);
             }
 
             if (inferred)
@@ -850,9 +850,9 @@ public sealed partial class Binding
             var completed = fit == CandidateApplicability.Error ? null : this.PropagateBound(source, type) ?? this.BindNode(source, scope, type);
 
             // SPEC 5.7 Writing a Field, 23.1.2 (DECISIONS R7-M195): the construction writes each payload's layers, so one putting a pointer
-            // in a layer makes it need an unsafe context (JudgeHolderWrite at the construction, its first such payload deciding), a failed
-            // part being no evidence (NonNullAtLayers).
-            if (!writes && this.HoldsHolder(stored))
+            // in a layer makes it need an unsafe context (JudgeHolderWrite at the construction, its first such payload deciding; a payload
+            // holding no layer writes none, WritesHolder), a failed part being no evidence (NonNullAtLayers).
+            if (!writes)
             {
                 writes = this.JudgeHolderWrite(stored, source, use);
             }
