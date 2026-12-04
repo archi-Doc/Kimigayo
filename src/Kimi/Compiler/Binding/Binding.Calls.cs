@@ -462,7 +462,7 @@ public sealed partial class Binding
         var mapping = evaluation.MappingOf(winner);
         for (var i = 0; i < call.ArgumentNodes.Count; i++)
         {
-            if (KotoHelper.UnwrapParentheses(call.ArgumentNodes[i]) is FunctionKoto { ClosureDefinition: { } closure } &&
+            if (KotoHelper.UnwrapParentheses(call.ArgumentNodes[i]) is FunctionKoto literal && BoundClosure.Of(literal) is { } closure &&
                 this.TryCallable(this.ParameterOf(evaluation.Evaluated[winner].Signature, mapping[i])!, this.ConstraintScope(selected), out _, out var required) &&
                 !CallableReceiverFits(closure.Receiver, CallableReceiverMask(required)))
             {

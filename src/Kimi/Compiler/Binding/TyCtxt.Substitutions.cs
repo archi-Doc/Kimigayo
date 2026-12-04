@@ -161,7 +161,7 @@ internal sealed partial class TyCtxt
     // definition (BoundClosure.Of; DECISIONS R5-M63, R4-M152).
     internal Subst? SubstOfClosure(BoundType closure)
     {
-        if (closure is not { Symbol: { Declaration: FunctionKoto { ClosureDefinition: not null } } symbol })
+        if (closure is not { Symbol: { Declaration: FunctionKoto literal } symbol } || BoundClosure.Of(literal) is null)
         {
             return null;
         }

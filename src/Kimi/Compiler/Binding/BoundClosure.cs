@@ -24,8 +24,8 @@
 //   that ends the check faulted, DECISIONS BU-102), never a fallback. Every reader
 //   that needs the closure's definition (its signature, parts or body) reads it, through a Closure Type, a signature or an Origin's
 //   binder (the Type route, which answers only for a Closure Type) or through the literal (the literal route: R5-M63 (1)'s HIR
-//   publisher and MIR builder, and Binding's judgments of a literal's parts, which read it as FunctionKoto.ClosureDefinition until R7).
-//   FunctionKoto.ClosureAsCreated is the closure as created,
+//   publisher and MIR builder, and Binding's judgments of a literal's parts, which read it through Of).
+//   The closure as created (SemanticQuery.ClosureOf) is
 //   that definition while the literal's creation is Resolved and null when the creation failed: only a reader that asks whether the
 //   creation at its position succeeded reads it (control flow's created closure).
 // - Invariants: Receiver is CaseFreeReceiver raised to Exclusive when a capture has BareReborrows, so Consuming never depends on a
@@ -107,7 +107,7 @@ public sealed class BoundClosure
     // The literal route to a closure's definition (the file's Access paragraph: R5-M63 (1) as amended, R4-M152): the literal's plan once
     // its latest binding published it (Published); null for a named function, an unbound literal and until the definition is published.
     internal static BoundClosure? Of(FunctionKoto literal)
-        => HirTables.PlanOf(literal).Plan is BoundClosure { Published: true } plan ? plan : null;
+        => HirTables.ClosureStorage(literal) is { Published: true } plan ? plan : null;
 
     // The pass's start (the index walk's reset of the literal, before any binding or demand of it; PLAN G230-H (i)): the environment
     // (Storage, Carried, Walk) is formed once in the pass, by the literal's binding or by a demand from its body that comes first

@@ -285,7 +285,7 @@ public sealed partial class Binding
             this.BindNode(function.EffectBounds[i], scope);
         }
 
-        if (function.ClosureStorage is { } previous)
+        if (HirTables.ClosureStorage(function) is { } previous)
         {
             previous.Signature = null;
             previous.Published = false; // BoundClosure.Of is this binding's definition, set once it is published.
@@ -321,7 +321,7 @@ public sealed partial class Binding
             return null; // A pending entry source it rests on (SPEC 23.1.2).
         }
 
-        var plan = function.ClosureStorage!;
+        var plan = HirTables.ClosureStorage(function)!;
         if (this.TypedByHeader(function, scope, plan, open) is { } property)
         {
             // Typing the Property needs this Type, not the body, which its variable binding binds with its parts (BindLeftBodies).
@@ -336,7 +336,12 @@ public sealed partial class Binding
     // environment, then the entries' Borrows; the Environment query's state.
     private DeclState FormClosure(FunctionKoto function, BoundType? expected, OpenParts open)
     {
-        var plan = function.ClosureStorage ??= new();
+        var plan = HirTables.ClosureStorage(function);
+        if (plan is null)
+        {
+            HirTables.WriteClosureStorage(function, plan = new());
+        }
+
         plan.Walk.Clear();
         plan.WalkVersion = -1;
         plan.Receiver = plan.CaseFreeReceiver = SemanticsKind.Ref;
@@ -582,7 +587,7 @@ public sealed partial class Binding
             // `Storage[environment.Slot]` only because Capture returned a row's Environment: it returns the held binding itself only
             // where its Type failed, and that Type is the lookup's (an enclosing omitted list declares its environment binding with
             // its source's Type, Capture's `source.Type is { } type`), so the test above has left that case and `held.Type` is set.
-            var held = function.ClosureStorage!.Storage[environment.Slot].Source;
+            var held = HirTables.ClosureStorage(function)!.Storage[environment.Slot].Source;
             environment.MutableCapture = capture.IsMutable;
             if (this.CaptureEntry(function, capture, held, environment) is { } failure)
             {
@@ -685,7 +690,7 @@ public sealed partial class Binding
         for (var i = 0; i < left.Count; i++)
         {
             var (literal, expected) = left[i];
-            this.BindClosureChecks(literal, this.scopes[literal], literal.ClosureStorage!, expected, default);
+            this.BindClosureChecks(literal, this.scopes[literal], HirTables.ClosureStorage(literal)!, expected, default);
         }
 
         left.Clear();
@@ -731,7 +736,7 @@ public sealed partial class Binding
                 this.formingBody = saved;
             }
 
-            this.ClassifyReceiver(closure, closure.ClosureStorage!);
+            this.ClassifyReceiver(closure, HirTables.ClosureStorage(closure)!);
         }
         finally
         {

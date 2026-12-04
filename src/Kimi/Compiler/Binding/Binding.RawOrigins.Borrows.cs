@@ -361,7 +361,7 @@ public sealed partial class Binding
                 }
 
                 break;
-            case FunctionKoto { IsAnonymous: true, ClosureAsCreated: { } closure }:
+            case FunctionKoto { IsAnonymous: true } literal when HirTables.State(literal) == BindingState.Resolved && BoundClosure.Of(literal) is { } closure:
                 for (var i = 0; i < closure.Captures.Count; i++)
                 {
                     if (closure.Captures[i] is var capture && capture.Adjust is { Acquire: HirAcquire.Reborrow } or { Adaptation: HirAdaptation.SharedBorrow or HirAdaptation.ExclusiveBorrow })
