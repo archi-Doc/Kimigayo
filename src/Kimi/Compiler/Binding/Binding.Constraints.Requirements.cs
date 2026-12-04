@@ -10,6 +10,7 @@ namespace Kimi.Compiler;
 // Prohibitions: the subject is judged by BindConstraint, never here.
 public sealed partial class Binding
 {
+    [Transitional("R7", Reason = "Its cause-less Error Fail keeps the node's first failure, which may be BindType's record of the complete Type at this node, until R7-E5 b2's InvalidConstraint family records the requirement's own problem (Binding.Diagnostics.Report's fact-less InvalidConstraint arm).")]
     private BoundConstraint BindRequirement(Koto node, BoundType? subject, bool semantics, BindingScope scope)
     {
         BoundConstraint result;
@@ -86,7 +87,7 @@ public sealed partial class Binding
             // SPEC 23.1.2: a transparent wrapper is the requirement it wraps, so the failure rests on that node; one that failed already
             // keeps its own record, whatever wraps it. A failure whose check named the part it rests on records that cause; the cause-less
             // Fail keeps the node's first failure, which may be the node's own earlier verdict (BindType's record of the complete Type above,
-            // at this node), until R7-E5's per-problem inputs (Transitional, E2-5's O2; FailConstraint's guard names its other callers).
+            // at this node), until R7-E5's per-problem inputs (Transitional on BindRequirement, E2-5's O2).
             if (cause is null)
             {
                 this.Fail(UnwrapTransparentType(node)!, BindingFailure.InvalidConstraint);

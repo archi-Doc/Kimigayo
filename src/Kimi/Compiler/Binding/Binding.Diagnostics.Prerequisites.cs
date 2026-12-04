@@ -443,9 +443,8 @@ public sealed partial class Binding
         => this.FirstRest(node) is { } part && this.IsUnresolvedPrerequisite(part) ? part : null;
 
     // SPEC 23.1.2 rule W (R7-N6, F's N6-4): the node's part when it is an input of the issue's problem (Problem -1: a problem-less slot).
-    // The part is an input of every problem at the node, except where a problem there names it as its own Cause (a rest's record); it is
-    // then that problem's input alone. A Cause naming a clause also names its specified Type: the part's one mover,
-    // SettleSpecificationLinks (Binding.AssociatedInference), moves a specification rest's part from the clause to its Right.
+    // The part is an input of every problem at the node, except where a problem there names it as its own Cause (NamesPart); it is then
+    // that problem's input alone.
     private Koto? InputPart(Koto node, in BindingIssue issue)
     {
         if (this.FirstRest(node) is not { } part)
@@ -455,8 +454,7 @@ public sealed partial class Binding
 
         for (var i = this.report.Count == 0 ? -1 : this.report.First(SourceRef.Written(node)); i >= 0; i = this.report.Next(i))
         {
-            if (this.FactOf(i, ProblemFactKind.Cause) is { } cause && this.compilation.SyntaxOf(cause.Site) is { } named &&
-                (ReferenceEquals(named, part) || (named is IsKoto { Right: var specified } && ReferenceEquals(specified, part))))
+            if (this.NamesPart(i, part))
             {
                 return i == issue.Problem ? part : null;
             }
@@ -464,6 +462,13 @@ public sealed partial class Binding
 
         return part;
     }
+
+    // A problem names the node's part as its own Cause (a rest's record: RestOnCause's, a conformance's): the part, or the clause whose
+    // Right it is (the part's one mover, SettleSpecificationLinks in Binding.AssociatedInference, moves a specification rest's part from
+    // the clause to its Right).
+    private bool NamesPart(int problem, Koto part)
+        => this.FactOf(problem, ProblemFactKind.Cause) is { } cause && this.compilation.SyntaxOf(cause.Site) is { } named &&
+            (ReferenceEquals(named, part) || (named is IsKoto { Right: var specified } && ReferenceEquals(specified, part)));
 
     // A dependent takes Complete's state for no Type; a node of a module the pass does not bind takes it in its entry and keeps its
     // columns, its Type's included. SPEC 23.1.2 (D-823): a node that rests after the Places built on it were bound (a late rest, such as
@@ -986,7 +991,7 @@ public sealed partial class Binding
     // The part dev's part column held (r3's first-failed-input reading): a row holds at most one, since a part write replaces it (Rest)
     // and a writer that keeps the first part writes only to a row without one (AddPrerequisite, AddPendingPrerequisite, SettleDerivedUses).
     // InputPart (IsDerived's part arms and a record's keys), FailConstraint's part read, UnresolvedPart and the part writers' own tests read it.
-    [Transitional("R7", Reason = "The part readers' one part, until R7-E5 c2-con converts IsDerived's part arms 1 and 5 and FailConstraint's part read, and the last c2-arm<k> (or its PLAN row's unit) arms 2-4 and the other part readers.")]
+    [Transitional("R7", Reason = "The part readers' one part, until R7-E5's part arms go (arms 1 and 5 at the sites c2-con's S8 clears and the others in their PLAN row's unit, arms 2-4 in the last c2-arm<k> or its PLAN row's unit); FailConstraint's part read and the other part readers go with the last of them (E5-15 item 4).")]
     private Koto? FirstRest(Koto node)
     {
         var (start, count) = this.rests[node];
