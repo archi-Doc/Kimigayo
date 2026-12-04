@@ -727,6 +727,6 @@ public sealed partial class Binding
         }
 
         private (MemberSide? Side, MemberSelection? Selection) Row(MemberAccessKoto member)
-            => member.SyntaxOwner?.Hir.Families.MemberSelections.Get(member.SyntaxId, binding) is > 0 and var slot ? this.rows[slot - 1] : default;
+            => (member.SyntaxOwner is { } table ? HirTables.In(table).Families.MemberSelections.Get(member.SyntaxId, binding) : 0) is > 0 and var slot ? this.rows[slot - 1] : default;
     }
 }

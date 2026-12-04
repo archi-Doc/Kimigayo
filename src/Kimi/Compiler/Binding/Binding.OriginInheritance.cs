@@ -429,6 +429,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto use, [NotNullWhen(true)] out BoundType? type)
-            => (type = use.SyntaxOwner is { } table ? table.Hir.Families.InheritedOriginTypes.Get(use.SyntaxId, binding) : null) is not null;
+            => (type = use.SyntaxOwner is { } table ? HirTables.In(table).Families.InheritedOriginTypes.Get(use.SyntaxId, binding) : null) is not null;
     }
 }

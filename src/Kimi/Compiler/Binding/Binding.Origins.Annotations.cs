@@ -806,7 +806,7 @@ public sealed partial class Binding
     {
         internal DeferredDefault? this[Koto slot]
         {
-            get => slot.SyntaxOwner is { } table ? table.Hir.Families.DeferredDefaults.Get(slot.SyntaxId, binding) : null;
+            get => slot.SyntaxOwner is { } table ? HirTables.In(table).Families.DeferredDefaults.Get(slot.SyntaxId, binding) : null;
             set => HirTables.Of(slot).Families.DeferredDefaults.Ref(slot.SyntaxId, binding) = value;
         }
     }
