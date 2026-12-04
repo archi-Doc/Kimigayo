@@ -187,7 +187,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // SPEC 15.6.4, 5.7 Calls, 8.2.3 (PLAN G823): a called function's parameter key: the root key of `input` (the slot's instantiated Type
     // as the caller reads it) on the path of the Type the function's declaration writes at `slot` (Signature without the substitution), so
-    // that OwnLayers there, and at every key Select, Base, Leading and OwnLayers give past it, marks as Hidden each part whose declared
+    // that OwnLayers there, and at every key it gives past it, marks as Hidden each part whose declared
     // counterpart, in the function's view (its identity classes at every part, Binding.TypeIdentity), is an abstract Type of the function's
     // own declaration (a Type parameter, or a pair target or projection rooted at one). Shown: a part an identity premise gives a form
     // (`S.Item is raw/u8` inside `HA<S>`), an enclosing Type's parameter, which the receiver's instance completes (DECISIONS BU-50); a Type
@@ -198,7 +198,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148; PLAN G941): a Closure call's receiver key: the root key of its contract's call receiver input
     // (input 0, HasReceiverInput) as Retains forms it, `R/Env during ρ` (Binding.ClosureReceiver over ClosureReceiverIn; Env by value under
-    // `owner/Self`), so that OwnLayers at the key past its borrow lists the environment bindings with their `let` mark (OwnLayer.Let).
+    // `owner/Self`), so that OwnLayers at the key past its borrow lists the environment bindings.
     // `callee` has that input (MirBorrows' Receiver); a callee without it is a broken contract (InternalInvariant_Kd).
     internal PlaceKey ReceiverKey(BoundType callee)
         => Closure(callee) is { } closure

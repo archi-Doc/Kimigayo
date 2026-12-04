@@ -149,7 +149,7 @@ internal sealed partial class MirBorrows
         BoundType? referent = input is { Kind: BoundTypeKind.Semantics, Components: [var to, ..] } ? to : null;
         // The Φ_E rule's site 1: where the walk's input key lies wholly in the callee's kept binding (KeptKey), the first step is route 1,
         // the named step (Referents).
-        var root = this.KeptKey(this.punKeys[this.Key(this.InputKey(call, position, input), this.Fold(written), cases.View)], written)
+        var root = this.KeptKey(this.layerKeys[this.Key(this.InputKey(call, position, input), this.Fold(written), cases.View)], written)
             ? MirWrites.Named : MirWrites.Through;
         this.Referents(this.argValues[position], root);
 

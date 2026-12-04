@@ -10,7 +10,7 @@ namespace XunitTest;
 
 /// <summary>PLAN G307, DECISIONS R4-M157 and BU-58 (V16): the holding walk (<see cref="MirTypes.HoldsLoans"/>) keys a stored part's inline
 /// Tuples and fixed arrays by what their facts read (<see cref="MirHoldingKey"/>): the Type the declaration writes there
-/// (<see cref="TyCtxt.WrittenAt"/>) with the holding instance, or where it writes nothing their Type in a stored part. So a Type shared in a
+/// (<see cref="Binding.WrittenAt"/>) with the holding instance, or where it writes nothing their Type in a stored part. So a Type shared in a
 /// DAG is walked once per query, inside the written structure and below it. Each row builds its Types with TyCtxt over one checked
 /// program, so a Tuple of 2^k positions costs k Types: a walk that visits positions meets 2^30 of them (a hang the runner's timeout
 /// reports), the keyed walk tens. Every row is in Own mode, where the stored part is walked; its answers are pinned at a size the
@@ -107,7 +107,7 @@ public partial class TypeDagScalingTest
         var (c, p) = HoldingProbe();
         var kept = c.Types.StoredParts(p["q3"], out _)[1]!;
         Assert.Same(kept.Components[0], kept.Components[1]);
-        Assert.NotSame(TyCtxt.WrittenAt(p["q3"], 1, [0]), TyCtxt.WrittenAt(p["q3"], 1, [1]));
+        Assert.NotSame(Binding.WrittenAt(p["q3"], 1, [0], out _), Binding.WrittenAt(p["q3"], 1, [1], out _));
         Assert.Equal("Decided None", Holding(c, p["q3"], out _));
     }
 

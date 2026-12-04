@@ -38,10 +38,9 @@ namespace Kimi.Compiler;
 //   (both its sides read the recorded column there). The rows only grow within a
 //   pass, each new entry or changed mode moving borrowVersion; the marks are the publisher's own, cleared at its start
 //   (BeginBorrowPublication) and formed only by it, and move no version: the order keeps them safe without one. Every reader of a
-//   mark runs after the publication that formed it, under RetentionComplete: A5's StoredMembers (TyCtxt.RawMembers from
-//   MirTypes.Holding, keyed by its Holdings read) and retention's binder reading (TyCtxt's retention memo, keyed by RetentionState,
-//   reached from MirBorrows.CallRows, .Destructions, .Reach and MirValidator.Calls); a Final pass publishes inside Check and
-//   any other at PublishHir, and a re-check (CheckBound) binds nothing, so it forms the same marks again. Binding's one retention read
+//   mark runs after the publication that formed it, under RetentionComplete: retention's binder reading (TyCtxt's retention memo,
+//   keyed by RetentionState, reached from MirBorrows.CallRows, .Destructions, .Reach and MirValidator.Calls); a Final pass publishes
+//   inside Check and any other at PublishHir, and a re-check (CheckBound) binds nothing, so it forms the same marks again. Binding's one retention read
 //   (ReceiverIndependence) runs while the pass's bodies bind, before its publication forms any mark of its part (a reset pass's
 //   rows have none; the library part's marks, formed by the library pass, never change after it); a library body's rows
 //   are the layer's part, written only by the library pass, an identical re-record by another pass writing nothing; at the publication
@@ -63,8 +62,8 @@ namespace Kimi.Compiler;
 //   5.2.1 condition 3's declared-layer sentence, the owner's O-507 (B)).
 // - Prohibitions: no entry for another atom kind, none in a candidate trial or a collected fit, no mode from syntax, no default entry, no
 //   second list of borrow facts; no mark outside the publication, no second flag beside LimitMarks (a new named limit is a value of it,
-//   with its removal condition); RegionVersion is not moved; no reader but Z6's (the entries by the binder reading; the marks by A5's
-//   StoredMembers and retention's binder reading, both through Z6's one Marks reader, G147 ruling 67), FittedExclusive's formation
+//   with its removal condition); RegionVersion is not moved; no reader but Z6's (the entries by the binder reading; the marks by
+//   retention's binder reading, through Z6's one Marks reader, G147 ruling 67), FittedExclusive's formation
 //   (MayWrite reads the entries and that mark), the validator and tests.
 public sealed partial class Binding
 {
@@ -91,7 +90,7 @@ public sealed partial class Binding
 
     // A row's limit marks (DECISIONS BU-243; G147 rulings 66, 67): one value per named limit, a fact about the atom that its Borrows do
     // not show and that bounds what a raw layer stating the atom addresses. Z6's one Marks reader reads them for a marked atom with an
-    // exclusive member: A5's StoredMembers answers the limit (the located Unsupported_Kd), retention's binder reading gives no members.
+    // exclusive member: retention's binder reading gives no members.
     // Each value names its removal condition.
     [Flags]
     internal enum LimitMarks : byte

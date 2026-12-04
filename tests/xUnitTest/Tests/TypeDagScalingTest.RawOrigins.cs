@@ -110,14 +110,20 @@ public partial class TypeDagScalingTest
         var path = new int[size];
         for (var k = 0; k < size; k++)
         {
-            var written = TyCtxt.WrittenAt(holder, 1, path.AsSpan(0, k))!;
+            var written = Binding.WrittenAt(holder, 1, path.AsSpan(0, k), out _)!;
             Assert.Equal((BoundTypeKind.Tuple, BoundTypeKind.Tuple), (written.Kind, kept.Kind));
             Assert.Same(written.Components[0], written.Components[1]);
             Assert.Same(kept.Components[0], kept.Components[1]);
             kept = kept.Components[0];
         }
 
-        Assert.Equal(step, TyCtxt.WrittenAt(holder, 1, path) is null ? string.Empty : c.Types.StoredStep(holder, 1, path, []).ToString());
+        var entries = new List<Hold>();
+        if (Binding.WrittenAt(holder, 1, path, out _) is { } writtenLeaf)
+        {
+            Assert.True(c.Types.Holdings(kept, writtenLeaf, holder, [], entries));
+        }
+
+        Assert.Equal(step, entries.Count == 0 ? string.Empty : entries[0].Step.ToString());
     }
 
     // The same DAG as the argument of a declaration that stores its parameter nowhere, Marker<T> (SPEC 15.3.5; PLAN G1466): the

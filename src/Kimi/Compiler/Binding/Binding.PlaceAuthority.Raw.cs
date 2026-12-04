@@ -194,7 +194,7 @@ public sealed partial class Binding
         => layer.IsPointer || (layer.Kind == BoundTypeKind.Semantics && IsBorrow(layer.Semantics)) || TryPairLayer(layer, out _, out _);
 
     // SPEC 5.7 Reading a Field, Typed paths (C-189): the dereference a step past a value of `prefix` makes, the one rule PathOrigin's steps
-    // and the Place keys' walk (Binding.Select, PastThrough) read: a raw, borrow or pair layer's (Reached), a Slice's or UniqSlice's (its
+    // and the Place keys' walk (PastThrough) read: a raw, borrow or pair layer's (Reached), a Slice's or UniqSlice's (its
     // Origin); null where the path goes on past the value (an owning handle's payload, a collection's element).
     private RawPath? Dereferenced(BoundType prefix)
         => prefix.Kind == BoundTypeKind.Slice ? new(true, prefix.Origin)

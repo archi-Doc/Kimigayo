@@ -1881,7 +1881,7 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 15.6.4 (PLAN G935 c3-4; the Middle's C-370): the part of a mixed storage that is the callee's kept T has its own entry,
-    // which TyCtxt.EntryType names at the part's key (Select), beside the entry of the storage holding it: `(T, u64)` past slot's
+    // which TyCtxt.EntryType names at a key of T (value's), beside the entry of the storage holding it: `(T, u64)` past slot's
     // layers keeps an input of T in the T entry.
     [Fact]
     public void AMixedStoragesKeptPartHasItsOwnEntry()
@@ -1889,7 +1889,8 @@ public sealed partial class RetentionTest
         var c = Bind("func f<T>(slot: uniq/(uniq/(T, u64) during a), value: T) => ()\nfunc g(x: uniq/(uniq/(raw/u8, u64) during a), v: raw/u8)\n    f(x, v)\n");
         var (call, retention) = Retentions(c, "f").Single();
         var written = retention.Writes.ToArray().Single(static x => x.Output == 0);
-        var key = c.Types.ParameterKey(call.Target, 0, KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "g").Parameters[0].Type.TypeOf()!);
+        var inputs = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "g").Parameters;
+        var key = c.Types.ParameterKey(call.Target, 0, inputs[0].Type.TypeOf()!);
         var into = new List<OwnLayer>();
         for (var i = 0; i < 2; i++)
         {
@@ -1898,7 +1899,7 @@ public sealed partial class RetentionTest
             key = into.Single().Past; // Past slot's two layers: the Tuple.
         }
 
-        var (whole, part) = (c.Types.EntryType(written, key).Type!, c.Types.EntryType(written, c.Types.Select(key, 0, [])).Type!);
+        var (whole, part) = (c.Types.EntryType(written, key).Type!, c.Types.EntryType(written, c.Types.ParameterKey(call.Target, 1, inputs[1].Type.TypeOf()!)).Type!);
         Assert.Equal("T", Binding.DiagnosticTypeName(part));
         Assert.NotSame(whole, part);
         Assert.Contains(written.Reached.ToArray(), x => ReferenceEquals(x.Type, part) && (x.Retention.Kinds[1] & RetentionKind.Value) != 0);
@@ -2040,8 +2041,7 @@ public sealed partial class RetentionTest
 
     // SPEC 16.3.3, 15.6.4 (DECISIONS R4-M52, BU-47, BU-297): an erased destruction's receiver key (TyCtxt.ErasedReceiverKey) lists, past
     // its receiver borrow, P first as one Abstract part kept as Erase(P), then the records its unmarked twin (DestructionReceiverKey) lists
-    // there, their Past keys included; nothing on the unmarked key is Hidden, and the borrow's Past is Select's past key (one former).
-    // Fail-before: no ErasedReceiverKey.
+    // there, their Past keys included; nothing on the unmarked key is Hidden. Fail-before: no ErasedReceiverKey.
     [Theory]
     [InlineData("callWB", "Exclusive shown | Abstract kept, Address shown, Address shown")]
     [InlineData("callNB", "Exclusive shown | Abstract kept")]
@@ -2058,7 +2058,6 @@ public sealed partial class RetentionTest
         Assert.Same(c.Types.Erase(part), markedPast[0].Kept);
         Assert.Equal(plainPast, markedPast.Skip(1));
         Assert.DoesNotContain(plainRoot.Concat(plainPast), static x => x.Hidden);
-        Assert.Equal(markedRoot[0].Past, c.Types.Select(marked, 0, []));
     }
 
     // SPEC 15.3.5, 15.6.4 (the G160-2c reviews' R1 and R4's B1): a Type whose storage grows through an indirection (a raw pointer, an

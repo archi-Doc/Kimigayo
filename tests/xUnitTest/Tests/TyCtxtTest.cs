@@ -421,9 +421,9 @@ public sealed partial class TyCtxtTest
     }
 
     // SPEC 5.7 (design-final §15; DECISIONS BU-24, BU-41): a raw layer an instance stores has the step of its declared Field Type or Case
-    // payload under the instance's substitution, the one reader A5 has for it: `self`, the only Origin a raw layer states (S1-h44), the
-    // holder's own, also an inline Tuple's or fixed array's layer by its positions; the declaration states each with an Origin, so none
-    // states Unstated (RawStated); AdtDef's stored Types state none.
+    // payload under the instance's substitution, the step Holdings publishes at it (DeclaredStep): `self`, the only Origin a raw layer
+    // states (S1-h44), the holder's own, also an inline Tuple's or fixed array's layer by its positions; the declaration states each with
+    // an Origin, so none states Unstated (RawStated); AdtDef's stored Types state none.
     [Fact]
     public void AStoredRawLayerHasItsDeclaredStep()
     {
@@ -431,7 +431,7 @@ public sealed partial class TyCtxtTest
         (BoundType Instance, int Part, int[] Positions)[] layers = [(p[3], 0, []), (p[4], 0, [0]), (p[5], 0, [0]), (p[5], 1, [1])];
         Assert.Equal(
             [HoldStep.Own, HoldStep.Own, HoldStep.Own, HoldStep.Own],
-            layers.Select(x => types.StoredStep(x.Instance, x.Part, x.Positions, [])));
+            layers.Select(x => HeldStep(types, x.Instance, x.Part, x.Positions)));
         Assert.All(layers, x => Assert.False(TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))));
         Assert.All([AdtDef.FieldType(types, p[3], 0)!, AdtDef.CaseTypes(types, p[4])![0]!.Components[0]], static x => Assert.Null(x.RawOrigin));
     }
@@ -439,8 +439,7 @@ public sealed partial class TyCtxtTest
     // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-24; R4's constraint 2): a raw layer a Type argument supplies, where the declaration states a
     // Type parameter or a pair layer (a Field, a Case payload, a Tuple or array element, or above the layer in a Tuple argument), is no
     // declared layer: the argument states no Origin (S1-h44), so it steps Address, never the stored cap, and a pair's raw case states none
-    // (SPEC 8.1.2). No declaration states such a layer (RawStated). A path whose substituted part is no raw layer stays a broken contract, as
-    // does a `during self` layer a Type argument supplies (DECISIONS BU-58: `self` binds Holder only on a layer its declaration writes).
+    // (SPEC 8.1.2). No declaration states such a layer (RawStated).
     [Fact]
     public void ARawLayerATypeArgumentSuppliesStepsByItsOwnOrigin()
     {
@@ -449,28 +448,8 @@ public sealed partial class TyCtxtTest
             [(p[6], 0, []), (p[7], 0, []), (p[8], 0, []), (p[9], 1, []), (p[10], 0, [0]), (p[10], 1, [0]), (p[11], 0, [0]), (p[12], 0, [0])];
         Assert.Equal(
             [HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address],
-            layers.Select(x => types.StoredStep(x.Instance, x.Part, x.Positions, [])));
+            layers.Select(x => HeldStep(types, x.Instance, x.Part, x.Positions)));
         Assert.All(layers, x => Assert.False(TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))));
-        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(p[13], 0, [], [])).Message, StringComparison.Ordinal);
-        var supplied = types.Intern(BoundTypeKind.Constructed, p[6].Symbol, SemanticsKind.Owner, [types.Pointer(BoundType.I32, BoundOrigin.Holder)]);
-        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(supplied, 0, [], [])).Message, StringComparison.Ordinal);
-    }
-
-    // SPEC 8.15.2, 5.2.1 condition 3 (DECISIONS R4-M246, BU-34): a formed pair-slot instance's stored layer is read in the view, as Select
-    // reads a kept Field. `Holder<s/T>` keeps its slot's whole Type `s/T`, which is a raw layer only in `s`'s raw case, `raw/T` stating no
-    // Origin; outside a view, and in another case (`uniq/T during o`), the part is no raw layer, a broken contract.
-    [Fact]
-    public void AFormedPairSlotInstancesLayerIsReadInTheView()
-    {
-        var c = MinimalEmissionTest.Analyze(RawPointerSyntaxTest.PairHolder + "func f<s/T>(h: Holder<s/T>) => ()\n");
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f");
-        var holder = f.Parameters[0].Type.TypeOf()!;
-        var s = f.SymbolOf()!.Schema!.GenericSlots[0].Symbol;
-        Assert.Equal(HoldStep.Address, c.Types.StoredStep(holder, 0, [], [new(s, SemanticsKind.Raw)]));
-        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.StoredStep(holder, 0, [], [])).Message, StringComparison.Ordinal);
-        Assert.Contains(
-            "InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.StoredStep(holder, 0, [], [new(s, SemanticsKind.Uniq)])).Message, StringComparison.Ordinal);
     }
 
     // DECISIONS BU-58: WrittenAt is the Type a part's declaration writes at inline positions while it is a Tuple, a fixed array or a raw
@@ -492,11 +471,11 @@ public sealed partial class TyCtxtTest
                 "raw/u8 during Holder", "raw/u8 during Holder", "(raw/u8, isize)", "raw/u8 during Holder", "[2 of raw/u8]",
                 "raw/u8 during Holder", "(T, i32)", "[2 of T]", "-", "-", "-", "-", "-", "-", "-", "-",
             ],
-            rows.Select(static x => Shown(TyCtxt.WrittenAt(x.Instance, x.Part, x.Positions))));
+            rows.Select(static x => Shown(Binding.WrittenAt(x.Instance, x.Part, x.Positions, out _))));
         var c = MirBuildTest.Compile("contract HasElem\n    associate Element\nstruct Src\n    Self is HasElem\n    associate Element is i32\nstruct W<S>\n" +
             "    S is HasElem\n    internal var e: S.Element\nfunc probe(w: W<Src>) => ()\npublic func main() => ()\n");
         var w = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[0].Type.TypeOf()!;
-        Assert.Equal((BoundType.I32, null), (c.Types.StoredParts(w, out _)[0], TyCtxt.WrittenAt(w, 0, [])));
+        Assert.Equal((BoundType.I32, null), (c.Types.StoredParts(w, out _)[0], Binding.WrittenAt(w, 0, [], out _)));
     }
 
     // DECISIONS BU-58: a closed projection's resolution is the Type the declaration writes, so WrittenAt follows the written DAG of
@@ -511,7 +490,7 @@ public sealed partial class TyCtxtTest
         var path = new int[8];
         for (var k = 0; k <= 8; k++)
         {
-            Assert.Same(kept, TyCtxt.WrittenAt(holder, 1, path.AsSpan(0, k)));
+            Assert.Same(kept, Binding.WrittenAt(holder, 1, path.AsSpan(0, k), out _));
             kept = k < 8 ? kept.Components[0] : kept;
         }
     }
@@ -738,8 +717,8 @@ public sealed partial class TyCtxtTest
         BoundType Payload(BoundType x) => Part(x, Array.FindIndex(x.Symbol!.Adt!.Cases, static y => y is { Payload.Length: > 0 }));
     }
 
-    // design-final §15 (DECISIONS BU-41, BU-46, BU-58): the stored-layer readers and the kept parts allocate nothing when warm, also on one
-    // whose kept part states Unstated (Holder2's Wrap); so do WrittenAt and StatesUnstated over the caller's scratch.
+    // design-final §15 (DECISIONS BU-41, BU-46, BU-58): the kept parts allocate nothing when warm, also on one whose kept part states
+    // Unstated (Holder2's Wrap); so do Binding's WrittenAt and StatesUnstated over the caller's scratch.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmStoredRawLayerReadAllocatesNothing()
@@ -749,25 +728,21 @@ public sealed partial class TyCtxtTest
         var holder2 = q["holder2"];
         var wrap = declared.Types.StoredParts(holder2, out _)[0]!;
         _ = declared.Types.StoredParts(wrap, out _);
-        var members = new List<RawMember>();
         var seen = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
         int[] one = [1];
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
-            members.Clear();
-            if (types.StoredStep(p[3], 0, [], []) != HoldStep.Own || types.StoredStep(p[5], 1, one, []) != HoldStep.Own ||
-                TyCtxt.RawStated(types.StoredParts(p[3], out _)[0]!))
+            if (TyCtxt.RawStated(types.StoredParts(p[3], out _)[0]!))
             {
-                throw new InvalidOperationException("Stored raw steps changed.");
+                throw new InvalidOperationException("A stored raw layer's reads changed.");
             }
 
-            if (!ReferenceEquals(declared.Types.StoredParts(holder2, out _)[0], wrap) || declared.Types.StoredStep(wrap, 0, [], []) != HoldStep.Address ||
-                !TyCtxt.RawStated(declared.Types.StoredParts(wrap, out _)[0]!) || !MembersAt(declared.Types, wrap, 0, [], members))
+            if (!ReferenceEquals(declared.Types.StoredParts(holder2, out _)[0], wrap) || !TyCtxt.RawStated(declared.Types.StoredParts(wrap, out _)[0]!))
             {
                 throw new InvalidOperationException("A declared raw layer's reads changed.");
             }
 
-            if (TyCtxt.WrittenAt(p[5], 1, one) is null || TyCtxt.WrittenAt(p[5], 0, one) is not null || !TyCtxt.StatesUnstated(wrap, seen) ||
+            if (Binding.WrittenAt(p[5], 1, one, out _) is null || Binding.WrittenAt(p[5], 0, one, out _) is not null || !TyCtxt.StatesUnstated(wrap, seen) ||
                 TyCtxt.StatesUnstated(types.StoredParts(p[5], out _)[0]!, seen))
             {
                 throw new InvalidOperationException("The written and Unstated views changed.");
@@ -1583,8 +1558,8 @@ public sealed partial class TyCtxtTest
         _ => Binding.DiagnosticTypeName(type),
     };
 
-    // The raw layer an instance stores at a part and inline positions, as StoredStep reads it: its kept part (an enum Case's payload Tuple),
-    // then per position a Tuple's component or a fixed array's element.
+    // The raw layer an instance stores at a part and inline positions, as a Holdings read meets it: its kept part (an enum Case's payload
+    // Tuple), then per position a Tuple's component or a fixed array's element.
     private static BoundType KeptLayer(TyCtxt types, BoundType instance, int part, int[] positions)
     {
         var layer = types.StoredParts(instance, out _)[part]!;
@@ -1596,9 +1571,13 @@ public sealed partial class TyCtxtTest
         return layer;
     }
 
-    // RawMembers of the raw layer an instance stores at a part and inline positions, by the key a Holdings read gives it.
-    private static bool MembersAt(TyCtxt types, BoundType instance, int part, int[] positions, List<RawMember> members)
-        => types.RawMembers(KeptLayer(types, instance, part, positions), TyCtxt.WrittenAt(instance, part, positions), instance, members);
+    // The step Holdings publishes at the raw layer an instance stores at a part and inline positions, read with its declaration's key.
+    private static HoldStep HeldStep(TyCtxt types, BoundType instance, int part, int[] positions)
+    {
+        var entries = new List<Hold>();
+        Assert.True(types.Holdings(KeptLayer(types, instance, part, positions), Binding.WrittenAt(instance, part, positions, out _), instance, [], entries));
+        return entries[0].Step;
+    }
 
     // The compilation of DeclaredSource and its `probe`'s parameter Types by name.
     private static (Compilation C, Dictionary<string, BoundType> Parameters) DeclaredLayers()

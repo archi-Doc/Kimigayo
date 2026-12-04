@@ -123,31 +123,30 @@ public sealed partial class TyCtxtTest
         "    var cUniq = func [q, var k] (v: raw/u8)\n        unsafe => (*q)@follow = null\n        k = 4\n    cUniq(spare)\n" +
         "public func main() => ()\n";
 
-    // SPEC 15.8.2, 7.7.2 (the owner's O-254 Q1 D, DECISIONS R4-M219; PLAN G941): at the key past a Closure call's receiver borrow
-    // (TyCtxt.ReceiverKey) each part within a `let` environment binding, at any depth by value, is marked Let: a `let` raw layer (cLet), a
-    // declaration's Field in a `let` binding (cStruct's h.p), a Tuple's element (cTup's t.0), a nested Closure's `var q` within the outer
-    // Closure's `let inner` (outerLet); none within a `var inner` (outerVar), past a marked layer (cUniq: w2's borrow and hop's layer),
-    // past another Closure's exclusive reference (d: its `let cu` marked, c's q past it not) or at a root key (a result's, or a by-value
-    // receiver's: cLet's Closure as a root); a `let` and a `var` binding of one Type are both listed, only the `let` one marked (cSame).
-    // Each Closure writes its `var k` capture, which adds no layered part, so its call is Exclusive (SPEC 7.7.3: an access through a raw
-    // pointer leaves the requirement unchanged).
-    // Fail-before: 14400eeb0 has no ReceiverKey and no Let mark, and lists cSame's second binding once.
+    // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148, BU-261; PLAN G941): at the key past a Closure call's receiver borrow (TyCtxt.ReceiverKey)
+    // OwnLayers lists the environment bindings' parts, at any depth by value: a raw layer (cLet), a declaration's Field (cStruct's h.p), a
+    // Tuple's element (cTup's t.0), a nested Closure's `var q` within the outer Closure's `let inner` (outerLet) or `var inner` (outerVar),
+    // past an exclusive layer (cUniq: w2's borrow and hop's layer) and past another Closure's exclusive reference (d: its `let cu`, c's q
+    // past it); a by-value receiver's root key (cLet's Closure as a root) lists the Closure's own parts. A `let` and a `var` binding written
+    // with one Type are both listed (cSame). Each Closure writes its `var k` capture, which adds no layered part, so its call is Exclusive
+    // (SPEC 7.7.3: an access through a raw pointer leaves the requirement unchanged).
+    // Fail-before: 14400eeb0 has no ReceiverKey.
     [Theory]
-    [InlineData("cLet", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}}")]
-    [InlineData("cStruct", true, "- Exclusive {raw/u64 Address Let}")]
-    [InlineData("cTup", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}}")]
-    [InlineData("outerLet", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}}")]
+    [InlineData("cLet", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
+    [InlineData("cStruct", true, "- Exclusive {raw/u64 Address}")]
+    [InlineData("cTup", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
+    [InlineData("outerLet", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
     [InlineData("outerVar", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
-    [InlineData("cSame", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}; raw/ref/u8 Address {- Shared}}")]
-    [InlineData("d", true, "- Exclusive {- Exclusive Let {raw/ref/u8 Address {- Shared}}}")]
-    [InlineData("cUniq", true, "- Exclusive {raw/uniq/raw/u8 Address Let {- Exclusive {raw/u8 Address}}}")]
+    [InlineData("cSame", true, "- Exclusive {raw/ref/u8 Address {- Shared}; raw/ref/u8 Address {- Shared}}")]
+    [InlineData("d", true, "- Exclusive {- Exclusive {raw/ref/u8 Address {- Shared}}}")]
+    [InlineData("cUniq", true, "- Exclusive {raw/uniq/raw/u8 Address {- Exclusive {raw/u8 Address}}}")]
     [InlineData("cLet", false, "raw/ref/u8 Address {- Shared}")]
-    public void AReceiverKeyMarksThePartsOfItsLetBindings(string local, bool receiver, string expected)
+    public void AReceiverKeyListsItsEnvironmentBindings(string local, bool receiver, string expected)
     {
         var c = MinimalEmissionTest.Analyze(ReceiverKeysSource);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var closure = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1).Bodies.ToArray().SelectMany(static x => x.Locals.ToArray()).First(x => x.Name == local).Type!;
-        Assert.Equal(expected, Marks(c.Types, receiver ? c.Types.ReceiverKey(closure) : PlaceKey.Root(closure), 0));
+        Assert.Equal(expected, Layers(c.Types, receiver ? c.Types.ReceiverKey(closure) : PlaceKey.Root(closure), 0, "; ", static x => $"{x.Step}"));
     }
 
     // Binding's Limit: a growing Type answers false.
@@ -254,7 +253,9 @@ public sealed partial class TyCtxtTest
     // node of the view's identity table but congruent with one takes its class's form (R7-C2c2 c2-4b commit (1), the class lookup
     // ClassOf; 8.2.3's closure, BU-202): the subject congruent through `S is T` (cg1) or a Contract argument through `U is V` (cg2)
     // shows the raw layer as the node spelling does (cg0), and without the identity (cg1n, cg2n) it is hidden (before commit (1)
-    // cg1 and cg2 were hidden). Labels: F's G823 labels.md and its reviews' twins; cg*: the Middle's C-390 probe.
+    // cg1 and cg2 were hidden). A derived struct's base Fields are its by value: rb's base Field of U hidden beside the Field RB states,
+    // shown under the premise `U is raw/u8` (rbp; labels.md b1, b2). Labels: F's G823 labels.md and its reviews' twins; cg*: the Middle's
+    // C-390 probe.
     [Theory]
     [InlineData("wa", "p", "t", "raw/(raw/uniq/u8, raw/raw/raw/u8) S {raw/uniq/u8 H {- S}, raw/raw/raw/u8 H {raw/raw/u8 S {raw/u8 S}}}")]
     [InlineData("wa", "p", "n", "raw/raw/raw/u8 S {raw/raw/u8 H {raw/u8 S}}")]
@@ -298,6 +299,8 @@ public sealed partial class TyCtxtTest
     [InlineData("cg1n", "p", "a13", "- S {raw/u8 H}")]
     [InlineData("cg2", "p", "a13", "- S {raw/u8 S}")]
     [InlineData("cg2n", "p", "a13", "- S {raw/u8 H}")]
+    [InlineData("rb", "p", "ab", "- S {raw/u8 H, raw/u8 S, raw/u8 H}")]
+    [InlineData("rbp", "p", "ab", "- S {raw/u8 S, raw/u8 S, raw/u8 S}")]
     public void AParameterKeyHidesTheBindingOfTheCalledFunctionsOwnTypeParameter(string callee, string parameter, string argument, string expected)
     {
         var c = MinimalEmissionTest.Analyze(ParameterKeysSource);
@@ -424,44 +427,6 @@ public sealed partial class TyCtxtTest
             : $"{Binding.DiagnosticTypeName(x.Layer!)} {Binding.DiagnosticTypeName(kept)} {(handed.Any(y => ReferenceEquals(y, kept)) ? "listed" : "not listed")}")));
     }
 
-    // Base steps a parameter key's Signature by Select's rule (SPEC 8.2.3, 15.6.4; review N3, N5): a generic derived struct's base, its
-    // Field of U hidden beside the Field RB states, shown under the premise `U is raw/u8` and at a body's key (labels.md b1-b3).
-    [Theory]
-    [InlineData("rb", "raw/u8 H, raw/u8 S")]
-    [InlineData("rbp", "raw/u8 S, raw/u8 S")]
-    [InlineData("", "raw/u8 S, raw/u8 S")]
-    public void BaseKeepsAParameterKeysPath(string callee, string expected)
-    {
-        var c = MinimalEmissionTest.Analyze(ParameterKeysSource);
-        var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().ToArray();
-        var input = functions.Single(static x => x.Name == "args").Parameters.Single(static x => x.InternalName == "ab").Type.TypeOf()!;
-        var function = functions.SingleOrDefault(x => x.Name == callee);
-        var key = function is null ? PlaceKey.Root(input) : c.Types.ParameterKey(HirTables.Of(function).Symbols[function.SyntaxId]!, 0, input);
-        var into = new List<OwnLayer>();
-        Assert.True(c.Types.OwnLayers(key, [], into));
-        Assert.Equal(expected, Hiding(c.Types, c.Types.Base(into.Single().Past, []), 1));
-    }
-
-    // Select steps a parameter key's Signature by OwnParts' rule (SPEC 8.2.3, 15.6.4): each part of the borrow's referent, then OwnLayers
-    // there (r2 against r3's premise, Pair3's T, stated q and V, a Tuple's U beside a stated raw/u8).
-    [Theory]
-    [InlineData("r2", "a2", "raw/u8 H")]
-    [InlineData("r3", "a2", "raw/u8 S")]
-    [InlineData("r6", "a6", "raw/u8 H | raw/u8 S | raw/u8 H")]
-    [InlineData("r9", "a9", "raw/u8 H | raw/u8 S")]
-    public void SelectKeepsAParameterKeysPath(string callee, string argument, string expected)
-    {
-        var c = MinimalEmissionTest.Analyze(ParameterKeysSource);
-        var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().ToArray();
-        var function = functions.Single(x => x.Name == callee);
-        var input = functions.Single(static x => x.Name == "args").Parameters.Single(x => x.InternalName == argument).Type.TypeOf()!;
-        var into = new List<OwnLayer>();
-        Assert.True(c.Types.OwnLayers(c.Types.ParameterKey(HirTables.Of(function).Symbols[function.SyntaxId]!, 0, input), [], into));
-        var referent = into.Single().Past;
-        var parts = expected.Split(" | ").Select((_, i) => Hiding(c.Types, c.Types.Select(referent, i, []), 1));
-        Assert.Equal(expected, string.Join(" | ", parts));
-    }
-
     // Any key a body forms for its own Places hides nothing (no walked signature): the rows above with PlaceKey.Root.
     [Fact]
     public void ARootKeyHidesNothing()
@@ -506,10 +471,6 @@ public sealed partial class TyCtxtTest
 
     // The keys' layers with their Hidden bit.
     private static string Hiding(TyCtxt types, PlaceKey key, int depth) => Layers(types, key, depth, ", ", static x => x.Hidden ? "H" : "S");
-
-    // The keys' layers with their step and Let mark.
-    private static string Marks(TyCtxt types, PlaceKey key, int depth)
-        => Layers(types, key, depth, "; ", static x => $"{x.Step}{(x.Let ? " Let" : string.Empty)}");
 
     // The keys' layers, each with its `column` text, and each Past key's nested (four keys deep).
     private static string Layers(TyCtxt types, PlaceKey key, int depth, string separator, Func<OwnLayer, string> column)

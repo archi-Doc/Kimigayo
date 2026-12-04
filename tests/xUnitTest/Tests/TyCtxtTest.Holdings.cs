@@ -84,7 +84,7 @@ public sealed partial class TyCtxtTest
         Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.Holdings(type, null, null, [], [])).Message, StringComparison.Ordinal);
     }
 
-    // SPEC 5.7, 5.2.1 condition 3, 8.1.1: a raw layer's entries through its stored part, by the step StoredStep's path query reads (rows 12,
+    // SPEC 5.7, 5.2.1 condition 3, 8.1.1: a raw layer's entries through its stored part, by its declared step (DeclaredStep; rows 12,
     // 13 with and without an Origin argument, 14 and 15); a declaration's mark at any depth (N7), where a parameter's layer is row 11.
     [Fact]
     public void ARawLayerHoldsByItsStoredStep()
@@ -239,17 +239,15 @@ public sealed partial class TyCtxtTest
         return locals;
     }
 
-    // A stored part's raw layers at inline positions: each one's entries against StoredStep and RawStated; the number of layers.
+    // A stored part's raw layers at inline positions: each one's entries against RawStated; the number of layers.
     private static int StoredLayers(TyCtxt types, BoundType instance, int part, BoundType type, int[] positions, List<Hold> into)
     {
-        var written = TyCtxt.WrittenAt(instance, part, positions);
+        var written = Binding.WrittenAt(instance, part, positions, out _);
         if (type.Semantics == SemanticsKind.Raw)
         {
-            var step = types.StoredStep(instance, part, positions, []);
             into.Clear();
             Assert.True(types.Holdings(type, written, instance, [], into));
-            Assert.Equal(step, into[0].Step);
-            Assert.Equal(step == HoldStep.Address && TyCtxt.RawStated(type), into[0].Holds == HoldContent.Any);
+            Assert.Equal(into[0].Step == HoldStep.Address && TyCtxt.RawStated(type), into[0].Holds == HoldContent.Any);
             return 1;
         }
 
@@ -281,9 +279,7 @@ public sealed partial class TyCtxtTest
     // The entries of the raw layer an instance stores at a part and inline positions, read with its declaration's key.
     private static string ShownAt(Compilation c, BoundType instance, int part, int[] positions)
     {
-        var entries = Entries(c, KeptLayer(c.Types, instance, part, positions), TyCtxt.WrittenAt(instance, part, positions), instance);
-        Assert.Equal(c.Types.StoredStep(instance, part, positions, []), entries[0].Step);
-        return Shown(entries);
+        return Shown(Entries(c, KeptLayer(c.Types, instance, part, positions), Binding.WrittenAt(instance, part, positions, out _), instance));
     }
 
     private static string Shown(List<Hold> entries) => string.Join("; ", entries.Select(static x =>
