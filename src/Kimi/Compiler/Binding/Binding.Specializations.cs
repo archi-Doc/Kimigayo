@@ -553,7 +553,7 @@ public sealed partial class Binding
         internal bool ContainsKey(FunctionKoto function) => this.TryGetValue(function, out _);
 
         internal bool TryGetValue(FunctionKoto function, [NotNullWhen(true)] out Specialization? specialization)
-            => (specialization = function.SyntaxOwner is { } table ? table.Hir.Families.Specializations.Get(function.SyntaxId, binding) : null) is not null;
+            => (specialization = function.SyntaxOwner is { } table ? HirTables.In(table).Families.Specializations.Get(function.SyntaxId, binding) : null) is not null;
     }
 
     /// <summary>The `specializationsByOriginal` family's one accessor (DECISIONS BU-220): an original's verified specializations (SPEC
@@ -561,12 +561,12 @@ public sealed partial class Binding
     /// (ResetSpecializations), so a warm rebind reuses it. Its members keep the names its readers use.</summary>
     private readonly struct SpecializationListRows(Binding binding)
     {
-        internal FamilyRows<List<FunctionKoto>?> Values => new(binding, static (table, _) => table.Hir.Families.SpecializationsByOriginal.Enumerate());
+        internal FamilyRows<List<FunctionKoto>?> Values => new(binding, static (table, _) => HirTables.In(table).Families.SpecializationsByOriginal.Enumerate());
 
         internal static ref List<FunctionKoto>? Slot(BindingSymbol original) => ref HirTables.Of(original.Declaration).Families.SpecializationsByOriginal.Ref(original.Declaration.SyntaxId);
 
         internal static List<FunctionKoto>? GetValueOrDefault(BindingSymbol original)
-            => original.Declaration.SyntaxOwner is { } table ? table.Hir.Families.SpecializationsByOriginal.Get(original.Declaration.SyntaxId) : null;
+            => original.Declaration.SyntaxOwner is { } table ? HirTables.In(table).Families.SpecializationsByOriginal.Get(original.Declaration.SyntaxId) : null;
 
         internal static bool TryGetValue(BindingSymbol original, [NotNullWhen(true)] out List<FunctionKoto>? siblings) => (siblings = GetValueOrDefault(original)) is not null;
     }

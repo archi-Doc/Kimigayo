@@ -277,7 +277,7 @@ public sealed partial class Binding
     }
 
     // The step a use's published lookup ended at: a failing end's failing step (PublishUse), else the use.
-    private Koto PublishedStep(Koto use) => use.SyntaxOwner?.Hir.Families.FailingSteps.Get(use.SyntaxId, this) ?? use;
+    private Koto PublishedStep(Koto use) => (use.SyntaxOwner is { } table ? HirTables.In(table).Families.FailingSteps.Get(use.SyntaxId, this) : null) ?? use;
 
     // A use's published lookup, read: equal to its evaluation (PublishUse), a failing end at the step it failed at.
     private ResolvedPath PublishedPath(Koto use, PathEnd published)
