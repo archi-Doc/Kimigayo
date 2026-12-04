@@ -558,7 +558,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node is InvocationKoto { CallStorage: { } call })
+            if (node is InvocationKoto invocation && HirTables.CallStorage(invocation) is { } call)
             {
                 foreach (var operation in call.ArgumentOperations)
                 {

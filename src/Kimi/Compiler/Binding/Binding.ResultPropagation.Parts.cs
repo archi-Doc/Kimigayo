@@ -62,7 +62,7 @@ public sealed partial class Binding
     {
         (TupleLiteralKoto tuple, TupleLiteralKoto other) => tuple.Elements.Count == other.Elements.Count,
         (ArrayLiteralKoto { FillLength: null }, ArrayLiteralKoto { FillLength: null }) => true,
-        (ArrayLiteralKoto { FillCount: { } count }, ArrayLiteralKoto { FillCount: { } other }) => ReferenceEquals(count, other),
+        (ArrayLiteralKoto array, ArrayLiteralKoto other) when HirTables.FillCount(array) is { } count && HirTables.FillCount(other) is { } length => ReferenceEquals(count, length),
         (DictionaryLiteralKoto, DictionaryLiteralKoto) => true,
         _ => false,
     };
@@ -489,7 +489,7 @@ public sealed partial class Binding
     private BoundType ShapeType(Koto shape, ReadOnlySpan<BoundType> children) => shape switch
     {
         TupleLiteralKoto => this.types.Tuple(children),
-        ArrayLiteralKoto { FillCount: { } length } => this.FixedArrayType(children[0], length),
+        ArrayLiteralKoto fill when HirTables.FillCount(fill) is { } length => this.FixedArrayType(children[0], length),
         ArrayLiteralKoto => this.types.Intern(BoundTypeKind.Array, this.Library.DynamicArray, SemanticsKind.Owner, [children[0]]),
         _ => this.types.Intern(BoundTypeKind.Dictionary, this.Library.GetSymbol(KimiDeclarationId.Dictionary), SemanticsKind.Owner, [children[0], children[1]]),
     };

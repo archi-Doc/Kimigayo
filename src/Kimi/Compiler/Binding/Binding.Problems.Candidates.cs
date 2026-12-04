@@ -222,7 +222,7 @@ public sealed partial class Binding
         // A synthesized formatting write spans its whole literal; its failure is located at the value it writes, so the writes of one
         // literal are distinct problems at distinct locations (SPEC 23.3, 23.1). The write is its target's: a call pinned to Utf8Writer's
         // write, the literal's writes and $tryWrite's acquisition (DECISIONS R7-M210).
-        var at = node is InvocationKoto { ArgumentNodes: [_, var value] } call && call.CallStorage?.Pin?.Symbol?.LibraryDeclaration == KimiDeclarationId.WriterWrite ? value : null;
+        var at = node is InvocationKoto { ArgumentNodes: [_, var value] } call && HirTables.CallStorage(call)?.Pin?.Symbol?.LibraryDeclaration == KimiDeclarationId.WriterWrite ? value : null;
         node.ReportIn(store, problem.Requirement, problem.Code, evidence: [parties], related: candidates, note: shapeNote, at: at, condition: problem.Condition);
     }
 

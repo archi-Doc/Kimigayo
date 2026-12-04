@@ -12,13 +12,18 @@ public sealed partial class Binding
     // and only while it fits the span and argument count.
     private InvocationKoto BindSelectedRequirement(Koto root, InvocationKoto? call, ReadOnlySpan<Koto> arguments, BoundType self, BindingSymbol contract, BindingSymbol requirement, Koto? receiver, BindingScope scope, bool tupleOperator = false)
     {
-        if (call is null || (call.CallStorage is { } cached && cached.Pin?.Requirements is null) || !call.Span.Equals(root.Span) ||
+        if (call is null || (HirTables.CallStorage(call) is { } cached && cached.Pin?.Requirements is null) || !call.Span.Equals(root.Span) ||
             call.ArgumentNodes.Count != arguments.Length)
         {
             call = new(root, new Koto[arguments.Length]);
         }
 
-        var plan = call.CallStorage ??= new();
+        var plan = HirTables.CallStorage(call);
+        if (plan is null)
+        {
+            HirTables.WriteCallStorage(call, plan = new());
+        }
+
         // SPEC 8.4.1, 8.6.4: the pinned call is a requirement reference: its group, its pin's (DECISIONS R7-M210), is the requirement's
         // own chain, as GroupOf enumerates it from the head, each member tried under the bound Contract, at Self. The plan keeps the
         // group, so a warm pass allocates none.

@@ -117,9 +117,9 @@ public sealed partial class Binding
             return this.Record(binary, BindingFailure.InvalidConstraint, []);
         }
 
-        var call = this.BindSelectedRequirement(binary, binary.ComparisonStorage, [binary.Left, binary.Right], self, members[0].Contract, members[0].Symbol, null, scope, tupleOperator);
-        binary.ComparisonStorage = call;
-        binary.ComparisonActive = call is not null && this.CallOf(call) is not null;
-        return Complete(binary, binary.ComparisonActive ? BoundType.Boolean : null);
+        var call = this.BindSelectedRequirement(binary, HirTables.ComparisonStorage(binary), [binary.Left, binary.Right], self, members[0].Contract, members[0].Symbol, null, scope, tupleOperator);
+        HirTables.WriteComparisonStorage(binary, call);
+        HirTables.WriteComparisonActive(binary, call is not null && this.CallOf(call) is not null);
+        return Complete(binary, HirTables.ComparisonActive(binary) ? BoundType.Boolean : null);
     }
 }

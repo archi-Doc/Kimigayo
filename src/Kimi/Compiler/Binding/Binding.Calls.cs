@@ -8,8 +8,8 @@ public sealed partial class Binding
 {
     private readonly ScratchBuffers<BoundDefaultArgument> defaultArgumentScratch = new();
 
-    // The plan of a named callee's call (CallStorage.Set below) of the current pass (IsCurrent); null before selection and for a value call.
-    internal CallPlan? CallOf(InvocationKoto call) => this.IsCurrent(call) && call.CallStorage is { Kind: not CalleeKind.Value } plan ? plan : null;
+    // The plan of a named callee's call (CallPlan.Set below) of the current pass (IsCurrent); null before selection and for a value call.
+    internal CallPlan? CallOf(InvocationKoto call) => this.IsCurrent(call) && HirTables.CallStorage(call) is { Kind: not CalleeKind.Value } plan ? plan : null;
 
     private BoundType? BindCall(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
@@ -91,7 +91,7 @@ public sealed partial class Binding
     // the dispatch of RK's other kinds, WC (CompleteSelected), then FB and CP (PublishSelected).
     private BoundType? BindCallCore(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
-        if (call.CallStorage?.Pin is { } pin)
+        if (HirTables.CallStorage(call)?.Pin is { } pin)
         {
             // DECISIONS R7-M210: a pinned call's target, explicit Type arguments and group are its creator's pin, never a lookup; it
             // has no written callee, so no callee is published on (CallEvaluation.Callee is none). A pin names a function (b4).
@@ -608,12 +608,18 @@ public sealed partial class Binding
 
         var basePath = callee is MemberAccessKoto memberCallee && this.memberSelections.TryGetValue(memberCallee, out var memberSelection) ? memberSelection.Path : null;
         RequireOriginWidths(selected, evaluation.OriginSlots, evaluation.InputSlots);
-        (call.CallStorage ??= new()).Set(this, executed, result, evaluation.Target.Receiver, evaluation.MappingOf(winner), solveFrame.Types[..selected.GenericArguments.Count], evaluation.Self, selectedType, evaluation.OriginsOf(winner)[..(shape.SolveOrigins ? selected.Origins.Count : 0)], evaluation.InputsOf(winner)[..(shape.SolveOrigins ? InputOriginCount(selected) : 0)], selectedOperations[..argumentCount], receiverOperation, basePath, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed), solveFrame.Lengths[..selected.GenericArguments.Count]);
-        call.CallStorage.PremiseReadsMark = evaluation.Evaluated[winner].PremiseReadsMark; // DECISIONS BU-240 (G812 ruling 159).
+        var plan = HirTables.CallStorage(call);
+        if (plan is null)
+        {
+            HirTables.WriteCallStorage(call, plan = new());
+        }
+
+        plan.Set(this, executed, result, evaluation.Target.Receiver, evaluation.MappingOf(winner), solveFrame.Types[..selected.GenericArguments.Count], evaluation.Self, selectedType, evaluation.OriginsOf(winner)[..(shape.SolveOrigins ? selected.Origins.Count : 0)], evaluation.InputsOf(winner)[..(shape.SolveOrigins ? InputOriginCount(selected) : 0)], selectedOperations[..argumentCount], receiverOperation, basePath, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed), solveFrame.Lengths[..selected.GenericArguments.Count]);
+        plan.PremiseReadsMark = evaluation.Evaluated[winner].PremiseReadsMark; // DECISIONS BU-240 (G812 ruling 159).
         if (selected.IsRequirement)
         {
             // Retain the bound Contract selected by member lookup or by an operator.
-            call.CallStorage.RequirementContract = evaluation.RequirementContractOf(winner);
+            plan.RequirementContract = evaluation.RequirementContractOf(winner);
         }
 
         return Complete(call, result);

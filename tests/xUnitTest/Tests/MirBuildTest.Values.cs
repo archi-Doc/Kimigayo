@@ -491,7 +491,7 @@ public sealed partial class MirBuildTest
         HirTables.Of(local).Symbols[local.SyntaxId] = null;
         HirTables.PlanFor(closure, written: false).Plan = null;
         HirTables.PlanFor(adaptation, written: false).Plan = null;
-        HirTables.Of(loop.Iteration!.Receiver).Symbols[loop.Iteration.Receiver.SyntaxId] = null;
+        HirTables.Of(HirTables.Iteration(loop)!.Receiver).Symbols[HirTables.Iteration(loop)!.Receiver.SyntaxId] = null;
         HirTables.PlanFor(text.Formatting!.Writes[1], written: false).Plan = null;
         var order = nodes.OfType<BinaryKoto>().Single(static x => x.ToString() == "a < b");
         var tuple = CallPlan.Of(c.Binding, order)!;

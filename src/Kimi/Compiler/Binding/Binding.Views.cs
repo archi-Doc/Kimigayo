@@ -55,7 +55,7 @@ public sealed partial class Binding
     private InvocationKoto? BindViewCall(IndexKoto source, BindingScope scope, BoundType receiver, BoundType key, bool range, bool exclusive)
     {
         var found = range ? this.viewRangeCalls.TryGetValue(source, out var call) : this.indexerCalls.TryGetValue((source, exclusive), out call);
-        if (!found || call is null || !ReferenceEquals(call.CallStorage?.Pin?.Receiver, source.Left) || !ReferenceEquals(call.ArgumentNodes[0], source.Right))
+        if (!found || call is null || !ReferenceEquals(HirTables.CallStorage(call)?.Pin?.Receiver, source.Left) || !ReferenceEquals(call.ArgumentNodes[0], source.Right))
         {
             call = new InvocationKoto(source, [source.Right]);
             if (range)
@@ -70,7 +70,12 @@ public sealed partial class Binding
 
         var name = range ? "slice" : exclusive ? "indexPositionUniq" : "indexPosition";
         var member = receiver.Symbol?.Declaration is DeclarationContainerKoto group && this.scopes.TryGetValue(group, out var members) && members.Values.TryGetValue(name, out var selected) ? selected : null;
-        var plan = call.CallStorage ??= new();
+        var plan = HirTables.CallStorage(call);
+        if (plan is null)
+        {
+            HirTables.WriteCallStorage(call, plan = new());
+        }
+
         plan.Pin = new(member, receiver, source.Left, Unrestricted: true, plan.PinnedTypes([key]), null);
         this.ResetSynthetic(call);
         return this.BindSynthesizedCall(source, call, scope) is null ? null : call;

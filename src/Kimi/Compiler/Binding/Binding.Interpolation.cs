@@ -84,7 +84,12 @@ internal sealed class BoundFormatting(Koto root)
             this.calls[index] = call = Create(arguments.Length);
         }
 
-        var plan = call.CallStorage ??= new() { Evaluated = this.Prepared }; // A root's kind fixes its calls' roles.
+        var plan = HirTables.CallStorage(call);
+        if (plan is null)
+        {
+            HirTables.WriteCallStorage(call, plan = new() { Evaluated = this.Prepared }); // A root's kind fixes its calls' roles.
+        }
+
         plan.Pin = new(target, declaringType, null, Unrestricted: false, plan.PinnedTypes(never ? [BoundType.Unit] : []), null); // SPEC 22.10.4: a Never write's Unit.
         arguments.CopyTo((Koto[])call.ArgumentNodes);
         call.BindingState = BindingState.Unvisited;

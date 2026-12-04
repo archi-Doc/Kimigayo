@@ -53,7 +53,7 @@ internal sealed partial class MirBuilder
         var entry = CallPlan.Of(compilation.Binding, loop)!;
         var step = CallPlan.Of(compilation.Binding, loop, 1)!;
         var input = entry.Receiver!;
-        if (ReferenceEquals(input, loop.Iteration!.Subject))
+        if (ReferenceEquals(input, HirTables.Iteration(loop)!.Subject))
         {
             this.locals[HirTables.Symbol(input)!] = this.HoldSubject(plan.SubjectBorrow ?? plan.SubjectType, loop.Iterable).Root;
         }
