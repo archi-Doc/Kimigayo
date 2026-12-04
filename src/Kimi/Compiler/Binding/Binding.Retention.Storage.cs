@@ -326,8 +326,8 @@ public sealed partial class Binding
         }
     }
 
-    // What a `during self` layer of a stored part admits (row 13's entries, SPEC 5.7 Calls), for the output fold: its pointee and each Type it
-    // states in the same storage; an AnyOf entry, the write fact: any value at each Origin argument's node (a position of no Type), in the
+    // What a `during self` layer of a stored part admits (row 13's entries, SPEC 5.2.1 Calls, 15.6.4), for the output fold: its pointee and each
+    // Type it states in the same storage; an AnyOf entry, the write fact: any value at each Origin argument's node (a position of no Type), in the
     // Abstract storage, what such a value may refer to, wherever the walk meets the layer (HiddenWritable), and in the same storage where
     // the walk writes it (a by-value holder's own content is the callee's; PLAN G963), inside the holder's own storage, so in untie None (R1:
     // the holder's own content unties no result; O-529 (a)). The input fold reads that content among the holder's parts by value
@@ -581,7 +581,7 @@ public sealed partial class Binding
             return nodes;
         }
 
-        if (OwnedOrigin(type) is { Kind: not OriginKind.Unstated } origin)
+        if (type.Origin is { } origin)
         {
             nodes.Add((this.PremiseNode(environment, origin), true));
         }
@@ -697,7 +697,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (OwnedOrigin(type) is { Kind: not OriginKind.Unstated } origin && !(callable && origin is { Kind: OriginKind.Input, Binder: FunctionTypeKoto }))
+        if (type.Origin is { } origin && !(callable && origin is { Kind: OriginKind.Input, Binder: FunctionTypeKoto }))
         {
             nodes.Add(this.PremiseNode(environment, origin));
         }

@@ -97,7 +97,7 @@ public sealed partial class Binding
 
             // The block's declaring path is the one its clause registered in this pass (TryPath's guarantee, ImplTable's contract).
             var scope = this.scopes[syntax];
-            if (syntax.Operands[0] is IsKoto { BoundConstraint.Contract: { } contract } target && this.impls.TryPath(owner.BoundSymbol!, contract, target, contract) is { } path)
+            if (syntax.Operands[0] is IsKoto target && HirTables.Constraint(target)?.Contract is { } contract && this.impls.TryPath(owner.BoundSymbol!, contract, target, contract) is { } path)
             {
                 scope.ConformancePath = path;
             }

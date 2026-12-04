@@ -28,14 +28,6 @@ public sealed class ForKoto : ExpressionKoto
     // SPEC 14.6.1: element i is set when slot i is written "var Name"; a bare Name is a let binding. Null when no slot is.
     private readonly bool[]? mutableSlots;
 
-    /// <summary>Gets the owning user protocol entry, outside the source tree.</summary>
-    [Transitional("R7", Reason = "Iteration plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal InvocationKoto? EntryCall => HirTables.EntryCall(this);
-
-    /// <summary>Gets the calls and item decomposition of a user protocol loop.</summary>
-    [Transitional("R7", Reason = "Iteration plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundIteration? Iteration => HirTables.Iteration(this);
-
     /// <summary>Initializes a new instance of the <see cref="ForKoto"/> class.</summary>
     /// <param name="reader">The token reader.</param>
     /// <param name="range">The complete expression span.</param>

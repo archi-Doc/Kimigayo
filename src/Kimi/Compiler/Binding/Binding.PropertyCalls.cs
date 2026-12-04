@@ -99,7 +99,7 @@ public sealed partial class Binding
     // owned-part climb; NextPathStep's InlinePart case, IsBarePlace, IsStaticField and TakeJudgment still decide the Field's Place on
     // their own (D-827).
     private static bool IsGetterResult(Koto node)
-        => KotoHelper.UnwrapParentheses(node) is var place && place is not MemberAccessKoto { IsDirectStorage: true } &&
+        => KotoHelper.UnwrapParentheses(node) is var place && (place is not MemberAccessKoto access || !HirTables.IsDirectStorage(access)) &&
             place.BoundSymbol?.Property is { Getter.IsStandard: false } property && !(property.Setter.IsStandard && IsWriteTarget(place, out _));
 
     // PLAN G949 S1-e: every library accessor with a body gets its executing function, numbered, by the last declaration step, after the
@@ -202,7 +202,8 @@ public sealed partial class Binding
         if (!this.storageProjections.TryGetValue(node, out var projection))
         {
             var receiver = new IdentifierNameKoto(node, "self");
-            projection = new(node, receiver, accessor.Property.Declaration.NameKoto) { IsDirectStorage = true };
+            projection = new(node, receiver, accessor.Property.Declaration.NameKoto);
+            HirTables.WriteIsDirectStorage(projection, direct: true);
             this.storageProjections.Add(node, projection);
         }
 
@@ -320,7 +321,8 @@ public sealed partial class Binding
             {
                 var method = new IdentifierNameKoto(node, accessor.Property.Symbol.Name + "." + accessor.Kind);
                 Koto[] arguments = input is null ? receiver is null ? [] : [receiver] : receiver is null ? [input] : [input, receiver];
-                call = new(node, method, arguments) { CallStorage = new() { Evaluated = evaluated ? 0 : -1 } };
+                call = new(node, method, arguments);
+                HirTables.WriteCallStorage(call, new() { Evaluated = evaluated ? 0 : -1 });
                 this.propertyCalls[(node, accessor.Kind)] = call;
             }
 
@@ -374,8 +376,9 @@ public sealed partial class Binding
 
                 result = this.SubstituteStoredOrigins(result, accessor.Binder, origins.AsSpan(0, originCount), inputs.AsSpan(0, inputCount));
 
-                call.CallStorage!.Set(this, function.BoundSymbol!, result, null, mapping[..count], [], conformingType: requirement?.Self, declaringType: requirement is { } r ? this.ContractReferenceType(r.PropertyContracts[0]) : declaringType, origins: origins.AsSpan(0, originCount), inputOrigins: inputs.AsSpan(0, inputCount), operations: operations.AsSpan(0, count));
-                call.CallStorage.RequirementContract = requirement?.PropertyContracts[0];
+                var plan = HirTables.CallStorage(call)!;
+                plan.Set(this, function.BoundSymbol!, result, null, mapping[..count], [], conformingType: requirement?.Self, declaringType: requirement is { } r ? this.ContractReferenceType(r.PropertyContracts[0]) : declaringType, origins: origins.AsSpan(0, originCount), inputOrigins: inputs.AsSpan(0, inputCount), operations: operations.AsSpan(0, count));
+                plan.RequirementContract = requirement?.PropertyContracts[0];
                 // A written value and the receiver are typed parts: Evidence rows at their operations' parameter Types. An update's computed
                 // value (Evaluated 0) is no part: the update fits it to the destination (FitsUpdateResult), so the call judges the parts after it.
                 var judged = evaluated ? 1 : 0;

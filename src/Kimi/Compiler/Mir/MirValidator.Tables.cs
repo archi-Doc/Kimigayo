@@ -76,8 +76,7 @@ internal sealed partial class MirValidator
                 this.At(local.Source);
                 arguments &= i == 0 || local.Kind == MirLocalKind.Arg;
                 var failed = local.Kind is MirLocalKind.Return or MirLocalKind.Arg && i != receiver && this.SlotFailed(i, first);
-                var typed = local.Type is { } type // Unstated marks kept parts only (DECISIONS BU-46).
-                    ? !failed && !TyCtxt.StatesUnstated(type, parts) : failed || local.Kind is MirLocalKind.Var or MirLocalKind.Temp;
+                var typed = local.Type is not null ? !failed : failed || local.Kind is MirLocalKind.Var or MirLocalKind.Temp;
                 var placed = (local.Kind == MirLocalKind.Return) == (i == 0) && (local.Kind != MirLocalKind.Arg || arguments);
                 var roled = (local.Role == MirLocalRole.Receiver) == (i == receiver) && // A Result is a temp of _0's Type (MirLocalRole).
                     (local.Role != MirLocalRole.Result || (local.Kind == MirLocalKind.Temp && ReferenceEquals(local.Type, locals[0].Type))) &&

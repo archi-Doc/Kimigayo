@@ -167,7 +167,7 @@ internal readonly record struct HirAdjust(HirAcquire Acquire, HirAdaptation Adap
     // ErasePart trigger), and its Source, the argument as written, may be a group around that node.
     internal static HirAdaptation Of(in BoundArgumentOperation operation) => operation.Kind switch
     {
-        ArgumentOperationKind.Borrow when operation.Source is { } source && KotoHelper.UnwrapParentheses(source) is ConversionKoto { ConversionBinding: ConversionBinding.Borrow } => HirAdaptation.None,
+        ArgumentOperationKind.Borrow when operation.Source is { } source && KotoHelper.UnwrapParentheses(source) is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow => HirAdaptation.None,
         ArgumentOperationKind.Value => HirAdaptation.None,
         ArgumentOperationKind.Borrow => operation.ParameterType?.Semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq ? HirAdaptation.ExclusiveBorrow : HirAdaptation.SharedBorrow,
         ArgumentOperationKind.Reborrow => operation.Adaptation == ArgumentAdaptation.SameSemanticsReborrow ? HirAdaptation.None : HirAdaptation.ReferenceRead,

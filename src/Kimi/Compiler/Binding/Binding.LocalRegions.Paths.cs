@@ -204,7 +204,7 @@ public sealed partial class Binding
             return plan.SubjectBorrow is { } borrow && ReferenceEquals(borrow.Components[0], subject) && node is { } at ? at with { Above = at.Above + 1 } : node;
         }
 
-        return expression is ConversionKoto { ConversionBinding: ConversionBinding.Identity or ConversionBinding.Transfer } conversion &&
+        return expression is ConversionKoto conversion && HirTables.Conversion(conversion) is ConversionBinding.Identity or ConversionBinding.Transfer &&
             this.IsBarePlace(conversion.Left) && ReferenceEquals(KotoHelper.UnwrapParentheses(conversion.Left).BoundType, subject)
             ? this.PlaceNode(conversion.Left, owner) : null;
     }
@@ -223,7 +223,7 @@ public sealed partial class Binding
                 : symbol.Declaration is SyntaxFormKoto { Akind: KotoKind.BindingPattern } ? this.BindingNode(symbol, owner) : null;
         }
 
-        if (step == PathStep.Follow && place is ConversionKoto { ConversionBinding: ConversionBinding.Follow })
+        if (step == PathStep.Follow && place is ConversionKoto followed && HirTables.Conversion(followed) == ConversionBinding.Follow)
         {
             return this.PlaceNode(next, owner) is { } at && (at.Above > 0 || at.Type.SafeReferent is not null) ? this.Child(at, 0) : null;
         }

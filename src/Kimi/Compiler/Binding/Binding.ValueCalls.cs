@@ -61,7 +61,7 @@ public sealed partial class Binding
 
     // The checked plan of a callable value's call (SetValue below) of the current pass (IsCurrent); null before selection and for a named
     // callee's call.
-    internal CallPlan? ValueCallOf(InvocationKoto call) => this.IsCurrent(call) && call.CallStorage is { Kind: CalleeKind.Value } plan ? plan : null;
+    internal CallPlan? ValueCallOf(InvocationKoto call) => this.IsCurrent(call) && HirTables.CallStorage(call) is { Kind: CalleeKind.Value } plan ? plan : null;
 
     // The unimplemented acquisition of an object callee's payload, as its reason (SPEC 7.3): a temporary handle, a handle reached through
     // a reference or an element, or an Exclusive call of a payload not proven Sealed.
@@ -161,8 +161,9 @@ public sealed partial class Binding
             return true;
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.Borrow, BoundType.Semantics: SemanticsKind.ObjRef or SemanticsKind.ObjUniq } ||
-            (node is not (IdentifierNameKoto or MemberAccessKoto or IndexKoto or ConversionKoto { ConversionBinding: ConversionBinding.Follow or ConversionBinding.PayloadFollow or ConversionBinding.PairFollow }) &&
+        if ((node is ConversionKoto { BoundType.Semantics: SemanticsKind.ObjRef or SemanticsKind.ObjUniq } borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow) ||
+            (node is not (IdentifierNameKoto or MemberAccessKoto or IndexKoto) &&
+                !(node is ConversionKoto selected && HirTables.Conversion(selected) is ConversionBinding.Follow or ConversionBinding.PayloadFollow or ConversionBinding.PairFollow) &&
                 !(node is BinaryKoto element && this.IsSyntax(element))))
         {
             return false;
@@ -435,7 +436,7 @@ public sealed partial class Binding
         var callable = CallableCore(receiverType)!;
         var read = layers != 0 && receiver == SemanticsKind.Ref && !ReferenceEquals(callable, terminal);
         var handle = !read && this.ObjectCases(terminal, scope, out _) != SemanticsMask.None ? call.Method!
-            : receiver != SemanticsKind.Owner && KotoHelper.UnwrapParentheses(call.Method!) is ConversionKoto { ConversionBinding: ConversionBinding.PayloadFollow } follow ? follow.Left : null;
+            : receiver != SemanticsKind.Owner && KotoHelper.UnwrapParentheses(call.Method!) is ConversionKoto follow && HirTables.Conversion(follow) == ConversionBinding.PayloadFollow ? follow.Left : null;
         if (handle is not null)
         {
             return this.FormPayloadReceiver(handle, receiver, scope, out receiverOperation);
@@ -661,7 +662,12 @@ public sealed partial class Binding
             // A Closure callee declares its definition's signature, the world retention reads (R4-M159).
             var declaredSignature = closureType is not null ? this.ClosureDefinitionSignature(closureType)! : signature;
             signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs, result]);
-            var plan = call.CallStorage ??= new();
+            var plan = HirTables.CallStorage(call);
+            if (plan is null)
+            {
+                HirTables.WriteCallStorage(call, plan = new());
+            }
+
             plan.SetValue(call.Method!, signature, operations.AsSpan(0, count), declaredSignature, receiverOperation, receiver);
             plan.SetCaseReceiver(decider, sharedReceiver);
             return Complete(call, result);

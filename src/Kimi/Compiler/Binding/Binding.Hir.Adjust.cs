@@ -83,7 +83,7 @@ public sealed partial class Binding
         (target is not null && (this.LayerAdmitted(target) & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0);
 
     // SPEC 13.6.1: an object upcast to a view (objref, objuniq) of an operand of another Semantics borrows the operand in the view's mode.
-    private static HirAdaptation ViewBorrow(Koto node) => node is ConversionKoto { ConversionBinding: ConversionBinding.ObjectUpcast, BoundType: { IsObjectBorrow: true } view } upcast &&
+    private static HirAdaptation ViewBorrow(Koto node) => node is ConversionKoto { BoundType: { IsObjectBorrow: true } view } upcast && HirTables.Conversion(upcast) == ConversionBinding.ObjectUpcast &&
         upcast.Left.BoundType?.Semantics != view.Semantics ? view.Semantics == SemanticsKind.ObjUniq ? HirAdaptation.ExclusiveBorrow : HirAdaptation.SharedBorrow : HirAdaptation.None;
 
     // A body or operand that supplies its construct's value (SPEC 14.9); none in Discard Context.
@@ -143,13 +143,13 @@ public sealed partial class Binding
                     grouped,
                     HirTables.ErasedType(grouped) is null ? new(HirAcquire.None, HirAdaptation.None) : new(this.BareOf(grouped), HirAdaptation.Erasure));
                 break;
-            case ConversionKoto { ConversionBinding: ConversionBinding.Transfer } transfer:
+            case ConversionKoto transfer when HirTables.Conversion(transfer) == ConversionBinding.Transfer:
                 uses.FixAdjust(transfer.Left, new(HirAcquire.Move, HirAdaptation.None));
                 break;
             case ConversionKoto or DereferenceKoto or IsKoto: // A borrow, a followed referent, a runtime test and a case adaptation (SPEC 8.14, 13.5.3:
                 // its Adapt reads a Place in place and a value through a Temporary; R6-check Q14 (b)) use their operand in place.
                 var inPlace = op is HirOp.Borrow or HirOp.Deref or HirOp.RuntimeTypeTest ||
-                    node is ConversionKoto { ConversionBinding: ConversionBinding.CaseAdaptation };
+                    (node is ConversionKoto caseAdaptation && HirTables.Conversion(caseAdaptation) == ConversionBinding.CaseAdaptation);
                 uses.Use(
                     node is DereferenceKoto dereference ? dereference.Operand : ((BinaryKoto)node).Left,
                     ViewBorrow(node),
@@ -224,7 +224,8 @@ public sealed partial class Binding
                 Subject(loop.Iterable, iteration, ref uses);
                 Bindings(iteration, ref uses);
                 break;
-            case MacroKoto { Formatting.Acquisition: { } acquisition } when this.CallOf(acquisition) is { ArgumentOperations: [var writer, ..] }:
+            case MacroKoto macro when HirTables.Formatting(macro) is { Acquisition: { } acquisition } &&
+                this.CallOf(acquisition) is { ArgumentOperations: [var writer, ..] }:
                 uses.Use(writer.Source, writer); // A $tryWrite acquires its writer operand (SPEC 22.10.4).
                 break;
             case InvocationKoto application when application.BindingState != BindingState.Resolved:
@@ -262,12 +263,13 @@ public sealed partial class Binding
             }
         }
 
-        var unselected = node is not IndexKoto ? null : this.SelectionMode(node, need) switch
+        var indexer = node is not IndexKoto ? null : this.SelectionMode(node, need) switch
         {
-            0 => this.IndexerCall(node, exclusive: true)?.CallStorage,
-            1 => this.IndexerCall(node, exclusive: false)?.CallStorage,
+            0 => this.IndexerCall(node, exclusive: true),
+            1 => this.IndexerCall(node, exclusive: false),
             _ => null,
         };
+        var unselected = indexer is null ? null : HirTables.CallStorage(indexer);
         for (var i = 0; CallPlan.Of(this, node, i) is { } call; i++)
         {
             uses.Call(i);

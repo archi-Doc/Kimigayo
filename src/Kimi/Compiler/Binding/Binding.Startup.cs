@@ -295,7 +295,7 @@ public sealed partial class Binding
         for (var i = 0; i < structure.ConstraintNodes.Count; i++)
         {
             var clause = structure.ConstraintNodes[i];
-            if (DeclaresConformance(clause) && clause.BoundConstraint is null or { Kind: ConstraintKind.Error or ConstraintKind.Unresolved })
+            if (DeclaresConformance(clause) && HirTables.Constraint(clause) is null or { Kind: ConstraintKind.Error or ConstraintKind.Unresolved })
             {
                 this.platformUnresolved.Add(clause);
             }

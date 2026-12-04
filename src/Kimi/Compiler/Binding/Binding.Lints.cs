@@ -462,7 +462,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return this.adaptations.TryGetValue(node, out var adaptation) ? adaptation.Type : node.ErasedFunctionType ?? node.BoundType;
+        return this.adaptations.TryGetValue(node, out var adaptation) ? adaptation.Type : HirTables.ErasedType(node) ?? node.BoundType;
     }
 
     // The rows judged at one evaluated node: while true (SPEC 14.9.3), an owning write argument (SPEC 17.5, 22.10.4), a transfer's
@@ -528,7 +528,7 @@ public sealed partial class Binding
         node = KotoHelper.UnwrapParentheses(node);
         if (node is IsKoto { IsRuntimeTest: true } test)
         {
-            return test is { BindingState: BindingState.Resolved, BoundRuntimeTest: not null } && IsStableName(test.Left);
+            return test is { BindingState: BindingState.Resolved } && HirTables.RuntimeTest(test) is not null && IsStableName(test.Left);
         }
 
         if (node is TupleLiteralKoto tuple)

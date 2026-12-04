@@ -29,7 +29,7 @@ public sealed partial class Binding
 
         if (this.IsNeverValue(conversion.Left, stored))
         {
-            conversion.ConversionBinding = ConversionBinding.Abrupt;
+            HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
             return Complete(conversion, stored);
         }
 
@@ -46,7 +46,7 @@ public sealed partial class Binding
         }
 
         Complete(conversion.Right, borrowed);
-        conversion.ConversionBinding = ConversionBinding.Address;
+        HirTables.WriteConversion(conversion, ConversionBinding.Address);
         return Complete(conversion, this.types.Pointer(stored, null));
     }
 
@@ -83,7 +83,7 @@ public sealed partial class Binding
                 return Complete(conversion, null);
         }
 
-        conversion.ConversionBinding = operation;
+        HirTables.WriteConversion(conversion, operation);
         return Complete(conversion, target);
     }
 
@@ -99,7 +99,7 @@ public sealed partial class Binding
 
         var borrowed = this.types.Intern(BoundTypeKind.Semantics, null, semantics, [referent], origin: this.RawAnchor(conversion, conversion.Left));
         Complete(conversion.Right, borrowed);
-        conversion.ConversionBinding = ConversionBinding.Borrow;
+        HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
         return Complete(conversion, borrowed);
     }
 

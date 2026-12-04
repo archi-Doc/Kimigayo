@@ -601,9 +601,8 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.Semantics = semantics;
         this.Components = components ?? [];
         this.Length = length;
-        // DECISIONS BU-24, BU-46: the slot's role is the layer's. Holder and Unstated only in the raw role (Unstated, a kept part's mark
-        // of a layer its declaration writes without `during`, Binding.WithUnstatedOrigins).
-        if (!this.IsPointer && origin?.Kind is OriginKind.Unstated or OriginKind.Holder)
+        // DECISIONS BU-24: the slot's role is the layer's. Holder only in the raw role.
+        if (!this.IsPointer && origin?.Kind is OriginKind.Holder)
         {
             throw new InvalidOperationException($"An Origin of kind {origin.Kind} is no Origin of a {semantics} layer.");
         }
@@ -813,8 +812,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     // Function Item length bindings use declaration slots; Type slots are null. Components contain only actual Types.
     internal BoundLength?[] LengthArguments { get; } = [];
 
-    /// <summary>Gets the Origin a raw layer states (SPEC 5.7; null: unstated; Unstated only on a kept part's layer its declaration writes
-    /// without `during`, DECISIONS BU-46); null on any other layer (DECISIONS BU-24).</summary>
+    /// <summary>Gets the Origin a raw layer states (SPEC 5.7; null: unstated); null on any other layer (DECISIONS BU-24).</summary>
     internal BoundOrigin? RawOrigin => this.IsPointer ? this.origin : null;
 
     /// <summary>Gets a value indicating whether this Type or any nested component carries an Origin (<see cref="Origin"/>).</summary>

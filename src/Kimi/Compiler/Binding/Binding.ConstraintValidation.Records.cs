@@ -115,7 +115,7 @@ public sealed partial class Binding
         };
         for (var i = 0; i < clauses.Count; i++)
         {
-            if (clauses[i] is IsKoto { BoundConstraint: { } fact } clause && Failed(fact))
+            if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } fact && Failed(fact))
             {
                 (related ??= new()).Add(("premise", clause, "the premise that linked the error"));
             }

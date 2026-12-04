@@ -310,10 +310,10 @@ public sealed partial class Binding
         {
             case IdentifierNameKoto { BoundSymbol.Kind: BindingSymbolKind.PatternCandidate }:
                 return PathStep.Candidate;
-            case ConversionKoto { ConversionBinding: ConversionBinding.Follow or ConversionBinding.PayloadFollow } selected:
+            case ConversionKoto selected when HirTables.Conversion(selected) is ConversionBinding.Follow or ConversionBinding.PayloadFollow:
                 next = selected.Left;
                 return PathStep.Follow;
-            case ConversionKoto { ConversionBinding: ConversionBinding.PairFollow } pair:
+            case ConversionKoto pair when HirTables.Conversion(pair) == ConversionBinding.PairFollow:
                 next = pair.Left;
                 return PathStep.PairFollow;
             case Koto when IsRawRoot(source):
@@ -380,20 +380,20 @@ public sealed partial class Binding
             return false; // SPEC 3.4, 15.6.2: a shared layer anywhere on the path grants Read only.
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.Follow } selected)
+        if (node is ConversionKoto selected && HirTables.Conversion(selected) == ConversionBinding.Follow)
         {
             // SPEC 13.5.5: the referent of uniq/T offers Write; a shared layer on the path bounds it.
             return selected.Left.BoundType?.Semantics == SemanticsKind.Uniq && this.Owner(owner, selected.Left).Access != SemanticsKind.Ref;
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.PairFollow } pair)
+        if (node is ConversionKoto pair && HirTables.Conversion(pair) == ConversionBinding.PairFollow)
         {
             // SPEC 13.5.5 pair layers: the weakest admitted capability. A shared case, or a shared path to the operand, makes the path
             // shared (above); the owner case selects P itself, which a write needs to be a whole Place offering Write (its fold's).
             return (this.PairAdmitted(pair) & SemanticsMask.Owner) == 0 || this.Owner(owner, pair.Left).Writable;
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.PayloadFollow } payload)
+        if (node is ConversionKoto payload && HirTables.Conversion(payload) == ConversionBinding.PayloadFollow)
         {
             return payload.Left.BoundType?.Semantics switch
             {
@@ -478,7 +478,7 @@ public sealed partial class Binding
     // SPEC 13.5.5, 3.6: whether a Place expression designates a writable temporary's whole Temporary Place: a pair layer's selection
     // whose weakest case keeps the operand's own path (PairAuthority: the owner case selects P itself) of a writable temporary.
     private bool IsTemporaryPlace(Koto node)
-        => KotoHelper.UnwrapParentheses(node) is ConversionKoto { ConversionBinding: ConversionBinding.PairFollow } pair &&
+        => KotoHelper.UnwrapParentheses(node) is ConversionKoto pair && HirTables.Conversion(pair) == ConversionBinding.PairFollow &&
             PairAuthority(this.PairAdmitted(pair)) is null && this.WritableTemporary(pair.Left);
 
     // SPEC 3.4.3, 13.5.5, 15.6.2: the layer a Place's own Type adds to a path below the Place: Ref when its reference layers pass a
@@ -586,7 +586,7 @@ public sealed partial class Binding
         return IsStaticField(source) || IsRawRoot(source) || source switch
         {
             IdentifierNameKoto => source.BoundSymbol?.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Storage or BindingSymbolKind.Capture or BindingSymbolKind.PatternCandidate,
-            ConversionKoto { ConversionBinding: ConversionBinding.Follow or ConversionBinding.PayloadFollow or ConversionBinding.PairFollow } => true, // SPEC 13.5.5: a selected referent is a Place.
+            ConversionKoto selected when HirTables.Conversion(selected) is ConversionBinding.Follow or ConversionBinding.PayloadFollow or ConversionBinding.PairFollow => true, // SPEC 13.5.5: a selected referent is a Place.
             MemberAccessKoto member => DeclaringType(this.AccessType(member.Left)) is var declaring &&
                 ((member.BoundSymbol?.Property is { Getter.IsStandard: true } && AdtDef.IsStruct(declaring)) || declaring?.Kind == BoundTypeKind.Tuple),
             // SPEC 4.7.1: a user index publishes a Place, whatever its key; a range selection of a sequence is a value (SPEC 4.8.2).
@@ -715,20 +715,20 @@ public sealed partial class Binding
             return true; // SPEC 5.2.2, 5.7: a raw Place is lent in either mode, never as static storage; only a safe shared layer inside it denies (above).
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.Follow } followed)
+        if (node is ConversionKoto followed && HirTables.Conversion(followed) == ConversionBinding.Follow)
         {
             // SPEC 13.5.5: the referent of uniq/T offers Read and Write, that of ref/T Read only; a shared layer
             // anywhere on the path bounds the capability to shared access.
             return !exclusive || (followed.Left.BoundType?.Semantics == SemanticsKind.Uniq && this.LentOwner(owner, followed.Left, scope, exclusive).Path.Access != SemanticsKind.Ref);
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.PairFollow } pair)
+        if (node is ConversionKoto pair && HirTables.Conversion(pair) == ConversionBinding.PairFollow)
         {
             // SPEC 13.5.5: the weakest admitted capability.
             return this.PairCapability(this.PairAdmitted(pair), pair.Left, this.LentOwner(owner, pair.Left, scope, exclusive));
         }
 
-        if (node is ConversionKoto { ConversionBinding: ConversionBinding.PayloadFollow } payload)
+        if (node is ConversionKoto payload && HirTables.Conversion(payload) == ConversionBinding.PayloadFollow)
         {
             // SPEC 13.5.5, 15.6.2: an owning path inherits the root's mutability, the payload of an owning handle extending the handle
             // Place's path (lent with it, or with the Temporary Value holding it); rc/arc/objref paths are shared.

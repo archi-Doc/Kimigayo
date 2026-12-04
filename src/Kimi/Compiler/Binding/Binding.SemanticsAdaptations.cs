@@ -751,9 +751,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.1.2: `s/U`, a pair binder's binding `whole` applied to `target`: a family case by case, an abstract binding's application, and
-    // a layer the binding's Semantics forms over the target, read through TyCtxt.PairBinding (DECISIONS BU-46): never its Origin, but a
-    // borrow states `origin`, the annotation's, and a raw layer what the binding states (none, or a declaration's Unstated); an owner
-    // binding gives the target. An abstract binding without a selector of its own (HasOwnSelector) forms none (Unformed), or the layer
+    // a layer the binding's Semantics forms over the target, read through TyCtxt.PairBinding: never its Origin, but a borrow states
+    // `origin`, the annotation's, and a raw layer none; an owner binding gives the target. An abstract binding without a selector of its own (HasOwnSelector) forms none (Unformed), or the layer
     // of its case in the combination a check is judged in (InSplitCase).
     private BoundType? ApplySemantics(BoundType whole, BoundType target, BoundOrigin? origin) => whole switch
     {

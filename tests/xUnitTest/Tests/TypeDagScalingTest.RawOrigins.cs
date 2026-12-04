@@ -26,32 +26,9 @@ public partial class TypeDagScalingTest
         Assert.Equal("store 0: own {0 Content, 1 Content}, reached {}", RetentionTest.Declared(c, "f"));
     }
 
-    // StatesUnstated (MirValidator's Local row) over T_{k+1} = (T_k, T_k), T_0 = `raw/i32 during static`, and U_{k+1} = (T_k, U_k), U_0 a
-    // layer stating Unstated: each raw-Origin part is entered once, so its seen keys are exactly the distinct parts below the root.
-    [Fact]
-    public void StatesUnstatedEntersEachRawPartOnce()
-    {
-        var types = MirBuildTest.Compile("public func main() => ()\n").Types;
-        var t = new BoundType[41];
-        var u = new BoundType[41];
-        t[0] = types.Pointer(BoundType.I32, BoundOrigin.Static);
-        u[0] = types.Pointer(BoundType.I32, BoundOrigin.Unstated);
-        for (var k = 0; k < 40; k++)
-        {
-            t[k + 1] = types.Tuple([t[k], t[k]]);
-            u[k + 1] = types.Tuple([t[k], u[k]]);
-        }
-
-        var seen = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
-        Assert.False(TyCtxt.StatesUnstated(t[40], seen));
-        Assert.True(seen.SetEquals(t[..40]));
-        Assert.True(TyCtxt.StatesUnstated(u[40], seen));
-        Assert.True(seen.SetEquals(t[..40].Concat(u[..40])));
-    }
-
     // PLAN G492-a (ii): MirTypes.Agree, the validator's Type agreement, over T_{k+1} = (T_k, T_k) and U_{k+1} = (U_k, U_k), whose leaves
     // differ only in their Origin (a `let` local's opened Type against its value's): each distinct pair is decided once per call, and a
-    // warm call allocates nothing (the pair set keeps its capacity). CarrierOf over T_40, which carries no Unstated, visits each distinct
+    // warm call allocates nothing (the pair set keeps its capacity). CarrierOf over T_40, which carries no Holder, visits each distinct
     // part once.
     [Fact]
     [Trait("Purpose", "Allocation")]
@@ -60,7 +37,7 @@ public partial class TypeDagScalingTest
         var c = MirBuildTest.Compile("public func main() => ()\n");
         var types = c.Types;
         var t = types.Pointer(BoundType.I32, BoundOrigin.Static);
-        var u = types.Pointer(BoundType.I32, BoundOrigin.Unstated);
+        var u = types.Pointer(BoundType.I32, BoundOrigin.Holder);
         var w = types.Tuple([BoundType.I32, BoundType.Boolean]);
         for (var k = 0; k < 40; k++)
         {
@@ -70,7 +47,7 @@ public partial class TypeDagScalingTest
         Assert.True(Kimi.Compiler.Mir.MirTypes.Agree(types, t, u));
         Assert.False(Kimi.Compiler.Mir.MirTypes.Agree(types, t, w));
         Assert.Equal(0, AllocationMeasurement.Measure(() => Kimi.Compiler.Mir.MirTypes.Agree(types, t, u)));
-        Assert.Null(c.Binding.CarrierOf(t, BoundOrigin.Unstated, c.Kotonoha.RootKoto));
+        Assert.Null(c.Binding.CarrierOf(t, BoundOrigin.Holder, c.Kotonoha.RootKoto));
     }
 
     // WithoutRawOrigins, AdtDef's view of an instance's kept parts, over D<T_40> with `struct D<T> { x: T }`: the kept Field is T_40
@@ -96,9 +73,9 @@ public partial class TypeDagScalingTest
     }
 
     // A closed projection writes a Tuple DAG of 2^n positions from O(n) text (ProjectionChain): Bind (TypeAccessCovers,
-    // CollectRequirementEdges, WithUnstatedOrigins), the kept part and the written Type Holdings publishes down the written DAG
-    // (Hold.Written) are linear in n, and the leaf steps by its declared layer. The raw leaves reach Binding's raw-Origin walks (AccumulateRequirements, SubstituteStoredOrigins,
-    // WithoutUnstated, HoldsHolder), each distinct part once per call too (PLAN G309).
+    // CollectRequirementEdges), the kept part and the written Type Holdings publishes down the written DAG (Hold.Written) are linear in n,
+    // and the leaf steps by its declared layer. The raw leaves reach Binding's raw-Origin walks (AccumulateRequirements,
+    // SubstituteStoredOrigins, HoldsHolder), each distinct part once per call too (PLAN G309).
     [Theory]
     [InlineData("i32", 40, "")]
     public void AWrittenProjectionDagIsWalkedOncePerPart(string leaf, int size, string step)

@@ -520,8 +520,8 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            this.Snapshots.Add(new(node, node.BoundMeaning, node.BoundSymbol, node.BindingState, node.BindingFailure, binding.UnlinkProblems(node)));
-            node.BoundMeaning = null;
+            this.Snapshots.Add(new(node, HirTables.Meaning(node), node.BoundSymbol, node.BindingState, node.BindingFailure, binding.UnlinkProblems(node)));
+            HirTables.WriteMeaning(node, null);
             node.BindingState = BindingState.Unvisited;
             node.BindingFailure = BindingFailure.None;
             node.VisitChildren(this);
@@ -532,7 +532,7 @@ public sealed partial class Binding
             for (var i = this.Snapshots.Count - 1; i >= start; i--)
             {
                 var saved = this.Snapshots[i];
-                saved.Node.BoundMeaning = saved.Meaning;
+                HirTables.WriteMeaning(saved.Node, saved.Meaning);
                 saved.Node.BoundSymbol = saved.Symbol;
                 saved.Node.BindingState = saved.State;
                 saved.Node.BindingFailure = saved.Failure;
