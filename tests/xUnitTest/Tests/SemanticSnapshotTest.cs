@@ -458,7 +458,7 @@ public sealed class SemanticSnapshotTest
                 text.Append(" erased=").Append(this.Type(erased));
             }
 
-            if (node.FormattingStorage is { } formatting)
+            if (HirTables.PlanOf(node).Formatting is { } formatting)
             {
                 text.Append(" format=").Append(formatting.Active);
             }

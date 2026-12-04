@@ -224,7 +224,8 @@ public sealed partial class Binding
                 Subject(loop.Iterable, iteration, ref uses);
                 Bindings(iteration, ref uses);
                 break;
-            case MacroKoto { Formatting.Acquisition: { } acquisition } when this.CallOf(acquisition) is { ArgumentOperations: [var writer, ..] }:
+            case MacroKoto macro when HirTables.Formatting(macro) is { Acquisition: { } acquisition } &&
+                this.CallOf(acquisition) is { ArgumentOperations: [var writer, ..] }:
                 uses.Use(writer.Source, writer); // A $tryWrite acquires its writer operand (SPEC 22.10.4).
                 break;
             case InvocationKoto application when application.BindingState != BindingState.Resolved:

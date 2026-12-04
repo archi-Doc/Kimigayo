@@ -482,14 +482,6 @@ public abstract partial class Koto
         internal set => HirTables.WriteMeaning(this, value);
     }
 
-    /// <summary>Gets the resolved Origin when this syntax occurs in the Origin namespace.</summary>
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    public BoundOrigin? BoundOrigin
-    {
-        get => HirTables.Meaning(this) as BoundOrigin;
-        internal set => HirTables.WriteMeaning(this, value);
-    }
-
     /// <summary>Gets the selected symbol, or null before selection.</summary>
     [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     public BindingSymbol? BoundSymbol
@@ -499,35 +491,10 @@ public abstract partial class Koto
     }
 
     [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundType? ErasedFunctionType
-    {
-        get => HirTables.ErasedType(this);
-        set => HirTables.WriteErasedType(this, value);
-    }
-
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundFormatting? FormattingStorage
-    {
-        get => HirTables.PlanOf(this).Formatting;
-        set => HirTables.PlanFor(this, value is not null).Formatting = value;
-    }
-
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BoundFormatting? Formatting => HirTables.Formatting(this);
-
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal BindingFailure BindingFailure
     {
         get => HirTables.Failure(this);
         set => HirTables.Of(this).Failures[this.SyntaxId] = value;
-    }
-
-    /// <summary>Gets or sets the shared Type/Origin slot as a whole, so snapshots never clear one meaning through the other.</summary>
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal object? BoundMeaning
-    {
-        get => HirTables.Meaning(this);
-        set => HirTables.WriteMeaning(this, value);
     }
 
     /// <summary>Visits attributes and concrete child storage without creating iterators.</summary>
