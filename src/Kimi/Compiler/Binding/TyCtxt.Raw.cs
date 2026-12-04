@@ -3,24 +3,15 @@
 namespace Kimi.Compiler;
 
 // The raw layers an instance stores and the parts at a Place, read after Binding over Raw Origins (Binding.RawOrigins.cs), its Place keys
-// (Binding.Retention.PlaceKeys.cs) and its instance storage (Binding.Storage.cs; SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-41,
-// BU-46; R4's constraint 2): whether a declaration states a layer without an Origin (RawStated, Binding's), which parts of a raw Place
-// are raw Places (RawPart), whether a Type states Unstated (StatesUnstated), which only a kept part does (MirValidator's Local row), an
-// operation's no-store inputs (NoStore), the parts a written input holds at its own address (OwnLayers) and the Type that names a kept
-// storage's entry (EntryType), which W's keys read (C-189), normalized identity with Origins equal (SameStructuralPart, W's designation
-// judge), the nonnull Option's Some Case (NonnullSome, PLAN U8's), the stored parts through which a walk reaches the instance storing a
-// layer (StoredParts, retention's) and an instance's stored Types (Storage), and SPEC 5.2's punnable set (Punnable, its one owner),
-// which PLAN G562's call retention fit is to read.
+// (Binding.Retention.PlaceKeys.cs) and its instance storage (Binding.Storage.cs; SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-41;
+// R4's constraint 2): which parts of a raw Place are raw Places (RawPart), an operation's no-store inputs (NoStore), the parts a written
+// input holds at its own address (OwnLayers) and the Type that names a kept storage's entry (EntryType), which W's keys read (C-189),
+// normalized identity with Origins equal (SameStructuralPart, W's designation judge), the nonnull Option's Some Case (NonnullSome, PLAN
+// U8's), the stored parts through which a walk reaches the instance storing a layer (StoredParts, retention's) and an instance's stored
+// Types (Storage), and SPEC 5.2's punnable set (Punnable, its one owner), which PLAN G562's call retention fit is to read.
 internal sealed partial class TyCtxt
 {
     private readonly Dictionary<BoundType, bool> punnable = new(); // Punnable's answer per composite Type, memoized like the interning.
-
-    // SPEC 5.7 Calls, Fits (DECISIONS BU-46): whether a declaration states a raw layer without an Origin: true exactly for a layer a Field,
-    // Case payload or base clause writes without `during`, which an instance's kept parts (StoredParts) state as Unstated at any depth
-    // below them, through every nested instance, Type argument, pair slot's argument, element and `during self` pointee they reach; false
-    // for a layer the walk's own Type writes (a parameter's or local's Type expression, a Type argument or pair argument it supplies) and
-    // for one stating an Origin. A read of the layer Type; total; allocates nothing.
-    internal static bool RawStated(BoundType layer) => layer.RawOrigin?.Kind == OriginKind.Unstated;
 
     // SPEC 5.2, 4.7.1, 15.1.5 (PLAN G672, G806): whether a part of a raw Place of this Type is itself a raw Place, so that a Take moves
     // it without state tracking: an `owner` struct's stored Field or base, a Tuple's element, a fixed
@@ -30,39 +21,6 @@ internal sealed partial class TyCtxt
     // walk (PlaceAuthority.Raw) and MIR's move paths (MirMoveData.Resolve) per step. A read of the Type; total; allocates nothing.
     internal static bool RawPart(BoundType? container) => container is { Semantics: Parsing.SemanticsKind.Owner } &&
         (container.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray || AdtDef.IsStruct(container));
-
-    // DECISIONS BU-46, BU-58: whether a raw layer of a Type states Unstated at any depth, which a Type that is no kept part never does
-    // (MirValidator's Local row: a MIR local's Type states none). Only a part carrying a raw Origin is walked, each distinct one once per
-    // call (`seen`, the caller's scratch, cleared first: the answer is the part's alone), by index; allocates nothing when warm.
-    internal static bool StatesUnstated(BoundType type, HashSet<BoundType> seen)
-    {
-        if (!type.CarriesRawOrigin)
-        {
-            return false;
-        }
-
-        seen.Clear();
-        return Unstated(type, seen);
-
-        static bool Unstated(BoundType type, HashSet<BoundType> seen)
-        {
-            if (RawStated(type))
-            {
-                return true;
-            }
-
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                var part = type.Components[i];
-                if (part.CarriesRawOrigin && seen.Add(part) && Unstated(part, seen))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
 
     // SPEC 5.2 Placement, 5.6, 15.7, 4.9.6 (C-189; DECISIONS R7-M165): whether the operation contract stores no value through its parameter
     // slot `input`, numbered as Signature numbers it (the catalog's NoStoreRow: `slice` its storage, `initialize` its value, `release` its
@@ -112,7 +70,7 @@ internal sealed partial class TyCtxt
         return answer;
     }
 
-    // SPEC 5.2.1 Retained dependencies, 5.7 Calls, Reading and Writing a Field, 15.6.4 (PLAN G583, G598, C-189): the parts the value at a
+    // SPEC 5.2.1 Calls, 5.7 Reading and Writing a Field, 15.6.4 (PLAN G583, G598, C-189): the parts the value at a
     // Place's key holds at its own address, Binding's one reading (Binding.OwnLayers), so that the storage walk's output fold and W's keys
     // enumerate the same raw layers by one criterion. Input: a PlaceKey: a call input's key (W's InputKey: ParameterKey, or
     // PlaceKey.Root(input) for a value or intrinsic callee), a Closure call's receiver key (ReceiverKey), an erased destruction's
@@ -168,14 +126,13 @@ internal sealed partial class TyCtxt
     // smaller Type), allocates nothing. Must not stand for a fit (FitsStructuralPartAt keeps Never's root rule).
     internal bool SameStructuralPart(BoundType a, BoundType b) => binding.SameStructuralPart(a, b);
 
-    // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-24, BU-41, BU-46): a struct's or enum's stored parts under its substitution with
-    // the raw Origins it gives, `self` as Holder and Unstated on each raw layer its declaration writes without `during` (RawStated), by
-    // part (a struct's Fields, an enum's Case payload Tuples), its base in `parent`; empty for any other
+    // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-24, BU-41): a struct's or enum's stored parts under its substitution with the raw Origins
+    // it gives, `self` as Holder, by part (a struct's Fields, an enum's Case payload Tuples), its base in `parent`; empty for any other
     // Type. AdtDef's FieldType, CaseTypes and Base are these WithoutRawOrigins, null exactly where they are. A walk reaches through them
     // the instance that stores a raw layer as the holding value's substitution makes it, and reads that layer only through Holdings on
-    // that instance and RawStated on the layer, never its Origin otherwise, so no premise, obligation or row names Holder or
-    // Unstated (design-final §13 A2). Binding's one substitution per instance and pass, an instance first reached after Binding
-    // substituted on that first read; a warm read allocates nothing.
+    // that instance, never its Origin otherwise, so no premise, obligation or row names Holder (design-final §13 A2). Binding's one
+    // substitution per instance and pass, an instance first reached after Binding substituted on that first read; a warm read allocates
+    // nothing.
     internal ReadOnlySpan<BoundType?> StoredParts(BoundType instance, out BoundType? parent)
     {
         if (!AdtDef.IsStruct(instance) && !AdtDef.IsEnum(instance))

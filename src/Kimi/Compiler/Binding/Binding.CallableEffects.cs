@@ -83,7 +83,7 @@ public sealed partial class Binding
         var clauses = this.selectableEffectClauses;
         for (var i = 0; i < clauses.Count; i++)
         {
-            if (clauses[i] is not { Parent: { } owner, BoundConstraint: { } written } clause ||
+            if (clauses[i] is not { Parent: { } owner } clause || HirTables.Constraint(clause) is not { } written ||
                 !stated.Constraints!.States(raw, stated.Owner, owner, written))
             {
                 continue;
@@ -203,7 +203,7 @@ public sealed partial class Binding
         var scope = this.ConstraintScope(use);
         for (var i = 0; i < clauses.Count; i++)
         {
-            if (clauses[i] is not IsKoto { EffectBounds.Count: > 0, BoundConstraint: { Kind: ConstraintKind.Callable } fact } clause)
+            if (clauses[i] is not IsKoto { EffectBounds.Count: > 0 } clause || HirTables.Constraint(clause) is not { Kind: ConstraintKind.Callable } fact)
             {
                 continue;
             }

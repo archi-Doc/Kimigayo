@@ -147,7 +147,7 @@ public sealed partial class Binding
                 if (node is DiscardKoto discard)
                 {
                     var inPlace = binding.DestroysInPlace(discard); // SPEC 14.2.4: a raw Place's Take destroyed in place (HirTables.DestroysInPlace).
-                    HirTables.PlanFor(node, inPlace).Flag = inPlace;
+                    HirTables.WriteDestroysInPlace(discard, inPlace);
                 }
             }
 
@@ -160,11 +160,10 @@ public sealed partial class Binding
             {
                 // The selection by which AdjustChildren uses a user index's inputs, recorded for its ExpansionPlan (SPEC 4.7.1, 8.14), and a
                 // selection by case with its decider, read through HirTables.CaseDecider (R7 plan Z23).
-                if (node is IndexKoto)
+                if (node is IndexKoto index)
                 {
-                    var mode = binding.SelectionMode(node, this.need.Use);
-                    ref var row = ref HirTables.PlanFor(node, mode != 0);
-                    (row.Mode, row.Plan) = (mode, mode == 2 ? this.need.Decider : null);
+                    var mode = binding.SelectionMode(index, this.need.Use);
+                    HirTables.WriteSelection(index, mode, mode == 2 ? this.need.Decider : null);
                 }
 
                 binding.AdjustChildren(node, parts, this.need.Use, ref this.uses);
@@ -179,7 +178,7 @@ public sealed partial class Binding
 
             (this.parent, this.parentOp, this.position) = (node, parts, parts == op ? position : HirPosition.None);
             node.VisitChildren(this);
-            if (node is ForKoto { Iteration: { } iteration } && op == HirOp.For)
+            if (node is ForKoto loop && HirTables.Iteration(loop) is { } iteration && op == HirOp.For)
             {
                 this.Visit(iteration.Receiver); // The step's receiver, the iterator local the loop declares (SPEC 14.6.2).
                 if (iteration.Subject.BoundSymbol is not null)

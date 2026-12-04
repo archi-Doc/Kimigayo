@@ -1161,7 +1161,7 @@ public sealed partial class Binding
         var depth = 0;
         for (var i = 0; i < declaration.ClauseStorage.Count; i++)
         {
-            if (declaration.ClauseStorage[i] is { BoundConstraint: { } constraint } clause && this.RolePart(clause, constraint, RoleColumn.Supplied) is { } supplied)
+            if (declaration.ClauseStorage[i] is { } clause && HirTables.Constraint(clause) is { } constraint && this.RolePart(clause, constraint, RoleColumn.Supplied) is { } supplied)
             {
                 depth = Math.Max(depth, Heads(supplied));
             }
@@ -1234,7 +1234,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < environment.DerivedFacts.Count; i++)
         {
-            if (environment.DerivedFacts[i] is { Origin: { BoundConstraint: { } origin } clause } derived && ReferenceEquals(derived.Fact, fact) &&
+            if (environment.DerivedFacts[i] is { Origin: { } clause } derived && HirTables.Constraint(clause) is { } origin && ReferenceEquals(derived.Fact, fact) &&
                 this.FailedClauseRead(clause, origin) is { } failure)
             {
                 return failure;
@@ -1423,7 +1423,7 @@ public sealed partial class Binding
                 var declaration = this.Current.Declaration;
                 for (; this.next <= declaration.ClauseStorage.Count; this.next++)
                 {
-                    if (declaration.ClauseStorage[this.next - 1] is { BoundConstraint: { } constraint } clause &&
+                    if (declaration.ClauseStorage[this.next - 1] is { } clause && HirTables.Constraint(clause) is { } constraint &&
                         binding.RolePart(clause, constraint, RoleColumn.Supplied) is { } supplied)
                     {
                         this.Current = (this.ancestor, declaration, binding.ContractConstraint(supplied, scope, self, false, declaration.Symbol, ref this.completion), clause);

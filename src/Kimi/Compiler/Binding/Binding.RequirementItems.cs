@@ -98,7 +98,7 @@ public sealed partial class Binding
                 return this.FailMismatch(use, use, selected, required, default);
             }
 
-            use.ErasedFunctionType = required;
+            HirTables.WriteErasedType(use, required);
             return required;
         }
 

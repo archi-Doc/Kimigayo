@@ -208,8 +208,8 @@ public sealed partial class Binding
             => item is IsKoto { IsAssociatedConstraint: true } clause && this.AssociatedIdentity(clause.Left.BoundType) is { } named &&
                 this.AssociatedBindingOf(root, named) is { } binding && ReferenceEquals(binding, this.AssociatedBindingOf(root, identity)) &&
                 (clause.BindingFailure != BindingFailure.None || clause.BindingState != BindingState.Resolved ||
-                    clause.BoundConstraint is null or { Kind: ConstraintKind.Error or ConstraintKind.Unresolved } ||
-                    AssociatedIdentityType(clause.BoundConstraint) is not null)
+                    HirTables.Constraint(clause) is null or { Kind: ConstraintKind.Error or ConstraintKind.Unresolved } ||
+                    AssociatedIdentityType(HirTables.Constraint(clause)) is not null)
                 ? clause : null;
     }
 

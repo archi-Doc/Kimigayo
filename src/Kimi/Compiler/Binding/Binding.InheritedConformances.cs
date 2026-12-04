@@ -256,7 +256,7 @@ public sealed partial class Binding
 
             foreach (var clause in shape.ClauseStorage)
             {
-                if (clause.BoundConstraint is not { } constraint)
+                if (HirTables.Constraint(clause) is not { } constraint)
                 {
                     // SPEC 8.3.1, 23.1.2 (R7-C2e2 e2-5b R2.1): an unbound clause supplies no evidence and no later part reads it.
                     proof = CombineProof(proof, ConstraintProof.Unknown, true);
@@ -389,7 +389,7 @@ public sealed partial class Binding
             var environment = path.Scope.Constraints ??= new();
             foreach (var clause in premises.Operands)
             {
-                if (((IsKoto)clause).BoundConstraint is { } constraint)
+                if (HirTables.Constraint((IsKoto)clause) is { } constraint)
                 {
                     this.AddConstraintFact(environment, this.StoredConstraint(constraint, self));
                 }

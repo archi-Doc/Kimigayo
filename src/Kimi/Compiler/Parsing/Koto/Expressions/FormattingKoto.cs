@@ -13,12 +13,6 @@ internal sealed class FormattingKoto(Koto root, FormattingOperation operation)
     public override void WriteTo(ref IndentedStringBuilder builder) => builder.Append("<formatting>");
 
     internal FormattingOperation Operation { get; } = operation;
-
-    internal void Resolve(BoundType type)
-    {
-        this.BoundType = type;
-        this.BindingState = BindingState.Resolved;
-    }
 }
 
 internal enum FormattingOperation : byte

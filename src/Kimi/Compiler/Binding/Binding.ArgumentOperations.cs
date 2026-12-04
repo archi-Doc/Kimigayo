@@ -134,7 +134,7 @@ public sealed partial class Binding
     // ElementRead), and of AdaptInput's object-terminal arm, which takes the terminals it is not.
     private static bool ReachesReferent(BoundType below, BoundType referent) => ReferenceEquals(below, referent);
 
-    private static bool IsTransfer(Koto source) => KotoHelper.UnwrapParentheses(source) is ConversionKoto { ConversionBinding: ConversionBinding.Transfer };
+    private static bool IsTransfer(Koto source) => KotoHelper.UnwrapParentheses(source) is ConversionKoto transfer && HirTables.Conversion(transfer) == ConversionBinding.Transfer;
 
     // SPEC 3.4.3, 13.5.5: an input read through a followed pair top layer publishes that layer's admitted set (ImplicitPairAdmitted, the
     // set FollowablePair gives), which HIR's Layers and PreparedOrigin read: the one write of the walk's readers (TryPairReceiver through
@@ -321,7 +321,7 @@ public sealed partial class Binding
     // expected adapts from its own reference Type, so the plan records the Copy read once; an erased source presents its own Type,
     // which its acquisition is judged on (rule E, DECISIONS BU-83).
     private BoundType ArgumentType(Koto source, BoundType actual)
-        => this.ReadsReferent(source) || source.ErasedFunctionType is not null ? source.BoundType ?? actual : actual;
+        => this.ReadsReferent(source) || HirTables.ErasedType(source) is not null ? source.BoundType ?? actual : actual;
 
     // SPEC 3.5, 10.1: whether a bare input is acquired by value. A bare Place never Moves, so a Place whose bare acquisition of `judged`,
     // the Type it stores, needs a Move is not, unless a deferring caller takes its required spelling (RequireAcquisition).
@@ -351,7 +351,7 @@ public sealed partial class Binding
             return true; // A noncompleting argument forms no borrow or reference value; an explicit borrow names a Place (IsNeverValue).
         }
 
-        if (source.ErasedFunctionType is { } erased)
+        if (HirTables.ErasedType(source) is { } erased)
         {
             // SPEC 7.7.4, 3.5, 10.2 (rule E, DECISIONS BU-83): an erasure is its node's one implicit adaptation. Binding erased the source at
             // its position, so the input is the erased Function Type. Erasure acquires the source ordinarily: its bare acquisition is judged
@@ -602,7 +602,7 @@ public sealed partial class Binding
             if (actual.Semantics == SemanticsKind.Ref && !projected)
             {
                 // An explicit shared string borrow (text@ref) is prepared at the call like the implicit one (SPEC 22.1).
-                if (ReferenceEquals(referent, BoundType.String) && KotoHelper.UnwrapParentheses(source) is ConversionKoto { ConversionBinding: ConversionBinding.Borrow })
+                if (ReferenceEquals(referent, BoundType.String) && KotoHelper.UnwrapParentheses(source) is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow)
                 {
                     kind = ArgumentOperationKind.Borrow;
                 }

@@ -476,7 +476,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (OwnedOrigin(type) is { Kind: not (OriginKind.Static or OriginKind.Unstated) } origin)
+        if (type.Origin is { Kind: not OriginKind.Static } origin)
         {
             this.retentionInstantiated.Add(origin);
         }

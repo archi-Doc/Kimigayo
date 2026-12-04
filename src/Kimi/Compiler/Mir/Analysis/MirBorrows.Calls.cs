@@ -9,10 +9,10 @@ namespace Kimi.Compiler.Mir;
 // is: a local W reaches at its first step (the argument's direct Loans or receiver entries name it) the output's root (Own), E reached there its
 // root and everything past it (Own and Reached.All), E reached past a holder Reached.All (through one reading layer's kept entry alone,
 // that entry: MirBorrows.Reach's ReadPart), and a local reached past a holder the Reached entry whose Type, in the view's case and
-// Origin-erased, is that of the storage by which W reached it (the reading layer's pointee or referent where W read the holder before it at
+// Origin-erased, is that of the storage by which W reached it (the reading layer's referent where W read the holder before it at
 // a reading key, MirBorrows.Reach's ReadPart; else the Place the reaching Loan names, Revision 8) (PastEntry, ReachedEntry; Reached.All
-// where none names it, never the Abstract entry; none where the walk reached it only past raw layers stating no Origin whose storage no
-// entry names, S2-h2), joined over the ways the walk reached it. A Closure callee's call receiver is its input at position call.Count, the
+// where none names it, never the Abstract entry; none where the reading borrow's storage has no entry), joined over the ways the walk
+// reached it. A Closure callee's call receiver is its input at position call.Count, the
 // callee operand, read before the Moves, and a store into it takes W as any argument's (ER-closure-stores; SPEC 15.8.2, DECISIONS R4-M148).
 // At a referent store (CallRetention.ReferentStores, a per-output membership: an operation of SPEC 4.6 to 4.9 writes through its exclusive
 // receiver only what it refers to, 4.9.6) the store reaches W's first step alone (Referents; R4-M143), and the destruction the operation's
@@ -144,7 +144,7 @@ internal sealed partial class MirBorrows
         var position = this.slotPositions[written.Output];
         var stored = this.referentStores.AsSpan(0, this.referentCount).Contains(position);
         // The input's pointee or referent, the Type each holder receives at (Arrive); W's first step reads the Places the argument names
-        // at every layer of the input's key (Writes; SPEC 5.7 Calls, 15.6.4).
+        // at every exclusive borrow layer of the input's key (Writes; SPEC 15.6.4).
         var input = cases.TypeOf(this.Input(call, position));
         BoundType? referent = input is { Kind: BoundTypeKind.Semantics, Components: [var to, ..] } ? to : null;
         // The Φ_E rule's site 1: where the walk's input key lies wholly in the callee's kept binding (KeptKey), the first step is route 1,
@@ -192,7 +192,7 @@ internal sealed partial class MirBorrows
 
     // The value a holder W reached receives through one output (DECISIONS R4-M154): each input's value by its kinds in the records of the
     // ways the walk reached the holder (Keep's), their pairs judged (Solved); an output's records untie nothing (Join). Past another
-    // holder, the record is the Reached entry of the storage by which W reached it (PastEntry: a reading layer's pointee or referent, or
+    // holder, the record is the Reached entry of the storage by which W reached it (PastEntry: a reading layer's referent, or
     // the reaching Loan's Place, Revision 8); E's is All, but one reading layer's kept entry where the walk reached E only through it
     // (ReadPart; Written).
     private int Received(ulong[] state, in MirTerminator call, OutputRetention written, int target)
@@ -290,12 +290,11 @@ internal sealed partial class MirBorrows
     }
 
     // The record a holder W reached past another holder receives (DECISIONS R4-M154, Revision 8): the storage by which W reached it, the
-    // reading layer's pointee or referent where W read the holder before it at a reading key (MirBorrows.Reach's ReadPart), else the
+    // reading layer's referent where W read the holder before it at a reading key (MirBorrows.Reach's ReadPart), else the
     // Place a Loan reaching the holder names, the holder its root; the holder takes the Reached entry of that storage's Type
     // (ReachedEntry); All where none names it, or where W reached it by storages of several Types (All joins every entry, so it bounds
-    // their join); none where W reached it past a holder only through raw layers stating no Origin whose storage no entry names (ReadPart
-    // gives no Type there: Binding's walk stops at that layer, and no storage past it is retained, SPEC 15.6.4, S2-h2; M's raw-c rulings
-    // 31 item (6) and 57 item 4). E takes All (Written counts each of its reaches with no record as several) but through one reading
+    // their join); none where the reading borrow's storage has no entry (ReadPart gives no Type there; past a raw layer stating no Origin
+    // W reads nothing on, SPEC 15.6.4, S2-h2). E takes All (Written counts each of its reaches with no record as several) but through one reading
     // layer's kept entry alone (ReadPart).
     private StorageRetention? PastEntry(OutputRetention written, int target) => this.writingPlace[target] switch
     {

@@ -7,7 +7,7 @@
 // class-dependent slot (PlanRow's Plan, Second, Mode and Flag) means what its Koto class's map says, so outside HirTables it is read and
 // written only through its accessor and writer here, each holding the slot and PlanFor's `written` rule once. A single-meaning field
 // (PlanRow's Formatting, Folded, Adjust, DiscardedType, KeptAdjust and KeptInput) needs no map and is read as
-// `PlanOf(node).Field`.
+// `PlanOf(node).Field`; Formatting(node) reads the formatting plan only while it is active in this pass.
 // Must not: decide a fact (Binding decides it; a writer stores it), keep a second accessor or writer for one slot, or read a slot by a
 // class its map does not name.
 //
@@ -16,8 +16,8 @@
 //   (Binding.AccessorFunction): Second, its BoundAccessor.
 // - BinaryKoto, an arithmetic operator: Plan, its BoundArithmetic; a comparison: Second, its library call, and Flag, whether that call is
 //   active; a write (`=` or an update): Mode, its undecided placement (UndecidedPlacement); an `=`: Flag, its HolderWrite.
-// - MemberAccessKoto: Mode, whether it is a direct storage access. IndexKoto: Mode, its selection by case, whose decider Type is Plan in
-//   Mode 2 (CaseDecider).
+// - MemberAccessKoto: Mode, whether it is a direct storage access. IndexKoto: Mode, its selection (Selection: 0 index, 1 indexUniq, 2 by
+//   case), whose decider Type is Plan in Mode 2 (CaseDecider).
 // - ConversionKoto: Mode, its ConversionBinding; Second, an object creation's call; Plan, its explicit adaptation.
 // - IsKoto: Plan, its BoundConstraint; Second, the box of its runtime test.
 // - UnaryKoto, an arithmetic operator: Plan, its BoundArithmetic. InvocationKoto: Plan, its CallPlan; a Case construction: Flag, its
@@ -70,6 +70,9 @@ internal partial struct HirTables
 
     internal static void WriteErasedType(Koto node, BoundType? type) => Of(node).ErasedTypes[node.SyntaxId] = type;
 
+    // The formatting plan active in this pass, null when the node has none or an earlier pass's (ResetRow clears Active).
+    internal static BoundFormatting? Formatting(Koto node) => PlanOf(node).Formatting is { Active: true } plan ? plan : null;
+
     internal static BoundClosure? ClosureStorage(FunctionKoto literal) => PlanOf(literal).Plan as BoundClosure;
 
     internal static void WriteClosureStorage(FunctionKoto literal, BoundClosure? plan) => PlanFor(literal, plan is not null).Plan = plan;
@@ -100,6 +103,16 @@ internal partial struct HirTables
     internal static bool IsDirectStorage(MemberAccessKoto access) => PlanOf(access).Mode != 0;
 
     internal static void WriteIsDirectStorage(MemberAccessKoto access, bool direct) => PlanFor(access, direct).Mode = direct ? (byte)1 : (byte)0;
+
+    // A user index's selection, its row's Mode (Binding.SelectionMode): 0 index, 1 indexUniq, 2 by case.
+    internal static byte Selection(IndexKoto index) => PlanOf(index).Mode;
+
+    // The HIR publisher's write of a user index's selection, with the decider Type of a selection by case (CaseDecider), else null.
+    internal static void WriteSelection(IndexKoto index, byte mode, BoundType? decider)
+    {
+        ref var row = ref PlanFor(index, mode != 0);
+        (row.Mode, row.Plan) = (mode, decider);
+    }
 
     /// <summary>Gets the decider of a node whose acquisition is by case, through which consumers read either stored decider (the HIR
     /// publisher, which writes the index's row and walks an invocation's calls, and HasFacts read the stored members); null for any other
@@ -138,6 +151,8 @@ internal partial struct HirTables
     internal static bool UndecidedPlacement(Koto node)
         => node is BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } write && PlanOf(node).Mode != 0 &&
             Binding.Undecided(write);
+
+    internal static void WriteUndecidedPlacement(BinaryKoto write, bool undecided) => PlanFor(write, undecided).Mode = undecided ? (byte)1 : (byte)0;
 
     /// <summary>Gets whether a write puts a pointer in an owning raw layer (SPEC 5.7 Writing a Field; DECISIONS R7-M195): the plan row's
     /// Flag of an <c>=</c>, a Case construction or a Field declaration, which Binding writes at each binding of the form, false, and at
@@ -221,6 +236,8 @@ internal partial struct HirTables
     /// <param name="discard">The explicit discard.</param>
     /// <returns>Whether it destroys in place, transferring nothing.</returns>
     internal static bool DestroysInPlace(DiscardKoto discard) => PlanOf(discard).Flag;
+
+    internal static void WriteDestroysInPlace(DiscardKoto discard, bool inPlace) => PlanFor(discard, inPlace).Flag = inPlace;
 
     internal static BoundMemberPath? BasePath(BaseReferenceKoto reference) => PlanOf(reference).Plan as BoundMemberPath;
 

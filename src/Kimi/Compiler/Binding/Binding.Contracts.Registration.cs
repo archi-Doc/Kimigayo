@@ -46,7 +46,7 @@ public sealed partial class Binding
             for (var i = 0; i < container.ConstraintNodes.Count; i++)
             {
                 var clause = container.ConstraintNodes[i];
-                if (DeclaresConformance(clause) && clause.BoundConstraint is { } constraint)
+                if (DeclaresConformance(clause) && HirTables.Constraint(clause) is { } constraint)
                 {
                     Register(constraint, container.BoundSymbol!, clause, true);
                 }

@@ -1266,10 +1266,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.4, 15.3.6 (R7-O2 A4-L): `local`'s declaration fixes its regions once its last bound is recorded (BindVariableCore: after
-    // its fit and its Type's well-formedness). (a) Each of its clauses but an equality (whose slot FixedRegion fixed) and one with an
-    // Unstated end (SPEC 15.6.1: a failed relation adds no constraint; UnstatedRelation) is recorded as a region bound, `let` or `var`
-    // alike: the clause's row (LocalClauseRow) stamped as AddObligation stamps it, with no obligation (FormLocalClause forms the row
-    // after the body). (b) A `let` local's regions that have no value, the slots its written Type omits (InferLocalOrigins), are
+    // its fit and its Type's well-formedness). (a) Each of its clauses but an equality (whose slot FixedRegion fixed) is recorded as a
+    // region bound, `let` or `var` alike: the clause's row (LocalClauseRow) stamped as AddObligation stamps it, with no obligation
+    // (FormLocalClause forms the row after the body). (b) A `let` local's regions that have no value, the slots its written Type omits (InferLocalOrigins), are
     // published with their candidates (VarCandidate), complete at the declaration (15.4.4), or stay regions with no value (DECISIONS
     // R4-M112). (c) Its waiting regions' outlives cycles are read first (OutlivesCycles from each in turn; its variables then wait).
     // Waiting variables whose candidates read each other, a reading cycle (a strongly connected set over the bounds VarCandidate reads;
@@ -1287,9 +1286,7 @@ public sealed partial class Binding
 
         foreach (var relation in declaration.Relations)
         {
-            // AddObligation's Unstated test, read through the same predicate (UnstatedRelation): a clause with an Unstated end bounds
-            // no region, and its record, if Refuted, is AddObligation's when FormLocalClause forms the clause's row.
-            if (!relation.Equality && UnstatedRelation(relation.Longer, relation.Shorter) is null)
+            if (!relation.Equality)
             {
                 this.RecordLocalRegionBound(this.Stamped(this.LocalClauseRow(declaration, relation)));
             }
@@ -1706,7 +1703,7 @@ public sealed partial class Binding
         var parts = this.PartsOf(type);
         for (var i = -1; i < parts.Origins.Count; i++)
         {
-            if ((i < 0 ? OwnedOrigin(type) : parts.Origins[i]) is { IsLocalInput: true } input)
+            if ((i < 0 ? type.Origin : parts.Origins[i]) is { IsLocalInput: true } input)
             {
                 this.RegionRow(input, ComposeVariance(position, this.OccurrenceVariance(declared, input, null, this)));
             }

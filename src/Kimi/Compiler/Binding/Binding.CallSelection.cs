@@ -187,7 +187,7 @@ public sealed partial class Binding
         GenericsKoto? generic = null;
         CallTarget target;
         FunctionGroup candidates;
-        if (call.CallStorage?.Pin is { } pin)
+        if (HirTables.CallStorage(call)?.Pin is { } pin)
         {
             if (pin.Symbol is null)
             {

@@ -38,7 +38,9 @@ namespace Kimi.Compiler;
 // no failed part record beside the parts' records; a check reading a failed part, and the construct's value, rest on the first failed
 // part (HasFailureCauses; the rest forms CompleteDependent, RestOnPart, RestOnSpecification, JoinOrSettle). A rest's problem names its
 // part (a Cause fact), and a problem is judged by its own inputs (InputPart). Prohibited: a construct returning before its last part
-// binds.
+// binds. IsDerived is the derived test's one place: it reads what the problem's requirement row names in the requirement table's Inputs
+// column (PLAN G1141): a Stated row's inputs its check named as Cause facts (InputsOf), a Node row's node's recorded inputs, a Declared
+// row's none.
 // This concern preserves the existing cause order and performs no diagnostic rendering.
 // A node of a module the running pass does not bind keeps its columns, the state its own pass left: the recorder writes such a node's
 // state and failure in the pass's entry for it (PassPart.ForeignFailures), and every read of a node's state or failure here and in the
@@ -199,20 +201,17 @@ public sealed partial class Binding
         return symbol.Kind is BindingSymbolKind.Local or BindingSymbolKind.PatternCandidate or BindingSymbolKind.Property ? symbol.Declaration : null;
     }
 
-    // DIAGNOSTICS 4.3 (a problem is derived only from what its check read): a requirement whose check compares only what declarations
-    // declare (their names, normalized signatures, conformance targets or specialization arguments), never what the node's own binding
-    // consulted, so neither the node's own recovery nor a recovery or limit it rests on derives it. Census (E2-3b), Duplicate alone, at every
-    // site: FailDuplicate's six pairwise sites (Scopes, Aliases, Contracts.Registration twice, Signatures, Specializations;
-    // RecordDuplicateGroups records them), a Semantics parameter's name (Indexing), a nested container's name and a value member's name
-    // over an inherited member (MemberLookup), a repeated special receiver (Structs' IndexSpecialReceiver), `Kimi` and a module's
-    // conflicting names (Modules), a capture list's repeat (CaptureDiagnostics), an Origin set's or annotation's repeat (OriginDeclarations,
-    // Origins.Annotations, AssociatedOrigins) and Origins.Schemas' three (a container fragment's incompatible header, an Origin name
-    // repeating an enclosing abstract Origin, a repeated Origin name).
-    [Transitional("R7", Reason = "The row stands for per-problem inputs (d4: a repeated let beside its initializer's syntax error; k2: a repeated Signature whose later header is a recovery), until R7-E5 states what each problem's check read.")]
-    private static bool JudgedByDeclaredNames(BindingFailure failure) => failure == BindingFailure.Duplicate;
-
     // A record of a reached implementation limit: its code's category is Resource (SPEC 23.1.1).
     private static bool IsResource(DiagnosticCode code) => DiagnosticEntries.TryGet(code, out var entry) && entry.Category == DiagnosticCategory.Resource;
+
+    // A walk's keys as published (PrerequisiteKeys, DerivedKeys): the unresolved mark when it named none. The walk reuses its storage,
+    // which this clears; only the published array is allocated.
+    private static DiagnosticKey[] Published(List<DiagnosticKey> keys)
+    {
+        DiagnosticKey[] result = keys.Count == 0 ? [DiagnosticKey.Unresolved] : [.. keys];
+        keys.Clear();
+        return result;
+    }
 
     // PLAN G1073, the failed-slot fact: a slot is stated when it has its Type or Binding recorded a cause at its TypeSource (its record
     // reported or resting on a reported one), so a published slot of no Type is the failed slot. The HIR publisher's slot rows read it
@@ -517,7 +516,7 @@ public sealed partial class Binding
 
     // Whether a match or `for` takes `node` as its Subject (SPEC 15.1.6), as its consumer takes it (Grouped,
     // R4-M145), and holds it by borrow, in place: by its plan's mode for a match (BoundMatch.Of, as HIR's Subject rule reads it; a loop
-    // step's synthetic match has none, its decomposition holding `next()`'s item by value), by the loop's own (ForKoto.Mode) for a `for`.
+    // step's synthetic match has none, its decomposition holding `next()`'s item by value), by the loop's own (HirTables.Mode) for a `for`.
     // CompleteDependent's walk stops short of it; since the walk climbs only groups and Place steps (BuiltOn), a mode other than ByValue
     // is a Subject Place borrowed in place.
     private bool IsBorrowedSubject(Koto node)
@@ -526,7 +525,7 @@ public sealed partial class Binding
         return taken.Parent switch
         {
             MatchKoto match => ReferenceEquals(taken, match.Expression) && BoundMatch.Of(this, match) is { Mode: not SubjectMode.ByValue },
-            ForKoto loop => ReferenceEquals(taken, loop.Iterable) && loop.Mode != SubjectMode.ByValue,
+            ForKoto loop => ReferenceEquals(taken, loop.Iterable) && HirTables.Mode(loop) != SubjectMode.ByValue,
             _ => false,
         };
     }
@@ -661,22 +660,35 @@ public sealed partial class Binding
         }
     }
 
-    // A node whose own requirement rests on the parser's record (RestsOnSyntaxRecord: a recovery, or a verdict that requirement reads)
-    // derives from it, and so does every failure of a check that consulted a recovery node, directly or through unresolved operands: the
-    // parser's guess explains what the check combined (DIAGNOSTICS.md §4.3), except a requirement judged by declared names alone
-    // (JudgedByDeclaredNames), whose check reads no guess. A failure that reports missing information is derived when the check consulted
-    // a prerequisite that stayed unresolved and whose own record, or the record it rests on, is reported (RestsOnReported; AGENTS
-    // Diagnostics, G812 rulings 163-164): a pending prerequisite with no record (a part that rests on what is not decided yet) derives
-    // nothing. A failure explained by the Origin rule, or any other definite failure, is direct.
+    // SPEC 23.1.2 (PLAN G1141): whether the problem judged (CollectProblem: the slot's or a further one's) is derived, by what its
+    // requirement's Inputs column names (DiagnosticRequirements.Inputs): a Node row's node's recorded inputs (RestsOnNodeInputs) or its
+    // missing-information cause (MissingInformationCause, R7-M62); a Stated row's own inputs (RestsOnStatedInputs); a Declared row's
+    // none, since its check compares only what declarations declare (their names, normalized signatures, conformance targets or
+    // specialization arguments), never what the node's own binding consulted, so it is never derived.
+    private bool IsDerived(Koto node, in BindingIssue issue) => DiagnosticRequirements.Inputs(issue.Failure) switch
+    {
+        RequirementInputs.Node => this.RestsOnNodeInputs(node, issue) || this.MissingInformationCause(issue) is not null,
+        RequirementInputs.Stated => this.RestsOnStatedInputs(node, issue),
+        RequirementInputs.Declared => false,
+        _ => throw new InvalidOperationException("A Binding requirement without Inputs (InternalInvariant; the requirement table's load anomaly)."),
+    };
+
+    // A Node row's derived test. A node whose own requirement rests on the parser's record (RestsOnSyntaxRecord: a recovery, or a verdict
+    // that requirement reads) derives from it, and so does every failure of a check that consulted a recovery node, directly or through
+    // unresolved operands: the parser's guess explains what the check combined (DIAGNOSTICS.md §4.3). A failure that reports missing
+    // information is derived when the check consulted a prerequisite that stayed unresolved and whose own record, or the record it rests
+    // on, is reported (RestsOnReported; AGENTS Diagnostics, G812 rulings 163-164): a pending prerequisite with no record (a part that rests
+    // on what is not decided yet) derives nothing. A failure explained by the Origin rule, or any other definite failure, is direct.
     // A constraint proof that a declaration-level check found failing because a part it read failed, such as the invalid
     // declaration context of a Property (AddPrerequisite), is a consequence of that part. A Type mismatch over a Type in an erroneous
     // identity class rests on the premise error recorded at the declaration (SPEC 8.2.3: never again at uses). The issue is the problem
-    // judged (CollectProblem: the slot's or a further one's): its requirement, its record's code, and its own inputs, the node's part
-    // only where it is that problem's input (InputPart), read once for every row.
-    private bool IsDerived(Koto node, in BindingIssue issue)
+    // judged: its requirement, its record's code, and its own inputs, the node's part only where it is that problem's input (InputPart),
+    // read once for every row.
+    [Transitional("R7", Reason = "The Node rows' derived test, until the last Node row of the requirement table turns Stated (R7-E5 c2-rw; PLAN G1141).")]
+    private bool RestsOnNodeInputs(Koto node, in BindingIssue issue)
     {
         var part = this.InputPart(node, issue);
-        return (!JudgedByDeclaredNames(issue.Failure) && (RestsOnSyntaxRecord(node, issue.Failure, out _) || this.RestsOnRecoveryOrLimit(node, part, issue.Code))) ||
+        return RestsOnSyntaxRecord(node, issue.Failure, out _) || this.RestsOnRecoveryOrLimit(node, part, issue.Code) ||
             (issue.Failure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported && this.RestsOnReported(node, part)) ||
             (part is not null &&
                 ((issue.Failure is BindingFailure.InvalidConstraint or BindingFailure.Unsupported && (this.RecordedState(part) == BindingState.Invalid || this.HasFailureCauses(part))) ||
@@ -832,18 +844,7 @@ public sealed partial class Binding
     /// <param name="part">Its part as an input of the record keyed (InputPart), or of its verdict (UnresolvedPart).</param>
     /// <returns>The keys; the unresolved mark when no cause was recorded.</returns>
     private DiagnosticKey[] PrerequisiteKeys(Koto node, BindingFailure requirement, Koto? part)
-    {
-        if (RestsOnSyntaxRecord(node, requirement, out var own))
-        {
-            return [own];
-        }
-
-        // The walk reuses its storage; only the published array is allocated.
-        var keys = this.AddPrerequisiteKeys(node, part);
-        DiagnosticKey[] result = keys.Count == 0 ? [DiagnosticKey.Unresolved] : [.. keys];
-        keys.Clear();
-        return result;
-    }
+        => RestsOnSyntaxRecord(node, requirement, out var own) ? [own] : Published(this.AddPrerequisiteKeys(node, part));
 
     // SPEC 23.1.2, 10.5.1 (AGENTS Diagnostics; PLAN G924, ruling 115 B2; G812 rulings 163-164): whether an input's own record, or the
     // record it rests on, is reported: a recovery, its own record, or a record its prerequisites reach, directly or through failures
@@ -873,8 +874,30 @@ public sealed partial class Binding
     // missing-information record.
     private bool RestsOnReported(Koto node, Koto? part)
     {
+        this.PushPrerequisites(node, part, this.derivationInputs);
+        return this.InputsReported(node);
+    }
+
+    // PLAN G1141 (G1141-in): a Stated row's derived test, the one place of its rule (AGENTS Diagnostics over the problem's own inputs,
+    // whatever its failure): derived when its subject rests on the parser's record its requirement reads (RestsOnSyntaxRecord), or when
+    // one of its inputs (InputsOf) has its own record, or the record it rests on, reported (FailureReported: a recovery's, a limit's or
+    // any other).
+    private bool RestsOnStatedInputs(Koto node, in BindingIssue issue)
+    {
+        if (RestsOnSyntaxRecord(node, issue.Failure, out _))
+        {
+            return true;
+        }
+
+        this.InputsOf(issue, this.derivationInputs);
+        return this.InputsReported(node);
+    }
+
+    // Whether an input pending in derivationInputs, which this empties, has its own record, or the record it rests on, reported
+    // (FailureReported), by walks that never return to `node`, the record judged.
+    private bool InputsReported(Koto node)
+    {
         var inputs = this.derivationInputs;
-        this.PushPrerequisites(node, part, inputs);
         var reported = false;
         while (inputs.TryPop(out var input))
         {
@@ -886,14 +909,57 @@ public sealed partial class Binding
         return reported;
     }
 
+    // PLAN G1141 (G1141-in): a Stated problem's inputs, pushed so that they pop in fact order: the nodes its check named as Cause facts,
+    // each a failed node it read, never its own node. Read for Stated rows only: a Node row's Cause may explain its record rather than
+    // be its input (R7-M62), and a Declared row's, Duplicate's later, is read by the render alone.
+    private void InputsOf(in BindingIssue issue, Stack<Koto> inputs)
+    {
+        ReadOnlySpan<ProblemFact> facts = issue.Problem < 0 ? [] : this.report.Facts(issue.Problem);
+        for (var i = facts.Length - 1; i >= 0; i--)
+        {
+            if (facts[i].Kind == ProblemFactKind.Cause && this.compilation.SyntaxOf(facts[i].Site) is { } input && !ReferenceEquals(input, issue.Node))
+            {
+                inputs.Push(input);
+            }
+        }
+    }
+
+    // The keys a derived problem rests on (ReportDerived), by its requirement's Inputs as IsDerived reads them: a Stated problem's
+    // subject's syntax record, else its inputs' (InputsOf); a Node problem's node's (PrerequisiteKeys over InputPart), or, where only its
+    // missing-information cause derives it (R7-M62), that cause's slot key, the adapter row's key until R7-E5 a1.
+    private DiagnosticKey[] DerivedKeys(in BindingIssue issue)
+    {
+        if (DiagnosticRequirements.Inputs(issue.Failure) != RequirementInputs.Stated)
+        {
+            return this.MissingInformationCause(issue) is { } cause && !this.RestsOnNodeInputs(issue.Node, issue)
+                ? [cause.KeyIn(this.compilation.StoreOf(cause), DiagnosticRequirement.Binding(cause.BindingFailure))]
+                : this.PrerequisiteKeys(issue.Node, issue.Failure, this.InputPart(issue.Node, issue));
+        }
+
+        if (RestsOnSyntaxRecord(issue.Node, issue.Failure, out var own))
+        {
+            return [own];
+        }
+
+        this.InputsOf(issue, this.prerequisitePending);
+        return Published(this.AddPendingKeys(issue.Node));
+    }
+
     // The walk of PrerequisiteKeys into its reused list, which the caller clears.
     private List<DiagnosticKey> AddPrerequisiteKeys(Koto node, Koto? part)
+    {
+        this.PushPrerequisites(node, part, this.prerequisitePending);
+        return this.AddPendingKeys(node);
+    }
+
+    // The walk from the causes pending in prerequisitePending (a node's prerequisites, or a Stated problem's inputs) into its reused list,
+    // which the caller clears.
+    private List<DiagnosticKey> AddPendingKeys(Koto node)
     {
         var keys = this.prerequisiteKeys;
         var visits = this.prerequisiteVisits;
         var pending = this.prerequisitePending;
         visits.Add(node);
-        this.PushPrerequisites(node, part, pending);
         while (pending.TryPop(out var cause))
         {
             if (!visits.Add(cause))

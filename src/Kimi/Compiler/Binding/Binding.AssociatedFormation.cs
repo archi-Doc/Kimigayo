@@ -10,7 +10,7 @@ public sealed partial class Binding
     /// <param name="declaration">The associated-Type declaration or specification.</param>
     /// <returns>The formation Type, or <see langword="null"/>.</returns>
     internal static BoundType? AssociatedFormationType(Koto declaration)
-        => AssociatedFormationSyntax(declaration)?.BoundType ?? (declaration is IsKoto clause ? AssociatedIdentityType(clause.BoundConstraint) : null);
+        => AssociatedFormationSyntax(declaration)?.BoundType ?? (declaration is IsKoto clause ? AssociatedIdentityType(HirTables.Constraint(clause)) : null);
 
     private static Koto? AssociatedFormationSyntax(Koto declaration)
         => declaration switch
@@ -70,7 +70,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (!IsAssociatedRequirement(declaration) || (declaration is IsKoto clause && AssociatedIdentityType(clause.BoundConstraint) is not null))
+        if (!IsAssociatedRequirement(declaration) || (declaration is IsKoto clause && AssociatedIdentityType(HirTables.Constraint(clause)) is not null))
         {
             // SPEC 23.1.2: BindSpecification judged a specification's formation Type first, by the same rule (SPEC 8.5), at this clause:
             // the slot's first failure keeps one record until R7-E5's per-problem inputs (D-924; probe f1).

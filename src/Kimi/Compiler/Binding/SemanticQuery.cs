@@ -43,9 +43,9 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
     // Resolved by the running or the last completed pass, not by an earlier one.
     internal bool IsCurrent(Koto node) => binding.IsCurrent(node);
 
-    internal BoundConstraint? ConstraintOf(IsKoto node) => node.BoundConstraint;
+    internal BoundConstraint? ConstraintOf(IsKoto node) => HirTables.Constraint(node);
 
-    internal BoundRuntimeTypeTest? RuntimeTestOf(IsKoto node) => node.BoundRuntimeTest;
+    internal BoundRuntimeTypeTest? RuntimeTestOf(IsKoto node) => HirTables.RuntimeTest(node);
 
     internal BoundClosure? ClosureOf(FunctionKoto node) => HirTables.State(node) == BindingState.Resolved ? BoundClosure.Of(node) : null;
 
@@ -53,11 +53,7 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
     internal (ConversionBinding Kind, InvocationKoto? Creation, ExplicitAdaptationPlan? Adaptation, Int128? Folded) ConversionOf(ConversionKoto node)
         => (HirTables.Conversion(node), binding.CreationOf(node), binding.AdaptationOf(node), HirTables.PlanOf(node).Folded);
 
-    internal (InvocationKoto? Entry, BoundIteration? Plan) IterationOf(ForKoto node)
-    {
-        ref readonly var row = ref HirTables.PlanOf(node);
-        return (row.Second as InvocationKoto, row.Plan as BoundIteration);
-    }
+    internal (InvocationKoto? Entry, BoundIteration? Plan) IterationOf(ForKoto node) => (HirTables.EntryCall(node), HirTables.Iteration(node));
 
     internal BoundType? ErasedTypeOf(Koto node) => HirTables.ErasedType(node);
 

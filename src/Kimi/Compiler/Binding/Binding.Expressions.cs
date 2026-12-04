@@ -24,7 +24,7 @@ public sealed partial class Binding
         var (mode, symbol) = KotoHelper.UnwrapParentheses(target) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.PatternCandidate } candidate }
             ? (BindingFailure.SharedPathAccess, candidate)
             : KotoHelper.UnwrapParentheses(target) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Type: { SafeReferent: not null } type } local } &&
-                (local.BindsReference || local.Declaration is IdentifierNameKoto { Parent: ForKoto { Mode: not SubjectMode.ByValue } })
+                (local.BindsReference || (local.Declaration is IdentifierNameKoto { Parent: ForKoto loop } && HirTables.Mode(loop) != SubjectMode.ByValue))
             ? (type.Semantics == SemanticsKind.Uniq ? BindingFailure.ExclusiveBindingAssignment : BindingFailure.SharedBindingAssignment, local)
             : (BindingFailure.None, (BindingSymbol?)null);
         return symbol is null || (operation is BinaryKoto { Akind: KotoKind.Equals } && Reassignable(symbol)) ? null : mode;
@@ -350,7 +350,7 @@ public sealed partial class Binding
 
         if (expected is not null && actual is not null && this.ErasesToFunction(node, actual, expected))
         {
-            node.ErasedFunctionType = expected;
+            HirTables.WriteErasedType(node, expected);
             return expected;
         }
 
@@ -365,14 +365,14 @@ public sealed partial class Binding
 
         // SPEC 10.2: one implicit operation of the common adaptation, recorded once for every later stage; a fitting stored exclusive
         // reference is Reborrowed (SPEC 3.5.1, 10.2.2), as at a bare acquisition position.
-        if (expected is not null && actual is not null && node.ErasedFunctionType is null &&
+        if (expected is not null && actual is not null && HirTables.ErasedType(node) is null &&
             (!this.FitsType(actual, expected) || this.StoresExclusiveReference(node, actual)))
         {
             return this.ExpectedAdaptation(node, actual, expected);
         }
 
         // SPEC 3.5: without a fixed expected Type, the bare acquisition of a Place storing an exclusive reference Reborrows it.
-        return expected is null ? this.StoredReborrow(node, actual) : node.ErasedFunctionType ?? actual;
+        return expected is null ? this.StoredReborrow(node, actual) : HirTables.ErasedType(node) ?? actual;
     }
 
     private BoundType? BindNodeCore(Koto node, BindingScope scope, BoundType? expected)
@@ -430,7 +430,7 @@ public sealed partial class Binding
                 else if (recovered is IsKoto clause)
                 {
                     // A recovery Constraint keeps an Error constraint and binds none of its parts, as a function's does.
-                    clause.BoundConstraint = this.InternConstraint(new(ConstraintKind.Error));
+                    HirTables.WriteConstraint(clause, this.InternConstraint(new(ConstraintKind.Error)));
                 }
                 else
                 {

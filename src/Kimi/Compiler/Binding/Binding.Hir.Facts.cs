@@ -94,7 +94,7 @@ public sealed partial class Binding
                     (setter is null || setter.Evaluated >= 0) &&
                     ((getter is null) == (setter is null) || HirTables.Symbol(target) is not null));
             case HirOp.Interpolation:
-                return HirTables.Meaning(node) is not null && node.Formatting is { Writes.Count: > 0 } format && Formats(node, format);
+                return HirTables.Meaning(node) is not null && HirTables.Formatting(node) is { Writes.Count: > 0 } format && Formats(node, format);
             case HirOp.For:
                 return HirTables.Meaning(node) is not null && BoundMatch.Of(this, node) is not null && CallPlan.Of(this, node) is { } entry &&
                     CallPlan.Of(this, node, 1) is { Receiver: { } receiver } step && Complete(entry) && Complete(step) && HirTables.Symbol(receiver) is not null &&
@@ -108,8 +108,8 @@ public sealed partial class Binding
             case HirOp.Closure: // Its definition's parts and the creation's Type, both read by Closure; a failed environment's has none.
                 return this.ClosureParts((FunctionKoto)node) && HirTables.TypeOf(node) is not null;
             case HirOp.Convert:
-                return ((ConversionKoto)node).ConversionBinding is not ConversionBinding.None and var binding &&
-                    (binding != ConversionBinding.CaseAdaptation || HirTables.PlanOf(node).Plan is ExplicitAdaptationPlan);
+                return HirTables.Conversion((ConversionKoto)node) is not ConversionBinding.None and var binding &&
+                    (binding != ConversionBinding.CaseAdaptation || HirTables.AdaptationStorage((ConversionKoto)node) is not null);
             case HirOp.Aggregate: // A Tuple, a fixed array, an Array without a fill (SPEC 4.3.3) or an enum Case construction.
                 return node switch
                 {
@@ -164,7 +164,7 @@ public sealed partial class Binding
         // A call Binding selected has its complete plan; no call is no plan.
         static bool Planned(InvocationKoto? call, out CallPlan? plan)
         {
-            plan = call?.CallStorage;
+            plan = call is null ? null : HirTables.CallStorage(call);
             return call is null || (plan is not null && Complete(plan));
         }
 
