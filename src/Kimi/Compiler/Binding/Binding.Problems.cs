@@ -507,6 +507,9 @@ public sealed partial class Binding
             case BindingFailure.OriginRelation or BindingFailure.OriginContract:
                 this.ReportOriginRecord(node, store, index, problem); // RecordOrigin's, by their own keys (B-4).
                 break;
+            case BindingFailure.QualificationRequired when this.FactOf(index, ProblemFactKind.Related) is { Value: 0 }: // Role 0: the stopped use (QualificationFacts).
+                this.ReportQualification(node, store, index, problem);
+                break;
             case var _ when this.FactOf(index, ProblemFactKind.Operand) is not null:
                 this.ReportOperatorOperand(node, store, index, problem);
                 break;

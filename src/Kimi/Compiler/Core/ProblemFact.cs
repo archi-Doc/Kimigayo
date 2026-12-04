@@ -46,7 +46,11 @@
 // Reason per binder of the slot's requirement after its packed Reason, always present, and a per-call slot's parameter mask after its
 // ordinal (R7-E4 E4c, read by position); a selection's record is the subject's facts, then per party its
 // Related (role 3 or 5) and that party's entries up to the next party Related, in the order its adapter renders them, read by position,
-// never by a kind's first fact.
+// never by a kind's first fact; QualificationRequired's facts are a subject of Related roles 0-2 (role 3 for an inherited stop) and one
+// Reason (cause | namespace << 8 | instance << 16), then, for a 9.5 stop, parties, each a Related of roles 4-7, a Related of role 8 and
+// one Reason (verified | required << 8 | reference << 16), a root party from another module with a Related of role 9 after it, whose
+// reference is 0 for `Kimi` or one more than its name's ordinal among the use module's reference names; a path cause (TypePath,
+// ValuePath) packs its cause alone and has no party; read by position (R7-M<n1d2>).
 // Must not carry message text or a phase's structure, or decide which problem a fact belongs to or whether it is kept (MirReport's).
 
 #pragma warning disable SA1402 // The fact vocabulary and its record belong together.

@@ -154,7 +154,7 @@ public sealed partial class Binding
 
             if (missing)
             {
-                use.BindingFailure = BindingFailure.None;
+                this.ClearFailure(use); // The miss's failure leaves with its problem (the recorder's one way out, Problems.cs).
                 this.ClearRests(use);
             }
 

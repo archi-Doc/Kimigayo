@@ -90,7 +90,6 @@ public sealed partial class Binding
         this.resolvedKeys = new(this);
         this.aliasTargets = new(this);
         this.importedContainers = new(this);
-        this.qualificationFailures = new(this);
         this.pairFollows = new(this);
         this.implicitPairFollows = new(this);
         this.effectBoundRejections = new(this);

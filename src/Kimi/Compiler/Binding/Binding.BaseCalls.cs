@@ -89,13 +89,18 @@ public sealed partial class Binding
     }
 
     // `recorded` as Member's: the access (an ambiguity, a hidden member), the `base` reference (its binding, a pending selection, a
-    // function that takes no receiver), or none (a plain miss).
+    // function that takes no receiver), or none (a plain miss, a member that is no identifier).
     private BindingSymbol? BaseMember(MemberAccessKoto member, BaseReferenceKoto reference, BindingScope scope, out Koto? recorded)
     {
         recorded = reference;
-        if (this.BindNode(reference, scope) is not { } actual || !this.IsCurrent(reference) || HirTables.BasePath(reference) is not { } path ||
-            member.Right is not IdentifierNameKoto name)
+        if (this.BindNode(reference, scope) is not { } actual || !this.IsCurrent(reference) || HirTables.BasePath(reference) is not { } path)
         {
+            return null;
+        }
+
+        if (member.Right is not IdentifierNameKoto name)
+        {
+            recorded = null; // Nothing is recorded, so the miss records its own problem (R7-M<n1d2>).
             return null;
         }
 

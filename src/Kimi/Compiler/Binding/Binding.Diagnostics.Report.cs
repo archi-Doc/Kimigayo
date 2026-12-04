@@ -160,10 +160,6 @@ public sealed partial class Binding
         {
             issue.Node.ReportIn(store, requirement, issue.Code, limit.Limit, limit.Bound);
         }
-        else if (issue.Failure == BindingFailure.QualificationRequired)
-        {
-            this.ReportQualification(issue.Node, store, requirement);
-        }
         else if (issue.Code == DiagnosticCode.InvalidTry_Kd)
         {
             var (code, evidence, note) = this.TryFailure(issue.Node, issue.Problem);
