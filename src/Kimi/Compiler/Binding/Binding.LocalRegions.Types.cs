@@ -472,7 +472,7 @@ public sealed partial class Binding
                 return origin;
             }
 
-            if (SlotRegion(origin))
+            if (RegionVariable(origin))
             {
                 return this.RegionValue(origin) is { } value ? Resolve(value) : origin;
             }

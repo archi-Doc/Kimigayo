@@ -2,8 +2,9 @@
 
 // SPEC 15.6.5's classes of an Origin in a body B, as Binding's judge and the C1-F4 view read them: fixed by the contract (FixedOrigin), fixed
 // in B (FixedIn), a region B judges through its sources (RegionIn), an enclosing body's region B reads as its value (CarriedRegion, from
-// the capture formation's fact, in turn through the regions' values), an Origin B judges through the sources the region graph records
-// (SourcesIn) or may bound (BoundableIn), a finite Origin local to B (BodyLocalIn), an atom B formed (FormedIn), which a Closure's
+// the capture formation's fact, in turn through the regions' values; a region variable, a local input as a slot, PLAN G1756), an Origin
+// B judges through the sources the region graph records (SourcesIn) or may bound (BoundableIn), a finite Origin local to B (BodyLocalIn),
+// an atom B formed (FormedIn), which a Closure's
 // inferred result leaves out (SPEC 15.8.2), whether an Origin's anchors outlive every Origin in B (AnchorsTopIn: an anchor of B does,
 // and elsewhere it equals the Origin its pointer states, BoundOrigin.Within, with no premise without one; SPEC 15.6.5's raw sentence,
 // 5.2.2), a relation that takes part in region inference
@@ -210,7 +211,7 @@ public sealed partial class Binding
     // not carried by that name: either stays a fixed Origin with no premise (SPEC 15.3.4). Readers: the view's row 6 Value, StaticOrigin
     // (ValueIn; a Closure's header and body, O-443 (a)) and the walk's admission.
     internal bool CarriedRegion(BoundOrigin region, Parsing.Koto? function)
-        => SlotRegion(region) && function is Parsing.FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan } &&
+        => RegionVariable(region) && function is Parsing.FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan } &&
             (this.formingBody.IsBody ? plan.Carried.Contains(region) && this.AdmittedEntry(this.symbols[function].DeclaringBody, region) : this.CarriedWalk(function).Contains(region));
 
     // The regions the body of `function` carries (CarriedRegions), formed once per Closure per region-graph version (BoundClosure.Walk,
@@ -293,7 +294,7 @@ public sealed partial class Binding
             for (var j = 0; j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
             {
                 var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
-                if (SlotRegion(atom) && !carried.Contains(atom))
+                if (RegionVariable(atom) && !carried.Contains(atom))
                 {
                     carried.Add(atom);
                 }

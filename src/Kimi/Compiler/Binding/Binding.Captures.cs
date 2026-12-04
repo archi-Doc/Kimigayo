@@ -317,7 +317,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (SlotRegion(origin) && !plan.Carried.Contains(origin))
+        if (RegionVariable(origin) && !plan.Carried.Contains(origin))
         {
             plan.Carried.Add(origin);
         }

@@ -49,12 +49,12 @@ public sealed partial class Binding
     // The states in which a walk met a part, one bit per state (DECISIONS BU-63): the existence walks OperandContexts,
     // ContainsAssociatedProjection, TypeAccessCovers, ProveTypeLengths, HasLocalRegion, HasRegionBounds, CarrierOf, TypeHole,
     // InferenceTypeInScope, HasRuntimeTypeDependency and MentionsSlots, and the walks whose revisit only repeats what they add, CollectRequirementEdges, AddStoredPremises,
-    // ClosureType's Collect, AbstractParts (a leaf recorded too), LocalBorrowType's MarkMerged (one query per opening, begun at its first
-    // part met again), AccumulateRequirements (a bit per polarity and StoragePosition), ClosureArgumentVariance's Occurrences and the call
-    // positions' AddNames (a bit per polarity), and AddTypeClauseObligations, whose clauses' proofs walk premise environments in frames
-    // above its own (DECISIONS BU-19). HasRuntimeTypeDependency, MentionsSlots and AddNames begin one query per call, its inputs (the
-    // call's slots or solution and target sets) fixed, and a query begun inside one writes only its own frame, so each entry such a walk
-    // keeps equals the answer recomputing it would give (PLAN G140 U3).
+    // ClosureType's Collect, AbstractParts (a leaf recorded too), LocalInputRows, LocalBorrowType's MarkMerged (one query per opening,
+    // begun at its first part met again), AccumulateRequirements (a bit per polarity and StoragePosition), ClosureArgumentVariance's
+    // Occurrences and the call positions' AddNames (a bit per polarity), and AddTypeClauseObligations, whose clauses' proofs walk premise
+    // environments in frames above its own (DECISIONS BU-19). HasRuntimeTypeDependency, MentionsSlots and AddNames begin one query per
+    // call, its inputs (the call's slots or solution and target sets) fixed, and a query begun inside one writes only its own frame, so
+    // each entry such a walk keeps equals the answer recomputing it would give (PLAN G140 U3).
     private readonly TypeMemo<BoundType, byte> visitedParts = new();
 
     // The constructed parts OperandContexts found clear, whose query spans a capability request (R7-C6 a; Binding.ConstraintOperands'

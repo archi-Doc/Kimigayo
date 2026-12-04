@@ -9,8 +9,9 @@
 // read through its value (RegionValue, SPEC 15.3.6's candidate; 15.6.5's Closure sentence; R7-O2 A1): Open and Close add its value edges
 // (below) to the rented environment alone (Equate), so it is read so at either end and at an inner node; a value naming a call region
 // still forming is not read (Value, FormingCallRegion: J2's located limit stays, RegionValue's contract); any other
-// region of an enclosing body is a node no premise names. A carried region the closure did not reach reads as its candidate's entries
-// (CandidateEntries, behind Value), a region of the body itself and a call's open region as their sources (BU-127's each-bound reading;
+// region of an enclosing body, an enclosing body's local input included, is a node no premise names (PLAN G1756). A carried region the
+// closure did not reach reads as its candidate's entries (CandidateEntries, behind Value), a region of the body itself and a call's open
+// region (IsOpenStandIn) as their sources (BU-127's each-bound reading;
 // at Final SolvedStatic asks it for a call's open region only, R7-O2 A1+A2, removed with PLAN G936's late solve): some entry present in
 // the reading's condition, each outliving the target under that condition joined with its own (SPEC 15.6.5; t4d-j3 (s2)); each
 // condition a reading states is closed once per Close from the target, its reached set kept at its size. A5's split reads a failed
@@ -154,10 +155,11 @@ public sealed partial class Binding
             }
 
             // A carried region the closure did not reach is its candidate's entries; a region of the body itself or a call's open region
-            // is its sources; a region of an enclosing body the body does not carry has no answer. Each region's answer once per Close
-            // and condition.
+            // (IsOpenStandIn) is its sources; a region of an enclosing body the body does not carry has no answer, an enclosing body's
+            // local input included (SPEC 15.3.4, 15.6.5: a region variable read only as its value, PLAN G1756). Each region's answer once
+            // per Close and condition.
             var isCarried = this.Carried(source);
-            if (IsLocalRegion(source) && (isCarried || !SlotRegion(source) || !EnclosingAtom(source, this.body)))
+            if (IsLocalRegion(source) && (isCarried || source.IsOpenStandIn || !EnclosingAtom(source, this.body)))
             {
                 if (!this.solved.TryGetValue((source, k), out var known))
                 {
@@ -345,7 +347,7 @@ public sealed partial class Binding
         // G936's J2), so the value is not read here.
         private BoundOrigin? Value(BoundOrigin origin)
         {
-            if (!SlotRegion(origin) || binding.RegionValue(origin, 0).Value is not { } value || binding.FormingCallRegion(value))
+            if (!RegionVariable(origin) || binding.RegionValue(origin, 0).Value is not { } value || binding.FormingCallRegion(value))
             {
                 return null;
             }
