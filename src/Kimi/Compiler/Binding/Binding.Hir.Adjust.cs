@@ -83,7 +83,7 @@ public sealed partial class Binding
         (target is not null && (this.LayerAdmitted(target) & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0);
 
     // SPEC 13.6.1: an object upcast to a view (objref, objuniq) of an operand of another Semantics borrows the operand in the view's mode.
-    private static HirAdaptation ViewBorrow(Koto node) => node is ConversionKoto { ConversionBinding: ConversionBinding.ObjectUpcast, BoundType: { IsObjectBorrow: true } view } upcast &&
+    private static HirAdaptation ViewBorrow(Koto node) => node is ConversionKoto { BoundType: { IsObjectBorrow: true } view } upcast && HirTables.Conversion(upcast) == ConversionBinding.ObjectUpcast &&
         upcast.Left.BoundType?.Semantics != view.Semantics ? view.Semantics == SemanticsKind.ObjUniq ? HirAdaptation.ExclusiveBorrow : HirAdaptation.SharedBorrow : HirAdaptation.None;
 
     // A body or operand that supplies its construct's value (SPEC 14.9); none in Discard Context.
@@ -143,13 +143,13 @@ public sealed partial class Binding
                     grouped,
                     HirTables.ErasedType(grouped) is null ? new(HirAcquire.None, HirAdaptation.None) : new(this.BareOf(grouped), HirAdaptation.Erasure));
                 break;
-            case ConversionKoto { ConversionBinding: ConversionBinding.Transfer } transfer:
+            case ConversionKoto transfer when HirTables.Conversion(transfer) == ConversionBinding.Transfer:
                 uses.FixAdjust(transfer.Left, new(HirAcquire.Move, HirAdaptation.None));
                 break;
             case ConversionKoto or DereferenceKoto or IsKoto: // A borrow, a followed referent, a runtime test and a case adaptation (SPEC 8.14, 13.5.3:
                 // its Adapt reads a Place in place and a value through a Temporary; R6-check Q14 (b)) use their operand in place.
                 var inPlace = op is HirOp.Borrow or HirOp.Deref or HirOp.RuntimeTypeTest ||
-                    node is ConversionKoto { ConversionBinding: ConversionBinding.CaseAdaptation };
+                    (node is ConversionKoto caseAdaptation && HirTables.Conversion(caseAdaptation) == ConversionBinding.CaseAdaptation);
                 uses.Use(
                     node is DereferenceKoto dereference ? dereference.Operand : ((BinaryKoto)node).Left,
                     ViewBorrow(node),

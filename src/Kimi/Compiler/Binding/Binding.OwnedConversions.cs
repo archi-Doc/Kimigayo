@@ -115,8 +115,9 @@ public sealed partial class Binding
         }
 
         var captures = member.Kind == OwnedMemberKind.Capture ? BoundClosure.Of(subject)!.Captures : null;
-        if (captures is not null && origin is not null && captures[member.Ordinal].Source.Declaration is VariableKoto { InitializerKoto: { } initializer } &&
-            KotoHelper.UnwrapParentheses(initializer) is ConversionKoto { ConversionBinding: ConversionBinding.Borrow } borrow && ReferenceEquals(borrow.BoundType?.Origin, origin))
+        var captured = captures is not null && origin is not null && captures[member.Ordinal].Source.Declaration is VariableKoto { InitializerKoto: { } initializer }
+            ? KotoHelper.UnwrapParentheses(initializer) : null;
+        if (captured is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow && ReferenceEquals(borrow.BoundType?.Origin, origin))
         {
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(borrow), 3);
         }

@@ -112,7 +112,7 @@ public sealed partial class Binding
                 this.objectErasureAliases.Add(alias);
                 operand = KotoHelper.UnwrapParentheses(initializer);
             }
-            else if (operand is ConversionKoto { ConversionBinding: ConversionBinding.Identity or ConversionBinding.Transfer or ConversionBinding.Borrow or ConversionBinding.ObjectUpcast } conversion &&
+            else if (operand is ConversionKoto conversion && HirTables.Conversion(conversion) is ConversionBinding.Identity or ConversionBinding.Transfer or ConversionBinding.Borrow or ConversionBinding.ObjectUpcast &&
                 conversion.Left.BoundType is { IsObjectBorrow: true })
             {
                 operand = KotoHelper.UnwrapParentheses(conversion.Left);
@@ -256,7 +256,7 @@ public sealed partial class Binding
         }
 
         Complete(conversion.Right, result);
-        conversion.ConversionBinding = ConversionBinding.ObjectUpcast;
+        HirTables.WriteConversion(conversion, ConversionBinding.ObjectUpcast);
         return Complete(conversion, result);
     }
 
