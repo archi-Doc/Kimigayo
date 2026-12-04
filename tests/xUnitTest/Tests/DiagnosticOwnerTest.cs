@@ -280,6 +280,10 @@ public sealed partial class DiagnosticOwnerTest
     {
         Assert.Empty(DiagnosticRequirements.Anomalies);
         Assert.All(DiagnosticRequirements.All, static x => Assert.True(DiagnosticRequirements.TryGetDescription(x, out _), x.Name));
+
+        // PLAN G1141 (G1141-in R0): the Inputs column's Node rows only fall, each B commit by the rows it turns Stated; a new Binding
+        // row is Stated or Declared.
+        Assert.InRange(Enum.GetValues<BindingFailure>().Count(static x => x != BindingFailure.None && DiagnosticRequirements.Inputs(x) == RequirementInputs.Node), 0, 88);
         var text = """
               + Name="Syntax"
                 Description="a"
@@ -289,10 +293,19 @@ public sealed partial class DiagnosticOwnerTest
 
               + Name="Nope"
                 Description="c"
+
+              + Name="Binding.Duplicate"
+                Description="d"
+
+              + Name="Input"
+                Description="e"
+                Inputs="Node"
             """;
         var (_, anomalies) = DiagnosticRequirements.Load(System.Text.Encoding.UTF8.GetBytes(text));
         Assert.Contains("Syntax: the entry is duplicated.", anomalies);
         Assert.Contains("Nope: no requirement has this name.", anomalies);
+        Assert.Contains("Input: only a Binding requirement has Inputs.", anomalies);
+        Assert.Contains("Binding.Duplicate: the Binding requirement has no Inputs.", anomalies);
         Assert.Contains("Input: the requirement has no entry.", anomalies);
     }
 

@@ -101,6 +101,9 @@ public static class DiagnosticRequirements
 
     private static readonly Dictionary<string, DiagnosticRequirementEntry> Entries;
 
+    // The Binding rows' Inputs by failure, read at each derived test without a name lookup.
+    private static readonly RequirementInputs[] BindingInputs = new RequirementInputs[byte.MaxValue + 1];
+
     static DiagnosticRequirements()
     {
         var assembly = typeof(DiagnosticRequirements).Assembly;
@@ -113,6 +116,13 @@ public static class DiagnosticRequirements
         }
 
         (Entries, Anomalies) = Load(bytes);
+        foreach (var failure in Enum.GetValues<BindingFailure>())
+        {
+            if (Entries.TryGetValue(DiagnosticRequirement.Binding(failure).Name, out var entry))
+            {
+                BindingInputs[(int)failure] = entry.Inputs;
+            }
+        }
     }
 
     /// <summary>Gets every requirement a phase can judge.</summary>
@@ -185,8 +195,14 @@ public static class DiagnosticRequirements
         return phrase is not null;
     }
 
+    /// <summary>Gets what the derived test of a Binding requirement's problem reads: its row's <c>Inputs</c>.</summary>
+    /// <param name="failure">The Binding requirement's kind.</param>
+    /// <returns>The value.</returns>
+    internal static RequirementInputs Inputs(BindingFailure failure) => BindingInputs[(int)failure];
+
     /// <summary>Loads a requirement table and lists its anomalies: unknown, duplicate and missing names, empty descriptions,
-    /// a syntax form without a phrase, and a phrase on a requirement that is not a syntax form.</summary>
+    /// a syntax form without a phrase, a phrase on a requirement that is not a syntax form, and a Binding requirement without
+    /// Inputs or another requirement with them.</summary>
     /// <param name="utf8">The table text, or <see langword="null"/> when the resource is missing.</param>
     /// <returns>The entries by stable name and the anomalies.</returns>
     internal static (Dictionary<string, DiagnosticRequirementEntry> Entries, string[] Anomalies) Load(byte[]? utf8)
@@ -214,6 +230,7 @@ public static class DiagnosticRequirements
         foreach (var entry in entries ?? [])
         {
             var isForm = entry.Name.StartsWith("Syntax.", StringComparison.Ordinal);
+            var isBinding = entry.Name.StartsWith("Binding.", StringComparison.Ordinal);
             if (!names.Contains(entry.Name))
             {
                 anomalies.Add($"{entry.Name}: no requirement has this name.");
@@ -229,6 +246,10 @@ public static class DiagnosticRequirements
             else if (!isForm && entry.Phrase is not null)
             {
                 anomalies.Add($"{entry.Name}: only a syntax form has a phrase.");
+            }
+            else if (isBinding != Enum.IsDefined(entry.Inputs))
+            {
+                anomalies.Add(isBinding ? $"{entry.Name}: the Binding requirement has no Inputs." : $"{entry.Name}: only a Binding requirement has Inputs.");
             }
             else if (!descriptions.TryAdd(entry.Name, entry))
             {
@@ -252,7 +273,7 @@ public static class DiagnosticRequirements
 }
 
 /// <summary>One entry of the requirement table.</summary>
-[TinyhandObject(ImplicitMemberNameAsKey = true)]
+[TinyhandObject(ImplicitMemberNameAsKey = true, EnumAsString = true)]
 internal sealed partial class DiagnosticRequirementEntry
 {
     public string Name { get; init; } = string.Empty;
@@ -262,4 +283,22 @@ internal sealed partial class DiagnosticRequirementEntry
     /// <summary>Gets the phrase a syntax form displays in a message or label; it has no article and starts in lower case
     /// unless it is a quoted token or a capitalized term such as Type.</summary>
     public string? Phrase { get; init; }
+
+    /// <summary>Gets what a Binding requirement's derived test reads; a Binding row must state it, and no other row may.</summary>
+    public RequirementInputs Inputs { get; init; } = (RequirementInputs)byte.MaxValue;
+}
+
+/// <summary>What the derived test of a Binding requirement's problem reads (SPEC 23.1.2; PLAN G1141): the requirement table's
+/// <c>Inputs</c> column. Invariant: every <c>Binding.&lt;Kind&gt;</c> row states one value and no other row states one (a load
+/// anomaly). Prohibitions: a new row is Stated or Declared; Node is removed with the last Node row (R7-E5 c2-rw).</summary>
+internal enum RequirementInputs : byte
+{
+    /// <summary>The node's recorded inputs (Binding's RestsOnNodeInputs); temporary.</summary>
+    Node,
+
+    /// <summary>The inputs the problem's check names as Cause facts (Binding's InputsOf).</summary>
+    Stated,
+
+    /// <summary>None: the check compares only what declarations declare, so its problem is never derived.</summary>
+    Declared,
 }
