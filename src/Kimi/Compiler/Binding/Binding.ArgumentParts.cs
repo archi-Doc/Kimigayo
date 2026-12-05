@@ -4,7 +4,7 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Argument parts (SPEC 10.5.1; DECISIONS R9-M<n>, R7-M213, R7-M214): the one input at a call's argument position.
+// Argument parts (SPEC 10.5.1; DECISIONS R9-M37, R7-M213, R7-M214): the one input at a call's argument position.
 // - Responsibility: ArgumentPart, the input at a position or a part of a literal argument: the position's written node, or (op-2) a
 //   prepared input, the Type its call's creator publishes at the call's prepared position (CallPlan.Prepared); PartAt and PartCount,
 //   the only reads of a call's positions in the argument binder; every fact of a part that a read reaches before or without a kind
