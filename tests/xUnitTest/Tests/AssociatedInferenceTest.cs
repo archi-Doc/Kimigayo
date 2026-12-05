@@ -97,6 +97,17 @@ public partial class AssociatedInferenceTest
     [InlineData(InferredHeaderHolds, "clean")]
     public void ASignatureCompletedByInferenceIsJudgedComplete(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
+    // SPEC 8.6, 8.6.3, 23.1.2 (R7-N6; G1141-B2): an ancestor path verified inside its root's check judges its own requirements, so after Q's
+    // own failed inference of `Other`, C's missing `f` at the same clause is reported too (r2; lost before, Q13 class 4: an independent
+    // record regained). Its twins, whose ancestors' failures are inferences of their own (r1: C's `Item`; r3: C's `Item` beside D's
+    // `Other`), keep their records. `=> value` without @move is each `take`'s and `read`'s own TransferRequired_Kd.
+    [Theory]
+    [InlineData("r1", "contract C\n    associate Item\n    func read<T>(value: T) -> Self.Item\ncontract Q: C\n    associate Other\n    func take<T>(value: T) -> Self.Other\nstruct S\n    Self is Q\n    public func read<U>(value: U) -> U => value\n    public func take<U>(value: U) -> U => value\n", "2*AssociatedTypeInferenceFailed_Kd 2*TransferRequired_Kd")]
+    [InlineData("r2", "contract C\n    func f() -> i32\ncontract Q: C\n    associate Other\n    func take<T>(value: T) -> Self.Other\nstruct S\n    Self is Q\n    public func take<U>(value: U) -> U => value\n", "1*AssociatedTypeInferenceFailed_Kd 1*MissingContractImplementation_Kd 1*TransferRequired_Kd")]
+    [InlineData("r3", "contract C\n    associate Item\n    func read<T>(value: T) -> Self.Item\ncontract D\n    associate Other\n    func take<T>(value: T) -> Self.Other\ncontract Q: C, D\nstruct S\n    Self is Q\n    public func read<U>(value: U) -> U => value\n    public func take<U>(value: U) -> U => value\n", "2*AssociatedTypeInferenceFailed_Kd 2*TransferRequired_Kd")]
+    public void AnAncestorInsideItsRootsCheckReportsItsOwnRequirements(string form, string program, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {DiagnosticCorpus.RecordProfile(program + "\npublic func main() => ()\n", "Application")}");
+
     // SPEC 8.4.3, 8.5.1, 8.5.5 (G1554): V2 is MyNum entails Addable<V2>, the identity MyNum's `Addable<Self>` names at V2
     // (ConformanceInstance), so its Output is inferred from `added` (t1) or specified unqualified (t2), and a qualifier naming no
     // conformance of V2 is the qualifier's one record while Output is still inferred (t6; t6b's `mis` keeps its own record at its

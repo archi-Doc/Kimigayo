@@ -170,7 +170,7 @@ public sealed partial class Binding
     // SPEC 10.2.2, 10.7: whether the remaining candidates erase one argument in some candidate and take it directly in another.
     private static bool ErasureIncomparable(in CallEvaluation evaluation)
     {
-        for (var a = 0; a < evaluation.Call.ArgumentNodes.Count; a++)
+        for (var a = 0; a < PartCount(evaluation.Call); a++)
         {
             var erased = false;
             var direct = false;
@@ -212,9 +212,9 @@ public sealed partial class Binding
     private bool ComparableCallableSlots(
         InvocationKoto call, ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride, bool premises = false)
     {
-        for (var argument = 0; argument < call.ArgumentNodes.Count; argument++)
+        for (var argument = 0; argument < PartCount(call); argument++)
         {
-            if (!this.IsWaitingCallable(call.ArgumentNodes[argument]))
+            if (!this.IsWaitingCallable(PartAt(call, argument)))
             {
                 continue;
             }
@@ -432,14 +432,14 @@ public sealed partial class Binding
     // the body or turning an independent written-Type error into a consequence of the selection.
     private void MarkWaitingHeaders(InvocationKoto call)
     {
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
-            var argument = call.ArgumentNodes[i];
-            if (this.IsCheckedCall(argument))
+            var argument = PartAt(call, i);
+            if (this.KindOf(argument) == PartKind.Call)
             {
-                this.CompleteDependent(argument, call);
+                this.CompleteDependent(argument.Node!, call);
             }
-            else if (this.IsWaitingCallable(argument) && KotoHelper.UnwrapParentheses(argument) is FunctionKoto closure)
+            else if (this.IsWaitingCallable(argument) && Core(argument).Node! is FunctionKoto closure)
             {
                 this.MarkOmittedHeaders(closure, call);
             }

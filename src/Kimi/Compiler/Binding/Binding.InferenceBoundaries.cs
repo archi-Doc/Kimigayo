@@ -192,14 +192,14 @@ public sealed partial class Binding
         {
             if (this.ParameterOf(signature, mapping[a]) is { } pattern)
             {
-                this.TakeWaiting(call.ArgumentNodes[a], pattern, CallSlotOwner(binder), waiting);
+                this.TakeWaiting(PartAt(call, a), pattern, CallSlotOwner(binder), waiting);
             }
         }
     }
 
     // Whether the waiting parts of an argument bind every slot of its parameter Type that no evidence binds (SPEC 10.5, 10.8), so the
     // position is completed with them after selection instead of left open. `rest` is scratch.
-    private bool WaitingPartsBind(Koto part, BoundType pattern, FunctionKoto function, SlotSet unbound, ref SlotSet rest)
+    private bool WaitingPartsBind(in ArgumentPart part, BoundType pattern, FunctionKoto function, SlotSet unbound, ref SlotSet rest)
     {
         rest.Clear();
         for (var g = 0; g < CallOwnSlots(function).Count; g++)
@@ -232,7 +232,7 @@ public sealed partial class Binding
     {
         var call = solution.Call;
         var function = solution.Function;
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
             if (!open.Contains(i) && !openSignatures.Contains(i))
             {
@@ -281,7 +281,7 @@ public sealed partial class Binding
                 scratch.Remove(g);
             }
 
-            return this.positionParts[i];
+            return this.positionParts[i].Location;
         }
 
         // A whole that a bare slot takes keeps the slot at each of its places (SlotSolution.DefaultChildren likewise).
@@ -325,9 +325,9 @@ public sealed partial class Binding
             var limit = callableRead is { Limited: true } ? callableRead
                 : requiredRead is { Limited: true } && this.JudgedSignatureNames(solution, boundary, requiredRead) ? requiredRead : null;
             Koto? failed = null;
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < PartCount(call); i++)
             {
-                var position = this.OpenPosition(call.ArgumentNodes[i]);
+                var position = this.OpenPosition(PartAt(call, i));
                 failed = this.RestSlots(position, this.ParameterOf(solution.Signature, mapping[i])!, selected, ref boundary, ref firstSlot) ?? failed;
                 this.ClosePosition(position);
             }
@@ -340,27 +340,27 @@ public sealed partial class Binding
             var first = boundary.First();
             firstSlot.Add(first);
             Koto? waiting = null;
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < PartCount(call); i++)
             {
-                var argument = call.ArgumentNodes[i];
-                var inner = KotoHelper.UnwrapParentheses(argument);
+                var argument = PartAt(call, i);
+                var inner = Core(argument);
                 var pattern = this.ParameterOf(solution.Signature, mapping[i])!;
                 var kind = this.KindOf(inner);
                 var signature = this.IsWaitingCallable(inner) ? this.ExpectedCallSignature(selected, pattern) : null;
                 var holds = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } && this.MentionsSlots(signature, CallSlotOwner(selected), firstSlot);
                 if (holds && waiting is null)
                 {
-                    waiting = argument;
+                    waiting = argument.Node!;
                 }
 
-                if (kind == PartKind.Function && this.AwaitsCall(inner) && inner is FunctionKoto closure)
+                if (kind == PartKind.Function && this.AwaitsCall(inner) && inner.Node! is FunctionKoto closure)
                 {
                     var parameters = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } ? this.CallType(signature.Components[0], selected, slots, scope, self, solution.Origins, solution.Inputs, declaringType, lengths) : null;
                     var result = parameters is null ? null : this.CallType(signature!.Components[1], selected, slots, scope, self, solution.Origins, solution.Inputs, declaringType, lengths);
                     if (parameters is not null)
                     {
                         // SPEC 10.5: the closed parts of S guide the body; its inferred result is never evidence for the slot.
-                        this.BindClosureArgument(argument, closure, scope, this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result ?? BoundType.Unit], binder: signature!.Binder), new(result is null, 0));
+                        this.BindClosureArgument(argument.Node!, closure, scope, this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result ?? BoundType.Unit], binder: signature!.Binder), new(result is null, 0));
                     }
                     else
                     {
@@ -370,10 +370,10 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (kind != PartKind.Reference && argument.BoundType is null && operations[i].ParameterType is null)
+                if (kind != PartKind.Reference && BoundTypeOf(argument) is null && operations[i].ParameterType is null)
                 {
                     // SPEC 23.1.2: an argument at an open position, such as `.None` at Option<T>, has no Type without the slot.
-                    this.CompleteDependent(argument, call);
+                    this.CompleteDependent(argument.Node!, call);
                 }
             }
 

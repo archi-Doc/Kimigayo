@@ -27,16 +27,16 @@ public sealed partial class Binding
         var solution = this.Solution(evaluation, winner, selected, evaluation.Evaluated[winner].DeclaringType);
         var operations = evaluation.OperationsOf(winner);
         var completed = true;
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
-            var argument = call.ArgumentNodes[i];
+            var argument = PartAt(call, i);
             var pattern = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
             this.TakeArgument(argument); // SPEC 10.5.1: the call has selected; no conflict in the argument waits for it since.
             if (this.AwaitsParameterType(argument))
             {
                 completedWaiting[i] = true;
                 waitingContexts[i] = operations[i].ParameterType;
-                completed &= this.CompleteWaitingPart(argument, pattern, solution.SlotOwner, operations[i].ParameterType, evaluation.Scope) is not null;
+                completed &= this.CompleteWaitingPart(argument.Node!, pattern, solution.SlotOwner, operations[i].ParameterType, evaluation.Scope) is not null;
             }
             else
             {
@@ -45,7 +45,7 @@ public sealed partial class Binding
                 var awaited = join is not null && this.AwaitsPosition(join);
                 var taken = this.TakeWaiting(argument, pattern, solution.SlotOwner, solution);
                 this.PublishAwaiting(argument); // The take bound parts of the argument's tree, taken or failed (DECISIONS R7-M189).
-                completed &= taken && (!awaited || this.DecideTaken(argument, join!));
+                completed &= taken && (!awaited || this.DecideTaken(argument.Node!, join!));
             }
         }
 
@@ -97,13 +97,13 @@ public sealed partial class Binding
     private bool CompleteArguments(InvocationKoto call, BindingScope scope, Span<BoundArgumentOperation> operations)
     {
         var completed = true;
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
-            var argument = call.ArgumentNodes[i];
+            var argument = PartAt(call, i);
             if (this.PropagateBound(argument, operations[i].ParameterType) is null)
             {
-                this.RequireType(argument, scope, operations[i].SourceType ?? operations[i].ParameterType);
-                if (argument.BindingState != BindingState.Resolved)
+                this.RequireType(argument.Node!, scope, operations[i].SourceType ?? operations[i].ParameterType);
+                if (argument.Node!.BindingState != BindingState.Resolved)
                 {
                     completed = false;
                     continue;
@@ -111,10 +111,10 @@ public sealed partial class Binding
 
                 operations[i] = operations[i] with { SourceType = this.ArgumentTypeAt(argument) };
             }
-            else if (argument.BoundType is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } closureType &&
+            else if (BoundTypeOf(argument) is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } closureType &&
                 operations[i].ParameterType is { Kind: BoundTypeKind.Function } erasedType && operations[i].Adaptation == ArgumentAdaptation.Erasure)
             {
-                completed &= this.ErasePart(argument, closureType, erasedType);
+                completed &= this.ErasePart(argument.Node!, closureType, erasedType);
                 operations[i] = operations[i] with { SourceType = erasedType };
             }
         }
@@ -202,9 +202,9 @@ public sealed partial class Binding
         var consultation = this.SuspendConsultation();
         try
         {
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < PartCount(call); i++)
             {
-                this.CompleteUnselectedPart(call.ArgumentNodes[i], call, scope);
+                this.CompleteUnselectedPart(PartAt(call, i), call, scope);
             }
         }
         finally
@@ -280,9 +280,9 @@ public sealed partial class Binding
 
         if (node is InvocationKoto nested && (this.KindOf(node) == PartKind.Case || this.WasDeferred(nested)))
         {
-            for (var i = 0; i < nested.ArgumentNodes.Count; i++)
+            for (var i = 0; i < PartCount(nested); i++)
             {
-                this.CompleteUnselectedPart(nested.ArgumentNodes[i], nested, scope);
+                this.CompleteUnselectedPart(PartAt(nested, i), nested, scope);
             }
         }
     }

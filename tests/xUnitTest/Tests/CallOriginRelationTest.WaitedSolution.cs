@@ -306,8 +306,15 @@ public partial class CallOriginRelationTest
     // fixes q, so it is no call region still forming (FormingCallRegion) and the failing chain is its own record, as c5-pair-ws's (FCR's
     // F1 returns G1526-26's Q13 record move to the located limit).
     [InlineData("// c5-pair-i\nfunc mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    origin b outlives static\n    let t = mk<s/T>(.Some(x@move))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t")]
-    // c5-pair-vs (G1544 2a r3; dev at 27ce27522e or later: UnprovenOriginRelation_Kd at `t`): y's proven case-free fit records
-    // `static` on q; x's, proven in the ref case alone, is omitted, and its b outlives `static` by k's clause (SPEC 15.3.6, 8.15.2).
+    // g1629-i1 to -i3 (PLAN G1629's gate removal; c5-pair-i's label, SPEC 8.15.2, 15.3.6, 15.6.5): a second pair binder before s
+    // (BodyCaseMask renumbers x's Condition to k's binders), a proof from the ref case's slot edge alone (o outlives r by w), and
+    // two waiting parts (no every-case evidence). Where s is owner, q has no bound and no candidate, so `t outlives static` is not proven.
+    [InlineData("// g1629-i1\nfunc mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<u/V, s/T>(v: u/V, x: s/T during b) -> i32\n    u is owner or ref\n    s is owner or ref\n    origin b outlives static\n    let t = mk<s/T>(.Some(x@move))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t")]
+    [InlineData("// g1629-i2\nfunc mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(w: ref/Option<s/T> during r, x: s/T) -> i32\n    s is owner or ref\n    origin r outlives static\n    let t = mk<s/T>(.Some(x@move))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t")]
+    [InlineData("// g1629-i3\nfunc mk<s2/U>(x: Option<s2/U during q>, y: Option<ref/i32 during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    origin b outlives static\n    let t = mk<s/T>(.Some(x@move), .None)\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t")]
+    // c5-pair-vs (G1544 2a r3; dev at 27ce27522e or later: UnprovenOriginRelation_Kd at `t`): x's fit at q, proven in the ref case
+    // alone, is a row whose bound b the region graph records under {s} (P2a; t4d-j3 R1), and b outlives `static` by k's clause there;
+    // y's records `static` in every case (SPEC 15.3.6, 8.15.2).
     [InlineData("// c5-pair-vs\nfunc st() -> ref/i32 during static => $abort(\"no\")\nfunc mk<s2/U>(x: Option<s2/U during q>, y: Option<ref/i32 during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    origin b outlives static\n    let t = mk<s/T>(.Some(x@move), .Some(st()))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "")]
     // c5-pair-v (G1544-20; dev at d3d7f1c08: UnprovenOriginRelation_Kd at `t`): c5-pair-i's ref case alone. Every admitted case of
     // s is a borrow, so x's fit has Condition 0 and records b on q, which outlives `static` by k's clause (SPEC 15.3.6, 8.15.2).

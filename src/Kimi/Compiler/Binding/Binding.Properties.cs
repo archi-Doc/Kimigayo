@@ -250,7 +250,7 @@ public sealed partial class Binding
                 var node = visitor.Snapshots[i].Node;
                 if (node.BindingFailure != BindingFailure.None)
                 {
-                    this.Fail(setter.Binder, node.BindingFailure);
+                    this.RecordCopy(setter.Binder, node);
                 }
             }
 

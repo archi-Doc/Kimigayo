@@ -358,9 +358,9 @@ public sealed partial class Binding
     // evidence binds. Each layer it forms adds its slot to `formed`, which FixedPattern.Of leaves out of the open slots: a formed layer
     // is in the caller's terms, whatever symbol its binder has.
     // Null where a binding forms no Type (Unformed, BU-240).
-    private BoundType? FittedPattern(BoundType pattern, Koto function, SlotFrame frame, Koto? part, ref SlotSet formed)
+    private BoundType? FittedPattern(BoundType pattern, Koto function, SlotFrame frame, ArgumentPart? part, ref SlotSet formed)
     {
-        var literal = part is not null && this.KindOf(part) == PartKind.Literal;
+        var literal = part is { } argument && this.KindOf(argument) == PartKind.Literal;
         if (literal && pattern is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget, Type: { } original } pair } &&
             FrameSlot(function, pair) is >= 0 and var own && own < frame.Types.Length && frame.Types[own] is null &&
             this.FormedUnder(frame, own, original, pattern.Origin, out var fixedForm))

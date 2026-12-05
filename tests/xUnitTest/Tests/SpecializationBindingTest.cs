@@ -360,6 +360,23 @@ public class SpecializationBindingTest
     public void ReportsEveryIndependentHeaderRecord(string row, string specialization, string records)
         => AssertRecords(row, specialization, records.Split('|').Select(x => (x[(x.IndexOf(": ", StringComparison.Ordinal) + 2)..], Enum.Parse<Kimi.DiagnosticCode>(x[..x.IndexOf(": ", StringComparison.Ordinal)]))));
 
+    // SPEC 23.1.2 (rule W, DECISIONS R7-M61; R7-E5 c2-con-3b): a header verdict over a failed part (a failed Type argument or restated
+    // input, its placement Error) rests on that part with no failure of its own: the specialization is Invalid with no failure and has
+    // no record, derived or published; the part's record is the one, and the body's own record stays (v10-body).
+    [Theory]
+    [InlineData("C19 v10", Box + "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
+    [InlineData("C19 v17", Box + "func g<T>(x: Option<ref/T during a>) -> i32 => 0\nspecialize func g<i32>(x: Option<ref/i32>) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
+    [InlineData("v10-body", Box + "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => missing\n()", "Unsupported_Kd: ref/i32|UnresolvedBinding_Kd: missing")]
+    [InlineData("pick", "public func main()\n    func pick<A>(a: ref/A) -> i32 => 0\n    specialize func pick<i32>(a: ref/i32) -> i32 => 1\n    Console.writeLine(\"a\")\n", "")]
+    public void AHeaderOverAFailedPartRestsOnItWithoutARecord(string row, string source, string records)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        var specialization = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.FunctionKoto>().Single(static x => x.IsSpecialization);
+        Assert.Equal((Kimi.Compiler.BindingState.Invalid, Kimi.Compiler.BindingFailure.None), (specialization.StateOf(), specialization.FailureOf()));
+        Assert.DoesNotContain(c.Binding.Issues.Concat(c.Binding.DerivedIssues), x => ReferenceEquals(x.Node, specialization));
+        Assert.Equal((row, records), (row, string.Join('|', MirTargetSide.MirSide(c).OrderBy(static x => x.Node.Span.Start).Select(static x => $"{x.Code}: {x.Node}"))));
+    }
+
     // SPEC 15.6, 15.1.3 (C-331): A5 judges a body's Loans and Moves over the call's slot as its direct twin's: two live exclusive
     // reborrows through a uniq slot, a second Move of an argument.
     [Theory]

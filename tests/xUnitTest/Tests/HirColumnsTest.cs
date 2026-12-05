@@ -335,7 +335,7 @@ public sealed class HirColumnsTest
             // of a Property with an accessor its setter, which takes the computed value.
             var expansion = ExpansionPlan.Of(binding, node);
             var written = (node as BinaryKoto)?.Left ?? (node as UnaryKoto)?.Operand;
-            var updated = written is null ? null : KotoHelper.UnwrapParentheses(written); // The Property Binding designates.
+            var updated = written is null ? null : Designated(binding, written); // The Property Binding designates.
             if ((expansion is null) == (op is HirOp.For or HirOp.Try or HirOp.Interpolation or HirOp.DictionaryLiteral or HirOp.CompoundAssign or HirOp.Index || (op == HirOp.Call && node is IndexKoto)) ||
                 (op == HirOp.Range && CallPlan.Of(binding, node) is not null) ||
                 (node is IndexKoto && ((op == HirOp.Call) == (expansion?.Second is null) || (expansion?.First is not null) != (op == HirOp.Index && CallPlan.Of(binding, node) is not null))) ||
@@ -536,6 +536,11 @@ public sealed class HirColumnsTest
         // A body or operand that supplies its construct's value.
         static Koto? Result(Koto? source) => source is not null && Binding.IsValueContext(source) ? source : null;
     }
+
+    // The node a node stands for through its published groups, each consuming its one operand (SPEC 3.4: a parenthesized Place is its
+    // operand's), as MIR reads it.
+    private static Koto Designated(Binding binding, Koto node)
+        => HirTables.Op(node) == HirOp.Group ? Designated(binding, Consumed(binding, node, HirOp.Group).First()!) : node;
 
     // R3 U1's views at an evaluated node or a body: an enum Case value has its construction; a sequence's metadata its member, of the Type
     // that member has, and no other node a built-in form; an accessor's executing
