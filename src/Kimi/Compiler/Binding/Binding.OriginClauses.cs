@@ -14,9 +14,10 @@ namespace Kimi.Compiler;
 //   (Binding.OriginClauses.Chains.cs; DECISIONS BU-62).
 // - Inputs: the completed Origin declarations, the pass's obligations, the pass's nodes with their FormedTypes rows' frames, and the proof
 //   and relation judge (Binding.OriginProof.cs, JudgeDeclarationPosition).
-// - Outputs: Origin relation records (RecordOrigin; a declaration row's and a chain's through PublishCallRelations), the derived
-//   Unsupported failure of a row with an Unbound end (UnboundCause), obligations for the clauses the judge leaves to region inference,
-//   and a local clause's row (FormLocalClause; a body relation, which A5 judges, DECISIONS R7-M66).
+// - Outputs: Origin relation records (RecordOrigin; a declaration row's and a chain's through PublishCallRelations), a row with an
+//   Unbound end resting on its atom's failed cause (UnboundCause; rule W, no failure), or the located Unsupported limit where the atom
+//   has none, obligations for the clauses the judge leaves to region inference, and a local clause's row (FormLocalClause; a body
+//   relation, which A5 judges, DECISIONS R7-M66).
 // - Invariants: a clause is taken by its owner's part only, and FailedDeclaredRelation takes no steering flag; a clause's rows are its
 //   owner's body's (a local's, or none for a declaration's); the declaration judge judges in its own frame (ExecutableBody.Declarations,
 //   DECISIONS BU-89), a judged declaration row leaves the obligations, and a row whose ends are not declaration atoms stays for the
