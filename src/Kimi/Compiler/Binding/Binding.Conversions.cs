@@ -568,9 +568,11 @@ public sealed partial class Binding
             }
 
             Complete(conversion.Right, copied);
+            this.failedCause = null; // The channel is clear before the operand proof, so a cause it holds after it is that proof's (ICheckCause).
             if (this.ProveCopy(copied, this.ConstraintScope(conversion), conversion) is not ConstraintProof.Proven and var copyProof)
             {
-                return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.Record(conversion, BindingFailure.NonCopyOperand, []);
+                return this.ProofRestsOnLimit(conversion, copyProof) ? null
+                    : this.Record(conversion, BindingFailure.NonCopyOperand, copyProof == ConstraintProof.Error && this.FailedInput(this.TakeFailedCause().Use) is { } input ? [input] : []);
             }
 
             HirTables.WriteConversion(conversion, this.IsNeverValue(conversion.Left, copied) ? ConversionBinding.Abrupt : ConversionBinding.Identity);

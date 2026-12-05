@@ -703,7 +703,7 @@ public sealed partial class Binding
             case PartKind.Typed:
                 for (var i = start; i < end; i++)
                 {
-                    if (this.positionParts[i] is { BoundType: null } part && this.Deferred(part))
+                    if (this.positionParts[i].Node! is { BoundType: null } part && this.Deferred(part))
                     {
                         var type = (this.AwaitsCall(part) ? target : null) ?? common;
                         _ = type is null ? this.Fail(part, BindingFailure.Internal) : this.BindWaiting(part, type);

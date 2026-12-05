@@ -163,7 +163,7 @@ public sealed partial class Binding
     //   ProveConformance, the walk's root, J4, CallableContractType and (ii) discard it, as MemberOf's readers do, until R7-C2e2
     //   carries Completion through the judgments' answers.
     // - Prohibitions: no form in a producer whose result another view reads (ContractTypeCore and ContractType*, StoredType and
-    //   UnconditionalBinding, ResolveAssociated's stored binding, BindFunctionParts' declared signature, requirement instances); no form
+    //   SelectedBindings, ResolveAssociated's stored binding, BindFunctionParts' declared signature, requirement instances); no form
     //   at FixCallSlots, at a first binding or in a pattern; no reader outside the list (a missing comparison is found by its judgment,
     //   never added as a site); no second comparison after a failed one, no mode or bool parameter, no per-form clause, no first-premise
     //   or premise-order choice. ClassForm does not read MemberOf's unresolved-operand gate: a fit compares Types, not closed worlds (N1).

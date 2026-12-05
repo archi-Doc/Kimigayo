@@ -17,7 +17,8 @@ namespace Kimi.Compiler;
 //   such binding: its specification (SpecificationPart, SPEC 8.5.1), else its conformance clause, an inherited path's at the heir's
 //   base clause after that clause's own checks (ReportInheritedInlineCycles, SPEC 8.6.2); and AssociatedBinding.InlineCycle on a
 //   declared path's binding on a cycle, which an inferred binding's readers read (a written one's failed specification already fails its
-//   conformance's environment), so either kind names no Type after the failed Binding.
+//   conformance's environment), so either kind names no Type after the failed Binding; CheckConformance's guard reads an inferred one
+//   through InlineCycleAtClause, so the conformance's own check does not run over it (G1141-B2).
 // - Representation: a node per struct or enum declaration (its storage walked and proven in the declaration's scope) and per associated
 //   binding of a conformance path, inherited paths included (BindingNode; walked and proven in that path's Scope, SPEC 8.8.2's D + P,
 //   which Binding.InheritedConformances builds for an inherited path; keyed by the path and the identity; a binding's Origin arguments
@@ -105,6 +106,25 @@ public sealed partial class Binding
                 }
             }
         }
+    }
+
+    // SPEC 6.2: an inferred binding of the clause on an inline cycle is invalid at the clause (the loop above: BindingSite's clause arm,
+    // with InlineCycle on the root's binding at the same moment); the conformance's own check is not run over it (CheckConformance's
+    // guard), so its requirements never read the binding. A written binding's cycle fails its specification instead.
+    private bool InlineCycleAtClause(BoundConformancePath root)
+    {
+        if (root.AssociatedBindings is { } bindings)
+        {
+            for (var i = 0; i < bindings.Count; i++)
+            {
+                if (this.AssociatedBindingOf(root, bindings[i].Associated) is { InlineCycle: true } && this.SpecificationPart(root, bindings[i].Associated) is null)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // SPEC 6.2, 8.6.2 (PLAN G631): an inherited binding on an inline cycle is invalid at its conformance, whose site is the heir's base
