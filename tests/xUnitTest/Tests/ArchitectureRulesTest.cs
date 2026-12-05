@@ -310,7 +310,7 @@ public class ArchitectureRulesTest
         "Binding.InlineLayouts.cs:AddInlinePart=1 key",
         "Binding.InlineLayouts.cs:WithComponent=1 unchanged",
         "Binding.Interpolation.cs:BindTryWrite=1 kind",
-        "Binding.Interpolation.cs:FormattingCall=1 kind",
+        "Binding.Interpolation.cs:FormattingWrite=1 kind",
         "Binding.Lengths.cs:EvaluateLength=1 kind",
         "Binding.Lengths.cs:LengthTypeEvidence=1 kind",
         "Binding.Lengths.cs:SameLengthSignature=1 declared",
@@ -520,8 +520,7 @@ public class ArchitectureRulesTest
     [InlineData("Core reads of Koto semantic slots", "src/Kimi/Compiler/Core", "*.cs", SemanticSlotReads, 0)]
     [InlineData("Testing reads of Koto semantic slots", "src/Kimi/Testing", "*.cs", SemanticSlotReads, 0)]
     [InlineData("Benchmark reads of Koto semantic slots", "src/Benchmark", "*.cs", SemanticSlotReads, 0)]
-    // R7-Y4 h (R1-a): Parsing too. Its remaining declarations forward to HirTables, and Binding resolves the formatting nodes it makes
-    // (BoundFormatting.Node), so no Parsing write path is left.
+    // R7-Y4 h (R1-a): Parsing too. Its remaining declarations forward to HirTables, so no Parsing write path is left.
     [InlineData("Parsing reads of Koto semantic slots", "src/Kimi/Compiler/Parsing", "*.cs", SemanticSlotReads, 0)]
     // DECISIONS R4-M101 E8 (2a0-D D7, D8): only the C1-F4 view decodes an Origin's slot, binder or forming body, so no Mir source reads
     // them (G163); fixed-fixed entailment has one owner, so OriginPremiseClosure.AddEdge has one caller, the premise catalog's writer
@@ -739,10 +738,10 @@ public class ArchitectureRulesTest
     // except HandedSignatures' in-pass verdict over a cut walk (Retention, G1406-65 11b). RefuseProof's callers are ReadIdentityLimit
     // and TypeHeightLimit alone. A further caller fails here until its row is reviewed.
     [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.cs=2;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=3;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractSolver.Rows.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
-    // R9-M37 (R9 G1733 (S)-op-1; R7-M214): the argument binder reads a call's positions only through PartAt and PartCount
-    // (Binding.ArgumentParts.cs), so a prepared position (op-2) is a part on every binder path; ArgumentNodes is read elsewhere in
-    // Binding only by a call's creators and by readers that see written calls (design-op1.md P2.2.1, groups B and C).
-    [InlineData("Reads of a call's argument nodes outside PartAt", "src/Kimi/Compiler/Binding", @"\bArgumentNodes\b", "Binding.Abort.cs=2;Binding.ArgumentParts.cs=5;Binding.AssociatedOrigins.cs=6;Binding.AssociatedTypes.cs=1;Binding.Attributes.cs=2;Binding.ConstraintValidation.cs=2;Binding.Hir.Adjust.cs=2;Binding.Indexers.cs=1;Binding.Interpolation.cs=9;Binding.Lints.cs=3;Binding.ObjectCreation.cs=1;Binding.PositionWarnings.cs=2;Binding.Problems.Candidates.cs=1;Binding.PropertyCalls.cs=4;Binding.Ranges.cs=6;Binding.SelectedRequirements.cs=2;Binding.Structs.cs=3;Binding.ValueCalls.cs=2;Binding.Views.cs=1;ExpansionPlan.cs=1;KimiLibrary.cs=2;TestDefinition.cs=1")]
+    // R9-M37 (R9 G1733 (S)-op-1, op-2; R7-M214): the argument binder reads a call's positions only through PartAt and PartCount
+    // (Binding.ArgumentParts.cs), so a prepared position is a part on every binder path; ArgumentNodes is read elsewhere in Binding only
+    // by a call's creators and by readers that see written calls (design-op1.md P2.2.1, group C).
+    [InlineData("Reads of a call's argument nodes outside PartAt", "src/Kimi/Compiler/Binding", @"\bArgumentNodes\b", "Binding.Abort.cs=2;Binding.ArgumentParts.cs=6;Binding.AssociatedOrigins.cs=6;Binding.AssociatedTypes.cs=1;Binding.Attributes.cs=2;Binding.ConstraintValidation.cs=2;Binding.Hir.Adjust.cs=2;Binding.Indexers.cs=1;Binding.Interpolation.cs=9;Binding.Lints.cs=3;Binding.ObjectCreation.cs=1;Binding.PositionWarnings.cs=2;Binding.PropertyCalls.cs=4;Binding.Ranges.cs=4;Binding.SelectedRequirements.cs=2;Binding.Structs.cs=3;Binding.ValueCalls.cs=2;Binding.Views.cs=1;ExpansionPlan.cs=1;KimiLibrary.cs=2;TestDefinition.cs=1")]
     // PLAN G1623 (DECISIONS R5-M169): FileFailures (Misc, which Build, the commands and Testing read) owns a file operation's output
     // failure and sharing failure, so no other file restates either. The other two-type filters are input reads that keep their own
     // kinds: a source read the front end establishes (CheckInputSource.ReadSourceOrFailure; DECISIONS R9-M12, R9-M33) and

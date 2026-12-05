@@ -330,6 +330,26 @@ public partial class SyntaxIdTest
         Assert.Same(batch, c.Kotonoha.Syntax.Hir.Families.AssociatedInference.Get(s.SyntaxId));
     }
 
+    // SPEC 22.10.3, 22.10.4, 4.6.3 (DECISIONS R9-M37): a prepared input takes no SyntaxId, so no NodeColumns row: the nodes Binding
+    // synthesizes in a module for an owning interpolation, a $tryWrite and a resolved key are their calls (fail-before: 3 more per
+    // interpolation, its storage operands; 2 per $tryWrite, its writer and its acquisition's Unit; 3 per key, its length's receiver, access
+    // and name).
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void PreparedInputsTakeNoSyntaxId()
+    {
+        var c = CompilationTestHelper.BindSuccess(
+            "func f(w: uniq/Utf8Writer, values: ref/[4 of i32], x: i32) -> string\n    _ = $tryWrite(w, \"a\\(x)\")\n    _ = values[(^1)]\n    return \"b\\(x)\"\n");
+        var nodes = KotoTree.Walk(c.Kotonoha.RootKoto).ToArray();
+        var owning = HirTables.PlanOf(nodes.OfType<InterpolatedStringKoto>().Last()).Formatting!;
+        var written = HirTables.PlanOf(nodes.OfType<MacroKoto>().Single()).Formatting!;
+        InvocationKoto[] calls = [owning.Heap, owning.Adapter, .. owning.Writes, written.Acquisition!, .. written.Writes, written.Outcome,
+            c.Binding.ResolvedKeyCall(nodes.OfType<IndexKoto>().Single())!];
+        var table = c.Kotonoha.Syntax;
+        Assert.All(calls, x => Assert.True(ReferenceEquals(x.SyntaxOwner, table) && x.SyntaxId > table.ParsedCount));
+        Assert.Equal(calls.Length + 1, table.Count - table.ParsedCount); // And the key's own call, `^1`'s construction.
+    }
+
     private static bool IsKept(FieldInfo field) => field.FieldType.IsGenericType && field.FieldType.GetGenericTypeDefinition() == typeof(PagedColumn<>);
 
     private static bool IsStamped(FieldInfo field) => field.FieldType.IsGenericType && field.FieldType.GetGenericTypeDefinition() == typeof(StampedColumn<,>);

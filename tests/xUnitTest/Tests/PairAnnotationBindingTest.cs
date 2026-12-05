@@ -221,7 +221,7 @@ public partial class PairAnnotationBindingTest
         Assert.Collection(
             c.Binding.DerivedIssues,
             static x => Assert.Equal("h.item", x.Node.ToString()),
-            static x => Assert.EndsWith(", h.item)", Assert.IsAssignableFrom<InvocationKoto>(x.Node).ToString(), StringComparison.Ordinal)); // The interpolation's formatting call.
+            static x => Assert.Equal("(h.item)", Assert.IsAssignableFrom<InvocationKoto>(x.Node).ToString())); // The interpolation's write, its writer a prepared input.
     }
 
     // SPEC 8.1.2, 23.1.2 (R7-N5 B3-2, B's ruling P3): a pair occurrence's formation causes are its Final check's. An edit of the semantics

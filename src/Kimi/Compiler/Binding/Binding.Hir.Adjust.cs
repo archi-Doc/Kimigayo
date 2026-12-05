@@ -367,10 +367,8 @@ public sealed partial class Binding
             !(bare == HirAcquire.Move && proof == ConstraintProof.Error) ? bare : HirAcquire.Failed;
     }
 
-    // A bare Place (SPEC 3.5; a raw Place and its parts included, SPEC 3.4.1, 5.2), a static, or the storage a formatting plan prepared
-    // (its buffer, its writer).
-    private bool IsPlace(Koto child) => this.IsBarePlace(child) || child is FormattingKoto { Operation: FormattingOperation.Storage } ||
-        IsStatic(KotoHelper.UnwrapParentheses(child).BoundSymbol);
+    // A bare Place (SPEC 3.5; a raw Place and its parts included, SPEC 3.4.1, 5.2) or a static.
+    private bool IsPlace(Koto child) => this.IsBarePlace(child) || IsStatic(KotoHelper.UnwrapParentheses(child).BoundSymbol);
 
     // What a take needs of what it takes, a Place storing the Type, acquired at the node (SPEC 10.2, 4.7.2, 8.14, 7.7.2): a pair-case
     // acquisition that Reborrows in some case (BareReborrows, the owner case's target included), ByCase, tested first, so that a pair

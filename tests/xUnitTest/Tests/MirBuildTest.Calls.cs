@@ -717,6 +717,20 @@ public sealed partial class MirBuildTest
                 .Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}"));
     }
 
+    // SPEC 22.10.4, 15.1.5, 15.6.7 (DECISIONS R9-M37): a $tryWrite's writer is each call's prepared input, which the builder forms at the
+    // $tryWrite (its writer operand's span): each write's a two-phase exclusive Reborrow of the writer's referent, the status's a shared
+    // one (fail-before: formed at the writer node Binding made, another site).
+    [Fact]
+    public void ATryWritesWriterIsReborrowedAtEachCallsPreparedPosition()
+    {
+        var body = Body("func f(w: uniq/Utf8Writer) -> Result<(), BufferFull> => $tryWrite(w, \"a\\(1)\")\n", "f");
+        var at = body.Blocks.ToArray().First(static x => x.Terminator is { Kind: MirTerminatorKind.Call, Callee.Symbol.Name: "status" }).Terminator.Source.Syntax;
+        Assert.Equal(
+            [MirRefKind.TwoPhaseUniq, MirRefKind.TwoPhaseUniq, MirRefKind.Shared],
+            body.Statements.ToArray().Where(x => x is { Kind: MirStatementKind.Assign, Rvalue.Kind: MirRvalueKind.Ref } && x.Source.Syntax.Equals(at))
+                .Select(static x => (MirRefKind)x.Rvalue.Op));
+    }
+
     // SPEC 22.10.3, 22.10.5 (DECISIONS R5-M133; R8-W2 c1, c2b): before each write position an owning interpolation stores its hint, the
     // term of the later literal bytes and values' Types, into the writer's Field Utf8Writer.hint: an Integer where it folds, as in every
     // closed body, else a Length its instance decides (the generic row); then the position's write: a value's is its write; a literal

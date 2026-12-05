@@ -61,7 +61,12 @@ public readonly record struct BoundAdaptation(ExpectedAdaptationKind Kind, Bound
 /// Type, ExpectedValueType: its value Type and, at `ref/U`, its owner temporary's borrow), which the call's completion derives again
 /// from the completed ParameterType (SPEC 10.2 row 2, 15.6.4 step 1); every other SourceType is the source's own Type and is never
 /// rewritten.</summary>
-public readonly record struct BoundArgumentOperation(Koto? Source, BoundType? SourceType, BoundType? ParameterType, ArgumentOperationKind Kind, ArgumentAdaptation Adaptation, BoundMemberPath? BasePath = null, int ParameterIndex = -1, ConstraintProof ObjectCompatibility = ConstraintProof.Proven, BoundType? AdaptedType = null, bool MissingOrigin = false, Range Positions = default, bool ValueAtParameter = false);
+public readonly record struct BoundArgumentOperation(Koto? Source, BoundType? SourceType, BoundType? ParameterType, ArgumentOperationKind Kind, ArgumentAdaptation Adaptation, BoundMemberPath? BasePath = null, int ParameterIndex = -1, ConstraintProof ObjectCompatibility = ConstraintProof.Proven, BoundType? AdaptedType = null, bool MissingOrigin = false, Range Positions = default, bool ValueAtParameter = false)
+{
+    // Whether a fit made the operation at its parameter: every made operation names its Source or its parameter Type (a prepared
+    // input's has no Source, DECISIONS R7-M213, R9-M37); a failed fit's is the default, with neither.
+    internal bool Made => this.ParameterIndex >= 0 && (this.Source is not null || this.ParameterType is not null);
+}
 
 public sealed partial class Binding
 {
@@ -510,7 +515,7 @@ public sealed partial class Binding
         // SPEC 7.3, 9.6.1, 10.2: a receiver or a fixed ref/U argument through one pair layer (several are the through-layers row's
         // below), a receiver projected to the base declaring its member as every receiver is; an exclusive borrow of an owned argument
         // keeps its explicit spelling (SPEC 15.1.5).
-        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source.Node!, fixedPattern, actual, scope, projected ? declaringType : null, out adapted, out kind, recordPair))
+        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, fixedPattern, actual, scope, projected ? declaringType : null, out adapted, out kind, recordPair))
         {
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             return true;
@@ -533,7 +538,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (!projected && declaringType is not null && !fixedPattern.NamesOpenSlot && this.TryPayloadProjection(source.Node!, pattern, actual, scope, out adapted))
+        if (!projected && declaringType is not null && !fixedPattern.NamesOpenSlot && this.TryPayloadProjection(source, pattern, actual, scope, out adapted))
         {
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = ArgumentOperationKind.PayloadProjection;

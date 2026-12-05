@@ -12,7 +12,8 @@ namespace Kimi.Compiler;
 // containment walk over a path's steps
 // (ContainedOrigin, MeetLayers) and a root's containment (EnvironmentContainment); the binder and Projection slot naming a Place's own
 // atom (PlaceOriginSource, PlaceOriginBinder, PlaceOriginSlot, SymbolOriginSlot, CandidateOriginBinder), that atom (PlaceAtom) and the
-// reserved Projection slots (EnvironmentSlot, CallResultSlot, ClosureValueSlot, HelperSlot, ReceiverSlot, ClosureTemporarySlot).
+// reserved Projection slots (EnvironmentSlot, CallResultSlot, ClosureValueSlot, HelperSlot, ReceiverSlot, ClosureTemporarySlot,
+// PreparedPositionSlot).
 // - Inputs: the bound syntax and its path steps (NextPathStep), the recorded adaptations and pair-layer facts, the helper borrow
 //   (HelperOrigin), the indexer calls.
 // - Outputs: Origins interned through OriginAtom and Meet, which adaptations, written Borrows, Subjects, in-place reads and the Origin
@@ -76,6 +77,12 @@ public sealed partial class Binding
     // and up, CallResultSlot, EnvironmentSlot and the three slots above).
     internal const int ClosureTemporarySlot = int.MinValue + 3;
 
+    // The Projection slot of a call's prepared input (CallPlan.Prepared; SPEC 3.6, 13.5.6; DECISIONS R9-M37), a temporary that a Borrow at
+    // its position takes (an owner temporary at `ref/T`, `$tryWrite`'s acquisition): a Place of the body that evaluates the call, as any
+    // temporary (RoleOf). Its binder is always a call, which owns no other unsited atom at this slot (its own temporary is slot 0,
+    // SlotOrigin), and a call has one prepared position at most, so the slot is the whole key.
+    internal const int PreparedPositionSlot = int.MinValue + 4;
+
     // The Projection slot that names a binding's own Place.
     internal static int SymbolOriginSlot(BindingSymbol symbol) => symbol.Kind == BindingSymbolKind.Capture ? EnvironmentSlot(symbol.Slot) : symbol.Slot;
 
@@ -100,6 +107,10 @@ public sealed partial class Binding
         : source.BoundSymbol is { Kind: BindingSymbolKind.PatternCandidate } candidate
         ? CandidateOriginBinder(candidate)
         : source.BoundSymbol is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Storage or BindingSymbolKind.Capture } symbol ? symbol.Declaration : source;
+
+    // Whether ReferentOrigin follows a Type's layers: a pair layer, or one safe borrow layer.
+    private static bool FollowsLayer(BoundType? reference)
+        => TryPairLayer(reference, out _, out _) || (reference is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } && IsBorrow(reference.Semantics));
 
     // SPEC 15.6.5: the atom of a Borrow that dereferences nothing, named by its Place's binder and Projection slot (PlaceOriginBinder,
     // PlaceOriginSlot; a capture entry's, Binding.Captures). The one form of such an atom. A Borrow whose root binding `root` is a local,
@@ -140,7 +151,7 @@ public sealed partial class Binding
     // owner select the Place itself, SPEC 13.5.5, below a root), whose caller names the Place.
     private BoundOrigin? ReferentOrigin(Koto holder, BoundType? reference, int layers = 1)
     {
-        if (!TryPairLayer(reference, out _, out _) && (reference is not { Kind: BoundTypeKind.Semantics, Components.Count: 1 } || !IsBorrow(reference.Semantics)))
+        if (!FollowsLayer(reference))
         {
             return reference?.Origin;
         }

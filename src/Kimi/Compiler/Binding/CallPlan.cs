@@ -36,7 +36,13 @@ public readonly record struct BoundDefaultArgument(Koto Expression, BindingSymbo
 /// Types, a view's key, a factory's source, a Never write's Unit; empty for a written call, whose are its GenericsKoto's) and
 /// <paramref name="Requirements"/> (a selected requirement's group at its Contract and Self; null for a written call, whose group is
 /// its lookup's).</summary>
-internal readonly record struct CallTarget(BindingSymbol? Symbol, BoundType? DeclaringType, Koto? Receiver, bool Unrestricted, BoundType[] TypeArguments, Binding.RequirementGroup? Requirements);
+internal readonly record struct CallTarget(BindingSymbol? Symbol, BoundType? DeclaringType, Koto? Receiver, bool Unrestricted, BoundType[] TypeArguments, Binding.RequirementGroup? Requirements)
+{
+    /// <summary>Gets the Type of the call's prepared input (CallPlan.Prepared; DECISIONS R7-M213, R9-M37): a range key's length (isize), an
+    /// interpolation's capacity (isize), buffer and writer borrows, <c>$tryWrite</c>'s writer borrow and its acquisition's Unit; null for a
+    /// call without a prepared position. Its creator writes it with the pin every pass.</summary>
+    internal BoundType? PreparedType { get; init; }
+}
 
 /// <summary>The default of parameter <paramref name="Index"/> of a function (DefaultDecl, plan 5.6.2): one template per declaration and
 /// default, owned by the declaration a call selects statically, never an override or a specialization. It reads each earlier parameter
@@ -141,8 +147,9 @@ public sealed class CallPlan
     // The prepared position: the position in ArgumentOperations of the argument that stands for an operand its expansion already
     // evaluated, which MIR's call builder takes from the expansion by this position (MirBuilder.Call's `prepared`) and HasFacts does not
     // require to have a Source: a key resolution's length of the receiver the selection evaluated, an update setter's computed value, whose
-    // operation has no Source (it has no syntax, SPEC 13.7.1), an owning interpolation's heap, adapter and writes (0, its storage operand);
-    // -1 for any other call. Binding fixes it where it creates the call, with the argument list.
+    // operation has no Source (it has no syntax, SPEC 13.7.1), an owning interpolation's heap, adapter and writes (0, its storage operand),
+    // a $tryWrite's writes and status (0, its writer) and acquisition (1, its Unit); -1 for any other call. Binding fixes it where it
+    // creates the call, with the argument list; a pinned call's prepared Type is its pin's (CallTarget.PreparedType).
     internal int Prepared { get; init; } = -1;
 
     // DECISIONS R7-M203: a synthesized call's target, written by its creator before the call is bound (Ranges, Views, ObjectCreation,
