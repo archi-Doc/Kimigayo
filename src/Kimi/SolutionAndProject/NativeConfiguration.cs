@@ -20,7 +20,7 @@ internal static class NativeConfiguration
         {
             if (!ValidName(target))
             {
-                (failures ??= []).Add("NativeRequirements target entries must be mappings.");
+                (failures ??= []).Add("NativeRequirements requires nonempty, non-blank target names.");
                 continue;
             }
 
@@ -44,7 +44,7 @@ internal static class NativeConfiguration
         {
             if (!ValidName(target))
             {
-                (failures ??= []).Add("NativeLibraries target entries must be mappings.");
+                (failures ??= []).Add("NativeLibraries requires nonempty, non-blank target names.");
                 continue;
             }
 
