@@ -7,11 +7,11 @@ namespace Kimi.Compiler;
 // Indexing (Index, IndexLibrary, IndexWalk): the walk over the pass's source modules and the embedded library after ResetPass, before
 // any header, Type or expression is bound.
 // - Responsibility: one iterative pre-order walk over the child slots (IndexWalk, over IndexStack's entries). It reaches each node in
-//   a slot of the trees it walks (the source roots; the library's non-intrinsic root containers and root members; each module's
-//   own configured paths, IndexConfiguredPaths, a required path's row being the library's, walked in the library pass) once per
-//   holding slot, in one context (IndexEntryKind), and resets it once before the first write to it in the pass (ResetEntry: at its
-//   entry, or, for an attribute of a leading chain, at its chain owner's entry, since the declaration's row judges the Attributes that
-//   attach to it, SPEC 6.7).
+//   a slot of the trees it walks (the source roots; the library's root containers Binding binds (IntrinsicContract.BindsDeclaration:
+//   all but Callable's) and root members; each module's own configured paths, IndexConfiguredPaths, a required path's row being the
+//   library's, walked in the library pass) once per holding slot, in one context (IndexEntryKind), and resets it once before the first
+//   write to it in the pass (ResetEntry: at its entry, or, for an attribute of a leading chain, at its chain owner's entry, since the
+//   declaration's row judges the Attributes that attach to it, SPEC 6.7).
 //   In the Index and Pattern contexts a node's scopes are created and its symbols declared (containers,
 //   functions, parameters, locals, generic and length parameters (in their scope's formal-parameter table, BindingScope.Parameters),
 //   each struct's, enum's and Contract's Self (DeclareSelf), enum cases, pattern bindings and guard candidates); a test function
@@ -180,7 +180,7 @@ public sealed partial class Binding
         for (var i = 0; i < libraryRoot.NestedContainers.Count; i++)
         {
             var declaration = libraryRoot.NestedContainers[i];
-            if (declaration.BoundSymbol?.Intrinsic is null or IntrinsicKind.None)
+            if (declaration.BoundSymbol is not { } symbol || IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
             {
                 this.IndexWalk(new(declaration, this.Library.Scope, IndexEntryKind.Index));
             }

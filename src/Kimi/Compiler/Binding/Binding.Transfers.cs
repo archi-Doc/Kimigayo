@@ -83,13 +83,13 @@ public sealed partial class Binding
         }
     }
 
-    // S1: a written Place (not a value, not a formatting plan's storage) in a value Op whose Adjust moves it, unless its parent is the
+    // S1: a written Place (not a value) in a value Op whose Adjust moves it, unless its parent is the
     // explicit Move (`x@move`). S2: such a Place in Discard Context whose Adjust is Unset and whose bare acquisition moves, with a
     // proof other than Error (an Error proof is derived from that error). A failed acquisition is derived too (DECISIONS BU-103).
     private bool TransferSubject(Koto node)
     {
         if (HirTables.Op(node) is HirOp.Unset or HirOp.Syntax or HirOp.Error || HirTables.PlaceOf(node).Kind is HirPlaceKind.Unset or HirPlaceKind.Value ||
-            node is FormattingKoto || node.BindingFailure != BindingFailure.None)
+            node.BindingFailure != BindingFailure.None)
         {
             return false;
         }

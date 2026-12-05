@@ -457,13 +457,13 @@ public sealed partial class Binding
         {
             for (var i = 0; i < operations.Length; i++)
             {
-                if (operations[i] is { Source: { } source, ParameterIndex: >= 0 } operation &&
+                if (operations[i] is { Made: true } operation &&
                     this.Type(this.Binding.ParameterOf(this.Signature, operation.ParameterIndex)!) is { } completed)
                 {
                     operations[i] = operation with { ParameterType = completed };
                     if (operation.ValueAtParameter)
                     {
-                        var value = this.Binding.ExpectedValueType(source, completed, this.Scope, out _, out var borrow);
+                        var value = this.Binding.ExpectedValueType(operation.Source!, completed, this.Scope, out _, out var borrow); // Only a composite's fit (FitComposite) sets ValueAtParameter.
                         operations[i] = operations[i] with { SourceType = value, AdaptedType = borrow };
                     }
                 }

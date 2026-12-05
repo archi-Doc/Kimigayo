@@ -148,6 +148,24 @@ public partial class AssociatedInferenceTest
     // S.Item = ref/i32. Its read of Other lies in Item's Reach through the definition's held bindings (ruling 14).
     private const string C4OwnRead = "contract C\n    associate Item\n    associate Other\n    func read() -> (Self.Item, Self.Other)\n    func other() -> Self.Other\nstruct S\n    Self is C\n    public func read() -> (ref/i32, Self.Other)\n        $abort(\"unused\")\n    public func other() -> i32 => 1\n()\n";
 
+    // valid: SPEC 8.5.5, 8.3.3 Finality (PLAN G1792; labelled before any run): T2.Y is inferred from S.X; with S.X held, T2.Y is held too,
+    // so `Gate<T2.Y> is HasItem` is undetermined and b supplies nothing; X = Y = i32 (a), and b's `Gate<i32>.Item` = Never is
+    // result-compatible (10.7).
+    private const string G1792LateNever = "contract HasItem\n    associate Item\nstruct Gate<T>\n    Self is HasItem when T is i32\n        associate HasItem.Item is Never\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> S.(C).X => $abort(\"y\")\nstruct S\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n    public func b(self: ref/Self) -> Gate<T2.(K).Y>.(HasItem).Item => $abort(\"b\")\n()\n";
+
+    // valid: the same with b's receiver holding S.X itself.
+    private const string G1792LateNeverS = "contract HasItem\n    associate Item\nstruct Gate<T>\n    Self is HasItem when T is i32\n        associate HasItem.Item is Never\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> S.(C).X => $abort(\"y\")\nstruct S\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n    public func b(self: ref/Self) -> Gate<S.(C).X>.(HasItem).Item => $abort(\"b\")\n()\n";
+
+    // valid: the same through the unqualified projection `Gate<T2.(K).Y>.Item` (Gate's one conformance names Item, 8.5.2).
+    private const string G1792LnU = "contract HasItem\n    associate Item\nstruct Gate<T>\n    Self is HasItem when T is i32\n        associate HasItem.Item is Never\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> S.(C).X => $abort(\"y\")\nstruct S\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n    public func b(self: ref/Self) -> Gate<T2.(K).Y>.Item => $abort(\"b\")\n()\n";
+
+    // invalid: 8.5.5 Completion: b's result is Never itself, so a's i32 and b's Never are both usable evidence for S.X and differ.
+    private const string G1792LateNeverC = "contract HasItem\n    associate Item\nstruct Gate<T>\n    Self is HasItem when T is i32\n        associate HasItem.Item is Never\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> S.(C).X => $abort(\"y\")\nstruct S\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n    public func b(self: ref/Self) -> Never => $abort(\"b\")\n()\n";
+
+    // invalid: SPEC 8.5.5, 8.6.3, 10.7: late-never with Gate's Item bool: b supplies nothing, X = Y = i32, and b's `Gate<i32>.Item` is
+    // then bool, not result-compatible with i32: b's implementation at S's conformance.
+    private const string G1792N1 = "contract HasItem\n    associate Item\nstruct Gate<T>\n    Self is HasItem when T is i32\n        associate HasItem.Item is bool\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> S.(C).X => $abort(\"y\")\nstruct S\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n    public func b(self: ref/Self) -> Gate<T2.(K).Y>.(HasItem).Item => $abort(\"b\")\n()\n";
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records).
     [Theory]
     [InlineData("guard", "n1-d", C4N1D, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
@@ -193,6 +211,11 @@ public partial class AssociatedInferenceTest
     [InlineData("guard", "eq-a-pd", C4EqAPd, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
     [InlineData("guard", "eq-a-dp", C4EqADp, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
     [InlineData("guard", "eq2-a-pd", C4Eq2APd, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
+    [InlineData("G1792", "late-never", G1792LateNever, "")]
+    [InlineData("G1792", "late-never-s", G1792LateNeverS, "")]
+    [InlineData("G1792", "ln-u", G1792LnU, "")]
+    [InlineData("guard", "late-never-c", G1792LateNeverC, "AssociatedTypeInferenceFailed_Kd: Self is C | ...")]
+    [InlineData("G1792", "ad0-n1", G1792N1, "IncompatibleContractImplementation_Kd: Self is C | ...")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
 }
