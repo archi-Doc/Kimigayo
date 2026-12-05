@@ -192,7 +192,7 @@ public sealed partial class Binding
             AddDeclared(symbols, scope.Values);
         }
 
-        foreach (var named in this.Library.Kotonoha.Syntax.Hir.Symbols)
+        foreach (var named in HirTables.In(this.Library.Kotonoha.Syntax).Symbols)
         {
             AddSymbol(symbols, named);
         }

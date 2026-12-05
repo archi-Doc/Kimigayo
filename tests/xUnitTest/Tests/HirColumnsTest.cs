@@ -82,7 +82,7 @@ public sealed class HirColumnsTest
         c.Kotonoha.AddSource(new SourceDocument("Program.kimi", block is null ? DiagnosticSnapshotTest.Source(name) : DiagnosticCorpus.SpecBlocks.First(x => x.Name == block).Source));
         c.Bind();
         HirTables.Publish(c);
-        Assert.Empty((c.Kotonoha.Syntax.Hir.Broken ?? []).Select(static x => $"{x.Span} {x.Akind}"));
+        Assert.Empty((HirTables.In(c.Kotonoha.Syntax).Broken ?? []).Select(static x => $"{x.Span} {x.Akind}"));
     }
 
     // DECISIONS BU-81 (R6-check H1a): a Final pass publishes between its failure producers and its counting. Publishing before the
@@ -244,7 +244,7 @@ public sealed class HirColumnsTest
             => (modes.TryGetValue(source, out var targets) ? targets : modes[source] = []).Add(binding.Exclusive(operation.AdaptedType ?? operation.ParameterType));
 
         bool Parsed(Koto? node) => node is not null && ReferenceEquals(node.SyntaxOwner, table) && node.SyntaxId <= table.ParsedCount;
-        foreach (var node in table.Hir.Broken ?? [])
+        foreach (var node in HirTables.In(table).Broken ?? [])
         {
             problems.Add($"{node.CodeContext.SourceDocument?.Path}:{node.Span.Start} {node.Akind} without the facts of its Op (a broken contract)");
         }

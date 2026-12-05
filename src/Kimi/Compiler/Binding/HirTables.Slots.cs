@@ -33,13 +33,13 @@ namespace Kimi.Compiler;
 
 internal partial struct HirTables
 {
-    internal static BindingState State(Koto node) => node.SyntaxOwner is { } table ? table.Hir.States[node.SyntaxId] : default;
+    internal static BindingState State(Koto node) => node.SyntaxOwner is { } table ? In(table).States[node.SyntaxId] : default;
 
     internal static void WriteState(Koto node, BindingState state) => Of(node).States[node.SyntaxId] = state;
 
-    internal static BindingFailure Failure(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Failures[node.SyntaxId] : default;
+    internal static BindingFailure Failure(Koto node) => node.SyntaxOwner is { } table ? In(table).Failures[node.SyntaxId] : default;
 
-    internal static object? Meaning(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Meanings[node.SyntaxId] : null;
+    internal static object? Meaning(Koto node) => node.SyntaxOwner is { } table ? In(table).Meanings[node.SyntaxId] : null;
 
     // The Meanings column's one writer: the slot as a whole, a Type, an Origin or null, so a snapshot never clears one meaning through the other.
     internal static void WriteMeaning(Koto node, object? meaning) => Of(node).Meanings[node.SyntaxId] = meaning;
@@ -47,9 +47,9 @@ internal partial struct HirTables
     // The node's resolved Type: its Meaning when that is a Type, else null (an Origin, an unresolved node).
     internal static BoundType? TypeOf(Koto node) => Meaning(node) as BoundType;
 
-    internal static BindingSymbol? Symbol(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Symbols[node.SyntaxId] : null;
+    internal static BindingSymbol? Symbol(Koto node) => node.SyntaxOwner is { } table ? In(table).Symbols[node.SyntaxId] : null;
 
-    internal static PathEnd LookupOf(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Lookups[node.SyntaxId] : default;
+    internal static PathEnd LookupOf(Koto node) => node.SyntaxOwner is { } table ? In(table).Lookups[node.SyntaxId] : default;
 
     // The Symbols column's one writer and its contract (R7-N1e2-1R): a use whose published lookup selected keeps its selection
     // (Binding.NamePath), so a later write must be equal; and no node's entry is a bound Contract reference, which is a use's Type
@@ -66,7 +66,7 @@ internal partial struct HirTables
         hir.Symbols[node.SyntaxId] = symbol;
     }
 
-    internal static BoundType? ErasedType(Koto node) => node.SyntaxOwner is { } table ? table.Hir.ErasedTypes[node.SyntaxId] : null;
+    internal static BoundType? ErasedType(Koto node) => node.SyntaxOwner is { } table ? In(table).ErasedTypes[node.SyntaxId] : null;
 
     internal static void WriteErasedType(Koto node, BoundType? type) => Of(node).ErasedTypes[node.SyntaxId] = type;
 

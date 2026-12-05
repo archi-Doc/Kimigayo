@@ -268,7 +268,7 @@ public sealed partial class Binding
 
         internal bool TryGetValue(AliasKoto alias, out BindingScope? scope)
         {
-            var row = alias.SyntaxOwner is { } table ? table.Hir.Families.AliasTargets.Get(alias.SyntaxId, binding) : default;
+            var row = alias.SyntaxOwner is { } table ? HirTables.In(table).Families.AliasTargets.Get(alias.SyntaxId, binding) : default;
             scope = row.Scope;
             return row.Started;
         }
@@ -285,6 +285,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto node, out AliasImport import)
-            => (import = node.SyntaxOwner is { } table ? table.Hir.Families.ImportedContainers.Get(node.SyntaxId, binding) : default).Declaration is not null;
+            => (import = node.SyntaxOwner is { } table ? HirTables.In(table).Families.ImportedContainers.Get(node.SyntaxId, binding) : default).Declaration is not null;
     }
 }

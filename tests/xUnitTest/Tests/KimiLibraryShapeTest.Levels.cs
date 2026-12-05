@@ -35,7 +35,7 @@ public partial class KimiLibraryShapeTest
         c.Bind();
         _ = c.Analyze();
         Assert.Equal(frozen.Count, FrozenLevel(layer).Count);
-        var hir = c.Library.Kotonoha.Syntax.Hir;
+        var hir = HirTables.In(c.Library.Kotonoha.Syntax);
         var objects = LibraryObjects(c, hir.ErasedTypes, hir.Meanings);
         Assert.Empty(objects.Where(x => Interned(x) && !frozen.Contains(x)).Select(static x => $"{x.GetType().Name} {x}").Distinct());
 
@@ -124,7 +124,7 @@ public partial class KimiLibraryShapeTest
         var (hello, milestone) = (Bound("example/Hello"), Bound("milestone/Milestone26"));
         _ = hello.Analyze();
         _ = milestone.Analyze();
-        var hir = hello.Library.Kotonoha.Syntax.Hir;
+        var hir = HirTables.In(hello.Library.Kotonoha.Syntax);
         var objects = new HashSet<object>(LibraryObjects(hello, hir.ErasedTypes, hir.Meanings).Where(static x => !x.GetType().IsValueType), ReferenceEqualityComparer.Instance);
         Assert.NotEmpty(objects);
         Assert.True(objects.SetEquals(LibraryObjects(milestone, hir.ErasedTypes, hir.Meanings).Where(static x => !x.GetType().IsValueType)));

@@ -519,7 +519,7 @@ public sealed partial class Binding
         internal bool TryGetValue(Koto hole, [NotNullWhen(true)] out BoundLength? length) => (length = this.GetValueOrDefault(hole)) is not null;
 
         internal BoundLength? GetValueOrDefault(Koto hole)
-            => hole.SyntaxOwner is { } table ? table.Hir.Families.InferredArrayLengths.Get(hole.SyntaxId, binding) : null;
+            => hole.SyntaxOwner is { } table ? HirTables.In(table).Families.InferredArrayLengths.Get(hole.SyntaxId, binding) : null;
     }
 
     /// <summary>The `arrayInferenceShapes` family's one accessor (DECISIONS BU-220): a pass family, the written fixed-array shape an empty
@@ -533,6 +533,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto target, [NotNullWhen(true)] out Koto? shape)
-            => (shape = target.SyntaxOwner is { } table ? table.Hir.Families.ArrayInferenceShapes.Get(target.SyntaxId, binding) : null) is not null;
+            => (shape = target.SyntaxOwner is { } table ? HirTables.In(table).Families.ArrayInferenceShapes.Get(target.SyntaxId, binding) : null) is not null;
     }
 }

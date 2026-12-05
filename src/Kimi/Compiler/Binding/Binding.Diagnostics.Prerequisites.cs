@@ -308,7 +308,7 @@ public sealed partial class Binding
     // declaration, Stated's TypeSource of a library symbol, a library cause a walk reaches).
     private T RecordedFact<T>(Koto node, FactFamily<T> family)
         => this.IndexOfForeign(node) is var i and >= 0 ? family(ref this.pass.Part.ForeignFacts).Get(i, this)
-            : node.SyntaxOwner is { } table ? family(ref table.Hir.Families).Get(node.SyntaxId, this) : default!;
+            : node.SyntaxOwner is { } table ? family(ref HirTables.In(table).Families).Get(node.SyntaxId, this) : default!;
 
     private void SetRecordedFact<T>(Koto node, FactFamily<T> family, T fact) => this.RecordedSlot(node, family) = fact;
 

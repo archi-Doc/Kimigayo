@@ -635,7 +635,7 @@ public sealed partial class Binding
     private readonly struct OpenOriginRows(Binding binding)
     {
         internal bool TryGetValue((Koto Source, int Key) key, [NotNullWhen(true)] out BoundOrigin? origin)
-            => (origin = key.Source.SyntaxOwner is { } table ? KeyedRow.Find(table.Hir.Families.OpenOrigins.Get(key.Source.SyntaxId), new(OriginKind.Inference, key.Key, false, key.Source), AtomKey, ref binding.originRowProbes) : null) is not null;
+            => (origin = key.Source.SyntaxOwner is { } table ? KeyedRow.Find(HirTables.In(table).Families.OpenOrigins.Get(key.Source.SyntaxId), new(OriginKind.Inference, key.Key, false, key.Source), AtomKey, ref binding.originRowProbes) : null) is not null;
 
         internal void Add((Koto Source, int Key) key, BoundOrigin origin)
         {

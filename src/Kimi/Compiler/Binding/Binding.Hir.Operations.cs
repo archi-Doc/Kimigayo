@@ -205,7 +205,7 @@ public sealed partial class Binding
 
                     if (DefaultIndex(node, function, out _) is >= 0 and var index && binding.PartsPublished(function))
                     {
-                        this.table!.Hir.Defaults!.Add(new(function, index));
+                        HirTables.In(this.table!).Defaults!.Add(new(function, index));
                         return HirPosition.Evaluated;
                     }
 

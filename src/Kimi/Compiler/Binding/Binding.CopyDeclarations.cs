@@ -113,12 +113,12 @@ public sealed partial class Binding
     /// keep the names its readers use.</summary>
     private readonly struct CopyDeclarationRows(Binding binding)
     {
-        internal FamilyRows<CopyDeclaration?> Values => new(binding, static (table, _) => table.Hir.Families.CopyDeclarations.Enumerate());
+        internal FamilyRows<CopyDeclaration?> Values => new(binding, static (table, _) => HirTables.In(table).Families.CopyDeclarations.Enumerate());
 
         internal static ref CopyDeclaration? Slot(Koto clause) => ref HirTables.Of(clause).Families.CopyDeclarations.Ref(clause.SyntaxId);
 
         internal bool TryGetValue(Koto clause, [NotNullWhen(true)] out CopyDeclaration? declaration)
-            => (declaration = clause.SyntaxOwner is { } table ? table.Hir.Families.CopyDeclarations.Get(clause.SyntaxId) : null) is not null;
+            => (declaration = clause.SyntaxOwner is { } table ? HirTables.In(table).Families.CopyDeclarations.Get(clause.SyntaxId) : null) is not null;
     }
 
     /// <summary>The `copyByType` family's one accessor (DECISIONS BU-220): a kept family, a container's Copy declarations kept in its module's
@@ -126,11 +126,11 @@ public sealed partial class Binding
     /// readers use.</summary>
     private readonly struct CopyByTypeRows(Binding binding)
     {
-        internal FamilyRows<List<CopyDeclaration>?> Values => new(binding, static (table, _) => table.Hir.Families.CopyByType.Enumerate());
+        internal FamilyRows<List<CopyDeclaration>?> Values => new(binding, static (table, _) => HirTables.In(table).Families.CopyByType.Enumerate());
 
         internal static ref List<CopyDeclaration>? Slot(DeclarationContainerKoto container) => ref HirTables.Of(container).Families.CopyByType.Ref(container.SyntaxId);
 
         internal bool TryGetValue(DeclarationContainerKoto container, [NotNullWhen(true)] out List<CopyDeclaration>? declarations)
-            => (declarations = container.SyntaxOwner is { } table ? table.Hir.Families.CopyByType.Get(container.SyntaxId) : null) is not null;
+            => (declarations = container.SyntaxOwner is { } table ? HirTables.In(table).Families.CopyByType.Get(container.SyntaxId) : null) is not null;
     }
 }

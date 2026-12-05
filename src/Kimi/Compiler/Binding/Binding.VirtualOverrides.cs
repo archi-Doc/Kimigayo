@@ -659,7 +659,7 @@ public sealed partial class Binding
     /// use.</summary>
     private readonly struct VirtualOverrideRows(Binding binding)
     {
-        internal FamilyRows<VirtualOverride> Values => new(binding, static (table, b) => table.Hir.Families.VirtualOverrides.Enumerate(b));
+        internal FamilyRows<VirtualOverride> Values => new(binding, static (table, b) => HirTables.In(table).Families.VirtualOverrides.Enumerate(b));
 
         internal VirtualOverride this[FunctionKoto function]
             => this.TryGetValue(function, out var result) ? result : throw new KeyNotFoundException($"`{function}` has no verified override in this pass.");
@@ -673,7 +673,7 @@ public sealed partial class Binding
         internal VirtualOverride GetValueOrDefault(FunctionKoto function) => this.TryGetValue(function, out var result) ? result : default;
 
         internal bool TryGetValue(FunctionKoto function, out VirtualOverride result)
-            => (result = function.SyntaxOwner is { } table ? table.Hir.Families.VirtualOverrides.Get(function.SyntaxId, binding) : default) != default;
+            => (result = function.SyntaxOwner is { } table ? HirTables.In(table).Families.VirtualOverrides.Get(function.SyntaxId, binding) : default) != default;
     }
 
     /// <summary>The `overrideEntries` family's one accessor (DECISIONS BU-220): a Type's implementations of its originals' slots, a composite
@@ -683,14 +683,14 @@ public sealed partial class Binding
     private readonly struct OverrideEntryRows(Binding binding)
     {
         internal FamilyRows<List<(FunctionKoto Original, FunctionKoto Implementation)>?> Values
-            => new(binding, static (table, _) => table.Hir.Families.OverrideEntries.Enumerate());
+            => new(binding, static (table, _) => HirTables.In(table).Families.OverrideEntries.Enumerate());
 
         internal static void Add((BindingSymbol Type, FunctionKoto Original) key, FunctionKoto implementation)
             => (HirTables.Of(key.Type.Declaration).Families.OverrideEntries.Ref(key.Type.Declaration.SyntaxId) ??= []).Add((key.Original, implementation));
 
         internal static bool TryGetValue((BindingSymbol Type, FunctionKoto Original) key, [NotNullWhen(true)] out FunctionKoto? implementation)
         {
-            var row = key.Type.Declaration.SyntaxOwner is { } table ? table.Hir.Families.OverrideEntries.Get(key.Type.Declaration.SyntaxId) : null;
+            var row = key.Type.Declaration.SyntaxOwner is { } table ? HirTables.In(table).Families.OverrideEntries.Get(key.Type.Declaration.SyntaxId) : null;
             for (var i = 0; row is not null && i < row.Count; i++)
             {
                 if (ReferenceEquals(row[i].Original, key.Original))

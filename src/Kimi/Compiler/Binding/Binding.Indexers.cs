@@ -260,7 +260,7 @@ public sealed partial class Binding
         }
 
         internal UniqIndexing GetValueOrDefault(IndexKoto index)
-            => index.SyntaxOwner is { } table ? table.Hir.Families.UniqIndexing.Get(index.SyntaxId, binding) : default;
+            => index.SyntaxOwner is { } table ? HirTables.In(table).Families.UniqIndexing.Get(index.SyntaxId, binding) : default;
     }
 
     /// <summary>The `indexerCalls` family's one accessor (DECISIONS BU-220): a kept family, an index expression's synthesized `index` and
@@ -269,7 +269,7 @@ public sealed partial class Binding
     /// place by each pass (ResetSyntheticCalls). Its members keep the names its readers use.</summary>
     private readonly struct IndexerCallRows(Binding binding)
     {
-        internal FamilyRows<InvocationKoto?[]?> Values => new(binding, static (table, _) => table.Hir.Families.IndexerCalls.Enumerate());
+        internal FamilyRows<InvocationKoto?[]?> Values => new(binding, static (table, _) => HirTables.In(table).Families.IndexerCalls.Enumerate());
 
         internal InvocationKoto this[(IndexKoto Source, bool Exclusive) key]
         {
@@ -277,6 +277,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue((IndexKoto Source, bool Exclusive) key, [NotNullWhen(true)] out InvocationKoto? value)
-            => (value = key.Source.SyntaxOwner is { } table && table.Hir.Families.IndexerCalls.Get(key.Source.SyntaxId) is { } row ? row[key.Exclusive ? 1 : 0] : null) is not null;
+            => (value = key.Source.SyntaxOwner is { } table && HirTables.In(table).Families.IndexerCalls.Get(key.Source.SyntaxId) is { } row ? row[key.Exclusive ? 1 : 0] : null) is not null;
     }
 }

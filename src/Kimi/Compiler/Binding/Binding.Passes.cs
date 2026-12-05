@@ -259,7 +259,7 @@ public sealed partial class Binding
         }
 
         this.Library.Layer.Impls.Freeze();
-        this.Library.Kotonoha.Syntax.Hir.Families.Freeze(this);
+        HirTables.In(this.Library.Kotonoha.Syntax).Families.Freeze(this);
         this.FreezeLocalRegions();
         this.FreezeRequirementWorks();
         this.Library.Layer.TypeCount = this.types.TypeCount;

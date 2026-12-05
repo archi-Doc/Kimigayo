@@ -135,7 +135,7 @@ public partial class SyntaxIdTest
         Assert.NotEqual(default, Facts(donor));
         Assert.Contains(removed, x => !HirTables.PlanOf(x).Equals(default(PlanRow)));
         Assert.Contains(Enumerable.Range(0, nodes.Length), i => !facts[i].Plan.Equals(default(PlanRow)) && !removed.Contains(nodes[i]));
-        var rows = nodes.Select(static x => x.SyntaxOwner!.Hir.PlanIndexes[x.SyntaxId] != 0).ToArray();
+        var rows = nodes.Select(static x => HirTables.In(x.SyntaxOwner!).PlanIndexes[x.SyntaxId] != 0).ToArray();
 
         table.Number(c.Kotonoha.RootKoto, table.Module);
         AssertConsistent(table);
@@ -158,7 +158,7 @@ public partial class SyntaxIdTest
         var transplanted = PreOrder(donor);
         Assert.All(transplanted, x => Assert.Same(table, x.SyntaxOwner));
         Assert.Contains(Enumerable.Range(0, nodes.Length), i => reachable.Contains(nodes[i]) && !transplanted.Contains(nodes[i]) && nodes[i].SyntaxId != ids[i]);
-        Assert.Equal(Enumerable.Range(0, nodes.Length).Count(i => rows[i] && !removed.Contains(nodes[i])), table.Hir.PlanCount);
+        Assert.Equal(Enumerable.Range(0, nodes.Length).Count(i => rows[i] && !removed.Contains(nodes[i])), HirTables.In(table).PlanCount);
     }
 
     [Fact]
