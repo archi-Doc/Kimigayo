@@ -21361,6 +21361,8 @@ structure is recorded here by the unit that first implements it.
   - Progress (R7-Y4 h, 2026-12-05, Front; 56e3164fc and 4ec8b2b1c): Koto.BoundOrigin, ErasedFunctionType, FormattingStorage, Formatting and BoundMeaning are deleted; their readers and writers take HirTables.Meaning (as BoundOrigin), WriteMeaning, ErasedType, WriteErasedType, PlanOf(n).Formatting and HirTables.Formatting (R7-M167); FormattingKoto.Resolve is deleted and BoundFormatting.Node writes its nodes' Type and state (R1-a, R7-M214 amended), so Parsing writes no Binding row and ArchitectureRulesTest's Parsing semantic-slot row is a zero row; 8 Koto members keep [Transitional("R7")].
   - Progress (R7-Y4 d, 2026-12-05, Front; f995f5031 and f8a02cdf1): ConversionKoto.ConversionBinding, CreationStorage, AdaptationStorage and FoldedConstant are deleted; their readers and writers take HirTables.Conversion, WriteConversion, CreationStorage, WriteCreationStorage, AdaptationStorage, WriteAdaptationStorage and PlanOf(n).Folded / PlanFor(n, written).Folded (R7-M167), and Hir.Facts' raw adaptation read takes AdaptationStorage; 4 Koto members keep [Transitional("R7")] (Koto.BindingState, BoundType, BoundSymbol and BindingFailure).
   - Progress (R7-Y4 s1, 2026-12-05, Front; bb5283e56, 23eddc678, 5b01ed15e, 131dfdb31 and ca444d9af): every read of a module's HIR store outside HirTables, MirBuilder's two included (the Middle's consent) and the tests', and every write through a held table (the publisher, a pass's emptying of a family, the freeze) take `HirTables.In(table)`, the read path of a table's store; `HirTables.Of(node)` stays a node's write path (EnsureId, EnsureWritable) and reaches the store through In. Only HirTables.cs and SyntaxTable.cs name `SyntaxTable.Hir`, so s2 moves the store with no reader edited outside them.
+  - Progress (R7-Y4 s2, 2026-12-05, Front; `ebdf1af267`): a module's HIR store is its Kotonoha's and Syntax publishes each renumbering for HirTables to apply (R7-M244), so SyntaxTable names no Binding type; Parsing's remaining names of HirTables are Koto's four forwarders (deleted at Y4 z), pinned by ArchitectureRulesTest ("Parsing's names of HirTables").
+  - Progress (R7-Y4 c2, 2026-12-05, Front; `e1c7bc9dd`): MirBuilder's Update and Replace designate a Property write target through the published `HirOp.Group` (`MirBuilder.Designated`, the Middle's consent) instead of `KotoHelper.UnwrapParentheses`, so no Mir code repeats the grouping rule and the compiler uses UnwrapParentheses only in Parsing and Binding.
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
@@ -35982,9 +35984,77 @@ Replace with:
     Case construction over a failed enum (M4: PropertyBindingTest :778, :779). Must stay: q1e's `InvalidInlineLayout_Kd`, y3's 2:23,
     ConstraintBindingTest r2's 2:20, m2x's three records. The fix moves no record: the sealed or inaccessible clause's record gains its
     shown related location.
+  - **B2 (Q-1088, W-483, bbbf61f7f; F's rulings G1141-29, G1141-30, G1141-31; design `artifacts\units\g1141\design-b2.md` r3.1, P1
+    `p1-b2.md`).** `MissingImplementation` and `ArithmeticConformance` are Stated (the Node rows' ratchet 86 -> 84); their sites read no
+    failed input, so they name no `Cause`. CheckConformance's guard reads its own verdicts and its owners' facts, never the clause's
+    `BindingState` or `Identity.Invalid` (the limit branch's `!Identity.Invalid` and the evidence read of `RootPath.Use` stay until B6): the
+    path's `Invalid`, with the eligibility check folded into it (ValidArithmeticConformance's failure no longer returns before the
+    requirements are judged, R7-N6); the clause's **`ClauseFailed`**; TypeHeight's `HeightRefused` (RefusedConformance's condition
+    without the reader effect); the Duplicate component's `FirstDuplicateDeclaration` (a later member is not verified, its first is;
+    DuplicateDeclarationRows gains the reader); and InlineLayouts' **`InlineCycleAtClause`**. An ancestor path read inside its root's
+    in-progress check is verified (the clause's write is at the root's completion) and reports its own requirements (R7-N6); a root binding
+    hole it re-judges adds no record (an equal problem takes its first's slot).
+    - **New representation `ClauseFailed` (HirTables).** The IsKoto plan row's `Flag` at a conformance clause (no new column): the clause's
+      own verdict failed in this pass. The registrar clears it at the clause's registration each pass (RegisterConformances,
+      BindConditionalDeclarations), before its conjuncts register; every conjunct root reads it. It is written only where the clause's own
+      record is: a direct root's completed check that recorded a part of its clause (its or an ancestor path's `Invalid`, VerifyConformance's
+      limit record, the eligibility fold), the clause's requirement failing its use (JudgeConformancePath and its Unsupported exit), an
+      identity agreement at its first path's clause where that path is direct, a conditional disagreement at both direct paths' clauses and
+      a mapping disagreement at a's clause only, a conditional's condition input, its constraint use, its Copy opt-in and the registrar's
+      Self-clause failures. RequireConstraint and RequireConstraintInFrame return
+      whether they failed the use for these writers.
+    - **New reader `InlineCycleAtClause` (InlineLayouts, no storage).** A root's inferred binding with `AssociatedBinding.InlineCycle` and
+      no specification part: the pair InlineLayouts writes at the clause (SPEC 6.2); InlineLayouts' Outputs name the guard.
+    - **Moves** (Q13 class 4, each an independent record regained; labels design-b2 §3.2): MissingContractImplementation_Kd at a duplicated
+      conformance's first declaration (dfirst-a, dfirst-b, conj-self; f1b at the first `Self is A` and at `Self is C`, C's own path of A, which
+      replaces InvalidConstraint_Kd there) and beside an
+      eligibility failure (dd1 with its InvalidArithmeticConformance_Kd, dd1d, dd1s); an ancestor's own requirement inside its root's check
+      (AssociatedInferenceTest r2; UserArithmeticOperatorTest t7-badimpl's `added`); D3's IncompatibleContractImplementation_Kd (agree3).
+      Must stay: the rows r2's guard moved (sumw-z, c15mg, c15w, g-nest-h, t-dupc-R, y4, m5-icinf, m5-icval), conj-closed, conj-miss, the
+      snapshot corpus and A5.
+    - **Rejected:** a per-root mark (a conjunct root and the registrar's failures before registration have no path to mark); W1a at every
+      completed Error and W2 at a clause without its record (published dependents: sumw-z, c15mg/c15w, g-nest-h, t-dupc-R, y4, F5'); a
+      pairwise or per-group later-mark (the Duplicate component's order); an ancestor reading the root's binding hole without a record (no
+      record changes); a NodeColumns pass family for `ClauseFailed` (a later HIR-store candidate, R7-Y4; G1141-31 item 4).
+  - **B4b (Q-1084, W-483, adb423f82; F's rulings G1141-15, G1141-19, G1141-25, G1141-26, G1141-27, G1141-32).** `InvalidWrapConversion` and
+    `NonCopyOperand` are Stated (the Node rows' ratchet 84 -> 82). Their one site each (`Binding.NumericConversions`
+    `BindWrapConversion`, `Binding.Conversions`' `@copy`) judges a proof over the scope's premises and now keeps the channel's contract
+    (ICheckCause): it clears the channel before its proofs; an operand that fails without a cause keeps the conversion's own record (a wrap
+    judges its target after a source that failed on one, holding the source's cause, `HoldCause`); a limit's Resource record makes the
+    conversion that record's dependent with no record (`ProofRestsOnLimit`, which the wrap now calls as `@copy` does; SPEC 8.3.3); any other
+    cause is taken (`TakeFailedCause`) and named as the record's `Cause` where its Use failed (`FailedInput`): a failed premise's
+    declaration (`PremiseFailure.Use`; its Origin is not read), so a wrap or copy over a failed premise derives from the declaration's
+    premise error (SPEC 8.2.3, never again at uses; 8.3.2, a failed lookup proves nothing; 23.1.2). The wrap's clear also drops its own
+    literal arm's cause (the literal path's target proof before it), which the target's second proof leaves again (F's G1141-32).
+    Moves (Q13 class 4, a Dep no longer published; P1 `artifacts\units\g1141\p1-b4b.md`): `InvalidWrapConversion_Kd` and
+    `NonCopyOperand_Kd` over a failed premise (w4, c3, and wl, a literal wrapped to the premise's subject; WrapConversionTest's and
+    CopyOperationTest's failed-premise rows). Must stay: the 29 suite judgments, none holding a cause (`artifacts\units\g1141\census-b4.md`
+    §1.4); a wrap whose other operand fails on its own (wb, WrapConversionTest's row; wb2, wp); a copy valid beside the failed premise (cp)
+    and a Non-Copy operand the premise does not name (cr's form, CopyOperationTest's row over `owner/string`; P1's cr and cn probes); and a copy whose proof reached the limit
+    (IntrinsicCapabilityTest r-copyx-R).
+  - **B4a (Q-1085, W-483, 620884981; F's rulings G1141-15, G1141-19, G1141-22, G1141-23, G1141-24, G1141-28).** `Ambiguous` is Stated (the
+    Node rows' ratchet 82 -> 81). Three of its recording sites read another node's failure and name it as a `Cause` where it failed
+    (`FailedInput`): an index whose key selects no Indexable conformance (`Binding.Indexers` `TryBindIndexer`) names its key, so an index
+    over a failed key derives from the key's record (the node's own verdict over a failed child, the class BU-79 suppresses); and the two
+    copies of another node's code, ConstraintValidation's implementing Type over its invalid conformance clause and Properties' implicit
+    setter over its re-bound Type syntax, name their source for any code they copy, through one recorder, `RecordCopy` (Binding.Problems;
+    Transitional, removed at R7-E5 c2-con-2b with RecordConstraint's slot rule), which records at a node without a failure. A call's
+    selection over a failed argument part reads it as a wildcard and names none: BU-79's rule W reports its Ambiguous. The other recording
+    calls name none: they read formed candidates, a selection's flag or their own node's earlier failure (`artifacts\units\g1141\census-b4.md`
+    §1.1; `review-b4a.md` X1, X2); a reference over a failed expected signature (`FailUnfixedReference`) is PLAN G1141's remaining item (F's
+    G1141-28). The Cause is no shown fact, so R7-M75's E3a-1 rule holds. A struct's copied InvalidConstraint names its clause, which
+    `ConformanceDiagnosticCause` reads: a Property whose proof fails through that struct (Properties' `ValidateProperties`) names the
+    clause as its record's Cause where dev named none; that record is derived either way (it rests on the struct), so no record moves
+    (pq, OriginRelationDiagnosticTest's copy row; F's G1141-28 item 2). Moves (Q13 class 4, a Dep no longer published; P1
+    `artifacts\units\g1141\p1-b4a.md`): `AmbiguousBinding_Kd` at an index over a failed key (ix2's form; IndexableContractTest's
+    `table[missing]` and `table[nope.id]` rows) and at an implicit setter over its ambiguous Type (pc: PropertyBindingTest's row).
+    Must stay: an unfitted literal or a resolved key that selects no conformance (`table[0]`, `table[s]`), dk2, the rule-W call ties
+    (FailedFits GNameAmbiguous, op1m, par1), the copy rows of other codes (OriginRelationDiagnosticTest's copy theory), and fa's
+    `AmbiguousBinding_Kd` at `g` in `let f: (Missing) -> i32 = g` (PLAN G1141).
   - **Rejected.** Deriving every `Cause` (C2's explanations would derive records dev rightly publishes direct, E5-15 item 1); a self-node
     `Cause` (the node's own record is always reported); a fifth fact kind for an input; a per-problem migration marker; Duplicate's later
     as `Related` (it is never shown: R7-M62's rejected second meaning of `Related`; G1141-5 item 1).
+- **R7-M244 A module's HIR store is its Kotonoha's; Syntax publishes each renumbering** (R7-Y4 s2, 2026-12-05, Front; design §9.1, F's decision; `ebdf1af267`). The HIR store (`HirTables`) is `Kotonoha.Hir`, reached only through `HirTables.In(table)` (`ref table.Kotonoha.Hir`; a SyntaxTable holds its Kotonoha) and written through `HirTables.Of(node)`; Kotonoha empties it when it replaces its table. One growth point, `HirTables.EnsureRow`, which `Of` and `SourceRef.Of` both go through, grows the columns to the table's `SyntaxTable.Capacity` when an id is beyond them, so every id is in range before it is read; `SyntaxTable.Allocate` no longer resizes the store. The store lives exactly as long as its SyntaxTable: `Kotonoha.OnDeserialized` calls `SyntaxTable.ClearIds()` on the table it replaces, so a node of the replaced table keeps no id into the new store, and its HIR reads give no row. Syntax publishes the renumbering, `SyntaxTable.PreviousIds`: each id's id in the same table before the latest numbering, 0 for a node new there or taken over from another module, valid until the next numbering; `Number` returns whether it renumbered. Binding applies it: `if (table.Number(root, module)) HirTables.Renumber(table)` (BeginBind) moves the rows by `Renumbered`, `Move` and `Retire` in new-id order, the order the numbering's walk and kept-node loop gave. AST2 holds unchanged: same-table renumbering preserves rows; HirTables now moves them. Reason: ARCH's dependency rules (at R7 Syntax reads no Binding; R5-M9): a consumer lacking a fact (the renumbering) has its owner publish it. Rejected: a partial SyntaxTable declared in Binding, or an `object` or interface slot (each evades member ownership: a wrapper without semantics, or a single-implementation interface); a per-compilation table keyed by module (a lookup on every read); moving HirTables to Core (Binding's tables in another layer); an ARCH exception keeping the store in SyntaxTable (option (a), the owner's). Cost: one dependent load more per HIR read (table to Kotonoha), one compare per write and one `int` per id for PreviousIds (retained per table, reused across numberings); RP8 Bind timing within (T-348, B 760053647 against A b8cfc8f94, 12 rounds: warm Hello 0.981, Milestone26 1.013, Interpolation 0.999; cold 0.978, 1.007, 1.003). ArchitectureRulesTest's "Parsing's names of HirTables" row pins Parsing's remaining names (Koto's four forwarders, until Y4 z).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case

@@ -627,9 +627,11 @@ public class UserArithmeticOperatorTest
     // `V2.(Addable<Self>).Output` has no evidence (t12, Unknown: 8.3.3; were V2's AssociatedTypeInferenceFailed_Kd and
     // InvalidAssociatedType_Kd and InvalidConstraint_Kd at the projection); `Box<Self>` in K is only `Pairs<Self>` (t9n); D's inherited
     // identity is read with D as Self (t14, the named limit: `right: ref/B` fits no `Addable<D>`; B's own conformance is verified, so
-    // its false InvalidConstraint_Kd at `added` is gone).
+    // its false InvalidConstraint_Kd at `added` is gone). t7's second MissingContractImplementation_Kd at 3:5 is Addable<V2>'s own `added`,
+    // judged by the ancestor path inside MyNum's check (G1141-B2; SPEC 8.6.3, and 8.5.5: identification never filters by result), beside
+    // MyNum's `Output` (Q13 class 4: an independent record regained).
     [Theory]
-    [InlineData("t7-badimpl", MyNum + "struct V2\n    Self is MyNum\n    public let x: i32\n    public init(x: i32)\n        self.x = x\n    public func added(self: ref/Self, right: ref/i32) -> V2\n        return V2.init(self.x)\n" + UseV2, "MissingContractImplementation_Kd 3:5 Self is MyNum,  | InvalidConstraint_Kd 10:12 a + b")]
+    [InlineData("t7-badimpl", MyNum + "struct V2\n    Self is MyNum\n    public let x: i32\n    public init(x: i32)\n        self.x = x\n    public func added(self: ref/Self, right: ref/i32) -> V2\n        return V2.init(self.x)\n" + UseV2, "MissingContractImplementation_Kd 3:5 Self is MyNum,  | MissingContractImplementation_Kd 3:5 Self is MyNum,  | InvalidConstraint_Kd 10:12 a + b")]
     [InlineData("t12-ctxI", V2 + "contract K\n    func f(self: ref/Self) -> V2.(Addable<Self>).Output\n", "UnprovenConstraint_Kd 11:10 f(self: ref/Self) -> V2.(Addable<Self>).Output | UnprovenConstraint_Kd 11:31 V2.(Addable<Self>).Output")]
     [InlineData("t9n-ctxself", PairsBox + "contract K\n    func f(self: ref/Self) -> Box<Self>.(Pairs<Box<Self>>).Out\n", "UnsatisfiedConstraint_Kd 9:10 f(self: ref/Self) -> Box<Self>.(Pairs<Box<Self>>).Out | UnsatisfiedConstraint_Kd 9:31 Box<Self>.(Pairs<Box<Self>>).Out")]
     [InlineData("t14-inh-dd", MyNum + "open struct B\n    Self is MyNum\n    public func added(self: ref/Self, right: ref/B) -> i32 => 0\nstruct D : B\nfunc use(d: ref/D, d2: ref/D) -> i32\n    return d + d2\n", "ArithmeticSelection_Kd 7:12 d + d2, Addable<D>")]
