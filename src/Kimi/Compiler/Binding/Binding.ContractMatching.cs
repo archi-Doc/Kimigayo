@@ -266,7 +266,7 @@ public sealed partial class Binding
             (Koto Use, BoundRequirement Identity, AssociatedBinding Binding)? limited = null;
             for (var i = 0; i < shape.AssociatedTypes.Count; i++)
             {
-                if (!conformance.AssociatedStorage.TryGetValue(shape.AssociatedTypes[i], out var associated))
+                if (!conformance.AssociatedStorage.ContainsKey(shape.AssociatedTypes[i]))
                 {
                     var identity = shape.AssociatedTypes[i];
                     if (this.CandidateHole(conformance, identity) is not null)
@@ -317,7 +317,13 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (this.InaccessibleType(associated, conformance.Type, conformance.Contract) is { } inaccessible)
+                // SPEC 9.4.4 (any exposed binding), 9.4.6 (O-639 (e) U3): access judges the binding in the conformance scope, as the
+                // selection reads it (ResolveAssociated). CheckConformance's body is a formation read (BeginVerification), so this is
+                // FormBinding's Result, the Type the path stored before U3; the stored binding, written in the path's head scope, is not
+                // judged here. A binding revisited while it is being formed (state 4) gives no Type and is not judged (SPEC 8.3.3
+                // Recursion); P1's TRACE-TEMP showed no such read here.
+                if (this.ResolveAssociated(conformance, shape.AssociatedTypes[i]).Type is { } resolved &&
+                    this.InaccessibleType(resolved, conformance.Type, conformance.Contract) is { } inaccessible)
                 {
                     // SPEC 9.4.4 (any exposed binding), 9.4.6: the use is located, the declaration related; the binding is the Container's
                     // specification or an inferred one, outside the use's syntax, so no part (RecordAccess' rule).

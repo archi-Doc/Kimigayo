@@ -271,7 +271,8 @@ public sealed class BoundConformancePath : ICheckCause
     /// <summary>Gets requirement-to-member mappings, usable only while IsVerified is true.</summary>
     public IReadOnlyList<BoundWitness> Witnesses => this.Current ? this.WitnessStorage : Array.Empty<BoundWitness>();
 
-    /// <summary>Gets completed, normalized associated-Type bindings; provenance does not change Type identity.</summary>
+    /// <summary>Gets completed associated-Type bindings: a specified one as written (a Type of the path's head scope), an inferred one as
+    /// inferred; provenance does not change Type identity.</summary>
     public IReadOnlyDictionary<BoundRequirement, BoundType> AssociatedTypes => this.Current ? this.AssociatedStorage : BoundConformance.EmptyAssociated;
 
     /// <summary>Gets inferred-binding provenance; this does not certify an unverified conformance.</summary>
