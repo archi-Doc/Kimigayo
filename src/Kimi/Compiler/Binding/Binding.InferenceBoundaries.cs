@@ -199,7 +199,7 @@ public sealed partial class Binding
 
     // Whether the waiting parts of an argument bind every slot of its parameter Type that no evidence binds (SPEC 10.5, 10.8), so the
     // position is completed with them after selection instead of left open. `rest` is scratch.
-    private bool WaitingPartsBind(Koto part, BoundType pattern, FunctionKoto function, SlotSet unbound, ref SlotSet rest)
+    private bool WaitingPartsBind(in ArgumentPart part, BoundType pattern, FunctionKoto function, SlotSet unbound, ref SlotSet rest)
     {
         rest.Clear();
         for (var g = 0; g < CallOwnSlots(function).Count; g++)
@@ -281,7 +281,7 @@ public sealed partial class Binding
                 scratch.Remove(g);
             }
 
-            return this.positionParts[i];
+            return this.positionParts[i].Location;
         }
 
         // A whole that a bare slot takes keeps the slot at each of its places (SlotSolution.DefaultChildren likewise).

@@ -39,7 +39,7 @@ namespace Kimi.Compiler;
 //   a child position's Type.
 public sealed partial class Binding
 {
-    private readonly List<Koto> positionParts = new();
+    private readonly List<ArgumentPart> positionParts = new();
 
     // SPEC 3.8, 10.5.1: whether a Tuple literal has the Type's shape, a Tuple of its length: the one Tuple shape rule of the walks, the
     // fit, the late Type, BindTuple and the shape evidence (arrays: ArrayShapeAt).
@@ -107,7 +107,7 @@ public sealed partial class Binding
     }
 
     // A walk's position of one argument part; ClosePosition removes it with every part appended after it.
-    private int OpenPosition(Koto part)
+    private int OpenPosition(in ArgumentPart part)
     {
         var start = this.positionParts.Count;
         this.positionParts.Add(part);
@@ -128,7 +128,7 @@ public sealed partial class Binding
             {
                 if (this.IsAggregatePart(this.positionParts[i]))
                 {
-                    count = Math.Max(count, IndexedChildren(this.positionParts[i]));
+                    count = Math.Max(count, IndexedChildren(this.positionParts[i].Node!));
                 }
             }
 
@@ -157,14 +157,14 @@ public sealed partial class Binding
             {
                 if (this.IsAggregatePart(this.positionParts[i]))
                 {
-                    this.AddIndexedChild(this.positionParts[i], index);
+                    this.AddIndexedChild(this.positionParts[i].Node!, index);
                 }
             }
 
             return ExpectedChild(this.PartsShape(start, end)!, index, pattern);
         }
 
-        var part = KotoHelper.UnwrapParentheses(this.positionParts[start]);
+        var part = Core(this.positionParts[start]).Node!;
         if (LiteralPartCount(part) >= 0)
         {
             this.AddIndexedChild(part, index);
@@ -217,7 +217,7 @@ public sealed partial class Binding
         var failed = false;
         for (var i = start; i < end; i++)
         {
-            var part = this.positionParts[i];
+            var part = this.positionParts[i].Node!;
             if (IsUnfittedLiteral(part))
             {
                 literal = true;
@@ -237,7 +237,7 @@ public sealed partial class Binding
             return PartKind.Call; // U1.6h site 3: Waiting under 10.5.1.
         }
 
-        if (end == start || (type = this.PositionType(start, end, this.ConstraintScope(this.positionParts[start]), this.positionParts[start], out var typed, out _, out _)) is not null)
+        if (end == start || (type = this.PositionType(start, end, this.ConstraintScope(this.positionParts[start].Location), this.positionParts[start].Location, out var typed, out _, out _)) is not null)
         {
             return PartKind.Typed;
         }
@@ -258,9 +258,9 @@ public sealed partial class Binding
     {
         for (var i = start; i < end; i++)
         {
-            if (IsUnfittedLiteral(this.positionParts[i]))
+            if (IsUnfittedLiteral(this.positionParts[i].Node!))
             {
-                return this.positionParts[i];
+                return this.positionParts[i].Node!;
             }
         }
 

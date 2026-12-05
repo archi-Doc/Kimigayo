@@ -87,9 +87,9 @@ public sealed partial class Binding
                 return true; // Never in every source.
             }
 
-            var node = KotoHelper.UnwrapParentheses(this.positionParts[start]);
+            var core = Core(this.positionParts[start]);
             BoundType? type = null;
-            var kind = end - start == 1 ? this.KindOf(node) : this.PositionKind(start, end, out type);
+            var kind = end - start == 1 ? this.KindOf(core) : this.PositionKind(start, end, out type);
             if (kind is PartKind.Aggregate or PartKind.Join)
             {
                 return Composite(start, end, this.ExpectedTypeOf(a), this.ExpectedTypeOf(b));
@@ -97,12 +97,12 @@ public sealed partial class Binding
 
             if (end - start == 1 && kind != PartKind.Literal)
             {
-                if (node is FunctionKoto { IsAnonymous: true } closure)
+                if (kind == PartKind.Function && core.Node! is FunctionKoto { IsAnonymous: true } closure)
                 {
                     return Paths(CallableSlot(a, left), CallableSlot(b, right)) && Header(closure, a, b);
                 }
 
-                (kind, type) = node.BoundType is null || this.WasDeferred(node) ? (PartKind.Call, null) : (PartKind.Typed, node.BoundType);
+                (kind, type) = BoundTypeOf(core) is not { } own || this.WasDeferred(core) ? (PartKind.Call, null) : (PartKind.Typed, own);
             }
 
             if (kind == PartKind.Call)
@@ -366,10 +366,10 @@ public sealed partial class Binding
                 // Its trial's AdaptationPattern also forms the structured applications whose binder a source fixed; here no source has
                 // fixed one and CollectTypes enters no application (CollectionEnters), so a formed application is no evidence either way.
                 // A literal without a Type gives its parts' evidence, each at its own position (LiteralPart; SPEC 7.4.4, 10.5.1; G980-5).
-                void CollectArgument(BoundType pattern, Koto source, in FixedSlots candidateSlots)
+                void CollectArgument(BoundType pattern, in ArgumentPart argument, in FixedSlots candidateSlots)
                 {
-                    source = KotoHelper.UnwrapParentheses(source);
-                    if (source is FunctionKoto { IsAnonymous: true } literal)
+                    var source = Core(argument);
+                    if (this.KindOf(source) == PartKind.Function && source.Node! is FunctionKoto { IsAnonymous: true } literal)
                     {
                         if (this.ExpectedCallSignature(function, pattern) is { Kind: BoundTypeKind.Function, Components: [var parameters, var returns] })
                         {
@@ -390,7 +390,7 @@ public sealed partial class Binding
                         return;
                     }
 
-                    if (source.BoundType is { } actual)
+                    if (BoundTypeOf(source) is { } actual)
                     {
                         var fixedPattern = FixedPattern.Of(this, pattern, candidateSlots, default);
                         if (this.AdaptInput(source, fixedPattern, actual, scope, null, declaring, out var adapted, out _, out _, deferAcquisition: true))
@@ -411,10 +411,11 @@ public sealed partial class Binding
                     }
 
                     pattern = this.ExpectedTypeOf(pattern);
-                    for (int i = 0, parts = LiteralPartCount(source); i < parts; i++)
+                    var node = source.Node!;
+                    for (int i = 0, parts = LiteralPartCount(node); i < parts; i++)
                     {
-                        var part = LiteralPart(source, i, out var child);
-                        if (ExpectedChild(source, child, pattern) is { } position)
+                        var part = LiteralPart(node, i, out var child);
+                        if (ExpectedChild(node, child, pattern) is { } position)
                         {
                             CollectArgument(position, part, candidateSlots);
                         }

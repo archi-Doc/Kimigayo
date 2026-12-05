@@ -503,12 +503,12 @@ public sealed partial class Binding
         // implementation erased at the common Function Type, a function group or a Closure or Function Item value, whose own per-call
         // input left an open region in `type`. Any other argument keeps its fit (FitArgument): a Function value's fit is structural and
         // judged after selection (DECISIONS R4-M155), an anonymous function written in the call is completed by the selected candidate.
-        internal readonly bool HasPerCallStandIn(Koto argument, BoundType type)
+        internal readonly bool HasPerCallStandIn(in ArgumentPart argument, BoundType type)
         {
-            var node = KotoHelper.UnwrapParentheses(argument);
+            var core = Core(argument);
             return type.Kind == BoundTypeKind.Function &&
-                (this.Binding.KindOf(node) == PartKind.Reference || node.BoundType is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem }) &&
-                this.Binding.PerCallStandIn(type, argument, type) is not null;
+                (this.Binding.KindOf(core) == PartKind.Reference || BoundTypeOf(core) is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem }) &&
+                this.Binding.PerCallStandIn(type, argument.Node!, type) is not null;
         }
 
         // SPEC 10.7, 10.8, 15.3.6: an argument with a per-call stand-in (HasPerCallStandIn) fits once its per-call input is instantiated at

@@ -139,13 +139,7 @@ public sealed partial class Binding
         => state == CandidateApplicability.Inapplicable && failure is { Proof: ConstraintProof.Refuted } ? selected : state;
 
     // SPEC 10.5.1: whether the part awaits its call, from its producer's record (Awaits): the one query of call waiting.
-    private bool AwaitsCall(Koto part) => this.AwaitedKind(part) is not null;
-
-    // The kind its producer recorded for a part that awaits its call (Awaits), else null: the record is read once, and only for an
-    // unbound core, for AwaitsCall and the readers that also ask the kind (AwaitsParameterType, IsWaitingCallable). An awaiting part's KindOf is
-    // that recorded kind.
-    private PartKind? AwaitedKind(Koto part)
-        => PartCore(part) is { BoundType: null } core && this.RecordedPart(core) is var record && Awaits(core, record) ? record.Kind : null;
+    private bool AwaitsCall(in ArgumentPart part) => this.AwaitedKind(part) is not null;
 
     // SPEC 10.5.1: the kind of an argument part as this pass has decided it so far: a literal or an aggregate by its form, an unbound
     // part by the kind its producer recorded while it awaits its call (Awaits) or a Literal one, else ClassifyPart's. The only reader
@@ -165,11 +159,11 @@ public sealed partial class Binding
 
     // Whether the argument probe deferred the part (a recorded Call): it stays so after its completion, so its Type is never evidence
     // for an outer slot.
-    private bool WasDeferred(Koto node) => this.RecordedPart(node).Kind == PartKind.Call;
+    private bool WasDeferred(in ArgumentPart part) => this.RecordOf(part).Kind == PartKind.Call;
 
     // SPEC 10.5.1: whether the part is waiting, which the selected candidate completes: it awaits its call and is not a Join, which keeps
     // its own rows.
-    private bool AwaitsParameterType(Koto part) => this.AwaitedKind(part) is not (null or PartKind.Join);
+    private bool AwaitsParameterType(in ArgumentPart part) => this.AwaitedKind(part) is not (null or PartKind.Join);
 
     // SPEC 10.5.1, 14.9.2 step 3 (DECISIONS BU-43, R7-M221), P2: whether an anonymous function or a contextual Case reached without an
     // expected Type is a result of control flow at a classified position (CallableTarget, AtClassifiedPosition): it then awaits the Type
@@ -194,11 +188,11 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5: whether the part is a waiting callable, a Function or Reference that awaits its call.
-    private bool IsWaitingCallable(Koto part) => this.AwaitedKind(part) is PartKind.Function or PartKind.Reference;
+    private bool IsWaitingCallable(in ArgumentPart part) => this.AwaitedKind(part) is PartKind.Function or PartKind.Reference;
 
     // SPEC 10.5: whether its producer recorded the part as a callable, the kinds of IsWaitingCallable: it stays so after its completion,
     // which gave it the fixed expected call signature S as its context, as WasDeferred does for a Call.
-    private bool WasWaitingCallable(Koto node) => this.RecordedPart(node).Kind is PartKind.Function or PartKind.Reference;
+    private bool WasWaitingCallable(in ArgumentPart part) => this.RecordOf(part).Kind is PartKind.Function or PartKind.Reference;
 
     // SPEC 10.5.1 (PLAN G924, the owner's O-408 (a)): the order in which, after selection, the parts at positions that hold a slot still
     // unsolved take their own Types (SlotSolution.DefaultArguments), each step over the slots the steps before it left
@@ -220,8 +214,8 @@ public sealed partial class Binding
 
     // SPEC 10.2.1 (PLAN G924, the owner's O-341 (a)): the Type a part that no expected Type reaches takes for the selected candidate of
     // its call (OwnType), once DefaultArguments applied it.
-    private BoundType? DefaultOf(Koto part)
-        => this.RecordedPart(part) is { Default: { } own } ? own : null;
+    private BoundType? DefaultOf(in ArgumentPart part)
+        => this.RecordOf(part) is { Default: { } own } ? own : null;
 
     // SPEC 10.2.1, 10.5.1 (PLAN G924, the owner's O-341 (a)): after selection, the own Type of a part that no expected Type reaches,
     // which binds a still-unbound slot: a literal's default, a waiting nested call's resolution with no expected result (its own

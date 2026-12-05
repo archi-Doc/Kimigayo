@@ -199,7 +199,7 @@ public sealed partial class Binding
 
     // SPEC 10.8, 10.2: whether a typed part whose pattern forms no Type fails case-independently: at a closed leaf by IsSource
     // (LeafDisagrees), or where no case of the split layer adapts it (FitsOpenLayer); otherwise it rests on the split.
-    private bool TypedPartFails(ref SlotSolution solution, BoundType type, Koto part)
+    private bool TypedPartFails(ref SlotSolution solution, BoundType type, in ArgumentPart part)
         => this.LeafDisagrees(ref solution, type, part) || !this.FitsOpenLayer(ref solution, type, part);
 
     // SPEC 7.7.4, 10.5 (C-359 C1): whether a Function Item part whose own signature forms no Type (DECISIONS BU-240) fits no case of its
@@ -234,9 +234,9 @@ public sealed partial class Binding
     //   C-359 C1) or the receiver's container binder (`x.g(g)` over `S<U>`, E1). The part is judged at the Type its parameter forms
     //   in each combination of split cases (RestsOnSplitCases over its member pattern and the frame, as SlotSolution.Pattern and
     //   the substitution form it), whichever binding that formation meets.
-    private bool FitsOpenLayer(ref SlotSolution solution, BoundType type, Koto part)
+    private bool FitsOpenLayer(ref SlotSolution solution, BoundType type, in ArgumentPart part)
     {
-        if (part.BoundType is not { } actual)
+        if (BoundTypeOf(part) is not { } actual)
         {
             return true;
         }
@@ -275,16 +275,16 @@ public sealed partial class Binding
 
     // SPEC 10.2: whether a typed part adapts at one case's layer of its application and fits it (FitsOpenLayer); none where the layer
     // forms no Type.
-    private bool AdaptsAtLayer(Koto part, BoundType actual, BoundType? layer, BindingScope scope, BoundType? declaringType)
+    private bool AdaptsAtLayer(in ArgumentPart part, BoundType actual, BoundType? layer, BindingScope scope, BoundType? declaringType)
         => layer is not null && this.AdaptInput(part, FixedPattern.Open(layer), actual, scope, null, declaringType, out var adapted, out _, out _, deferAcquisition: true) &&
-            this.FitsStructuralPartAt(adapted, layer, part);
+            this.FitsStructuralPartAt(adapted, layer, part.Location);
 
     // SPEC 10.8 (the owner's O-338 (a)), 8.1.2: whether a typed part at an application over a closed leaf (IsExactSource) disagrees with
     // the evidence its binder's sources gave (IsSource): a Language verdict that reads no unformed Type. A binder fixed before any
     // evidence (explicit Type arguments) compares nothing.
-    private bool LeafDisagrees(ref SlotSolution solution, BoundType type, Koto part)
+    private bool LeafDisagrees(ref SlotSolution solution, BoundType type, in ArgumentPart part)
     {
-        if (part.BoundType is not { } actual ||
+        if (BoundTypeOf(part) is not { } actual ||
             solution.Pattern(type) is not { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector, Components: [var target] } member)
         {
             return false;
