@@ -48,10 +48,10 @@ public sealed partial class MirBuildTest
 
         """;
 
-    // SPEC 13.7.1 (R7-P11d-3a, the Middle's C-2): a call's prepared operand (CallPlan.Evaluated) is given by its expansion exactly where
+    // SPEC 13.7.1 (R7-P11d-3a, the Middle's C-2): a call's prepared operand (CallPlan.Prepared) is given by its expansion exactly where
     // Binding published its position, within the call's arguments, so a plan whose published position disagrees with its expansion's giver
     // (an update's setter given its value at -1 or out of range, its getter given none at 0) is a broken contract, recorded once as
-    // InternalInvariant_Kd at the call's node and never built. Evaluated is its creator's init-only fact; the test writes it as a broken
+    // InternalInvariant_Kd at the call's node and never built. Prepared is its creator's init-only fact; the test writes it as a broken
     // creator would.
     [Theory]
     [InlineData(true, -1)]
@@ -67,7 +67,7 @@ public sealed partial class MirBuildTest
         var c = Compile(Source);
         var target = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single(static x => x.ToString() == "counter.count");
         var plan = c.Binding.CallOf(c.Binding.PropertyCall(target, setter ? PropertyAccessorKind.Set : PropertyAccessorKind.Get)!)!;
-        typeof(CallPlan).GetProperty(nameof(CallPlan.Evaluated), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(plan, evaluated);
+        typeof(CallPlan).GetProperty(nameof(CallPlan.Prepared), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(plan, evaluated);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var record = Assert.Single(program.Records(MirRecordClass.Construction), static x => x.Subject.Module == 0);
@@ -715,6 +715,20 @@ public sealed partial class MirBuildTest
             problems.Split('|', StringSplitOptions.RemoveEmptyEntries),
             program.Problems.All.ToArray().Where(static x => x.Code is DiagnosticCode.MovedPlace_Kd or DiagnosticCode.UninitializedPlace_Kd)
                 .Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}"));
+    }
+
+    // SPEC 22.10.4, 15.1.5, 15.6.7 (DECISIONS R9-M37): a $tryWrite's writer is each call's prepared input, which the builder forms at the
+    // $tryWrite (its writer operand's span): each write's a two-phase exclusive Reborrow of the writer's referent, the status's a shared
+    // one (fail-before: formed at the writer node Binding made, another site).
+    [Fact]
+    public void ATryWritesWriterIsReborrowedAtEachCallsPreparedPosition()
+    {
+        var body = Body("func f(w: uniq/Utf8Writer) -> Result<(), BufferFull> => $tryWrite(w, \"a\\(1)\")\n", "f");
+        var at = body.Blocks.ToArray().First(static x => x.Terminator is { Kind: MirTerminatorKind.Call, Callee.Symbol.Name: "status" }).Terminator.Source.Syntax;
+        Assert.Equal(
+            [MirRefKind.TwoPhaseUniq, MirRefKind.TwoPhaseUniq, MirRefKind.Shared],
+            body.Statements.ToArray().Where(x => x is { Kind: MirStatementKind.Assign, Rvalue.Kind: MirRvalueKind.Ref } && x.Source.Syntax.Equals(at))
+                .Select(static x => (MirRefKind)x.Rvalue.Op));
     }
 
     // SPEC 22.10.3, 22.10.5 (DECISIONS R5-M133; R8-W2 c1, c2b): before each write position an owning interpolation stores its hint, the
