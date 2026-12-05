@@ -100,7 +100,7 @@ internal sealed partial class MirBuilder
 
     // SPEC 13.7.2, 11.3: the right operand secured, then the target located once, its old value read, the result computed and written back
     // once. Reading and writing are selected independently: a Property's custom getter (First) and setter (Second, taking the result as its
-    // Evaluated argument) are called on its receiver, located once, and a standard accessor reads or writes its storage, as a Place target is
+    // Prepared argument) are called on its receiver, located once, and a standard accessor reads or writes its storage, as a Place target is
     // read and written in place. The old value is read by a built-in operation, or by a user arithmetic call (CallPlan.Of) with the secured
     // operand, whose result replaces it. Writeback protection: a destination written in place is reserved once located and read and written
     // through that reservation, which the write activates; a setter's receiver is reserved once located, as the setter takes it (its
@@ -161,9 +161,9 @@ internal sealed partial class MirBuilder
         }
 
         // The result is held apart from the storage where a call computes it, a setter takes it or it is derived: where derived, at the
-        // Type the write takes (a setter's Evaluated input, else the storage's), else the call's or the old value's.
+        // Type the write takes (a setter's Prepared input, else the storage's), else the call's or the old value's.
         var held = !derived ? arithmetic?.ReturnType ?? this.body.TypeOf(read)
-            : plan.Second is { } set ? set.ArgumentOperations[set.Evaluated].AdaptedType ?? set.ArgumentOperations[set.Evaluated].ParameterType : this.body.TypeOf(storage);
+            : plan.Second is { } set ? set.ArgumentOperations[set.Prepared].AdaptedType ?? set.ArgumentOperations[set.Prepared].ParameterType : this.body.TypeOf(storage);
         var result = plan.Second is null && arithmetic is null && !derived ? storage : this.Hold(held, node);
         if (derived)
         {

@@ -1,7 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the published shape of a selected call and its ordered operands.
-// Input: Binding's selection, arguments, default declarations, and a synthesized call's creator (Evaluated, Pin).
+// Input: Binding's selection, arguments, default declarations, and a synthesized call's creator (Prepared, Pin).
 // Output: CallPlan.Of(binding, node, ordinal), read through the reader's Binding.
 // The selected callee, acquisition and omitted defaults come from the same Binding decision.
 // Must not resolve a call again or make consumers inspect syntax to recover its meaning.
@@ -143,7 +143,7 @@ public sealed class CallPlan
     // require to have a Source: a key resolution's length of the receiver the selection evaluated, an update setter's computed value, whose
     // operation has no Source (it has no syntax, SPEC 13.7.1), an owning interpolation's heap, adapter and writes (0, its storage operand);
     // -1 for any other call. Binding fixes it where it creates the call, with the argument list.
-    internal int Evaluated { get; init; } = -1;
+    internal int Prepared { get; init; } = -1;
 
     // DECISIONS R7-M203: a synthesized call's target, written by its creator before the call is bound (Ranges, Views, ObjectCreation,
     // Interpolation, BindSelectedRequirement) and read as the call's input (Binding.CallTargetOf); null for a written call, whose target

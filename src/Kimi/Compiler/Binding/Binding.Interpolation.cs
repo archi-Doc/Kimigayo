@@ -22,7 +22,7 @@ internal sealed class BoundFormatting(Koto root)
 
     internal InvocationKoto? Acquisition { get; set; }
 
-    // The prepared position of each call the root's binder creates (CallPlan.Evaluated): an owning interpolation's storage operand (0),
+    // The prepared position of each call the root's binder creates (CallPlan.Prepared): an owning interpolation's storage operand (0),
     // which its expansion gives; none (-1) for $tryWrite's, whose writer is a located node (B's 3b ruling, S-T; DECISIONS R7-M214).
     internal int Prepared { get; private set; } = -1;
 
@@ -93,7 +93,7 @@ internal sealed class BoundFormatting(Koto root)
         var plan = HirTables.CallStorage(call);
         if (plan is null)
         {
-            HirTables.WriteCallStorage(call, plan = new() { Evaluated = this.Prepared }); // A root's kind fixes its calls' roles.
+            HirTables.WriteCallStorage(call, plan = new() { Prepared = this.Prepared }); // A root's kind fixes its calls' roles.
         }
 
         plan.Pin = new(target, declaringType, null, Unrestricted: false, plan.PinnedTypes(never ? [BoundType.Unit] : []), null); // SPEC 22.10.4: a Never write's Unit.

@@ -277,14 +277,14 @@ public sealed partial class Binding
             var length = new MemberAccessKoto(source, receiver, new IdentifierNameKoto(source, "length"));
             receiver.Parent = length;
             call = new InvocationKoto(source, [source.Right, length]);
-            HirTables.WriteCallStorage(call, new() { Evaluated = 1 }); // The length argument.
+            HirTables.WriteCallStorage(call, new() { Prepared = 1 }); // The length argument.
             this.resolvedKeys[source] = call;
         }
 
         var lengthArgument = (MemberAccessKoto)call.ArgumentNodes[1];
         var target = this.PositionSyntaxMember(range ? "resolvedRange" : "resolved");
 
-        // The plan made with the call (Evaluated, above), which ResetSynthetic keeps: the pin is written on it every pass.
+        // The plan made with the call (Prepared, above), which ResetSynthetic keeps: the pin is written on it every pass.
         var plan = HirTables.CallStorage(call)!;
         plan.Pin = new(target, null, null, Unrestricted: true, plan.PinnedTypes([key]), null);
         this.ResetSynthetic(call);

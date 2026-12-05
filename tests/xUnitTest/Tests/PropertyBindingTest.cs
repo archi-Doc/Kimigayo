@@ -559,7 +559,7 @@ public partial class PropertyBindingTest
     }
 
     // SPEC 13.7.1, 13.7.2 step 4 (R7-P11d-3a, DECISIONS R7-M213): an update's `set` takes the result the update computed, which has no
-    // syntax: the setter's plan publishes it at its prepared position (CallPlan.Evaluated 0), an operation without a Source at the setter's
+    // syntax: the setter's plan publishes it at its prepared position (CallPlan.Prepared 0), an operation without a Source at the setter's
     // input Type, and the call's written operands are its receiver alone; a `+=` on a custom `get` and `set` and a `++` on a standard `get`
     // beside a custom `set` take it so. A write's `set` takes its source operand: no prepared position, the written value its Source. The
     // invalid counterpart is AnUpdateFitsItsResultToItsPublishedDestination's. Fail-before: the operation's Source was a synthesized node,
@@ -581,7 +581,7 @@ public partial class PropertyBindingTest
         var setter = c.Binding.PropertyCall(node, PropertyAccessorKind.Set)!;
         var plan = c.Binding.CallOf(setter)!;
         var input = plan.ArgumentOperations[0];
-        Assert.Equal(update ? 0 : -1, plan.Evaluated);
+        Assert.Equal(update ? 0 : -1, plan.Prepared);
         Assert.Equal(update ? null : ((BinaryKoto)node.Parent!).Right, input.Source);
         Assert.Equal(update ? "i32" : "i64", input.ParameterType?.ToString());
         Koto[] written = update ? [node.Left] : [((BinaryKoto)node.Parent!).Right, node.Left];

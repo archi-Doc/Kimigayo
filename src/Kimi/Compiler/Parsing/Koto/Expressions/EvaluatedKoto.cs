@@ -9,7 +9,7 @@ namespace Kimi.Compiler.Parsing;
 /// the desugaring registers, such as a borrow of it), and every later phase reads the operand the desugaring registered for
 /// that source. The source is not a child, so no traversal evaluates it here.
 /// </summary>
-[Transitional("R9", Reason = "A range key's length receiver stays an argument node of its pipeline-bound synthesized call (O-630 (A), DECISIONS R7-M214) until R9's ArgumentPart units take a prepared input at its published position (CallPlan.Evaluated).")]
+[Transitional("R9", Reason = "A range key's length receiver stays an argument node of its pipeline-bound synthesized call (O-630 (A), DECISIONS R7-M214) until R9's ArgumentPart units take a prepared input at its published position (CallPlan.Prepared).")]
 internal sealed class EvaluatedKoto(Koto source) : ExpressionKoto(source.CodeContext, source.Span)
 {
     public override KotoKind Akind => KotoKind.Invalid;

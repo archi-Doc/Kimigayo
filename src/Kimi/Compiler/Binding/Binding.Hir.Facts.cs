@@ -47,8 +47,8 @@ public sealed partial class Binding
     /// symbol), and per Op: a sequence's metadata its form (<see cref="BuiltinForm"/>), a call its plan (an index's selected call; one
     /// no expansion supplies inputs to with its operations, omitted defaults and receiver covering its parameters; a
     /// tuple operator's with its conforming Type and its two arguments, which its expansion reads, DECISIONS R5-M75), a
-    /// key resolution its Evaluated argument, an assignment or update of a Property its accessors' plans (an update's setter with its
-    /// Evaluated argument) and, for an update with one standard accessor, the Property's symbol; an interpolation its Type, heap,
+    /// key resolution its Prepared argument, an assignment or update of a Property its accessors' plans (an update's setter with its
+    /// Prepared argument) and, for an update with one standard accessor, the Property's symbol; an interpolation its Type, heap,
     /// adapter (or a <c>$tryWrite</c>'s status) and writes, each with its two arguments and a value's Type; a for loop its Type and
     /// its entry, step, iterator symbol and decomposition; a match its current plan, settled (not pending), whose Invalid
     /// positions are leaves that test, select and bind nothing and whose other positions are buildable
@@ -74,7 +74,7 @@ public sealed partial class Binding
         switch (op)
         {
             case HirOp.Call or HirOp.Index when node is IndexKoto index:
-                var keyed = Planned(this.ResolvedKeyCall(index), out var key) && (key is null || key.Evaluated >= 0);
+                var keyed = Planned(this.ResolvedKeyCall(index), out var key) && (key is null || key.Prepared >= 0);
                 var selected = op == HirOp.Index || (Planned(this.SelectedIndexCall(index, exclusive: false), out var shared) && shared is not null);
                 return keyed && selected && Planned(this.IndexerCall(index, exclusive: true), out _); // indexUniq, bound only beside index.
             case HirOp.Call: // A call the builder builds as it is (no expansion supplies its inputs) covers its parameters.
@@ -91,7 +91,7 @@ public sealed partial class Binding
                 // An update builds its arithmetic call, and its setter takes the computed value; with one standard accessor it reads or
                 // writes the Property's storage.
                 return op == HirOp.Assign || ((CallPlan.Of(this, node) is not { } arithmetic || Complete(arithmetic)) &&
-                    (setter is null || setter.Evaluated >= 0) &&
+                    (setter is null || setter.Prepared >= 0) &&
                     ((getter is null) == (setter is null) || HirTables.Symbol(target) is not null));
             case HirOp.Interpolation:
                 return HirTables.Meaning(node) is not null && HirTables.Formatting(node) is { Writes.Count: > 0 } format && Formats(node, format);
@@ -133,12 +133,12 @@ public sealed partial class Binding
                 return true;
         }
 
-        // A call the builder builds: each argument from its Source but the prepared one its creator publishes (CallPlan.Evaluated), which
+        // A call the builder builds: each argument from its Source but the prepared one its creator publishes (CallPlan.Prepared), which
         // its expansion gives; a direct base call of the implementation its selection names.
         static bool Complete(CallPlan call)
         {
             var direct = call.Kind == CalleeKind.Virtual && call.VirtualIsDirect;
-            return Sourced(call.ArgumentOperations, call.Evaluated) && (!direct || (call.VirtualImplementation is { } body && HirTables.Symbol(body) is not null));
+            return Sourced(call.ArgumentOperations, call.Prepared) && (!direct || (call.VirtualImplementation is { } body && HirTables.Symbol(body) is not null));
         }
 
         // SPEC 7.7.3 (PLAN G13): a by-case value call (CallPlan.CaseDecider) acquires its callee exclusively, its Closure being Shared

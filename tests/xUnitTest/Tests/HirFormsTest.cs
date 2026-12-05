@@ -496,7 +496,7 @@ public sealed partial class HirFormsTest
         var start = Source.IndexOf("var m = ", StringComparison.Ordinal);
         // Max(First, Second) is the prepared position only while an interpolation's ExpansionPlan has no First (C3 publishes 0 on its calls); giving it one moves this golden and SemanticSnapshotTest's.
         var plans = Reachable(c.Kotonoha).Where(x => x.Span.Start >= start && ExpansionPlan.Of(c.Binding, x) is not null).Select(x => (Node: x, Plan: ExpansionPlan.Of(c.Binding, x)!.Value))
-            .Select(x => $"{Source.Substring(x.Node.Span.Start, x.Node.Span.Length)} {x.Plan.Kind} {x.Plan.First?.Target.Name}/{x.Plan.Second?.Target.Name} {Math.Max(x.Plan.First?.Evaluated ?? -1, x.Plan.Second?.Evaluated ?? -1)} {x.Plan.Direct}");
+            .Select(x => $"{Source.Substring(x.Node.Span.Start, x.Node.Span.Length)} {x.Plan.Kind} {x.Plan.First?.Target.Name}/{x.Plan.Second?.Target.Name} {Math.Max(x.Plan.First?.Prepared ?? -1, x.Plan.Second?.Prepared ?? -1)} {x.Plan.Direct}");
         string[] expected =
         [
             "m.level += 1 CompoundAssign level.Get/level.Set 0 False", "m.doubled -= 2 CompoundAssign doubled.Get/doubled.Set 0 False", "pts[0] += 5 CompoundAssign / -1 False",

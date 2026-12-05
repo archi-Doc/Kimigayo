@@ -48,10 +48,10 @@ public sealed partial class MirBuildTest
 
         """;
 
-    // SPEC 13.7.1 (R7-P11d-3a, the Middle's C-2): a call's prepared operand (CallPlan.Evaluated) is given by its expansion exactly where
+    // SPEC 13.7.1 (R7-P11d-3a, the Middle's C-2): a call's prepared operand (CallPlan.Prepared) is given by its expansion exactly where
     // Binding published its position, within the call's arguments, so a plan whose published position disagrees with its expansion's giver
     // (an update's setter given its value at -1 or out of range, its getter given none at 0) is a broken contract, recorded once as
-    // InternalInvariant_Kd at the call's node and never built. Evaluated is its creator's init-only fact; the test writes it as a broken
+    // InternalInvariant_Kd at the call's node and never built. Prepared is its creator's init-only fact; the test writes it as a broken
     // creator would.
     [Theory]
     [InlineData(true, -1)]
@@ -67,7 +67,7 @@ public sealed partial class MirBuildTest
         var c = Compile(Source);
         var target = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single(static x => x.ToString() == "counter.count");
         var plan = c.Binding.CallOf(c.Binding.PropertyCall(target, setter ? PropertyAccessorKind.Set : PropertyAccessorKind.Get)!)!;
-        typeof(CallPlan).GetProperty(nameof(CallPlan.Evaluated), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(plan, evaluated);
+        typeof(CallPlan).GetProperty(nameof(CallPlan.Prepared), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(plan, evaluated);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var record = Assert.Single(program.Records(MirRecordClass.Construction), static x => x.Subject.Module == 0);
