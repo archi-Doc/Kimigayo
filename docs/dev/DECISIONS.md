@@ -40632,6 +40632,27 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       `Execute`'s Input arm (a type list over the action); an empty value as the reader's invalid option (no path kind, R9-M13,
       R9-M29); the host's text alone (it names no word); the option's name as a parameter (an input has none).
   - Superseded in part by R9-M35 (2026-12-03): a configuration text's parse failure is the file's note in `ConfigurationText.Read` (`ToBinary` is private); a solution's failures are the selection's Input errors, one per cause (`Solution.ReadFile`, private), and `TryReadFile` is gone.
+  - Amended by PLAN G1769 (R9, Q-1094, 2026-12-05; Major; no separate design review; design `artifacts\units\r9-g1769\design.md`;
+    commit 8a64f9a6af): `build --Native`'s pair and input are each the command's Input error, collected before the load as
+    `LoadForBuild` collects its inputs (SPEC 23.1.2), and after either fails no unit loads (SPEC 23.2.3). `BuildCommand`'s `--Native`
+    arm makes the pair full (`Solution.FullPath`) and resolves the input (`Solution.ResolveInputPath`), joins each failure's messages
+    in one `CommandInputException`, the pair's first, and loads the input only when neither failed. Before, it made the pair full
+    only after the input's resolution and load (the G1760 design's exposure E1).
+    - Moves (Q13; no acceptance, exit code, Language error, `Unsupported_Kd` or `InternalInvariant_Kd` moves; the form is internal,
+      IMPL 20.3.2):
+      - M1, a failing pair with an input that fails to resolve (`build --Native "" missing.kimi`): the input's line -> the pair's line, then the input's;
+      - M2, a failing pair with an input that resolves but fails to load (`build --Native "" Bad.kimiproj`; also a load fault's `CheckFaulted_Kd` at the input): the load's records -> the pair's line alone;
+      - from an ill-formed invocation directory, `build --Native P.link.json P.kimiproj`: one "Invalid path: the invocation
+        directory ..." line -> two, the pair's and the input's (as `build A.kimi B.kimi` there gives one per input);
+      - from there, with an absolute input that fails to load: its records -> the pair's line.
+    - Tests: `CommandExecutionTest.EachIndependentInputFailureIsItsOwnRecord` rows "native pair and input" and "native pair and unit"
+      (fail-first), with their twins "native input" and `ACommandFailsByItsInputItsToolchainOrItsOwnFault`'s "native unit".
+    - Rejected:
+      - `LoadForBuild` taking the pair (a parameter for one form);
+      - the pair in the usage check (it reads the invocation directory; the G1758 bullet);
+      - loading after the pair's failure alone (a unit result after the command's Input error);
+      - a shared collect helper (`LoadForBuild`'s listing and test's `--results-dir` catches span a block and a loop, so it would
+        make two forms).
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
