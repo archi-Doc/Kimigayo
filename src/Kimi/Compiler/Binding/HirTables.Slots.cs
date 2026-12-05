@@ -19,7 +19,8 @@
 // - MemberAccessKoto: Mode, whether it is a direct storage access. IndexKoto: Mode, its selection (Selection: 0 index, 1 indexUniq, 2 by
 //   case), whose decider Type is Plan in Mode 2 (CaseDecider).
 // - ConversionKoto: Mode, its ConversionBinding; Second, an object creation's call; Plan, its explicit adaptation.
-// - IsKoto: Plan, its BoundConstraint; Second, the box of its runtime test.
+// - IsKoto: Plan, its BoundConstraint; Second, the box of its runtime test; a conformance clause: Flag, its own verdict failed
+//   (ClauseFailed), read by Binding.CheckConformance's guard.
 // - UnaryKoto, an arithmetic operator: Plan, its BoundArithmetic. InvocationKoto: Plan, its CallPlan; a Case construction: Flag, its
 //   HolderWrite. ArrayLiteralKoto: Plan, its fill length. PropertyKoto: Flag, its HolderWrite.
 // - ForKoto: Mode, its Subject mode; Second, its user protocol entry; Plan, its BoundIteration.
@@ -183,6 +184,12 @@ internal partial struct HirTables
     internal static BoundConstraint? Constraint(IsKoto test) => PlanOf(test).Plan as BoundConstraint;
 
     internal static void WriteConstraint(IsKoto test, BoundConstraint? constraint) => PlanFor(test, constraint is not null).Plan = constraint;
+
+    // SPEC 8.6, 23.1.2 (G1141-B2): a conformance clause's own verdict failed in this pass, written only where the clause's own record is
+    // and cleared at the clause's registration (Binding.RegisterConformances, BindConditionalDeclarations); the plan row outlives the pass.
+    internal static bool ClauseFailed(IsKoto clause) => PlanOf(clause).Flag;
+
+    internal static void WriteClauseFailed(IsKoto clause, bool failed) => PlanFor(clause, failed).Flag = failed;
 
     internal static BoundRuntimeTypeTest? RuntimeTest(IsKoto test) => (PlanOf(test).Second as StrongBox<BoundRuntimeTypeTest?>)?.Value;
 
