@@ -516,9 +516,9 @@ public sealed partial class Binding
             row = row is null ? value : throw new ArgumentException($"`originRequirementNodes` already holds a row at `{node}`.", nameof(node));
         }
 
-        internal static PagedColumn<OriginRequirementWork?>.Enumerator Rows(SyntaxTable table) => table.Hir.Families.OriginRequirementNodes.Enumerate();
+        internal static PagedColumn<OriginRequirementWork?>.Enumerator Rows(SyntaxTable table) => HirTables.In(table).Families.OriginRequirementNodes.Enumerate();
 
         internal static bool TryGetValue(Koto node, [NotNullWhen(true)] out OriginRequirementWork? value)
-            => (value = node.SyntaxOwner is { } table ? table.Hir.Families.OriginRequirementNodes.Get(node.SyntaxId) : null) is not null;
+            => (value = node.SyntaxOwner is { } table ? HirTables.In(table).Families.OriginRequirementNodes.Get(node.SyntaxId) : null) is not null;
     }
 }

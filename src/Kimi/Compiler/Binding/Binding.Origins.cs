@@ -317,7 +317,7 @@ public sealed partial class Binding
         {
             var table = key.Owner.SyntaxOwner;
             var row = new AtomRowKey(key.Kind, key.Slot, key.HasBorrowRoot, key.Binder);
-            origin = table is null ? null : KeyedRow.Find(table.Hir.Families.OriginAtoms.Get(key.Owner.SyntaxId), row, AtomKey, ref binding.originRowProbes);
+            origin = table is null ? null : KeyedRow.Find(HirTables.In(table).Families.OriginAtoms.Get(key.Owner.SyntaxId), row, AtomKey, ref binding.originRowProbes);
             if (origin is null && table is { Frozen: true })
             {
                 origin = KeyedRow.Find(binding.programAtoms.Get(key.Owner.SyntaxId), row, AtomKey, ref binding.originRowProbes);

@@ -82,7 +82,7 @@ public sealed class HirColumnsTest
         c.Kotonoha.AddSource(new SourceDocument("Program.kimi", block is null ? DiagnosticSnapshotTest.Source(name) : DiagnosticCorpus.SpecBlocks.First(x => x.Name == block).Source));
         c.Bind();
         HirTables.Publish(c);
-        Assert.Empty((c.Kotonoha.Syntax.Hir.Broken ?? []).Select(static x => $"{x.Span} {x.Akind}"));
+        Assert.Empty((HirTables.In(c.Kotonoha.Syntax).Broken ?? []).Select(static x => $"{x.Span} {x.Akind}"));
     }
 
     // DECISIONS BU-81 (R6-check H1a): a Final pass publishes between its failure producers and its counting. Publishing before the
@@ -244,7 +244,7 @@ public sealed class HirColumnsTest
             => (modes.TryGetValue(source, out var targets) ? targets : modes[source] = []).Add(binding.Exclusive(operation.AdaptedType ?? operation.ParameterType));
 
         bool Parsed(Koto? node) => node is not null && ReferenceEquals(node.SyntaxOwner, table) && node.SyntaxId <= table.ParsedCount;
-        foreach (var node in table.Hir.Broken ?? [])
+        foreach (var node in HirTables.In(table).Broken ?? [])
         {
             problems.Add($"{node.CodeContext.SourceDocument?.Path}:{node.Span.Start} {node.Akind} without the facts of its Op (a broken contract)");
         }
@@ -335,7 +335,7 @@ public sealed class HirColumnsTest
             // of a Property with an accessor its setter, which takes the computed value.
             var expansion = ExpansionPlan.Of(binding, node);
             var written = (node as BinaryKoto)?.Left ?? (node as UnaryKoto)?.Operand;
-            var updated = written is null ? null : KotoHelper.UnwrapParentheses(written); // The Property Binding designates.
+            var updated = written is null ? null : Designated(binding, written); // The Property Binding designates.
             if ((expansion is null) == (op is HirOp.For or HirOp.Try or HirOp.Interpolation or HirOp.DictionaryLiteral or HirOp.CompoundAssign or HirOp.Index || (op == HirOp.Call && node is IndexKoto)) ||
                 (op == HirOp.Range && CallPlan.Of(binding, node) is not null) ||
                 (node is IndexKoto && ((op == HirOp.Call) == (expansion?.Second is null) || (expansion?.First is not null) != (op == HirOp.Index && CallPlan.Of(binding, node) is not null))) ||
@@ -536,6 +536,11 @@ public sealed class HirColumnsTest
         // A body or operand that supplies its construct's value.
         static Koto? Result(Koto? source) => source is not null && Binding.IsValueContext(source) ? source : null;
     }
+
+    // The node a node stands for through its published groups, each consuming its one operand (SPEC 3.4: a parenthesized Place is its
+    // operand's), as MIR reads it.
+    private static Koto Designated(Binding binding, Koto node)
+        => HirTables.Op(node) == HirOp.Group ? Designated(binding, Consumed(binding, node, HirOp.Group).First()!) : node;
 
     // R3 U1's views at an evaluated node or a body: an enum Case value has its construction; a sequence's metadata its member, of the Type
     // that member has, and no other node a built-in form; an accessor's executing

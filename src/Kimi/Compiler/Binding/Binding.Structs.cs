@@ -626,7 +626,7 @@ public sealed partial class Binding
     {
         internal static ref BindingSymbol? Slot(FunctionKoto function) => ref HirTables.Of(function).Families.Receivers.Ref(function.SyntaxId);
 
-        internal static BindingSymbol? GetValueOrDefault(FunctionKoto function) => function.SyntaxOwner is { } table ? table.Hir.Families.Receivers.Get(function.SyntaxId) : null;
+        internal static BindingSymbol? GetValueOrDefault(FunctionKoto function) => function.SyntaxOwner is { } table ? HirTables.In(table).Families.Receivers.Get(function.SyntaxId) : null;
     }
 
     // One reusable visitor walks a destructor's body to each Closure it creates, judging the bound ones; it stops at a Closure, whose

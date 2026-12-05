@@ -605,7 +605,11 @@ public sealed partial class Binding
 
                     if (explicitPath || agreement == ConstraintProof.Error)
                     {
-                        this.RequireConstraintInFrame(this.impls.PathsOf(identity)[0].Use, agreement, mode, frame);
+                        // SPEC 8.9.2 (G1141-B2 W2): the agreement's failure is its first path's use's record, so that clause's own verdict.
+                        if (this.RequireConstraintInFrame(this.impls.PathsOf(identity)[0].Use, agreement, mode, frame) && this.impls.PathsOf(identity)[0] is { InheritedFrom: null } first)
+                        {
+                            HirTables.WriteClauseFailed(first.Declaration, true);
+                        }
                     }
                     else
                     {
@@ -636,7 +640,11 @@ public sealed partial class Binding
         var proof = this.VerifyConformance(conformance);
         if (final && conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
         {
-            this.RequireConstraintInFrame(conformance.Use, proof, mode, frame);
+            if (this.RequireConstraintInFrame(conformance.Use, proof, mode, frame))
+            {
+                HirTables.WriteClauseFailed(conformance.Declaration, true); // G1141-B2 W1b: the clause's requirement failed its use
+            }
+
             return;
         }
 
@@ -644,6 +652,7 @@ public sealed partial class Binding
         if (final && conformance.InheritedFrom is null)
         {
             this.Fail(conformance.Use, BindingFailure.Unsupported); // SPEC 12.7, 23.1.1: the limit's one location
+            HirTables.WriteClauseFailed(conformance.Declaration, true);
         }
     }
 

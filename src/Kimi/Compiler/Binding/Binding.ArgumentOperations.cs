@@ -731,7 +731,7 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto node, out BoundAdaptation adaptation)
-            => (adaptation = Grouped(node) is { SyntaxOwner: { } table } taken ? table.Hir.Families.Adaptations.Get(taken.SyntaxId, binding) : default) != default;
+            => (adaptation = Grouped(node) is { SyntaxOwner: { } table } taken ? HirTables.In(table).Families.Adaptations.Get(taken.SyntaxId, binding) : default) != default;
     }
 
     /// <summary>The `receiverOperations` family's one accessor (DECISIONS BU-220): a working-state family, the receiver or storage
@@ -747,6 +747,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto use, out BoundArgumentOperation operation)
-            => (operation = use.SyntaxOwner is { } table ? table.Hir.Families.ReceiverOperations.Get(use.SyntaxId, binding) : default).Source is not null;
+            => (operation = use.SyntaxOwner is { } table ? HirTables.In(table).Families.ReceiverOperations.Get(use.SyntaxId, binding) : default).Source is not null;
     }
 }

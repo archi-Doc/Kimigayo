@@ -251,7 +251,7 @@ public sealed partial class Binding
 
         internal bool TryGetValue(StructKoto structure, out OmittedBaseSelection decision)
         {
-            var row = structure.SyntaxOwner is { } table ? table.Hir.Families.ImplicitConstructorDecisions.Get(structure.SyntaxId, binding) : null;
+            var row = structure.SyntaxOwner is { } table ? HirTables.In(table).Families.ImplicitConstructorDecisions.Get(structure.SyntaxId, binding) : null;
             decision = row ?? default;
             return row.HasValue;
         }

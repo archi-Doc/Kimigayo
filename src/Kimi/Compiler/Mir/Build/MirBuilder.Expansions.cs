@@ -118,7 +118,7 @@ internal sealed partial class MirBuilder
         // A Property's accessors take its receiver, located once; a static Property's have none. Binding designates the Property through
         // the target's parentheses (a parenthesized Place is its operand's, SPEC 3.4).
         var accessor = plan.First ?? plan.Second;
-        var property = KotoHelper.UnwrapParentheses(target);
+        var property = Designated(target);
         var storage = accessor is null ? this.Place(target) : default;
         var receiver = accessor is null || HirTables.ResOf(property) == HirRes.Static ? null : (property as MemberAccessKoto)?.Left;
         if (receiver is not null)

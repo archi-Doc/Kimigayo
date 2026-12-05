@@ -176,7 +176,7 @@ public sealed partial class Binding
     /// its SyntaxId. Its members keep the names its readers use.</summary>
     private readonly struct InitializerOriginRows(Binding binding)
     {
-        internal FamilyRows<OriginDeclaration?> Values => new(binding, static (table, _) => table.Hir.Families.InitializerOrigins.Enumerate());
+        internal FamilyRows<OriginDeclaration?> Values => new(binding, static (table, _) => HirTables.In(table).Families.InitializerOrigins.Enumerate());
 
         internal void Add(Koto node, OriginDeclaration value)
         {
@@ -187,6 +187,6 @@ public sealed partial class Binding
         internal bool ContainsKey(Koto node) => this.TryGetValue(node, out _);
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out OriginDeclaration? value)
-            => (value = node.SyntaxOwner is { } table ? table.Hir.Families.InitializerOrigins.Get(node.SyntaxId) : null) is not null;
+            => (value = node.SyntaxOwner is { } table ? HirTables.In(table).Families.InitializerOrigins.Get(node.SyntaxId) : null) is not null;
     }
 }

@@ -259,7 +259,7 @@ public sealed partial class Binding
     {
         internal bool? this[Koto selection]
         {
-            get => selection.SyntaxOwner is { } table ? table.Hir.Families.ReachedThroughBorrow.Get(selection.SyntaxId, binding) : null;
+            get => selection.SyntaxOwner is { } table ? HirTables.In(table).Families.ReachedThroughBorrow.Get(selection.SyntaxId, binding) : null;
             set => HirTables.Of(selection).Families.ReachedThroughBorrow.Ref(selection.SyntaxId, binding) = value;
         }
     }

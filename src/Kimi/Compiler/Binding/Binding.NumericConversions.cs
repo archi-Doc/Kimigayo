@@ -175,9 +175,29 @@ public sealed partial class Binding
         }
 
         source = this.ReadReferent(conversion.Left, source)!; // SPEC 13.5.2: a read position.
-        if (!this.IsArithmeticInteger(source, scope, conversion) || !this.IsArithmeticInteger(target, scope, conversion))
+        // The channel is clear before the operand proofs, so a cause it holds after one is that proof's (ICheckCause). W1's clear also drops
+        // its own literal arm's cause (the target proof above, which the target's second proof below leaves again; F's G1141-32).
+        this.failedCause = null;
+        var sourceFails = !this.IsArithmeticInteger(source, scope, conversion);
+        var sourceCause = this.HoldCause(); // The source proof's cause, not rested: taken only where the source alone fails, else dropped.
+        if (sourceFails && sourceCause is null)
         {
             return this.Record(conversion, BindingFailure.InvalidWrapConversion, []);
+        }
+
+        var targetFails = !this.IsArithmeticInteger(target, scope, conversion);
+        if (sourceFails || targetFails)
+        {
+            // SPEC 13.5.4, 23.1.2 (PLAN G1141): the wrap rests on a failed input only where each failing operand's proof settled as Error on one;
+            // an operand that fails without one is the wrap's own failure. A limit's record makes the wrap its dependent (SPEC 8.3.3).
+            if (targetFails && this.failedCause is null)
+            {
+                return this.Record(conversion, BindingFailure.InvalidWrapConversion, []);
+            }
+
+            this.failedCause = targetFails ? this.failedCause : sourceCause;
+            return this.ProofRestsOnLimit(conversion, ConstraintProof.Error) ? null
+                : this.Record(conversion, BindingFailure.InvalidWrapConversion, this.FailedInput(this.TakeFailedCause().Use) is { } input ? [input] : []);
         }
 
         HirTables.WriteConversion(conversion, ConversionBinding.Wrap);

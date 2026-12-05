@@ -272,6 +272,6 @@ public sealed partial class Binding
 
         // A present row's Source is a Type, so the column's default, an absent row, has none.
         internal bool TryGetValue(Koto use, out ObjectErasureEvidence evidence)
-            => (evidence = use.SyntaxOwner is { } table ? table.Hir.Families.ObjectErasures.Get(use.SyntaxId, binding) : default).Source is not null;
+            => (evidence = use.SyntaxOwner is { } table ? HirTables.In(table).Families.ObjectErasures.Get(use.SyntaxId, binding) : default).Source is not null;
     }
 }
