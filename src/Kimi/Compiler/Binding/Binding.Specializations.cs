@@ -7,7 +7,8 @@ namespace Kimi.Compiler;
 
 // Explicit full specializations (SPEC 8.13): each is verified against its original (PrepareSpecializations); a call's closed key selects
 // one (Implementation); a verified specialization names its original (SpecializationOriginal; GetSpecializationOriginal by syntax), whose
-// call contract and ABI it keeps (SPEC 8.13.2).
+// call contract and ABI it keeps (SPEC 8.13.2). PrepareSpecializations judges every declared specialization of the pass: verified (the
+// table), failed (its slot), or resting on a failed part (rule W); a consumer asks the table whether a specialization is verified, never its slot.
 public sealed partial class Binding
 {
     private readonly SpecializationRows specializations;
@@ -210,8 +211,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            // A misplaced specialization (SPEC 8.13.1, F.6) has no declaration scope: it is matched to no target, and its failure
-            // rests on its placement Error (a part prerequisite, IsDerived). The checks above read the written header only, so they
+            // A misplaced specialization (SPEC 8.13.1, F.6) has no declaration scope: it is matched to no target, and its verdict
+            // rests on its placement Error (rule W, RestsOn). The checks above read the written header only, so they
             // stay direct. Everything below needs the declaration scope or a target: the selection key's arguments and their
             // closedness (8.13.1 "outer generic parameter"), the target search and the target's checks. The arguments' Names are
             // still resolved with the declaration's other Types, so their own records stay.
@@ -413,7 +414,8 @@ public sealed partial class Binding
         // SPEC 23.1.2: the first failed part of a header syntax that formed no Type; a header verdict reading it rests on its record.
         Koto? FailedPart(Koto syntax) => syntax.BoundType is null ? (this.failedSignaturePartVisitor ??= new()).Find(syntax, invalidState: true) : null;
 
-        // The header's failure rests on a part's record (IsDerived): its placement Error, or an argument or input that formed no Type.
+        // SPEC 23.1.2 rule W: the header's verdict over a failed part (its placement Error, or an argument or input that formed no Type)
+        // rests on that part and records nothing (RestOnPart: Invalid, no failure).
         bool RestsOn(FunctionKoto function, Koto? part)
         {
             if (part is null)
@@ -421,8 +423,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            this.Rest(function, RestRole.Part, part);
-            this.Fail(function, BindingFailure.Unsupported, true);
+            this.RestOnPart(function, part);
             return true;
         }
 
