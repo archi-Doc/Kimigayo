@@ -61,13 +61,6 @@ internal class Program
         var file = new ProjectFile();
         file.Targets = ["Windows", "Linux"];
         file.Alias = ["Kimi.Base"];
-        var kotonoha = new KotonohaIdentifier() with
-        {
-            Name = "tinyhand",
-            Version = "1.2",
-        };
-
-        file.KotonohaArray = [kotonoha];
         var st = TinyhandSerializer.SerializeToString(file);
 
         var file2 = TinyhandSerializer.DeserializeFromString<ProjectFile>("""

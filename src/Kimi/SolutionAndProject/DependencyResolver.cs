@@ -425,12 +425,6 @@ internal sealed class DependencyResolver
                 Invalid(path, ex.Failures, failures);
                 return this.inputs[path] = null;
             }
-
-            if (file is null)
-            {
-                failures.Add(new("InvalidConfiguration", $"Empty Project configuration: '{path}'."));
-                return this.inputs[path] = null;
-            }
         }
 
         var directory = Path.GetDirectoryName(path)!;

@@ -2,7 +2,7 @@
 
 namespace Kimi;
 
-/// <summary>A project file whose text, settings (repeated, ambiguous or ill-typed) or configuration (<see cref="DependencyConfiguration"/>) break their rules: <see cref="ProjectFile.Load"/>'s one failure type.</summary>
+/// <summary>A project file whose text, settings (unknown, repeated, ambiguous or ill-typed) or configuration (<see cref="DependencyConfiguration"/>) break their rules: <see cref="ProjectFile.Load"/>'s one failure type.</summary>
 /// <param name="failures">One note per independent failure (SPEC 23.1.2), at least one.</param>
 internal sealed class ProjectConfigurationException(IReadOnlyList<string> failures) : Exception(failures[0])
 {

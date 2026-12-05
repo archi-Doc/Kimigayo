@@ -3,9 +3,9 @@
 using System.Buffers;
 using Kimi.Checking;
 using Kimi.Command;
+using Kimi.Compiler;
 using Kimi.Compiler.Helper;
 using Kimi.Diagnostics;
-using Tinyhand.IO;
 
 namespace Kimi;
 
@@ -40,59 +40,6 @@ public class Solution
     public Solution(Kimigayo kimigayo)
     {
         this.kimigayo = kimigayo;
-    }
-
-    /// <summary>Attempts to read a <c>.kimisln</c> file.</summary>
-    /// <param name="path">The solution-file path.</param>
-    /// <param name="logger">The optional load logger.</param>
-    /// <returns><see langword="true"/> when the file was loaded.</returns>
-    public bool TryReadFile(string path, ILogger? logger = default)
-    {
-        byte[] utf8;
-        try
-        {
-            utf8 = File.ReadAllBytes(path);
-            SolutionFile? file;
-            var writer = TinyhandWriter.CreateFromThreadStaticBuffer();
-            try
-            {
-                ConfigurationText.ToBinary(utf8, ref writer);
-                var reader = new TinyhandReader(writer);
-                file = TinyhandSerializer.Deserialize<SolutionFile>(ref reader, TinyhandSerializerOptions.ConvertToString);
-            }
-            finally
-            {
-                writer.Dispose();
-            }
-
-            if (file is null)
-            {
-                logger?.GetWriter()?.Write(Hashed.Solution.NotLoaded, path);
-                return false;
-            }
-
-            var baseDirectory = Path.GetDirectoryName(path);
-            if (baseDirectory is not null)
-            {// SPEC 23.2.3: every entry, fully qualified or not, is absolute without '.' or '..' segments (links unresolved).
-                for (var i = 0; i < file.Projects.Count; i++)
-                {
-                    file.Projects[i] = Path.GetFullPath(file.Projects[i], baseDirectory);
-                }
-            }
-
-            this.SolutionFile = file;
-        }
-        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex) || ex is TinyhandException)
-        {
-            // The solution file's read, its format and its project paths are the selection's input (IMPL 20.3.1); any other exception is
-            // the compiler's and propagates.
-            logger?.GetWriter()?.Write(Hashed.Solution.NotLoaded, path);
-            return false;
-        }
-
-        logger?.GetWriter()?.Write(Hashed.Solution.Loaded, path);
-
-        return true;
     }
 
     /// <summary>Checks every loaded project's front end without emitting artifacts.</summary>
@@ -242,13 +189,11 @@ public class Solution
             failures.Add("A solution must be the only input: " + string.Join(", ", solutions));
         }
 
-        // Each solution's read is its own requirement (SPEC 23.1.2); with the rule met there is one.
+        // Each solution's read is its own requirement and each of its failures its own record (SPEC 23.1.2); with the rule met there is
+        // one.
         foreach (var x in solutions)
         {
-            if (!this.TryReadFile(x, logger))
-            {
-                failures.Add("Cannot load solution: " + x);
-            }
+            this.ReadFile(x, failures, logger);
         }
 
         this.SolutionFile.Projects.AddRange(projectList);
@@ -440,6 +385,67 @@ public class Solution
         }
     }
 
+    // A selected solution file's read (IMPL 20.1, 20.2, 20.3.1): the file's bytes, the configuration walk over SolutionFile.Settings, a
+    // present LangVersion checked by the project's one predicate (IMPL 20.2.2), then each entry made absolute without '.' or '..'
+    // segments (SPEC 23.2.3; links unresolved). Each failure is one of the selection's Input errors naming the file and its cause (SPEC
+    // 23.1.2), added to failures; the solution is kept only without one. Only the two host calls are classified
+    // (CheckInputSource.IsReadFailure); the walk classifies its own, and any other exception is the compiler's. The checks read the
+    // constructed file, so a failed element, which Keep leaves out, is neither checked again nor named.
+    private void ReadFile(string path, List<string> failures, ILogger? logger)
+    {
+        var count = failures.Count;
+        byte[] utf8;
+        try
+        {
+            utf8 = File.ReadAllBytes(path);
+        }
+        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
+        {
+            failures.Add($"The solution '{path}' could not be loaded: {ex.Message}");
+            logger?.GetWriter()?.Write(Hashed.Solution.NotLoaded, path);
+            return;
+        }
+
+        List<string>? notes = null;
+        var file = ConfigurationText.Read<SolutionFile>(utf8, SolutionFile.Settings, "solution file", ref notes);
+        if (file?.LangVersion is { } version && !Compilation.SupportsLanguageVersion(version))
+        {
+            (notes ??= []).Add(DiagnosticEntries.TryGet(DiagnosticCode.UnsupportedLanguageVersion_Kd, out var entry) ?
+                entry.FormatMessage(version, Compilation.CurrentLanguageVersion) : throw new InvalidOperationException("The catalog has no UnsupportedLanguageVersion_Kd."));
+        }
+
+        if (notes is not null)
+        {
+            foreach (var note in notes)
+            {
+                failures.Add($"Invalid solution configuration '{path}': {note}");
+            }
+        }
+
+        // A selected file's full path has a directory.
+        var directory = Path.GetDirectoryName(path)!;
+        for (var i = 0; file is not null && i < file.Projects.Count; i++)
+        {
+            try
+            {
+                file.Projects[i] = Path.GetFullPath(file.Projects[i], directory);
+            }
+            catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
+            {
+                failures.Add($"Invalid solution configuration '{path}': a Projects entry is not a path the host can name: {ex.Message}");
+            }
+        }
+
+        if (failures.Count != count)
+        {
+            logger?.GetWriter()?.Write(Hashed.Solution.NotLoaded, path);
+            return;
+        }
+
+        this.SolutionFile = file!;
+        logger?.GetWriter()?.Write(Hashed.Solution.Loaded, path);
+    }
+
     // A selected unit's settings (IMPL 20.2.2, 20.3; PLAN G1631), set once when the unit is loaded for this selection: its options (the
     // command's --Target and --Debug; a solution LoadForBuild did not fill holds the defaults) and the solution's LangVersion, which
     // applies where the project omits its own. Caller: LoadProject, every entry's load of either kind. Readers (Compilation, BuildTarget's
@@ -448,7 +454,7 @@ public class Solution
     private void Configure(Project project)
     {
         project.KimiOptions = this.KimiOptions;
-        project.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
+        project.SolutionLanguageVersion = this.SolutionFile.LangVersion;
     }
 
     private bool AllProjectsLoaded()
