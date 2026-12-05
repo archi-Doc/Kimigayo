@@ -557,8 +557,9 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nenum Carry {a}\n    One(Hold during a)\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static")]
     // X2: a second payload.
     [InlineData("struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nenum Carry {a}\n    One(Hold during static, Hold during a)\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static")]
-    // H12: a base: the formation step's later record at the node is dropped, struct's stays (R3.6).
-    [InlineData("open struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a} : Hold during a\n    public init(r: ref/i32 during a) : base(r) => ()\n", "InvalidTypeFormation_Kd struct | UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static | UnprovenConstraint_Kd base(r)")]
+    // H12: a base: the formation step's later record at the node is dropped (R3.6); the struct's record names its clause and is derived (G1141-in
+    // B1, Q13 class 4: its InvalidTypeFormation_Kd -1).
+    [InlineData("open struct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a} : Hold during a\n    public init(r: ref/i32 during a) : base(r) => ()\n", "UnprovenOriginRelation_Kd Hold during a / relation origin s outlives static | UnprovenConstraint_Kd base(r)")]
     // H13: a conformance argument, at its root.
     [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Keep<Hold during a>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "UnprovenOriginRelation_Kd Keep<Hold during a> / relation origin s outlives static")]
     // H10: an associated specification.

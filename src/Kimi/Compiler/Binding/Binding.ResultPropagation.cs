@@ -877,7 +877,7 @@ public sealed partial class Binding
     // operation, written when the whole fits (AdaptAtPosition), where the erasure's conversion judges its Origin and Loan contract.
     private BoundType? LateAdaptation(Koto node, BoundType target)
     {
-        if (this.SuppliedType(node) is not { } actual || node.ErasedFunctionType is not null || this.adaptations.ContainsKey(node) ||
+        if (this.SuppliedType(node) is not { } actual || HirTables.ErasedType(node) is not null || this.adaptations.ContainsKey(node) ||
             this.FitsType(actual, target))
         {
             return this.SuppliedType(node);
@@ -970,7 +970,7 @@ public sealed partial class Binding
             return array.FillLength is null && target.Kind == BoundTypeKind.Array && ReferenceEquals(target.Symbol, this.Library.DynamicArray);
         }
 
-        return target.LengthExpression is { ContainsOpenSlot: true } || (array.FillCount is not { } count
+        return target.LengthExpression is { ContainsOpenSlot: true } || (HirTables.FillCount(array) is not { } count
             ? array.FillLength is null && target.LengthExpression is null && target.Length == array.Elements.Count
             : count.IsConstant ? target.LengthExpression is null && target.Length == count.Value : ReferenceEquals(target.LengthExpression, count));
     }

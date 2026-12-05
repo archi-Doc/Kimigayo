@@ -61,7 +61,7 @@ public sealed partial class Binding
     // SPEC 6.1.4: whether a clause holds a closed condition, its Constraint's closed part (RolePart); an unbound clause counts as closed
     // unless its form is a Self clause's or an `associate`'s.
     private bool ClosedClause(IsKoto clause)
-        => clause.BoundConstraint is { } constraint ? this.RolePart(clause, constraint, RoleColumn.Closed) is not null : !clause.IsAssociatedConstraint && !IsSelfConstraint(clause);
+        => HirTables.Constraint(clause) is { } constraint ? this.RolePart(clause, constraint, RoleColumn.Closed) is not null : !clause.IsAssociatedConstraint && !IsSelfConstraint(clause);
 
     private bool HasClosedClause(DeclarationContainerKoto container)
     {
@@ -248,7 +248,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (clause.BoundConstraint is not { } constraint)
+            if (HirTables.Constraint(clause) is not { } constraint)
             {
                 proof = CombineProof(proof, ConstraintProof.Unknown, true);
                 continue;

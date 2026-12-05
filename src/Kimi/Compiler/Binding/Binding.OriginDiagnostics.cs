@@ -94,7 +94,7 @@ public sealed partial class Binding
                 var parts = new string[origin.Operands.Count];
                 for (var i = 0; i < parts.Length; i++)
                 {
-                    var supplied = value is not null && KotoHelper.UnwrapParentheses(value) is ConversionKoto { ConversionBinding: ConversionBinding.Borrow, BoundType.Origin: { } borrowed } &&
+                    var supplied = value is not null && KotoHelper.UnwrapParentheses(value) is ConversionKoto { BoundType.Origin: { } borrowed } borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow &&
                         OriginIncludes(borrowed, origin.Operands[i]) ? value : null;
                     parts[i] = OriginDisplay(origin.Operands[i], supplied, typeLevel).Text;
                 }
@@ -122,8 +122,6 @@ public sealed partial class Binding
                 // PLAN G239: an Open stand-in (a call's region, an argument's per-call stand-in) is an unnamed Origin that occurs at its
                 // Binder node, shown by that node's text as a local's region is by its local.
                 return new("omitted", node.ToString());
-            case OriginKind.Unstated:
-                return new("omitted", origin.Name); // SPEC 5.7: a raw pointer without `during`.
             case OriginKind.Holder:
                 return new("expression", "self"); // SPEC 5.7: `during self`.
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
@@ -269,7 +267,7 @@ public sealed partial class Binding
             return this.BorrowSource(bound.Value, bound.Parent);
         }
 
-        if (unwrapped is ConversionKoto { ConversionBinding: ConversionBinding.Borrow } borrowValue)
+        if (unwrapped is ConversionKoto borrowValue && HirTables.Conversion(borrowValue) == ConversionBinding.Borrow)
         {
             // SPEC 23.1: at an inner position of a Borrow, such as the stored `local@ref` of `y@uniq` after `var y = local@ref`, the
             // failing Origin is not the Borrow's own: it is found through the borrowed Place.
@@ -292,10 +290,10 @@ public sealed partial class Binding
             return null;
         }
 
-        if (supplier.Kind == OriginKind.Projection &&
-            unwrapped is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Declaration: VariableKoto { InitializerKoto: { } assigned } } } &&
-            KotoHelper.UnwrapParentheses(assigned) is ConversionKoto { ConversionBinding: ConversionBinding.Borrow, BoundType.Origin: { } held } source &&
-            this.Supplies(source, held, supplier))
+        var assigned = supplier.Kind == OriginKind.Projection &&
+            unwrapped is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Declaration: VariableKoto { InitializerKoto: { } initializer } } }
+            ? KotoHelper.UnwrapParentheses(initializer) : null;
+        if (assigned is ConversionKoto { BoundType.Origin: { } held } source && HirTables.Conversion(source) == ConversionBinding.Borrow && this.Supplies(source, held, supplier))
         {
             return source;
         }
@@ -315,7 +313,7 @@ public sealed partial class Binding
             {
                 switch (value)
                 {
-                    case ConversionKoto { ConversionBinding: ConversionBinding.Transfer or ConversionBinding.Borrow } transfer:
+                    case ConversionKoto transfer when HirTables.Conversion(transfer) is ConversionBinding.Transfer or ConversionBinding.Borrow:
                         value = KotoHelper.UnwrapParentheses(transfer.Left);
                         continue;
                     case MemberAccessKoto access:
@@ -554,13 +552,13 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node is ConversionKoto { ConversionBinding: ConversionBinding.Borrow, BoundType.Origin: { } borrowed } && binding.Supplies(node, borrowed, supplier))
+            if (node is ConversionKoto { BoundType.Origin: { } borrowed } borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow && binding.Supplies(node, borrowed, supplier))
             {
                 this.Found = node;
                 return;
             }
 
-            if (node is InvocationKoto { CallStorage: { } call })
+            if (node is InvocationKoto invocation && HirTables.CallStorage(invocation) is { } call)
             {
                 foreach (var operation in call.ArgumentOperations)
                 {

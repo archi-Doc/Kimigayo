@@ -307,7 +307,7 @@ public sealed partial class InstanceCollectorTest
             const string HasItem = "contract HasItem\n    associate Item\nstruct HA<S>\n    S is HasItem\n    var x: S.Item\n";
             const string NoType = HasItem + "struct A\n    Self is HasItem\n    associate HasItem.Item is A.Item\n";
             const string BaseA = HasItem + "open struct BaseA\n    Self is HasItem\n    associate HasItem.Item is BaseA.Item\n";
-            const string Inherited = "InvalidConstraint_Kd InvalidConstraint_Kd InvalidTypeFormation_Kd InvalidConstraint_Kd " +
+            const string Inherited = "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd " +
                 "InvalidConstraint_Kd";
             const string Holder = "contract Holder<K>\n    associate Item\nstruct HB<S>\n    S is Holder<i32>\n    var x: S.Item\n";
             const string Bindings = "    associate Holder<T>.Item is i32\n    associate Holder<U>.Item is u8\n";
@@ -354,7 +354,7 @@ public sealed partial class InstanceCollectorTest
                 { "inherited", BaseA + "struct DerA : BaseA\n    var m: i32\nfunc g(b: HA<DerA>) => ()\n", Inherited, string.Empty },
                 {
                     "inheritedTwice", BaseA + "open struct DerA : BaseA\n    var m: i32\nstruct DerB : DerA\n    var n: i32\nfunc g(b: HA<DerB>) => ()\n",
-                    "InvalidConstraint_Kd InvalidConstraint_Kd InvalidTypeFormation_Kd InvalidConstraint_Kd InvalidTypeFormation_Kd " +
+                    "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd " +
                     "InvalidConstraint_Kd InvalidConstraint_Kd", string.Empty
                 },
                 {
@@ -380,12 +380,12 @@ public sealed partial class InstanceCollectorTest
                 {
                     "noConformance", HasItem + "open struct BaseG<T>\n    Self is HasItem\n    associate HasItem.Item is T\n    var t: T\n" +
                     "struct DerX : BaseG\n    var m: i32\nfunc g(b: HA<DerX>) => ()\n",
-                    "InvalidTypeFormation_Kd InvalidTypeFormation_Kd InvalidConstraint_Kd", string.Empty
+                    "InvalidTypeFormation_Kd InvalidConstraint_Kd", string.Empty
                 },
                 {
                     "noConformanceArity", HasItem + "open struct BaseG<T>\n    Self is HasItem\n    associate HasItem.Item is T\n    var t: T\n" +
                     "struct DerX : BaseG<i32, u8>\n    var m: i32\nfunc g(b: HA<DerX>) => ()\n",
-                    "InvalidTypeFormation_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd InvalidConstraint_Kd", string.Empty
+                    "InvalidTypeFormation_Kd InvalidConstraint_Kd", string.Empty
                 },
                 {
                     "virtualClause", VirtualBase + Slot + "\n        T is Missing\n        return value@follow\n" + Create,
@@ -1280,7 +1280,7 @@ public sealed partial class InstanceCollectorTest
     // `bool` without Addable, a Case payload) or whose conformance's condition is refuted (closedRefuted); before, Layout's "no row for the
     // Type Item" ("Output"). A builtin output names its Type (closedOutputValid). The valid twins whose projection stays pending in a
     // generic declaration's storage are MirBorrowsTest.APendingProjectionIsCompletedByTheInstanceAUseForms, at the MIR problem layer that
-    // observed them.
+    // observed them. G1141-in B1 (DECISIONS Q13 class 4): a struct's InvalidTypeFormation_Kd over its failed base clause names it and is derived.
     [Theory]
     [MemberData(nameof(RejectedCases))]
     public void APartBindingRejectedIsNoGenerationRecord(string name, string source, string issues, string records)

@@ -222,7 +222,7 @@ public sealed partial class Binding
             }
 
             var parts = owner.PartsOf(type);
-            seen = Names(OwnedOrigin(type), atom) ? JoinVariance(seen, polarity) : seen;
+            seen = Names(type.Origin, atom) ? JoinVariance(seen, polarity) : seen;
             for (var i = 0; i < parts.Origins.Count; i++)
             {
                 seen = Names(parts.Origins[i], atom) ? JoinVariance(seen, ComposeVariance(polarity, owner.OriginArgumentVariance(type, i, binding))) : seen;
@@ -884,10 +884,11 @@ public sealed partial class Binding
                 node.BoundType = binding.RewriteOrigins(type, declaration);
             }
 
-            if (node.BoundOrigin is { } origin)
+            if (HirTables.Meaning(node) is BoundOrigin origin)
             {
-                node.BoundOrigin = binding.ResolveOrigin(origin, declaration);
-                if (!OriginVisible(node.BoundOrigin, node))
+                var resolved = binding.ResolveOrigin(origin, declaration);
+                HirTables.WriteMeaning(node, resolved);
+                if (!OriginVisible(resolved, node))
                 {
                     binding.Record(node, BindingFailure.InvalidOrigin, []);
                 }

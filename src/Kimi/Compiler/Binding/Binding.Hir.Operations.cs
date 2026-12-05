@@ -112,12 +112,14 @@ public sealed partial class Binding
     {
         BoolLiteralKoto or CharLiteralKoto or NumberLiteralKoto or StringLiteralKoto or UnitLiteralKoto or NullLiteralKoto => HirOp.Literal,
         UnaryKoto when KotoHelper.SignedNumber(node, out _) is not null && CallPlan.Of(this, node) is null => HirOp.Literal, // Binding fits a signed number once.
-        InterpolatedStringKoto or MacroKoto when node.Formatting is not null => HirOp.Interpolation,
+        InterpolatedStringKoto or MacroKoto when HirTables.Formatting(node) is not null => HirOp.Interpolation,
         InterpolatedStringKoto => HirOp.Syntax, // The text a $tryWrite writes: its segments and expressions are the macro's writes.
-        LabeledKoto or ParenthesizedKoto or ConversionKoto { ConversionBinding: ConversionBinding.Identity or ConversionBinding.Transfer } => HirOp.Group,
-        ConversionKoto { ConversionBinding: ConversionBinding.Borrow or ConversionBinding.Address } => HirOp.Borrow,
-        DereferenceKoto or ConversionKoto { ConversionBinding: ConversionBinding.Follow or ConversionBinding.PayloadFollow or ConversionBinding.PairFollow } => HirOp.Deref,
-        ConversionKoto { ConversionBinding: ConversionBinding.ObjectCreation } => HirOp.Call,
+        LabeledKoto or ParenthesizedKoto => HirOp.Group,
+        ConversionKoto grouped when HirTables.Conversion(grouped) is ConversionBinding.Identity or ConversionBinding.Transfer => HirOp.Group,
+        ConversionKoto borrow when HirTables.Conversion(borrow) is ConversionBinding.Borrow or ConversionBinding.Address => HirOp.Borrow,
+        DereferenceKoto => HirOp.Deref,
+        ConversionKoto selected when HirTables.Conversion(selected) is ConversionBinding.Follow or ConversionBinding.PayloadFollow or ConversionBinding.PairFollow => HirOp.Deref,
+        ConversionKoto creation when HirTables.Conversion(creation) == ConversionBinding.ObjectCreation => HirOp.Call,
         ConversionKoto => HirOp.Convert,
         TupleLiteralKoto or ArrayLiteralKoto => HirOp.Aggregate,
         DictionaryLiteralKoto => HirOp.DictionaryLiteral,
@@ -213,7 +215,7 @@ public sealed partial class Binding
                 case MatchKoto:
                     return node.SelectionRole == SelectionRole.Pattern ? HirPosition.Pattern : position;
                 case ForKoto loop:
-                    return ReferenceEquals(node, loop.Iterable) || ReferenceEquals(node, loop.Body) || ReferenceEquals(node, loop.Iteration?.Receiver) || ReferenceEquals(node, loop.Iteration?.Subject) ? position : HirPosition.None;
+                    return ReferenceEquals(node, loop.Iterable) || ReferenceEquals(node, loop.Body) || ReferenceEquals(node, HirTables.Iteration(loop)?.Receiver) || ReferenceEquals(node, HirTables.Iteration(loop)?.Subject) ? position : HirPosition.None;
                 case InvocationKoto or MacroKoto:
                     return binding.Covers(parent, node) ? position | HirPosition.Covered : position;
                 case GenericsKoto:

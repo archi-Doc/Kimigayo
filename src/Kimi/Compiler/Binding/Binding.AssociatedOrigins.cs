@@ -193,7 +193,7 @@ public sealed partial class Binding
                 }
 
                 Complete(syntax, BoundType.Unit);
-                syntax.BoundOrigin = origin;
+                HirTables.WriteMeaning(syntax, origin);
             }
         }
     }

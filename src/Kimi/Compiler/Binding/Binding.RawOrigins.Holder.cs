@@ -6,8 +6,9 @@ namespace Kimi.Compiler;
 
 // Raw Origins, owning raw layers (`during self`; SPEC 5.7 Reading and Writing a Field; DECISIONS BU-24, R4-M105, R7-M195; contract in
 // Binding.RawOrigins.cs): a Type holding one in inline storage (HoldsHolder), the layer a Place's stored part holds (HolderPlace), the
-// layer read and written as `raw/T` (ReadHolder, ReplaceHolder), and whether a write puts a pointer in a layer (JudgeHolderWrite). An
-// exclusive borrow of its Place is PlaceAuthority's verdict (OwningLayerBorrow, SPEC 5.7 J4), never an access verdict here.
+// layer read and written as `raw/T` (ReadHolder, ReplaceHolder), and whether a write puts a pointer in a layer (WritesHolder, which
+// JudgeHolderWrite records at a write expression and the standard `set` bridge reads). An exclusive borrow of its Place is
+// PlaceAuthority's verdict (OwningLayerBorrow, SPEC 5.7 J4), never an access verdict here.
 public sealed partial class Binding
 {
     // Whether a Type holds a `during self` layer in its inline storage: the layer, or a Tuple or fixed array with a component holding one
@@ -91,13 +92,18 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 5.7 Writing a Field (DECISIONS R7-M195): a write of `source` to storage whose Type `stored` is or holds a layer (an `=`'s
-    // HolderPlace, a Case payload's stored Type, a Field's declared Type at its initializer) needs an unsafe context unless it puts null in
-    // every layer (NonNullAtLayers). The verdict, true or false, is `at`'s HolderWrite, which the unsafe-context rule reads
-    // (RequiresUnsafe). It records nothing: the source fits the layer's raw/T (ReadHolder), so no relation forms.
+    // SPEC 5.7 Writing a Field, 5 (DECISIONS R7-M195): whether a write of `source` to storage whose Type `stored` is or holds a layer
+    // needs an unsafe context: it puts a source other than the null literal in a layer (NonNullAtLayers). A write no expression states
+    // (`source` null: the standard `set` bridge's input, SPEC 11.9.2) puts a value in every layer. The rule's one judgment.
+    private bool WritesHolder(BoundType stored, Koto? source)
+        => this.HoldsHolder(stored) && (source is null || this.NonNullAtLayers(stored, source) is not null);
+
+    // The judgment at a write expression (an `=`'s HolderPlace, a Case payload's stored Type, a Field's declared Type at its initializer):
+    // `at`'s HolderWrite, which the unsafe-context rule reads (RequiresUnsafe). It records nothing: the source fits the layer's raw/T
+    // (ReadHolder), so no relation forms.
     private bool JudgeHolderWrite(BoundType stored, Koto source, Koto at)
     {
-        var write = this.NonNullAtLayers(stored, source) is not null;
+        var write = this.WritesHolder(stored, source);
         HirTables.WriteHolderWrite(at, write);
         return write;
     }

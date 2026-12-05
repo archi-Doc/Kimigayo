@@ -276,10 +276,8 @@ public sealed partial class Binding
             var receiver = new EvaluatedKoto(source.Left);
             var length = new MemberAccessKoto(source, receiver, new IdentifierNameKoto(source, "length"));
             receiver.Parent = length;
-            call = new InvocationKoto(source, [source.Right, length])
-            {
-                CallStorage = new() { Evaluated = 1 }, // The length argument.
-            };
+            call = new InvocationKoto(source, [source.Right, length]);
+            HirTables.WriteCallStorage(call, new() { Evaluated = 1 }); // The length argument.
             this.resolvedKeys[source] = call;
         }
 
@@ -287,7 +285,8 @@ public sealed partial class Binding
         var target = this.PositionSyntaxMember(range ? "resolvedRange" : "resolved");
 
         // The plan made with the call (Evaluated, above), which ResetSynthetic keeps: the pin is written on it every pass.
-        call.CallStorage!.Pin = new(target, null, null, Unrestricted: true, call.CallStorage.PinnedTypes([key]), null);
+        var plan = HirTables.CallStorage(call)!;
+        plan.Pin = new(target, null, null, Unrestricted: true, plan.PinnedTypes([key]), null);
         this.ResetSynthetic(call);
         this.ResetSynthetic(lengthArgument);
         this.ResetSynthetic(lengthArgument.Left);
@@ -528,7 +527,12 @@ public sealed partial class Binding
         }
 
         var target = this.PositionSyntaxMember(name);
-        var plan = call.CallStorage ??= new();
+        var plan = HirTables.CallStorage(call);
+        if (plan is null)
+        {
+            HirTables.WriteCallStorage(call, plan = new());
+        }
+
         plan.Pin = new(target, null, null, Unrestricted: true, plan.PinnedTypes(firstType is null ? secondType is null ? [] : [secondType] : secondType is null ? [firstType] : [firstType, secondType]), null);
 
         this.ResetSynthetic(call);

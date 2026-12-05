@@ -2412,7 +2412,14 @@ public sealed partial class MirBorrowsTest
     [InlineData("rcRawRef", "")] // V (S2-h2): p is a raw argument whose layer states no Origin, so out's referent keeps nothing through it, the Origin inside its pointee included. A2: 10:5.
     [InlineData("rcRawFit", "")] // V (S2-h2): s, a (raw/u8, i32), cannot hold a ref/i32, and its raw element holds a value only at an owning raw layer's pointee. A2: 8:5.
     [InlineData("rcAll1", "")] // V (S2-h2, h4): stS retains nothing through t.0's raw layer stating no Origin, and c2 cannot hold v; r, which may hold v through t.1, is unused after y = 5. Before B1b's A5 reader fix 12:5 (PastEntry's All fallback past the Address layer, M's raw-c ruling 57 item 4).
-    [InlineData("i5V", "9:5; 9:13")] // V, a defect row outside the C plan (RC-F27 item 3): zs retains the iterator's own uniq Loan past next() over Array<ref/i32>; open issue, owner Middle (provisional, M 13:55).
+    [InlineData("i5V", "")] // V (14.6.2; 15.6.4, S2-h2; 15.3.5): next writes only its iterator, through a raw layer stating no Origin that adds no reach and a Loan Field that has no address, and zs, which carries y's Loan, is unused after y = 3. FIRST C1d: 9:5 and 9:13 went (PLAN G1742's route).
+    [InlineData("i5Late", "9:5")] // I at 9:5 (15.6): z reaches zs, so zs carries y's Loan and is read after y = 3; the read conflicts with nothing (14.6.2, as i5V).
+    [InlineData("i5InLoop", "9:9; 9:17")] // I at the read (14.6.2: a Loan that conflicts with the next `next` makes the back edge an error).
+    [InlineData("e3ForRefItemBad", "8:5")] // I at 8:5 (15.6): x = 5 while zs carries x's Loan, written through a non-raw element; 9:10 went at C1d (14.6.2).
+    [InlineData("elemLoan", "")] // V (15.3.5: the Loan Field has no address and grants no access; 15.6.4, S2-h2: p adds no reach): it is unused after next. FIRST C1d (14:10 before).
+    [InlineData("caseRemV", "")] // V, as elemLoan, the raw layer in Slot<E>.At(raw/E), a Case payload. FIRST C1d (17:10 before).
+    [InlineData("baseRemV", "")] // V, as elemLoan, the raw layer in the base clause Holder<raw/E>. FIRST C1d (15:10 before).
+    [InlineData("elemLoanBad", "14:5")] // I at 14:5 (15.3.5: Loan.init keeps the borrow's dependency while it is used at 15).
     [InlineData("i2Raw", "4:5")] // I at 4:5 (I2; 15.6.4): ArrayUniqIterator's UniqRemainder keeps zs's Loan by its Loan Field, never by a raw layer, and it is used after the append.
     [InlineData("i12", "33:5")] // I at 33:5 (S1-h11, h14; 15.3.5): Buffer's owning layer's pointee is stored content holding x's Loan, used after x = 2.
     [InlineData("adv1", "9:5")] // I at 9:5 (15.6.4): target's `ref/i32 during anchor` keeps anchor's Loan by its Origin, beside the raw element.
@@ -3354,6 +3361,119 @@ public sealed partial class MirBorrowsTest
                 y = 3
 
             i05()
+            """,
+        ["i5Late"] = """
+            func inspect<T>(value: T) => ()
+
+            func i05()
+                var x: i32 = 0
+                var y: i32 = 1
+                var zs: Array<ref/i32> = [x@ref]
+                for z in zs@uniq
+                    z@follow = y@ref
+                y = 3
+                inspect(zs[0])
+
+            i05()
+            """,
+        ["i5InLoop"] = """
+            func inspect<T>(value: T) => ()
+
+            func i05()
+                var x: i32 = 0
+                var y: i32 = 1
+                var zs: Array<ref/i32> = [x@ref]
+                for z in zs@uniq
+                    z@follow = y@ref
+                    inspect(zs[0])
+                y = 3
+
+            i05()
+            """,
+        ["e3ForRefItemBad"] = """
+            func useT<T>(value: ref/T) => ()
+            func e3ForRefItemBad()
+                var x: i32 = 1
+                var w: i32 = 2
+                var zs: Array<(raw/i32, ref/i32)> = [(null, w@ref)]
+                for z in zs@uniq
+                    z@follow = (null, x@ref)
+                x = 5
+                useT(zs@ref)
+            public func main() => ()
+            """,
+        ["elemLoan"] = """
+            func useT<T>(value: ref/T) => ()
+            struct It<E> {source}
+                let loan: Loan<uniq/E during source>
+                var p: raw/E
+                public init(value: uniq/E during source)
+                    self.loan = Loan<uniq/E during source>.init(value)
+                    self.p = null
+                public func next(self: uniq/Self) -> Option<uniq/E during source> => .None
+            func probe()
+                var w: i32 = 2
+                var zs: [1 of ref/i32] = [w@ref]
+                var it = It<ref/i32>.init(zs[0]@uniq)
+                _ = it.next()
+                useT(zs@ref)
+            public func main() => ()
+            """,
+        ["caseRemV"] = """
+            func useT<T>(value: ref/T) => ()
+            enum Slot<E>
+                Empty
+                At(raw/E)
+            struct It<E> {source}
+                let loan: Loan<uniq/E during source>
+                var p: Slot<E>
+                public init(value: uniq/E during source)
+                    self.loan = Loan<uniq/E during source>.init(value)
+                    self.p = .Empty
+                public func next(self: uniq/Self) -> Option<uniq/E during source> => .None
+            func caseRem()
+                var w: i32 = 2
+                var zs: [1 of ref/i32] = [w@ref]
+                var it = It<ref/i32>.init(zs[0]@uniq)
+                _ = it.next()
+                useT(zs@ref)
+            public func main() => ()
+            """,
+        ["baseRemV"] = """
+            func useT<T>(value: ref/T) => ()
+            public open struct Holder<T>
+                public var p: T
+                public init(p: T) => self.p = p@move
+            struct It<E> {source} : Holder<raw/E>
+                let loan: Loan<uniq/E during source>
+                public init(value: uniq/E during source) : base(null)
+                    self.loan = Loan<uniq/E during source>.init(value)
+                public func next(self: uniq/Self) -> Option<uniq/E during source> => .None
+            func baseRem()
+                var w: i32 = 2
+                var zs: [1 of ref/i32] = [w@ref]
+                var it = It<ref/i32>.init(zs[0]@uniq)
+                _ = it.next()
+                useT(zs@ref)
+            public func main() => ()
+            """,
+        ["elemLoanBad"] = """
+            func useT<T>(value: ref/T) => ()
+            struct It<E> {source}
+                let loan: Loan<uniq/E during source>
+                var p: raw/E
+                public init(value: uniq/E during source)
+                    self.loan = Loan<uniq/E during source>.init(value)
+                    self.p = null
+                public func next(self: uniq/Self) -> Option<uniq/E during source> => .None
+            func probe()
+                var w: i32 = 2
+                var v: i32 = 3
+                var zs: [1 of ref/i32] = [w@ref]
+                var it = It<ref/i32>.init(zs[0]@uniq)
+                zs[0] = v@ref
+                _ = it.next()
+            public func main() => ()
             """,
         ["i2Raw"] = """
             func g()

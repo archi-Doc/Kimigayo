@@ -219,7 +219,7 @@ public sealed partial class Binding
     private Koto? CallableArgument(Koto use, IsKoto clause)
     {
         if (use is not InvocationKoto invocation || this.CallOf(invocation) is not { Target.Declaration: FunctionKoto function } plan ||
-            clause.BoundConstraint?.Subject is not { Kind: BoundTypeKind.Parameter, Symbol: { } slot })
+            HirTables.Constraint(clause)?.Subject is not { Kind: BoundTypeKind.Parameter, Symbol: { } slot })
         {
             return null;
         }
@@ -482,7 +482,7 @@ public sealed partial class Binding
             return false;
         }
 
-        return this.PremiseClause(use.Use, declaration) is { BoundConstraint: { } premise } && this.FailPremise(environment, premise, declaration);
+        return this.PremiseClause(use.Use, declaration) is { } clause && HirTables.Constraint(clause) is { } premise && this.FailPremise(environment, premise, declaration);
     }
 
     // The premise clause of `declaration` a node lies in, if any (a projection use in a premise's side).
@@ -518,7 +518,7 @@ public sealed partial class Binding
                     this.RequireConstraint(test, proof.Value, mode);
                     if (proof != ConstraintProof.Proven)
                     {
-                        test.BoundRuntimeTest = null;
+                        HirTables.WriteRuntimeTest(test, null);
                     }
                 }
             }
@@ -533,12 +533,12 @@ public sealed partial class Binding
         var changed = false;
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is IsKoto { BoundConstraint.HasUnresolved: true } pending && PendingDeclaration(pending) is { } owner)
+            if (this.nodes[i] is IsKoto pending && HirTables.Constraint(pending) is { HasUnresolved: true } && PendingDeclaration(pending) is { } owner)
             {
                 // In the declaration's scope: a conditional target is bound in its Type's, never under the conformance's premises.
                 var previous = owner.BindingState;
                 var pendingFrame = this.BeginConsultation(pending);
-                var pendingProof = this.ProveConstraint(pending.BoundConstraint!, this.ConstraintScope(owner), pending);
+                var pendingProof = this.ProveConstraint(HirTables.Constraint(pending)!, this.ConstraintScope(owner), pending);
                 if (pendingProof == ConstraintProof.Proven)
                 {
                     pendingProof = ConstraintProof.Unknown;
@@ -555,7 +555,7 @@ public sealed partial class Binding
                 changed |= previous != owner.BindingState;
             }
 
-            if (this.nodes[i] is IsKoto { BindingState: BindingState.Invalid, BoundConstraint: { } failedConstraint, Parent: DeclarationContainerKoto implementation } failed && DeclaresConformance(failed) && this.InvalidConstraintRequirement(failedConstraint))
+            if (this.nodes[i] is IsKoto { BindingState: BindingState.Invalid, Parent: DeclarationContainerKoto implementation } failed && HirTables.Constraint(failed) is { } failedConstraint && DeclaresConformance(failed) && this.InvalidConstraintRequirement(failedConstraint))
             {
                 // An invalid required declaration invalidates the implementing Type.
                 // A path-local witness failure must preserve independent conformances.
@@ -606,7 +606,7 @@ public sealed partial class Binding
     // with no closed part, is not judged. True when the container's state changed.
     private bool ValidateClosedClause(Koto node, BindingMode mode)
     {
-        if (node is not IsKoto { Parent: DeclarationContainerKoto container, BoundConstraint: { } constraint, Left.BoundType: { } subject } clause ||
+        if (node is not IsKoto { Parent: DeclarationContainerKoto container, Left.BoundType: { } subject } clause || HirTables.Constraint(clause) is not { } constraint ||
             container is not (StructKoto or EnumKoto or ContractKoto) || this.RolePart(clause, constraint, RoleColumn.Closed) is not { } closed)
         {
             return false;
@@ -627,7 +627,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.nodes.Count; i++)
         {
             var node = this.nodes[i];
-            if (node is IsKoto { BoundConstraint: { } constraint } clause && clause.Parent is not ContractKoto && clause.Left.BoundType?.Kind != BoundTypeKind.AssociatedProjection && !(this.copyDeclarations.TryGetValue(clause, out var copy) && copy.Active) && clause.Left.BoundSymbol is not { IsGenericInput: true })
+            if (node is IsKoto { Parent: not ContractKoto } clause && HirTables.Constraint(clause) is { } constraint && clause.Left.BoundType?.Kind != BoundTypeKind.AssociatedProjection && !(this.copyDeclarations.TryGetValue(clause, out var copy) && copy.Active) && clause.Left.BoundSymbol is not { IsGenericInput: true })
             {
                 var frame = this.BeginConsultation(clause);
                 this.RequireConstraintInFrame(clause, this.ProveConstraint(constraint, this.ConstraintScope(clause), clause), mode, frame);
@@ -705,7 +705,7 @@ public sealed partial class Binding
             // Invalid type formation in a clause must not remain available as evidence.
             for (var parent = node.Parent; parent is not null; parent = parent.Parent)
             {
-                if (parent is IsKoto { BoundConstraint: { } fact } && scope.Constraints is { } environment)
+                if (parent is IsKoto clause && HirTables.Constraint(clause) is { } fact && scope.Constraints is { } environment)
                 {
                     // R7-C3: the clause's own judgment fails its premise; a conformance binding's clause is no premise (not in Facts:
                     // FailPremise does nothing), its failure being its path's state (design-c31b §3 (c)).
@@ -778,7 +778,7 @@ public sealed partial class Binding
             for (var j = 0; j < container.ConstraintNodes.Count; j++)
             {
                 var clause = container.ConstraintNodes[j];
-                if (clause.BoundConstraint is { } bound && this.RolePart(clause, bound, RoleColumn.Formed) is { } formed &&
+                if (HirTables.Constraint(clause) is { } bound && this.RolePart(clause, bound, RoleColumn.Formed) is { } formed &&
                     this.ConditionNames(formed, origins[i].Origin))
                 {
                     return true;

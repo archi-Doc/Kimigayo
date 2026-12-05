@@ -70,7 +70,7 @@ public sealed partial class Binding
         for (var i = 0; i < clauses.Count; i++)
         {
             var constraint = (IsKoto)clauses[i];
-            var bound = constraint.BoundConstraint;
+            var bound = HirTables.Constraint(constraint);
             // Formation of a Contract reference or a Type occurrence judges a declaration clause's formed part (SPEC 6.1.4, 8.4.3; RolePart): a
             // Contract's reference input conditions, never its implementation requirements, obligations of a conforming Self; a Type
             // declaration's input conditions and specifications, never its closed conditions or conformances, its own obligations. An
@@ -141,7 +141,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < clauses.Count; i++)
         {
-            if (clauses[i] is not IsKoto { BoundConstraint: { HasUnresolved: false } bound })
+            if (clauses[i] is not IsKoto clause || HirTables.Constraint(clause) is not { HasUnresolved: false } bound)
             {
                 continue;
             }

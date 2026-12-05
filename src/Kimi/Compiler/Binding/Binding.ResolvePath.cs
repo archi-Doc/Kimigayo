@@ -248,7 +248,7 @@ public sealed partial class Binding
     // publication of a use is in UseRow's row (NamePath's and the walk's left), so the column stores no row. A failing end (Unresolved,
     // Ambiguous, Refused) carries the step its walk failed at when that is not the use (`failed`: FailingSteps), which PublishedStep reads
     // back. SPEC 23.1.2: an Unresolved end's lookup read the container its failing step searched (`searched`), so one left unresolved or
-    // kept as a recovery (a container SyntaxNesting emptied, DECISIONS BU-112) is the use's one read at each publication, in FailBaseRule's
+    // kept as a recovery (a container SyntaxNesting emptied, DECISIONS BU-112) is the use's one read at each publication, in ReadForFailure's
     // form, so the frame a later publication runs in reads it too (RecordRead).
     private void PublishUse(Koto use, PathEnd end, BindingSymbol? symbol, Koto? failed, BindingSymbol? searched)
     {
@@ -652,7 +652,7 @@ public sealed partial class Binding
 
         if (found.Kind != BindingSymbolKind.Function && this.DeclaredValueType(found) is { } declared)
         {
-            valueType = this.PartType(declared, side.Selection.DeclaringType ?? receiver);
+            valueType = this.KeptType(declared, side.Selection.DeclaringType ?? receiver);
         }
 
         return found;
@@ -759,7 +759,7 @@ public sealed partial class Binding
                 }
 
                 walkFrom = outer;
-                walkReceiver = this.DeclaredValueType(start) is { } declared && (type ?? this.OwnType(qualifier!)) is { } owner ? this.PartType(declared, owner) : null;
+                walkReceiver = this.DeclaredValueType(start) is { } declared && (type ?? this.OwnType(qualifier!)) is { } owner ? this.KeptType(declared, owner) : null;
                 return LeftValueKind.Possible;
             }
 

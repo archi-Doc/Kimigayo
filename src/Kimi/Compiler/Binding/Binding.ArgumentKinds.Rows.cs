@@ -249,7 +249,7 @@ public sealed partial class Binding
             var clauses = CandidateClauses(solution.Binder, solution.SlotOwner, list);
             for (var c = 0; clauses is not null && c < clauses.Count; c++)
             {
-                if (clauses[c] is IsKoto { BoundConstraint: { } constraint })
+                if (clauses[c] is IsKoto clause && HirTables.Constraint(clause) is { } constraint)
                 {
                     this.AddConstraintNames(constraint, solution, ref blocked);
                 }

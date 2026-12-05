@@ -625,7 +625,7 @@ public sealed partial class Binding
 
             if (call is not null)
             {
-                call.CallStorage = null;
+                HirTables.WriteCallStorage(call, null);
             }
 
             if (inferred)
@@ -850,9 +850,9 @@ public sealed partial class Binding
             var completed = fit == CandidateApplicability.Error ? null : this.PropagateBound(source, type) ?? this.BindNode(source, scope, type);
 
             // SPEC 5.7 Writing a Field, 23.1.2 (DECISIONS R7-M195): the construction writes each payload's layers, so one putting a pointer
-            // in a layer makes it need an unsafe context (JudgeHolderWrite at the construction, its first such payload deciding), a failed
-            // part being no evidence (NonNullAtLayers).
-            if (!writes && this.HoldsHolder(stored))
+            // in a layer makes it need an unsafe context (JudgeHolderWrite at the construction, its first such payload deciding; a payload
+            // holding no layer writes none, WritesHolder), a failed part being no evidence (NonNullAtLayers).
+            if (!writes)
             {
                 writes = this.JudgeHolderWrite(stored, source, use);
             }
@@ -933,11 +933,13 @@ public sealed partial class Binding
 
             this.CompleteEnumOrigins(use, plan);
 
-            if (plan.Case.Symbol.Declaration.BindingState != BindingState.Resolved ||
-                plan.Case.Owner.Declaration.BindingState != BindingState.Resolved || this.InvalidDeclarationContext(plan.Case.Owner.Declaration))
+            // SPEC 23.1.2: a construction of a Case whose declaration, enum or declaration context failed has that failed node as its input.
+            if ((plan.Case.Symbol.Declaration.BindingState != BindingState.Resolved ? plan.Case.Symbol.Declaration
+                : plan.Case.Owner.Declaration.BindingState != BindingState.Resolved ? plan.Case.Owner.Declaration
+                : this.InvalidDeclarationContextCause(plan.Case.Owner.Declaration)) is { } failed)
             {
                 plan.IsValid = false;
-                this.Fail(use, BindingFailure.InvalidTypeFormation);
+                this.Record(use, BindingFailure.InvalidTypeFormation, this.FailedInput(failed) is { } input ? [input] : []);
                 continue;
             }
 

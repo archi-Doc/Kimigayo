@@ -245,13 +245,17 @@ public sealed partial class Binding
     private SourceRef FactSite(Koto at) => SourceRef.Written(at) is { Id: > 0 } site ? site
         : throw new InvalidOperationException("A fact's site is a node no numbering or semantic write reached (InternalInvariant; DECISIONS R7-M152).");
 
-    // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when its own requirement rests on the
-    // node's recorded inputs (IsDerived, rule W), or, where it does not, when it names a cause whose own record is missing information
-    // (MissingInformationCause, R7-M62); else direct (SPEC 23.1.2).
+    // SPEC 23.1.2 (PLAN G1141): a part a check read as its problem's input, a Cause fact, where the part failed (not resolved, or a
+    // recovery); none where it holds, so a Stated problem names only its failed inputs (InputsOf).
+    private ProblemFact? FailedInput(Koto? part)
+        => part is not null && this.IsUnresolvedPrerequisite(part) ? new(ProblemFactKind.Cause, this.FactSite(part), -1) : null;
+
+    // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when IsDerived derives it by what its
+    // requirement's Inputs column names, else direct (SPEC 23.1.2).
     private void CollectProblem(Koto node, BindingFailure failure, DiagnosticCode code, int problem)
     {
         BindingIssue issue = new(node, code) { Failure = failure, Problem = problem };
-        (this.IsDerived(node, issue) || this.MissingInformationCause(issue) is not null ? this.derivedIssues : this.issues).Add(issue);
+        (this.IsDerived(node, issue) ? this.derivedIssues : this.issues).Add(issue);
     }
 
     // The summary's walk (DIAGNOSTICS 4.3, several problems of one node): each problem of a failed node but its slot's own issue is an issue of
@@ -346,6 +350,10 @@ public sealed partial class Binding
                 break;
             case BindingFailure.InvalidTypeFormation when this.FactOf(index, ProblemFactKind.Count) is not null:
                 this.ReportArity(node, store, index, problem);
+                break;
+            case BindingFailure.InvalidTypeFormation when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 0 } judged]:
+                // Role 0, "declaration": the base a sealed, inaccessible or uncovered base clause judged (ValidateBaseDeclaration, SPEC 6.2.2).
+                node.ReportIn(store, problem.Requirement, problem.Code, related: [("declaration", this.compilation.SyntaxOf(judged.Site), "base declaration")], condition: problem.Condition);
                 break;
             case BindingFailure.Capture or BindingFailure.TransferRequired or BindingFailure.InvalidAssignment or BindingFailure.Duplicate
                 when this.FactOf(index, ProblemFactKind.Span) is not null && this.FactOf(index, ProblemFactKind.Reason) is not null:

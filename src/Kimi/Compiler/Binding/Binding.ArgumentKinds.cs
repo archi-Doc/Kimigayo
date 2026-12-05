@@ -751,7 +751,9 @@ public sealed partial class Binding
         var valid = true;
         if (source is ArrayLiteralKoto { FillLength: { } length } fill)
         {
-            valid = (fill.FillCount = this.BindLength(length, scope)) is not null;
+            var bound = this.BindLength(length, scope);
+            HirTables.WriteFillCount(fill, bound);
+            valid = bound is not null;
         }
 
         for (var i = 0; i < count; i++)

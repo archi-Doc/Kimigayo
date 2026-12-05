@@ -84,20 +84,21 @@ public sealed partial class TyCtxtTest
         Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.Holdings(type, null, null, [], [])).Message, StringComparison.Ordinal);
     }
 
-    // SPEC 5.7, 5.2.1 condition 3, 8.1.1: a raw layer's entries through its stored part, by its step (StepOf; rows 12,
-    // 13 with and without an Origin argument, 14 and 15); a declaration's mark at any depth (N7), where a parameter's layer is row 11.
+    // SPEC 5.7, 5.2.1 condition 3, 8.1.1, 15.6.4: a raw layer's entries through its stored part, by its step (StepOf; rows 12, 13 with
+    // and without an Origin argument, 14 and 15); a layer stating no Origin is row 11 at any depth, whoever wrote it (raw-c C1d: no
+    // declaration's mark, N7).
     [Fact]
     public void ARawLayerHoldsByItsStoredStep()
     {
         var (c, p) = HoldingsLayers();
-        Assert.Equal("u8 Address Any Raw", ShownAt(c, p["plain"], 1, []));
+        Assert.Equal("u8 Address Its Raw", ShownAt(c, p["plain"], 1, []));
         var deep = c.Types.StoredParts(p["plain"], out _)[2]!;
-        Assert.Equal("u8 Address Any Raw", Shown(Entries(c, deep.Components[0], null, null)));
-        Assert.Equal("u8 Address Any Raw", ShownAt(c, p["cell"], 0, [1]));
+        Assert.Equal("u8 Address Its Raw", Shown(Entries(c, deep.Components[0], null, null)));
+        Assert.Equal("u8 Address Its Raw", ShownAt(c, p["cell"], 0, [1]));
         Assert.Equal("i64 Own Its Raw; bool Own Its Raw", ShownAt(c, p["selfOnly"], 0, []));
         Assert.Equal("i64 Own Its Raw; - Own AnyOf Raw, ExclusiveOrigin holder", ShownAt(c, p["selfOrigin"], 0, []));
-        Assert.Equal("i32 Address Any Raw", ShownAt(c, p["refSlot"], 1, []));
-        Assert.Equal("i64 Address Any Raw", ShownAt(c, p["uniqSlot"], 1, []));
+        Assert.Equal("i32 Address Its Raw", ShownAt(c, p["refSlot"], 1, []));
+        Assert.Equal("i64 Address Its Raw", ShownAt(c, p["uniqSlot"], 1, []));
     }
 
     // DECISIONS BU-58 (rows moved from TyCtxtTest's two WrittenAt tests, which raw-c C1c deleted with WrittenAt): a stored part's entries
@@ -151,8 +152,7 @@ public sealed partial class TyCtxtTest
         Assert.Equal("- Inline Any", Shown(Entries(c, null, null, null)));
     }
 
-    // A Closure's environment bindings as its body sees them; a captured raw layer no declaration wrote is row 11 (`RawStated` false), dev's
-    // answer, which a Closure's Type keeps, since Unstated marks only kept parts.
+    // A Closure's environment bindings as its body sees them; a captured raw layer is row 11, as any raw layer stating no Origin.
     [Fact]
     public void AClosuresBindingsAreItsParts()
     {
@@ -291,7 +291,7 @@ public sealed partial class TyCtxtTest
         return locals;
     }
 
-    // A stored part's raw layers at inline positions: each one's entries against RawStated; the number of layers.
+    // A stored part's raw layers at inline positions: each one's entries, a raw layer's entry never Any; the number of layers.
     private static int StoredLayers(TyCtxt types, BoundType instance, int part, BoundType type, int[] positions, List<Hold> into)
     {
         if (type.Semantics == SemanticsKind.Raw)
@@ -299,7 +299,7 @@ public sealed partial class TyCtxtTest
             var written = HeldWritten(types, instance, part, positions);
             into.Clear();
             Assert.True(types.Holdings(type, written, instance, [], into));
-            Assert.Equal(into[0].Step == HoldStep.Address && TyCtxt.RawStated(type), into[0].Holds == HoldContent.Any);
+            Assert.NotEqual(HoldContent.Any, into[0].Holds);
             return 1;
         }
 

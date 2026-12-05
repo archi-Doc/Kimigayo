@@ -231,8 +231,9 @@ public sealed partial class Binding
             var lengths = entry.Lengths;
             Array.Clear(arguments);
             Array.Clear(lengths);
-            var closed = true;
+            var closed = true; // Every argument but a failed length closed.
             Koto? failed = null;
+            Koto? failedLength = null;
             var scope = this.scopes[function];
             for (var i = 0; i < arguments.Length; i++)
             {
@@ -240,7 +241,8 @@ public sealed partial class Binding
                 if (this.IsLengthArgument(function.GenericArguments[i], scope))
                 {
                     lengths[i] = this.BindLength(function.GenericArguments[i], scope);
-                    closed &= lengths[i] is { IsConstant: true };
+                    closed &= lengths[i] is null or { IsConstant: true };
+                    failedLength ??= lengths[i] is null ? function.GenericArguments[i] : null;
                 }
                 else
                 {
@@ -255,9 +257,10 @@ public sealed partial class Binding
                 continue; // SPEC 23.1.2: the closedness verdict over an argument that failed to bind.
             }
 
-            if (!closed)
+            // SPEC 23.1.2: a length argument that failed to bind is the verdict's input where every other argument is closed.
+            if (!closed || failedLength is not null)
             {
-                this.Fail(function, BindingFailure.InvalidTypeFormation);
+                this.Record(function, BindingFailure.InvalidTypeFormation, closed && this.FailedInput(failedLength) is { } input ? [input] : []);
                 continue;
             }
 

@@ -115,8 +115,9 @@ public sealed partial class Binding
         }
 
         var captures = member.Kind == OwnedMemberKind.Capture ? BoundClosure.Of(subject)!.Captures : null;
-        if (captures is not null && origin is not null && captures[member.Ordinal].Source.Declaration is VariableKoto { InitializerKoto: { } initializer } &&
-            KotoHelper.UnwrapParentheses(initializer) is ConversionKoto { ConversionBinding: ConversionBinding.Borrow } borrow && ReferenceEquals(borrow.BoundType?.Origin, origin))
+        var captured = captures is not null && origin is not null && captures[member.Ordinal].Source.Declaration is VariableKoto { InitializerKoto: { } initializer }
+            ? KotoHelper.UnwrapParentheses(initializer) : null;
+        if (captured is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow && ReferenceEquals(borrow.BoundType?.Origin, origin))
         {
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(borrow), 3);
         }
@@ -198,7 +199,7 @@ public sealed partial class Binding
     // by JudgeObligations in Binding.Check's Final prologue, once no body is being bound, so every candidate it reads is complete
     // (RegionValue, CarriedRegion's walk). Its subject is the obligation's Type and the use's published erasure the other half: a function
     // erasure's expected Type is each erasure the use published of it, a try's failure value's first, judged as the failure path's own
-    // check (FailureType withheld, ErasingFailurePath; JudgeDeferredErasure), then the use's own (its ErasedFunctionType over its Type),
+    // check (FailureType withheld, ErasingFailurePath; JudgeDeferredErasure), then the use's own (its HirTables.ErasedType over its Type),
     // an object view's its objectErasures row over its Source, and an obligation whose Type is not that subject (a trial's, or a use that
     // erased nothing at last) records nothing. A function erasure's record facts are judged in the obligation's body (RefutedStatic) and
     // its failure recorded at the converted value as at the literal (FailOwnedConversion); an object view's failure is its Constraint
@@ -228,7 +229,7 @@ public sealed partial class Binding
             plan.FailureType = plan.ErrorFit.Adaptation == HirAdaptation.Erasure ? result : null;
         }
 
-        this.JudgeDeferredErasure(node, actual, node.BoundType, node.ErasedFunctionType, obligation.Body);
+        this.JudgeDeferredErasure(node, actual, node.BoundType, HirTables.ErasedType(node), obligation.Body);
     }
 
     // An erasure's deferred Owned part (JudgeErasedOwned): `subject` into `erased` at `node`, as one use published it, judged where

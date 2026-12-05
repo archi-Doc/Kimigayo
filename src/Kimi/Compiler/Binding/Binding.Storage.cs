@@ -21,9 +21,8 @@ public sealed partial class Binding
     // The stored Types of a struct or enum instance: its declaration's base, Fields and Case payloads under the instance's
     // substitution. They are substituted once per pass after PrepareStorage refilled the declaration, and on every request before; an
     // instance first requested after the last pass on that request. One substitution, two forms (DECISIONS BU-41): the kept parts
-    // (Parts, PartsBase; TyCtxt.StoredParts) with the raw Origins it gives, `self` as Holder and Unstated on each raw layer the declaration
-    // writes without `during` (KeptType, DECISIONS BU-46), each associated projection completed as its subject specifies
-    // (CompleteProjections, DECISIONS BU-50), which the hold walk reads, and AdtDef's view, the same Types
+    // (Parts, PartsBase; TyCtxt.StoredParts) with the raw Origins it gives, `self` as Holder (KeptType), each associated projection
+    // completed as its subject specifies (CompleteProjections, DECISIONS BU-50), which the hold walk reads, and AdtDef's view, the same Types
     // WithoutRawOrigins (DECISIONS BU-24; design-final §15): an erased instance is often the user's own
     // Type (no Origins, or only `static`), so the erasure of an AdtDef stored Type is the stored Type of the erased instance only then
     // (R5-M39). The formation owns its height refusals inside the instance collector's answer frame (Binding.TypeHeight, R7-T1) and,
@@ -66,9 +65,9 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3, 5.7 (DECISIONS BU-50): a stored part's Type under an instance (a Field, a Case payload, a base clause) as a reader
-    // outside a body reads it (a body reads PartTypeIn): its kept part without the Unstated mark, so every reader gets the one
-    // producer's Type (KeptType, its projections completed); null where it does not substitute.
-    internal BoundType? StoredType(Koto syntax, BoundType owner) => WrittenType(syntax) is { } written ? this.PartType(written, owner) : null;
+    // outside a body reads it (a body reads PartTypeIn): its kept part, so every reader gets the one producer's Type (KeptType, its
+    // projections completed); null where it does not substitute.
+    internal BoundType? StoredType(Koto syntax, BoundType owner) => WrittenType(syntax) is { } written ? this.KeptType(written, owner) : null;
 
     // SPEC 15.3.2, 5.7: the struct or enum whose storage contains a node: a stored Field's Type, an enum Case's payload or a base
     // clause, read from OriginOwner and the owners' published members; null for any other position, such as an accessor signature or
@@ -188,20 +187,16 @@ public sealed partial class Binding
     // Substitute's struct lines and SelectionBase read.
     private (BoundType? Part, BoundType? View) KeptPart(Koto syntax, BoundType owner)
     {
-        var part = this.KeptType(syntax, owner);
+        var part = this.StoredType(syntax, owner);
         return (part, this.WithoutRawOrigins(part));
     }
 
-    // The kept part of a declared Field, Case payload or base clause (Substitute; DECISIONS BU-46, BU-50): its written Type with its
-    // completable projections completed (CompleteProjections), then each raw layer it writes without `during` stating Unstated
-    // (WithUnstatedOrigins, the one producer of a Type stating Unstated), then under the instance's substitution, completed again for the
-    // projections whose subjects the substitution closes, then its closures closed in the instance (a stored Field initializer's closure
-    // holds it, DECISIONS BU-60: the closing step is last, on the completed instance); null where it does not substitute or names no Type
-    // (a projection that finally names none, whatever its subject: a dependent of Binding's records, so the instance's storage is Rejected,
+    // The kept part of a declared Field, Case payload or base clause (Substitute; DECISIONS BU-50): its written Type with its completable
+    // projections completed (CompleteProjections), then under the instance's substitution, completed again for the projections whose
+    // subjects the substitution closes, then its closures closed in the instance (a stored Field initializer's closure holds it,
+    // DECISIONS BU-60: the closing step is last, on the completed instance); null where it does not substitute or names no Type (a
+    // projection that finally names none, whatever its subject: a dependent of Binding's records, so the instance's storage is Rejected,
     // DECISIONS BU-38).
-    // `BaseI<Src2<raw/u8>.Item>` is `BaseI<raw/u8>` (SPEC 8.2.3), so its layer is one the declaration writes.
-    private BoundType? KeptType(Koto syntax, BoundType owner) => WrittenType(syntax) is { } written ? this.KeptType(written, owner) : null;
-
     private BoundType? KeptType(BoundType written, BoundType owner)
     {
         if (owner.Symbol is null)
@@ -215,19 +210,16 @@ public sealed partial class Binding
             return null;
         }
 
-        var stored = this.StoredType(this.WithUnstatedOrigins(declared), owner) is { } substituted ? this.CompleteProjections(substituted, declaration) : null;
+        var stored = this.StoredType(declared, owner) is { } substituted ? this.CompleteProjections(substituted, declaration) : null;
         return stored is { ContainsNested: true } ? this.CloseHeldNested(stored, owner) : stored;
     }
 
-    // The read form of a member's declared Type under an instance (StoredType's): KeptType without its marks.
-    private BoundType? PartType(BoundType declared, BoundType owner) => this.WithoutUnstated(this.KeptType(declared, owner));
-
     // SPEC 8.2.3 (DECISIONS BU-50): the read form as a body in `scope` reads it (a member access, a constructor's `self.f` included, a
-    // Case payload's construction and pattern, a stored witness Field and its bridge): PartType normalized there as a call's signature is
+    // Case payload's construction and pattern, a stored witness Field and its bridge): KeptType normalized there as a call's signature is
     // (ContractType), so the use scope's premises complete a projection the storage keeps pending (`HAd<T>`'s `T.Output` is T under
     // `T is PrimitiveInteger`).
     private BoundType? PartTypeIn(BoundType declared, BoundType owner, BindingScope scope)
-        => this.PartType(declared, owner) is { } part ? this.ContractType(part, scope) : null;
+        => this.KeptType(declared, owner) is { } part ? this.ContractType(part, scope) : null;
 
     private BoundType? PartTypeIn(Koto syntax, BoundType owner, BindingScope scope)
         => WrittenType(syntax) is { } written ? this.PartTypeIn(written, owner, scope) : null;
@@ -241,17 +233,15 @@ public sealed partial class Binding
         return type is null ? null : this.ReadHolder(type);
     }
 
-    // SPEC 8.6.1, 5.7 Calls (DECISIONS BU-50): a part with each associated projection replaced by ProjectionSpecification's outcome: a
-    // builtin output or fixed-array iterator Type as it is, a subject's conformance binding as a kept part of the subject (KeptType), so
-    // a raw layer the subject's declaration writes (`Src { Item is raw/u8 }`, a base clause's argument) states Unstated and one the
-    // subject's argument supplies (`Src2<raw/u8>`, `Item is T`) carries the argument's mark; a pending projection (one with an abstract
-    // part, or a binding whose evidence is not ready yet) stays a projection; one that finally names no Type, whatever its subject and
-    // reason (SPEC 8.3.3 so ends an expanding or cyclic specification), makes the part null. A part without an abstract part is its own
-    // result, and a projection is completed after its components, so a subject that is itself a projection is completed first. A
-    // projection is resolved in the scope of the owner's `declaration`, where PrepareStorage binds its parts. A part's result depends on
-    // the part alone in one query (its declaration fixed), so each distinct part is completed once (DECISIONS BU-19, BU-55). PLAN G651 a2
-    // (F2, BU-161; IMPL 21.3.2): the completion runs in a site frame at that declaration where none is open, so a Type past the limit it
-    // forms outside the projections' proofs is refused there.
+    // SPEC 8.6.1 (DECISIONS BU-50): a part with each associated projection replaced by ProjectionSpecification's outcome: a builtin output
+    // or fixed-array iterator Type as it is, a subject's conformance binding as a kept part of the subject (KeptType); a pending
+    // projection (one with an abstract part, or a binding whose evidence is not ready yet) stays a projection; one that finally names no
+    // Type, whatever its subject and reason (SPEC 8.3.3 so ends an expanding or cyclic specification), makes the part null. A part
+    // without an abstract part is its own result, and a projection is completed after its components, so a subject that is itself a
+    // projection is completed first. A projection is resolved in the scope of the owner's `declaration`, where PrepareStorage binds its
+    // parts. A part's result depends on the part alone in one query (its declaration fixed), so each distinct part is completed once
+    // (DECISIONS BU-19, BU-55). PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the completion runs in a site frame at that declaration where
+    // none is open, so a Type past the limit it forms outside the projections' proofs is refused there.
     private BoundType? CompleteProjections(BoundType part, Koto declaration)
     {
         if (!part.HasAbstractPart)
@@ -353,142 +343,6 @@ public sealed partial class Binding
         return this.KeptType(specified, subject);
     }
 
-    // SPEC 5.7 Fits, Calls (DECISIONS BU-46): a declared Type with each raw layer it writes without `during` stating Unstated, the Origin
-    // such a layer counts as stating, so that a kept part tells a layer a declaration writes from one a Type argument supplies at any depth.
-    // Provenance follows the binding: substitution copies a layer with its mark (a Type slot's argument, a component), and a layer formed
-    // from a pair binder's binding reads it through TyCtxt.PairBinding, which keeps the mark (`s/T`, and `s/U` in ApplySemantics). A layer
-    // stating an Origin, an abstract part but a pair binder's application `s/U` (whose `U` the declaration writes; KeptType has completed
-    // the completable projections first, DECISIONS BU-50) and a callable are kept as written; an Unbound layer, a reported error's
-    // dependent, is not marked. A declared part is never a Semantics family (a family
-    // comes only from an expression's adaptation): one is a broken contract. A part's result depends on the part alone, so each distinct
-    // part is marked once per call (DECISIONS BU-19, BU-58).
-    private BoundType WithUnstatedOrigins(BoundType declared)
-    {
-        var query = this.rewrittenParts.Begin(this.storageVersion);
-        try
-        {
-            return this.MarkedParts(declared, query);
-        }
-        finally
-        {
-            this.rewrittenParts.End(query);
-        }
-    }
-
-    // A component's result (WithUnstatedOrigins), each distinct one with components marked once per query; a leaf is cheaper to mark
-    // again than to record.
-    private BoundType MarkedPart(BoundType part, uint query)
-    {
-        if (part.Components.Count == 0)
-        {
-            return this.MarkedParts(part, query);
-        }
-
-        if (!this.rewrittenParts.TryGet(part, query, out var result))
-        {
-            result = this.MarkedParts(part, query);
-            this.rewrittenParts.Set(part, query, result);
-        }
-
-        return result!;
-    }
-
-    // A declared part, its components marked first (WithUnstatedOrigins).
-    private BoundType MarkedParts(BoundType declared, uint query)
-    {
-        if (declared.Kind == BoundTypeKind.SemanticsAdaptation)
-        {
-            throw new InvalidOperationException($"A declared part `{declared}` is a Semantics family (InternalInvariant; DECISIONS BU-46).");
-        }
-
-        if (declared.Components.Count == 0 || (declared.IsAbstract && declared.Kind != BoundTypeKind.SemanticsApplication) ||
-            declared.Kind is BoundTypeKind.Function or BoundTypeKind.Closure or BoundTypeKind.FunctionItem)
-        {
-            return declared;
-        }
-
-        var components = this.RentTypes(declared.Components.Count);
-        try
-        {
-            var changed = false;
-            for (var i = 0; i < declared.Components.Count; i++)
-            {
-                components[i] = this.MarkedPart(declared.Components[i], query);
-                changed |= !ReferenceEquals(components[i], declared.Components[i]);
-            }
-
-            var parts = components.AsSpan(0, declared.Components.Count);
-            if (declared is { IsPointer: true, RawOrigin: null })
-            {
-                return this.types.Pointer(parts[0], BoundOrigin.Unstated);
-            }
-
-            return changed ? this.types.Rebuild(declared, parts, declared.Origin, (BoundOrigin[])declared.OriginArguments) : declared;
-        }
-        finally
-        {
-            this.typeScratch.Return(components, clearArray: true);
-        }
-    }
-
-    // WithUnstatedOrigins' inverse (DECISIONS BU-50): a kept part with each Unstated layer stating no Origin, the Type a body reads, so no
-    // MIR local states Unstated (MirValidator's Local row). Only a part carrying a raw Origin is walked, and a part's result depends on the
-    // part alone, so each distinct part is rewritten once per call (DECISIONS BU-19, PLAN G309).
-    private BoundType? WithoutUnstated(BoundType? kept)
-    {
-        if (kept is null || !kept.CarriesRawOrigin)
-        {
-            return kept;
-        }
-
-        var query = this.rewrittenParts.Begin(this.storageVersion);
-        try
-        {
-            return this.UnmarkedParts(kept, query);
-        }
-        finally
-        {
-            this.rewrittenParts.End(query);
-        }
-    }
-
-    // A component's result (WithoutUnstated), each distinct one carrying a raw Origin, so with components, rewritten once per query.
-    private BoundType UnmarkedPart(BoundType part, uint query)
-    {
-        if (!part.CarriesRawOrigin)
-        {
-            return part;
-        }
-
-        if (!this.rewrittenParts.TryGet(part, query, out var result))
-        {
-            result = this.UnmarkedParts(part, query);
-            this.rewrittenParts.Set(part, query, result);
-        }
-
-        return result!;
-    }
-
-    // A kept part carrying a raw Origin, its components rewritten first (WithoutUnstated).
-    private BoundType UnmarkedParts(BoundType kept, uint query)
-    {
-        var components = this.RentTypes(kept.Components.Count);
-        try
-        {
-            for (var i = 0; i < kept.Components.Count; i++)
-            {
-                components[i] = this.UnmarkedPart(kept.Components[i], query);
-            }
-
-            var parts = components.AsSpan(0, kept.Components.Count);
-            return TyCtxt.RawStated(kept) ? this.types.Pointer(parts[0]) : this.types.Rebuild(kept, parts, kept.Origin, (BoundOrigin[])kept.OriginArguments);
-        }
-        finally
-        {
-            this.typeScratch.Return(components, clearArray: true);
-        }
-    }
-
     // A Case's payload Types under an instance's substitution, with the raw Origins it gives, as one Tuple; null when one does not
     // substitute.
     private BoundType? PayloadTuple(BoundEnumCase selected, BoundType type)
@@ -496,7 +350,7 @@ public sealed partial class Binding
         this.enumPayloadTypes.Clear();
         foreach (var syntax in selected.Payload)
         {
-            if (this.KeptType(syntax, type) is not { } payload)
+            if (this.StoredType(syntax, type) is not { } payload)
             {
                 this.enumPayloadTypes.Clear();
                 return null;

@@ -31,7 +31,13 @@ public sealed partial class Binding
         {
             operations[0] = new(argument, actual, BoundType.String, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: 0);
             ReadOnlySpan<int> mapping = stackalloc int[] { 0 };
-            (call.CallStorage ??= new()).Set(this, target, BoundType.Never, null, mapping, ReadOnlySpan<BoundType?>.Empty, operations: operations.AsSpan(0, 1));
+            var plan = HirTables.CallStorage(call);
+            if (plan is null)
+            {
+                HirTables.WriteCallStorage(call, plan = new());
+            }
+
+            plan.Set(this, target, BoundType.Never, null, mapping, ReadOnlySpan<BoundType?>.Empty, operations: operations.AsSpan(0, 1));
         }
         finally
         {

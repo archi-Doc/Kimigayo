@@ -47,11 +47,12 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     // SPEC 9.1, 9.3, 7.3, 23.1.2 (R7-E2 E2-4's B1; the Front's r1, r1b, r1t): a constructor whose written `self` redeclares the contextual
     // receiver and whose Signature `(i32)` another constructor repeats is invalid, never a compiler defect. Since R7-E2 E2-4b's O-d (b) (B's
     // ruling 2, superseding E2-4's R2.1 B1 (a)) the receiver's problem and the Signature group's each take their own key (RecordNumbered),
-    // so every independent failure is reported (M1: r1 one more record, r1b two) and no InternalInvariant_Kd appears. Distinct Signatures
-    // without a written `self` are valid.
+    // so every independent failure is reported (M1: r1 one more record, r1b two) and no InternalInvariant_Kd appears. The written `self` is
+    // no receiver (SPEC 9.3, 6.3.1), so its duplicate is its one record (G1141-in B1, k8t's form, DECISIONS Q13 class 4:
+    // InvalidTypeFormation_Kd -1 in r1, -2 in r1b). Distinct Signatures without a written `self` are valid.
     [Theory]
-    [InlineData("init(self: i32) => ()\n    init(x: i32) => ()", "2*DuplicateBinding_Kd 1*InvalidTypeFormation_Kd")] // r1
-    [InlineData("init(self: i32) => ()\n    init(self: i32) => ()", "3*DuplicateBinding_Kd 2*InvalidTypeFormation_Kd")] // r1b
+    [InlineData("init(self: i32) => ()\n    init(x: i32) => ()", "2*DuplicateBinding_Kd")] // r1
+    [InlineData("init(self: i32) => ()\n    init(self: i32) => ()", "3*DuplicateBinding_Kd")] // r1b
     [InlineData("init(x: i32) => ()\n    init(y: i64) => ()", "clean")] // r1t
     public void AWrittenSelfInADuplicateConstructorKeepsTheGroupsRecord(string constructors, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("struct S\n    " + constructors + "\npublic func main() => ()\n", "Application"));
@@ -70,7 +71,7 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics.Select(static x => x.Code + string.Concat(x.Related?.Select(static r => ", " + r.Label) ?? []))));
 
     // SPEC 6.1, 9.1, 23.1.2 (R7-E2 E2-3b, the Front's d4): the repeated Name is judged from the two declarations alone, so the later's
-    // initializer's syntax error, which its own binding consulted, does not derive it (IsDerived's JudgedByDeclaredNames row): both are
+    // initializer's syntax error, which its own binding consulted, does not derive it (the Duplicate row's Inputs, Declared): both are
     // reported, as dev's group walk did; the twin with another name reports the syntax error alone.
     [Theory]
     [InlineData("x", "1*DuplicateBinding_Kd 1*ExpectedSyntax_Kd")]
