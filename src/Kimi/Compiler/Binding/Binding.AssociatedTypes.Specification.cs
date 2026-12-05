@@ -119,7 +119,8 @@ public sealed partial class Binding
     // evidence, a path the evidence holds pending (PathConditions) names no Type: the projection stays itself there, its outcome Held (the
     // held mark, EvidenceProjection), and only a judgment that reads that part reads the obligation pending. A formation read uses dev's
     // deferred binding, whose retained obligation the written site's formation proves after the conformance holds. A binding chosen
-    // without a Proven route is Deferred.
+    // without a Proven route is Deferred, except at a receiver holding a value inference has not determined (PendingReceiver; PLAN
+    // G1792, until O-639 (e) A4): there an unproven route gives no Type and the outcome is Undecided.
     private ProjectionOutcome ResolveAssociated(BoundType receiver, BindingSymbol associated, BindingScope scope, QuerySite site, BoundType? qualifier)
     {
         var pending = this.AssociatedEvidencePending;
@@ -188,6 +189,11 @@ public sealed partial class Binding
                 }
 
                 available = (binding, path, selected);
+            }
+            else if (this.PendingReceiver(receiver))
+            {
+                undecided = true; // the route's condition reads a value not determined yet: no Type, as an undecided binding (answer.Undecided above)
+                continue;
             }
 
             conflicting |= unproven is { } other && !this.PathsAgree(other.Binding, binding, receiver, scope, site);
@@ -259,9 +265,21 @@ public sealed partial class Binding
 
     // SPEC 8.5.5, 8.6.3 (R7-C2e2 e2-5b, design R3.3.5, CC-57 item 3): whether `type` is a projection whose binding depends on a missing
     // associated Type of the current definition (ProjectionOutcome.Undecided), the one fact an identification reads as Unknown at that
-    // node (SignatureRelation). No receiver test, no held mark (HeldPair's) and no pass-wide flag decide it.
+    // node (SignatureRelation). No held mark (HeldPair's) and no pass-wide flag decide it, and one receiver test only: ResolveAssociated's
+    // PendingReceiver arm, an unproven route at a receiver holding a value inference has not determined (PLAN G1792, DECISIONS R7-M<n>;
+    // Transitional until O-639 (e) A4).
     private bool UndecidedProjection(BoundType type, BindingScope scope, QuerySite site)
         => type.Kind == BoundTypeKind.AssociatedProjection && this.ProjectionSpecification(type, scope, site).Undecided;
+
+    // SPEC 8.5.5, 8.3.3 Finality (PLAN G1792; DECISIONS R7-M<n>): whether ResolveAssociated's fallback skips an unproven route at
+    // `receiver` because the receiver holds a value inference has not determined (HoldsPendingProjection, BindType's publication predicate):
+    // before its component's request (an Undecided binding) or inside it (a binding the run's hold leaves without a Type). The route's
+    // condition reads that value, so it gives no Type and the outcome is Undecided; the projection stays pending, withheld with its receiver
+    // (C4 rulings 8-9), and each run normalizes it under its hold. Receiver-wide: while the value is undetermined, a route whose condition
+    // reads another argument is skipped too (the fallback is dev's, A4 removes it). The one receiver test that decides Undecided (e2-5b's
+    // contract excepted, UndecidedProjection): the held arm never publishes Undecided (CC-64), so a run's undetermined value shows only here.
+    [Transitional("R7", Reason = "The Deferred fallback's exception at a receiver holding an undetermined value (PLAN G1792), until O-639 (e) A4 deletes the fallback and ProjectionOutcome.Deferred with it.")]
+    private bool PendingReceiver(BoundType receiver) => this.HoldsPendingProjection(receiver);
 
     // SPEC 8.9.2 (DECISIONS BU-50, revised by bu55): two conformance paths of a receiver agree on an associated Type when their bindings are
     // one Type as written or as the receiver's Types. Each binding is in the subject declaration's terms, normalized under its own path's
@@ -284,8 +302,9 @@ public sealed partial class Binding
 
         // R7-C2e2 e2-5b (design R3.3.5, CC-57 item 3, CC-63): no Type because a route the receiver meets has a binding nothing decides
         // yet (a missing associated Type of the current definition, SPEC 8.5.5), published by ResolveAssociated(path) from its own arm,
-        // never from the pass-wide flag or a held path (UndecidedProjection reads it). Pending's contract (the pass's evidence in
-        // progress) is another: neither implies the other.
+        // or, until O-639 (e) A4 (PLAN G1792), by the receiver loop for an unproven route at a receiver holding a value inference has not
+        // determined (PendingReceiver, the one receiver test); never from the pass-wide flag or a held path (UndecidedProjection reads
+        // it). Pending's contract (the pass's evidence in progress) is another: neither implies the other.
         internal bool Undecided { get; init; }
 
         // R7-C2e2 e2-5b T (SPEC 8.6.3, 8.8.2, 8.3.3): the Type comes from a route whose conditions are not Proven at the receiver (the
