@@ -35764,6 +35764,15 @@ Replace with:
     form is decided first; E5-30 item 2). R2, the other InvalidConstraint writers S8 cleared, R1' and the differing pairs go to
     G1141-in (Contracts 460 to B4, the rest to B5b), whose Stated rows are judged by their own Causes (`InputsOf`). The Cause row is
     withdrawn. Arms 1 and 5 stay in `RestsOnNodeInputs` until c2-rw.
+  - **c2-con-3b (B; Q-1086, D-1670; design-c2con3b r1.1 accepted by F's E5-31 to E5-33 and E5-35; supersedes the c2-con-3 bullet's
+    BindFunction parenthetical).** PrepareSpecializations is the one writer
+    of a specialization's verdict: verified (the table), failed (its slot's failure), or resting on a failed part: over its placement
+    Error, a failed argument or a failed restated input, RestsOn is `RestOnPart` (rule W, R7-M61: Invalid, no failure). BindFunction reads only the table: for a
+    specialization outside it, it records nothing and does not complete it (its body is bound); its unreachable anonymous half goes
+    (BindFunction's one caller sends anonymous functions to BindClosure). A rested specialization's parts publish in HIR and its body is
+    built in MIR, as every failed specialization's (PartsVerified). Rejected: a table of judged specializations (a verdict every
+    selection reader filters, for an empty unjudged set); BindFunction reading the slot's shape (a second copy of rule W's test at a
+    consumer, with a catch-all Unsupported).
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
