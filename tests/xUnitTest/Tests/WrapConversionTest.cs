@@ -160,4 +160,13 @@ public class WrapConversionTest
         Assert.Equal(nameof(Kimi.DiagnosticCode.InvalidWrapConversion_Kd), error.Code);
         Assert.Equal("f@wrap<u32>", error.Text);
     }
+
+    // SPEC 13.5.4, 8.2.3, 23.1.2 (PLAN G1141): a wrap whose failing operand's proof rests on a failed premise derives from the premise's
+    // declaration (also through a literal's target proof); wb's target fails whatever `Missing` names, so the wrap keeps its own record.
+    [Theory]
+    [InlineData("i32\n    T is Missing\n    return v@wrap<i32>", "InvalidConstraint_Kd: g<T>(v: T) -> i32\n    T is Missing\n    return v@wrap<i32>|UnresolvedBinding_Kd: Missing")]
+    [InlineData("T\n    T is Missing\n    return 200@wrap<T>", "InvalidConstraint_Kd: g<T>(v: T) -> T\n    T is Missing\n    return 200@wrap<T>|UnresolvedBinding_Kd: Missing")]
+    [InlineData("bool\n    T is Missing\n    return v@wrap<bool>", "InvalidConstraint_Kd: g<T>(v: T) -> bool\n    T is Missing\n    return v@wrap<bool>|UnresolvedBinding_Kd: Missing|InvalidWrapConversion_Kd: v@wrap<bool>")]
+    public void AWrapOverAFailedPremiseIsThatPremisesDependent(string body, string records)
+        => Assert.Equal(records.Split('|'), RawPointerSyntaxTest.Records("func g<T>(v: T) -> " + body));
 }

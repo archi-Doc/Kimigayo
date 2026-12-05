@@ -326,7 +326,7 @@ internal sealed partial class MirBuilder
     {
         if (HirTables.PlaceOf(assignment.Left).Kind is HirPlaceKind.Unset or HirPlaceKind.Value)
         {
-            var property = KotoHelper.UnwrapParentheses(assignment.Left);
+            var property = Designated(assignment.Left);
             if ((CallPlan.Of(compilation.Binding, property, 1) ?? CallPlan.Of(compilation.Binding, property)) is { } setter)
             {
                 this.Call(destination, setter, assignment, assignment.Right, prepared: null);

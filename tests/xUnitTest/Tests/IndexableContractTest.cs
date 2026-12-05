@@ -336,16 +336,19 @@ public class IndexableContractTest
     }
 
     // SPEC 4.7.1: an unfitted literal key could fit both keys, and a string key fits neither: one AmbiguousBinding_Kd at the index
-    // (Binding.Indexers TryBindIndexer).
+    // (Binding.Indexers TryBindIndexer). SPEC 23.1.2 (PLAN G1141): a failed key is the index's input, so the key's own record is the one
+    // record (the index's AmbiguousBinding_Kd derives from it), whether the key fails itself or through its part.
     [Theory]
-    [InlineData("let table = Table.init(3, 4)\nlet a: i32 = table[0]", "table[0]")]
-    [InlineData("let table = Table.init(3, 4)\nlet s: string = \"x\"\nlet a: i32 = table[s]", "table[s]")]
-    public void AKeyThatSelectsNoSingleConformanceIsRejected(string use, string at)
+    [InlineData("let table = Table.init(3, 4)\nlet a: i32 = table[0]", nameof(DiagnosticCode.AmbiguousBinding_Kd), "table[0]")]
+    [InlineData("let table = Table.init(3, 4)\nlet s: string = \"x\"\nlet a: i32 = table[s]", nameof(DiagnosticCode.AmbiguousBinding_Kd), "table[s]")]
+    [InlineData("let table = Table.init(3, 4)\nlet a: i32 = table[missing]", nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing")]
+    [InlineData("let table = Table.init(3, 4)\nlet a: i32 = table[nope.id]", nameof(DiagnosticCode.UnresolvedBinding_Kd), "nope.id")]
+    public void AKeyThatSelectsNoSingleConformanceIsRejected(string use, string code, string at)
     {
         var c = MinimalEmissionTest.Analyze(TwoKeys + use);
         Assert.False(c.Binding.Result.IsComplete);
         var record = Assert.Single(DiagnosticCorpus.Check(TwoKeys + use).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.AmbiguousBinding_Kd), at), (record.Code, (TwoKeys + use).Substring(record.Span!.Value.Start, record.Span.Value.Length)));
+        Assert.Equal((code, at), (record.Code, (TwoKeys + use).Substring(record.Span!.Value.Start, record.Span.Value.Length)));
     }
 
     [Fact]
