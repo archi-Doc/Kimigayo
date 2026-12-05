@@ -266,12 +266,12 @@ public sealed partial class Binding
     // SPEC 8.5.5, 8.6.3 (R7-C2e2 e2-5b, design R3.3.5, CC-57 item 3): whether `type` is a projection whose binding depends on a missing
     // associated Type of the current definition (ProjectionOutcome.Undecided), the one fact an identification reads as Unknown at that
     // node (SignatureRelation). No held mark (HeldPair's) and no pass-wide flag decide it, and one receiver test only: ResolveAssociated's
-    // PendingReceiver arm, an unproven route at a receiver holding a value inference has not determined (PLAN G1792, DECISIONS R7-M<n>;
+    // PendingReceiver arm, an unproven route at a receiver holding a value inference has not determined (PLAN G1792, DECISIONS R7-M246;
     // Transitional until O-639 (e) A4).
     private bool UndecidedProjection(BoundType type, BindingScope scope, QuerySite site)
         => type.Kind == BoundTypeKind.AssociatedProjection && this.ProjectionSpecification(type, scope, site).Undecided;
 
-    // SPEC 8.5.5, 8.3.3 Finality (PLAN G1792; DECISIONS R7-M<n>): whether ResolveAssociated's fallback skips an unproven route at
+    // SPEC 8.5.5, 8.3.3 Finality (PLAN G1792; DECISIONS R7-M246): whether ResolveAssociated's fallback skips an unproven route at
     // `receiver` because the receiver holds a value inference has not determined (HoldsPendingProjection, BindType's publication predicate):
     // before its component's request (an Undecided binding) or inside it (a binding the run's hold leaves without a Type). The route's
     // condition reads that value, so it gives no Type and the outcome is Undecided; the projection stays pending, withheld with its receiver
