@@ -208,8 +208,15 @@ public sealed partial class Binding
 
         foreach (var row in this.unboundRows)
         {
-            this.AddPrerequisite(row.Obligation.Use, this.UnboundCause(row.Atom) ?? row.Atom.Binder!);
-            this.Fail(row.Obligation.Use, BindingFailure.Unsupported);
+            if (this.UnboundCause(row.Atom) is { } cause)
+            {
+                this.RestOnPart(row.Obligation.Use, cause); // SPEC 23.1.2 rule W: an Unbound end's row reads only its atom's failed cause.
+            }
+            else
+            {
+                this.AddPrerequisite(row.Obligation.Use, row.Atom.Binder!);
+                this.Fail(row.Obligation.Use, BindingFailure.Unsupported);
+            }
         }
 
         this.unboundRows.Clear();
@@ -220,8 +227,8 @@ public sealed partial class Binding
     // BU-26 E3) is Binding's direct proof and forms no edge, as a relation Binding proves forms no row for A5 (2a0-D D1); region inference
     // and the rejected clauses never decide a row. A fixed-fixed row waits to be judged at once, one with an Unbound end for JudgeChains.
     // A fixed-fixed HeldResult row its premises do not entail is the located limit at its use, the written borrow layer (F's ruling
-    // O3-24), so no program is accepted on the part of a result premise no call carries; one with an Unbound end is the limit there too,
-    // resting on its atom's cause (JudgeDeclarationRows).
+    // O3-24), so no program is accepted on the part of a result premise no call carries; one with an Unbound end rests on its atom's failed
+    // cause with no record (rule W), and is the limit there too where its atom has none (JudgeDeclarationRows).
     private void CollectDeclarationRows()
     {
         var remaining = 0;
