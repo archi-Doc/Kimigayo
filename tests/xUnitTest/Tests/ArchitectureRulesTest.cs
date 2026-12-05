@@ -170,7 +170,6 @@ public class ArchitectureRulesTest
         "Binding.ArgumentOperations.cs:AdaptedAt=1 unchanged",
         "Binding.ArgumentOperations.cs:ReachesReferent=1 sufficient",
         "Binding.ArithmeticContracts.cs:NotString=1 kind",
-        "Binding.ArithmeticOperators.cs:TryArithmetic=1 sufficient",
         "Binding.ArrayInference.cs:ArrayElementEvidence=1 kind",
         "Binding.ArrayInference.cs:BindContextualArrayLiteral=1 kind",
         "Binding.ArrayInference.cs:CollectLiteralElementEvidence=1 kind",
