@@ -289,7 +289,7 @@ public sealed partial class Binding
         }
 
         internal SemanticsMask GetValueOrDefault(Koto node)
-            => node.SyntaxOwner is { } table ? table.Hir.Families.PairFollows.Get(node.SyntaxId, binding) : SemanticsMask.None;
+            => node.SyntaxOwner is { } table ? HirTables.In(table).Families.PairFollows.Get(node.SyntaxId, binding) : SemanticsMask.None;
     }
 
     /// <summary>The `implicitPairFollows` family's one accessor (DECISIONS BU-220): a pass family, the admitted set of a receiver's stored
@@ -303,6 +303,6 @@ public sealed partial class Binding
         }
 
         internal SemanticsMask GetValueOrDefault(Koto node)
-            => node.SyntaxOwner is { } table ? table.Hir.Families.ImplicitPairFollows.Get(node.SyntaxId, binding) : SemanticsMask.None;
+            => node.SyntaxOwner is { } table ? HirTables.In(table).Families.ImplicitPairFollows.Get(node.SyntaxId, binding) : SemanticsMask.None;
     }
 }

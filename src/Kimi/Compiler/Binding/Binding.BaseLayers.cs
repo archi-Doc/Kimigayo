@@ -234,7 +234,7 @@ public sealed partial class Binding
     /// the running pass's rows. Its members keep the names its readers use.</summary>
     private readonly struct EarlyReadRows(Binding binding)
     {
-        internal FamilyRows<EarlyRead> Values => new(binding, static (table, b) => table.Hir.Families.EarlyReads.Enumerate(b));
+        internal FamilyRows<EarlyRead> Values => new(binding, static (table, b) => HirTables.In(table).Families.EarlyReads.Enumerate(b));
 
         internal EarlyRead this[Koto use]
         {
@@ -249,20 +249,20 @@ public sealed partial class Binding
     private readonly struct KnownBaseRows(Binding binding)
     {
         // Whether the latest pass's modules hold a known base.
-        internal bool Any => new FamilyRows<BoundType?>(binding, static (table, _) => table.Hir.Families.KnownBases.Enumerate()).In(binding.pass).MoveNext();
+        internal bool Any => new FamilyRows<BoundType?>(binding, static (table, _) => HirTables.In(table).Families.KnownBases.Enumerate()).In(binding.pass).MoveNext();
 
         internal BoundType this[StructKoto structure]
         {
             set => HirTables.Of(structure).Families.KnownBases.Ref(structure.SyntaxId) = value;
         }
 
-        internal BoundType? GetValueOrDefault(StructKoto structure) => structure.SyntaxOwner is { } table ? table.Hir.Families.KnownBases.Get(structure.SyntaxId) : null;
+        internal BoundType? GetValueOrDefault(StructKoto structure) => structure.SyntaxOwner is { } table ? HirTables.In(table).Families.KnownBases.Get(structure.SyntaxId) : null;
 
         internal void Empty()
         {
             for (var i = 0; i < binding.pass.Count; i++)
             {
-                binding.pass[i].Syntax.Hir.Families.KnownBases.Empty();
+                HirTables.In(binding.pass[i].Syntax).Families.KnownBases.Empty();
             }
         }
     }

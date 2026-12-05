@@ -796,7 +796,7 @@ public class BindingTest
         object?[] kept = [node, null];
         Assert.True((bool)rows.GetType().GetMethod("TryGetValue", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(rows, kept)!);
         Assert.Equal(rejection, kept[1]);
-        Assert.Equal(0, c.Library.Kotonoha.Syntax.Hir.Families.EffectBoundRejections.Used);
+        Assert.Equal(0, HirTables.In(c.Library.Kotonoha.Syntax).Families.EffectBoundRejections.Used);
         Assert.Empty(c.Library.Layer.Part.ForeignFailures); // So the library part's ForeignFacts has no row a reader reaches.
         c.Binding.CheckBound();
         Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.InvalidEffectBound);
@@ -827,7 +827,7 @@ public class BindingTest
         Assert.Equal(1, range.Count);
         var rest = store[range.Start]!;
         Assert.Same(cause, rest.GetType().GetProperty("Input", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(rest));
-        Assert.Equal(0, c.Library.Kotonoha.Syntax.Hir.Families.Prerequisites.Used);
+        Assert.Equal(0, HirTables.In(c.Library.Kotonoha.Syntax).Families.Prerequisites.Used);
         Assert.Empty(c.Library.Layer.Part.ForeignFailures);
         Assert.Same(cause, Assert.Single(c.Binding.FailureCauses(node)!).Subject);
     }
@@ -860,7 +860,7 @@ public class BindingTest
         Assert.Equal((library, BindingFailure.Duplicate), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].Failure));
         Assert.Equal((BindingState.Resolved, BindingFailure.None), (library.StateOf(c), library.FailureOf(c)));
         Assert.Equal(((Koto?)library, (Koto?)declaration), ((Koto?, Koto?))row.GetValue(rows, [library])!);
-        Assert.Equal(0, c.Library.Kotonoha.Syntax.Hir.Families.DuplicateDeclarations.Used);
+        Assert.Equal(0, HirTables.In(c.Library.Kotonoha.Syntax).Families.DuplicateDeclarations.Used);
         var order = (List<Koto>)typeof(Binding).GetField("duplicateOrder", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.Collection(order, x => Assert.Same(library, x), x => Assert.Same(declaration, x));
         join.Invoke(rows, [library]); // A declaration already in a group keeps its row and its one listing.

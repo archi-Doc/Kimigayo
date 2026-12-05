@@ -908,7 +908,7 @@ public sealed partial class Binding
     /// Its members keep the names its readers use.</summary>
     private readonly struct OriginDeclarationRows(Binding binding)
     {
-        internal FamilyRows<OriginDeclaration?> Values => new(binding, static (table, _) => table.Hir.Families.OriginDeclarations.Enumerate());
+        internal FamilyRows<OriginDeclaration?> Values => new(binding, static (table, _) => HirTables.In(table).Families.OriginDeclarations.Enumerate());
 
         internal void Add(Koto node, OriginDeclaration value)
         {
@@ -919,7 +919,7 @@ public sealed partial class Binding
         internal bool ContainsKey(Koto node) => this.TryGetValue(node, out _);
 
         internal OriginDeclaration? GetValueOrDefault(Koto node)
-            => node.SyntaxOwner is { } table ? table.Hir.Families.OriginDeclarations.Get(node.SyntaxId) : null;
+            => node.SyntaxOwner is { } table ? HirTables.In(table).Families.OriginDeclarations.Get(node.SyntaxId) : null;
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out OriginDeclaration? value)
             => (value = this.GetValueOrDefault(node)) is not null;
@@ -930,7 +930,7 @@ public sealed partial class Binding
     /// at its SyntaxId. Its members keep the names its readers use.</summary>
     private readonly struct DiscoveredOriginRows(Binding binding)
     {
-        internal FamilyRows<List<string>?> Values => new(binding, static (table, _) => table.Hir.Families.DiscoveredOrigins.Enumerate());
+        internal FamilyRows<List<string>?> Values => new(binding, static (table, _) => HirTables.In(table).Families.DiscoveredOrigins.Enumerate());
 
         internal void Add(Koto node, List<string> value)
         {
@@ -939,6 +939,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out List<string>? value)
-            => (value = node.SyntaxOwner is { } table ? table.Hir.Families.DiscoveredOrigins.Get(node.SyntaxId) : null) is not null;
+            => (value = node.SyntaxOwner is { } table ? HirTables.In(table).Families.DiscoveredOrigins.Get(node.SyntaxId) : null) is not null;
     }
 }

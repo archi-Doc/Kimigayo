@@ -234,7 +234,7 @@ public sealed partial class Binding
         internal ref RequirementGroup? Ref(Koto node) => ref HirTables.Of(node).Families.RequirementGroups.Ref(node.SyntaxId, binding);
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out RequirementGroup? group)
-            => (group = node.SyntaxOwner is { } table ? table.Hir.Families.RequirementGroups.Get(node.SyntaxId, binding) : null) is not null;
+            => (group = node.SyntaxOwner is { } table ? HirTables.In(table).Families.RequirementGroups.Get(node.SyntaxId, binding) : null) is not null;
     }
 
     internal sealed class RequirementGroup

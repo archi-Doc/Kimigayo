@@ -246,8 +246,8 @@ public partial class KimiLibraryShapeTest
     {
         var c = Bound(string.Empty);
         Assert.False((bool)typeof(Binding).GetField("secondRun", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!);
-        Assert.False(c.Library.Kotonoha.Syntax.Hir.Families.KnownBases.Enumerate().MoveNext()); // R7-N5 B5a: the kept family's rows.
-        Assert.False(c.Kotonoha.Syntax.Hir.Families.KnownBases.Enumerate().MoveNext());
+        Assert.False(HirTables.In(c.Library.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext()); // R7-N5 B5a: the kept family's rows.
+        Assert.False(HirTables.In(c.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext());
     }
 
     // PLAN G949 S1-r1b (r1b plan section 1, step 0; s1r1-design 8.10's first branch): the library declares no shape contract and no
@@ -259,7 +259,7 @@ public partial class KimiLibraryShapeTest
     {
         var c = Bound(string.Empty);
         var heads = 0;
-        foreach (var head in c.Library.Kotonoha.Syntax.Hir.Families.ShapeContractHeads.Enumerate(c.Binding))
+        foreach (var head in HirTables.In(c.Library.Kotonoha.Syntax).Families.ShapeContractHeads.Enumerate(c.Binding))
         {
             heads += head == 0 ? 0 : 1; // A row is its first shape contract's index + 1.
         }

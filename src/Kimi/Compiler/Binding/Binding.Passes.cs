@@ -110,17 +110,21 @@ public sealed partial class Binding
     // Per Bind: the SyntaxIds, the Result and the later phases' facts discarded, the runs started.
     private void BeginBind(BindingMode mode)
     {
-        // SyntaxIds: each module is renumbered only when parsing or an edit changed its syntax since it was last numbered. Its
-        // ordinal is its position; the library's is the fixed SyntaxTable.LibraryModule.
+        // SyntaxIds: each module is renumbered only when parsing or an edit changed its syntax since it was last numbered, and then its
+        // rows move with its nodes (HirTables.Renumber). Its ordinal is its position; the library's is the fixed SyntaxTable.LibraryModule,
+        // numbered only by a Bind that runs the library pass.
         var modules = this.compilation.SourceModules;
         for (var i = 0; i < modules.Length; i++)
         {
-            modules[i].Syntax.Number(modules[i].RootKoto, (ushort)i);
+            if (modules[i].Syntax.Number(modules[i].RootKoto, (ushort)i))
+            {
+                HirTables.Renumber(modules[i].Syntax);
+            }
         }
 
-        if (this.BindsLibrary)
+        if (this.BindsLibrary && this.Library.Kotonoha.Syntax.Number(this.Library.Kotonoha.RootKoto, SyntaxTable.LibraryModule))
         {
-            this.Library.Kotonoha.Syntax.Number(this.Library.Kotonoha.RootKoto, SyntaxTable.LibraryModule); // Only a Bind that runs the library pass.
+            HirTables.Renumber(this.Library.Kotonoha.Syntax);
         }
 
         // Every later phase rests on Binding, so its facts are discarded with Binding's; a pass that does not finish
@@ -259,7 +263,7 @@ public sealed partial class Binding
         }
 
         this.Library.Layer.Impls.Freeze();
-        this.Library.Kotonoha.Syntax.Hir.Families.Freeze(this);
+        HirTables.In(this.Library.Kotonoha.Syntax).Families.Freeze(this);
         this.FreezeLocalRegions();
         this.FreezeRequirementWorks();
         this.Library.Layer.TypeCount = this.types.TypeCount;

@@ -120,7 +120,7 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto target, [NotNullWhen(true)] out ResultContext? context)
-            => (context = target.SyntaxOwner is { } table ? table.Hir.Families.ResultContexts.Get(target.SyntaxId, binding) : null) is not null;
+            => (context = target.SyntaxOwner is { } table ? HirTables.In(table).Families.ResultContexts.Get(target.SyntaxId, binding) : null) is not null;
     }
 
     internal sealed class ResultContext

@@ -224,6 +224,6 @@ public sealed partial class Binding
         // The use's list, made at its first gathering.
         internal static List<BindingSymbol> Of(Koto use) => HirTables.Of(use).Families.GatheredGroups.Ref(use.SyntaxId) ??= new();
 
-        internal static List<BindingSymbol>? GetValueOrDefault(Koto use) => use.SyntaxOwner is { } table ? table.Hir.Families.GatheredGroups.Get(use.SyntaxId) : null;
+        internal static List<BindingSymbol>? GetValueOrDefault(Koto use) => use.SyntaxOwner is { } table ? HirTables.In(table).Families.GatheredGroups.Get(use.SyntaxId) : null;
     }
 }

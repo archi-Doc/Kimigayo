@@ -48,6 +48,7 @@ public sealed partial class Binding
                 var clause = container.ConstraintNodes[i];
                 if (DeclaresConformance(clause) && HirTables.Constraint(clause) is { } constraint)
                 {
+                    HirTables.WriteClauseFailed(clause, false); // G1141-B2: the clause's own verdict in this pass, before its conjuncts register
                     Register(constraint, container.BoundSymbol!, clause, true);
                 }
             }
@@ -67,10 +68,12 @@ public sealed partial class Binding
             else if (constraint.Contract is { } closed && this.IsClosedContractGrant(closed, type))
             {
                 this.Record(use, BindingFailure.ClosedContractConformance, []); // SPEC 8.7: the conforming Types of a closed Contract are fixed.
+                HirTables.WriteClauseFailed(use, true); // G1141-B2 W-l: the clause's legality, its own verdict for every conjunct
             }
             else if (constraint.Contract is { } intrinsic && IntrinsicContract.Of(intrinsic.Intrinsic).Declaration is not BindingFailure.None and var failure)
             {
                 this.Record(use, failure, []); // SPEC 8.7.1: decided by the Type's structure alone.
+                HirTables.WriteClauseFailed(use, true);
             }
             else if (constraint is { Kind: ConstraintKind.Contract, Contract: { Contract: not null } contract })
             {
@@ -86,6 +89,7 @@ public sealed partial class Binding
                 else
                 {
                     this.Record(use, BindingFailure.InvalidSelfClause, []);
+                    HirTables.WriteClauseFailed(use, true);
                 }
             }
         }
