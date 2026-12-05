@@ -4,13 +4,30 @@ namespace Kimi.Compiler;
 
 // Owns a projection's specification (SPEC 8.5.2, 8.6.1, 8.9.2): the one outcome of what Type an associated projection names on its
 // receiver, through the builtin routes, a chain scope's conformance path naming the receiver, or the receiver's conformances registered
-// by declaration or selected by a bound reference, whose paths must agree (PathsAgree). R7-C2c2 c2-4's UnconditionalBinding is the
-// unconditional, proof-free restriction of the by-declaration route, with the same qualifier selection, which the identity table's
-// grounds and ContractTypeCore's Member specification read. ProjectionReading is a storage walk's reading of a projection: the identity
-// judge (ClassForm), then the specification. Reads the associated bindings
-// (ResolveAssociated(path), AssociatedInPath: Binding.AssociatedTypes) and the conformance tables.
+// by declaration or selected by a bound reference, whose paths must agree (PathsAgree). ProjectionReading is a storage walk's reading of
+// a projection: the identity judge (ClassForm), then the specification. Reads the associated bindings (ResolveAssociated(path),
+// AssociatedInPath: Binding.AssociatedTypes) and the conformance tables.
+// Binding selection (SPEC 8.2.3 Projections, 8.5.1, 8.6.1; DECISIONS R7-M245): SelectedBindings, the selection of the bindings a
+// projection on a constructed member denotes; ResolveAssociated's by-declaration loop, which also proves path conditions, stays a second
+// selection until O-639 (e) A4 makes ProjectionSpecification's by-declaration route its reader. Readers: the identity table's binding
+// grounds (BindingGrounds, each binding a ground of the projection node) and ContractTypeCore's Member specification (one Type).
+// - Responsibility: the member declaration's conformance selected by the projection's Contract declaration, each path's associated
+//   identity (AssociatedInPath, the one pattern test) and binding (ResolveAssociated(path, identity)), instanced at the member's
+//   arguments and the projection's Origin arguments.
+// - Inputs: the member, the projection and the declarations as published.
+// - Outputs: the distinct binding instances, appended to the caller's list (the caller takes the count before the call and removes its
+//   range after reading it), and `pending` while a binding or its instance is incomplete.
+// - Invariants: a function of the declarations; a path is selected only when unconditional, not inherited and named by a reference
+//   without Type arguments, and two unequal instances give none, until O-639 (e)'s A1c (the per-node gate), A2 (conditional and
+//   inherited paths) and A3 (references with Type arguments).
+// - Prohibitions: no judgment (ProveConformance, ProveConstraint, PathConditions, RequestCapability, SameConformanceType,
+//   NormalizeProof*, IsGenericInteger), no class form, no collision verdict, no mode parameter, no second copy of the pattern test.
 public sealed partial class Binding
 {
+    // SelectedBindings appends at the list's end; its caller takes the count before the call and removes that range after reading it,
+    // so a nested call (through ResolveAssociated, or BindingGrounds' Add) leaves the list as it found it.
+    private readonly List<BoundType> bindingScratch = new();
+
     // SPEC 8.6.1 (DECISIONS BU-50): what a projection names before its subject substitutes it, asked in the owner declaration's scope, one
     // outcome for every subject. Finality is independence of scope: a Type found there is the answer, since the declaration's premises are
     // each instance's obligations (a builtin arithmetic output or a fixed array's iterator Type, complete, no Subject; else the subject's
@@ -63,50 +80,47 @@ public sealed partial class Binding
             ? new(identified, null, false, null, default, completion)
             : this.ProjectionSpecification(projection, scope, site);
 
-    // R7-C2c2 c2-4 (design RB3, S3; SPEC 8.2.3 "the available completed associated-Type bindings" are grounds): the binding a
-    // constructed member's own unconditional conformance (no `when`, not inherited) declares for a projection, as the member's Type;
-    // null without one or where two such paths disagree. Declarations only (no identity, no proof); `pending` when a binding is not yet
-    // complete. Its readers are the identity table's binding grounds and ContractTypeCore's specification on a Member, so one
-    // projection has one form; a conditional conformance's binding is no ground and completes nothing here (N8's named limit).
-    private BoundType? UnconditionalBinding(BoundType member, BoundType projection, QuerySite site, out bool pending)
+    // Binding selection (the file's header).
+    private void SelectedBindings(BoundType member, BoundType projection, List<BoundType> into, out bool pending)
     {
         pending = false;
         var associated = projection.Symbol!;
         var qualifier = projection.Components.Count == 2 ? projection.Components[1] : null;
         if (member.Symbol is not { } owner || qualifier is { Kind: BoundTypeKind.Constructed } || associated.Scope.Owner.BoundSymbol is not { } contract ||
-            this.SelectConformance(member, contract, owner.Scope, site, out _) is not { } identity)
+            this.SelectConformance(member, contract, owner.Scope, QuerySite.Nested, out _) is not { } identity)
         {
-            return null; // a Contract reference with Type arguments selects by reference (SelectConformance, a proof): no ground (named limit)
+            return; // a Contract reference with Type arguments selects by reference (a proof): none until A3
         }
 
-        BoundType? found = null;
+        var start = into.Count;
         for (var i = 0; i < this.impls.PathsOf(identity).Count; i++)
         {
             var path = this.impls.PathsOf(identity)[i];
-            if (path.InheritedFrom is not null || path.Premises is not null || this.AssociatedInPath(path, member, associated, qualifier, path.Scope, site) is not { } selected)
+            if (path.InheritedFrom is not null || path.Premises is not null ||
+                this.AssociatedInPath(path, member, associated, qualifier, path.Scope, QuerySite.Nested) is not { } selected)
             {
-                continue;
+                continue; // the restriction: unconditional, not inherited (until A2)
             }
 
             var answer = this.ResolveAssociated(path, selected);
             var binding = answer.Type;
             var instance = binding is null ? null : this.StoredType(this.SubstituteStoredOrigins(binding, associated.Declaration, (BoundOrigin[])projection.OriginArguments), member);
-            pending |= instance is null && (binding is not null || answer.Pending); // StoredType's null (a refused instance) is pending, as ContractTypeCore's route
+            pending |= instance is null && (binding is not null || answer.Pending); // a refused instance is pending, as ContractTypeCore's route
             if (instance is null)
             {
                 continue;
             }
 
-            // Interned: equal instances are one object.
-            if (found is not null && !ReferenceEquals(found, instance))
+            if (into.Count == start)
             {
-                return null;
+                into.Add(instance);
             }
-
-            found = instance;
+            else if (!ReferenceEquals(into[start], instance))
+            {
+                into.RemoveRange(start, into.Count - start); // the unequal-instance test (interned: equal instances are one object); A1c's gate replaces it
+                return;
+            }
         }
-
-        return found;
     }
 
     // `qualifier` is the declaring Contract reference of the projection (SPEC 8.6.1); a bound reference of a Contract with Type
@@ -119,7 +133,8 @@ public sealed partial class Binding
     // evidence, a path the evidence holds pending (PathConditions) names no Type: the projection stays itself there, its outcome Held (the
     // held mark, EvidenceProjection), and only a judgment that reads that part reads the obligation pending. A formation read uses dev's
     // deferred binding, whose retained obligation the written site's formation proves after the conformance holds. A binding chosen
-    // without a Proven route is Deferred.
+    // without a Proven route is Deferred, except at a receiver holding a value inference has not determined (PendingReceiver; PLAN
+    // G1792, until O-639 (e) A4): there an unproven route gives no Type and the outcome is Undecided.
     private ProjectionOutcome ResolveAssociated(BoundType receiver, BindingSymbol associated, BindingScope scope, QuerySite site, BoundType? qualifier)
     {
         var pending = this.AssociatedEvidencePending;
@@ -188,6 +203,11 @@ public sealed partial class Binding
                 }
 
                 available = (binding, path, selected);
+            }
+            else if (this.PendingReceiver(receiver))
+            {
+                undecided = true; // the route's condition reads a value not determined yet: no Type, as an undecided binding (answer.Undecided above)
+                continue;
             }
 
             conflicting |= unproven is { } other && !this.PathsAgree(other.Binding, binding, receiver, scope, site);
@@ -259,9 +279,21 @@ public sealed partial class Binding
 
     // SPEC 8.5.5, 8.6.3 (R7-C2e2 e2-5b, design R3.3.5, CC-57 item 3): whether `type` is a projection whose binding depends on a missing
     // associated Type of the current definition (ProjectionOutcome.Undecided), the one fact an identification reads as Unknown at that
-    // node (SignatureRelation). No receiver test, no held mark (HeldPair's) and no pass-wide flag decide it.
+    // node (SignatureRelation). No held mark (HeldPair's) and no pass-wide flag decide it, and one receiver test only: ResolveAssociated's
+    // PendingReceiver arm, an unproven route at a receiver holding a value inference has not determined (PLAN G1792, DECISIONS R7-M246;
+    // Transitional until O-639 (e) A4).
     private bool UndecidedProjection(BoundType type, BindingScope scope, QuerySite site)
         => type.Kind == BoundTypeKind.AssociatedProjection && this.ProjectionSpecification(type, scope, site).Undecided;
+
+    // SPEC 8.5.5, 8.3.3 Finality (PLAN G1792; DECISIONS R7-M246): whether ResolveAssociated's fallback skips an unproven route at
+    // `receiver` because the receiver holds a value inference has not determined (HoldsPendingProjection, BindType's publication predicate):
+    // before its component's request (an Undecided binding) or inside it (a binding the run's hold leaves without a Type). The route's
+    // condition reads that value, so it gives no Type and the outcome is Undecided; the projection stays pending, withheld with its receiver
+    // (C4 rulings 8-9), and each run normalizes it under its hold. Receiver-wide: while the value is undetermined, a route whose condition
+    // reads another argument is skipped too (the fallback is dev's, A4 removes it). The one receiver test that decides Undecided (e2-5b's
+    // contract excepted, UndecidedProjection): the held arm never publishes Undecided (CC-64), so a run's undetermined value shows only here.
+    [Transitional("R7", Reason = "The Deferred fallback's exception at a receiver holding an undetermined value (PLAN G1792), until O-639 (e) A4 deletes the fallback and ProjectionOutcome.Deferred with it.")]
+    private bool PendingReceiver(BoundType receiver) => this.HoldsPendingProjection(receiver);
 
     // SPEC 8.9.2 (DECISIONS BU-50, revised by bu55): two conformance paths of a receiver agree on an associated Type when their bindings are
     // one Type as written or as the receiver's Types. Each binding is in the subject declaration's terms, normalized under its own path's
@@ -284,8 +316,9 @@ public sealed partial class Binding
 
         // R7-C2e2 e2-5b (design R3.3.5, CC-57 item 3, CC-63): no Type because a route the receiver meets has a binding nothing decides
         // yet (a missing associated Type of the current definition, SPEC 8.5.5), published by ResolveAssociated(path) from its own arm,
-        // never from the pass-wide flag or a held path (UndecidedProjection reads it). Pending's contract (the pass's evidence in
-        // progress) is another: neither implies the other.
+        // or, until O-639 (e) A4 (PLAN G1792), by the receiver loop for an unproven route at a receiver holding a value inference has not
+        // determined (PendingReceiver, the one receiver test); never from the pass-wide flag or a held path (UndecidedProjection reads
+        // it). Pending's contract (the pass's evidence in progress) is another: neither implies the other.
         internal bool Undecided { get; init; }
 
         // R7-C2e2 e2-5b T (SPEC 8.6.3, 8.8.2, 8.3.3): the Type comes from a route whose conditions are not Proven at the receiver (the

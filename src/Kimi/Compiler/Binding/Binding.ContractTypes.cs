@@ -309,7 +309,7 @@ public sealed partial class Binding
             try
             {
                 // R7-C2c2 c2-4 (design (E), S3): a projection whose subject has a constructed Member is specified on it, through the one
-                // unconditional lookup the identity table's grounds read (SPEC 8.2.3 Projections). The table's Completion is met (W4): a
+                // selection the identity table's grounds read (SelectedBindings; SPEC 8.2.3 Projections). The table's Completion is met (W4): a
                 // non-Final or re-entered table leaves the projection's form Provisional, specified or not. No answer names the binding
                 // it resolved through (PLAN G1054). The Member is formed first, as the subject was (its components' images), so the
                 // instance grows only through the binding's substitution (StoredType's, IMPL A.4's checked growth site, refused at its
@@ -318,11 +318,17 @@ public sealed partial class Binding
                 {
                     var member = this.MemberOf(result.Components[0], q.Scope, out var table);
                     completion = Meet(completion, table);
-                    if (!ReferenceEquals(member, result.Components[0]) && this.ContractTypeAnswer(member, in q) is var formed &&
-                        this.UnconditionalBinding(formed.Image, result, QuerySite.Nested, out var unfinished) is { } grounded)
+                    if (!ReferenceEquals(member, result.Components[0]) && this.ContractTypeAnswer(member, in q) is var formed)
                     {
-                        var instance = this.ContractTypeAnswer(grounded, in q);
-                        return (instance.Image, Meet(Meet(completion, formed.Completion), unfinished ? Completion.Provisional : instance.Completion), deferred || formed.Deferred || instance.Deferred);
+                        var start = this.bindingScratch.Count;
+                        this.SelectedBindings(formed.Image, result, this.bindingScratch, out var unfinished);
+                        if (this.bindingScratch.Count != start)
+                        {
+                            var grounded = this.bindingScratch[start]; // one Type while the unequal-instance test stands
+                            this.bindingScratch.RemoveRange(start, this.bindingScratch.Count - start);
+                            var instance = this.ContractTypeAnswer(grounded, in q);
+                            return (instance.Image, Meet(Meet(completion, formed.Completion), unfinished ? Completion.Provisional : instance.Completion), deferred || formed.Deferred || instance.Deferred);
+                        }
                     }
                 }
 

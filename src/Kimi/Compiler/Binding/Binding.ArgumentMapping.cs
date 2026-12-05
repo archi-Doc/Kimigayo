@@ -29,7 +29,7 @@ public sealed partial class Binding
 
         var next = 0;
         var named = false;
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
             var mapped = TryMapArgument(function, call.GetArgumentLabel(i), ref next, ref named, used, out var slot);
             mapping[i] = mapped ? slot : -1;
@@ -55,8 +55,8 @@ public sealed partial class Binding
     internal static CallArgumentMap MapValueCallArguments(InvocationKoto call, BoundType signature)
     {
         var parameters = signature.Components[0].Components;
-        var valid = parameters.Count == call.ArgumentNodes.Count;
-        for (var i = 0; valid && i < call.ArgumentNodes.Count; i++)
+        var valid = parameters.Count == PartCount(call);
+        for (var i = 0; valid && i < PartCount(call); i++)
         {
             valid = call.GetArgumentLabel(i) is null;
         }
