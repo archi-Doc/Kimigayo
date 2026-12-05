@@ -95,8 +95,8 @@ public sealed partial class Binding
     private readonly List<RegionEntry> valueAtoms = new();
 
     // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M249), and the
-    // every-case reads at them (PositionValue): cleared at each root's query, so a region's Occurrence walk and its case pass run once per
-    // root; written only for a body with a pair binder.
+    // every-case reads at them (PositionValue): cleared at each root's query, so a region's OccurrenceOf walk and its case pass run once
+    // per root; written only for a body with a pair binder.
     private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BoundOrigin, BoundOrigin?> positionReads = new(ReferenceEqualityComparer.Instance);
 
@@ -513,7 +513,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.8.2, 15.6.5 (DECISIONS R7-M249): the position of `origin`, a region of a Closure's body, in `root`, the Type the
-    // Closure publishes (Occurrence), once per root (regionPositions, which Resolve clears with positionReads at its root's query); a body
+    // Closure publishes (OccurrenceOf), once per root (regionPositions, which Resolve clears with positionReads at its root's query); a body
     // with no pair binder has one case, so its position reads dev's reading and no walk runs.
     internal RegionPosition PositionOf(BoundType root, BoundOrigin origin)
     {
@@ -524,15 +524,15 @@ public sealed partial class Binding
 
         if (!this.regionPositions.TryGetValue(origin, out var position))
         {
-            position = this.Occurrence(root, origin);
+            position = this.OccurrenceOf(root, origin, null, this);
             this.regionPositions[origin] = position;
         }
 
         return position;
     }
 
-    // A region's position in a published Type (Occurrence): its occurrences' variance (At), and whether every occurrence is shown to exist
-    // in every Semantics case (EveryCase).
+    // A target's position in a Type (OriginDeclarations' OccurrenceOf, the one representation of its walk): its occurrences' variance (At),
+    // and whether every occurrence is shown to exist in every Semantics case (EveryCase).
     internal readonly record struct RegionPosition(OriginVariance At, bool EveryCase);
 
     // SPEC 15.3.6's candidate of a carried region slot as entries (Origin, Condition) in the case whose non-borrows are `cases` (R2),

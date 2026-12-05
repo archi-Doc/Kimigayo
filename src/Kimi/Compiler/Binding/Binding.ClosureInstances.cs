@@ -72,16 +72,16 @@ public sealed partial class Binding
 
     // SPEC 15.3.5: the variance of a Closure Type's Origin argument `index`: the composition of its atom's occurrences in its definition's
     // signature (OccurrenceOf); an argument the signature does not name is invariant. With it, whether every one of those occurrences is
-    // shown to exist in every case (Occurrence, DECISIONS R7-M249): the one walk gives both.
-    private (OriginVariance Variance, bool EveryCase) ClosureArgumentOccurrence(BoundType type, int index, Binding? binding)
+    // shown to exist in every case (RegionPosition, DECISIONS R7-M249): the one walk gives both.
+    private RegionPosition ClosureArgumentOccurrence(BoundType type, int index, Binding? binding)
     {
         if (BoundClosure.Of(type) is not { Signature: { } signature, EnvironmentType: { } definition } || index >= definition.OriginArguments.Count)
         {
-            return (OriginVariance.Invariant, false);
+            return new(OriginVariance.Invariant, false);
         }
 
-        var (variance, everyCase) = this.OccurrenceOf(signature, definition.OriginArguments[index], null, binding);
-        return (variance == OriginVariance.Unused ? OriginVariance.Invariant : variance, everyCase);
+        var position = this.OccurrenceOf(signature, definition.OriginArguments[index], null, binding);
+        return position.At == OriginVariance.Unused ? position with { At = OriginVariance.Invariant } : position;
     }
 
     // SPEC 3.2.1, 15.3.4, 15.6.4 (DECISIONS R4-M159): the Type of the Closure `function` with its environment and call signature: its Origin
