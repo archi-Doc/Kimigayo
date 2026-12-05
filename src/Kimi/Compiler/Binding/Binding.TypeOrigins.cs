@@ -678,7 +678,7 @@ public sealed partial class Binding
                 var owned = this.ProveOwned(type, property);
                 this.RequireConstraint(property, owned, this.capabilityMode);
 
-                if (owned == ConstraintProof.Proven && this.RetainsBorrow(type))
+                if (owned == ConstraintProof.Proven && this.RetainsBorrow(type, property))
                 {
                     this.Fail(node, BindingFailure.Unsupported, true);
                 }
@@ -691,10 +691,13 @@ public sealed partial class Binding
     // read, so each distinct part is walked at most once per container entry on its path: linear in the distinct parts where the DAG
     // holds no container part (a Tuple DAG under the declarations its `rc` handles re-enter). The residual (PLAN G140 U3): a container
     // ladder, an associated-Type ladder under a container entry, re-walks a part once per entry its stored read names, Θ(n²) as before.
-    private bool RetainsBorrow(BoundType type)
+    // PLAN G651 a3 (F2, BU-161; IMPL 21.3.2): the walk forms the stored parts outside the Owned proof, in a site frame at the Property
+    // (`site`), so a Type past the limit is refused there; a refused part is null, read as no borrow.
+    private bool RetainsBorrow(BoundType type, Koto site)
     {
         this.borrowPath.Clear();
         this.borrowStep = 0;
+        var frame = this.OpenQuerySite(site);
         var query = this.borrowParts.Begin(this.storageVersion);
         try
         {
@@ -703,6 +706,7 @@ public sealed partial class Binding
         finally
         {
             this.borrowParts.End(query);
+            this.CloseQuerySite(frame);
         }
     }
 
