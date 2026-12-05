@@ -652,7 +652,7 @@ public partial class KimiLibraryShapeTest
     [InlineData(KimiDeclarationId.Callable, "public contract Callable")]
     [InlineData(KimiDeclarationId.Sealed, "public contract Sealed")]
     [InlineData(KimiDeclarationId.ObjectPayload, "public contract ObjectPayload")]
-    [InlineData(KimiDeclarationId.PrimitiveInteger, "public contract PrimitiveInteger: Copy, Owned")]
+    [InlineData(KimiDeclarationId.PrimitiveInteger, "public contract PrimitiveInteger: Copy, Owned, Addable<Self>, Subtractable<Self>, Multipliable<Self>, Dividable<Self>, RemainderProvider<Self>\nSelf.(Addable<Self>).Output is Self\nSelf.(Subtractable<Self>).Output is Self\nSelf.(Multipliable<Self>).Output is Self\nSelf.(Dividable<Self>).Output is Self\nSelf.(RemainderProvider<Self>).Output is Self")]
     [InlineData(KimiDeclarationId.Equatable, "public contract Equatable\nfunc equals(self: ref/Self, other: ref/Self) -> bool")]
     [InlineData(KimiDeclarationId.Comparable, "public contract Comparable: Equatable\nfunc compare(self: ref/Self, other: ref/Self) -> i32")]
     [InlineData(KimiDeclarationId.Addable, "public contract Addable<Rhs>\nassociate Output\nfunc added(self: ref/Self, right: ref/Rhs) -> Self.Output")]
@@ -683,7 +683,8 @@ public partial class KimiLibraryShapeTest
         => Assert.Equal(shape, Shape(Assert.IsType<ContractKoto>(Library.Value.Library.GetSymbol(id)!.Declaration)));
 
     // SPEC 8.4.3, 8.7.4 (DECISIONS R7-M26, BU-152): Binding binds a judged intrinsic's library declaration as a Contract declaration, so
-    // its shape's ancestors are the Contracts its written header names, in order (PrimitiveInteger: Copy, Owned); Callable has no shape.
+    // its shape's ancestors are the Contracts its written header names, in order, each by its declaration (PrimitiveInteger: Copy, Owned,
+    // then the five binary arithmetic Contracts, each a bound reference with the argument Self); Callable has no shape.
     [Fact]
     public void JudgedIntrinsicsTakeTheirWrittenParents()
     {
@@ -694,11 +695,16 @@ public partial class KimiLibraryShapeTest
             if (symbol.Contract is { } shape)
             {
                 Assert.Equal(2, shape.State);
-                Assert.Equal(Assert.IsType<ContractKoto>(symbol.Declaration).Bases.Select(x => x.SymbolOf(c)!), shape.Ancestors);
+                Assert.Equal(Assert.IsType<ContractKoto>(symbol.Declaration).Bases.Select(x => x.SymbolOf(c)!.Declaration), shape.Ancestors.Select(static x => x.Declaration));
             }
         }
 
-        Assert.Equal([c.Library.Copy, c.Library.Owned], c.Library.GetSymbol(KimiDeclarationId.PrimitiveInteger)!.Contract!.Ancestors);
+        var primitive = c.Library.GetSymbol(KimiDeclarationId.PrimitiveInteger)!;
+        var ancestors = primitive.Contract!.Ancestors;
+        Assert.Equal([c.Library.Copy, c.Library.Owned], ancestors.Take(2));
+        KimiDeclarationId[] arithmetic = [KimiDeclarationId.Addable, KimiDeclarationId.Subtractable, KimiDeclarationId.Multipliable, KimiDeclarationId.Dividable, KimiDeclarationId.RemainderProvider];
+        Assert.Equal(arithmetic.Select(x => c.Library.GetSymbol(x)!.Declaration), ancestors.Skip(2).Select(static x => x.Declaration));
+        Assert.All(ancestors.Skip(2), x => Assert.Same(primitive.SelfSymbol, Assert.Single(x.Type!.Components).Symbol));
     }
 
     // IMPL 21.6 (OSF3a, OSF3b): Kimi.X86's interrupt frame and Contracts, the lang items an interrupt entry reads (InterruptEntries; the

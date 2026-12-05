@@ -243,6 +243,15 @@ public class UserArithmeticOperatorTest
         Assert.Equal(new[] { "ordinary", "reverse" }, error.Related!.Select(static x => x.Role));
     }
 
+    // SPEC 8.7.4, 8.3.2, 13.3.4 (O-639 (e) S1): PrimitiveInteger refines `Addable<Self>`, so `T is PrimitiveInteger` supplies the ordinary
+    // premise `T is Addable<T>`, and a stated `T is LeftAddable<T>` selects the opposite provider for the pair (T, T) without an operator
+    // use (s1-dir; it was clean).
+    [Fact]
+    public void ASuppliedOrdinaryPremiseConflictsWithAnOppositeProvider()
+        => Assert.Equal(
+            "ArithmeticDirection_Kd 1:6 f<T>(x: T)\n    T is PrimitiveInteger\n    T is LeftAddable<T>\n    (), Addable, LeftAddable",
+            string.Join(" | ", DiagnosticCorpus.LocatedRecords("func f<T>(x: T)\n    T is PrimitiveInteger\n    T is LeftAddable<T>\n    ()\n" + MainLine)));
+
     // x41n's contracts (design-x41n §2, §6; each valid alone). X41: `L is Z` supplies `L.(Z).E is W` (depth 1), W's Addable premise on
     // D (depth 2) and, through `associate C is K1`, K1's Left premise on C.A (depth 3). X41m (design-x41n §6.3, no user generic Contract):
     // the Left premise on the identity's other side, at depth 3. X41i: an identity supplied only at depth 2 (Zi's clause). Y1: the
@@ -623,6 +632,8 @@ public class UserArithmeticOperatorTest
     // (were Addable); s1-rt-mix-p, s1f-rev-b and s1f-lit-left-b rejected (were accepted); s1r-left-p, s1f-sv-p and s1f-call-o2 accepted
     // (were ArithmeticSelection_Kd); s1-rt-mix-t, s1f-bool-p, s1f-cf-mix, s1rc-cf-range and s1rc-left-nofit take the built-in table's or
     // the right provider's record (Q13). The others are guards; s1f-call-o is O-654 (a): a premise fixes the route for a waiting right.
+    // PrimitiveInteger refines the five binary arithmetic Contracts (SPEC 8.7.4, O-639 (e) S1), so the rows without a written premise
+    // also read its supplied conformances, which fix no route: each counterpart is T, built-in numeric beside T (SPEC 13.3.4).
     // Unary `-` reads row 1 for its one operand (PLAN G1805): a Type parameter with proven PrimitiveInteger takes the built-in route
     // whatever Negatable premise is stated, and has no unary `-` there (SPEC 8.7.4). Moved: s1rc-neg-p, s1n-out, s1n-nest and s1n-ref
     // rejected (were accepted through the premise's `negated`); s1n-t, s1n-id and s1n-proj are guards.

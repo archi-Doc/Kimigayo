@@ -592,7 +592,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "rd-neg", "func dup<T>(value: ref/T) -> T\n    T is not Missing\n    return value@follow\n", "InvalidConstraint_Kd: func dup<T>(value: ref/T) -> T | TransferRequired_Kd: return value@follow | UnresolvedBinding_Kd: T is not Missing")]
     [InlineData("guard", "rv-nc2-need", NegatedCopies + "func needCopy<V>(v: ref/V) -> i32\n    V is Copy\n    return 0\nfunc probe<T>(t: ref/T) -> i32\n    T is NC\n    let v = t.deep()\n    return needCopy(v)\n", "NoApplicableOverload_Kd: return needCopy(v)")]
     [InlineData("guard", "rv-sp-field", NegatedMarks + NoMark + "struct Box<T>\n    T is NM\n    public var f: T.(NM).Next.(NM).V\nfunc probe<T>(b: ref/Box<T>) -> i32\n    T is NM\n    let v = b.f@ref\n    return noMark(v)\n", "")]
-    [InlineData("guard", "b1-r12-userchild", "contract IntP: PrimitiveInteger\nstruct S\n    Self is IntP\n    public var tag: i32 = 0\n", "UnsatisfiedConstraint_Kd: Self is IntP")]
+    [InlineData("guard", "b1-r12-userchild", "contract IntP: PrimitiveInteger\nstruct S\n    Self is IntP\n    public var tag: i32 = 0\n", "MissingContractImplementation_Kd: Self is IntP")] // u4-sub's form (S1, Q13): was UnsatisfiedConstraint_Kd
 
     // PLAN G1407 (U1; artifacts/units/g1406/plan.md section 3, labelled from SPEC first): a Contract row supplies at its link what a
     // premise supplies at its subject (SPEC 8.3.2, 8.2.3). Form A: a Contract's own `Self` clause (8.7.1: `contract C: Copy` means
