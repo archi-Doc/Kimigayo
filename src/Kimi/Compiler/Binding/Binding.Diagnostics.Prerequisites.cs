@@ -717,7 +717,8 @@ public sealed partial class Binding
     // adds none; a refusal at its own site stays its own record: a problem whose own code is Resource is never derived from a limit,
     // and a Language problem beside a limit at one node is judged by its own inputs (the problem's code, not its node's first failure;
     // for the slot's issue the two are one), the judged node's part only where it is that problem's input (`part`, InputPart). The one
-    // place of the rule; the walk reuses the prerequisite storage of PrerequisiteKeys; both run only at publication.
+    // place of the rule; the walk reuses the prerequisite storage of PrerequisiteKeys; both run only at publication, and the walk also
+    // by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the read (ConstraintInputs).
     private bool RestsOnRecoveryOrLimit(Koto node, Koto? part, DiagnosticCode code)
         => this.PushPrerequisites(node, part, this.prerequisitePending) && this.ReachesRecoveryOrLimit(node, code);
 
@@ -804,7 +805,8 @@ public sealed partial class Binding
     // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when its slot's failure is Resource (ResourceFailed: a
     // Binding limit is recorded through Fail alone, CaseLimit, TypeHeightLimit, AnalysisLimit and ResolutionWorkLimit) or one of its
     // problems is, whatever its first record (F's ruling 339, the review's B1). The limit half's one input test (RestsOnRecoveryOrLimit),
-    // read only at publication; a valid program has no problem and pays the slot's test alone.
+    // read only at publication and by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the
+    // read (ConstraintInputs); a valid program has no problem and pays the slot's test alone.
     private bool HoldsLimit(Koto node)
     {
         if (this.ResourceFailed(node))
@@ -1156,7 +1158,8 @@ public sealed partial class Binding
         }
     }
 
-    // R7-N5 E: the PrerequisiteVisits family's one accessor, the two publication walks' visited set (RestsOnRecoveryOrLimit,
+    // R7-N5 E: the PrerequisiteVisits family's one accessor, the two publication walks' visited set (RestsOnRecoveryOrLimit's
+    // ReachesRecoveryOrLimit, also run by the constraint family's recorder for a failing record's frame reads, ConstraintInputs;
     // AddPrerequisiteKeys), a walk's scratch: written and read only inside one walk, empty again at its end. Work (DECISIONS BU-220 as
     // R7-N5 B6b and D-986 amend it): a row carries the walk's number (prerequisiteWalk), a row of another walk absent, so Clear is the
     // number's advance (NextQuery), never a walk over the rows; released at the freeze. Stored by the recorder's decision, as

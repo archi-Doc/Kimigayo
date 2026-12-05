@@ -511,11 +511,11 @@
 
   + Name="Binding.UnprovenConstraint"
     Description="the Constraint is proven by its deadline"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.UnsatisfiedConstraint"
     Description="the Types satisfy the Constraint"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.MissingImplementation"
     Description="an implementation matches the Contract requirement"

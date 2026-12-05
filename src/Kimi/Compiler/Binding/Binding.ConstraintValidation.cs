@@ -979,14 +979,15 @@ public sealed partial class Binding
     // FailIterationSubject's outcomes, FunctionReferences' fact-less pending proof and its Error without a held cause, a Pattern Type's
     // check and recheck (Patterns), a construction's late Type formation (Enums; R7-E3 E3c-2), the Owned conversion's record (RecordOwned
     // through RecordErasure) and the Callable Origin-only record of FailUnprovenConstraint's Callable branch and FailCallableSelection
-    // (RecordCallableConstraint; R7-E4 E4e). FailClauseRecord records always (E2-5b).
+    // (RecordCallableConstraint; R7-E4 E4e). A record of the two Stated rows names its judgment frame's inputs (ConstraintInputs).
+    // FailClauseRecord records always (E2-5b) but at a use that already holds its judged proposition (G1782).
     private BoundType? RecordConstraint(Koto use, ConstraintProof proof, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
         => this.RecordConstraint(use, ConstraintFailureOf(proof), facts, unresolved);
 
     // The rule above for a failure already mapped (an erasure's Owned record, RecordErasure).
     [Transitional("R7", Reason = "Records only at a use without a failure, so the use keeps its first failure, until R7-E5 c2-con-2b, after D-924's per-problem inputs decide a dependent record. It keeps E2-5a's drops (a Refuted constraint may rest on the use's own rejected registration, probe c2; FailIterationSubject's iterable that already failed, RangeDiagnosticTest's `missing..3`) and, since FailConstraint's guard went (c2-con-2), D4's (RequireConstraint's Error proof at a use that already failed) and the two repeat callers' (InheritVirtualConstraints and BindArrayFill, whose repeat has the same key).")]
     private BoundType? RecordConstraint(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
-        => this.RecordedFailure(use) == BindingFailure.None ? this.Record(use, failure, facts, unresolved: unresolved) : this.Fail(use, failure, unresolved);
+        => this.RecordedFailure(use) == BindingFailure.None ? this.Record(use, failure, this.ConstraintInputs(use, failure, facts), unresolved: unresolved) : this.Fail(use, failure, unresolved);
 
     // The one table of a proof at a use: Error is FailConstraint's record (with its cause), unless it rests on a limit's
     // record (ProofRestsOnLimit: the use is that record's dependent, SPEC 23.1.2; R7-C6 a, F's C8 ruling 9 C1), Refuted and the final
