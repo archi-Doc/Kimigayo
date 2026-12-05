@@ -438,9 +438,6 @@ public sealed partial class Binding
                 }
 
                 return Complete(node, null);
-            case EvaluatedKoto evaluated:
-                // A desugaring's evaluated operand has its source's Type; binding it evaluates nothing.
-                return Complete(evaluated, evaluated.Source.BoundType);
             case EffectBoundKoto effect:
                 return this.BindEffectBound(effect);
             case SyntaxFormKoto { Akind: KotoKind.EnumCase } enumeration when TryEnumPayload(enumeration, out var payload):

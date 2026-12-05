@@ -309,7 +309,8 @@ public sealed partial class Binding
         return true;
     }
 
-    // The pass's bodies: its source modules', then, when it binds the library, the library's outside the compiler-intrinsic declarations.
+    // The pass's bodies: its source modules', then, when it binds the library, the library's declarations it binds
+    // (IntrinsicContract.BindsDeclaration).
     private void BindBodies()
     {
         foreach (var module in this.pass.Sources)
@@ -326,7 +327,7 @@ public sealed partial class Binding
         for (var i = 0; i < libraryRoot.NestedContainers.Count; i++)
         {
             var declaration = libraryRoot.NestedContainers[i];
-            if (declaration.BoundSymbol?.Intrinsic == IntrinsicKind.None)
+            if (declaration.BoundSymbol is { } symbol && IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
             {
                 this.BindNode(declaration, this.Library.Scope);
             }

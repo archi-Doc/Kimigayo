@@ -592,6 +592,7 @@ public sealed partial class Binding
                 }
                 else if (solution.Rows[i].Part.Node is { } root)
                 {
+                    // A default row has no node; a value call's row (clause (iv)), never a prepared part.
                     this.AddTemporaryBound(root, parameters.Components[i], inference, scope);
                 }
 
