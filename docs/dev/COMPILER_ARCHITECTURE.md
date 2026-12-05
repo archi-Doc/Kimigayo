@@ -320,6 +320,7 @@ is restricted to Parsing/Binding. IntrinsicId's limit is 32 since OSF3b (the own
     the HIR publisher's Broken check for a published mark (`Binding.Hir`); a proof's split read (`ReadsSplitDecided`, `HoldsMark`)
     and the obligation's split fact (`CallPlan.PremiseReadsMark`, read before `RequireClauses`); the closure binder's open parts
     (`OpenParts.Of`) and `PublishClosure`'s typing of an open input's slot. BU-240 lists its other temporary members.
+  - O-639 (e) AD0's (DECISIONS R7-M246): `Binding.PendingReceiver` (Transitional), ResolveAssociated's Deferred fallback skipping an unproven route at a receiver holding an undetermined value (PLAN G1792), deleted by O-639 (e) A4 with the fallback and `ProjectionOutcome.Deferred`;
   - R7-M214's (the owner's O-630 (A)), removed by R9's ArgumentPart units: `EvaluatedKoto` (a range key's length receiver) and
     `FormattingKoto`'s Storage and Capacity operations (an interpolation's capacity, buffer, writer, `$tryWrite` writer and dummy),
     argument nodes of pipeline-bound synthesized calls (both classes Transitional, `R9`).
