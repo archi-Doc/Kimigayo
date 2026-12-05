@@ -45,10 +45,12 @@ public sealed partial class Binding
     }
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases
-    // `condition` (none: every case). The catalog's premises (AddPremise, AddStoredPremises) and retention's carrier and erased-callable
-    // relations (Binding.Retention.cs) all write through it; the closure's own I3 edges, an anchor's and its stated Origin's in a body
-    // that carries the anchor, are its interning's (OriginPremiseClosure.Node).
-    private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, ulong condition = 0)
+    // `condition` (0: every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in), but
+    // retention's case-free region values and meets (AddRegionMeet), whose 0 is no contract claim (PLAN G<new>; R7-M185 Open). The
+    // catalog's premises (AddPremise, AddStoredPremises) and retention's carrier and erased-callable relations (Binding.Retention.cs) all
+    // write through it; the closure's own I3 edges, an anchor's and its stated Origin's in a body that carries the anchor, are its
+    // interning's (OriginPremiseClosure.Node).
+    private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, ulong condition)
         => environment.Closure.AddEdge(longer, shorter, rule, condition);
 
     // SPEC 11.4, 11.5, 15.6.1: the getter whose result a computed or requirement Property's header is, reached from that header; a use
@@ -328,10 +330,10 @@ public sealed partial class Binding
     {
         var a = this.PremiseNode(environment, longer);
         var b = this.PremiseNode(environment, shorter);
-        AddPremiseEdge(environment, a, b, rule);
+        AddPremiseEdge(environment, a, b, rule, 0);
         if (equality)
         {
-            AddPremiseEdge(environment, b, a, rule);
+            AddPremiseEdge(environment, b, a, rule, 0);
         }
     }
 
@@ -445,9 +447,9 @@ public sealed partial class Binding
             {
                 // SPEC 15.4.4, 15.6.5 (PLAN G492): a region of a local of the body is bounded by each Origin the body recorded as
                 // outliving it, a stored value's or another region's, in turn; a later store only adds bounds.
-                for (var bound = 0; this.LocalRegionBound(region, bound) is { } longer; bound++)
+                for (var bound = 0; this.LocalRegionBound(region, bound) is { } entry; bound++)
                 {
-                    AddPremiseEdge(environment, this.PremiseNode(environment, longer), places[i], OriginPremiseRule.LocalPlace);
+                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), places[i], OriginPremiseRule.LocalPlace, 0);
                 }
 
                 closure.AddLongerEnds(places[i], OriginPremiseRule.LocalPlace, places);
@@ -461,9 +463,9 @@ public sealed partial class Binding
         {
             if (!closure.IsPlace(node) && this.LocalRegionOf(environment, node, body) is { } named)
             {
-                for (var bound = 0; this.LocalRegionBound(named, bound) is { } longer; bound++)
+                for (var bound = 0; this.LocalRegionBound(named, bound) is { } entry; bound++)
                 {
-                    AddPremiseEdge(environment, this.PremiseNode(environment, longer), node, OriginPremiseRule.LocalPlace);
+                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, 0);
                 }
             }
         }

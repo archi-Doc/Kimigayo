@@ -394,11 +394,11 @@ public sealed partial class Binding
                     var other = closure.Node(opposite, out _);
                     if (reading == OriginVariance.Contravariant)
                     {
-                        AddPremiseEdge(environment, other, node, OriginPremiseRule.Value);
+                        AddPremiseEdge(environment, other, node, OriginPremiseRule.Value, 0);
                     }
                     else
                     {
-                        AddPremiseEdge(environment, node, other, OriginPremiseRule.Value);
+                        AddPremiseEdge(environment, node, other, OriginPremiseRule.Value, 0);
                     }
                 }
 
