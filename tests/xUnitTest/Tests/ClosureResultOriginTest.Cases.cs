@@ -11,8 +11,10 @@ namespace XunitTest;
 // line, so each record's line is one less there. rv-a, tw-pub-meet and tw-differ are accepted before this unit (fail-first); tw-pub-call
 // (a call region's sources) keeps its record; their -v twins and rv-a-ctl guard the value's exactness; res-a, res-a-v and tw-na-v
 // (g1629-gate's probe-c2) guard dev's covariant reading; tw-cond-v, tw-2b-v and tw-mix-v guard dev's reading where an occurrence is at a
-// pair slot, tw-na-c-v where the case has no value (PLAN G1801); res-c keeps dev's two records. An invariant position keeps dev's
-// reading until the owner's O-653.
+// pair slot, tw-na-c-v where the case has no value (PLAN G1801); res-c keeps dev's two records. tw-call-opt (a call region whose
+// pair-slot source exists only where s is ref) is accepted before this unit (fail-first) and tw-call-opt-v is its twin; tw-decl-v
+// guards dev's reading through a declared Type's Origin argument, whose slot is its pair parameter's (PLAN G1801). An invariant
+// position keeps dev's reading until the owner's O-653.
 public partial class ClosureResultOriginTest
 {
     [Theory]
@@ -33,6 +35,9 @@ public partial class ClosureResultOriginTest
     [InlineData("tw-na-c-v", "func mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    let c = func (y: s/T during b)\n        let t = mk<s/T>(.Some(y@move))\n        return func [] (z: ref/i32 during t) -> i32 => 0\n    let g = c(x@move)\n    return 0\n\npublic func main() => ()\n", "")]
     [InlineData("tw-mix-v", "func k<s/T>(p: ref/i32 during static, x: s/T during o, x3: s/T during o, v: ref/i32 during static) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: ref/i32 during r, y3: s/T during r) -> i32 => 0\n    let g = f(x@move)\n    return g(v, x3@move)\n\npublic func main() => ()\n", "")]
     [InlineData("res-c", "func mk3<s2/U>(x: Option<s2/U during q>, a: ref/i32 during q, g: (ref/i32 during q) -> i32) -> (ref/i32 during q) -> i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(w: ref/Option<s/T during b> during mm, x: s/T during b, a: ref/i32 during static, hh: (ref/i32 during mm) -> i32, v: ref/i32 during b) -> i32\n    s is owner or ref\n    let c = func [a] (y: s/T during b, g: (ref/i32 during mm) -> i32) => mk3<s/T>(.Some(y@move), a, g@move)\n    let fn = c(x@move, hh@move)\n    return fn(v)\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd y@move; UnprovenOriginRelation_Kd v")]
+    [InlineData("tw-call-opt", "func mk2<s2/U>(x: Option<s2/U during q>, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o, v: ref/i32 during o) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        let t = mk2<s/T>(.Some(x2@move), p)\n        return func [] (z: ref/i32 during t) -> i32 => 0\n    let g = f(x@move)\n    return g(v)\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd v")]
+    [InlineData("tw-call-opt-v", "func mk2<s2/U>(x: Option<s2/U during q>, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o, v: ref/i32 during static) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        let t = mk2<s/T>(.Some(x2@move), p)\n        return func [] (z: ref/i32 during t) -> i32 => 0\n    let g = f(x@move)\n    return g(v)\n\npublic func main() => ()\n", "")]
+    [InlineData("tw-decl-v", "struct Cb<s2/U> {a}\n    s2 is owner or ref\n    public let call: (s2/U during a) -> i32\nfunc mkcb<s2/U>(q: ref/i32 during a) -> Cb<s2/U> during a\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o, x3: s/T during o) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        let h: Cb<s/T> during r = mkcb<s/T>(r)\n        return h@move\n    let g = f(x@move)\n    return g.call(x3@move)\n\npublic func main() => ()\n", "")]
     public void APublishedPositionReadsItsRegionsValueInEveryCaseThatHasIt(string form, string source, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {Records(source)}");
 }

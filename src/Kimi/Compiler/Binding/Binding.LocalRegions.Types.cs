@@ -5,8 +5,9 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // The Types of locals over the local-region graph (SPEC 15.4.4): a Type inferred per part opened into region slots, a local's, `let` or
-// `var`, a var Pattern binding's and a var for slot's alike (LocalBorrowType), a result's own body's regions resolved to their sources
-// (ResolveLocalResultOrigins), and the queries on the regions of a Type's parts (HasLocalRegion, which also counts a pending atom,
+// `var`, a var Pattern binding's and a var for slot's alike (LocalBorrowType), a result's own body's regions resolved to their values at
+// their positions in the result (ResolveLocalResultOrigins: LocalRegions' PositionOf and PositionValue, a call's open region through
+// SourcesValue), and the queries on the regions of a Type's parts (HasLocalRegion, which also counts a pending atom,
 // HasRegionBounds, CarrierOf).
 public sealed partial class Binding
 {

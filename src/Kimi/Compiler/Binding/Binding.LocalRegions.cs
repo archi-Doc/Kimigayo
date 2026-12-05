@@ -32,7 +32,11 @@ namespace Kimi.Compiler;
 // one reading of any local region's SPEC 15.3.6 value: a published value as published, any other `var` region's its own candidate in
 // its reading cycle (SPEC 15.3.6: its row's candidate over its recorded bounds, FixWaiting's pass); a body that carries the region
 // (CarriedRegion) reads it so (the view's row 6, the body's oracle, StaticOrigin through ValueIn). CandidateEntries is RegionValue's
-// second reader: it gives the body's oracle the same candidate as entries. Each bound and target holds the Condition of the Semantics
+// second reader: it gives the body's oracle the same candidate as entries. PositionValue reads a region at a Closure's published position
+// (LocalRegions.Types' Resolve; DECISIONS R7-M<m2>): RegionValue(origin, cases) in the case with no borrow at a contravariant position
+// whose occurrences all exist in every case, RegionValue elsewhere. SourcesValue is the one owner of a call's open region's meet of its
+// sources present in a case, read by Resolve and Retention's AddRegionMeet. Their root-scoped memos (regionPositions, positionReads)
+// are cleared at each root's query. Each bound and target holds the Condition of the Semantics
 // cases it exists in (R1), and Sources each source's minimal Conditions; RegionValue(origin, cases) reads a request's cases (LowerEnds).
 // ValueIn reads RegionValue's result, completed in RegionValue's returns
 // (ResolveReceiver(CompletedOrigin(x))), and a deferred result slot's atom (R7-O2 O2-F) that Final has not proven as a reading with no
@@ -527,8 +531,8 @@ public sealed partial class Binding
         return position;
     }
 
-    // A region's position in a published Type (Occurrence): its occurrences' variance (At), and whether every occurrence exists in every
-    // Semantics case, none being a pair layer's outer slot (EveryCase).
+    // A region's position in a published Type (Occurrence): its occurrences' variance (At), and whether every occurrence is shown to exist
+    // in every Semantics case (EveryCase).
     internal readonly record struct RegionPosition(OriginVariance At, bool EveryCase);
 
     // SPEC 15.3.6's candidate of a carried region slot as entries (Origin, Condition) in the case whose non-borrows are `cases` (R2),
