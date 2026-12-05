@@ -35982,6 +35982,36 @@ Replace with:
     Case construction over a failed enum (M4: PropertyBindingTest :778, :779). Must stay: q1e's `InvalidInlineLayout_Kd`, y3's 2:23,
     ConstraintBindingTest r2's 2:20, m2x's three records. The fix moves no record: the sealed or inaccessible clause's record gains its
     shown related location.
+  - **B2 (Q-1088, W-483, bbbf61f7f; F's rulings G1141-29, G1141-30, G1141-31; design `artifacts\units\g1141\design-b2.md` r3.1, P1
+    `p1-b2.md`).** `MissingImplementation` and `ArithmeticConformance` are Stated (the Node rows' ratchet 86 -> 84); their sites read no
+    failed input, so they name no `Cause`. CheckConformance's guard reads its own verdicts and its owners' facts, never the clause's
+    `BindingState` or `Identity.Invalid` (the limit branch's `!Identity.Invalid` and the evidence read of `RootPath.Use` stay until B6): the
+    path's `Invalid`, with the eligibility check folded into it (ValidArithmeticConformance's failure no longer returns before the
+    requirements are judged, R7-N6); the clause's **`ClauseFailed`**; TypeHeight's `HeightRefused` (RefusedConformance's condition
+    without the reader effect); the Duplicate component's `FirstDuplicateDeclaration` (a later member is not verified, its first is;
+    DuplicateDeclarationRows gains the reader); and InlineLayouts' **`InlineCycleAtClause`**. An ancestor path read inside its root's
+    in-progress check is verified (the clause's write is at the root's completion) and reports its own requirements (R7-N6); a root binding
+    hole it re-judges adds no record (an equal problem takes its first's slot).
+    - **New representation `ClauseFailed` (HirTables).** The IsKoto plan row's `Flag` at a conformance clause (no new column): the clause's
+      own verdict failed in this pass. The registrar clears it at the clause's registration each pass (RegisterConformances,
+      BindConditionalDeclarations), before its conjuncts register; every conjunct root reads it. It is written only where the clause's own
+      record is: a direct root's completed check that recorded a part of its clause (its or an ancestor path's `Invalid`, VerifyConformance's
+      limit record, the eligibility fold), the clause's requirement failing its use (JudgeConformancePath and its Unsupported exit), its
+      identity's agreements at their direct paths' clauses (a mapping disagreement at a's clause only), a conditional's condition input,
+      its constraint use, its Copy opt-in and the registrar's Self-clause failures. RequireConstraint and RequireConstraintInFrame return
+      whether they failed the use for these writers.
+    - **New reader `InlineCycleAtClause` (InlineLayouts, no storage).** A root's inferred binding with `AssociatedBinding.InlineCycle` and
+      no specification part: the pair InlineLayouts writes at the clause (SPEC 6.2); InlineLayouts' Outputs name the guard.
+    - **Moves** (Q13 class 4, each an independent record regained; labels design-b2 §3.2): MissingContractImplementation_Kd at a duplicated
+      conformance's first declaration (dfirst-a, dfirst-b, conj-self, f1b, which replaces InvalidConstraint_Kd at `Self is C`) and beside an
+      eligibility failure (dd1 with its InvalidArithmeticConformance_Kd, dd1d, dd1s); an ancestor's own requirement inside its root's check
+      (AssociatedInferenceTest r2; UserArithmeticOperatorTest t7-badimpl's `added`); D3's IncompatibleContractImplementation_Kd (agree3).
+      Must stay: the rows r2's guard moved (sumw-z, c15mg, c15w, g-nest-h, t-dupc-R, y4, m5-icinf, m5-icval), conj-closed, conj-miss, the
+      snapshot corpus and A5.
+    - **Rejected:** a per-root mark (a conjunct root and the registrar's failures before registration have no path to mark); W1a at every
+      completed Error and W2 at a clause without its record (published dependents: sumw-z, c15mg/c15w, g-nest-h, t-dupc-R, y4, F5'); a
+      pairwise or per-group later-mark (the Duplicate component's order); an ancestor reading the root's binding hole without a record (no
+      record changes); a NodeColumns pass family for `ClauseFailed` (a later HIR-store candidate, R7-Y4; G1141-31 item 4).
   - **Rejected.** Deriving every `Cause` (C2's explanations would derive records dev rightly publishes direct, E5-15 item 1); a self-node
     `Cause` (the node's own record is always reported); a fifth fact kind for an input; a per-problem migration marker; Duplicate's later
     as `Related` (it is never shown: R7-M62's rejected second meaning of `Related`; G1141-5 item 1).
