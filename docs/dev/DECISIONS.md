@@ -36012,6 +36012,22 @@ Replace with:
       completed Error and W2 at a clause without its record (published dependents: sumw-z, c15mg/c15w, g-nest-h, t-dupc-R, y4, F5'); a
       pairwise or per-group later-mark (the Duplicate component's order); an ancestor reading the root's binding hole without a record (no
       record changes); a NodeColumns pass family for `ClauseFailed` (a later HIR-store candidate, R7-Y4; G1141-31 item 4).
+  - **B4b (Q-1084, W-483, adb423f82; F's rulings G1141-15, G1141-19, G1141-25, G1141-26, G1141-27, G1141-32).** `InvalidWrapConversion` and
+    `NonCopyOperand` are Stated (the Node rows' ratchet 84 -> 82). Their one site each (`Binding.NumericConversions`
+    `BindWrapConversion`, `Binding.Conversions`' `@copy`) judges a proof over the scope's premises and now keeps the channel's contract
+    (ICheckCause): it clears the channel before its proofs; an operand that fails without a cause keeps the conversion's own record (a wrap
+    judges its target after a source that failed on one, holding the source's cause, `HoldCause`); a limit's Resource record makes the
+    conversion that record's dependent with no record (`ProofRestsOnLimit`, which the wrap now calls as `@copy` does; SPEC 8.3.3); any other
+    cause is taken (`TakeFailedCause`) and named as the record's `Cause` where its Use failed (`FailedInput`): a failed premise's
+    declaration (`PremiseFailure.Use`; its Origin is not read), so a wrap or copy over a failed premise derives from the declaration's
+    premise error (SPEC 8.2.3, never again at uses; 8.3.2, a failed lookup proves nothing; 23.1.2). The wrap's clear also drops its own
+    literal arm's cause (the literal path's target proof before it), which the target's second proof leaves again (F's G1141-32).
+    Moves (Q13 class 4, a Dep no longer published; P1 `artifacts\units\g1141\p1-b4b.md`): `InvalidWrapConversion_Kd` and
+    `NonCopyOperand_Kd` over a failed premise (w4, c3, and wl, a literal wrapped to the premise's subject; WrapConversionTest's and
+    CopyOperationTest's failed-premise rows). Must stay: the 29 suite judgments, none holding a cause (`artifacts\units\g1141\census-b4.md`
+    §1.4); a wrap whose other operand fails on its own (wb, WrapConversionTest's row; wb2, wp); a copy valid beside the failed premise (cp)
+    and a Non-Copy operand the premise does not name (cr's form, CopyOperationTest's row over `owner/string`; P1's cr and cn probes); and a copy whose proof reached the limit
+    (IntrinsicCapabilityTest r-copyx-R).
   - **Rejected.** Deriving every `Cause` (C2's explanations would derive records dev rightly publishes direct, E5-15 item 1); a self-node
     `Cause` (the node's own record is always reported); a fifth fact kind for an input; a per-problem migration marker; Duplicate's later
     as `Related` (it is never shown: R7-M62's rejected second meaning of `Related`; G1141-5 item 1).
