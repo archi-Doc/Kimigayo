@@ -270,7 +270,7 @@ public sealed partial class Binding
         {
             if (this.IsAggregatePart(this.positionParts[i]))
             {
-                return this.positionParts[i];
+                return this.positionParts[i].Node!;
             }
         }
 
@@ -285,7 +285,7 @@ public sealed partial class Binding
     {
         for (var i = start; i < end; i++)
         {
-            if (LiteralPartCount(this.positionParts[i]) > 0)
+            if (LiteralPartCount(this.positionParts[i].Node!) > 0)
             {
                 return true;
             }
@@ -300,7 +300,7 @@ public sealed partial class Binding
     {
         for (var i = start; i < end; i++)
         {
-            var part = KotoHelper.UnwrapParentheses(this.positionParts[i]);
+            var part = KotoHelper.UnwrapParentheses(this.positionParts[i].Node!);
             if (part is ArrayLiteralKoto array && this.IsAggregatePart(array))
             {
                 foreach (var element in array.Elements)
@@ -321,7 +321,7 @@ public sealed partial class Binding
     {
         for (var i = start; i < end; i++)
         {
-            var part = this.positionParts[i];
+            var part = this.positionParts[i].Node!;
             if (IsUnfittedLiteral(part) || (this.IsAggregatePart(part) && !SameShape(part, shape)))
             {
                 return false;
@@ -343,7 +343,7 @@ public sealed partial class Binding
         var literal = false;
         for (var i = start; i < end; i++)
         {
-            var part = this.positionParts[i];
+            var part = this.positionParts[i].Node!;
             literal |= IsUnfittedLiteral(part);
             if (this.TypedPositionPart(part) is { } type)
             {
@@ -380,7 +380,7 @@ public sealed partial class Binding
             if (this.PartFailed(this.positionParts[i]))
             {
                 conflict |= PartsConflict.Failed;
-                cause ??= this.positionParts[i];
+                cause ??= this.positionParts[i].Location;
                 this.positionParts.RemoveAt(i);
                 end--;
             }
@@ -448,7 +448,7 @@ public sealed partial class Binding
         types.Clear();
         for (var i = start; i < end; i++)
         {
-            if (IsUnfittedLiteral(this.positionParts[i]) && this.LiteralDefault(this.positionParts[i]) is { } literalDefault)
+            if (IsUnfittedLiteral(this.positionParts[i].Node!) && this.LiteralDefault(this.positionParts[i].Node!) is { } literalDefault)
             {
                 types.Add(literalDefault);
             }
@@ -463,7 +463,7 @@ public sealed partial class Binding
                 {
                     if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row])
                     {
-                        this.ownTypeParts.Add(this.positionParts[i]);
+                        this.ownTypeParts.Add(this.positionParts[i].Node!);
                     }
                 }
             }

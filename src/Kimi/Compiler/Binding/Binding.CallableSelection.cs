@@ -138,7 +138,7 @@ public sealed partial class Binding
             }
 
             var unknownArgument = !this.PrepareCallArguments(call, scope, callableContext: true);
-            var stride = call.ArgumentNodes.Count + 1;
+            var stride = PartCount(call) + 1;
             var operations = this.argumentOperationScratch.Rent(count * stride);
             var positionBase = this.positionOperations.Count;
             try
@@ -221,16 +221,16 @@ public sealed partial class Binding
             return this.Fail(call, BindingFailure.Unsupported, true);
         }
 
-        var count = call.ArgumentNodes.Count;
+        var count = PartCount(call);
         var parts = this.splitParts.Count;
         for (var i = 0; i < count; i++)
         {
-            this.splitParts.Add(new(this.PrepareArgument(call.ArgumentNodes[i], scope, default, callableContext: true), null, true, false, null));
+            this.splitParts.Add(new(this.PrepareArgument(PartAt(call, i), scope, default, callableContext: true), null, true, false, null));
         }
 
         for (var i = 0; i < count; i++)
         {
-            this.PrepareWaitingCases(call.ArgumentNodes[i], scope); // A run binds nothing (G812 ruling 123).
+            this.PrepareWaitingCases(PartAt(call, i), scope); // A run binds nothing (G812 ruling 123).
         }
 
         var (positionBase, enclosing) = (this.positionOperations.Count, this.splitFailure);
@@ -260,7 +260,7 @@ public sealed partial class Binding
                 var part = this.splitParts[parts + i];
                 if (part is { Fails: true, Waiting: { } waiting })
                 {
-                    this.CompleteFailedPart(call.ArgumentNodes[i], part.Parameter!, scope);
+                    this.CompleteFailedPart(PartAt(call, i).Node!, part.Parameter!, scope);
                     failed ??= waiting;
                 }
                 else if (part is { Fails: false, Prepared: true } && this.CompletePartOnSplit(call, part, item, scope, i) is { } completed)
@@ -287,10 +287,10 @@ public sealed partial class Binding
     // whole rests (RestsAtOpenPosition). The part that failed so, else null (CompleteOnSplit).
     private Koto? CompletePartOnSplit(InvocationKoto call, in SplitPart part, BoundType item, BindingScope scope, int i)
         => (!part.Split ? part.Parameter
-            : this.KindOf(call.ArgumentNodes[i]) != PartKind.Typed && ((FunctionKoto)item.Symbol!.Declaration).Parameters is var parameters && i < parameters.Count &&
+            : this.KindOf(PartAt(call, i)) != PartKind.Typed && ((FunctionKoto)item.Symbol!.Declaration).Parameters is var parameters && i < parameters.Count &&
                 parameters[i].Type.BoundType is { } declared
                 ? this.OpenForm(declared, (item, scope), static (binding, state, type) => binding.ItemPart(type, state.item, (FunctionKoto)state.item.Symbol!.Declaration, state.scope))
-                : null) is { } parameter && this.CompleteOnSplit(call.ArgumentNodes[i], parameter, scope, call) ? call.ArgumentNodes[i] : null;
+                : null) is { } parameter && this.CompleteOnSplit(PartAt(call, i).Node!, parameter, scope, call) ? PartAt(call, i).Node! : null;
 
     // DECISIONS BU-240 (rule W): a resting part of a split call completed at `parameter` by the unsplit completion (CompleteValueCallPart),
     // read by no check of that call but its failure (SPEC 23.1.2: the call rests on a failed part, CompleteDependent; as
@@ -384,12 +384,12 @@ public sealed partial class Binding
     private bool ItemCallFails(InvocationKoto call, BindingScope scope, BoundType item, BoundType? expected, int parts)
     {
         this.runFailure = (-1, null, null);
-        if (((FunctionKoto)item.Symbol!.Declaration).Parameters.Count != call.ArgumentNodes.Count)
+        if (((FunctionKoto)item.Symbol!.Declaration).Parameters.Count != PartCount(call))
         {
             return true;
         }
 
-        for (var i = 0; i <= call.ArgumentNodes.Count; i++)
+        for (var i = 0; i <= PartCount(call); i++)
         {
             if (this.ItemPartFails(call, scope, item, expected, parts, i))
             {
@@ -417,7 +417,7 @@ public sealed partial class Binding
         this.EnterRunPart();
         var function = (FunctionKoto)item.Symbol!.Declaration;
         bool fails;
-        if (i == call.ArgumentNodes.Count)
+        if (i == PartCount(call))
         {
             fails = expected is not null && this.ItemPart(item.Symbol.Type, item, function, scope) is { } formed && !this.AdmitsAt(formed, expected, call);
         }
@@ -428,7 +428,7 @@ public sealed partial class Binding
         else
         {
             fails = this.ArgumentPartFails(
-                call.ArgumentNodes[i],
+                PartAt(call, i).Node!,
                 function.Parameters[i].Type.BoundType,
                 (item, function, scope),
                 static (binding, s, type) => binding.ItemPart(type, s.item, s.function, s.scope),
@@ -527,7 +527,7 @@ public sealed partial class Binding
         for (var i = 0; i < parameters.Count; i++)
         {
             // SPEC 10.5.1: each argument fits its parameter as a call argument does, a nested call or Case checked against it (FitChecked).
-            var state = this.FitArgument(call.ArgumentNodes[i], parameters[i], scope, call, out var operation);
+            var state = this.FitArgument(PartAt(call, i), parameters[i], scope, call, out var operation);
             if (state is not (CandidateApplicability.Applicable or CandidateApplicability.Waiting))
             {
                 return state;

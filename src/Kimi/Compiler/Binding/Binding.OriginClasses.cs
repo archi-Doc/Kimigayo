@@ -4,6 +4,8 @@
 // in B (FixedIn), a region B judges through its sources (RegionIn), an enclosing body's region B reads as its value (CarriedRegion, from
 // the capture formation's fact, in turn through the regions' values; a region variable, a local input as a slot, PLAN G1756), an Origin
 // B judges through the sources the region graph records (SourcesIn) or may bound (BoundableIn), a finite Origin local to B (BodyLocalIn),
+// an Origin the view of B classes (ClassedIn), a local region the view classes in B, B's own or an enclosing body's (HasLocalRegionIn),
+// and among them the body inference variables B's comparisons solve (BodyInferenceVariableIn),
 // an atom B formed (FormedIn), which a Closure's
 // inferred result leaves out (SPEC 15.8.2), whether an Origin's anchors outlive every Origin in B (AnchorsTopIn: an anchor of B does,
 // and elsewhere it equals the Origin its pointer states, BoundOrigin.Within, with no premise without one; SPEC 15.6.5's raw sentence,
@@ -143,6 +145,11 @@ public sealed partial class Binding
     internal static bool RegionChain(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
         => body.IsBody && (HasLocalRegion(longer) || HasLocalRegion(shorter));
 
+    // SPEC 15.3.4, 15.3.7: whether `origin` is in the set of body inference variables (BoundOrigin.IsLocalInput) that a comparison in
+    // `body` solves: a local region the view classes in `body`, its own or an enclosing body's (HasLocalRegionIn); a nested body's is not.
+    internal static bool BodyInferenceVariableIn(BoundOrigin origin, ExecutableBody body)
+        => origin.IsLocalInput && HasLocalRegionIn(origin, body);
+
     // SPEC 15.6.1: whether a relation is Refuted in `body`: its longer end is a finite Origin local to it and its shorter end fixed in it.
     internal static bool RefutesOriginRelation(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
         => BodyLocalIn(longer, body) && FixedIn(shorter, body);
@@ -171,6 +178,37 @@ public sealed partial class Binding
     // SPEC 15.6.5: an Origin that `body` judges through the sources the region graph records for it; an enclosing body's atom, fixed in
     // `body`, is never followed.
     internal bool SourcesIn(BoundOrigin origin, ExecutableBody body) => this.HasRegionBounds(origin) && !EnclosingAtom(origin, body);
+
+    // The C1-F4 view's classes (2a0-D section 3's precedence; DECISIONS R4-M101 E5, BU-102; board C-400: a row's every end is one A5 judges
+    // in the body): whether the view of `body` gives `origin` a class: static, a Constraint set or an Unbound end (Dependent, R4-M118); a
+    // declaration atom of `body`'s contract (row 1: not ForeignDeclarationAtom); a meet whose every operand is classed; any other atom
+    // formed in a body (E5) that is pending, `body`'s own call atom (row 5), its root (RootOf) or an enclosing body's atom (row 6). Never
+    // another declaration's atom (row 1) or another body's root (row 9), which no relation of `body` names. ClassifyAtom classes exactly
+    // these (and, in a constructor's slice, its layer's roots); LeavesBodyRows leaves a row only over them, operand by operand.
+    internal bool ClassedIn(BoundOrigin origin, ExecutableBody body)
+    {
+        switch (origin.Kind)
+        {
+            case OriginKind.Static or OriginKind.ConstraintSet or OriginKind.Unbound:
+                return true;
+            case OriginKind.Parameter or OriginKind.Input:
+                return !this.ForeignDeclarationAtom(origin, body);
+            case OriginKind.Intersection:
+                for (var i = 0; i < origin.Operands.Count; i++)
+                {
+                    if (!this.ClassedIn(origin.Operands[i], body))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+        }
+
+        var role = RoleOf(origin);
+        return (role is not (ProjectionRole.None or ProjectionRole.Place) || origin.Body.IsBody) &&
+            (PendingAtom(origin) || OwnCallAtom(origin, body) || RootOf(origin, role, body) || EnclosingAtom(origin, body));
+    }
 
     // SPEC 15.3.6, 15.4.4, 15.6.5's Closure sentence (PLAN G450, G1544, G936): whether `origin` is, or has as a meet operand, a call's
     // region still forming, whose bounds the waiting part gives after selection: in a nested body only its own body's rows decide a
@@ -250,6 +288,29 @@ public sealed partial class Binding
         for (var i = 0; i < origin.Operands.Count; i++)
         {
             if (BodyLocalIn(origin.Operands[i], body))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // SPEC 15.3.4, 15.6.5 (DECISIONS R4-M222's longer end): whether `origin` is, or has as a meet operand, a pending atom or a local region
+    // (IsLocalRegion: a local's or binding's region, a body inference variable, a call's open region) that the view classes in `body` as
+    // its root by its forming body (BoundOrigin.Body) or as an enclosing body's atom (row 6): HasLocalRegion's set on the atoms of `body`
+    // and of the bodies enclosing it. A nested body's region is another body's root there (row 9), which no relation of `body` names
+    // (SPEC 15.3.4: inner per-call Origins cannot escape their binder).
+    private static bool HasLocalRegionIn(BoundOrigin origin, ExecutableBody body)
+    {
+        if (PendingAtom(origin) || (IsLocalRegion(origin) && (RootOf(origin, ProjectionRole.None, body) || EnclosingAtom(origin, body))))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (HasLocalRegionIn(origin.Operands[i], body))
             {
                 return true;
             }
