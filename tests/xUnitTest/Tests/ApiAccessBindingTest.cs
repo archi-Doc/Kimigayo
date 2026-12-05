@@ -159,6 +159,17 @@ public class ApiAccessBindingTest
         Assert.Contains(c.Binding.Issues, x => x.Code.ToString() == "InaccessibleBinding_Kd" && source.AsSpan(0, x.Node.Span.Start).Count('\n') == 5);
     }
 
+    // SPEC 6.2.2, 23.1.2 (PLAN G1141's y3): a sealed base is its clause's record, which stays (2:23); the heir's own record names its failed
+    // clause as its input, so it is derived (G1141-in B1, G1141-13; DECISIONS Q13 class 4: InvalidTypeFormation_Kd at 2:8 -1).
+    [Fact]
+    public void AnHeirOfASealedBaseIsDerivedFromItsClausesRecord()
+    {
+        const string source = "public struct Base\npublic struct Api<T>: Base\n    T is i32\n    T is not i32\n\npublic func main() => ()\n";
+        Assert.Equal(
+            ["InvalidTypeFormation_Kd Base"],
+            DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + " " + (x.Span is { } at ? source.Substring(at.Start, at.Length) : string.Empty)));
+    }
+
     // SPEC 9.4.4, 8.3, 23.1.2 (R7-E2 E2-3b, the Front's y2): a struct's inaccessible constraint clause and its contradicting clauses are two
     // independent failed requirements, both reported; the owner keeps its own failure beside the clause's record until R7-E5 (no
     // RestOnPart at an owner with a failure of its own). The twin without the inaccessible clause reports the contradiction alone.

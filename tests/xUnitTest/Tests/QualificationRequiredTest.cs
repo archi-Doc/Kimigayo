@@ -444,7 +444,7 @@ public class QualificationRequiredTest
     [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f(v: A.B) -> () => ()\n", "", "AmbiguousBinding_Kd A", "")] // p4
     [InlineData("func f() -> i32\n    return (missing)(1)\n", "", "UnresolvedBinding_Kd missing", "")] // p6
     [InlineData("alias Nowhere\nfunc f() -> i32 => foo\n", "", "UnresolvedBinding_Kd Nowhere", "")] // s2m
-    [InlineData("struct C: Missing\n    public init() => ()\n    struct S\n        public init() => ()\n        public func m(self) -> i32 => 2\n        func f() -> ()\n            let k = m()\n", "", "InvalidTypeFormation_Kd struct; QualificationRequired_Kd m; UnresolvedBinding_Kd Missing", "")] // b1c
+    [InlineData("struct C: Missing\n    public init() => ()\n    struct S\n        public init() => ()\n        public func m(self) -> i32 => 2\n        func f() -> ()\n            let k = m()\n", "", "QualificationRequired_Kd m; UnresolvedBinding_Kd Missing", "")] // b1c
     [InlineData("struct C:\n    public init() => ()\n    struct S\n        public var count: i32 = 0\n        public init() => ()\n        func g() -> i32 => count\n", "", "MissingSyntax_Kd ; QualificationRequired_Kd count", "")] // b1r
     [InlineData("struct C: ,\n    public init() => ()\n    struct S\n        public var count: i32 = 0\n        public init() => ()\n        func g() -> i32 => count\n", "", "ExpectedSyntax_Kd ,; MissingSyntax_Kd ; QualificationRequired_Kd count", "")] // b1r2
     public void TheMissRecordsOnceWithTheRepairsTheWalkSelects(string source, string settings, string records, string repairs)

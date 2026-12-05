@@ -33,7 +33,7 @@ namespace Kimi.Compiler;
 // walk binds it, a call's obligation before its Types' frame) keeps its own inputs and gains no read, since its failure did not read
 // them. Held is a snapshot taken when the check begins (BeginConsultation; ConsultedFor, which its check calls before it writes): no
 // check clears its frame's node inside the frame (ClearFailure resets a node before it is bound, or re-fails one outside any frame).
-// RecordRead writes its read whatever the node holds; a caller whose node an earlier check may have failed guards it (FailBaseRule).
+// RecordRead writes its read whatever the node holds; a caller whose node an earlier check may have failed guards it (ReadForFailure).
 // The continuation rule (SPEC 23.1.2, R7-N6): a construct binds each part whatever an earlier part's verdict; its own checks that read
 // no failed part record beside the parts' records; a check reading a failed part, and the construct's value, rest on the first failed
 // part (HasFailureCauses; the rest forms CompleteDependent, RestOnPart, RestOnSpecification, JoinOrSettle). A rest's problem names its
@@ -754,10 +754,11 @@ public sealed partial class Binding
     // failure of its own, so it is derived and records nothing. That holds only where the part's own record publishes: an attribute's
     // target on its rejected attribute (InvalidateAttributeTarget), whose record is direct, since an attribute carries no frame or part
     // another check writes, a layer of a written Type that forms its operand's Type (a wrapper, parentheses, `owner/`) on the Type
-    // node it is (RestLayersOnType, R7-V1c), whose record ValidateConstraintUses writes at that node, and a check whose answer reads a
+    // node it is (RestLayersOnType, R7-V1c), whose record ValidateConstraintUses writes at that node, a check whose answer reads a
     // Limited reading (its writer's node, ReadIdentityLimit; e2-7, G1406-18 C1) on the node of its declaration's refusal, whose record
-    // RefuseProof writes (SPEC 8.3.3: reported once). The state change is a change signal (Invalidated; before the pass's first
-    // environment walk it moves none).
+    // RefuseProof writes (SPEC 8.3.3: reported once), and a split C-layout struct on its split Field (ValidateLayoutFragments, G1141-in
+    // B1), whose SplitCLayoutStorage record publishes direct where the Field rests on nothing else (q1a, q1e). The state change is a
+    // change signal (Invalidated; before the pass's first environment walk it moves none).
     private void RestOnPart(Koto owner, Koto part)
     {
         this.Invalidated();
