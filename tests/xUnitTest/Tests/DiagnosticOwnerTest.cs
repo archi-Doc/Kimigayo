@@ -282,9 +282,9 @@ public sealed partial class DiagnosticOwnerTest
         Assert.All(DiagnosticRequirements.All, static x => Assert.True(DiagnosticRequirements.TryGetDescription(x, out _), x.Name));
 
         // PLAN G1141 (G1141-in; 88 at R0, 86 since B1 turned InvalidTypeFormation and InvalidInlineLayout Stated, 84 since B2 turned
-        // MissingImplementation and ArithmeticConformance Stated): the Node rows only
-        // fall, each B commit by the rows it turns Stated; a new Binding row is Stated or Declared.
-        Assert.InRange(Enum.GetValues<BindingFailure>().Count(static x => x != BindingFailure.None && DiagnosticRequirements.Inputs(x) == RequirementInputs.Node), 0, 84);
+        // MissingImplementation and ArithmeticConformance Stated, 82 since B4b turned InvalidWrapConversion and NonCopyOperand Stated):
+        // the Node rows only fall, each B commit by the rows it turns Stated; a new Binding row is Stated or Declared.
+        Assert.InRange(Enum.GetValues<BindingFailure>().Count(static x => x != BindingFailure.None && DiagnosticRequirements.Inputs(x) == RequirementInputs.Node), 0, 82);
         var text = """
               + Name="Syntax"
                 Description="a"

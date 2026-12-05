@@ -655,7 +655,7 @@
 
   + Name="Binding.NonCopyOperand"
     Description="the @copy operand is proven Copy"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.NonNumericOperand"
     Description="the operand of an arithmetic, bitwise, shift, sign, increment or decrement operator is numeric"
@@ -675,7 +675,7 @@
 
   + Name="Binding.InvalidWrapConversion"
     Description="the @wrap operand and target are integer or wrapping integer Types"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.InvalidBitConversion"
     Description="the @bits operand and target are a floating-point Type and a same-width integer Type"
