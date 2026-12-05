@@ -457,10 +457,12 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.8.2, 8.15.2 (PLAN G1801; DECISIONS R7-M249): the Origin a Closure's published position (`position`, PositionOf) reads
     // for a region of its body. At a contravariant position whose every occurrence exists in every Semantics case (EveryCase), each
-    // occurrence's requirement holds in every case, so the region publishes its value in every case: the case with no borrow, whose
-    // premises hold in every case (CaseValue), never shorter than dev's reading, and exact (8.15.2: cases are never merged). Every other
-    // position (covariant; invariant, until the owner's O-653 (A); one with an occurrence at a pair slot), a region with no answer yet,
-    // and a case with no value read dev's reading: a region variable's RegionValue, a call's open region's SourcesValue over every source
+    // occurrence's requirement holds in every case, against the region's value in that case (8.15.2: cases are never merged). So the
+    // region publishes its value in the case with no borrow (CaseValue) only where that is its value in every case (OneValueInEveryCase):
+    // then each requirement is SPEC's, whatever Origin a caller's argument has in each case. Where the values differ by case, no single
+    // published Origin is exact (a caller's argument may differ by case too, RP17's tw-rp-arg-v), and the position keeps dev's reading,
+    // as does every other position (covariant; invariant, until the owner's O-653 (A); one with an occurrence at a pair slot), a region
+    // with no answer yet and a case with no value: a region variable's RegionValue, a call's open region's SourcesValue over every source
     // (PLAN G1801's kept parts). Null only where dev's reading is null. The case read is memoized per root (positionReads).
     internal BoundOrigin? PositionValue(BoundOrigin origin, RegionPosition position)
     {
@@ -471,7 +473,7 @@ public sealed partial class Binding
 
         if (!this.positionReads.TryGetValue(origin, out var read))
         {
-            read = CaseValue() ?? DevValue();
+            read = CaseValue() is { } value && this.OneValueInEveryCase(origin, value) ? value : DevValue();
             this.positionReads[origin] = read;
         }
 
@@ -746,6 +748,45 @@ public sealed partial class Binding
     // Whether `origin` is a `var` region of `body` (a region variable on the `var` path; O-422 (a)).
     private bool OwnVarRegion(BoundOrigin origin, Koto? body)
         => RegionVariable(origin) && VarRegion(origin) && ReferenceEquals(this.RegionBody(origin), body);
+
+    // SPEC 8.15.2, 15.6.5, 15.3.6 (DECISIONS R7-M249): whether `value`, a region's value in the case with no borrow (PositionValue's
+    // CaseValue), is its value in every Semantics case, each judged from its own premises: every source of a call's open region
+    // (LocalRegionSources) or upper entry of a region variable's row (CandidateEntries) absent there is proven, in the cases it exists in
+    // (its Condition), to outlive `value`, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does). False
+    // where one is not, or where such an entry, or `value` beside one, names an unresolved region (HasLocalRegion: outside a comparison
+    // the solver reads no region bound). A lower row's value is one in every case already (CaseValue requires LowerEnds' `every`); a
+    // published value is one entry. The solver is pure (PLAN G74), so the entries read stay as they are.
+    private bool OneValueInEveryCase(BoundOrigin origin, BoundOrigin value)
+    {
+        var (binder, entries) = (origin.Binder!, this.valueAtoms);
+        var start = entries.Count;
+        try
+        {
+            if (!RegionVariable(origin))
+            {
+                entries.AddRange(this.LocalRegionSources(origin));
+            }
+            else if (this.CandidateEntries(origin, this.PairBinderMask(binder), entries).Reading != OriginVariance.Covariant)
+            {
+                return true; // a lower row: CaseValue read it as its `every`
+            }
+
+            for (var i = start; i < entries.Count; i++)
+            {
+                if (!RegionEntry.PresentIn(entries[i].Condition, 0) && (HasLocalRegion(value) || HasLocalRegion(entries[i].Origin) ||
+                    !this.ProvesOriginOutlives(entries[i].Origin, value, binder, this.formingBody, entries[i].Condition)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            entries.RemoveRange(start, entries.Count - start);
+        }
+    }
 
     // LocalRegionSources' visit test (r2.4): false iff a reached Condition of `node` is present in `condition`; otherwise `condition`
     // replaces every reached one it lies within (left equal, which the test reads as one), or is added, and the node is expanded again.
