@@ -32716,6 +32716,7 @@ Closure row of `MirCases.Branch`).
     c5-pair-i (I) keeps dev's `UnprovenOriginRelation_Kd` at `t` (a row). CallRegionComplete is false for a proven waiting fit, as for the
     unproven twin, and `var`, `let` and Borrow rows gain the bound of a proven case-free body chain (N3). The whole suite, the diagnostic snapshot and the A5 corpus oracle (1,764 rows) show no other move.
   - Amended by R7-M225 (FCR): FormingCallRegion reads the `let` mark alone, so the Cause's `HasRecordedBound` reading no longer decides whether a call region is forming; c5-pair-ws, c5-pair-w and c5-pair-wr record `UnprovenOriginRelation_Kd` at `t`.
+  - Amended by the gate's removal (PLAN G1629, 872442bc7d): the Semantics-cases bullet's gate is gone, its removal condition (t4d-j3 R1's entry, FCR's F1, (s2)) having held; FitOrigin records the bound with the fit's Condition (R7-M185's entry), present in the cases its fit requires. The omitted-proof bullet's meet is t4d-j3 r3.1's reading: an entry present in a case outlives `static` or another source there. Its "By code (R5 residual)" sentence no longer holds by the gate: R5/J1 reads a region's bounds in a comparison through LocalRegionBound, which drops their Condition (PLAN G1801). No record moved (c5-pair-i keeps UOR at `t`).
 - **R7-M156 A Case leaf's unread payload Pattern over a failed payload Type is marked, so its qualifier's record stands**
   (2026-11-29, Front; PLAN G1555, F's G1555-3, G1555-4 and G1555-5; restores R7-M145's scope at R7-M150's Case-payload row).
   SPEC 23.1.2, 9.5, 14.8.1.
@@ -33579,6 +33580,7 @@ Closure row of `MirCases.Branch`).
   - **Open.** Cycle membership, `Bounded`, FixWaiting, the row 6 Value read every case's bounds (no
     witness). A bound under a binder with no bit (PairSlotCondition's `ulong.MaxValue`) is stored as 0 by RequiredCondition, so
     R5's value edge and R3 read it as present in every case, though a premise under it is "never usable" (N3).
+  - Amended by the gate's removal (PLAN G1629, 872442bc7d): the Rule's "2a's `condition == 0` gate stays until S3's answer (item 25)" is done; FitOrigin passes the fit's Condition, so every writer of a region bound states its case.
 - **R7-M186 A conditional entry of a carried region is judged under the class's borrows joined with its Condition (PLAN G1581)**
   (Middle; Major; builds on R7-M185; SPEC 15.3.6 :436-444, 15.6.1 :617, 15.6.5 :913, :921, 23.1.2).
   - **Rule.** The fixed-fixed oracle reads a local region its closure did not reach at its longer end as entries `(Origin,
@@ -35270,6 +35272,7 @@ Replace with:
     the bound test separates nothing (G1544-15 item 4).
   - **R7-M170 amended.** Its Cause's "R7-M155 reads whether a `let`-fixed call region has a candidate from the bounds on its row
     (`HasRecordedBound`)" no longer decides the forming test (the mark alone does); its rows' "UOR after F's FCR unit" now holds.
+  - Its F1 met R7-M170's gate-removal condition (PLAN G1629); the gate went at 872442bc7d.
 - **R7-M226 R7-P3 g part 1: a function reference's applicability is kept by contract, one row per Function Item candidate, and a failed row writes its one failure fact** (2026-12-03; Back; R7-P3 g1, g1b, g2; PLAN G515, G1745, G1749; Q-1037, D-1615; Major; builds on R7-M132; behavior-preserving except the counted row gr4 (g2, PLAN G515); SPEC 10.1, 10.4, 10.5.3).
   - **Kept by contract (g; R7-M226).** `FunctionReferenceApplicability` stays the one owner of SPEC 10.5.3's applicability for a
     function reference's rows: 10.5.3 binds the reference's slots from its required Type S without adaptation and requires 10.7
