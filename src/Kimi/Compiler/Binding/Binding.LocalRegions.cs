@@ -33,7 +33,7 @@ namespace Kimi.Compiler;
 // its reading cycle (SPEC 15.3.6: its row's candidate over its recorded bounds, FixWaiting's pass); a body that carries the region
 // (CarriedRegion) reads it so (the view's row 6, the body's oracle, StaticOrigin through ValueIn). CandidateEntries is RegionValue's
 // second reader: it gives the body's oracle the same candidate as entries. PositionValue reads a region at a Closure's published position
-// (LocalRegions.Types' Resolve; DECISIONS R7-M<m2>): RegionValue(origin, cases) in the case with no borrow at a contravariant position
+// (LocalRegions.Types' Resolve; DECISIONS R7-M249): RegionValue(origin, cases) in the case with no borrow at a contravariant position
 // whose occurrences all exist in every case, RegionValue elsewhere. SourcesValue is the one owner of a call's open region's meet of its
 // sources present in a case, read by Resolve and Retention's AddRegionMeet. Their root-scoped memos (regionPositions, positionReads)
 // are cleared at each root's query. Each bound and target holds the Condition of the Semantics
@@ -94,7 +94,7 @@ public sealed partial class Binding
     // read by index and removed, as runs nest; reused.
     private readonly List<RegionEntry> valueAtoms = new();
 
-    // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M<m2>), and the
+    // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M249), and the
     // every-case reads at them (PositionValue): cleared at each root's query, so a region's Occurrence walk and its case pass run once per
     // root; written only for a body with a pair binder.
     private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
@@ -447,7 +447,7 @@ public sealed partial class Binding
     // (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw: so every reader of a value,
     // the view's row 6, the oracle's and ValueIn's included, reads a classified Closure's receiver atoms by its receiver.
     // Read at the row's own polarity and for reach (the carried walk, row 6, retention's equality, StaticOrigin's case-free request): every
-    // entry for an upper row, L_∅ for a lower one. A Closure's published position reads PositionValue (DECISIONS R7-M<m2>).
+    // entry for an upper row, L_∅ for a lower one. A Closure's published position reads PositionValue (DECISIONS R7-M249).
     internal BoundOrigin? RegionValue(BoundOrigin origin) => this.RegionValue(origin, null, out _);
 
     // RegionValue in the request whose non-borrows are `cases` (R2): its value there and `Every`, its other end in every case of the
@@ -455,7 +455,7 @@ public sealed partial class Binding
     internal (BoundOrigin? Value, BoundOrigin? Every) RegionValue(BoundOrigin origin, ulong cases)
         => (this.RegionValue(origin, cases, out var every), every);
 
-    // SPEC 15.3.6, 15.8.2, 8.15.2 (PLAN G1801; DECISIONS R7-M<m2>): the Origin a Closure's published position (`position`, PositionOf) reads
+    // SPEC 15.3.6, 15.8.2, 8.15.2 (PLAN G1801; DECISIONS R7-M249): the Origin a Closure's published position (`position`, PositionOf) reads
     // for a region of its body. At a contravariant position whose every occurrence exists in every Semantics case (EveryCase), each
     // occurrence's requirement holds in every case, so the region publishes its value in every case: the case with no borrow, whose
     // premises hold in every case (CaseValue), never shorter than dev's reading, and exact (8.15.2: cases are never merged). Every other
@@ -477,7 +477,7 @@ public sealed partial class Binding
 
         return read;
 
-        // Dev's reading (LocalRegions.Types' Resolve before R7-M<m2>): a region variable's case-free value, a call's open region's every
+        // Dev's reading (LocalRegions.Types' Resolve before R7-M249): a region variable's case-free value, a call's open region's every
         // source's meet.
         BoundOrigin? DevValue() => RegionVariable(origin) ? this.RegionValue(origin) : this.SourcesValue(origin, ulong.MaxValue);
 
@@ -495,7 +495,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 15.6.4 (DECISIONS: G570, R7-M<m2>): a call's open region's value in the cases whose borrows include `borrows`: the meet
+    // SPEC 15.3.6, 15.6.4 (DECISIONS: G570, R7-M249): a call's open region's value in the cases whose borrows include `borrows`: the meet
     // of its sources present there (LocalRegionSources' entries, RegionEntry.PresentIn); at ulong.MaxValue every source's, the reading
     // Resolve and Retention's AddRegionMeet take for it. Null with none.
     internal BoundOrigin? SourcesValue(BoundOrigin origin, ulong borrows)
@@ -512,7 +512,7 @@ public sealed partial class Binding
         return meet;
     }
 
-    // SPEC 15.3.6, 15.8.2, 15.6.5 (DECISIONS R7-M<m2>): the position of `origin`, a region of a Closure's body, in `root`, the Type the
+    // SPEC 15.3.6, 15.8.2, 15.6.5 (DECISIONS R7-M249): the position of `origin`, a region of a Closure's body, in `root`, the Type the
     // Closure publishes (Occurrence), once per root (regionPositions, which Resolve clears with positionReads at its root's query); a body
     // with no pair binder has one case, so its position reads dev's reading and no walk runs.
     internal RegionPosition PositionOf(BoundType root, BoundOrigin origin)

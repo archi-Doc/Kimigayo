@@ -212,7 +212,7 @@ public sealed partial class Binding
     private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
         => this.OccurrenceOf(type, atom, parameter, binding).Variance;
 
-    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M<m2>): the position of a region in a Type a Closure publishes (RegionPosition): its
+    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249): the position of a region in a Type a Closure publishes (RegionPosition): its
     // occurrences' variance, and whether every occurrence is shown to exist in every Semantics case (EveryCase): none is a pair layer's
     // outer slot, which exists only in its binder's cases (SPEC 8.1.1, 15.3.6), or reached through a declared Type's argument or a held
     // slot (OriginArgumentOccurrence). Read by LocalRegions' PositionOf.

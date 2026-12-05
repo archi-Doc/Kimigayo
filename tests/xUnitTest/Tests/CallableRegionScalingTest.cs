@@ -196,7 +196,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         Assert.All(measured, x => Assert.Equal(measured[0].Environments, x.Environments));
     }
 
-    // PLAN G1801 (DECISIONS R7-M<m2>): a pair-binder Closure's omitted result is a Tuple of m Closures, each naming the body's `var`
+    // PLAN G1801 (DECISIONS R7-M249): a pair-binder Closure's omitted result is a Tuple of m Closures, each naming the body's `var`
     // region r at its input in a distinct part (`ref/[k of i32] during r`), at m = 16, 32, 64 (V: the published input Origin is r's
     // value in every case, `static`, and g is unused). Resolve reads r's position once per root (PositionOf's memo: one Occurrence walk
     // of the root), so OccurrenceWork grows linearly in m, where a walk per part is quadratic. PositionValue's memo of the every-case

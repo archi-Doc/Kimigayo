@@ -4,7 +4,7 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 15.8.2, 15.3.6, 8.15.2 (PLAN G1801; DECISIONS R7-M<m2>): a Closure's inferred result publishes a region of its body at a
+// SPEC 15.8.2, 15.3.6, 8.15.2 (PLAN G1801; DECISIONS R7-M249): a Closure's inferred result publishes a region of its body at a
 // callback's input slot where no occurrence of the region is at a pair layer's slot as its value in every Semantics case (rv-a:
 // `static`, its value where s is owner, so `g(v)` needs `o outlives static`), never the meet of every case's entries. Rows: rv-a
 // (r5-case's C1 witness, labelled blind) and r5-case-b's twins (`artifacts/units/r5-case-b/twins/labels.md`), without their `// name`

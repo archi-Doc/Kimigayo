@@ -389,7 +389,7 @@ public sealed partial class Binding
         return read;
     }
 
-    // SPEC 15.3.6, 15.8.2, 8.15.2 (DECISIONS: G570, R7-M<m2>): a Closure's result with the regions of its own body resolved: each as its
+    // SPEC 15.3.6, 15.8.2, 8.15.2 (DECISIONS: G570, R7-M249): a Closure's result with the regions of its own body resolved: each as its
     // value at its position in the result (PositionValue at PositionOf: a local region's value, a call's open region's sources' meet, in
     // every case at a contravariant position whose occurrences exist in every case), each in turn at that position until no region of the
     // body is left. An enclosing region is fixed in `body` (BU-28), so it stays: the result and the environment name one Origin, solved
