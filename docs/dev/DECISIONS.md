@@ -30878,6 +30878,13 @@ Closure row of `MirCases.Branch`).
   - Amended by R7-M106 (PLAN G172, R7-C4, 2026-11-25): the call's Types frame applies the recorder's range rule (a use the obligation
     failed before the frame keeps that record; `RequireCallVerdicts`' own copy is gone). `RecordRead` and `FailBaseRule`'s held
     guard (d66230cec) are unchanged; the rule's frame-less half waits for PLAN G1391.
+  - Amended by PLAN G651 a3' (R7-C6 a, 2026-12-05, Back; 49600dffe): ValidateOriginRequirements' borrow walk (`RetainsBorrow`) forms
+    a group stored Property's stored parts in a site frame at the Property (F2, opened by the walk), a nearer frame the (B2) unit keeps
+    under its step owner (design `artifacts/units/r7-c6a/design-p3.md`); `JudgeRawOrigin` (the CompleteProjections clause above) no
+    longer exists. Records moved (Q13), past H only: gstat-13's site-less `InternalInvariant_Kd` at the project goes, and the instance
+    collection's static-storage gap (`Unsupported_Kd`, R5-M82) at the Property rests on the Property's `TypeHeightLimit_Kd`, now
+    Binding's (one at the Property, as before). No acceptance move. The run's other frameless steps (15 found by a trace over the
+    whole suite) go with the (B2) unit.
 - **R7-M98 A Callable comparison's requests share one premise environment** (Middle, 2026-11-24; R7-O1 e, R7-M39's comparison rest;
   PLAN G1082, closed by Q-730; Major, records unchanged; design review and implementation review C-519 (the Front) ACCEPT WITH
   CONDITIONS; commits 11943af5a, 9fa0b0297, 0e22c988c). Every proof request is set up and ended by one path
