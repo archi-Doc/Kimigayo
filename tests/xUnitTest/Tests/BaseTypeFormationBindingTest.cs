@@ -22,9 +22,11 @@ public class BaseTypeFormationBindingTest
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 6.2.2, 23.1.2: a sealed base is the clause's record; the heir's record names its failed clause and is derived (G1141-in B1,
+    // y3's form, DECISIONS Q13 class 4: InvalidTypeFormation_Kd at `struct S` -1).
     [Theory]
     [InlineData("open struct B\n#Test\nstruct S: B", "InvalidTestDefinition_Kd")]
-    [InlineData("struct B\n#Test\nstruct S: B", "InvalidTestDefinition_Kd,InvalidTypeFormation_Kd,InvalidTypeFormation_Kd")]
+    [InlineData("struct B\n#Test\nstruct S: B", "InvalidTestDefinition_Kd,InvalidTypeFormation_Kd")]
     [InlineData("open struct B\nopen struct C\n#Test\nstruct S: B\nstruct S: C", "InvalidTestDefinition_Kd,DuplicateBinding_Kd")]
     public void AttributeRejectionDoesNotInventOrHideABaseViolation(string source, string codes)
     {

@@ -63,8 +63,10 @@ public sealed partial class Binding
                 parameters = container.GenericParameterNodes;
                 if (LengthSlot(container) is { } slot)
                 {
-                    this.AddPrerequisite(node, slot); // The invalid header is kept for recovery; a slot the parser reported explains the failure.
-                    this.Fail(node, BindingFailure.InvalidTypeFormation);
+                    // The invalid header is kept for recovery; a slot the parser reported is the failure's input, and the node's part its
+                    // readers' Node-row walks follow.
+                    this.AddPrerequisite(node, slot);
+                    this.Record(node, BindingFailure.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
                 }
 
                 origins = container.OriginNames;

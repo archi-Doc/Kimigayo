@@ -73,7 +73,7 @@ public partial class Project
             return Failed([$"The project '{path}' could not be loaded: {ex.Message}"], out failures);
         }
 
-        ProjectFile? file;
+        ProjectFile file;
         try
         {
             file = ProjectFile.Load(bytes);
@@ -88,11 +88,6 @@ public partial class Project
             }
 
             return Failed(reasons, out failures);
-        }
-
-        if (file is null)
-        {
-            return Failed([$"Empty project configuration '{path}'."], out failures);
         }
 
         var loaded = new Project(kimigayo, file) { FilePath = fullPath, Directory = Path.GetDirectoryName(fullPath)!, Name = Path.GetFileNameWithoutExtension(path) };
@@ -253,7 +248,6 @@ public partial class Project
         {
             Targets = DefaultProjectFile.Targets.ToArray(),
             Alias = DefaultProjectFile.Alias.ToArray(),
-            KotonohaArray = DefaultProjectFile.KotonohaArray.ToArray(),
         })
     {
     }

@@ -266,7 +266,10 @@ public sealed partial class Binding
             return false;
         }
 
-        if (symbol.ReceiverIndex >= 0)
+        // SPEC 9.3, 6.3.1: a constructor's or destructor's written `self` is no receiver but the repeat of its implicit one, whose Duplicate
+        // IndexSpecialReceiver records at the function; this check's input is that record, so it records nothing (SPEC 23.1.2). Another
+        // receiver's check judges its written form and names no input.
+        if (symbol.ReceiverIndex >= 0 && !function.IsConstructor && !function.IsDestructor)
         {
             var receiver = function.Parameters[symbol.ReceiverIndex];
             if (!this.IsReceiverType(receiver.Type.BoundType, symbol.Scope.Owner.BoundSymbol!) || receiver.ExternalName != "self" || receiver.DefaultValue is not null)

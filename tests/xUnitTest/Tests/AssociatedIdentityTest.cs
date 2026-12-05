@@ -336,8 +336,8 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
 
     // SPEC 8.3.3, 8.6.1 (DECISIONS BU-50): an inherited conformance binds what its base's binds, so where the base's binding is rejected
     // (`BaseA.Item is BaseA.Item`) a derived Type's projection names no Type either, one level down (inhcyc), two levels down or under a
-    // generic base's arguments: the base's specification and projection, each derived declaration and base clause and the use keep their
-    // records, and the Field's storage is Rejected, a dependent (before, the inherited arm reported no rejection, so the Field kept
+    // generic base's arguments: the base's specification and projection, each base clause and the use keep their records, each derived
+    // declaration's record names its failed clause and is derived (G1141-in B1, Q13 class 4: its InvalidTypeFormation_Kd -1), and the Field's storage is Rejected, a dependent (before, the inherited arm reported no rejection, so the Field kept
     // `DerA.Item`, which sel's `check` faulted on: CheckFaulted_Kd, "Layout has no row for the Type Item"). The twin whose base binds `i32`
     // is valid, its Field i32.
     [Theory]
@@ -353,7 +353,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         var derived = derivations.Split(':', ',');
         string[] records = specification.Length == 0 ? [] :
             [$"InvalidConstraint_Kd associate HasItem.Item is {specification}", $"InvalidConstraint_Kd {specification}",
-                .. derived.Chunk(2).SelectMany(static x => (string[])[$"InvalidTypeFormation_Kd struct {x[0]}", $"InvalidConstraint_Kd {x[1]}"]), use];
+                .. derived.Chunk(2).Select(static x => $"InvalidConstraint_Kd {x[1]}"), use];
         Assert.Equal(records, c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
         Assert.Empty(c.Problems);
         Assert.Empty(c.BuildMir().Records(MirRecordClass.Collection));
