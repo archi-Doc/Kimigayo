@@ -30723,8 +30723,8 @@ Closure row of `MirCases.Branch`).
       (SPEC 15.6.1): no record and no delivered Type outside the failing subject reads it, so the RawOrigins.Borrows invariant holds
       without an exception. Readers rest on the failed node by the existing prerequisite rule; nothing is suppressed afterwards. An
       Origin relation or limit that would read the lent Type is dependent (AGENTS rule W).
-    - **Rule** (E4a-5 adds PLAN G453 (d) under it): an implicit exclusive acquisition is refused only by the lending verdict
-      (OwnedLending, ExclusiveAcquisitionDenial), and only RequireAcquisition writes it.
+    - **Rule** (R7-P9 U10b's D-1573 added PLAN G453 (c) and (d) under it): an implicit exclusive acquisition is refused only by
+      the lending verdict (OwnedLending, ExclusiveAcquisitionDenial), and only RequireAcquisition writes it.
     - **Supersedes in part** BU-96, for the refused input's own Origin relation and its own located limit: its reason, "an
       argument's failed acquisition leaves its Type known", served judgments over that Type, and the lent Type is now read for
       structure only. `g(x@follow)` with `g: (uniq/i32 during c) -> ()` records TransferRequired_Kd alone, and `f(Totals.count)`
