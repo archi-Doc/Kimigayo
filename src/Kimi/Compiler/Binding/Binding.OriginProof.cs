@@ -424,15 +424,13 @@ public sealed partial class Binding
         var shorter = this.OriginAtUse(rowShorter, use, comparison);
         if (this.FitConjunct(longer, shorter, use, comparison, condition))
         {
-            // SPEC 15.3.6 (OpenUnsolvedOrigins' contract; FormBodyRelation's rule (3); PLAN G1544 2a): a recording fit's body chain bounds
-            // the region graph whether or not the premises prove it, since a variable's candidate is formed from its bounds as recorded.
-            // Proven, FitsValueAt forms no row (H11b D2), so the bound takes the row's writer with no obligation, as a local's clause does
-            // (FixDeclaredRegions). A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none; LeavesBodyRows,
-            // DECISIONS R4-M222). The region graph's entry stores its Condition (t4d-j3 R1), but only a proof required in every Semantics
-            // case (`condition == 0`, SPEC 15.6.5) is recorded; an omitted proof's bound outlives `static` or the recorded opening (15.3.6),
-            // so the meet of the region's sources is unchanged. Temporary (PLAN G1629, the Middle's t4d open issue): the gate goes by
-            // G1629's removal condition, which FCR's F1 meets, and the call passes the row's Condition, as it does now.
-            if (this.RecordsFacts && condition == 0 && !InComparison(comparison) &&
+            // SPEC 15.3.6, 8.15.2 (OpenUnsolvedOrigins' contract; FormBodyRelation's rule (3); PLAN G1544 2a): a recording fit's body chain
+            // bounds the region graph whether or not the premises prove it, since a variable's candidate is formed from its bounds as
+            // recorded. Proven, FitsValueAt forms no row (H11b D2), so the bound takes the row's writer with no obligation, as a local's
+            // clause does (FixDeclaredRegions). A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none;
+            // LeavesBodyRows, DECISIONS R4-M222). The bound exists in the Semantics cases its fit requires (`condition`, SPEC 15.6.5), as a
+            // row's does: RecordLocalRegionBound renumbers it to the body (BodyCaseMask) and its readers test it (RegionEntry.PresentIn).
+            if (this.RecordsFacts && !InComparison(comparison) &&
                 ConstrainsRegions(this.RegionValueAtUse(rowLonger, use), this.RegionValueAtUse(rowShorter, use), this.formingBody))
             {
                 this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, rowLonger, rowShorter, Condition: condition)));
