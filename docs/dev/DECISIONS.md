@@ -14275,6 +14275,13 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     clauses bind; a parent is no clause).
   - Amended in part by R7-M26 (2026-11-14): a judged shape has no members; PrimitiveInteger's carries its row's `Parents` (Copy,
     Owned) as ancestors.
+  - Amended in part by O-639 (e) U4 (Front, 2026-12-05; Q-1098, W-487, 45be3301e and 5eb88dda9): a judged intrinsic's library declaration is indexed and
+    bound as a Contract declaration (`IntrinsicContract.BindsDeclaration`; its header, parents and Constraints, as written; no members), so
+    "KimiLibrary makes its empty shape where it registers the symbol" and the rejected "indexing the intrinsic declarations as source
+    Contracts" no longer hold. The rejected option's reason (larger, removing only the shape code) no longer holds: indexing also removes
+    the `Parents` column and the ancestor scan, and it is the one path for PrimitiveInteger's written header (S1). Callable, not judged,
+    keeps no shape and is only registered. The judgment (a conformance to K, an ancestor's included, is the capability judgment) and
+    O-153 (1a) stay.
 - **BU-154 An Origin declaration's state is private: its read members are the one read path, and its formation alone names
   `Forming`** (2026-11-10; Front, Binding; Major, behavior-preserving; H11b-0 B0; design review ACCEPT with conditions 1-5) SPEC
   15.3.1-15.3.6, 23.1.2.
@@ -21352,7 +21359,7 @@ structure is recorded here by the unit that first implements it.
     has no Callee operation; a pinned call has no Method, its callee is its pin (R7-M210). EvaluatedKoto and FormattingKoto's
     operand operations remain (R7-P11d-3a, 3b).
   - Superseded in part by R7-M214 (2026-12-03, the owner's O-630 (A)): EvaluatedKoto (a range key's length receiver) and
-    FormattingKoto's Storage and Capacity operations go at R9, not R7, when R9's ArgumentPart units land (`[Transitional("R9")]`).
+    FormattingKoto's Storage and Capacity operations go at R9, not R7, when R9's ArgumentPart units land (`[Transitional("R9")]`), ended at R9 G1733 (S)-op-2b (R9-M37).
   - Progress (R7-P11e, 2026-12-03, Back; b1edb9d9fd): the `TryKoto` arms are deleted; a `try` binds through its try plan (R7-M227).
   - Progress (R7-Y4 b, 2026-12-04, Front; 4d2c44d6ca): FunctionKoto's ClosureDefinition, ClosureAsCreated and ClosureStorage and BaseReferenceKoto.BasePath (R5-M190's 38th member) are deleted; their readers take BoundClosure.Of, SemanticQuery.ClosureOf and HirTables.ClosureStorage (R7-M167); 28 Koto members keep [Transitional("R7")].
   - Progress (R7-Y4 f, 2026-12-05, Front; f7355ad6f2): ArrayLiteralKoto.FillCount and ForKoto.Mode are deleted, and ForKoto.EntryCall and ForKoto.Iteration lose their setters; their readers and writers take HirTables.FillCount, Mode, EntryCall and Iteration and their writers (R7-M167), MirBuilder.Expansions included (the Middle's consent); EntryCall's and Iteration's getters stay for CallPlan.Of's ForKoto arm until R7-Y4 c1; 26 Koto members keep [Transitional("R7")].
@@ -27344,6 +27351,12 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Rejected: a parent list in Core.kimi (never bound: dead text, and with the arm gone no PrimitiveInteger was Copy), a column read
     by `Enumerate` alone (a second representation of refinement), a `PremiseRefines` read per kind in the capability engine, the
     nominal supplies as parents.
+  - Amended in part by O-639 (e) U4 (Front, 2026-12-05; Q-1098, W-487, 45be3301e and 5eb88dda9; behavior-preserving): the `Parents` column and
+    KimiLibrary's ancestor registration go. PrimitiveInteger's Copy and Owned are its library declaration's written parents
+    (`public contract PrimitiveInteger: Copy, Owned`, Core.kimi), which Binding binds as every Contract header (`BuildContract`), so the
+    judged shape's ancestors are the bound header's; the one representation of refinement and its readers are unchanged, and a missing
+    parent is the header's own record, which refuses the library. The rejected option "a parent list in Core.kimi" no longer holds: its
+    reason (intrinsic declarations are never bound) came from not binding the header.
 - **R7-M27 A supplied identity clause is an identity ground** (Front, 2026-11-14; R7-C2c2 c2-2, the plan's §5.0 C2 part c2; Major
   with a design review ACCEPT WITH NOTES, an implementation review ACCEPT and a final-head diff review ACCEPT by C2's group
   reviewer; RP17: the Middle's C-313 consent, round 2; RP8: T-219's one stop, Extension16's cold median, accepted by the owner's
@@ -34611,7 +34624,7 @@ Closure row of `MirCases.Branch`).
     write: the literal's writes and `$tryWrite`'s acquisition, SPEC 22.10.3).
   - `SyntheticKoto`, `RequirementCalleeKoto` and FormattingKoto's Callee operation are deleted with GenericsKoto's internal
     constructor (P11d-2); an update setter's input has no node (R7-M213, P11d-3a);
-    EvaluatedKoto (a range key's receiver) and FormattingKoto's operand operations remain until R9 (R7-M214, the owner's O-630 (A)).
+    EvaluatedKoto (a range key's receiver) and FormattingKoto's operand operations remain until R9 (R7-M214, the owner's O-630 (A)); both were deleted at R9 G1733 (S)-op-2b (R9-M37).
   - **Reason:** R5-M9 removes the synthetic classes once selection is syntax-free; after R7-M203 selection reads the target, not the
     callee, and the published call view is already the consumer's (`CallPlan.Of`), so the callee node is the classes' only remaining use.
   - BU-220's `requirementGroups` family is a member access's again: a pinned requirement call's group is its pin's, owned by its
@@ -34779,45 +34792,10 @@ Replace with:
     node for a written one).
   - Rejected: a node test of `Source is null` to choose a path; the call node as the row's Part (a consumer placeholder);
     `PositionRow.Part` as `Koto?` ((S)-op's part representation, reached by no binder path).
-- **R7-M214 The prepared operands of pipeline-bound synthesized calls stay argument nodes until R9 (R7-P11d-3b; supersedes R5-M9 in
-  part)** (2026-12-03, the owner's O-630 (A); Back; design `artifacts/units/r7p11/design-p11d-s3.md` "P11d-3b: options", B's ruling
-  and "The owner's answer on P11d-3b"; ca04616f85)
-  - The owner's O-630 (A), verbatim through K: 「質問の回答は、すべて推奨どおりでお願いします」, which takes B's recommendation, Postpone.
-  - Six operands keep their nodes. EvaluatedKoto, as the receiver of a range key's `length` argument (Binding.Ranges.cs
-    ResolveKeyCall; SPEC 4.6.3), and FormattingKoto's Storage and Capacity operations, as an interpolation's capacity, buffer and
-    writer and `$tryWrite`'s writer and acquisition dummy (Binding.Interpolation.cs; SPEC 22.10), stay Binding-made argument nodes of
-    their calls, which `BindSynthesizedCall` binds through the ordinary pipeline. Both classes carry `[Transitional("R9")]`; R7's exit
-    gate (the R7 plan §10.1 item 2) names them as its one synthetic-Koto exception. No other creator makes either class.
-  - Every other synthetic Koto goes at R7 as R5-M9 says: SyntheticKoto, RequirementCalleeKoto and FormattingKoto's Callee (R7-M210,
-    P11d-2), a property update's EvaluatedKoto (R7-M213, P11d-3a), TryKoto's arms (R7-P11e).
-  - The published form is the consumer's: a prepared operand is the operation at its call's `CallPlan.Evaluated`, and MIR gives it by
-    that position (R7-M213), except `$tryWrite`'s writer, a located node at `Evaluated` -1, and the acquisition's dummy, whose call MIR
-    never builds. The node is the argument binder's working input only.
-  - **Removal condition:** R9's ArgumentPart units land: the argument binder's position input becomes a part, a node or a prepared
-    input keyed by (call, position), on every binder path (`ArgumentPart`, `PartAt`, `CallTarget.Prepared`; the design's (S)-op-1 to
-    -3, about +475/−375); then both classes go with their class tests (Binding.Expressions.cs, Binding.Hir.Adjust.cs,
-    Binding.Transfers.cs). R9's exit gate (the R7 plan §10.3 item 1, no `[Transitional]`) enforces it. Amended by R7-Y4 h (R1-a,
-    2026-12-05, 4ec8b2b1c; F's Y4-7 item 3, B's yes): BoundFormatting.Node writes a FormattingKoto's Type and state, and
-    FormattingKoto.Resolve is deleted, so Parsing writes no Binding row; ArchitectureRulesTest's `FormattingKoto.cs=2` row entry
-    went then, and its Parsing semantic-slot row is a zero row. The six prepared operands keep their nodes until R9.
-  - Progress (R9 G1733 (S)-op-1, 2026-12-05, Back; a1613aa34): the binder's position input is an `ArgumentPart` (R9-M37); op-2 names the
-    prepared position `CallPlan.Prepared` and its Type `CallTarget.PreparedType`.
-  - **Consequences for R9's ArgumentPart design:**
-    - The prepared position has three names: `CallPlan.Evaluated` (Binding's plan), `BoundFormatting.Prepared` (formatting's writer of
-      it) and MIR Call's `prepared`. In MirBuilder `prepared` already names a default template's prepared parameters (`this.prepared`
-      in Defaults.cs, `MirLocalRole.PreparedInput`), and Calls.cs's `Evaluated(given, node)` means given by node. The design names the
-      position once (a candidate: `CallPlan.Prepared`, beside `CallTarget.Prepared`); the Middle's naming note on P11d-3a.
-    - `$tryWrite`'s acquisition exists only to make a call well-formed; an expected-Type fit of the written writer at
-      `uniq/Utf8Writer` (SPEC 10.2) could replace the acquisition and its dummy (design 3b.5 stop 3; a note, not an open issue).
-  - **Reason:** R5-M9 put the synthetic Kotos' removal after "the CallPlan pipeline gives syntax-free selection". R7-M203 made a call's
-    callee a syntax-free input, but an argument is syntax by SPEC 10.5.1 (a part's kind is its form). A node-free prepared operand
-    therefore needs the binder's part representation, about +475/−375 over three units on every call's argument path (a struct per
-    position row, a branch per Typed read). That removes about 90 lines for six call forms. AGENTS: Short and Fast; the common fix
-    exceeds the unit. The options agree on every program (acceptance, records, HIR, MIR and native code).
-  - **Rejected:**
-    - (S)-op within R7 (the design's 3b.2: three units, two of them Major), offered to the owner and not taken (O-630 (A)).
-    - A null at the position, a placeholder node, or the input carried beside the argument list (B's ruling on P11d-3's
-      condition (c)).
+  - Amended by R9-M37 (R9 G1733 (S)-op-2a, -2b, c9ba50446, fbf536aad): the position is `CallPlan.Prepared`; every prepared operand is
+    given by position, `$tryWrite`'s writes and status at 0 (MIR forms the writer's Reborrow), so no node-keyed prepared operand remains.
+- **R7-M214** (six pipeline-bound operands kept argument nodes until R9; the owner's O-630 (A)): removed by R9-M37 (R9 G1733
+  (S)-op-2b, fbf536aad); full text at e8c9cc4fc.
 - **R7-M215 A merged `let` region is read at its slot path where a written name outside its body selects it (PLAN G922 U2)**
   (2026-12-03; Front, Binding; Major, an acceptance mover; design `artifacts\units\g922\design-u2.md` r2, its independent review
   `review-u2.md` and recheck `recheck-u2r2.md`, its implementation review `review-impl-u2.md`, and F's rulings G922-47 to G922-53
@@ -41843,6 +41821,18 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected:** a null in `ArgumentNodes`, a placeholder node, the input beside the argument list (condition (c)); an 8-byte
     union part (it loses the prepared part's location); converting only the walks' entries while `positionParts` stays nodes
     (boundary P2, S3); one generic node-fact member with the prepared answer at each site (it moves each answer out of the file).
+  - Op-2 (R9 G1733 (S)-op-2a, -2b, 2026-12-05, Back; c9ba50446, fbf536aad): the prepared position is `CallPlan.Prepared` (formerly
+    Evaluated; MIR's node matcher of given written operands is `GivenOperand`) and its Type the pin's `CallTarget.PreparedType`, which
+    the creator writes every pass: Ranges' key call (its length, isize, at 1) and every formatting call (a heap's capacity, an
+    adapter's buffer, a write's and a status's writer at 0; `$tryWrite`'s acquisition's Unit at 1). Each member's prepared answer is in
+    Binding.ArgumentParts.cs, TryPairReceiver and TryPayloadProjection among them (a prepared Type has no pair layer and no object
+    form, so they answer as the callees' first Type tests); a Borrow of a prepared input is its call's Projection atom at
+    `PreparedPositionSlot`. A fit's operation is made where it names its Source or its parameter Type (`BoundArgumentOperation.Made`,
+    read by the selection's store and CompleteOperationTypes). A selected call's input judgments read its written operations (the
+    setter's form). MIR forms `$tryWrite`'s writer at each write's and the status's prepared position (`Writer`: Reborrowed for a
+    write, the shared form for the status, the Never value as it is), so no prepared operand is given by node. EvaluatedKoto and
+    FormattingKoto are deleted with their class tests (R7-M214's removal condition); the callee's-first-test clause above is
+    withdrawn (both are members).
 
 ## Tatara (adopted 2026-11-19)
 
