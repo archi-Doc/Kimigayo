@@ -72,7 +72,7 @@ public sealed partial class Binding
         var leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
         // SPEC 13.3.4 row 1, before any premise: both operands numeric (built-in numeric terminal Types, or numeric literal-only operands,
         // SPEC 12.3.3), whatever arithmetic premise is stated or supplied.
-        var leftNumeric = leftLiteral ? NumericLiteralDefault(binary.Left) is not null : leftCore is not null && this.BuiltinNumeric(leftCore, scope, binary);
+        var leftNumeric = this.NumericOperand(leftLiteral ? binary.Left : null, leftCore, scope, binary);
         // SPEC 14.9.2, 10.5.1: a built-in input Type still guides a Literal control-flow operand of numeric literals, surveyed without
         // committing their defaults.
         if (leftCore is not null && leftNumeric && ControlFlowExpression(binary.Right) is { } operand &&
@@ -84,7 +84,7 @@ public sealed partial class Binding
         // A fixed left provider can give the other operand a bounded expected Type after selection.
         right = rightLiteral ? null : this.BindIndependentOperand(binary.Right, scope);
         var rightCore = right is null ? null : this.OperandTerminal(binary.Right, right);
-        if (leftNumeric && (rightLiteral ? NumericLiteralDefault(binary.Right) is not null : rightCore is not null && this.BuiltinNumeric(rightCore, scope, binary)))
+        if (leftNumeric && this.NumericOperand(rightLiteral ? binary.Right : null, rightCore, scope, binary))
         {
             return false;
         }
@@ -151,6 +151,11 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 13.3.4 row 1's test of one operand, read before any premise by every arithmetic arm: a numeric literal-only operand waiting for
+    // its Type (`literal`, SPEC 12.3.3), which fits only built-in numeric Types, or a built-in numeric terminal Type (SPEC 13.3.3 Terms).
+    private bool NumericOperand(Koto? literal, BoundType? terminal, BindingScope scope, QuerySite site)
+        => literal is not null ? NumericLiteralDefault(literal) is not null : terminal is not null && this.BuiltinNumeric(terminal, scope, site);
+
     // SPEC 13.3.4: directly applicable evidence for the pair: an available premise row of `self` for the operation's Contract `id`
     // (PremiseRows, the rows SelectArithmetic selects among) whose counterpart the other operand can be (FitsArithmeticCounterpart).
     // A premise for another counterpart fixes nothing: the other operand's provider or the built-in table decides.
@@ -205,7 +210,9 @@ public sealed partial class Binding
         }
 
         var self = this.OperandTerminal(unary.Operand, operand);
-        if ((self.IsNumeric || this.IsGenericWrapping(self, scope, unary)) || !(UserArithmeticProvider(self) || this.HasArithmeticPremise(self, KimiDeclarationId.Negatable, scope)))
+        // SPEC 13.3, 13.3.4 row 1 for the one operand: a numeric operand takes the built-in route whatever Negatable premise is stated (BindUnary's
+        // table judges it, SPEC 8.7.4, 13.2); otherwise a user provider or an available Negatable premise fixes the Contract route.
+        if (this.NumericOperand(null, self, scope, unary) || !(UserArithmeticProvider(self) || this.HasArithmeticPremise(self, KimiDeclarationId.Negatable, scope)))
         {
             return false;
         }
