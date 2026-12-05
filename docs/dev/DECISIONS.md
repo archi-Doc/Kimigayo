@@ -27499,6 +27499,13 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Superseded in part by R7-M116 (2026-11-26): the Alias column only pre-groups rows by the request's classes; the
     candidate readers (`RequirementMember`'s dedup by `SameNormalizedRequirement`, `SearchAssociated`) identify references that are one
     Type by J1 and the judge, so a completed binding identifies two references with no premise.
+  - Amended by O-639 (e) S1-0 (Q-1102, PLAN G1802; Front, 2026-12-05): SPEC 13.3.4's first row (both operands built-in numeric) is
+    decided before any premise, and a premise fixes a Contract route only as directly applicable evidence for the pair
+    (`FitsArithmeticCounterpart`, `SelectArithmetic`'s fit, shared by both routes (`ordinary` and `reverse`) and `SelectArithmetic`:
+    option (F)). So ar-proj-n no longer reaches selection (`Addable<T.N>` is no applicable evidence for (T.N, i64)): it records
+    `UnprovenConstraint_Kd` 6:12 by the built-in table, not `ArithmeticSelection_Kd` NoFit (Q13, rejected before and after). The entry's
+    "arithmetic premises ask `PremiseRefines`" now holds for unary `-` only (`HasArithmeticPremise`); the binary route reads `PremiseRows`
+    through `ApplicablePremise`.
 - **R7-M31 `Enumerate`'s rows are every kind's with a reader, and carry their Source** (Front, 2026-11-14; R7-C2c2 c2-3b;
   design-c23b.md §11, review-c23b.md C1-C6 and N2, F's rulings 37, 38 and 40). SPEC 8.3.2, 8.10, 8.11.3, 8.11.4, 10.5.5.
   - A Contract row is one per reference. A constraint of another kind with a reader (`RowKind`, the one list the index and the
@@ -31815,7 +31822,7 @@ Closure row of `MirCases.Branch`).
     unread Types, a third form of "one requirement through two references".
   - **Cost** (measured at landing, not a decision): a view with no identity premise files readings at Theta(m(n+m)) outside a Kept
     region (m projection-bearing Contract facts, n uses), the identity domain's shape; `TypeDagScalingTest`'s
-    `AViewWithoutAnIdentityPremiseFilesReadingsAsTheIdentityDomain` asserts it against the identity-premise twin; PLAN G1408 is its
+    `AViewWithProjectionFactsBuildsClasses` (renamed by R7-M248) asserts it against the identity-premise twin; PLAN G1408 is its
     staged reduction. Exact counts moved by the rule's own filing: `RecursiveContractTest.AnExtensionReopensTheViewsKeptEntryAsItsOwn`
     (44, 94, 104) -> (68, 118, 128), `NormalizedConstraintProofBindingTest.AViewsIndexIsFormedAtEachSerialUntilComplete` 286 -> 306.
     SameNormalizedRequirement compares by reference first; its proposition runs only when one requirement is reached through two
@@ -36108,6 +36115,36 @@ Replace with:
     comparison's proven relation recording r's bound (SPEC 15.6.1; it would not reject r2-a). E: every case-blind reader made
     case-aware now (conservative or unshown; each moves V programs, a unit per reader family).
   - **Open.** PLAN G1801 (the case-blind readers that remain; the case-free `RegionValue` readers, with rv-a, go to r5-case-b).
+- **R7-M248 Identity classes cover projection facts; a node records its creating round's least derivation** (Front, 2026-12-05; O-639 (e)
+  U2, Q-1096, W-488, d0edfccba, e5e09baf6 and da95c2ead; an acceptance mover, the owner's O-649 (a); design `artifacts\units\o639-e\design-u2.md` r1.4, its review
+  and focused recheck, F's OE-9, OE-13, OE-14, OE-17, OE-41, OE-49, OE-66 and OE-72) SPEC 8.2.3, 8.3.3 Limits.
+  - Adopted: projection facts join `RequestClasses`' domain (`HasClassDomain`: an identity premise or a projection fact in the view's
+    chain); the Types of the view's written projection facts (`DirectFacts`), Contract arguments included, are seeded as nodes of its
+    reading's table after every premise row (no premise; chain roots); a supplied fact (a Contract's clause, bound or refinement at a
+    premise) is no seed, since the rows walk reaches it from its premise and a Type only a supply forms is A3's, so a fact's binding chain
+    counts toward the closure limit as a premise's does: a fact whose binding re-enters with growing subjects reaches the limit in a view
+    with an identity premise (u2-gen33f: `AnalysisLimit_Kd` at the declaration); a seed reads no premise verdict (SPEC 8.3.3: whether a
+    limit is reached never depends on the order of checks, and the validation step reads the table before it judges the facts), so a
+    written chain beside a projection input that fails reaches the limit too (u2-fail-lim: `AnalysisLimit_Kd` at the declaration, the
+    input's record at its projection); a request in a view whose chain holds no identity asks no closure; a node a ground round adds, a
+    selection's comparison node included, records among that round's derivations of it the one with the least use vector by declaration
+    order, so whether a limit is reached reads no round or check order.
+  - Rejected: seeding supplied facts too (a second route to rows the walk supplies: a parameter class's projections became n + 1 mates
+    walked per link, and a Contract chain's supply entered every reading, quadratic in `TypeDagScalingTest`'s two rows); recording the
+    first derivation found (check order would decide a Limit); widening `HasTypeIdentity` (its other readers would build tables where J1
+    already forms the Type); seeding T(G) or the closures' rounds (the declaration's grounds alone, R4.13; the pinned closure counts);
+    seeds as premises; a domain gate inside `ClassesOf` (it changes every other caller's closures for no row); keeping a class only seeds
+    form from the premise-error recorder (a clause for one form; it moves the change to U5); skipping a failed premise (`IsFailed`: never
+    true where the step records, since it reads its table before it judges the facts, and a verdict read would make the limit depend on
+    check order); seeding only facts whose Types all form (8.5.2's conformance evidence is a proof the step makes later: a proof inside a
+    table build, or a reordered step).
+  - Moves (Q13; rows of `RecursiveContractTest.AJudgmentReadsTheTypesIdentityClass`): u2-gen33f A -> L (`AnalysisLimit_Kd` at `deep`: a
+    written fact's `Succ` chain passes the closure limit in a view with an identity premise); the chain rule's re-reach, u2-rr L -> A and
+    u2-rr-dp A -> L (the outcome reads declaration order, never premise order: u2-rr = u2-rr-p, u2-rr-d = u2-rr-dp). One record move
+    on a program both reject (Q13, counted by code): u2-fail-lim, `UnsatisfiedConstraint_Kd` -> `AnalysisLimit_Kd` at `g` (its written
+    `Succ` chain passes the closure limit; the Refuted projection input keeps its record at `NoItem.(HasItem).Item`). Guards: u2-gen32f,
+    u2-gen33f-p, u2-cyc-seed. `TypeDagScalingTest`'s `AViewWithoutAnIdentityPremiseFilesReadingsAsTheIdentityDomain` is
+    `AViewWithProjectionFactsBuildsClasses` (the plain view builds classes, within the row's factors); no pinned count moves.
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
