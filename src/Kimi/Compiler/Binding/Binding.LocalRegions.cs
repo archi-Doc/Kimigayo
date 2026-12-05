@@ -264,7 +264,8 @@ public sealed partial class Binding
     }
 
     // The `index`-th bound recorded as outliving `origin` directly, as stored, its receivers resolved (LocalRegionSources follows them to
-    // the finite sources), with its Condition, the Semantics cases it exists in (R1; SPEC 8.15.2, 15.6.5); null past the last.
+    // the finite sources), with its Condition, the Semantics cases it exists in (R1; SPEC 8.15.2, 15.6.5): a reader that makes it a
+    // premise holds it in those cases only (J1); null past the last.
     internal RegionEntry? LocalRegionBound(BoundOrigin origin, int index)
         => this.Region(origin) is { } region && index < region.Parents.Count
             ? new RegionEntry(this.ResolveReceiver(this.CompletedOrigin(region.Parents[index].Origin)), region.Parents[index].Condition) : null;

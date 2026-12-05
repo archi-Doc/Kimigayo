@@ -45,11 +45,11 @@ public sealed partial class Binding
     }
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases
-    // `condition` (0: every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in), but
-    // retention's case-free region values and meets (AddRegionMeet), whose 0 is no contract claim (PLAN G<new>; R7-M185 Open). The
-    // catalog's premises (AddPremise, AddStoredPremises) and retention's carrier and erased-callable relations (Binding.Retention.cs) all
-    // write through it; the closure's own I3 edges, an anchor's and its stated Origin's in a body that carries the anchor, are its
-    // interning's (OriginPremiseClosure.Node).
+    // `condition` (0: every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
+    // region bound's is its entry's, LocalRegionBound), but retention's case-free region values and meets (AddRegionMeet), whose 0 is
+    // no contract claim (PLAN G<new>; R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises) and retention's carrier and
+    // erased-callable relations (Binding.Retention.cs) all write through it; the closure's own I3 edges, an anchor's and its stated
+    // Origin's in a body that carries the anchor, are its interning's (OriginPremiseClosure.Node).
     private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, ulong condition)
         => environment.Closure.AddEdge(longer, shorter, rule, condition);
 
@@ -446,10 +446,11 @@ public sealed partial class Binding
             else if (this.LocalRegionOf(environment, places[i], body) is { } region)
             {
                 // SPEC 15.4.4, 15.6.5 (PLAN G492): a region of a local of the body is bounded by each Origin the body recorded as
-                // outliving it, a stored value's or another region's, in turn; a later store only adds bounds.
+                // outliving it, a stored value's or another region's, in turn, in the Semantics cases the bound exists in (its
+                // Condition; SPEC 8.15.2, 15.6.5); a later store only adds bounds.
                 for (var bound = 0; this.LocalRegionBound(region, bound) is { } entry; bound++)
                 {
-                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), places[i], OriginPremiseRule.LocalPlace, 0);
+                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), places[i], OriginPremiseRule.LocalPlace, entry.Condition);
                 }
 
                 closure.AddLongerEnds(places[i], OriginPremiseRule.LocalPlace, places);
@@ -457,15 +458,16 @@ public sealed partial class Binding
         }
 
         // J1 (the owner's O-264 Q5 (a), O-286 (a)): the recorded bounds of every other region of the body that the request or the
-        // comparison's premises name, and of a region among them in turn, each node and bound once (O(N + B) per request); R5's
-        // start stays the request's shorter end (G491's (b): a Borrow such a bound names gets no stored premises).
+        // comparison's premises name, and of a region among them in turn, each node and bound once (O(N + B) per request), each in its
+        // Condition's cases as above; R5's start stays the request's shorter end (G491's (b): a Borrow such a bound names gets no
+        // stored premises).
         for (var node = from; node < closure.NodeCount; node++)
         {
             if (!closure.IsPlace(node) && this.LocalRegionOf(environment, node, body) is { } named)
             {
                 for (var bound = 0; this.LocalRegionBound(named, bound) is { } entry; bound++)
                 {
-                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, 0);
+                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, entry.Condition);
                 }
             }
         }
