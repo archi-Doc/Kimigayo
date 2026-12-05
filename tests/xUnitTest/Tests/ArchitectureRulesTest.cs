@@ -232,8 +232,6 @@ public class ArchitectureRulesTest
         // to invert that substitution (unchanged), never a verdict.
         "Binding.ComponentSummaries.cs:AddPart=1 key",
         "Binding.ComponentSummaries.cs:Antisubstitute=2 unchanged",
-        "Binding.ConditionalConformances.cs:DisjointConformanceFacts=1 declared",
-        "Binding.ConditionalConformances.cs:DisjointConformanceFacts=1 key",
         "Binding.ConditionalConformances.cs:SameConformanceType=1 sufficient",
         "Binding.ConstraintValidation.Proofs.cs:UnprovenInputRead=1 sufficient",
         "Binding.ConstraintValidation.cs:SameTypeOperand=1 unchanged",
@@ -247,6 +245,8 @@ public class ArchitectureRulesTest
         "Binding.ConstructorValidation.cs:AnswersFixedConstruction=1 key",
         "Binding.ConstructorValidation.cs:KeepsWaitingContexts=1 sufficient",
         "Binding.ConstructorValidation.cs:StableConstructionPremises=1 sufficient",
+        "Binding.ContractAgreement.cs:DisjointConformanceFacts=1 declared",
+        "Binding.ContractAgreement.cs:DisjointConformanceFacts=1 key",
         "Binding.ContractMatching.cs:ProveSpecification=1 declared",
         "Binding.ContractSolver.Rows.cs:Add=1 key",
         "Binding.ContractSolver.Rows.cs:DropClassKeys=1 key",
