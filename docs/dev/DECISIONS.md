@@ -34795,6 +34795,8 @@ Replace with:
     2026-12-05, 4ec8b2b1c; F's Y4-7 item 3, B's yes): BoundFormatting.Node writes a FormattingKoto's Type and state, and
     FormattingKoto.Resolve is deleted, so Parsing writes no Binding row; ArchitectureRulesTest's `FormattingKoto.cs=2` row entry
     went then, and its Parsing semantic-slot row is a zero row. The six prepared operands keep their nodes until R9.
+  - Progress (R9 G1733 (S)-op-1, 2026-12-05, Back; a1613aa34): the binder's position input is an `ArgumentPart` (R9-M37); op-2 names the
+    prepared position `CallPlan.Prepared` and its Type `CallTarget.PreparedType`.
   - **Consequences for R9's ArgumentPart design:**
     - The prepared position has three names: `CallPlan.Evaluated` (Binding's plan), `BoundFormatting.Prepared` (formatting's writer of
       it) and MIR Call's `prepared`. In MirBuilder `prepared` already names a default template's prepared parameters (`this.prepared`
@@ -41736,6 +41738,32 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `CheckServiceTest.EachTestSettingFailureIsReported` (case-variant names and a negative budget at preparation, the product check
     accepted). Mutants: the path spelled as the key; the reset of the value read's gate after the key's notes; the dictionary
     case-insensitive again; a misspelled row; Environment a Value row; each G1731 text restored.
+- **R9-M37 A call's argument position is an ArgumentPart, read through PartAt (R9 G1733 (S)-op-1; R7-M214's removal, the owner's
+  O-630 (A))** (2026-12-05, Back; design `artifacts/units/r9-g1733/design-op1.md`, phase 3; aeb019d48, c5e5c28e5, a1613aa34, a446f1939)
+  - The argument binder's input at a call's position, and at each part of a literal argument, is an `ArgumentPart`
+    (Binding.ArgumentParts.cs): the position's written node, or a prepared input, the Type the call's creator publishes at the
+    call's prepared position (R7-M213), keyed by (call, position). The binder reads a call's positions only through `PartAt` and
+    `PartCount` (ArchitectureRulesTest's row "Reads of a call's argument nodes outside PartAt"); the walks' working list
+    (`positionParts`), `PositionRow.Part` and AdaptInput's input are parts.
+  - The members' rule: every fact of a part that a read reaches before or without a kind test is one member in
+    Binding.ArgumentParts.cs, its node function's part overload (one name per fact): the core (`Core`), the bound Type
+    (`BoundTypeOf`; `ArgumentTypeAt` is a function over it), the failure, the kind, the form, Place and Origin facts and the steps
+    (29 members). The record rule: the pass's record facts (AwaitsCall, AwaitsParameterType, IsWaitingCallable, WasDeferred,
+    WasWaitingCallable, DefaultOf) take the part in place and read `RecordOf` or `AwaitedKind`; a prepared part has the absent
+    record. A reader outside the file reads `Node` only in a non-Typed arm, after a test only a node passes (at the read, or as the
+    callee's first test before it reads the node: TryPairReceiver, TryPayloadProjection), on a non-root position, or on a position
+    of a call without a prepared position (a value call, a Case construction).
+  - A prepared part is Typed, never failed, has no node, form or record, is located at its call's node and is only a root
+    position's single part; `KindOf(part) != Typed` implies a node; its operation's Source is null; its call has no labels. Only
+    Binding.ArgumentParts.cs decides the prepared form; no reader tests for it.
+  - The pass's record of a part's kind, Literal default and call relation, formerly `ArgumentPart`, is `KindRecord` (BU-2, BU-74).
+  - Op-1 is behaviour-preserving: every part is a node. Op-2 adds the prepared input with its creators (Ranges, Interpolation) and
+    deletes EvaluatedKoto and FormattingKoto's operand operations (R7-M214's removal condition); op-3 its tests.
+  - **Reason:** R7-M214: an argument is syntax by SPEC 10.5.1, so a node-free prepared operand needs one part representation on
+    every binder path, not a test of its form at each read (B's ruling on P11d-3's condition (c)).
+  - **Rejected:** a null in `ArgumentNodes`, a placeholder node, the input beside the argument list (condition (c)); an 8-byte
+    union part (it loses the prepared part's location); converting only the walks' entries while `positionParts` stays nodes
+    (boundary P2, S3); one generic node-fact member with the prepared answer at each site (it moves each answer out of the file).
 
 ## Tatara (adopted 2026-11-19)
 
