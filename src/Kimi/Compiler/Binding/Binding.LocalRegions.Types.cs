@@ -389,7 +389,7 @@ public sealed partial class Binding
         return read;
     }
 
-    // SPEC 15.3.6, 15.8.2, 8.15.2 (DECISIONS: G570, R7-M249, R7-M<m3>): a Closure's result with the regions of its own body resolved: each
+    // SPEC 15.3.6, 15.8.2, 8.15.2 (DECISIONS: G570, R7-M249, R7-M251): a Closure's result with the regions of its own body resolved: each
     // as its value at its position in the result (PositionValue at PositionOf: a local region's value, a call's open region's sources'
     // meet, the value at its occurrences' weakest cases where it is one in every case containing them, or the located limit), each in
     // turn at that position until no region of the body is left. An enclosing region is fixed in `body` (BU-28), so it stays: the result
@@ -486,7 +486,7 @@ public sealed partial class Binding
 
         // `origin`, a slot's whole Origin or the one atom a region's exact value is, read for a region at `position`: a region of the body
         // as its value there, or the located limit where its values provably differ (PositionValue's Differs, RegionLimit; DECISIONS
-        // R7-M<m3>); a region variable's exact value's regions in turn there, a meet's and a dev reading's as operands (OperandAt: dev's
+        // R7-M251); a region variable's exact value's regions in turn there, a meet's and a dev reading's as operands (OperandAt: dev's
         // case-free value can name a region whose values the slot never reads, recheck-r4 C1), and a call's open region's sources' meet as
         // it is (dev's in-turn reading).
         BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)
@@ -508,7 +508,7 @@ public sealed partial class Binding
 
         // `origin`, an operand of a meet (a region some occurrence names inside one, or a region's value), read for a region at `position`
         // as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ: an operand's variation alone is not the
-        // slot's (R7-M<m3>; PLAN G1801).
+        // slot's (R7-M251; PLAN G1801).
         BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
         {
             if (origin.Kind == OriginKind.Intersection)

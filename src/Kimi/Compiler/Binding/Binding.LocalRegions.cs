@@ -94,7 +94,7 @@ public sealed partial class Binding
     // read by index and removed, as runs nest; reused.
     private readonly List<RegionEntry> valueAtoms = new();
 
-    // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M249, R7-M<m3>),
+    // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M249, R7-M251),
     // and the reads at them (PositionValue), keyed by the region and its weakest cases: cleared at each root's query, so a region's
     // OccurrenceOf walk and its case passes run once per root and position; written only for a body with a pair binder.
     private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
@@ -455,7 +455,7 @@ public sealed partial class Binding
     internal (BoundOrigin? Value, BoundOrigin? Every) RegionValue(BoundOrigin origin, ulong cases)
         => (this.RegionValue(origin, cases, out var every), every);
 
-    // SPEC 15.3.6, 15.8.2, 8.15.2, 23.1 (PLAN G1801; DECISIONS R7-M249, R7-M<m3>; the owner's O-653 (A)): the Origin a Closure's published
+    // SPEC 15.3.6, 15.8.2, 8.15.2, 23.1 (PLAN G1801; DECISIONS R7-M249, R7-M251; the owner's O-653 (A)): the Origin a Closure's published
     // position (`position`, PositionOf) reads for a region of `body`. Each occurrence's requirement holds in every case that has it,
     // against the region's value in that case (8.15.2: cases are never merged), whatever Origin a caller's argument has there (RP17's
     // tw-rp-arg-v). So at a contravariant or invariant position the region publishes its value at each occurrence's own weakest case
@@ -779,13 +779,13 @@ public sealed partial class Binding
     private bool SameIn(BoundOrigin a, BoundOrigin b, Koto binder, ulong borrows)
         => this.ProvesOriginOutlives(a, b, binder, this.formingBody, borrows) && this.ProvesOriginOutlives(b, a, binder, this.formingBody, borrows);
 
-    // Whether a value PositionValue would compare is not over fixed atoms (DECISIONS R7-M<m3>): it holds a region or a pending atom
+    // Whether a value PositionValue would compare is not over fixed atoms (DECISIONS R7-M251): it holds a region or a pending atom
     // (HasLocalRegion: a region of the body is read in turn only after the position's read; outside a comparison the solver reads no
     // region bound), or an Unbound atom resting on a failure (Rests: a check over it is that failure's dependent, SPEC 23.1.2). Such a
     // comparison keeps dev's reading, so the limit fires only where values over fixed atoms are not shown one Origin.
     private bool Unresolved(BoundOrigin value) => HasLocalRegion(value) || this.Rests(value);
 
-    // SPEC 8.15.2, 15.6.5, 15.3.6 (DECISIONS R7-M249, R7-M<m3>): whether `value`, a region's value in the case whose borrows are `borrows`
+    // SPEC 8.15.2, 15.6.5, 15.3.6 (DECISIONS R7-M249, R7-M251): whether `value`, a region's value in the case whose borrows are `borrows`
     // (PositionValue's CaseValue), is its value in every case containing that one, each judged from its own premises: every source of a
     // call's open region (LocalRegionSources) or upper entry of a region variable's row (CandidateEntries) absent there is proven, in the
     // case where it appears, to outlive `value`, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does).
@@ -1702,7 +1702,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1, 15.3.6 (PLAN G1584 P1; DECISIONS R4-M118, R7-M<m3>): a region published at one Origin where none is exact in every case (a
+    // SPEC 23.1, 15.3.6 (PLAN G1584 P1; DECISIONS R4-M118, R7-M251): a region published at one Origin where none is exact in every case (a
     // `let` region whose case-free ends differ, PublishWaiting; a Closure's published slot whose values provably differ, ResolveAt):
     // the located Unsupported_Kd at its binder (a local's or a parameter's declaration, or the call forming an open region), recorded once
     // (Fail keeps a node's first failure), and the region's Unbound image, which rests on that failure (UnboundCause), so a published

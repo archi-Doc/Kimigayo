@@ -196,10 +196,10 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         Assert.All(measured, x => Assert.Equal(measured[0].Environments, x.Environments));
     }
 
-    // PLAN G1801 (DECISIONS R7-M249, R7-M<m3>): a pair-binder Closure's omitted result is a Tuple of m Closures, each naming the body's
+    // PLAN G1801 (DECISIONS R7-M249, R7-M251): a pair-binder Closure's omitted result is a Tuple of m Closures, each naming the body's
     // `var` region r at its input in a distinct part (`ref/[k of i32] during r`, or invariantly `uniq/(ref/[k of i32] during r)`), at m =
     // 16, 32, 64 (V: under `origin o outlives static` r is `static` in every case, its value at its weakest case, so the published input
-    // Origin is `static`; g is unused; without the premise r is `static` or `o` by case, the located limit since R7-M<m3>). Resolve reads
+    // Origin is `static`; g is unused; without the premise r is `static` or `o` by case, the located limit since R7-M251). Resolve reads
     // r's position once per root (PositionOf's memo: one OccurrenceOf walk of the root), so OccurrenceWork grows linearly in m, where a
     // walk per part is quadratic. PositionValue's memo of the weakest values and OneValueAbove's proofs has no counter, so this row does
     // not guard it.

@@ -4,7 +4,7 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 15.8.2, 15.3.6, 8.15.2 (PLAN G1801; DECISIONS R7-M249, R7-M<m3>): a Closure's inferred result publishes a region of its body at a
+// SPEC 15.8.2, 15.3.6, 8.15.2 (PLAN G1801; DECISIONS R7-M249, R7-M251): a Closure's inferred result publishes a region of its body at a
 // callback's input slot or an invariant slot as its value at its occurrences' weakest cases where that is its value in every case
 // containing them and those values are one Origin (rv-a: `static` in both cases, as w makes `o outlives static` where s is ref, so `g(v)`
 // needs `o outlives static`), never the meet of every case's entries. Rows: rv-a (r5-case's C1 witness, labelled blind) and the twins of
@@ -51,7 +51,7 @@ public partial class ClosureResultOriginTest
     public void APublishedPositionReadsItsRegionsValueInEveryCaseThatHasIt(string form, string source, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {Records(source)}");
 
-    // SPEC 8.15.2, 15.8.2, 23.1 (PLAN G1801; DECISIONS R7-M<m3>; the owner's O-653 (A)): a published slot whose region has no single exact
+    // SPEC 8.15.2, 15.8.2, 23.1 (PLAN G1801; DECISIONS R7-M251; the owner's O-653 (A)): a published slot whose region has no single exact
     // Origin across the Semantics cases that have it (its value at a weakest case is not its value in every case containing it, or two
     // weakest values differ) is the located Unsupported_Kd at the region's binder, a `var` local's declaration or the call forming an
     // open region, also for valid programs (the -v and -u rows, T1 = tw-inv-differ-v, T2 = tw-both-differ-v: the STATUS boundary), until
@@ -59,7 +59,7 @@ public partial class ClosureResultOriginTest
     // (tw-inv-st's UnprovenOriginRelation_Kd at `u@move` goes), and an independent failure stays reported beside it (tw-inv-indep,
     // tw-call-opt-indep). A region read in turn at two positions reads each (tw-memo-ba, tw-memo-ab: the order of the slots does not
     // matter). A call region whose pair-slot source is a direct pair parameter (`pick`) shows one value until PLAN G1801 (13). Before
-    // R7-M<m3> tw-inv-st and the -indep rows were rejected otherwise and every other row was accepted (fail-first).
+    // R7-M251 tw-inv-st and the -indep rows were rejected otherwise and every other row was accepted (fail-first).
     [Theory]
     [InlineData("tw-inv-o", "func k<s/T>(p: ref/i32 during static, x: s/T during o, u: uniq/(ref/i32 during o)) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = f(x@move)\n    return g(u@move)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p")]
     [InlineData("tw-inv-st", "func k<s/T>(p: ref/i32 during static, x: s/T during o, u: uniq/(ref/i32 during static)) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = f(x@move)\n    return g(u@move)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p")]

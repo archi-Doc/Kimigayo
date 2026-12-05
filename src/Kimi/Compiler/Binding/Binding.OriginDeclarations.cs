@@ -292,7 +292,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M<m3>): the weakest cases of a region's occurrences in a published Type (its
+    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M251): the weakest cases of a region's occurrences in a published Type (its
     // position's Pairs), numbered by `body`, the Closure's body (BodyCaseMask): 0 for one that exists in every case (no pair layer's outer
     // slot, or one whose binder admits only borrows), its binder's bit for a pair layer's slot (SPEC 8.1.1, 15.3.6), none for a slot that
     // never exists. Each occurrence's requirement starts at its own weakest case, so the cases are read one by one, never merged: two
@@ -932,7 +932,7 @@ public sealed partial class Binding
         internal T this[int index] => index < this.own.Count ? this.own[index] : this.held[index - this.own.Count];
     }
 
-    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M249, R7-M<m3>): a target's pair occurrences in a Type (OccurrenceOf; RegionPosition's Pairs):
+    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M249, R7-M251): a target's pair occurrences in a Type (OccurrenceOf; RegionPosition's Pairs):
     // whether one occurrence is no pair layer's outer slot (Unconditional), the first two pair layers of distinct binders whose outer slot
     // names it, which WeakestCases numbers, and whether a third binder's does or an occurrence's storage is not read (Many; Unread).
     // Operand: some occurrence names it inside a meet, so LocalRegions.Types' Resolve reads it as an operand (OperandAt), never the limit.
