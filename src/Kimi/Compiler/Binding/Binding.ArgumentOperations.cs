@@ -672,8 +672,9 @@ public sealed partial class Binding
         {
             if (!this.LendsView(source, actual, exclusive))
             {
-                // SPEC 3.5.1: as a stored uniq's (AdaptInput), an objuniq view's bare acquisition through a shared path needs a Move.
-                return actual.Semantics == SemanticsKind.ObjUniq && !explicitOwner && !receiver &&
+                // SPEC 3.5.1: as a stored uniq's (AdaptInput), an objuniq view's bare acquisition through a shared path needs a Move; a
+                // receiver's denial is the arm's (AdaptInput).
+                return actual.Semantics == SemanticsKind.ObjUniq && !explicitOwner &&
                     this.RequireAcquisition(source, BindingFailure.TransferRequired, @object: true, deferAcquisition);
             }
 
