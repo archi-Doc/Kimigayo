@@ -27499,6 +27499,13 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Superseded in part by R7-M116 (2026-11-26): the Alias column only pre-groups rows by the request's classes; the
     candidate readers (`RequirementMember`'s dedup by `SameNormalizedRequirement`, `SearchAssociated`) identify references that are one
     Type by J1 and the judge, so a completed binding identifies two references with no premise.
+  - Amended by O-639 (e) S1-0 (Q-1102, PLAN G1802; Front, 2026-12-05): SPEC 13.3.4's first row (both operands built-in numeric) is
+    decided before any premise, and a premise fixes a Contract route only as directly applicable evidence for the pair
+    (`FitsArithmeticCounterpart`, `SelectArithmetic`'s fit, shared by both routes (`ordinary` and `reverse`) and `SelectArithmetic`:
+    option (F)). So ar-proj-n no longer reaches selection (`Addable<T.N>` is no applicable evidence for (T.N, i64)): it records
+    `UnprovenConstraint_Kd` 6:12 by the built-in table, not `ArithmeticSelection_Kd` NoFit (Q13, rejected before and after). The entry's
+    "arithmetic premises ask `PremiseRefines`" now holds for unary `-` only (`HasArithmeticPremise`); the binary route reads `PremiseRows`
+    through `ApplicablePremise`.
 - **R7-M31 `Enumerate`'s rows are every kind's with a reader, and carry their Source** (Front, 2026-11-14; R7-C2c2 c2-3b;
   design-c23b.md §11, review-c23b.md C1-C6 and N2, F's rulings 37, 38 and 40). SPEC 8.3.2, 8.10, 8.11.3, 8.11.4, 10.5.5.
   - A Contract row is one per reference. A constraint of another kind with a reader (`RowKind`, the one list the index and the
