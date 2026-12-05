@@ -15,7 +15,7 @@ public sealed partial class Binding
 
     // SPEC 4.6.3, 4.7.1: a position or range key of a built-in selection that is not applied directly resolves against the
     // receiver's length by a synthesized PositionSyntax.resolved<P> or resolvedRange<R> call whose length argument reads
-    // the receiver the selection evaluated (an EvaluatedKoto), so any receiver is evaluated once. A failed resolution
+    // the receiver the selection evaluated (its prepared input), so any receiver is evaluated once. A failed resolution
     // yields a value that the selection's own bounds check rejects. A ResolvedRange key is applied as written and rechecked.
     private readonly ResolvedKeyRows resolvedKeys;
     private readonly ResolvedSliceRows resolvedSlices;
@@ -268,29 +268,23 @@ public sealed partial class Binding
 
     private InvocationKoto? ResolveKeyCall(IndexKoto source, BindingScope scope, BoundType key, bool range)
     {
-        // A cached call is reused only while it names the current key and receiver; an edit may replace either.
-        if (!this.resolvedKeys.TryGetValue(source, out var call) || !ReferenceEquals(call.ArgumentNodes[0], source.Right) ||
-            !ReferenceEquals(((EvaluatedKoto)((MemberAccessKoto)call.ArgumentNodes[1]).Left).Source, source.Left))
+        // A cached call is reused only while it names the current key; an edit may replace it.
+        if (!this.resolvedKeys.TryGetValue(source, out var call) || !ReferenceEquals(call.ArgumentNodes[0], source.Right))
         {
-            // The length is read from the receiver the selection evaluates, never from a second evaluation of its syntax.
-            var receiver = new EvaluatedKoto(source.Left);
-            var length = new MemberAccessKoto(source, receiver, new IdentifierNameKoto(source, "length"));
-            receiver.Parent = length;
-            call = new InvocationKoto(source, [source.Right, length]);
-            HirTables.WriteCallStorage(call, new() { Evaluated = 1 }); // The length argument.
+            // The length is the call's prepared input, which the selection gives from the receiver it evaluates (MirBuilder.Resolve), never
+            // from a second evaluation of its syntax.
+            call = new InvocationKoto(source, [source.Right]);
+            HirTables.WriteCallStorage(call, new() { Prepared = 1 }); // The length argument.
             this.resolvedKeys[source] = call;
         }
 
-        var lengthArgument = (MemberAccessKoto)call.ArgumentNodes[1];
         var target = this.PositionSyntaxMember(range ? "resolvedRange" : "resolved");
 
-        // The plan made with the call (Evaluated, above), which ResetSynthetic keeps: the pin is written on it every pass.
+        // The plan made with the call (Prepared, above), which ResetSynthetic keeps: the pin, the length's Type (SPEC 4.6.3: isize) with
+        // it, is written every pass.
         var plan = HirTables.CallStorage(call)!;
-        plan.Pin = new(target, null, null, Unrestricted: true, plan.PinnedTypes([key]), null);
+        plan.Pin = new(target, null, null, Unrestricted: true, plan.PinnedTypes([key]), null) { PreparedType = BoundType.ISize };
         this.ResetSynthetic(call);
-        this.ResetSynthetic(lengthArgument);
-        this.ResetSynthetic(lengthArgument.Left);
-        this.ResetSynthetic(lengthArgument.Right);
         return this.BindSynthesizedCall(source, call, scope) is null ? null : call;
     }
 

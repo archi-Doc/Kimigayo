@@ -28,6 +28,19 @@ public partial class OriginPremiseCatalogTest
 
     private const string PathOuter = "func outer(p: ref/i64, q: ref/i64) -> i32\n";
 
+    // r5-case's frame (`artifacts\units\r5-case\`; probe-c2 round 2): `var r = p` bounds r's region by `static` in every case, and c's
+    // call fits x's `s/T during o` to `s/T during r`, a slot that exists only where s is ref (SPEC 8.1.1), so the bound o has the
+    // Condition {s}. idr is a non-generic Function Item, so its erasure has no Owned condition to fail first (SPEC 7.7.4).
+    private const string Idr = "func idr(z: ref/i32) -> ref/i32 during z => z\n";
+
+    private const string CaseK = "func k<s/T>(p: ref/i32 during static, w: ref/Option<s/T during o> during static, x: s/T during o";
+
+    private const string CaseBound = "    var r = p\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    r = p\n    let e = c(x@move)\n";
+
+    private const string CaseH = "    let h: (ref/i32 during o) -> ref/i32 during r = idr\n";
+
+    private const string CaseG = "    let g = func [r] () -> ref/i32 during static => r\n";
+
     // The class 1 family (invalid rows accepted before (ii)), their annotated and `var` twins, and the forms beside them; pl1, a chain of
     // `let` locals named in a Closure's signature with no comparison, has its `var` twin's record (review-ii-r4 N2). a1p and a1s3
     // take their `var` twin's records (a1pv, a1s3v): a named nested function's signature names the local's region, fixed there with no
@@ -388,6 +401,35 @@ public partial class OriginPremiseCatalogTest
         { "pbmdag", "struct D1<T>\n    public var x: D2<(T, T)>\nstruct D2<T>\n    public var x: D3<(T, T)>\nstruct D3<T>\n    public var x: T\nfunc merged(d: ref/D1<ref/i32 during a>) -> ()\n    let v = d.x.x.x\n    match v@copy\n        ((let l, _), (_, let r))\n            func inner(x: ref/i32 during l) -> ref/i32 during r => x\n            return\n    return\n", "UnprovenOriginRelation_Kd@11:68" },
         { "pbmbx", "struct Holder<T>\n    public let item: T\n    public init(item: T) => self.item = item@move\n" + PathOuter + "    let t = Holder.init((p, p))\n    match t.item@copy\n        (let a, let b)\n" + RelatedAB + MergedEnd, "UnprovenOriginRelation_Kd@8:68" },
     };
+
+    // SPEC 15.6.1, 15.6.5, 8.15.2 (r5-case; the owner's O-264 Q5 (a), O-286 (a), J1): a comparison judges a region of the body at a
+    // condition's shorter end from its premises, a recorded bound of the region among them, and a bound is a premise only in the
+    // Semantics cases it exists in, since a relation is Proven only from premises that hold in every case that requires it. r is an
+    // inferred region, no body inference variable (SPEC 15.3.4), so the comparison neither solves nor bounds it (15.6.1, 15.3.7):
+    // where s is owner `o outlives r` is Unknown, the comparison's record at `idr`, and `r` is later read without o (15.6.1: a failed
+    // relation adds no constraint). The I rows were accepted before (R5/J1 read the entry in every case): r2-a, r2-b (probe-c2 round
+    // 2), tw-turn (a bound in turn through q's region), tw-meet (a meet at the shorter end, J1's own loop) and tw-nested (a Closure
+    // body's own region, its Condition numbered by that body); each -v twin adds `origin o outlives static` (V), and r2-ctl (V)
+    // requires `static outlives r`, a bound every case has.
+    public static TheoryData<string, string, string> ConditionalBoundRows => new()
+    {
+        { "r2-a", Idr + CaseK + ") -> i32\n    s is owner or ref\n" + CaseBound + CaseH + CaseG + "    return 0\n", "UnprovenOriginContract_Kd@8:53" },
+        { "r2-a-v", Idr + CaseK + ") -> i32\n    s is owner or ref\n    origin o outlives static\n" + CaseBound + CaseH + CaseG + "    return 0\n", string.Empty },
+        { "r2-b", Idr + CaseK + ") -> ref/i32 during static\n    s is owner or ref\n" + CaseBound + CaseH + "    return r\n", "UnprovenOriginContract_Kd@8:53" },
+        { "r2-b-v", Idr + CaseK + ") -> ref/i32 during static\n    s is owner or ref\n    origin o outlives static\n" + CaseBound + CaseH + "    return r\n", string.Empty },
+        { "r2-ctl", Idr + CaseK + ") -> i32\n    s is owner or ref\n" + CaseBound + "    let h: (ref/i32 during static) -> ref/i32 during r = idr\n" + CaseG + "    return 0\n", string.Empty },
+        { "tw-turn", Idr + CaseK + ") -> i32\n    s is owner or ref\n    var q = p\n    let c = func [q] (y: s/T during q) -> i32 => 0\n    q = p\n    let e = c(x@move)\n    var r = q\n" + CaseH + "    return 0\n", "UnprovenOriginContract_Kd@9:53" },
+        { "tw-turn-v", Idr + CaseK + ") -> i32\n    s is owner or ref\n    origin o outlives static\n    var q = p\n    let c = func [q] (y: s/T during q) -> i32 => 0\n    q = p\n    let e = c(x@move)\n    var r = q\n" + CaseH + "    return 0\n", string.Empty },
+        { "tw-meet", Idr + CaseK + ", n: ref/i32) -> i32\n    s is owner or ref\n" + CaseBound + "    let h: (ref/i32 during o) -> ref/i32 during (r and n) = idr\n    return 0\n", "UnprovenOriginContract_Kd@8:61" },
+        { "tw-meet-v", Idr + CaseK + ", n: ref/i32) -> i32\n    s is owner or ref\n    origin o outlives static\n" + CaseBound + "    let h: (ref/i32 during o) -> ref/i32 during (r and n) = idr\n    return 0\n", string.Empty },
+        { "tw-nested", Idr + CaseK + ") -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o) -> i32\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        let h: (ref/i32 during o) -> ref/i32 during r = idr\n        return 0\n    return 0\n", "UnprovenOriginContract_Kd@9:57" },
+        { "tw-nested-v", Idr + CaseK + ") -> i32\n    s is owner or ref\n    origin o outlives static\n    let f = func [p] (x2: s/T during o) -> i32\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        let h: (ref/i32 during o) -> ref/i32 during r = idr\n        return 0\n    return 0\n", string.Empty },
+    };
+
+    [Theory]
+    [MemberData(nameof(ConditionalBoundRows))]
+    public void ARegionsBoundIsAComparisonPremiseInItsCasesOnly(string row, string body, string records)
+        => Assert.True(records == LocalOriginClauseTest.Records(body + Main), $"{row}: {LocalOriginClauseTest.Records(body + Main)}");
 
     [Theory]
     [MemberData(nameof(MergedRegionRows))]

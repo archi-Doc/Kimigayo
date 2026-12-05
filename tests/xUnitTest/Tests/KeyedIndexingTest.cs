@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi;
+using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 using Xunit;
 
@@ -198,5 +199,39 @@ public class KeyedIndexingTest
         InvocationKoto[] calls = [c.Binding.ResolvedKeyCall(indexes[0])!, c.Binding.IndexerCall(indexes[1], true)!, c.Binding.ViewRangeCall(indexes[2])!];
         Assert.All(calls, static x => Assert.Null(x.Method)); // A pinned call has no callee (DECISIONS R7-M210).
         Assert.Equal(["Kimi.FromEnd<i32>", "i32", "Kimi.Range<i32, i32>"], calls.Select(CompilationTestHelper.PinnedTypes));
+    }
+
+    // SPEC 4.6.3 (DECISIONS R7-M213, R9-M37): a key's length is its resolution's prepared input, no node: the call's one node is the key,
+    // and its prepared position (1) holds an operation without a Source whose Type is the length's, isize, its pin's prepared Type.
+    [Fact]
+    public void AKeysLengthIsItsResolutionsPreparedInput()
+    {
+        var c = CompilationTestHelper.BindSuccess("func f(values: ref/[4 of i32]) -> isize\n    _ = values[(^1)]\n    return values.length\n");
+        var index = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IndexKoto>().Single();
+        var call = c.Binding.ResolvedKeyCall(index)!;
+        var plan = c.Binding.CallOf(call)!;
+        Assert.Same(index.Right, call.ArgumentNodes.Single());
+        Assert.Equal(1, plan.Prepared);
+        Assert.Null(plan.ArgumentOperations[1].Source);
+        Assert.Equal("isize", plan.ArgumentOperations[1].SourceType?.ToString());
+        Assert.Same(BoundType.ISize, HirTables.CallStorage(call)!.Pin!.Value.PreparedType);
+    }
+
+    // SPEC 4.6.3 (DECISIONS R9-M37): a warm rebind of a key's resolution allocates nothing: its call is kept, and its pin with the prepared
+    // length's Type is rewritten in place.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmRebindOfAKeysResolutionAllocatesNothing()
+    {
+        var c = MinimalEmissionTest.Analyze("func f(values: ref/[4 of i32]) -> isize\n    _ = values[(^1)]\n    return values.length\n");
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        var allocated = AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("Warm key Binding failed.");
+            }
+        });
+        Assert.Equal(0, allocated);
     }
 }

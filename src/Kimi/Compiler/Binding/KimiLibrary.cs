@@ -345,10 +345,11 @@ public sealed partial class KimiLibrary
     internal void Restore()
     {
         this.Scope.Reset();
-        // The judged intrinsic Contracts are already registered; every other library declaration uses normal indexing.
+        // A declaration Binding does not bind (IntrinsicContract.BindsDeclaration: Callable's) is registered only; every other library
+        // declaration uses normal indexing, which declares the catalog's symbol (DeclaredSymbols).
         foreach (var symbol in this.registeredSymbols)
         {
-            if (symbol.Intrinsic != IntrinsicKind.None)
+            if (!IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
             {
                 this.Scope.Types.Add(symbol.Name, symbol);
                 symbol.Declaration.BoundSymbol = symbol;
@@ -510,27 +511,7 @@ public sealed partial class KimiLibrary
                 throw new InvalidOperationException($"The embedded Kimi library has no declaration of {entry.Id}.");
             }
 
-            var symbol = Register(declaration, entry.Id, entry.Intrinsic);
-            if (IntrinsicContract.Of(entry.Intrinsic).Judged)
-            {
-                symbol.Contract = new(symbol) { State = 2 }; // SPEC 8.4.3, 8.7.1: a refinement parent without members.
-                foreach (var parent in IntrinsicContract.Of(entry.Intrinsic).Parents ?? [])
-                {
-                    // SPEC 8.7.4: the shape's ancestors are its row's parents, which the catalog registers before it.
-                    BindingSymbol? registered = null;
-                    foreach (var candidate in this.registeredSymbols)
-                    {
-                        if (candidate.Intrinsic == parent)
-                        {
-                            registered = candidate;
-                        }
-                    }
-
-                    symbol.Contract.AncestorStorage.Add(registered ?? throw new InvalidOperationException($"The parent {parent} of {entry.Id} is not registered before it (InternalInvariant; R7-C2b)."));
-                }
-            }
-
-            this.symbols[i] = symbol;
+            this.symbols[i] = Register(declaration, entry.Id, entry.Intrinsic);
         }
 
         foreach (var declaration in unnamed)
