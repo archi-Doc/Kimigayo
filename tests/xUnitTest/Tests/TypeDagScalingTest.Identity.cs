@@ -230,7 +230,7 @@ public partial class TypeDagScalingTest
     // P<SrcI.(HasItem).Item>`) for n uses `x.size(1)` files their readings, its entry outside a Kept region formed again at each request:
     // Θ(m·(n+m)) closure index work, the identity domain's shape (the twin adds `W is i32`) and never above it; PLAN G1408 is its staged
     // reduction. Measured on 2c at 8, 16, 32: uses 2,538, 3,546, 5,562 (twin 2,926, 4,142, 6,574); facts 2,538, 7,242, 23,562 (twin
-    // 2,926, 7,910, 24,790). O-639 (e) U2 (DECISIONS R7-M<d>): projection facts join the class domain, so the plain view builds classes
+    // 2,926, 7,910, 24,790). O-639 (e) U2 (DECISIONS R7-M248): projection facts join the class domain, so the plain view builds classes
     // too (IdentityClassWork above 0), within the same factors as the twin's. The programs are valid (SPEC 8.2.3, 8.6.1: one candidate).
     [Theory]
     [InlineData("uses", 2)]

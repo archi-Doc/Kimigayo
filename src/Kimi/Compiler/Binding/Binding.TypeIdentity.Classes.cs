@@ -5,8 +5,9 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Binding.TypeIdentity's identity classes of one view (the entry file states the contract): a union-find over the premises' subterms,
-// closed under decomposition and congruence, each class with its state and its finality.
+// Binding.TypeIdentity's identity classes of one view (the entry file states the contract): a union-find over the premises' subterms
+// and the seeds' (the written, non-failed projection facts' Types, R7-M248), closed under decomposition and congruence, each class with
+// its state and its finality.
 public sealed partial class Binding
 {
     internal sealed partial class IdentityClasses(Binding binding)
@@ -33,7 +34,7 @@ public sealed partial class Binding
         private readonly Dictionary<int, int> roundFamilies = new(); // FamilyGrounds' round index: FamilyKey -> first family node (chained by roundNext)
         private readonly List<int> roundNext = new();
         private readonly Dictionary<int, (BindingSymbol Owner, BindingSymbol Associated, int From)> groundOrigin = new(); // a ground's new nodes: the binding and the node it grounded
-        private readonly List<int> deriveWalk = new(); // Derive's walk over a ground's nodes of its round (R7-M<d>)
+        private readonly List<int> deriveWalk = new(); // Derive's walk over a ground's nodes of its round (R7-M248)
         private readonly HashSet<int> deriveSeen = new();
         private readonly List<(BindingSymbol Owner, BindingSymbol Associated, int Net)> uses = new(); // Less's net count per (declaration, associated Type)
         private readonly List<int> unbounded = new(); // projection nodes whose ground passes the closure limit (SPEC 8.3.3 Limits)
@@ -187,7 +188,7 @@ public sealed partial class Binding
             this.pending.Add((this.Add(a), this.Add(b)));
         }
 
-        // R7-M<d>: a written fact's Types that hold an abstract part become nodes with their parts (Add), the subject, the required Type and the
+        // R7-M248: a written fact's Types that hold an abstract part become nodes with their parts (Add), the subject, the required Type and the
         // Contract reference with its arguments, compound facts by their parts. A seed joins nothing and records no ground origin (a chain
         // root, as a premise's node), so BindingGrounds grounds its projections and a request meets the fact by class.
         internal void Seed(BoundConstraint? fact)
@@ -566,7 +567,7 @@ public sealed partial class Binding
 
         // Applies every premise, joins congruent nodes, and meets each class's constructor pairs, whose agreeing parts join, to a fixpoint:
         // the round that joins nothing judged the final classes, so its meets are the states (binding grounds add nodes within their bound,
-        // BindingGrounds; a node a round adds records its least derivation, R7-M<d>). Each round is linear in the nodes plus the
+        // BindingGrounds; a node a round adds records its least derivation, R7-M248). Each round is linear in the nodes plus the
         // class sizes' squares (constructors of one class only).
         internal void Close()
         {
@@ -994,7 +995,7 @@ public sealed partial class Binding
         // binding's instance, as a premise is; once per node, so its pending union starts the next round as decomposition's do, and the
         // rounds end when one joins nothing. A binding not yet complete makes the table Provisional (W7). The bound (SPEC 8.3.3
         // Limits): the nodes a ground adds remember the binding (conforming declaration, associated Type) and the node it grounded (a node
-        // a round adds records its least derivation, Derive; R7-M<d>); a chain uses one binding at most PremiseClosureLimit times (each use is one round of the premises' closure, the limit
+        // a round adds records its least derivation, Derive; R7-M248); a chain uses one binding at most PremiseClosureLimit times (each use is one round of the premises' closure, the limit
         // G881b's request rounds count), whatever the spelling of its Types (ground-dec2 and its directly spelled twin alike). A
         // ground past it is not taken and its class is in state Limit, recorded once at the declaration as AnalysisLimit_Kd
         // (a Resource record); a growing expansion (`associate C.X is Option<G<Option<A>>.(C).X>`) and a descent deeper than the limit
@@ -1122,7 +1123,7 @@ public sealed partial class Binding
             }
         }
 
-        // R7-M<d> (SPEC 8.3.3 Limits): a node this round added (index from `round`) records, among the round's derivations reaching it, the
+        // R7-M248 (SPEC 8.3.3 Limits): a node this round added (index from `round`) records, among the round's derivations reaching it, the
         // one whose use vector is least (Less), so whether a chain reaches PremiseClosureLimit reads no round or check order. A node of an
         // earlier round, a premise's or a seed's keeps its record (none: a root); an older node's parts are older. Each node once per call.
         private void Derive(int at, int round, (BindingSymbol Owner, BindingSymbol Associated, int From) use)

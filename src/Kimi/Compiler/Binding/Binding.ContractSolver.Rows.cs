@@ -607,7 +607,7 @@ public sealed partial class Binding
 
     // The identity classes a request over `scope` keys by (null: outside the class domain, HasClassDomain) and a subject's key in them,
     // the supply's index of subjects: one rule for the requests (RowsRequest) and for a reader that asks once per key (the arithmetic
-    // direction check's seeds). R7-M<d>: a request keys by classes in the class domain; it asks its subject's closures (A(X)) only where
+    // direction check's seeds). R7-M248: a request keys by classes in the class domain; it asks its subject's closures (A(X)) only where
     // the view's chain can hold an identity. Elsewhere A(X) is empty and the reading is the base table with the view's seeds.
     private IdentityClasses? RequestClasses(BindingScope scope, BoundType? subject) =>
         HasTypeIdentity(scope) ? this.ClassesOf(scope, [subject], out _) : HasClassDomain(scope) ? this.ClassesOf(scope, [], out _) : null;
