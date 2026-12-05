@@ -388,18 +388,20 @@ public sealed partial class Binding
         return read;
     }
 
-    // SPEC 15.3.6, 15.8.2 (DECISIONS: G570): a Closure's result with the regions of its own body resolved: a local region as its value
-    // (RegionValue, R7-O2 A1), a call's open region as its sources' meet (it has no local value; retention's AddRegionMeet reads it so),
-    // each in turn until no region of the body is left. An enclosing region is fixed in `body` (BU-28), so it stays: the result and the
-    // environment name one Origin, solved over all its bounds. One call is one query of
-    // rewrittenParts (DECISIONS BU-19), as PublishedResult is: a part's resolution is a function of the part and `body`, so each distinct
-    // part is resolved once (PLAN G492-a (ii)).
+    // SPEC 15.3.6, 15.8.2, 8.15.2 (DECISIONS: G570, R7-M<m2>): a Closure's result with the regions of its own body resolved: each as its
+    // value at its position in the result (PositionValue at PositionOf: a local region's value, a call's open region's sources' meet, in
+    // every case at a contravariant position whose occurrences exist in every case), each in turn at that position until no region of the
+    // body is left. An enclosing region is fixed in `body` (BU-28), so it stays: the result and the environment name one Origin, solved
+    // over all its bounds. One call is one query of rewrittenParts (DECISIONS BU-19), as PublishedResult is: a part's resolution is a
+    // function of the part and `body`, so each distinct part is resolved once (PLAN G492-a (ii)).
     private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
+        this.regionPositions.Clear(); // positions and their reads are the root's (PositionOf, PositionValue)
+        this.positionReads.Clear();
         try
         {
-            return this.ResolveLocalResultOrigins(type, body, query);
+            return this.ResolveLocalResultOrigins(type, type, body, query);
         }
         finally
         {
@@ -407,18 +409,20 @@ public sealed partial class Binding
         }
     }
 
-    private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body, uint query)
+    // A part of `root`, whose positions give each region's (PositionOf): one position per region per root, so a part's resolution is still a
+    // function of the part within the query.
+    private BoundType ResolveLocalResultOrigins(BoundType root, BoundType type, ExecutableBody body, uint query)
     {
         if (!this.rewrittenParts.TryGet(type, query, out var resolved))
         {
-            resolved = this.ResolveLocalResultPart(type, body, query);
+            resolved = this.ResolveLocalResultPart(root, type, body, query);
             this.rewrittenParts.Set(type, query, resolved);
         }
 
         return resolved!;
     }
 
-    private BoundType ResolveLocalResultPart(BoundType type, ExecutableBody body, uint query)
+    private BoundType ResolveLocalResultPart(BoundType root, BoundType type, ExecutableBody body, uint query)
     {
         if (!this.HasLocalRegion(type))
         {
@@ -432,7 +436,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.ResolveLocalResultOrigins(parts.Types[i], body, query);
+                components[i] = this.ResolveLocalResultOrigins(root, parts.Types[i], body, query);
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
@@ -454,6 +458,7 @@ public sealed partial class Binding
             this.originScratch.Return(arguments, clearArray: true);
         }
 
+        // A part's Origin: each region of the body read at its own position in `root`.
         BoundOrigin Resolve(BoundOrigin origin)
         {
             if (origin.Kind == OriginKind.Intersection)
@@ -467,29 +472,26 @@ public sealed partial class Binding
                 return resolved;
             }
 
-            if (!RegionIn(origin, body))
+            return RegionIn(origin, body) ? ResolveAt(origin, this.PositionOf(root, origin)) : origin;
+        }
+
+        // `origin` read for a region at `position`: a region of the body as its value there; a region variable's value's regions in turn
+        // there, and a call's open region's sources' meet as it is (dev's in-turn reading).
+        BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)
+        {
+            if (origin.Kind == OriginKind.Intersection)
             {
-                return origin;
+                var resolved = BoundOrigin.Static;
+                for (var i = 0; i < origin.Operands.Count; i++)
+                {
+                    resolved = this.Meet(resolved, ResolveAt(origin.Operands[i], position));
+                }
+
+                return resolved;
             }
 
-            if (RegionVariable(origin))
-            {
-                return this.RegionValue(origin) is { } value ? Resolve(value) : origin;
-            }
-
-            var sources = this.LocalRegionSources(origin);
-            if (sources.IsEmpty)
-            {
-                return origin;
-            }
-
-            var result = sources[0].Origin;
-            for (var i = 1; i < sources.Length; i++)
-            {
-                result = this.Meet(result, sources[i].Origin);
-            }
-
-            return result;
+            return !RegionIn(origin, body) || this.PositionValue(origin, position) is not { } value ? origin
+                : RegionVariable(origin) ? ResolveAt(value, position) : value;
         }
     }
 }
