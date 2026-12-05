@@ -1034,22 +1034,23 @@ public partial class CallableOriginForwardingTest
     // SPEC 4.3.1 Places, 10.5.1, 10.8 (PLAN G378): a whole's formed Type is one of its slot's bindings, so its parts' Origins meet the slot's other
     // bindings in either order, in a call (w-a, w-b) as in a construction (e-a); FnB used as FnC needs `(b and c)` at param-of-param, which `origin b
     // outlives a` proves, and w-n without it keeps the record. A place whose parts differ only in a contravariant Origin gives no binding (b2*, C1's
-    // interim until G443), and a single typed part differing from the standing binding keeps its record after selection (c-1, c-1r; the typed twin
-    // c-1t). a5-*: the result carries the local Loan in both orders. n4: a literal beside a typed part at one place forms no binding yet.
-    [InlineData("I3", "w-a", PairWhole + CBA + "    return pair(t@move, (f@move, 2))\n", "", Explicit = true)]
-    [InlineData("I3", "w-b", PairWhole + CBA + "    return pair((f@move, 2), t@move)\n", "", Explicit = true)]
+    // interim until G443), and a single typed part differing from the standing binding at a contravariant position binds as the typed twin c-1t's
+    // argument does: R7-M73's skeleton finds no contravariant candidate (c-1, c-1r; the located limit until G443). a5-*: the result carries the local
+    // Loan in both orders. n4: a literal beside a typed part at one place forms no binding yet.
+    [InlineData("guard", "w-a", PairWhole + CBA + "    return pair(t@move, (f@move, 2))\n", "")]
+    [InlineData("guard", "w-b", PairWhole + CBA + "    return pair((f@move, 2), t@move)\n", "")]
     [InlineData("guard", "w-g", PairWhole + CBA + "    return pair(tb@move, (g@move, 2))\n", "")]
     [InlineData("guard", "w-n", PairWhole + CB + "    return pair(t@move, (f@move, 2))\n", "UnprovenOriginContract_Kd: return pair(t@move, (f@move, 2))")]
     [InlineData("guard", "w-o", "func h2<T>(a: T, b: T) -> i32 => 0\nfunc k(b: ref/i32, c: ref/i32, t: (ref/i32 during b, i32), r: ref/i32 during c) -> i32\n" + CB + "    return h2(t, (r, 2))\n", "")]
-    [InlineData("I3", "e-a", PairWhole + CBA + "    let e = E.P(t@move, (f@move, 2))\n    return 0\n", "", Explicit = true)]
+    [InlineData("guard", "e-a", PairWhole + CBA + "    let e = E.P(t@move, (f@move, 2))\n    return 0\n", "")]
     [InlineData("guard", "e-g", PairWhole + CBA + "    let e = E.P(tb@move, (g@move, 2))\n    return 0\n", "")]
     [InlineData("G378", "n4", PairWhole + CBA + "    return pair(t@move, if q => t2@move else => (f@move, 2))\n", "", Explicit = true)]
     [InlineData("guard", "b2-a", ContraWhole + "    return tri(t@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(t@move, (f@move, 1), (g@move, 2))")]
     [InlineData("guard", "b2-b", ContraWhole + "    return tri(t@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(t@move, (g@move, 2), (f@move, 1))")]
     [InlineData("guard", "b2v-a", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(tc@move, (f@move, 1), (g@move, 2))")]
     [InlineData("guard", "b2v-b", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(tc@move, (g@move, 2), (f@move, 1))")]
-    [InlineData("guard", "c-1", ContraWhole + "    return pair(t@move, (g@move, 2))\n", "UnprovenOriginContract_Kd: return pair(t@move, (g@move, 2))")]
-    [InlineData("guard", "c-1r", ContraWhole + "    return pair((g@move, 2), t@move)\n", "UnprovenOriginContract_Kd: return pair((g@move, 2), t@move)")]
+    [InlineData("guard", "c-1", ContraWhole + "    return pair(t@move, (g@move, 2))\n", "Unsupported_Kd: return pair(t@move, (g@move, 2))")]
+    [InlineData("guard", "c-1r", ContraWhole + "    return pair((g@move, 2), t@move)\n", "Unsupported_Kd: return pair((g@move, 2), t@move)")]
     [InlineData("guard", "c-1v", ContraWhole + "    origin c outlives b\n    return pair(tc@move, (g@move, 2))\n", "")]
     [InlineData("guard", "c-1t", ContraWhole + "    return pair(t@move, u@move)\n", "Unsupported_Kd: return pair(t@move, u@move)")]
     [InlineData("guard", "a5-v", LocalPair + "    let x = id2(t, (m@ref, 2))\n    return x.0@follow\n", "")]
