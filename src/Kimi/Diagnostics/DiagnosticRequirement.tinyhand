@@ -433,7 +433,7 @@
 
   + Name="Binding.Ambiguous"
     Description="exactly one declaration or operation applies"
-    Inputs="Node"
+    Inputs="Stated"
 
 // Declared at every site (E2-3b's census): FailDuplicate's six pairwise sites (Scopes, Aliases, Contracts.Registration twice,
 // Signatures, Specializations; RecordDuplicateGroups records them), a Semantics parameter's name (Indexing), a nested container's
@@ -519,7 +519,7 @@
 
   + Name="Binding.MissingImplementation"
     Description="an implementation matches the Contract requirement"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.IncompatibleImplementation"
     Description="the implementation satisfies the Contract"
@@ -655,7 +655,7 @@
 
   + Name="Binding.NonCopyOperand"
     Description="the @copy operand is proven Copy"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.NonNumericOperand"
     Description="the operand of an arithmetic, bitwise, shift, sign, increment or decrement operator is numeric"
@@ -675,7 +675,7 @@
 
   + Name="Binding.InvalidWrapConversion"
     Description="the @wrap operand and target are integer or wrapping integer Types"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.InvalidBitConversion"
     Description="the @bits operand and target are a floating-point Type and a same-width integer Type"
@@ -711,7 +711,7 @@
 
   + Name="Binding.ArithmeticConformance"
     Description="the arithmetic provider and counterpart meet their published eligibility conditions for every admitted binding"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.NotIndexable"
     Description="the receiver can be indexed by the key"

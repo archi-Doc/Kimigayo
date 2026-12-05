@@ -94,7 +94,9 @@ public sealed partial class Binding
                 {
                     // Several by the key are the members its record names. None, and a key without a reference, keep the fact-less
                     // record until PLAN G1252 chooses one record for every index no conformance fits and fits a literal key per conformance.
-                    result = byKey != 0 ? this.RecordKeyAmbiguity(source, core, indexable, reference!, scope, site) : this.Record(source, BindingFailure.Ambiguous, []);
+                    // A failed key is that record's input (SPEC 23.1.2, PLAN G1141), not a rule-W wildcard (BU-79): it selects no conformance.
+                    result = byKey != 0 ? this.RecordKeyAmbiguity(source, core, indexable, reference!, scope, site)
+                        : this.Record(source, BindingFailure.Ambiguous, this.FailedInput(source.Right) is { } input ? [input] : []);
                     return true;
                 }
 

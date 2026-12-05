@@ -251,6 +251,13 @@ public sealed partial class Binding
                                         new(ProblemFactKind.Related, r, 0),
                                         new(ProblemFactKind.Instance, r, this.report.Keep(right.Contract.Type!)),
                                     ]);
+
+                                // SPEC 8.9.2 (G1141-B2 W2): the record is a's clause's own verdict; b's clause has none (its paths stay
+                                // unusable through the identities' Invalid).
+                                if (a.InheritedFrom is null)
+                                {
+                                    HirTables.WriteClauseFailed(a.Declaration, true);
+                                }
                             }
                         }
                     }

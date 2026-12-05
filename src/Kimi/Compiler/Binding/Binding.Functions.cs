@@ -163,9 +163,11 @@ public sealed partial class Binding
             this.formingBody = saved;
         }
 
-        if (function.IsAnonymous || (function.IsSpecialization && !this.specializations.ContainsKey(function)))
+        // SPEC 8.13: PrepareSpecializations judged every specialization; one it did not verify keeps the verdict it recorded there (a failure,
+        // or rule W's rest on a failed part), so it is neither completed nor recorded here; its body is bound above.
+        if (function.IsSpecialization && !this.specializations.ContainsKey(function))
         {
-            return this.Fail(function, BindingFailure.Unsupported, true);
+            return null;
         }
 
         return Complete(function, function.IsGenerated ? BoundType.Unit : symbol?.Type);
