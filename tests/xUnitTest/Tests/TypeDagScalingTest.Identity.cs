@@ -226,23 +226,27 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // R7-C2c2 c2-5c (F's CC-36 C1, the review's probe): a view with no identity premise files the reading of each of m Contract facts
-    // over a completed projection (`Ai is P<SrcI.(HasItem).Item>`) for n uses `x.size(1)`, its entry outside a Kept region formed again
-    // at each request: Θ(m·(n+m)), the identity domain's shape (the twin adds `W is i32`) and never above it; PLAN G1408 is its staged
+    // R7-C2c2 c2-5c (F's CC-36 C1, the review's probe): a view of m Contract facts over a completed projection (`Ai is
+    // P<SrcI.(HasItem).Item>`) for n uses `x.size(1)` files their readings, its entry outside a Kept region formed again at each request:
+    // Θ(m·(n+m)) closure index work, the identity domain's shape (the twin adds `W is i32`) and never above it; PLAN G1408 is its staged
     // reduction. Measured on 2c at 8, 16, 32: uses 2,538, 3,546, 5,562 (twin 2,926, 4,142, 6,574); facts 2,538, 7,242, 23,562 (twin
-    // 2,926, 7,910, 24,790). The programs are valid (SPEC 8.2.3, 8.6.1: one candidate).
+    // 2,926, 7,910, 24,790). O-639 (e) U2 (DECISIONS R7-M248): projection facts join the class domain, so the plain view builds classes
+    // too (IdentityClassWork above 0), within the same factors as the twin's. The programs are valid (SPEC 8.2.3, 8.6.1: one candidate).
     [Theory]
     [InlineData("uses", 2)]
     [InlineData("facts", 4)]
-    public void AViewWithoutAnIdentityPremiseFilesReadingsAsTheIdentityDomain(string grown, int factor)
+    public void AViewWithProjectionFactsBuildsClasses(string grown, int factor)
     {
         var plain = new[] { 8, 16, 32 }.Select(n => Work(grown, n, string.Empty)).ToArray();
         var twin = new[] { 8, 16, 32 }.Select(n => Work(grown, n, "    W is i32\n")).ToArray();
         Assert.True(
-            plain[1] <= factor * plain[0] && plain[2] <= factor * plain[1] && plain.Zip(twin).All(static p => p.First <= p.Second),
-            $"{grown}: {string.Join(", ", plain)} (twin {string.Join(", ", twin)}) at 8, 16, 32");
+            Within([.. plain.Select(static w => w.Index)], factor) && plain.Zip(twin).All(static p => p.First.Index <= p.Second.Index) &&
+            plain.Concat(twin).All(static w => w.Classes > 0) && Within([.. plain.Select(static w => w.Classes)], factor) && Within([.. twin.Select(static w => w.Classes)], factor),
+            $"{grown}: {string.Join(", ", plain)} (twin {string.Join(", ", twin)}) at 8, 16, 32 (closure index work, identity class work)");
 
-        static int Work(string grown, int n, string identity)
+        static bool Within(int[] work, int factor) => work[1] <= factor * work[0] && work[2] <= factor * work[1];
+
+        static (int Index, int Classes) Work(string grown, int n, string identity)
         {
             var (uses, facts) = grown == "uses" ? (n, 8) : (8, n);
             var parameters = string.Concat(Enumerable.Range(0, facts).Select(static i => $", A{i}"));
@@ -253,7 +257,7 @@ public partial class TypeDagScalingTest
                 $"func g<T, W{parameters}>(x: ref/T) -> i32\n{premises}    T is P<SrcI.(HasItem).Item>\n{identity}{body}    return 0\n" +
                 "public func main() -> ()\n    return\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
-            return c.Binding.ClosureIndexWork;
+            return (c.Binding.ClosureIndexWork, c.Binding.IdentityClassWork);
         }
     }
 

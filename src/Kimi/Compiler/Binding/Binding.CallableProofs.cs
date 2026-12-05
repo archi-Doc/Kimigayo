@@ -106,12 +106,12 @@ public sealed partial class Binding
 
         Koto? ArgumentBinding(InvocationKoto call, in FnSig signature, FunctionKoto function, ReadOnlySpan<int> mapping, BindingSymbol slot)
         {
-            for (var a = 0; a < call.ArgumentNodes.Count; a++)
+            for (var a = 0; a < PartCount(call); a++)
             {
                 if (this.ParameterOf(signature, mapping[a]) is { } pattern &&
                     ReferenceEquals(CallableSlotType(pattern, CallSlotOwner(function))?.Symbol, slot))
                 {
-                    return call.ArgumentNodes[a];
+                    return PartAt(call, a).Location;
                 }
             }
 

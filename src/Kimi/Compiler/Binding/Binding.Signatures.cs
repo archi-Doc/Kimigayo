@@ -151,10 +151,11 @@ public sealed partial class Binding
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R1.1, R2.3, R2.10 N2 and R3.3.5): the identification's relation of a requirement's Type
     // `a` with an implementation's `b` in the conformance scope `scope` at the conformance's use `site`, SignatureEquals' walk in three
     // values. At each node a pair identical under the binders (SignatureEquals) is Proven and not descended; a projection on either side
-    // that depends on a missing associated Type of the current definition (ProjectionOutcome.Undecided, its specification's own fact; no
-    // receiver test) or that the evidence in progress holds (EvidenceProjection's Held, the one held answer the relations ask) is Unknown
-    // and binds nothing; a differing layer is Refuted; the parts are conjoined (CombineProof), so a mismatched sibling of an undecided or
-    // held part refutes the pair. Read by MatchesRequirement only; SignatureEquals stays the identity its other readers ask.
+    // that depends on a missing associated Type of the current definition (ProjectionOutcome.Undecided, its specification's own fact;
+    // its one receiver test is ResolveAssociated's transitional PendingReceiver arm, until O-639 (e) A4) or that the evidence in progress
+    // holds (EvidenceProjection's Held, the one held answer the relations ask) is Unknown and binds nothing; a differing layer is Refuted;
+    // the parts are conjoined (CombineProof), so a mismatched sibling of an undecided or held part refutes the pair. Read by
+    // MatchesRequirement only; SignatureEquals stays the identity its other readers ask.
     private ConstraintProof SignatureRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
     {
         if (SignatureEquals(a, b, aBinder, bBinder))

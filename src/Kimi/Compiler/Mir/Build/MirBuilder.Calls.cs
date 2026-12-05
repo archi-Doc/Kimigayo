@@ -9,7 +9,7 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirBuilder
 {
     // The value an expansion evaluated for a node (Call's given), null for another node.
-    private static MirOperand? Evaluated(ReadOnlySpan<(Koto? Node, MirOperand Value)> given, Koto? node)
+    private static MirOperand? GivenOperand(ReadOnlySpan<(Koto? Node, MirOperand Value)> given, Koto? node)
     {
         foreach (var (evaluated, value) in given)
         {
@@ -45,7 +45,7 @@ internal sealed partial class MirBuilder
     // SPEC 7.3, 7.7.3: a call of the function, requirement, virtual slot or callable value Binding selected: a value call's callee in its
     // receiver mode, the receiver, then the arguments in their order (an assignment's secured value first, SPEC 13.7.1), each as its Adjust
     // takes it for its parameter's Type, as the value an expansion evaluated for its node (given) or, at its prepared position
-    // (CallPlan.Evaluated), as the value the expansion evaluated for it (prepared, located at the call's node), each read where it is evaluated (SPEC 12.2:
+    // (CallPlan.Prepared), as the value the expansion evaluated for it (prepared, located at the call's node), each read where it is evaluated (SPEC 12.2:
     // secured before a later argument that builds code or that the operand order puts before it: a named one (SPEC 10.1.1), an unbound
     // reference's receiver supplied after earlier parameters (SPEC 7.3.4), a setter's receiver after its value (SPEC 13.7.1), A3 E13 (2);
     // or in its pending slot), then its omitted defaults (Defaults), passed by parameter slot, the receiver first. A compiler function is its
@@ -57,11 +57,11 @@ internal sealed partial class MirBuilder
     // checked there (SPEC 14.10.3), each operand as built: a Never form's is the Never value (DECISIONS R4-M62). A value call whose Closure
     // receiver is by case (HirTables.CaseDecider; SPEC 7.7.3, PLAN G13) is a frame's owner (MirBuilder.Cases) where its decision splits the
     // side's views: the call is assembled on each side into the one destination.
-    // `prepared`: the value an expansion evaluated for the call's prepared position (CallPlan.Evaluated), given exactly where Binding
+    // `prepared`: the value an expansion evaluated for the call's prepared position (CallPlan.Prepared), given exactly where Binding
     // published one; `given`: written operands it evaluated, by node.
     private void Call(MirPlace destination, CallPlan call, Koto node, Koto? first, MirOperand? prepared, params ReadOnlySpan<(Koto? Node, MirOperand Value)> given)
     {
-        if (!call.Covers() || (prepared is null) != (call.Evaluated < 0) || call.Evaluated >= call.ArgumentOperations.Length)
+        if (!call.Covers() || (prepared is null) != (call.Prepared < 0) || call.Prepared >= call.ArgumentOperations.Length)
         {
             // CallPlan.Covers: HasFacts states it for a plain call, an expansion's plan holds it; a prepared operand is given exactly at the
             // position its creator published.
@@ -123,7 +123,7 @@ internal sealed partial class MirBuilder
                 out _);
             var slot = defaults ? this.Slot(parameter, receiver) : (MirPlace?)null;
             var view = ReferenceEquals(direct, function) ? call.ReceiverOperation.AdaptedType ?? parameter : parameter;
-            var operand = Evaluated(given, receiver) ?? (call is { Kind: CalleeKind.Virtual, VirtualIsDirect: false }
+            var operand = GivenOperand(given, receiver) ?? (call is { Kind: CalleeKind.Virtual, VirtualIsDirect: false }
                 ? this.Dispatched(receiver, view!, slot) : this.Operand(receiver, view, input: true, slot));
             operand = slot is null && last > -2 ? this.Secure(operand, receiver) : operand;
             this.arguments[start] = slot is { } place ? this.Pending(place, operand, receiver) : operand;
@@ -138,9 +138,9 @@ internal sealed partial class MirBuilder
                 {
                     // The prepared position takes the expansion's value, located at the call's node; a written argument its given value
                     // or its own code.
-                    var at = i == call.Evaluated ? node : argument.Source!;
+                    var at = i == call.Prepared ? node : argument.Source!;
                     var slot = defaults ? this.Slot(argument.ParameterType, at) : (MirPlace?)null;
-                    var operand = i == call.Evaluated ? prepared!.Value : Evaluated(given, argument.Source) ?? this.Operand(
+                    var operand = i == call.Prepared ? prepared!.Value : GivenOperand(given, argument.Source) ?? this.Operand(
                         argument.Source!,
                         argument.AdaptedType ?? argument.ParameterType,
                         input: true,
@@ -207,13 +207,13 @@ internal sealed partial class MirBuilder
             }
 
             (this.leastAfter[after + i], least) = (least, Math.Min(least, MirCallee.Position(function, argument.ParameterIndex)));
-            last = last == -2 && i != call.Evaluated && Evaluated(given, argument.Source) is null && Builds(argument.Source!, HirTables.AdjustOf(argument.Source!)) ? i : last;
+            last = last == -2 && i != call.Prepared && GivenOperand(given, argument.Source) is null && Builds(argument.Source!, HirTables.AdjustOf(argument.Source!)) ? i : last;
         }
 
         if (earliest >= 0)
         {
             this.leastAfter[after + earliest] = least;
-            last = last == -2 && Evaluated(given, first) is null && Builds(first!, HirTables.AdjustOf(first!)) ? -1 : last;
+            last = last == -2 && GivenOperand(given, first) is null && Builds(first!, HirTables.AdjustOf(first!)) ? -1 : last;
         }
 
         return last;

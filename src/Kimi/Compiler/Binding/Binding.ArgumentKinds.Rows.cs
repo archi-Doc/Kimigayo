@@ -44,7 +44,7 @@ public sealed partial class Binding
     // declared Type; a property update's operation Type), a child row's its parent's sub-pattern; Type, the reading's instantiation of
     // Pattern (null in a retained child row and where the substitution fails: no bound); Contribution, what the position contributes to
     // its call: Evidence where the position has a Type of its own (a typed part, an independently typed join), else Signature.
-    private readonly record struct PositionRow(int Argument, int Parent, int Index, Koto Part, BoundType? Pattern, BoundType? Type, Contribution Contribution);
+    private readonly record struct PositionRow(int Argument, int Parent, int Index, ArgumentPart Part, BoundType? Pattern, BoundType? Type, Contribution Contribution);
 
     // A construction's or a re-check's own slice, unset (R3).
     private static Span<int> ResetSlice(int[] slice)
@@ -366,8 +366,8 @@ public sealed partial class Binding
             inference = solution.BeginInference();
             this.DiscoverPremiseOrigins(solution, inference, type);
         }
-        else if (inference is null || KotoHelper.UnwrapParentheses(row.Part) is not { BindingFailure: BindingFailure.None } part ||
-            part.BoundType?.StoresOrigin == false)
+        else if (inference is null || (Core(row.Part) is var core &&
+            (FailureOf(core) != BindingFailure.None || BoundTypeOf(core)?.StoresOrigin == false)))
         {
             // An Evidence position that carries an Origin has begun the inference (InferFrom); one that carries none, or a failed one
             // (rule W, SPEC 23.1.2), supplies none, as at the judge (RequireInputPremises).
@@ -404,7 +404,7 @@ public sealed partial class Binding
         {
             var row = this.childRows[j];
             var parent = row.Parent < 0 ? root : this.positionRows[first + (row.Parent - (start - sliceStart))];
-            var type = ExpectedChild(KotoHelper.UnwrapParentheses(parent.Part), row.Index, parent.Type);
+            var type = ExpectedChild(Core(parent.Part).Node!, row.Index, parent.Type);
             this.positionRows.Add(row with { Type = type });
             derived = type is not null;
         }
@@ -427,7 +427,7 @@ public sealed partial class Binding
     // The rows of the child positions of `part`, whose position's pattern is `pattern` and Type `type`, appended to childRows (Parent
     // `parent`, relative to the slice at `sliceStart`); none at a pattern not shaped like the Type, a slot's (R1). False when a child
     // position's Type is not derivable: a trial whose literal shape does not fit its parameter Type, which the fit rejects.
-    private bool ComposePositionRows(int sliceStart, int argument, int parent, Koto part, BoundType pattern, BoundType type)
+    private bool ComposePositionRows(int sliceStart, int argument, int parent, in ArgumentPart part, BoundType pattern, BoundType type)
     {
         if (pattern.Kind != type.Kind)
         {
@@ -435,16 +435,16 @@ public sealed partial class Binding
         }
 
         var start = this.OpenPosition(part);
-        var core = KotoHelper.UnwrapParentheses(part);
+        var core = Core(part);
         var count = this.ChildPositions(start, start + 1);
         for (var i = 0; i < count; i++)
         {
             var child = this.positionParts.Count;
             var element = this.AddChildPosition(start, start + 1, i, type);
-            var elementPattern = ExpectedChild(core, i, pattern);
+            var elementPattern = ExpectedChild(core.Node!, i, pattern);
             for (int j = child, end = this.positionParts.Count; element is not null && j < end; j++)
             {
-                var node = this.positionParts[j];
+                var node = this.positionParts[j].Node!;
                 if (!this.PartFailed(KotoHelper.UnwrapParentheses(node)))
                 {
                     this.childRows.Add(new(argument, parent, i, node, elementPattern, null, this.PartContribution(node)));
@@ -470,10 +470,10 @@ public sealed partial class Binding
     // after the composition, in its completion, is a wildcard (rule W).
     private void JudgeLeafPosition(Koto at, in PositionRow row, OriginInference? solved)
     {
-        var node = KotoHelper.UnwrapParentheses(row.Part);
-        if (!this.PartFailed(node) && (row.Contribution == Contribution.Signature || node.BoundType is not null))
+        var core = Core(row.Part);
+        if (!this.PartFailed(core) && (row.Contribution == Contribution.Signature || BoundTypeOf(core) is not null))
         {
-            this.RequireInputPremises(at, row.Pattern!, row.Type!, row.Contribution == Contribution.Evidence ? node.BoundType : null, row.Contribution, solved);
+            this.RequireInputPremises(at, row.Pattern!, row.Type!, row.Contribution == Contribution.Evidence ? BoundTypeOf(core) : null, row.Contribution, solved);
         }
     }
 }

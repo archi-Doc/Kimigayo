@@ -97,7 +97,7 @@ public sealed partial class Binding
     }
 
     private static bool EnumArityMatches(int payloadCount, InvocationKoto? call)
-        => payloadCount == (call?.ArgumentNodes.Count ?? 0) && (call is null) == (payloadCount == 0);
+        => payloadCount == (call is null ? 0 : PartCount(call)) && (call is null) == (payloadCount == 0);
 
     // SPEC 6.5.1, 6.5.2: whether an application constructs the Case its callee selected: a qualified or leading-dot Case name written
     // without generic arguments. A Case reached any other way (the value of a construction, a generic name) is not callable. The one test
@@ -397,9 +397,9 @@ public sealed partial class Binding
 
             for (var i = 0; i < enumeration.Payload.Length; i++)
             {
-                var source = call!.ArgumentNodes[i];
+                var source = PartAt(call!, i);
                 var met = this.waitingParts.Count;
-                var fit = this.FitArgumentPart(source, this.PayloadTypeAt(enumeration.Payload[i], formed, scope, out _), scope, source, out _);
+                var fit = this.FitArgumentPart(source, this.PayloadTypeAt(enumeration.Payload[i], formed, scope, out _), scope, source.Location, out _);
                 var index = PayloadSlot(formed, enumeration, i);
                 this.WaitingWithin(met, index);
 
@@ -440,7 +440,7 @@ public sealed partial class Binding
         expected = this.ExpectedTypeOf(expected); // SPEC 10.2, 10.8.1: a Case construction is an owner value; its expected result at `ref/U` is U.
         var declaration = (EnumKoto)enumeration.Owner.Declaration;
         var payload = enumeration.Payload;
-        var count = call?.ArgumentNodes.Count ?? 0;
+        var count = call is null ? 0 : PartCount(call);
         if (!this.CaseTakes(reference, symbol, call))
         {
             return this.Fail(use, BindingFailure.TypeMismatch);
@@ -671,9 +671,9 @@ public sealed partial class Binding
                 !this.LacksImage(fixedType, solution.SlotOwner, solution.Origins.Slice(0, solution.OriginCount)))
             {
                 settled.Add(i);
-                _ = this.RecordsWaitingForm(solution.Call.ArgumentNodes[i]); // Recorded as a named call's argument is (P1), unbound.
+                _ = this.RecordsWaitingForm(PartAt(solution.Call, i).Node!); // Recorded as a named call's argument is (P1), unbound.
             }
-            else if (!this.PrepareArgument(solution.Call.ArgumentNodes[i], solution.Scope, default, callableContext: true))
+            else if (!this.PrepareArgument(PartAt(solution.Call, i), solution.Scope, default, callableContext: true))
             {
                 Complete(use, null); // The payload's own failure, on which the construction rests.
                 return false;
@@ -734,8 +734,8 @@ public sealed partial class Binding
 
             for (var i = 0; i < payload.Length && unsolved.IsEmpty; i++)
             {
-                var taken = this.TakeWaiting(solution.Call.ArgumentNodes[i], payload[i].BoundType!, solution.SlotOwner, solution);
-                this.PublishAwaiting(solution.Call.ArgumentNodes[i]); // The take bound parts of the payload's tree (DECISIONS R7-M189).
+                var taken = this.TakeWaiting(PartAt(solution.Call, i), payload[i].BoundType!, solution.SlotOwner, solution);
+                this.PublishAwaiting(PartAt(solution.Call, i)); // The take bound parts of the payload's tree (DECISIONS R7-M189).
                 if (!taken)
                 {
                     Complete(use, null); // The callable's own failure, on which the construction rests.
@@ -779,7 +779,7 @@ public sealed partial class Binding
         var inferred = true;
         for (var i = 0; inferred && i < payload.Length; i++)
         {
-            inferred = settled.Contains(i) || solution.InferArgument(payload[i].BoundType!, solution.Call.ArgumentNodes[i], late);
+            inferred = settled.Contains(i) || solution.InferArgument(payload[i].BoundType!, PartAt(solution.Call, i), late);
         }
 
         for (var p = ownTypes; inferred && p < this.ownTypes.Count; p++)
@@ -825,7 +825,7 @@ public sealed partial class Binding
         var writes = false;
         for (var i = 0; i < payload.Length; i++)
         {
-            var source = ((InvocationKoto)use).ArgumentNodes[i];
+            var source = PartAt((InvocationKoto)use, i).Node!;
             var type = this.PayloadTypeAt(payload[i], result, scope, out var stored);
             // SPEC 10.5.1: a payload checked against the expected Type that a probe prepared (a nested call or Case awaiting its call) is
             // checked at its payload Type, settled or not; any other settled payload is bound at it below (its independent binding with

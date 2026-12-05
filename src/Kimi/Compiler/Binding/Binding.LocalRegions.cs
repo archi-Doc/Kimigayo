@@ -263,11 +263,12 @@ public sealed partial class Binding
         return CollectionsMarshal.AsSpan(region.Sources);
     }
 
-    // The `index`-th Origin a bound recorded as outliving `origin` directly, as stored, its receivers resolved (LocalRegionSources follows
-    // them to the finite sources); null past the last.
-    internal BoundOrigin? LocalRegionBound(BoundOrigin origin, int index)
+    // The `index`-th bound recorded as outliving `origin` directly, as stored, its receivers resolved (LocalRegionSources follows them to
+    // the finite sources), with its Condition, the Semantics cases it exists in (R1; SPEC 8.15.2, 15.6.5): a reader that makes it a
+    // premise holds it in those cases only (J1); null past the last.
+    internal RegionEntry? LocalRegionBound(BoundOrigin origin, int index)
         => this.Region(origin) is { } region && index < region.Parents.Count
-            ? this.ResolveReceiver(this.CompletedOrigin(region.Parents[index].Origin)) : null;
+            ? new RegionEntry(this.ResolveReceiver(this.CompletedOrigin(region.Parents[index].Origin)), region.Parents[index].Condition) : null;
 
     internal bool HasRegionBounds(BoundOrigin origin)
         => IsLocalRegion(origin) || this.HasRecordedBound(origin);
