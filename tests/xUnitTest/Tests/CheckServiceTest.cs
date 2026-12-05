@@ -260,17 +260,21 @@ public sealed partial class CheckServiceTest : IDisposable
     }
 
     // SPEC 23.1.2, 23.2.2: each test setting and the test identity are independent records blocking test preparation; the product
-    // check, which reads none of them, is accepted.
+    // check, which reads none of them, is accepted. Environment names that differ only in case are one of them: the load compares names
+    // ordinally, as every map's, and keeps both (PLAN G1716; fail-before on Windows: the load's "Duplicate test environment name: x").
+    // A negative budget's note names its rule alone (PLAN G1731: Environment's kind is the load's).
     [Fact]
     public void EachTestSettingFailureIsReported()
     {
-        var project = this.WriteProject("App", ("main.kimi", Valid), settings: "TestProjectId=\" \" Test={Timeout=\"0s\" Environment={TMP=\"x\"}}");
+        var project = this.WriteProject("App", ("main.kimi", Valid), settings: "TestProjectId=\" \" Test={Timeout=\"0s\" DiagnosticCount=-1 Environment={TMP=\"x\" X=\"a\" x=\"b\"}}");
         var output = this.Run(project, CheckMode.Test);
         Assert.Equal(CheckOutcome.Blocked, output.Outcome);
         Assert.All(output.Diagnostics, static x => Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), x.Code));
-        Assert.Equal(3, output.Diagnostics.Length);
+        Assert.Equal(5, output.Diagnostics.Length);
         Assert.Single(output.Diagnostics, static x => x.Note!.Contains("Test durations", StringComparison.Ordinal));
+        Assert.Single(output.Diagnostics, static x => x.Note == "Test retention budgets must be nonnegative.");
         Assert.Single(output.Diagnostics, static x => x.Note!.Contains("environment name: TMP", StringComparison.Ordinal));
+        Assert.Single(output.Diagnostics, static x => x.Note!.Contains("environment name: x", StringComparison.Ordinal));
         Assert.Single(output.Diagnostics, static x => x.Note!.Contains("TestProjectId", StringComparison.Ordinal));
         Assert.True(this.Run(project).Accepted);
     }
