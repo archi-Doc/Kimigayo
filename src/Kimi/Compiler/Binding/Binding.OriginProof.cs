@@ -455,17 +455,19 @@ public sealed partial class Binding
     // that its premises (J1 included, the owner's O-264 Q5 (a)) did not prove, called by the condition's owning check (the walk's leaf, the
     // clause check, the well-formedness visit; never the solve). Split at its longer end into one conjunct per operand of a meet (SPEC
     // 15.3.6), a conjunct is that body's relation, a row A5 judges by SPEC 15.6.5, when RegionChain's test holds with its shorter end
-    // narrowed: a local region at its longer end (an enclosing body's, fixed there, included; R4-M222), or a body inference variable at
-    // its shorter end (BoundOrigin.IsLocalInput, SPEC 15.3.4's set), which the comparison solves and never judges from premises (SPEC
-    // 15.3.7; 15.6.1 excepts it), its candidate formed with the bound the row records (15.3.6). Any other region at the shorter end, the
-    // body's own `var` region among them (PLAN G1476), keeps the premises alone until the owner's answer, and so does every other
-    // conjunct; the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M<g1480>).
+    // narrowed: at its longer end a local region of the body or of an enclosing one, fixed there (HasLocalRegionIn, as the view classes
+    // it; R4-M222), or at its shorter end a body inference variable of the body or of an enclosing one (BodyInferenceVariableIn, SPEC
+    // 15.3.4's set), which the comparison solves and never judges from premises (SPEC 15.3.7; 15.6.1 excepts it), its candidate formed with
+    // the bound the row records (15.3.6). Any other region at the shorter end, the body's own `var` region among them (PLAN G1476), keeps
+    // the premises alone until the owner's answer, and so does a nested body's region at either end (no relation of the body names it)
+    // and every other conjunct; the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M<g1480>).
     // The comparison forms no row: it publishes each to its query's row sink (CallableInstance.Rows), whose reader forms or drops them; a
     // query without one (a Constraint's proof, conformance, specialization, a contract match) reads the conjunct as not proven: premises
     // alone.
-    // A row's every end is one A5 judges in the body (the Middle's option (b), board C-400), so an end that is another declaration's atom
-    // (one no row of the view classes, ForeignDeclarationAtom) keeps the comparison's own record (SPEC 15.6.1, premises alone) where the
-    // comparison decides it by SPEC: at the shorter end a Function Item's universal or an anonymous function's per-call Origin, both of
+    // A row's every end is one A5 judges in the body (the Middle's option (b), board C-400), so an end, operand by operand, that the body's
+    // view does not class (ClassedIn: another declaration's atom, ForeignDeclarationAtom, or another body's root, a nested body's region)
+    // keeps the comparison's own record (SPEC 15.6.1, premises alone); another declaration's is one the comparison decides by SPEC: at the
+    // shorter end a Function Item's universal or an anonymous function's per-call Origin, both of
     // which it solves (SPEC 15.3.7, DefinitionContractFits; board D-822), or an enclosing comparison's required per-call Origin, which is
     // rigid (a30: g's result compared under the outer required j0); at the longer end any of them, this comparison's required per-call
     // Origins included, which no lift bounds from below (n8i, e1n; no valid program is known to reach that record, and one that did would
@@ -491,9 +493,9 @@ public sealed partial class Binding
             return true;
         }
 
-        var solved = shorter.IsLocalInput;
-        if (!(this.formingBody.IsBody && (solved || HasLocalRegion(longer))) ||
-            (this.ForeignDeclarationAtom(shorter, this.formingBody) && !comparison.IsRequiredSlot(shorter)))
+        var solved = BodyInferenceVariableIn(shorter, this.formingBody);
+        if (!(this.formingBody.IsBody && (solved || HasLocalRegionIn(longer, this.formingBody))) ||
+            (!this.ClassedIn(shorter, this.formingBody) && !comparison.IsRequiredSlot(shorter)))
         {
             return false;
         }
@@ -531,9 +533,9 @@ public sealed partial class Binding
 
         return true;
 
-        // A conjunct the body judges: RegionChain's test with the shorter end narrowed to a body inference variable (above), and no other
-        // declaration's atom at its longer end.
-        bool Row(BoundOrigin operand) => (solved || HasLocalRegion(operand)) && !this.ForeignDeclarationAtom(operand, this.formingBody);
+        // A conjunct the body judges: RegionChain's test through the view's classes, with the shorter end narrowed to a body inference
+        // variable (above), and a longer end the view classes.
+        bool Row(BoundOrigin operand) => (solved || HasLocalRegionIn(operand, this.formingBody)) && this.ClassedIn(operand, this.formingBody);
     }
 
     // The L1 lift's bound: the meet of the Origins of the body that the comparison's premises entail to outlive the required per-call
