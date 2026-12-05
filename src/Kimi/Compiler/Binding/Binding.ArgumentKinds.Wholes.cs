@@ -160,7 +160,8 @@ public sealed partial class Binding
         }
 
         // SPEC 10.2 row 2, 3.6 (PLAN G924 rule B): at a `ref/U` place the literals are owner temporaries of U (Materialization).
-        var formed = known is null ? null : this.Materialization(shape, known, scope) ?? known;
+        var materialized = known is null ? null : this.Materialization(shape, known, scope);
+        var formed = materialized ?? known;
         if (!this.SkeletonsAgree(start, end, shape, formed, out var fill))
         {
             conflict = ComparisonFailureKind.Shape;
@@ -196,7 +197,7 @@ public sealed partial class Binding
             // materialized place keeps its `ref` layer: B1).
             var parts = children.AsSpan(0, count);
             var shaped = formed is null ? this.ShapeType(fill ?? shape, parts) : this.types.Rebuild(formed, parts, formed.Origin, (BoundOrigin[])formed.OriginArguments);
-            return ReferenceEquals(formed, known) ? shaped : this.types.Rebuild(known!, [shaped], known!.Origin, (BoundOrigin[])known.OriginArguments);
+            return materialized is null ? shaped : this.types.Rebuild(known!, [shaped], known!.Origin, (BoundOrigin[])known.OriginArguments);
         }
         finally
         {
