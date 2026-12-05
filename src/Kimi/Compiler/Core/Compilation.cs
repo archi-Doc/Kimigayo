@@ -96,11 +96,6 @@ public partial class Compilation
     public IrTarget IrTarget { get; private set; } = IrTarget.Invalid;
 
     /// <summary>
-    /// Gets the configured external Kotonoha dependencies.
-    /// </summary>
-    public KotonohaIdentifier[] KotonohaArray { get; }
-
-    /// <summary>
     /// Gets the primary source unit for the project.
     /// </summary>
     public Kotonoha Kotonoha { get; }
@@ -203,6 +198,10 @@ public partial class Compilation
         return compilation;
     }
 
+    // IMPL 20.2.2: a LangVersion, when present, names a supported version; the one predicate of a project's effective version (Prepare)
+    // and a solution's own (Solution.ReadFile). This revision supports only the current version.
+    internal static bool SupportsLanguageVersion(string version) => version == CurrentLanguageVersion;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="Compilation"/> class.
     /// </summary>
@@ -217,7 +216,6 @@ public partial class Compilation
         this.Kimigayo = kimigayo;
         this.Diagnostics = diagnostics ?? new();
         this.Project = project;
-        this.KotonohaArray = project.ProjectFile.KotonohaArray.ToArray();
         this.Kotonoha = new(this, this.Project.Name, string.Empty);
         this.SourceModules = [this.Kotonoha];
         this.kotonohaIdToKotonoha.AddOrUpdate(this.Kotonoha.Id, this.Kotonoha);
@@ -274,7 +272,7 @@ public partial class Compilation
         }
 
         var languageVersion = this.Project.LanguageVersion;
-        if (languageVersion != CurrentLanguageVersion)
+        if (!SupportsLanguageVersion(languageVersion))
         {
             this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedLanguageVersion_Kd, this.Project.Input, languageVersion, CurrentLanguageVersion);
             failed = true;
