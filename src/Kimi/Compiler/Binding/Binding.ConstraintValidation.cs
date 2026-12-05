@@ -358,7 +358,7 @@ public sealed partial class Binding
 
             // The environment's judgment is its owner's, the node its record names: the proof runs in the owner's frame.
             this.failedCause = null;
-            var frame = this.BeginConsultation(scope.Owner);
+            var frame = this.BeginJudgment(scope.Owner);
             var proof = this.ProveConstraint(fact, scope, scope.Owner);
             if (proof != ConstraintProof.Error)
             {
@@ -412,7 +412,7 @@ public sealed partial class Binding
         {
             if (ProjectionDeclarationOwner(use.Use) is { } declaration)
             {
-                var frame = this.BeginConsultation(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).
+                var frame = this.BeginJudgment(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).
                 changed |= this.RecordDeclarationInput(use, declaration, this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), declaration), mode, frame);
             }
         }
@@ -433,7 +433,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var frame = this.BeginConsultation(declaration);
+            var frame = this.BeginJudgment(declaration);
             var proof = this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), declaration);
             if (proof != ConstraintProof.Error)
             {
@@ -449,7 +449,7 @@ public sealed partial class Binding
 
     // A declaration's projection input `proof` in its frame: the declaration's requirement, what it gives the declaration's environment at
     // Final (FailInput) and, for a conditional conformance, the block's member applicability. True when a state or a premise changed.
-    private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract) use, Koto declaration, ConstraintProof proof, BindingMode mode, (int Start, Koto? Node, bool Held) frame)
+    private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract) use, Koto declaration, ConstraintProof proof, BindingMode mode, (int Start, Koto? Node, bool Held, Koto? Judged) frame)
     {
         var state = declaration.BindingState;
         this.RequireConstraintInFrame(declaration, proof, mode, frame);
@@ -537,7 +537,7 @@ public sealed partial class Binding
             {
                 // In the declaration's scope: a conditional target is bound in its Type's, never under the conformance's premises.
                 var previous = owner.BindingState;
-                var pendingFrame = this.BeginConsultation(pending);
+                var pendingFrame = this.BeginJudgment(pending);
                 var pendingProof = this.ProveConstraint(HirTables.Constraint(pending)!, this.ConstraintScope(owner), pending);
                 if (pendingProof == ConstraintProof.Proven)
                 {
@@ -548,7 +548,7 @@ public sealed partial class Binding
                 this.RequireConstraintInFrame(pending, pendingProof, mode, pendingFrame);
                 for (Koto? node = pending.Parent; node is not null; node = ReferenceEquals(node, owner) ? null : node.Parent)
                 {
-                    var nodeFrame = this.BeginConsultation(node);
+                    var nodeFrame = this.BeginJudgment(node);
                     this.RequireConstraintInFrame(node, pendingProof, mode, nodeFrame, pending);
                 }
 
@@ -613,11 +613,11 @@ public sealed partial class Binding
         }
 
         var scope = this.scopes[container];
-        var frame = this.BeginConsultation(clause);
+        var frame = this.BeginJudgment(clause);
         var proof = CombineProof(this.CheckTypeConstraints(subject, scope, clause), this.ProveConstraint(closed, scope, clause), true);
         var state = container.BindingState;
         this.RequireConstraintInFrame(clause, proof, mode, frame);
-        var containerFrame = this.BeginConsultation(container); // The owner's outcome is its clause's.
+        var containerFrame = this.BeginJudgment(container); // The owner's outcome is its clause's.
         this.RequireConstraintInFrame(container, proof, mode, containerFrame, clause);
         return state != container.BindingState;
     }
@@ -629,7 +629,7 @@ public sealed partial class Binding
             var node = this.nodes[i];
             if (node is IsKoto { Parent: not ContractKoto } clause && HirTables.Constraint(clause) is { } constraint && clause.Left.BoundType?.Kind != BoundTypeKind.AssociatedProjection && !(this.copyDeclarations.TryGetValue(clause, out var copy) && copy.Active) && clause.Left.BoundSymbol is not { IsGenericInput: true })
             {
-                var frame = this.BeginConsultation(clause);
+                var frame = this.BeginJudgment(clause);
                 this.RequireConstraintInFrame(clause, this.ProveConstraint(constraint, this.ConstraintScope(clause), clause), mode, frame);
             }
 
@@ -671,7 +671,7 @@ public sealed partial class Binding
         var written = this.OccurrenceTypeNode(node);
         var scope = this.ConstraintScope(node);
         var use = this.VerdictUse(written); // A synthesized call's Type is its consumer's verdict (PLAN G214).
-        var frame = this.BeginConsultation(use);
+        var frame = this.BeginJudgment(use);
         var mark = this.BeginAnswer();
         var read = this.RegionValuesAt(type, use); // SPEC 15.3.6, 15.4.4: its Origins read at the use, a `let` region as its value.
         var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])read.OriginArguments), scope, use);
@@ -1030,7 +1030,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.2: the outcome of a validation pass's proof at a use, inside the use's frame (opened before the proof): what the proof
     // read of other nodes becomes the prerequisite of the use's record by the recorder's range rule.
-    private void RequireConstraintInFrame(Koto use, ConstraintProof proof, BindingMode mode, (int Start, Koto? Node, bool Held) frame, Koto? diagnosticCause = null)
+    private void RequireConstraintInFrame(Koto use, ConstraintProof proof, BindingMode mode, (int Start, Koto? Node, bool Held, Koto? Judged) frame, Koto? diagnosticCause = null)
     {
         this.RequireConstraint(use, proof, mode, diagnosticCause);
         this.EndConsultation(use, frame);
