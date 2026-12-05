@@ -28801,6 +28801,7 @@ Closure row of `MirCases.Branch`).
       (`CheckVirtualOverrideSignature` answers), whatever else failed the override (C2 (a)). The containing condition keeps the
       slot read (C2 (b), Transitional naming R7-E5): it carries a dependence the proof's premises do not, an override failed by
       its block's own premise error (ruling 297 (b)); a duplicate that is not its slot's entry has no premises at all.
+      Superseded in part by R7-M243's B3 line (G1141-B3): the containing condition keeps no slot read.
     - **Dependence until R7-E5.** A site whose check reads the node's own earlier failure or a failed part keeps the slot's first
       failure: Contracts' invalid Contract over a failed refinement or its own cycle, a refinement whose reference formed nothing
       (BindContractReference's arity or Origin record), AssociatedTypes' specification over its Name's recorded ambiguity,
@@ -36057,6 +36058,28 @@ Replace with:
     Must stay: an unfitted literal or a resolved key that selects no conformance (`table[0]`, `table[s]`), dk2, the rule-W call ties
     (FailedFits GNameAmbiguous, op1m, par1), the copy rows of other codes (OriginRelationDiagnosticTest's copy theory), and fa's
     `AmbiguousBinding_Kd` at `g` in `let f: (Missing) -> i32 = g` (PLAN G1141).
+  - **B3 (Q-1092, W-486, 6572b83c5; F's rulings G1141-15, G1141-33, G1141-35, G1141-36).** `UnprovenOverrideCondition` is Stated (the Node
+    rows' ratchet 81 -> 80). `ValidateVirtualOverrideConditions` judges an override's containing condition whatever else failed the
+    override: its slot read goes (R7-M62's C2 (b) sentence, superseded), since no other check's failure is an input of the proof. The
+    record names what the check read as `Cause` facts: a condition its block does not hold as a valid premise (no Constraint, or Failed by
+    the block's own premise error, SPEC 8.2.3) names the block; an Error proof names the failed premise it consulted (the channel's cause,
+    cleared before the proof and taken after it), and where that premise is the override's own inherited premise (`FailRefuted`), a
+    same-node input, the check records nothing. So an Error proof records only where it names a failed input, and that record derives; one naming none would be direct and render InternalInvariant_Kd (no measured program reaches it); and `ReportOverrideFailure`'s Condition row
+    keeps Unknown and Refuted only. The rests on the condition and on the block go. `SettleVirtualOverridePremises` prepares the premises
+    of every override that selected its slot (SPEC 6.4.2 step 3) but a duplicate, one over an incomplete slot signature included; the
+    signature check and the Origin completion stay the slot's entry's over a complete signature. A duplicate gets no premises and its
+    containing condition is not judged (`SkipsDuplicateOverride`, Transitional until G1141-B5b): under its premises its receiver's Type
+    occurrence would publish a dependent `InvalidConstraint_Kd` over a refuted inherited premise (dup3) while InvalidConstraint is a Node
+    row. Moves (Q13 class 4, an Ind regained): `UnprovenOverrideCondition_Kd` beside the override's other failure (o5's renamed
+    parameter; o5r1's, o5r2's and dup2's first override's refuted slot premise that the condition does not read), and inc's
+    `CheckFaulted_Kd`, the condition check's null premises at an entry over an incomplete slot signature, becomes its two records; incr's
+    `CheckFaulted_Kd` becomes its three, among them `InvalidConstraint_Kd` at the override (its refuted inherited premise, published).
+    A counted Q13 move (a record added on a program dev already rejects; F's G1141-36 item 6): incs (o5r3a over `-> Missing`) gains
+    `InvalidConstraint_Kd` at the override (Ind) and at its receiver's Type occurrence, a Dep published while InvalidConstraint is a Node
+    row, the record dev already publishes for the same form over a complete signature (o5r3a), which G1141-B5b derives with o5r3a's.
+    Must stay: o5r3's five `InvalidConstraint_Kd` records and no condition record, o5r3a's records, the CliAndLsp `refuted: True` row,
+    `when U is Copyy`'s records, and every record at a duplicate (o4, dup2, dup3, dup4, dup5; o4's and dup2's duplicate condition records
+    are G1141-B5b's, with the skip) (`artifacts\units\g1141\design-b3.md` §4; P1 `artifacts\units\g1141\p1-b3.md`).
   - **Rejected.** Deriving every `Cause` (C2's explanations would derive records dev rightly publishes direct, E5-15 item 1); a self-node
     `Cause` (the node's own record is always reported); a fifth fact kind for an input; a per-problem migration marker; Duplicate's later
     as `Related` (it is never shown: R7-M62's rejected second meaning of `Related`; G1141-5 item 1).
