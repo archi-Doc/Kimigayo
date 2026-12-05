@@ -336,6 +336,17 @@ public partial class PropertyBindingTest
         Assert.Same(property.Type, header.TypeOf());
     }
 
+    // SPEC 23.1.2 (PLAN G1141, G1141-B4a pc): the implicit setter takes a failure of its re-bound Type syntax as a copy naming that syntax
+    // as its input (Binding.RecordCopy), so the setter's copied AmbiguousBinding_Kd over an ambiguous `S.Item` (SPEC 9.7.3: the nested
+    // struct and C's associated Item) derives from the Type's own record; the setter's missing value Type keeps its record.
+    [Fact]
+    public void AnImplicitSetterOverAnAmbiguousTypeRestsOnIt()
+    {
+        const string Source = "contract C\n    associate Item\nstruct P\n    public init() => ()\nstruct S\n    Self is C\n    associate C.Item is P\n    public struct Item\n" +
+            "        public init() => ()\nstruct Host\n    public var item: S.Item\n        get\n        set => storage = value\n    public init() => ()\npublic func main() => ()\n";
+        Assert.Equal(["AmbiguousBinding_Kd 11:22 S.Item", "MissingSyntax_Kd 13:12 ", "UninitializedPlace_Kd 14:12 init() => ()"], DiagnosticCorpus.LocatedRecords(Source));
+    }
+
     [Theory]
     [InlineData("public", "private", true)]
     [InlineData("public", "public", false)]

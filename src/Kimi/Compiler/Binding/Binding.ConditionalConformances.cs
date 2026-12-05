@@ -215,6 +215,19 @@ public sealed partial class Binding
                     b.Overridden();
                     this.Record(a.Declaration, BindingFailure.IncompatibleImplementation, []);
                     this.Record(b.Declaration, BindingFailure.IncompatibleImplementation, []);
+
+                    // SPEC 8.9.2 (G1141-B2 W2): the disagreement's records are each direct path's clause's own verdict; an inherited path's
+                    // clause is its base's, which has no failure of its own (8.6.2).
+                    if (a.InheritedFrom is null)
+                    {
+                        HirTables.WriteClauseFailed(a.Declaration, true);
+                    }
+
+                    if (b.InheritedFrom is null)
+                    {
+                        HirTables.WriteClauseFailed(b.Declaration, true);
+                    }
+
                     proof = ConstraintProof.Error;
                 }
             }
@@ -276,6 +289,7 @@ public sealed partial class Binding
                 }
 
                 var contract = head.Contract!;
+                HirTables.WriteClauseFailed(target, false); // G1141-B2: the target clause's own verdict in this pass
 
                 if (this.IsClosedContractGrant(contract, container.BoundSymbol!))
                 {

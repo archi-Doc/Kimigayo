@@ -145,6 +145,18 @@ public class ArithmeticContractTest(ITestOutputHelper output)
         Assert.True(result.Accepted);
     }
 
+    // SPEC 13.3.3, 8.6.1, 8.6.3, 23.1.2 (G1141-B2): the eligibility check folds its failure into the conformance's own check, which goes on
+    // to judge its requirements (R7-N6), and of a duplicated conformance the first declaration is verified while the later one is its
+    // group's record. So the first clause reports its eligibility and its missing `added` beside the later clause's DuplicateBinding_Kd
+    // (dd1), an eligible duplicate its missing `added` (dd1d), and an ineligible single clause its missing `added` too (dd1s). Each was
+    // rejected with only the Duplicate or the eligibility record (Q13 class 4: independent records regained).
+    [Theory]
+    [InlineData("dd1", "    Self is Addable<string>\n    Self is Addable<string>\n", "InvalidArithmeticConformance_Kd 2:5 Self is Addable<string>, arithmetic Contract declaration | MissingContractImplementation_Kd 2:5 Self is Addable<string>,  | DuplicateBinding_Kd 3:5 Self is Addable<string>, first declaration")]
+    [InlineData("dd1d", "    Self is Addable<i32>\n    Self is Addable<i32>\n", "MissingContractImplementation_Kd 2:5 Self is Addable<i32>,  | DuplicateBinding_Kd 3:5 Self is Addable<i32>, first declaration")]
+    [InlineData("dd1s", "    Self is Addable<string>\n", "InvalidArithmeticConformance_Kd 2:5 Self is Addable<string>, arithmetic Contract declaration | MissingContractImplementation_Kd 2:5 Self is Addable<string>, ")]
+    public void AConformancesOwnRequirementsAreJudgedBesideItsEligibilityAndDuplicate(string form, string clauses, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords("struct Bad\n" + clauses + "    associate Output is i32\n\npublic func main() => ()\n"))}");
+
     [Fact]
     public void EligibilityDiagnosticsRetainTheirCauseInCliAndLsp()
     {
@@ -154,8 +166,11 @@ public class ArithmeticContractTest(ITestOutputHelper output)
         c.Binding.ReportDiagnostics();
         c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
         var result = c.Diagnostics.Finalize(rejected: true);
-        var error = Assert.Single(result.Diagnostics);
-        Assert.Equal(nameof(DiagnosticCode.InvalidArithmeticConformance_Kd), error.Code);
+
+        // G1141-B2 (SPEC 8.6.3, 23.1.2): the eligibility failure folds into the conformance's check, so Bad's missing `added` is reported
+        // beside it.
+        Assert.Equal(new[] { nameof(DiagnosticCode.InvalidArithmeticConformance_Kd), nameof(DiagnosticCode.MissingContractImplementation_Kd) }, result.Diagnostics.Select(static x => x.Code));
+        var error = result.Diagnostics[0];
         var console = new DiagnosticContractTest.DiagnosticConsole();
         new Kimigayo(console).Render(result, string.Empty);
         Assert.Contains("arithmetic-contract.kimi:2:5", console.Text, StringComparison.Ordinal);
@@ -164,7 +179,7 @@ public class ArithmeticContractTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity], x => x.Code == error.Code);
             Assert.Equal(error.Code, sent.Code);
             Assert.Equal(error.Display!.Range, sent.Range);
             Assert.Contains("excluding string", sent.Message, StringComparison.Ordinal);

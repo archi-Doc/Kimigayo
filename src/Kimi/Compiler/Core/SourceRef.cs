@@ -39,12 +39,13 @@ internal readonly record struct SourceRef(ushort Module, int Id)
     /// <returns>Its module ordinal and id, or the default.</returns>
     internal static SourceRef Written(Koto? node) => node?.SyntaxOwner is { } table ? new(table.Module, node.SyntaxId) : default;
 
-    /// <summary>Gets the reference of a node, giving a node without an id the next id of its module.</summary>
+    /// <summary>Gets the reference of a node, giving a node without an id the next id of its module, with its row
+    /// (<see cref="HirTables.EnsureRow"/>).</summary>
     /// <param name="node">The node.</param>
     /// <returns>Its module ordinal and id.</returns>
     internal static SourceRef Of(Koto node)
     {
-        var id = SyntaxTable.EnsureId(node);
+        var id = HirTables.EnsureRow(node);
         return new(node.SyntaxOwner!.Module, id);
     }
 }
