@@ -266,7 +266,7 @@ public sealed partial class Binding
             row = consumer;
         }
 
-        internal Koto? GetValueOrDefault(InvocationKoto call) => call.SyntaxOwner is { } table ? table.Hir.Families.SynthesizedCalls.Get(call.SyntaxId, binding) : null;
+        internal Koto? GetValueOrDefault(InvocationKoto call) => call.SyntaxOwner is { } table ? HirTables.In(table).Families.SynthesizedCalls.Get(call.SyntaxId, binding) : null;
 
         internal bool ContainsKey(InvocationKoto call) => this.GetValueOrDefault(call) is not null;
     }

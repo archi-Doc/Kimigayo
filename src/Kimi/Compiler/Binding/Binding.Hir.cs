@@ -117,37 +117,41 @@ public sealed partial class Binding
                 this.completion?.Clear();
             }
 
-            if (node.SyntaxOwner is { Hir.Ops: { } ops, Hir.Completions: { } completions, Hir.Places: { } places } && node.SyntaxId < ops.Length)
+            if (node.SyntaxOwner is { } table)
             {
-                // A failure fact without its causes is a broken HIR contract, such as an Error Binding resolved without rejecting it, which
-                // lacks the facts its Op guarantees (HasFacts); so is an Error with a slot neither typed nor failed, whatever its state
-                // (SlotsStated, PLAN G1073), and a Type holding a split's mark, which is never a node's (BoundTypeKind.Open; G812 ruling 156),
-                // or an open atom, which ends at selection (Binding.OpenSlots).
-                if ((FailureFact(node, op) && !binding.HasRestingCauses(node)) || (op == HirOp.Error && !binding.SlotsStated(node)) ||
-                    node.BoundType is { ContainsOpen: true } or { ContainsOpenSlot: true })
+                ref var hir = ref HirTables.In(table);
+                if (hir.Ops is { } ops && hir.Completions is { } completions && hir.Places is { } places && node.SyntaxId < ops.Length)
                 {
-                    node.SyntaxOwner.Hir.Broken!.Add(node);
-                }
-
-                ops[node.SyntaxId] = op;
-                completions[node.SyntaxId] = op is HirOp.Unset or HirOp.Syntax or HirOp.Body ? HirCompletion.Unset
-                    : (this.completion ??= new(binding, null, static (ref NodeColumns columns) => ref columns.PublishedCompletions)).CanComplete(node) ? HirCompletion.Completes : HirCompletion.Diverges;
-                BoundType? discardedType = null;
-                if (completions[node.SyntaxId] != HirCompletion.Unset)
-                {
-                    places[node.SyntaxId] = new(this.KindOf(node, op), this.Layers(node, parent, parentOp));
-                    if (places[node.SyntaxId].Kind != HirPlaceKind.Value)
+                    // A failure fact without its causes is a broken HIR contract, such as an Error Binding resolved without rejecting it, which
+                    // lacks the facts its Op guarantees (HasFacts); so is an Error with a slot neither typed nor failed, whatever its state
+                    // (SlotsStated, PLAN G1073), and a Type holding a split's mark, which is never a node's (BoundTypeKind.Open; G812 ruling 156),
+                    // or an open atom, which ends at selection (Binding.OpenSlots).
+                    if ((FailureFact(node, op) && !binding.HasRestingCauses(node)) || (op == HirOp.Error && !binding.SlotsStated(node)) ||
+                        node.BoundType is { ContainsOpen: true } or { ContainsOpenSlot: true })
                     {
-                        discardedType = this.DiscardRow(node);
+                        HirTables.In(node.SyntaxOwner).Broken!.Add(node);
                     }
-                }
 
-                // Every node a publish reaches gets its discarded Type, null where it is none, so no row keeps an earlier pass's (BU-98).
-                HirTables.PlanFor(node, discardedType is not null).DiscardedType = discardedType;
-                if (node is DiscardKoto discard)
-                {
-                    var inPlace = binding.DestroysInPlace(discard); // SPEC 14.2.4: a raw Place's Take destroyed in place (HirTables.DestroysInPlace).
-                    HirTables.WriteDestroysInPlace(discard, inPlace);
+                    ops[node.SyntaxId] = op;
+                    completions[node.SyntaxId] = op is HirOp.Unset or HirOp.Syntax or HirOp.Body ? HirCompletion.Unset
+                        : (this.completion ??= new(binding, null, static (ref NodeColumns columns) => ref columns.PublishedCompletions)).CanComplete(node) ? HirCompletion.Completes : HirCompletion.Diverges;
+                    BoundType? discardedType = null;
+                    if (completions[node.SyntaxId] != HirCompletion.Unset)
+                    {
+                        places[node.SyntaxId] = new(this.KindOf(node, op), this.Layers(node, parent, parentOp));
+                        if (places[node.SyntaxId].Kind != HirPlaceKind.Value)
+                        {
+                            discardedType = this.DiscardRow(node);
+                        }
+                    }
+
+                    // Every node a publish reaches gets its discarded Type, null where it is none, so no row keeps an earlier pass's (BU-98).
+                    HirTables.PlanFor(node, discardedType is not null).DiscardedType = discardedType;
+                    if (node is DiscardKoto discard)
+                    {
+                        var inPlace = binding.DestroysInPlace(discard); // SPEC 14.2.4: a raw Place's Take destroyed in place (HirTables.DestroysInPlace).
+                        HirTables.WriteDestroysInPlace(discard, inPlace);
+                    }
                 }
             }
 
@@ -193,7 +197,7 @@ public sealed partial class Binding
         internal void Publish(SyntaxTable table, Koto root)
         {
             table.EnsureWritable(nameof(HirPublisher)); // The one entry of the publisher's direct column writes.
-            ref var hir = ref table.Hir;
+            ref var hir = ref HirTables.In(table);
             if (hir.Ops?.Length != hir.States.Length)
             {
                 (hir.Ops, hir.Completions, hir.Adjusts, hir.Places) = (new HirOp[hir.States.Length], new HirCompletion[hir.States.Length], new HirAdjust[hir.States.Length], new HirPlace[hir.States.Length]);

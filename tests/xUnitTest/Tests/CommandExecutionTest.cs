@@ -36,9 +36,10 @@ public sealed class CommandExecutionTest : IDisposable
     //   the toolchain's calls (a missing manifest, run --no-build without a build on a host that runs its Windows target, a missing
     //   executable), restore's lock write (an output failure naming the lock, then the system's message, which is the host's: PLAN
     //   G1257), a malformed solution file and two files nested deeper than the configuration reader reads (the parse of a user's file
-    //   is the file's failure), a project file check cannot read (the load's reason, PLAN G1010), and a path word the host cannot
-    //   make full, Solution.FullPath's Input error naming the word (PLAN G1760): build --Native's empty pair after its input loaded
-    //   (fail-before one CheckFaulted_Kd) and an empty --Manifest (fail-before the host's text alone, as the toolchain's message).
+    //   is the file's failure), a project file check cannot read (the load's reason, PLAN G1010), build --Native's input that fails to
+    //   load (its unit's record), and a path word the host cannot make full, Solution.FullPath's Input error naming the word (PLAN
+    //   G1760): build --Native's empty pair beside an input that loads (fail-before one CheckFaulted_Kd) and an empty --Manifest
+    //   (fail-before the host's text alone, as the toolchain's message).
     // - CheckFaulted_Kd: the host's console throwing at the selected project's line (build with a type the toolchain's classification
     //   lists, which printed as a plain failure, and with one it does not, which escaped the command; check and emit), at the line after
     //   the projects (printed as a plain failure), at restore's lock line, and at the line that renders a toolchain failure (escaped).
@@ -55,6 +56,7 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData("build usage", null, false, "Use kimi build --Manifest <file>")]
     [InlineData("native usage", null, false, "is a native build's own child")]
     [InlineData("native pair", null, false, "Invalid path: '': ")]
+    [InlineData("native unit", null, false, "Bad.kimiproj': ")]
     [InlineData("run selection", null, false, "Run requires exactly one")]
     [InlineData("manifest", null, false, "missing.link.json")]
     [InlineData("manifest path", null, false, "Invalid path: '': ")]
@@ -115,20 +117,34 @@ public sealed class CommandExecutionTest : IDisposable
         }
     }
 
-    // SPEC 23.1.2: each independent selection failure is its own Error record, one line each, then exit 1. The second failure starts its
-    // own line, so one line joining both fails on every host.
-    [Fact]
-    public async Task EachIndependentInputFailureIsItsOwnRecord()
+    // SPEC 23.1.2: each independent selection failure is its own Error record, one line each, then exit 1: build's two inputs, and
+    // build --Native's pair and input, each the command's Input error collected before the load (PLAN G1769), after which no unit
+    // loads (SPEC 23.2.3). The last failure starts its own line, so one line joining them fails on every host. Fail-before, "native
+    // pair and input" gave the input's line alone and "native pair and unit" Bad's load records alone; "native input" is their twin
+    // with a pair the host makes full ("native unit" the other's, a row of ACommandFailsByItsInputItsToolchainOrItsOwnFault).
+    [Theory]
+    [InlineData("two input failures")]
+    [InlineData("native pair and input")]
+    [InlineData("native input")]
+    [InlineData("native pair and unit")]
+    public async Task EachIndependentInputFailureIsItsOwnRecord(string origin)
     {
+        var pair = $"Invalid path: '': {Assert.ThrowsAny<Exception>(() => Path.GetFullPath(string.Empty)).Message}";
+        var missing = $"Input not found: {Path.Combine(this.directory, "missing.kimi")}";
+        string[] expected = origin switch
+        {
+            "two input failures" => [missing, $"No solution or project files found in directory: {Path.Combine(this.directory, "empty")}"],
+            "native pair and input" => [pair, missing],
+            "native input" => [missing],
+            _ => [pair],
+        };
         var ownLine = false;
-        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = ("No solution or project files found", () => ownLine = true) };
-        var exit = await this.Execute("two input failures", new Kimigayo(console), Write(this.directory, "Hello"));
+        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = (expected[^1], () => ownLine = true) };
+        var exit = await this.Execute(origin, new Kimigayo(console), Write(this.directory, "Hello"));
 
         Assert.Equal(1, exit);
         Assert.True(ownLine);
-        Assert.Equal(
-            [$"Input not found: {Path.Combine(this.directory, "missing.kimi")}", $"No solution or project files found in directory: {Path.Combine(this.directory, "empty")}"],
-            console.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(expected, console.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
     // IMPL 20.3: a cancelled command returns 130 and says so. A failed write of that line is the command's fault (PLAN G1744): one
@@ -361,6 +377,18 @@ public sealed class CommandExecutionTest : IDisposable
                 break;
             case "native pair":
                 await build.Execute(["--Native", string.Empty, project], token);
+                break;
+            case "native pair and input":
+                await build.Execute(["--Native", string.Empty, Path.Combine(this.directory, "missing.kimi")], token);
+                break;
+            case "native input":
+                await build.Execute(["--Native", "n.link.json", Path.Combine(this.directory, "missing.kimi")], token);
+                break;
+            case "native pair and unit":
+            case "native unit":
+                var bad = Path.Combine(this.directory, "Bad.kimiproj");
+                File.WriteAllText(bad, "invalid project contents");
+                await build.Execute(["--Native", origin == "native unit" ? "n.link.json" : string.Empty, bad], token);
                 break;
             case "run selection":
                 Write(this.directory, "Other");

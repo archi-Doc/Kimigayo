@@ -170,7 +170,7 @@ public partial class KimiLibraryShapeTest
         Assert.Equal(rows, Rows(c), ReferenceEqualityComparer.Instance);
 
         static object[] Rows(Compilation c)
-            => [.. LibraryLayer.Families().Where(static x => x.Name == "AssociatedOrigins").SelectMany(x => LibraryLayer.RowObjects(x.GetValue(c.Library.Kotonoha.Syntax.Hir.Families)!, c.Binding))];
+            => [.. LibraryLayer.Families().Where(static x => x.Name == "AssociatedOrigins").SelectMany(x => LibraryLayer.RowObjects(x.GetValue(HirTables.In(c.Library.Kotonoha.Syntax).Families)!, c.Binding))];
     }
 
     // Ruling 203 (4) (B6): an Item of a library requirement member (`P.tryResolve`, in two bodies) gets its call context at MIR time
@@ -202,7 +202,7 @@ public partial class KimiLibraryShapeTest
         c.NoteSyntaxEdit(c.Kotonoha.RootKoto);
         Assert.Empty(ProgramAtoms(c));
 
-        static List<BoundOrigin> LibraryAtoms(Compilation c) => Atoms(c, c.Library.Kotonoha.Syntax.Hir.Families.OriginAtoms);
+        static List<BoundOrigin> LibraryAtoms(Compilation c) => Atoms(c, HirTables.In(c.Library.Kotonoha.Syntax).Families.OriginAtoms);
 
         static List<BoundOrigin> ProgramAtoms(Compilation c)
             => Atoms(c, (PagedColumn<BoundOrigin?[]?>)typeof(Binding).GetField("programAtoms", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!);
@@ -233,7 +233,7 @@ public partial class KimiLibraryShapeTest
         var c = BoundOverItsOwnLibrary(string.Empty);
         var table = c.Library.Kotonoha.Syntax;
         var node = c.Library.Kotonoha.RootKoto;
-        var planned = table.Nodes.ToArray().First(x => x is not null && table.Hir.PlanIndexes[x.SyntaxId] != 0)!;
+        var planned = table.Nodes.ToArray().First(x => x is not null && HirTables.In(table).PlanIndexes[x.SyntaxId] != 0)!;
         _ = HirTables.Of(c.Kotonoha.RootKoto);
         var count = table.Count;
         Refused(() => table.Allocate(node));
@@ -277,7 +277,7 @@ public partial class KimiLibraryShapeTest
 
         // A row of frozen library atoms only: a bound on a library atom that has no row makes none, in either part.
         var atom = LibraryLayer.Families().Where(static x => x.Name == "OriginAtoms")
-            .SelectMany(x => LibraryLayer.RowObjects(x.GetValue(table.Hir.Families)!, c.Binding)).OfType<BoundOrigin>().First(x => x.Binder is not null && !regions.ContainsKey(x));
+            .SelectMany(x => LibraryLayer.RowObjects(x.GetValue(HirTables.In(table).Families)!, c.Binding)).OfType<BoundOrigin>().First(x => x.Binder is not null && !regions.ContainsKey(x));
         Refused(() => record.Invoke(c.Binding, [source, atom, node, 0UL, default(ExecutableBody)]));
         var program = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.False(regions.ContainsKey(atom) || program.Regions.ContainsKey(atom));
@@ -493,7 +493,7 @@ public partial class KimiLibraryShapeTest
         Assert.True(c.Bind().IsComplete);
         Assert.NotEmpty((IList)typeof(Binding).GetField("resultPool", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(freeze.Binding)!);
         Assert.Equal(1UL, Counter(c.Binding));
-        var families = library.Kotonoha.Syntax.Hir.Families;
+        var families = HirTables.In(library.Kotonoha.Syntax).Families;
         Released(families.ResultContexts);
         Released(families.ReceiverOperations);
         Released(families.RequirementGroups);
@@ -516,7 +516,7 @@ public partial class KimiLibraryShapeTest
         Assert.All(nodes, x => Assert.Null(families.RequirementGroups.Get(x.SyntaxId, c.Binding)));
         Assert.All(nodes, x => Assert.False(families.ResolvedSlices.Get(x.SyntaxId, c.Binding)));
         var target = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().Single();
-        Assert.NotNull(c.Kotonoha.Syntax.Hir.Families.ResultContexts.Get(target.SyntaxId, c.Binding));
+        Assert.NotNull(HirTables.In(c.Kotonoha.Syntax).Families.ResultContexts.Get(target.SyntaxId, c.Binding));
 
         static ulong Counter(Binding binding) => (ulong)typeof(Binding).GetField("storageVersion", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(binding)!;
 
@@ -550,7 +550,7 @@ public partial class KimiLibraryShapeTest
 
         static void InThePrefix(Compilation c)
         {
-            var (library, hir) = (c.Library.Layer.TypeCount, c.Library.Kotonoha.Syntax.Hir);
+            var (library, hir) = (c.Library.Layer.TypeCount, HirTables.In(c.Library.Kotonoha.Syntax));
             Assert.Equal(EmptyProgramTypeCount.Value, library);
             Assert.Empty(LibraryObjects(c, hir.ErasedTypes, hir.Meanings).OfType<BoundType>().Where(x => x.Id > library).Select(static x => $"{x}#{x.Id}").Distinct());
         }
@@ -582,7 +582,7 @@ public partial class KimiLibraryShapeTest
     public void W1ComparesTheLibrarysViewSerialsAndConsumersByValue(string field)
     {
         var c = BoundOverItsOwnLibrary(string.Empty); // It writes frozen library objects: on a library of its own (x1, X11).
-        var families = c.Library.Kotonoha.Syntax.Hir.Families;
+        var families = HirTables.In(c.Library.Kotonoha.Syntax).Families;
         var dump = LibraryLayer.Dump(c, MemoStamps);
         var scope = First(families.Scopes.Enumerate());
         var work = First(families.OriginRequirementNodes.Enumerate());
@@ -911,7 +911,7 @@ public partial class KimiLibraryShapeTest
     private static string[] UnsettledLibraryScopes(Compilation c)
     {
         var scopes = new List<BindingScope>();
-        foreach (var scope in c.Library.Kotonoha.Syntax.Hir.Families.Scopes.Enumerate())
+        foreach (var scope in HirTables.In(c.Library.Kotonoha.Syntax).Families.Scopes.Enumerate())
         {
             if (scope is not null)
             {
@@ -943,7 +943,7 @@ public partial class KimiLibraryShapeTest
         var found = new List<(string Field, string Holder)>();
         foreach (var family in LibraryLayer.Families().Where(static x => x.FieldType.Name.StartsWith("StampedColumn", StringComparison.Ordinal)))
         {
-            var column = family.GetValue(c.Library.Kotonoha.Syntax.Hir.Families)!;
+            var column = family.GetValue(HirTables.In(c.Library.Kotonoha.Syntax).Families)!;
             var stamp = (ulong)column.GetType().GetField("stamp", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(column)!;
             var never = NotStamps.ContainsKey("NodeColumns." + FieldName(family));
             if (never ? stamp != 0 || (int)column.GetType().GetProperty("Used", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(column)! != 0 : stamp != Binding.Frozen)
@@ -981,7 +981,7 @@ public partial class KimiLibraryShapeTest
         work.Push(c.Library.Abort);
         foreach (var family in LibraryLayer.Families())
         {
-            foreach (var row in LibraryLayer.RowObjects(family.GetValue(c.Library.Kotonoha.Syntax.Hir.Families)!, c.Binding))
+            foreach (var row in LibraryLayer.RowObjects(family.GetValue(HirTables.In(c.Library.Kotonoha.Syntax).Families)!, c.Binding))
             {
                 work.Push(row);
             }

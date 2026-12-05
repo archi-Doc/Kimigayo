@@ -1036,12 +1036,12 @@ public sealed partial class Binding
     /// names its readers use.</summary>
     private readonly struct EnumConstructionRows(Binding binding)
     {
-        internal FamilyRows<BoundEnumConstruction?> Values => new(binding, static (table, _) => table.Hir.Families.EnumConstructions.Enumerate());
+        internal FamilyRows<BoundEnumConstruction?> Values => new(binding, static (table, _) => HirTables.In(table).Families.EnumConstructions.Enumerate());
 
         internal static ref BoundEnumConstruction? Slot(Koto use) => ref HirTables.Of(use).Families.EnumConstructions.Ref(use.SyntaxId);
 
         internal bool TryGetValue(Koto use, [NotNullWhen(true)] out BoundEnumConstruction? plan)
-            => (plan = use.SyntaxOwner is { } table ? table.Hir.Families.EnumConstructions.Get(use.SyntaxId) : null) is not null;
+            => (plan = use.SyntaxOwner is { } table ? HirTables.In(table).Families.EnumConstructions.Get(use.SyntaxId) : null) is not null;
     }
 
     // SPEC 6.5.2: the Case a reference names and the enum Type that its qualifier and the expected Type fix (its declaring Type for a

@@ -417,7 +417,7 @@ public sealed partial class Binding
     /// (ResetSyntheticCalls). Its members keep the names its readers use.</summary>
     private readonly struct PropertyCallRows(Binding binding)
     {
-        internal FamilyRows<InvocationKoto?[]?> Values => new(binding, static (table, _) => table.Hir.Families.PropertyCalls.Enumerate());
+        internal FamilyRows<InvocationKoto?[]?> Values => new(binding, static (table, _) => HirTables.In(table).Families.PropertyCalls.Enumerate());
 
         internal InvocationKoto this[(Koto Source, PropertyAccessorKind Kind) key]
         {
@@ -426,7 +426,7 @@ public sealed partial class Binding
         }
 
         internal InvocationKoto? GetValueOrDefault((Koto Source, PropertyAccessorKind Kind) key)
-            => key.Source.SyntaxOwner is { } table && table.Hir.Families.PropertyCalls.Get(key.Source.SyntaxId) is { } row ? row[(int)key.Kind] : null;
+            => key.Source.SyntaxOwner is { } table && HirTables.In(table).Families.PropertyCalls.Get(key.Source.SyntaxId) is { } row ? row[(int)key.Kind] : null;
 
         internal bool TryGetValue((Koto Source, PropertyAccessorKind Kind) key, [NotNullWhen(true)] out InvocationKoto? value)
             => (value = this.GetValueOrDefault(key)) is not null;
@@ -437,7 +437,7 @@ public sealed partial class Binding
     /// NodeColumns at its SyntaxId. Its members keep the names its readers use.</summary>
     private readonly struct StorageProjectionRows(Binding binding)
     {
-        internal FamilyRows<MemberAccessKoto?> Values => new(binding, static (table, _) => table.Hir.Families.StorageProjections.Enumerate());
+        internal FamilyRows<MemberAccessKoto?> Values => new(binding, static (table, _) => HirTables.In(table).Families.StorageProjections.Enumerate());
 
         internal void Add(Koto node, MemberAccessKoto value)
         {
@@ -446,7 +446,7 @@ public sealed partial class Binding
         }
 
         internal MemberAccessKoto? GetValueOrDefault(Koto node)
-            => node.SyntaxOwner is { } table ? table.Hir.Families.StorageProjections.Get(node.SyntaxId) : null;
+            => node.SyntaxOwner is { } table ? HirTables.In(table).Families.StorageProjections.Get(node.SyntaxId) : null;
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out MemberAccessKoto? value)
             => (value = this.GetValueOrDefault(node)) is not null;
@@ -459,7 +459,7 @@ public sealed partial class Binding
     {
         internal BoundType? this[Koto node]
         {
-            get => node.SyntaxOwner is { } table ? table.Hir.Families.PropertyUpdateInputs.Get(node.SyntaxId, binding) : null;
+            get => node.SyntaxOwner is { } table ? HirTables.In(table).Families.PropertyUpdateInputs.Get(node.SyntaxId, binding) : null;
             set => HirTables.Of(node).Families.PropertyUpdateInputs.Ref(node.SyntaxId, binding) = value;
         }
     }

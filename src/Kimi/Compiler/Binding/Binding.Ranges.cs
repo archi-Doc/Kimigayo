@@ -541,7 +541,7 @@ public sealed partial class Binding
     /// NodeColumns at its SyntaxId. Its members keep the names its readers use.</summary>
     private readonly struct RangeCallRows(Binding binding)
     {
-        internal FamilyRows<InvocationKoto?> Values => new(binding, static (table, _) => table.Hir.Families.RangeCalls.Enumerate());
+        internal FamilyRows<InvocationKoto?> Values => new(binding, static (table, _) => HirTables.In(table).Families.RangeCalls.Enumerate());
 
         internal InvocationKoto this[Koto node]
         {
@@ -549,7 +549,7 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out InvocationKoto? value)
-            => (value = node.SyntaxOwner is { } table ? table.Hir.Families.RangeCalls.Get(node.SyntaxId) : null) is not null;
+            => (value = node.SyntaxOwner is { } table ? HirTables.In(table).Families.RangeCalls.Get(node.SyntaxId) : null) is not null;
     }
 
     /// <summary>The `resolvedKeys` family's one accessor (DECISIONS BU-220): a kept family, a selection key's synthesized `resolved` call
@@ -557,7 +557,7 @@ public sealed partial class Binding
     /// SyntaxId. Its members keep the names its readers use.</summary>
     private readonly struct ResolvedKeyRows(Binding binding)
     {
-        internal FamilyRows<InvocationKoto?> Values => new(binding, static (table, _) => table.Hir.Families.ResolvedKeys.Enumerate());
+        internal FamilyRows<InvocationKoto?> Values => new(binding, static (table, _) => HirTables.In(table).Families.ResolvedKeys.Enumerate());
 
         internal InvocationKoto this[IndexKoto node]
         {
@@ -565,7 +565,7 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(IndexKoto node, [NotNullWhen(true)] out InvocationKoto? value)
-            => (value = node.SyntaxOwner is { } table ? table.Hir.Families.ResolvedKeys.Get(node.SyntaxId) : null) is not null;
+            => (value = node.SyntaxOwner is { } table ? HirTables.In(table).Families.ResolvedKeys.Get(node.SyntaxId) : null) is not null;
     }
 
     /// <summary>The `resolvedSlices` family's one accessor (DECISIONS BU-220): a pass family, the selections that apply one ResolvedRange
@@ -585,6 +585,6 @@ public sealed partial class Binding
             }
         }
 
-        internal bool Contains(IndexKoto index) => index.SyntaxOwner is { } table && table.Hir.Families.ResolvedSlices.Get(index.SyntaxId, binding);
+        internal bool Contains(IndexKoto index) => index.SyntaxOwner is { } table && HirTables.In(table).Families.ResolvedSlices.Get(index.SyntaxId, binding);
     }
 }

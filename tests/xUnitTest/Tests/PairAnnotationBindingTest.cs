@@ -441,11 +441,11 @@ public partial class PairAnnotationBindingTest
         HirTables.Publish(c);
         var nodes = HirColumnsTest.Reachable(c.Kotonoha);
         Assert.DoesNotContain(nodes, static x => HirTables.TypeOf(x) is { ContainsOpen: true });
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
         var literal = nodes.OfType<NumberLiteralKoto>().First(static x => HirTables.TypeOf(x) is not null);
         HirTables.Of(literal).Meanings[literal.SyntaxId] = c.Types.Open(HirTables.TypeOf(literal)!);
         typeof(Binding).GetMethod("PublishPass", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(c.Binding, null);
-        Assert.Contains(literal, c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Contains(literal, HirTables.In(c.Kotonoha.Syntax).Broken!);
     }
 
     private static Compilation Parse(string source)

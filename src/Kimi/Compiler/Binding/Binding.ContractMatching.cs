@@ -66,6 +66,18 @@ public sealed partial class Binding
         return premises;
     }
 
+    // SPEC 8.6, 8.3.2 (G1141-B2 W1a): a direct root whose check recorded a part of its clause (a path's Invalid record, the limit record,
+    // the eligibility fold; Error absorbs, so its verdict is Error) fails the clause's own verdict: a later read of any path of the clause
+    // answers Error with that record as its evidence (CheckConformance's guard). An Error with no record at the clause (a failed
+    // declaration context or source state) is verified again at each read. An inherited path never writes: its clause is its base's.
+    private static void FailClause(BoundConformancePath conformance)
+    {
+        if (conformance.InheritedFrom is null && ReferenceEquals(conformance.RootPath, conformance))
+        {
+            HirTables.WriteClauseFailed(conformance.Declaration, true);
+        }
+    }
+
     // SPEC 8.8.2: a path's conforming Type in its conformance scope, normalized there as both sides of each requirement are (the scope's
     // identity premises included). Every reading of a path's Self (its verification, inherited or declared, its requirement
     // identification and its associated bindings) is this one, so what the path keeps by a requirement (its RequirementMatches) has one
@@ -123,6 +135,7 @@ public sealed partial class Binding
         conformance.Invalid = true;
         conformance.Overridden();
         this.RecordNumbered(conformance.Use, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(conformance.Use), (long)AnalysisBound.InferenceStates)]);
+        FailClause(conformance);
         return ConstraintProof.Error;
     }
 
@@ -149,10 +162,16 @@ public sealed partial class Binding
             return this.VerifyInheritedConformance(conformance);
         }
 
-        if (conformance.Identity.Invalid || conformance.Invalid || conformance.Declaration.BindingState == BindingState.Invalid ||
+        // SPEC 23.1.2 (G1141-B2): the guard reads the check's own verdicts and its owners' facts, never another check's state of the
+        // clause or the identity: the path's records, the clause's own verdict (ClauseFailed), TypeHeight's refusal, the Duplicate group
+        // (a later member is the group's record; its first is verified), the premises and declaration contexts the check consults, and an
+        // inferred binding of the clause on an inline cycle (InlineLayouts, SPEC 6.2).
+        if (conformance.Invalid || HirTables.ClauseFailed(conformance.Declaration) || HeightRefused(conformance) ||
+            !ReferenceEquals(this.FirstDuplicateDeclaration(conformance.Declaration), conformance.Declaration) ||
             (this.scopes.TryGetValue(conformance.Contract.Declaration, out var contractScope) && this.ConsultsFailedPremise(contractScope) is not null) ||
             this.InvalidDeclarationContext(conformance.Contract.Declaration) || this.InvalidDeclarationContext(conformance.Type.Declaration) ||
-            (!this.ChecksOwnSite(conformance.Use) && this.ConsultsFailedPremise(conformance.Scope.Parent) is not null))
+            (!this.ChecksOwnSite(conformance.Use) && this.ConsultsFailedPremise(conformance.Scope.Parent) is not null) ||
+            this.InlineCycleAtClause(conformance.RootPath))
         {
             conformance.IsVerified = false;
             if (conformance.Invalid && (this.HasRest(conformance.Use, RestRole.Part) || this.HasRest(conformance.Use, RestRole.Read)))
@@ -196,20 +215,23 @@ public sealed partial class Binding
         conformance.PropertyWitnessStorage.Clear();
         conformance.PropertyWitnessMap.Clear();
         var completed = false;
+        var recorded = false; // an ancestor path of the clause recorded in this check (FailClause)
         try
         {
             var shape = conformance.Contract.Contract!;
             var scope = conformance.Scope;
             var self = this.ConformanceSelf(conformance);
             var declarationProof = this.ReadSourceState(conformance.Type, conformance.Use, out _);
-            if (!this.ValidArithmeticConformance(conformance, self))
-            {
-                return ConstraintProof.Error;
-            }
 
             // R7-N6 (SPEC 8.6, 23.1.2): every own check of the conformance records and folds into the proof, and the walk continues; the
-            // identity verdict, which rests on a failed part, comes last.
+            // identity verdict, which rests on a failed part, comes last. The eligibility check (SPEC 13.3.3) is the first.
             var proof = declarationProof;
+            if (!this.ValidArithmeticConformance(conformance, self))
+            {
+                conformance.Invalid = true;
+                proof = CombineProof(proof, ConstraintProof.Error, true);
+            }
+
             if (conformance.Premises is { } premises)
             {
                 for (var p = 0; p < premises.Operands.Length; p++)
@@ -231,6 +253,11 @@ public sealed partial class Binding
                 // SPEC 8.7.1: the judgment of `Self is K`, as a Contract clause is proven; a declared Copy is validated where it opts in.
                 var intrinsicProof = CombineProof(proof, this.RequestCapability(self, conformance.Contract, scope, conformance.Use), true);
                 conformance.Completed(intrinsicProof, null);
+                if (conformance.Invalid)
+                {
+                    FailClause(conformance);
+                }
+
                 return intrinsicProof;
             }
 
@@ -321,7 +348,9 @@ public sealed partial class Binding
                             }
                         }
 
-                        ancestorProofs[i] = this.VerifyConformance(this.impls.Path(conformance.Type, ancestor, conformance.Declaration, conformance.RootContract), prerequisites);
+                        var ancestorPath = this.impls.Path(conformance.Type, ancestor, conformance.Declaration, conformance.RootContract);
+                        ancestorProofs[i] = this.VerifyConformance(ancestorPath, prerequisites);
+                        recorded |= ancestorPath.Invalid;
                         proof = CombineProof(proof, ancestorProofs[i], true);
                     }
                 }
@@ -500,6 +529,11 @@ public sealed partial class Binding
             var kept = proof == ConstraintProof.Unknown ? this.ScopeReads.Limit : null; // the verdict's limit, read before the closer pops its slot
             proof = this.EndProof(proof);
             conformance.Completed(proof, kept);
+            if (conformance.Invalid || recorded)
+            {
+                FailClause(conformance);
+            }
+
             completed = true;
             return proof;
         }

@@ -526,7 +526,7 @@ public sealed partial class Binding
 
         internal bool TryGetValue((Koto Use, bool Type) key, out QualificationFact fact)
         {
-            var row = key.Use.SyntaxOwner is { } table ? table.Hir.Families.QualificationStops.Get(key.Use.SyntaxId, binding) : default;
+            var row = key.Use.SyntaxOwner is { } table ? HirTables.In(table).Families.QualificationStops.Get(key.Use.SyntaxId, binding) : default;
             fact = key.Type ? row.Type : row.Value;
             return fact.Container is not null;
         }

@@ -878,7 +878,7 @@ public sealed partial class Binding
     /// Its members keep the names its readers use.</summary>
     private readonly struct MatchRows(Binding binding)
     {
-        internal FamilyRows<BoundMatch?> Values => new(binding, static (table, b) => table.Hir.Families.Matches.Enumerate(b));
+        internal FamilyRows<BoundMatch?> Values => new(binding, static (table, b) => HirTables.In(table).Families.Matches.Enumerate(b));
 
         internal BoundMatch this[MatchKoto match] => this.TryGetValue(match, out var plan) ? plan : throw new KeyNotFoundException($"`{match}` was not indexed in this pass.");
 
@@ -891,7 +891,7 @@ public sealed partial class Binding
         internal bool ContainsKey(MatchKoto match) => this.TryGetValue(match, out _);
 
         internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out BoundMatch? plan)
-            => (plan = match.SyntaxOwner is { } table ? table.Hir.Families.Matches.Get(match.SyntaxId, binding) : null) is not null;
+            => (plan = match.SyntaxOwner is { } table ? HirTables.In(table).Families.Matches.Get(match.SyntaxId, binding) : null) is not null;
     }
 
     /// <summary>The `matchPlans` family's one accessor (DECISIONS BU-220): a kept family, the plan object a match keeps across rebinds (each
@@ -899,7 +899,7 @@ public sealed partial class Binding
     /// NodeColumns at its SyntaxId. Its members keep the names its readers use.</summary>
     private readonly struct MatchPlanRows(Binding binding)
     {
-        internal FamilyRows<BoundMatch?> Values => new(binding, static (table, _) => table.Hir.Families.MatchPlans.Enumerate());
+        internal FamilyRows<BoundMatch?> Values => new(binding, static (table, _) => HirTables.In(table).Families.MatchPlans.Enumerate());
 
         internal void Add(MatchKoto match, BoundMatch plan)
         {
@@ -910,7 +910,7 @@ public sealed partial class Binding
         internal void Remove(MatchKoto match) => HirTables.Of(match).Families.MatchPlans.Ref(match.SyntaxId) = null;
 
         internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out BoundMatch? plan)
-            => (plan = match.SyntaxOwner is { } table ? table.Hir.Families.MatchPlans.Get(match.SyntaxId) : null) is not null;
+            => (plan = match.SyntaxOwner is { } table ? HirTables.In(table).Families.MatchPlans.Get(match.SyntaxId) : null) is not null;
     }
 
     /// <summary>The pattern nodes' and guard scopes' one accessor (DECISIONS BU-220): a kept family, whether the latest run of a node's pass
@@ -920,9 +920,9 @@ public sealed partial class Binding
     /// (ResetMatches); so a pass prunes against its own previous run and never removes a scope another pass indexed.</summary>
     private readonly struct IndexedPatternRows(Binding binding)
     {
-        internal FamilyRows<(bool Pattern, bool Guard)> Values => new(binding, static (table, _) => table.Hir.Families.IndexedPatterns.Enumerate());
+        internal FamilyRows<(bool Pattern, bool Guard)> Values => new(binding, static (table, _) => HirTables.In(table).Families.IndexedPatterns.Enumerate());
 
-        internal (bool Pattern, bool Guard) this[Koto node] => node.SyntaxOwner is { } table ? table.Hir.Families.IndexedPatterns.Get(node.SyntaxId) : default;
+        internal (bool Pattern, bool Guard) this[Koto node] => node.SyntaxOwner is { } table ? HirTables.In(table).Families.IndexedPatterns.Get(node.SyntaxId) : default;
 
         internal void AddPattern(Koto node) => HirTables.Of(node).Families.IndexedPatterns.Ref(node.SyntaxId).Pattern = true;
 
@@ -933,7 +933,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < binding.pass.Count; i++)
             {
-                binding.pass[i].Syntax.Hir.Families.IndexedPatterns.Empty();
+                HirTables.In(binding.pass[i].Syntax).Families.IndexedPatterns.Empty();
             }
         }
     }

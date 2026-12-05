@@ -10,7 +10,8 @@ namespace Kimi.Compiler;
 //   more than a written layer: a substitution query's result (SubstituteType), an expression node's Type (BindNode) and a written
 //   Type's (BindType); the refusal's one record, TypeHeightLimit_Kd, at Binding's current site; and the one reader rule: a reader of
 //   a conformance the limit refused (an associated Type, ResolveAssociated; an inherited path's declared Self with premises, its scope,
-//   VerifyInheritedConformance) is refused at its own site (RefusedConformance). Any check whose evidence read a refused node
+//   VerifyInheritedConformance) is refused at its own site (RefusedConformance); the conformance's own check reads the refusal's
+//   condition without that effect (HeightRefused, CheckConformance's guard: it is not verified). Any check whose evidence read a refused node
 //   derives its outcome from the record, as from every Resource record (Binding.Diagnostics.Prerequisites.cs, RestsOnRecoveryOrLimit).
 // - Inputs: a formed Type and the open consultation frame's node (PLAN G651 U1): the walk's (BindNode's node, BindType's syntax); a
 //   judgment frame's use, the node a validation check's Language record names (a Constraint clause, then its owner; a constructed Type
@@ -203,6 +204,12 @@ public sealed partial class Binding
     // A Type higher than the limit.
     private static bool OverHeight(BoundType? type) => type is { Height: > TypeHeightLimit };
 
+    // RefusedConformance's condition, which the conformance's own check reads without the reader effect (CheckConformance's guard;
+    // G1141-B2).
+    private static bool HeightRefused(BoundConformancePath path)
+        => path.Declaration.BindingFailure == BindingFailure.TypeHeightLimit || path.RootPath.Declaration.BindingFailure == BindingFailure.TypeHeightLimit ||
+            path is { InheritedFrom: not null, Premises: not null, DeclaredSelf: null };
+
     /// <summary>Opens the retention input site (PLAN G651 U2b R11 OP1 Rev 2): input <paramref name="slot"/> of a callee's contract (-1: its
     /// result), read where the innermost owner is the callee's own body site (no node site open; its subject the callee's declaration: A5's
     /// own-contract read), is a node site at the written Type of that input (TyCtxt.SignatureSite; a destructor's receiver, which no
@@ -346,8 +353,7 @@ public sealed partial class Binding
     // Type; a reader without one rests on it.
     private bool RefusedConformance(BoundConformancePath path)
     {
-        if (path.Declaration.BindingFailure != BindingFailure.TypeHeightLimit && path.RootPath.Declaration.BindingFailure != BindingFailure.TypeHeightLimit &&
-            !(path is { InheritedFrom: not null, Premises: not null, DeclaredSelf: null }))
+        if (!HeightRefused(path))
         {
             return false;
         }

@@ -1320,7 +1320,7 @@ public sealed partial class HirFormsTest
         var projections = Reachable(c.Kotonoha).Where(static x => HirTables.LookupOf(x) == PathEnd.Projection).ToArray();
         Assert.Contains(projections, x => x.ToString() == head);
         Assert.All(projections, static x => Assert.Equal((x.ToString(), HirOp.Syntax), (x.ToString(), HirTables.Op(x))));
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
     }
 
     // The same over the accepted SPEC examples and the corpus (R5's sweep): no Place the builder reads by its row has it unset or failed.

@@ -321,7 +321,7 @@ public sealed partial class HirFormsTest
         var literals = Reachable(c.Kotonoha).OfType<CharLiteralKoto>().ToArray();
         Assert.Equal([$"{literal} Error", $"{literal} Error", "'a' Literal"], literals.Select(static x => $"{x} {HirTables.Op(x)}"));
         Assert.All(literals[..2], x => Assert.Equal([x.Cause!.Value], c.Binding.RestingCauses(x)!));
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
         Assert.Equal(
             new[] { code, code, "TypeMismatch_Kd" }.Order(StringComparer.Ordinal),
             CompilationTestHelper.BindingErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
@@ -479,7 +479,7 @@ public sealed partial class HirFormsTest
         var node = Reachable(c.Kotonoha).First(x => x.ToString()!.StartsWith(text, StringComparison.Ordinal) && HirTables.Op(x) == HirOp.Error);
         var keeps = node.Children().Where(static x => HirTables.AdjustOf(x) == new HirAdjust(HirAcquire.None, HirAdaptation.None) && HirTables.Op(x) != HirOp.Syntax);
         Assert.Equal(kept, string.Join(" ", keeps.Select(static x => x.ToString())));
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
     }
 
     // DECISIONS D-986 (for stream Z's Z17c): a kept operand carries the take by which the Adjust rule, run for its Error's form, reads its
@@ -573,7 +573,7 @@ public sealed partial class HirFormsTest
         var carrying = node.Children().Where(x => HirTables.AdjustOf(x) == kept && Carries(x));
         Assert.Equal(facts, string.Join("; ", carrying.Select(static x => $"{x} {Adjust(HirTables.KeptAdjust(x))} {(HirTables.KeptInput(x) ? "input" : "-")}")));
         Assert.DoesNotContain(Reachable(c.Kotonoha), x => Carries(x) && !(x.Parent is { } parent && HirTables.Op(parent) == HirOp.Error && HirTables.AdjustOf(x) == kept));
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
 
         static bool Carries(Koto x) => HirTables.KeptAdjust(x) != default || HirTables.KeptInput(x);
         static string Adjust(HirAdjust adjust) => $"{adjust.Acquire}/{adjust.Adaptation}{(adjust.ExclusiveMode ? "/Exclusive" : string.Empty)}";
@@ -644,9 +644,9 @@ public sealed partial class HirFormsTest
     {
         var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
         HirTables.Publish(c);
-        var facts = Reachable(c.Kotonoha).Where(static x => x.SyntaxOwner is { Hir.Ops: { } ops } && x.SyntaxId < ops.Length && Binding.FailureFact(x, HirTables.Op(x))).ToArray();
+        var facts = Reachable(c.Kotonoha).Where(static x => x.SyntaxOwner is { } table && HirTables.In(table).Ops is { } ops && x.SyntaxId < ops.Length && Binding.FailureFact(x, HirTables.Op(x))).ToArray();
         Assert.All(facts, x => Assert.NotNull(c.Binding.RestingCauses(x)));
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
         Assert.True(fact.Length == 0 ? facts.Length == 0 : facts.Any(x => x.ToString()!.StartsWith(fact, StringComparison.Ordinal)), string.Join(", ", facts.Select(static x => x.ToString())));
     }
 
@@ -700,7 +700,7 @@ public sealed partial class HirFormsTest
         var selection = ExpansionPlan.Of(c.Binding, node)?.Second?.Target.Name is { } name ? " " + name : string.Empty;
         var type = HirTables.TypeOf(node)?.ToString() ?? "-";
         Assert.Equal(facts, $"{HirTables.Op(node)} {type} {HirTables.PlaceOf(node).Kind} {HirTables.AdjustOf(node).Acquire} {HirTables.PlanOf(node).Adjust.Acquire}{selection}");
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
     }
 
     // The 1-based line:column of an offset in a source.
