@@ -75,7 +75,7 @@ public sealed partial class Binding
         var place = end;
         for (var i = position; i < end; i++)
         {
-            if (!this.AddWhole(this.positionParts[i]))
+            if (!this.AddWhole(this.positionParts[i].Node!))
             {
                 this.ClosePosition(place);
                 return false;
@@ -122,7 +122,7 @@ public sealed partial class Binding
             return exact; // A place with no part: unbound unless a Type above stands here (u4m, e1).
         }
 
-        if (end - start == 1 && KotoHelper.UnwrapParentheses(this.positionParts[start]) is RangeKoto range && IsMixedRange(range))
+        if (end - start == 1 && Core(this.positionParts[start]).Node! is RangeKoto range && IsMixedRange(range))
         {
             return exact ?? this.IndependentRangeType(range);
         }
@@ -135,8 +135,8 @@ public sealed partial class Binding
             }
         }
 
-        var scope = this.ConstraintScope(this.positionParts[start]);
-        var common = this.PositionType(start, end, scope, this.positionParts[start], out var typed, out var failure, out var structure);
+        var scope = this.ConstraintScope(this.positionParts[start].Location);
+        var common = this.PositionType(start, end, scope, this.positionParts[start].Location, out var typed, out var failure, out var structure);
         if (structure is not null)
         {
             common = structure; // SPEC 15.6.1 (P7-F14 2, C1): only the Origins are unknown; the structure stays evidence.
@@ -203,7 +203,7 @@ public sealed partial class Binding
         fill = null;
         for (var i = start; i < end; i++)
         {
-            var part = KotoHelper.UnwrapParentheses(this.positionParts[i]);
+            var part = KotoHelper.UnwrapParentheses(this.positionParts[i].Node!);
             if (IsUnfittedLiteral(part))
             {
                 return false;
@@ -221,7 +221,7 @@ public sealed partial class Binding
 
         for (var i = start; i < end; i++)
         {
-            var part = KotoHelper.UnwrapParentheses(this.positionParts[i]);
+            var part = KotoHelper.UnwrapParentheses(this.positionParts[i].Node!);
             if (this.IsAggregatePart(part) && !SkeletonAt(part, shape, known, fill))
             {
                 return false;
@@ -240,7 +240,7 @@ public sealed partial class Binding
         types.Clear();
         for (var i = start; i < end; i++)
         {
-            if (this.DefaultOf(KotoHelper.UnwrapParentheses(this.positionParts[i])) is not { } own)
+            if (this.DefaultOf(Core(this.positionParts[i])) is not { } own)
             {
                 types.Clear();
                 return null;
@@ -249,7 +249,7 @@ public sealed partial class Binding
             types.Add(own);
         }
 
-        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start]), this.positionParts[start], out var failure);
+        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start].Location), this.positionParts[start].Location, out var failure);
         if (failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit)
         {
             common = FirstSource(types);

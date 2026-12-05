@@ -460,9 +460,10 @@ public sealed partial class Binding
 
         (SemanticsKind, SemanticsKind, int)? receivers = null;
         var mapping = evaluation.MappingOf(winner);
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
-            if (KotoHelper.UnwrapParentheses(call.ArgumentNodes[i]) is FunctionKoto literal && BoundClosure.Of(literal) is { } closure &&
+            var argument = PartAt(call, i);
+            if (this.KindOf(argument) == PartKind.Function && Core(argument).Node! is FunctionKoto literal && BoundClosure.Of(literal) is { } closure &&
                 this.TryCallable(this.ParameterOf(evaluation.Evaluated[winner].Signature, mapping[i])!, this.ConstraintScope(selected), out _, out var required) &&
                 !CallableReceiverFits(closure.Receiver, CallableReceiverMask(required)))
             {
@@ -489,7 +490,7 @@ public sealed partial class Binding
         var selected = (FunctionKoto)symbol.Declaration;
         var selectedType = evaluation.Evaluated[winner].DeclaringType;
         var solveFrame = evaluation.Frames[winner];
-        var argumentCount = call.ArgumentNodes.Count;
+        var argumentCount = PartCount(call);
         for (var i = 0; i < CallOwnSlots(selected).Count; i++)
         {
             if (CallOwnSlots(selected)[i] is LengthParameterKoto ? solveFrame.Lengths[i] is null : solveFrame.Types[i] is null)
@@ -549,7 +550,7 @@ public sealed partial class Binding
             if (selectedOperations[i].MissingOrigin)
             {
                 // SPEC 15.3.6, 10.8: judged after selection; it never made the candidate inapplicable.
-                return this.FailPerCallOrigin(call, selected, solveFrame.Types, call.ArgumentNodes[i]);
+                return this.FailPerCallOrigin(call, selected, solveFrame.Types, PartAt(call, i).Location);
             }
         }
 
@@ -671,7 +672,7 @@ public sealed partial class Binding
             return this.RecordSelection(call, failure); // The selection's one guard (R7-E4 ruling 6, D2).
         }
 
-        var argumentCount = call.ArgumentNodes.Count;
+        var argumentCount = PartCount(call);
         for (var i = 0; i < evaluation.Count; i++)
         {
             var operations = evaluation.OperationsOf(i);
@@ -684,11 +685,11 @@ public sealed partial class Binding
                 var operation = operations[a];
                 if (operation.SourceType is { } actual && operation.ParameterType is { } parameter && DifferentRangeShapes(actual, parameter))
                 {
-                    pair = (call.ArgumentNodes[a], actual, parameter);
+                    pair = (PartAt(call, a).Location, actual, parameter);
                 }
                 else if (operation.ParameterIndex == -1 && operation.SourceType is { Kind: BoundTypeKind.Function } signature && operation.ParameterType is { Kind: BoundTypeKind.Function } required)
                 {
-                    (pair, flags) = ((call.ArgumentNodes[a], signature, required), CandidateFlags.CallableSignature);
+                    (pair, flags) = ((PartAt(call, a).Location, signature, required), CandidateFlags.CallableSignature);
                 }
             }
 
