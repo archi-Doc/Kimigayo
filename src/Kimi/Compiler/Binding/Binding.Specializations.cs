@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 // Explicit full specializations (SPEC 8.13): each is verified against its original (PrepareSpecializations); a call's closed key selects
 // one (Implementation); a verified specialization names its original (SpecializationOriginal; GetSpecializationOriginal by syntax), whose
 // call contract and ABI it keeps (SPEC 8.13.2). PrepareSpecializations judges every declared specialization of the pass: verified (the
-// table), failed (its slot), or resting on a failed part (rule W); a consumer reads the table, never the slot.
+// table), failed (its slot), or resting on a failed part (rule W); a consumer asks the table whether a specialization is verified, never its slot.
 public sealed partial class Binding
 {
     private readonly SpecializationRows specializations;
