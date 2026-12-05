@@ -257,7 +257,7 @@ internal sealed partial class MirBuilder
         return position;
     }
 
-    // SPEC 4.6.3: a key resolved against the length of the selection's receiver by its resolution call (First), whose Evaluated argument is
+    // SPEC 4.6.3: a key resolved against the length of the selection's receiver by its resolution call (First), whose Prepared argument is
     // that length: the receiver is not evaluated again.
     private MirPlace Resolve(CallPlan key, IndexKoto index, MirPlace sequence)
     {

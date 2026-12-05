@@ -414,7 +414,7 @@ public sealed class SemanticSnapshotTest
                     }
 
                     // Max(First, Second) is the prepared position only while an interpolation's ExpansionPlan has no First (C3 publishes 0 on its calls); giving it one moves this golden and HirFormsTest's.
-                    var prepared = Math.Max(expansion.First?.Evaluated ?? -1, expansion.Second?.Evaluated ?? -1); // Its call's (CallPlan.Evaluated).
+                    var prepared = Math.Max(expansion.First?.Prepared ?? -1, expansion.Second?.Prepared ?? -1); // Its call's (CallPlan.Prepared).
                     hir.Append(prepared >= 0 ? "#" + prepared : string.Empty).Append(expansion.Direct ? "*" : string.Empty);
                 }
 

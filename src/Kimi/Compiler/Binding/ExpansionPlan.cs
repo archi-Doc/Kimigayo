@@ -13,7 +13,7 @@ namespace Kimi.Compiler;
 
 /// <summary>What the MIR builder desugars at a node whose Op is an expansion (plan 5.3): the role of each call that
 /// <see cref="CallPlan.Of"/>'s order does not fix (an operand the expansion already evaluated, which the builder never evaluates again,
-/// is its call's prepared position, CallPlan.Evaluated). The node's other calls are <see cref="CallPlan.Of"/> in their order, its Pattern plan
+/// is its call's prepared position, CallPlan.Prepared). The node's other calls are <see cref="CallPlan.Of"/> in their order, its Pattern plan
 /// <see cref="BoundMatch.Of"/>, and each consumed child's acquisition its Adjust.</summary>
 /// <param name="Kind">The expansion.</param>
 /// <param name="First">An index's key resolution; a compound update's getter.</param>

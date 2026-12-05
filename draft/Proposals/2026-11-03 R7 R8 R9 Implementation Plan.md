@@ -919,9 +919,8 @@ a session asks the owner and closed with the verbatim answer and where it is rec
 
 1. Session green with the milestones and the fixture families; the diagnostic snapshot differences classified; the generated gate's moves
    named by class in X3's list and accepted by the owner.
-2. ArchitectureRulesTest zero-reference rows: the Koto forwarding properties, the synthetic Kotos (except EvaluatedKoto
-   and FormattingKoto's Storage and Capacity operations, `[Transitional("R9")]` until R9's ArgumentPart units: the owner's O-630 (A),
-   DECISIONS R7-M214), Koto-keyed tables in Binding,
+2. ArchitectureRulesTest zero-reference rows: the Koto forwarding properties, the synthetic Kotos (EvaluatedKoto and FormattingKoto
+   deleted by R9 G1733 (S)-op-2, W-487; R9-M37), Koto-keyed tables in Binding,
    `BindingFailure`, `StorageSubst`, `InstantiateRequirementCall`, the root helpers in Binding, `Supports*` gates; no
    `[Transitional("R7")]`; the capability row `StorageNesting` gone, and `EnclosingInstance` gone but for its group-static Closure member, `[Transitional("P42")]` until P42 keys that storage (the owner's O-617 (a), DECISIONS R5-M157's R7-P7d amendment); ARCH's Syntax restriction holds for Binding.
 3. Bind with publication: cold and warm time not above R7's start (the census harness, `--compiler-pipeline` stage 2, BindingBenchmark),
@@ -1210,3 +1209,4 @@ frozen.
 | 157 | 2026-12-05 | R7-Y4 s1 landed (Q-1080, W-481; D-1663) | §5.1's Y4 row: s1 moves from open to landed; HirTables.In |
 | 158 | 2026-12-05 | R7-Y4 s2 landed (Q-1082, W-483; D-1665) | §5.1's Y4 row: s2 moves from open to landed; the HIR store on the module's Kotonoha |
 | 159 | 2026-12-05 | R7-Y4 c2 landed (Q-1089, W-483; D-1675) | §5.1's Y4 row: c2 moves from open to landed; MIR designates a Property write target through the published Group |
+| 160 | 2026-12-05 | R9 G1733 (S)-op-2 landed (Q-1101, W-487; D-1693) | §10.1 item 2: the EvaluatedKoto/FormattingKoto exception ends (both deleted; R7-M214 superseded) |

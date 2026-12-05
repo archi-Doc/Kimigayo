@@ -97,7 +97,8 @@ public class IterationAdapterTest
         var c = MinimalEmissionTest.Analyze(program);
         Assert.False(c.Binding.Result.IsComplete);
         // SPEC 8.3: a primitive's conformances are fixed, so the only candidate is inapplicable, or, when only a Literal's default
-        // binds I, the selected call's clause is refuted after the default and is its record (SPEC 10.2.1, PLAN G680).
-        Assert.Contains(c.Binding.Issues, x => x.Code == code);
+        // binds I, the selected call's clause is refuted after the default and is its record (SPEC 10.2.1, PLAN G680), the use's one
+        // record: the result Type's formation judges the same proposition and records nothing (PLAN G1782; SPEC 7.5, 23.1.2).
+        Assert.Equal(new[] { code }, c.Binding.Issues.Select(static x => x.Code));
     }
 }

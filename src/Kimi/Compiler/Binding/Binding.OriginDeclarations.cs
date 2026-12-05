@@ -179,16 +179,24 @@ public sealed partial class Binding
 
     // SPEC 15.3.5: the variance of a Type's Origin part `index` (PartsOf's numbering), the one reading every relation, fit and walk takes:
     // a held Origin slot's by HeldSlotVariance (R7-P7b-2); a Closure Type's argument by its occurrences in its definition's signature
-    // (ClosureArgumentVariance, DECISIONS R4-M159); a declared Type's by its schema's inferred variance; an argument without one is invariant.
+    // (ClosureArgumentOccurrence, DECISIONS R4-M159); a declared Type's by its schema's inferred variance; an argument without one is
+    // invariant.
     private OriginVariance OriginArgumentVariance(BoundType type, int index, Binding? binding)
-        => index >= type.OriginArguments.Count ? this.HeldSlotVariance(type, index - type.OriginArguments.Count)
-            : type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentVariance(type, index, binding)
-            : type.Symbol?.Schema?.Origins[index].Variance ?? OriginVariance.Invariant;
+        => this.OriginArgumentOccurrence(type, index, binding).At;
 
-    // The parts OccurrenceVariance's walk visited in the latest pass: one per Occurrences call, its root or a part FirstVisit admits.
+    // OriginArgumentVariance as a RegionPosition, with whether every occurrence through the argument is shown to exist in every Semantics
+    // case (EveryCase): a Closure Type's from its signature's walk (ClosureArgumentOccurrence). A declared Type's argument and a held slot
+    // are not read through their storage, where a slot at a pair parameter's outer slot is a use only in the cases its arguments select
+    // (SPEC 15.3.5, 8.1.2), so they show no case (PLAN G1801).
+    private RegionPosition OriginArgumentOccurrence(BoundType type, int index, Binding? binding)
+        => index >= type.OriginArguments.Count ? new RegionPosition(this.HeldSlotVariance(type, index - type.OriginArguments.Count), false)
+            : type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentOccurrence(type, index, binding)
+            : new RegionPosition(type.Symbol?.Schema?.Origins[index].Variance ?? OriginVariance.Invariant, false);
+
+    // The parts OccurrenceOf's walk visited in the latest pass: one per Occurrences call, its root or a part FirstVisit admits.
     private int occurrenceVisits;
 
-    /// <summary>Gets the parts OccurrenceVariance's walk (Occurrences) visited in the latest pass, its root or a part FirstVisit admits,
+    /// <summary>Gets the parts OccurrenceOf's walk (Occurrences) visited in the latest pass, its root or a part FirstVisit admits,
     /// which the scaling checks read.</summary>
     internal int OccurrenceWork => this.occurrenceVisits;
 
@@ -202,18 +210,28 @@ public sealed partial class Binding
     // reads premises (`binding`). Read by a Closure Type's argument variance, a held slot's (HeldSlotVariance) and a local region's row
     // (LocalRegionSlot).
     private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
+        => this.OccurrenceOf(type, atom, parameter, binding).At;
+
+    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249): the walk of OccurrenceVariance and LocalRegions' PositionOf: a target's position in
+    // `type` (RegionPosition), its occurrences' variance (At) and whether every occurrence is shown to exist in every Semantics case
+    // (EveryCase): none is a pair layer's outer slot, which exists only in its binder's cases (SPEC 8.1.1, 15.3.6), or reached through a
+    // declared Type's argument or a held slot (OriginArgumentOccurrence). A reader that needs only the variance reads At.
+    private RegionPosition OccurrenceOf(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            return Occurrences(type, atom, parameter, OriginVariance.Covariant, binding, OriginVariance.Unused, this, query);
+            var everyCase = true;
+            var seen = Occurrences(type, atom, parameter, OriginVariance.Covariant, binding, OriginVariance.Unused, ref everyCase, this, query);
+            return new(seen, everyCase);
         }
         finally
         {
             this.visitedParts.End(query);
         }
 
-        static OriginVariance Occurrences(BoundType type, BoundOrigin? atom, BoundType? parameter, OriginVariance polarity, Binding? binding, OriginVariance seen, Binding owner, uint query)
+        static OriginVariance Occurrences(
+            BoundType type, BoundOrigin? atom, BoundType? parameter, OriginVariance polarity, Binding? binding, OriginVariance seen, ref bool everyCase, Binding owner, uint query)
         {
             owner.occurrenceVisits++;
             if (!type.CarriesOriginOrSlot)
@@ -222,10 +240,20 @@ public sealed partial class Binding
             }
 
             var parts = owner.PartsOf(type);
-            seen = Names(type.Origin, atom) ? JoinVariance(seen, polarity) : seen;
+            if (Names(type.Origin, atom))
+            {
+                seen = JoinVariance(seen, polarity);
+                everyCase &= !TryPairLayer(type, out _, out _);
+            }
+
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                seen = Names(parts.Origins[i], atom) ? JoinVariance(seen, ComposeVariance(polarity, owner.OriginArgumentVariance(type, i, binding))) : seen;
+                if (Names(parts.Origins[i], atom))
+                {
+                    var inner = owner.OriginArgumentOccurrence(type, i, binding);
+                    seen = JoinVariance(seen, ComposeVariance(polarity, inner.At));
+                    everyCase &= inner.EveryCase;
+                }
             }
 
             for (var i = 0; i < parts.Types.Count; i++)
@@ -235,7 +263,7 @@ public sealed partial class Binding
                 seen = ReferenceEquals(part, parameter) ? JoinVariance(seen, position) : seen;
                 if (part.CarriesOriginOrSlot && owner.FirstVisit(part, query, (byte)(1 << (int)position)))
                 {
-                    seen = Occurrences(part, atom, parameter, position, binding, seen, owner, query);
+                    seen = Occurrences(part, atom, parameter, position, binding, seen, ref everyCase, owner, query);
                 }
             }
 
@@ -726,7 +754,7 @@ public sealed partial class Binding
 
     // A local's slot `pending` an equality fixes to `value` (SubstituteOriginEqualities): its region at `slot`, its row the slot's variance
     // in the local's written Type, where a slot no position of that Type names (no written Type, or a slot of the initializer's written
-    // Type) is invariant, as SPEC 15.3.5 compares an unused position (ComposeVariance, ClosureArgumentVariance); publishing `value` as the
+    // Type) is invariant, as SPEC 15.3.5 compares an unused position (ComposeVariance, ClosureArgumentOccurrence); publishing `value` as the
     // region's value (DECISIONS R8-M56 as amended, C-548, C-554). The region is `value`, so the published value, `value` as the body reads
     // it, is an equality, unless `value` holds a region of the body published as an inclusion (ReadsLetValue), which the region then is:
     // an inclusion (`origin k.at == r` with `let r = p` publishes p as an inclusion, as r's region does; with a region published as an

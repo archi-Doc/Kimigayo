@@ -750,9 +750,10 @@ public sealed partial class Binding
                         ? solution.FitPerCall(part.Node!, type, out operation)
                         : this.FitArgument(part, type, scope, call, out operation);
 
-                    if (operation.Source is not null)
+                    operation = operation with { ParameterIndex = mapping[i] };
+                    if (operation.Made)
                     {
-                        operations[i] = operation with { ParameterIndex = mapping[i] };
+                        operations[i] = operation;
                     }
 
                     waitingCallables |= applicability == CandidateApplicability.Waiting;

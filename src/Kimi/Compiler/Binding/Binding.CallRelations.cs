@@ -60,7 +60,8 @@ public sealed partial class Binding
     // cannot represent yet the located limit there, and the input is not failed for it. An aggregate argument's well-formedness is
     // formed by its positions' rows (JudgePositionRows). Erasures, anonymous bodies and join arguments (U2j) are judged where they
     // are bound. The expected result is judged at its destination. `operations` holds the arguments' and, last, the receiver's; the
-    // selected candidate's solution holds its Origins and each argument's root row (F1, R4-M164), and the receiver is Evidence.
+    // selected candidate's solution holds its Origins and each argument's root row (F1, R4-M164), and the receiver is Evidence. A prepared
+    // operation (no Source) is its creator's input and is not judged (Binding.ArgumentParts.cs's contract; DECISIONS R7-M213, R9-M37).
     private void JudgeSelectedCall(
         InvocationKoto call, in SlotSolution solution, ReadOnlySpan<BoundArgumentOperation> operations, ReadOnlySpan<BoundDefaultArgument> defaults)
     {
