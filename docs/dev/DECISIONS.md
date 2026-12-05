@@ -35998,14 +35998,16 @@ Replace with:
       own verdict failed in this pass. The registrar clears it at the clause's registration each pass (RegisterConformances,
       BindConditionalDeclarations), before its conjuncts register; every conjunct root reads it. It is written only where the clause's own
       record is: a direct root's completed check that recorded a part of its clause (its or an ancestor path's `Invalid`, VerifyConformance's
-      limit record, the eligibility fold), the clause's requirement failing its use (JudgeConformancePath and its Unsupported exit), its
-      identity's agreements at their direct paths' clauses (a mapping disagreement at a's clause only), a conditional's condition input,
-      its constraint use, its Copy opt-in and the registrar's Self-clause failures. RequireConstraint and RequireConstraintInFrame return
+      limit record, the eligibility fold), the clause's requirement failing its use (JudgeConformancePath and its Unsupported exit), an
+      identity agreement at its first path's clause where that path is direct, a conditional disagreement at both direct paths' clauses and
+      a mapping disagreement at a's clause only, a conditional's condition input, its constraint use, its Copy opt-in and the registrar's
+      Self-clause failures. RequireConstraint and RequireConstraintInFrame return
       whether they failed the use for these writers.
     - **New reader `InlineCycleAtClause` (InlineLayouts, no storage).** A root's inferred binding with `AssociatedBinding.InlineCycle` and
       no specification part: the pair InlineLayouts writes at the clause (SPEC 6.2); InlineLayouts' Outputs name the guard.
     - **Moves** (Q13 class 4, each an independent record regained; labels design-b2 §3.2): MissingContractImplementation_Kd at a duplicated
-      conformance's first declaration (dfirst-a, dfirst-b, conj-self, f1b, which replaces InvalidConstraint_Kd at `Self is C`) and beside an
+      conformance's first declaration (dfirst-a, dfirst-b, conj-self; f1b at the first `Self is A` and at `Self is C`, C's own path of A, which
+      replaces InvalidConstraint_Kd there) and beside an
       eligibility failure (dd1 with its InvalidArithmeticConformance_Kd, dd1d, dd1s); an ancestor's own requirement inside its root's check
       (AssociatedInferenceTest r2; UserArithmeticOperatorTest t7-badimpl's `added`); D3's IncompatibleContractImplementation_Kd (agree3).
       Must stay: the rows r2's guard moved (sumw-z, c15mg, c15w, g-nest-h, t-dupc-R, y4, m5-icinf, m5-icval), conj-closed, conj-miss, the
