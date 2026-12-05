@@ -733,7 +733,7 @@ public sealed partial class Binding
         }
 
         // The value and the sources' meet below are case-free (RegionValue; LocalRegionSources' every entry): their edges' explicit 0
-        // is no contract claim that they hold in every Semantics case (PLAN G<new>; R7-M185 Open).
+        // is no contract claim that they hold in every Semantics case (PLAN G1801; R7-M185 Open).
         if (this.RegionValue(origin) is { } value)
         {
             AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, value), OriginPremiseRule.Input, 0);

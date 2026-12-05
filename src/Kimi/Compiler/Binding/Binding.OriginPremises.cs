@@ -46,10 +46,11 @@ public sealed partial class Binding
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases
     // `condition` (0: every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
-    // region bound's is its entry's, LocalRegionBound), but retention's case-free region values and meets (AddRegionMeet), whose 0 is
-    // no contract claim (PLAN G<new>; R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises) and retention's carrier and
-    // erased-callable relations (Binding.Retention.cs) all write through it; the closure's own I3 edges, an anchor's and its stated
-    // Origin's in a body that carries the anchor, are its interning's (OriginPremiseClosure.Node).
+    // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier, layer and
+    // erased-callable relations and AddRegionMeet's region values and meets), one case-free family until PLAN G1801's fix, whose 0 is no
+    // contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises) and retention's relations all write through
+    // it; the closure's own I3 edges, an anchor's and its stated Origin's in a body that carries the anchor, are its interning's
+    // (OriginPremiseClosure.Node).
     private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, ulong condition)
         => environment.Closure.AddEdge(longer, shorter, rule, condition);
 
