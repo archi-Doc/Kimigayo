@@ -34917,6 +34917,8 @@ Replace with:
     nothing in a valid program); resting the written site's record on the declaration's (no existing channel, a departure from
     ruling 255, and a suppression afterwards).
   - **Unverified:** p27c and p31 (class 3, e2-5b2: P).
+  - Amended by R7-M246 (O-639 (e) AD0, PLAN G1792): at a receiver holding a value inference has not determined, the fallback's unproven
+    route gives no Type (Undecided) instead of a deferred binding, until O-639 (e) A4.
 - **R7-M217 A4: the pun rule goes** (2026-12-03; Middle, A5; the owner's C plan, O-603, with O-614 (a): A4 and A3a land in one window, A4's commit first (G7's coupling); Major, an acceptance mover; Q-1022, D-1595; design `artifacts/units/raw-c/a4/design.md` r4 with its Ruling 53 fold; M's rulings 16, 21, 46-50, 53, 54, 58 and 69-75; commits 53171b8eb0 (tests) and f68a00a926, landed with A3a (R7-M218) as `claude/m-a3a` 15d0ccd5e2; A5 consent CONSENT on f68a00a926, ruling 78) SPEC 15.6 Holders, 15.6.4 item 4 (S2-h17 to h19); DIAGNOSTICS Loan problems (S3-h17).
   - **Rule.** A raw pun adds no reach (SPEC 15.6 Holders, S2-h17), so A5 keeps no pun rule. `MirBorrows.Puns.cs` and `MirBorrows.PunTypes.cs` are deleted whole,
     with Δ (Offgrid, offgridSet, the carried BinaryOp arm, Interior); Φ_M (Maybe, maybeSet, `Through`, States' `Holds(ulong, int)`, every pointerHoldsMaybe);
@@ -36098,6 +36100,16 @@ Replace with:
     pattern test, `AssociatedInPath`); returning one Type (A1c's gate would change both readers again); a list per call (it allocates on
     every Close round); a lazy enumerator (the test and A1c's gate read every path first); the classes as an unread input.
   - Amends R7-M41's "Grounds and their bound" (the member's name).
+- **R7-M246 An unproven route at a receiver holding an undetermined value gives no Type (PLAN G1792; transitional until O-639 (e) A4)**
+  (Front, 2026-12-05; O-639 (e) AD0, Q-1093, W-486, 28559d291; Minor, an acceptance mover; design `artifacts/units/o639-e/design-ad0.md`
+  r1.1, its review ACCEPT WITH CONDITIONS, F's OE-20, OE-23 and OE-24) SPEC 8.5.5, 8.3.3 Finality. Amends R7-M216.
+  - **Decision.** ResolveAssociated's Deferred fallback skips such a route (`PendingReceiver`: BindType's publication predicate on the
+    receiver) and the outcome is Undecided, so the projection stays pending with its receiver and each run reads it under its hold.
+    `[Transitional("R7")]`; A4 deletes it with the fallback. A4 keeps late-never, late-never-s and ln-u A without it (r8 §7.2 guards).
+  - **Departure.** Supersedes in part the e2-5b contract that no receiver test decides Undecided (UndecidedProjection, SignatureRelation;
+    design R3.3.5, CC-57 item 3): the held arm never publishes Undecided (CC-64), so a run's undetermined value shows only on the receiver.
+  - **Rejected:** the operand's Undecided as the test (the held arm never publishes it, CC-64: R in the runs), an AsWritten-only or
+    publication-only fix (b's `Never` counted: R), a per-route operand test (a fact threaded out of the premise proof).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
