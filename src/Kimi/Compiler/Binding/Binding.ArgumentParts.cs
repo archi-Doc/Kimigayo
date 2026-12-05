@@ -41,6 +41,12 @@ public sealed partial class Binding
 
     private static bool IsTransfer(in ArgumentPart part) => IsTransfer(part.Node!);
 
+    // A call's positions, the binder's only reads of them: in op-1 every position is a written node (op-2: the call's prepared position,
+    // CallPlan.Prepared, is its creator's input, and ArgumentNodes holds the written operands only).
+    private static ArgumentPart PartAt(InvocationKoto call, int i) => call.ArgumentNodes[i];
+
+    private static int PartCount(InvocationKoto call) => call.ArgumentNodes.Count;
+
     private bool PartFailed(in ArgumentPart part) => this.PartFailed(part.Node!);
 
     private PartKind KindOf(in ArgumentPart part) => this.KindOf(part.Node!);

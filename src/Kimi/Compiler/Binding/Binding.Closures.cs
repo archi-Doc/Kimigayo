@@ -105,9 +105,9 @@ public sealed partial class Binding
     private ClosureReceiverRefutation? ClosureReceiverMismatch(InvocationKoto call, FunctionKoto function, ReadOnlySpan<int> mapping)
     {
         ClosureReceiverRefutation? found = null;
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
-            var actual = call.ArgumentNodes[i].BoundType;
+            var actual = BoundTypeOf(PartAt(call, i));
             var owner = actual is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } ? actual.Components[0] : actual;
             var pattern = function.Parameters[mapping[i]].Type.BoundType;
             if (BoundClosure.Of(owner) is not { Receiver: not SemanticsKind.Ref } closure ||

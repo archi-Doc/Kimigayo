@@ -401,9 +401,9 @@ public sealed partial class Binding
     private bool PrepareCallArguments(InvocationKoto call, BindingScope scope, FunctionGroup group = default, bool callableContext = false)
     {
         var valid = true;
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
-            valid &= this.PrepareArgument(call.ArgumentNodes[i], scope, group, callableContext);
+            valid &= this.PrepareArgument(PartAt(call, i), scope, group, callableContext);
         }
 
         return valid;
@@ -420,9 +420,9 @@ public sealed partial class Binding
         {
             if (node is InvocationKoto call && this.PrepareCallArguments(call, scope, callableContext: true))
             {
-                for (var i = 0; i < call.ArgumentNodes.Count; i++)
+                for (var i = 0; i < PartCount(call); i++)
                 {
-                    this.PrepareWaitingCases(call.ArgumentNodes[i], scope);
+                    this.PrepareWaitingCases(PartAt(call, i), scope);
                 }
             }
 
@@ -540,9 +540,9 @@ public sealed partial class Binding
         }
 
         var valid = true;
-        for (var i = 0; i < construction.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(construction); i++)
         {
-            valid &= this.PrepareArgument(construction.ArgumentNodes[i], scope, default, callableContext: true);
+            valid &= this.PrepareArgument(PartAt(construction, i), scope, default, callableContext: true);
         }
 
         return valid;

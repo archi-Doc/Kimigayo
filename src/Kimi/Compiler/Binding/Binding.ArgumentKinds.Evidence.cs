@@ -66,7 +66,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < this.Mapping.Length; i++)
             {
-                var part = this.Call.ArgumentNodes[i];
+                var part = PartAt(this.Call, i);
                 var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is { } parameter ? this.Pattern(parameter) : null;
                 var type = pattern is null ? null : this.FrameType(pattern);
                 this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.PartContribution(part));
@@ -145,10 +145,9 @@ public sealed partial class Binding
         {
             (callableRead, requiredRead) = (null, null);
             var binding = this.Binding;
-            var arguments = this.Call.ArgumentNodes;
-            for (var i = 0; i < arguments.Count; i++)
+            for (var i = 0; i < PartCount(this.Call); i++)
             {
-                var source = arguments[i];
+                var source = PartAt(this.Call, i);
                 if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
                     binding.KindOf(source) == PartKind.Function || binding.WasDeferred(source) ||
                     this.Binding.ArgumentTypeAt(source) is not { } actual)
@@ -173,11 +172,11 @@ public sealed partial class Binding
                     return false;
                 }
 
-                var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source);
+                var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
                 if (!binding.Infer(memberSignature, actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
                 {
                     var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
-                    operations[i] = new(source, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
+                    operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                     return false;
                 }
             }
@@ -239,7 +238,7 @@ public sealed partial class Binding
                 for (var i = 0; i < this.Mapping.Length; i++)
                 {
                     var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i])!;
-                    misfit = this.DefaultPart(this.Call.ArgumentNodes[i], pattern, unsolved, kind, ref applied) ?? misfit;
+                    misfit = this.DefaultPart(PartAt(this.Call, i), pattern, unsolved, kind, ref applied) ?? misfit;
                 }
 
                 return misfit;

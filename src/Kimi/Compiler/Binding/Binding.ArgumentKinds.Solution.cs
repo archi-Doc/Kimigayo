@@ -228,7 +228,7 @@ public sealed partial class Binding
                 var open = new OpenWaitingSlots(ref unsolved, this);
                 for (var i = 0; i < this.Mapping.Length; i++)
                 {
-                    this.Binding.TakeWaiting(this.Call.ArgumentNodes[i], this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, this.SlotOwner, open);
+                    this.Binding.TakeWaiting(PartAt(this.Call, i), this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, this.SlotOwner, open);
                 }
 
                 return !unsolved.IsEmpty &&
@@ -262,7 +262,7 @@ public sealed partial class Binding
                 var marked = this.StandIns(restored.AsSpan(0, count), marks, false);
                 if (!marked || this.Prove(restored.AsSpan(0, count), false) != ConstraintProof.Proven)
                 {
-                    for (var i = 0; i < this.Call.ArgumentNodes.Count && marked; i++)
+                    for (var i = 0; i < PartCount(this.Call) && marked; i++)
                     {
                         marks[i] = marks[i] with { MissingOrigin = false };
                     }
@@ -566,14 +566,14 @@ public sealed partial class Binding
         {
             var binding = this.Binding;
             var replaced = false;
-            for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < PartCount(this.Call); i++)
             {
-                var source = this.Call.ArgumentNodes[i];
+                var source = PartAt(this.Call, i);
                 if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
-                    source.BoundType is null ||
+                    BoundTypeOf(source) is null ||
                     !binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _) ||
                     this.Type(binding.ContractType(binding.CallMemberPattern(requiredSignature, this.DeclaringType), this.Scope, this.Self, normalize: false)) is not { } required ||
-                    binding.PerCallStandIn(required, source, required, fixedOnly) is null)
+                    binding.PerCallStandIn(required, source.Node!, required, fixedOnly) is null)
                 {
                     continue;
                 }
@@ -582,7 +582,7 @@ public sealed partial class Binding
                 {
                     if (slots[g] is { } solution)
                     {
-                        slots[g] = binding.ReplaceOpenOrigins(solution, source, required, fixedOnly);
+                        slots[g] = binding.ReplaceOpenOrigins(solution, source.Node!, required, fixedOnly);
                     }
                 }
 

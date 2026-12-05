@@ -64,11 +64,11 @@ public sealed partial class Binding
         var (left, right) = (pair.Left, pair.Right);
         var (leftSignature, rightSignature) = (new FnSig(left), new FnSig(right));
         var hits = 0;
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
             var a = leftMap[i] < 0 ? null : this.ParameterOf(leftSignature, leftMap[i]);
             var b = rightMap[i] < 0 ? null : this.ParameterOf(rightSignature, rightMap[i]);
-            var start = this.OpenPosition(call.ArgumentNodes[i]);
+            var start = this.OpenPosition(PartAt(call, i));
             var same = Position(start, a, b);
             this.ClosePosition(start);
             if (!same)
@@ -344,12 +344,12 @@ public sealed partial class Binding
                 }
 
                 var mapping = evaluation.MappingOf(c);
-                for (var a = 0; a < call.ArgumentNodes.Count; a++)
+                for (var a = 0; a < PartCount(call); a++)
                 {
                     var mapped = mapping[a];
                     if (mapped >= 0 && this.ParameterOf(candidates[c].Signature, mapped) is { } pattern)
                     {
-                        CollectArgument(this.CallMemberPattern(pattern, declaring), call.ArgumentNodes[a], candidateSlots);
+                        CollectArgument(this.CallMemberPattern(pattern, declaring), PartAt(call, a), candidateSlots);
                     }
                 }
 
