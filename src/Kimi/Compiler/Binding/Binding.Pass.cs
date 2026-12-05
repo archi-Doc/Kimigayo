@@ -57,7 +57,7 @@ public sealed partial class Binding
         this.environmentsJudged = -1;
         this.ResetPrerequisites();
         this.ResetMatches();
-        this.argumentParts.Clear();
+        this.kindRecords.Clear();
         this.dependentChecks.Clear();
         this.argumentProbe = null;
         this.resultLocalEvidence.Clear();

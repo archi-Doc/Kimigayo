@@ -46,7 +46,7 @@ namespace Kimi.Compiler;
 //   (Evidence, Signature): PartContribution by the part's recorded kind, and SlotSolution.Contribute, which writes each candidate's
 //   root rows (SlotSolution.Rows, PositionRow; Binding.ArgumentKinds.Rows.cs, with their child rows) after its late evidence pass, read
 //   by SolveLate and JudgeSelectedCall.
-// - Invariants: a recorded part (ArgumentPart: its kind, a Literal's default and its relation to its call, CallRelation) is keyed by
+// - Invariants: a recorded part (KindRecord: its kind, a Literal's default and its relation to its call, CallRelation) is keyed by
 //   its core's syntax identity (PartCore, SourceRef) and lives for one pass; RecordPart is the one writer of its kind and Awaits, by one
 //   row (every kind awaits but Literal), TakeArgument the one writer of Taken, and a writer of another column keeps the rest of the
 //   relation (RecordPart keeps Taken; SlotSolution.Default records a Literal's default through RecordPart); a record TakeArgument
@@ -69,7 +69,7 @@ namespace Kimi.Compiler;
 //   their own; no Koto-keyed table (COMPILER_ARCHITECTURE, Code rules: Syntax identity).
 public sealed partial class Binding
 {
-    private readonly Dictionary<SourceRef, ArgumentPart> argumentParts = new();
+    private readonly Dictionary<SourceRef, KindRecord> kindRecords = new();
     private Koto? argumentProbe;
     private InvocationKoto? nestedOperandProbe;
 
@@ -103,7 +103,7 @@ public sealed partial class Binding
     // waiting parts, which the selected candidate completes (CompleteAtSelectedParameters, TakeWaiting): a Call or Case is SPEC 10.5.1's part checked
     // against the expected Type, checked at each candidate's Type first (FitChecked; IsCheckedCall), and a Function or Reference one
     // that 10.5.4 checks by its header or at S; a Join keeps its own rows (FitArgument, CompleteAtSelectedParameters).
-    private static bool Awaits(Koto core, ArgumentPart record)
+    private static bool Awaits(Koto core, KindRecord record)
         => (record.Relation & CallRelation.Awaits) != 0 && core.BoundType is null && core.BindingFailure == BindingFailure.None;
 
     // SPEC 10.5.1: the kind a part's form gives it: an unfitted literal, a Tuple, array or Dictionary literal or mixed range, an anonymous
@@ -266,7 +266,7 @@ public sealed partial class Binding
     // DeferNestedCall, P4 ClassifiedByCall), keyed by its core's syntax identity (PartCore) for this pass, and of its Awaits by one row:
     // every recorded kind awaits its call but Literal. It keeps Taken, since ClassifiedByCall and DeferNestedCall re-record the probe
     // while DecideTaken decides it again. SlotSolution.Default records a Literal through it and adds its default.
-    private ref ArgumentPart RecordPart(Koto part, PartKind kind)
+    private ref KindRecord RecordPart(Koto part, PartKind kind)
     {
         ref var record = ref this.PartRecord(part);
         record = new(kind, null, (record.Relation & CallRelation.Taken) | (kind == PartKind.Literal ? CallRelation.None : CallRelation.Awaits));
@@ -285,11 +285,11 @@ public sealed partial class Binding
     private bool TakenByCall(Koto argument) => (this.RecordedPart(argument).Relation & CallRelation.Taken) != 0;
 
     // The record of a part for its writers, created when absent.
-    private ref ArgumentPart PartRecord(Koto part)
-        => ref CollectionsMarshal.GetValueRefOrAddDefault(this.argumentParts, SourceRef.Of(PartCore(part)), out _);
+    private ref KindRecord PartRecord(Koto part)
+        => ref CollectionsMarshal.GetValueRefOrAddDefault(this.kindRecords, SourceRef.Of(PartCore(part)), out _);
 
-    private ArgumentPart RecordedPart(Koto node)
-        => this.argumentParts.TryGetValue(SourceRef.Written(PartCore(node)), out var part) ? part : default;
+    private KindRecord RecordedPart(Koto node)
+        => this.kindRecords.TryGetValue(SourceRef.Written(PartCore(node)), out var part) ? part : default;
 
     // SPEC 10.5.1: whether the part is a nested call or construction checked against the expected Type that still awaits its call, a
     // deferred Call not yet completed and with no failure of its own (KindOf).
@@ -766,5 +766,5 @@ public sealed partial class Binding
 
     // A part's kind as the pass recorded it where its syntax does not give it, the default a Literal part takes for the selected
     // candidate (SPEC 10.2.1), and its relation to its call (CallRelation).
-    private readonly record struct ArgumentPart(PartKind Kind, BoundType? Default, CallRelation Relation);
+    private readonly record struct KindRecord(PartKind Kind, BoundType? Default, CallRelation Relation);
 }
