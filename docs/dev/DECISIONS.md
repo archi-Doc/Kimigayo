@@ -36028,6 +36028,25 @@ Replace with:
     §1.4); a wrap whose other operand fails on its own (wb, WrapConversionTest's row; wb2, wp); a copy valid beside the failed premise (cp)
     and a Non-Copy operand the premise does not name (cr's form, CopyOperationTest's row over `owner/string`; P1's cr and cn probes); and a copy whose proof reached the limit
     (IntrinsicCapabilityTest r-copyx-R).
+  - **B4a (Q-1085, W-483, 620884981; F's rulings G1141-15, G1141-19, G1141-22, G1141-23, G1141-24, G1141-28).** `Ambiguous` is Stated (the
+    Node rows' ratchet 82 -> 81). Three of its recording sites read another node's failure and name it as a `Cause` where it failed
+    (`FailedInput`): an index whose key selects no Indexable conformance (`Binding.Indexers` `TryBindIndexer`) names its key, so an index
+    over a failed key derives from the key's record (the node's own verdict over a failed child, the class BU-79 suppresses); and the two
+    copies of another node's code, ConstraintValidation's implementing Type over its invalid conformance clause and Properties' implicit
+    setter over its re-bound Type syntax, name their source for any code they copy, through one recorder, `RecordCopy` (Binding.Problems;
+    Transitional, removed at R7-E5 c2-con-2b with RecordConstraint's slot rule), which records at a node without a failure. A call's
+    selection over a failed argument part reads it as a wildcard and names none: BU-79's rule W reports its Ambiguous. The other recording
+    calls name none: they read formed candidates, a selection's flag or their own node's earlier failure (`artifacts\units\g1141\census-b4.md`
+    §1.1; `review-b4a.md` X1, X2); a reference over a failed expected signature (`FailUnfixedReference`) is PLAN G1141's remaining item (F's
+    G1141-28). The Cause is no shown fact, so R7-M75's E3a-1 rule holds. A struct's copied InvalidConstraint names its clause, which
+    `ConformanceDiagnosticCause` reads: a Property whose proof fails through that struct (Properties' `ValidateProperties`) names the
+    clause as its record's Cause where dev named none; that record is derived either way (it rests on the struct), so no record moves
+    (pq, OriginRelationDiagnosticTest's copy row; F's G1141-28 item 2). Moves (Q13 class 4, a Dep no longer published; P1
+    `artifacts\units\g1141\p1-b4a.md`): `AmbiguousBinding_Kd` at an index over a failed key (ix2's form; IndexableContractTest's
+    `table[missing]` and `table[nope.id]` rows) and at an implicit setter over its ambiguous Type (pc: PropertyBindingTest's row).
+    Must stay: an unfitted literal or a resolved key that selects no conformance (`table[0]`, `table[s]`), dk2, the rule-W call ties
+    (FailedFits GNameAmbiguous, op1m, par1), the copy rows of other codes (OriginRelationDiagnosticTest's copy theory), and fa's
+    `AmbiguousBinding_Kd` at `g` in `let f: (Missing) -> i32 = g` (PLAN G1141).
   - **Rejected.** Deriving every `Cause` (C2's explanations would derive records dev rightly publishes direct, E5-15 item 1); a self-node
     `Cause` (the node's own record is always reported); a fifth fact kind for an input; a per-problem migration marker; Duplicate's later
     as `Related` (it is never shown: R7-M62's rejected second meaning of `Related`; G1141-5 item 1).
