@@ -21360,6 +21360,7 @@ structure is recorded here by the unit that first implements it.
   - Progress (R7-Y4 e, 2026-12-05, Front; 014965ecc and acd0826db): IsKoto.BoundConstraint and BoundRuntimeTest are deleted; their readers and writers take HirTables.Constraint, WriteConstraint, RuntimeTest and WriteRuntimeTest (R7-M167), each property pattern a type pattern with a variable and then the accessor, and SemanticQuery.ConstraintOf and RuntimeTestOf read the accessors; 13 Koto members keep [Transitional("R7")].
   - Progress (R7-Y4 h, 2026-12-05, Front; 56e3164fc and 4ec8b2b1c): Koto.BoundOrigin, ErasedFunctionType, FormattingStorage, Formatting and BoundMeaning are deleted; their readers and writers take HirTables.Meaning (as BoundOrigin), WriteMeaning, ErasedType, WriteErasedType, PlanOf(n).Formatting and HirTables.Formatting (R7-M167); FormattingKoto.Resolve is deleted and BoundFormatting.Node writes its nodes' Type and state (R1-a, R7-M214 amended), so Parsing writes no Binding row and ArchitectureRulesTest's Parsing semantic-slot row is a zero row; 8 Koto members keep [Transitional("R7")].
   - Progress (R7-Y4 d, 2026-12-05, Front; f995f5031 and f8a02cdf1): ConversionKoto.ConversionBinding, CreationStorage, AdaptationStorage and FoldedConstant are deleted; their readers and writers take HirTables.Conversion, WriteConversion, CreationStorage, WriteCreationStorage, AdaptationStorage, WriteAdaptationStorage and PlanOf(n).Folded / PlanFor(n, written).Folded (R7-M167), and Hir.Facts' raw adaptation read takes AdaptationStorage; 4 Koto members keep [Transitional("R7")] (Koto.BindingState, BoundType, BoundSymbol and BindingFailure).
+  - Progress (R7-Y4 s1, 2026-12-05, Front; bb5283e56, 23eddc678, 5b01ed15e, 131dfdb31 and ca444d9af): every read of a module's HIR store outside HirTables, MirBuilder's two included (the Middle's consent) and the tests', and every write through a held table (the publisher, a pass's emptying of a family, the freeze) take `HirTables.In(table)`, the read path of a table's store; `HirTables.Of(node)` stays a node's write path (EnsureId, EnsureWritable) and reaches the store through In. Only HirTables.cs and SyntaxTable.cs name `SyntaxTable.Hir`, so s2 moves the store with no reader edited outside them.
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
@@ -35754,6 +35755,24 @@ Replace with:
   - **c2-con-3 (B).** A check S8 clears writes `Rest(node, part)` and records nothing (rule W, R7-M61): R2 (FailOperator) and the
     writers whose pairs are all before and equal. IsDerived's arm 1 stays as dev's for R1' (unexercised), each writer with a differing
     or after pair (per writer, E5-8) and arm 5's four unpaired inputs, under the PLAN row (E5-27 items 2-5).
+  - **c2-con-3 (B; Q-1083, D-1666; design-c2con3 accepted by F's E5-29, narrowed by E5-30), superseding the bullet above.** After
+    G1141-in R0, a check that read a failed part converts by rule W (`RestOnPart`, no failure) only where its row stays Node through
+    G1141-in: the Unsupported stand-in at OriginClauses' `JudgeDeclarationRows`, where a declaration row with an Unbound end rests on
+    its atom's failed cause (`UnboundCause`) with no record, and stays the located limit where the atom has none (S8: 114/0, all before
+    and equal). Its derived Unsupported records at those uses go; no published record moves. Specializations' RestsOn and
+    BindFunction's specialization arm: c2-con-3b (BindFunction fails every specialization the table does not hold, so the verdict's
+    form is decided first; E5-30 item 2). R2, the other InvalidConstraint writers S8 cleared, R1' and the differing pairs go to
+    G1141-in (Contracts 460 to B4, the rest to B5b), whose Stated rows are judged by their own Causes (`InputsOf`). The Cause row is
+    withdrawn. Arms 1 and 5 stay in `RestsOnNodeInputs` until c2-rw.
+  - **c2-con-3b (B; Q-1086, D-1670; design-c2con3b r1.1 accepted by F's E5-31 to E5-33 and E5-35; supersedes the c2-con-3 bullet's
+    BindFunction parenthetical).** PrepareSpecializations is the one writer
+    of a specialization's verdict: verified (the table), failed (its slot's failure), or resting on a failed part: over its placement
+    Error, a failed argument or a failed restated input, RestsOn is `RestOnPart` (rule W, R7-M61: Invalid, no failure). BindFunction reads only the table: for a
+    specialization outside it, it records nothing and does not complete it (its body is bound); its unreachable anonymous half goes
+    (BindFunction's one caller sends anonymous functions to BindClosure). A rested specialization's parts publish in HIR and its body is
+    built in MIR, as every failed specialization's (PartsVerified). Rejected: a table of judged specializations (a verdict every
+    selection reader filters, for an empty unjudged set); BindFunction reading the slot's shape (a second copy of rule W's test at a
+    consumer, with a catch-all Unsupported).
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
@@ -40778,6 +40797,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     two rows where both occurrences of a repeated name fail, and a nil target after a failed target, `NativeRequirements={t=5 u=null}`;
     row :174's note) and `ATopLevelNilMapSettingLoadsAsEmpty` (a guard: dev's cell) (amended by R9-M31: now `ANilSettingOrFieldIsNotWritten`).
   - Superseded in part by R9-M35 (2026-12-03): `Kept` and the walk live in `ConfigurationText`.
+  - Superseded in part by R9-M36 (2026-12-05): Test and Test.Environment are nodes (the walk over TestSettings.Settings and Environment's entries), so Test leaves the list of values read whole; a Test whose header fails is a leaf.
 - **R9-M20 The command line's commands and usage are KimiOptions' tables; a command reads every word after its name (PLAN G1367)**
   (Middle, 2026-12-01; Q-956, D-1508; Major; amends R9-M13, supersedes T-M15's consequence (2) after a command's name)
   - `KimiOptions` owns two tables: `Commands` (each named command Kimi registers, with IMPL 20.3's synopsis, in IMPL's order), found by one
@@ -41367,6 +41387,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     s3 `TestDependencies={a=null}` the defect's regression), `ANilSettingOrFieldIsNotWritten` (guards and the two Test rows),
     `ARemovedSettingFailsTheLoad`'s `LlvmBin=null`.
   - Superseded in part by R9-M34 and R9-M35 (2026-12-03): the walk, with this entry's nil step, lives in `ConfigurationText` (re-applied there by the refresh merge, one walk for both file kinds); the removal check at the key is the settings table's `Removed` rows; `ARemovedSettingFailsTheLoad` is `ANameThatIsNotASettingFailsTheLoad`; a solution file's nil follows the same step (R9-M35).
+  - Superseded in part by R9-M36 (2026-12-05): a nil Test field is the walk's nil setting step inside Test, a leaf with no value read ("In `ValidateTestMap` a nil field is skipped" is gone with ValidateTestMap), and a Test.Environment entry's note fails that entry, not Test ("which fails Test as any note inside Test does" no longer holds).
 - **R9-M32 The command line is words, and Kimi reads the command word: SimpleCommandLine's parser leaves the CLI (PLAN G1603, G1250,
   G1704; G1253's option half; the owner's O-627 (a))** (Front, 2026-12-03; Major; under IMPL 20.3, 20.3.1 and SPEC 23.1.2; amends
   R9-M12, R9-M13, R9-M20, R9-M25 and R9-M28; supersedes T-M15's `|` clause in part; designs `artifacts\units\r9-g1603-words\design.md`,
@@ -41551,6 +41572,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Tests: `DependencyConfigurationTest.ANameThatIsNotASettingFailsTheLoad` (renamed from `ARemovedSettingFailsTheLoad`; rows n1-n6
     and R9-M29's a5 moved in: `KotonohaArray={5 {...}}` gives the note alone), `AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote`
     (n7), `ConfigurationRoundTripsWithoutReadingSources` (every IMPL 20.2 setting once; `KotonohaArray={}` -> `Alias={}`).
+  - Superseded in part by R9-M36 (2026-12-05): Test's names are the rows of TestSettings.Settings, read by the same walk ("The Test map's names are that map's own keys (`ValidateTestMap`)" no longer holds); ValidateTestMap and its note are gone.
 - **R9-M35 A solution file is read by the configuration walk** (Front, 2026-12-03; Major; under IMPL 20.1, 20.2, 20.2.2, 20.3.1 and
   SPEC 23.1.2, 23.2.3; amends R9-M12, R9-M15, R9-M19, R9-M21, R9-M23, R9-M29 and R9-M31; design
   `artifacts\units\r9-solution-walk\design.md` with its amendment, rulings SW-1 to SW-5)
@@ -41588,6 +41610,47 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (the read; `null`), `ASolutionEntryTheHostCannotNameIsItsOwnInputError`; moved: `ASolutionIsTheOnlyInput`'s read record (rows
     12, 14, I4b), `CommandExecutionTest`'s malformed and deep solution rows (the cause); `ALoadedUnitCarriesItsSelectionsSettings`
     spells `LangVersion="0.0.2"` at the top level; `CheckJsonOutputTest` F3' is a selection row (`ProjectLoadFailed_Kd`).
+- **R9-M36 Test's fields are rows of the configuration walk (PLAN G1716, G1731)** (Middle, 2026-12-05; Q-1073; Major; under SPEC
+  23.1.2, IMPL 20.2 and 20.6.2; amends R9-M19, R9-M31 and R9-M34; design `artifacts\units\r9-g1716\design.md` r1.1, M's rulings
+  1 to 4; design review ACCEPT WITH CONDITIONS, recheck of r1 ACCEPT WITH CONDITIONS, C1-C3 taken; commits 386e0c3c7, 766918d16)
+  - Representation: `TestSettings.Settings`, Test's own settings table beside its members (as R9-M35 puts each record's): its
+    five value fields and `Environment`, a `Map` row ("test environment"). The Test kind's arm walks Test's map by the one walk,
+    `ConfigurationText.ValidateMapNames`, over that table, its values read as `TestSettings`' (`{Timeout=v}`, `{Environment={X=v}}`);
+    the walk takes the record's key (`record`, null for the file), which spells every note's position (`Test.Timeout`) and the
+    record's header and name notes, and returns null when a record's header fails (a leaf).
+  - Rule: a Test field passes a setting's sequence at its path: "Unknown setting: Test.Foo", "Duplicate Test.Timeout setting." (its
+    value walked as a first occurrence's, R9-M29), a nil not written (R9-M31), then its value: "Test.Timeout has an ill-typed
+    value."; Environment a node of its entries ("Test.Environment entry 'X' has an ill-typed value.", "Duplicate test environment
+    name: X"), its names compared ordinally as every map's, and `TestSettings.Environment`'s dictionary ordinal too, so construction
+    keeps every name the load kept; the case of an environment name is TestSettings.Validate's rule alone, at test preparation, as
+    every test setting's failure is (PLAN G1787 reports IMPL 20.6.2's missing case rule). A note gates only its own element's value
+    read; Test fails only by its key's repeat or its header; `Keep` leaves out a failed field or entry (R9-M19).
+  - Deleted: `ValidateTestMap` (Test's second name list, its note "Unknown or duplicate Test setting: X", its nil skip, its
+    note-only Environment loop and its host comparison) and the whole-Test value read gated on its notes. The reasons that no longer
+    hold: G1649 read Test whole because no load rule read its members (SPEC 23.1.2 reports each independent failure); R9-M34 called
+    Test's names the map's own keys, but they are a record's settings, which a table beside the record holds.
+  - G1731: "Test retention budgets must be nonnegative." and "NativeRequirements (NativeLibraries) requires nonempty, non-blank
+    target names.": Environment's and a target's kind are the walk's.
+  - Moves (Q13; `ProjectLoadFailed_Kd` for every reader of `ProjectFile.Load`, a dependency's file included): "Test has an ill-typed
+    value." becomes the failing field's "Test.<Field> has an ill-typed value." or, for an ill-typed Environment entry, that entry's
+    "Test.Environment entry 'X' has an ill-typed value."; "Unknown or duplicate Test setting: X" becomes
+    "Unknown setting: Test.X" at each occurrence or "Duplicate Test.X setting."; independent records are added beside a note inside
+    Test (rejected programs only); G1731's three texts (rejected programs). Environment names that differ only in case
+    (`Test={Environment={X="a" x="b"}}`): on Windows the load's "Duplicate test environment name: x" goes, product commands accept
+    (V: a test setting is read only by test preparation, IMPL 20.6.1), and `kimi test` and a Test-mode check report "Invalid,
+    duplicate or reserved test environment name: x" at preparation; off Windows the base's construction dropped `x` silently
+    (Tinyhand's member read reuses the initializer's case-insensitive dictionary and adds by `TryAdd`; N4's probe: `X=a;
+    OrdinalIgnoreCase; Validate: []`) and `kimi test` accepted, and preparation now reports it (a fix); a dependency's file with such
+    names now loads on Windows, and every command of its dependents accepts (only the selected project's Test is validated).
+  - Rejected: Test's own field and entry loops (a second record walk, a third entry loop); a generic record kind with a nested-table
+    column (one nested record); Test's values read under `ProjectFile` over its path (7 parameters); Test's notes kept apart (a
+    clause for one form); Environment's host comparison kept by a comparer column or a kind (a second copy of TestSettings.Validate's
+    rule, and a host-dependent load); Environment a leaf read whole; one "Test has an ill-typed value." per failed field.
+  - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (tf1-tf9, nt1, nt2 and the five moved
+    Test rows), `ANameThatIsNotASettingFailsTheLoad` (tf10), `TestFieldsAreReadAlone` (every Test field once, none at its default);
+    `CheckServiceTest.EachTestSettingFailureIsReported` (case-variant names and a negative budget at preparation, the product check
+    accepted). Mutants: the path spelled as the key; the reset of the value read's gate after the key's notes; the dictionary
+    case-insensitive again; a misspelled row; Environment a Value row; each G1731 text restored.
 
 ## Tatara (adopted 2026-11-19)
 

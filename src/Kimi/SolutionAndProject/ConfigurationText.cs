@@ -8,18 +8,18 @@ namespace Kimi;
 /// A user's configuration text, a project or solution file (IMPL 20.1, 20.2, 20.3.1): its one reader, <see cref="Read{T}"/>, shared by
 /// both kinds (<see cref="ProjectFile.Load"/> and the selection's read of a solution, Solution.ReadFile). Inputs: the file's bytes, its
 /// kind's settings table (ProjectFile.Settings, SolutionFile.Settings: one row per name the walk knows, each but a Removed one naming a
-/// member of the kind's record) and that record's type. Outputs: the record constructed from the kept elements, or null only for a text
-/// that does not parse (its one note; a root that is not a map, nil included, is ReadSettingMap's note), and one note per independent
-/// failure (SPEC 23.1.2); a nil is no value (DECISIONS R9-M31), so the record holds no null map, array, entry or element. Steps: the
-/// parse (ToBinary); the walk (ValidateMapNames), whose one dispatch is the table: one verdict at each key (unknown, removed,
-/// repeated), then the value by the row's Kind, the kinds whose read runs compiler code (Output, Supplies) read by the walk itself; the
-/// value read, Tinyhand alone over one element's path (TryRead); construction from the kept tree (Kept) with no catch, so a failed
-/// element reads as absent (a setting as its default). Prohibited: a second walk or name list for a file kind (the Test map's names are that map's own keys, read by
-/// ValidateTestMap, as each map's entries are its own); compiler code in a member's read (a custom formatter, a rule in a setter)
-/// outside the walk (DECISIONS R9-M15), since the value read's catch would hide its defect; any other catch. Tinyhand's text reader is
-/// one library call over the user's bytes with no compiler code inside, so whatever it raises is the file's failure: ToBinary surfaces
-/// it as a <see cref="TinyhandException"/>, and Read makes it the file's one note. The catch spans that one call only, so it hides no
-/// compiler defect (PLAN G984).
+/// member of the kind's record; the Test record's fields are TestSettings.Settings, read by the Test kind) and that record's type.
+/// Outputs: the record constructed from the kept elements, or null only for a text that does not parse (its one note; a root that is
+/// not a map, nil included, is ReadSettingMap's note), and one note per independent failure (SPEC 23.1.2); a nil is no value (DECISIONS
+/// R9-M31), so the record holds no null map, array, entry or element. Steps: the parse (ToBinary); the walk (ValidateMapNames), whose
+/// one dispatch is the table: one verdict at each key (unknown, removed, repeated), then the value by the row's Kind, the kinds whose
+/// read runs compiler code (Output, Supplies) read by the walk itself; the value read, Tinyhand alone over one element's path
+/// (TryRead); construction from the kept tree (Kept) with no catch, so a failed element reads as absent (a setting as its default).
+/// Prohibited: a second walk or name list for a file kind or a record of one (a record's names are its own table's rows, read by the
+/// one walk); compiler code in a member's read (a custom formatter, a rule in a setter) outside the walk (DECISIONS R9-M15), since the
+/// value read's catch would hide its defect; any other catch. Tinyhand's text reader is one library call over the user's bytes with no
+/// compiler code inside, so whatever it raises is the file's failure: ToBinary surfaces it as a <see cref="TinyhandException"/>, and
+/// Read makes it the file's one note. The catch spans that one call only, so it hides no compiler defect (PLAN G984).
 /// </summary>
 internal static class ConfigurationText
 {
@@ -33,7 +33,7 @@ internal static class ConfigurationText
         Map, // A name-keyed settings map: a node of its entries, each read alone.
         Native, // A per-target map of native requirements (ValidateNativeMap).
         Supplies, // A per-target map of native supplies (ValidateNativeMap), its records read by the walk.
-        Test, // The Test settings: the walk reads the map's own names (ValidateTestMap), then the value alone as a leaf.
+        Test, // The Test settings record: a node of its fields, walked over TestSettings.Settings, its values read as TestSettings'.
         Output, // OutputKind's text, read by the walk.
         Removed, // Not a setting: its note, whatever its value (IMPL 20.2).
     }
@@ -66,7 +66,7 @@ internal static class ConfigurationText
         }
 
         var reader = new TinyhandReader(bytes);
-        var frame = new TinyhandReader(Frame(bytes, ValidateMapNames<T>(bytes, ref reader, settings, file, ref failures)));
+        var frame = new TinyhandReader(Frame(bytes, ValidateMapNames<T>(bytes, ref reader, settings, record: null, file, ref failures) ?? []));
         return TinyhandSerializer.Deserialize<T>(ref frame, TinyhandSerializerOptions.ConvertToString)!;
     }
 
@@ -84,25 +84,32 @@ internal static class ConfigurationText
         }
     }
 
-    // The walk (PLAN G1606, G1642, G1643, G1253, G1644): every element of a container passes one sequence. Its key: a setting's or
-    // entry's name (an array element has none), a setting's one verdict by its row in the file kind's settings table, in KimiOptions.Read's
+    // The walk (PLAN G1606, G1642, G1643, G1253, G1644, G1716): every element of a container passes one sequence. Its key: a setting's or
+    // entry's name (an array element has none), a setting's one verdict by its row in its record's settings table, in KimiOptions.Read's
     // order: a name that is not a setting (no row, or a Removed one) is its note and fails there; a setting's repeat (one per occurrence)
     // adds the duplicate note, as an entry's repeat against its container's own name set does (so a repeated setting's entries are
-    // compared only with each other). Its value: a nil is no value (IMPL 20.2, DECISIONS R9-M31), so a nil setting or Test field is not
-    // written (a leaf with no value read), and a nil entry or element is an ill-typed value of its position (a nil target, like any target
-    // that is not a map, ReadSettingMap's note). Any other value, by the row's kind (the member's type): a name-keyed map (a map setting,
-    // a native map or its target) is a node of its entries; an array (the table's Array kind, a NativeLibraries target's record array)
-    // whose header is an array is a node of its elements; anything else (Test, a scalar, a header of the wrong kind) is a leaf. A
-    // repeated element's value is walked as a first occurrence's. A leaf the walk does not read itself is read alone over its path (the
-    // value read) when its value added no note. An element fails when its key repeats or, as a leaf, its value adds a note; Keep leaves
-    // out every occurrence of a failed name and a failed element without a name alone. Returns construction's input: the kept elements,
-    // a node's items under it.
-    private static List<Kept> ValidateMapNames<T>(byte[] bytes, ref TinyhandReader reader, (string Name, Kind Kind, string? Text)[] settings, string file, ref List<string>? failures)
+    // compared only with each other). A setting of a record inside the file is named by its path (Test.Timeout). Its value: a nil is no
+    // value (IMPL 20.2, DECISIONS R9-M31), so a nil setting is not written (a leaf with no value read), and a nil entry or element is an
+    // ill-typed value of its position (a nil target, like any target that is not a map, ReadSettingMap's note). Any other value, by the
+    // row's kind (the member's type): a record (Test) is a node of its settings, walked over its own table, its values read as that
+    // record's; a name-keyed map (a map setting, a native map or its target) is a node of its entries; an array (the table's Array kind,
+    // a NativeLibraries target's record array) whose header is an array is a node of its elements; anything else (a scalar, a header of
+    // the wrong kind) is a leaf. A repeated element's value is walked as a first occurrence's. A leaf the walk does not read itself is
+    // read alone over its path (the value read) when its value added no note. An element fails when its key repeats or, as a leaf, its
+    // value adds a note; Keep leaves out every occurrence of a failed name and a failed element without a name alone. Returns
+    // construction's input, the kept elements with a node's items under it, or null when the record's header fails (a leaf); record is
+    // the record's key, null for the file itself.
+    private static List<Kept>? ValidateMapNames<T>(byte[] bytes, ref TinyhandReader reader, (string Name, Kind Kind, string? Text)[] settings, string? record, string file, ref List<string>? failures)
     {
+        var before = failures?.Count ?? 0;
+        if (ReadSettingMap(ref reader, record ?? "The " + file, ref failures) is var count && (failures?.Count ?? 0) != before)
+        {
+            return null;
+        }
+
         Span<bool> seen = stackalloc bool[settings.Length];
         var entries = new List<(string? Name, Kept Item, bool Failed)>();
-        var count = ReadSettingMap(ref reader, "The " + file, ref failures);
-        var position = "the " + file;
+        var position = record ?? "the " + file;
         for (var i = 0; i < count; i++)
         {
             var start = reader.Consumed;
@@ -112,11 +119,12 @@ internal static class ConfigurationText
                 continue;
             }
 
+            var path = record is null ? key : $"{record}.{key}";
             var row = Row(settings, key);
             if (row < 0 || settings[row].Kind == Kind.Removed)
             {
                 // IMPL 20.2: not a setting; its note at each occurrence, whatever its value, which is never read.
-                (failures ??= []).Add(row < 0 ? $"Unknown setting: {key}" : settings[row].Text!);
+                (failures ??= []).Add(row < 0 ? $"Unknown setting: {path}" : settings[row].Text!);
                 reader.Skip();
                 entries.Add((key, new(new(start, reader.Consumed), null, false), true));
                 continue;
@@ -128,7 +136,7 @@ internal static class ConfigurationText
             if (repeated)
             {
                 // IMPL 20.2: a setting written twice has no one value.
-                (failures ??= []).Add($"Duplicate {key} setting.");
+                (failures ??= []).Add($"Duplicate {path} setting.");
             }
 
             if (reader.TryReadNil())
@@ -138,13 +146,13 @@ internal static class ConfigurationText
                 continue;
             }
 
-            var before = failures?.Count ?? 0;
+            before = failures?.Count ?? 0;
             List<Kept>? items = null;
             var array = false;
             var kind = settings[row].Kind;
             if (kind == Kind.Test)
             {
-                ValidateTestMap(ref reader, ref failures);
+                items = ValidateMapNames<Testing.TestSettings>(bytes, ref reader, Testing.TestSettings.Settings, path, file, ref failures);
             }
             else if (kind is Kind.Native or Kind.Supplies)
             {
@@ -160,7 +168,7 @@ internal static class ConfigurationText
             }
             else if (kind == Kind.Map)
             {
-                if (ReadSettingMap(ref reader, key, ref failures) is var settingCount && (failures?.Count ?? 0) == before)
+                if (ReadSettingMap(ref reader, path, ref failures) is var settingCount && (failures?.Count ?? 0) == before)
                 {
                     var names = new HashSet<string>(StringComparer.Ordinal);
                     var elements = new List<(string? Name, Kept Item, bool Failed)>(settingCount);
@@ -168,7 +176,7 @@ internal static class ConfigurationText
                     {
                         var begin = reader.Consumed;
                         var noted = failures?.Count ?? 0;
-                        var name = ReadSettingName(ref reader, key, ref failures);
+                        var name = ReadSettingName(ref reader, path, ref failures);
                         if (name is null)
                         {
                             continue;
@@ -184,7 +192,7 @@ internal static class ConfigurationText
                         var leaf = new Kept(new(begin, reader.Consumed), null, false);
                         if (nil || !TryRead<T>(Frame(bytes, [new(new(start, at), [leaf], false)]), out _))
                         {
-                            (failures ??= []).Add(IllTyped($"{key} entry '{name}'"));
+                            (failures ??= []).Add(IllTyped($"{path} entry '{name}'"));
                         }
 
                         elements.Add((name, leaf, (failures?.Count ?? 0) != noted));
@@ -207,7 +215,7 @@ internal static class ConfigurationText
                     var failed = nil || !TryRead<T>(Frame(bytes, [new(new(start, at), [leaf], true)]), out _);
                     if (failed)
                     {
-                        (failures ??= []).Add(IllTyped($"{key} element {j + 1}"));
+                        (failures ??= []).Add(IllTyped($"{path} element {j + 1}"));
                     }
 
                     elements.Add((null, leaf, failed));
@@ -223,7 +231,7 @@ internal static class ConfigurationText
             var element = new Kept(new(start, items is null ? reader.Consumed : at), items, array);
             if (items is null && (failures?.Count ?? 0) == before && kind is not (Kind.Output or Kind.Supplies) && !TryRead<T>(Frame(bytes, [element]), out _))
             {
-                (failures ??= []).Add(IllTyped(key));
+                (failures ??= []).Add(IllTyped(path));
             }
 
             entries.Add((key, element, repeated || (items is null && (failures?.Count ?? 0) != before)));
@@ -347,66 +355,9 @@ internal static class ConfigurationText
         return Keep(elements);
     }
 
-    private static void ValidateTestMap(ref TinyhandReader reader, ref List<string>? failures)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        var count = ReadSettingMap(ref reader, "Test", ref failures);
-        for (var i = 0; i < count; i++)
-        {
-            var name = ReadSettingName(ref reader, "Test", ref failures);
-            if (name is null)
-            {
-                continue;
-            }
-
-            if (!names.Add(name) || name is not ("Timeout" or "RecoveryGrace" or "DiagnosticCount" or "DiagnosticBytes" or "LogBytes" or "Environment"))
-            {
-                (failures ??= []).Add("Unknown or duplicate Test setting: " + name);
-                reader.Skip();
-                continue;
-            }
-
-            // A nil field is not written: construction reads it as absent (Tinyhand's member rule).
-            if (reader.TryReadNil())
-            {
-                continue;
-            }
-
-            if (name != "Environment")
-            {
-                reader.Skip();
-                continue;
-            }
-
-            var environment = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            var entries = ReadSettingMap(ref reader, "Test.Environment", ref failures);
-            for (var j = 0; j < entries; j++)
-            {
-                var variable = ReadSettingName(ref reader, "Test.Environment", ref failures);
-                if (variable is null)
-                {
-                    continue;
-                }
-
-                if (!environment.Add(variable))
-                {
-                    (failures ??= []).Add("Duplicate test environment name: " + variable);
-                }
-
-                if (reader.IsNil)
-                {
-                    (failures ??= []).Add(IllTyped($"Test.Environment entry '{variable}'"));
-                }
-
-                reader.Skip();
-            }
-        }
-    }
-
     // The one reader of a setting name, every key the map checks read (IMPL 20.1: a settings map's keys are names). Tinyhand's text
     // accepts a key that is not a name (`2="a"`), and its string reads cannot read one, so such a key is the configuration's failure:
-    // its own note (SPEC 23.1.2), the key and its value skipped, null returned. The walk leaves its entry out of its map; in Test, read
-    // whole, the note fails the setting.
+    // its own note (SPEC 23.1.2), the key and its value skipped, null returned. The walk leaves its entry out of its map.
     private static string? ReadSettingName(ref TinyhandReader reader, string map, ref List<string>? failures)
     {
         var name = reader.ReadStringIfPresent();
