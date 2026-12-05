@@ -14275,6 +14275,13 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     clauses bind; a parent is no clause).
   - Amended in part by R7-M26 (2026-11-14): a judged shape has no members; PrimitiveInteger's carries its row's `Parents` (Copy,
     Owned) as ancestors.
+  - Amended in part by O-639 (e) U4 (Front, 2026-12-05; Q-1098, W-487, 45be3301e and 5eb88dda9): a judged intrinsic's library declaration is indexed and
+    bound as a Contract declaration (`IntrinsicContract.BindsDeclaration`; its header, parents and Constraints, as written; no members), so
+    "KimiLibrary makes its empty shape where it registers the symbol" and the rejected "indexing the intrinsic declarations as source
+    Contracts" no longer hold. The rejected option's reason (larger, removing only the shape code) no longer holds: indexing also removes
+    the `Parents` column and the ancestor scan, and it is the one path for PrimitiveInteger's written header (S1). Callable, not judged,
+    keeps no shape and is only registered. The judgment (a conformance to K, an ancestor's included, is the capability judgment) and
+    O-153 (1a) stay.
 - **BU-154 An Origin declaration's state is private: its read members are the one read path, and its formation alone names
   `Forming`** (2026-11-10; Front, Binding; Major, behavior-preserving; H11b-0 B0; design review ACCEPT with conditions 1-5) SPEC
   15.3.1-15.3.6, 23.1.2.
@@ -27344,6 +27351,12 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Rejected: a parent list in Core.kimi (never bound: dead text, and with the arm gone no PrimitiveInteger was Copy), a column read
     by `Enumerate` alone (a second representation of refinement), a `PremiseRefines` read per kind in the capability engine, the
     nominal supplies as parents.
+  - Amended in part by O-639 (e) U4 (Front, 2026-12-05; Q-1098, W-487, 45be3301e and 5eb88dda9; behavior-preserving): the `Parents` column and
+    KimiLibrary's ancestor registration go. PrimitiveInteger's Copy and Owned are its library declaration's written parents
+    (`public contract PrimitiveInteger: Copy, Owned`, Core.kimi), which Binding binds as every Contract header (`BuildContract`), so the
+    judged shape's ancestors are the bound header's; the one representation of refinement and its readers are unchanged, and a missing
+    parent is the header's own record, which refuses the library. The rejected option "a parent list in Core.kimi" no longer holds: its
+    reason (intrinsic declarations are never bound) came from not binding the header.
 - **R7-M27 A supplied identity clause is an identity ground** (Front, 2026-11-14; R7-C2c2 c2-2, the plan's §5.0 C2 part c2; Major
   with a design review ACCEPT WITH NOTES, an implementation review ACCEPT and a final-head diff review ACCEPT by C2's group
   reviewer; RP17: the Middle's C-313 consent, round 2; RP8: T-219's one stop, Extension16's cold median, accepted by the owner's
