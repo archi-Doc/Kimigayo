@@ -191,7 +191,7 @@ public class ArchitectureRulesTest
         "Binding.AssociatedOrigins.cs:CanonicalAssociatedOrigins=1 unchanged",
         "Binding.AssociatedOrigins.cs:FactStates=1 key",
         "Binding.AssociatedTypes.Specification.cs:PathsAgree=1 declared",
-        "Binding.AssociatedTypes.Specification.cs:UnconditionalBinding=1 declared",
+        "Binding.AssociatedTypes.Specification.cs:SelectedBindings=1 declared",
         "Binding.AssociatedTypes.cs:AssociatedIdentity=1 declared",
         "Binding.AssociatedTypes.cs:AssociatedInPath=1 sufficient",
         "Binding.AssociatedTypes.cs:InheritedBindingSource=1 declared",
