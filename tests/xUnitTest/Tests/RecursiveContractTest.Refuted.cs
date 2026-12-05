@@ -61,6 +61,13 @@ public sealed partial class RecursiveContractTest
     private const string G1554V2 = "contract MyNum: Addable<Self>\nstruct V2\n    Self is MyNum\n    associate Addable<V2>.Output is V2\n    public let x: i32\n    public init(x: i32)\n        self.x = x\n    public func added(self: ref/Self, right: ref/V2) -> V2\n        return V2.init(self.x + right.x)\n";
     private const string G1554Pairs = "contract Pairs<R>\n    associate Out\n    func pair(self: ref/Self, r: ref/R) -> Self.Out\nstruct Box<T>\n    Self is Pairs<T>\n    associate Pairs<T>.Out is i32\n    public func pair(self: ref/Self, r: ref/T) -> i32 => 0\nstruct Q<T>\n    T is not Pairs<i32>\n";
 
+    // O-639 (e) U2's programs (c-gen33's growth): Succ<N>.(Count).Out is Option<N.(Count).Out>; Lift is Succ declared again.
+    private const string U2Count = "contract Count\n    associate Out\nstruct Zero\n    Self is Count\n    associate Count.Out is i32\n";
+    private const string U2Succ = "struct Succ<N>\n    N is Count\n    Self is Count\n    associate Count.Out is Option<N.(Count).Out>\n";
+    private const string U2Lift = "struct Lift<N>\n    N is Count\n    Self is Count\n    associate Count.Out is Option<N.(Count).Out>\n";
+    private const string U2Succ32 = "Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Zero>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>";
+    private const string U2Lift16 = "Lift<Lift<Lift<Lift<Lift<Lift<Lift<Lift<Lift<Lift<Lift<Lift<Lift<Lift<Lift<Lift<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Succ<Zero>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>";
+
     [Theory]
     [InlineData("r3-nconvq", G866Judges + "func g<W>(x: ref/LeafC)\n    needNotConv<LeafC, W>(x)\n", "UnprovenConstraint_Kd: needNotConv<LeafC, W>(x)")]
     [InlineData("r3-nconvqv", G866Judges + "func g<W>(x: ref/LeafC)\n    W is i64\n    needNotConv<LeafC, W>(x)\n", "")]
@@ -484,6 +491,20 @@ public sealed partial class RecursiveContractTest
     [InlineData("rv.tp2-n", "func pick<s/T>(x: s/T, y: ref/T)\n    s is ref or uniq\n    ()\nfunc f<U, W>(x: ref/U during a, y: ref/W during a)\n    ()\n    pick<ref/W during a>(x, y)\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "NoApplicableOverload_Kd: pick<ref/W during a>(x, y)")]
     [InlineData("ground-deep", "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\n    public var v: i32\nstruct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\n    public var a: A\nfunc f<T, V>(x: ref/V) -> i32\n    T is B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<L>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n    V is T.(C).X\n    return 0\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "AnalysisLimit_Kd: func f<T, V>(x: ref/V) -> i32")]
     [InlineData("ground-deepq", "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\n    public var v: i32\nstruct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\n    public var a: A\nfunc needCopy<W>(w: ref/W)\n    W is Copy\n    ()\nfunc f<T, V>(x: ref/V)\n    T is B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<L>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n    V is T.(C).X\n    needCopy(x)\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "AnalysisLimit_Kd: func f<T, V>(x: ref/V)")]
+    // O-639 (e) U2 (DECISIONS R7-M<d>; SPEC 8.2.3, 8.3.3 Limits; labels from SPEC before any run, `artifacts\units\o639-e\twins\u2\`):
+    // a written projection fact's Types are seeds of its view's table, chain roots, so c-gen33's growth written in a Contract argument reaches
+    // the closure limit in a view with an identity premise (u2-gen33f, V: dev accepted it), not at 32 Succ (u2-gen32f), nor without one
+    // (u2-gen33f-p); a failed premise is no seed (u2-cyc-seed: its four records, none added). A node two grounds of one round reach
+    // records the derivation least by declaration order, never by premise order (u2-rr = u2-rr-p, u2-rr-d = u2-rr-dp; dev decided
+    // u2-rr L and u2-rr-dp A by premise order).
+    [InlineData("u2-gen33f", U2Count + U2Succ + "contract P<X>\nfunc deep<T, U>(t: T) -> i32\n    T is U\n    T is P<Succ<" + U2Succ32 + ">.(Count).Out>\n    return 0\npublic func main() => ()\n", "AnalysisLimit_Kd: func deep<T, U>(t: T) -> i32")]
+    [InlineData("u2-gen32f", U2Count + U2Succ + "contract P<X>\nfunc deep<T, U>(t: T) -> i32\n    T is U\n    T is P<" + U2Succ32 + ".(Count).Out>\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("u2-gen33f-p", U2Count + U2Succ + "contract P<X>\nfunc deep<T>(t: T) -> i32\n    T is P<Succ<" + U2Succ32 + ">.(Count).Out>\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("u2-cyc-seed", "contract C\n    associate X\nstruct Loop\n    Self is C\n    associate C.X is Option<Self.(C).X>\ncontract P<Y>\nfunc f<T, U>(x: ref/T) -> i32\n    T is U\n    T is P<Loop.(C).X>\n    return 0\npublic func main() => ()\n", "InvalidConstraint_Kd: associate C.X is Option<Self.(C).X> | InvalidConstraint_Kd: func f<T, U>(x: ref/T) -> i32 | InvalidConstraint_Kd: T is P<Loop.(C).X>")]
+    [InlineData("u2-rr", U2Count + U2Succ + U2Lift + "func f<T, U>(t: T) -> i32\n    T is Succ<" + U2Succ32 + ">.(Count).Out\n    U is " + U2Lift16 + ".(Count).Out\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("u2-rr-p", U2Count + U2Succ + U2Lift + "func f<T, U>(t: T) -> i32\n    U is " + U2Lift16 + ".(Count).Out\n    T is Succ<" + U2Succ32 + ">.(Count).Out\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("u2-rr-d", U2Count + U2Lift + U2Succ + "func f<T, U>(t: T) -> i32\n    T is Succ<" + U2Succ32 + ">.(Count).Out\n    U is " + U2Lift16 + ".(Count).Out\n    return 0\npublic func main() => ()\n", "AnalysisLimit_Kd: func f<T, U>(t: T) -> i32")]
+    [InlineData("u2-rr-dp", U2Count + U2Lift + U2Succ + "func f<T, U>(t: T) -> i32\n    U is " + U2Lift16 + ".(Count).Out\n    T is Succ<" + U2Succ32 + ">.(Count).Out\n    return 0\npublic func main() => ()\n", "AnalysisLimit_Kd: func f<T, U>(t: T) -> i32")]
     public void AJudgmentReadsTheTypesIdentityClass(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [c2-4a]", program.Contains("func main()", StringComparison.Ordinal) ? program : program + "()", records);
 

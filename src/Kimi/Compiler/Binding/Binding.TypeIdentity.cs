@@ -127,6 +127,22 @@ public sealed partial class Binding
         return false;
     }
 
+    // R7-M<d> (SPEC 8.2.3): the class domain, where a view's requests key by identity classes: an identity premise or a projection fact
+    // (a fact with an associated projection in a part, BoundConstraint.HasAssociatedProjection) in the view's chain. RequestClasses reads
+    // it, and Supply's consult from O-639 (e) U5 (design-b3 §2.2 (2)).
+    private static bool HasClassDomain(BindingScope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Constraints is { HasTypeIdentity: true } or { HasAssociatedProjection: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // The one keep rule of what was formed under `serial` (R7-M20): kept while the scope's view is the one the serial names (-1 names
     // none). Its readers: a table built for a reading, kept only when Final and the serial is unchanged across its build (C-b, R3.1); a
     // filing, by the serial it is kept for (IdentityClosure, ForgetUnkeptClosures).
@@ -451,6 +467,7 @@ public sealed partial class Binding
                 this.identityRows.AddRange(CollectionsMarshal.AsSpan(this.identityClosed).Slice(closure.Start, closure.Count));
             }
 
+            this.AddViewSeeds(scope);
             this.ClassesOver(classes, scope, this.identityRows, rows);
             if (limited)
             {
@@ -598,8 +615,9 @@ public sealed partial class Binding
     // The one identity table builder (SPEC 8.2.3; e2-7's T(G ∪ rows)): `classes` opened for `scope`, its premises the declaration's
     // grounds (each declared identity fact of the chain, ConstraintEnvironment.DeclaredIdentityFacts; no other fact is walked: C-e) and
     // `rows` from `start`, each read by its Source (IdentityRow), then closed; its nodes are counted in IdentityClassWork. Input
-    // invariant: rows that are facts of the chain come first and are all of them, in the chain's order (innermost scope first, each
-    // environment in its order), as AddViewRows gives them; then the grounds are among those rows, and are not walked again. So a ground
+    // invariant: rows that are identity facts of the chain come first and are all of them, in the chain's order (innermost scope first,
+    // each environment in its order), as AddViewRows gives them (a view's seeds, AddViewSeeds, follow every premise row: R7-M<d>); then
+    // the grounds are among those rows, and are not walked again. So a ground
     // is applied once, and a table is built in its premises' order, which Members' index order and the premise error's groups read.
     // The caller holds the re-entry guard (identityBuilding) and owns the table; no mode: what a table holds beyond the grounds is its
     // rows.
@@ -658,10 +676,42 @@ public sealed partial class Binding
         }
     }
 
-    // One fact of an environment into a table: an available identity premise joins its sides.
+    // R7-M<d> (SPEC 8.2.3: identity holds "inside any Type (a projection's subject and Contract arguments included)"): each written fact
+    // of the view's chain (DirectFacts) with an associated projection that is no identity premise, a row whose Types its table seeds
+    // (ApplyIdentityPremise), after every premise row. A supplied fact is no seed: a Contract's clause, bound or refinement instantiated
+    // at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is O-639 (e) A3's. A failed
+    // premise is no seed (OE-13 K4 (b); SPEC 8.2.3, rule W): its error is its declaration's record, and IsFailed is the one consult's
+    // test of a written fact (AvailableConstraintFact), read here without its write. Appended to identityRows; the caller removes its range.
+    private void AddViewSeeds(BindingScope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Constraints is not { HasAssociatedProjection: true } environment)
+            {
+                continue;
+            }
+
+            foreach (var fact in environment.DirectFacts)
+            {
+                if (fact is { HasAssociatedProjection: true, Kind: not ConstraintKind.TypeIdentity } && !environment.IsFailed(fact))
+                {
+                    this.identityRows.Add(new(fact, environment, null, null, default));
+                }
+            }
+        }
+    }
+
+    // One fact of an environment into a table: an available identity premise joins its sides; R7-M<d>: a row that is no identity premise
+    // seeds its Types (IdentityClasses.Seed); it reads no availability (a seed asserts nothing).
     private void ApplyIdentityPremise(IdentityClasses classes, ConstraintEnvironment environment, BoundConstraint fact)
     {
-        if (fact is not { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
+        if (fact.Kind != ConstraintKind.TypeIdentity)
+        {
+            classes.Seed(fact);
+            return;
+        }
+
+        if (fact is not { Subject: { } subject, RequiredType: { } required })
         {
             return;
         }
