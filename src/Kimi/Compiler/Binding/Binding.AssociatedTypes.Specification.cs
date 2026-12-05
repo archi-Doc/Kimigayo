@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 // by declaration or selected by a bound reference, whose paths must agree (PathsAgree). ProjectionReading is a storage walk's reading of
 // a projection: the identity judge (ClassForm), then the specification. Reads the associated bindings (ResolveAssociated(path),
 // AssociatedInPath: Binding.AssociatedTypes) and the conformance tables.
-// Binding selection (SPEC 8.2.3 Projections, 8.5.1, 8.6.1; DECISIONS R7-M<a>): SelectedBindings, the selection of the bindings a
+// Binding selection (SPEC 8.2.3 Projections, 8.5.1, 8.6.1; DECISIONS R7-M245): SelectedBindings, the selection of the bindings a
 // projection on a constructed member denotes; ResolveAssociated's by-declaration loop, which also proves path conditions, stays a second
 // selection until O-639 (e) A4 makes ProjectionSpecification's by-declaration route its reader. Readers: the identity table's binding
 // grounds (BindingGrounds, each binding a ground of the projection node) and ContractTypeCore's Member specification (one Type).
