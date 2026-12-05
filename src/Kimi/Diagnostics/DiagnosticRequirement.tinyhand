@@ -433,7 +433,7 @@
 
   + Name="Binding.Ambiguous"
     Description="exactly one declaration or operation applies"
-    Inputs="Node"
+    Inputs="Stated"
 
 // Declared at every site (E2-3b's census): FailDuplicate's six pairwise sites (Scopes, Aliases, Contracts.Registration twice,
 // Signatures, Specializations; RecordDuplicateGroups records them), a Semantics parameter's name (Indexing), a nested container's

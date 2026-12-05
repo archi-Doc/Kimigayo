@@ -281,9 +281,9 @@ public sealed partial class DiagnosticOwnerTest
         Assert.Empty(DiagnosticRequirements.Anomalies);
         Assert.All(DiagnosticRequirements.All, static x => Assert.True(DiagnosticRequirements.TryGetDescription(x, out _), x.Name));
 
-        // PLAN G1141 (G1141-in; 88 at R0, 86 since B1 turned InvalidTypeFormation and InvalidInlineLayout Stated): the Node rows only
-        // fall, each B commit by the rows it turns Stated; a new Binding row is Stated or Declared.
-        Assert.InRange(Enum.GetValues<BindingFailure>().Count(static x => x != BindingFailure.None && DiagnosticRequirements.Inputs(x) == RequirementInputs.Node), 0, 86);
+        // PLAN G1141 (G1141-in; 88 at R0, 86 since B1 turned InvalidTypeFormation and InvalidInlineLayout Stated, 85 since B4a turned
+        // Ambiguous Stated): the Node rows only fall, each B commit by the rows it turns Stated; a new Binding row is Stated or Declared.
+        Assert.InRange(Enum.GetValues<BindingFailure>().Count(static x => x != BindingFailure.None && DiagnosticRequirements.Inputs(x) == RequirementInputs.Node), 0, 85);
         var text = """
               + Name="Syntax"
                 Description="a"
