@@ -29588,7 +29588,8 @@ Closure row of `MirCases.Branch`).
     Refuted outcomes (Enums keeps its own gate, PLAN G418), FailIterationSubject (whose spelled read moves into it) and
     FunctionReferences' fact-less pending proof. RequireConstraint takes the caller's proposition (only the object-View erasure passes
     one, `S is Owned`), kept as the record's Constraint fact. FailClauseRecord maps through `ConstraintFailureOf` and records always
-    (E2-5b); **the candidate trial publishes a Pending candidate's clause fact at the clause's verdict, BU-240's split Unknown included
+    (E2-5b), but not at a use that already holds its judged proposition (R7-M243's B5a line, PLAN G1782); **the candidate trial
+    publishes a Pending candidate's clause fact at the clause's verdict, BU-240's split Unknown included
     (TryCandidateCore; ruling 11 (a) as narrowed by ruling 12: a row the erased-argument check refutes keeps its clause's own outcome,
     which AsSelected reads)**. **The stamp's second reader (ruling 13, C-1):** AsSelected (ArgumentKinds 129) now keeps an
     acquisition-failed row whose clause fact a split converted Inapplicable, where the stale `Proof: Refuted` before made it selected
@@ -36069,6 +36070,27 @@ Replace with:
     Must stay: o5r3's five `InvalidConstraint_Kd` records and no condition record, o5r3a's records, the CliAndLsp `refuted: True` row,
     `when U is Copyy`'s records, and every record at a duplicate (o4, dup2, dup3, dup4, dup5; o4's and dup2's duplicate condition records
     are G1141-B5b's, with the skip) (`artifacts\units\g1141\design-b3.md` §4; P1 `artifacts\units\g1141\p1-b3.md`).
+  - **B5a (Q-1099, W-490, ecd4b0c07 and 6302c74da with the refresh merges 8f096b69f and 03717a6b2; F's rulings G1141-15, G1141-37, G1141-38, G1141-39, G1141-40, G1141-41, G1141-42).**
+    `UnsatisfiedConstraint` and `UnprovenConstraint` are Stated (the Node rows' ratchet 80 -> 78, set by the merge 03717a6b2). A record of the two rows names
+    as `Cause` facts the unresolved reads of its proof's own frame (a judgment frame of its use, which records the use it judges:
+    `BeginJudgment`, opened before RequireConstraintInFrame's and RequireCallVerdicts' proofs) that a recovery or a reached limit
+    decides, directly or through failures resting on them (SPEC 8.3.3 Limits: such a Refuted or Unknown judgment is the limit's
+    failure; `RestsOnRecoveryOrLimit`'s one walk, `ReachesRecoveryOrLimit`, seeded with the read), and no other read: a failed part of
+    the proposition makes the proof Error (InvalidConstraint's record), and any other failed read of that frame is evidence the proof
+    could not use (an unrooted clause, SPEC 7.5). A record made outside its use's judgment frame names none. An erasure records in its
+    Closure's frame and a construction in its call's: that frame's reads are other checks' (a Closure's body, a payload), whose records
+    stand beside, whether they failed definitely or by a recovery or a limit (SPEC 23.1.2). A proof run in its use's walk frame (a
+    direct RequireConstraint while binding, such as a conditional member's condition check in `Binding.Names`, or a Function Item's
+    clauses, FunctionItems) may read its own inputs there, a limit's included, and B5a names none of them either: no measured program
+    reaches one, and its removal is that proof's own judgment frame or its own published input. FailClauseRecord records nothing for
+    a clause whose judged proposition (the same interned `BoundConstraint`) a problem of the use already holds (PLAN G1782: the result
+    Type's formation over the obligation's proposition, a same-node input, SPEC 7.5, 8.3.1). Moves: nocheck's InternalInvariant_Kd
+    (Q13 class 4: an Internal record removed; its one UnsatisfiedConstraint_Kd stays; IterationAdapterTest); the erasure's
+    UnprovenConstraint_Kd beside a parser recovery in its Closure's body (erasep; Language +1, an Ind record dev derived;
+    CallableSignatureSelectionTest's `(n +)` row). Must stay: every other record, among them the erasure's UnprovenConstraint_Kd beside
+    a failing Closure body, pend-fn's header record beside its unrooted clause, c_constraint2's refuted `X is Copy` beside its Closure
+    payload's Origin contract and the three limit-derived records (`artifacts\units\g1141\design-b5a.md` §1, §3; P1
+    `artifacts\units\g1141\p1-b5a.md`).
   - **Rejected.** Deriving every `Cause` (C2's explanations would derive records dev rightly publishes direct, E5-15 item 1); a self-node
     `Cause` (the node's own record is always reported); a fifth fact kind for an input; a per-problem migration marker; Duplicate's later
     as `Related` (it is never shown: R7-M62's rejected second meaning of `Related`; G1141-5 item 1).
