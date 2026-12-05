@@ -756,9 +756,11 @@ public sealed partial class Binding
     // another check writes, a layer of a written Type that forms its operand's Type (a wrapper, parentheses, `owner/`) on the Type
     // node it is (RestLayersOnType, R7-V1c), whose record ValidateConstraintUses writes at that node, a check whose answer reads a
     // Limited reading (its writer's node, ReadIdentityLimit; e2-7, G1406-18 C1) on the node of its declaration's refusal, whose record
-    // RefuseProof writes (SPEC 8.3.3: reported once), and a split C-layout struct on its split Field (ValidateLayoutFragments, G1141-in
-    // B1), whose SplitCLayoutStorage record publishes direct where the Field rests on nothing else (q1a, q1e). The state change is a
-    // change signal (Invalidated; before the pass's first environment walk it moves none).
+    // RefuseProof writes (SPEC 8.3.3: reported once), a split C-layout struct on its split Field (ValidateLayoutFragments, G1141-in
+    // B1), whose SplitCLayoutStorage record publishes direct where the Field rests on nothing else (q1a, q1e), and a declaration row
+    // with an Unbound end on the failed part that left its atom unbound (UnboundCause, JudgeDeclarationRows; R7-E5 c2-con-3), on whose
+    // record, or the record it rests on (a failed Field Type's component's), the use rests. The state change is a change signal
+    // (Invalidated; before the pass's first environment walk it moves none).
     private void RestOnPart(Koto owner, Koto part)
     {
         this.Invalidated();

@@ -14,9 +14,10 @@ namespace Kimi.Compiler;
 //   (Binding.OriginClauses.Chains.cs; DECISIONS BU-62).
 // - Inputs: the completed Origin declarations, the pass's obligations, the pass's nodes with their FormedTypes rows' frames, and the proof
 //   and relation judge (Binding.OriginProof.cs, JudgeDeclarationPosition).
-// - Outputs: Origin relation records (RecordOrigin; a declaration row's and a chain's through PublishCallRelations), the derived
-//   Unsupported failure of a row with an Unbound end (UnboundCause), obligations for the clauses the judge leaves to region inference,
-//   and a local clause's row (FormLocalClause; a body relation, which A5 judges, DECISIONS R7-M66).
+// - Outputs: Origin relation records (RecordOrigin; a declaration row's and a chain's through PublishCallRelations), a row with an
+//   Unbound end resting on its atom's failed cause (UnboundCause; rule W, no failure), or the located Unsupported limit where the atom
+//   has none, obligations for the clauses the judge leaves to region inference, and a local clause's row (FormLocalClause; a body
+//   relation, which A5 judges, DECISIONS R7-M66).
 // - Invariants: a clause is taken by its owner's part only, and FailedDeclaredRelation takes no steering flag; a clause's rows are its
 //   owner's body's (a local's, or none for a declaration's); the declaration judge judges in its own frame (ExecutableBody.Declarations,
 //   DECISIONS BU-89), a judged declaration row leaves the obligations, and a row whose ends are not declaration atoms stays for the
@@ -208,8 +209,15 @@ public sealed partial class Binding
 
         foreach (var row in this.unboundRows)
         {
-            this.AddPrerequisite(row.Obligation.Use, this.UnboundCause(row.Atom) ?? row.Atom.Binder!);
-            this.Fail(row.Obligation.Use, BindingFailure.Unsupported);
+            if (this.UnboundCause(row.Atom) is { } cause)
+            {
+                this.RestOnPart(row.Obligation.Use, cause); // SPEC 23.1.2 rule W: an Unbound end's row reads only its atom's failed cause.
+            }
+            else
+            {
+                this.AddPrerequisite(row.Obligation.Use, row.Atom.Binder!);
+                this.Fail(row.Obligation.Use, BindingFailure.Unsupported);
+            }
         }
 
         this.unboundRows.Clear();
@@ -220,8 +228,8 @@ public sealed partial class Binding
     // BU-26 E3) is Binding's direct proof and forms no edge, as a relation Binding proves forms no row for A5 (2a0-D D1); region inference
     // and the rejected clauses never decide a row. A fixed-fixed row waits to be judged at once, one with an Unbound end for JudgeChains.
     // A fixed-fixed HeldResult row its premises do not entail is the located limit at its use, the written borrow layer (F's ruling
-    // O3-24), so no program is accepted on the part of a result premise no call carries; one with an Unbound end is the limit there too,
-    // resting on its atom's cause (JudgeDeclarationRows).
+    // O3-24), so no program is accepted on the part of a result premise no call carries; one with an Unbound end rests on its atom's failed
+    // cause with no record (rule W), and is the limit there too where its atom has none (JudgeDeclarationRows).
     private void CollectDeclarationRows()
     {
         var remaining = 0;

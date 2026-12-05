@@ -177,6 +177,18 @@ public partial class OriginRelationDiagnosticTest
         Assert.Equal(("ref/(ref/i32 during y.s) during b", "requires self.a outlives self.b, which is not proven"), (Text(source, error.Span), error.Label));
     }
 
+    // SPEC 23.1.2 (rule W, DECISIONS R7-M61; R7-E5 c2-con-3): a row with an Unbound end whose atom rests on a failed part reads only that
+    // part, so its use rests on the part with no failure of its own: the use has no derived record, and the part's record is its cause.
+    [Fact]
+    public void ARowAtAnUnboundOriginRestsOnTheFailedPartWithoutARecord()
+    {
+        var c = MinimalEmissionTest.Analyze(Cell + "struct D {a, b}\n    public let c: (" + Chain + ", Missing)\n        origin x.s == a\n" + Main);
+        var use = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<TypeKoto>(), static x => x.ToString() == "ref/(ref/i32 during b) during x.s");
+        Assert.Equal((BindingState.Invalid, BindingFailure.None), (use.StateOf(), use.FailureOf()));
+        Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, use));
+        Assert.Equal("Missing", Assert.Single(c.Binding.FailureCauses(use)!).Subject?.ToString());
+    }
+
     // A warm rebind judges a failed declaration's chains from reused storage: a pair reached both ways, two paths under nested
     // conditions, and a node with several records (two sources at one last edge; a meet's two failing operands at one Type occurrence).
     [Theory]
