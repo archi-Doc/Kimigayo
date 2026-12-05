@@ -56,6 +56,8 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string Wholes = "func put<T>(a: T, b: T) -> i32 => 0\nfunc put3<T>(a: T, b: T, c: T) -> i32 => 0\nfunc id<T>(value: T) -> T => value@move\nfunc stop() -> Never => $abort(\"stop\")\nfunc fr<T>(value: T, code: i32) -> (T, i32) => (value@move, code)\nfunc fr<T>(value: T, name: string) -> (i64, T) => (0, value@move)\nfunc w(c: bool, k: i64, f: [2 of i32], a2: [2 of i32], wide: Array<i64>) -> i32\n    var y: i32 = 1\n    var n32: i32 = 2\n";
 
+    private const string Placed = "func put<T>(a: T, b: T) -> i32 => 0\nfunc k(y: i32, b: ref/i32, r: ref/(i32, i32), t: (ref/(i32, i32) during b, i32), ro: ref/(ref/i32 during b, i32), fr: ref/[2 of i32], ft: ([2 of i32], i32)) -> i32\n";
+
     private const string PickArrayFirst = "func pick(values: Array<i32>) -> i32 => 0\nfunc pick<T>(value: T) -> i32 => 1\nfunc w() -> i32\n    var y: i32 = 1\n";
 
     private const string PickGenericFirst = "func pick<T>(value: T) -> i32 => 1\nfunc pick(values: Array<i32>) -> i32 => 0\nfunc w() -> i32\n    var y: i32 = 1\n";
@@ -264,6 +266,19 @@ public partial class ApplicabilityChainRegressionTest
 
     // SPEC 10.8: evidence for one slot agrees across arguments, elements and joins in every order; o18's two positions are two parts and need not agree.
     [InlineData("guard", "o01", Sources + SourcesBody + "    r = h2([y], [u@ref])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted.
+
+    // SPEC 4.3.1 Places, 14.9.2 step 2, 10.8 (PLAN G378 P0): a Tuple literal's parts meet at their place in either order (p0-1 to p0-3); typed
+    // arguments are independent evidence, so `i32` and `ref/i32` conflict (p0-4, p0-5) while Origins alone never do (p0-6, p0-7); a place with no
+    // common Type rejects (p0-8, p0-9).
+    [InlineData("guard", "p0-1", Sources + SourcesBody + "    r = h2((y, u), (y, u@ref))\n    return r\n", "")]
+    [InlineData("guard", "p0-2", Sources + SourcesBody + "    r = h2((y, u@ref), (y, u))\n    return r\n", "")]
+    [InlineData("guard", "p0-3", Sources + SourcesBody + "    r = p2(((y, u), (y, u@ref)))\n    return r\n", "")]
+    [InlineData("guard", "p0-4", Sources + SourcesBody + "    r = h2(u, u@ref)\n    return r\n", "NoApplicableOverload_Kd: r = h2(u, u@ref)")]
+    [InlineData("guard", "p0-5", Sources + SourcesBody + "    r = h2(u@ref, u)\n    return r\n", "NoApplicableOverload_Kd: r = h2(u@ref, u)")]
+    [InlineData("guard", "p0-6", Sources + SourcesBody + "    r = h2(u@ref, v@ref)\n    return r\n", "")]
+    [InlineData("guard", "p0-7", Sources + SourcesBody + "    r = h2(v@ref, u@ref)\n    return r\n", "")]
+    [InlineData("guard", "p0-8", Sources + SourcesBody + "    r = h2((y, u), (y, b))\n    return r\n", "NoApplicableOverload_Kd: r = h2((y, u), (y, b))")]
+    [InlineData("guard", "p0-9", Sources + SourcesBody + "    r = h2((y, b), (y, u))\n    return r\n", "NoApplicableOverload_Kd: r = h2((y, b), (y, u))")]
     [InlineData("guard", "o02", Sources + SourcesBody + "    r = h2([u@ref], [y])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted.
     [InlineData("guard", "o03", Sources + SourcesBody + "    r = p2(([y], [u@ref]))\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted.
     [InlineData("guard", "o04", Sources + SourcesBody + "    r = p2(([u@ref], [y]))\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted.
@@ -586,6 +601,15 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G924", "t-fn1", Wholes + "    let r = id([func [] (v: i64) -> i64 => v])\n    return 0\n", "UnboundTypeArgument_Kd: let r = id([func [] (v: i64) -> i64 => v]) | ...")]
     [InlineData("G924", "pick-a", PickArrayFirst + "    let r = pick([y, 1])\n    return r\n", "")]
     [InlineData("G924", "pick-g", PickGenericFirst + "    let r = pick([y, 1])\n    return r\n", "")]
+
+    // SPEC 4.3.1 Places, 10.2 Temporaries (PLAN G378): a standing `ref/U` binding gives a rule-B literal its Type under the `ref` layer, at the root
+    // (b1-r), at a nested place (b1-n) and with an Origin-carrying part (b1-o); a standing fixed array makes a list literal a fixed array of its
+    // length (bullet 2: r1-n, and under a `ref` layer r1-m).
+    [InlineData("guard", "b1-r", Placed + "    return put(r, (1, 2))\n", "")]
+    [InlineData("guard", "b1-n", Placed + "    return put(t, ((1, 2), 3))\n", "")]
+    [InlineData("guard", "b1-o", Placed + "    var q: i32 = 1\n    return put(ro, (q@ref, 2))\n", "")]
+    [InlineData("guard", "r1-n", Placed + "    return put(ft, ([y, y], 1))\n", "")]
+    [InlineData("guard", "r1-m", Placed + "    return put(fr, [y, y])\n", "")]
     public void ASlotTakesItsWholesInOneMeet(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 

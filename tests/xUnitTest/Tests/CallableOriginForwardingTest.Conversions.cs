@@ -121,6 +121,12 @@ public partial class CallableOriginForwardingTest
 
     private const string PairFgh = "func pair<T>(x: T, y: T) -> i32 => 0\nfunc tri<T>(x: T, y: T, z: T) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32, c: ref/i32, f: ((ref/(ref/i32 during b) during a) -> i32) -> i32, g: ((ref/(ref/i32 during c) during a) -> i32) -> i32, h: ((ref/(ref/i32 during c) during a) -> i32) -> i32) -> i32\n    origin c outlives b\n";
 
+    private const string PairWhole = "func pair<T>(x: T, y: T) -> i32 => 0\nenum E<T>\n    P(T, T)\nfunc k(q: bool, a: ref/i32, b: ref/i32, c: ref/i32, f: " + FnB + ", g: " + FnC + ", t: (" + FnC + ", i32), t2: (" + FnC + ", i32), tb: (" + FnB + ", i32)) -> i32\n";
+
+    private const string ContraWhole = "func pair<T>(x: T, y: T) -> i32 => 0\nfunc tri<T>(x: T, y: T, z: T) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32, c: ref/i32, f: (ref/i32 during a) -> i32, g: (ref/i32 during b) -> i32, t: ((ref/i32 during a) -> i32, i32), tc: ((ref/i32 during c) -> i32, i32), u: ((ref/i32 during b) -> i32, i32)) -> i32\n";
+
+    private const string LocalPair = "func id2<T>(a: T, b: T) -> T => a@move\nfunc k(b: ref/i32, t: (ref/i32 during b, i32)) -> i32\n    var m: i32 = 1\n";
+
     private const string SolveDeclarations = "func ord<T>(a: T, b: (T, i32)) -> i32 => 0\nfunc dro<T>(b: (T, i32), a: T) -> i32 => 0\nfunc identity<T>(v: T) -> T => v@move\nfunc k(x: i64, f: bool) -> i32\n";
 
     private const string InvariantSlots = "func inv<T>(s: uniq/T, v: T) -> i32 => 0\nfunc vni<T>(v: T, s: uniq/T) -> i32 => 0\nfunc two<T>(s: uniq/T, t: uniq/T) -> i32 => 0\nfunc k(p: uniq/(ref/i32 during a), q: uniq/(ref/i32 during b), w: ref/i32 during b, n: uniq/i32) -> i32\n";
@@ -1020,10 +1026,36 @@ public partial class CallableOriginForwardingTest
     [Theory]
     // SPEC 10.8 (PLAN G378): the solution is the meet of the covariant bindings whatever the argument order. slot1cba is the first order. g378n: slot1's
     // clauses leave the fit unproven in this order too.
-    [InlineData("I3", "g378a", PairFgh + "    origin b outlives a\n    return pair(g@move, f@move)\n", "", Explicit = true)]
-    [InlineData("I3", "g378b", PairFgh + "    origin b outlives a\n    return tri(g@move, h@move, f@move)\n", "", Explicit = true)]
-    [InlineData("I3", "g378c", PairFgh + "    origin b outlives a\n    return tri(g@move, f@move, h@move)\n", "", Explicit = true)]
+    [InlineData("guard", "g378a", PairFgh + "    origin b outlives a\n    return pair(g@move, f@move)\n", "")]
+    [InlineData("guard", "g378b", PairFgh + "    origin b outlives a\n    return tri(g@move, h@move, f@move)\n", "")]
+    [InlineData("guard", "g378c", PairFgh + "    origin b outlives a\n    return tri(g@move, f@move, h@move)\n", "")]
     [InlineData("guard", "g378n", PairFgh + "    return pair(g@move, f@move)\n", "UnprovenOriginContract_Kd: return pair(g@move, f@move)")]
+
+    // SPEC 4.3.1 Places, 10.5.1, 10.8 (PLAN G378): a whole's formed Type is one of its slot's bindings, so its parts' Origins meet the slot's other
+    // bindings in either order, in a call (w-a, w-b) as in a construction (e-a); FnB used as FnC needs `(b and c)` at param-of-param, which `origin b
+    // outlives a` proves, and w-n without it keeps the record. A place whose parts differ only in a contravariant Origin gives no binding (b2*, C1's
+    // interim until G443), and a single typed part differing from the standing binding keeps its record after selection (c-1, c-1r; the typed twin
+    // c-1t). a5-*: the result carries the local Loan in both orders. n4: a literal beside a typed part at one place forms no binding yet.
+    [InlineData("I3", "w-a", PairWhole + CBA + "    return pair(t@move, (f@move, 2))\n", "", Explicit = true)]
+    [InlineData("I3", "w-b", PairWhole + CBA + "    return pair((f@move, 2), t@move)\n", "", Explicit = true)]
+    [InlineData("guard", "w-g", PairWhole + CBA + "    return pair(tb@move, (g@move, 2))\n", "")]
+    [InlineData("guard", "w-n", PairWhole + CB + "    return pair(t@move, (f@move, 2))\n", "UnprovenOriginContract_Kd: return pair(t@move, (f@move, 2))")]
+    [InlineData("guard", "w-o", "func h2<T>(a: T, b: T) -> i32 => 0\nfunc k(b: ref/i32, c: ref/i32, t: (ref/i32 during b, i32), r: ref/i32 during c) -> i32\n" + CB + "    return h2(t, (r, 2))\n", "")]
+    [InlineData("I3", "e-a", PairWhole + CBA + "    let e = E.P(t@move, (f@move, 2))\n    return 0\n", "", Explicit = true)]
+    [InlineData("guard", "e-g", PairWhole + CBA + "    let e = E.P(tb@move, (g@move, 2))\n    return 0\n", "")]
+    [InlineData("G378", "n4", PairWhole + CBA + "    return pair(t@move, if q => t2@move else => (f@move, 2))\n", "", Explicit = true)]
+    [InlineData("guard", "b2-a", ContraWhole + "    return tri(t@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(t@move, (f@move, 1), (g@move, 2))")]
+    [InlineData("guard", "b2-b", ContraWhole + "    return tri(t@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(t@move, (g@move, 2), (f@move, 1))")]
+    [InlineData("guard", "b2v-a", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(tc@move, (f@move, 1), (g@move, 2))")]
+    [InlineData("guard", "b2v-b", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(tc@move, (g@move, 2), (f@move, 1))")]
+    [InlineData("guard", "c-1", ContraWhole + "    return pair(t@move, (g@move, 2))\n", "UnprovenOriginContract_Kd: return pair(t@move, (g@move, 2))")]
+    [InlineData("guard", "c-1r", ContraWhole + "    return pair((g@move, 2), t@move)\n", "UnprovenOriginContract_Kd: return pair((g@move, 2), t@move)")]
+    [InlineData("guard", "c-1v", ContraWhole + "    origin c outlives b\n    return pair(tc@move, (g@move, 2))\n", "")]
+    [InlineData("guard", "c-1t", ContraWhole + "    return pair(t@move, u@move)\n", "Unsupported_Kd: return pair(t@move, u@move)")]
+    [InlineData("guard", "a5-v", LocalPair + "    let x = id2(t, (m@ref, 2))\n    return x.0@follow\n", "")]
+    [InlineData("guard", "a5-vr", LocalPair + "    let x = id2((m@ref, 2), t)\n    return x.0@follow\n", "")]
+    [InlineData("guard", "a5-i", LocalPair + "    let x = id2(t, (m@ref, 2))\n    m = 3\n    return x.0@follow\n", "ComparisonLoanConflict_Kd: m = 3")]
+    [InlineData("guard", "a5-ir", LocalPair + "    let x = id2((m@ref, 2), t)\n    m = 3\n    return x.0@follow\n", "ComparisonLoanConflict_Kd: m = 3")]
 
     // SPEC 10.8, 10.5.4: arguments are processed together, in any order; conflicting structure evidence rejects in either order.
     [InlineData("guard", "ord1", SolveDeclarations + "    return ord(x, (identity(1), 2))\n", "")]
