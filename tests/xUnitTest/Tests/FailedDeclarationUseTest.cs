@@ -112,20 +112,35 @@ public sealed class FailedDeclarationUseTest
     // and `v.n` (cycf-I, dev's located `Unsupported_Kd` for a valid form) rest; bnopen-gn-I's refutation replaces dev's InvalidConstraint_Kd.
     // A Field whose own slot failed, read through the heir (bnopen-ff-I; F's C8 ruling 33): the walk names no stored slot (FieldOwner's
     // Index none), so the use is no Field Place of no Type and rests, as on dev; open-ff-I, its base stored, is the Field Place (PLAN G1184).
+    // G1141-in B1 (DECISIONS Q13 class 4; SPEC 6.2.2, 23.1.2): a struct's record over its failed base clause names it (derived; y3's form,
+    // InvalidTypeFormation_Kd -1 each), a clause over a failed parent names it as its input (derived), and an inheritance cycle keeps one
+    // record, at the clause that closes the walk (rule C; the cycles -3, G's -1). A cycle with a sealed member keeps the sealed base's record
+    // and the cycle's (m2x, a must-stay row).
     [Theory]
-    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("struct L0<X>\n    public var n: Missing\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd UnresolvedBinding_Kd")]
+    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public var n: Missing\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "InvalidTypeFormation_Kd UnresolvedBinding_Kd")]
     [InlineData("open struct L0<X>\n    public var n: Missing\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.n\n", "UnresolvedBinding_Kd")]
-    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(v: uniq/A<i32>)\n    v.n = 1\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(a: A<i32>) -> i32 => a.n\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("struct L0<X>\n    public var n: i32 = 0\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base() => ()\nfunc t() -> i32 => A<i32>.init().n\n", "InvalidConstraint_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("struct L0<X>\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base(1) => ()\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd NoApplicableOverload_Kd")]
-    [InlineData("contract Flag\nstruct L0<X>\n    public func need<T>(self: ref/Self, x: T) -> i32\n        T is Flag\n        return 0\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.need(1)\n", "InvalidTypeFormation_Kd InvalidTypeFormation_Kd UnsatisfiedConstraint_Kd")]
-    [InlineData("open struct A : B\n    public init() : base() => ()\nopen struct B : A\n    public init() => ()\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("open struct A : B\nopen struct B : A\n    public var n: i32 = 0\nfunc t(v: ref/A) -> i32 => v.n\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
-    [InlineData("open struct G<T> : G<Option<T>>\n    public init() : base() => ()\n", "InvalidInlineLayout_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(v: uniq/A<i32>)\n    v.n = 1\n", "InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public var n: i32 = 0\nopen struct A<X> : L0<X>\nfunc t(a: A<i32>) -> i32 => a.n\n", "InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public var n: i32 = 0\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base() => ()\nfunc t() -> i32 => A<i32>.init().n\n", "InvalidConstraint_Kd InvalidTypeFormation_Kd")]
+    [InlineData("struct L0<X>\n    public init() => ()\nopen struct A<X> : L0<X>\n    public init() : base(1) => ()\n", "InvalidTypeFormation_Kd NoApplicableOverload_Kd")]
+    [InlineData("contract Flag\nstruct L0<X>\n    public func need<T>(self: ref/Self, x: T) -> i32\n        T is Flag\n        return 0\nopen struct A<X> : L0<X>\nfunc t(v: ref/A<i32>) -> i32 => v.need(1)\n", "InvalidTypeFormation_Kd UnsatisfiedConstraint_Kd")]
+    [InlineData("open struct A : B\n    public init() : base() => ()\nopen struct B : A\n    public init() => ()\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd")]
+    [InlineData("open struct A : B\nopen struct B : A\n    public var n: i32 = 0\nfunc t(v: ref/A) -> i32 => v.n\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd")]
+    [InlineData("open struct G<T> : G<Option<T>>\n    public init() : base() => ()\n", "InvalidInlineLayout_Kd InvalidTypeFormation_Kd")]
+    [InlineData("struct A : B\nopen struct B : A\n", "InvalidInlineLayout_Kd InvalidInlineLayout_Kd InvalidTypeFormation_Kd InvalidTypeFormation_Kd")]
     public void AReaderOfAnHeirsFailedBaseRestsAndKeepsItsIndependentRecords(string declarations, string codes)
         => Assert.Equal(codes, string.Join(' ', Codes(declarations)));
+
+    // SPEC 6.2.2, 23.1.2 (G1141-in B1, rule C): a base cycle's one record is at the clause that closes the node-order walk (B's clause; an
+    // earlier outside heir moves it to A's, m2o), and a sealed base's record shows the base it judged as its related declaration, beside
+    // the cycle's record at the same clause (m2x).
+    [Theory]
+    [InlineData("open struct A : B\n    public init() : base() => ()\nopen struct B : A\n    public init() => ()\n", "InvalidInlineLayout_Kd@1:6 | InvalidInlineLayout_Kd@3:6 | InvalidTypeFormation_Kd@3:17")]
+    [InlineData("open struct X : B\nopen struct A : B\nopen struct B : A\n", "InvalidInlineLayout_Kd@2:6 | InvalidTypeFormation_Kd@2:17 | InvalidInlineLayout_Kd@3:6")]
+    [InlineData("struct A : B\nopen struct B : A\n", "InvalidInlineLayout_Kd@1:1 | InvalidInlineLayout_Kd@2:6 | InvalidTypeFormation_Kd@2:17 <- 1:1 | InvalidTypeFormation_Kd@2:17")]
+    public void ABaseCyclesRecordIsAtTheClauseThatClosesTheWalk(string declarations, string sites)
+        => Assert.Equal(sites, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations));
 
     // SPEC 15.3.3, 23.1.2 (H11b-0 B1): a failed Origin clause fails itself, not its owner or the declaration's other clauses, so a
     // program's records are its twin's (the clause repaired or removed) beside the clause's own: each check of the owner, its members and

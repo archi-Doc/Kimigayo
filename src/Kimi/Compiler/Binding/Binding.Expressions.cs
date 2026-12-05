@@ -475,8 +475,9 @@ public sealed partial class Binding
                 this.BindContainedDeclarations(container, scope);
                 if (LengthSlot(container) is { } slot)
                 {
-                    this.AddPrerequisite(node, slot); // A slot the parser reported as misplaced explains the failure.
-                    return this.Fail(node, BindingFailure.InvalidTypeFormation);
+                    // A slot the parser reported as misplaced is the failure's input, and the node's part its readers' Node-row walks follow.
+                    this.AddPrerequisite(node, slot);
+                    return this.Record(node, BindingFailure.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
                 }
 
                 return Complete(node, container.BoundSymbol?.Type ?? BoundType.Unit);

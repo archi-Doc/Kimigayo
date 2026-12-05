@@ -13,6 +13,7 @@ namespace XunitTest;
 public class DependencyConfigurationTest
 {
     private const string LlvmBinRemoved = "LlvmBin was removed: Kimi carries its toolchain. Remove the LlvmBin setting.";
+    private const string KotonohaArrayRemoved = "KotonohaArray is no longer supported. Replace it with Dependencies using PackageId, PackageVersion and a Project or Package source.";
     private const string OutputKindNote = "OutputKind must be Application or Library.";
     private const string SupplyNote = "NativeLibraries requires nonempty logical names; ContractId must be nonempty and Sha256 must be 64 hexadecimal digits when present.";
     private const string RequirementNote = "NativeRequirements entry 'codec' requires Kind \"static\" or \"import\"; ContractId must be nonempty and Sha256 must be 64 hexadecimal digits when present.";
@@ -26,7 +27,6 @@ public class DependencyConfigurationTest
     [InlineData("Dependencies={Math={PackageId=\"example.math\" PackageVersion=\"1\" Project=\"M.kimiproj\" Package=\"M.kimipkg\"}}")]
     [InlineData("Dependencies={Kimi={PackageId=\"example.core\" PackageVersion=\"1\"}}")]
     [InlineData("Dependencies={Math={PackageId=\"example.math\" PackageVersion=\"1\"} Math={PackageId=\"example.math\" PackageVersion=\"2\"}}")]
-    [InlineData("KotonohaArray={{Name=\"Math\" Version=\"1\"}}")]
     [InlineData("PackageId=\"a-\" PackageVersion=\"1\"")]
     [InlineData("PackageId=\"1a\" PackageVersion=\"1\"")]
     [InlineData("PackageId=\"a\" PackageVersion=\"v 1\"")]
@@ -104,15 +104,25 @@ public class DependencyConfigurationTest
         Assert.Equal(expected.Order(StringComparer.Ordinal), failures.Order(StringComparer.Ordinal));
     }
 
-    // ProjectFile's removed settings (Tatara B6b5, decision 20): each, whatever its value, fails the load with its own note, one per
-    // setting (SPEC 23.1.2: they are independent).
+    // IMPL 20.2 (PLAN G1253): a name that is no setting, a removed one included (Tatara B6b5, decision 20), fails the load with its note
+    // at each occurrence, whatever its value, which is never read; it is never a repeated setting, and every other element is still
+    // walked (SPEC 23.1.2: they are independent). Names compare ordinally. KotonohaArray is no IMPL 20.2 setting: a removed name whose
+    // note names its replacement, with any value (n5 empty, n6 a valid element, a5 an ill-typed one). Fail-before: n1-n3 and n5 loaded;
+    // n4 was "Duplicate Foo setting." alone; n6 had the two notes in the other order; a5 also had an ill-typed element's note.
     [Theory]
     [InlineData("NativeBindings={}", new[] { NativeConfiguration.SupersededBindings })]
     [InlineData("NativeBindings={\"x86_64-pc-windows-msvc\"={codec=\"codec.lib\"}}", new[] { NativeConfiguration.SupersededBindings })]
     [InlineData("LlvmBin=\"C:/llvm/bin\"", new[] { LlvmBinRemoved })]
     [InlineData("LlvmBin=null", new[] { LlvmBinRemoved })]
     [InlineData("Targets={\"x86_64-pc-windows-msvc\"} LlvmBin=\"C:/llvm/bin\" NativeBindings={}", new[] { LlvmBinRemoved, NativeConfiguration.SupersededBindings })]
-    public void ARemovedSettingFailsTheLoad(string source, string[] notes)
+    [InlineData("Foo=1", new[] { "Unknown setting: Foo" })]
+    [InlineData("Targets={\"t\"} Foo=1 Bar={a=1}", new[] { "Unknown setting: Foo", "Unknown setting: Bar" })]
+    [InlineData("targets={\"t\"}", new[] { "Unknown setting: targets" })]
+    [InlineData("Foo=1 Foo=2", new[] { "Unknown setting: Foo", "Unknown setting: Foo" })]
+    [InlineData("KotonohaArray={}", new[] { KotonohaArrayRemoved })]
+    [InlineData("KotonohaArray={{Name=\"Math\" Version=\"1\"}} LlvmBin=\"x\"", new[] { KotonohaArrayRemoved, LlvmBinRemoved })]
+    [InlineData("KotonohaArray={5 {Name=\"Math\" Version=\"1\"}}", new[] { KotonohaArrayRemoved })]
+    public void ANameThatIsNotASettingFailsTheLoad(string source, string[] notes)
     {
         Assert.Equal(notes, Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures);
     }
@@ -155,6 +165,7 @@ public class DependencyConfigurationTest
     [InlineData("2=\"a\" Dependencies=5", "A setting name in the project file must be a name.", "Dependencies must be a map.")]
     [InlineData("LlvmBin=\"x\" Dependencies=5", LlvmBinRemoved, "Dependencies must be a map.")]
     [InlineData("PackageId=5", "PackageId has an ill-typed value.")]
+    [InlineData("Foo=1 PackageId=5", "Unknown setting: Foo", "PackageId has an ill-typed value.")]
     [InlineData("Optimization={a=1} Test={DiagnosticCount=\"x\"}", "Optimization has an ill-typed value.", "Test has an ill-typed value.")]
     [InlineData("LlvmBin=\"x\" Optimization={a=1}", LlvmBinRemoved, "Optimization has an ill-typed value.")]
     [InlineData("Test=5", "Test must be a map.")]
@@ -209,7 +220,6 @@ public class DependencyConfigurationTest
     [InlineData("Alias={5 6}", "Alias element 1 has an ill-typed value.", "Alias element 2 has an ill-typed value.")]
     [InlineData("PackageSources={5 {PackageId=\"a\"}}", "PackageSources element 1 has an ill-typed value.", "PackageSources entries require either Store or PackageId, PackageVersion and Package.")]
     [InlineData("TestSources={5 \"*.kimi\"}", "TestSources element 1 has an ill-typed value.", "TestSources requires explicit project-relative paths without globs.")]
-    [InlineData("KotonohaArray={5 {Name=\"Math\" Version=\"1\"}}", "KotonohaArray element 1 has an ill-typed value.", "KotonohaArray is no longer supported. Replace it with Dependencies using PackageId, PackageVersion and a Project or Package source.")]
     [InlineData("Targets={5 \"t\"}", "Targets element 1 has an ill-typed value.")]
     [InlineData("NativeLibraries={t={5 {Name=\"codec\" Input=\"a.lib\"}}}", "NativeLibraries target 't' record 1 has an ill-typed value.", "NativeLibraries entry 'codec' requires Kind \"static\" or \"import\" after requirement expansion.")]
     [InlineData("NativeLibraries={t={{Name=\"codec\" Input=\"a.lib\"} {Name=\"codec\" Kind=\"static\" Input=\"b.lib\"}}}", "Duplicate native entry: t/codec")]
@@ -505,15 +515,6 @@ public class DependencyConfigurationTest
     }
 
     [Fact]
-    public void LegacyProgrammaticReferencesCannotBeSilentlyIgnored()
-    {
-        var c = Compilation.CreateForTest();
-        c.Project.ProjectFile.KotonohaArray = [new() { Name = "Math", Version = "1" }];
-        Assert.False(c.Prepare(TargetProfile.Windows.Target));
-        Assert.Contains(TestDiagnostics.Of(c), x => x.Code == nameof(DiagnosticCode.InvalidDependencyConfiguration_Kd));
-    }
-
-    [Fact]
     public async Task CheckingNoLoadedProjectsFails()
     {
         var solution = new Solution(Compilation.CreateForTest().Kimigayo);
@@ -535,7 +536,10 @@ public class DependencyConfigurationTest
     [InlineData("Dependencies={Math={PackageId=\"a\" PackageVersion=\"1\"} math={PackageId=\"a\" PackageVersion=\"2\"}}")]
     [InlineData("Dependencies={Math={PackageId=\"a\" PackageVersion=\"1\"}} TestDependencies={Math={PackageId=\"a\" PackageVersion=\"1\"}}")]
     [InlineData("PackageSources={{Store=\"packages\"} {PackageId=\"a\" PackageVersion=\"1\" Package=\"a.kimipkg\"}}")]
-    [InlineData("KotonohaArray={} Dependencies={} TestSources={\"missing.kimi\"}")]
+    [InlineData("Alias={} Dependencies={} TestSources={\"missing.kimi\"}")]
+
+    // IMPL 20.2: every setting written once loads and round-trips, so every setting has its row in the walk's table.
+    [InlineData("OutputKind=\"Application\" Targets={\"x86_64-pc-windows-msvc\"} PackageId=\"example.every\" PackageVersion=\"1.0.0\" LangVersion=\"0.0.2\" Alias={\"Kimi.Console\"} CompileTimeSettings={Tracing={Bool=true}} Dependencies={} PackageSources={} TestSources={} TestDependencies={} TestProjectId=\"every\" Test={Timeout=\"1s\"} NativeRequirements={} NativeLibraries={} Optimization=\"O0\" OutputPath=\"out/every.ll\"")]
     [InlineData("Dependencies=\n  Math={PackageId=\"example.math\" PackageVersion=\"1\" Project=\"../Math/Math.kimiproj\"}\n")]
     [InlineData("NativeRequirements={\"x86_64-pc-windows-msvc\"={codec={Kind=\"static\" ContractId=\"example.codec.v1\"}}}")]
     [InlineData("NativeRequirements={\"x86_64-pc-windows-msvc\"={codec={Kind=\"import\" Sha256=\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}} NativeLibraries={\"x86_64-pc-windows-msvc\"={codec={Input=\"native/codec.lib\" Sha256=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}")]
