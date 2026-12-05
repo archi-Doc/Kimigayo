@@ -431,7 +431,7 @@ public sealed partial class Binding
 
                 foreach (var identity in path.Contract.Contract!.RequirementStorage)
                 {
-                    if (identity.Contract == path.Contract && identity.Symbol.Declaration is FunctionKoto)
+                    if (path.Contract.Contract!.Declares(identity) && identity.Symbol.Declaration is FunctionKoto)
                     {
                         this.BindHeader(identity.Symbol);
                         this.IdentifyRequirement(path, identity);
@@ -503,7 +503,7 @@ public sealed partial class Binding
             var self = this.ConformanceSelf(path);
             foreach (var identity in path.Contract.Contract!.RequirementStorage)
             {
-                if (identity.Contract != path.Contract || identity.Symbol.Declaration is not FunctionKoto requirement ||
+                if (!path.Contract.Contract!.Declares(identity) || identity.Symbol.Declaration is not FunctionKoto requirement ||
                     (run.Owner >= 0 && !this.SourceOf(run.Owner, path, identity.Symbol)))
                 {
                     continue;

@@ -80,6 +80,17 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
     }
 
+    // SPEC 8.5.2, 8.4.3, 8.9.2 (PLAN G1804; DECISIONS R7-M30): an inherited associated Type is read on its ancestor's row at the subject,
+    // so `T.Output` under `T is PA` (`contract PA: Addable<Self>`) is `Addable<T>`'s one Output, which PA's clause makes T, and `need<T>()`
+    // proves `T is Marker` (b1-assoc; it was AmbiguousBinding_Kd 9:5 with PA's key `Addable<Self>.Output` beside `Addable<T>.Output`,
+    // and InvalidConstraint_Kd 10:5 at `need<T>()`). One declaration under two bindings stays two associated Types (b1r-assoc-args-i;
+    // 8.5.1), so the unqualified name is ambiguous (it had a third, PA's key).
+    [Theory]
+    [InlineData("b1-assoc", "contract Marker\ncontract PA: Addable<Self>\n    Self.(Addable<Self>).Output is Self\nfunc need<X>()\n    X is Marker\n    ()\nfunc f<T>()\n    T is PA\n    T.Output is Marker\n    need<T>()\n", "")]
+    [InlineData("b1r-assoc-args-i", "contract Marker\ncontract PA: Addable<Self>\n    Self.(Addable<Self>).Output is Self\nfunc f<T>()\n    T is PA\n    T is Addable<i32>\n    T.Output is Marker\n    ()\n", "AmbiguousBinding_Kd 7:5 T.Output, Addable<T>.Output, Addable<i32>.Output")]
+    public void AnInheritedAssociatedTypeIsReadOnItsAncestorsRow(string id, string program, string records)
+        => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "public func main() => ()\n"))));
+
     [Theory]
     [InlineData("i32", 1)]
     [InlineData("i64", 2)]
