@@ -36145,6 +36145,31 @@ Replace with:
     `Succ` chain passes the closure limit; the Refuted projection input keeps its record at `NoItem.(HasItem).Item`). Guards: u2-gen32f,
     u2-gen33f-p, u2-cyc-seed. `TypeDagScalingTest`'s `AViewWithoutAnIdentityPremiseFilesReadingsAsTheIdentityDomain` is
     `AViewWithProjectionFactsBuildsClasses` (the plain view builds classes, within the row's factors); no pinned count moves.
+- **R7-M249 A Closure's callback slot publishes a body region's value in every case where every occurrence exists in every case and the value is one in every case (PLAN G1801)** (Middle with the Front; 2026-12-05; Major, an acceptance mover (class 1); Q-1100, D-1691; design `artifacts/units/r5-case-b/design.md` r4, its recheck ACCEPT WITH CONDITIONS, the re-scope read SIMPLIFY and M's rulings 4-7 with the RP17 recheck `rp17/recheck-fix.md`; 095ae1a745, f7f9792fbd, e555924de, cfbaad2ae) SPEC 8.15.2, 15.3.5, 15.3.6, 15.8.2. Builds on R7-M185, R7-M186 and R7-M247.
+  - **Rule.** LocalRegions.Types' Resolve reads each region of a Closure's body at its position in the published root (PositionOf:
+    OriginDeclarations' OccurrenceOf, one walk per region per root, returns `RegionPosition(At, EveryCase)`, EveryCase where no
+    occurrence is a pair layer's outer slot or reached through a declared Type's Origin argument or a held slot, which are not read
+    through their storage). At a contravariant position with EveryCase, PositionValue publishes the region's value in
+    the case with no borrow: a region variable's `RegionValue(origin, PairBinderMask)` where its two ends are one Origin, a call's open
+    region's `SourcesValue(origin, 0)`, only where that is its value in every case (OneValueInEveryCase: each source or upper entry
+    absent at case 0 is proven at its own Condition to outlive it, over fixed atoms). Every other position (covariant; invariant; an
+    occurrence at a pair slot), a region with no answer yet, a case with no value, and values that differ by case keep the earlier
+    reading (`RegionValue(origin)`, `SourcesValue(origin, every source)`).
+    Retention's AddRegionMeet reads the sources' meet through SourcesValue (behavior unchanged).
+  - **Reason.** rv-a (I where s is owner, labelled blind) was accepted: the callback slot published the case-free meet `o` of r's
+    entries, while SPEC gives `static` in every case (8.15.2: cases are never merged; 15.3.6; 15.8.2). Each occurrence that exists in
+    every case requires the relation in every case against the value in that case, so a value that is the region's value in every
+    case is exact and never shorter than the earlier one. rv-a, tw-pub-meet and tw-call-opt-w (a call region) now get
+    UnprovenOriginRelation_Kd at `v` (DECISIONS Q13); every V twin and guard is unchanged, tw-decl-v (a declared Type's argument at its
+    pair parameter's slot) and RP17's tw-rp-arg-v, tw-rp-argcall-v, tw-rp-arg-w-v and tw-rp-argcall-w-v included.
+  - **Rejected.** r2's limit arms (they reject unused V twins that the earlier reading accepts soundly: tw-2b-v, tw-na-c-v); r4's
+    per-binder weakest cases (First/Second numbering: no labelled program moves under them, and every design finding sat there);
+    per-case Origins in a Type (O-653 (C)); the case-0 value in every case (RP17: tw-rp-arg-v and tw-rp-argcall-v, V, where the
+    value and a caller's argument differ by case).
+  - **Open.** PLAN G1801's kept parts, among them the values that differ by case at an unconditional callback slot (tw-differ,
+    tw-call-opt, tw-call-opt-var, tw-rp-arg, tw-rp-argcall; I, accepted; r5-case-c's O-653 (A) limit), tw-decl0 (I, accepted: rv-a through a declared Type's Origin argument) and
+    tw-call-differ (I, accepted: a call region whose source is a direct pair-slot parameter); O-653 (A)'s limit follows as its own
+    commit or unit.
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
