@@ -35754,6 +35754,15 @@ Replace with:
   - **c2-con-3 (B).** A check S8 clears writes `Rest(node, part)` and records nothing (rule W, R7-M61): R2 (FailOperator) and the
     writers whose pairs are all before and equal. IsDerived's arm 1 stays as dev's for R1' (unexercised), each writer with a differing
     or after pair (per writer, E5-8) and arm 5's four unpaired inputs, under the PLAN row (E5-27 items 2-5).
+  - **c2-con-3 (B; Q-1083, D-1666; design-c2con3 accepted by F's E5-29, narrowed by E5-30), superseding the bullet above.** After
+    G1141-in R0, a check that read a failed part converts by rule W (`RestOnPart`, no failure) only where its row stays Node through
+    G1141-in: the Unsupported stand-in at OriginClauses' `JudgeDeclarationRows`, where a declaration row with an Unbound end rests on
+    its atom's failed cause (`UnboundCause`) with no record, and stays the located limit where the atom has none (S8: 114/0, all before
+    and equal). Its derived Unsupported records at those uses go; no published record moves. Specializations' RestsOn and
+    BindFunction's specialization arm: c2-con-3b (BindFunction fails every specialization the table does not hold, so the verdict's
+    form is decided first; E5-30 item 2). R2, the other InvalidConstraint writers S8 cleared, R1' and the differing pairs go to
+    G1141-in (Contracts 460 to B4, the rest to B5b), whose Stated rows are judged by their own Causes (`InputsOf`). The Cause row is
+    withdrawn. Arms 1 and 5 stay in `RestsOnNodeInputs` until c2-rw.
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
