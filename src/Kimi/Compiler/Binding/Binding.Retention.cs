@@ -732,7 +732,7 @@ public sealed partial class Binding
             return; // A region is read once per retention computation (the owner's O-426 (a); the Front's C1).
         }
 
-        // The value and the sources' meet below are case-free (RegionValue; LocalRegionSources' every entry): their edges' explicit 0
+        // The value and the sources' meet below are case-free (RegionValue; SourcesValue over every source): their edges' explicit 0
         // is no contract claim that they hold in every Semantics case (PLAN G1801; R7-M185 Open).
         if (this.RegionValue(origin) is { } value)
         {
@@ -742,14 +742,8 @@ public sealed partial class Binding
             return;
         }
 
-        if (this.LocalRegionSources(origin) is { IsEmpty: false } sources)
+        if (this.SourcesValue(origin, ulong.MaxValue) is { } meet)
         {
-            var meet = sources[0].Origin;
-            for (var i = 1; i < sources.Length; i++)
-            {
-                meet = this.Meet(meet, sources[i].Origin);
-            }
-
             AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, meet), OriginPremiseRule.Input, 0);
         }
     }
