@@ -20,7 +20,7 @@ namespace Kimi.Compiler;
 // - Readers (ArgFlow ruling 146, one judge): a candidate trial reads Inapplicable and the failed check (SPEC 10.5.1, R1.7); a value
 //   call's run on BU-240's split, whose Item is the selected candidate, reads the same failure and the kept parts' Unproven as the
 //   run's failure at that part (RunFitFails); neither judges the part again.
-// - Invariants: dependentChecks keys a part by its core's syntax identity (SourceRef, argumentParts' key) and E by reference (an
+// - Invariants: dependentChecks keys a part by its core's syntax identity (SourceRef, kindRecords' key) and E by reference (an
 //   interned Type); it lives for one pass (ResetPass) and a query starts only on a miss, so each part is checked once per distinct E;
 //   the queries one outermost resolution starts are counted (resolutionWork; BeginResolution: a named call's selection with every run
 //   of it on BU-240's split, or a check with no evaluation open) and past ResolutionWorkLimit (IMPL A.4) no query runs: the part is
