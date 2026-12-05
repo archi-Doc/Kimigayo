@@ -17,11 +17,11 @@ namespace Kimi.Compiler;
 //   form and no record (RecordOf is KindRecord's absent record), is located at its call's node, and is only ever the single part of a
 //   root position; KindOf(part) != Typed implies a node; the prepared position is one per call at most, fixed by its creator with the
 //   call; a call with a prepared position has no labels; a part's operation carries its node as Source (null at the prepared position,
-//   HasFacts' exemption). A prepared part's Type is its creator's, an integer, a borrow of a value Type or Unit (no pair layer, no object
-//   form: TryPairReceiver and TryPayloadProjection answer no), never Never; a call the argument binder binds carries its prepared
-//   part's Type on its pin (CallTarget.PreparedType), written by its creator every pass; an update setter's prepared value is no part
-//   (R7-M213), and the binder never reads the setter's positions; a selected call's input judgments read its written operations, a
-//   prepared operation (Source null) being its creator's (R7-M213's setter form).
+//   HasFacts' exemption). A prepared part's Type is its creator's, an integer, an exclusive (`uniq/`) borrow of a value Type or Unit
+//   (no pair layer, no object form: TryPairReceiver and TryPayloadProjection answer no), never Never; a call the argument binder binds
+//   carries its prepared part's Type on its pin (CallTarget.PreparedType), written by its creator every pass; an update setter's
+//   prepared value is no part (R7-M213), and the binder never reads the setter's positions; a selected call's input judgments read its
+//   written operations, a prepared operation (Source null) being its creator's (R7-M213's setter form).
 // - Prohibitions: no reader outside this file tests for the prepared form (Node is null, a Source-null test) to choose a path, except a
 //   selected call's input judgments, which judge its written operations; a reader outside this file reads Node only in an arm whose
 //   kind is not Typed, after a test only a node passes, on a position other than a root position, or on a position of a call without a
@@ -58,7 +58,7 @@ public sealed partial class Binding
         // A prepared position without its pin's Type is a broken creator contract, never a part of a null Type (which would read its call
         // as its Node).
         return i > prepared ? call.ArgumentNodes[i - 1]
-            : ArgumentPart.Prepared(call, plan.Pin?.PreparedType ?? throw new InvalidOperationException("A call's prepared position has no prepared Type on its pin (DECISIONS R9-M37)."));
+            : ArgumentPart.Prepared(call, plan.Pin?.PreparedType ?? throw new InvalidOperationException("A call's prepared position has no prepared Type on its pin (InternalInvariant; DECISIONS R9-M37)."));
     }
 
     private static int PartCount(InvocationKoto call) => call.ArgumentNodes.Count + (HirTables.CallStorage(call) is { Prepared: >= 0 } ? 1 : 0);
@@ -95,7 +95,7 @@ public sealed partial class Binding
 
     private bool ReachedThroughShared(in ArgumentPart part) => part.Node is { } node && this.ReachedThroughShared(node);
 
-    // A prepared input is lent as a Temporary Value that has no syntax and is no receiver is (BorrowableTemporary, unspelled; its Type is
+    // A prepared input is lent as a Temporary Value that has no syntax and is no receiver (BorrowableTemporary, unspelled; its Type is
     // never Never, the contract): shared; else nothing is lent.
     private BindingFailure? OwnedLending(in ArgumentPart part, BindingScope scope, bool exclusive, bool explicitBorrow, bool receiver, bool fixedExpectation)
         => part.Node is { } node ? this.OwnedLending(node, scope, exclusive, explicitBorrow, receiver, fixedExpectation) : exclusive ? null : BindingFailure.None;
