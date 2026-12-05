@@ -95,7 +95,7 @@ public sealed partial class MirEffectsTest
         var (effects, flow, program) = Analyzed(c);
         Assert.Equal(["readY:log!"], Sites(effects, flow, program, "caller"));
         var get = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "get");
-        Assert.Contains(effects.Items(get, 0, out _).ToArray(), static x => x.Kind == MirEffects.Drop && x.Type.Name == "T");
+        Assert.Contains(effects.Items(get, 0, out _).ToArray(), static x => x.Kind == MirEffects.Drop && x.Type!.Name == "T");
         var user = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "user");
         Assert.Empty(effects.Items(user, 0, out var classes).ToArray());
         Assert.Equal(0, classes & MirEffects.Unknown);

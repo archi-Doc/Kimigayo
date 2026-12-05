@@ -13,13 +13,23 @@ internal sealed partial class MirBuilder
     // node Binding rejected (Value) and an unsupported or derived form's value (Unsupported); a place a consumer gave is none.
     private readonly HashSet<int> opaqueTemps = [];
 
+    // A3 E13 (4): how a call's input is acquired (OperandAt decides it once): not a reserving input, reserved where it is acquired only
+    // (a pair layer exclusive by case, with no preparation path; MirCases.Reserves), or a prepared input, which reserves (Reserved).
+    private enum InputTake : byte
+    {
+        None,
+        ByCase,
+        Prepared,
+    }
+
     // SPEC 3.5, 4.7.4: a take of a node, its Place formed (a temporary's value held, Value) and taken as Acquire takes it, into the place
     // given where the acquisition forms its value there: a take formed again reads the nodes an expansion located (Located), so its
     // Place's receivers and keys are evaluated once, and acquires into the place its first forming gave.
-    private MirOperand Formed(Koto node, HirAdjust adjust, BoundType? expected, bool input, bool reserves, MirPlace? into)
+    private MirOperand Formed(Koto node, HirAdjust adjust, BoundType? expected, InputTake take, MirPlace? into)
     {
+        var input = take == InputTake.Prepared;
         var place = adjust.Acquire == HirAcquire.Temporary ? this.Value(node, input: input) : this.Place(node, input);
-        return this.Acquire(adjust, place, expected, reserves, node, into);
+        return this.Acquire(adjust, place, expected, take != InputTake.None, node, into);
     }
 
     // A Place as an acquisition and an adaptation take it: Copied, moved, acquired by its pair layer's case (ByCase; a PairAcquire is the

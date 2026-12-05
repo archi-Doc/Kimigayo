@@ -187,7 +187,7 @@ internal sealed partial class MirBorrows
         }
 
         MirDataflow.Grow(ref this.accesses, this.accessCount + 1);
-        this.accesses[this.accessCount++] = new(terminator.Place, AccessKind.EffectWrite, false, taking);
+        this.accesses[this.accessCount++] = new(terminator.Place, AccessKind.EffectWrite, Reborrow: false, taking);
     }
 
     private void Accessed(in Access access)
