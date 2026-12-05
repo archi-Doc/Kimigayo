@@ -965,7 +965,7 @@ public sealed partial class Binding
         }
 
         // R7-C2c2 c2-4 (design RB3): a projection node whose subject's class has a constructor member with an unconditional binding
-        // for it (UnconditionalBinding: declarations only, no identity or proof, within this table's prohibition) is joined with that
+        // for it (SelectedBindings: declarations only, no identity or proof, within this table's prohibition) is joined with that
         // binding's instance, as a premise is; once per node, so its pending union starts the next round as decomposition's do, and the
         // rounds end when one joins nothing. A binding not yet complete makes the table Provisional (W7). The bound (SPEC 8.3.3
         // Limits): the nodes a ground adds remember the binding (conforming declaration, associated Type) and the node it grounded;
@@ -1061,9 +1061,11 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    var instance = binding.UnconditionalBinding(this.types[m], type, QuerySite.Nested, out var unfinished);
+                    var bindings = binding.bindingScratch;
+                    var start = bindings.Count;
+                    binding.SelectedBindings(this.types[m], type, bindings, out var unfinished);
                     this.provisional |= unfinished;
-                    if (instance is null)
+                    if (bindings.Count == start)
                     {
                         continue;
                     }
@@ -1072,16 +1074,22 @@ public sealed partial class Binding
                     if (this.PastClosureLimit(n, this.types[m].Symbol!, type.Symbol!))
                     {
                         this.unbounded.Add(n);
-                        break;
                     }
-
-                    var before = this.types.Count;
-                    this.pending.Add((n, this.Add(instance)));
-                    for (var k = before; k < this.types.Count; k++)
+                    else
                     {
-                        this.groundOrigin[k] = (this.types[m].Symbol!, type.Symbol!, n);
+                        var before = this.types.Count;
+                        for (var k = start; k < bindings.Count; k++)
+                        {
+                            this.pending.Add((n, this.Add(bindings[k]))); // each binding a ground of the node
+                        }
+
+                        for (var k = before; k < this.types.Count; k++)
+                        {
+                            this.groundOrigin[k] = (this.types[m].Symbol!, type.Symbol!, n);
+                        }
                     }
 
+                    bindings.RemoveRange(start, bindings.Count - start);
                     break;
                 }
             }

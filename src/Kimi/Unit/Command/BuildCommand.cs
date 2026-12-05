@@ -27,8 +27,36 @@ public class BuildCommand : ISimpleCommand
             // Usage passed: the --Native form has its one input, the --Manifest form none.
             if (options.Native is { } native)
             {
-                _ = this.solution.LoadProject(this.logger, Solution.ResolveInputPath(args[0]), CheckInputSource.Disk, out var project);
-                return project is not null ? await Build.NativeToolchain.BuildForCaller(project, Solution.FullPath(native), cancellationToken) : 1;
+                // The pair and the input are each the command's Input error (IMPL 20.3, 20.3.1), collected before the load as
+                // Solution.LoadForBuild collects its inputs (SPEC 23.1.2); after either fails no unit loads (SPEC 23.2.3).
+                var failures = new List<string>();
+                string? pair = null;
+                string? input = null;
+                try
+                {
+                    pair = Solution.FullPath(native);
+                }
+                catch (CommandInputException ex)
+                {
+                    failures.AddRange(ex.Messages);
+                }
+
+                try
+                {
+                    input = Solution.ResolveInputPath(args[0]);
+                }
+                catch (CommandInputException ex)
+                {
+                    failures.AddRange(ex.Messages);
+                }
+
+                if (failures.Count != 0)
+                {
+                    throw new CommandInputException(failures);
+                }
+
+                _ = this.solution.LoadProject(this.logger, input!, CheckInputSource.Disk, out var project);
+                return project is not null ? await Build.NativeToolchain.BuildForCaller(project, pair!, cancellationToken) : 1;
             }
 
             if (options.Manifest is { } manifest)

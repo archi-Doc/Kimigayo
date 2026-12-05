@@ -92,8 +92,8 @@ public sealed partial class Binding
     // acquisition position (StoredReborrow) and at a fixed expected Type it fits alike: one storing `uniq/T` or `objuniq/T`, or a pair layer
     // of any form (TryAdaptationSelector), whose per-case plan the adaptation reads once (ReborrowedType). The Type is tested before the
     // Place: every bound node asks, and few store either.
-    private bool StoresExclusiveReference(Koto node, BoundType actual)
-        => (StoresConcreteExclusive(actual) || TryAdaptationSelector(actual, out _)) && HirTables.ErasedType(node) is null && this.IsBarePlace(node);
+    private bool StoresExclusiveReference(in ArgumentPart node, BoundType actual)
+        => (StoresConcreteExclusive(actual) || TryAdaptationSelector(actual, out _)) && ErasedFunctionType(node) is null && this.IsBarePlace(node);
 
     // SPEC 15.6.3, 15.8.2, 8.15.2: the meet of the safe borrow layers that reach a Place under a case assignment (the cases its walk's pair
     // steps read; empty for every case), `static` when none (the one containment walk, ρ for a root reached in a Closure body included).

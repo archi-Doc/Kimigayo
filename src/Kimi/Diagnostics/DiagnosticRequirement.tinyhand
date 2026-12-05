@@ -831,7 +831,7 @@
 
   + Name="Binding.UnprovenOverrideCondition"
     Description="the derived Type and original slot's premises imply the override's containing condition"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.BaseCall"
     Description="base names a direct instance call using the lexical derived receiver"

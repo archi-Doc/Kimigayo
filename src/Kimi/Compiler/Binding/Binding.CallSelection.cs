@@ -326,7 +326,7 @@ public sealed partial class Binding
     private CallEvaluation RentEvaluation(InvocationKoto call, Koto? callee, in CallTarget target, GenericsKoto? generic, BindingScope scope, BoundType? expected, in CandidateShape shape)
     {
         var candidateCount = shape.Count;
-        var argumentCount = call.ArgumentNodes.Count;
+        var argumentCount = PartCount(call);
         var originSlots = shape.SolveOrigins ? shape.Origins : 0;
         var inputSlots = shape.SolveOrigins ? shape.InputOrigins : 0;
         var explicitCount = generic?.TypeArguments.Count ?? target.TypeArguments.Length; // Written or pinned, never both.
@@ -622,10 +622,10 @@ public sealed partial class Binding
         // order, so it is below Count and names the same candidate, whose columns are its first evaluation's.
         var shaped = canonical.Kind == CallSelection.Selected ? canonical.Winner : -1;
         Koto? completion = null;
-        for (var a = 0; a < call.ArgumentNodes.Count; a++)
+        for (var a = 0; a < PartCount(call); a++)
         {
-            var part = call.ArgumentNodes[a];
-            if (shaped >= 0 && evaluation.Evaluated[shaped] is { Symbol.Declaration: FunctionKoto } && part.BoundType is null &&
+            var part = PartAt(call, a);
+            if (shaped >= 0 && evaluation.Evaluated[shaped] is { Symbol.Declaration: FunctionKoto } && BoundTypeOf(part) is null &&
                 this.KindOf(part) != PartKind.Typed && this.ParameterOf(evaluation.Evaluated[shaped].Signature, evaluation.MappingOf(shaped)[a]) is { } declared)
             {
                 completion ??= this.CompleteNamedPartOnSplit(
@@ -639,13 +639,13 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (part.BoundType is { Kind: BoundTypeKind.FunctionItem } item)
+            if (BoundTypeOf(part) is { Kind: BoundTypeKind.FunctionItem } item)
             {
-                this.FailErasedOwned(part, item, erased);
+                this.FailErasedOwned(part.Node!, item, erased);
             }
             else if (this.KindOf(part) == PartKind.Reference)
             {
-                this.FailUnformedOwned(part, erased, null);
+                this.FailUnformedOwned(part.Node!, erased, null);
             }
         }
 
@@ -660,7 +660,7 @@ public sealed partial class Binding
     private Koto? CompleteNamedPartOnSplit<TState>(
         (InvocationKoto Call, int A, BoundType Declared, BindingScope Scope) part, TState state, Func<Binding, TState, BoundType, BoundType?> form)
     {
-        var argument = part.Call.ArgumentNodes[part.A];
+        var argument = PartAt(part.Call, part.A).Node!; // A part that awaits its call (FailUnformedCall: KindOf is not Typed).
         this.PrepareWaitingCases(argument, part.Scope); // A run binds nothing (G812 ruling 123).
         var (fails, waiting, canonical) = this.JudgeSplitPart(
             (part, argument, state, form),
@@ -811,12 +811,12 @@ public sealed partial class Binding
         internal readonly Span<BoundArgumentOperation> OperationsOf(int index) => this.Operations.AsSpan(index * this.OperationStride, this.OperationStride);
 
         // Candidate `index`'s root rows (stride: the call's argument count) and child slice (stride 2: start and count, R3).
-        internal readonly Span<PositionRow> RowsOf(int index) => this.Rows.AsSpan(index * this.Call.ArgumentNodes.Count, this.Call.ArgumentNodes.Count);
+        internal readonly Span<PositionRow> RowsOf(int index) => this.Rows.AsSpan(index * PartCount(this.Call), PartCount(this.Call));
 
         internal readonly Span<int> ChildSliceOf(int index) => this.ChildSlices.AsSpan(index * 2, 2);
 
         // Candidate `index`'s argument-to-parameter mapping (stride: the call's argument count).
-        internal readonly Span<int> MappingOf(int index) => this.Mapping.AsSpan(index * this.Call.ArgumentNodes.Count, this.Call.ArgumentNodes.Count);
+        internal readonly Span<int> MappingOf(int index) => this.Mapping.AsSpan(index * PartCount(this.Call), PartCount(this.Call));
 
         // Candidate `index`'s Origin slots and input Origins (strides OriginSlots and InputSlots; empty when the call solves no Origins).
         internal readonly Span<BoundOrigin> OriginsOf(int index) => this.Origins.AsSpan(index * this.OriginSlots, this.OriginSlots);
