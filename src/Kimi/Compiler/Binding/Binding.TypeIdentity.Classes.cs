@@ -6,7 +6,7 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Binding.TypeIdentity's identity classes of one view (the entry file states the contract): a union-find over the premises' subterms
-// and the seeds' (the written, non-failed projection facts' Types, R7-M248), closed under decomposition and congruence, each class with
+// and the seeds' (the written projection facts' Types, R7-M248), closed under decomposition and congruence, each class with
 // its state and its finality.
 public sealed partial class Binding
 {

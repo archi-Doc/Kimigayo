@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 
 // Binding.TypeIdentity: SPEC 8.2.3's Type identity of a scope's view, the one identity judge (R7-C3a).
 // - Responsibility: a view's identity classes (Binding.TypeIdentity.Classes): every available identity premise applied and the Types
-//   of the chain's written, non-failed projection facts seeded as nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
+//   of the chain's written projection facts seeded as nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
 //   under decomposition and congruence (a node keyed by its head, compared attributes and components' class ids); a class's state One,
 //   Unsupported, Unproven, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
 //   rule (Origins: OriginDeclaration's `==`, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
@@ -24,8 +24,8 @@ namespace Kimi.Compiler;
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
 //   readers closed to the intakes of the judgments over identical Types).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
-//   Completion), and its written projection facts (DirectFacts) with their failed state (IsFailed: a supplied or failed fact seeds
-//   nothing, R7-M248); the Origin declarations' relations and completion; the pairs' admitted sets.
+//   Completion), and its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248); the Origin declarations'
+//   relations and completion; the pairs' admitted sets.
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
 //   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though
@@ -683,9 +683,9 @@ public sealed partial class Binding
     // R7-M248 (SPEC 8.2.3: identity holds "inside any Type (a projection's subject and Contract arguments included)"): each written fact
     // of the view's chain (DirectFacts) with an associated projection that is no identity premise, a row whose Types its table seeds
     // (ApplyIdentityPremise), after every premise row. A supplied fact is no seed: a Contract's clause, bound or refinement instantiated
-    // at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is O-639 (e) A3's. A failed
-    // premise is no seed (OE-13 K4 (b); SPEC 8.2.3, rule W): its error is its declaration's record, and IsFailed is the one consult's
-    // test of a written fact (AvailableConstraintFact), read here without its write. Appended to identityRows; the caller removes its range.
+    // at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is O-639 (e) A3's. A seed
+    // reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the validation step reads
+    // this table before it judges the facts). Appended to identityRows; the caller removes its range.
     private void AddViewSeeds(BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
@@ -697,7 +697,7 @@ public sealed partial class Binding
 
             foreach (var fact in environment.DirectFacts)
             {
-                if (fact is { HasAssociatedProjection: true, Kind: not ConstraintKind.TypeIdentity } && !environment.IsFailed(fact))
+                if (fact is { HasAssociatedProjection: true, Kind: not ConstraintKind.TypeIdentity })
                 {
                     this.identityRows.Add(new(fact, environment, null, null, default));
                 }

@@ -494,13 +494,15 @@ public sealed partial class RecursiveContractTest
     // O-639 (e) U2 (DECISIONS R7-M248; SPEC 8.2.3, 8.3.3 Limits; labels from SPEC before any run, `artifacts\units\o639-e\twins\u2\`):
     // a written projection fact's Types are seeds of its view's table, chain roots, so c-gen33's growth written in a Contract argument reaches
     // the closure limit in a view with an identity premise (u2-gen33f, V: dev accepted it), not at 32 Succ (u2-gen32f), nor without one
-    // (u2-gen33f-p); a failed premise is no seed (u2-cyc-seed: its four records, none added). A node two grounds of one round reach
+    // (u2-gen33f-p); a failed premise's seed adds no record (u2-cyc-seed: its four records), and a seed reads no premise verdict
+    // (u2-fail-lim: the written chain's limit at g, the Refuted input's record at its projection). A node two grounds of one round reach
     // records the derivation least by declaration order, never by premise order (u2-rr = u2-rr-p, u2-rr-d = u2-rr-dp; dev decided
     // u2-rr L and u2-rr-dp A by premise order).
     [InlineData("u2-gen33f", U2Count + U2Succ + "contract P<X>\nfunc deep<T, U>(t: T) -> i32\n    T is U\n    T is P<Succ<" + U2Succ32 + ">.(Count).Out>\n    return 0\npublic func main() => ()\n", "AnalysisLimit_Kd: func deep<T, U>(t: T) -> i32")]
     [InlineData("u2-gen32f", U2Count + U2Succ + "contract P<X>\nfunc deep<T, U>(t: T) -> i32\n    T is U\n    T is P<" + U2Succ32 + ".(Count).Out>\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("u2-gen33f-p", U2Count + U2Succ + "contract P<X>\nfunc deep<T>(t: T) -> i32\n    T is P<Succ<" + U2Succ32 + ">.(Count).Out>\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("u2-cyc-seed", "contract C\n    associate X\nstruct Loop\n    Self is C\n    associate C.X is Option<Self.(C).X>\ncontract P<Y>\nfunc f<T, U>(x: ref/T) -> i32\n    T is U\n    T is P<Loop.(C).X>\n    return 0\npublic func main() => ()\n", "InvalidConstraint_Kd: associate C.X is Option<Self.(C).X> | InvalidConstraint_Kd: func f<T, U>(x: ref/T) -> i32 | InvalidConstraint_Kd: T is P<Loop.(C).X>")]
+    [InlineData("u2-fail-lim", U2Count + U2Succ + "contract HasItem\n    associate Item\nstruct NoItem\n    public init() => ()\ncontract P<X, Y>\nfunc g<T, U>(x: ref/T) -> i32\n    T is U\n    T is P<Succ<" + U2Succ32 + ">.(Count).Out, NoItem.(HasItem).Item>\n    return 0\npublic func main() => ()\n", "AnalysisLimit_Kd: func g<T, U>(x: ref/T) -> i32 | UnsatisfiedConstraint_Kd: T is P<Succ<" + U2Succ32 + ">.(Count).Out, NoItem.(HasItem).Item>")]
     [InlineData("u2-rr", U2Count + U2Succ + U2Lift + "func f<T, U>(t: T) -> i32\n    T is Succ<" + U2Succ32 + ">.(Count).Out\n    U is " + U2Lift16 + ".(Count).Out\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("u2-rr-p", U2Count + U2Succ + U2Lift + "func f<T, U>(t: T) -> i32\n    U is " + U2Lift16 + ".(Count).Out\n    T is Succ<" + U2Succ32 + ">.(Count).Out\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("u2-rr-d", U2Count + U2Lift + U2Succ + "func f<T, U>(t: T) -> i32\n    T is Succ<" + U2Succ32 + ">.(Count).Out\n    U is " + U2Lift16 + ".(Count).Out\n    return 0\npublic func main() => ()\n", "AnalysisLimit_Kd: func f<T, U>(t: T) -> i32")]
