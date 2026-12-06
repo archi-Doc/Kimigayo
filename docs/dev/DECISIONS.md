@@ -9243,7 +9243,7 @@ resumed by R4-M86 (2026-10-20).
   amended by R4-M155: the channel also carries a Callable proof's U fact, under BU's conditions 1-3 and design-r2 Amendments 4-5;
   amended by R7-M117: it also carries a Refuted Contract answer's selected conformance, the R fact, and EndProof pops a scope's slot;
 amended by R7-M178: it also carries a Callable effect bound's answer, whose Unknown over cut rows is the declaration's refusal (L);
-amended by R7-C5 r3 (PLAN G207): a conformance's own parts (CheckConformance past its ancestors) are one scope, whose limits settle at
+amended by R7-C5 r3 (PLAN G207): a conformance's own parts (CheckConformance with its ancestors, R7-M258) are one scope, whose limits settle at
 its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split lands with its first reader, Owned's summary of an owner-proven argument (c15), mapped exactly since G201's fix (R7-M220); F3, F4, the core reduction, ExcludesTransferable and the PairU site stay Transferable's (2b-4) under R4's Q1. This corrects a statement already wrong before R7-C6 b: an owner-proven projection or pair target already mapped to itself, so the site was reachable for Owned on valid programs (R7-C6 b's c13n and c15p))
   (2026-10-21; A5 step 2 plan 2b-4a under R4-M89 (OQ-F5-2 (b), OQ-F5-3 (a)), the contract of `draft/Sketches/A5 Step
   2/ComponentSummaryPrototype.md` revision 3; PLAN G174; DEC Q6 form 1) The per-declaration component summary is a canonical component
@@ -9295,7 +9295,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   `Chain<i32>`, `Nest`, `Nest15`, `Ping`/`Pong`, `Grow`, `Fold`); a requirement resting on a projection family gets one located
   `Unsupported_Kd` at the family's stored Type, its use derived, in place of `UnprovenConstraint_Kd`; no old-path guard (R4's Q6): such
   a value meets the old Emission's existing generation depth limit. X-2 register (PD28): the family site, the bound and the option-2
-  site. Open (PLAN G207): ReferenceArgumentProof settles each scoped proof itself, ProveConformance's assumption beside a resolution would answer Error where Proven decides, and a refinement's verification reads each ancestor path's as a settled answer. Rejected: L as an Unknown that
+  site. Open (PLAN G207): ReferenceArgumentProof settles each scoped proof itself, ProveConformance's assumption beside a resolution would answer Error where Proven decides, and a root whose own check failed where it was first verified (the first run, or a nested read in the final run) leaves its ancestors' limits unjudged (R7-M258). Rejected: L as an Unknown that
   `RequireConstraint` takes (the other consumers), a fifth `ConstraintProof`, a second channel, publishing a site where its proof
   settles whatever the reader does (an explanation such as `CandidateConstraintFailure` reads a clause whose L decides nothing), a
   solve per strongly connected set (a conformance binding can name a declaration no written storage of the set names), option 1 (the
@@ -33745,7 +33745,7 @@ Closure row of `MirCases.Branch`).
   8.3.3 (Limits, Finality), 23.1.1, 23.1.2.
   - `BoundConformancePath.Limit` (Binding.Contracts.Model.cs, beside IsVerified): on a root path (a clause's own path), the cause its
     last completed verification's Unknown rests on. `Completed(proof, limit)` is the verdict's one writer: it writes IsVerified and,
-    on a root, Limit. The limit is read from `ScopeReads.Limit` inside C5r3's verification scope (after H2's consult, before the closer
+    on a root, Limit. The limit is read from `ScopeReads.Limit` inside C5r3's verification scope (its scope holds the ancestors' verifications: R7-M258) (after H2's consult, before the closer
     `EndProof`) and written after the closer; the intrinsic exit, outside the scope, writes null. ResetPass clears it; the final-call
     reset keeps it (a gated root is never completed again). It needs no `Current` guard: every read is `RootPath.Limit` of a path the
     pass took from the table, and Register touches the root each pass.
@@ -33775,7 +33775,7 @@ Closure row of `MirCases.Branch`).
   - Rejected:
     - (i) the limit on every path, the gate reading the path's own Limit: an ancestor path read after its root's check answers Error
       where its root rests on a limit (g-root-v). One answer for ancestor limits needs a second reader in the ancestor loop or the
-      ancestors inside the root's scope (PLAN row "the ancestor limit").
+      ancestors inside the root's scope (R7-M258).
     - Reordering the gate's disjunction (the context consults first): it consults a failed context where dev stops at a failed clause,
       in programs without a limit.
     - The OCC-X fold (C3 (a), with B1's option (1): the path settling as a Refusal does). The settle holds a Refusal in candidate trials
@@ -36417,6 +36417,25 @@ Replace with:
     signatures reach the call's view and the kept reading); a depth bound or a library-layer rule (a second, syntactic copy of termination;
     a user header has the defect too); keying only `retentionContracts` by form (every identified projection still listed and requested);
     reading `Recurs` on the form (no program needs it).
+- **R7-M258 A refinement's verification holds its ancestors' verifications; an ancestor conformance fails on its own limit**
+  (Middle, 2026-12-06; PLAN G1637, G207 (a) (b); amends BU-22's R7-C5 r3 line and R7-M188's scope; Major) SPEC 8.3.2, 8.3.3, 8.6.1,
+  8.7.1, 23.1.2. CheckConformance's scope opens before its ancestor loop, so an ancestor's limit joins the refinement's scope, an exact
+  refutation in any part decides, and the root's kept Limit is its ancestors' too. An ancestor conformance (not a `SelfRequirement`
+  intrinsic: `contract C: Owned` is `Self is Owned` in C's body) is also its own judgment at the clause: where its answer is a verdict
+  (the pass decides, `conformancesDecided`, and the refinement's scope is a judgment's own verdict scope, `OwnVerdictScope`: nothing
+  combines it and no candidate selection holds it, so never inside a source-state publication's rounds, a capability work or a
+  candidate trial, where the limit joins the combined answer as every limit does) and is the limit (Unknown), `FailAncestorLimit`
+  fails it on the limit its own verification rested on (`SetAsideLimit`/`TakeOwnLimit`), whatever the refinement's answer, through
+  `FailOnLimit` (a refusal settled, a site rested; no node rests on it), the proof channel's member named in its contract and
+  ICheckCause's; `OwnVerdictScope` is the channel's published fact beside `Combined` (Binding.ConstraintValidation.Proofs.cs). Every
+  program path its own records did not fail is verified again at its own judgment in the final run (JudgeConformancePath, after the
+  publication; only Proven and Invalid paths are kept). A root whose own check failed where it was first verified (the pass's first
+  run, or a nested read in the final run, where `OwnVerdictScope` is false) is not verified again, so its ancestors' limits get no
+  judgment there (PLAN G207 (b), c5-anc-item; F's C5 re-read C2). Rejected: the scope alone (loses the ancestor's record), the gate's clause term read
+  per path (ten writers; a Read rest makes the clause's record dependent), a Limit on every path (R7-M188 (i)), the root's Limit kept
+  for R or E verdicts, R2 at the held-pending first run, R2 for an intrinsic parent, R2 on an R or E ancestor answer (a limit its reads
+  met is no judgment's), R2 while the refinement's answer is still combined (a publication round's provisional limit would record, a
+  trial's hold would carry the judgment's epoch: F's C5 consent C1).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
