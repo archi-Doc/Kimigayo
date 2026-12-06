@@ -124,11 +124,9 @@ public sealed partial class Binding
     // U1.6g); else its first failed part is its cause (RestOn), on which it rests at its verdict (DecideRest). A conflict among
     // literal defaults, or a standing Type's disagreement with a place below it (Standing, SPEC 4.3.1 P1), is reported (`rooted`), not
     // judged: neither is fixed before outer constraints (step 3; P3), so it is the whole's root's (AwaitsWithoutCandidate); a standing one
-    // is not reported at a classified position (AtClassifiedPosition, R7-M221), whose decider judges the join's places: its call (the
-    // slot's places whole, WholeEvidence, or fixed, 14.9.2 step 1) or an enclosing join that reads its parts. Until U4-J (R7-I2 d2 U34), a
-    // join under the probe that is not its control flow decides without waiting, and no decider judges its places (u4-tup's open class
-    // 1). Idempotent: called at the join's own decision and again by its root (JudgeNested). Returns the Type formed over the parts that
-    // are no conflict and no failure, null when none; `shape` is the first aggregate part.
+    // is not reported where a decider judges the join's places (JudgedByDecider). Idempotent: called at the join's own decision and again
+    // by its root (JudgeNested). Returns the Type formed over the parts that are no conflict and no failure, null when none; `shape` is
+    // the first aggregate part.
     private BoundType? JudgeOwn(Koto join, ResultContext context, out Koto? shape, out bool rooted)
     {
         var start = this.positionParts.Count;
@@ -139,8 +137,7 @@ public sealed partial class Binding
         var common = this.CommonTypeByParts(start, this.positionParts.Count, this.ConstraintScope(join), join, ref conflict, ref failure, ref cause);
         shape = this.PartsShape(start, this.positionParts.Count);
         this.ClosePosition(start);
-        rooted = (conflict & PartsConflict.Defaults) != 0 ||
-            ((conflict & PartsConflict.Standing) != 0 && !this.AtClassifiedPosition(join, CallableTarget(join)));
+        rooted = (conflict & PartsConflict.Defaults) != 0 || ((conflict & PartsConflict.Standing) != 0 && !this.JudgedByDecider(join));
         if (failure != ComparisonFailureKind.None && !this.ConflictWaits(join))
         {
             context.Conflict(failure);
@@ -351,7 +348,9 @@ public sealed partial class Binding
     // kind evidence, so SameShape judges it first); without one, its literals' defaults' (SPEC 10.2); with no part, Never. A failed part
     // (PartFailed) is removed from the position, `cause` receiving the first, and the formation runs over the others, every position
     // for its conflicts (SPEC 23.1.2), `failure` joining each typed conflict's kind and Shape for a shape that differs (JoinFailure).
-    // Null when a conflict or a failed part prevents it, or a part is still unbound without waiting.
+    // Where an aggregate part stands beside the typed parts, PlaceType's standing check is reported in `conflict` (Standing), not
+    // judged, and the typed Type is still returned. Null when a conflict or a failed part prevents it, or a part is still unbound without
+    // waiting.
     private BoundType? CommonTypeByParts(
         int start, int end, BindingScope scope, QuerySite site, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause)
     {
@@ -379,7 +378,7 @@ public sealed partial class Binding
             if (common is not null && this.PartsShape(start, end) is not null)
             {
                 var places = ComparisonFailureKind.None;
-                _ = this.PlaceType(start, end, common, false, ref places);
+                _ = this.PlaceType(start, end, common, late: false, ref places);
                 conflict |= places == ComparisonFailureKind.Shape ? PartsConflict.Standing : PartsConflict.None;
             }
 

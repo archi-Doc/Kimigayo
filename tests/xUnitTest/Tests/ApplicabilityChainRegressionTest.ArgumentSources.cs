@@ -530,9 +530,12 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 4.3.1 Places (P1, P3), 14.9.2 steps 1-2, 10.5.1 (R7-I2 d2 U2): a standing Type's disagreement with a place below it is judged once,
     // by the whole's root. A `let` join is its own root: tc-let, tc-i1, tc-i2, tc-i3 and u2-fi2 (Q17 class 1, closed here) and u2-sk (a
     // skeleton) are rejected at the join. A join that waits for an enclosing formation reports none, its parts meeting at the root's places
-    // (nest-m1, nest-m2, nest-m3 and their call forms), nor does one at a classified position, whose decider judges its places: its call's
-    // probe, again after the take (u2-fx, u2-fxa2, u2-fxc, and u2-ftw, whose callables at slot F positions the take completes), or the probe
-    // it is nested in (u2-tupv). tc-call, tc-typed, tc-v and tc-vn keep their verdicts.
+    // (nest-m1, nest-m2, nest-m3 and their call forms), nor does one whose places a decider judges (JudgedByDecider): at a classified
+    // position, its call's probe, again on DecideTaken's re-probe (u2-fx, u2-fxa2, u2-fxc, and u2-ftw, whose `fail()` part keeps the join
+    // awaiting Never after the take), or the probe it is nested in (u2-tupv); or classified by its call (its Join record) where DecideTaken
+    // decides it outside the probe, the take having completed its only waiting callable at slot G (u2-ftw5, the guard: rejected at the
+    // `if` without the record). u2-ftw3 and u2-ftw4 decide under the probe, a typed part standing at each place of their callables.
+    // tc-call, tc-typed, tc-v and tc-vn keep their verdicts.
     [InlineData("R7-I2 d2 U2", "tc-let", Sources + SourcesBody + "    let pt = (y, y)\n    let j = if c => (pt, 1) else => ((u@ref, 1), 2)\n    return r\n", "TypeMismatch_Kd: let j = if c => (pt, 1) else => ((u@ref, 1), 2)")]
     [InlineData("R7-I2 d2 U2", "tc-i1", Sources + SourcesBody + "    let pt = (y, y)\n    let j = if c => (pt, 1) else => ((1, u@ref), 2)\n    return r\n", "TypeMismatch_Kd: let j = if c => (pt, 1) else => ((1, u@ref), 2)")]
     [InlineData("R7-I2 d2 U2", "tc-i2", Sources + SourcesBody + "    let pp = ((y, y), 1)\n    let j = if c => (pp, 1) else => (((u@ref, 1), 2), 3)\n    return r\n", "TypeMismatch_Kd: let j = if c => (pp, 1) else => (((u@ref, 1), 2), 3)")]
@@ -550,6 +553,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R7-I2 d2 U2", "u2-fxa2", Sources + "func fta(p: (Array<i32>, i32)) -> i32 => 0\n" + SourcesBody + "    r = fta(if c => (xs@move, 1) else => ([u@ref, v@ref], 2))\n    return r\n", "")]
     [InlineData("R7-I2 d2 U2", "u2-fxc", Sources + "func pw(p: ((i32, (i32) -> i32), (i32) -> i32)) -> i32 => 0\nfunc k(c: bool, y: i32, f: (i32) -> i32, h: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    var v: i32 = 2\n    r = pw(if c => ((y, f@move), func [] (a) => a) else => ((u@ref, func [] (a) => a), h@move))\n    return r\n", "")]
     [InlineData("R7-I2 d2 U2", "u2-ftw", Sources + "func pf2<F, G>(p: ((i32, F), G)) -> i32\n    F is Callable<(i32) -> i32>\n    G is Callable<(i32) -> i32>\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pf2(if c => ((y, f@move), func (a) => a) else => ((u@ref, func (a) => a), fail()))\n    return r\n", "")]
+    [InlineData("R7-I2 d2 U2", "u2-ftw3", Sources + "func pf2<F, G>(p: ((i32, F), G)) -> i32\n    F is Callable<(i32) -> i32>\n    G is Callable<(i32) -> i32>\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32, h: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pf2(if c => ((y, f@move), func (a) => a) else => ((u@ref, func (a) => a), h@move))\n    return r\n", "")]
+    [InlineData("R7-I2 d2 U2", "u2-ftw4", Sources + "func pfa<F>(p: Array<(i32, F)>) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pfa(if c => [(y, f@move), (u@ref, func (a) => a)] else => fail())\n    return r\n", "")]
+    [InlineData("R7-I2 d2 U2", "u2-ftw5", Sources + "func pfb<F, G>(p: (Array<(i32, F)>, G)) -> i32\n    F is Callable<(i32) -> i32>\n    G is Callable<(i32) -> i32>\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pfb(if c => ([(y, f@move), (u@ref, func (a) => a)], func (a) => a) else => fail())\n    return r\n", "")]
     [InlineData("R7-I2 d2 U2", "u2-tupv", Sources + SourcesBody + "    let pt = (y, y)\n    r = h2((if c => (pt, 1) else => ((u@ref, 1), 2), 3), (((y, 1), 4), 5))\n    return r\n", "")]
     [InlineData("R7-I2 d2 U2", "tc-v", Sources + SourcesBody + "    let pt = (y, y)\n    let j = if c => (pt, 1) else => ((y, 1), 2)\n    return r\n", "")]
     [InlineData("R7-I2 d2 U2", "tc-vn", Sources + SourcesBody + "    let pt = (y, y)\n    let j = if c => (pt, 1) else => (if d => ((u@ref, 1), 2) else => ((y, 1), 3))\n    return r\n", "")]
