@@ -39,6 +39,30 @@ public class LoanFieldTest
     public void ABorrowTypeFormsALoan(string type)
         => Assert.Empty(DiagnosticCorpus.Check("struct Holder {source}\n    let loan: " + type + "\npublic func main() => ()\n").Diagnostics);
 
+    // SPEC 15.3.5 with 10.8.1, 8.1.2, 8.3.4 (PLAN G1831, G1830): every formation of a Loan is over a borrow Type: an inferred construction's
+    // Type as a written occurrence, and a pair layer in each case its binder admits.
+    [Theory]
+    [InlineData("public func main()\n    let l = Loan.init(5)\n", "Loan.init(5)")]
+    [InlineData("public func main()\n    let x = 5\n    let l = Loan.init(x@ref)\n", null)]
+    [InlineData("func keep<s/T>(x: s/T)\n    s is ref or uniq\n    let l = Loan.init(x@move)\npublic func main() => ()\n", null)]
+    [InlineData("func keep<s/T>(x: s/T)\n    s is ref or owner\n    let l = Loan.init(x@move)\npublic func main() => ()\n", "Loan.init(x@move)")]
+    [InlineData("struct Holder<s/T> {a}\n    s is ref or uniq\n    let loan: Loan<s/T during a>\npublic func main() => ()\n", null)]
+    [InlineData("struct Holder<s/T> {a}\n    s is ref or owner\n    let loan: Loan<s/T during a>\npublic func main() => ()\n", "Loan<s/T during a>")]
+    public void EveryFormationOfALoanIsOverABorrowType(string source, string? site)
+    {
+        var diagnostics = DiagnosticCorpus.Check(source).Diagnostics;
+        if (site is null)
+        {
+            Assert.Empty(diagnostics);
+            return;
+        }
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.InvalidTypeFormation_Kd), diagnostic.Code);
+        Assert.Equal(site, source.Substring(diagnostic.Span!.Value.Start, diagnostic.Span.Value.Length));
+        Assert.Contains("complete ref, uniq, objref or objuniq borrow Type", diagnostic.Note);
+    }
+
     // SPEC 15.3.5, 23.1.2: each occurrence's formation is its own requirement, so two Loan Fields over no borrow Type are two records, each
     // at its occurrence with the formation condition.
     [Fact]

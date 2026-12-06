@@ -506,6 +506,13 @@ public sealed partial class Binding
 
         if (selected.IsConstructor && selectedType is not null && this.InfersConstruction(call))
         {
+            if (this.UnformedLoan(selectedType.Symbol, selectedType.Components))
+            {
+                // SPEC 15.3.5, 10.8.1 (PLAN G1831): the construction formed its Type here, as a written one is formed at BindConstructedType;
+                // its own failure, naming the Type it formed (Instance, read by its adapter row), before any query asks at that Type.
+                return this.Record(call, BindingFailure.InvalidTypeFormation, [new(ProblemFactKind.Instance, this.FactSite(call), this.report.Keep(selectedType))]);
+            }
+
             if (!this.ValidateFixedConstruction(evaluation, candidates, shape, selectedType, winner))
             {
                 return Complete(call, null);
