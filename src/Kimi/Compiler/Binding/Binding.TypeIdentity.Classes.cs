@@ -123,6 +123,27 @@ public sealed partial class Binding
 
         internal static BoundType ExpansionPart(BoundType type, int i) => !type.IsAbstractType ? Component(type, i) : type.Components[1].Components[i];
 
+        // R7-M248: a written fact's seed Types, appended to `into` (Binding.AddViewSeeds; each a node by Seed): the subject, the required
+        // Type and the Contract reference with its arguments, compound facts by their parts; an identity atom under a connective gives none.
+        internal static void SeedTypes(BoundConstraint? fact, List<BoundType> into)
+        {
+            if (fact is null || fact.Kind == ConstraintKind.TypeIdentity)
+            {
+                return;
+            }
+
+            foreach (var type in (ReadOnlySpan<BoundType?>)[fact.Subject, fact.RequiredType, fact.Contract?.Type])
+            {
+                if (type is { HasAbstractPart: true })
+                {
+                    into.Add(type);
+                }
+            }
+
+            SeedTypes(fact.Left, into);
+            SeedTypes(fact.Right, into);
+        }
+
         internal void Read(Completion availability) => this.provisional |= availability == Completion.Provisional;
 
         internal void MarkLimited() => this.Limited = true;
@@ -188,26 +209,14 @@ public sealed partial class Binding
             this.pending.Add((this.Add(a), this.Add(b)));
         }
 
-        // R7-M248: a written fact's Types that hold an abstract part become nodes with their parts (Add), the subject, the required Type and the
-        // Contract reference with its arguments, compound facts by their parts. A seed joins nothing and records no ground origin (a chain
-        // root, as a premise's node), so BindingGrounds grounds its projections and a request meets the fact by class.
-        internal void Seed(BoundConstraint? fact)
+        // R7-M248: a seed Type holding an abstract part becomes a node with its parts (Add): it joins nothing and records no ground origin
+        // (a chain root, as a premise's node), so BindingGrounds grounds its projections and a request meets the fact by class.
+        internal void Seed(BoundType type)
         {
-            if (fact is null || fact.Kind == ConstraintKind.TypeIdentity)
+            if (type.HasAbstractPart)
             {
-                return;
+                this.Add(type);
             }
-
-            foreach (var type in (ReadOnlySpan<BoundType?>)[fact.Subject, fact.RequiredType, fact.Contract?.Type])
-            {
-                if (type is { HasAbstractPart: true })
-                {
-                    this.Add(type);
-                }
-            }
-
-            this.Seed(fact.Left);
-            this.Seed(fact.Right);
         }
 
         // The one finality rule (W7): a class is final unless one of its meets rests on an Origin "no" from incomplete declarations or an

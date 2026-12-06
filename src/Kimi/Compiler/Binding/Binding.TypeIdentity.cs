@@ -72,6 +72,7 @@ public sealed partial class Binding
     private readonly Stack<IdentityClasses> identityPool = new();
     private readonly List<IdentityClasses> identityLent = new();
     private readonly List<IdentityRow> identityRows = new(); // the readings' rows while their tables are built, a stack of ranges
+    private readonly List<BoundType> identitySeeds = new(); // a reading's seeds while its table is built (AddViewSeeds), a stack of ranges
 
     // e2-7 (SPEC 8.2.3, 8.3.3 Limits; G1406-11 C2, G1406-16 B1, C2): the publication's closed roots (ContractSolver's CloseRoot), each
     // closed part filed by FileClosure under its view scope and the part as asked: its closure (IdentityClosure), a Limited one as a
@@ -455,7 +456,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var rows = this.identityRows.Count;
+        var (rows, seeds) = (this.identityRows.Count, this.identitySeeds.Count);
         try
         {
             var classes = kept.Classes is { } reused && this.identityBuilding.Count == 1 ? reused : this.RentClasses();
@@ -473,7 +474,7 @@ public sealed partial class Binding
             }
 
             this.AddViewSeeds(scope);
-            this.ClassesOver(classes, scope, this.identityRows, rows);
+            this.ClassesOver(classes, scope, this.identityRows, rows, seeds);
             if (limited)
             {
                 classes.MarkLimited();
@@ -503,6 +504,7 @@ public sealed partial class Binding
         finally
         {
             this.identityRows.RemoveRange(rows, this.identityRows.Count - rows);
+            this.identitySeeds.RemoveRange(seeds, this.identitySeeds.Count - seeds);
             this.identityBuilding.Remove(scope);
         }
     }
@@ -578,7 +580,7 @@ public sealed partial class Binding
 
         try
         {
-            return this.ClassesOver(this.identityExtended ??= new IdentityClasses(this), scope, rows, 0);
+            return this.ClassesOver(this.identityExtended ??= new IdentityClasses(this), scope, rows, 0, this.identitySeeds.Count);
         }
         finally
         {
@@ -606,7 +608,7 @@ public sealed partial class Binding
         try
         {
             var outer = this.SetAsideLimit();
-            var classes = this.ClassesOver(kept.Classes is { } reused && this.identityBuilding.Count == 1 ? reused : this.RentClasses(), scope, this.identityRows, this.identityRows.Count);
+            var classes = this.ClassesOver(kept.Classes is { } reused && this.identityBuilding.Count == 1 ? reused : this.RentClasses(), scope, this.identityRows, this.identityRows.Count, this.identitySeeds.Count);
             var limit = this.TakeOwnLimit(outer);
             this.identityGrounds[scope] = (classes.Final && Keeps(scope, serial) ? serial : -1, classes, limit);
             return classes;
@@ -619,14 +621,14 @@ public sealed partial class Binding
 
     // The one identity table builder (SPEC 8.2.3; e2-7's T(G ∪ rows)): `classes` opened for `scope`, its premises the declaration's
     // grounds (each declared identity fact of the chain, ConstraintEnvironment.DeclaredIdentityFacts; no other fact is walked: C-e) and
-    // `rows` from `start`, each read by its Source (IdentityRow), then closed; its nodes are counted in IdentityClassWork. Input
-    // invariant: rows that are identity facts of the chain come first and are all of them, in the chain's order (innermost scope first,
-    // each environment in its order), as AddViewRows gives them (a view's seeds, AddViewSeeds, follow every premise row: R7-M248); then
-    // the grounds are among those rows, and are not walked again. So a ground
+    // `rows` from `start`, each read by its Source (IdentityRow), then the reading's seeds (identitySeeds from `seeds`), then closed; its
+    // nodes are counted in IdentityClassWork. Input invariant: rows that are identity facts of the chain come first and are all of them,
+    // in the chain's order (innermost scope first, each environment in its order), as AddViewRows gives them (a view's seeds,
+    // AddViewSeeds, follow every premise row: R7-M248); then the grounds are among those rows, and are not walked again. So a ground
     // is applied once, and a table is built in its premises' order, which Members' index order and the premise error's groups read.
     // The caller holds the re-entry guard (identityBuilding) and owns the table; no mode: what a table holds beyond the grounds is its
-    // rows.
-    private IdentityClasses ClassesOver(IdentityClasses classes, BindingScope scope, List<IdentityRow> rows, int start)
+    // rows and its seeds.
+    private IdentityClasses ClassesOver(IdentityClasses classes, BindingScope scope, List<IdentityRow> rows, int start, int seeds)
     {
         classes.Open(scope);
         var grounds = start == rows.Count || rows[start].Environment is null ? scope : null; // the chain's facts as rows hold the grounds
@@ -656,6 +658,13 @@ public sealed partial class Binding
             }
         }
 
+        // R7-M248: the reading's seeds (AddViewSeeds) after every premise row, nodes that join nothing; a nested build reads and removes
+        // its own range past these before it returns, as with rows.
+        for (var s = seeds; s < this.identitySeeds.Count; s++)
+        {
+            classes.Seed(this.identitySeeds[s]);
+        }
+
         classes.Close();
         this.IdentityClassWork += classes.Work;
         return classes;
@@ -682,11 +691,12 @@ public sealed partial class Binding
     }
 
     // R7-M248 (SPEC 8.2.3: identity holds "inside any Type (a projection's subject and Contract arguments included)"): each written fact
-    // of the view's chain (DirectFacts) with an associated projection that is no identity premise, a row whose Types its table seeds
-    // (ApplyIdentityPremise), after every premise row. A supplied fact is no seed: a Contract's clause, bound or refinement instantiated
-    // at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is O-639 (e) A3's. A seed
-    // reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the validation step reads
-    // this table before it judges the facts). Appended to identityRows; the caller removes its range.
+    // of the view's chain (DirectFacts) with an associated projection that is no identity premise gives the Types its table seeds
+    // (IdentityClasses.SeedTypes), after every premise row (ClassesOver). A supplied fact is no seed: a Contract's clause, bound or
+    // refinement instantiated at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is
+    // O-639 (e) A3's. A seed reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the
+    // validation step reads this table before it judges the facts) and no availability (a seed asserts nothing). Appended to
+    // identitySeeds; the caller removes its range.
     private void AddViewSeeds(BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
@@ -700,22 +710,15 @@ public sealed partial class Binding
             {
                 if (fact is { HasAssociatedProjection: true, Kind: not ConstraintKind.TypeIdentity })
                 {
-                    this.identityRows.Add(new(fact, environment, null, null, default));
+                    IdentityClasses.SeedTypes(fact, this.identitySeeds);
                 }
             }
         }
     }
 
-    // One fact of an environment into a table: an available identity premise joins its sides; R7-M248: a row that is no identity premise
-    // seeds its Types (IdentityClasses.Seed); it reads no availability (a seed asserts nothing).
+    // One identity premise of an environment into a table: an available one joins its sides.
     private void ApplyIdentityPremise(IdentityClasses classes, ConstraintEnvironment environment, BoundConstraint fact)
     {
-        if (fact.Kind != ConstraintKind.TypeIdentity)
-        {
-            classes.Seed(fact);
-            return;
-        }
-
         if (fact is not { Subject: { } subject, RequiredType: { } required })
         {
             return;
