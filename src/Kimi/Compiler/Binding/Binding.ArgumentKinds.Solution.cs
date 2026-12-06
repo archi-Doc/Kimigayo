@@ -126,6 +126,13 @@ public sealed partial class Binding
         // literals whole there; a slot those steps bound gives the parts at its positions their expected Type (10.8).
         internal SlotSet Left;
 
+        // SPEC 10.1 step 4, 10.5.1 (R7-I2 d2 U1): the Type slots the expected result filled, published by it in the trial's scratch
+        // (InferExpectedResult; nothing else writes that scratch before the trial ends) and read by the evidence walk alone
+        // (InferComposite): a waiting input inferred after step 4 records no whole again at such a slot, whose parts take their expected
+        // Type there and are checked by the fit at step 5 (10.2), never met as a standing binding (4.3.1). Empty before step 4 and in
+        // every other solve.
+        internal SlotSet Filled;
+
         // DECISIONS BU-240 (temporary, removed with (R)): the trial's arguments whose own pattern forms no Type, each unknown in the trial, a
         // wildcard in every later check (UnformedPart adds them; SolveLate and the pass loop skip them). The trial's scratch, rented and
         // returned by TryCandidateCore.
