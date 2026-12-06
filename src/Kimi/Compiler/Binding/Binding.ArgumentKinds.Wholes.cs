@@ -8,7 +8,8 @@ namespace Kimi.Compiler;
 // owner's O-316 (a), O-341 (a), O-346 (a)): the evidence a slot gets from the parts it takes whole.
 // - Responsibility: the one meet of every whole at a bare slot (a Tuple, array, fill or Dictionary literal, a mixed range, or a join
 //   with such a source, at a position whose pattern is a slot no fixed binding solves) for one candidate's or one Case construction's
-//   pass, gathered from every argument and the slot's binding from the other evidence together (order-free; G378), then bound.
+//   pass, gathered from every argument and the slot's binding from the other evidence together (order-free; G378), then bound;
+//   PlaceType is also read by a join's typed place beside an aggregate (CommonTypeByParts), whose disagreement its whole's root judges.
 // - Inputs: the wholes the evidence walk records (SlotSolution.InferComposite: the slot and the position's parts), the walks'
 //   positions (AddPartsAt, AddResultPart: a join's sources flattened, Never dropped), the slot's binding in the frame, and in the late
 //   pass each part's own Type (DefaultOf: O-341 (a)'s OwnType, written by DefaultArguments).
@@ -114,8 +115,9 @@ public sealed partial class Binding
         return true;
     }
 
-    // The Type of the place [start, end) of a slot's wholes (the contract above); `exact` is the Type a part or the slot's binding at a
-    // place above stands at here. Its Type is its typed parts' common Type where one stands, else the Type its literals form in the
+    // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (CommonTypeByParts, which
+    // reads only `conflict`'s Shape) (the contract above); `exact` is the Type a part or the slot's binding at a place above stands at
+    // here. Its Type is its typed parts' common Type where one stands, else the Type its literals form in the
     // skeleton of `exact` (its `ref` layer over a materialized place), else `exact`. Null for a hole. `conflict` joins (JoinFailure) what disagrees: Shape, with null, when the place's
     // Types or skeletons disagree in structure; Position or Limit when its Types differ only in Origins (SPEC 15.6.1), the place then
     // taking its first source's structure (R7-P7b-2 C1), whose difference from `exact` still refuses.
