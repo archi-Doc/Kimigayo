@@ -929,6 +929,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Amended by BU-129 (R7-E1d): CaseLimit takes the slot from a resting `InvalidOrigin` of the function's own clause.
   - Superseded in part by BU-159 (2026-11-11, H11b-0 B1): BU-129's amendment above; no owner holds its clause's resting
     `InvalidOrigin` any more.
+  - Amended by R7-M240 (R7-E5 b2-case): "fails with CaseLimit (only as its first failure)" holds for the slot only; the CaseLimit is
+    the definition's own record (`Record`), also beside an earlier failure, and is reported once by ReportProblem's CaseLimit row, the
+    count still recomputed at report time.
 - **R4-M45** (2026-10-17, tooling session; plan §8 of the Complete Polonius A5 Plan, R4-M35; amends R4-M17's MIR side) The
   SPEC-example oracle, which gives R4-M17's tier 1 its expected codes as an always-on theory beside `RequestedCorpus`.
   `tests/diagnostics/spec-cases.json` gives SPEC examples the Error records the SPEC gives them: the code DIAGNOSTICS names, else the
@@ -17968,6 +17971,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     the stack as merged without this read, which newly accepted `var T = T.b`; and ruling 173's first form, an early return before
     the name, the initializer and the accessors: the MIR builder met an unbound getter, ac4i, and the getter's own record was lost,
     ac1i, ac2i; ruling 174 (2)).
+    Amended by R7-M240 (R7-E5 b2-case): it records nothing more but its case bound: CheckCaseBound's CaseLimit, whose count reads the
+    binders, not the header, is its own record beside the `CyclicBinding_Kd` (SPEC 8.15.2, 23.1.2).
   - **The header frame binds only what typing the declaration needs** (G812 rulings 174, 176, 179, 182). While an inferred
     Property's Signature query is Running or Error (`HeaderRunningOrFailed`, DeclQuery: its header is being computed, or a re-entry
     failed it and the interrupted computation continues), a literal of its initializer (`IsWithin`) whose header fixes its Type
@@ -35831,6 +35836,16 @@ Replace with:
     parameter-shape check's callers choose the recorder over one facts builder each (`AcquisitionRecord`, `ParameterShapeFacts`), and the
     constraint family (FailClauseRecord, RecordCallableConstraint, FailUnprovenConstraint, the RecordConstraint pair) passes its record's
     `BindingState`, required, to the adder unchanged; no wrapper branches on it. Keys, codes, facts and states are dev's.
+  - **b2 (one unit per family, R or B with its moves named).** A check's bare `Fail` becomes its record: `Record`/`RecordPending` with its
+    own facts, or `Rest` where it reads a failed input directly (rule W, E5-43); each family's ReportIssue arm becomes its ReportProblem row,
+    keyed by the record's facts. **b2-case (B; Q-1127, D-1735; design-b2case r1 accepted by F's E5-61 item 1 with the review's C1-C3):**
+    CheckCaseBound records the definition's CaseLimit as its own problem (rule W: the count reads the pair binders, never the definition's
+    earlier failure or its header), so a definition that already failed (a Duplicate, a Property header's Error) also publishes
+    `OwnershipCaseLimit_Kd` (SPEC 8.15.2, 23.1.2; WORKFLOW Q13 class 4 (+), counted by code: MirOriginsTest dup-limit and dup-var +2 each);
+    its slot keeps the first failure. ReportIssue's CaseLimit arm is gone: ReportProblem's fact-less CaseLimit row reports it, and the
+    report still recomputes the count. Amends R4-M18 and BU-237 (their lines). Rejected: a Count fact (two calls in a pass may count
+    differently: a Defect at one key); keeping the first-failure drop (a lost independent record); a QueryRecord guard at a Property
+    whose header failed (a clause for one form).
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
