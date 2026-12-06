@@ -17549,6 +17549,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (`BoundArgumentOperation`), and `CompleteOperationTypes` re-derives SourceType and AdaptedType from it. Rejected: narrowing
     R7-M96's `ForeignEnd`; substituting every SourceType; re-substituting an Expected-Type operation's SourceType (G2's B1); a null
     composite SourceType; `KindOf` in the consumer.
+  - Amended by R7-M261 (R7-I2 d2 U0, behavior-preserving): `PlaceType` and `SameBinding`, named above under `WholeEvidence`, are
+    `Places`' (`Binding/Binding.Places.cs`), with `PlaceOwnType` and `PositionType`; `WholeEvidence` reads `PlaceType`. The rules
+    are unchanged.
 - **BU-225 What an abstract part hides is writable wherever an input's walk meets it (PLAN G963)** (2026-11-18; Front, Binding; Q17
   class 1; Major, an acceptance mover; design review REVISE (B1), re-check ACCEPT (F's G963 ruling 6); implementation review ACCEPT;
   the Middle's RP17 consent C-386 after F2's fix; W-256) SPEC 15.6.4 (the abstract-Type sentence, route 2), 5.7 Calls. Supersedes
@@ -36548,6 +36551,21 @@ Replace with:
     - a `TakenByCall` gate;
     - judging P1 at every join's own formation (r8a's U2: nest-m2, u2-fx and u2-fxc would become new class 3);
     - gating literal defaults by `JudgedByDecider` (a decided join's defaults are its own, BU-43; no decider re-judges them).
+
+- **R7-M261 R7-I2 d2 U0: the place walk has one owner, `Places`** (Back seat for Front, 2026-12-06; Q-1124; behavior-preserving;
+  prep `artifacts/units/r7-i2d2/prep-u0.md`; F's I2D2-1 item 5 (S3) decided it, I2D2-16 F2 re-scoped it as U0) SPEC 4.3.1 Places,
+  10.5.1, 14.9.2 step 2, 10.8 Solving.
+  - **Adopted:** a new canonical component `Places` (`Binding/Binding.Places.cs`, contract first), the one walk of a whole's places (its
+    root; a Tuple component; an array's or fill's one element place; a Dictionary's key and value places): `PlaceType` (a place's Type),
+    `SameBinding` (two bindings of one place met without adaptation), `PlaceOwnType` (a hole's own Type in the late pass) and
+    `PositionType` (a position's typed parts' common Type), moved verbatim. Readers: `WholeEvidence` (`IsWholeEvidence`,
+    `SlotSolution.BindWholes`) and the join formation's standing check (`CommonTypeByParts`, R7-M260) read `PlaceType`; `PositionKind`
+    and `CommonTypeByParts` read `PositionType`. Prohibitions: no fit, relation, record or binding there.
+  - **Removes:** two homes and two contracts for one walk: (BU-224's owner names amended) `PlaceType` under WholeEvidence (Binding.ArgumentKinds.Wholes) and
+    `PositionType` under a join's parts (Binding.ResultPropagation.Parts). `SkeletonsAgree` and `IndependentRangeType` stay
+    WholeEvidence's; `partTypes` stays the parts' scratch. ArchitectureRulesTest's TypeComparisonSites row moves
+    (`Binding.Places.cs:SameBinding=1 sufficient`). No vocabulary entry.
+  - **Rejected:** cherry-picking d2's commit 1 (`9ebd370396`): its member texts predate G378 (rule B), R9 G1733 and R7-T3.
 
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
