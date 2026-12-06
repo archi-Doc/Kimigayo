@@ -772,7 +772,8 @@ public sealed partial class Binding
     // so far (the arguments', the inputs' premises and the callee's declared relations, CollectDeclaredRelations), each variable the call
     // may open (OriginInference.Openable) whose fold (Conditional) would make one value of limits that differ by case: it has a limit in
     // every case, and a limit only some cases require that is not proven there to outlive the meet of its every-case limits that name
-    // no variable (a case limit's longer end is the argument's Origin as collected, CollectOriginInference; an every-case limit that
+    // no variable (a case limit's longer end is the argument's Origin as collected, CollectOriginInference; an every-case limit whose
+    // end is a variable expression (LongerVariable; an argument's Origin never is, the callee's own in a recursive call included) and
     // names a variable is read in the fixpoint, outside this meet, so the test may only open more, where the region's value is that
     // limit's meet in every case). A variable another variable of the solve is bounded through keeps the fold (ReadThrough): that
     // variable would read E alone (J2: "as without the waiting part"), and its relation to the region would be unproven where the case
@@ -793,6 +794,7 @@ public sealed partial class Binding
     // would fold tw-r5-r13z, valid).
     private void CollectCaseLimits(OriginInference inference, BoundType? declaringType)
     {
+        // Invariant: Comparison is unset here (only OpenWaited calls this; only CallableContracts and FunctionTypes set it, on their own states).
         if (!inference.Conditional || InComparison(inference.Comparison))
         {
             return; // SPEC 15.3.6, 15.3.7: a comparison's candidate is one Origin for every case (O-233 (C)).
@@ -812,7 +814,7 @@ public sealed partial class Binding
                 if (bound is { Condition: 0, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable.Origin))
                 {
                     bounded = true;
-                    every = inference.NamesVariable(bound.Longer) ? every : every is null ? bound.Longer : this.Meet(every, bound.Longer);
+                    every = bound.LongerVariable && inference.NamesVariable(bound.Longer) ? every : every is null ? bound.Longer : this.Meet(every, bound.Longer);
                 }
             }
 
