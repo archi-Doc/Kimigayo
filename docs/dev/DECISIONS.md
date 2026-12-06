@@ -1795,6 +1795,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   Never-value component places nothing into that component, which A1 tracks (`MirMoveData`'s Never parts), and its other parts.
   - Amended by R8-M26 (G668c): its list of rvalues with a Place (Ref, Len, Discriminant) is the descriptor column
     `MirDescriptor.HasPlace` now, which also has Storage and Adapt.
+  Superseded in part by BU-308 (2026-12-06, the owner's O-662): increment and decrement are gone, and with them this entry's increment sentence and R5-M159's amendment of it (`MirBuilder.Update`'s unary path is deleted).
 - **R4-M63** (2026-10-18; A3 §12 E14; supersedes R4-M57's intrinsic rule and its separate unknown-callee loop, and R4-M40's "every
   operand to the result"; its store target refs(val(a_j)) superseded by R4-M73's W) A Call retains as its callee's contract says
   (SPEC 15.6, 15.6.4).
@@ -21142,6 +21143,21 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       of times that grows with the DAG walks quadratic. The row is kept as `U\c2d-closure-argument-row.patch` (apply with `git apply`
       on C2d's head).
     - Not taken: a mutant (the brief names none; the counter changes no behaviour and the row has no fix to revert).
+- **BU-308 `++` and `--` are tokens only: every use is a syntax error** (Front, 2026-12-06; the owner's O-662; F-ID-1; SPEC F.2.1, 2.4, 13.8, 13.2).
+  - The owner (verbatim, relayed by the Q&A session 演算子の優先順位): 「A 削除」; 「SPECJは変更しなくて良いです。Front と K に伝えて、変更作業を開始してください。」
+  - Rule: increment and decrement leave the language; an integer Place is updated by `x += 1` and `x -= 1`. `++` and `--` stay tokens (F-ID-1), so
+    longest match still reads `a--b` and `a+++b` as before and every use is reported, never reparsed as `a - -b`.
+  - Representation: `TokenReader.ErrorOnlyToken`, one row per error-only token (SPEC F.2.1: tokens only so that every use is reported as an error;
+    its SyntaxForm, the operator token that replaces it, if any), is the one rule for `&&`, `||`, `++` and `--`: an expectation at any of them reports
+    the token as MisplacedSyntax_Kd; `&&` and `||` keep their ReplaceToken repair, `++` and `--` have none. New SyntaxForm members `PlusPlus`,
+    `MinusMinus` and their Syntax requirement rows.
+  - Removed: KotoKind `PrefixPlusPlus`, `PrefixMinusMinus`, `PostfixIncrement`, `PostfixDecrement` and every arm that served them (Parser, KotoHelper,
+    UnaryKoto, BindUnary's update arm, the HIR Op, position and adjust arms, ExpansionPlan, MirBuilder.Update's unary path and DerivedWrite's test for a right side (M3); R4-M62's increment sentence lapses); ReferenceBindingAssignment,
+    CheckDestination, FitsUpdateResult, UpdateOperand and MirBuilder.DerivedWrite take the BinaryKoto write.
+  - Rejected: dropping the tokens (`a--b` and `--x` would be accepted with another meaning); keeping `x++` as a Unit statement (option B, two forms of
+    one update); a ` += 1` repair (right only for a whole statement, which the token reader does not know; SPEC 23.1.3); skipping an error-only token at
+    an expression start (changes `&&`/`||` recovery; Q13).
+  - SPECJ is unchanged by the owner's word and still describes `++`/`--`.
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
