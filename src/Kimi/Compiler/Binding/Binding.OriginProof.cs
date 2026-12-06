@@ -451,7 +451,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.6.1 under the owner's O-261 Q2 (a) (DECISIONS <G492-a (iii)>, R7-M<g1480>): the one decision for a condition of a comparison
+    // SPEC 15.6.1 under the owner's O-261 Q2 (a) (DECISIONS <G492-a (iii)>, R7-M252): the one decision for a condition of a comparison
     // that its premises (J1 included, the owner's O-264 Q5 (a)) did not prove, called by the condition's owning check (the walk's leaf, the
     // clause check, the well-formedness visit; never the solve). Split at its longer end into one conjunct per operand of a meet (SPEC
     // 15.3.6), a conjunct is that body's relation, a row A5 judges by SPEC 15.6.5, when RegionChain's test holds with its shorter end
@@ -460,7 +460,7 @@ public sealed partial class Binding
     // 15.3.4's set), which the comparison solves and never judges from premises (SPEC 15.3.7; 15.6.1 excepts it), its candidate formed with
     // the bound the row records (15.3.6). Any other region at the shorter end, the body's own `var` region among them (PLAN G1476), keeps
     // the premises alone until the owner's answer, and so does a nested body's region at either end (no relation of the body names it)
-    // and every other conjunct; the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M<g1480>).
+    // and every other conjunct; the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M252).
     // The comparison forms no row: it publishes each to its query's row sink (CallableInstance.Rows), whose reader forms or drops them; a
     // query without one (a Constraint's proof, conformance, specialization, a contract match) reads the conjunct as not proven: premises
     // alone.

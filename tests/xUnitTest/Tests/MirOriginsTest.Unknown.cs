@@ -507,7 +507,7 @@ public sealed partial class MirOriginsTest
     // records both conjuncts of `(p and G) outlives t`. Rejected before, now accepted (V): o1-lp-v0, o1-lp-tr-v and o1-lp-tr-i (a, on
     // G's reading cycle, is not compared among G's lower bounds (the owner's O-643 (A)), so G = p) and g-let-v (d carries G through g's
     // Type, G = p, and `t outlives p` is the premise). Guards: o1-lp-v (V, accepted before through q), g-let-i (I), cyc-var (V: the
-    // call's `b outlives G` closes {b, G}, so b = G = p). PLAN G1480 (DECISIONS R7-M<g1480>; SPEC 15.3.7, 15.6.1's exception): the
+    // call's `b outlives G` closes {b, G}, so b = G = p). PLAN G1480 (DECISIONS R7-M252; SPEC 15.3.7, 15.6.1's exception): the
     // comparison that bounds G from above, with G at its shorter end, is the body's row, never judged from premises. Rejected before, now
     // accepted (V): o1-cov-v (G2 = q, read in d as q), g2-cov-v (G2 = q against the argument's lower bound t) and n1-encl-in-v (c
     // carries G2 = q, so `t outlives G2` in c follows from the premise). Record moves (I): o1-cov-i keeps d's record alone, g2-cov-i's
