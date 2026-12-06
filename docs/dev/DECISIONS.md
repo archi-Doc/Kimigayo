@@ -7510,6 +7510,13 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Amended by R7-M170 (PLAN G1544 2a, 2026-11-29): a proven body chain outside a comparison, required in every Semantics case,
     bounds the region graph with no row (FitOrigin -> RecordLocalRegionBound); a comparison's conjuncts are unchanged.
   - Amended by R7-M247 (PLAN G1801, 2026-12-05): J1 reads each recorded bound in its Condition's cases only (SPEC 15.6.5, 8.15.2).
+  - Superseded in part by R7-M252 (PLAN G1480, 2026-12-05): "A conjunct whose longer end is no region keeps the premises alone (J1
+    for a region at the shorter end, below)" no longer holds for a conjunct whose shorter end is a body inference variable (SPEC
+    15.3.4, 15.3.7, 15.6.1's exception): it is the body's row. Every other region at the shorter end keeps it (PLAN G1476, O-655).
+  - Amended by R7-M252 (PLAN G1480, M's rulings 3-4): the longer end's local region is one of the forming body or of an enclosing
+    body, as the body's view classes it (`HasLocalRegionIn`), this entry's stated meaning; and a row's every end, operand by operand,
+    is one the body's view classes (`ClassedIn`, shared with `ClassifyAtom`; C-400 above). A nested body's region at either end keeps
+    the comparison's record.
 - **R4-M223 A setter's receiver is reserved where it is located (stream Z's Z11, A5-F8's 2d-2, PLAN G396 (1))** (2026-11-20, landing
   with Q-553; Middle, MIR build; Major, no record or acceptance moves; the Middle's independent design and code review ACCEPT WITH
   CONDITIONS) SPEC 13.7.2, 11.3.1. Amends R4-M37's Open "a custom setter's receiver is reserved only at the setter call, not from
@@ -30387,6 +30394,8 @@ Closure row of `MirCases.Branch`).
     a pass list (`pendingErasures`, `JudgePendingErasures`); and by R7-M91 (O2-H): while a body is bound `CarriedRegion` answers by
     `AdmittedEntry`, and a written header reads an enclosing body's region as its value exactly when the Closure carries it.
   - Amended by R7-M225 (FCR): J2's interim (:30174-30177) reads FormingCallRegion, and NamesOpenRegion is removed; a `let` value is read and carried in turn, so WaitedSolution:274 (cap15) is accepted and q4 and q4vs record `UnprovenOriginRelation_Kd` twice (q4vr, q4vv unchanged); the rejected options' reasons (:30237-30242) held for a forming region only.
+  - Amended by R7-M252 (PLAN G1480, 2026-12-05): "`LeavesBodyRows` keeps the one-way form" holds for every region at the shorter
+    end but a body inference variable, which leaves a row: RegionChain's test with the shorter end narrowed (SPEC 15.3.7, 15.6.1).
 - **R7-M90 An erasure's deferred Owned part is a Binding obligation, `BindingObligationKind.Owned` (R7-O2 O2-N)** (Middle, 2026-11-22;
   Major; Q-640, D-1050; design `r7-o2-design.md` Revision 4 §9, the owner's O-487 (a); the Front's O2-N implementation review ACCEPT
   WITH CONDITIONS (C-417 14:05), N1 and N5 met; the planning session's decision, no owner question: `BindingObligationKind` is not a
@@ -36215,6 +36224,64 @@ Replace with:
     tw-call-opt, tw-call-opt-var, tw-rp-arg, tw-rp-argcall; I, accepted; r5-case-c's O-653 (A) limit), tw-decl0 (I, accepted: rv-a through a declared Type's Origin argument) and
     tw-call-differ (I, accepted: a call region whose source is a direct pair-slot parameter); O-653 (A)'s limit follows as its own
     commit or unit.
+- **R7-M250 Agreement and collisions have one owner** (Front, 2026-12-05; O-639 (e) U0, Q-1106, W-493, da8c394be; behavior-preserving;
+  design `artifacts\units\o639-e\design-u0.md` r1.1, its review, F's OE-2 and OE-4) SPEC 8.9.1, 8.9.2, 8.6.1.
+  - Adopted: ContractAgreement (`Binding.ContractAgreement.cs`, its contract at the head) owns the agreement of a Type's paths to one
+    Contract declaration, within a reference (`VerifyConformanceAgreement`, moved from `Binding.ConditionalConformances.cs` with
+    `OverlapScope` and 8.9.1's condition exclusion `DisjointConformanceFacts`) and across references (`ValidateBoundConformanceAgreement`),
+    each associated Type compared in the pair's overlap scope, through one entry, `VerifyAgreements`, that `ValidateConformances`' final
+    run calls where its loop stood, in that loop's order (G1141-B2's clause-verdict writes moved with it). The direct-collision proof and
+    8.6.1's duplicate stay at registration until A1b (R11: `RecordDuplicateGroups` runs before the final agreement, and every conformance
+    proof between registration and it reads the identity's `Invalid`). The record sites are unchanged (DuplicateDiagnostics owns the
+    collision records). R7-M188's list of `Overridden()` callers names the conditional identity check in ConditionalConformances.cs; it is
+    now ContractAgreement's.
+  - Not taken in U0: one entry per Type and Contract declaration called in `ByType` order (a later Type's within-reference check would
+    follow an earlier Type's across-reference check, whose `Invalid` `ResolveConformance` reads); A1a decides the grain once its
+    agreements are held states. Rejected: moving the collision proof's code to ContractAgreement while registration still calls it
+    (`ImplTable.Register` sits between its two halves, and A1b rewrites both); a verdict per group or per Type (coarser than SPEC 8.3.3
+    Finality and 8.5.5, which use each binding as soon as the facts it depends on hold: it rejects mut-ref, own-ref and inf-x, which
+    current SPEC accepts); a verdict enum beside `Invalid` and `IsVerified` (two states for one fact); a published round number per
+    binding (r5's `EstablishedRound`: a schedule of its own beside Finality's held relation).
+- **R7-M252 A comparison conjunct whose shorter end is a body inference variable is its body's row, and a row's every end is one the body's view classes (PLAN G1480)** (Middle, 2026-12-05; Binding; Major, an acceptance mover (Q17 class 2); Q-1109, D-1704; design `artifacts/units/g1480/design.md` r2, its review `review-design.md` (C2-C4), the recheck of the narrowing `recheck-r2.md` ACCEPT, M's rulings 1-4 `m-ruling.md`, the fix for RP17's tw-esc `fix-esc.md`; 5227520a0, 5d0dda524) SPEC 15.3.4, 15.3.6, 15.3.7, 15.6.1, 15.6.5. Supersedes in part R4-M222 (its Rule sentence on a conjunct whose longer end is no region, for a body inference variable at the shorter end) and amends its longer end (the every-end class); amends R7-M89 ("`LeavesBodyRows` keeps the one-way form").
+  - **Rule.** `LeavesBodyRows` splits a condition its premises (J1 first, the owner's O-264 Q5 (a)) did not prove at its longer end
+    into one conjunct per operand of a meet (SPEC 15.3.6). A conjunct is the body's row when RegionChain's test holds, read through
+    the body's view classes, with its shorter end narrowed to SPEC 15.6.1's named exception: a local region of the body or of an
+    enclosing body at its longer end (`HasLocalRegionIn`, R4-M222's stated meaning), or a body inference variable of the body or of an
+    enclosing body at its shorter end (`BodyInferenceVariableIn` = `IsLocalInput && HasLocalRegionIn`, SPEC 15.3.4's set). Every end,
+    operand by operand, must be one the body's view classes (`ClassedIn`, `Binding.OriginClasses.cs`, which `ClassifyAtom` reads for
+    its null rows: static, a Constraint set, an Unbound end, the contract's declaration atoms, a meet of classed operands, a pending
+    atom, the body's own call atom, its root or an enclosing body's atom; R4-M222's C-400 invariant "a row's every end is one A5 judges
+    in the body"). An end outside the class, another declaration's atom (`ForeignDeclarationAtom`, row 1) or a nested body's region
+    (row 9: a Closure's inferred result keeps its body's region, PLAN G1809), keeps the comparison's record, premises alone.
+    Every other conjunct keeps the premises alone and fails the condition with it. The row bounds the variable's candidate
+    (`AddObligation` -> `RecordLocalRegionBound`, 15.3.6), and A5 judges every chain through it (15.6.5). An enclosing body's local
+    input at the shorter end in a nested body is that body's row too; A5 reads it as its carried candidate, or with no premise.
+    DeferredIn rows, the foreign shorter end, the L1 lift and O-400 (b)'s value gate are unchanged.
+  - **Reason.** SPEC 15.3.7 (:461) makes a body inference variable on either side solved, never judged from premises, and 15.6.1
+    (:621) excepts relations on one from "premises alone"; 15.3.7's own example (`let k ... = h@move`, "Valid") is the case. The
+    one-way form R7-M89 kept was premises-alone reasoning, which SPEC does not apply to these variables. J1 stays the first step for
+    every conjunct. Every other region at the shorter end, the body's own `var` region among them, keeps the one-way form until the
+    owner answers O-655 (PLAN G1476).
+  - **Moves** (Q13). Rejected -> accepted (V): spec_1537's k line (its s line keeps UnprovenOriginContract_Kd), k2-lit-v, o1-cov-v,
+    G378's typed twins p2 and p4, g2-cov-v and n1-encl-in-v. Record moves (I): o1-cov-i keeps UnprovenOriginRelation_Kd 11:72 and
+    loses 9:48; g2-cov-i's and n1-encl-in-i's contract records become one A5 UnprovenOriginRelation_Kd each. Unchanged: cmpsVq,
+    cmps-var-i, m2_b, encl-var-i, encl-var-v, order-var-i, order-var-v, x_cmp_var and G378's p3. G378 lands after it (all 32 of its
+    programs are predicted accepted on top). No internal fault: a row naming a nested Closure body's region in the enclosing body
+    (RP17's tw-esc; M's rulings 2-4) is never formed. tw-esc-i (I) and tw-esc-v (V) keep dev's located Unsupported_Kd (6:5, 7:5).
+    RP17 r2's twins (`artifacts/units/g1480/rp17-r2/`): tw-pend-v rejected -> accepted (V); tw-pend-i UnprovenOriginContract_Kd ->
+    A5's UnprovenOriginRelation_Kd 6:22; tw-b2-i/-v UnprovenOriginContract_Kd -> the located Unsupported_Kd (8:5, 9:5), sec5-biv's class.
+    sec5-cov (I) gets UnprovenOriginContract_Kd 6:57 and sec5-v (V) Unsupported_Kd 7:5; dev rejects both at c's own comparison
+    (UnprovenOriginContract_Kd 4:52, which G1480 makes c's row). sec5-biv (V; f's own solved W at the shorter end) gets
+    Unsupported_Kd 6:5 (dev: UnprovenOriginContract_Kd 4:52). mixed-x-i (I) and mixed-x-v (V), and PLAN G1809's sec5-varx, fault on
+    dev (CheckFaulted_Kd) and get Unsupported_Kd 7:5, 8:5 and 7:5. Every other program and the diagnostic snapshot are unchanged.
+    `artifacts/units/g1480/fix-esc.md` §1-§7.
+  - **Rejected.** A clause in G378's `Binding.ArgumentKinds.Wholes.cs` (a5-classify §3: the cause is the comparison's, not the
+    whole's). A Closure-only test (SPEC's set includes a local's annotation: o1-cov). r1's full RegionChain at the shorter end (it
+    waits for O-655; design §6 is its follow-up). `shorter.IsLocalInput` alone (RP17: a nested body's local input took a row). A row-9
+    exclusion beside `ForeignDeclarationAtom` (ruling 3: the view's class, a whitelist, which `ForeignDeclarationAtom` half-states).
+    The longer end's test alone without the every-end class (ruling 4: `solved` let a nested longer end through, sec5-biv).
+  - **Open.** PLAN G1476 (O-655). The SPEC 15.6.1 gap (C4, D5). Recheck N2: a meet at the shorter end with a local-input operand
+    keeps the premises (no program known; one that appears needs the located Unsupported_Kd there).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
