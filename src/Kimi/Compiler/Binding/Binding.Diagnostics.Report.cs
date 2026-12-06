@@ -165,15 +165,6 @@ public sealed partial class Binding
             var (code, evidence, note) = this.TryFailure(issue.Node, issue.Problem);
             issue.Node.ReportIn(store, requirement, code, condition: this.ConditionOf(issue.Problem), note: note, evidence: evidence);
         }
-        else if (issue.Code == DiagnosticCode.InvalidTypeFormation_Kd && issue.Node is GenericsKoto { BoundSymbol.LibraryDeclaration: KimiDeclarationId.Loan })
-        {
-            // SPEC 15.3.5: the formation condition of Loan<T>.
-            issue.Node.ReportIn(
-                store,
-                requirement,
-                issue.Code,
-                note: "Loan<T> keeps the dependency of a borrow value, so T must be a complete ref, uniq, objref or objuniq borrow Type");
-        }
         else if (issue.Code == DiagnosticCode.DuplicateBinding_Kd && issue.Node is TypeSemanticsKoto { BindingSetName: { } reusedSet } bindingSet)
         {
             this.ReportDuplicateBindingSet(bindingSet, store, reusedSet, requirement, issue.Code);

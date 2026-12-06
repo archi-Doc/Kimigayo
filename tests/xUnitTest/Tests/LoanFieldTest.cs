@@ -39,6 +39,18 @@ public class LoanFieldTest
     public void ABorrowTypeFormsALoan(string type)
         => Assert.Empty(DiagnosticCorpus.Check("struct Holder {source}\n    let loan: " + type + "\npublic func main() => ()\n").Diagnostics);
 
+    // SPEC 15.3.5, 23.1.2: each occurrence's formation is its own requirement, so two Loan Fields over no borrow Type are two records, each
+    // at its occurrence with the formation condition.
+    [Fact]
+    public void EachLoanOccurrenceIsItsOwnRecord()
+    {
+        var source = "struct Holder {source}\n    let a: Loan<i32>\n    let b: Loan<string>\n    let target: ref/i32 during source\npublic func main() => ()\n";
+        var diagnostics = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal(["Loan<i32>", "Loan<string>"], diagnostics.Select(x => source.Substring(x.Span!.Value.Start, x.Span.Value.Length)));
+        Assert.All(diagnostics, static x => Assert.Equal(nameof(DiagnosticCode.InvalidTypeFormation_Kd), x.Code));
+        Assert.All(diagnostics, static x => Assert.Contains("complete ref, uniq, objref or objuniq borrow Type", x.Note));
+    }
+
     // R8-A1d: Loan's parameterless constructor is internal to the Kimi Kotonoha: a user's call selects nothing.
     [Fact]
     public void AUserFormsNoLoanFromNothing()

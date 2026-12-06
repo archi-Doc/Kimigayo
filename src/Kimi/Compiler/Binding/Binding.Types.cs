@@ -466,11 +466,12 @@ public sealed partial class Binding
             return this.PublishType(generic, own);
         }
 
-        // SPEC 15.3.5: Loan<T> is formed only over a complete ref, uniq, objref or objuniq borrow Type.
+        // SPEC 15.3.5: Loan<T> is formed only over a complete ref, uniq, objref or objuniq borrow Type: the occurrence's own failure, naming
+        // the argument it judged (Related role 1, read by its adapter row; R7-E5 b2).
         if (definition.LibraryDeclaration == KimiDeclarationId.Loan && own is { Components: [var borrowed] } &&
             borrowed is not { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq, Components.Count: 1 })
         {
-            return this.Fail(generic, BindingFailure.InvalidTypeFormation);
+            return this.Record(generic, BindingFailure.InvalidTypeFormation, [new(ProblemFactKind.Related, this.FactSite(generic.TypeArguments[0]), 1)]);
         }
 
         return own is null ? null : this.PublishType(generic, this.BindContainerReference(generic, definition, scope, context, (BoundType[])own.Components));
