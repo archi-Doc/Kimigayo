@@ -10,7 +10,8 @@
 //   Closure Type's call signature as its value reads it:
 //   its definition's under its closure context, each definition argument replaced by the Type's; ClosureDefinitionSignature, the
 //   definition's under the context, which a call declares (CallPlan.DeclaredSignature) and retention reads; ClosureArgumentOccurrence,
-//   an argument's variance by its occurrences in the definition's signature, and their pair layers (PairOccurrences);
+//   an argument's variance by its occurrences in the definition's signature, and their pair layers by the Origin naming it there
+//   (RegionPosition; a meet in the Type's arguments, ArgumentImage);
 //   CloseNestedTypes, the nested definitions' Types an instance makes closed, each holding that instance as its context
 //   (BoundType.InstanceContext: a function's instance, or TyCtxt.HeldContext of the enclosing Container's instance).
 // - Inputs: the definition (BoundClosure.Of), its published signature and its Type (EnvironmentType); for the closing step, the
@@ -72,7 +73,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.5: the variance of a Closure Type's Origin argument `index`: the composition of its atom's occurrences in its definition's
     // signature (OccurrenceOf); an argument the signature does not name is invariant. With it, the pair layers whose outer slot those
-    // occurrences are (RegionPosition's Pairs, DECISIONS R7-M249, R7-M251): the one walk gives both.
+    // occurrences are, grouped by the Origin that names the atom (RegionPosition, DECISIONS R7-M249, R7-M251, R7-M<m4>): the one walk gives
+    // both. A signature's meet is read in the Type's arguments (ArgumentImage), so the published root's walk meets its own Origins.
     private RegionPosition ClosureArgumentOccurrence(BoundType type, int index, Binding? binding)
     {
         if (BoundClosure.Of(type) is not { Signature: { } signature, EnvironmentType: { } definition } || index >= definition.OriginArguments.Count)
@@ -81,7 +83,42 @@ public sealed partial class Binding
         }
 
         var position = this.OccurrenceOf(signature, definition.OriginArguments[index], null, binding);
-        return position.At == OriginVariance.Unused ? position with { At = OriginVariance.Invariant } : position;
+        if (position.Every.At == OriginVariance.Unused)
+        {
+            return new(OriginVariance.Invariant, default);
+        }
+
+        var meets = position.Meets;
+        for (var i = 0; meets is not null && i < definition.OriginArguments.Count; i++)
+        {
+            if (!ReferenceEquals(definition.OriginArguments[i], type.OriginArguments[i]))
+            {
+                // The Type's arguments are not its definition's (a maker's call or an instance imaged them): each meet in the Type's.
+                meets = null;
+                for (var meet = position.Meets; meet is not null; meet = meet.Next)
+                {
+                    meets = MeetPosition.Join(meets, this.ArgumentImage(meet.Meet, definition, type), meet.Position.At, meet.Position.Pairs);
+                }
+
+                break;
+            }
+        }
+
+        return position with { Meets = meets };
+    }
+
+    // A meet of a Closure definition's signature in its Type's Origin arguments (ClosureArgumentOccurrence): each operand that is a
+    // definition argument as the Type's argument at its index (R4-M159: positional images, equal in number), any other kept.
+    private BoundOrigin ArgumentImage(BoundOrigin meet, BoundType definition, BoundType type)
+    {
+        var image = BoundOrigin.Static;
+        for (var i = 0; i < meet.Operands.Count; i++)
+        {
+            var at = Array.IndexOf((BoundOrigin[])definition.OriginArguments, meet.Operands[i]);
+            image = this.Meet(image, at < 0 ? meet.Operands[i] : type.OriginArguments[at]);
+        }
+
+        return image;
     }
 
     // SPEC 3.2.1, 15.3.4, 15.6.4 (DECISIONS R4-M159): the Type of the Closure `function` with its environment and call signature: its Origin

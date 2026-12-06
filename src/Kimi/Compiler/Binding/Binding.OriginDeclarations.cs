@@ -182,7 +182,7 @@ public sealed partial class Binding
     // (ClosureArgumentOccurrence, DECISIONS R4-M159); a declared Type's by its schema's inferred variance; an argument without one is
     // invariant.
     private OriginVariance OriginArgumentVariance(BoundType type, int index, Binding? binding)
-        => this.OriginArgumentOccurrence(type, index, binding).At;
+        => this.OriginArgumentOccurrence(type, index, binding).Every.At;
 
     // OriginArgumentVariance as a RegionPosition, with the pair layers whose outer slot the occurrences through the argument are (Pairs):
     // a Closure Type's from its signature's walk (ClosureArgumentOccurrence). A declared Type's argument and a held slot are not read
@@ -210,67 +210,61 @@ public sealed partial class Binding
     // reads premises (`binding`). Read by a Closure Type's argument variance, a held slot's (HeldSlotVariance) and a local region's row
     // (LocalRegionSlot).
     private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
-        => this.OccurrenceOf(type, atom, parameter, binding).At;
+        => this.OccurrenceOf(type, atom, parameter, binding).Every.At;
 
-    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249): the walk of OccurrenceVariance and LocalRegions' PositionOf: a target's position in
-    // `type` (RegionPosition), its occurrences' variance (At) and the pair layers whose outer slot they are (Pairs: layers, not bits), a
-    // pair layer's outer slot existing only in its binder's cases (SPEC 8.1.1, 15.3.6), and occurrences reached through a declared Type's
-    // argument or a held slot Unread (OriginArgumentOccurrence), and whether some occurrence names it inside a meet (Pairs' Operand: a meet
-    // at the slot, or an argument that is one; a Closure's signature's included). A reader that needs only the variance reads At.
+    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M<m4>): the walk of OccurrenceVariance and LocalRegions' PositionOf: a target's
+    // position in `type` (RegionPosition), its occurrences grouped by the Origin that names the target there (Join: the whole group where
+    // that Origin is the target, a meet's group where a meet names it as an operand, at the slot or as an argument, a Closure's signature's
+    // included), each group's variance (At) and the pair layers whose outer slot its occurrences are (Pairs: layers, not bits), a pair
+    // layer's outer slot existing only in its binder's cases (SPEC 8.1.1, 15.3.6), and occurrences reached through a declared Type's
+    // argument or a held slot Unread (OriginArgumentOccurrence). A reader that needs only the variance reads Every.At.
     private RegionPosition OccurrenceOf(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            var pairs = default(PairOccurrences);
-            var seen = Occurrences(type, atom, parameter, OriginVariance.Covariant, binding, OriginVariance.Unused, ref pairs, this, query);
-            return new(seen, pairs);
+            var position = new RegionPosition(OriginVariance.Unused, default);
+            Occurrences(type, atom, parameter, OriginVariance.Covariant, binding, ref position, this, query);
+            return position;
         }
         finally
         {
             this.visitedParts.End(query);
         }
 
-        static OriginVariance Occurrences(
-            BoundType type, BoundOrigin? atom, BoundType? parameter, OriginVariance polarity, Binding? binding, OriginVariance seen, ref PairOccurrences pairs, Binding owner, uint query)
+        static void Occurrences(
+            BoundType type, BoundOrigin? atom, BoundType? parameter, OriginVariance polarity, Binding? binding, ref RegionPosition position, Binding owner, uint query)
         {
             owner.occurrenceVisits++;
             if (!type.CarriesOriginOrSlot)
             {
-                return seen;
+                return;
             }
 
             var parts = owner.PartsOf(type);
             if (Names(type.Origin, atom))
             {
-                seen = JoinVariance(seen, polarity);
-                pairs = TryPairLayer(type, out _, out _) ? pairs.With(type) : pairs with { Unconditional = true };
-                pairs = pairs with { Operand = pairs.Operand || !ReferenceEquals(type.Origin, atom) };
+                position = Join(position, type.Origin!, atom!, polarity, new(OriginVariance.Covariant, PairOccurrences.Of(type)));
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
                 if (Names(parts.Origins[i], atom))
                 {
-                    var inner = owner.OriginArgumentOccurrence(type, i, binding);
-                    seen = JoinVariance(seen, ComposeVariance(polarity, inner.At));
-                    pairs = pairs.Join(inner.Pairs);
-                    pairs = pairs with { Operand = pairs.Operand || !ReferenceEquals(parts.Origins[i], atom) };
+                    position = Join(position, parts.Origins[i], atom!, polarity, owner.OriginArgumentOccurrence(type, i, binding));
                 }
             }
 
             for (var i = 0; i < parts.Types.Count; i++)
             {
                 var part = parts.Types[i];
-                var position = ComposeVariance(polarity, owner.PartVariance(type, i, binding, null, default));
-                seen = ReferenceEquals(part, parameter) ? JoinVariance(seen, position) : seen;
-                if (part.CarriesOriginOrSlot && owner.FirstVisit(part, query, (byte)(1 << (int)position)))
+                var at = ComposeVariance(polarity, owner.PartVariance(type, i, binding, null, default));
+                position = ReferenceEquals(part, parameter) ? position with { At = JoinVariance(position.At, at) } : position;
+                if (part.CarriesOriginOrSlot && owner.FirstVisit(part, query, (byte)(1 << (int)at)))
                 {
-                    seen = Occurrences(part, atom, parameter, position, binding, seen, ref pairs, owner, query);
+                    Occurrences(part, atom, parameter, at, binding, ref position, owner, query);
                 }
             }
-
-            return seen;
         }
 
         static bool Names(BoundOrigin? origin, BoundOrigin? atom)
@@ -289,6 +283,27 @@ public sealed partial class Binding
             }
 
             return ReferenceEquals(origin, atom);
+        }
+
+        // The walk's one row (PLAN G1801 (14)): `occurrences`, met at `polarity` through `named`, an Origin that names `target` (the part's
+        // own Origin or one of its Origin arguments, OriginArgumentOccurrence's walk through it), joined by the Origin that names the
+        // target: their own group under `named` (the whole group where `named` is the target, else that meet's), each of their meets'
+        // under that meet. A group with no occurrence (Unused with no pair layer: a signature that names the argument only inside meets)
+        // adds none; an Unread argument's variance joins as it reads.
+        static RegionPosition Join(RegionPosition position, BoundOrigin named, BoundOrigin target, OriginVariance polarity, RegionPosition occurrences)
+        {
+            position = Add(position, named, occurrences.At, occurrences.Pairs);
+            for (var meet = occurrences.Meets; meet is not null; meet = meet.Next)
+            {
+                position = Add(position, meet.Meet, meet.Position.At, meet.Position.Pairs);
+            }
+
+            return position;
+
+            RegionPosition Add(RegionPosition into, BoundOrigin by, OriginVariance at, PairOccurrences pairs)
+                => at == OriginVariance.Unused && pairs == default ? into
+                    : ReferenceEquals(by, target) ? into with { At = JoinVariance(into.At, ComposeVariance(polarity, at)), Pairs = into.Pairs.Join(pairs) }
+                    : into with { Meets = MeetPosition.Join(into.Meets, by, ComposeVariance(polarity, at), pairs) };
         }
     }
 
@@ -932,15 +947,16 @@ public sealed partial class Binding
         internal T this[int index] => index < this.own.Count ? this.own[index] : this.held[index - this.own.Count];
     }
 
-    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M249, R7-M251): a target's pair occurrences in a Type (OccurrenceOf; RegionPosition's Pairs):
+    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M249, R7-M251): a group of a target's occurrences in a Type (OccurrenceOf; RegionPosition's Pairs):
     // whether one occurrence is no pair layer's outer slot (Unconditional), the first two pair layers of distinct binders whose outer slot
     // names it, which WeakestCases numbers, and whether a third binder's does or an occurrence's storage is not read (Many; Unread).
-    // Operand: some occurrence names it inside a meet, so LocalRegions.Types' Resolve reads it as an operand (OperandAt), never the limit
-    // at its own position.
-    internal readonly record struct PairOccurrences(bool Unconditional, BoundType? First, BoundType? Second, bool Many = false, bool Operand = false)
+    internal readonly record struct PairOccurrences(bool Unconditional, BoundType? First, BoundType? Second, bool Many = false)
     {
         // An occurrence through a declared Type's argument, a held slot or a Closure Type without a signature: its storage is not read.
         public static readonly PairOccurrences Unread = new(false, null, null, true);
+
+        // The occurrence at `type`'s own Origin: its outer slot where `type` is a pair layer, else unconditional.
+        public static PairOccurrences Of(BoundType type) => TryPairLayer(type, out _, out _) ? new(false, type, null) : new(true, null, null);
 
         public PairOccurrences With(BoundType layer)
             => this.First is null ? this with { First = layer }
@@ -949,13 +965,26 @@ public sealed partial class Binding
 
         public PairOccurrences Join(PairOccurrences other)
         {
-            var joined = this with { Unconditional = this.Unconditional || other.Unconditional, Many = this.Many || other.Many, Operand = this.Operand || other.Operand };
+            var joined = this with { Unconditional = this.Unconditional || other.Unconditional, Many = this.Many || other.Many };
             joined = other.First is null ? joined : joined.With(other.First);
             return other.Second is null ? joined : joined.With(other.Second);
         }
 
         // Two pair layers (TryPairLayer's) of one binder: one target symbol, the binder PairBinders lists (PairBinder.Target).
         private static bool SameBinder(BoundType a, BoundType b) => ReferenceEquals(a.Symbol, b.Symbol);
+    }
+
+    // SPEC 15.3.6, 15.8.2 (DECISIONS R7-M<m4>; PLAN G1801 (14)): a meet that names a target as an operand and its occurrences' group
+    // (RegionPosition.Meets; a meet group has no Meets of its own), then the next distinct meet: a short list, made only where a meet names
+    // the target. Meets are interned (Meet), so one meet is one reference.
+    internal sealed record MeetPosition(BoundOrigin Meet, RegionPosition Position, MeetPosition? Next)
+    {
+        // `meets` with occurrences inside `meet` (their variance `at` and pair layers `pairs`) joined into that meet's group, or appended as
+        // its group.
+        internal static MeetPosition Join(MeetPosition? meets, BoundOrigin meet, OriginVariance at, PairOccurrences pairs)
+            => meets is null ? new(meet, new(at, pairs), null)
+                : ReferenceEquals(meets.Meet, meet) ? meets with { Position = new(JoinVariance(meets.Position.At, at), meets.Position.Pairs.Join(pairs)) }
+                : meets with { Next = Join(meets.Next, meet, at, pairs) };
     }
 
     private sealed class OriginRewriteVisitor(Binding binding) : KotoVisitor
