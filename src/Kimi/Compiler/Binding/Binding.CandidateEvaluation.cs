@@ -375,7 +375,7 @@ public sealed partial class Binding
     {
         if (this.RecordedFailure(use) == BindingFailure.None)
         {
-            this.Record(use, failure, CollectionsMarshal.AsSpan(this.candidateFacts), unresolved: true);
+            this.RecordPending(use, failure, CollectionsMarshal.AsSpan(this.candidateFacts));
         }
         else
         {
@@ -418,14 +418,14 @@ public sealed partial class Binding
     private BoundType? FailCallableSelection(InvocationKoto call, CallableConstraintFact fact)
     {
         this.MarkWaitingHeaders(call);
-        return this.RecordCallableConstraint(call, fact, unresolved: true);
+        return this.RecordCallableConstraint(call, fact, BindingState.Unresolved);
     }
 
     // Keep a single pending declaration's concrete proof obligation before its candidate scratch is reused.
     private BoundType? FailPendingConstraint(InvocationKoto call, ReferenceConstraintFailure fact)
     {
         this.MarkWaitingHeaders(call);
-        return this.FailClauseRecord(call, fact, unresolved: true);
+        return this.FailClauseRecord(call, fact, BindingState.Unresolved);
     }
 
     // Omitted header Types need this selection's expectation. Keep that dependency explicit without checking

@@ -27,7 +27,8 @@ public sealed partial class Binding
             new(ProblemFactKind.Terminal, site, this.report.Keep(decision.Terminal!)),
             judged is null ? default : new(ProblemFactKind.Constraint, site, this.report.Keep(judged)),
         ];
-        return this.Record(node, decision.Failure, judged is null ? facts[..2] : facts, unresolved: decision.Proof == ConstraintProof.Unknown);
+        var recorded = judged is null ? facts[..2] : facts;
+        return decision.Proof == ConstraintProof.Unknown ? this.RecordPending(node, decision.Failure, recorded) : this.Record(node, decision.Failure, recorded);
     }
 
     private void ReportOperatorOperand(Koto operation, DiagnosticCollection? store, int problem, in BindingProblem record)

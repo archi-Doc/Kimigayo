@@ -217,7 +217,8 @@ public sealed partial class Binding
     // that Origin is the target, a meet's group where a meet names it as an operand, at the slot or as an argument, a Closure's signature's
     // included), each group's variance (At) and the pair layers whose outer slot its occurrences are (Pairs: layers, not bits), a pair
     // layer's outer slot existing only in its binder's cases (SPEC 8.1.1, 15.3.6), and occurrences reached through a declared Type's
-    // argument or a held slot Unread (OriginArgumentOccurrence). A reader that needs only the variance reads Every.At.
+    // argument or a held slot Unread (OriginArgumentOccurrence); and, where a meet names the target, each place of a part's Origin with its
+    // own groups (Positions, R7-M259). A reader that needs only the variance reads Every.At.
     private RegionPosition OccurrenceOf(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -244,14 +245,14 @@ public sealed partial class Binding
             var parts = owner.PartsOf(type);
             if (Names(type.Origin, atom))
             {
-                position = Join(position, type.Origin!, atom!, polarity, new(OriginVariance.Covariant, PairOccurrences.Of(type)));
+                position = Join(position, type, null, type.Origin!, atom!, polarity, new(OriginVariance.Covariant, PairOccurrences.Of(type)));
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
                 if (Names(parts.Origins[i], atom))
                 {
-                    position = Join(position, parts.Origins[i], atom!, polarity, owner.OriginArgumentOccurrence(type, i, binding));
+                    position = Join(position, type, i, parts.Origins[i], atom!, polarity, owner.OriginArgumentOccurrence(type, i, binding));
                 }
             }
 
@@ -285,20 +286,23 @@ public sealed partial class Binding
             return ReferenceEquals(origin, atom);
         }
 
-        // The walk's one row (PLAN G1801 (14)): `occurrences`, met at `polarity` through `named`, an Origin that names `target` (the part's
-        // own Origin or one of its Origin arguments, OriginArgumentOccurrence's walk through it), joined by the Origin that names the
-        // target: their own group under `named` (the whole group where `named` is the target, else that meet's), each of their meets'
-        // under that meet. A group with no occurrence (Unused with no pair layer: a signature that names the argument only inside meets)
-        // adds none; an Unread argument's variance joins as it reads.
-        static RegionPosition Join(RegionPosition position, BoundOrigin named, BoundOrigin target, OriginVariance polarity, RegionPosition occurrences)
+        // The walk's one row (PLAN G1801 (14)): `occurrences`, met at `polarity` through `named`, the Origin at `part`'s place `argument`
+        // (its Origin argument in PartsOf's numbering, null for its own Origin) that names `target` (OriginArgumentOccurrence's walk
+        // through an argument), grouped by the Origin that names the target: their own group under `named` (the whole group where `named`
+        // is the target, else that meet's), each of their meets' under that meet. A group with no occurrence (Unused with no pair layer: a
+        // signature that names the argument only inside meets) adds none; an Unread argument's variance joins as it reads. These groups
+        // are joined into the target's, and where a meet names the target there they are also that place's own (OriginPosition, R7-M259:
+        // SPEC 15.8.2 publishes each Origin of the result per position).
+        static RegionPosition Join(RegionPosition position, BoundType part, int? argument, BoundOrigin named, BoundOrigin target, OriginVariance polarity, RegionPosition occurrences)
         {
-            position = Add(position, named, occurrences.At, occurrences.Pairs);
+            var own = Add(new(OriginVariance.Unused, default), named, occurrences.At, occurrences.Pairs);
             for (var meet = occurrences.Meets; meet is not null; meet = meet.Next)
             {
-                position = Add(position, meet.Meet, meet.Position.At, meet.Position.Pairs);
+                own = Add(own, meet.Meet, meet.Position.At, meet.Position.Pairs);
             }
 
-            return position;
+            position = position.Join(own);
+            return own.Meets is null ? position : position with { Positions = OriginPosition.Join(position.Positions, part, argument, own) };
 
             RegionPosition Add(RegionPosition into, BoundOrigin by, OriginVariance at, PairOccurrences pairs)
                 => at == OriginVariance.Unused && pairs == default ? into
@@ -985,6 +989,67 @@ public sealed partial class Binding
             => meets is null ? new(meet, new(at, pairs), null)
                 : ReferenceEquals(meets.Meet, meet) ? meets with { Position = meets.Position.Join(at, pairs) }
                 : meets with { Next = Join(meets.Next, meet, at, pairs) };
+    }
+
+    // SPEC 15.8.2 (DECISIONS R7-M259; PLAN G1801 (14)): one Origin position of a part where a meet names the target, keyed by its place
+    // in the part: `Argument`, the Origin argument's index in PartsOf's numbering (a returned literal's argument whose signature names
+    // the target inside a meet, or a meet that is itself the argument), null for the part's own Origin, which that numbering does not
+    // count; with its own groups (OccurrenceOf's row, composed at the part's polarity), then the next: a short list, made only where a meet
+    // names the target. The same place met again (the part reached at another polarity) joins its groups; two places of one part are two
+    // positions even where they hold one Origin, so a place that names the target only whole records none and reads the region's groups.
+    internal sealed record OriginPosition(BoundType Part, int? Argument, RegionPosition Position, OriginPosition? Next)
+    {
+        // The meet every key of the position holds (it outlives each as written, OriginOutlives: each key holds each of its operands; the
+        // place's Origin itself where that is a meet its images hold), where no occurrence there names the target alone (no whole group);
+        // null where no key is so held. The first pass ends at the only key that can be it (one that does not outlive a later key is not
+        // it), the second checks that key against every key. Each key holds the place's Origin, so that Origin published as this meet's
+        // value reads each key's value in every case that has the key's slots (LocalRegions.Types' At).
+        internal BoundOrigin? CommonMeet
+        {
+            get
+            {
+                if (this.Position.At != OriginVariance.Unused || this.Position.Pairs != default)
+                {
+                    return null;
+                }
+
+                var common = this.Position.Meets?.Meet;
+                for (var meet = this.Position.Meets; meet is not null; meet = meet.Next)
+                {
+                    common = OriginOutlives(common!, meet.Meet) ? common : meet.Meet;
+                }
+
+                for (var meet = this.Position.Meets; common is not null && meet is not null; meet = meet.Next)
+                {
+                    common = OriginOutlives(common, meet.Meet) ? common : null;
+                }
+
+                return common;
+            }
+        }
+
+        // `positions` with the groups `position` of `part`'s place `argument` joined into that place's position, or prepended as it (Find
+        // ignores the order).
+        internal static OriginPosition Join(OriginPosition? positions, BoundType part, int? argument, RegionPosition position)
+            => Find(positions, part, argument) is null ? new(part, argument, position, positions) : JoinAt(positions!, part, argument, position);
+
+        // The position of `part`'s place `argument` in `positions`, null where no meet names the target there.
+        internal static OriginPosition? Find(OriginPosition? positions, BoundType part, int? argument)
+        {
+            for (var at = positions; at is not null; at = at.Next)
+            {
+                if (ReferenceEquals(at.Part, part) && at.Argument == argument)
+                {
+                    return at;
+                }
+            }
+
+            return null;
+        }
+
+        private static OriginPosition JoinAt(OriginPosition positions, BoundType part, int? argument, RegionPosition position)
+            => ReferenceEquals(positions.Part, part) && positions.Argument == argument ? positions with { Position = positions.Position.Join(position) }
+                : positions with { Next = JoinAt(positions.Next!, part, argument, position) };
     }
 
     private sealed class OriginRewriteVisitor(Binding binding) : KotoVisitor

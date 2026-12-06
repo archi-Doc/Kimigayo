@@ -152,12 +152,15 @@ public sealed partial class Binding
         return code;
     }
 
-    // A check's problem. Fail sets the state and slot of the node's first failure, and its state write numbers the node, so the subject
-    // numbers nothing new; the slot keeps the condition its record took (KeepSlot), where SlotProblem reads it.
-    private BoundType? Record(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, ushort condition = 0, bool unresolved = false)
+    // SPEC 23.1.2, DIAGNOSTICS 4.1/4.3 (R7-E5 b1): the one adder. A check's problem at its key's condition, leaving its node Invalid (a definite verdict) or
+    // Unresolved (a later pass may resolve it; MarkUnresolved's rule keeps an Invalid node Invalid). Fail sets the state and slot of the node's first failure,
+    // and its state write numbers the node, so the subject numbers nothing new; the slot keeps the condition its record took (KeepSlot), where SlotProblem
+    // reads it. Its callers are the named recorders below and the constraint family's two recorders (RecordConstraint, FailClauseRecord), which pass their
+    // record's state unchanged; no check calls it.
+    private BoundType? AddProblem(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, ushort condition, BindingState state)
     {
         var first = this.RecordedFailure(node) == BindingFailure.None;
-        this.Fail(node, failure, unresolved);
+        this.Fail(node, failure, state == BindingState.Unresolved);
         var subject = SourceRef.Of(node);
         this.report.Add(new(this.CodeOf(node, failure), DiagnosticRequirement.Binding(failure), subject, condition), facts);
         if (first)
@@ -168,10 +171,27 @@ public sealed partial class Binding
         return null;
     }
 
+    // A check's one problem at its node, definite / pending.
+    private BoundType? Record(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts) => this.AddProblem(node, failure, facts, 0, BindingState.Invalid);
+
+    private BoundType? RecordPending(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts) => this.AddProblem(node, failure, facts, 0, BindingState.Unresolved);
+
     // A problem its check may find again at the node with other facts (one requirement failing twice): numbered by the report's one rule
     // (BindingReport.Condition), so a further problem takes its own key and an equal one its first's.
-    private BoundType? RecordNumbered(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
-        => this.Record(node, failure, facts, this.report.Condition(new(this.CodeOf(node, failure), DiagnosticRequirement.Binding(failure), SourceRef.Of(node), 0), facts), unresolved);
+    private BoundType? RecordNumbered(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts)
+        => this.AddProblem(node, failure, facts, this.NumberOf(node, failure, facts), BindingState.Invalid);
+
+    private BoundType? RecordNumberedPending(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts)
+        => this.AddProblem(node, failure, facts, this.NumberOf(node, failure, facts), BindingState.Unresolved);
+
+    // DIAGNOSTICS 4.3: one of a check's parts that fail independently and carry no fact that tells them apart (an import's failed row, a
+    // signature Type without a C counterpart), its ordinal among them, which its check counts, the condition: equal facts at two ordinals are
+    // two problems. RecordNumbered tells a further problem by its facts instead (an equal one is the first found again), so it would merge these.
+    private BoundType? RecordAtOrdinal(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, ushort ordinal)
+        => this.AddProblem(node, failure, facts, ordinal, BindingState.Invalid);
+
+    private ushort NumberOf(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts)
+        => this.report.Condition(new(this.CodeOf(node, failure), DiagnosticRequirement.Binding(failure), SourceRef.Of(node), 0), facts);
 
     // SPEC 23.3: a mismatch of a check that compared its sides' Types. e2-7 (G1406-11 C-a, G1406-12; SPEC 8.3.3 Limits, R2.1's Mismatch
     // writers row): it rests on the limit only where the identity judge's reading of its sides (IdentityRead: none where known heads
@@ -222,8 +242,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.1: a form outside the subset, located at the part that shows it, such as one capture entry or a callee; its own record
     // beside any other failure of its node (SPEC 23.1.2).
-    private BoundType? RecordLocated(Koto node, SourceSpan part, bool unresolved = false)
-        => this.Record(node, BindingFailure.Unsupported, [LocatedFact(node, part)], unresolved: unresolved);
+    private BoundType? RecordLocated(Koto node, SourceSpan part) => this.Record(node, BindingFailure.Unsupported, [LocatedFact(node, part)]);
 
     // SPEC 23.1.1, 23.1.2 (PLAN G254c; SPEC 5.7 J4): a problem beside its node, which keeps its state, Type and rows: a problem that sets
     // no slot, so no consumer reads the node as a failed input, published by its subject (CollectIssue; ReportOutsideIssues for an
@@ -451,6 +470,9 @@ public sealed partial class Binding
             case BindingFailure.AnalysisLimit when this.FactOf(index, ProblemFactKind.Reason) is { } bound:
                 var (limitValue, limitText) = AnalysisLimitOf((AnalysisBound)bound.Value);
                 node.ReportIn(store, problem.Requirement, problem.Code, limitValue, limitText, condition: problem.Condition);
+                break;
+            case BindingFailure.CaseLimit: // CheckCaseBound's record, fact-less: its count is the adapter's (Binding.CaseLimits' contract).
+                this.ReportCaseLimit(node, store, problem);
                 break;
             case BindingFailure.UnsatisfiedConstraint or BindingFailure.UnprovenConstraint when this.report.Facts(index) is [{ Kind: ProblemFactKind.Constraint }, { Kind: ProblemFactKind.Reason }, ..]:
                 this.ReportOwnedConversion(node, store, index, problem); // `S is Owned`, then its member row (RecordOwned).

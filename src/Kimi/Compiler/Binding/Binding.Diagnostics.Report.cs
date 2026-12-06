@@ -152,10 +152,6 @@ public sealed partial class Binding
                 (issue.Node is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : (SourceSpan?)null);
             issue.Node.ReportIn(store, requirement, issue.Code, condition: this.ConditionOf(issue.Problem), span: span);
         }
-        else if (issue.Failure == BindingFailure.CaseLimit)
-        {
-            this.ReportCaseLimit(issue.Node, store, requirement);
-        }
         else if (ImplementationLimit(issue.Failure) is { } limit)
         {
             issue.Node.ReportIn(store, requirement, issue.Code, limit.Limit, limit.Bound);
