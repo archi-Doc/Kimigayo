@@ -751,16 +751,15 @@ public sealed partial class Binding
     private bool IdentityProven(BoundType a, BoundType b, BindingScope scope, out IdentityClasses? read)
     {
         read = null;
-        if (this.SameCompleteType(a, b))
-        {
-            return true;
-        }
+        return this.SameCompleteType(a, b) || (HasTypeIdentity(scope) && this.ClassesOf(scope, [a, b], out _) is { } classes && this.ClassesProven(a, b, scope, classes, out read));
+    }
 
-        if (!HasTypeIdentity(scope) || this.ClassesOf(scope, [a, b], out _) is not { } classes)
-        {
-            return false;
-        }
-
+    // The verdict of `classes`, its caller's table over `a` and `b` in `scope` (ClassesOf), on `a is b`: Same (a class in state One);
+    // where they leave it unproven, the premise error's read and the reading for the limit (IdentityRead). Each caller answers a
+    // re-entered build itself (IdentityProven: nothing).
+    private bool ClassesProven(BoundType a, BoundType b, BindingScope scope, IdentityClasses classes, out IdentityClasses? read)
+    {
+        read = null;
         if (classes.Same(a, b))
         {
             return true;
@@ -785,8 +784,14 @@ public sealed partial class Binding
         var (left, right) = (this.ContractType(a, scope), this.ContractType(b, scope));
         var classes = this.ClassesOf(scope, [left, right], out _);
         read = this.IdentityRead(scope, left, right, classes);
-        return classes is not null && (!classes.Limited || IdentityClasses.Distinct(this.types, left, right)) && classes.Refuted(left, right);
+        return classes is not null && this.ClassesRefuted(classes, left, right);
     }
+
+    // The verdict of `classes`, a table over `a` and `b`, that the two are known to differ (IdentityClasses.Refuted), at a Limited reading
+    // only where known heads differ (IdentityClasses.Distinct: the answer reads no closure; SPEC 8.3.3, G1406-26 D1). The one copy of
+    // that rule; its reader is IdentityRefuted.
+    private bool ClassesRefuted(IdentityClasses classes, BoundType a, BoundType b)
+        => (!classes.Limited || IdentityClasses.Distinct(this.types, a, b)) && classes.Refuted(a, b);
 
     // SPEC 8.2.3 ("an abstract Type ... takes the form its binding, a completed projection or its admitted set fixes"): the members of a
     // Type's identity class in the view, appended to `into`; none without a premise or where the class is erroneous or provisional. The
