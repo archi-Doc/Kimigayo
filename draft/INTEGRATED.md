@@ -2066,3 +2066,41 @@ B8 は O-479 で保留のままで結構です。」 `Changes/2026-11-19 Tatara 
   (`2026-11-29 Origin Brace Notation.md`) the owning mark is written `raw{own}/T`, not `raw{self}/T`; the plan's §3 table,
   §4.4 and §10 Q5 notes read with this line. `own` is a keyword inside braces, so no Origin slot is named `own`, and `ref{own}/T`
   is an error. Until the brace notation lands, the SPEC spelling stays `raw/T during self`.
+
+## 2026-12-06 — Untracked raw pointers plan closed (the C plan; PLAN G1136)
+
+The owner's instruction (K's dialog, 2026-12-06), verbatim: 「draft/Changes に「取り込み済み」として移してください」, after K
+reported the plan complete. [Untracked Raw Pointers](Changes/2026-12-01%20Untracked%20Raw%20Pointers.md): 取り込み済み (closed
+2026-12-06), moved from `Proposals/` with only its status line replaced. Every item now has a disposition:
+
+- §6.1's units: all landed, 21 with C1d (split from C1c for its families A and B, PLAN G1784 and G1785):
+  - U0 (D-1527, 2026-12-02): adopted; PLAN G1648 merged into G1136.
+  - A0: the library audit (`artifacts\units\raw-c\a0-audit.md`); A0d (Q-974, W-442) made the D facts its verdicts rely on
+    safety items; A0f was superseded (its guard rows went to A1).
+  - A1 (Q-982, W-442, D-1548): DECISIONS R7-M195; the storing rule and the own-step warning removed (Q3 (a)).
+  - B1d: the retention design, reviewed; no code of its own.
+  - A2 (Q-995) and B1a (Q-996), W-446 (D-1566, D-1561): A5's composition readers removed; Binding publishes no raw retention
+    row, so G1648 and G1136 are accepted (G1136 closed).
+  - C1a (Q-997) and B1b (Q-1005), W-447 (D-1567, D-1578): the owning-layer write rule (Q2 (d); DECISIONS R7-M205, R7-M206); no
+    untie from a raw layer.
+  - L2 (Q-1015, W-451); L1 as L1a (Q-1023) and L1b-u (Q-1020), W-452, and L1b (Q-1039, W-456): the library's claims removed and
+    its raw layers state no Origin; its comments cite the ownership promise.
+  - A4 and A3a (Q-1022, W-452; D-1595, D-1596): the pun rule removed (R7-M217); a raw Ref and Storage make no address (R7-M218).
+  - A3b (Q-1027, W-455, D-1600): a raw layer carries no Loan and a raw-typed read carries nothing (Q1 (a); R7-M223).
+  - C1b (Q-1059, W-462, D-1639): a raw layer states no Origin but the owning mark `raw/T during self` (Q5; R7-M235).
+  - B2 (Q-1062, W-466, D-1642): raw views, pun Place facts and LayerMembers removed (R7-M238).
+  - C1c (Q-1069, W-470, D-1650) and C1d (Q-1076, W-475, D-1658): `RawOrigins` reduced to the owning mark (R7-M241, R7-M242).
+  - U10 (D-1662; W-479, 2026-12-05, dev 0466f327a): STATUS, PLAN, COMPILER_ARCHITECTURE and DIAGNOSTICS.
+- §4.1 and §5.1, SPEC and the other documents: S1 (SPEC 5), S2 (SPEC 15) and S3 (SPEC 1, 3, 8, 13, 16, 22, Appendix E, LIBRARY
+  and DIAGNOSTICS) were drafted in full (`artifacts\units\raw-c\s1-spec5.md`, `s2-spec15.md`, `s3-docs.md`), reviewed
+  independently and approved by the owner (O-606, O-609, O-612). Their hunks landed in the windows of the implementing units
+  (§6.2) as each unit's docs commit lists them. Later units, U10 and R7 units have since reworded some passages, so SPEC, LIBRARY
+  and DIAGNOSTICS on dev, not the drafts, are the current text. This closure changes no SPEC or IMPL text.
+- §6.2 and §10 Q4: Q4 (a)'s order was replaced by O-604 (B) (the 2026-12-02 entry above); its pause on new R7 units ended when
+  the plan completed. §10's Q1-Q5 are implemented as the units above name them.
+- §4.4: the owning mark's brace spelling `raw{own}/T` (O-626) waits for the brace notation (`2026-11-29 Origin Brace
+  Notation.md`); until it lands the SPEC spelling stays `raw/T during self`. It is no unit of this plan.
+- Open issues the units staged or found stay in PLAN with their owners: G1707, G1709 and G1710 (staged removals), G1734, G1774,
+  G1788 and G1789.
+- Links: the 2026-12-02 entry above and the R7 plan's revision 141 row name the old path `Proposals/`; both read `Changes/` now.
+  No document under `docs/` links the plan.
