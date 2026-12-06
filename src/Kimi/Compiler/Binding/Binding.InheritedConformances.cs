@@ -283,7 +283,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    if (!ReferenceEquals(identity.Contract, path.Contract))
+                    if (!shape.Declares(identity))
                     {
                         var ancestor = this.impls.Path(path.Type, identity.Contract, path.Declaration, path.RootContract);
                         if (!CopyRequirementWitness(ancestor, path, identity))

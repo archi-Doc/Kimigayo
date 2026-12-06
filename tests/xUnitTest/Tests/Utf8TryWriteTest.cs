@@ -2,6 +2,7 @@
 
 using Kimi;
 using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -60,13 +61,34 @@ public class Utf8TryWriteTest
         NativeAllocationAudit.WriteFixture("Utf8TryWriteBoolFull", Source, 0, 0, 0);
     }
 
+    // SPEC 22.10.4, 15.1.5: the records keep their locations though the acquisition's Unit is a prepared input (DECISIONS R9-M37): a bare
+    // writer's at the writer, a non-writer's at the $tryWrite.
     [Theory]
-    [InlineData("writer", DiagnosticCode.ExclusiveBorrowRequired_Kd)]
-    [InlineData("42", DiagnosticCode.TypeMismatch_Kd)]
-    public void FirstOperandRequiresAnExclusiveWriter(string first, DiagnosticCode code)
+    [InlineData("writer", DiagnosticCode.ExclusiveBorrowRequired_Kd, "writer")]
+    [InlineData("42", DiagnosticCode.TypeMismatch_Kd, "$tryWrite(42, \"x\")")]
+    public void FirstOperandRequiresAnExclusiveWriter(string first, DiagnosticCode code, string at)
     {
         var c = MinimalEmissionTest.Analyze(Setup + "_ = $tryWrite(" + first + ", \"x\")");
         Assert.Contains(c.Binding.Issues, x => x.Code == code);
+        Assert.Contains((code.ToString(), at), CompilationTestHelper.BindingErrors(c).Select(static x => (x.Code, x.Text)));
+    }
+
+    // SPEC 22.10.4 (DECISIONS R7-M213, R9-M37): a $tryWrite's writer is each call's prepared input, no node: its writes and status take it
+    // at position 0, of their pins' one Type (the writer's borrow), and its acquisition, `write<T>` at T = (), takes Unit at 1, its one
+    // node the written writer.
+    [Fact]
+    public void ATryWritesWriterIsEachCallsPreparedInput()
+    {
+        var c = CompilationTestHelper.BindSuccess("func f(w: uniq/Utf8Writer) -> Result<(), BufferFull> => $tryWrite(w, \"a\\(1)\")\n");
+        var root = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MacroKoto>().Single();
+        var formatting = HirTables.PlanOf(root).Formatting!;
+        InvocationKoto[] calls = [formatting.Acquisition!, .. formatting.Writes, formatting.Outcome];
+        Assert.Equal([1, 0, 0, 0], calls.Select(x => c.Binding.CallOf(x)!.Prepared));
+        Assert.Equal([1, 1, 1, 0], calls.Select(static x => x.ArgumentNodes.Count));
+        Assert.Same(((InvocationKoto)root.Operand).ArgumentNodes[0], calls[0].ArgumentNodes[0]);
+        Assert.All(calls, x => Assert.Null(c.Binding.CallOf(x)!.ArgumentOperations[c.Binding.CallOf(x)!.Prepared].Source));
+        Assert.Same(BoundType.Unit, HirTables.CallStorage(calls[0])!.Pin!.Value.PreparedType);
+        Assert.Single(calls[1..].Select(static x => HirTables.CallStorage(x)!.Pin!.Value.PreparedType).Distinct());
     }
 
     [Theory]

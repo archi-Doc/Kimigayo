@@ -642,11 +642,18 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
         "Negatable")]
     [InlineData(
         "func f<T>(x: T)\n    T is PrimitiveInteger\n    return -x\npublic func main() => ()",
+        "OperatorNotDefined_Kd",
+        "T",
+        "-",
+        "-x",
+        null)] // SPEC 8.7.4, PLAN G1805, Q13: was UnprovenConstraint_Kd relating `T is Negatable`, a repair that proves nothing (s1rc-neg-p)
+    [InlineData(
+        "func f<T>(x: ref/T) => -x\npublic func main() => ()",
         "UnprovenConstraint_Kd",
         "T",
         "-",
         "-x",
-        "Negatable")]
+        "Negatable")] // SPEC 13.2, 13.3.4 (PLAN G1805): judged at the terminal T the route reads; Q13: was OperatorNotDefined_Kd at `ref/T`
     [InlineData(
         "func f<T>(x: T) => 1 << x\npublic func main() => ()",
         "UnprovenConstraint_Kd",

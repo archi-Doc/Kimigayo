@@ -422,7 +422,7 @@ public sealed partial class Binding
             {
                 var identity = shape.Requirements[i];
                 var requirement = identity.Symbol;
-                if (!ReferenceEquals(identity.Contract, conformance.Contract))
+                if (!shape.Declares(identity))
                 {
                     var ancestor = this.impls.Path(conformance.Type, identity.Contract, conformance.Declaration, conformance.RootContract);
                     if (!CopyRequirementWitness(ancestor, conformance, identity))

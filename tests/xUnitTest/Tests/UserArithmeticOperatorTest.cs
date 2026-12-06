@@ -594,13 +594,76 @@ public class UserArithmeticOperatorTest
         Assert.Equal(records, DiagnosticCorpus.RecordProfile(program + MainLine, "Application"));
     }
 
-    // SPEC 13.3.4 (R7-C2 c3 site 12; Q13, the related Instance was `Addable<Self>`): the one applicable conformance at the provider is
-    // `Addable<T.N>`, which a typed `i64` operand does not fit, so the NoFit record relates the row's own instance (ar-proj-n).
+    // SPEC 13.3.4 (PLAN G1802; Q13, was ArithmeticSelection_Kd NoFit relating `Addable<T.N>`, and before it `Addable<Self>`): the one
+    // conformance at the provider is `Addable<T.N>`, which a typed `i64` operand does not fit, so it is no directly applicable evidence
+    // for the pair (T.N, i64): no Contract route, and the built-in table's verdict stands (ar-proj-n), as G1356's rows.
     [Fact]
-    public void ANoFitRecordRelatesTheRowsInstance()
+    public void APremiseNoOperandFitsLeavesTheBuiltInVerdict()
     {
         const string Program = MyNum + HasNum + "func sum<T>(a: ref/T.(HasNum).N, c: ref/i64) -> T.(HasNum).N.(Addable<T.(HasNum).N>).Output\n    T is HasNum\n    return a + c\n" + MainLine;
-        Assert.Equal(["ArithmeticSelection_Kd 6:12 a + c, Addable<T.N>"], DiagnosticCorpus.LocatedRecords(Program));
+        Assert.Equal(["UnprovenConstraint_Kd 6:12 a + c"], DiagnosticCorpus.LocatedRecords(Program));
+    }
+
+    private const string Step = "func step<T>(x: T) -> T\n    T is PrimitiveInteger\n";
+    private const string Mix = "func mix<T>(x: T, y: i32) -> T\n    T is PrimitiveInteger\n";
+    private const string Shift = "func shift<T>(x: T) -> T\n    T is PrimitiveInteger\n";
+    private const string Flow = "func step<T>(x: T, c: bool) -> T\n    T is PrimitiveInteger\n";
+    private const string Scale = "func scale<S, V>(s: ref/S, v: ref/V) -> V.(LeftMultipliable<S>).Output\n    S is PrimitiveInteger\n";
+    private const string Make = "func make<U>() -> U\n    U is PrimitiveInteger\n    return 1\n";
+    private const string None = "func none<U>() -> Option<U>\n    return Option<U>.None\n";
+    private const string Negatable = "    T is Negatable\n    T.(Negatable).Output is T\n";
+    private const string AddableT = "    T is Addable<T>\n    T.(Addable<T>).Output is T\n";
+    private const string AddableOption = "    T is Addable<Option<i32>>\n    T.(Addable<Option<i32>>).Output is T\n";
+    private const string LeftBox = "struct Box<T>\n    T is PrimitiveInteger\n    Self is LeftAddable<T>\n    associate LeftAddable<T>.Output is T\n    public let value: T\n    public init(value: T)\n        self.value = value\n    public func addedFrom(left: ref/T, self: ref/Self) -> T\n        return left + self.value\nfunc g<T>(x: T, b: ref/Box<T>) -> T\n    T is PrimitiveInteger\n";
+
+    // SPEC 13.3.4 (PLAN G1802): the route reads row 1 (both operands built-in numeric, a numeric literal-only operand counted) before
+    // any premise, and a premise fixes a Contract route only as directly applicable evidence for the pair, read by the fit selection
+    // shares (FitsArithmeticCounterpart), on both directions. Each arithmetic operation's route in source order (the active plan's
+    // Contract, or none: the built-in table) and the records. Moved: s1-rt-p's and s1r-call-p's and s1rc-call-i32's built-in route
+    // (were Addable); s1-rt-mix-p, s1f-rev-b and s1f-lit-left-b rejected (were accepted); s1r-left-p, s1f-sv-p and s1f-call-o2 accepted
+    // (were ArithmeticSelection_Kd); s1-rt-mix-t, s1f-bool-p, s1f-cf-mix, s1rc-cf-range and s1rc-left-nofit take the built-in table's or
+    // the right provider's record (Q13). The others are guards; s1f-call-o is O-654 (a): a premise fixes the route for a waiting right.
+    // Unary `-` reads row 1 for its one operand (PLAN G1805): a Type parameter with proven PrimitiveInteger takes the built-in route
+    // whatever Negatable premise is stated, and has no unary `-` there (SPEC 8.7.4). Moved: s1rc-neg-p, s1n-out, s1n-nest and s1n-ref
+    // rejected (were accepted through the premise's `negated`); s1n-t, s1n-id and s1n-proj are guards.
+    [Theory]
+    [InlineData("s1-rt", Step + "    var y = x + 1\n    y += 1\n    return y\n", "none none; clean")]
+    [InlineData("s1-rt-p", Step + AddableT + "    var y = x + 1\n    y += 1\n    return y\n", "none none; clean")]
+    [InlineData("s1-rt-mix", Mix + "    return x + y\n", "none; TypeMismatch_Kd 3:16 y")]
+    [InlineData("s1-rt-mix-p", Mix + "    T is Addable<i32>\n    T.(Addable<i32>).Output is T\n    return x + y\n", "none; TypeMismatch_Kd 5:16 y")]
+    [InlineData("s1-rt-mix-t", Mix + AddableT + "    return x + y\n", "none; TypeMismatch_Kd 5:16 y")]
+    [InlineData("s1r-call", Make + Step + "    return x + make()\n", "none; clean")]
+    [InlineData("s1r-call-p", Make + Step + AddableT + "    return x + make()\n", "none; clean")]
+    [InlineData("s1rc-call-i32", Make + Step + "    T is Addable<i32>\n    T.(Addable<i32>).Output is T\n    return x + make()\n", "none; clean")]
+    [InlineData("s1f-call-o", None + Step + AddableOption + "    return x + none()\n", "Addable; clean")]
+    [InlineData("s1f-call-o2", None + Step + AddableT + AddableOption + "    return x + none()\n", "Addable; clean")]
+    [InlineData("s1f-rev-b", "func h<T, U>(x: T, u: U) -> bool\n    T is PrimitiveInteger\n    U is PrimitiveInteger\n    U is LeftAddable<T>\n    U.(LeftAddable<T>).Output is bool\n    return x + u\n", "none; TypeMismatch_Kd 6:16 u")]
+    [InlineData("s1f-lit-left-b", "func g<U>(u: U) -> bool\n    U is PrimitiveInteger\n    U is LeftAddable<i32>\n    U.(LeftAddable<i32>).Output is bool\n    return 1 + u\n", "none; TypeMismatch_Kd 5:12 1 + u")]
+    [InlineData("s1r-left", LeftBox + "    return x + b\n", "none LeftAddable; clean")]
+    [InlineData("s1r-left-p", LeftBox + AddableT + "    return x + b\n", "none LeftAddable; clean")]
+    [InlineData("s1f-sv", Scale + "    V is LeftMultipliable<S>\n    return s * v\n", "LeftMultipliable; clean")]
+    [InlineData("s1f-sv-p", Scale + "    S is Multipliable<S>\n    S.(Multipliable<S>).Output is S\n    V is LeftMultipliable<S>\n    return s * v\n", "LeftMultipliable; clean")]
+    [InlineData("s1f-bool-p", "func f<T>(t: T, b: bool) -> T\n    T is PrimitiveInteger\n" + AddableT + "    return t + b\n", "none; NonNumericOperand_Kd 5:12 t + b")]
+    [InlineData("s1r-range", Shift + "    return x + (0..5)\n", "none; TypeMismatch_Kd 3:16 (0..5)")]
+    [InlineData("s1r-range-p", Shift + "    T is Addable<Range<i32, i32>>\n    T.(Addable<Range<i32, i32>>).Output is T\n    return x + (0..5)\n", "Addable; clean")]
+    [InlineData("s1f-cf-mix", Flow + AddableOption + "    return x + (if c => 1 else => null)\n", "none; UnresolvedBinding_Kd 5:35 null")]
+    [InlineData("s1rc-cf-range", Flow + "    return x + (if c => 0..5 else => 1..3)\n", "none; ArithmeticSelection_Kd 3:12 x + (if c => 0..5 else => 1..3)")]
+    [InlineData("s1rc-left-nofit", "func f<T, V>(x: T, v: ref/V) -> T\n    T is PrimitiveInteger\n    V is LeftAddable<i64>\n    V.(LeftAddable<i64>).Output is T\n    return x + v\n", "none; UnprovenConstraint_Kd 5:12 x + v")]
+    [InlineData("s1rc-neg-p", Step + Negatable + "    return -x\n", "none; OperatorNotDefined_Kd 5:12 -x")]
+    [InlineData("s1n-out", "func neg<T>(x: T) -> i64\n    T is PrimitiveInteger\n    T is Negatable\n    T.(Negatable).Output is i64\n    return -x\n", "none; OperatorNotDefined_Kd 5:12 -x")]
+    [InlineData("s1n-nest", Step + Negatable + "    return -x + x\n", "none none; OperatorNotDefined_Kd 5:12 -x")]
+    [InlineData("s1n-ref", "contract MyNeg: Negatable\n" + Step + "    T is MyNeg\n    T.(Negatable).Output is T\n    return -x\n", "none; OperatorNotDefined_Kd 6:12 -x")]
+    [InlineData("s1n-t", "func step<T>(x: ref/T) -> T.(Negatable).Output\n    T is Negatable\n    return -x\n", "Negatable; clean")]
+    [InlineData("s1n-id", "func step<T>(a: T) -> T\n    T is i32\n    return -a\n", "none; clean")]
+    [InlineData("s1n-proj", "contract K\n    associate N\nfunc step<T>(a: T.(K).N) -> T.(K).N\n    T is K\n    T.(K).N is i32\n    return -a\n", "none; clean")]
+    public void TheRouteReadsRowOneThenApplicableEvidence(string name, string program, string expected)
+    {
+        var c = MinimalEmissionTest.Analyze(program + MainLine);
+        var routes = KotoTree.Walk(c.Kotonoha.RootKoto)
+            .Where(static x => x is BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent or (>= KotoKind.PlusEquals and <= KotoKind.PercentEquals) } or UnaryKoto { Akind: KotoKind.PrefixMinus })
+            .Select(static x => (x is BinaryKoto binary ? HirTables.ArithmeticStorage(binary) : HirTables.ArithmeticStorage((UnaryKoto)x)) is { Active: true } plan ? ArithmeticContractSyntax.Identity(plan.Candidates[0]).ToString() : "none");
+        var records = DiagnosticCorpus.LocatedRecords(program + MainLine);
+        Assert.Equal($"{name}: {expected}", $"{name}: {string.Join(' ', routes)}; {(records.Length == 0 ? "clean" : string.Join(" | ", records))}");
     }
 
     // SPEC 8.4.3, 8.6.1, 13.3.4 (G1554, DECISIONS R4-M166's order): a declared identity's reference is read at the receiver with the

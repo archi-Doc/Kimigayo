@@ -693,6 +693,7 @@ public sealed partial class Binding
         this.consultationStart = -1;
         this.consultationNode = null;
         this.consultationHeld = false;
+        this.consultationJudged = null;
         this.missingExpectation = null;
     }
 

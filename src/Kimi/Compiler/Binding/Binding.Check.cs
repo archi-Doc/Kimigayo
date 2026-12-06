@@ -159,7 +159,7 @@ public sealed partial class Binding
         var use = this.VerdictUse(node);
         var target = this.Library.PresentedTarget(call.Target);
         this.RequireClauses(use, this.CheckCallObligation(call, this.ConstraintScope(node), use), mode, target);
-        var frame = this.BeginConsultation(use);
+        var frame = this.BeginJudgment(use);
         this.RequireClauses(use, this.CheckCallTypes(call, this.ConstraintScope(node), use), mode, target);
         this.EndConsultation(use, frame);
     }
