@@ -680,14 +680,15 @@ public sealed partial class Binding
             for (var j = 0; j < shape.AssociatedTypes.Count; j++)
             {
                 var associated = shape.AssociatedTypes[j];
-                // The conformance is the site of a Type its associated binding would form past the height limit (Binding.TypeHeight.cs).
+                // The conformance is the site of a Type its associated binding would form past the height limit (Binding.TypeHeight.cs), the
+                // stored written Type's included (O-639 (e) U3).
                 var frame = this.BeginConsultation(path.Declaration);
-                var resolved = this.ResolveAssociated(path, associated).Type;
-                this.EndConsultation(path.Declaration, frame);
-                if (resolved is { } result && !this.PendingAssociatedType(result))
+                if (this.ResolveAssociated(path, associated).Type is { } result && !this.PendingAssociatedType(result))
                 {
-                    path.AssociatedStorage[associated] = result;
+                    path.AssociatedStorage[associated] = this.StoredBinding(path, associated, result);
                 }
+
+                this.EndConsultation(path.Declaration, frame);
             }
         }
 
@@ -713,6 +714,11 @@ public sealed partial class Binding
                 this.AssociatedIdentity(constraint.Subject, context) is { } identity && this.AssociatedBindingOf(path, identity) is { } binding)
             {
                 required = context is null ? required : this.SubstituteContractReference(required, context, out _);
+                if (context is null)
+                {
+                    binding.Specification ??= required; // a specification; an identity Constraint of the Contract or an ancestor (context) is not one
+                }
+
                 if (!binding.Candidates.Contains(required))
                 {
                     binding.Candidates.Add(required);
@@ -910,8 +916,25 @@ public sealed partial class Binding
     }
 
     // The first candidate of a conformance's binding of `associated` (the identity atom it is formed from), or null.
+    // Not AssociatedBinding.Specification: possibly a Contract's identity Constraint, a conformance-scope read until O-639 (e) A2 and A4.
     private BoundType? SpecifiedBinding(BoundConformancePath path, BoundRequirement associated)
         => this.AssociatedBindingOf(path.RootPath, associated) is { Candidates.Count: > 0 } binding ? binding.Candidates[0] : null;
+
+    // SPEC 8.5.1, 8.5.5 (O-639 (e) U3; DECISIONS R7-M253): what a path stores for `associated` (AssociatedStorage) once `resolved`, its
+    // binding read in the conformance scope (ResolveAssociated), is complete. A binding with candidates is stored as written, a Type of the
+    // path's head scope: its specification, else its first candidate, an identity Constraint of the Contract or an ancestor, with the
+    // Contract's Self and bound reference substituted and nothing normalized. An inferred binding (inference, extraction and decomposition
+    // stay in the conformance scope until O-639 (e) AD) and an inherited path's (until A2) are stored as resolved. Its callers hold the
+    // conformance's frame (a consultation frame or a query site), the site of a height refusal of the written image (Binding.TypeHeight.cs).
+    // The agreement checks normalize the stored Type in their overlap scope; the selection (ResolveAssociated, SelectedBindings) and
+    // CheckConformance's access test read the binding in the conformance scope.
+    private BoundType StoredBinding(BoundConformancePath path, BoundRequirement associated, BoundType resolved)
+    {
+        var root = path.RootPath;
+        return path.InheritedFrom is null && this.AssociatedBindingOf(root, associated) is { Candidates.Count: > 0 } binding
+            ? this.ContractType(binding.Specification ?? binding.Candidates[0], root.Scope, this.ConformanceSelf(root), normalize: false)
+            : resolved;
+    }
 
     // SPEC 23.1.2 (R7-N6, F's N6-7): an inference hole of `path` with no Type that a candidate of its binding of `associated` names,
     // formed as FormBinding forms it, else null: the binding forms no Type over that failed part (`associate Outer is Option<Inner>` with
@@ -1106,6 +1129,11 @@ public sealed partial class Binding
 
         internal List<BoundType> Candidates { get; } = new();
 
+        // SPEC 8.5.1 (O-639 (e) U3): the first candidate a specification wrote (a conditional block's or the conforming Type's `associate`
+        // clause), the binding the path stores (StoredBinding); null where only identity Constraints of the Contract and its ancestors
+        // determine it. Every other candidate is an obligation that FormBinding's agreement checks.
+        internal BoundType? Specification { get; set; }
+
         internal BoundType? Result { get; set; }
 
         internal BoundType? Inferred { get; set; }
@@ -1141,6 +1169,7 @@ public sealed partial class Binding
         {
             this.Set = null;
             this.Candidates.Clear();
+            this.Specification = null;
             this.Result = null;
             this.Inferred = null;
             this.Evidence = null;

@@ -183,9 +183,9 @@ public sealed partial class Binding
         }
 
         var role = RoleOf(atom);
-        if (role is ProjectionRole.None or ProjectionRole.Place && !atom.Body.IsBody)
+        if (!this.ClassedIn(atom, slice.Body) && !(slice.Layer.IsBody && RootOf(atom, role, slice.Layer)))
         {
-            return null; // E5: a non-declaration atom first formed outside every body.
+            return null; // E5 (a non-declaration atom first formed outside every body) or row 9 (another body's root seen from B).
         }
 
         if (PendingAtom(atom))
@@ -205,19 +205,14 @@ public sealed partial class Binding
             return new(atom, this.RootKind(atom, role), role);
         }
 
-        if (EnclosingAtom(atom, slice.Body))
-        {
-            // Row 6: an enclosing body's atom, whether it is a call region still forming (FormingCallRegion), and for a region B carries,
-            // in turn included, its value (CarriedRegion; R7-O2 A1): A5 judges a relation the region fails at a longer end as the value's
-            // (PLAN G492-a (ii)). A region B carries reads as its value, so it is Dependent where its value is (DECISIONS R4-M118), as a
-            // meet is where an operand is; the value is classed once per slice, as an atom of the table (InternAtom, before the region).
-            var value = this.CarriedRegion(atom, slice.Body.Definition?.Declaration) ? this.RegionValue(atom) : null;
-            var kind = value is not null && slice.Atoms[this.InternAtom(slice, value, site, PartOf(value, slice))].Kind == OriginAtomKind.Dependent
-                ? OriginAtomKind.Dependent : OriginAtomKind.Fixed;
-            return new(atom, kind, role, this.FormingCallRegion(atom), value);
-        }
-
-        return null; // Row 9: another body's root seen from B.
+        // Row 6, the class left (ClassedIn): an enclosing body's atom, whether it is a call region still forming (FormingCallRegion), and for
+        // a region B carries, in turn included, its value (CarriedRegion; R7-O2 A1): A5 judges a relation the region fails at a longer end as
+        // the value's (PLAN G492-a (ii)). A region B carries reads as its value, so it is Dependent where its value is (DECISIONS R4-M118), as
+        // a meet is where an operand is; the value is classed once per slice, as an atom of the table (InternAtom, before the region).
+        var value = this.CarriedRegion(atom, slice.Body.Definition?.Declaration) ? this.RegionValue(atom) : null;
+        var kind = value is not null && slice.Atoms[this.InternAtom(slice, value, site, PartOf(value, slice))].Kind == OriginAtomKind.Dependent
+            ? OriginAtomKind.Dependent : OriginAtomKind.Fixed;
+        return new(atom, kind, role, this.FormingCallRegion(atom), value);
     }
 
     // A root's class: an inference or anchor of B Inferred (row 8); a Borrow of static storage formed in B, a site's or an accessor's
