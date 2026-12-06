@@ -73,6 +73,7 @@ public sealed class TransferJudgmentTest
     [InlineData("let x: Array<i32> = if c => [2.5] else => am", "TransferRequired_Kd am repair")]
     [InlineData("let r: ref/Array<i32> = if c => [2.5] else => am", "TransferRequired_Kd am repair")]
     [InlineData("takeAI(if c => [2] else => am)", "TransferRequired_Kd am repair")]
+    [InlineData("takeAI(if c => [2] else => (am))", "TransferRequired_Kd am repair")] // The call's record names the Place inside the parentheses.
     [InlineData("takeAI(match d\n        true => [2]\n        false => am\n    )", "TransferRequired_Kd am repair")]
     [InlineData("let x: Array<i32> = if c => [2] else => am\n    takeAI(if c => [2] else => xs)", "TransferRequired_Kd am repair; TransferRequired_Kd xs repair")]
     [InlineData("takeAI(if c => [2] else => (if d => am else => bm))", "TransferRequired_Kd am repair; TransferRequired_Kd bm repair")]

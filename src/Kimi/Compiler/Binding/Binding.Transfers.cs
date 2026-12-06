@@ -3,10 +3,10 @@
 // TransferRequired judged in Binding (SPEC 3.5, 7.2.3, 10.2, 14.2.2, 14.9.2, 23.1.2; R6-check H1; DECISIONS BU-84).
 // - Responsibility: the bare acquisitions that move a Place, read from the published columns after a Final pass's publication:
 //   S1, a consumed child the Adjust column moves; S2, a discarded Place the column leaves Unset, whose bare acquisition moves; S4, the
-//   source of a selection that acquires its sources by value (one value, or a given owner Target), neither failed nor resting, which the
-//   publication replaced under an Error and whose take by the selection's row moves. Each fails with TransferRequired through
-//   FailAcquisition; a Place rooted in a prepared parameter records DefaultArgumentMove_Kd. S3, an omitted capture list's capture, is
-//   judged at closure binding (Binding.Closures).
+//   source of a selection that acquires its sources by value (one value, or a given owner Target), neither it nor its Place inside any
+//   parentheses failed or resting, which the publication replaced under an Error and whose take by the selection's row moves. Each fails
+//   with TransferRequired through FailAcquisition; a Place rooted in a prepared parameter records DefaultArgumentMove_Kd. S3, an omitted
+//   capture list's capture, is judged at closure binding (Binding.Closures).
 // - Inputs: each module's published Op, Adjust and PlaceShape rows and its nodes; Binding's bare acquisition (BareAcquire); for S4, the
 //   Adjust rule's take of a result source (ChildAdjust) and its targets' by-value fact (AcquiresByValue, Binding.JoinFormation).
 // - Outputs: the failed nodes; whether one failed, after which Check publishes once more and asserts the result.
@@ -132,15 +132,18 @@ public sealed partial class Binding
     // S4 (SPEC 14.9.2 steps 1 and 3, 10.2, 3.5, 23.1.2; DECISIONS BU-84 as amended by G1566): a selection, `do` or `loop` that acquires
     // its sources by value (AcquiresByValue: it is one value, directly or through the nested ones its source is a source of, or step 1
     // gave it an owner Target) makes a source's take its own requirement, whatever Error left the source unpublished. The subject: a
-    // result source (ResultTarget; the outermost of its parentheses, as the selection's row takes it) neither failed nor resting
-    // (Invalid: a Place whose acquisition its call's selection recorded rests on that record, RecordNoneApplicable), in Value Context (the
-    // row's ResultOf: a discarded selection's Target is Unit and its row takes no body), that the publication replaced under an Error
+    // result source (ResultTarget; the outermost of its parentheses, as the selection's row takes it), neither it nor its Place inside any
+    // parentheses failed or resting (Invalid: a Place whose acquisition its call's selection recorded rests on that record,
+    // RecordNoneApplicable, which names the Place inside the parentheses), in Value Context (the row's ResultOf: a discarded selection's
+    // Target is Unit and its row takes no body), that the publication replaced under an Error
     // (ReplacedUnderError), whose take by that row (ChildAdjust with no adaptation, the take S1 reads where the selection is published)
     // moves it. A selection of Places and borrow values only at an inferred or borrow Target is no such selection: its sources' takes
     // are its Target's, which the Error left undecided (no record). S1 judges a published source, never a Syntax one, so the two never meet.
     private bool ByValueSource(Koto node)
     {
-        if (node.BindingFailure != BindingFailure.None || node.BindingState == BindingState.Invalid || node.Parent is ParenthesizedKoto)
+        var place = KotoHelper.UnwrapParentheses(node);
+        if (node.Parent is ParenthesizedKoto || node.BindingFailure != BindingFailure.None || place.BindingFailure != BindingFailure.None ||
+            node.BindingState == BindingState.Invalid || place.BindingState == BindingState.Invalid)
         {
             return false;
         }
