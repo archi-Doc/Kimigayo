@@ -389,12 +389,13 @@ public sealed partial class Binding
         return read;
     }
 
-    // SPEC 15.3.6, 15.8.2, 8.15.2 (DECISIONS: G570, R7-M249): a Closure's result with the regions of its own body resolved: each as its
-    // value at its position in the result (PositionValue at PositionOf: a local region's value, a call's open region's sources' meet, in
-    // every case at a contravariant position whose occurrences exist in every case), each in turn at that position until no region of the
-    // body is left. An enclosing region is fixed in `body` (BU-28), so it stays: the result and the environment name one Origin, solved
-    // over all its bounds. One call is one query of rewrittenParts (DECISIONS BU-19), as PublishedResult is: a part's resolution is a
-    // function of the part and `body`, so each distinct part is resolved once (PLAN G492-a (ii)).
+    // SPEC 15.3.6, 15.8.2, 8.15.2 (DECISIONS: G570, R7-M249, R7-M251): a Closure's result with the regions of its own body resolved: each
+    // as its value at its position in the result (PositionValue at PositionOf: a local region's value, a call's open region's sources'
+    // meet, the value at its occurrences' weakest cases where it is one in every case containing them, or the located limit), each in
+    // turn at that position until no region of the body is left. An enclosing region is fixed in `body` (BU-28), so it stays: the result
+    // and the environment name one Origin, solved over all its bounds. One call is one query of rewrittenParts (DECISIONS BU-19), as
+    // PublishedResult is: a part's resolution is a function of the part and `body`, so each distinct part is resolved once (PLAN G492-a
+    // (ii)).
     private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
@@ -459,7 +460,8 @@ public sealed partial class Binding
             this.originScratch.Return(arguments, clearArray: true);
         }
 
-        // A part's Origin: each region of the body read at its own position in `root`.
+        // A part's Origin: each region of the body read at its own position in `root`, as the slot's whole Origin (ResolveAt), or as an
+        // operand (OperandAt), never the limit at its own position, where some occurrence names it inside a meet (OccurrenceOf's Operand).
         BoundOrigin Resolve(BoundOrigin origin)
         {
             if (origin.Kind == OriginKind.Intersection)
@@ -473,26 +475,56 @@ public sealed partial class Binding
                 return resolved;
             }
 
-            return RegionIn(origin, body) ? ResolveAt(origin, this.PositionOf(root, origin)) : origin;
+            if (!RegionIn(origin, body))
+            {
+                return origin;
+            }
+
+            var position = this.PositionOf(root, origin);
+            return position.Pairs.Operand ? OperandAt(origin, position) : ResolveAt(origin, position);
         }
 
-        // `origin` read for a region at `position`: a region of the body as its value there; a region variable's value's regions in turn
-        // there, and a call's open region's sources' meet as it is (dev's in-turn reading).
+        // `origin`, a slot's whole Origin or the one atom a region's exact value is, read for a region at `position`: a region of the body
+        // as its value there, or the located limit where its values provably differ (PositionValue's Differs, RegionLimit; DECISIONS
+        // R7-M251); a region variable's exact value's regions in turn there, a meet's and a dev reading's as operands (OperandAt: dev's
+        // case-free value can name a region whose values the slot never reads, recheck-r4 C1), and a call's open region's sources' meet as
+        // it is (dev's in-turn reading).
         BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)
+        {
+            if (origin.Kind == OriginKind.Intersection)
+            {
+                return OperandAt(origin, position);
+            }
+
+            if (!RegionIn(origin, body))
+            {
+                return origin;
+            }
+
+            var (value, exact, differs) = this.PositionValue(origin, position, body);
+            return differs ? this.RegionLimit(origin) : value is null ? origin : !RegionVariable(origin) ? value
+                : exact ? ResolveAt(value, position) : OperandAt(value, position);
+        }
+
+        // `origin`, an operand of a meet (a region some occurrence names inside one, or a region's value), read for a region at `position`
+        // as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ, never the limit at its own position: an
+        // operand's variation alone is not the slot's (R7-M251; PLAN G1801). The same region is still the limit where it is another
+        // region's exact single-atom value, read whole at that region's position (ResolveAt).
+        BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
         {
             if (origin.Kind == OriginKind.Intersection)
             {
                 var resolved = BoundOrigin.Static;
                 for (var i = 0; i < origin.Operands.Count; i++)
                 {
-                    resolved = this.Meet(resolved, ResolveAt(origin.Operands[i], position));
+                    resolved = this.Meet(resolved, OperandAt(origin.Operands[i], position));
                 }
 
                 return resolved;
             }
 
-            return !RegionIn(origin, body) || this.PositionValue(origin, position) is not { } value ? origin
-                : RegionVariable(origin) ? ResolveAt(value, position) : value;
+            return !RegionIn(origin, body) || this.PositionValue(origin, position, body).Value is not { } value ? origin
+                : RegionVariable(origin) ? OperandAt(value, position) : value;
         }
     }
 }
