@@ -543,55 +543,69 @@ public sealed partial class Binding
     }
 
     // SPEC 8.9.2 as revised (O-639 (e) A1a; DECISIONS R7-M<c>): two paths of one Type to one Contract declaration agree on their associated
-    // Types where their heads may meet. Every associated Type `a` binds, `b` binds by the same requirement (the keys matched by
-    // SameNormalizedRequirement in `keys`, a judgment until A1b's reference identity replaces it) to a Type that is one with it there: one
-    // object, or one Type of the joint head scope (HeadIdentityProven: the Types are compared without a judgment, no ProveConstraint,
-    // ContractType normalization or PathConditions). The joint head scope is formed only at the first pair that is not one object, and the
-    // heads never meet where it is contradictory (HeadsNeverMeet; SPEC 8.9.1 step 1 as revised). One direction suffices: the counts are
-    // equal and each path's keys are distinct requirements of its one reference. Answers: Proven, they agree; Refuted, a binding differs
-    // (the caller's record); Unknown, a reading reached the limit, whose refusal ReadIdentityLimit records at the Type and `use` rests on
-    // (SPEC 8.3.3 Limits, 23.1.1), never a disagreement. Callers: VerifyConformanceAgreement, ValidateBoundConformanceAgreement.
+    // Types where their heads may meet: each associated Type `a` binds agrees (AssociatedTypeAgrees, one associated Type at a time), and
+    // where the counts differ a binding has no counterpart, which disagrees where the heads may meet (HeadsNeverMeet; SPEC 8.9.1 step 1 as
+    // revised). One direction suffices: the counts are equal and each path's keys are distinct requirements of its one reference. Answers:
+    // Proven, they agree; Refuted, a binding differs (the caller's record); Unknown, a reading reached the limit, whose refusal
+    // ReadIdentityLimit records at the Type and `use` rests on (SPEC 8.3.3 Limits, 23.1.1), never a disagreement. Callers:
+    // VerifyConformanceAgreement, ValidateBoundConformanceAgreement.
     private ConstraintProof AssociatedTypesAgree(BoundConformancePath a, BoundConformancePath b, BindingScope? overlap, BindingScope keys, Koto use)
     {
-        BindingScope? joint = null;
-        var meets = true;
         if (a.AssociatedStorage.Count != b.AssociatedStorage.Count)
         {
-            return Meets() ? ConstraintProof.Refuted : ConstraintProof.Proven;
+            return this.HeadsNeverMeet(this.JointHeadScope(a, b, overlap)) ? ConstraintProof.Proven : ConstraintProof.Refuted;
         }
 
         var proof = ConstraintProof.Proven;
-        foreach (var (key, x) in a.AssociatedStorage)
+        foreach (var key in a.AssociatedStorage.Keys)
         {
-            var found = false;
-            foreach (var (other, y) in b.AssociatedStorage)
-            {
-                if (!this.SameNormalizedRequirement(key, other, keys, use))
-                {
-                    continue;
-                }
-
-                found = true;
-                if (ReferenceEquals(x, y) || !Meets() || this.HeadIdentityProven(x, y, joint!, out var read))
-                {
-                    continue; // one object needs no scope (the library's LentItem pairs)
-                }
-
-                if (!this.ReadIdentityLimit(use, joint!, read))
-                {
-                    return ConstraintProof.Refuted;
-                }
-
-                proof = ConstraintProof.Unknown;
-            }
-
-            if (!found && Meets())
+            var agrees = this.AssociatedTypeAgrees(a, b, key, overlap, keys, use);
+            if (agrees == ConstraintProof.Refuted)
             {
                 return ConstraintProof.Refuted;
             }
+
+            proof = agrees == ConstraintProof.Unknown ? agrees : proof;
         }
 
         return proof;
+    }
+
+    // SPEC 8.9.2 as revised (O-639 (e) A1a, A1c; DECISIONS R7-M<c>): one associated Type `key` that `a` binds, which `b` binds by the same
+    // requirement (the keys matched by SameNormalizedRequirement in `keys`, a judgment until A1b's reference identity replaces it) to a Type
+    // that is one with it where the heads may meet: one object, or one Type of the joint head scope (HeadIdentityProven: the Types are
+    // compared without a judgment, no ProveConstraint, ContractType normalization or PathConditions). The joint head scope is formed only at
+    // the first counterpart that is not one object or where `b` has none, and the heads never meet where it is contradictory
+    // (HeadsNeverMeet). Answers as AssociatedTypesAgree's, for one associated Type.
+    private ConstraintProof AssociatedTypeAgrees(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap, BindingScope keys, Koto use)
+    {
+        var x = a.AssociatedStorage[key];
+        BindingScope? joint = null;
+        var meets = true;
+        var proof = ConstraintProof.Proven;
+        var found = false;
+        foreach (var (other, y) in b.AssociatedStorage)
+        {
+            if (!this.SameNormalizedRequirement(key, other, keys, use))
+            {
+                continue;
+            }
+
+            found = true;
+            if (ReferenceEquals(x, y) || !Meets() || this.HeadIdentityProven(x, y, joint!, out var read))
+            {
+                continue; // one object needs no scope (the library's LentItem pairs)
+            }
+
+            if (!this.ReadIdentityLimit(use, joint!, read))
+            {
+                return ConstraintProof.Refuted;
+            }
+
+            proof = ConstraintProof.Unknown;
+        }
+
+        return !found && Meets() ? ConstraintProof.Refuted : proof;
 
         bool Meets()
         {

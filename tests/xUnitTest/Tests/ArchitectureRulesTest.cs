@@ -245,7 +245,7 @@ public class ArchitectureRulesTest
         "Binding.ConstructorValidation.cs:AnswersFixedConstruction=1 key",
         "Binding.ConstructorValidation.cs:KeepsWaitingContexts=1 sufficient",
         "Binding.ConstructorValidation.cs:StableConstructionPremises=1 sufficient",
-        "Binding.ContractAgreement.cs:AssociatedTypesAgree=1 sufficient",
+        "Binding.ContractAgreement.cs:AssociatedTypeAgrees=1 sufficient",
         "Binding.ContractAgreement.cs:DisjointConformanceFacts=1 declared",
         "Binding.ContractAgreement.cs:DisjointConformanceFacts=1 key",
         "Binding.ContractMatching.cs:ProveSpecification=1 declared",
