@@ -63,10 +63,12 @@ public sealed partial class Binding
     private readonly List<BoundType> retentionDeclared = new();
 
     // The (subject, Contract) premises whose requirement signatures HandedSignatures has listed, and the Types the contract reaches
-    // (Reach), as a set and in the order reached (the walk's list: the signature's first), reused.
+    // (Reach), as a set and in the order reached (the walk's list: the signature's first), and the forms in the callee's view of the
+    // Types the walk has walked (its set key only, never read outside the walk), reused.
     private readonly HashSet<(BoundType Subject, BindingSymbol Contract)> retentionContracts = new();
     private readonly HashSet<BoundType> retentionReached = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> retentionWalk = new();
+    private readonly HashSet<BoundType> retentionForms = new(ReferenceEqualityComparer.Instance);
 
     // The positions the atom walk of the contract or erased signature being walked has met (RetentionWalk), so each is walked once.
     private readonly HashSet<(BoundType Type, RetentionAtom At, OriginVariance Variance, bool Callable)> retentionPositions = new();
@@ -209,7 +211,12 @@ public sealed partial class Binding
     // whose projection chain repeats an associated declaration (Recurs: `associate Next is Mk`) is not walked, a subject just below an
     // own recursing Type included (an own `T.(Mk).Next.(Mk).Next` skips `T.(Mk).Next.(Mk).Next.(Mk).F`): its rows are those of its
     // first occurrence, Self one link deeper, so the walk is finite (probed for raw writers; an Origin writer at such a level is
-    // unprobed). Each (subject, Contract) once; whether each substitutes (false: CallRetention.Limit). e2-7 (SPEC 8.3.3, 15.6.4;
+    // unprobed). O-639 (e) S1-R (SPEC 8.2.3; DECISIONS R7-M255): a reached Type is walked only when its form in the callee's view (ClassForm in
+    // its constraint scope, its Completion discarded) is new (retentionForms, the form's one reader here and the set's key only: no form
+    // leaves the walk): a Type the view identifies with a walked one has the class's rows (FirstRows) and its signatures are the walked
+    // one's in every view that reads them. So the walk skips same-form duplicates, and with them the signatures Recurs leaves out for an
+    // identical Type: a skipped member's deeper chain is its walked mate's, Recurs-bounded, so the depth follows the first-walked member's
+    // spelling. Each (subject, Contract) once; whether each substitutes (false: CallRetention.Limit). e2-7 (SPEC 8.3.3, 15.6.4;
     // G1406-70, BU-274, R7-M125): a reading cut at the round bound (FirstRows' Limited) keeps the rows it found, identities obtained
     // before the limit, and lacks only rows past it, so the Type it read is a part past the bound (retentionPast), Deep where a holder
     // can carry (RetentionRows). That subject carries exactly when a missing row can matter: such a row hands a callable, a Function,
@@ -227,6 +234,7 @@ public sealed partial class Binding
         this.retentionContracts.Clear();
         this.retentionReached.Clear();
         this.retentionWalk.Clear();
+        this.retentionForms.Clear();
         this.retentionPast.Clear();
         foreach (var type in signature)
         {
@@ -259,9 +267,12 @@ public sealed partial class Binding
         for (var i = 0; i < this.retentionWalk.Count; i++)
         {
             var type = this.retentionWalk[i];
-            if (!type.ContainsParameter || (i >= own && Recurs(type)))
+            if (!type.ContainsParameter || (i >= own && Recurs(type)) || !this.retentionForms.Add(this.ClassForm(type, scope, out _)))
             {
-                continue; // A Type rooted in no parameter has no row (a closed proposition is never a premise).
+                // A Type rooted in no parameter has no row (a closed proposition is never a premise); one the callee's view identifies
+                // with a walked Type has its rows and signatures (SPEC 8.2.3: FirstRows reads the class's rows).
+                // The form is claimed after the two skip tests, so a Type the walk skips claims none (F's OE-110).
+                continue;
             }
 
             var start = this.premiseRows.Count;

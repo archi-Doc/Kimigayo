@@ -625,7 +625,7 @@ public sealed partial class Binding
             {
                 var (a, b) = instance.Actual is null ? (longer, shorter) : (instance.Instantiate(longer), instance.Instantiate(shorter));
                 var regional = this.part != OriginPart.Contract && (forward || Regional(judge, a, b, at)) && (backward || Regional(judge, b, a, at));
-                kind = regional || judge.ComparedRegionLimit(a, b, equality, at) ? ComparisonFailureKind.Limit : kind;
+                kind = regional || judge.ComparedRegionLimit(longer, shorter, equality, at, instance, condition) ? ComparisonFailureKind.Limit : kind;
             }
 
             failure = new(kind, forward ? shorter : longer, forward ? longer : shorter, equality, instance);
@@ -679,8 +679,8 @@ public sealed partial class Binding
         // per call or fixed, so only its referent is compared; every other input is compared as written, contravariantly. Inside a Function
         // Type only `Everywhere` treats Origin bindings as equal, and `Contract` stays a whole-contract comparison. Under the owner's (a),
         // the implementation's own well-formedness, its inputs' and result's, is one of its conditions, proven from the required
-        // signatures' own well-formedness (the instance's premises) and the premises at the use (FailedSignatureWellFormedness); without a
-        // Binding no premise is visible.
+        // signatures' own well-formedness (the instance's premises) and the premises at the use (FailedSignatureWellFormedness), a
+        // failure classed as every failed condition of a comparison is (ComparedRegionLimit); without a Binding no premise is visible.
         private bool FunctionFits(BoundType actual, BoundType expected, bool invariant, in CallableInstance instance)
         {
             var actualInputs = actual.Components[0];
@@ -702,7 +702,9 @@ public sealed partial class Binding
             }
 
             var part = formed.Part < actualInputs.Components.Count ? formed.Part : -1;
-            return this.Fail(new ComparisonFailure(ComparisonFailureKind.WellFormedness, formed.Longer, formed.Shorter, false, instance) { Part = part });
+            var kind = this.binding.ComparedRegionLimit(formed.Longer, formed.Shorter, false, this.use!, instance, formed.Condition)
+                ? ComparisonFailureKind.Limit : ComparisonFailureKind.WellFormedness;
+            return this.Fail(new ComparisonFailure(kind, formed.Longer, formed.Shorter, false, instance) { Part = part });
         }
 
         // The members in the comparison's orientation: each input at a contravariant position and the result at a covariant one, both
