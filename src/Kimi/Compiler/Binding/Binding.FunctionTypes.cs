@@ -324,7 +324,7 @@ public sealed partial class Binding
         }
         else
         {
-            this.RecordConstraint(use, failure, facts);
+            this.RecordConstraint(use, failure, facts, BindingState.Invalid);
         }
 
         return true;

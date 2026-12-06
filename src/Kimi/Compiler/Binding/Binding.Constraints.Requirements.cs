@@ -94,7 +94,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.RecordConstraint(UnwrapTransparentType(node)!, ConstraintProof.Error, [new(ProblemFactKind.Cause, this.FactSite(cause), -1)]);
+                this.RecordConstraint(UnwrapTransparentType(node)!, ConstraintProof.Error, [new(ProblemFactKind.Cause, this.FactSite(cause), -1)], BindingState.Invalid);
             }
         }
         else if (result.HasUnresolved && node.BindingState != BindingState.Invalid)
