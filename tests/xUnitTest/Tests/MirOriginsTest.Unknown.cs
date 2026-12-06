@@ -452,10 +452,12 @@ public sealed partial class MirOriginsTest
     // is a fixed Origin with no premise (SPEC 15.3.6, 15.6.5), and `t outlives p` proves `t outlives (p and G)`. tw-let-v (V, rejected
     // before) is accepted: x2.r is fixed at x.r, read in each case (tw-let-i keeps its record).
     // Guards: ends equal by premise (h7-eq-v) or by a borrow-case premise (h7-cond-v, h7-cond2-v), no candidate in one case (c11-tup-i,
-    // its accepted cell PLAN's open issue; h8-use-i and c11-use-i keep the use's limit), a `let` that failed first (c11-use-g-i, its
-    // records as before), an equality (c11-tup-fix), the declaration's Condition-0 bounds (c1-*, tw-letprem-i), the oracle's gate in
-    // the case with every pair binder a borrow (tw-nar-v, rejected before, accepted now: each entry and edge reads its own case;
-    // tw-nar-i), the named V row tw-prem-v (PLAN's open issue), and 2b's rows tw-two-i, tw-two-rev-i and tw-three-i.
+    // its accepted cell PLAN's open issue; h8-use-i keeps the use's limit; c11-use-i's d has x.r, with no candidate where s is ref, at
+    // its comparison's shorter end, so its row is the body's (PLAN G1476), and A5's chains p -> x.r -> t and p -> x.r -> h1.r give the
+    // records at x.r's own rows, the `let`), a `let` that failed first (c11-use-g-i, its records as before), an equality (c11-tup-fix),
+    // the declaration's Condition-0 bounds (c1-*, tw-letprem-i), the oracle's gate in the case with every pair binder a borrow (tw-nar-v,
+    // rejected before, accepted now: each entry and edge reads its own case; tw-nar-i), the named V row tw-prem-v (PLAN's open issue),
+    // and 2b's rows tw-two-i, tw-two-rev-i and tw-three-i.
     // Lines count main.
     [Theory]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    origin h1.r outlives t\n" + LetTuple + "    return 0\n", "")]
@@ -466,7 +468,7 @@ public sealed partial class MirOriginsTest
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n" + LetTuple + "    return 0\n", "Unsupported_Kd 9:5")]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n" + LetTuple + "    return 0\n", "")]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n" + LetTuple + "        origin x.r == h1.r\n    return 0\n", "UnprovenOriginContract_Kd 9:61")]
-    [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, p: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n" + LetTuple + "    let d: (s/T during p) -> i32 = b.1@move\n    return 0\n", "Unsupported_Kd 9:5")]
+    [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, p: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n" + LetTuple + "    let d: (s/T during p) -> i32 = b.1@move\n    return 0\n", "UnprovenOriginRelation_Kd 8:5 | UnprovenOriginRelation_Kd 8:51")]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, p: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    origin p outlives t\n" + LetTuple + "    let d: (s/T during p) -> i32 = b.1@move\n    return 0\n", "Unsupported_Kd 10:5")]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n" + LetTuple + "    let d = func [b@move] (y: ref/i32 during x.r) -> ref/i32 during t => y\n    return 0\n", "Unsupported_Kd 9:5")]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, p: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    origin t outlives p\n" + LetTuple + "    let d = func [b@move] (y: ref/i32 during x.r) -> ref/i32 during p => y\n    return 0\n", "Unsupported_Kd 10:5")]
@@ -516,8 +518,9 @@ public sealed partial class MirOriginsTest
     // row the view cannot class. A row's every end is one the body's view classes (ClassedIn; R4-M222, board C-400), so a nested body's
     // region at either end keeps the premises alone: at the longer end sec5-cov (I, c's G2: the comparison's record) and sec5-v (V), also
     // against f's own solved W (sec5-biv, V); at the shorter end against f's own `var` x (mixed-x-i, I; mixed-x-v, V). A row naming c's
-    // region in f was an internal fault (mixed-x also on dev). The V forms stay the located limit: c's inferred result keeps its body's
-    // region (PLAN G1809). Lines count main.
+    // region in f was an internal fault (mixed-x also on dev). PLAN G1476 (DECISIONS R7-M<g1476>) widens the shorter end to f's own and
+    // an enclosing body's regions and keeps the class: c's G2 at the longer end against f's own `var` x stays no row (sec5-var-v, V;
+    // sec5-var-i, I). The V forms stay the located limit: c's inferred result keeps its body's region (PLAN G1809). Lines count main.
     [Theory]
     [InlineData(Main + LetCallback + "func f(t: ref/i32, p: ref/i32, q: ref/i32) -> i32\n    origin q outlives t\n    origin p outlives t\n    var a: ref/i32 = p\n    var g: (Option<ref/i32>) -> i32 = func (o: Option<ref/i32 during a>) -> i32 => 0\n    let n = g(.Some(q))\n    let d = func [a@move] (y: ref/i32 during a) -> ref/i32 during t => y\n    return n\n", "UnprovenOriginRelation_Kd 12:72")] // o1-par-v: I
     [InlineData(Main + LetCallback + "func f(t: ref/i32, p: ref/i32, q: ref/i32) -> i32\n    origin q outlives t\n    origin p outlives t\n    var a: ref/i32 = p\n    let g: (Option<ref/i32>) -> i32 = func (o: Option<ref/i32 during a>) -> i32 => 0\n    let n = g(.Some(q))\n    let d = func [a@move] (y: ref/i32 during a) -> ref/i32 during t => y\n    return n\n", "UnprovenOriginRelation_Kd 12:72")] // o1-par-let-i: I
@@ -544,6 +547,8 @@ public sealed partial class MirOriginsTest
     [InlineData(Main + "func f(t: ref/i32, p: ref/i32) -> i32\n    let c = func [] ()\n        var g: ((Option<ref/i32>) -> i32) -> i32 = func (k: (Option<ref/i32 during t>) -> i32) -> i32 => 0\n        return g@move\n    let k: ((Option<ref/i32>) -> i32) -> i32 = c()\n    return 0\n", "Unsupported_Kd 6:5")] // sec5-biv: V; f's own W at the shorter end is solved, but c's G2 at the longer end is no end of f's view: no row
     [InlineData(Main + "func f(t: ref/i32, p: ref/i32) -> i32\n    var x = p\n    let c = func [] ()\n        var l: (Option<ref/i32>) -> i32 = func (o: Option<ref/i32 during t>) -> i32 => 0\n        return l@move\n    let k: (Option<ref/i32 during x>) -> i32 = c()\n    return 0\n", "Unsupported_Kd 7:5")] // mixed-x-i: I (`p outlives t`); f's x at the longer end, c's L at the shorter end: no row
     [InlineData(Main + "func f(t: ref/i32, p: ref/i32) -> i32\n    origin p outlives t\n    var x = p\n    let c = func [] ()\n        var l: (Option<ref/i32>) -> i32 = func (o: Option<ref/i32 during t>) -> i32 => 0\n        return l@move\n    let k: (Option<ref/i32 during x>) -> i32 = c()\n    return 0\n", "Unsupported_Kd 8:5")] // mixed-x-v: V, the same
+    [InlineData(Main + "func f(t: ref/i32, p: ref/i32) -> i32\n    var x = p\n    let c = func [] ()\n        var g: ((Option<ref/i32>) -> i32) -> i32 = func (k: (Option<ref/i32 during t>) -> i32) -> i32 => 0\n        return g@move\n    let k: ((Option<ref/i32 during x>) -> i32) -> i32 = c()\n    return 0\n", "Unsupported_Kd 7:5")] // sec5-var-v: V (c's G2 is t, so `t outlives x` bounds x); PLAN G1476 admits f's own `var` x at the shorter end, but c's G2 at the longer end is no end of f's view: no row
+    [InlineData(Main + "func f(t: ref/i32, p: ref/i32) -> ref/i32 during p\n    var x = p\n    let c = func [] ()\n        var g: ((Option<ref/i32>) -> i32) -> i32 = func (k: (Option<ref/i32 during t>) -> i32) -> i32 => 0\n        return g@move\n    let k: ((Option<ref/i32 during x>) -> i32) -> i32 = c()\n    return x\n", "Unsupported_Kd 7:5")] // sec5-var-i: I (the return makes x equal to p: `t outlives p`), the same
     public void ALocalInputIsReadOnlyAsItsValue(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
