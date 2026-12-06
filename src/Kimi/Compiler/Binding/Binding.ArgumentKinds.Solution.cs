@@ -380,7 +380,7 @@ public sealed partial class Binding
         // uses exactly the meet of the bounds (SPEC 15.2.2). Such a Type slot, bound without an invariant binding and fixed by no
         // explicit or declaring Type, takes its solution with the Origins at its covariant positions opened (OpenSlotOrigins); its
         // structure and Semantics stay the evidence's, so applicability and ranking are unchanged and no candidate is solved twice. Such
-        // an Origin parameter or per-call input (SPEC 15.3.4) is published to the solve (OriginInference.WaitingNamed, by its CallRegion
+        // an Origin parameter or per-call input (SPEC 15.3.4) is published to the solve (OriginInference.OpensRegion, by its CallRegion
         // index: a parameter k at k, an input i at -1 - i, as OpenUnsolvedOrigins keys them), which writes a covariant one as its evidence
         // candidate met with the call's region (CallRegion). Either way the solution is `(E and region)`, SPEC 15.3.6's candidate
         // with the region for the bounds not known yet, and E is kept in the candidate's openings (OriginInference.Opened), which
@@ -406,7 +406,7 @@ public sealed partial class Binding
             {
                 if (waited.Opens(CallSlotCount(this.Binder) + k))
                 {
-                    this.OriginInference.WaitingNamed.Add(k < this.OriginCount ? k : this.OriginCount - 1 - k);
+                    this.OriginInference.OpensRegion.Add(k < this.OriginCount ? k : this.OriginCount - 1 - k);
                 }
             }
 

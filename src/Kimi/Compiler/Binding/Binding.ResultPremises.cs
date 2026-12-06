@@ -127,7 +127,7 @@ public sealed partial class Binding
 
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
-    // As SolveOriginInference does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
+    // As CollectDeclaredRelations does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
     // variable, also a result-only one. An input's relation shortens only Origins that the call already solves (OriginInference.WellFormed).
     // A relation over an Origin that this inference does not solve is no bound.
     private static void BoundOrigins(OriginInference inference, BoundOrigin longer, BoundOrigin shorter, bool result)
@@ -177,7 +177,7 @@ public sealed partial class Binding
         var function = (FunctionKoto)inference.Binder;
         if (!CarriesResultPremises(function))
         {
-            return this.SolveOriginInference(inference, origins, inputs, slotValues, declaringType, select);
+            return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
         }
 
         var type = function.BoundSymbol!.Type!;
@@ -192,7 +192,7 @@ public sealed partial class Binding
 
         if (inference.Bounds.Count != count)
         {
-            if (this.SolveOriginInference(inference, origins, inputs, slotValues, declaringType))
+            if (this.SolveOriginInference(inference, origins, inputs, slotValues))
             {
                 return true;
             }
@@ -201,17 +201,19 @@ public sealed partial class Binding
             inference.Variables.RemoveRange(variables, inference.Variables.Count - variables); // The result-only Origins they discovered.
         }
 
-        return this.SolveOriginInference(inference, origins, inputs, slotValues, declaringType, select);
+        return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
     }
 
-    // The bounds the result premises of `function` added to a call's inference, removed again.
+    // The bounds the result premises of `function` added to a call's inference, removed again. A premise equal to a declared relation,
+    // collected before it (CollectDeclaredRelations), added nothing (OriginInference.Add): that bound is the clause's and stays.
     private void RemoveResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType)
     {
         var type = function.BoundSymbol!.Type!;
         foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.NamedResult, function, inference.Use, default))
         {
             var (longer, outer) = this.AtCall(premise, declaringType);
-            if (inference.IndexOf((Longer: longer, Shorter: outer, LongerVariable: true, ShorterVariable: true)) is >= 0 and var index)
+            if (inference.IndexOf((Longer: longer, Shorter: outer, LongerVariable: true, ShorterVariable: true)) is >= 0 and var index &&
+                inference.Bounds[index].Clause is null)
             {
                 inference.Bounds.RemoveAt(index);
             }
@@ -613,6 +615,8 @@ public sealed partial class Binding
 
                 this.CollectInputPremises(parameters.Components[i], parameters.Components[i], inference, use);
             }
+
+            this.CollectDeclaredRelations(inference, null); // The solve's last bounds, collected before the opening.
 
             // J2 (SPEC 15.3.6, 15.2.2; PLAN G936; R7-O1 b1, the Middle's ruling of 2026-11-19): the direct call's rule, one member for both
             // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position and an evidence position both name is a

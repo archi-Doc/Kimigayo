@@ -1017,6 +1017,11 @@ public sealed partial class Binding
                 }
             }
 
+            if (solution.OriginInference is { } collected)
+            {
+                this.CollectDeclaredRelations(collected, solution.DeclaringType); // The solve's last bounds, collected before the opening.
+            }
+
             solution.OpenWaited(); // J2: the Origin parameters' half, after every premise of the solve, before the solve.
             // G1128 R1.3 (e) 2: the slot variables' values, a span of the width measured at the slot step, for this solve only (the
             // common path rents nothing).

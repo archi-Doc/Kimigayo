@@ -1,7 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Origin inference of a call's or a contract comparison's per-call Origins (SPEC 15.3.6, 10.5; DECISIONS BU-221).
-// - Responsibility: the solve's bounds and variables (OriginInference: CollectOriginInference, a declaration's relations), their
+// - Responsibility: the solve's bounds and variables (OriginInference: CollectOriginInference, CollectDeclaredRelations), their
 //   candidates in a fixpoint by the solve's reading of SPEC 15.3.6's table (RowCandidate, with its two departures until PLAN G1208)
 //   with the strongest lower bound (StrongestLowerBound, which a local region's candidate shares), the representatives of variables
 //   without a principal solution, J2's waited variables, and, outside a selection, the judgment of each bound.
@@ -96,7 +96,7 @@ public sealed partial class Binding
         inference.Variables.Clear();
         inference.WellFormed.Clear();
         inference.PremiseSolved.Clear();
-        inference.WaitingNamed.Clear();
+        inference.OpensRegion.Clear();
         inference.Quantifiers.Clear();
         inference.Comparison = default;
         inference.Conditional = false;
@@ -211,6 +211,38 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.3.6, 15.6.4 step 3: the declared relations of the solve's binder (a callee's clauses, an enum's, an implementation's) as
+    // bounds of its solve (OriginInference.Bounds), each with its clause as its source, a constructor's owner Type's stored Origins
+    // projected onto `declaringType`. The one reader of the declarations for a solve; each producer collects them after its other bounds
+    // and before its solve, a call before its opening too (SlotSolution.OpenWaited), so the opening may read them. A run's bounds are
+    // cleared at its begin (BeginOriginInference), so a run collects them once; a second collection in a run adds nothing (Add).
+    private void CollectDeclaredRelations(OriginInference inference, BoundType? declaringType)
+    {
+        if (!this.originDeclarations.TryGetValue(inference.Binder, out var declaration))
+        {
+            return;
+        }
+
+        foreach (var relation in declaration.Relations)
+        {
+            inference.Source = (0, relation.Syntax, relation.Equality);
+            var longer = Project(relation.Longer);
+            var shorter = Project(relation.Shorter);
+            inference.Discover(longer, 0);
+            inference.Discover(shorter, 0);
+            inference.Add(longer, shorter);
+            if (relation.Equality)
+            {
+                inference.Add(shorter, longer);
+            }
+        }
+
+        inference.Source = default;
+
+        BoundOrigin Project(BoundOrigin origin) => declaringType?.Symbol is { } owner ?
+            this.SubstituteStoredOrigin(origin, owner.Declaration, (BoundOrigin[])declaringType.OriginArguments) : origin;
+    }
+
     // With `select`, candidate applicability: the bounds are not judged, since the Origin relations of a fit never change a selection
     // (SPEC 15.6.1, 10.4); the selected call judges them after selection. A call's inputs' well-formedness (SPEC 15.6.4 step 3) also
     // shortens the solution (OriginInference.WellFormed), and the selected call judges it at each input (RequireInputPremises), so it
@@ -218,12 +250,12 @@ public sealed partial class Binding
     // G1128 R1.3 (e): `slotValues`, the values of the call's slot variables, a span of their count its caller rents for this solve (empty
     // when the solve has none).
     private bool SolveOriginInference(
-        OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues, BoundType? declaringType = null, bool select = false)
+        OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues, bool select = false)
     {
         var session = this.OpenPremiseSession();
         try
         {
-            return this.SolveOriginInferenceInSession(inference, origins, inputs, slotValues, declaringType, select);
+            return this.SolveOriginInferenceInSession(inference, origins, inputs, slotValues, select);
         }
         finally
         {
@@ -231,31 +263,13 @@ public sealed partial class Binding
         }
     }
 
-    // The local functions that read or write the solution take its spans as parameters: a local function cannot capture a span.
+    // The local functions that read or write the solution take its spans as parameters: a local function cannot capture a span. The
+    // bounds are those its producer collected (CollectOriginInference, CollectDeclaredRelations, the premises and the result premises).
     private bool SolveOriginInferenceInSession(
-        OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues, BoundType? declaringType, bool select)
+        OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues, bool select)
     {
-        var binder = inference.Binder;
         var use = inference.Use;
         inference.Failure = default;
-        if (this.originDeclarations.TryGetValue(binder, out var declaration))
-        {
-            foreach (var relation in declaration.Relations)
-            {
-                inference.Source = (0, relation.Syntax, relation.Equality);
-                var longer = Project(relation.Longer);
-                var shorter = Project(relation.Shorter);
-                inference.Discover(longer, 0);
-                inference.Discover(shorter, 0);
-                inference.Add(longer, shorter);
-                if (relation.Equality)
-                {
-                    inference.Add(shorter, longer);
-                }
-            }
-
-            inference.Source = default;
-        }
 
         // Preliminary Type inference may have proposed values. Recompute every mentioned
         // Origin from its bounds, keeping contextual inputs that have no Origin equation.
@@ -577,20 +591,16 @@ public sealed partial class Binding
             return this.RowCandidate(OriginVariance.Covariant, upper, lower, use, inference.Comparison);
         }
 
-        // J2 (SPEC 15.3.6; the owner's O-362 (a)): a covariant variable that an evidence position and a position without evidence both
-        // name (WaitingNamed) is a variable the waiting part's check bounds too, which the solve does not see: its solution is its
-        // evidence candidate met with the region of the call, judged after selection by each fit at its source.
+        // J2 (SPEC 15.3.6; the owner's O-362 (a)): a covariant variable the call opens as its region (OpensRegion, the opening rule's
+        // output) is a variable the waiting part's check bounds too, which the solve does not see: its solution is its evidence
+        // candidate met with the region of the call, judged after selection by each fit at its source.
         bool Waited((BoundOrigin Origin, int Polarity) variable)
-            => variable is { Polarity: 1, Origin.Kind: OriginKind.Parameter or OriginKind.Input } && ReferenceEquals(variable.Origin.Binder, binder) &&
-                inference.WaitingNamed.Contains(RegionKey(variable.Origin));
+            => inference.Openable(variable) && inference.OpensRegion.Contains(RegionKey(variable.Origin));
 
-        // A waited variable's CallRegion index (WaitingNamed's key): an Origin parameter k at k, a per-call input i at -1 - i. By design it
+        // A waited variable's CallRegion index (OpensRegion's key): an Origin parameter k at k, a per-call input i at -1 - i. By design it
         // is BU-104's key for the call's unsolved Origins (OpenUnsolvedOrigins), so the call has one region per (call, Origin): an input
         // that J2 opens and the solve leaves unsolved (a Never argument's) is that one region.
         static int RegionKey(BoundOrigin origin) => origin.Kind == OriginKind.Input ? -1 - origin.Slot : origin.Slot;
-
-        BoundOrigin Project(BoundOrigin origin) => declaringType?.Symbol is { } owner ?
-            this.SubstituteStoredOrigin(origin, owner.Declaration, (BoundOrigin[])declaringType.OriginArguments) : origin;
 
         // The first variable without a solution that leaves `expression` unresolved: the expression itself or an operand of its meet.
         BoundOrigin Open(BoundOrigin expression, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
@@ -646,8 +656,7 @@ public sealed partial class Binding
                 return expression;
             }
 
-            if ((ReferenceEquals(expression.Binder, binder) && expression.Kind is OriginKind.Parameter or OriginKind.Input) ||
-                inference.SolvesSlotVariable(expression))
+            if (inference.IsVariable(expression))
             {
                 return Get(expression, origins, inputs, slotValues);
             }
@@ -768,11 +777,11 @@ public sealed partial class Binding
         internal List<BoundOrigin> Marked { get; } = new();
 
         // J2 (SPEC 15.3.6, 15.3.4; the owner's O-362 (a); PLAN G936): the callee's own Origin parameters and per-call inputs, by their
-        // CallRegion index (RegionKey), that an evidence position
-        // and a position without evidence both name (SlotSolution.OpenWaited, the one writer, a candidate's late solve only): the solve
-        // writes a covariant one as its evidence candidate met with the call's region (CallRegion), which the waiting part's check
-        // bounds as the evidence's fit does; empty for any other solve.
-        internal HashSet<int> WaitingNamed { get; } = new();
+        // CallRegion index (RegionKey), that the call opens as its region: the opening rule's output (WaitedNames.Opens over the names an
+        // evidence position and a position without evidence give, written by SlotSolution.OpenWaited, the one writer, a candidate's late
+        // solve and a value call only). The solve writes a covariant one as its evidence candidate met with the call's region (CallRegion),
+        // which the waiting part's check bounds as the evidence's fit does; empty for any other solve.
+        internal HashSet<int> OpensRegion { get; } = new();
 
         // J2 (SPEC 15.3.6; PLAN G936): the candidate's openings: each region its late solve opened (a Type slot's SlotRegion,
         // OpenSlotOrigins; a waited Origin's CallRegion, the solve) with the evidence candidate E it stands beside, so the variable's
@@ -789,7 +798,7 @@ public sealed partial class Binding
         // for a call's solve.
         internal CallableInstance Comparison { get; set; }
 
-        // The source of the bounds being added, set by their producer around its collection (ContractFits, SolveOriginInference).
+        // The source of the bounds being added, set by their producer around its collection (ContractFits, CollectDeclaredRelations).
         internal (byte Member, Koto? Clause, bool Equality) Source { get; set; }
 
         // The first bound a failed solve could not satisfy, as the comparison's failure (ContractFits), or the located limit when a
@@ -949,10 +958,19 @@ public sealed partial class Binding
         internal bool SolvesSlotVariable(BoundOrigin origin)
             => IsSlotVariable(origin) && ReferenceEquals(origin.Binder, this.Use) && SlotVariableIndex(origin) < this.SlotVariableCount;
 
+        // J2 (SPEC 15.3.6; PLAN G936, G1801 (13)): whether `variable` is one the call may open as its region: a covariant Origin parameter
+        // or per-call input of the binder (the solve's Waited, CollectCaseLimits): the one shape test of an opening.
+        internal bool Openable((BoundOrigin Origin, int Polarity) variable)
+            => variable is { Polarity: 1, Origin.Kind: OriginKind.Parameter or OriginKind.Input } && ReferenceEquals(variable.Origin.Binder, this.Binder);
+
+        // Whether `origin` is a variable of this solve: the binder's Origin parameter or per-call input, or a call's slot variable it
+        // values (SolvesSlotVariable): the one test of Discover and the solver's Resolve.
+        internal bool IsVariable(BoundOrigin origin)
+            => (ReferenceEquals(origin.Binder, this.Binder) && origin.Kind is OriginKind.Parameter or OriginKind.Input) || this.SolvesSlotVariable(origin);
+
         internal void Discover(BoundOrigin expression, int polarity)
         {
-            if ((ReferenceEquals(expression.Binder, this.Binder) && expression.Kind is OriginKind.Parameter or OriginKind.Input) ||
-                this.SolvesSlotVariable(expression))
+            if (this.IsVariable(expression))
             {
                 for (var i = 0; i < this.Variables.Count; i++)
                 {
