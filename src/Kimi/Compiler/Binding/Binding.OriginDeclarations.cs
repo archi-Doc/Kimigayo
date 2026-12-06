@@ -935,7 +935,8 @@ public sealed partial class Binding
     // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M249, R7-M251): a target's pair occurrences in a Type (OccurrenceOf; RegionPosition's Pairs):
     // whether one occurrence is no pair layer's outer slot (Unconditional), the first two pair layers of distinct binders whose outer slot
     // names it, which WeakestCases numbers, and whether a third binder's does or an occurrence's storage is not read (Many; Unread).
-    // Operand: some occurrence names it inside a meet, so LocalRegions.Types' Resolve reads it as an operand (OperandAt), never the limit.
+    // Operand: some occurrence names it inside a meet, so LocalRegions.Types' Resolve reads it as an operand (OperandAt), never the limit
+    // at its own position.
     internal readonly record struct PairOccurrences(bool Unconditional, BoundType? First, BoundType? Second, bool Many = false, bool Operand = false)
     {
         // An occurrence through a declared Type's argument, a held slot or a Closure Type without a signature: its storage is not read.

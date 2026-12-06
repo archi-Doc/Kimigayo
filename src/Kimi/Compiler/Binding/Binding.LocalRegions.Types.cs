@@ -461,7 +461,7 @@ public sealed partial class Binding
         }
 
         // A part's Origin: each region of the body read at its own position in `root`, as the slot's whole Origin (ResolveAt), or as an
-        // operand (OperandAt) where some occurrence names it inside a meet (OccurrenceOf's Operand).
+        // operand (OperandAt), never the limit at its own position, where some occurrence names it inside a meet (OccurrenceOf's Operand).
         BoundOrigin Resolve(BoundOrigin origin)
         {
             if (origin.Kind == OriginKind.Intersection)
@@ -507,8 +507,9 @@ public sealed partial class Binding
         }
 
         // `origin`, an operand of a meet (a region some occurrence names inside one, or a region's value), read for a region at `position`
-        // as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ: an operand's variation alone is not the
-        // slot's (R7-M251; PLAN G1801).
+        // as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ, never the limit at its own position: an
+        // operand's variation alone is not the slot's (R7-M251; PLAN G1801). The same region is still the limit where it is another
+        // region's exact single-atom value, read whole at that region's position (ResolveAt).
         BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
         {
             if (origin.Kind == OriginKind.Intersection)

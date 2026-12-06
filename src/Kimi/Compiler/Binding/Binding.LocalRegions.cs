@@ -32,11 +32,16 @@ namespace Kimi.Compiler;
 // one reading of any local region's SPEC 15.3.6 value: a published value as published, any other `var` region's its own candidate in
 // its reading cycle (SPEC 15.3.6: its row's candidate over its recorded bounds, FixWaiting's pass); a body that carries the region
 // (CarriedRegion) reads it so (the view's row 6, the body's oracle, StaticOrigin through ValueIn). CandidateEntries is RegionValue's
-// second reader: it gives the body's oracle the same candidate as entries. PositionValue reads a region at a Closure's published position
-// (LocalRegions.Types' Resolve; DECISIONS R7-M249): RegionValue(origin, cases) in the case with no borrow at a contravariant position
-// whose occurrences all exist in every case, RegionValue elsewhere. SourcesValue is the one owner of a call's open region's meet of its
-// sources present in a case, read by Resolve and Retention's AddRegionMeet. Their root-scoped memos (regionPositions, positionReads)
-// are cleared at each root's query. Each bound and target holds the Condition of the Semantics
+// second reader: it gives the body's oracle the same candidate as entries. PositionValue reads a region of a Closure's body at the
+// Closure's published position (LocalRegions.Types' Resolve; DECISIONS R7-M249, R7-M251): at a contravariant or invariant position, its
+// values at its occurrences' weakest cases (WeakestCases), as (Value, Exact, Differs): Exact where they are one Origin that is its value
+// in every case containing them, Differs where its values over fixed atoms provably differ by case, and dev's reading (RegionValue for
+// a region variable, SourcesValue over every source for a call's open region) elsewhere (any other position, Many, an unresolved
+// comparison). Output also (RegionLimit; PLAN G1584 P1, G1801; the owner's O-653 (A)): a region published at one Origin where none is
+// exact in every case (a `let` region whose case-free ends differ, a Closure's published slot whose values differ) is the located
+// Unsupported_Kd at the region's binder and the region's Unbound image, which rests on it. SourcesValue is the one owner of a call's
+// open region's meet of its sources present in a case, read by Resolve and Retention's AddRegionMeet. Their root-scoped memos
+// (regionPositions, positionReads) are cleared at each root's query. Each bound and target holds the Condition of the Semantics
 // cases it exists in (R1), and Sources each source's minimal Conditions; RegionValue(origin, cases) reads a request's cases (LowerEnds).
 // ValueIn reads RegionValue's result, completed in RegionValue's returns
 // (ResolveReceiver(CompletedOrigin(x))), and a deferred result slot's atom (R7-O2 O2-F) that Final has not proven as a reading with no
