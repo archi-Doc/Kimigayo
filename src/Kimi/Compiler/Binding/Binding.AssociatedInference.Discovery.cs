@@ -400,7 +400,7 @@ public sealed partial class Binding
 
             foreach (var identity in path.Contract.Contract!.RequirementStorage)
             {
-                if (identity.Contract != path.Contract || identity.Symbol.Declaration is not FunctionKoto requirement)
+                if (!path.Contract.Contract!.Declares(identity) || identity.Symbol.Declaration is not FunctionKoto requirement)
                 {
                     continue;
                 }

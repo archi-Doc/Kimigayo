@@ -71,7 +71,7 @@ public sealed partial class Binding
             {
                 this.failedCause = null;
                 this.conformanceChecks++;
-                var frame = this.BeginConsultation(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
+                var frame = this.BeginJudgment(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
                 var agreement = this.VerifyConformanceAgreement(identity, this.impls.PathsOf(identity)[0].Use);
                 this.conformanceChecks--;
                 var explicitPath = false;

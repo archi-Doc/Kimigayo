@@ -8343,6 +8343,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
     identity is read with the heir as Self (`Addable<D>` for D : B; SPEC 8.6.2 gives `Addable<B>`), since the declared Self is per
     path and one key holds D's own and inherited conformances. Whether a use over a failed conformance is a derived record is
     R7-E5's question; no suppression is added here.
+  - Limits narrowed by R7-M30's S1-B1 amendment (Q-1103, 2026-12-05): a premise row's keys are the supply's instances, so the
+    Contract-terms limit holds only for `own`, the qualified table and `ConformancesOf`.
 - **R4-M254 A store of the body is Φ_B in its holder's write slot, direct or through a Deref; `mixed` is removed (G1446)**
   (2026-11-29; Middle, A5; Major, an acceptance mover) SPEC 15.6 Holders and its write sentence (l. 547-548), 15.1.1, 7 (a
   parameter's storage is never reassigned). Supersedes R4-M250's two-forms sentence and its Limit; amends R4-M250's Rule and
@@ -27506,6 +27508,20 @@ R8-M* and R9-M* by the stage of the recording unit.
     `UnprovenConstraint_Kd` 6:12 by the built-in table, not `ArithmeticSelection_Kd` NoFit (Q13, rejected before and after). The entry's
     "arithmetic premises ask `PremiseRefines`" now holds for unary `-` only (`HasArithmeticPremise`); the binary route reads `PremiseRows`
     through `ApplicablePremise`.
+  - Amended by O-639 (e) S1-B1 (Q-1103, PLAN G1804; Front, 2026-12-05): c3-2a's rule (an ancestor is a row of its own) holds for
+    `RequirementMember` and `SearchAssociated` too. A premise row gives a candidate reader only the members and associated Types its own
+    Contract declares (`BoundContract.Declares(identity)`, the one statement of "declared by this Contract", which `OwnRequirement`
+    reads); an inherited one is read on its ancestor's row, which `ContractSupply` supplies at the subject with Self the conforming Type
+    (SPEC 8.4.3, 8.9.2), never through a descendant's table, which keys it in the declaring Contract's terms (`Addable<Self>` of
+    `contract PA: Addable<Self>`). The Type's own Contract (`own`), the qualified table and `ConformancesOf` read whole tables as before,
+    so R4-M253's limit (keys in Contract terms) now covers those three only. Moves (Q13, class 3): valid programs whose requirement member
+    or unqualified associated Type is inherited through a parent whose argument carries a Contract's Self are accepted (s1-fn-pi,
+    b1-one, b1-noout, b1-written, b1-deep, b1-run-item were AmbiguousBinding_Kd at `T.added`; b1-assoc, b1r-assoc-deep were
+    AmbiguousBinding_Kd at `T.Output` and InvalidConstraint_Kd at the use resting on it); b1-other-i, b1-args-i and b1r-assoc-args-i
+    stay AmbiguousBinding_Kd with one candidate fewer (3 -> 2, the descendant's key). Rejected: instantiating each inherited identity
+    at the subject inside the reader (a second copy of `ContractSupply`'s instantiation); judging `Addable<Self of PI>` and `Addable<T>`
+    one in `SameNormalizedRequirement` (the agreement checks' judge; R4-M166); merging candidates by declaration in
+    `BindRequirementItem` (accepts b1-args-i, SPEC 8.9.2).
 - **R7-M31 `Enumerate`'s rows are every kind's with a reader, and carry their Source** (Front, 2026-11-14; R7-C2c2 c2-3b;
   design-c23b.md §11, review-c23b.md C1-C6 and N2, F's rulings 37, 38 and 40). SPEC 8.3.2, 8.10, 8.11.3, 8.11.4, 10.5.5.
   - A Contract row is one per reference. A constraint of another kind with a reader (`RowKind`, the one list the index and the
@@ -29588,7 +29604,8 @@ Closure row of `MirCases.Branch`).
     Refuted outcomes (Enums keeps its own gate, PLAN G418), FailIterationSubject (whose spelled read moves into it) and
     FunctionReferences' fact-less pending proof. RequireConstraint takes the caller's proposition (only the object-View erasure passes
     one, `S is Owned`), kept as the record's Constraint fact. FailClauseRecord maps through `ConstraintFailureOf` and records always
-    (E2-5b); **the candidate trial publishes a Pending candidate's clause fact at the clause's verdict, BU-240's split Unknown included
+    (E2-5b), but not at a use that already holds its judged proposition (R7-M243's B5a line, PLAN G1782); **the candidate trial
+    publishes a Pending candidate's clause fact at the clause's verdict, BU-240's split Unknown included
     (TryCandidateCore; ruling 11 (a) as narrowed by ruling 12: a row the erased-argument check refutes keeps its clause's own outcome,
     which AsSelected reads)**. **The stamp's second reader (ruling 13, C-1):** AsSelected (ArgumentKinds 129) now keeps an
     acquisition-failed row whose clause fact a split converted Inapplicable, where the stale `Proof: Refuted` before made it selected
@@ -30722,8 +30739,8 @@ Closure row of `MirCases.Branch`).
       (SPEC 15.6.1): no record and no delivered Type outside the failing subject reads it, so the RawOrigins.Borrows invariant holds
       without an exception. Readers rest on the failed node by the existing prerequisite rule; nothing is suppressed afterwards. An
       Origin relation or limit that would read the lent Type is dependent (AGENTS rule W).
-    - **Rule** (E4a-5 adds PLAN G453 (d) under it): an implicit exclusive acquisition is refused only by the lending verdict
-      (OwnedLending, ExclusiveAcquisitionDenial), and only RequireAcquisition writes it.
+    - **Rule** (R7-P9 U10b's D-1573 added PLAN G453 (c) and (d) under it): an implicit exclusive acquisition is refused only by
+      the lending verdict (OwnedLending, ExclusiveAcquisitionDenial), and only RequireAcquisition writes it.
     - **Supersedes in part** BU-96, for the refused input's own Origin relation and its own located limit: its reason, "an
       argument's failed acquisition leaves its Type known", served judgments over that Type, and the lent Type is now read for
       structure only. `g(x@follow)` with `g: (uniq/i32 during c) -> ()` records TransferRequired_Kd alone, and `f(Totals.count)`
@@ -30877,6 +30894,13 @@ Closure row of `MirCases.Branch`).
   - Amended by R7-M106 (PLAN G172, R7-C4, 2026-11-25): the call's Types frame applies the recorder's range rule (a use the obligation
     failed before the frame keeps that record; `RequireCallVerdicts`' own copy is gone). `RecordRead` and `FailBaseRule`'s held
     guard (d66230cec) are unchanged; the rule's frame-less half waits for PLAN G1391.
+  - Amended by PLAN G651 a3' (R7-C6 a, 2026-12-05, Back; 49600dffe): ValidateOriginRequirements' borrow walk (`RetainsBorrow`) forms
+    a group stored Property's stored parts in a site frame at the Property (F2, opened by the walk), a nearer frame the (B2) unit keeps
+    under its step owner (design `artifacts/units/r7-c6a/design-p3.md`); `JudgeRawOrigin` (the CompleteProjections clause above) no
+    longer exists. Records moved (Q13), past H only: gstat-13's site-less `InternalInvariant_Kd` at the project goes, and the instance
+    collection's static-storage gap (`Unsupported_Kd`, R5-M82) at the Property rests on the Property's `TypeHeightLimit_Kd`, now
+    Binding's (one at the Property, as before). No acceptance move. The run's other frameless steps (15 found by a trace over the
+    whole suite) go with the (B2) unit.
 - **R7-M98 A Callable comparison's requests share one premise environment** (Middle, 2026-11-24; R7-O1 e, R7-M39's comparison rest;
   PLAN G1082, closed by Q-730; Major, records unchanged; design review and implementation review C-519 (the Front) ACCEPT WITH
   CONDITIONS; commits 11943af5a, 9fa0b0297, 0e22c988c). Every proof request is set up and ended by one path
@@ -36069,6 +36093,27 @@ Replace with:
     Must stay: o5r3's five `InvalidConstraint_Kd` records and no condition record, o5r3a's records, the CliAndLsp `refuted: True` row,
     `when U is Copyy`'s records, and every record at a duplicate (o4, dup2, dup3, dup4, dup5; o4's and dup2's duplicate condition records
     are G1141-B5b's, with the skip) (`artifacts\units\g1141\design-b3.md` §4; P1 `artifacts\units\g1141\p1-b3.md`).
+  - **B5a (Q-1099, W-490, ecd4b0c07 and 6302c74da with the refresh merges 8f096b69f and 03717a6b2; F's rulings G1141-15, G1141-37, G1141-38, G1141-39, G1141-40, G1141-41, G1141-42).**
+    `UnsatisfiedConstraint` and `UnprovenConstraint` are Stated (the Node rows' ratchet 80 -> 78, set by the merge 03717a6b2). A record of the two rows names
+    as `Cause` facts the unresolved reads of its proof's own frame (a judgment frame of its use, which records the use it judges:
+    `BeginJudgment`, opened before RequireConstraintInFrame's and RequireCallVerdicts' proofs) that a recovery or a reached limit
+    decides, directly or through failures resting on them (SPEC 8.3.3 Limits: such a Refuted or Unknown judgment is the limit's
+    failure; `RestsOnRecoveryOrLimit`'s one walk, `ReachesRecoveryOrLimit`, seeded with the read), and no other read: a failed part of
+    the proposition makes the proof Error (InvalidConstraint's record), and any other failed read of that frame is evidence the proof
+    could not use (an unrooted clause, SPEC 7.5). A record made outside its use's judgment frame names none. An erasure records in its
+    Closure's frame and a construction in its call's: that frame's reads are other checks' (a Closure's body, a payload), whose records
+    stand beside, whether they failed definitely or by a recovery or a limit (SPEC 23.1.2). A proof run in its use's walk frame (a
+    direct RequireConstraint while binding, such as a conditional member's condition check in `Binding.Names`, or a Function Item's
+    clauses, FunctionItems) may read its own inputs there, a limit's included, and B5a names none of them either: no measured program
+    reaches one, and its removal is that proof's own judgment frame or its own published input. FailClauseRecord records nothing for
+    a clause whose judged proposition (the same interned `BoundConstraint`) a problem of the use already holds (PLAN G1782: the result
+    Type's formation over the obligation's proposition, a same-node input, SPEC 7.5, 8.3.1). Moves: nocheck's InternalInvariant_Kd
+    (Q13 class 4: an Internal record removed; its one UnsatisfiedConstraint_Kd stays; IterationAdapterTest); the erasure's
+    UnprovenConstraint_Kd beside a parser recovery in its Closure's body (erasep; Language +1, an Ind record dev derived;
+    CallableSignatureSelectionTest's `(n +)` row). Must stay: every other record, among them the erasure's UnprovenConstraint_Kd beside
+    a failing Closure body, pend-fn's header record beside its unrooted clause, c_constraint2's refuted `X is Copy` beside its Closure
+    payload's Origin contract and the three limit-derived records (`artifacts\units\g1141\design-b5a.md` §1, §3; P1
+    `artifacts\units\g1141\p1-b5a.md`).
   - **Rejected.** Deriving every `Cause` (C2's explanations would derive records dev rightly publishes direct, E5-15 item 1); a self-node
     `Cause` (the node's own record is always reported); a fifth fact kind for an input; a per-problem migration marker; Duplicate's later
     as `Related` (it is never shown: R7-M62's rejected second meaning of `Related`; G1141-5 item 1).
@@ -36145,6 +36190,31 @@ Replace with:
     `Succ` chain passes the closure limit; the Refuted projection input keeps its record at `NoItem.(HasItem).Item`). Guards: u2-gen32f,
     u2-gen33f-p, u2-cyc-seed. `TypeDagScalingTest`'s `AViewWithoutAnIdentityPremiseFilesReadingsAsTheIdentityDomain` is
     `AViewWithProjectionFactsBuildsClasses` (the plain view builds classes, within the row's factors); no pinned count moves.
+- **R7-M249 A Closure's callback slot publishes a body region's value in every case where every occurrence exists in every case and the value is one in every case (PLAN G1801)** (Middle with the Front; 2026-12-05; Major, an acceptance mover (class 1); Q-1100, D-1691; design `artifacts/units/r5-case-b/design.md` r4, its recheck ACCEPT WITH CONDITIONS, the re-scope read SIMPLIFY and M's rulings 4-7 with the RP17 recheck `rp17/recheck-fix.md`; 095ae1a745, f7f9792fbd, e555924de, cfbaad2ae) SPEC 8.15.2, 15.3.5, 15.3.6, 15.8.2. Builds on R7-M185, R7-M186 and R7-M247.
+  - **Rule.** LocalRegions.Types' Resolve reads each region of a Closure's body at its position in the published root (PositionOf:
+    OriginDeclarations' OccurrenceOf, one walk per region per root, returns `RegionPosition(At, EveryCase)`, EveryCase where no
+    occurrence is a pair layer's outer slot or reached through a declared Type's Origin argument or a held slot, which are not read
+    through their storage). At a contravariant position with EveryCase, PositionValue publishes the region's value in
+    the case with no borrow: a region variable's `RegionValue(origin, PairBinderMask)` where its two ends are one Origin, a call's open
+    region's `SourcesValue(origin, 0)`, only where that is its value in every case (OneValueInEveryCase: each source or upper entry
+    absent at case 0 is proven at its own Condition to outlive it, over fixed atoms). Every other position (covariant; invariant; an
+    occurrence at a pair slot), a region with no answer yet, a case with no value, and values that differ by case keep the earlier
+    reading (`RegionValue(origin)`, `SourcesValue(origin, every source)`).
+    Retention's AddRegionMeet reads the sources' meet through SourcesValue (behavior unchanged).
+  - **Reason.** rv-a (I where s is owner, labelled blind) was accepted: the callback slot published the case-free meet `o` of r's
+    entries, while SPEC gives `static` in every case (8.15.2: cases are never merged; 15.3.6; 15.8.2). Each occurrence that exists in
+    every case requires the relation in every case against the value in that case, so a value that is the region's value in every
+    case is exact and never shorter than the earlier one. rv-a, tw-pub-meet and tw-call-opt-w (a call region) now get
+    UnprovenOriginRelation_Kd at `v` (DECISIONS Q13); every V twin and guard is unchanged, tw-decl-v (a declared Type's argument at its
+    pair parameter's slot) and RP17's tw-rp-arg-v, tw-rp-argcall-v, tw-rp-arg-w-v and tw-rp-argcall-w-v included.
+  - **Rejected.** r2's limit arms (they reject unused V twins that the earlier reading accepts soundly: tw-2b-v, tw-na-c-v); r4's
+    per-binder weakest cases (First/Second numbering: no labelled program moves under them, and every design finding sat there);
+    per-case Origins in a Type (O-653 (C)); the case-0 value in every case (RP17: tw-rp-arg-v and tw-rp-argcall-v, V, where the
+    value and a caller's argument differ by case).
+  - **Open.** PLAN G1801's kept parts, among them the values that differ by case at an unconditional callback slot (tw-differ,
+    tw-call-opt, tw-call-opt-var, tw-rp-arg, tw-rp-argcall; I, accepted; r5-case-c's O-653 (A) limit), tw-decl0 (I, accepted: rv-a through a declared Type's Origin argument) and
+    tw-call-differ (I, accepted: a call region whose source is a direct pair-slot parameter); O-653 (A)'s limit follows as its own
+    commit or unit.
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case

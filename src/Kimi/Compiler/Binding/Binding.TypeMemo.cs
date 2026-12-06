@@ -50,7 +50,7 @@ public sealed partial class Binding
     // ContainsAssociatedProjection, TypeAccessCovers, ProveTypeLengths, HasLocalRegion, HasRegionBounds, CarrierOf, TypeHole,
     // InferenceTypeInScope, HasRuntimeTypeDependency and MentionsSlots, and the walks whose revisit only repeats what they add, CollectRequirementEdges, AddStoredPremises,
     // ClosureType's Collect, AbstractParts (a leaf recorded too), LocalInputRows, LocalBorrowType's MarkMerged (one query per opening,
-    // begun at its first part met again), AccumulateRequirements (a bit per polarity and StoragePosition), ClosureArgumentVariance's
+    // begun at its first part met again), AccumulateRequirements (a bit per polarity and StoragePosition), ClosureArgumentOccurrence's
     // Occurrences and the call positions' AddNames (a bit per polarity), and AddTypeClauseObligations, whose clauses' proofs walk premise
     // environments in frames above its own (DECISIONS BU-19). HasRuntimeTypeDependency, MentionsSlots and AddNames begin one query per
     // call, its inputs (the call's slots or solution and target sets) fixed, and a query begun inside one writes only its own frame, so

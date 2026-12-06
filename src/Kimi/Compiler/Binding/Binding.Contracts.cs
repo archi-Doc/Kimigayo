@@ -593,7 +593,7 @@ public sealed partial class Binding
             {
                 var use = this.projectionUses[i];
                 this.failedCause = null;
-                var frame = this.BeginConsultation(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
+                var frame = this.BeginJudgment(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
                 this.RequireConstraintInFrame(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
             }
         }
@@ -606,7 +606,7 @@ public sealed partial class Binding
     private void JudgeConformancePath(BoundConformancePath conformance, BindingMode mode, bool final)
     {
         this.failedCause = null;
-        var frame = this.BeginConsultation(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
+        var frame = this.BeginJudgment(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
         var proof = this.VerifyConformance(conformance);
         if (final && conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
         {
