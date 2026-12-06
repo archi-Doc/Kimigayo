@@ -136,6 +136,21 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 13.5.4: E@wrap<U> and E@bits<U> take one Type argument; F.9.4's TypeArguments may write more (R9-M<g1028>). The operand and each
+    // written argument are bound for their own records (SPEC 23.1.2), and the count is the operation's own failure, unless the list's
+    // closer failed: its last argument is then a recovery, the parser's guess, and the conversion rests on it.
+    private BoundType? BindConversionArity(ConversionKoto conversion, BindingScope scope, IReadOnlyList<Koto> arguments, string operation)
+    {
+        _ = this.BindNode(conversion.Left, scope);
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            _ = this.BindConversionTarget(arguments[i], scope, this.TypeContext(arguments[i], scope));
+        }
+
+        return IsRecovery(arguments[^1], out _) ? Complete(conversion, null)
+            : this.Record(conversion, operation == Constants.WrapOperation ? BindingFailure.InvalidWrapConversion : BindingFailure.InvalidBitConversion, []);
+    }
+
     // SPEC 13.5.4: E@wrap<U> wraps an integer or wrapping integer value to the integer or wrapping integer Type U, concrete
     // or generic, without a check. A direct integer literal is wrapped at compile time from its exact value; it never fails.
     private BoundType? BindWrapConversion(ConversionKoto conversion, BindingScope scope, Koto argument, string operation)

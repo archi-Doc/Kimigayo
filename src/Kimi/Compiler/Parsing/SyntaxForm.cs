@@ -245,9 +245,6 @@ public enum SyntaxForm : ushort
     /// <summary>The operand of a '$' prefix: abort(expression) or tryWrite(writer, literal).</summary>
     DollarOperand,
 
-    /// <summary>The one Type argument of a conversion operation.</summary>
-    ConversionTypeArgument,
-
     /// <summary>A compound array length that is not parenthesized.</summary>
     CompoundArrayLength,
 
