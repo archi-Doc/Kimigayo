@@ -460,6 +460,9 @@ public sealed partial class Binding
                 var (limitValue, limitText) = AnalysisLimitOf((AnalysisBound)bound.Value);
                 node.ReportIn(store, problem.Requirement, problem.Code, limitValue, limitText, condition: problem.Condition);
                 break;
+            case BindingFailure.CaseLimit: // CheckCaseBound's record, fact-less: its count is the adapter's (Binding.CaseLimits' contract).
+                this.ReportCaseLimit(node, store, problem);
+                break;
             case BindingFailure.UnsatisfiedConstraint or BindingFailure.UnprovenConstraint when this.report.Facts(index) is [{ Kind: ProblemFactKind.Constraint }, { Kind: ProblemFactKind.Reason }, ..]:
                 this.ReportOwnedConversion(node, store, index, problem); // `S is Owned`, then its member row (RecordOwned).
                 break;

@@ -804,7 +804,7 @@ public sealed partial class Binding
         => this.RecordedFailure(node) is var failure && failure != BindingFailure.None && IsResource(this.CodeOf(node, failure));
 
     // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when its slot's failure is Resource (ResourceFailed: a
-    // Binding limit is recorded through Fail alone, CaseLimit, TypeHeightLimit, AnalysisLimit and ResolutionWorkLimit) or one of its
+    // Binding limit whose record may be its slot alone, TypeHeightLimit, AnalysisLimit and ResolutionWorkLimit) or one of its
     // problems is, whatever its first record (F's ruling 339, the review's B1). The limit half's one input test (RestsOnRecoveryOrLimit),
     // read only at publication and by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the
     // read (ConstraintInputs); a valid program has no problem and pays the slot's test alone.

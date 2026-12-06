@@ -61,8 +61,9 @@ public sealed partial class Binding
 
         // SPEC 11.6, 23.1.2 (DECISIONS BU-105; G812 rulings 173, 174): a header whose query failed (Error, its re-entry's cycle) is final in
         // the pass, even where the computation the re-entry interrupted formed its Type: the declaration rests at that record and records
-        // nothing more (its Type stays the header's and it is not completed), while its parts are still bound (the initializer, the
-        // literal bodies its header left and the accessor bodies), so their independent records stay visible.
+        // nothing more but its case bound (CheckCaseBound: the count reads the binders, not the header; SPEC 8.15.2, 23.1.2); its Type
+        // stays the header's and it is not completed, while its parts are still bound (the initializer, the literal bodies its header left
+        // and the accessor bodies), so their independent records stay visible.
         var rests = false;
         if (symbol.Property is not null)
         {
