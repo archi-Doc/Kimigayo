@@ -10708,7 +10708,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     readers outside a body read `KeptType` through `StoredType`, a body `PartTypeIn`; the one producer and its completion stand.
 
 - **BU-43 Where no source supplies a candidate, a join's Type is formed part by part; a call classifies such a join's results by
-  position; Never supplies nothing at any position** (2026-10-26; superseded in part by BU-78, BU-79, BU-97 and BU-284; PLAN G159 (2), unit bu47; SPEC
+  position; Never supplies nothing at any position** (2026-10-26; superseded in part by BU-78, BU-79, BU-97, BU-284 and R7-M260; PLAN G159 (2), unit bu47; SPEC
   14.9.2 step 2 (R4-M134) and 10.5.1 as R4's SPEC revision 2 writes ② and ③; the owner's answers of 2026-10-26 in BU's dialog,
   verbatim: fills 「(a) 配列リテラルと同様 (推奨)」, a control-flow argument's results 「(b) 要素ごとに統一 (推奨)」, the scalar rule 「(a) どの位置でも Never は供給なし
   (推奨)」, its consequences 「はい、Tuple 引数に揃える (推奨)」)
@@ -17549,6 +17549,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (`BoundArgumentOperation`), and `CompleteOperationTypes` re-derives SourceType and AdaptedType from it. Rejected: narrowing
     R7-M96's `ForeignEnd`; substituting every SourceType; re-substituting an Expected-Type operation's SourceType (G2's B1); a null
     composite SourceType; `KindOf` in the consumer.
+  - Amended by R7-M261 (R7-I2 d2 U0, behavior-preserving): `PlaceType` and `SameBinding`, named above under `WholeEvidence`, are
+    `Places`' (`Binding/Binding.Places.cs`), with `PlaceOwnType` and `PositionType`; `WholeEvidence` reads `PlaceType`. The rules
+    are unchanged.
 - **BU-225 What an abstract part hides is writable wherever an input's walk meets it (PLAN G963)** (2026-11-18; Front, Binding; Q17
   class 1; Major, an acceptance mover; design review REVISE (B1), re-check ACCEPT (F's G963 ruling 6); implementation review ACCEPT;
   the Middle's RP17 consent C-386 after F2's fix; W-256) SPEC 15.6.4 (the abstract-Type sentence, route 2), 5.7 Calls. Supersedes
@@ -34156,6 +34159,11 @@ Closure row of `MirCases.Branch`).
     callable binds F (SPEC 10.5), so the join's anonymous functions would be fitted at S rather than at their distinct Closure
     Types (3.2.1, 14.9.2 step 4): w1x would be accepted. Also, T is final only after the waiting re-trial, and CP already binds the
     join at T through DecideWaiting's `SetTarget`, R7-M189's one writer.
+  - Amended by R7-M260 (R7-I2 d2 U2, the root rule; SPEC 4.3.1 Places P1, 14.9.2 steps 1-2, 10.5.1): the join "decided as a root" after
+    the take is the root of its own formation, not of its whole. Its call classified it (its Join record) and, by selecting, judged the
+    slot's places whole (WholeEvidence) or fixed them (step 1). So a standing disagreement its formation reports is not its record
+    (`JudgedByDecider`), while its typed and literal-defaults conflicts stay its own. The reason that no longer holds: "root" took the
+    join's formation as the last judgement of its places, which was true only while no standing check existed (u2-ftw5, V).
 - **R7-M129** (2026-11-28; Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN G599 (b)'s per-entry tier, R4-M252) G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes: superseded by R7-M195 (A3a, 6782fe476b); full text: 715ff9007.
 - **R7-M194 One predicate for SPEC 10.2's structural part at a fixed expected Type (PLAN G356 it1, R7-P8b)** (2026-12-01; Back;
   Major; an acceptance move with the Middle's A5 consent; the owner's O-575 (a)) SPEC 10.1 steps 5-6, 10.2, 10.3, 7.7.4, 10.4.
@@ -35813,6 +35821,15 @@ Replace with:
     built in MIR, as every failed specialization's (PartsVerified). Rejected: a table of judged specializations (a verdict every
     selection reader filters, for an empty unjudged set); BindFunction reading the slot's shape (a second copy of rule W's test at a
     consumer, with a catch-all Unsupported).
+  - **b1 (R; Q-1125, D-1731; design-b1 r1.2 accepted by F's E5-48, E5-50, E5-51 and E5-53).** A check fails a node through `Record` (Invalid)
+    or `RecordPending` (Unresolved), each site by its own verdict (B6's census: pending is per site), at condition 0; `RecordNumbered` and
+    `RecordNumberedPending` number a requirement found again with other facts (BindingReport.Condition); `RecordAtOrdinal` takes a part's
+    ordinal (DIAGNOSTICS 4.3: fact-less parts that `RecordNumbered`, which tells parts apart by their facts, would merge: an import's failed
+    rows and its Types without a C counterpart; F's S10 ruling (a)); all through one adder whose condition and state are required. No
+    recorder over the adder takes a `bool unresolved` (RecordErasure's and FailDuplicate's reach only `Fail`): FailAcquisition's and the
+    parameter-shape check's callers choose the recorder over one facts builder each (`AcquisitionRecord`, `ParameterShapeFacts`), and the
+    constraint family (FailClauseRecord, RecordCallableConstraint, FailUnprovenConstraint, the RecordConstraint pair) passes its record's
+    `BindingState`, required, to the adder unchanged; no wrapper branches on it. Keys, codes, facts and states are dev's.
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
@@ -36402,14 +36419,7 @@ Replace with:
     OriginArgumentOccurrence, the At-only variance readers too (which also allocate MeetPosition nodes where a meet names the target).
     A meet of n regions: O(n²) over MeetAt's n reads, as PositionValue's NoAnswer runs before its memo. RP8 measures time and
     allocations.
-  - **Removal.** PLAN G1812 (the owner's (C)). **Open.** PLAN G1801 (14)'s kept class-1 parts (parked, M's ruling 9; the meet sits in
-    a returned Closure literal's signature, which no part of the published root reaches): a meet exact through a premise of one borrow case, published
-    through a meet-only region's case-free value (tw-meet-prem, tw-meet-2case: I where s is owner, accepted); and a region's one
-    published Origin serving its whole group and each meet group, its whole group's exact value read inside a meet judged exact at
-    another weakest case through such a premise (tw-meet-prem-w: I where s is owner, accepted). Kept too: tw-meet-nest (the same at depth one), tw-meet-arg (a meet that
-    is itself a Type argument; an exact fix by reach over ArgumentImage's groups is reviewed, `r5-case-d/review-d1b-r2.md`) and
-    tw-dev-atom. Fix routes: r5-case-e publishes a Closure Type's Origin argument per position (tw-meet-prem, tw-meet-nest, tw-meet-arg);
-    PLAN G1819 (tw-meet-prem-w, tw-meet-2case).
+  - **Removal.** PLAN G1812 (the owner's (C)). **Open.** PLAN G1801 (14)'s kept class-1 parts: a region's one published Origin serving its whole group and each meet group of one argument, or two unordered meets of one argument, each exact through a premise of one borrow case (tw-meet-prem-w, tw-meet-2case: I where s is owner, accepted), fix route an Origin per signature slot in the published Closure Type (PLAN G1812 (C)) or K's word on the limit; and tw-dev-atom. Amended by R7-M259: a meet in a returned literal's signature, and a meet that is itself a Type argument, are read at their own place (tw-meet-prem, tw-meet-nest, tw-meet-arg closed).
 - **R7-M255 HandedSignatures walks one Type per form in the callee's view (PLAN G1810)** (Front, 2026-12-06; O-639 (e) S1-R, Q-1114, W-496,
   f576db6f6 + c2 bdec2769b; Minor, behavior-preserving; design `artifacts\units\o639-e\design-s1.md` r1.3 §2.6, its review `review-s1-r13.md` (C1), the cure's
   recheck `recheck-s1r-cure.md` (R1), F's OE-108 to OE-111, B's Back consent `b-consent-s1-r13.md`) SPEC 15.6.4, 8.2.3. Amends R7-M63.
@@ -36496,6 +36506,75 @@ Replace with:
   for R or E verdicts, R2 at the held-pending first run, R2 for an intrinsic parent, R2 on an R or E ancestor answer (a limit its reads
   met is no judgment's), R2 while the refinement's answer is still combined (a publication round's provisional limit would record, a
   trial's hold would carry the judgment's epoch: F's C5 consent C1).
+- **R7-M259 Each Origin of a published part is read at its own place where a meet names a region there (PLAN G1801 (14))** (Middle with the Front; 2026-12-06; Major, class 1 under rev 69; Q-1121, D-1726; design `artifacts/units/r5-case-e/design.md`; 7f3eba455, 79b0d1ea0, 2a002ce59) SPEC 8.15.2, 15.3.6, 15.8.2, 23.1.2. Builds on R7-M254; amends R7-M251's reading of a meet in a region's value (OperandAt -> ExactAt).
+  - **Rule.** OccurrenceOf's one row (Join, both arms) also keeps, for each place of a part's Origin (an Origin argument by its index in PartsOf's numbering, or the part's own Origin) where a meet names the target, that place's own groups (OriginPosition in RegionPosition.Positions: the part, the place, its whole and meet groups as R7-M254 keys them). The key is the place, never the Origin: two places of one part holding one Origin are two positions, and the same place met at another polarity joins its groups. LocalRegions.Types reads the Origin at each place of a part at that place (At): Resolve's fold first (R7-M254's limits and records), then, where the place has no whole group and all its keys hold one meet (CommonMeet: the place's Origin itself where it is a meet, else the key every key holds), that meet's value where it is one Origin at the place's every occurrence (PositionValue's Exact), read in turn there by ExactAt: a value Exact at a position is read again there while it names a region of the body and that read is Exact (each read is the last value in every case containing the position's weakest cases, so the reads compose), then as operands; it records nothing, and it ends because a value names no region whose value names it back and a call's open region's sources are finite or fixed in its body. ExactAt also reads, in ResolveAt, a region variable's exact value that is a meet (one contract: a value Exact at a position, no record); ResolveAt keeps its atom steps, a slot's whole Origin, whose Differs is R7-M251's located limit. A region therefore publishes different Origins at different places only where a meet names it.
+  - **Reason.** tw-meet-prem, tw-meet-nest, tw-meet-arg (`artifacts/units/r5-case-d/twins/`), tw-pa-env, tw-pa-slot, tw-pa-nest-env and tw-pa-least (`artifacts/units/r5-case-e/twins/`) (I where s is owner) were accepted: a meet in a returned literal's signature is no part of the published root (FixedAtoms adds its operands, PartsOf has no signature), so the region was read at its groups joined over the root (dev's case-free value, or a whole group's value at another position); in tw-meet-arg the meet reaches the root through the `let` region its maker opens, so its exact value still names the region. tw-pa-var (I where s is owner: a `var` whose value is a meet, whole at the literal's slot) was accepted the same way in ResolveAt, which read that meet as operands. Each now gets SPEC's UnprovenOriginRelation_Kd at its use (tw-pa-var too); no V program moves. tw-pa-twice (I where s is ref: a maker's call puts one region at two places of a Closure Type, one only whole) keeps its record, and tw-pa-twice-v stays accepted.
+  - **Rejected.** The part and its Origin as the key (two places holding one Origin share it, so a place naming the region only whole read the other place's meet: tw-pa-twice accepted); recording every join of such a key (the meet place loses its exact value, and the key is no SPEC 15.8.2 position); asserting that no part holds one Origin at two places (a maker's call images two inputs to one region); r5-case-d d1b r2's Resolve branch (a meet Origin read at its root-wide reach: never reaches a signature meet); one Origin per region from a meet-only region's one meet group (leaves tw-pa-env, tw-pa-slot accepted; the per-region choice Q13 does not refine again); a common meet over a whole group (no single argument Origin serves tw-meet-prem-w-v, tw-meet-2case-v); per-place reading of whole-only places (no class-1 witness; PLAN G1812); reading the place's exact value as operands only (it can name a `let` region's region: tw-meet-arg); the in-turn read in At alone (ResolveAt's meet arm is the same read: a second rule for one fact); At calling ResolveAt (it would add R7-M251's limit at a place, a record source At does not have); a cap on the in-turn reads (the value chain is acyclic).
+  - **Cost.** Where a meet names the target: a second MeetPosition list per place and one OriginPosition, prepended (P places: O(P) nodes and O(P^2) Find comparisons per target), paid also by the variance readers (OccurrenceVariance, OriginArgumentVariance), which read only Every.At; beside MeetPosition's O(m^2). ExactAt adds at most one memoized PositionValue per step of the body's longest value chain. No walk is added (OccurrenceWork unchanged). RP8 measures time and allocations, a root with many meet places of one region included.
+  - **Open.** PLAN G1801 (14)'s kept class-1 parts tw-meet-prem-w and tw-meet-2case (one argument Origin cannot serve a whole slot and a meet slot, or two unordered meets; PLAN G1812 (C), or K's word on the limit).
+- **R7-M260 R7-I2 d2 U2: the standing check of a whole's places is judged once, by the whole's root** (Back seat for Front,
+  2026-12-06; design `artifacts/units/r7-i2d2/design-r11.md` §2-§3 with `recheck-u2-r11.md` C1-C6; F's I2D2-16, I2D2-18 item 5,
+  I2D2-21; B's C2 ruling 12-06 12:37; the implementation review's B1, `review-impl-u2.md`; Major, a class 1 fix) SPEC 4.3.1 Places
+  (P1, P3), 14.9.2 steps 1-2, 10.5.1.
+  - **Owner.** `PlaceType` (Binding.ArgumentKinds.Wholes) is the one rule of 4.3.1's standing places.
+    - `WholeEvidence` judges a slot's whole with it (unchanged).
+    - `CommonTypeByParts` reads it where an aggregate part stands beside a position's typed parts. A disagreement in structure or
+      Semantics is reported as `PartsConflict.Standing` and is not judged. The typed parts' Type is still returned.
+  - **The root judges.** Standing joins the literal defaults' channel (JudgeOwn's `rooted`, formerly `defaults`). Neither is fixed before
+    outer constraints: an enclosing formation may add parts at the place (P3), as step 3 says of literal results. The join that decides
+    as its whole's root records it (`AwaitsWithoutCandidate`, `TypeMismatch_Kd` at the join).
+    - A waiting join drops it (`later`, ClassifiedByCall), and so does `JudgeHeld`.
+    - A join whose places a decider judges (`JudgedByDecider`, Binding.ArgumentKinds: one published fact over two existing ones) never
+      reports it. That decider is the join's call (the slot's places whole, WholeEvidence, or fixed, step 1) or a result target that
+      decides later and reads its parts. It holds at a classified position (`AtClassifiedPosition`, R7-M221: its call's argument
+      probe, again on DecideTaken's re-probe) and for a join its call classified (its Join record, kept once the call selects), which
+      DecideTaken decides outside the probe when the take completed its only waiting callables (R7-M197, amended below).
+    - Until U4-J (R7-I2 d2 U34), a join under the probe that is not its control flow decides without waiting, and no decider judges its
+      places (u4-tup's open class 1).
+  - **Removes:** the unjudged typed place beside an aggregate: CommonTypeByParts returned the typed parts' Type with no 4.3.1 P1 check,
+    and step 3 then fitted the aggregate source at it (tc-let's class 1). JudgeOwn's literal-defaults-only output, `defaults`, is now the
+    one channel `rooted`.
+  - **BU-43, amended:** a standing disagreement found at a join that waits is its whole's root's record, not the innermost join's. Only
+    conflicts among typed parts, which are fixed when the join decides, stay the innermost's.
+  - **R7-M197, amended:** by its appended "Amended by R7-M260" sentence.
+  - **Moves (Q13):** class 1 closed for tc-let `let pt = (y, y)` / `let j = if c => (pt, 1) else => ((u@ref, 1), 2)`, tc-i1, tc-i2,
+    tc-i3 (`match`) and u2-fi2 (`let fp = (f@move, 1)` / `let j = if c => (fp@move, 1) else => ((inc, 1), 2)`): `TypeMismatch_Kd` at
+    the join. No record moves (u2-sk keeps dev's `TypeMismatch_Kd` at the `if`; its cause moves to the root's standing conflict), no V
+    row moves, no record is lost.
+  - **Moves found by M's RP17** (CONSENT WITH CONDITIONS, `artifacts/units/r7-i2d2/m-rp17-u2/rp17.md`, `cells.txt`): class 1 also
+    closes on tw-deep-i, tw-m3-i1, tw-m3-i2, tw-m3-i3 (17:13) and tw-clo-i (16:13), accepted -> `TypeMismatch_Kd`, U2's rule's own
+    family. tw-rm-i: `Unsupported_Kd` 17:37 -> `TypeMismatch_Kd` 17:13, a record selection on a rejected program (Q13 class 4).
+    tw-null-i, rejected on the base by three `UnresolvedBinding_Kd`, gains one `TypeMismatch_Kd` 17:22 at the inner `if`: an added
+    record on an already-rejected program, counted by code (rule W); SPEC gives no standing error there that another record covers.
+  - **Guards (V, accepted):** nest-m1, nest-m2, nest-m3 and their `g(..)` forms, u2-fx (`pn(p: ((i32, i32), i32))`), u2-fxa2, u2-fxc,
+    u2-ftw (`pf2<F, G>(p: ((i32, F), G))`, `fail()` inside its literal: the join still awaits Never after the take, so DecideTaken
+    re-probes it), u2-ftw3 and u2-ftw4 (a typed part at each callable's place: the join decides under the probe), u2-tupv, tc-v and
+    tc-vn. **The Join-record half's guard:** u2-ftw5 `pfb<F, G>(p: (Array<(i32, F)>, G))`,
+    `r = pfb(if c => ([(y, f@move), (u@ref, func (a) => a)], func (a) => a) else => fail())`: accepted on dev; the take completes its
+    only waiting callable (at G), DecideTaken decides it outside the probe, and without the Join record it is `TypeMismatch_Kd` at the
+    `if` (a new class 3). I guards: tc-call, tc-typed, u2-sk, tc-ref (BU-156's interim `Unsupported_Kd`; U1 moves it). n1g (I, the
+    candidate path) is an Explicit row owed to U34.
+  - **Rejected:**
+    - a mode parameter on `CommonTypeByParts`;
+    - a `TakenByCall` gate;
+    - judging P1 at every join's own formation (r8a's U2: nest-m2, u2-fx and u2-fxc would become new class 3);
+    - gating literal defaults by `JudgedByDecider` (a decided join's defaults are its own, BU-43; no decider re-judges them).
+
+- **R7-M261 R7-I2 d2 U0: the place walk has one owner, `Places`** (Back seat for Front, 2026-12-06; Q-1124; behavior-preserving;
+  prep `artifacts/units/r7-i2d2/prep-u0.md`; F's I2D2-1 item 5 (S3) decided it, I2D2-16 F2 re-scoped it as U0) SPEC 4.3.1 Places,
+  10.5.1, 14.9.2 step 2, 10.8 Solving.
+  - **Adopted:** a new canonical component `Places` (`Binding/Binding.Places.cs`, contract first), the one walk of a whole's places (its
+    root; a Tuple component; an array's or fill's one element place; a Dictionary's key and value places): `PlaceType` (a place's Type),
+    `SameBinding` (two bindings of one place met without adaptation), `PlaceOwnType` (a hole's own Type in the late pass) and
+    `PositionType` (a position's typed parts' common Type), moved verbatim. Readers: `WholeEvidence` (`IsWholeEvidence`,
+    `SlotSolution.BindWholes`) and the join formation's standing check (`CommonTypeByParts`, R7-M260) read `PlaceType`; `PositionKind`
+    and `CommonTypeByParts` read `PositionType`. Prohibitions: no fit, relation, record or binding there.
+  - **Removes:** two homes and two contracts for one walk: (BU-224's owner names amended) `PlaceType` under WholeEvidence (Binding.ArgumentKinds.Wholes) and
+    `PositionType` under a join's parts (Binding.ResultPropagation.Parts). `SkeletonsAgree` and `IndependentRangeType` stay
+    WholeEvidence's; `partTypes` stays the parts' scratch. ArchitectureRulesTest's TypeComparisonSites row moves
+    (`Binding.Places.cs:SameBinding=1 sufficient`). No vocabulary entry.
+  - **Rejected:** cherry-picking d2's commit 1 (`9ebd370396`): its member texts predate G378 (rule B), R9 G1733 and R7-T3.
+
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
