@@ -446,7 +446,7 @@ public sealed partial class Binding
         {
             if (!this.ExplicitReferenceArguments(explicitReference, target, scope, arguments, lengths))
             {
-                return this.Record(use, BindingFailure.NoApplicableCandidate, [], unresolved: true);
+                return this.RecordPending(use, BindingFailure.NoApplicableCandidate, []);
             }
 
             var container = this.ReferenceContainer(use, selected);

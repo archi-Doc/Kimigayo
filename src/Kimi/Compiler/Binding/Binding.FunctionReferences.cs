@@ -169,7 +169,7 @@ public sealed partial class Binding
             if (error)
             {
                 return (invalid ?? this.TakeFailedCause().Use) is { } cause ? this.CompleteDependent(use, cause)
-                    : this.RecordConstraint(use, ConstraintProof.Error, []);
+                    : this.RecordConstraint(use, ConstraintProof.Error, [], BindingState.Invalid);
             }
 
             if (resting)
@@ -188,7 +188,7 @@ public sealed partial class Binding
 
             if (pendingProof)
             {
-                return pending is { } fact ? this.FailClauseRecord(use, fact, unresolved: false) : this.RecordConstraint(use, ConstraintProof.Unknown, []);
+                return pending is { } fact ? this.FailClauseRecord(use, fact, BindingState.Invalid) : this.RecordConstraint(use, ConstraintProof.Unknown, [], BindingState.Invalid);
             }
 
             if (applicable == 0 && failedSignature is not null)
@@ -204,7 +204,7 @@ public sealed partial class Binding
             {
                 if (count == 1 && evaluated[0].ConstraintFailure is { } failure)
                 {
-                    return this.FailClauseRecord(use, failure, unresolved: false);
+                    return this.FailClauseRecord(use, failure, BindingState.Invalid);
                 }
 
                 if (count == 1 && evaluated[0].ReferenceFailure.PerCallSlot is { } slot)

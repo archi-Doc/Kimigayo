@@ -1,13 +1,15 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the Semantics case bound of a definition (SPEC 8.15, 23.1.1), the one place it is decided, and its having no case (8.3.4).
-// Input: a function or Property definition whose signature is bound. Output: CaseLimit on the definition beyond PairBinder.CaseBound;
+// Input: a function or Property definition whose signature is bound. Output: the definition's CaseLimit record beyond
+// PairBinder.CaseBound, its own problem (SPEC 23.1.2: also beside an earlier failure of the definition);
 // with no case (a binder admits none, PairBinder.CaseProduct 0), the definition rests on the environment that emptied the set, as beyond
 // the bound but without a record of its own, so every pair binder of a published part admits a case; a Semantics requirement read from
 // that set (a case adaptation's rows, a follow, a selection through the layer: FollowablePair None) rests on the environment too
 // (RestOnEmptiedSet).
 // Decided once per definition and pass, before its parts (defaults, base initializer, bodies, initializer, accessor bodies) are bound, or
-// at its first demand (NoCaseCause); beyond the bound the definition fails with CaseLimit, only as its first failure. Its parts are still
+// at its first demand (NoCaseCause); beyond the bound the definition records CaseLimit, which takes its slot only as its first failure
+// (R7-E5 b2-case). Its parts are still
 // bound, so their independent records stay visible (SPEC 23.1.2), but no case of them is verified: a case adaptation in them depends on
 // the failure, and the HIR publishes no part whose cases are not verified (PartsVerified). Its signature stays valid (KeepsSignature), so
 // its calls are checked normally. A definition without parts is never bounded; Closures, default templates and accessors share their
@@ -62,7 +64,8 @@ public sealed partial class Binding
 
     // SPEC 8.3.4, 8.15.2: a binder that admits no case gives the definition no case; it rests on the environment whose premises
     // emptied the set (its failure is that set's one record), so its parts are bound but none is analyzed. A definition whose own
-    // environment failed has failed itself.
+    // environment failed has failed itself. Beyond the bound it records CaseLimit: the count reads the binders, never the definition's
+    // earlier failure (rule W).
     private void CheckCaseBound(Koto definition)
     {
         if (!HasParts(definition))
@@ -85,7 +88,7 @@ public sealed partial class Binding
         }
         else if (count > PairBinder.CaseBound)
         {
-            this.Fail(definition, BindingFailure.CaseLimit);
+            this.Record(definition, BindingFailure.CaseLimit, []);
         }
     }
 
@@ -204,9 +207,11 @@ public sealed partial class Binding
         return new(definition, null);
     }
 
-    private void ReportCaseLimit(Koto definition, DiagnosticCollection? store, DiagnosticRequirement requirement)
+    // SPEC 8.15.2, 23.1.1: CheckCaseBound's record (ReportProblem's CaseLimit row): the count, recomputed as this file's contract says, and
+    // the bound, at a function's signature.
+    private void ReportCaseLimit(Koto definition, DiagnosticCollection? store, in BindingProblem problem)
     {
         var span = definition is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : definition.Span;
-        definition.ReportIn(store, requirement, DiagnosticCode.OwnershipCaseLimit_Kd, this.CaseCount(definition), (long)PairBinder.CaseBound, span: span);
+        definition.ReportIn(store, problem.Requirement, problem.Code, this.CaseCount(definition), (long)PairBinder.CaseBound, condition: problem.Condition, span: span);
     }
 }

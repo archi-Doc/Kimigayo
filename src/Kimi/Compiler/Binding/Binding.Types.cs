@@ -132,7 +132,7 @@ public sealed partial class Binding
 
         if (!this.resolvingTypes.Add(syntax))
         {
-            return this.Record(syntax, BindingFailure.Cycle, [], unresolved: true);
+            return this.RecordPending(syntax, BindingFailure.Cycle, []);
         }
 
         // A Type expression is checked like an expression: the components that failed are its prerequisites. A Type a local owns is

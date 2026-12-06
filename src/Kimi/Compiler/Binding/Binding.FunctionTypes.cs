@@ -324,7 +324,7 @@ public sealed partial class Binding
         }
         else
         {
-            this.RecordConstraint(use, failure, facts);
+            this.RecordConstraint(use, failure, facts, BindingState.Invalid);
         }
 
         return true;
@@ -547,7 +547,7 @@ public sealed partial class Binding
                 this.failedResultPremise = null;
                 if (!this.ProvesInputPremises(parameter, parameters.Components[i], use, comparison))
                 {
-                    this.contractFailure = this.PremiseFailure(ComparisonFailureKind.WellFormedness, comparison) with { Part = i };
+                    this.contractFailure = this.PremiseFailure(ComparisonFailureKind.WellFormedness, use, comparison) with { Part = i };
                     return false;
                 }
 
@@ -565,7 +565,7 @@ public sealed partial class Binding
             {
                 this.contractFailure = this.failedCallClause is { } clause
                     ? new ComparisonFailure(
-                        this.ComparedRegionLimit(clause.Longer, clause.Shorter, clause.Equality, use) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause,
+                        this.ComparedRegionLimit(clause.Longer, clause.Shorter, clause.Equality, use, comparison, 0) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause,
                         clause.Longer,
                         clause.Shorter,
                         clause.Equality,
@@ -598,7 +598,7 @@ public sealed partial class Binding
             this.failedResultPremise = null;
             if (!this.ProvesResultPremises(function, result, use, comparison))
             {
-                this.contractFailure = this.PremiseFailure(ComparisonFailureKind.ResultPremise, comparison);
+                this.contractFailure = this.PremiseFailure(ComparisonFailureKind.ResultPremise, use, comparison);
                 return false;
             }
 

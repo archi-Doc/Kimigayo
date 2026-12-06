@@ -353,7 +353,7 @@ public sealed partial class Binding
 
             if (constraints != ConstraintProof.Proven)
             {
-                _ = constraints == ConstraintProof.Unknown ? this.FailUnprovenConstraint(function, this.TakeUnknownFact(), unresolved: true) : this.RecordConstraint(function, constraints, []);
+                _ = constraints == ConstraintProof.Unknown ? this.FailUnprovenConstraint(function, this.TakeUnknownFact(), BindingState.Unresolved) : this.RecordConstraint(function, constraints, [], BindingState.Invalid);
                 continue;
             }
 
