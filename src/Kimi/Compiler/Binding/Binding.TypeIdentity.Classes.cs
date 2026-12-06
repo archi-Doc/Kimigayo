@@ -76,9 +76,14 @@ public sealed partial class Binding
 
         internal int Work { get; private set; }
 
-        // G1406-11 C-a: whether this is a Limited reading's table (R(A), Binding.ReadingOf, its one writer by MarkLimited);
-        // its judgment's writer refuses an answer left Unknown over it (ReadIdentityLimit) and its Refuted answers false (Binding.IdentityRefuted). Open clears it.
+        // G1406-11 C-a: whether this is a Limited reading's table (R(A), Binding.ReadingOf, by MarkLimited; and a head's table holding a
+        // cut class, Binding.HeadClasses); its judgment's writer refuses an answer left Unknown over it (ReadIdentityLimit) and its Refuted
+        // answers false (Binding.IdentityRefuted). Open clears it.
         internal bool Limited { get; private set; }
+
+        // SPEC 8.3.3 Limits (O-639 (e) A1a; OE-114 item 2): whether a binding ground past PremiseClosureLimit was left untaken
+        // (BindingGrounds), so a class is in state Limit, which a worse state may hide from Worst. Read by Binding.HeadClasses.
+        internal bool Cut => this.unbounded.Count != 0;
 
         // G563 (SPEC 8.2.3 Decomposition, 8.3.3): the part pairs that the last round's agreeing constructor meets left (MeetMembers): the
         // final classes' pairs at depth one, a nested pair being its own meet's. Binding.Contracts' pass graph reads T(G)'s.

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler;
 using Xunit;
 
 namespace XunitTest;
@@ -68,6 +69,9 @@ public partial class TypeIdentityTest
     private const string PathIt = "contract It<T>\n    associate X\ncontract J1<T>: It<T>\ncontract J2<T>: It<T>\n";
 
     private const string More = "contract HasItem\n    associate Item\ncontract HasMore: HasItem\n    associate Elem\n    associate HasItem.Item is Elem\n";
+
+    // A1a r1.5's limit rows (RecursiveContractTest's ground-deep chain: B<..<L>>.(C).X is i32 one ground per B) and two paths to K.
+    private const string LimGround = "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\n    public var v: i32\nstruct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\n    public var a: A\ncontract K\n    associate Y\ncontract D1: K\ncontract D2: K\ncontract Marker\ncontract Describe\n    func describe(self: ref/Self) -> string\n";
 
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
@@ -358,14 +362,41 @@ public partial class TypeIdentityTest
     [InlineData("A1a", "not-x-r", PathIt + "struct S<A>\n    A is not i32\n    Self is J2<i32> when A is Copy\n        associate It<i32>.X is u8\n    Self is J1<A> when A is Copy\n        associate It<A>.X is string\n", "")]
     [InlineData("A1a", "or-x", PathIt + "struct S<A>\n    A is u8 or bool\n    Self is J1<A> when A is Copy\n        associate It<A>.X is string\n    Self is J2<i32> when A is Copy\n        associate It<i32>.X is u8\n", "")]
     [InlineData("A1a", "or-x-r", PathIt + "struct S<A>\n    A is u8 or bool\n    Self is J2<i32> when A is Copy\n        associate It<i32>.X is u8\n    Self is J1<A> when A is Copy\n        associate It<A>.X is string\n", "")]
+    // r1.5: the joint head scope's Types (both paths' bindings, its connective atoms' Types) are seeds of its tables, so a selected binding
+    // grounds them: not-gnd's negated atom over Bx's projection is Same (the heads never meet), and co-late-v's E.(Kind2).Tag2 is bool by
+    // E's unconditional path. A ground chain past the closure limit is the limit's refusal, never a disagreement (lim-gnd; 8.3.3).
+    [InlineData("A1a", "not-gnd", "contract HasItem\n    associate Item\n" + PathC + "struct Bx<A>\n    Self is HasItem\n    associate HasItem.Item is A\nstruct S<A, B>\n    Bx<A>.(HasItem).Item is not i32\n    Self is D1 when A is B\n        associate C.X is string\n    Self is D2 when B is i32\n        associate C.X is u8\n", "")]
+    [InlineData("A1a", "not-gnd-r", "contract HasItem\n    associate Item\n" + PathC + "struct Bx<A>\n    Self is HasItem\n    associate HasItem.Item is A\nstruct S<A, B>\n    Bx<A>.(HasItem).Item is not i32\n    Self is D2 when B is i32\n        associate C.X is u8\n    Self is D1 when A is B\n        associate C.X is string\n", "")]
+    [InlineData("A1a", "co-late-v", "contract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract Kind2\n    associate Tag2\n    func tag2(self: ref/Self) -> Option<Self.Tag2>\ncontract It<T>\n    associate X\ncontract J1<T>: It<T>\n    Self.(It<T>).X is Option<bool>\ncontract J2<T, U>: It<T>\n    Self.(It<T>).X is Option<U>\nstruct H\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<i32> => $abort(\"unused\")\nstruct F\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<H.(Kind).Tag> => $abort(\"unused\")\nstruct S\n    Self is J1<i32>\n    Self is J2<F.(Kind).Tag, E.(Kind2).Tag2>\nstruct E\n    Self is Kind2\n    public func tag2(self: ref/Self) -> Option<bool> => $abort(\"unused\")\n", "")]
+    [InlineData("A1a", "lim-gnd", LimGround + "struct S<A>\n    Self is D1 when A is Marker\n        associate K.Y is B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<L>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>.(C).X\n    Self is D2 when A is Describe\n        associate K.Y is i32\n", "AnalysisLimit_Kd: Self is D1 when A is Marker")]
+    [InlineData("A1a", "lim-gnd-in", LimGround + "struct S<A>\n    Self is D1 when A is Marker\n        associate K.Y is B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<L>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>.(C).X\n    Self is D2 when A is Describe\n        associate K.Y is i32\n", "")]
     [InlineData("A1a", "mix-c", PathC + "struct S<A, B>\n    A is not i32 and Copy\n    Self is D1 when B is i32 and Copy\n        associate C.X is string\n    Self is D2 when A is B\n        associate C.X is u8\n", "IncompatibleContractImplementation_Kd: Self is D1 when B is i32 and Copy | IncompatibleContractImplementation_Kd: Self is D2 when A is B")]
-    [InlineData("A1a", "mut-ok", "contract It<T>\n    associate X\ncontract J1<T>: It<T>\n    Self.(It<T>).X is Option<bool>\ncontract J3<T, U>: It<T>\n    Self.(It<T>).X is U\nstruct S\n    Self is J1<i32>\n    Self is J3<i32, Tb.(It<i32>).X>\nstruct Tb\n    Self is J1<i32>\n    Self is J3<i32, S.(It<i32>).X>\n", "IncompatibleContractImplementation_Kd: Self is J1<i32> | IncompatibleContractImplementation_Kd: Self is J3<i32, Tb.(It<i32>).X> | IncompatibleContractImplementation_Kd: Self is J3<i32, S.(It<i32>).X>")]
+    [InlineData("A1a", "mut-ok", "contract It<T>\n    associate X\ncontract J1<T>: It<T>\n    Self.(It<T>).X is Option<bool>\ncontract J3<T, U>: It<T>\n    Self.(It<T>).X is U\nstruct S\n    Self is J1<i32>\n    Self is J3<i32, Tb.(It<i32>).X>\nstruct Tb\n    Self is J1<i32>\n    Self is J3<i32, S.(It<i32>).X>\n", "IncompatibleContractImplementation_Kd: Self is J1<i32> | IncompatibleContractImplementation_Kd: Self is J3<i32, Tb.(It<i32>).X> | InvalidConstraint_Kd: Self is J3<i32, Tb.(It<i32>).X> | IncompatibleContractImplementation_Kd: Self is J3<i32, S.(It<i32>).X> | InvalidConstraint_Kd: Self is J3<i32, S.(It<i32>).X>")]
     [InlineData("A2", "rank2", PathK + "struct W2<A>\n    A is K\n    Self is D1 when A is Marker\n        associate C.X is i32\n    Self is D2 when A is Describe\n        associate C.X is i32\nstruct V3<A>\n    A is K\n    Self is D1 when A is Marker\n        associate C.X is W2<A>.(C).X\n    Self is D2 when A is Describe\n        associate C.X is i32\n", "", Explicit = true)]
     [InlineData("A2", "own-z", "contract Marker\ncontract Describe\n    func describe(self: ref/Self) -> string\ncontract K\n    associate Y\ncontract C\n    associate X\n    associate Z\ncontract D1: C\ncontract D2: C\nstruct Wz<A>\n    A is K\n    Self is D1 when A is Marker\n        associate C.X is Wz<A>.(C).Z\n        associate C.Z is i32\n    Self is D2 when A is Describe\n        associate C.X is i32\n        associate C.Z is i32\n", "", Explicit = true)]
     [InlineData("A3", "mut-ref", PathK + PathIt + "struct W<A>\n    A is K\n    Self is It<string>\n    associate It<string>.X is A.(K).Y\n    Self is J1<u8> when A is Marker\n        associate It<u8>.X is A.(K).Y\n    Self is J2<u8> when A is Describe\n        associate It<u8>.X is V<A>.(It<string>).X\nstruct V<A>\n    A is K\n    Self is It<string>\n    associate It<string>.X is A.(K).Y\n    Self is J1<u8> when A is Marker\n        associate It<u8>.X is A.(K).Y\n    Self is J2<u8> when A is Describe\n        associate It<u8>.X is W<A>.(It<string>).X\n", "", Explicit = true)]
     [InlineData("A3", "own-ref", PathK + PathIt + "struct W<A>\n    A is K\n    Self is It<string>\n    associate It<string>.X is A.(K).Y\n    Self is J1<u8> when A is Marker\n        associate It<u8>.X is A.(K).Y\n    Self is J2<u8> when A is Describe\n        associate It<u8>.X is W<A>.(It<string>).X\n", "", Explicit = true)]
     public void ContractReferencesAreIdentifiedByTheirNormalizedForm(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // SPEC 8.9.2 as revised (14b) (O-639 (e) A1a r1.5; DECISIONS R7-M<h>): a warm rebind of pairs whose joint head scopes hold Types
+    // (a1a-gnd's S9, `count` copies over one Bx) allocates nothing: the head scopes, their Types and their tables are kept.
+    [Trait("Purpose", "Allocation")]
+    [Theory]
+    [InlineData(1)]
+    [InlineData(32)]
+    public void AWarmRebindOfJointHeadScopesWithTypesAllocatesNothing(int count)
+    {
+        var source = new System.Text.StringBuilder("contract HasItem\n    associate Item\n" + PathK + "struct Bx<A>\n    Self is HasItem\n    associate HasItem.Item is A\n");
+        for (var i = 0; i < count; i++)
+        {
+            source.Append("struct S").Append(i).Append("<A>\n    Self is D1 when A is Marker\n        associate C.X is Bx<A>.(HasItem).Item\n    Self is D2 when A is Describe\n        associate C.X is A\n");
+        }
+
+        var c = CompilationTestHelper.ParseSuccess(source.Append("()").ToString());
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+    }
 
     // R7-C3 C3d (F's C2/C3 ruling 331 (B)): a declaration whose premise error stands at its clause, or at its supplying Contract's clause, is
     // Invalid with no failure and no part, and its published cause is that record: the cyclic owner's is its clause's, f's under a

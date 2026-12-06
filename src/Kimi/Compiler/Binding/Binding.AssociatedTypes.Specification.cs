@@ -25,8 +25,10 @@ namespace Kimi.Compiler;
 // Head scopes (SPEC 8.2.3 Projections as revised (4), 8.9.2 (14b); O-639 (e) A1a, DECISIONS R7-M<h>): HeadScope, the head premises of a
 // scope chain (a path's conditions and the Type's Constraints: identity and Semantics atoms, and connectives over identity atoms) in a
 // parentless view owned by the Type's declaration, kept on the chain's start (BindingScope.Head); JointHeadScope, a pair's two heads
-// and, where two references meet, their collision substitution, kept on the pair's left path. No judgment enters a head: a Contract,
-// capability or Callable atom is no head premise, and no derived supply is read. Reader: ContractAgreement's AssociatedTypesAgree.
+// and, where two references meet, their collision substitution, kept on the pair's left path, with the joint head scope's Types (both
+// paths' bindings, its connectives' atoms' Types) seeded in its tables (ConstraintEnvironment.HeadTypes, its one writer). No judgment
+// enters a head: a Contract, capability or Callable atom is no head premise, and no derived supply is read. Reader: ContractAgreement's
+// AssociatedTypesAgree.
 public sealed partial class Binding
 {
     // SelectedBindings appends at the list's end; its caller takes the count before the call and removes that range after reading it,
@@ -38,6 +40,24 @@ public sealed partial class Binding
     private static bool IdentityConnective(BoundConstraint fact)
         => fact.Kind == ConstraintKind.TypeIdentity ||
             (fact.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not && IdentityConnective(fact.Left!) && (fact.Right is null || IdentityConnective(fact.Right)));
+
+    // The Types of a connective head premise's identity atoms (IdentityConnective's operands; HeadPremise keeps no other Or or Not in a
+    // head), Types of the joint head scope (JointHeadScope).
+    private static void AddAtomTypes(ConstraintEnvironment environment, BoundConstraint fact)
+    {
+        if (fact.Kind == ConstraintKind.TypeIdentity)
+        {
+            environment.AddHeadType(fact.Subject!);
+            environment.AddHeadType(fact.RequiredType!);
+            return;
+        }
+
+        AddAtomTypes(environment, fact.Left!);
+        if (fact.Right is { } right)
+        {
+            AddAtomTypes(environment, right);
+        }
+    }
 
     // SPEC 8.6.1 (DECISIONS BU-50): what a projection names before its subject substitutes it, asked in the owner declaration's scope, one
     // outcome for every subject. Finality is independence of scope: a Type found there is the answer, since the declaration's premises are
@@ -187,9 +207,9 @@ public sealed partial class Binding
     // a Semantics premise written with and, or or not over one subject as the one Semantics atom of its admitted set (SemanticsPremise,
     // SemanticsSet, as ProveProposition reads it), so DisjointConformanceFacts, which compares Semantics atoms by mask, reads it; a
     // connective all of whose atoms are identity atoms (IdentityConnective: `A is i32 or u8`, `A is not i32`) as written: no ground
-    // (8.2.3: atoms under or or not are none; IdentityClasses.Seed stops at an identity atom, so no table changes), read only by the joint
-    // head scope's contradiction test (ContractAgreement's HeadsNeverMeet); anything else is none (a connective with a Contract,
-    // capability or Callable atom: a judgment).
+    // (8.2.3: atoms under or or not are none; IdentityClasses.SeedTypes stops at an identity atom, so no table changes), read only by the
+    // joint head scope's contradiction test (ContractAgreement's HeadsNeverMeet), whose atoms' Types the joint head names itself
+    // (AddAtomTypes); anything else is none (a connective with a Contract, capability or Callable atom: a judgment).
     private BoundConstraint? HeadPremise(BoundConstraint fact)
         => fact.Kind is ConstraintKind.TypeIdentity or ConstraintKind.Semantics ? fact :
             fact.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not && ClauseSubject(fact) is { } whole && SemanticsPremise(fact, whole)
@@ -227,6 +247,27 @@ public sealed partial class Binding
         }
 
         this.AddHeadPremises(environment, overlap);
+
+        // The joint head scope's Types (r1.5): both paths' bindings as stored and the Types of its connective premises' identity atoms, the
+        // Types its readings compare (HeadIdentityProven, HeadIdentityReading), seeded as nodes of its tables, never premises.
+        foreach (var type in a.AssociatedStorage.Values)
+        {
+            environment.AddHeadType(type);
+        }
+
+        foreach (var type in b.AssociatedStorage.Values)
+        {
+            environment.AddHeadType(type);
+        }
+
+        foreach (var fact in environment.DirectFacts)
+        {
+            if (fact.Kind is ConstraintKind.Or or ConstraintKind.Not)
+            {
+                AddAtomTypes(environment, fact);
+            }
+        }
+
         return scope;
     }
 

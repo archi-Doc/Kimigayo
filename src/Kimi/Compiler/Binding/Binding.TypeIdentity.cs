@@ -7,7 +7,8 @@ namespace Kimi.Compiler;
 
 // Binding.TypeIdentity: SPEC 8.2.3's Type identity of a scope's view, the one identity judge (R7-C3a).
 // - Responsibility: a view's identity classes (Binding.TypeIdentity.Classes): every available identity premise applied and the Types
-//   of the chain's written projection facts seeded as nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
+//   of the chain's written projection facts and a head scope's Types (ConstraintEnvironment.HeadTypes; O-639 (e) A1a r1.5) seeded as
+//   nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
 //   under decomposition and congruence (a node keyed by its head, compared attributes and components' class ids); a class's state One,
 //   Unsupported, Unproven, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
 //   rule (Origins: OriginDeclaration's `==`, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
@@ -25,7 +26,7 @@ namespace Kimi.Compiler;
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
 //   readers closed to the intakes of the judgments over identical Types).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
-//   Completion), and its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248); the Origin declarations'
+//   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248) and a head scope's Types; the Origin declarations'
 //   relations and completion; the pairs' admitted sets.
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
@@ -695,23 +696,32 @@ public sealed partial class Binding
     // (IdentityClasses.SeedTypes), after every premise row (ClassesOver). A supplied fact is no seed: a Contract's clause, bound or
     // refinement instantiated at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is
     // O-639 (e) A3's. A seed reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the
-    // validation step reads this table before it judges the facts) and no availability (a seed asserts nothing). Appended to
-    // identitySeeds; the caller removes its range.
+    // validation step reads this table before it judges the facts) and no availability (a seed asserts nothing). Each environment then
+    // gives its head Types (ConstraintEnvironment.HeadTypes, O-639 (e) A1a r1.5: a joint head scope's, written by JointHeadScope alone).
+    // Appended to identitySeeds; the caller removes its range.
     private void AddViewSeeds(BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
         {
-            if (current.Constraints is not { HasAssociatedProjection: true } environment)
+            if (current.Constraints is not { } environment)
             {
                 continue;
             }
 
-            foreach (var fact in environment.DirectFacts)
+            if (environment.HasAssociatedProjection)
             {
-                if (fact is { HasAssociatedProjection: true, Kind: not ConstraintKind.TypeIdentity })
+                foreach (var fact in environment.DirectFacts)
                 {
-                    IdentityClasses.SeedTypes(fact, this.identitySeeds);
+                    if (fact is { HasAssociatedProjection: true, Kind: not ConstraintKind.TypeIdentity })
+                    {
+                        IdentityClasses.SeedTypes(fact, this.identitySeeds);
+                    }
                 }
+            }
+
+            if (environment.HeadTypes is { } types)
+            {
+                this.identitySeeds.AddRange(types);
             }
         }
     }
@@ -776,9 +786,11 @@ public sealed partial class Binding
 
     // SPEC 8.2.3 (revised (4): a head scope's Types; grounds), 8.5.5, 8.9.2 (14b) (O-639 (e) A1a; DECISIONS R7-M<h>): `a is b` in a head
     // scope (HeadScope, JointHeadScope), the Types as stored (written): one complete Type, or one class of the head scope's classes, whose
-    // grounds are its identity premises, the bindings SelectedBindings gives its projection nodes and, through its Owner, D's `origin`
-    // relations. No premise gate: a head's Types are not normalized, so a selected binding or an Origin relation joins two Types in a
-    // head with no identity premise. `read` is the answer's reading for the limit (ReadIdentityLimit). Reader: ContractAgreement's
+    // nodes are its premises' Types and its Types (r1.5: ConstraintEnvironment.HeadTypes; a joint head's are the pair's bindings and its
+    // connective atoms' Types), and whose grounds are its identity premises, the bindings SelectedBindings gives its projection nodes and,
+    // through its Owner, D's `origin` relations. No premise gate: a head's Types are not normalized, so a selected binding or an Origin
+    // relation joins two Types in a head with no identity premise; the table is read only where the two are not one complete Type. `read`
+    // is the answer's reading for the limit, which the caller's record writer passes to ReadIdentityLimit. Reader: ContractAgreement's
     // AssociatedTypesAgree.
     private bool HeadIdentityProven(BoundType a, BoundType b, BindingScope head, out IdentityClasses? read)
     {
@@ -787,11 +799,24 @@ public sealed partial class Binding
     }
 
     // The table a head scope's reading reads: ClassesOf over `asked` (a comparison's two Types, an identity atom's two Types, or none for
-    // the base table), so every head reading asks its Types and their projection nodes ground. A re-entered build is a broken contract,
-    // never an answer: the agreement's verdict runs outside every table build, and nothing a build reaches reads a head scope. Readers:
-    // HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet.
+    // the base table); asking makes no node (r1.5): the asked Types are nodes because they are the head's Types (HeadTypes, seeded in
+    // every reading of the view), so their projection nodes ground. A head scope has no validation step, so no declaration records a
+    // class its table cuts at the closure limit and no reading rests on one (IdentityPremiseErrorRead): such a table (Cut) is the head's
+    // Limited reading (SPEC 8.3.3 Limits; OE-114 item 2). So an answer left unproven over it is the declaration's refusal
+    // (ReadIdentityLimit: AssociatedTypesAgree's Unknown, the pair's Error), an atom reads Refuted there only where known heads differ
+    // (ClassesRefuted), and Proven answers and Conflict classes stand: the pair is compared, or the limit recorded. A re-entered build is a
+    // broken contract, never an answer: the agreement's verdict runs outside every table build, and nothing a build reaches reads a head
+    // scope. Readers: HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet.
     private IdentityClasses HeadClasses(BindingScope head, ReadOnlySpan<BoundType?> asked)
-        => this.ClassesOf(head, asked, out _) ?? throw new InvalidOperationException("A head scope's table re-entered its own build (InternalInvariant; O-639 (e)).");
+    {
+        var classes = this.ClassesOf(head, asked, out _) ?? throw new InvalidOperationException("A head scope's table re-entered its own build (InternalInvariant; O-639 (e)).");
+        if (classes.Cut)
+        {
+            classes.MarkLimited();
+        }
+
+        return classes;
+    }
 
     // SPEC 8.3.2 (Concrete judgment, Exact assumption), 8.2.3 (O-639 (e) A1a): the identity atom `x is u` of a head premise read in
     // `head`: Proven where the two are one (one complete Type, or Same in the table over both, HeadClasses), Refuted where that table

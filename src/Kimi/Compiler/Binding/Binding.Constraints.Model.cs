@@ -141,8 +141,8 @@ internal readonly struct ConstraintKey(ConstraintKind kind, BoundType? subject =
     private static int Identity(object? value) => value is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
 }
 
-// A scope's premises. Its state (the three fact sets, the two flags they set and Failed) is written only by its own members (Add, Fail,
-// Reset; ArchitectureRulesTest), each counting a change in Version, which the view's serial reads (ContractSolver.ViewOf); the mark of
+// A scope's premises. Its state (the three fact sets, the two flags they set, Failed and the head Types) is written only by its own
+// members (Add, AddHeadType, Fail, Reset; ArchitectureRulesTest), each counting a change in Version, which the view's serial reads (ContractSolver.ViewOf); the mark of
 // the declaration's own supply (Declared) only by MarkDeclared and Reset, and the declared identity facts (DeclaredIdentityFacts) only by Add,
 // MarkDeclared and Reset; the recorded Statements only by AddStatement and Reset, with
 // no Version change, AddStatement's callers being the two writers that hold another declaration's premise under a substitution
@@ -237,6 +237,13 @@ internal sealed class ConstraintEnvironment
 
     internal bool HasAssociatedProjection { get; private set; }
 
+    // SPEC 8.2.3 as revised (4) ("its bindings are Types of it"), 8.9.2 (14b) (O-639 (e) A1a r1.5; DECISIONS R7-M<h>): a head scope's
+    // Types that its premises need not name, seeded as nodes of every reading of its view (Binding.AddViewSeeds; R7-M248's seeds), so a
+    // projection among them grounds through SelectedBindings. Written only by the head builders (AddHeadType: JointHeadScope); null in
+    // every other environment; Reset clears it, and each write or clear counts in Version, so the view's serial (ContractSolver) names
+    // them. Kept across passes (warm 0 B).
+    internal List<BoundType>? HeadTypes { get; private set; }
+
     // The number of changes of this environment's state.
     internal int Version { get; private set; }
 
@@ -276,6 +283,16 @@ internal sealed class ConstraintEnvironment
 
         if (added || availability)
         {
+            this.Version++;
+        }
+    }
+
+    // A Type of this head scope (HeadTypes); one with no abstract part grounds nothing and is not kept.
+    internal void AddHeadType(BoundType type)
+    {
+        if (type.HasAbstractPart)
+        {
+            (this.HeadTypes ??= new()).Add(type);
             this.Version++;
         }
     }
@@ -418,7 +435,7 @@ internal sealed class ConstraintEnvironment
 
     internal void Reset()
     {
-        if (this.Facts.Count != 0)
+        if (this.Facts.Count != 0 || this.HeadTypes is { Count: > 0 })
         {
             this.Version++;
         }
@@ -428,6 +445,7 @@ internal sealed class ConstraintEnvironment
         this.DerivedFacts.Clear();
         this.IdentityFacts.Clear();
         this.DeclaredIdentityFacts.Clear();
+        this.HeadTypes?.Clear();
         this.statements?.Clear();
         this.Declared = 0;
         this.FailedPremises?.Clear();
