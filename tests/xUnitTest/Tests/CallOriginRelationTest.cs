@@ -185,8 +185,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 8.15.2, 15.6.5 (PLAN G809): a call's solve reads each bound's Semantics cases: `y`'s slot bounds put's `q` only in the `ref`
     // case, where the caller's `x` proves `p outlives q`, so put's `q` is the caller's `q`, valid in each case (rejected before G809);
-    // without `x` the relation stays unproven. There put's `q` is the call's region (R7-M<m5>), so `p outlives q` is reported at the
-    // call and, where t is ref, at `y@move`'s fit (DECISIONS Q13: a record added on a rejected program; one record before R7-M<m5>).
+    // without `x` the relation stays unproven. There put's `q` is the call's region (R7-M256), so `p outlives q` is reported at the
+    // call and, where t is ref, at `y@move`'s fit (DECISIONS Q13: a record added on a rejected program; one record before R7-M256).
     [Theory]
     [InlineData("x: t/(ref/i32 during p) during q, ", "clean")]
     [InlineData("", "2*UnprovenOriginRelation_Kd")]
@@ -195,9 +195,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
             "func put<t/U>(q: ref/i32, y: t/U during q, r: ref/i32 during q) -> ref/i32 during q\n    t is owner or ref\n    return r\n" +
             $"func call<t/U>(q: ref/i32, p: ref/i32, {premise}y: t/U during p, r: ref/i32 during q) -> ref/i32 during q\n    t is owner or ref\n    return put(q, y@move, r)\n"));
 
-    // SPEC 8.15.2 (PLAN G809, G834; DECISIONS R7-M<m5>): valid in each Semantics case, as put's `a` there is the meet of the bounds that
+    // SPEC 8.15.2 (PLAN G809, G834; DECISIONS R7-M256): valid in each Semantics case, as put's `a` there is the meet of the bounds that
     // case has. `a` has `u` in every case and `l1`, `l2` only where t, s is a borrow, which no premise proves to outlive `u`, so the call
-    // opens it as its region, whose value is that meet in each case: accepted. Before R7-M<m5> the call's one solve for every case left
+    // opens it as its region, whose value is that meet in each case: accepted. Before R7-M256 the call's one solve for every case left
     // `l1` in its candidate where `s` alone is a borrow, where `w` does not hold: rejected (fail-first).
     [Fact]
     public void ACallInAGenericBodyIsSolvedOnceForEveryCase()
@@ -207,14 +207,14 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
             "y2: ref/(ref/i32 during u) during f, a: ref/i32 during u, b: t/U during l1, c: s/W during l2) -> s/W during f\n" +
             "    t is owner or ref\n    s is owner or ref\n    return put(a, b@move, c@move)\n"));
 
-    // SPEC 8.15.2, 15.3.6, 15.6.5 (PLAN G1801 (13); DECISIONS R7-M<m5>): a callee Origin whose limits only some Semantics cases require
+    // SPEC 8.15.2, 15.3.6, 15.6.5 (PLAN G1801 (13); DECISIONS R7-M256): a callee Origin whose limits only some Semantics cases require
     // (`a: s2/U during q` given `s/T during o`, beside `b` given `static`) is the call's region, whose value is that case's meet in each
     // case: `static` where s is owner, `o` where s is ref. So a use needing `static` fails where s is ref (tw-call-body) and one needing
     // `o` holds in both (tw-call-body-v). A callee variable bounded through it (`origin q outlives r`) keeps the solve's fold, where it
     // is `o` in every case (tw-call-clause, tw-call-clause-v): the clause is a bound before the opening reads them. A later call
     // reads an earlier opened value through its every-case operands (tw-chain-short-v: `u` proves x3's limit, so pick2's `q` keeps
     // that value where s is owner) and through its earlier regions (tw-chain-keep-v: z's limit holds t1's region, which t2's value
-    // names, so pick2's `q` folds nothing; tw-chain-keep, without `y`, keeps its record at `t3`): the guards of R7-M<m5>'s rejected
+    // names, so pick2's `q` folds nothing; tw-chain-keep, without `y`, keeps its record at `t3`): the guards of R7-M256's rejected
     // linear spellings of E. Each record: its code and the source at its span.
     [Theory]
     // tw-call-body

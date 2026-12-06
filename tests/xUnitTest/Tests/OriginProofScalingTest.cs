@@ -184,7 +184,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 8.15.2, 15.3.6 (PLAN G1801 (13); DECISIONS R7-M<m5>): n calls in one generic body, each opening its callee's `q` for its
+    // SPEC 8.15.2, 15.3.6 (PLAN G1801 (13); DECISIONS R7-M256): n calls in one generic body, each opening its callee's `q` for its
     // limit only some cases require (`x_i: s/T during o` where s is ref, beside `p` in every case), so each is a region of its call
     // whose value is `static` where s is owner and `o` where s is ref; `w` needs `o` (valid). Each call's opening reads its own bounds
     // once before its solve (CollectCaseLimits), so the proofs' closure insertions grow linearly with n = 16 to 128 (asserted; the
@@ -204,7 +204,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
     }
 
-    // SPEC 8.15.2, 15.3.6 (PLAN G1801 (13); DECISIONS R7-M<m5>'s Cost): a chain of n opening calls, each given the value of the one
+    // SPEC 8.15.2, 15.3.6 (PLAN G1801 (13); DECISIONS R7-M256's Cost): a chain of n opening calls, each given the value of the one
     // before (`t_i = pick<s/T>(x_i@move, t_{i-1})`), so call i's evidence candidate E is the earlier value `(E_{i-1} and region_{i-1})`
     // and its own value names i regions: the stated bound is quadratic (the value is kept whole for the proofs that read its operands,
     // tw-chain-short-v). The proofs' closure insertions grow at most 4.5x per doubling, n = 16 to 128 (asserted; the time is printed;

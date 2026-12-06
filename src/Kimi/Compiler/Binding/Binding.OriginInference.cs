@@ -4,9 +4,11 @@
 // - Responsibility: the solve's bounds and variables (OriginInference: CollectOriginInference, CollectDeclaredRelations), their
 //   candidates in a fixpoint by the solve's reading of SPEC 15.3.6's table (RowCandidate, with its two departures until PLAN G1208)
 //   with the strongest lower bound (StrongestLowerBound, which a local region's candidate shares), the representatives of variables
-//   without a principal solution, J2's waited variables, and, outside a selection, the judgment of each bound.
+//   without a principal solution, J2's waited variables, a call's case-limited variables (CollectCaseLimits, R7-M256), and, outside a
+//   selection, the judgment of each bound.
 // - Inputs: the callee's or the required signature, the actual Types, the use's premises (ProvesOriginOutlives at the use).
-// - Outputs: the solution (`origins`, `inputs`) and the solve's failure (OriginInference.Failure).
+// - Outputs: the solution (`origins`, `inputs`), the solve's failure (OriginInference.Failure) and, at a call's opening, its
+//   case-limited variables (OriginInference.CaseLimited, which the opening rule reads through CollectPositionNames).
 // - Invariants: a candidate depends neither on the order of the bounds nor on that of the variables; a selection judges no bound; a
 //   solve state is never shared (PLAN G1078): one per solve, or one per candidate of one call evaluation (CallEvaluation.Inferences,
 //   SlotSolution.Kept), kept across that candidate's runs; it is rented clean (RentInference) and returned clean (ReturnInference)
