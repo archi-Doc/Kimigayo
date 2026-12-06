@@ -771,9 +771,12 @@ public sealed partial class Binding
     // end is no variable, and a result premise through an opened variable fails the attempt that judges it (SolveCallOriginInference
     // then solves without it). Written each run, as the bounds it reads are the run's (BeginOriginInference clears both); an opened
     // variable keeps one spelling across runs through its kept E (OriginInference.Open). The opening rule reads it (CollectPositionNames).
+    // ReadThrough reads every bound the run's solve holds through a variable, the callee's result premises included (SPEC 15.6.4
+    // step 3): the solve's attempt adds them only after the opening (SolveCallOriginInference), and a result-only variable bounded
+    // through an opened one would read its E, fail the attempt and keep that value in the fallback (tw-m-rp-v; d2-fix).
     // A variable a Constraint of the candidate reads, through any of its Types (ConstraintReads), keeps the fold (O-368 (a): a Constraint
     // is proven from premises, which name no call region; tw-m-cons-v2), whether or not J2's `blocked` holds it.
-    private void CollectCaseLimits(OriginInference inference)
+    private void CollectCaseLimits(OriginInference inference, BoundType? declaringType)
     {
         if (!inference.Conditional || InComparison(inference.Comparison))
         {
@@ -827,6 +830,19 @@ public sealed partial class Binding
                 if (!ReferenceEquals(premise.Shorter, variable) && HoldsOrigin(premise.Longer, variable) && inference.NamesVariable(premise.Shorter))
                 {
                     return true;
+                }
+            }
+
+            if (inference.Binder is FunctionKoto function && CarriesResultPremises(function))
+            {
+                var type = function.BoundSymbol!.Type!;
+                foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.NamedResult, function, inference.Use, default))
+                {
+                    var (longer, outer) = this.AtCall(premise, declaringType);
+                    if (!ReferenceEquals(outer, variable) && HoldsOrigin(longer, variable) && inference.NamesVariable(outer))
+                    {
+                        return true;
+                    }
                 }
             }
 
