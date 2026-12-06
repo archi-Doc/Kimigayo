@@ -35481,32 +35481,32 @@ Replace with:
   - **Tests:** HirFormsTest `AGroupReadsTheAdaptationRecordedForItsOperand` (pl, pj, ps, g2 fail first on the base; g1, g3, g4 guards) and the native fixture `ParenthesizedRecordedReads` (HirFormsTest `AGroupedReadGeneratesTheRecordedRead`; fails first on the base at g2).
   - **Rejected:** a nearest-record walk in `ChildAdjust` (the family's other readers and `Remove` keep a second key); reading at `UnwrapParentheses(child)` (R2.7's P: it drops the reads a consumer records at its written child, `(r) + 1`: a copy of the reference in the HIR).
   - **Labels** are covered by the same key (`IsGroup` includes `LabeledKoto`); no V program reaches a label target that needs a row by reading.
-**R7-M231 A lookup states what it recorded: `PathEnd.Refused` and the miss's `recorded` (R7-N1 d-1; R; SPEC 9.5, 9.5.1, 9.6, 22.1,
-23.1.2)**
-- `PathEnd.Refused`: no selection, and the walk recorded its failure at its failing step. Its producers are exactly the use verdict
-  (UnsupportedUses' Supported) and the import stage's limit (ImportLimit), each with its Unsupported step; ResolveAdaptationTarget
-  with an AmbiguousRole step and no selection; and EvaluateRootPath, which hands a refused `::` left on. Each writes `Searched` null
-  (CR-R2). A use resting on a failed alias (ImportMiss) records nothing and stays Unresolved. Refused is published like Unresolved;
-  the readers that must stay equal (PublishUse, the re-read, UnselectedTypeSite, ResolveMember's `.(C)`, LeftValue's head) read it as
-  Unresolved. It is a Binding enum row, not an architecture vocabulary entry.
-- PublishesFailedWalk's step-kind test (Unsupported or AmbiguousRole) is deleted: every walk with such a step now ends Refused, which
-  its `!= Unresolved` test answers (one reading of one fact).
-- PublishUse writes FailingSteps for every failing end (Unresolved, Ambiguous, Refused), and the re-read of a published use
-  (PublishedPath) returns that step, so a re-read equals its evaluation.
-- The lookup's statement of what it recorded is one value, `Koto? recorded`: the site itself, another node the site rests on, or none.
-  A name path's is `ResolvedPath.Recorded` (an Ambiguous end's node, a Refused end's step; else null). `Lookup` returns its
-  ResolvedPath; `UnselectedTypeSite`, `Member` (with SelectMember, BaseMember and ConstructorMember) and `BindAssociatedProjection`
-  give `recorded` at each exit. FailMissing passes it to FailUnselected, beside E27's `read`. Since d-2 (R7-M239) FailUnselected
-  records only where `recorded` is null and its site holds no failure (RecordedFailure, N1D-12, as RecordSelection's guard): the
-  "none" Record (a 9.5 stop's QualificationRequired with its facts and repair parties, decided with no consultation frame open,
-  N1D-14; any other miss its failure, fact-less and unresolved); elsewhere it keeps the fact-less Fail (a first-failure drop at the
-  site, a dependent's slot at another node) until R7-E5's per-problem inputs.
-- BindAssociatedProjection's not-found exit: `recorded` is the projection when ReadIdentityLimit answers the miss (the site rests on
-  the limit's refusal, ReadIdentityLimit's RestOnPart), else none (F's N1D-5 S-a).
-- Transitional, removed by R7-E5 c2-call (E5-4, E5-5 R2-B4): BindCallCore's non-lookup branches (BaseReference, InferredCase,
-  BindNode) pass the callee itself as `recorded`, which keeps dev's Fail; c2-call replaces it by each branch's own value.
-- Rejected: decoding the steps again for "recorded" (PublishPath removes them, so the Type re-reads cannot); a mode on FailUnselected
-  (`recorded` is the lookup's output); an End test before Member's consultation (BU-286).
+- **R7-M231 A lookup states what it recorded: `PathEnd.Refused` and the miss's `recorded` (R7-N1 d-1; R; SPEC 9.5, 9.5.1, 9.6, 22.1,
+  23.1.2)**
+  - `PathEnd.Refused`: no selection, and the walk recorded its failure at its failing step. Its producers are exactly the use verdict
+    (UnsupportedUses' Supported) and the import stage's limit (ImportLimit), each with its Unsupported step; ResolveAdaptationTarget
+    with an AmbiguousRole step and no selection; and EvaluateRootPath, which hands a refused `::` left on. Each writes `Searched` null
+    (CR-R2). A use resting on a failed alias (ImportMiss) records nothing and stays Unresolved. Refused is published like Unresolved;
+    the readers that must stay equal (PublishUse, the re-read, UnselectedTypeSite, ResolveMember's `.(C)`, LeftValue's head) read it as
+    Unresolved. It is a Binding enum row, not an architecture vocabulary entry.
+  - PublishesFailedWalk's step-kind test (Unsupported or AmbiguousRole) is deleted: every walk with such a step now ends Refused, which
+    its `!= Unresolved` test answers (one reading of one fact).
+  - PublishUse writes FailingSteps for every failing end (Unresolved, Ambiguous, Refused), and the re-read of a published use
+    (PublishedPath) returns that step, so a re-read equals its evaluation.
+  - The lookup's statement of what it recorded is one value, `Koto? recorded`: the site itself, another node the site rests on, or none.
+    A name path's is `ResolvedPath.Recorded` (an Ambiguous end's node, a Refused end's step; else null). `Lookup` returns its
+    ResolvedPath; `UnselectedTypeSite`, `Member` (with SelectMember, BaseMember and ConstructorMember) and `BindAssociatedProjection`
+    give `recorded` at each exit. FailMissing passes it to FailUnselected, beside E27's `read`. Since d-2 (R7-M239) FailUnselected
+    records only where `recorded` is null and its site holds no failure (RecordedFailure, N1D-12, as RecordSelection's guard): the
+    "none" Record (a 9.5 stop's QualificationRequired with its facts and repair parties, decided with no consultation frame open,
+    N1D-14; any other miss its failure, fact-less and unresolved); elsewhere it keeps the fact-less Fail (a first-failure drop at the
+    site, a dependent's slot at another node) until R7-E5's per-problem inputs.
+  - BindAssociatedProjection's not-found exit: `recorded` is the projection when ReadIdentityLimit answers the miss (the site rests on
+    the limit's refusal, ReadIdentityLimit's RestOnPart), else none (F's N1D-5 S-a).
+  - Transitional, removed by R7-E5 c2-call (E5-4, E5-5 R2-B4): BindCallCore's non-lookup branches (BaseReference, InferredCase,
+    BindNode) pass the callee itself as `recorded`, which keeps dev's Fail; c2-call replaces it by each branch's own value.
+  - Rejected: decoding the steps again for "recorded" (PublishPath removes them, so the Type re-reads cannot); a mode on FailUnselected
+    (`recorded` is the lookup's output); an End test before Member's consultation (BU-286).
 - **R7-M232 An inherited binding's node is its source's under the base clause's instance, published once (BU-65 N3, PLAN G328)** (Front, 2026-12-04; R7-C6 c commit c-1; Major, B with no move; Q-1056, D-1636; design `artifacts/units/r7-c6c/design.md` r1.1 R6, r2 C and D; F's rulings C6C-10 to C6C-12) SPEC 6.2, 8.6.2, 8.9.2.
   - `InheritedBindingSource(path, identity)` (Binding.AssociatedTypes.cs) is the one owner of an inherited path's source path and original
     identity, with the binding its sources agree on, on the base clause's instance: agreeing sources give the first source, and none is
@@ -36242,6 +36242,43 @@ Replace with:
     Finality and 8.5.5, which use each binding as soon as the facts it depends on hold: it rejects mut-ref, own-ref and inf-x, which
     current SPEC accepts); a verdict enum beside `Invalid` and `IsVerified` (two states for one fact); a published round number per
     binding (r5's `EstablishedRound`: a schedule of its own beside Finality's held relation).
+- **R7-M251 A Closure's published slot whose region has no single exact Origin across Semantics cases is the located limit (the owner's O-653 (A), O-656 (A); PLAN G1801, G1812)** (Middle with the Front; 2026-12-05; Major, an acceptance narrowing; Q-1107, D-1702; design `artifacts/units/r5-case-c/design.md` r4, its recheck ACCEPT WITH CONDITIONS, the re-scope read `rescope.md` (SPLIT) and M's rulings 1-5; b3b69bfbf) SPEC 8.15.2, 15.3.6, 15.6.5, 15.8.2, 23.1. Builds on R7-M249 and R7-M247.
+  - **Rule.** RegionPosition's Pairs (OriginDeclarations' walk: `PairOccurrences`, the pair layers whose outer slot the occurrences are,
+    one per binder by its target symbol; a declared Type's Origin argument, a held slot and a Closure Type without a signature are
+    Unread) give each region of a Closure's body its occurrences' weakest cases, numbered by the body (WeakestCases: 0 where an
+    occurrence exists in every case, a binder's bit at a pair slot; a third, none or Unread is Many). At a contravariant or invariant
+    position PositionValue reads the region's value at each weakest case, exact only where it is the region's value in every case
+    containing that case (OneValueAbove: every entry absent there proven, where it appears, to outlive it; a caller's argument may differ
+    by case, RP17's tw-rp-arg-v) and the weakest values are one Origin (identity, or SameIn from the other case's premises; a third
+    Origin is not searched for). It publishes `(Value, Exact, Differs)`. LocalRegions.Types' ResolveAt reads a slot's whole Origin:
+    Differs is the located limit (RegionLimit, one owner with G1584 P1's `let` arm: `Unsupported_Kd` at the region's binder, a local's
+    declaration or the call forming an open region, and its Unbound image, which a use of the slot rests on); an Exact value's regions
+    are read in turn the same way. The walk also publishes `Operand`: some occurrence names the region inside a meet (a meet at the
+    slot, an argument that is one, or one in a Closure's signature). Such a region, a meet in a region's value and a dev-reading Value's
+    regions are read through OperandAt: Value, never the limit at its own position (the same region is still the limit where it is
+    another region's exact single-atom value, read whole at that region's position). A covariant or unused position, Many, no answer
+    yet, a weakest case with no value, and a comparison that would read an unresolved value (a region of the body, a pending atom, or an
+    Unbound atom resting on a failure) keep the earlier reading.
+  - **Reason.** tw-inv-o, tw-both-differ, tw-mix, tw-differ, tw-rp-arg, tw-rp-nest, tw-2b-differ, tw-2b-z, tw-call-opt,
+    tw-call-opt-var, tw-rp-argcall, tw-memo-ab and tw-memo-ba (I) were accepted: a published slot gave one Origin (the case-free meet,
+    or the case-0 value) where SPEC 8.15.2 gives the region a different value per case and 15.8.2 publishes one Origin per position.
+    tw-pub-inv (I) now gets its UnprovenOriginRelation_Kd; tw-inv-st's UnprovenOriginRelation_Kd at `u@move` becomes the limit (a
+    dependent, DECISIONS Q13); tw-inv-indep and tw-call-opt-indep keep both independent records beside it.
+  - **Narrowing (the owner's O-653 (A), O-656 (A)).** Ten V programs are the located `Unsupported_Kd` (STATUS, Semantics cases):
+    T1 tw-inv-differ-v, T2 tw-both-differ-v, tw-mix-v, tw-2b-differ-u, tw-differ-v, tw-call-opt-v, tw-rp-arg-v, tw-rp-argcall-v,
+    tw-2b-z-v and tw-rp-nest-v. The owner's other two, tw-inv-call and tw-call-differ-v, are accepted until PLAN G1801 (13) is fixed
+    (a direct pair parameter's source is recorded in every case, so the limit reads one value); O-656 (A) covers their move then. So is
+    a V program with incomparable weakest cases whose values are one third Origin (no program written; PLAN G1801 (15)).
+  - **Rejected.** (B) the earlier reading (accepts the I programs); (C) per-case Origins in a published Type (the removal condition,
+    PLAN G1812); the value at a weakest case without OneValueAbove (RP17: tw-rp-arg-v); an Origin-identity comparison (rejects
+    tw-pub-inv-v, tw-mix-w-v); comparing values that hold a region of the body (rejects tw-inv-var-v, tw-mix-var-v); the limit on a
+    meet operand (rejects tw-meet-op-v, tw-inv-meet-v, tw-meet-2b-v) or on a dev-reading value's region (rejects tw-dev-atom-v); the
+    whole-or-operand choice made in Resolve's Type parts (it misses a Closure's signature: tw-meet-op-v, tw-rp-meet-v); an operand
+    fact that requires every occurrence to be one (rejects a V program whose region is whole at one slot and an operand at another);
+    positionReads keyed by the region alone (the order of the slots decided tw-memo-ab's record); a binder compared by its pair layer's
+    whole Type (a Type comparison outside the judge, a C3c row); a shared helper with OriginInference's Conditional (it forms a
+    candidate, this tests one).
+  - **Removal.** PLAN G1812 (O-653 (C)). **Open.** PLAN G1801's kept parts.
 - **R7-M252 A comparison conjunct whose shorter end is a body inference variable is its body's row, and a row's every end is one the body's view classes (PLAN G1480)** (Middle, 2026-12-05; Binding; Major, an acceptance mover (Q17 class 2); Q-1109, D-1704; design `artifacts/units/g1480/design.md` r2, its review `review-design.md` (C2-C4), the recheck of the narrowing `recheck-r2.md` ACCEPT, M's rulings 1-4 `m-ruling.md`, the fix for RP17's tw-esc `fix-esc.md`; 5227520a0, 5d0dda524) SPEC 15.3.4, 15.3.6, 15.3.7, 15.6.1, 15.6.5. Supersedes in part R4-M222 (its Rule sentence on a conjunct whose longer end is no region, for a body inference variable at the shorter end) and amends its longer end (the every-end class); amends R7-M89 ("`LeavesBodyRows` keeps the one-way form").
   - **Rule.** `LeavesBodyRows` splits a condition its premises (J1 first, the owner's O-264 Q5 (a)) did not prove at its longer end
     into one conjunct per operand of a meet (SPEC 15.3.6). A conjunct is the body's row when RegionChain's test holds, read through
@@ -36282,6 +36319,23 @@ Replace with:
     The longer end's test alone without the every-end class (ruling 4: `solved` let a nested longer end through, sec5-biv).
   - **Open.** PLAN G1476 (O-655). The SPEC 15.6.1 gap (C4, D5). Recheck N2: a meet at the shorter end with a local-input operand
     keeps the premises (no program known; one that appears needs the located Unsupported_Kd there).
+- **R7-M253 A path stores its specified bindings as written** (Front, 2026-12-06; O-639 (e) U3, Q-1110, W-494, a882bb79b; behavior-preserving;
+  design `artifacts\units\o639-e\design-u3.md` r1.1, its review ACCEPT WITH CONDITIONS, F's OE-7, OE-11 and OE-105) SPEC 8.5.1, 8.5.5, 9.4.4.
+  - Adopted: a path's `AssociatedStorage` holds a binding with candidates as written, a Type of its head scope (the Contract's Self and
+    bound reference substituted, nothing normalized): its specification, which the binding publishes (`AssociatedBinding.Specification`,
+    the first candidate a block's or the Type's `associate` clause wrote), else its first candidate, an identity Constraint of the Contract
+    or an ancestor. One member, `StoredBinding`, says what each of the three writers stores (PrepareAssociatedBindings, inside the
+    conformance's consultation frame; the post-inference pass; the inherited verification). Iterator's `LentItem(step) is Item` is an
+    obligation of a path that specifies `LentItem` (8.5.1): FormBinding's agreement and the conformance's clause proof check it, and the
+    path stores the specification. The agreement checks normalize the stored Types in the pair's overlap scope; CheckConformance's access
+    test judges the binding in the conformance scope (`ResolveAssociated`), as the selection (`ResolveAssociated`, `SelectedBindings`)
+    still reads it. An inferred binding (inference, extraction and decomposition stay in the conformance scope until AD) and an inherited
+    path's (until A2) are stored as resolved.
+  - Rejected: storing the binding normalized in the conformance scope (a representative choice that the head scope cannot read back);
+    `Candidates[0]` as written (Iterator's constraint would be a second binding); reordering the candidates or dropping the Contract's
+    identity Constraint from them (records on failing programs move); a second storage beside the normalized one; the access test reading
+    the stored Type, as written (Access records move) or normalized (normalization is not canonical, so it can judge another spelling than
+    the binding's `Result`).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
