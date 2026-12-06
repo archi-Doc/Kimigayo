@@ -227,8 +227,9 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
 
     // PLAN G1801 (14) (DECISIONS R7-M<m4>): one callback input whose Origin is the meet of n `var` regions, at n = 16, 32, 64 (V: under
     // `origin o outlives static` each region is `static` in every case, so the meet is one Origin; g is unused). Each region's position is
-    // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n; MeetAt's
-    // n reads of the meet are one PositionValue read (positionReads: the meet and its weakest cases), which has no counter.
+    // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n. MeetAt's
+    // n reads of the meet share one memoized PositionValue (positionReads: the meet and its weakest cases), but each first checks the n
+    // regions for an answer (NoAnswer, before the memo): O(n^2), which has no counter, so this row does not guard it.
     [Fact]
     public void AMeetOfManyRegionsIsWalkedOncePerRegion()
     {

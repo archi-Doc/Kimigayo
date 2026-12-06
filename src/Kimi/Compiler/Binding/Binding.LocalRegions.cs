@@ -478,7 +478,8 @@ public sealed partial class Binding
     // G1801's kept parts), a meet's operands' meet of those, neither Exact nor Differs. Dev's reading is case-free, so a region it names
     // need not be the region's value in the cases the slot is read in (recheck-r4 C1: tw-dev-atom-v); ResolveAt reads it as an operand.
     // Value is null only where dev's reading is null. Memoized per root and weakest cases (positionReads), since a region read in turn
-    // takes the position it is read at.
+    // takes the position it is read at; NoAnswer checks each region part before the memo, so MeetAt's n reads of a meet of n regions cost
+    // O(n^2) there (no counter).
     internal (BoundOrigin? Value, bool Exact, bool Differs) PositionValue(BoundOrigin origin, RegionPosition position, ExecutableBody body)
     {
         var count = origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1;
@@ -570,7 +571,7 @@ public sealed partial class Binding
 
         // The binder whose premises SameIn reads: the first region part's. Harmless for a meet: every region part is a region of `body`,
         // and SameIn compares values over fixed atoms only (Unresolved), whose premises (the contract's and the case's pair layers') every
-        // binder in `body` sees alike.
+        // binder in `body` sees alike. Every caller reads a region of `body` or a meet naming one (Resolve checks RegionIn first).
         Koto Binder()
         {
             for (var i = 0; i < count; i++)
@@ -581,7 +582,7 @@ public sealed partial class Binding
                 }
             }
 
-            return origin.Binder!;
+            throw new InvalidOperationException("A published position's read names a region of the body (InternalInvariant; PLAN G1801).");
         }
     }
 
@@ -865,13 +866,13 @@ public sealed partial class Binding
     // comparison keeps dev's reading, so the limit fires only where values over fixed atoms are not shown one Origin.
     private bool Unresolved(BoundOrigin value) => HasLocalRegion(value) || this.Rests(value);
 
-    // SPEC 8.15.2, 15.6.5, 15.3.6 (DECISIONS R7-M249, R7-M251): whether `value`, a region's value in the case whose borrows are `borrows`
-    // (PositionValue's CaseValue), is its value in every case containing that one, each judged from its own premises: every source of a
-    // call's open region (LocalRegionSources) or upper entry of a region variable's row (CandidateEntries) absent there is proven, in the
-    // case where it appears, to outlive `value`, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does).
-    // Null where such an entry, or `value` beside one, is unresolved (Unresolved), which PositionValue reads as dev's reading. A lower
-    // row's value is one in every such case already (CaseValue
-    // requires LowerEnds' `every`); a published value is one entry. The solver is pure (PLAN G74), so the entries read stay as they are.
+    // SPEC 8.15.2, 15.6.5, 15.3.6 (DECISIONS R7-M249, R7-M251, R7-M<m4>): whether `value`, the value of `origin` or of a meet with `origin`
+    // an operand in the case whose borrows are `borrows` (PositionValue's ValueIn, Weakest), is that value in every case containing that
+    // one, each judged from its own premises: every source of a call's open region (LocalRegionSources) or upper entry of a region
+    // variable's row (CandidateEntries) absent there is proven, in the case where it appears, to outlive `value`, so the meet there is
+    // `value` (`(a and b) outlives c` exactly when each operand does). Null where such an entry, or `value` beside one, is unresolved
+    // (Unresolved), which PositionValue reads as dev's reading. A lower row's value is one in every such case already (ValueIn requires
+    // LowerEnds' `every`); a published value is one entry. The solver is pure (PLAN G74), so the entries read stay as they are.
     private bool? OneValueAbove(BoundOrigin origin, ulong borrows, BoundOrigin value)
     {
         var (binder, entries) = (origin.Binder!, this.valueAtoms);
@@ -884,7 +885,7 @@ public sealed partial class Binding
             }
             else if (this.CandidateEntries(origin, this.PairBinderMask(binder) & ~borrows, entries).Reading != OriginVariance.Covariant)
             {
-                return true; // a lower row: CaseValue read it as its `every`
+                return true; // a lower row: ValueIn read it as its `every`
             }
 
             var one = true;

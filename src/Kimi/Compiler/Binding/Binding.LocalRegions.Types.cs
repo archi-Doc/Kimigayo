@@ -500,8 +500,10 @@ public sealed partial class Binding
         // it against the meet's smaller value too. A meet one Origin there gives that Origin through its operands' values (the case with
         // every borrow has every entry, so an operand's case-free value gives the meet's exact one), but only under that case's premises:
         // OneValueAbove proves an absent entry at its own condition, so a meet exact through one borrow case's premise publishes, through a
-        // meet-only region's case-free value (OperandAt), an entry no premise proves in the other cases (tw-meet-prem; PLAN G1801 (14)'s
-        // kept part).
+        // meet-only region's case-free value (OperandAt), an entry no premise proves in the other cases (tw-meet-prem; tw-meet-2case, in
+        // two such meets). A region's one published Origin also serves its whole group and each meet group: where such a meet records
+        // nothing, ResolveAt publishes the region at its whole group's exact value at another weakest case, which the meet reads in the
+        // cases where that premise does not hold (tw-meet-prem-w). Both are PLAN G1801 (14)'s kept class-1 parts.
         BoundOrigin? MeetAt(BoundOrigin origin, MeetPosition meet)
             => this.PositionValue(meet.Meet, meet.Position, body).Differs && this.PositionValue(origin, meet.Position, body).Differs ? this.RegionLimit(origin) : null;
 

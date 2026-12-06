@@ -108,7 +108,10 @@ public sealed partial class Binding
     }
 
     // A meet of a Closure definition's signature in its Type's Origin arguments (ClosureArgumentOccurrence): each operand that is a
-    // definition argument as the Type's argument at its index (R4-M159: positional images, equal in number), any other kept.
+    // definition argument as the Type's argument at its index (R4-M159: positional images, equal in number), any other kept. Cost:
+    // O(k*A + k^2) per (argument, walk) for k operands and A arguments, paid by every reader of OriginArgumentOccurrence, the variance
+    // readers that read only Every.At too, which also allocate a MeetPosition wherever a meet names the target (RP8 measures time and
+    // allocations).
     private BoundOrigin ArgumentImage(BoundOrigin meet, BoundType definition, BoundType type)
     {
         var image = BoundOrigin.Static;
