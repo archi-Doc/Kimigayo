@@ -358,6 +358,15 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 4.3.1 Places, 10.5.1, 14.9.2 steps 1-2 (R7-M221): whether a decider judges a join's places, so that the join is never its
+    // whole's root: at a classified position (AtClassifiedPosition: its call's argument probe, or a result target that decides later
+    // reads its parts), or classified by its call (its Join record, ClassifiedByCall's or ConflictWaits', kept once the call selects:
+    // the selection judged the slot's places whole, WholeEvidence, or fixes them, step 1), as where DecideTaken decides a join whose
+    // only waiting parts were callables the take completed outside the probe (R7-M197). Until U4-J (R7-I2 d2 U34), a join under the
+    // probe that is not its control flow decides without waiting, and no decider judges its places (u4-tup's open class 1).
+    private bool JudgedByDecider(Koto join)
+        => this.AtClassifiedPosition(join, CallableTarget(join)) || this.RecordedPart(join).Kind == PartKind.Join;
+
     // SPEC 10.5.1, 12.3, 14.9.2: the default of a Literal part; a control-flow one takes its first literal source's, which every other
     // source must fit once it applies.
     private BoundType? PartDefault(Koto part, BindingScope scope)

@@ -760,7 +760,7 @@ public sealed partial class Binding
 
         if (this.acquisitionFailure is { } acquisition)
         {
-            this.FailAcquisition(call, acquisition.Kind, acquisition.Place, acquisition.Object, unresolved: true);
+            this.RecordNumberedPending(call, acquisition.Kind, this.AcquisitionRecord(call, acquisition.Kind, acquisition.Place, acquisition.Object));
             formed = false;
             return;
         }

@@ -226,7 +226,8 @@ public sealed partial class Binding
         this.RecordConstraint(
             source.Iterable,
             proof,
-            proof != ConstraintProof.Error && IsRangeShape(subject) ? [new(ProblemFactKind.Related, this.FactSite(entry.Declaration), 2), this.PropositionFact(source.Iterable, proposition)] : []);
+            proof != ConstraintProof.Error && IsRangeShape(subject) ? [new(ProblemFactKind.Related, this.FactSite(entry.Declaration), 2), this.PropositionFact(source.Iterable, proposition)] : [],
+            BindingState.Invalid);
         return Complete(source, null);
     }
 
