@@ -234,11 +234,7 @@ public sealed partial class Binding
                     same &= b.WitnessMap.TryGetValue(witness.Identity, out var otherWitness) && ReferenceEquals(witness.Implementation, otherWitness.Implementation) && this.SameFunctionWitness(witness.Function, otherWitness.Function, scope, a.Use);
                 }
 
-                foreach (var binding in a.AssociatedStorage)
-                {
-                    same &= b.AssociatedStorage.TryGetValue(binding.Key, out var otherType) && this.SameConformanceType(binding.Value, otherType, scope, a.Use);
-                }
-
+                same &= this.SameResolvedAssociated(a, b, scope, a.Use);
                 for (var w = 0; w < a.PropertyWitnessStorage.Count; w++)
                 {
                     var x = a.PropertyWitnessStorage[w];
@@ -589,28 +585,9 @@ public sealed partial class Binding
             }
         }
 
-        foreach (var x in a.AssociatedStorage)
+        if (!this.SameResolvedAssociated(a, b, scope, site))
         {
-            var found = false;
-            foreach (var y in b.AssociatedStorage)
-            {
-                if (!this.SameNormalizedRequirement(x.Key, y.Key, scope, site))
-                {
-                    continue;
-                }
-
-                if (!this.SameConformanceType(x.Value, y.Value, scope, site))
-                {
-                    return false;
-                }
-
-                found = true;
-            }
-
-            if (!found)
-            {
-                return false;
-            }
+            return false;
         }
 
         foreach (var x in a.PropertyWitnessStorage)
@@ -624,6 +601,38 @@ public sealed partial class Binding
                 }
 
                 if (!this.SamePropertyWitness(x, y, scope, site))
+                {
+                    return false;
+                }
+
+                found = true;
+            }
+
+            if (!found)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // SPEC 8.9.2: the comparison of two paths' associated Types in `scope`: every associated Type `a` binds, `b` binds by a matching
+    // requirement (SameNormalizedRequirement) to a Type SameConformanceType proves one with it there. Both agreement checks call it, so
+    // the comparison has one copy.
+    private bool SameResolvedAssociated(BoundConformancePath a, BoundConformancePath b, BindingScope scope, QuerySite site)
+    {
+        foreach (var x in a.AssociatedStorage)
+        {
+            var found = false;
+            foreach (var y in b.AssociatedStorage)
+            {
+                if (!this.SameNormalizedRequirement(x.Key, y.Key, scope, site))
+                {
+                    continue;
+                }
+
+                if (!this.SameConformanceType(x.Value, y.Value, scope, site))
                 {
                     return false;
                 }
