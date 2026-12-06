@@ -79,7 +79,7 @@ public sealed partial class Binding
         {
             NoInitProblem.LocalVar => "the declaration is not a local var",
             NoInitProblem.Holes => "the annotation contains a length or element Type hole",
-            NoInitProblem.Element => $"owner Scalar is not proven for element {DiagnosticTypeName(variable.TypeKoto!.BoundType!.Components[0])}",
+            NoInitProblem.Element => $"owner Scalar is not proven for element {DiagnosticTypeName(HirTables.TypeOf(variable.TypeKoto!)!.Components[0])}",
             _ => "the declaration requires an explicit fixed-array Type annotation",
         };
         directive.ReportIn(store, problem.Requirement, problem.Code, evidence: [text], related: [("declaration", variable.TypeKoto ?? variable.NameKoto, "declaration requiring initialization")]);
@@ -88,7 +88,7 @@ public sealed partial class Binding
     // SPEC 8.7.3: an object form, creation, cast or runtime test over a Type that opts out of ObjectPayload, naming and relating the
     // declaration that opts out (FailObjectPayload).
     private static void ReportObjectPayload(Koto use, DiagnosticCollection? store, in BindingProblem problem, Koto declaration)
-        => use.ReportIn(store, problem.Requirement, problem.Code, declaration.BoundSymbol!.Name, related: [("declaration", declaration, "declaration opting out of ObjectPayload")], condition: problem.Condition);
+        => use.ReportIn(store, problem.Requirement, problem.Code, HirTables.Symbol(declaration)!.Name, related: [("declaration", declaration, "declaration opting out of ObjectPayload")], condition: problem.Condition);
 
     // SPEC 4.3.1: a local fixed-array annotation's closed reason, with the syntax that supplies or requires the evidence and the sides a
     // conflict compared (RecordArrayInference).
@@ -114,7 +114,7 @@ public sealed partial class Binding
     {
         var entry = this.compilation.SyntaxOf(this.FactOf(index, ProblemFactKind.Related)!.Value.Site);
         var subject = this.report.Constraint(this.FactOf(index, ProblemFactKind.Constraint)!.Value).Subject!;
-        var name = entry.BoundSymbol!.Name;
+        var name = HirTables.Symbol(entry)!.Name;
         var evidence = (BindingFailure)problem.Requirement.Kind == BindingFailure.UnsatisfiedConstraint
             ? new object?[] { DiagnosticTypeName(subject), name, DiagnosticTypeName(subject.Components[0]), DiagnosticTypeName(subject.Components[1]) } : null;
         node.ReportIn(store, problem.Requirement, problem.Code, evidence: evidence, related: [("entry", entry, name)], condition: problem.Condition);

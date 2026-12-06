@@ -126,7 +126,7 @@ public sealed partial class Binding
                 return this.SlotsStated(node);
             case HirOp.Name:
                 return HirTables.Symbol(node) is { } symbol &&
-                    (HirTables.Meaning(node) is not null || (symbol.Kind == BindingSymbolKind.Function && node.BindingState == BindingState.Resolved) ||
+                    (HirTables.Meaning(node) is not null || (symbol.Kind == BindingSymbolKind.Function && HirTables.State(node) == BindingState.Resolved) ||
                         this.FailedField(node)) &&
                     (symbol.Kind != BindingSymbolKind.Storage || (symbol.Declaration is { } property && HirTables.Symbol(property) is not null));
             default:
@@ -221,7 +221,7 @@ public sealed partial class Binding
     {
         var type = symbol.Kind == BindingSymbolKind.Storage
             ? symbol.Scope.Owner is PropertyAccessorKoto accessor ? Accessor(accessor).SelfSymbol?.Type : null
-            : (node as MemberAccessKoto)?.Left.BoundType;
+            : node is MemberAccessKoto access ? HirTables.TypeOf(access.Left) : null;
         while (TyCtxt.Layer(type, out var below, out _) != HirPlaceKind.Value)
         {
             type = below;

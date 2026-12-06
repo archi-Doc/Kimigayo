@@ -396,14 +396,14 @@ public sealed partial class Binding
 
         if (function is not null)
         {
-            if (Contains(function.BoundSymbol?.Type))
+            if (Contains(HirTables.Symbol(function)?.Type))
             {
                 return true;
             }
 
             for (var i = 0; i < function.Parameters.Count; i++)
             {
-                if (Contains(function.Parameters[i].Type.BoundType))
+                if (Contains(HirTables.TypeOf(function.Parameters[i].Type)))
                 {
                     return true;
                 }
@@ -487,7 +487,7 @@ public sealed partial class Binding
         var parameter = length.Parameter;
         if (parameter is not null && ReferenceEquals(parameter.Scope.Owner, from))
         {
-            parameter = to.BoundSymbol!.Schema!.GenericSlots[parameter.Slot].Symbol;
+            parameter = HirTables.Symbol(to)!.Schema!.GenericSlots[parameter.Slot].Symbol;
         }
 
         return this.InternLength(length.Operation, length.Value, parameter, this.CorrespondingLength(length.Left, from, to), this.CorrespondingLength(length.Right, from, to), length.Values);
@@ -630,7 +630,7 @@ public sealed partial class Binding
         }
         else if (syntax is IdentifierNameKoto or MemberAccessKoto or TypeSemanticsKoto { Type: null })
         {
-            if (!ReferenceEquals(this.BindLengthName(syntax, scope), type) || syntax.BoundSymbol is not { } symbol || syntax.BindingFailure != BindingFailure.None)
+            if (!ReferenceEquals(this.BindLengthName(syntax, scope), type) || HirTables.Symbol(syntax) is not { } symbol || syntax.BindingFailure != BindingFailure.None)
             {
                 return false;
             }
@@ -654,7 +654,7 @@ public sealed partial class Binding
                 {
                     // Bind a forward static initializer with its declared Type first.
                     // Its ordinary arithmetic Types must remain fixed during evaluation.
-                    if (variable.BindingState != BindingState.Resolved)
+                    if (HirTables.State(variable) != BindingState.Resolved)
                     {
                         this.BindNode(variable, symbol.Scope);
                     }

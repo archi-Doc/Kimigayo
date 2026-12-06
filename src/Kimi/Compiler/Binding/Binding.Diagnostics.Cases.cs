@@ -223,7 +223,7 @@ public sealed partial class Binding
     // for a Place whose Type has no pair layer.
     private ulong? AcquisitionCaseMask(Koto place)
     {
-        if (place.BoundType is not { ContainsPairLayer: true } type)
+        if (HirTables.TypeOf(place) is not { ContainsPairLayer: true } type)
         {
             return null;
         }
