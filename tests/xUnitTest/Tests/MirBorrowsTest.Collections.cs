@@ -362,12 +362,11 @@ public sealed partial class MirBorrowsTest
                 """));
 
     // V16 "F8 updates" (A3 6.3; the A5 Step 2 plan's 2d-7): N updates under a live shared Loan of a disjoint Field (N = 10, 20, 30), each
-    // variant one F8 form: compound assignment, increment, a whole-value replace, a swap of two disjoint Fields and a guarded match whose
+    // variant one F8 form: compound assignment, a whole-value replace, a swap of two disjoint Fields and a guarded match whose
     // arm updates. Each update meets the same few live holders, so the work grows by equal steps: linear in N. A guard, not a regression:
     // no problem arises.
     [Theory]
     [InlineData("compound", "    x += {1}\n    p.b += x\n")]
-    [InlineData("increment", "    x++\n    p.b++\n")]
     [InlineData("replace", "    Kimi.Intrinsics.replace(p.b@uniq, with: x + {0})\n")]
     [InlineData("swap", "    Kimi.Intrinsics.swap(q.a@uniq, q.b@uniq)\n    p.b += q.a\n")]
     [InlineData("match", "    match o\n        .Some(let n) if n > {0} => p.b += 1\n        _ => ()\n")]
@@ -384,7 +383,7 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void AWarmF8UpdateAllocatesNothing()
     {
-        var c = MirBuildTest.Compile(Prelude + UpdateChainHead + "    x += 1\n    p.b += x\n    x++\n    p.b++\n    Kimi.Intrinsics.replace(p.b@uniq, with: x)\n" +
+        var c = MirBuildTest.Compile(Prelude + UpdateChainHead + "    x += 1\n    p.b += x\n    x += 1\n    p.b += 1\n    Kimi.Intrinsics.replace(p.b@uniq, with: x)\n" +
             "    Kimi.Intrinsics.swap(q.a@uniq, q.b@uniq)\n    match o\n        .Some(let n) if n > 0 => p.b += 1\n        _ => ()\n    inspect(r)\n");
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);

@@ -150,7 +150,6 @@ public class ClosureReceiverClassificationTest
     [InlineData("        w.q -= 1\n", true)]
     [InlineData("        w.q = 1\n", true)]
     [InlineData("        w.q = w.q + 1\n", true)]
-    [InlineData("        w.q++\n", true)]
     [InlineData("        (w.q) += 1\n", true)]
     [InlineData("        var g = func [w] () -> ()\n            w.q += 1\n        g()\n", true)]
     [InlineData("        w.v += w.q\n", true)]

@@ -34,7 +34,7 @@ public class ContextualClosureTest(ITestOutputHelper output)
     [Theory]
     [InlineData("let text = \"owned\"\nlet f: () -> bool = func [text] () => text == \"owned\"")]
     [InlineData("let n = 7\nlet f: () -> i32 = func [n@ref] () => n + 1")]
-    [InlineData("let n = 7\nlet f: () -> i32 = func [var n] () => ++n")]
+    [InlineData("let n = 7\nlet f: () -> i32 = func [var n] () -> i32\n    n += 1\n    return n")]
     [InlineData("let text = \"owned\"\nlet f: () -> string = func [text@move] () => text@move")]
     [InlineData("let text = \"owned\"\nlet f: () -> bool = func [text@move] () => text == \"owned\"\nConsole.writeLine(text)")]
     public void CommonConversionPreservesCaptureAndReceiverRules(string source)
@@ -48,7 +48,7 @@ public class ContextualClosureTest(ITestOutputHelper output)
     // SPEC 15.2.3: an Owned failure is a Constraint record whose Note names the cause; the receiver conditions stay Type mismatches,
     // shown by their sides.
     [InlineData("let n = 7\nlet f: () -> i32 = func [n@ref] () => n + 1", "Owned environment", "UnsatisfiedConstraint_Kd")]
-    [InlineData("let n = 7\nlet f: () -> i32 = func [var n] () => ++n", "expected () -> i32, found closure () -> i32")]
+    [InlineData("let n = 7\nlet f: () -> i32 = func [var n] () -> i32\n    n += 1\n    return n", "expected () -> i32, found closure () -> i32")]
     [InlineData("let text = \"owned\"\nlet f: () -> string = func [text@move] () => text@move", "expected () -> string, found closure () -> string")]
     [InlineData("let n = 7\nlet outer: () -> (() -> i32) = func [n] () => func [n@move] () => n", ", found closure () -> ")]
     public void ErasureFailuresExplainTheFailedContract(string source, string cause, string code = "TypeMismatch_Kd")

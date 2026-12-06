@@ -96,7 +96,6 @@ public class ElementParameterMoveEmissionTest
     [InlineData("a.0 = \"new\"")]
     [InlineData("a = (\"new\", 1)")]
     [InlineData("a.1 += 1")]
-    [InlineData("++a.1")]
     public void ParametersRemainImmutable(string statement)
     {
         var c = MinimalEmissionTest.Analyze("func f(a: (string, i32))\n    let moved = a.0@move\n    " + statement + "\nf((\"first\", 0))");

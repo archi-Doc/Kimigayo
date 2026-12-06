@@ -168,13 +168,14 @@ public class PathCapabilityDiagnosticTest
         "    public var h: obj/Holder = Holder.init()@obj\n    public var fns: Array<() -> i32> = [func [] () => 3]\n" +
         "    public var oc: obj/((i32) -> i32) = Kimi.Intrinsics.makeObj<(i32) -> i32>(func [] (k: i32) => k)\n" +
         "    public var rcf: rc/((i32) -> i32) = Kimi.Intrinsics.makeRc<(i32) -> i32>(func [] (k: i32) => k)\n" +
-        "    public var ex = (func [] (k: i32) => func [var k] () -> i32 => ++k)(0)\n" +
-        "    public let fixedEx = (func [] (k: i32) => func [var k] () -> i32 => ++k)(0)\n" +
-        "    public var exs = [(func [] (k: i32) => func [var k] () -> i32 => ++k)(0)]\n" +
-        "    public let fixedExs = [(func [] (k: i32) => func [var k] () -> i32 => ++k)(0)]\n" +
+        "    public var ex = (func [] (k: i32) => func [var k] () -> i32 => bumped(k@uniq))(0)\n" +
+        "    public let fixedEx = (func [] (k: i32) => func [var k] () -> i32 => bumped(k@uniq))(0)\n" +
+        "    public var exs = [(func [] (k: i32) => func [var k] () -> i32 => bumped(k@uniq))(0)]\n" +
+        "    public let fixedExs = [(func [] (k: i32) => func [var k] () -> i32 => bumped(k@uniq))(0)]\n" +
         "    public var guarded: i32 = 0\n        private set\n    public var custom: i32 = 0\n" +
         "        set(value: i32) -> () => State.counter = value\n    public computed calc: i32\n        get() -> i32 => 1\n" +
-        "    public computed cpt: Point\n        get() -> Point => Point.init()\n    public func glook(x: ref/i32) -> i32 => x@follow\n    public func bump()\n";
+        "    public computed cpt: Point\n        get() -> Point => Point.init()\n    public func glook(x: ref/i32) -> i32 => x@follow\n" +
+        "    public func bumped(n: uniq/i32) -> i32\n        n@follow += 1\n        return n@follow\n    public func bump()\n";
 
     [Theory]
     [InlineData("var values: Array<string> = [\"a\"]\nlet view = values[..]\nlet m = view[0]@move", DiagnosticCode.SharedPathAccess_Kd)]
@@ -544,9 +545,9 @@ public class PathCapabilityDiagnosticTest
     // program with no record and a Library build generates the function that writes.
     [Theory]
     [InlineData("field", "func f()\n    tw().v = 1\n    tw().q = 1\n    tw().s = 1\n")]
-    [InlineData("update", "func f()\n    tw().v += 1\n    tw().q += 1\n    tw().s += 1\n    tw().v++\n    ++tw().q\n    tw().s++\n")]
+    [InlineData("update", "func f()\n    tw().v += 1\n    tw().q += 1\n    tw().s += 1\n")]
     [InlineData("nested", "func f()\n    tw().pt.x = 1\n    tw().pr.0 = 1\n    (tw()).v = 1\n")]
-    [InlineData("elements", "func f(i: isize)\n    pair().0 = 1\n    fixed()[0] = 1\n    fixed()[0]++\n    fixed()[i] = 1\n    array()[0] += 1\n    (1, 2).0 = 5\n")]
+    [InlineData("elements", "func f(i: isize)\n    pair().0 = 1\n    fixed()[0] = 1\n    fixed()[0] += 1\n    fixed()[i] = 1\n    array()[0] += 1\n    (1, 2).0 = 5\n")]
     [InlineData("replace", "func strs() -> [1 of string] => [\"old\"]\nfunc f()\n    strs()[0] = \"new\"\n    tw().pt = Pt.init()\n")]
     [InlineData("copy", "func f()\n    let c = Tc.init()\n    c@copy.v = 1\n    c@copy.v += 1\n")]
     [InlineData("getter_copy", "struct Gc\n    public var a: Tc = Tc.init()\n        get() -> Tc => storage\n    public init() => ()\nfunc gc() -> Gc => Gc.init()\nfunc f()\n    gc().a@copy.v = 1\n    gc().a = Tc.init()\n")]

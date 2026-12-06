@@ -1044,7 +1044,7 @@ public class ForeignEmissionTest
                     pairs[1].first = 9
                     (*pick(pairs)).second += 5
                     pairs[1].second = (*pairs).second
-                    (*pairs).first++
+                    (*pairs).first += 1
                     let whole = *pairs
                     let next = pairs[1]
                     require whole.first == 8 and whole.second == 1234567890128 else => $abort("fields")
@@ -1131,7 +1131,7 @@ public class ForeignEmissionTest
                             grid[0][i][j] = (i * 2 + j)@u16
                             j += 1
                         i += 1
-                    grid[0][1][0]++
+                    grid[0][1][0] += 1
                     let tuple = *p
                     let square = *grid
                     require tuple.1[0] == 21 and tuple.1[1] == 5 and tuple.1[2] == 7 else => $abort("tuple")

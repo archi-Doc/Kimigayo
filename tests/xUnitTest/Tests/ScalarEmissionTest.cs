@@ -13,9 +13,9 @@ public class ScalarEmissionTest
     {
         { "Counter", Counter, "tick\ntick\ntick\ndone\n", 0 },
         { "Minimum", "var x: i32 = -2147483648\nif x < 0 => Console.writeLine(\"ok\")", "ok\n", 0 },
-        { "Short", "var x = 0\nif false and x++ > 0 => Console.writeLine(\"bad\")\nif true or x++ > 0 => Console.writeLine(\"ok\")\nif x == 0 => Console.writeLine(\"zero\")", "ok\nzero\n", 0 },
+        { "Short", "func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar x = 0\nif false and take(x@uniq) > 0 => Console.writeLine(\"bad\")\nif true or take(x@uniq) > 0 => Console.writeLine(\"ok\")\nif x == 0 => Console.writeLine(\"zero\")", "ok\nzero\n", 0 },
         { "NestedShort", "var x = 1\nif (x == 1 and (x + 1 == 2 or false)) and true => Console.writeLine(\"ok\")", "ok\n", 0 },
-        { "Order", "var x = 2\nlet y = x + x++\nif y == 4 and x == 3 => Console.writeLine(\"ok\")", "ok\n", 0 },
+        { "Order", "func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar x = 2\nlet y = x + take(x@uniq)\nif y == 4 and x == 3 => Console.writeLine(\"ok\")", "ok\n", 0 },
         { "LongLoop", "var x = 0\nwhile x < 1000000\n    x += 1\n    if x < 1000000 => continue\n    exit\n    Console.writeLine(\"dead\")\nif x == 1000000 => Console.writeLine(\"ok\")", "ok\n", 0 },
         { "ConditionalLocal", "var flag = true\nif flag\n    var x: i32\n    if flag => x = 2\nConsole.writeLine(\"ok\")", "ok\n", 0 },
         { "OverflowAdd", "var x = 2147483647\nx = x + 1\nConsole.writeLine(\"bad\")", string.Empty, 1 },

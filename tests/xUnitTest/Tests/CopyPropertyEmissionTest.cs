@@ -155,7 +155,6 @@ public class CopyPropertyEmissionTest
     [Theory]
     [InlineData("s.point.x = 9")]
     [InlineData("s.point.x += 9")]
-    [InlineData("++s.point.x")]
     [InlineData("let edit = s.point.x@uniq")]
     [InlineData("s.point.update()")]
     public void RejectsWritesIntoGetterOwnedDescendants(string operation)

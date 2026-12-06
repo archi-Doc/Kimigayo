@@ -138,7 +138,6 @@ public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)
     // designates no Place or Property access (a call result) has no read Type, so its route rests on that record.
     [Theory]
     [InlineData("func f(u: i32, n: i32) -> ()\n    u += n\n", "InvalidAssignment_Kd")]
-    [InlineData("func f(n: i32) -> ()\n    n++\n", "InvalidAssignment_Kd")]
     [InlineData("func f(items: uniq/Array<i32>, n: i32) -> ()\n    for item in items\n        item += n\n", "ExclusiveBindingAssignment_Kd")]
     [InlineData("struct S\n    public var v: i32 = 0\nfunc f(s: ref/S) -> ()\n    s.v += 1\n", "SharedPathAccess_Kd")]
     [InlineData("func f(u: ref/i32 during a, v: ref/i32 during a) -> ()\n    u = v\n", "InvalidAssignment_Kd")]

@@ -143,8 +143,8 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
                 a ^= 2
                 a <<= 1
                 a >>= n
-                a++
-                --a
+                a += 1
+                a -= 1
                 let m = w % w
                 let s = w << n
                 let t = (m ^ s)@u8

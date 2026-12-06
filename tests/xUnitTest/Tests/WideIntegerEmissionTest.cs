@@ -70,7 +70,7 @@ public class WideIntegerEmissionTest
     {
         var signed = type == "i128";
         var source = $"func snapshot(x: {type}) -> {type}\n    var result = x\n    defer => result = 0\n    return result\n" +
-            $"var x: {type} = 9\nx += 3\nx -= 2\nx *= 2\nx |= 4\nx &= 6\nx ^= 3\nx <<= 1\nx >>= 1\nlet old = x++\n++x\nlet current = --x\nx--\n" +
+            $"var x: {type} = 9\nx += 3\nx -= 2\nx *= 2\nx |= 4\nx &= 6\nx ^= 3\nx <<= 1\nx >>= 1\nlet old = x\nx += 1\nx += 1\nx -= 1\nlet current = x\nx -= 1\n" +
             $"let low: {type} = {minimum}\nlet high: {type} = {maximum}\nlet top: {type} = 1 << 127\nvar choice = true\nlet phi = if choice => snapshot(high) else => low\n" +
             $"if x == 7 and old == 7 and current == 8 and low < high and high > low and high >= high and low <= low and (top >> 127) == {(signed ? "-1" : "1")} and phi == high and snapshot(low) == low => Console.writeLine(\"ok\")";
         ScalarEmissionTest.EmitFixture("WideOperations" + type, source, "ok\n");
