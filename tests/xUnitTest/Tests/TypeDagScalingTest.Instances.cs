@@ -402,4 +402,48 @@ public partial class TypeDagScalingTest
             _ => text.ToString(),
         };
     }
+
+    public partial class AllocationTests
+    {
+        // O-639 (e) S1-R (PLAN G1810; SPEC 15.6.4, 8.2.3): the callables `b.get()`'s premises hand get's body (HandedSignatures) under k
+        // user Contracts `A{i}<Rhs>` whose Output P makes Self: get's walk reaches `T.(A{i}<T>).Output` through each requirement
+        // signature, each identical to T in get's view, so it walks T once and hands each signature once. At k = 2 and 4, the cold call's
+        // allocation, and the identity work it adds (IdentityMateWork + ClosureIndexWork) with the Types it interns, each at most 3 times
+        // its k = 2 value: after S1-R 47,128 and 82,224 bytes, work 7 and 11, Types 26 and 52. Before, the walk walked every chain of
+        // distinct Outputs (5 at k = 2, 65 at k = 4), each with its premise request: 295,128 and 28,645,624 bytes, work 89 and 16,063,
+        // Types 242 and 22,804.
+        [Fact]
+        public void AHandedWalkReachesIdenticalTypesOnce()
+        {
+            int[] sizes = [2, 4];
+            var (work, types) = (new long[sizes.Length], new long[sizes.Length]);
+            var retentions = new CallRetention?[sizes.Length];
+            var bytes = AllocationMeasurement.MeasureSeries(sizes.Length, i =>
+            {
+                var c = MirBuildTest.Compile(HandedIdentities(sizes[i]));
+                Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+                var g = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "g");
+                var call = KotoTree.Walk(g).OfType<InvocationKoto>().Single().CallOf()!;
+                return () =>
+                {
+                    var (before, interned) = (c.Binding.IdentityMateWork + c.Binding.ClosureIndexWork, c.Types.TypeCount);
+                    retentions[i] = c.Types.Retains(call.Target, c.Types.SubstOf(call), g.SymbolOf(), []);
+                    (work[i], types[i]) = (c.Binding.IdentityMateWork + c.Binding.ClosureIndexWork - before, c.Types.TypeCount - interned);
+                };
+            });
+            var measured = $"bytes {string.Join(", ", bytes)}; work {string.Join(", ", work)}; Types {string.Join(", ", types)} at k = 2, 4";
+            TestContext.Current.TestOutputHelper?.WriteLine(measured);
+            Assert.All(retentions, static x => Assert.NotNull(x));
+            Assert.True(bytes[1] <= 3 * bytes[0] && work[1] + types[1] <= 3 * (work[0] + types[0]), measured);
+        }
+
+        // k Contracts A{i}<Rhs>, each with an Output and one requirement, P refining Copy, Owned and every A{i}<Self> with its Output
+        // Self (valid: SPEC 8.3.2, 8.4.3), and s1-retb's Box and g.
+        private static string HandedIdentities(int k)
+            => string.Concat(Enumerable.Range(0, k).Select(static i => $"contract A{i}<Rhs>\n    associate Output\n    func op{i}(self: ref/Self, right: ref/Rhs) -> Self.Output\n")) +
+                $"contract P: Copy, Owned, {string.Join(", ", Enumerable.Range(0, k).Select(static i => $"A{i}<Self>"))}\n" +
+                string.Concat(Enumerable.Range(0, k).Select(static i => $"    Self.(A{i}<Self>).Output is Self\n")) +
+                "struct Box<T>\n    T is P\n    public let value: T\n    public init(value: T)\n        self.value = value\n" +
+                "    public func get(self: ref/Self) -> T\n        return self.value\nfunc g<U>(b: Box<U>) -> U\n    U is P\n    return b.get()\npublic func main() => ()\n";
+    }
 }
