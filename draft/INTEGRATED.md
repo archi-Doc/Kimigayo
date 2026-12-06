@@ -1598,6 +1598,12 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   R7-M197 to R7-M201, R7-M203, R7-M204, R7-M207, R7-M209 to R7-M211, R7-M213, R7-M214); N6 and P7 are done, P9's units are done, P3
   keeps g and P11 keeps P11e. §10.1 item 2, §5.1's P7 and X1 rows, §6 and §0 name `EnclosingInstance`'s group-static Closure member
   as P42's (the owner's O-617 (a), D-1553). No SPEC or IMPL text. Nothing frozen.
+- Revision 161 (2026-12-06, plan §14; R7's landed Back units, closing D row 2, the Back's census
+  `artifacts/units/b-census-1206/startable.md` row R1 on dev 3b45464e3): §5.1's N5, P3, P11, T2, T3 and E3 rows and §5.0's T3 row
+  record their landings (DECISIONS R7-M75, R7-M152's R7-N5r amendment, R7-M226, R7-M227, R7-M229, R7-M234, R7-M236, R9-M37; BU-216
+  amended); N5, P11, T2, T3 and E3 are done and P3 keeps g's rest behind R7-C2 b3 and G382.
+  §5.0's and §5.1's N1 rows and §5.1's N3c row record N1's parts and N3c (BU-122, BU-131, BU-226, BU-238, BU-239, BU-144,
+  BU-151, BU-160, BU-185, BU-249, BU-247, R7-M231, R7-M239); N1 and N3c are done. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
