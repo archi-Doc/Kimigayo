@@ -12355,6 +12355,46 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Superseded in part by R5-M185's line of 2026-11-04 (the old limit's Unsupported_Kd is 1x).
   - Amended by BU-219 (PLAN G949, S1-r2 and S1-r1b): `CheckTransfers` scans the pass's modules (BU-81's line), so the library's rows
     only in the library pass (once per compilation from S1-1).
+  - Amended by G1566 (PLAN G1566; F's I2D2-22 (1), superseding I2D2-21 (2)'s "the HIR transfer check unchanged", and I2D2-24 and
+    I2D2-25 (W2); I2D2-28 and I2D2-29 ((iii-b): the Place a call's selection names rests on its record); 2026-12-06; Front's Binding,
+    designed on a Back seat; SPEC 14.9.2 steps 1 and 3, 10.2, 3.4.1, 3.5, 23.1.2): S4.
+    A selection, `do` or `loop` acquires each source by value when it is one value, directly or through the nested ones its source is
+    a source of (14.9.2 step 3: under every Target Result Type), or when step 1 gave it an owner Target (10.2 ¶1, "the sources of a
+    fixed Target Result Type", with 3.5: a Places-only selection is no one value, but at a given owner Target each source is acquired
+    there; W2 `let x: Array<i32> = if c => am else => bs`); then a bare Non-Copy Place source's `TransferRequired_Kd` is independent
+    of the selection's verdict and of its call. The fact is Join formation's, read in its pass: `Binding.AcquiresByValue(target)`, the
+    target's `ResultContext.AcquiresByValue`, which is `OneValue` (`HasLiteral` or `HasValue`: a literal or an owner value of a literal
+    form among its sources at any depth, written by the survey before the sources bind, whatever the join's later outcome; the survey
+    record's `OneValue`, which Materialization's join row reads, is the same fact) or, where step 1 gave the Target (`Inferred` false),
+    whether that Target is an owner Type (`OwnerResult`), read from what BeginResult writes: no survey runs under a given Target and no
+    state is added. S4's subject is a node published Syntax, neither failed nor resting (nor its Place inside any parentheses) that
+    is a result source (`ResultTarget`, the outermost of its parentheses) in Value Context (the selection row's own test: a discarded
+    selection's Target is Unit and its row takes no body) of
+    a chain of targets one of which acquires by value, replaced under an Error (its nearest ancestor with an Op other than Syntax is
+    an Error: an Error selection's bodies, an unselected call's held join), whose take by the selection's row (`ChildAdjust` with no
+    adaptation, the take S1 reads where the selection is published) is Move; it fails with `TransferRequired` through
+    FailAcquisition. A source a call's selection names as its absent spelling (the call's NoneApplicable acquisition record, R7-M95's D2: the call's record, located at the Place) rests on that record (RestOnPart: Invalid, no failure of its own; it records nothing), and S4's subject is neither failed nor resting (nor its Place inside any parentheses), so that acquisition is reported once, by the call (`takeAI(if c => [2] else => am)` and `takeAI(if c => [2] else => (am))` with `takeAI(x: Array<i32>)`). S1 and S4 are disjoint on the Op column, and a Place the call's selection names rests on its record, so no record is written twice; S4 asks the Adjust rule, as S2 asks
+    BareAcquire, so "must not decide an acquisition" stands. A Places-only selection at an inferred or borrow Target is not by value:
+    its sources' takes are its Target's (a dependent record), so S4 leaves them. The reason that no longer holds: the published
+    columns were S1's and S2's only subjects, and an Error's replaced region publishes no take, so a by-value selection's source
+    under an Error lost its independent record (ajn `takeAI(if c => [2.5] else => am)`, `takeAI(x: Array<i32>)`; Stop 3
+    `let j = if c => [1] else => (if d => am else => bs)` and its call form). Records added (independent only):
+    `TransferRequired_Kd` at ajn's `am` and its fill, parenthesized and `match` twins', adv-nest2's, Stop 3's and its call form's
+    `am` and `bs`, an unselected call's closure body's written-Type Place, and W2's `am` and `bs` (its misfit is the join's, at the
+    `if`); and a by-value source beside another failure of its call or join: `takeAI(if c => [2] else => bs)`'s `bs` (beside the call's selection record), `takeAI(if c => [2] else => (if d => am else => bs))`'s `am` and `bs` (beside the inner join's mismatch) and `takeAI(if c => [2] else => am, 1)`'s `am` (beside the arity record); under R7-I2 d2 U34, djn's `dm` and tjn's `tp`. (lit-n `let j = if c => 1 else => am`, the declared-Target twin
+    `let x: Array<i32> = if c => [2.5] else => am`, its declared-result form and its given `ref/U` form keep S1's record, as on
+    dev.) Acceptance unchanged (S4 needs an Error ancestor). Rejected: r0's held-join decision (DecideHeldJoins: a
+    held join typed with a Type its call never gave; Stop 3 and its call form stay lost); judging a kept operand by KeptAdjust (the
+    Error form's stand-in take: it never reaches a replaced source and adds dependent records, read-higher d1-d3); a HirTables column
+    or plan-row slot for one value (a second representation of the survey's fact, read only in its pass); re-running the survey at
+    Check (a re-derivation); widening `OneValue` to a given Target or running the survey under one (W2 is no one value; a second
+    representation, and early binding at every given-Target join). Not covered (no record added): an owner value the survey types as
+    evidence rather than as one value, that is a `string`, `bool`, `char` or Unit literal, a transfer `x@move`, a Case construction or
+    a call result (PLAN G443's item (1) widens the survey for call results only; S4 reads it unchanged; the rest is PLAN G1837's), a
+    take inside a replaced region decided without the Error (a discarded selection's Discard-Context takes in a replaced arm: dsc's
+    `am` and `bm` in `takeAI(match d` / `true => [2.5]` / `false` + block `if c => am else => bm`, `xs@move`, whose explicit transfer
+    records nothing; PLAN G1837), a labeled nested selection, a kept operand source, and a literal's elements (PLAN G1836).
+  - Rejected (r1.2): S4 reading its Error call's record or failure to skip the Place it names (F's I2D2-28 (i): another check's record read afterwards; it also loses a part the record does not name, P-two); failing the named Place (I2D2-28 (ii): the failed Place publishes a fact-less record of its own); a row or ResultContext state of the Places a call named (a second representation of the record's fact, a state steering S4); the call resting on its Place for S4 to record (a second copy of S4's domain at the call; it moves the record's node and, at a prepared root, its code).
 - **BU-88 The validator's Copy rule** (2026-11-03; R6-check Q8-3, after H1, BU-84; the owner's Q8 approval, R5-M23, design
   `draft/Sketches/R5 Step 0/Q8-package.md` §3.9; H0's division, R5-M182)
   - Rule and owner: `MirValidator`, the builder's one validator (`MirValidator.Rvalues.cs`, the operand visitor's `Operand`). A `Copy`
@@ -20573,8 +20613,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     which names array literal sources only. So twn, `kd64(if c => ["a": idf(1)] else => ["b": true])` with
     `kd64(x: ref/Dictionary<string, i64>)`, and twnv (`kdv(x: Dictionary<string, i64>)`) each keep one added dependent
     `NoApplicableOverload_Kd` at `idf(1)`, counted. A Dictionary row there would lose djn's independent `TransferRequired_Kd` at
-    `dm`, as the array path loses ajn's on dev. Removal condition: PLAN G1566 (one rule at `AwaitingAggregateSource`'s owner for
-    every aggregate source).
+    `dm`, as the array path loses ajn's on dev. Removal condition: PLAN G1566, met by BU-84 as amended by G1566 (S4 keeps a
+    by-value join's replaced sources' records, so routing a Dictionary source through its call loses none); R7-I2 d2 (PLAN
+    G394/G443) U34's H5 removes the path: G1566, then U34.
   - **Moves** (labels from SPEC first, `labels.md`; Q13, Q17; against dev 5b04b1bec, the final head 72b08cde6a, G980's merge of
     ecf316a65 after commit 4 0fc1ced6f1, which moves no record: its 83 CLI twins equal 68abe93440's):
     - class 1 fixed (invalid, accepted on dev): d2, d2r, d3, dn, d2gl, d2j (`AmbiguousBinding_Kd`); A4 (`UnboundTypeArgument_Kd`);
@@ -30824,6 +30865,12 @@ Closure row of `MirCases.Branch`).
       (`r: t/Node`, `t is objref or objuniq`), as counted records. `let h` over `obj/` (n2i1) keeps `InvalidAssignment_Kd`.
       Measured on commit 2 (G0 `u10b-cells.md`): exactly these 7; no acceptance move. Q5: src +13 -12 (net +1), tests +36 -20
       (net +16), total net +17.
+  - Amended by G1566 (PLAN G1566, F's I2D2-29 on I2D2-28's (iii); 2026-12-06; SPEC 15.1.5, 23.1.2): the Place a call's
+    NoneApplicable acquisition record names rests on that record (RestOnPart: Invalid, no failure of its own, so it records
+    nothing), only where the record is written (RecordSelection's guard), so CheckTransfers' S4 (BU-84 as amended by G1566), which
+    judges a held join's source left Replaced under its call, does not record that acquisition again. The record itself (the
+    call's, at the Place's span, its code and Take repair) is unchanged. RestOnPart's documented uses gain this one (its "reported
+    once" meaning, as a Limited reading's on RefuseProof's record).
 - **R7-M96 A nested signature's per-call relation is that signature's declaration row (R7-O3 O3-B c1, PLAN G216 (b)'s U-O3)**
   (Front, 2026-11-23; Major, an acceptance mover; Q-727, D-1206; design `front\notes\restart10\o3\design-o3.md` §6.2, §7.1, §8, §10
   (O3-B), the independent design review `o3\review-o3.md` ACCEPT WITH CONDITIONS (C1-C4, C7), F's rulings O3-1, O3-2 and O3-6 to O3-9;
