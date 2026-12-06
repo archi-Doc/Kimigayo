@@ -336,13 +336,16 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal BindingSymbol? RejectedSelfSignature { get; set; }
 
-    internal List<BoundWitness> WitnessStorage { get; } = new();
+    // The path's witness set (WitnessStores): the four stores below read through it; ResetPass clears it.
+    internal WitnessStores Stores { get; } = new();
 
-    internal Dictionary<BoundRequirement, BoundWitness> WitnessMap { get; } = new();
+    internal List<BoundWitness> WitnessStorage => this.Stores.Functions;
 
-    internal List<BoundPropertyWitness> PropertyWitnessStorage { get; } = new();
+    internal Dictionary<BoundRequirement, BoundWitness> WitnessMap => this.Stores.FunctionMap;
 
-    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyWitnessMap { get; } = new();
+    internal List<BoundPropertyWitness> PropertyWitnessStorage => this.Stores.Properties;
+
+    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyWitnessMap => this.Stores.PropertyMap;
 
     internal Dictionary<BoundRequirement, BoundType> AssociatedStorage { get; } = new();
 
@@ -454,10 +457,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.IsVerified = false;
         this.RejectedSelfSignature = null;
         this.Invalid = false;
-        this.WitnessStorage.Clear();
-        this.WitnessMap.Clear();
-        this.PropertyWitnessStorage.Clear();
-        this.PropertyWitnessMap.Clear();
+        this.Stores.Clear();
         this.Unsupported = false;
         this.Limit = null;
         this.Needed = false;
@@ -504,5 +504,27 @@ public sealed class BoundConformancePath : ICheckCause
         this.RootPath = null!;
         this.Premises = null;
         return this;
+    }
+}
+
+// SPEC 8.6.1 (the mapping fixed by the conformance), 8.6.2 (O-639 (e) A1e; DECISIONS R7-M<c>): one verification's witnesses, the
+// requirement-to-member mapping it proved with its Property operations. The path holds the certain view's set (read behind IsVerified).
+// Cleared in place.
+internal sealed class WitnessStores
+{
+    internal List<BoundWitness> Functions { get; } = new();
+
+    internal Dictionary<BoundRequirement, BoundWitness> FunctionMap { get; } = new();
+
+    internal List<BoundPropertyWitness> Properties { get; } = new();
+
+    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyMap { get; } = new();
+
+    internal void Clear()
+    {
+        this.Functions.Clear();
+        this.FunctionMap.Clear();
+        this.Properties.Clear();
+        this.PropertyMap.Clear();
     }
 }
