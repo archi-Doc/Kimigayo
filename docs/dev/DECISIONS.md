@@ -36242,6 +36242,43 @@ Replace with:
     Finality and 8.5.5, which use each binding as soon as the facts it depends on hold: it rejects mut-ref, own-ref and inf-x, which
     current SPEC accepts); a verdict enum beside `Invalid` and `IsVerified` (two states for one fact); a published round number per
     binding (r5's `EstablishedRound`: a schedule of its own beside Finality's held relation).
+- **R7-M251 A Closure's published slot whose region has no single exact Origin across Semantics cases is the located limit (the owner's O-653 (A), O-656 (A); PLAN G1801, G1812)** (Middle with the Front; 2026-12-05; Major, an acceptance narrowing; Q-1107, D-1702; design `artifacts/units/r5-case-c/design.md` r4, its recheck ACCEPT WITH CONDITIONS, the re-scope read `rescope.md` (SPLIT) and M's rulings 1-5; b3b69bfbf) SPEC 8.15.2, 15.3.6, 15.6.5, 15.8.2, 23.1. Builds on R7-M249 and R7-M247.
+  - **Rule.** RegionPosition's Pairs (OriginDeclarations' walk: `PairOccurrences`, the pair layers whose outer slot the occurrences are,
+    one per binder by its target symbol; a declared Type's Origin argument, a held slot and a Closure Type without a signature are
+    Unread) give each region of a Closure's body its occurrences' weakest cases, numbered by the body (WeakestCases: 0 where an
+    occurrence exists in every case, a binder's bit at a pair slot; a third, none or Unread is Many). At a contravariant or invariant
+    position PositionValue reads the region's value at each weakest case, exact only where it is the region's value in every case
+    containing that case (OneValueAbove: every entry absent there proven, where it appears, to outlive it; a caller's argument may differ
+    by case, RP17's tw-rp-arg-v) and the weakest values are one Origin (identity, or SameIn from the other case's premises; a third
+    Origin is not searched for). It publishes `(Value, Exact, Differs)`. LocalRegions.Types' ResolveAt reads a slot's whole Origin:
+    Differs is the located limit (RegionLimit, one owner with G1584 P1's `let` arm: `Unsupported_Kd` at the region's binder, a local's
+    declaration or the call forming an open region, and its Unbound image, which a use of the slot rests on); an Exact value's regions
+    are read in turn the same way. The walk also publishes `Operand`: some occurrence names the region inside a meet (a meet at the
+    slot, an argument that is one, or one in a Closure's signature). Such a region, a meet in a region's value and a dev-reading Value's
+    regions are read through OperandAt: Value, never the limit at its own position (the same region is still the limit where it is
+    another region's exact single-atom value, read whole at that region's position). A covariant or unused position, Many, no answer
+    yet, a weakest case with no value, and a comparison that would read an unresolved value (a region of the body, a pending atom, or an
+    Unbound atom resting on a failure) keep the earlier reading.
+  - **Reason.** tw-inv-o, tw-both-differ, tw-mix, tw-differ, tw-rp-arg, tw-rp-nest, tw-2b-differ, tw-2b-z, tw-call-opt,
+    tw-call-opt-var, tw-rp-argcall, tw-memo-ab and tw-memo-ba (I) were accepted: a published slot gave one Origin (the case-free meet,
+    or the case-0 value) where SPEC 8.15.2 gives the region a different value per case and 15.8.2 publishes one Origin per position.
+    tw-pub-inv (I) now gets its UnprovenOriginRelation_Kd; tw-inv-st's UnprovenOriginRelation_Kd at `u@move` becomes the limit (a
+    dependent, DECISIONS Q13); tw-inv-indep and tw-call-opt-indep keep both independent records beside it.
+  - **Narrowing (the owner's O-653 (A), O-656 (A)).** Ten V programs are the located `Unsupported_Kd` (STATUS, Semantics cases):
+    T1 tw-inv-differ-v, T2 tw-both-differ-v, tw-mix-v, tw-2b-differ-u, tw-differ-v, tw-call-opt-v, tw-rp-arg-v, tw-rp-argcall-v,
+    tw-2b-z-v and tw-rp-nest-v. The owner's other two, tw-inv-call and tw-call-differ-v, are accepted until PLAN G1801 (13) is fixed
+    (a direct pair parameter's source is recorded in every case, so the limit reads one value); O-656 (A) covers their move then. So is
+    a V program with incomparable weakest cases whose values are one third Origin (no program written; PLAN G1801 (15)).
+  - **Rejected.** (B) the earlier reading (accepts the I programs); (C) per-case Origins in a published Type (the removal condition,
+    PLAN G1812); the value at a weakest case without OneValueAbove (RP17: tw-rp-arg-v); an Origin-identity comparison (rejects
+    tw-pub-inv-v, tw-mix-w-v); comparing values that hold a region of the body (rejects tw-inv-var-v, tw-mix-var-v); the limit on a
+    meet operand (rejects tw-meet-op-v, tw-inv-meet-v, tw-meet-2b-v) or on a dev-reading value's region (rejects tw-dev-atom-v); the
+    whole-or-operand choice made in Resolve's Type parts (it misses a Closure's signature: tw-meet-op-v, tw-rp-meet-v); an operand
+    fact that requires every occurrence to be one (rejects a V program whose region is whole at one slot and an operand at another);
+    positionReads keyed by the region alone (the order of the slots decided tw-memo-ab's record); a binder compared by its pair layer's
+    whole Type (a Type comparison outside the judge, a C3c row); a shared helper with OriginInference's Conditional (it forms a
+    candidate, this tests one).
+  - **Removal.** PLAN G1812 (O-653 (C)). **Open.** PLAN G1801's kept parts.
 - **R7-M252 A comparison conjunct whose shorter end is a body inference variable is its body's row, and a row's every end is one the body's view classes (PLAN G1480)** (Middle, 2026-12-05; Binding; Major, an acceptance mover (Q17 class 2); Q-1109, D-1704; design `artifacts/units/g1480/design.md` r2, its review `review-design.md` (C2-C4), the recheck of the narrowing `recheck-r2.md` ACCEPT, M's rulings 1-4 `m-ruling.md`, the fix for RP17's tw-esc `fix-esc.md`; 5227520a0, 5d0dda524) SPEC 15.3.4, 15.3.6, 15.3.7, 15.6.1, 15.6.5. Supersedes in part R4-M222 (its Rule sentence on a conjunct whose longer end is no region, for a body inference variable at the shorter end) and amends its longer end (the every-end class); amends R7-M89 ("`LeavesBodyRows` keeps the one-way form").
   - **Rule.** `LeavesBodyRows` splits a condition its premises (J1 first, the owner's O-264 Q5 (a)) did not prove at its longer end
     into one conjunct per operand of a meet (SPEC 15.3.6). A conjunct is the body's row when RegionChain's test holds, read through
