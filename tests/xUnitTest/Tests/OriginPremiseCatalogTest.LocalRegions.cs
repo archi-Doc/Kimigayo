@@ -402,27 +402,28 @@ public partial class OriginPremiseCatalogTest
         { "pbmbx", "struct Holder<T>\n    public let item: T\n    public init(item: T) => self.item = item@move\n" + PathOuter + "    let t = Holder.init((p, p))\n    match t.item@copy\n        (let a, let b)\n" + RelatedAB + MergedEnd, "UnprovenOriginRelation_Kd@8:68" },
     };
 
-    // SPEC 15.6.1, 15.6.5, 8.15.2 (r5-case; the owner's O-264 Q5 (a), O-286 (a), J1): a comparison judges a region of the body at a
-    // condition's shorter end from its premises, a recorded bound of the region among them, and a bound is a premise only in the
-    // Semantics cases it exists in, since a relation is Proven only from premises that hold in every case that requires it. r is an
-    // inferred region, no body inference variable (SPEC 15.3.4), so the comparison neither solves nor bounds it (15.6.1, 15.3.7):
-    // where s is owner `o outlives r` is Unknown, the comparison's record at `idr`, and `r` is later read without o (15.6.1: a failed
-    // relation adds no constraint). The I rows were accepted before (R5/J1 read the entry in every case): r2-a, r2-b (probe-c2 round
-    // 2), tw-turn (a bound in turn through q's region), tw-meet (a meet at the shorter end, J1's own loop) and tw-nested (a Closure
-    // body's own region, its Condition numbered by that body); each -v twin adds `origin o outlives static` (V), and r2-ctl (V)
-    // requires `static outlives r`, a bound every case has.
+    // SPEC 15.6.1, 15.6.5, 8.15.2 (r5-case; the owner's O-264 Q5 (a), O-286 (a), O-655 (a), J1): a bound of a region of the body is a
+    // premise only in the Semantics cases it exists in, since a relation is Proven only from premises that hold in every case that
+    // requires it; where s is ref, w's well-formedness gives `o outlives static`, and c(x@move) bounds r by o. A comparison with a local
+    // region of its body at a condition's shorter end is a relation of the body (15.6.1; PLAN G1476, DECISIONS R7-M257): `o
+    // outlives r` bounds r by o in every case (15.4.4), so tw-turn (r's value in turn through q's region), tw-meet (a meet at the
+    // shorter end) and tw-nested (a Closure body's own region, its Condition numbered by that body) are V, rejected at `idr` before.
+    // A later use that requires r to outlive static then needs `o outlives static`, a premise only where s is ref: r2-a (g's `=> r`)
+    // and r2-b (`return r`) are I, the record at that use (at `idr` before; accepted before R5/J1 read the entry in every case,
+    // probe-c2 round 2). Each -v twin adds `origin o outlives static` (V), and r2-ctl (V) requires `static outlives r`, a bound every
+    // case has.
     public static TheoryData<string, string, string> ConditionalBoundRows => new()
     {
-        { "r2-a", Idr + CaseK + ") -> i32\n    s is owner or ref\n" + CaseBound + CaseH + CaseG + "    return 0\n", "UnprovenOriginContract_Kd@8:53" },
+        { "r2-a", Idr + CaseK + ") -> i32\n    s is owner or ref\n" + CaseBound + CaseH + CaseG + "    return 0\n", "UnprovenOriginRelation_Kd@9:53" },
         { "r2-a-v", Idr + CaseK + ") -> i32\n    s is owner or ref\n    origin o outlives static\n" + CaseBound + CaseH + CaseG + "    return 0\n", string.Empty },
-        { "r2-b", Idr + CaseK + ") -> ref/i32 during static\n    s is owner or ref\n" + CaseBound + CaseH + "    return r\n", "UnprovenOriginContract_Kd@8:53" },
+        { "r2-b", Idr + CaseK + ") -> ref/i32 during static\n    s is owner or ref\n" + CaseBound + CaseH + "    return r\n", "UnprovenOriginRelation_Kd@9:12" },
         { "r2-b-v", Idr + CaseK + ") -> ref/i32 during static\n    s is owner or ref\n    origin o outlives static\n" + CaseBound + CaseH + "    return r\n", string.Empty },
         { "r2-ctl", Idr + CaseK + ") -> i32\n    s is owner or ref\n" + CaseBound + "    let h: (ref/i32 during static) -> ref/i32 during r = idr\n" + CaseG + "    return 0\n", string.Empty },
-        { "tw-turn", Idr + CaseK + ") -> i32\n    s is owner or ref\n    var q = p\n    let c = func [q] (y: s/T during q) -> i32 => 0\n    q = p\n    let e = c(x@move)\n    var r = q\n" + CaseH + "    return 0\n", "UnprovenOriginContract_Kd@9:53" },
+        { "tw-turn", Idr + CaseK + ") -> i32\n    s is owner or ref\n    var q = p\n    let c = func [q] (y: s/T during q) -> i32 => 0\n    q = p\n    let e = c(x@move)\n    var r = q\n" + CaseH + "    return 0\n", string.Empty },
         { "tw-turn-v", Idr + CaseK + ") -> i32\n    s is owner or ref\n    origin o outlives static\n    var q = p\n    let c = func [q] (y: s/T during q) -> i32 => 0\n    q = p\n    let e = c(x@move)\n    var r = q\n" + CaseH + "    return 0\n", string.Empty },
-        { "tw-meet", Idr + CaseK + ", n: ref/i32) -> i32\n    s is owner or ref\n" + CaseBound + "    let h: (ref/i32 during o) -> ref/i32 during (r and n) = idr\n    return 0\n", "UnprovenOriginContract_Kd@8:61" },
+        { "tw-meet", Idr + CaseK + ", n: ref/i32) -> i32\n    s is owner or ref\n" + CaseBound + "    let h: (ref/i32 during o) -> ref/i32 during (r and n) = idr\n    return 0\n", string.Empty },
         { "tw-meet-v", Idr + CaseK + ", n: ref/i32) -> i32\n    s is owner or ref\n    origin o outlives static\n" + CaseBound + "    let h: (ref/i32 during o) -> ref/i32 during (r and n) = idr\n    return 0\n", string.Empty },
-        { "tw-nested", Idr + CaseK + ") -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o) -> i32\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        let h: (ref/i32 during o) -> ref/i32 during r = idr\n        return 0\n    return 0\n", "UnprovenOriginContract_Kd@9:57" },
+        { "tw-nested", Idr + CaseK + ") -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o) -> i32\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        let h: (ref/i32 during o) -> ref/i32 during r = idr\n        return 0\n    return 0\n", string.Empty },
         { "tw-nested-v", Idr + CaseK + ") -> i32\n    s is owner or ref\n    origin o outlives static\n    let f = func [p] (x2: s/T during o) -> i32\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        let h: (ref/i32 during o) -> ref/i32 during r = idr\n        return 0\n    return 0\n", string.Empty },
     };
 
