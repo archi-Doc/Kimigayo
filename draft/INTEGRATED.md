@@ -1598,6 +1598,34 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   R7-M197 to R7-M201, R7-M203, R7-M204, R7-M207, R7-M209 to R7-M211, R7-M213, R7-M214); N6 and P7 are done, P9's units are done, P3
   keeps g and P11 keeps P11e. §10.1 item 2, §5.1's P7 and X1 rows, §6 and §0 name `EnclosingInstance`'s group-static Closure member
   as P42's (the owner's O-617 (a), D-1553). No SPEC or IMPL text. Nothing frozen.
+- Revision 148 (2026-12-03, plan §14; the Front's unrecorded closings, F's census `artifacts/units/f-census-1203/startable.md` on dev
+  5d66094d85): §5.1's Z22, Z23 and Z9 rows read closed (Q-615, R7-M72; Q-564, BU-233 and R7-M59; R7-M148). The Y4 row records a, i, i2
+  and j (Q-911) and names its open phases. The E5 row records rest-0 and c2-0 (Q-876, Q-888; R7-M152). PLAN G1406 is removed (fixed by
+  R7-C2e2 e2-7, Q-865). No SPEC or IMPL text. Nothing frozen.
+- Revision 149 (2026-12-04, plan §14; R7-Y4 b landed, Q-1066, W-468): §5.1's Y4 row: b moves from open to landed. No SPEC or IMPL text.
+  Nothing frozen.
+- Revision 150 (2026-12-05, plan §14; R7-Y4 f landed, Q-1070, W-471): §5.1's Y4 row: f moves from open to landed; 26 Koto forwarding
+  members. No SPEC or IMPL text. Nothing frozen.
+- Revision 151 (2026-12-05, plan §14; R7-Y4 c1 landed, Q-1071, W-472): §5.1's Y4 row: c1 moves from open to landed; 16 Koto
+  forwarding members. No SPEC or IMPL text. Nothing frozen.
+- Revision 152 (2026-12-05, plan §14; R7-Y4 g landed, Q-1074, W-473): §5.1's Y4 row: g moves from open to landed; 15 Koto forwarding
+  members. No SPEC or IMPL text. Nothing frozen.
+- Revision 153 (2026-12-05, plan §14; R7-Y4 e landed, Q-1075, W-474): §5.1's Y4 row: e moves from open to landed; 13 Koto forwarding
+  members. No SPEC or IMPL text. Nothing frozen.
+- Revision 154 (2026-12-05, plan §14; R7-Y4 h landed, Q-1077, W-475): §5.1's Y4 row: h moves from open to landed; 8 Koto forwarding
+  members. No SPEC or IMPL text. Nothing frozen.
+- Revision 155 (2026-12-05, plan §14; R7-Y4 d landed, Q-1078, W-476): §5.1's Y4 row: d moves from open to landed; 4 Koto forwarding
+  members. No SPEC or IMPL text. Nothing frozen.
+- Revision 156 (2026-12-05, plan §14; the C plan's U10 landed, W-478): §5.1's Z6 row: closed with PLAN G148 (1) (F confirms; the C
+  plan). No SPEC or IMPL text. Nothing frozen.
+- Revision 157 (2026-12-05, plan §14; R7-Y4 s1 landed, Q-1080, W-481): §5.1's Y4 row: s1 moves from open to landed; HirTables.In. No
+  SPEC or IMPL text. Nothing frozen.
+- Revision 158 (2026-12-05, plan §14; R7-Y4 s2 landed, Q-1082, W-483): §5.1's Y4 row: s2 moves from open to landed; the HIR store on
+  the module's Kotonoha. No SPEC or IMPL text. Nothing frozen.
+- Revision 159 (2026-12-05, plan §14; R7-Y4 c2 landed, Q-1089, W-483): §5.1's Y4 row: c2 moves from open to landed; MIR designates a
+  Property write target through the published Group. No SPEC or IMPL text. Nothing frozen.
+- Revision 160 (2026-12-05, plan §14; R9 G1733 (S)-op-2 landed, Q-1101, W-487): §10.1 item 2: the EvaluatedKoto/FormattingKoto
+  exception ends (both deleted; R7-M214 superseded). No SPEC or IMPL text. Nothing frozen.
 - Revision 161 (2026-12-06, plan §14; R7's landed Back units, closing D row 2, the Back's census
   `artifacts/units/b-census-1206/startable.md` row R1 on dev 3b45464e3): §5.1's N5, P3, P11, T2, T3 and E3 rows and §5.0's T3 row
   record their landings (DECISIONS R7-M75, R7-M152's R7-N5r amendment, R7-M226, R7-M227, R7-M229, R7-M234, R7-M236, R9-M37; BU-216
