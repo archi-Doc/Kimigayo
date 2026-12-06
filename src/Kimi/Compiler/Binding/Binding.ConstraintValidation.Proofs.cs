@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 //   one failed cause a settled proof leaves for the check
 //   that failed on it (failedCause, TakeFailedCause) or for a later record (HoldCause); a judgment's failure on a limit outside that
 //   one slot, an ancestor conformance's own inside its refinement's scope where that scope is a judgment's own verdict scope
-//   (FailOnLimit, OwnVerdictScope, G1637); the reset of each pass (ClearProofScopes);
+//   (FailOnLimit, OwnVerdictScope, R7-M258); the reset of each pass (ClearProofScopes);
 //   the judgment that left a candidate trial Pending before its proof, carried by the trial frame to its selection (trialPending, BU-86);
 //   the clause fact a scope holds at its answer (ProofClause), which a clause list and a Type's per-use formation hand on (LeaveClause,
 //   G354 (2)) and a candidate trial keeps for its evaluation (trialClause, TakeTrialClause).
@@ -93,7 +93,7 @@ public sealed partial class Binding
 
     // Whether the proof scope in progress is a judgment's outermost scope whose answer is its verdict once it closes: no enclosing scope or
     // capability work combines it (Combined after its EndProof) and no candidate selection holds it (candidateTrials, Refusal.Settle).
-    // A part read inside it records only here (FailAncestorLimit, G1637), never inside a source-state publication's rounds (one scope).
+    // A part read inside it records only here (FailAncestorLimit, R7-M258), never inside a source-state publication's rounds (one scope).
     private bool OwnVerdictScope => this.proofNesting == 1 && this.capabilityConsumer is null && this.candidateTrials == 0;
 
     // The first clause at the highest rank of a clause list, or of the lists a scope holds (G351a).
@@ -424,7 +424,7 @@ public sealed partial class Binding
 
     // A part's own first proof limit inside the proof in progress: a kept formation's (W6; ContractSolver's Not replayed: the kept
     // rows' walk, EnumerateClosed, and an identity table's build, ClassesOf) and an ancestor's verification inside its refinement's
-    // (CheckConformance, G1637). The proof's earlier limit is set aside for the part (SetAsideLimit, which returns it) and joined after
+    // (CheckConformance, R7-M258). The proof's earlier limit is set aside for the part (SetAsideLimit, which returns it) and joined after
     // it (TakeOwnLimit, which returns the part's own), so the proof ends with the limit the part's own writes would leave; the table
     // keeps the formation's, and each read of it joins it (ScopeReads.Limit ??= it); an ancestor's judgment fails on its own.
     private ICheckCause? SetAsideLimit()

@@ -27,7 +27,7 @@ public class ComponentSummaryTest
     private const string Y2ReadsZ = "contract C2\n    associate X is V\n    associate K is Copy\nstruct Y<U>\n    U is OTree\n    Self is C2\n    associate C2.X is Z<U>\n    associate C2.K is Plain\n";
     private const string WReadsY = "contract D\n    associate Q is C\nstruct W<U>\n    U is OTree\n    Self is D\n    associate D.Q is Y<U>\n";
 
-    // G1637 (SPEC 8.3.3, 8.6.1): Z's `Self is V2` rests on its ancestor V's limit alone; Y reads V2 (or the ancestor path V) beside an
+    // R7-M258 (SPEC 8.3.3, 8.6.1): Z's `Self is V2` rests on its ancestor V's limit alone; Y reads V2 (or the ancestor path V) beside an
     // exact refutation (K Plain). A refinement's ancestor conformance VA whose own answer is the limit, two ancestors deep (AncDeep),
     // beside a second ancestor VD with its own limit, TreeNode2's stored Type (AncTwo), and beside a missing implementation (AncItem).
     private const string AncV = "struct Plain\n    let x: i32\ncontract V\n    associate A is Owned\ncontract V2: V\n";
@@ -464,7 +464,7 @@ public class ComponentSummaryTest
     // SPEC 8.3.2, 8.3.3 Limits, 8.6.1, 8.6.3, 8.8.2, 23.1.2 (R7-C5 r3; DECISIONS BU-22): a conformance's own parts are one judgment, so
     // their limits (the stored Type's located Unsupported_Kd) settle at its close, and an exact refutation in another part decides: through
     // an ancestor's verification (c5-anc-both, c5-anc-rev), a conditional's (c5-cond) and a requirement's compatibility (c5-eff); an
-    // ancestor's Unknown stays the refinement's record (c5-anc-u). The ancestors' verifications are parts of the scope (G1637): an
+    // ancestor's Unknown stays the refinement's record (c5-anc-u). The ancestors' verifications are parts of the scope (R7-M258): an
     // intrinsic parent is a requirement of the Contract's body (8.7.1), so its limit is the refinement's alone (rev-own; alone,
     // rev-own-v), while an ancestor conformance is also its own judgment (8.6.1), whose limit is its record beside the refinement's
     // refutation (c5-anc-split, two ancestors deep c5-anc-deep, two ancestors each with its own limit c5-anc-two); alone, the limit's
@@ -563,7 +563,7 @@ public class ComponentSummaryTest
     // the root's ancestor path (g-root-v), a Type use (g-use-v) and a Resource limit (g-nest-h); a disjunction with a Proven operand is Proven
     // (g-or-v). An exact refutation decides beside it, in the reader (g-indep-i) or in another declaration (g-sep-i). An Error
     // reason of the read path decides first (g-ctx-i). Without a limit, a refuted root's reader may keep a dependent record (g-nest-r) and a
-    // Proven root's is valid (g-nest-c). The root's limit includes its ancestors' (G1637): a reader of the root (g-anc-i) or of the ancestor
+    // Proven root's is valid (g-nest-c). The root's limit includes its ancestors' (R7-M258): a reader of the root (g-anc-i) or of the ancestor
     // path (g-anc-i-ctx) reads it in either order (g-anc-i-rev), alone the limit's (g-anc-v); a declaration whose context failed after its
     // root's first completion requires no limit, and none is recorded (g-ctx-anc-i: a wildcard never admits one).
     [InlineData("guard", "g-nest-v", SiteNodes + SiteContract + LimitedZ + YReadsZ, "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]

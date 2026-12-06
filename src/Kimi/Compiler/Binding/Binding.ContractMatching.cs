@@ -331,7 +331,7 @@ public sealed partial class Binding
                 }
             }
 
-            // SPEC 8.3.2, 8.3.3 Limits and Finality, 8.6.1 (PLAN G207, G1637, DECISIONS BU-22; R7-C5 r3 as amended by G1637): the path's
+            // SPEC 8.3.2, 8.3.3 Limits and Finality, 8.6.1 (PLAN G207, DECISIONS BU-22; R7-C5 r3 as amended by R7-M258): the path's
             // ancestors' verifications and its own parts are one judgment at its use, one proof scope every part's scope nests in, closed
             // after the failed-premise consult; a part's limit (L) settles at that close, where the answer is no longer combined, so an
             // exact refutation in one part decides over another's L, an ancestor's included, and the root's kept limit (Completed) is
@@ -603,7 +603,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 8.6.1, 8.3.3 Limits, 23.1.2 (PLAN G207 (b), G1637): an ancestor conformance verified inside its refinement's scope is also
+    // SPEC 8.6.1, 8.3.3 Limits, 23.1.2 (PLAN G207 (b), R7-M258): an ancestor conformance verified inside its refinement's scope is also
     // its own judgment at the clause, one record per judgment: where its answer is a verdict (the pass decides, conformancesDecided, E3e
     // ruling 20, and the refinement's scope is a judgment's own verdict scope, OwnVerdictScope: not inside a source-state publication's
     // rounds, a capability work or a candidate trial, where the limit joins the combined answer as every limit does) and that answer is
