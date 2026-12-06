@@ -94,7 +94,7 @@ public sealed partial class Binding
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
                 inputs[i] = this.OriginAtom(function, OriginKind.Input, i);
-                if (HirTables.TypeOf(definition.Parameters[i].Type) is { } pattern && HirTables.TypeOf(function.Parameters[i].Type) is { } actual)
+                if (this.ParameterOf(new FnSig(definition), i) is { } pattern && this.ParameterOf(new FnSig(function), i) is { } actual)
                 {
                     MapInputSlots(pattern, actual);
                 }
@@ -154,7 +154,7 @@ public sealed partial class Binding
                 for (var p = 0; inherited is null && p < definition.Parameters.Count; p++)
                 {
                     var originalOrigin = originalDeclaration is null ? definitionOrigins[i].Origin : this.ResolveOrigin(definitionOrigins[i].Origin, originalDeclaration);
-                    if (HirTables.TypeOf(definition.Parameters[p].Type) is { } parameter && MentionsOrigin(parameter, originalOrigin))
+                    if (this.ParameterOf(new FnSig(definition), p) is { } parameter && MentionsOrigin(parameter, originalOrigin))
                     {
                         inherited = inputs[p];
                     }
@@ -227,7 +227,7 @@ public sealed partial class Binding
             var valid = true;
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
-                var pattern = BindContractType(HirTables.TypeOf(definition.Parameters[i].Type)!);
+                var pattern = BindContractType(this.ParameterOf(new FnSig(definition), i)!);
                 if (pattern is null)
                 {
                     return false;

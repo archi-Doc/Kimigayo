@@ -627,7 +627,7 @@ public sealed partial class Binding
             // signature, any other's written Type.
             BoundType? Declared(int i)
                 => i < function.Parameters.Count
-                    ? (closure is not null ? closure.Components[0].Components[i] : HirTables.TypeOf(function.Parameters[i].Type))
+                    ? (closure is not null ? closure.Components[0].Components[i] : this.ParameterOf(new FnSig(function), i))
                     : closure is not null ? closure.Components[1] : symbol.Type;
 
             // A declared part (or a member of one) as the compared value reads it: a Closure's in the use's scope, any other's through the

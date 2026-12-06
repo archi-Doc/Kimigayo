@@ -317,7 +317,7 @@ public sealed partial class Binding
         {
             proof = CombineProof(
                 proof,
-                function.Parameters[i].Type.BoundType is { } parameter ? this.CheckDeclaredTypeConstraints(parameter, scope, site) : ConstraintProof.Unknown,
+                this.ParameterOf(new FnSig(function), i) is { } parameter ? this.CheckDeclaredTypeConstraints(parameter, scope, site) : ConstraintProof.Unknown,
                 true);
         }
 
@@ -343,7 +343,7 @@ public sealed partial class Binding
             var scope = this.scopes[function];
             for (var i = 0; i <= function.Parameters.Count && i < 64; i++)
             {
-                var written = i < function.Parameters.Count ? function.Parameters[i].Type.BoundType : function.BoundSymbol?.Type;
+                var written = i < function.Parameters.Count ? this.ParameterOf(new FnSig(function), i) : function.BoundSymbol?.Type;
                 if (written is not null && this.BeginTypeFormation(written, scope, QuerySite.Nested) is { } open &&
                     this.EndProof(this.EndTypeFormation(written, scope, open)) == ConstraintProof.Refuted)
                 {

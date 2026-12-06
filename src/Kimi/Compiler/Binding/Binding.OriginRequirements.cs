@@ -235,7 +235,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < function.Parameters.Count; i++)
             {
-                if (HirTables.TypeOf(function.Parameters[i].Type) is { } input)
+                if (this.ParameterOf(new FnSig(function), i) is { } input)
                 {
                     Visit(input, -1);
                 }

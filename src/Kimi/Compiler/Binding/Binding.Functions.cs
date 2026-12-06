@@ -182,7 +182,7 @@ public sealed partial class Binding
             if (parameter.DefaultValue is { } value)
             {
                 this.formingBody = new(symbol, i);
-                this.RequireType(value, scope, parameter.Type.BoundType);
+                this.RequireType(value, scope, this.ParameterOf(new FnSig(function), i));
             }
         }
 

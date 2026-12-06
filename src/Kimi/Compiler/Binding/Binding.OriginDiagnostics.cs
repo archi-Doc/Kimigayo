@@ -391,8 +391,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            var parameter = function.Parameters[i];
-            if (HirTables.TypeOf(parameter.Type) is { } input && input.Symbol == this.Library.Option && this.MentionsOrigin(input, actual.Origin))
+            if (this.ParameterOf(new FnSig(function), i) is { } input && input.Symbol == this.Library.Option && this.MentionsOrigin(input, actual.Origin))
             {
                 return true;
             }
