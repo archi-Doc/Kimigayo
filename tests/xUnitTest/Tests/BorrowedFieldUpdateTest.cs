@@ -38,9 +38,7 @@ public class BorrowedFieldUpdateTest
 
     [Theory]
     [InlineData("func change(pair: ref/(i32, bool))\n    pair.0 += 1")]
-    [InlineData("func change(pair: ref/(i32, bool))\n    pair.0++")]
     [InlineData("struct Counter\n    public let value: i32 = 1\nfunc change(p: uniq/Counter)\n    p.value += 1")]
-    [InlineData("func change(pair: uniq/(f32, bool))\n    pair.0++")]
     public void RejectsNonWritableOrNonIntegerIncrement(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -60,7 +58,6 @@ public class BorrowedFieldUpdateTest
     }
 
     [Theory]
-    [InlineData("Increment", "pair.0++")]
     [InlineData("Compound", "pair.0 += 1")]
     public void OverflowAbortsWithoutCleanup(string name, string expression)
     {

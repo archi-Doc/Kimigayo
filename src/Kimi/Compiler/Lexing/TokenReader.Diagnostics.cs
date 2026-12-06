@@ -227,12 +227,14 @@ public ref partial struct TokenReader
     };
 
     // SPEC F.2.1: the tokens recognized only so that every use is reported as an error, each with its form and the operator token that
-    // replaces it, if one does.
+    // replaces it, if one does (`x += 1` is a statement, so `++` and `--` have none).
     private static (SyntaxForm Form, TokenKind? Replacement)? ErrorOnlyToken(TokenKind kind)
         => kind switch
         {
             TokenKind.AmpersandAmpersand => (SyntaxForm.AmpersandAmpersand, TokenKind.And),
             TokenKind.BarBar => (SyntaxForm.BarBar, TokenKind.Or),
+            TokenKind.PlusPlus => (SyntaxForm.PlusPlus, null),
+            TokenKind.MinusMinus => (SyntaxForm.MinusMinus, null),
             _ => null,
         };
 

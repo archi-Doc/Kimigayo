@@ -49,10 +49,6 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
     [InlineData("var x = 1.0\nx ^= 2.0", "f64", "^=", "x ^= 2.0")]
     [InlineData("var x = 1.0\nx <<= 1", "f64", "<<=", "x <<= 1")]
     [InlineData("var x = 1.0\nx >>= 1", "f64", ">>=", "x >>= 1")]
-    [InlineData("var x = 1.0\nx++", "f64", "++", "x++")]
-    [InlineData("var x = 1.0\nx--", "f64", "--", "x--")]
-    [InlineData("var x: f32 = 1.0\n++x", "f32", "++", "++x")]
-    [InlineData("var x = 1.0\n--x", "f64", "--", "--x")]
     [InlineData("let x = 1.0\nlet n: i32 = 2\nlet v = x % n", "f64", "%", "x % n")]
     [InlineData("var t = (1, 2.0)\nt.1 %= 2.0", "f64", "%=", "t.1 %= 2.0")]
     [InlineData("func rem(r: ref/f64) -> f64 => r % 2.0\npublic func main() => ()", "f64", "%", "r % 2.0")]
@@ -590,13 +586,6 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
         "raw/i32",
         "<<=",
         "q <<= 1",
-        null)]
-    [InlineData(
-        "func f(p: raw/i32)\n    var q = p\n    q++\npublic func main() => ()",
-        "NonIntegerOperand_Kd",
-        "raw/i32",
-        "++",
-        "q++",
         null)]
     [InlineData(
         "struct S\nfunc f(x: S) => x << 1\npublic func main() => ()",

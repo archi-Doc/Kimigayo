@@ -13,8 +13,6 @@ public class ObjectFieldUpdateTest
     [Theory]
     [InlineData("Assign", "owner.id = owner.id + 2", "owner.id == 9")]
     [InlineData("Add", "owner.id += 2", "owner.id == 9")]
-    [InlineData("Post", "let previous = owner.id++", "previous == 7 and owner.id == 8")]
-    [InlineData("Pre", "let next = ++owner.id", "next == 8 and owner.id == 8")]
     [InlineData("View", "let view = owner@objuniq\nview.id += 2", "owner.id == 9")]
     [InlineData("Stored", "var pair = (owner@move, 1)\npair.0.id = pair.0.id + 2\npair.0.id += 1", "pair.0.id == 10")]
     public void UpdatesUseTheCheckedExclusiveFieldAddress(string name, string update, string check)

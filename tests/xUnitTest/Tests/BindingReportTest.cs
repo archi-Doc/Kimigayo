@@ -304,8 +304,8 @@ public sealed class BindingReportTest
     [Fact]
     public void AFurtherRecordIsAnIssueOfItsOwn()
     {
-        var c = MinimalEmissionTest.Analyze("func f(b: bool) -> ()\n    b++\npublic func main() => ()");
-        var issues = c.Binding.Issues.Where(static x => x.Node.ToString() == "b++").ToArray();
+        var c = MinimalEmissionTest.Analyze("func f(b: bool) -> ()\n    b += 1\npublic func main() => ()");
+        var issues = c.Binding.Issues.Where(static x => x.Node.ToString() == "b += 1").ToArray();
         Assert.Equal([DiagnosticCode.InvalidAssignment_Kd, DiagnosticCode.NonNumericOperand_Kd], issues.Select(static x => x.Code));
         // R7-E4 E4a-1 (rulings 2, 3): the denied write records its problem (RecordWrite), the slot's: InvalidAssignment_Kd with the
         // target `b` as its related location (role 0); the operand's NonNumericOperand_Kd is a problem of its own.
@@ -315,7 +315,7 @@ public sealed class BindingReportTest
         Assert.Equal((ProblemFactKind.Related, 0L, "b"), (target.Kind, target.Value, c.SyntaxOf(target.Site).ToString()));
         Assert.Equal(DiagnosticCode.NonNumericOperand_Kd, report.Problem(issues[1].Problem).Code);
         Assert.False(c.Binding.CheckBound().IsComplete);
-        Assert.Equal(issues.Select(static x => x.Code), c.Binding.Issues.Where(static x => x.Node.ToString() == "b++").Select(static x => x.Code));
+        Assert.Equal(issues.Select(static x => x.Code), c.Binding.Issues.Where(static x => x.Node.ToString() == "b += 1").Select(static x => x.Code));
     }
 
     // n parts at one node: a report takes one step (the key index, not the chain, DIAGNOSTICS 4.3), which a walk of the chain per report would

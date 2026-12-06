@@ -78,16 +78,14 @@ public class WideIntegerEmissionTest
 
     [Theory]
     [InlineData("SignedAdd", "i128", Max, "x += 1")]
-    [InlineData("UnsignedAdd", "u128", UnsignedMax, "++x")]
+    [InlineData("UnsignedAdd", "u128", UnsignedMax, "x += 1")]
     [InlineData("SignedSubtract", "i128", Min, "x -= 1")]
-    [InlineData("UnsignedSubtract", "u128", "0", "x--")]
+    [InlineData("UnsignedSubtract", "u128", "0", "x -= 1")]
     [InlineData("SignedMultiply", "i128", Max, "x *= 2")]
     [InlineData("UnsignedMultiply", "u128", UnsignedMax, "x *= 2")]
     [InlineData("SignedNegate", "i128", Min, "-x")]
     [InlineData("SignedMinMultiply", "i128", Min, "x *= -1")]
     [InlineData("UnsignedCrossMultiply", "u128", High, "x *= " + High)]
-    [InlineData("SignedIncrement", "i128", Max, "x++")]
-    [InlineData("SignedDecrement", "i128", Min, "--x")]
     public void OverflowAbortsBeforeCommit(string name, string type, string initial, string expression)
         => ScalarEmissionTest.EmitFixture("WideOverflow" + name, $"var x: {type} = {initial}\n{expression}\nConsole.writeLine(\"bad\")", string.Empty, 1, $"Hello.kimi:2:1: abort {Overflow}\n");
 

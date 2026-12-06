@@ -12,7 +12,6 @@ public class ElementUpdateEmissionTest
     public static TheoryData<string, string> Fixtures => new()
     {
         { "Compound", "var a: [1 of i32] = [10]\nlet done: () = (a[0] += 32)\nif a[0] == 42 => Console.writeLine(\"ok\")" },
-        { "Increment", "var a = (42, true)\nlet before = a.0++\nlet after = --a.0\nlet next = ++a.0\nlet last = a.0--\nif before == 42 and after == 42 and next == 43 and last == 43 and a.0 == 42 => Console.writeLine(\"ok\")" },
         { "Mixed", "var a: (string, [2 of i32]) = (\"held\", [40, 2])\nlet amount = a.1[1]\na.1[0] += amount\nif a.1[0] == 42 => Console.writeLine(\"ok\")" },
         { "Nested", "var a: [1 of [1 of i32]] = [[40]]\na[0][0] += 2\nif a[0][0] == 42 => Console.writeLine(\"ok\")" },
         { "SelfRead", "var a: [1 of i32] = [21]\na[0] += a[0]\nif a[0] == 42 => Console.writeLine(\"ok\")" },
@@ -132,10 +131,6 @@ public class ElementUpdateEmissionTest
     [InlineData("Add", "i8", "127", "a[0] += 1", "INT_OVERFLOW", "Integer overflow")]
     [InlineData("Subtract", "u8", "0", "a[0] -= 1", "INT_OVERFLOW", "Integer overflow")]
     [InlineData("Multiply", "i128", "170141183460469231731687303715884105727", "a[0] *= 2", "INT_OVERFLOW", "Integer overflow")]
-    [InlineData("PostIncrement", "u128", "340282366920938463463374607431768211455", "a[0]++", "INT_OVERFLOW", "Integer overflow")]
-    [InlineData("PreIncrement", "i8", "127", "++a[0]", "INT_OVERFLOW", "Integer overflow")]
-    [InlineData("PostDecrement", "i8", "-128", "a[0]--", "INT_OVERFLOW", "Integer overflow")]
-    [InlineData("PreDecrement", "u8", "0", "--a[0]", "INT_OVERFLOW", "Integer overflow")]
     [InlineData("DivideZero", "i64", "42", "a[0] /= 0", "INT_DIV_ZERO", "Integer division or remainder by zero")]
     [InlineData("RemainderZero", "u64", "42", "a[0] %= 0", "INT_DIV_ZERO", "Integer division or remainder by zero")]
     [InlineData("DivideMinimum", "i64", "-9223372036854775808", "a[0] /= -1", "INT_OVERFLOW", "Integer overflow")]
@@ -155,13 +150,11 @@ public class ElementUpdateEmissionTest
 
     [Theory]
     [InlineData("Compound", "a[0] += rhs()")]
-    [InlineData("Increment", "++a[0]")]
     public void BoundsFailureFollowsTheRightSideAndPrecedesCleanup(string name, string expression)
     {
         // SPEC 13.7.2: the right-hand side runs before the element is located; Abort runs no cleanup.
         var source = $"func rhs() -> i32\n    Console.writeLine(\"rhs\")\n    return 1\nvar a: [0 of i32] = []\ndefer => Console.writeLine(\"bad\")\n{expression}";
-        var column = name == "Increment" ? 3 : 1;
-        ScalarEmissionTest.EmitFixture("ElementUpdateBounds" + name, source, name == "Compound" ? "rhs\n" : string.Empty, 1, $"Hello.kimi:6:{column}: abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
+        ScalarEmissionTest.EmitFixture("ElementUpdateBounds" + name, source, "rhs\n", 1, "Hello.kimi:6:1: abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
     }
 
     // SPEC 13.7.2: the RHS, including its cleanup, completes before the element is located, read and written.
@@ -277,8 +270,7 @@ public class ElementUpdateEmissionTest
     [InlineData("let a = (1, true)\na.0 += 2")]
     [InlineData("var a: [1 of i32]\na[0] += 1")]
     [InlineData("var a = (\"held\", 1)\nlet b = a\na.1 += 2")]
-    [InlineData("var a = (1.0, true)\na.0++")]
-    [InlineData("var a = ('a', true)\na.0++")]
+    [InlineData("var a = ('a', true)\na.0 += 1")]
     [InlineData("var a = (true, 1)\na.0 &= false")]
     [InlineData("var a = ((), 1)\na.0 += ()")]
     [InlineData("var a = ((1, 2), true)\na.0 += (3, 4)")]

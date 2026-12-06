@@ -41,8 +41,8 @@ public class IntegerEmissionTest
         var failures = new (string Name, string Initial, string Expression, string Reason)[]
         {
             ("Add", maximum, "x += 1", Overflow), ("Subtract", minimum, "x -= 1", Overflow),
-            ("Multiply", maximum, "x *= 2", Overflow), ("Increment", maximum, "x++", Overflow),
-            ("Decrement", minimum, "x--", Overflow), ("DivideZero", "1", "x /= 0", DivisionZero),
+            ("Multiply", maximum, "x *= 2", Overflow),
+            ("DivideZero", "1", "x /= 0", DivisionZero),
             ("RemainderZero", "1", "x %= 0", DivisionZero),
         };
         foreach (var failure in failures)

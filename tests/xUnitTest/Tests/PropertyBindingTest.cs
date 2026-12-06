@@ -487,7 +487,7 @@ public partial class PropertyBindingTest
     // plain `h.x` does: `x: S` of `HY<i32>`, closed or under `T is PrimitiveInteger`, `x: S.Output` likewise, and a custom `get` with
     // the standard `set`, also of `S.Output` (before, TypeMismatch_Kd "expected S" or "expected S.Output"). Twins: both accessors
     // custom, a non-generic Field of a generic struct, a bool operand, which has no provider for `+=` (NonNumericOperand_Kd; PLAN G1356,
-    // Q13: before, TypeMismatch_Kd) and stays TypeMismatch_Kd for `|=`, and `++` of a bool Field, which gets its own NonNumericOperand_Kd
+    // Q13: before, TypeMismatch_Kd) and stays TypeMismatch_Kd for `|=`, and `+= 1` on a bool Field, which gets its own NonNumericOperand_Kd
     // (before, TypeMismatch_Kd "expected S").
     [Theory]
     [InlineData("", "var h = HY<i32>.init(x: 3)\n    h.x += 4", "")]
@@ -503,7 +503,7 @@ public partial class PropertyBindingTest
     [InlineData("", "var h = HY<i32>.init(x: 3)\n    h.x += true", "NonNumericOperand_Kd h.x += true")] // PLAN G1356, Q13: was TypeMismatch_Kd
     [InlineData("func f<T>(h: uniq/HS<T>, a: T) -> ()\n    T is PrimitiveInteger\n    h.x |= true\n    return\n", "var h = HS<i32>.init(x: 3)\n    f(h@uniq, 4)", "TypeMismatch_Kd h.x |= true")]
     [InlineData("", "var h = HG<i32>.init(x: 3)\n    h.x += true", "NonNumericOperand_Kd h.x += true")] // PLAN G1356, Q13: was TypeMismatch_Kd
-    [InlineData("", "var h = HY<bool>.init(x: true)\n    h.x++", "NonNumericOperand_Kd h.x++")]
+    [InlineData("", "var h = HY<bool>.init(x: true)\n    h.x += 1", "NonNumericOperand_Kd h.x += 1")]
     public void AnUpdateReadsItsStandardSideAsTheBodyReadsTheField(string declarations, string use, string record)
     {
         const string Holders = """

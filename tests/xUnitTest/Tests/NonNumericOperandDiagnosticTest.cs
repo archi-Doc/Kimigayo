@@ -63,8 +63,8 @@ public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)
     [InlineData("let v = +()", "()", "+")]
     [InlineData("let v = -\"a\"", "string", "-")]
     [InlineData("func f() -> i32\n    return 1\n    -\"text\"\npublic func main() => ()", "string", "-")]
-    [InlineData("var v = true\nv++", "bool", "++")]
-    [InlineData("var v = 'a'\n--v", "char", "--")]
+    [InlineData("var v = true\nv += 1", "bool", "+=")]
+    [InlineData("var v = 'a'\nv -= 1", "char", "-=")]
     [InlineData("let n = 1\nlet b = true\nlet v = n + b", "bool", "+")] // PLAN G1356, Q13 (new)
     [InlineData("let n = 1\nlet b = true\nlet v = n * b", "bool", "*")] // PLAN G1356, Q13 (new)
     [InlineData("let x = 1.5\nlet b = true\nlet v = x - b", "bool", "-")] // PLAN G1356, Q13 (new)
@@ -96,17 +96,12 @@ public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)
     [InlineData("func f(n: i32, b: bool) -> ()\n    n += b\n", "InvalidAssignment_Kd", "NonNumericOperand_Kd")] // PLAN G1356, Q13: was TypeMismatch_Kd
     [InlineData("func f(s: Slice<i64>) -> ()\n    s[0] += true\n", "SharedPathAccess_Kd", "NonNumericOperand_Kd")] // PLAN G1356, Q13 (new): E3d's s2cd, was TypeMismatch_Kd at `true`
     [InlineData("struct S\n    public var v: i32 = 0\nfunc f(s: ref/S) -> ()\n    s.v += true\n", "SharedPathAccess_Kd", "NonNumericOperand_Kd")] // PLAN G509, Q13 (new): was SharedPathAccess_Kd alone
-    [InlineData("struct S\n    public var v: bool = false\nfunc f(s: ref/S) -> ()\n    s.v++\n", "SharedPathAccess_Kd", "NonNumericOperand_Kd")] // PLAN G509, Q13 (new)
+    [InlineData("struct S\n    public var v: bool = false\nfunc f(s: ref/S) -> ()\n    s.v += 1\n", "SharedPathAccess_Kd", "NonNumericOperand_Kd")] // PLAN G509, Q13 (new)
     [InlineData("struct S\n    public var v: i32 = 0\n        get\n        private set\nfunc f(s: uniq/S) -> ()\n    s.v += true\n", "InaccessibleBinding_Kd", "NonNumericOperand_Kd")] // R7-M151, Q13 (new): was InaccessibleBinding_Kd alone
     [InlineData("func f(b: bool) -> ()\n    b <<= 1\n", "InvalidAssignment_Kd", "NonNumericOperand_Kd")]
-    [InlineData("func f(b: bool) -> ()\n    b++\n", "InvalidAssignment_Kd", "NonNumericOperand_Kd")]
-    [InlineData("func f(x: f64) -> ()\n    x++\n", "InvalidAssignment_Kd", "NonIntegerOperand_Kd")]
-    [InlineData("func f<T>(x: T) -> ()\n    x++\n", "InvalidAssignment_Kd", "UnprovenConstraint_Kd")]
     [InlineData("func f(items: uniq/Array<i32>, n: bool) -> ()\n    for item in items\n        item += n\n", "ExclusiveBindingAssignment_Kd", "NonNumericOperand_Kd")] // PLAN G1356, Q13: was TypeMismatch_Kd
-    [InlineData("func f(items: uniq/Array<bool>) -> ()\n    for item in items\n        item++\n", "ExclusiveBindingAssignment_Kd", "NonNumericOperand_Kd")]
     [InlineData("func f(u: i32, n: i64) -> ()\n    u += n\n", "InvalidAssignment_Kd", "TypeMismatch_Kd")]
     [InlineData("func f<T>(x: T, y: T) -> ()\n    x += y\n", "InvalidAssignment_Kd", "UnprovenConstraint_Kd")] // PLAN G1356, Q13: was ArithmeticSelection_Kd
-    [InlineData("func f(x: ref/i32) -> ()\n    x++\n", "InvalidAssignment_Kd", "NonIntegerOperand_Kd")]
     [InlineData("func f(u: i32, s: bool) -> ()\n    u <<= s\n", "InvalidAssignment_Kd", "InvalidShiftCount_Kd")]
     [InlineData("func f(p: raw/i32, n: i32) -> ()\n    unsafe => p += n\n", "InvalidAssignment_Kd", "TypeMismatch_Kd")]
     [InlineData("func f(u: i32, n: i64) -> ()\n    u = n\n", "InvalidAssignment_Kd", "TypeMismatch_Kd")]

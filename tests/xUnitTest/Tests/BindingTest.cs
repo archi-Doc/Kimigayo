@@ -112,7 +112,6 @@ public class BindingTest
     [InlineData("let x: f32 = 1e100", DiagnosticCode.InvalidNumericLiteral_Kd)]
     [InlineData("let x = 1\nfunc f() => x", DiagnosticCode.InvalidCaptureBinding_Kd)]
     [InlineData("let x: u32 = 1\nlet y = -x", DiagnosticCode.OperatorNotDefined_Kd)]
-    [InlineData("var x: f64 = 1.0\nx++", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("var x: f64 = 1.0\nx %= 2.0", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("var x: f64 = 1.0\nx <<= 1", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("let x: i32 = 1\nlet y = x << 1.0", DiagnosticCode.InvalidShiftCount_Kd)]
@@ -314,7 +313,6 @@ public class BindingTest
     [InlineData("let y = 'a' < 'b'", "bool")]
     [InlineData("let y = \"a\" >= \"b\"", "bool")]
     [InlineData("let y = () == ()", "bool")]
-    [InlineData("var x: i8 = 1\nlet y = x++", "i8")]
     [InlineData("let x: f32 = 1.0\nlet y = -x", "f32")]
     public void BuiltInOperatorsFollowTheirOperandCategories(string source, string type)
     {
