@@ -136,14 +136,27 @@ public sealed partial class Binding
     // Valid and invalid programs alike: no fact at the comparison separates them, since each verdict is decided at the uses of the
     // compared Type (us2 and us2n are identical through the comparison). So the invalid us family is rejected at the comparison by
     // this limit at dev's UnprovenOriginContract_Kd site, a record that differs from the one O-400 (b) states (Q13; no acceptance move).
-    internal bool ComparedRegionLimit(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use)
+    // The class of every failed condition whose check calls LeavesBodyRows (DECISIONS R4-M222's owners: a member position,
+    // RelationWalk.PositionFits; a Function component's well-formedness, RelationWalk.FunctionFits; a declared clause, ContractFits; an
+    // input's well-formedness or a result premise, PremiseFailure), so a conjunct the gate refused for such an end is the limit at every
+    // one (the owner's O-661 (C); PLAN G1815). Its ends arrive as written and are read as LeavesBodyRows reads them (ComparedEnd), a
+    // direction's shorter end as its row names it: a required per-call Origin lifted to its bound (LiftedShorter, in the condition's
+    // cases; the end itself where no lift applies).
+    internal bool ComparedRegionLimit(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use, in CallableInstance comparison, ulong condition)
     {
-        return Shrinks(longer, shorter) && (!equality || Shrinks(shorter, longer)) &&
-            (this.ReadsLetValue(shorter, use) || (equality && this.ReadsLetValue(longer, use)));
-
-        bool Shrinks(BoundOrigin a, BoundOrigin b)
-            => this.ReadsLetValue(b, use) || this.JudgeOriginRelation(a, b, use, this.formingBody) == OriginJudgment.Proven;
+        (longer, shorter) = (this.ComparedEnd(longer, use, comparison), this.ComparedEnd(shorter, use, comparison));
+        var atShorter = this.ReadsLetValue(this.LiftedShorter(shorter, use, comparison, condition) ?? shorter, use);
+        var atLonger = equality && this.ReadsLetValue(this.LiftedShorter(longer, use, comparison, condition) ?? longer, use);
+        return (atShorter || atLonger) &&
+            (atShorter || this.JudgeOriginRelation(longer, shorter, use, this.formingBody) == OriginJudgment.Proven) &&
+            (!equality || atLonger || this.JudgeOriginRelation(shorter, longer, use, this.formingBody) == OriginJudgment.Proven);
     }
+
+    // An end of a Callable comparison's condition, as written, as the comparison reads it: the implementation's per-call inputs
+    // instantiated (Instantiated, a meet operand by operand) and resolved at the use with a `let` region kept as the slot (OriginAtUse
+    // with the comparison, O-363 (a)). The one reading of LeavesBodyRows and ComparedRegionLimit.
+    private BoundOrigin ComparedEnd(BoundOrigin end, Koto use, in CallableInstance comparison)
+        => this.OriginAtUse(this.Instantiated(end, comparison), use, comparison);
 
     // Whether `end` holds a region of the use's body that may lie inside the value a use reads for it (RegionValueAtUse): a value published
     // as an inclusion (LocalRegion.Equality false): a `let` region's, or that of a `let` or `var` slot an equality fixes to such an end
@@ -479,7 +492,7 @@ public sealed partial class Binding
     // with the atom completed or reads a refuted atom's Dependent end, never a record judged without the fact; a row with another
     // declaration's end as written is that signature's declaration row (Stamped). A deferred slot's provisional Origin is its meet with its
     // pending atom, so a call images the meet's operands and the completion names no other declaration's atom (one that did is BU-102's
-    // broken contract). The ends arrive as written; the comparison instantiates them here, a meet operand by operand (Instantiated).
+    // broken contract). The ends arrive as written; the comparison reads them here (ComparedEnd), as ComparedRegionLimit classes a failure.
     private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition, Koto? clause)
     {
         if (comparison.Rows is not { } rows)
@@ -487,8 +500,8 @@ public sealed partial class Binding
             return false;
         }
 
-        longer = this.OriginAtUse(this.Instantiated(longer, comparison), use, comparison);
-        shorter = this.OriginAtUse(this.Instantiated(shorter, comparison), use, comparison);
+        longer = this.ComparedEnd(longer, use, comparison);
+        shorter = this.ComparedEnd(shorter, use, comparison);
         if (this.formingBody.IsBody && (this.DeferredIn(longer) is not null || this.DeferredIn(shorter) is not null))
         {
             rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause, Condition: condition) { Compared = true });
