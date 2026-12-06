@@ -1153,7 +1153,7 @@ public partial class TypeDagScalingTest
 
     [Collection<AllocationIsolationCollection>]
     [Trait("Purpose", "Allocation")]
-    public class AllocationTests
+    public partial class AllocationTests
     {
         // SPEC 6.2, 8.6.2 (PLAN G631): every inherited path's binding is a node of the inline-layout judge, one per heir, so a cold Bind of a
         // deep inheritance chain allocates linearly in its depth: three depths, each double the one before, within factor 3, as
