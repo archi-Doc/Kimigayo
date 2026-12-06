@@ -17,7 +17,7 @@ namespace XunitTest;
 // keeps dev's reading where the case has no value, tw-inv-var-v and tw-mix-var-v where a compared value holds an unresolved region,
 // tw-meet-op-v (a meet in a Closure's signature that is one Origin in every case), tw-c-wholeop-v (r whole at a pair slot that exists only
 // where r is `o`, and inside such a meet) and tw-cov-meet-v (r whole at a covariant result and inside such a meet at an input: each group
-// of its occurrences has its own variance, R7-M<m4>), tw-meet-prem-v (a meet that is q in every case: proving a meet at a case's borrows
+// of its occurrences has its own variance, R7-M254), tw-meet-prem-v (a meet that is q in every case: proving a meet at a case's borrows
 // alone, without each entry's condition, would limit it), tw-inv-meet-v and tw-meet-2b-v where only a meet operand's values differ,
 // tw-dev-atom-v where dev's case-free value names a region the slot does not read in every case, tw-decl-v and tw-decl-inv-v where a
 // declared Type's storage is not read (PLAN G1801); res-c keeps dev's two records.
@@ -66,11 +66,11 @@ public partial class ClosureResultOriginTest
     // Closure's call result atom, so it adds no record (tw-inv-st's UnprovenOriginRelation_Kd at `u@move` goes), and an independent failure
     // stays reported beside it (tw-inv-indep, tw-call-opt-indep). A region read in turn at two positions reads each (tw-memo-ba,
     // tw-memo-ab: the order of the slots does not matter). A call region whose pair-slot source is a direct pair parameter (`pick`) shows
-    // one value until PLAN G1801 (13). Each group of a region's occurrences is judged at its own weakest cases (R7-M<m4>; K's (a) within
+    // one value until PLAN G1801 (13). Each group of a region's occurrences is judged at its own weakest cases (R7-M254; K's (a) within
     // O-656 (A), PLAN G1801 (14)): its whole occurrences beside a meet (tw-whole-meet; r5-case-c's tw-c-wholeop is the same program with
     // renamed parameters), and each meet whose values differ by case, at the region whose own values differ there (tw-rp-meet,
     // tw-two-meets, tw-c-op2b; tw-rp-meet-v, the thirteenth STATUS row). Before R7-M251 tw-inv-st and the -indep rows were rejected
-    // otherwise and every other row was accepted, before R7-M<m4> the meet rows were accepted (fail-first).
+    // otherwise and every other row was accepted, before R7-M254 the meet rows were accepted (fail-first).
     [Theory]
     [InlineData("tw-inv-o", "func k<s/T>(p: ref/i32 during static, x: s/T during o, u: uniq/(ref/i32 during o)) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = f(x@move)\n    return g(u@move)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p")]
     [InlineData("tw-inv-st", "func k<s/T>(p: ref/i32 during static, x: s/T during o, u: uniq/(ref/i32 during static)) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = f(x@move)\n    return g(u@move)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p")]

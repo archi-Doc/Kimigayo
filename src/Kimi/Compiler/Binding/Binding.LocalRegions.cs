@@ -33,8 +33,8 @@ namespace Kimi.Compiler;
 // its reading cycle (SPEC 15.3.6: its row's candidate over its recorded bounds, FixWaiting's pass); a body that carries the region
 // (CarriedRegion) reads it so (the view's row 6, the body's oracle, StaticOrigin through ValueIn). CandidateEntries is RegionValue's
 // second reader: it gives the body's oracle the same candidate as entries. PositionValue reads a region of a Closure's body, or a meet of
-// regions (its operands' meet in each case, one above where each region operand is; R7-M<m4>), at the Closure's published position
-// (LocalRegions.Types' Resolve; DECISIONS R7-M249, R7-M251, R7-M<m4>): at a contravariant or invariant position, its values at its
+// regions (its operands' meet in each case, one above where each region operand is; R7-M254), at the Closure's published position
+// (LocalRegions.Types' Resolve; DECISIONS R7-M249, R7-M251, R7-M254): at a contravariant or invariant position, its values at its
 // occurrences' weakest cases (WeakestCases), as (Value, Exact, Differs): Exact where they are one Origin that is its value in every case
 // containing them, Differs where its values over fixed atoms provably differ by case, and dev's reading (RegionValue for a region variable,
 // SourcesValue over every source for a call's open region) elsewhere (any other position, Many, an unresolved comparison). Output also
@@ -623,7 +623,7 @@ public sealed partial class Binding
     }
 
     // A target's position in a Type (OriginDeclarations' OccurrenceOf, the one representation of its walk), its occurrences grouped by the
-    // Origin that names the target there (DECISIONS R7-M<m4>): those named by the target itself, the whole group, with their variance (At)
+    // Origin that names the target there (DECISIONS R7-M254): those named by the target itself, the whole group, with their variance (At)
     // and the pair layers whose outer slot they are (Pairs), whose weakest cases the Closure's body numbers (WeakestCases), and each
     // distinct meet that names it as an operand with its group (Meets). Every joins the groups: every occurrence's variance and layers.
     internal readonly record struct RegionPosition(OriginVariance At, PairOccurrences Pairs, MeetPosition? Meets = null)
@@ -635,12 +635,15 @@ public sealed partial class Binding
                 var every = this with { Meets = null };
                 for (var meet = this.Meets; meet is not null; meet = meet.Next)
                 {
-                    every = new(JoinVariance(every.At, meet.Position.At), every.Pairs.Join(meet.Position.Pairs));
+                    every = every.Join(meet.Position.At, meet.Position.Pairs);
                 }
 
                 return every;
             }
         }
+
+        // This group with occurrences of variance `at` and pair layers `pairs` joined in.
+        internal RegionPosition Join(OriginVariance at, PairOccurrences pairs) => this with { At = JoinVariance(this.At, at), Pairs = this.Pairs.Join(pairs) };
     }
 
     // SPEC 15.3.6's candidate of a carried region slot as entries (Origin, Condition) in the case whose non-borrows are `cases` (R2),
@@ -866,7 +869,7 @@ public sealed partial class Binding
     // comparison keeps dev's reading, so the limit fires only where values over fixed atoms are not shown one Origin.
     private bool Unresolved(BoundOrigin value) => HasLocalRegion(value) || this.Rests(value);
 
-    // SPEC 8.15.2, 15.6.5, 15.3.6 (DECISIONS R7-M249, R7-M251, R7-M<m4>): whether `value`, the value of `origin` or of a meet with `origin`
+    // SPEC 8.15.2, 15.6.5, 15.3.6 (DECISIONS R7-M249, R7-M251, R7-M254): whether `value`, the value of `origin` or of a meet with `origin`
     // an operand in the case whose borrows are `borrows` (PositionValue's ValueIn, Weakest), is that value in every case containing that
     // one, each judged from its own premises: every source of a call's open region (LocalRegionSources) or upper entry of a region
     // variable's row (CandidateEntries) absent there is proven, in the case where it appears, to outlive `value`, so the meet there is

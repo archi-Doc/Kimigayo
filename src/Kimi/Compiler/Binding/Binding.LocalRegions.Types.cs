@@ -494,7 +494,7 @@ public sealed partial class Binding
         }
 
         // `origin`, a region `meet` names as an operand: the meet is those slots' Origin, judged case by case at its own occurrences
-        // (PositionValue over the meet; K's (a) within O-656 (A), PLAN G1801 (14), DECISIONS R7-M<m4>). Where its values provably differ,
+        // (PositionValue over the meet; K's (a) within O-656 (A), PLAN G1801 (14), DECISIONS R7-M254). Where its values provably differ,
         // the region whose own values differ there is the located limit (RegionLimit: once per binder); a fixed operand, or a region whose
         // values agree there, records nothing (null). A differing meet has a differing region operand: one that passes OneValueAbove passes
         // it against the meet's smaller value too. A meet one Origin there gives that Origin through its operands' values (the case with
@@ -531,7 +531,7 @@ public sealed partial class Binding
 
         // `origin`, an operand of a meet (a region named only inside meets that MeetAt left, or a region's value), read for a region at
         // `position` as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ, never the limit at its own
-        // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M<m4>; PLAN G1801). The same region is still
+        // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M254; PLAN G1801). The same region is still
         // the limit where it is another region's exact single-atom value, read whole at that region's position (ResolveAt).
         BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
         {

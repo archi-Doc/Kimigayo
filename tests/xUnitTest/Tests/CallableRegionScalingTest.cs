@@ -202,7 +202,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     // Origin is `static`; g is unused; without the premise r is `static` or `o` by case, the located limit since R7-M251). Resolve reads
     // r's position once per root (PositionOf's memo: one OccurrenceOf walk of the root), so OccurrenceWork grows linearly in m, where a
     // walk per part is quadratic. PositionValue's memo of the weakest values and OneValueAbove's proofs has no counter, so this row does
-    // not guard it. With `(r and o)` at every input, the m occurrences join one meet's group (MeetPosition.Join; R7-M<m4>).
+    // not guard it. With `(r and o)` at every input, the m occurrences join one meet's group (MeetPosition.Join; R7-M254).
     [Theory]
     [InlineData("ref/[{0} of i32] during r")]
     [InlineData("uniq/(ref/[{0} of i32] during r)")]
@@ -225,7 +225,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         }
     }
 
-    // PLAN G1801 (14) (DECISIONS R7-M<m4>): one callback input whose Origin is the meet of n `var` regions, at n = 16, 32, 64 (V: under
+    // PLAN G1801 (14) (DECISIONS R7-M254): one callback input whose Origin is the meet of n `var` regions, at n = 16, 32, 64 (V: under
     // `origin o outlives static` each region is `static` in every case, so the meet is one Origin; g is unused). Each region's position is
     // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n. MeetAt's
     // n reads of the meet share one memoized PositionValue (positionReads: the meet and its weakest cases), but each first checks the n
