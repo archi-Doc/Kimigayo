@@ -921,10 +921,11 @@ public sealed partial class Binding
     }
 
     // The first candidate of a conformance's binding of `associated` (the identity atom it is formed from), or null.
+    // Not AssociatedBinding.Specification: possibly a Contract's identity Constraint, a conformance-scope read until O-639 (e) A2 and A4.
     private BoundType? SpecifiedBinding(BoundConformancePath path, BoundRequirement associated)
         => this.AssociatedBindingOf(path.RootPath, associated) is { Candidates.Count: > 0 } binding ? binding.Candidates[0] : null;
 
-    // SPEC 8.5.1, 8.5.5 (O-639 (e) U3; DECISIONS R7-M<e>): what a path stores for `associated` (AssociatedStorage) once `resolved`, its
+    // SPEC 8.5.1, 8.5.5 (O-639 (e) U3; DECISIONS R7-M253): what a path stores for `associated` (AssociatedStorage) once `resolved`, its
     // binding read in the conformance scope (ResolveAssociated), is complete. A binding with candidates is stored as written, a Type of the
     // path's head scope: its specification, else its first candidate, an identity Constraint of the Contract or an ancestor, with the
     // Contract's Self and bound reference substituted and nothing normalized. An inferred binding (inference, extraction and decomposition

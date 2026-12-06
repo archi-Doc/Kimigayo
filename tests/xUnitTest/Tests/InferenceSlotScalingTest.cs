@@ -225,7 +225,7 @@ public class InferenceSlotScalingTest
 
     // R7-I1's cost rows (the plan's I2 row and exit item 3): BindingBenchmark's `Calls` workload and the argument forms I2 rewrites, each a valid
     // program (SPEC 10.5.1, 14.9.2). A warm rebind allocates nothing at 32 and at 512 calls: revision B's review B5 found 104 B per rebind on a
-    // reference join at a call argument, which no regression saw.
+    // reference join at a call argument, which no regression saw. wholes (G378): a typed binding and a whole at one slot, differing in an Origin.
     [Theory]
     [InlineData("calls", 32)]
     [InlineData("calls", 512)]
@@ -239,6 +239,8 @@ public class InferenceSlotScalingTest
     [InlineData("parts", 512)]
     [InlineData("slots", 32)]
     [InlineData("slots", 512)]
+    [InlineData("wholes", 32)]
+    [InlineData("wholes", 512)]
     [Trait("Purpose", "Allocation")]
     public void AWarmRebindOfCallsAllocatesNothing(string workload, int calls)
     {
@@ -261,7 +263,9 @@ public class InferenceSlotScalingTest
     // leaves (n distinct parts). The count is exact at any depth; the depths stay small because Binding's other walks over two
     // distinct bindings of a DAG still take time exponential in it (PLAN G1152, outside G1128). Two identical bindings `pick2(d, d)`
     // take no variables: one Type solves to itself (R1.3 (e)'s shortcut theorem). The rows bind only (the 2^n-leaf local is the
-    // layout's limit). The relation's walks (RelationVisitWork) take the same steps at each level too.
+    // layout's limit). The relation's walks (RelationVisitWork) take the same steps at each level too. G378 (SPEC 4.3.1, 10.8): a whole `(d, q)`
+    // as `y` is one of the slot's bindings, so it takes the same skeleton, walked once per distinct part; the argument's fit over the literal's
+    // DAG part stays PLAN G1152's (exponential before G378 too), so its relation walks are not counted here.
     [Fact]
     public void ASlotsDagBindingIsWalkedOncePerDistinctPart()
     {
@@ -272,6 +276,12 @@ public class InferenceSlotScalingTest
         Assert.Equal(w8 - w4, w12 - w8);
         Assert.True(r4 < r8 && r8 - r4 == r12 - r8, $"{r4} {r8} {r12}");
         Assert.Equal((v4, v4), (v8, v12));
+        var (s4, t4, _) = Work(4, "pick2(x, (d, q))");
+        var (s8, t8, _) = Work(8, "pick2(x, (d, q))");
+        var (s12, t12, _) = Work(12, "pick2(x, (d, q))");
+        Assert.True(s4 > 0 && t4 > 0, $"{s4} {t4}");
+        Assert.Equal(s8 - s4, s12 - s8);
+        Assert.Equal((t4, t4), (t8, t12));
         var (w32, v32, _) = Work(32, "pick2(d, d)");
         Assert.Equal((0, 0), (w32, v32));
 
@@ -390,7 +400,8 @@ public class InferenceSlotScalingTest
     {
         var source = new System.Text.StringBuilder("func identity<T>(value: T) -> T => value@move\nfunc take(value: i64) -> i32 => 0\n" +
             "func see(target: ref/i32, by: i32) -> i32 => by\nlet c = true\nlet x: i64 = 2\nlet a: i32 = 1\nlet b: i32 = 2\n" +
-            (workload == "slots" ? "func pick2<T>(x: T, y: T) -> T => x@move\n" : string.Empty));
+            (workload is "slots" or "wholes" ? "func pick2<T>(x: T, y: T) -> T => x@move\n" : string.Empty) +
+            (workload == "wholes" ? "let t = (a@ref, 1)\n" : string.Empty));
         for (var i = 0; i < calls; i++)
         {
             source.Append($"let r{i} = ").Append(workload switch
@@ -400,6 +411,7 @@ public class InferenceSlotScalingTest
                 "joins" => $"identity(if c => x else => {i})",
                 "references" => $"see(if c => a@ref else => b@ref, {i})",
                 "slots" => "pick2(a@ref, b@ref)",
+                "wholes" => $"pick2(t, (b@ref, {i}))",
                 _ => $"identity(if c => (x, {i}) else => ({i}, x))",
             }).Append('\n');
         }
