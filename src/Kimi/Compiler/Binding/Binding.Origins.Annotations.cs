@@ -248,7 +248,7 @@ public sealed partial class Binding
             return null;
         }
 
-        this.Record(use, BindingFailure.MissingOrigin, [], unresolved: true);
+        this.RecordPending(use, BindingFailure.MissingOrigin, []);
         return null;
     }
 

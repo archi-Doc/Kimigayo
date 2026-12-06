@@ -163,7 +163,6 @@ public class ArchitectureRulesTest
         "Binding.ArgumentKinds.Solution.cs:RestoreSlotValues=1 unchanged",
         "Binding.ArgumentKinds.Wholes.cs:BindWholes=1 key",
         "Binding.ArgumentKinds.Wholes.cs:HoldsNeverPart=1 kind",
-        "Binding.ArgumentKinds.Wholes.cs:SameBinding=1 sufficient",
         "Binding.ArgumentOperations.cs:AdaptInput=2 declared",
         "Binding.ArgumentOperations.cs:AdaptInput=2 kind",
         "Binding.ArgumentOperations.cs:AdaptInput=2 sufficient",
@@ -345,6 +344,8 @@ public class ArchitectureRulesTest
         "Binding.Operators.cs:BindBinary=1 kind",
         "Binding.Operators.cs:CompleteBinary=2 kind",
         "Binding.Operators.cs:NonNumericOperand=2 kind",
+        "Binding.OriginDeclarations.cs:Find=1 key", // R7-M259 (PLAN G1801 (14)): OriginPosition's place key, a part (an interned Type) by reference with its argument index, no verdict.
+        "Binding.OriginDeclarations.cs:JoinAt=1 key", // R7-M259: the same place key, joining a place's groups into its own position.
         "Binding.OriginDeclarations.cs:OccurrenceOf=1 declared", // R7-P7b-2 commit 2 (B's ruling (s) 3; design-b3a §3e): a signature part against the declaration's own T (OccurrenceVariance's walk, OccurrenceOf since R7-M249).
         "Binding.OriginDiagnostics.cs:IsExcludedInputOrigin=1 record",
         "Binding.OriginInheritance.cs:CompleteImplementationOrigins=2 formed",
@@ -363,6 +364,7 @@ public class ArchitectureRulesTest
         "Binding.Patterns.cs:TryPatternLiteral=3 kind",
         "Binding.Payloads.cs:TryPayloadProjection=1 sufficient",
         "Binding.PlaceAuthority.cs:BorrowableTemporary=1 kind",
+        "Binding.Places.cs:SameBinding=1 sufficient",
         "Binding.Properties.cs:AccessorTypeMismatch=1 declared",
         "Binding.Properties.cs:BindAccessorBody=1 kind",
         "Binding.Properties.cs:ValidateAccessor=1 declared",

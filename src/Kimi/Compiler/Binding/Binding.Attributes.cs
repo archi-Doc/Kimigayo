@@ -100,7 +100,7 @@ public sealed partial class Binding
         }
 
         var name = attribute.NameSite;
-        this.Record(name, BindingFailure.MissingName, [], unresolved: true);
+        this.RecordPending(name, BindingFailure.MissingName, []);
         return this.CompleteDependent(attribute, name);
     }
 
@@ -157,7 +157,7 @@ public sealed partial class Binding
             {
                 if (!held)
                 {
-                    this.Record(attribute, BindingFailure.InvalidLibraryImport, [], failed++);
+                    this.RecordAtOrdinal(attribute, BindingFailure.InvalidLibraryImport, [], failed++);
                 }
             }
 
@@ -357,7 +357,7 @@ public sealed partial class Binding
             }
             else if ((codes[p] = p == 0 && ReferenceEquals(type, BoundType.Unit) ? 'v' : this.PhysicalCode(type)) == '\0')
             {
-                this.Record(attribute, BindingFailure.InvalidImportSignature, [], invalid++);
+                this.RecordAtOrdinal(attribute, BindingFailure.InvalidImportSignature, [], invalid++);
                 complete = false;
             }
             else

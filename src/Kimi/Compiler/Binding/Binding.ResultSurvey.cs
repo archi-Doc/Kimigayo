@@ -74,7 +74,7 @@ public sealed partial class Binding
         this.resultLocalEvidence.Clear();
         this.FindResultEvidence(target, scope, context);
         var survey = new ResultSurvey(
-            context.HasLiteral, context.HasValue, context.Evidence.Count > 0, context.PartialEvidence, context.HasNever, !context.LiteralMisfit, context.LiteralDefault);
+            context.HasLiteral, context.OneValue, context.Evidence.Count > 0, context.PartialEvidence, context.HasNever, !context.LiteralMisfit, context.LiteralDefault);
         if (this.resultCursor == cursor + 1)
         {
             this.resultCursor = cursor;
@@ -462,12 +462,12 @@ public sealed partial class Binding
         this.resultChildren.RemoveRange(start, end - start);
     }
 
-    // A survey of result sources (SPEC 14.9.1): whether one is a literal, whether one is an owner value of a literal form (Value,
+    // A survey of result sources (SPEC 14.9.1): whether one is a literal, whether the target is one value (OneValue, ResultContext's:
     // Materialization's join row), whether one is typed, whether one is not known without
     // binding, whether one is Never, whether every literal fits the surveyed Type, and the first literal's default. SPEC 10.5.1's
     // Literal control flow is every source other than Never a literal (the owner, 2026-10-26: Never supplies nothing at any position);
     // AllLiteral, an arithmetic operand's Literal control flow (SPEC 12.3.3, 13.3.4), is every source a literal.
-    private readonly record struct ResultSurvey(bool Literal, bool Value, bool Typed, bool Unknown, bool Never, bool Fits, BoundType? Default)
+    private readonly record struct ResultSurvey(bool Literal, bool OneValue, bool Typed, bool Unknown, bool Never, bool Fits, BoundType? Default)
     {
         internal bool AllLiteral => this.Literal && !this.Typed && !this.Unknown && !this.Never;
     }
