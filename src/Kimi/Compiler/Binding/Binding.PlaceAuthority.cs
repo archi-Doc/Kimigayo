@@ -17,9 +17,9 @@ namespace Kimi.Compiler;
 //   WritableTemporary, whose whole Temporary Place no lowering writes yet, IsTemporaryPlace); whether a receiver can be
 //   exclusively acquired for indexUniq or an exclusive view (ExclusivelyAcquirable, SPEC 15.1.5; its denial,
 //   ExclusiveAcquisitionDenial); whether a Place offers Take (OffersTake, and TakeJudgment for a repair candidate) and may be
-//   borrowed in a mode (BorrowablePlace; as SPEC lends it: LendsPlace and, for a handle, LendsHandle, with the static root), with the
-//   one diagnostic for a written Borrow it may not (BorrowFailure), the one lending verdict of an owned input, written or implicit
-//   (OwnedLending), and whether an implicit Borrow lends a static root (BorrowsStaticRoot);
+//   borrowed in a mode (BorrowablePlace; as SPEC lends it: LendsPlace, and a handle's object through the fold's LendsHandle step,
+//   with the static root), with the one diagnostic for a written Borrow it may not (BorrowFailure), the one lending verdict of an
+//   owned input, written or implicit (OwnedLending), and whether an implicit Borrow lends a static root (BorrowsStaticRoot);
 //   whether an explicit discard's allowed Take of a raw Place destroys it in place (DestroysInPlace, SPEC 14.2.4; the HIR publisher
 //   writes it).
 //   The in-place reads it decides the paths of are Binding.InPlaceReads'.
@@ -625,10 +625,10 @@ public sealed partial class Binding
     private bool LendsView(Koto source, BoundType view, bool exclusive)
         => !exclusive || (view.Semantics == SemanticsKind.ObjUniq && !this.ReachedThroughShared(source));
 
-    // SPEC 13.5.5, 13.5.6, 15.6.2: whether SPEC lends an owning handle's object or payload, from a Place it lends (LendsPlace, with the
-    // static Field at the root of the handle Place's path) or from a Temporary Value materialized for the operation; the handle's own
-    // authority (shared for rc/arc) is checked by the caller.
-    // Lent is the handle Place's lending fold in the mode (LendFold).
+    // SPEC 13.5.5, 13.5.6, 15.6.2: one step of the lending fold past an owning handle, beside LendsOwner and LendsPart: whether SPEC lends
+    // the handle's object or payload, from the handle Place's prefix fold in the mode (`lent`, with the static Field at its root) or a
+    // Temporary Value materialized for the operation; the handle's own authority (shared for rc and arc) is the caller's. Only the fold
+    // (Lends) calls it; a whole Place's verdict is OwnedLending, whose receiver None is this step at the Place (D-1573).
     private bool LendsHandle(Koto source, in PathLend lent, out Koto? staticRoot)
     {
         staticRoot = lent.StaticRoot;

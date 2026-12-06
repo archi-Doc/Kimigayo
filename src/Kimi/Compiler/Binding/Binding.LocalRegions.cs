@@ -32,7 +32,11 @@ namespace Kimi.Compiler;
 // one reading of any local region's SPEC 15.3.6 value: a published value as published, any other `var` region's its own candidate in
 // its reading cycle (SPEC 15.3.6: its row's candidate over its recorded bounds, FixWaiting's pass); a body that carries the region
 // (CarriedRegion) reads it so (the view's row 6, the body's oracle, StaticOrigin through ValueIn). CandidateEntries is RegionValue's
-// second reader: it gives the body's oracle the same candidate as entries. Each bound and target holds the Condition of the Semantics
+// second reader: it gives the body's oracle the same candidate as entries. PositionValue reads a region at a Closure's published position
+// (LocalRegions.Types' Resolve; DECISIONS R7-M249): RegionValue(origin, cases) in the case with no borrow at a contravariant position
+// whose occurrences all exist in every case, RegionValue elsewhere. SourcesValue is the one owner of a call's open region's meet of its
+// sources present in a case, read by Resolve and Retention's AddRegionMeet. Their root-scoped memos (regionPositions, positionReads)
+// are cleared at each root's query. Each bound and target holds the Condition of the Semantics
 // cases it exists in (R1), and Sources each source's minimal Conditions; RegionValue(origin, cases) reads a request's cases (LowerEnds).
 // ValueIn reads RegionValue's result, completed in RegionValue's returns
 // (ResolveReceiver(CompletedOrigin(x))), and a deferred result slot's atom (R7-O2 O2-F) that Final has not proven as a reading with no
@@ -89,6 +93,12 @@ public sealed partial class Binding
     // The bound atoms BoundAtoms reads with their bounds' Conditions, one range per reader (OutlivesCycles, UpperEntries, UpperBound),
     // read by index and removed, as runs nest; reused.
     private readonly List<RegionEntry> valueAtoms = new();
+
+    // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M249), and the
+    // every-case reads at them (PositionValue): cleared at each root's query, so a region's OccurrenceOf walk and its case pass run once
+    // per root; written only for a body with a pair binder.
+    private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BoundOrigin, BoundOrigin?> positionReads = new(ReferenceEqualityComparer.Instance);
 
     // The outlives cycles (SPEC 15.3.6, chapter 15 :445): OutlivesCycles' strongly connected sets over the upper bounds BoundAtoms reads of
     // the regions read through (ReadThrough), each set one variable whose members keep their own rows. regionVariables: a region's
@@ -436,12 +446,96 @@ public sealed partial class Binding
     // is read as a judging reader reads it, its receivers resolved over its completion
     // (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw: so every reader of a value,
     // the view's row 6, the oracle's and ValueIn's included, reads a classified Closure's receiver atoms by its receiver.
+    // Read at the row's own polarity and for reach (the carried walk, row 6, retention's equality, StaticOrigin's case-free request): every
+    // entry for an upper row, L_∅ for a lower one. A Closure's published position reads PositionValue (DECISIONS R7-M249).
     internal BoundOrigin? RegionValue(BoundOrigin origin) => this.RegionValue(origin, null, out _);
 
     // RegionValue in the request whose non-borrows are `cases` (R2): its value there and `Every`, its other end in every case of the
     // request (VarCandidate's: LowerEnds' two ends for a row reading its lower bounds); never memoized.
     internal (BoundOrigin? Value, BoundOrigin? Every) RegionValue(BoundOrigin origin, ulong cases)
         => (this.RegionValue(origin, cases, out var every), every);
+
+    // SPEC 15.3.6, 15.8.2, 8.15.2 (PLAN G1801; DECISIONS R7-M249): the Origin a Closure's published position (`position`, PositionOf) reads
+    // for a region of its body. At a contravariant position whose every occurrence exists in every Semantics case (EveryCase), each
+    // occurrence's requirement holds in every case, against the region's value in that case (8.15.2: cases are never merged). So the
+    // region publishes its value in the case with no borrow (CaseValue) only where that is its value in every case (OneValueInEveryCase):
+    // then each requirement is SPEC's, whatever Origin a caller's argument has in each case. Where the values differ by case, no single
+    // published Origin is exact (a caller's argument may differ by case too, RP17's tw-rp-arg-v), and the position keeps dev's reading,
+    // as does every other position (covariant; invariant, until the owner's O-653 (A); one with an occurrence at a pair slot), a region
+    // with no answer yet and a case with no value: a region variable's RegionValue, a call's open region's SourcesValue over every source
+    // (PLAN G1801's kept parts). Null only where dev's reading is null. The case read is memoized per root (positionReads).
+    internal BoundOrigin? PositionValue(BoundOrigin origin, RegionPosition position)
+    {
+        if (position.At != OriginVariance.Contravariant || !position.EveryCase || this.NoAnswerYet(origin))
+        {
+            return DevValue();
+        }
+
+        if (!this.positionReads.TryGetValue(origin, out var read))
+        {
+            read = CaseValue() is { } value && this.OneValueInEveryCase(origin, value) ? value : DevValue();
+            this.positionReads[origin] = read;
+        }
+
+        return read;
+
+        // Dev's reading (LocalRegions.Types' Resolve before R7-M249): a region variable's case-free value, a call's open region's every
+        // source's meet.
+        BoundOrigin? DevValue() => RegionVariable(origin) ? this.RegionValue(origin) : this.SourcesValue(origin, ulong.MaxValue);
+
+        // The value in the case with no borrow: a region variable's RegionValue there where it is one Origin at both of the request's
+        // ends, a call's open region's sources present in every case (SourcesValue at 0); null otherwise.
+        BoundOrigin? CaseValue()
+        {
+            if (!RegionVariable(origin))
+            {
+                return this.SourcesValue(origin, 0);
+            }
+
+            var (value, every) = this.RegionValue(origin, this.PairBinderMask(origin.Binder!));
+            return value is not null && ReferenceEquals(value, every) ? value : null;
+        }
+    }
+
+    // SPEC 15.3.6, 15.6.4 (DECISIONS: G570, R7-M249): a call's open region's value in the cases whose borrows include `borrows`: the meet
+    // of its sources present there (LocalRegionSources' entries, RegionEntry.PresentIn); at ulong.MaxValue every source's, the reading
+    // Resolve and Retention's AddRegionMeet take for it. Null with none.
+    internal BoundOrigin? SourcesValue(BoundOrigin origin, ulong borrows)
+    {
+        BoundOrigin? meet = null;
+        foreach (var source in this.LocalRegionSources(origin))
+        {
+            if (RegionEntry.PresentIn(source.Condition, borrows))
+            {
+                meet = meet is null ? source.Origin : this.Meet(meet, source.Origin);
+            }
+        }
+
+        return meet;
+    }
+
+    // SPEC 15.3.6, 15.8.2, 15.6.5 (DECISIONS R7-M249): the position of `origin`, a region of a Closure's body, in `root`, the Type the
+    // Closure publishes (OccurrenceOf), once per root (regionPositions, which Resolve clears with positionReads at its root's query); a body
+    // with no pair binder has one case, so its position reads dev's reading and no walk runs.
+    internal RegionPosition PositionOf(BoundType root, BoundOrigin origin)
+    {
+        if (this.PairBinderMask(origin.Binder!) == 0)
+        {
+            return new(OriginVariance.Covariant, false);
+        }
+
+        if (!this.regionPositions.TryGetValue(origin, out var position))
+        {
+            position = this.OccurrenceOf(root, origin, null, this);
+            this.regionPositions[origin] = position;
+        }
+
+        return position;
+    }
+
+    // A target's position in a Type (OriginDeclarations' OccurrenceOf, the one representation of its walk): its occurrences' variance (At),
+    // and whether every occurrence is shown to exist in every Semantics case (EveryCase).
+    internal readonly record struct RegionPosition(OriginVariance At, bool EveryCase);
 
     // SPEC 15.3.6's candidate of a carried region slot as entries (Origin, Condition) in the case whose non-borrows are `cases` (R2),
     // appended to `into` (the caller's list: each reader reads its own range by index and removes it, as readers nest). Returns `Reading`,
@@ -654,6 +748,45 @@ public sealed partial class Binding
     // Whether `origin` is a `var` region of `body` (a region variable on the `var` path; O-422 (a)).
     private bool OwnVarRegion(BoundOrigin origin, Koto? body)
         => RegionVariable(origin) && VarRegion(origin) && ReferenceEquals(this.RegionBody(origin), body);
+
+    // SPEC 8.15.2, 15.6.5, 15.3.6 (DECISIONS R7-M249): whether `value`, a region's value in the case with no borrow (PositionValue's
+    // CaseValue), is its value in every Semantics case, each judged from its own premises: every source of a call's open region
+    // (LocalRegionSources) or upper entry of a region variable's row (CandidateEntries) absent there is proven, in the cases it exists in
+    // (its Condition), to outlive `value`, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does). False
+    // where one is not, or where such an entry, or `value` beside one, names an unresolved region (HasLocalRegion: outside a comparison
+    // the solver reads no region bound). A lower row's value is one in every case already (CaseValue requires LowerEnds' `every`); a
+    // published value is one entry. The solver is pure (PLAN G74), so the entries read stay as they are.
+    private bool OneValueInEveryCase(BoundOrigin origin, BoundOrigin value)
+    {
+        var (binder, entries) = (origin.Binder!, this.valueAtoms);
+        var start = entries.Count;
+        try
+        {
+            if (!RegionVariable(origin))
+            {
+                entries.AddRange(this.LocalRegionSources(origin));
+            }
+            else if (this.CandidateEntries(origin, this.PairBinderMask(binder), entries).Reading != OriginVariance.Covariant)
+            {
+                return true; // a lower row: CaseValue read it as its `every`
+            }
+
+            for (var i = start; i < entries.Count; i++)
+            {
+                if (!RegionEntry.PresentIn(entries[i].Condition, 0) && (HasLocalRegion(value) || HasLocalRegion(entries[i].Origin) ||
+                    !this.ProvesOriginOutlives(entries[i].Origin, value, binder, this.formingBody, entries[i].Condition)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            entries.RemoveRange(start, entries.Count - start);
+        }
+    }
 
     // LocalRegionSources' visit test (r2.4): false iff a reached Condition of `node` is present in `condition`; otherwise `condition`
     // replaces every reached one it lies within (left equal, which the test reads as one), or is added, and the node is expanded again.
