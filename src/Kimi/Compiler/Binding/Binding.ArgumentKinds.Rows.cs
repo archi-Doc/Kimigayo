@@ -268,7 +268,8 @@ public sealed partial class Binding
         }
     }
 
-    // The callee variables a Constraint's Types name (its subject, its required Type, its operands'), all into `blocked`.
+    // The callee variables a Constraint's Types name (its subject, its required Type, its operands'), all into `blocked`. Its Contract
+    // reference is not read (PLAN G1834, the Front's open issue; ConstraintReads reads it).
     private void AddConstraintNames(BoundConstraint? constraint, in SlotSolution solution, ref SlotSet blocked)
     {
         if (constraint is null)
@@ -286,6 +287,28 @@ public sealed partial class Binding
 
         this.AddConstraintNames(constraint.Left, solution, ref blocked);
         this.AddConstraintNames(constraint.Right, solution, ref blocked);
+    }
+
+    // O-368 (a)'s set read for one callee variable `origin` of `binder`: whether a Constraint of the candidate (CandidateClauses, the lists
+    // step five proves) reads it through any of its Types, the Contract reference included (ConditionNames, the Types SubstituteConstraint
+    // substitutes). The case test's input (CollectCaseLimits; R7-M256): such a variable keeps the fold, as J2 keeps it at the evidence's
+    // binding. One set, read at two completeness levels while PLAN G1834 is open (AddConstraintNames misses the Contract reference): this
+    // query goes once `blocked` holds every variable it names (WaitedNames.Opens then keeps each from opening; tw-m-cons-v2's rows).
+    private bool ConstraintReads(Koto binder, BoundOrigin origin)
+    {
+        for (var list = 0; list < 2; list++)
+        {
+            var clauses = CandidateClauses(binder, CallSlotOwner(binder), list);
+            for (var c = 0; clauses is not null && c < clauses.Count; c++)
+            {
+                if (clauses[c] is IsKoto clause && this.ConditionNames(HirTables.Constraint(clause), origin))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private void AddPositionNames(BoundType pattern, Contribution contribution, in SlotSolution solution, ref SlotSet waiting, ref SlotSet covariant, ref SlotSet blocked)

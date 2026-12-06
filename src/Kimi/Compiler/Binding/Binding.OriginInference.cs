@@ -771,6 +771,8 @@ public sealed partial class Binding
     // end is no variable, and a result premise through an opened variable fails the attempt that judges it (SolveCallOriginInference
     // then solves without it). Written each run, as the bounds it reads are the run's (BeginOriginInference clears both); an opened
     // variable keeps one spelling across runs through its kept E (OriginInference.Open). The opening rule reads it (CollectPositionNames).
+    // A variable a Constraint of the candidate reads, through any of its Types (ConstraintReads), keeps the fold (O-368 (a): a Constraint
+    // is proven from premises, which name no call region; tw-m-cons-v2), whether or not J2's `blocked` holds it.
     private void CollectCaseLimits(OriginInference inference)
     {
         if (!inference.Conditional || InComparison(inference.Comparison))
@@ -780,7 +782,7 @@ public sealed partial class Binding
 
         foreach (var variable in inference.Variables)
         {
-            if (!inference.Openable(variable) || ReadThrough(variable.Origin))
+            if (!inference.Openable(variable) || this.ConstraintReads(inference.Binder, variable.Origin) || ReadThrough(variable.Origin))
             {
                 continue;
             }
