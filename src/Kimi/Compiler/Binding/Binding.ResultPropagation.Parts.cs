@@ -10,8 +10,9 @@ namespace Kimi.Compiler;
 //   other than Never, through the forms that deliver them and the selections, `do` and `loop` none of whose sources supplies a
 //   candidate (AddResultPart); the parts a child Type of Tuple, array, fill or Dictionary literals is formed from, by element (an
 //   array's every element at its one element position), key and value (AddPartsAt); the common Type of a position's typed parts
-//   (PositionType); the common Type formed part by part (CommonTypeByParts); and a join's judgement by that formation (JudgeOwn), its
-//   root's judgement of its tree (JudgeNested); the one walk to the parts a source holds, a held join among them (AddHeldParts).
+//   (PositionType), with the standing check of an aggregate part's places beside them (PlaceType's, reported as Standing); the common
+//   Type formed part by part (CommonTypeByParts); and a join's judgement by that formation (JudgeOwn), its root's judgement of its tree
+//   (JudgeNested); the one walk to the parts a source holds, a held join among them (AddHeldParts).
 // - Inputs: the parts' bound Types, the literals still waiting unbound, the results' recorded sources (ResultContext).
 // - Outputs: the formed Type, or none with what prevents it (the comparisons' ComparisonFailureKind, PartsConflict); a judged join's
 //   outcome (Conflict with its kind, Dependent).
@@ -40,14 +41,17 @@ public sealed partial class Binding
     private readonly List<Koto> ownTypeParts = new();
 
     // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
-    // among literal defaults, or a failed part (PartFailed), over which the formation still runs (SPEC 23.1.2: an independent conflict
-    // among the others is found).
+    // among literal defaults; a standing Type's disagreement with a place below it (Standing: SPEC 4.3.1 Places, PlaceType's); or a failed
+    // part (PartFailed), over which the formation still runs (SPEC 23.1.2: an independent conflict among the others is found). Defaults
+    // and Standing are no conflict of the join's own parts: the parts an enclosing formation adds at the place may change them (14.9.2
+    // step 3; 4.3.1 P3), so the whole's root judges them (JudgeOwn's `rooted`).
     [Flags]
     private enum PartsConflict : byte
     {
         None = 0,
         Defaults = 1,
         Failed = 2,
+        Standing = 4,
     }
 
     // The child positions of aggregate parts of one shape: a Tuple's elements, an array's or fill's element, a Dictionary's key and value.
@@ -118,10 +122,14 @@ public sealed partial class Binding
     // nested joins flattened where they are clean and one failed part each where they are not. A conflict among its typed parts or
     // shapes is its own, found at any position (Conflict), unless under a call's argument probe it waits for its call (ConflictWaits,
     // U1.6g); else its first failed part is its cause (RestOn), on which it rests at its verdict (DecideRest). A conflict among
-    // literal defaults is reported (`defaults`), not judged: a literal result is not fixed before outer constraints (step 3), so it is
-    // the root's (AwaitsWithoutCandidate). Idempotent: called at the join's own decision and again by its root (JudgeNested). Returns
-    // the Type formed over the parts that are no conflict and no failure, null when none; `shape` is the first aggregate part.
-    private BoundType? JudgeOwn(Koto join, ResultContext context, out Koto? shape, out bool defaults)
+    // literal defaults, or a standing Type's disagreement with a place below it (Standing, SPEC 4.3.1 P1), is reported (`rooted`), not
+    // judged: neither is fixed before outer constraints (step 3; P3), so it is the whole's root's (AwaitsWithoutCandidate); a standing one
+    // is not reported at a classified position (AtClassifiedPosition, R7-M221), whose decider judges the join's places: its call (the
+    // slot's places whole, WholeEvidence, or fixed, 14.9.2 step 1) or an enclosing join that reads its parts. Until U4-J (R7-I2 d2 U34), a
+    // join under the probe that is not its control flow decides without waiting, and no decider judges its places (u4-tup's open class
+    // 1). Idempotent: called at the join's own decision and again by its root (JudgeNested). Returns the Type formed over the parts that
+    // are no conflict and no failure, null when none; `shape` is the first aggregate part.
+    private BoundType? JudgeOwn(Koto join, ResultContext context, out Koto? shape, out bool rooted)
     {
         var start = this.positionParts.Count;
         this.AddResults(join);
@@ -131,7 +139,8 @@ public sealed partial class Binding
         var common = this.CommonTypeByParts(start, this.positionParts.Count, this.ConstraintScope(join), join, ref conflict, ref failure, ref cause);
         shape = this.PartsShape(start, this.positionParts.Count);
         this.ClosePosition(start);
-        defaults = (conflict & PartsConflict.Defaults) != 0;
+        rooted = (conflict & PartsConflict.Defaults) != 0 ||
+            ((conflict & PartsConflict.Standing) != 0 && !this.AtClassifiedPosition(join, CallableTarget(join)));
         if (failure != ComparisonFailureKind.None && !this.ConflictWaits(join))
         {
             context.Conflict(failure);
@@ -393,7 +402,16 @@ public sealed partial class Binding
         var common = this.PositionType(start, end, scope, site, out var typed, out var kind, out _);
         if (typed)
         {
+            // SPEC 4.3.1 Places (P1): the typed parts' Type stands at the places of an aggregate part beside them, met there without
+            // adaptation (PlaceType, the rule's one owner); a disagreement in structure or Semantics is reported (Standing), not judged.
             failure = JoinFailure(failure, kind);
+            if (common is not null && this.PartsShape(start, end) is not null)
+            {
+                var places = ComparisonFailureKind.None;
+                _ = this.PlaceType(start, end, common, false, ref places);
+                conflict |= places == ComparisonFailureKind.Shape ? PartsConflict.Standing : PartsConflict.None;
+            }
+
             return common;
         }
 

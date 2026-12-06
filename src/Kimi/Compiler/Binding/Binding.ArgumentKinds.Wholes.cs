@@ -8,7 +8,8 @@ namespace Kimi.Compiler;
 // owner's O-316 (a), O-341 (a), O-346 (a)): the evidence a slot gets from the parts it takes whole.
 // - Responsibility: the one meet of every whole at a bare slot (a Tuple, array, fill or Dictionary literal, a mixed range, or a join
 //   with such a source, at a position whose pattern is a slot no fixed binding solves) for one candidate's or one Case construction's
-//   pass, gathered from every argument and the slot's binding from the other evidence together (order-free; G378), then bound.
+//   pass, gathered from every argument and the slot's binding from the other evidence together (order-free; G378), then bound;
+//   PlaceType is also read by a join's typed place beside an aggregate (CommonTypeByParts), whose disagreement its whole's root judges.
 // - Inputs: the wholes the evidence walk records (SlotSolution.InferComposite: the slot and the position's parts), the walks'
 //   positions (AddPartsAt, AddResultPart: a join's sources flattened, Never dropped), the slot's binding in the frame, and in the late
 //   pass each part's own Type (DefaultOf: O-341 (a)'s OwnType, written by DefaultArguments).

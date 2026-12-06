@@ -37,11 +37,12 @@ namespace Kimi.Compiler;
 //   shapes), fixed when the
 //   join decides, is that join's own record, found by its own formation and by no other (JudgeOwn), the innermost such join recording
 //   it and every enclosing join resting on it as on a failed part; a conflict among literal defaults, which are not fixed before outer
-//   constraints (SPEC 14.9.2 step 3), is the root's own record, found over every position of the flattened tree where no typed part
-//   decides (AwaitsWithoutCandidate). A failed part stops no formation: the others are still judged. Every waited source is bound
-//   exactly once, by the root's pass (BindWaitedSources), and a nested join bound there honours the outcome of the join it waited for
-//   (DecideWaiting); no join decides by itself while an enclosing join still decides, and one bound with no Type under no failed join
-//   is a root.
+//   constraints (SPEC 14.9.2 step 3), is the root's own record, as is a standing Type's disagreement with a place below it (4.3.1 P1,
+//   PlaceType's), which the decider of a join at a classified position judges instead (AtClassifiedPosition), found over every position
+//   of the flattened tree where no typed part decides (AwaitsWithoutCandidate). A failed part stops no formation: the others are still
+//   judged. Every waited source is bound exactly once, by the root's pass (BindWaitedSources), and a nested join bound there honours
+//   the outcome of the join it waited for (DecideWaiting); no join decides by itself while an enclosing join still decides, and one
+//   bound with no Type under no failed join is a root.
 // - Inputs: the bound expression, its parts' Types, the value sources a join recorded (ResultContext.SourceNodes) and whether it still
 //   collects them (ResultContext.Collecting), the literal collecting its element evidence (collectingElements), the target Type.
 // - Outputs: LateTypeOf, the Type the expression takes at the target, computed from its parts: an array or dictionary literal its
@@ -398,10 +399,11 @@ public sealed partial class Binding
     // (DecidedLater), or when it is a call's
     // control-flow argument whose results are not Dictionaries: its call classifies it (ClassifiedByCall, SPEC 10.5.1) and completes
     // it at the selected candidate's Type. Otherwise it is the root of its tree: a conflict among the literal defaults of the flattened
-    // tree is its own record (step 3); where its formation found no Type only for want of its waiting parts' own Types (JoinOwnTypeRows),
-    // it takes them first, whether or not it failed (TakeOwnTypes; so does a nested join that failed, whose gathered parts no enclosing
-    // formation reads, BU-9 r1), and judges its tree and itself again (JudgeNested, JudgeOwn); else the formed Type is the join's one
-    // candidate, at which its waited sources are bound (DecideResult, BindWaitedSources); failed or
+    // tree, or a standing Type's disagreement with a place below it (SPEC 4.3.1 P1; none at a classified position, whose decider
+    // judges its places), is its own record (step 3); where its formation found no Type only for want of its waiting parts' own Types
+    // (JoinOwnTypeRows), it takes them first, whether or not it failed (TakeOwnTypes; so does a nested join that failed, whose gathered
+    // parts no enclosing formation reads, BU-9 r1), and judges its tree and itself again (JudgeNested, JudgeOwn); else the formed Type
+    // is the join's one candidate, at which its waited sources are bound (DecideResult, BindWaitedSources); failed or
     // forming nothing, it binds them with no Type.
     private bool AwaitsWithoutCandidate(Koto node, ResultContext context, List<BoundType> types)
     {
@@ -421,7 +423,7 @@ public sealed partial class Binding
         }
 
         var own = this.ownTypeParts.Count;
-        var common = this.JudgeOwn(node, context, out var shape, out var defaults);
+        var common = this.JudgeOwn(node, context, out var shape, out var rooted);
         if (context.Outcome == JoinOutcome.Undecided && (later || this.ClassifiedByCall(node, shape)))
         {
             this.CloseOwnTypes(own);
@@ -440,12 +442,12 @@ public sealed partial class Binding
         if (this.TakeOwnTypes(own))
         {
             this.JudgeNested(node, context);
-            common = this.JudgeOwn(node, context, out _, out defaults);
+            common = this.JudgeOwn(node, context, out _, out rooted);
         }
 
         this.CloseOwnTypes(own);
 
-        if (defaults)
+        if (rooted)
         {
             context.Conflict(ComparisonFailureKind.Shape);
         }
