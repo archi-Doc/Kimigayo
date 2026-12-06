@@ -29040,6 +29040,7 @@ Closure row of `MirCases.Branch`).
     (FailedPremiseRead's arms, where ruling 271's holes fell); a projection's path read as a fourth Failed fact
     (`ProjectionOutcome.Failed`, ruling 296; withdrawn: the capture's dependent record is G1169's memo cause).
   - Guarded by BU-245 (R7-C3 C3c): every other comparison of two Types in Binding stands at a reviewed row.
+  - Amended by R7-M255 (PLAN G1810): `ClassForm`'s reader (vi), HandedSignatures' walk, walks one reached Type per form in the callee's view; the form is the walk's set key only.
 - **R7-M64 A failed slot is a MIR local of no Type** (Middle, 2026-11-21; PLAN G1073, D-834's MIR half, Q-578, a joint unit with
   BU-234; Major; design `...\2026-11-16-pause\middle\notes\d834-mir-design.md` Revision 1; the Middle's ruling 291b) SPEC 23.1.2,
   9.2, 10.5.4, 8.15.3.
@@ -36361,6 +36362,24 @@ Replace with:
     identity Constraint from them (records on failing programs move); a second storage beside the normalized one; the access test reading
     the stored Type, as written (Access records move) or normalized (normalization is not canonical, so it can judge another spelling than
     the binding's `Result`).
+- **R7-M255 HandedSignatures walks one Type per form in the callee's view (PLAN G1810)** (Front, 2026-12-06; O-639 (e) S1-R, Q-1114, W-496,
+  f576db6f6 + c2 bdec2769b; Minor, behavior-preserving; design `artifacts\units\o639-e\design-s1.md` r1.3 §2.6, its review `review-s1-r13.md` (C1), the cure's
+  recheck `recheck-s1r-cure.md` (R1), F's OE-108 to OE-111, B's Back consent `b-consent-s1-r13.md`) SPEC 15.6.4, 8.2.3. Amends R7-M63.
+  - Adopted: Binding.Retention's HandedSignatures walks a reached Type (reads its premise rows, hands its Contracts' requirement signatures)
+    only when its form in the callee's view (`ClassForm` in its constraint scope) is new (`retentionForms`), claimed after the walk's own
+    skip tests (no parameter; `Recurs` below the own Types), so a skipped Type claims no form. Reach, the walk's list, `retentionContracts`
+    and every handed signature keep the Types as written: the form is the set's key only and leaves the walk nowhere. R7-M63's `ClassForm`
+    bullet gains reader (vi): SPEC 15.6.4's handed callables, which reached Type the walk walks, one per form in the callee's view.
+  - Behavior: the walk is the former one less same-form duplicates and the signatures `Recurs` leaves out for an identical Type (a Type
+    identical to one `Recurs` leaves unwalked one link below a walked Type of its form), so its depth follows the first-walked member's
+    spelling (s1rc-cure-recurs: `U.(C).Out` is no longer listed); no record moves. Under a header whose clauses make k Outputs Self, the walk
+    no longer hands each requirement again at every chain of distinct Outputs (s1-retb-3: 1,074 listed Types and 3.4M IdentityMateWork
+    before); TypeDagScalingTest's AHandedWalkReachesIdenticalTypesOnce bounds it.
+  - Rejected: listing by form at Reach (a Type the walk skips, such as a closed `i32` met first, would claim the form of `T.(K).N` under
+    `T.(K).N is i32` and hide its rows); the formed Type as the walk's subject (a form in a producer another view reads: the handed
+    signatures reach the call's view and the kept reading); a depth bound or a library-layer rule (a second, syntactic copy of termination;
+    a user header has the defect too); keying only `retentionContracts` by form (every identified projection still listed and requested);
+    reading `Recurs` on the form (no program needs it).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -40905,7 +40924,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       --results-dir: " -> "Invalid path: '': ", 2 (the JSON form's errors entry alike); on Windows a word of spaces and a word whose full path passes the host's limit at every path word, as these; an empty input word (`build ""`, `test ""`,
       `check --Format json ""`'s `ProjectLoadFailed_Kd` note): the host's text -> the same form. Unchanged: an ill-formed invocation
       directory, an input word holding a name-set character (R9-M32's record) and a path option's name no file can have (PLAN
-      G1735).
+      G1735). Amended by PLAN G1735 (R9-M32's G1735 amendment): `FullPath` judges a word's names before the host's refusal.
     - Tests: `SolutionInputTest.APathTheHostCannotMakeFullIsTheCommandsInputError` (the empty word and a NUL; Windows: a word of
       spaces and a name past the length limit; `FullPath`, and `ResolveInputPath` but for the NUL, which R9-M32's record judges
       first; fail-first: the host's exception left `FullPath`); `CommandExecutionTest.ACommandFailsByItsInputItsToolchainOrItsOwnFault`
@@ -41864,6 +41883,25 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     record, by R9-M12's `IsReadFailure`, for what the set does not decide" reads through `Solution.FullPath` for the host's refusal
     to make the word full (the empty word, a name past the host's length limit): "Invalid path: '<word>': " and the host's text. An
     attribute read's failure keeps the host's text alone (`ResolveInputPath`).
+  - Amended by PLAN G1735 (R9, Q-1116, 2026-12-06; Major; the owner's O-660 (A); design `artifacts\units\r9-g1735\design.md`;
+    commit 9da9df0b0): the input word's naming record is `Solution.FullPath`'s, every path word's (R9-M12's G1624 list): a path option's
+    word or `run`'s executable holding a name no file on this host can have is the command's Input error, decided before any host
+    call; `Resolve` keeps its `FullPath` call, so an input's record and order are unchanged. A NUL inside the word's root still
+    reaches the host's refusal (R9-M12's G1760 amendment).
+    - Moves (Q13; the design's §4): acceptance, `test --list` (and `--allow-empty` with no selected case) with such a
+      `--results-dir`, `"R|x"` or `"Rx:s"`: 0 -> 2; exit, a `test` run with it: 3 -> 2, nothing stored; records, a `test`'s load and
+      check records (`ProjectLoadFailed_Kd`, the check's Language records) and `build --Native`'s load records
+      (`ProjectLoadFailed_Kd`), dropped behind the record because that work no longer runs (IMPL 20.3), counted by code; text at
+      exit 1, `build --Native`'s pair (the native build's OS text), `build --Manifest`, `run "a|b.exe"`, `toolchain verify --Report`
+      (`"a|b.txt"`, the OS text naming Kimi's temporary file; `"r.txt:s"`, now writing nothing), tatara's NUL lines (G1760's
+      "Null character in path." text) and the other `:` forms outside `test`. No `Unsupported_Kd` or `InternalInvariant_Kd` moves,
+      no Language error is added and nothing moves on a valid program.
+    - Tests: `SolutionInputTest.AWordNamingNoFileIsItsOwnInputError` (`FullPath` beside `ResolveInputPath`) and
+      `APathTheHostCannotMakeFullIsTheCommandsInputError` (its NUL row is now the former's; a Windows row with a NUL in a UNC root);
+      `CommandExecutionTest.ACommandFailsByItsInputItsToolchainOrItsOwnFault` rows "report name" and "run name";
+      `TestProtocolTest.EachIndependentOptionFailureIsItsOwnMessage`'s `--results-dir "R<NUL>x"` row.
+    - Rejected: (B), the work's failure (two rules for one word kind; `run`'s `.exe`, an input, would need a check of its own; f5's
+      text names Kimi's temporary file); a check per caller (a second copy of the rule).
 - **R9-M33 A graph's source reads are established by the front end (PLAN G1702)** (Middle, 2026-12-03; Q-1032; Major; under the
   owner's O-635 (A), IMPL 20.1, 20.5 and SPEC 18.4.2, 18.4.3, 23.1.2, 23.2.1, 23.2.2; amends R9-M12's G1010 and G1624 bullets and
   closes R9-M27's known limit)

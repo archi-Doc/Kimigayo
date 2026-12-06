@@ -17,9 +17,10 @@ public sealed class SolutionInputTest : IDisposable
 
     public SolutionInputTest() => Directory.CreateDirectory(this.directory);
 
-    // APathTheHostCannotMakeFullIsTheCommandsInputError's words: the empty word and a NUL, which every host refuses to make full, and
-    // a word of spaces (empty to Windows) and a name past Windows' length limit (its GetFullPathNameW refuses it).
-    public static TheoryData<string> WordsTheHostCannotMakeFull => [string.Empty, "a\0b", "   ", new string('a', 40_000)];
+    // APathTheHostCannotMakeFullIsTheCommandsInputError's words: the empty word, which every host refuses to make full, and on Windows
+    // a word of spaces (empty to Windows), a NUL in a UNC root (the root is no name, so the naming record does not judge it; GetFullPath
+    // refuses it) and a name past Windows' length limit (its GetFullPathNameW refuses it).
+    public static TheoryData<string> WordsTheHostCannotMakeFull => [string.Empty, "   ", "\\\\a\0b\\s\\x", new string('a', 40_000)];
 
     public void Dispose() => Directory.Delete(this.directory, true);
 
@@ -82,9 +83,11 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Contains(path + ".kimi", exception.Message);
     }
 
-    // IMPL 20.3.1 (DECISIONS R9-M12): a word holding a name no file on this host can have (a character of Path.GetInvalidFileNameChars
-    // after its root, the separators aside) is an invalid input, the selection's own Input error naming the word, decided before any
-    // host call; no candidate is tried, and the host's text is not the record. A NUL is every host's.
+    // IMPL 20.3, 20.3.1 (DECISIONS R9-M12, R9-M32; PLAN G1735): a word holding a name no file on this host can have (a character of
+    // Path.GetInvalidFileNameChars after its root, the separators aside) is the command's Input error naming the word, decided where
+    // every path word is made full (Solution.FullPath: an input's, run's executable and each path option's) before any host call; an
+    // input tries no candidate, and the host's text is not the record. A NUL is every host's. Fail-before, FullPath made the Windows
+    // words full and gave the host's text for a NUL.
     [Theory]
     [InlineData("a|b")]
     [InlineData("a<b")]
@@ -96,26 +99,23 @@ public sealed class SolutionInputTest : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsWindows() || name.Contains('\0', StringComparison.Ordinal), "The host's file names hold the character.");
         var path = Path.Combine(this.directory, name);
-        var exception = Assert.Throws<CommandInputException>(() => Solution.ResolveInputPath(path));
-        Assert.Equal($"Invalid path: '{path}' holds a name no file on this host can have.", exception.Message);
+        var expected = $"Invalid path: '{path}' holds a name no file on this host can have.";
+        Assert.Equal(expected, Assert.Throws<CommandInputException>(() => Solution.FullPath(path)).Message);
+        Assert.Equal(expected, Assert.Throws<CommandInputException>(() => Solution.ResolveInputPath(path)).Message);
     }
 
     // IMPL 20.3 (SPEC 23.1.1; DECISIONS R9-M12; PLAN G1760): a path word the host cannot make full is the command's Input error
     // naming the word, with the host's text, where it is made full (Solution.FullPath, every path word's), never the host's
-    // exception; an input's selection gives the same record, but for a NUL, which the selection's naming record judges first
-    // (AWordNamingNoFileIsItsOwnInputError). Fail-before: FullPath let the host's exception leave, and the selection's record was the
-    // host's text alone.
+    // exception; an input's selection gives the same record. A NUL in a name is the naming record's (AWordNamingNoFileIsItsOwnInputError;
+    // PLAN G1735). Fail-before: FullPath let the host's exception leave, and the selection's record was the host's text alone.
     [Theory]
     [MemberData(nameof(WordsTheHostCannotMakeFull))]
     public void APathTheHostCannotMakeFullIsTheCommandsInputError(string word)
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows() || word.Length == 0 || word.Contains('\0', StringComparison.Ordinal), "Only Windows refuses a word of spaces or a name past its length limit.");
+        Assert.SkipUnless(OperatingSystem.IsWindows() || word.Length == 0, "Only Windows refuses a word of spaces, a NUL in a UNC root or a name past its length limit.");
         var expected = $"Invalid path: '{word}': {Assert.ThrowsAny<Exception>(() => Path.GetFullPath(word)).Message}";
         Assert.Equal(expected, Assert.Throws<CommandInputException>(() => Solution.FullPath(word)).Message);
-        if (!word.Contains('\0', StringComparison.Ordinal))
-        {
-            Assert.Equal(expected, Assert.Throws<CommandInputException>(() => Solution.ResolveInputPath(word)).Message);
-        }
+        Assert.Equal(expected, Assert.Throws<CommandInputException>(() => Solution.ResolveInputPath(word)).Message);
     }
 
     [Fact]
