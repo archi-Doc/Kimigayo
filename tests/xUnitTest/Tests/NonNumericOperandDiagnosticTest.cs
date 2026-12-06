@@ -9,7 +9,7 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 13.2, 13.3.1: arithmetic, bitwise, shift, sign, increment and decrement operators take numeric operands, so bool, Unit,
+// SPEC 13.2, 13.3.1: arithmetic, bitwise, shift and sign operators take numeric operands, so bool, Unit,
 // char and string have none, and an interpolated literal is the one form that joins strings. Binding owns the check and names
 // the repair (SPEC 23.1).
 public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)

@@ -10,7 +10,7 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 13.2, 13.3.1: %, the bitwise and shift operators, increment and decrement take integer or wrapping integer operands, and a
+// SPEC 13.2, 13.3.1: %, the bitwise and shift operators take integer or wrapping integer operands, and a
 // shift count is an integer Type, never a wrapping one. Binding owns both checks and names the operand Type and the operator;
 // the operands of one Type are never reported as a mismatch of that Type with itself (SPEC 23.1).
 public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)

@@ -482,7 +482,7 @@ public partial class PropertyBindingTest
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
-    // SPEC 13.7.1, 13.7.2, 8.2.3 (PLAN G292, DECISIONS BU-50): a compound assignment, `++` or `--` with one custom accessor computes in
+    // SPEC 13.7.1, 13.7.2, 8.2.3 (PLAN G292, DECISIONS BU-50): a compound assignment with one custom accessor computes in
     // the read Type; its standard `get` reads and its standard `set` writes the Field's Place as the body reads it (MemberRead), as a
     // plain `h.x` does: `x: S` of `HY<i32>`, closed or under `T is PrimitiveInteger`, `x: S.Output` likewise, and a custom `get` with
     // the standard `set`, also of `S.Output` (before, TypeMismatch_Kd "expected S" or "expected S.Output"). Twins: both accessors
@@ -548,7 +548,7 @@ public partial class PropertyBindingTest
     }
 
     // SPEC 13.7.1 (PLAN G296): each update fits its result to the destination Type BindPropertyUpdate publishes, so beside a computed
-    // `set` of another input Type, `+=`, `|=`, `++` and a user arithmetic `+=` (TryArithmetic) are each a labelled TypeMismatch_Kd at the
+    // `set` of another input Type, `+=`, `|=` and a user arithmetic `+=` (TryArithmetic) are each a labelled TypeMismatch_Kd at the
     // update; an update whose value failed rests, since its route and fit read that value (SPEC 13.3.4, 23.1.2), so it is that value's
     // record alone (PLAN G323; fail-before: InternalInvariant_Kd). Twin: a custom `get` of the Field's Type, which is valid. Updates
     // beside a wrongly typed custom accessor are judged against the Property's Type

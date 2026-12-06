@@ -140,7 +140,7 @@ public class ClosureReceiverClassificationTest
 
     private const string CustomGet = "struct W\n    public var q: i32 = 0\n        get() -> i32 => storage\n    public var v: i32 = 0\n    public init() => ()\n";
 
-    // SPEC 13.7.1, 13.7.2, 11.5, 7.7.3 (D-818): the final target of `=`, a compound assignment or `++` whose `set` is standard is the
+    // SPEC 13.7.1, 13.7.2, 11.5, 7.7.3 (D-818): the final target of `=` or a compound assignment whose `set` is standard is the
     // Field's Place even where the Property's `get` is custom (the target's own getter is not called; an update reads the old value by
     // the getter and writes the Field), so a body writing it through a captured exclusive reference is Exclusive, a `var` Closure runs
     // and the call of a `let` one is invalid; a read through the custom get stays Shared. Before D-818 the target was taken as a getter
