@@ -814,7 +814,7 @@ public sealed partial class Binding
             var typed = 0;
             for (var i = 0; i < function.Parameters.Count; i++)
             {
-                if (function.Parameters[i].Type.BoundType is { } input)
+                if (new FnSig(function).Input(i) is { } input)
                 {
                     buffer[typed++] = input;
                 }

@@ -274,7 +274,7 @@ public sealed partial class Binding
         if (symbol.ReceiverIndex >= 0 && !function.IsConstructor && !function.IsDestructor)
         {
             var receiver = function.Parameters[symbol.ReceiverIndex];
-            if (!this.IsReceiverType(receiver.Type.BoundType, symbol.Scope.Owner.BoundSymbol!) || receiver.ExternalName != "self" || receiver.DefaultValue is not null)
+            if (!this.IsReceiverType(new FnSig(function).Input(symbol.ReceiverIndex), symbol.Scope.Owner.BoundSymbol!) || receiver.ExternalName != "self" || receiver.DefaultValue is not null)
             {
                 this.Record(function, BindingFailure.InvalidTypeFormation, []);
             }
