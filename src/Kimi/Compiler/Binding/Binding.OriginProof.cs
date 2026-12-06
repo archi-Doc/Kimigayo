@@ -518,9 +518,15 @@ public sealed partial class Binding
             if (Row(operand) && (conjuncts == 1 || !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, condition)))
             {
                 // O-400 (b): a row over a region of the use's body with a value only where its ends' values prove it too, as every use of
-                // the compared Type reads them; otherwise the condition fails (ComparedRegionLimit classes it). A row over `var` regions
-                // and body inference variables alone is as before.
-                if ((this.ReadsAsValue(operand, use) || this.ReadsAsValue(bound, use)) && this.JudgeOriginRelation(this.OriginAtUse(operand, use), this.OriginAtUse(bound, use), use, this.formingBody, condition) != OriginJudgment.Proven)
+                // the compared Type reads them; otherwise the condition fails (ComparedRegionLimit classes it). Where the shorter end is a
+                // `let` region read as its value (ReadsLetValue), which the comparison reads as the region (O-363 (a)), only fixed values
+                // prove it: values that take part in region inference (ConstrainsRegions) need bounds and classes the comparison does not
+                // have yet (a later use, the Closure's classification), so the judge's Proven there fails the condition too (the owner's
+                // O-661 (C); PLAN G1815) until PLAN G1100 removes the gate. A row over `var` regions and body inference variables alone
+                // is as before.
+                if ((this.ReadsAsValue(operand, use) || this.ReadsAsValue(bound, use)) &&
+                    (this.JudgeOriginRelation(this.OriginAtUse(operand, use), this.OriginAtUse(bound, use), use, this.formingBody, condition) != OriginJudgment.Proven ||
+                    (this.ReadsLetValue(bound, use) && ConstrainsRegions(this.OriginAtUse(operand, use), this.OriginAtUse(bound, use), this.formingBody))))
                 {
                     return false;
                 }

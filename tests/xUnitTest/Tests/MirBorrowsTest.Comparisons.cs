@@ -25,12 +25,14 @@ namespace XunitTest;
 /// record (Proof) where it had Binding's contract record; a read elsewhere takes the region's value (O-375 Q1 (a)), so vi4, whose
 /// `return y` reads the value `q` of `let y = q` while the comparison bounds only y's region, is valid, where its `var y` twin c5n is
 /// Unknown at the returned `y`. The `let` rows only (ii)'s region brings to their label (c6, vi3l, vr5nr, vl1l, vl1c, vl1cn, opc5 and
-/// vcc1l, a Callable Constraint over a `let` local named in a Closure's result) are OriginPremiseCatalogTest's ComparisonRegionRows; so is
-/// vi4, the located limit at its comparison under the owner's O-400 (b), and the invalid `let` rows here keep the comparison's own
-/// contract record, which the rule leaves where the row's values do not prove it. R7-O2 A1 (SPEC 15.6.5's Closure sentence, 15.3.4): a
-/// local's region a nested body only names, in a local's annotation or a signature, without an environment binding that carries it,
-/// gives no premise there, so vn1, vn1v, vn2, vrc and f3v are invalid (Unproven at the compared value; accepted before through the
-/// oracle's each-bound reading of a region wherever it was named). PLAN G1480 (DECISIONS R7-M252; SPEC 15.3.7, 15.6.1's
+/// vcc1l, a Callable Constraint over a `let` local named in a Closure's result) are OriginPremiseCatalogTest's ComparisonRegionRows; so are
+/// vi4, the located limit at its comparison under the owner's O-400 (b), and vpa, the Closure body over a Borrow of its environment, the
+/// limit under the owner's O-661 (C) (PLAN G1815: its `let` shorter end's values take part in region inference), and the invalid
+/// `let` rows here keep the comparison's own contract record, which the rule leaves where the row's values do not prove it. R7-O2 A1
+/// (SPEC 15.6.5's Closure sentence, 15.3.4): a local's region a nested body only names, in a local's annotation or a signature,
+/// without an environment binding that carries it, gives no premise there, so vn1, vn1v, vn2, vrc and f3v are invalid (Unproven at the
+/// compared value; accepted before through the oracle's each-bound reading of a region wherever it was named). PLAN G1480 (DECISIONS
+/// R7-M252; SPEC 15.3.7, 15.6.1's
 /// exception): a conjunct whose shorter end is a body inference variable is the body's row, so spec_1537's k, k2-lit-v and G378's p2 and
 /// p4 are valid (p3 a guard); a `var` region at the shorter end, the body's own or an enclosing body's, keeps the premises alone until
 /// PLAN G1476's answer (cmps-var-i, encl-var-i and order-var-i keep the contract record; order-var-v is valid by J1). PLAN G1813
@@ -89,7 +91,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("func outer<s/T>(v: s/T, p: ref/i64 during b, q: ref/i64, g: (s/i64 during b) -> i32) -> i32\n    s is owner\n    var x = q\n    let f: (s/i64 during x) -> i32 = g@move\n    return 0\npublic func main() => ()\n")] // vpbgo
     [InlineData("group Util\n    public func idf(w: ref/i64 during a) -> ref/i64 during a => w\nstruct Holder {a}\n    public let p: ref/i64 during a\n    public var n: i32 = if true\n        let v: i64 = 1\n        var x = v@ref\n        var y = x\n        let f: (ref/i64 during y) -> ref/i64 during x = Util.idf\n        yield 0\n    else => 0\n    public init(p: ref/i64 during a) => self.p = p\npublic func main() => ()\n")] // vfic
     [InlineData("group Util\n    public func idf(w: ref/i64 during a) -> ref/i64 during a => w\nstruct Holder {a}\n    public let p: ref/i64 during a\n    public var n: i32 = if true\n        let v: i64 = 1\n        var x = v@ref\n        var y = x\n        let f: (ref/i64 during y) -> ref/i64 during x = Util.idf\n        yield 0\n    else => 0\npublic func main() => ()\n")] // vfil: vfic without a constructor, the row in the layer's body (DECISIONS R7-M115; the located limit before)
-    [InlineData("func idf(w: ref/i64 during a) -> ref/i64 during a => w\nfunc outer(p: ref/i64) -> i32\n    let n: i64 = 1\n    let c = func [n] () -> i32\n        let w = n@ref\n        var r = w\n        let f: (ref/i64 during r) -> ref/i64 during w = idf\n        return 0\n    return c()\npublic func main() => ()\n")] // vpa
     [InlineData("func outer(p: ref/i64, g: (ref/i64 during p) -> ref/i64 during p, h: (ref/i64 during p) -> ref/i64 during p) -> i32\n    var x = p\n    var f: (ref/i64 during x) -> ref/i64 during p = g@move\n    f = h@move\n    return 0\npublic func main() => ()\n")] // vasm
     [InlineData("func outer(c: bool, p: ref/i64, g: (ref/i64 during p) -> ref/i64 during p, h: (ref/i64 during p) -> ref/i64 during p) -> i32\n    var x = p\n    let f: (ref/i64 during x) -> ref/i64 during p = if c => g@move else => h@move\n    return 0\npublic func main() => ()\n")] // vjm
     [InlineData("func outer(p: ref/i64, g: (ref/i64 during p) -> ref/i64 during p, h: (ref/i64 during p) -> ref/i64 during p) -> i32\n    var x = p\n    var t: (i32, (ref/i64 during x) -> ref/i64 during p) = (0, g@move)\n    t.1 = h@move\n    return 0\npublic func main() => ()\n")] // vstf
