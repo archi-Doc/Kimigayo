@@ -29040,6 +29040,7 @@ Closure row of `MirCases.Branch`).
     (FailedPremiseRead's arms, where ruling 271's holes fell); a projection's path read as a fourth Failed fact
     (`ProjectionOutcome.Failed`, ruling 296; withdrawn: the capture's dependent record is G1169's memo cause).
   - Guarded by BU-245 (R7-C3 C3c): every other comparison of two Types in Binding stands at a reviewed row.
+  - Amended by R7-M255 (PLAN G1810): `ClassForm`'s reader (vi), HandedSignatures' walk, walks one reached Type per form in the callee's view; the form is the walk's set key only.
 - **R7-M64 A failed slot is a MIR local of no Type** (Middle, 2026-11-21; PLAN G1073, D-834's MIR half, Q-578, a joint unit with
   BU-234; Major; design `...\2026-11-16-pause\middle\notes\d834-mir-design.md` Revision 1; the Middle's ruling 291b) SPEC 23.1.2,
   9.2, 10.5.4, 8.15.3.
@@ -36282,6 +36283,8 @@ Replace with:
     whole Type (a Type comparison outside the judge, a C3c row); a shared helper with OriginInference's Conditional (it forms a
     candidate, this tests one).
   - **Removal.** PLAN G1812 (O-653 (C)). **Open.** PLAN G1801's kept parts.
+  - Amended by R7-M254 (the Operand fact): a region's occurrences are grouped by the Origin that names them; each meet group is judged
+    at its own weakest cases (MeetAt) before the whole group (ResolveAt), and only a region named only inside meets reads as an operand.
 - **R7-M252 A comparison conjunct whose shorter end is a body inference variable is its body's row, and a row's every end is one the body's view classes (PLAN G1480)** (Middle, 2026-12-05; Binding; Major, an acceptance mover (Q17 class 2); Q-1109, D-1704; design `artifacts/units/g1480/design.md` r2, its review `review-design.md` (C2-C4), the recheck of the narrowing `recheck-r2.md` ACCEPT, M's rulings 1-4 `m-ruling.md`, the fix for RP17's tw-esc `fix-esc.md`; 5227520a0, 5d0dda524) SPEC 15.3.4, 15.3.6, 15.3.7, 15.6.1, 15.6.5. Supersedes in part R4-M222 (its Rule sentence on a conjunct whose longer end is no region, for a body inference variable at the shorter end) and amends its longer end (the every-end class); amends R7-M89 ("`LeavesBodyRows` keeps the one-way form").
   - **Rule.** `LeavesBodyRows` splits a condition its premises (J1 first, the owner's O-264 Q5 (a)) did not prove at its longer end
     into one conjunct per operand of a meet (SPEC 15.3.6). A conjunct is the body's row when RegionChain's test holds, read through
@@ -36361,6 +36364,59 @@ Replace with:
     identity Constraint from them (records on failing programs move); a second storage beside the normalized one; the access test reading
     the stored Type, as written (Access records move) or normalized (normalization is not canonical, so it can judge another spelling than
     the binding's `Result`).
+- **R7-M254 A Closure's published slot whose Origin is a meet of body regions is judged case by case, and each group of a region's occurrences at its own weakest cases (K's (a) within the owner's O-656 (A); PLAN G1801 (14), G1812)** (Middle with the Front; 2026-12-06; Major, an acceptance narrowing; Q-1113, D-1711; design `artifacts/units/r5-case-d/design-d1.md` r2, its recheck ACCEPT WITH CONDITIONS (`recheck-d1.md`) and M's ruling 3; 820038f39) SPEC 8.15.2, 15.3.6, 15.6.5, 15.8.2, 23.1.2. Builds on R7-M251 and amends its Operand fact.
+  - **Rule.** OccurrenceOf groups a target's occurrences by the Origin that names it there (one row, `Join`, for a Type's own Origin
+    and an Origin argument): RegionPosition's whole group (At, Pairs: the Origin is the region), a MeetPosition list with one group per
+    distinct meet that names it (meets are interned, so one meet is one reference), and Every, the join of all groups, which the
+    variance readers (OccurrenceVariance, OriginArgumentVariance) read as before. ClosureArgumentOccurrence maps a signature's meets
+    into the Type's arguments (ArgumentImage, only where some argument is not its definition's atom). PositionValue reads a meet as its
+    operands' meet per case, one above where each region operand is. LocalRegions.Types' Resolve judges each meet group first
+    (MeetAt): where the meet's values and the region's own values both differ at that meet's occurrences, the region is the located
+    limit (RegionLimit, once per binder); then ResolveAt reads the whole group at its own weakest cases, and a region named only inside
+    meets reads as an operand at every occurrence (OperandAt). PairOccurrences' Many is only a third binder or Unread. This replaces
+    R7-M251's Operand fact.
+  - **Reason.** tw-rp-meet, tw-whole-meet, tw-two-meets (`artifacts/units/r5-case-d/twins/`), tw-c-op2b and tw-c-wholeop
+    (`artifacts/units/r5-case-c/rp17/`) (I) were accepted: an occurrence inside a meet was read at dev's case-free Value (Operand),
+    and one fact for every occurrence shared one Pairs between a region's whole occurrences and its meets'. Each now takes the limit.
+  - **Narrowing.** tw-rp-meet-v is the thirteenth STATUS row (a meet at a published slot whose value differs by case); tw-two-meets-v
+    and tw-c-op2b-v take the limit in its shape, tw-whole-meet-v in tw-differ-v's (the region whole at a callback slot). tw-meet-op-v,
+    tw-meet-whole-v, tw-c-wholeop-v and tw-cov-meet-v stay accepted.
+  - **Rejected.** R7-M251's Operand (dev's reading for every region inside a meet: accepts tw-rp-meet and tw-c-op2b); one Meet per
+    position, with a second meet as Many and the whole occurrences judged with the meet's (accepts tw-two-meets and tw-whole-meet);
+    judging each operand alone (rejects tw-meet-op-v and tw-c-wholeop-v); a limit at every region of a differing meet (records at an
+    agreeing or fixed operand); one variance for every group (limits tw-cov-meet-v, whose region is whole at a covariant slot beside a
+    meet at a contravariant one); a meet-only region always read at dev's case-free value (accepts tw-pub-meet); proving a meet at
+    the case's borrows alone, without each entry's condition (limits tw-meet-prem-v, a guard row).
+  - **Cost.** ArgumentImage: O(k·A + k²) per (argument, walk) for k operands and A arguments, paid by every reader of
+    OriginArgumentOccurrence, the At-only variance readers too (which also allocate MeetPosition nodes where a meet names the target).
+    A meet of n regions: O(n²) over MeetAt's n reads, as PositionValue's NoAnswer runs before its memo. RP8 measures time and
+    allocations.
+  - **Removal.** PLAN G1812 (the owner's (C)). **Open.** PLAN G1801 (14)'s kept class-1 parts (parked, M's ruling 9; the meet sits in
+    a returned Closure literal's signature, which no part of the published root reaches): a meet exact through a premise of one borrow case, published
+    through a meet-only region's case-free value (tw-meet-prem, tw-meet-2case: I where s is owner, accepted); and a region's one
+    published Origin serving its whole group and each meet group, its whole group's exact value read inside a meet judged exact at
+    another weakest case through such a premise (tw-meet-prem-w: I where s is owner, accepted). Kept too: tw-meet-nest (the same at depth one), tw-meet-arg (a meet that
+    is itself a Type argument; an exact fix by reach over ArgumentImage's groups is reviewed, `r5-case-d/review-d1b-r2.md`) and
+    tw-dev-atom. Fix routes: r5-case-e publishes a Closure Type's Origin argument per position (tw-meet-prem, tw-meet-nest, tw-meet-arg);
+    PLAN G1819 (tw-meet-prem-w, tw-meet-2case).
+- **R7-M255 HandedSignatures walks one Type per form in the callee's view (PLAN G1810)** (Front, 2026-12-06; O-639 (e) S1-R, Q-1114, W-496,
+  f576db6f6 + c2 bdec2769b; Minor, behavior-preserving; design `artifacts\units\o639-e\design-s1.md` r1.3 §2.6, its review `review-s1-r13.md` (C1), the cure's
+  recheck `recheck-s1r-cure.md` (R1), F's OE-108 to OE-111, B's Back consent `b-consent-s1-r13.md`) SPEC 15.6.4, 8.2.3. Amends R7-M63.
+  - Adopted: Binding.Retention's HandedSignatures walks a reached Type (reads its premise rows, hands its Contracts' requirement signatures)
+    only when its form in the callee's view (`ClassForm` in its constraint scope) is new (`retentionForms`), claimed after the walk's own
+    skip tests (no parameter; `Recurs` below the own Types), so a skipped Type claims no form. Reach, the walk's list, `retentionContracts`
+    and every handed signature keep the Types as written: the form is the set's key only and leaves the walk nowhere. R7-M63's `ClassForm`
+    bullet gains reader (vi): SPEC 15.6.4's handed callables, which reached Type the walk walks, one per form in the callee's view.
+  - Behavior: the walk is the former one less same-form duplicates and the signatures `Recurs` leaves out for an identical Type (a Type
+    identical to one `Recurs` leaves unwalked one link below a walked Type of its form), so its depth follows the first-walked member's
+    spelling (s1rc-cure-recurs: `U.(C).Out` is no longer listed); no record moves. Under a header whose clauses make k Outputs Self, the walk
+    no longer hands each requirement again at every chain of distinct Outputs (s1-retb-3: 1,074 listed Types and 3.4M IdentityMateWork
+    before); TypeDagScalingTest's AHandedWalkReachesIdenticalTypesOnce bounds it.
+  - Rejected: listing by form at Reach (a Type the walk skips, such as a closed `i32` met first, would claim the form of `T.(K).N` under
+    `T.(K).N is i32` and hide its rows); the formed Type as the walk's subject (a form in a producer another view reads: the handed
+    signatures reach the call's view and the kept reading); a depth bound or a library-layer rule (a second, syntactic copy of termination;
+    a user header has the defect too); keying only `retentionContracts` by form (every identified projection still listed and requested);
+    reading `Recurs` on the form (no program needs it).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -40905,7 +40961,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       --results-dir: " -> "Invalid path: '': ", 2 (the JSON form's errors entry alike); on Windows a word of spaces and a word whose full path passes the host's limit at every path word, as these; an empty input word (`build ""`, `test ""`,
       `check --Format json ""`'s `ProjectLoadFailed_Kd` note): the host's text -> the same form. Unchanged: an ill-formed invocation
       directory, an input word holding a name-set character (R9-M32's record) and a path option's name no file can have (PLAN
-      G1735).
+      G1735). Amended by PLAN G1735 (R9-M32's G1735 amendment): `FullPath` judges a word's names before the host's refusal.
     - Tests: `SolutionInputTest.APathTheHostCannotMakeFullIsTheCommandsInputError` (the empty word and a NUL; Windows: a word of
       spaces and a name past the length limit; `FullPath`, and `ResolveInputPath` but for the NUL, which R9-M32's record judges
       first; fail-first: the host's exception left `FullPath`); `CommandExecutionTest.ACommandFailsByItsInputItsToolchainOrItsOwnFault`
@@ -41864,6 +41920,25 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     record, by R9-M12's `IsReadFailure`, for what the set does not decide" reads through `Solution.FullPath` for the host's refusal
     to make the word full (the empty word, a name past the host's length limit): "Invalid path: '<word>': " and the host's text. An
     attribute read's failure keeps the host's text alone (`ResolveInputPath`).
+  - Amended by PLAN G1735 (R9, Q-1116, 2026-12-06; Major; the owner's O-660 (A); design `artifacts\units\r9-g1735\design.md`;
+    commit 9da9df0b0): the input word's naming record is `Solution.FullPath`'s, every path word's (R9-M12's G1624 list): a path option's
+    word or `run`'s executable holding a name no file on this host can have is the command's Input error, decided before any host
+    call; `Resolve` keeps its `FullPath` call, so an input's record and order are unchanged. A NUL inside the word's root still
+    reaches the host's refusal (R9-M12's G1760 amendment).
+    - Moves (Q13; the design's §4): acceptance, `test --list` (and `--allow-empty` with no selected case) with such a
+      `--results-dir`, `"R|x"` or `"Rx:s"`: 0 -> 2; exit, a `test` run with it: 3 -> 2, nothing stored; records, a `test`'s load and
+      check records (`ProjectLoadFailed_Kd`, the check's Language records) and `build --Native`'s load records
+      (`ProjectLoadFailed_Kd`), dropped behind the record because that work no longer runs (IMPL 20.3), counted by code; text at
+      exit 1, `build --Native`'s pair (the native build's OS text), `build --Manifest`, `run "a|b.exe"`, `toolchain verify --Report`
+      (`"a|b.txt"`, the OS text naming Kimi's temporary file; `"r.txt:s"`, now writing nothing), tatara's NUL lines (G1760's
+      "Null character in path." text) and the other `:` forms outside `test`. No `Unsupported_Kd` or `InternalInvariant_Kd` moves,
+      no Language error is added and nothing moves on a valid program.
+    - Tests: `SolutionInputTest.AWordNamingNoFileIsItsOwnInputError` (`FullPath` beside `ResolveInputPath`) and
+      `APathTheHostCannotMakeFullIsTheCommandsInputError` (its NUL row is now the former's; a Windows row with a NUL in a UNC root);
+      `CommandExecutionTest.ACommandFailsByItsInputItsToolchainOrItsOwnFault` rows "report name" and "run name";
+      `TestProtocolTest.EachIndependentOptionFailureIsItsOwnMessage`'s `--results-dir "R<NUL>x"` row.
+    - Rejected: (B), the work's failure (two rules for one word kind; `run`'s `.exe`, an input, would need a check of its own; f5's
+      text names Kimi's temporary file); a check per caller (a second copy of the rule).
 - **R9-M33 A graph's source reads are established by the front end (PLAN G1702)** (Middle, 2026-12-03; Q-1032; Major; under the
   owner's O-635 (A), IMPL 20.1, 20.5 and SPEC 18.4.2, 18.4.3, 23.1.2, 23.2.1, 23.2.2; amends R9-M12's G1010 and G1624 bullets and
   closes R9-M27's known limit)

@@ -237,7 +237,7 @@ public class Solution
     }
 
     // IMPL 20.3.1: a selected input that cannot be read is the command's Input error, as a missing or unsupported one is, and a word
-    // holding a name no file can have (Resolve).
+    // holding a name no file can have (FullPath).
     internal static string ResolveInputPath(string input)
     {
         try
@@ -251,11 +251,19 @@ public class Solution
     }
 
     // A path made full from the invocation directory (IMPL 20.3, 20.3.1), every path word's: an input's (Resolve, run's executable)
-    // and each path option's. The host's refusal to make the word full (CheckInputSource.IsReadFailure: the empty word, a NUL, a name
-    // past the host's limit) and an ill-formed result, which only the invocation directory gives (the words are well-formed,
-    // KimiOptions.Read), are the command's Input error (DECISIONS R9-M12); the former names the word, with the host's text.
+    // and each path option's. Each failure is the command's Input error (DECISIONS R9-M12, R9-M32): a word holding a name no file on
+    // this host can have, named as written and decided before any host call, which would refuse it with the host's text (GetFullPath a
+    // NUL, the work's use the rest; the root, a drive, a UNC share or a device prefix, is no name); the host's refusal to make the word
+    // full (CheckInputSource.IsReadFailure: the empty word, a word of spaces on Windows, a NUL in the root, a name past the host's
+    // limit), naming the word with the host's text; and an ill-formed result, which only the invocation directory gives (the words are
+    // well-formed, KimiOptions.Read).
     internal static string FullPath(string path)
     {
+        if (path.AsSpan(Path.GetPathRoot(path.AsSpan()).Length).ContainsAny(NotInNames))
+        {
+            throw new CommandInputException($"Invalid path: '{path}' holds a name no file on this host can have.");
+        }
+
         string full;
         try
         {
@@ -287,13 +295,7 @@ public class Solution
     private static string Resolve(string input)
     {
         // A word holding a name no file on this host can have is an invalid input (IMPL 20.3.1: an error, never a reason to try the next
-        // candidate): the selection's own Input error naming the word as written, decided before any host call, which would refuse it
-        // with the host's text (GetFullPath a NUL, the attribute read the rest). The root (a drive, a UNC share, a device prefix) is no name.
-        if (input.AsSpan(Path.GetPathRoot(input.AsSpan()).Length).ContainsAny(NotInNames))
-        {
-            throw new CommandInputException($"Invalid path: '{input}' holds a name no file on this host can have.");
-        }
-
+        // candidate): FullPath's record, before any attribute read.
         var path = FullPath(input);
         var supported = path.EndsWith(Constants.KimiProjectExtension, StringComparison.OrdinalIgnoreCase) ||
             path.EndsWith(Constants.KimiSolutionExtension, StringComparison.OrdinalIgnoreCase) ||
