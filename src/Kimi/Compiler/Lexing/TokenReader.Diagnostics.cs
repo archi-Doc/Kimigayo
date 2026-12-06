@@ -140,13 +140,11 @@ public ref partial struct TokenReader
             return this.Missing(form, this.PreviousSyntaxEnd);
         }
 
-        if (found.Kind is TokenKind.AmpersandAmpersand or TokenKind.BarBar)
+        if (ErrorOnlyToken(found.Kind) is { } errorOnly)
         {
-            // Recognized but no operator anywhere (SPEC 2.4, 13.8): the token, not the form expected at it, is the problem, and the
-            // repair candidate replaces it with the operator Kimigayo defines (SPEC 23.1.3).
-            var conjunction = found.Kind == TokenKind.AmpersandAmpersand;
-            var repair = this.ReplaceToken(found.Span, (conjunction ? TokenKind.And : TokenKind.Or).ToText());
-            return this.Unexpected(conjunction ? SyntaxForm.AmpersandAmpersand : SyntaxForm.BarBar, found.Span, repair);
+            // Recognized but no operator anywhere (SPEC F.2.1, 2.4, 13.8): the token, not the form expected at it, is the problem. Where one
+            // operator token replaces it, the repair candidate does so (SPEC 23.1.3).
+            return this.Unexpected(errorOnly.Form, found.Span, errorOnly.Replacement is { } replacement ? this.ReplaceToken(found.Span, replacement.ToText()) : null);
         }
 
         if (IsCloser(form))
@@ -227,6 +225,16 @@ public ref partial struct TokenReader
         SyntaxForm.CloseBrace => "}",
         _ => ">",
     };
+
+    // SPEC F.2.1: the tokens recognized only so that every use is reported as an error, each with its form and the operator token that
+    // replaces it, if one does.
+    private static (SyntaxForm Form, TokenKind? Replacement)? ErrorOnlyToken(TokenKind kind)
+        => kind switch
+        {
+            TokenKind.AmpersandAmpersand => (SyntaxForm.AmpersandAmpersand, TokenKind.And),
+            TokenKind.BarBar => (SyntaxForm.BarBar, TokenKind.Or),
+            _ => null,
+        };
 
     // The line boundary after a token left on a header's line, or -1 at a line boundary or inside a grouping that encloses the
     // header: a grouping ends on its line with its closer, so nothing past that closer belongs to the header.
