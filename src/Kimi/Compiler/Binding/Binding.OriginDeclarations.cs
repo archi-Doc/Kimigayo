@@ -244,14 +244,14 @@ public sealed partial class Binding
             var parts = owner.PartsOf(type);
             if (Names(type.Origin, atom))
             {
-                position = Join(position, type.Origin!, atom!, polarity, new(OriginVariance.Covariant, PairOccurrences.Of(type)));
+                position = Join(position, type, null, type.Origin!, atom!, polarity, new(OriginVariance.Covariant, PairOccurrences.Of(type)));
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
                 if (Names(parts.Origins[i], atom))
                 {
-                    position = Join(position, parts.Origins[i], atom!, polarity, owner.OriginArgumentOccurrence(type, i, binding));
+                    position = Join(position, type, i, parts.Origins[i], atom!, polarity, owner.OriginArgumentOccurrence(type, i, binding));
                 }
             }
 
@@ -285,20 +285,21 @@ public sealed partial class Binding
             return ReferenceEquals(origin, atom);
         }
 
-        // The walk's one row (PLAN G1801 (14)): `occurrences`, met at `polarity` through `named`, an Origin that names `target` (the part's
-        // own Origin or one of its Origin arguments, OriginArgumentOccurrence's walk through it), joined by the Origin that names the
-        // target: their own group under `named` (the whole group where `named` is the target, else that meet's), each of their meets'
-        // under that meet. A group with no occurrence (Unused with no pair layer: a signature that names the argument only inside meets)
-        // adds none; an Unread argument's variance joins as it reads.
-        static RegionPosition Join(RegionPosition position, BoundOrigin named, BoundOrigin target, OriginVariance polarity, RegionPosition occurrences)
+        // The walk's one row (PLAN G1801 (14)): `occurrences`, met at `polarity` through `named`, the Origin at `part`'s place `argument`
+        // (its Origin argument in PartsOf's numbering, null for its own Origin) that names `target` (OriginArgumentOccurrence's walk
+        // through an argument), grouped by the Origin that names the target: their own group under `named` (the whole group where `named`
+        // is the target, else that meet's), each of their meets' under that meet. A group with no occurrence (Unused with no pair layer: a
+        // signature that names the argument only inside meets) adds none; an Unread argument's variance joins as it reads. These groups
+        // are joined into the target's.
+        static RegionPosition Join(RegionPosition position, BoundType part, int? argument, BoundOrigin named, BoundOrigin target, OriginVariance polarity, RegionPosition occurrences)
         {
-            position = Add(position, named, occurrences.At, occurrences.Pairs);
+            var own = Add(new(OriginVariance.Unused, default), named, occurrences.At, occurrences.Pairs);
             for (var meet = occurrences.Meets; meet is not null; meet = meet.Next)
             {
-                position = Add(position, meet.Meet, meet.Position.At, meet.Position.Pairs);
+                own = Add(own, meet.Meet, meet.Position.At, meet.Position.Pairs);
             }
 
-            return position;
+            return position.Join(own);
 
             RegionPosition Add(RegionPosition into, BoundOrigin by, OriginVariance at, PairOccurrences pairs)
                 => at == OriginVariance.Unused && pairs == default ? into

@@ -644,6 +644,18 @@ public sealed partial class Binding
 
         // This group with occurrences of variance `at` and pair layers `pairs` joined in.
         internal RegionPosition Join(OriginVariance at, PairOccurrences pairs) => this with { At = JoinVariance(this.At, at), Pairs = this.Pairs.Join(pairs) };
+
+        // This position with `other`'s groups joined in, each into the group of its key.
+        internal RegionPosition Join(RegionPosition other)
+        {
+            var joined = this.Join(other.At, other.Pairs);
+            for (var meet = other.Meets; meet is not null; meet = meet.Next)
+            {
+                joined = joined with { Meets = MeetPosition.Join(joined.Meets, meet.Meet, meet.Position.At, meet.Position.Pairs) };
+            }
+
+            return joined;
+        }
     }
 
     // SPEC 15.3.6's candidate of a carried region slot as entries (Origin, Condition) in the case whose non-borrows are `cases` (R2),
