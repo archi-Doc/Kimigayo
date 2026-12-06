@@ -119,7 +119,7 @@ public sealed partial class Binding
 
             // The indexing pass only had the nominal shell. A constructor/destructor body sees the complete Self,
             // including its Type parameters and Origins, just as an explicit receiver does.
-            if (this.SpecialReceiver(function) is { } receiver && symbol?.Scope.Owner.BoundSymbol is { Schema: not null } owner)
+            if (this.SpecialReceiver(function) is { } receiver && symbol is not null && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
             {
                 receiver.Type = this.DeclarationSelf(owner);
             }
@@ -260,7 +260,7 @@ public sealed partial class Binding
         this.CompleteOriginDeclaration(originDeclaration ?? this.originDeclarations.GetValueOrDefault(function));
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            this.ParameterSymbol(function, i).Type = function.Parameters[i].Type.BoundType;
+            this.ParameterSymbol(function, i).Type = HirTables.TypeOf(function.Parameters[i].Type);
         }
 
         if (pendingResult)
@@ -274,7 +274,7 @@ public sealed partial class Binding
         if (symbol.ReceiverIndex >= 0 && !function.IsConstructor && !function.IsDestructor)
         {
             var receiver = function.Parameters[symbol.ReceiverIndex];
-            if (!this.IsReceiverType(new FnSig(function).Input(symbol.ReceiverIndex), symbol.Scope.Owner.BoundSymbol!) || receiver.ExternalName != "self" || receiver.DefaultValue is not null)
+            if (!this.IsReceiverType(new FnSig(function).Input(symbol.ReceiverIndex), HirTables.Symbol(symbol.Scope.Owner)!) || receiver.ExternalName != "self" || receiver.DefaultValue is not null)
             {
                 this.Record(function, BindingFailure.InvalidTypeFormation, []);
             }

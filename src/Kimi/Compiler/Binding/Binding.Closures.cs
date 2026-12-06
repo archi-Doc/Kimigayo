@@ -109,7 +109,7 @@ public sealed partial class Binding
         {
             var actual = BoundTypeOf(PartAt(call, i));
             var owner = actual is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } ? actual.Components[0] : actual;
-            var pattern = function.Parameters[mapping[i]].Type.BoundType;
+            var pattern = HirTables.TypeOf(function.Parameters[mapping[i]].Type);
             if (BoundClosure.Of(owner) is not { Receiver: not SemanticsKind.Ref } closure ||
                 (pattern is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } ? pattern.Components[0] : pattern)?.Kind != BoundTypeKind.Parameter ||
                 !this.TryCallable(pattern!, this.ConstraintScope(function), out _, out var required) || CallableReceiverFits(closure.Receiver, CallableReceiverMask(required)))
@@ -404,7 +404,7 @@ public sealed partial class Binding
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             this.ParameterSymbol(function, i).Type = open.Input(i) && function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType }
-                ? null : function.Parameters[i].Type.BoundType;
+                ? null : HirTables.TypeOf(function.Parameters[i].Type);
         }
 
         // Formed once the header's inputs and Origin declaration are complete: its proof reads the signature's own inputs.
@@ -455,7 +455,7 @@ public sealed partial class Binding
                 }
 
                 var parameter = this.ParameterSymbol(literal, i);
-                parameter.Type = written.BindingState == BindingState.Unvisited ? this.BindType(written, scope) : written.BoundType;
+                parameter.Type = HirTables.State(written) == BindingState.Unvisited ? this.BindType(written, scope) : HirTables.TypeOf(written);
                 if (parameter.Type is { } type)
                 {
                     this.LocalInputRows(type, OriginVariance.Contravariant); // SPEC 15.3.4, 15.3.5: the evaluating body's, every pass.
@@ -792,7 +792,7 @@ public sealed partial class Binding
         {
             if (open.Input(i) && function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred)
             {
-                this.ParameterSymbol(function, i).Type = inferred.BoundType;
+                this.ParameterSymbol(function, i).Type = HirTables.TypeOf(inferred);
             }
         }
 
