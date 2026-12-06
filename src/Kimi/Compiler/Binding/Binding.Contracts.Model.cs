@@ -70,6 +70,13 @@ public sealed class BoundContract
 
     internal bool HasUnresolvedParents { get; set; }
 
+    /// <summary>Tests whether this Contract declares a requirement or associated Type itself, not through an ancestor (SPEC 8.4.3, 8.9):
+    /// its tables key its own members by its own identity (a bound reference's by the reference, IdentityContractUnder) and an inherited
+    /// one by the ancestor's reference in this Contract's terms (DECISIONS R7-M30).</summary>
+    /// <param name="identity">An identity of this Contract's requirement or associated-Type table.</param>
+    /// <returns>True if this Contract declares it.</returns>
+    internal bool Declares(BoundRequirement identity) => ReferenceEquals(identity.Contract, this.Symbol);
+
     /// <summary>Gets the first requirement this Contract declares itself, the one its built-in target executes (Equatable's equals);
     /// null for a Contract that declares none.</summary>
     /// <returns>The requirement's declaration identity.</returns>
@@ -77,7 +84,7 @@ public sealed class BoundContract
     {
         for (var i = 0; i < this.RequirementStorage.Count; i++)
         {
-            if (ReferenceEquals(this.RequirementStorage[i].Contract, this.Symbol))
+            if (this.Declares(this.RequirementStorage[i]))
             {
                 return this.RequirementStorage[i].Symbol;
             }

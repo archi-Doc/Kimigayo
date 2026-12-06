@@ -143,10 +143,11 @@ public class CallableSignatureSelectionTest
 
     // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (the owner's O-249 Q4 (a); PLAN G846, G856): an anonymous argument erased in `both<F>` holds F in its
     // instantiation, so without `F is Owned` its erasure is invalid, beside its body's own failure (the two rows around this one until
-    // G856, accepted then).
+    // G856, accepted then), a parser recovery's included: the erasure's proof reads F, never the body (SPEC 23.1.2; G1141-B5a).
     [Theory]
     [InlineData("n", new[] { nameof(DiagnosticCode.UnprovenConstraint_Kd) })]
     [InlineData("\"bad\"", new[] { nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.TypeMismatch_Kd) })]
+    [InlineData("(n +)", new[] { nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.ExpectedSyntax_Kd) })]
     public void AnAnonymousArgumentsErasureNeedsTheEnclosingParameterOwned(string body, string[] codes)
     {
         var source = "func both<F>(f: ref/F) -> i32\n    F is Callable<((i32) -> i32, i32) -> i32>\n    F is Callable<((i64) -> i64, i64) -> i32>\n    return f(func [] (n) => " + body + ", 1@i32)\n" + Main;

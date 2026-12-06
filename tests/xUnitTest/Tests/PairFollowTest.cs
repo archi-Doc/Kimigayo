@@ -987,7 +987,7 @@ public class PairFollowTest
     // Target without its owner proof (SPEC 8.7.3), and a pair target as a runtime test's target (SPEC 13.6.4; `v is s/T` does not name
     // the pair under any admitted Semantics).
     [Theory]
-    [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(a: T, m: s/T) -> T\n    s is owner or ref\n    T is PrimitiveInteger\n    return -a", DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(a: T, m: s/T) -> T\n    s is owner or ref\n    T is PrimitiveInteger\n    return -a", DiagnosticCode.OperatorNotDefined_Kd)] // SPEC 8.7.4, PLAN G1805, Q13: was UnprovenConstraint_Kd relating `T is Negatable`
     [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(m: s/T) -> T\n    s is owner or ref\n    T is PrimitiveInteger\n    let v: T = 128\n    return v", DiagnosticCode.InvalidNumericLiteral_Kd)]
     [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(a: T, b: T, m: s/T) -> T\n    s is owner or ref\n    T is Copy\n    return a + b", DiagnosticCode.UnprovenConstraint_Kd)] // PLAN G1356, Q13: was ArithmeticSelection_Kd
     [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(a: s/T, b: s/T) -> T\n    s is owner or ref\n    T is Copy\n    return a + b", DiagnosticCode.UnprovenConstraint_Kd)] // PLAN G1356, Q13: was ArithmeticSelection_Kd

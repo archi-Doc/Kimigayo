@@ -283,8 +283,9 @@ public sealed partial class DiagnosticOwnerTest
 
         // PLAN G1141 (G1141-in; 88 at R0, 86 since B1 turned InvalidTypeFormation and InvalidInlineLayout Stated, 84 since B2 turned
         // MissingImplementation and ArithmeticConformance Stated, 82 since B4b turned InvalidWrapConversion and NonCopyOperand Stated, 81 since
-        // B4a turned Ambiguous Stated): the Node rows only fall, each B commit by the rows it turns Stated; a new Binding row is Stated or Declared.
-        Assert.InRange(Enum.GetValues<BindingFailure>().Count(static x => x != BindingFailure.None && DiagnosticRequirements.Inputs(x) == RequirementInputs.Node), 0, 81);
+        // B4a turned Ambiguous Stated, 80 since B3 turned UnprovenOverrideCondition Stated, 78 since B5a turned UnsatisfiedConstraint and
+        // UnprovenConstraint Stated): the Node rows only fall, each B commit by the rows it turns Stated; a new Binding row is Stated or Declared.
+        Assert.InRange(Enum.GetValues<BindingFailure>().Count(static x => x != BindingFailure.None && DiagnosticRequirements.Inputs(x) == RequirementInputs.Node), 0, 78);
         var text = """
               + Name="Syntax"
                 Description="a"

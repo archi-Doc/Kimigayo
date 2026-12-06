@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -11,7 +12,8 @@ namespace Kimi.Compiler;
 //   overloaded reference's (FailClauseRecord); its publication (ReportClauseConstraint), naming the declaration that states the clause
 //   where the member does not (ForeignClauseOwner); the consumer's read of the fact a judgment left (TakeClauseFact); the publication of a
 //   record holding only its caller's proposition (ReportProposition); a record's rest on the cause its Error proof left (RestOnCause,
-//   for RequireClauses and FailOperator).
+//   for RequireClauses and FailOperator); a constraint-family record's inputs, the reads of its proof's own frame that a recovery or a
+//   limit decides (ConstraintInputs); a clause record's same-node test (HoldsJudgedProposition).
 // - Inputs: the clause fact the proof frame left (TakeClauseFact) or a candidate's trial kept (ClauseFailure); the U fact of the same
 //   clause.
 // - Outputs: the node's UnsatisfiedConstraint_Kd or UnprovenConstraint_Kd naming its clause, its subject and the declaration; for a
@@ -21,6 +23,9 @@ namespace Kimi.Compiler;
 // - Prohibitions: no proof or comparison runs to explain a record; no record is made during a proof.
 public sealed partial class Binding
 {
+    // ConstraintInputs' facts of a record with its named inputs: made at the first named input, reused by every later one.
+    private List<ProblemFact>? constraintFacts;
+
     // The declaration that states a clause fact's clause when neither the member nor a container enclosing it does (G354 (2)): a Type
     // formed for the use, such as a Type argument's, whose formation decided the fact; its record names it, not the member.
     private static string? ForeignClauseOwner(IsKoto clause, Koto? member)
@@ -130,10 +135,16 @@ public sealed partial class Binding
     // The record of a clause fact through the one mapping (ConstraintFailureOf: Refuted is UnsatisfiedConstraint_Kd, Unknown
     // UnprovenConstraint_Kd), naming the clause (Related, role 0) and its kept proposition (Constraint), whose subject the record shows,
     // and a selected call's declaration (role 1), which states the clause or encloses the foreign Type that does (ForeignClauseOwner).
-    // Recorded always, as landed (E2-5b), outside RecordConstraint's read: its callers RequireClauses (whose own test of the clause fact
-    // stays), FailPendingConstraint and FunctionReferences' single inapplicable candidate (B1 none by reading: each earlier failure returns).
+    // Recorded always (E2-5b) but at a use that already holds its judged proposition (G1782, a same-node input), outside
+    // RecordConstraint's read: its callers RequireClauses (whose own test of the clause fact stays), FailPendingConstraint and
+    // FunctionReferences' single inapplicable candidate (B1 none by reading: each earlier failure returns).
     private BoundType? FailClauseRecord(Koto use, ReferenceConstraintFailure clause, bool unresolved)
     {
+        if (this.HoldsJudgedProposition(use, clause.Constraint))
+        {
+            return null;
+        }
+
         var failure = ConstraintFailureOf(clause.Proof);
         var site = this.FactSite(clause.Clause);
         Span<ProblemFact> facts = [new(ProblemFactKind.Related, site, 0), new(ProblemFactKind.Constraint, site, this.report.Keep(clause.Constraint)), default];
@@ -143,7 +154,71 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(declaration), 1);
         }
 
-        return this.Record(use, failure, facts[..count], unresolved: unresolved);
+        return this.Record(use, failure, this.ConstraintInputs(use, failure, facts[..count]), unresolved: unresolved);
+    }
+
+    // SPEC 23.1.2, 8.3.3 Limits (PLAN G1141, G1141-B5a; DECISIONS R7-M243): the inputs of a constraint-family record at `use`
+    // (UnsatisfiedConstraint, UnprovenConstraint, Stated): each unresolved read of the proof's own frame (a judgment frame of `use`,
+    // BeginJudgment: RequireConstraintInFrame's, RequireCallVerdicts'; unheld) that a recovery or a reached limit decides, directly or
+    // through failures resting on it (ReachesRecoveryOrLimit seeded with the read; IsUnresolvedPrerequisite, the walk's test of a read
+    // rest), a Cause after the caller's facts. A Refuted or Unknown verdict depends on no other read: a failed part of its proposition
+    // makes the proof Error (FailConstraint's record), and any other failed read of the frame is evidence the proof could not use (an
+    // unrooted clause, SPEC 7.5). A record made outside its use's judgment frame names none: an erasure in its Closure's frame and a
+    // construction in its call's, whose reads are other checks' (a Closure's body, a payload) with their records beside this one; and a
+    // proof run in its use's walk frame (a direct RequireConstraint while binding, such as Names' conditional member check, or a Function
+    // Item's clauses), whose frame may hold the proof's own reads, a limit's included, which it names neither (G1141-42 C5). The span is
+    // over one buffer per Binding: Record copies it (report.Add) before any later record can reuse it, and no recorder runs between.
+    private ReadOnlySpan<ProblemFact> ConstraintInputs(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts)
+    {
+        if (failure is not (BindingFailure.UnsatisfiedConstraint or BindingFailure.UnprovenConstraint) ||
+            !ReferenceEquals(this.consultationJudged, use) || this.consultationHeld)
+        {
+            return facts; // An Error's record (InvalidConstraint) names its own cause; a record outside its judgment frame names none.
+        }
+
+        List<ProblemFact>? named = null;
+        var code = this.CodeOf(use, failure);
+        for (var i = this.consultationStart; i < this.consulted.Count; i++)
+        {
+            if (!this.IsUnresolvedPrerequisite(this.consulted[i]))
+            {
+                continue;
+            }
+
+            this.prerequisitePending.Push(this.consulted[i]);
+            if (this.ReachesRecoveryOrLimit(use, code))
+            {
+                if (named is null)
+                {
+                    named = this.constraintFacts ??= new();
+                    named.Clear();
+                    named.AddRange(facts);
+                }
+
+                named.Add(new(ProblemFactKind.Cause, this.FactSite(this.consulted[i]), -1));
+            }
+        }
+
+        return named is null ? facts : CollectionsMarshal.AsSpan(named);
+    }
+
+    // PLAN G1782 (G1141-B5a; SPEC 7.5, 8.3.1, 23.1.2): a clause whose judged proposition (the same BoundConstraint) a problem of the use
+    // already holds is a same-node input (R7-M243): the result Type's formation judges again what the use's obligation judged failed,
+    // and the earlier record stands. Read from the use's own problems' Constraint facts, never from a clause list.
+    private bool HoldsJudgedProposition(Koto use, BoundConstraint proposition)
+    {
+        for (var i = this.report.Count == 0 ? -1 : this.report.First(SourceRef.Written(use)); i >= 0; i = this.report.Next(i))
+        {
+            foreach (var fact in this.report.Facts(i))
+            {
+                if (fact.Kind == ProblemFactKind.Constraint && ReferenceEquals(this.report.Constraint(fact), proposition))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // A clause record from its facts: its clause related, labelled by the declaration that states it, and, for a selected call, that
@@ -154,7 +229,7 @@ public sealed partial class Binding
     {
         var facts = this.report.Facts(index);
         var clause = (IsKoto)this.compilation.SyntaxOf(facts[0].Site);
-        var declaration = facts.Length > 2 ? this.compilation.SyntaxOf(facts[2].Site) : null;
+        var declaration = facts is [_, _, { Kind: ProblemFactKind.Related, Value: 1 } declared, ..] ? this.compilation.SyntaxOf(declared.Site) : null;
         var member = declaration is not null ? declaration.BoundSymbol!.Name : use.BoundSymbol?.Name ?? "the referenced function";
         var owner = ForeignClauseOwner(clause, declaration ?? use.BoundSymbol?.Declaration);
         var subject = ClauseSubject(this.report.Constraint(facts[1])) is { } type ? DiagnosticTypeName(type) : null;

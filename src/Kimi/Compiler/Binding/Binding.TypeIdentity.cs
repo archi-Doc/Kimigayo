@@ -6,8 +6,9 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Binding.TypeIdentity: SPEC 8.2.3's Type identity of a scope's view, the one identity judge (R7-C3a).
-// - Responsibility: a view's identity classes (Binding.TypeIdentity.Classes): every available identity premise applied, closed under
-//   decomposition and congruence (a node keyed by its head, compared attributes and components' class ids); a class's state One,
+// - Responsibility: a view's identity classes (Binding.TypeIdentity.Classes): every available identity premise applied and the Types
+//   of the chain's written projection facts seeded as nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
+//   under decomposition and congruence (a node keyed by its head, compared attributes and components' class ids); a class's state One,
 //   Unsupported, Unproven, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
 //   rule (Origins: OriginDeclaration's `==`, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
 //   Function Types: quantified Origins paired by position within the pair; pair heads: the admitted set, SPEC 8.3.4, an application
@@ -18,11 +19,13 @@ namespace Kimi.Compiler;
 //   record per error group at its last own premise clause and a supplied group at its supplier (R7-C3 C3d), by one recorder, the
 //   validation step over its own reading (RecordIdentityPremiseError, e2-7 R3.2);
 //   the identity proposition's Proven (IdentityProven; two complete Types by SameCompleteType, Binding.TypeIdentity.Complete, R7-C3
-//   C3c); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
+//   C3c); the class domain, where a view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in
+//   the chain, R7-M248); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
 //   readers closed to the intakes of the judgments over identical Types).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
-//   Completion); the Origin declarations' relations and completion; the pairs' admitted sets.
+//   Completion), and its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248); the Origin declarations'
+//   relations and completion; the pairs' admitted sets.
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
 //   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though
@@ -39,8 +42,9 @@ namespace Kimi.Compiler;
 //   Refuted, SPEC 8.2.3's Refuted read by the one table their premise meets read, Meet; an abstract Type by proper parts, up to
 //   structure; a conformance's instance in the conforming Type's terms, the required side in the scope's), which the Contract
 //   judge's paths and the Callable judge's signature read before they refute (PLAN G866).
-// - Invariants: the classes are a function of the premise set (union by the smaller index, states from the round that joins nothing);
-//   one finality rule per class (final unless a meet rests on an Origin "no" while a declaration it read is not complete or the
+// - Invariants: the classes are a function of the premise set and the seeds (union by the smaller index, states from the round that
+//   joins nothing; a node a binding ground adds records its least derivation, Derive, so the closure limit reads no premise or round
+//   order, R7-M248); one finality rule per class (final unless a meet rests on an Origin "no" while a declaration it read is not complete or the
 //   premise environment cannot be rented); a reading reads one table, R(A) over its asked closures (e2-7 R3.1), and only a Final
 //   table is kept, by SerialOf, for one publication (the base table and T(G) per view, a reading's per its key), with the first
 //   proof limit its build wrote, which each read joins (W6), a table that is not being rebuilt per read: the provisional path costs
@@ -119,6 +123,22 @@ public sealed partial class Binding
         for (var current = scope; current is not null; current = current.Parent)
         {
             if (current.Constraints is { HasTypeIdentity: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // R7-M248 (SPEC 8.2.3): the class domain, where a view's requests key by identity classes: an identity premise or a projection fact
+    // (a fact with an associated projection in a part, BoundConstraint.HasAssociatedProjection) in the view's chain. RequestClasses reads
+    // it, and Supply's consult from O-639 (e) U5 (design-b3 §2.2 (2)).
+    private static bool HasClassDomain(BindingScope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Constraints is { HasTypeIdentity: true } or { HasAssociatedProjection: true })
             {
                 return true;
             }
@@ -451,6 +471,7 @@ public sealed partial class Binding
                 this.identityRows.AddRange(CollectionsMarshal.AsSpan(this.identityClosed).Slice(closure.Start, closure.Count));
             }
 
+            this.AddViewSeeds(scope);
             this.ClassesOver(classes, scope, this.identityRows, rows);
             if (limited)
             {
@@ -598,8 +619,9 @@ public sealed partial class Binding
     // The one identity table builder (SPEC 8.2.3; e2-7's T(G ∪ rows)): `classes` opened for `scope`, its premises the declaration's
     // grounds (each declared identity fact of the chain, ConstraintEnvironment.DeclaredIdentityFacts; no other fact is walked: C-e) and
     // `rows` from `start`, each read by its Source (IdentityRow), then closed; its nodes are counted in IdentityClassWork. Input
-    // invariant: rows that are facts of the chain come first and are all of them, in the chain's order (innermost scope first, each
-    // environment in its order), as AddViewRows gives them; then the grounds are among those rows, and are not walked again. So a ground
+    // invariant: rows that are identity facts of the chain come first and are all of them, in the chain's order (innermost scope first,
+    // each environment in its order), as AddViewRows gives them (a view's seeds, AddViewSeeds, follow every premise row: R7-M248); then
+    // the grounds are among those rows, and are not walked again. So a ground
     // is applied once, and a table is built in its premises' order, which Members' index order and the premise error's groups read.
     // The caller holds the re-entry guard (identityBuilding) and owns the table; no mode: what a table holds beyond the grounds is its
     // rows.
@@ -658,10 +680,42 @@ public sealed partial class Binding
         }
     }
 
-    // One fact of an environment into a table: an available identity premise joins its sides.
+    // R7-M248 (SPEC 8.2.3: identity holds "inside any Type (a projection's subject and Contract arguments included)"): each written fact
+    // of the view's chain (DirectFacts) with an associated projection that is no identity premise, a row whose Types its table seeds
+    // (ApplyIdentityPremise), after every premise row. A supplied fact is no seed: a Contract's clause, bound or refinement instantiated
+    // at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is O-639 (e) A3's. A seed
+    // reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the validation step reads
+    // this table before it judges the facts). Appended to identityRows; the caller removes its range.
+    private void AddViewSeeds(BindingScope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Constraints is not { HasAssociatedProjection: true } environment)
+            {
+                continue;
+            }
+
+            foreach (var fact in environment.DirectFacts)
+            {
+                if (fact is { HasAssociatedProjection: true, Kind: not ConstraintKind.TypeIdentity })
+                {
+                    this.identityRows.Add(new(fact, environment, null, null, default));
+                }
+            }
+        }
+    }
+
+    // One fact of an environment into a table: an available identity premise joins its sides; R7-M248: a row that is no identity premise
+    // seeds its Types (IdentityClasses.Seed); it reads no availability (a seed asserts nothing).
     private void ApplyIdentityPremise(IdentityClasses classes, ConstraintEnvironment environment, BoundConstraint fact)
     {
-        if (fact is not { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
+        if (fact.Kind != ConstraintKind.TypeIdentity)
+        {
+            classes.Seed(fact);
+            return;
+        }
+
+        if (fact is not { Subject: { } subject, RequiredType: { } required })
         {
             return;
         }
