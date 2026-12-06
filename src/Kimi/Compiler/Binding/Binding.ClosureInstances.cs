@@ -73,7 +73,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.5: the variance of a Closure Type's Origin argument `index`: the composition of its atom's occurrences in its definition's
     // signature (OccurrenceOf); an argument the signature does not name is invariant. With it, the pair layers whose outer slot those
-    // occurrences are, grouped by the Origin that names the atom (RegionPosition, DECISIONS R7-M249, R7-M251, R7-M<m4>): the one walk gives
+    // occurrences are, grouped by the Origin that names the atom (RegionPosition, DECISIONS R7-M249, R7-M251, R7-M254): the one walk gives
     // both. A signature's meet is read in the Type's arguments (ArgumentImage), so the published root's walk meets its own Origins.
     private RegionPosition ClosureArgumentOccurrence(BoundType type, int index, Binding? binding)
     {
@@ -107,22 +107,14 @@ public sealed partial class Binding
         return position with { Meets = meets };
     }
 
-    // A meet of a Closure definition's signature in its Type's Origin arguments (ClosureArgumentOccurrence): each operand that is a
-    // definition argument as the Type's argument at its index (R4-M159: positional images, equal in number), any other kept. Cost:
-    // O(k*A + k^2) per (argument, walk) for k operands and A arguments, paid by every reader of OriginArgumentOccurrence, the variance
+    // A meet of a Closure definition's signature in its Type's Origin arguments (ClosureArgumentOccurrence): ClosureSignature's one
+    // substitution (SubstituteStoredOrigin, each definition argument imaged to the Type's, PerCallImages; R4-M159) applied to the meet.
+    // Cost: O(k*A + k^2) per (argument, walk) for k operands and A arguments, paid by every reader of OriginArgumentOccurrence, the variance
     // readers that read only Every.At too, which also allocate a MeetPosition wherever a meet names the target (RP8 measures time and
     // allocations).
     private BoundOrigin ArgumentImage(BoundOrigin meet, BoundType definition, BoundType type)
-    {
-        var image = BoundOrigin.Static;
-        for (var i = 0; i < meet.Operands.Count; i++)
-        {
-            var at = Array.IndexOf((BoundOrigin[])definition.OriginArguments, meet.Operands[i]);
-            image = this.Meet(image, at < 0 ? meet.Operands[i] : type.OriginArguments[at]);
-        }
-
-        return image;
-    }
+        => this.SubstituteStoredOrigin(
+            meet, definition.Symbol!.Declaration!, [], new PerCallImages([], null, null, (BoundOrigin[])definition.OriginArguments, (BoundOrigin[])type.OriginArguments));
 
     // SPEC 3.2.1, 15.3.4, 15.6.4 (DECISIONS R4-M159): the Type of the Closure `function` with its environment and call signature: its Origin
     // arguments are each atom or local region of an enclosing Closure the signature names (FixedAtoms: directly or as a nested Closure's

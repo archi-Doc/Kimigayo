@@ -212,7 +212,7 @@ public sealed partial class Binding
     private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
         => this.OccurrenceOf(type, atom, parameter, binding).Every.At;
 
-    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M<m4>): the walk of OccurrenceVariance and LocalRegions' PositionOf: a target's
+    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M254): the walk of OccurrenceVariance and LocalRegions' PositionOf: a target's
     // position in `type` (RegionPosition), its occurrences grouped by the Origin that names the target there (Join: the whole group where
     // that Origin is the target, a meet's group where a meet names it as an operand, at the slot or as an argument, a Closure's signature's
     // included), each group's variance (At) and the pair layers whose outer slot its occurrences are (Pairs: layers, not bits), a pair
@@ -302,7 +302,7 @@ public sealed partial class Binding
 
             RegionPosition Add(RegionPosition into, BoundOrigin by, OriginVariance at, PairOccurrences pairs)
                 => at == OriginVariance.Unused && pairs == default ? into
-                    : ReferenceEquals(by, target) ? into with { At = JoinVariance(into.At, ComposeVariance(polarity, at)), Pairs = into.Pairs.Join(pairs) }
+                    : ReferenceEquals(by, target) ? into.Join(ComposeVariance(polarity, at), pairs)
                     : into with { Meets = MeetPosition.Join(into.Meets, by, ComposeVariance(polarity, at), pairs) };
         }
     }
@@ -974,7 +974,7 @@ public sealed partial class Binding
         private static bool SameBinder(BoundType a, BoundType b) => ReferenceEquals(a.Symbol, b.Symbol);
     }
 
-    // SPEC 15.3.6, 15.8.2 (DECISIONS R7-M<m4>; PLAN G1801 (14)): a meet that names a target as an operand and its occurrences' group
+    // SPEC 15.3.6, 15.8.2 (DECISIONS R7-M254; PLAN G1801 (14)): a meet that names a target as an operand and its occurrences' group
     // (RegionPosition.Meets; a meet group has no Meets of its own), then the next distinct meet: a short list, made only where a meet names
     // the target. Meets are interned (Meet), so one meet is one reference.
     internal sealed record MeetPosition(BoundOrigin Meet, RegionPosition Position, MeetPosition? Next)
@@ -983,7 +983,7 @@ public sealed partial class Binding
         // its group.
         internal static MeetPosition Join(MeetPosition? meets, BoundOrigin meet, OriginVariance at, PairOccurrences pairs)
             => meets is null ? new(meet, new(at, pairs), null)
-                : ReferenceEquals(meets.Meet, meet) ? meets with { Position = new(JoinVariance(meets.Position.At, at), meets.Position.Pairs.Join(pairs)) }
+                : ReferenceEquals(meets.Meet, meet) ? meets with { Position = meets.Position.Join(at, pairs) }
                 : meets with { Next = Join(meets.Next, meet, at, pairs) };
     }
 
