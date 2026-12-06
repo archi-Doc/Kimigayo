@@ -321,7 +321,7 @@ public sealed partial class Binding
                 // selection reads it (ResolveAssociated). CheckConformance's body is a formation read (BeginVerification), so this is
                 // FormBinding's Result, the Type the path stored before U3; the stored binding, written in the path's head scope, is not
                 // judged here. A binding revisited while it is being formed (state 4) gives no Type and is not judged (SPEC 8.3.3
-                // Recursion); P1's TRACE-TEMP showed no such read here.
+                // Recursion).
                 if (this.ResolveAssociated(conformance, shape.AssociatedTypes[i]).Type is { } resolved &&
                     this.InaccessibleType(resolved, conformance.Type, conformance.Contract) is { } inaccessible)
                 {
