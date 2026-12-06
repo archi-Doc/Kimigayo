@@ -10708,7 +10708,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     readers outside a body read `KeptType` through `StoredType`, a body `PartTypeIn`; the one producer and its completion stand.
 
 - **BU-43 Where no source supplies a candidate, a join's Type is formed part by part; a call classifies such a join's results by
-  position; Never supplies nothing at any position** (2026-10-26; superseded in part by BU-78, BU-79, BU-97 and BU-284; PLAN G159 (2), unit bu47; SPEC
+  position; Never supplies nothing at any position** (2026-10-26; superseded in part by BU-78, BU-79, BU-97, BU-284 and R7-M260; PLAN G159 (2), unit bu47; SPEC
   14.9.2 step 2 (R4-M134) and 10.5.1 as R4's SPEC revision 2 writes ② and ③; the owner's answers of 2026-10-26 in BU's dialog,
   verbatim: fills 「(a) 配列リテラルと同様 (推奨)」, a control-flow argument's results 「(b) 要素ごとに統一 (推奨)」, the scalar rule 「(a) どの位置でも Never は供給なし
   (推奨)」, its consequences 「はい、Tuple 引数に揃える (推奨)」)
@@ -34156,6 +34156,11 @@ Closure row of `MirCases.Branch`).
     callable binds F (SPEC 10.5), so the join's anonymous functions would be fitted at S rather than at their distinct Closure
     Types (3.2.1, 14.9.2 step 4): w1x would be accepted. Also, T is final only after the waiting re-trial, and CP already binds the
     join at T through DecideWaiting's `SetTarget`, R7-M189's one writer.
+  - Amended by R7-M260 (R7-I2 d2 U2, the root rule; SPEC 4.3.1 Places P1, 14.9.2 steps 1-2, 10.5.1): the join "decided as a root" after
+    the take is the root of its own formation, not of its whole. Its call classified it (its Join record) and, by selecting, judged the
+    slot's places whole (WholeEvidence) or fixed them (step 1). So a standing disagreement its formation reports is not its record
+    (`JudgedByDecider`), while its typed and literal-defaults conflicts stay its own. The reason that no longer holds: "root" took the
+    join's formation as the last judgement of its places, which was true only while no standing check existed (u2-ftw5, V).
 - **R7-M129** (2026-11-28; Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN G599 (b)'s per-entry tier, R4-M252) G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes: superseded by R7-M195 (A3a, 6782fe476b); full text: 715ff9007.
 - **R7-M194 One predicate for SPEC 10.2's structural part at a fixed expected Type (PLAN G356 it1, R7-P8b)** (2026-12-01; Back;
   Major; an acceptance move with the Middle's A5 consent; the owner's O-575 (a)) SPEC 10.1 steps 5-6, 10.2, 10.3, 7.7.4, 10.4.
@@ -36496,6 +36501,54 @@ Replace with:
   for R or E verdicts, R2 at the held-pending first run, R2 for an intrinsic parent, R2 on an R or E ancestor answer (a limit its reads
   met is no judgment's), R2 while the refinement's answer is still combined (a publication round's provisional limit would record, a
   trial's hold would carry the judgment's epoch: F's C5 consent C1).
+- **R7-M260 R7-I2 d2 U2: the standing check of a whole's places is judged once, by the whole's root** (Back seat for Front,
+  2026-12-06; design `artifacts/units/r7-i2d2/design-r11.md` §2-§3 with `recheck-u2-r11.md` C1-C6; F's I2D2-16, I2D2-18 item 5,
+  I2D2-21; B's C2 ruling 12-06 12:37; the implementation review's B1, `review-impl-u2.md`; Major, a class 1 fix) SPEC 4.3.1 Places
+  (P1, P3), 14.9.2 steps 1-2, 10.5.1.
+  - **Owner.** `PlaceType` (Binding.ArgumentKinds.Wholes) is the one rule of 4.3.1's standing places.
+    - `WholeEvidence` judges a slot's whole with it (unchanged).
+    - `CommonTypeByParts` reads it where an aggregate part stands beside a position's typed parts. A disagreement in structure or
+      Semantics is reported as `PartsConflict.Standing` and is not judged. The typed parts' Type is still returned.
+  - **The root judges.** Standing joins the literal defaults' channel (JudgeOwn's `rooted`, formerly `defaults`). Neither is fixed before
+    outer constraints: an enclosing formation may add parts at the place (P3), as step 3 says of literal results. The join that decides
+    as its whole's root records it (`AwaitsWithoutCandidate`, `TypeMismatch_Kd` at the join).
+    - A waiting join drops it (`later`, ClassifiedByCall), and so does `JudgeHeld`.
+    - A join whose places a decider judges (`JudgedByDecider`, Binding.ArgumentKinds: one published fact over two existing ones) never
+      reports it. That decider is the join's call (the slot's places whole, WholeEvidence, or fixed, step 1) or a result target that
+      decides later and reads its parts. It holds at a classified position (`AtClassifiedPosition`, R7-M221: its call's argument
+      probe, again on DecideTaken's re-probe) and for a join its call classified (its Join record, kept once the call selects), which
+      DecideTaken decides outside the probe when the take completed its only waiting callables (R7-M197, amended below).
+    - Until U4-J (R7-I2 d2 U34), a join under the probe that is not its control flow decides without waiting, and no decider judges its
+      places (u4-tup's open class 1).
+  - **Removes:** the unjudged typed place beside an aggregate: CommonTypeByParts returned the typed parts' Type with no 4.3.1 P1 check,
+    and step 3 then fitted the aggregate source at it (tc-let's class 1). JudgeOwn's literal-defaults-only output, `defaults`, is now the
+    one channel `rooted`.
+  - **BU-43, amended:** a standing disagreement found at a join that waits is its whole's root's record, not the innermost join's. Only
+    conflicts among typed parts, which are fixed when the join decides, stay the innermost's.
+  - **R7-M197, amended:** by its appended "Amended by R7-M260" sentence.
+  - **Moves (Q13):** class 1 closed for tc-let `let pt = (y, y)` / `let j = if c => (pt, 1) else => ((u@ref, 1), 2)`, tc-i1, tc-i2,
+    tc-i3 (`match`) and u2-fi2 (`let fp = (f@move, 1)` / `let j = if c => (fp@move, 1) else => ((inc, 1), 2)`): `TypeMismatch_Kd` at
+    the join. No record moves (u2-sk keeps dev's `TypeMismatch_Kd` at the `if`; its cause moves to the root's standing conflict), no V
+    row moves, no record is lost.
+  - **Moves found by M's RP17** (CONSENT WITH CONDITIONS, `artifacts/units/r7-i2d2/m-rp17-u2/rp17.md`, `cells.txt`): class 1 also
+    closes on tw-deep-i, tw-m3-i1, tw-m3-i2, tw-m3-i3 (17:13) and tw-clo-i (16:13), accepted -> `TypeMismatch_Kd`, U2's rule's own
+    family. tw-rm-i: `Unsupported_Kd` 17:37 -> `TypeMismatch_Kd` 17:13, a record selection on a rejected program (Q13 class 4).
+    tw-null-i, rejected on the base by three `UnresolvedBinding_Kd`, gains one `TypeMismatch_Kd` 17:22 at the inner `if`: an added
+    record on an already-rejected program, counted by code (rule W); SPEC gives no standing error there that another record covers.
+  - **Guards (V, accepted):** nest-m1, nest-m2, nest-m3 and their `g(..)` forms, u2-fx (`pn(p: ((i32, i32), i32))`), u2-fxa2, u2-fxc,
+    u2-ftw (`pf2<F, G>(p: ((i32, F), G))`, `fail()` inside its literal: the join still awaits Never after the take, so DecideTaken
+    re-probes it), u2-ftw3 and u2-ftw4 (a typed part at each callable's place: the join decides under the probe), u2-tupv, tc-v and
+    tc-vn. **The Join-record half's guard:** u2-ftw5 `pfb<F, G>(p: (Array<(i32, F)>, G))`,
+    `r = pfb(if c => ([(y, f@move), (u@ref, func (a) => a)], func (a) => a) else => fail())`: accepted on dev; the take completes its
+    only waiting callable (at G), DecideTaken decides it outside the probe, and without the Join record it is `TypeMismatch_Kd` at the
+    `if` (a new class 3). I guards: tc-call, tc-typed, u2-sk, tc-ref (BU-156's interim `Unsupported_Kd`; U1 moves it). n1g (I, the
+    candidate path) is an Explicit row owed to U34.
+  - **Rejected:**
+    - a mode parameter on `CommonTypeByParts`;
+    - a `TakenByCall` gate;
+    - judging P1 at every join's own formation (r8a's U2: nest-m2, u2-fx and u2-fxc would become new class 3);
+    - gating literal defaults by `JudgedByDecider` (a decided join's defaults are its own, BU-43; no decider re-judges them).
+
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
