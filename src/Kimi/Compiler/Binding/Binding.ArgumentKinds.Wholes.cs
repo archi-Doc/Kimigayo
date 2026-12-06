@@ -115,8 +115,9 @@ public sealed partial class Binding
         return true;
     }
 
-    // The Type of the place [start, end) of a slot's wholes (the contract above); `exact` is the Type a part or the slot's binding at a
-    // place above stands at here. Its Type is its typed parts' common Type where one stands, else the Type its literals form in the
+    // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (CommonTypeByParts, which
+    // reads only `conflict`'s Shape) (the contract above); `exact` is the Type a part or the slot's binding at a place above stands at
+    // here. Its Type is its typed parts' common Type where one stands, else the Type its literals form in the
     // skeleton of `exact` (its `ref` layer over a materialized place), else `exact`. Null for a hole. `conflict` joins (JoinFailure) what disagrees: Shape, with null, when the place's
     // Types or skeletons disagree in structure; Position or Limit when its Types differ only in Origins (SPEC 15.6.1), the place then
     // taking its first source's structure (R7-P7b-2 C1), whose difference from `exact` still refuses.
