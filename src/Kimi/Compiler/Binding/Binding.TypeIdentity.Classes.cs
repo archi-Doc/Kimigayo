@@ -76,9 +76,9 @@ public sealed partial class Binding
 
         internal int Work { get; private set; }
 
-        // G1406-11 C-a: whether this is a Limited reading's table (R(A), Binding.ReadingOf, by MarkLimited; and a head's table holding a
-        // cut class, Binding.HeadClasses); its judgment's writer refuses an answer left Unknown over it (ReadIdentityLimit) and its Refuted
-        // answers false (Binding.IdentityRefuted). Open clears it.
+        // G1406-11 C-a: whether this is a Limited reading's table (R(A), Binding.ReadingOf, its one writer by MarkLimited: a closure past
+        // the bound, or a head's cut table, Binding.HeadClasses); its judgment's writer refuses an answer left Unknown over it
+        // (ReadIdentityLimit) and its Refuted answers false (Binding.IdentityRefuted). Open clears it.
         internal bool Limited { get; private set; }
 
         // SPEC 8.3.3 Limits (O-639 (e) A1a; OE-114 item 2): whether a binding ground past PremiseClosureLimit was left untaken

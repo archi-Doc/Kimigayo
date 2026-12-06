@@ -423,8 +423,9 @@ public sealed partial class Binding
 
     // e2-7 (R3.1; G1406-16 B1), the one keep step of a reading's table: R(A) = ClassesOver(G ∪ U ∪ the rows of A's closures, each pair
     // row and E), A the closures appended to identityAsked from `start` (CloseAsked), marked Limited when `limited` (a closure of A is).
-    // It is keyed by (`serial`, A, the Limited bit), a function of (G, A, U), so the order of readers changes no reading; the key with
-    // no closure and the bit clear is the base table T(G ∪ U), one per view scope. The key is scanned among the scope's readings alone
+    // A head's cut table is read with the Limited bit (HeadClasses). It is keyed by (`serial`, A, the Limited bit), a function of (G, A,
+    // U), so the order of readers changes no reading; the key with no closure and the bit clear is the base table T(G ∪ U), one per view
+    // scope. The key is scanned among the scope's readings alone
     // (identityReadingHeads' chain; G1406-18 N1). Each key's table is rebuilt in place at its next read unless a build is nested in
     // another (a reader may hold it), and memoized only when Final and the serial is unchanged across its build (Keeps). A re-entered
     // build answers nothing (Provisional).
@@ -801,21 +802,23 @@ public sealed partial class Binding
     // The table a head scope's reading reads: ClassesOf over `asked` (a comparison's two Types, an identity atom's two Types, or none for
     // the base table); asking makes no node (r1.5): the asked Types are nodes because they are the head's Types (HeadTypes, seeded in
     // every reading of the view), so their projection nodes ground. A head scope has no validation step, so no declaration records a
-    // class its table cuts at the closure limit and no reading rests on one (IdentityPremiseErrorRead): such a table (Cut) is the head's
-    // Limited reading (SPEC 8.3.3 Limits; OE-114 item 2). So an answer left unproven over it is the declaration's refusal
+    // class its table cuts at the closure limit and no reading rests on one (IdentityPremiseErrorRead): such a table (Cut) is read as the
+    // head's Limited reading, ReadingOf's key with no closure and the Limited bit (SPEC 8.3.3 Limits; OE-114 item 2, OE-117 item 3 (5)): a
+    // table of its own, so the base reading the view's other readers share (ContractSolver's RowsRequest in AD's per-path head) is never
+    // marked. So an answer left unproven over it is the declaration's refusal
     // (ReadIdentityLimit: AssociatedTypesAgree's Unknown, the pair's Error), an atom reads Refuted there only where known heads differ
     // (ClassesRefuted), and Proven answers and Conflict classes stand: the pair is compared, or the limit recorded. A re-entered build is a
     // broken contract, never an answer: the agreement's verdict runs outside every table build, and nothing a build reaches reads a head
     // scope. Readers: HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet.
     private IdentityClasses HeadClasses(BindingScope head, ReadOnlySpan<BoundType?> asked)
     {
-        var classes = this.ClassesOf(head, asked, out _) ?? throw new InvalidOperationException("A head scope's table re-entered its own build (InternalInvariant; O-639 (e)).");
-        if (classes.Cut)
+        var classes = this.ClassesOf(head, asked, out _);
+        if (classes is { Cut: true, Limited: false })
         {
-            classes.MarkLimited();
+            classes = this.ReadingOf(head, SerialOf(head), this.identityAsked.Count, limited: true, out _); // A = ∅ in a head (no Contract premise)
         }
 
-        return classes;
+        return classes ?? throw new InvalidOperationException("A head scope's table re-entered its own build (InternalInvariant; O-639 (e)).");
     }
 
     // SPEC 8.3.2 (Concrete judgment, Exact assumption), 8.2.3 (O-639 (e) A1a): the identity atom `x is u` of a head premise read in
