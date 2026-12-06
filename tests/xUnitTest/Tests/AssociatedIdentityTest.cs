@@ -196,6 +196,45 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         });
     }
 
+    // SPEC 8.5.1 (O-639 (e) U3): a path stores a specified binding as written, a Type of its head scope: the clause's own Type. Sd's
+    // `A.(K).Y` and Sc's `Src.(K).Y` (i32 in Sc's conformance scope) stay projections, and the library's OwningIterator stores its
+    // out-of-block specification of LentItem on its Iterator path too, where Iterator's `LentItem(step) is Item` is an obligation.
+    [Fact]
+    public void APathStoresItsSpecifiedBindingsAsWritten()
+    {
+        const string Source = "contract HasItem\n    associate Item\ncontract K\n    associate Y\ncontract K2: K\n    Self.(K).Y is i32\n" +
+            "struct Sd<A>\n    A is K2\n    Self is HasItem\n    associate HasItem.Item is A.(K).Y\n" +
+            "struct Src\n    Self is K\n    associate K.Y is i32\nstruct Sc\n    Self is HasItem\n    associate HasItem.Item is Src.(K).Y\n" +
+            "contract K3: K\n    associate Z\n    Self.(K).Y is Self.(K3).Z\nstruct Sk\n    Self is K3\n    associate K3.Z is i32\nlet present = 1";
+        var c = MinimalEmissionTest.Analyze(Source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var hasItem = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<ContractKoto>().Single(static x => x.Name == "HasItem").SymbolOf()!;
+        foreach (var name in (string[])["Sd", "Sc"])
+        {
+            var type = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<StructKoto>().Single(x => x.Name == name);
+            var written = type.Members.OfType<IsKoto>().Single(static x => x.IsAssociatedConstraint).ConstraintOf()!.RequiredType;
+            var path = Assert.Single(c.Binding.GetConformanceDefinition(type.TypeOf()!, hasItem)!.Paths);
+            Assert.Same(written, Assert.Single(path.AssociatedTypes).Value);
+        }
+
+        // With no specification, the first candidate with the Contract's Self substituted: Sk's K3 path stores K3's `Self.(K).Y is
+        // Self.(K3).Z` as `Sk.(K3).Z`, not i32.
+        var sk = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<StructKoto>().Single(static x => x.Name == "Sk").TypeOf()!;
+        var k3 = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<ContractKoto>().Single(static x => x.Name == "K3").SymbolOf()!;
+        var skPath = Assert.Single(c.Binding.GetConformanceDefinition(sk, k3)!.Paths);
+        var stored = skPath.AssociatedTypes.Single(static x => x.Key.Symbol.Name == "Y").Value;
+        Assert.Equal(BoundTypeKind.AssociatedProjection, stored.Kind);
+        Assert.Same(sk, stored.Components[0]);
+        Assert.Equal("Z", stored.Symbol!.Name);
+
+        var library = KotoTree.Walk(c.Library.Kotonoha.RootKoto).ToArray();
+        var owning = library.OfType<StructKoto>().Single(static x => x.Name == "OwningIterator");
+        var lent = c.Semantics.ConstraintOf(owning.Members.OfType<IsKoto>().First(static x => x.IsAssociatedConstraint))!.RequiredType;
+        var iterator = library.OfType<ContractKoto>().Single(static x => x.Name == "Iterator").SymbolOf(c)!;
+        var iteratorPath = Assert.Single(c.Binding.GetConformanceDefinition(owning.TypeOf(c)!, iterator)!.Paths);
+        Assert.Same(lent, iteratorPath.AssociatedTypes.Single(static x => x.Key.Symbol.Name == "LentItem").Value);
+    }
+
     [Fact]
     public void EqualBoundDiamondsNeedOnlyOneSpecification()
     {
