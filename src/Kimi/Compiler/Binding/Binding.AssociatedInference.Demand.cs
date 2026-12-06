@@ -137,7 +137,7 @@ public sealed partial class Binding
             {
                 if (this.ResolveAssociated(path, identity).Type is { } result && !this.PendingAssociatedType(result))
                 {
-                    path.AssociatedStorage[identity] = result;
+                    path.AssociatedStorage[identity] = this.StoredBinding(path, identity, result);
                     if (this.AssociatedBindingOf(path.RootPath, identity) is { } binding)
                     {
                         foreach (var evidence in binding.EvidenceSources)
