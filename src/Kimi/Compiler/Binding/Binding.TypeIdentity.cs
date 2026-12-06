@@ -24,7 +24,9 @@ namespace Kimi.Compiler;
 //   over the head's one table read (HeadClasses; O-639 (e) A1a); the class domain, where a view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in
 //   the chain, R7-M248); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
-//   readers closed to the intakes of the judgments over identical Types).
+//   readers closed to the intakes of the judgments over identical Types); the binding grounds per (node, instance) and, in an
+//   inference's view, RS (the resting projection nodes, RestingPass), with the internal readers 8.9.1's unifier and the gate's Rests
+//   read (ClassOf, ConstructedMember, TypeOf, RestingClass; O-639 (e) A1c, R7-M<c>).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
 //   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248) and a head scope's Types; the Origin declarations'
 //   relations and completion; the pairs' admitted sets.
@@ -44,7 +46,8 @@ namespace Kimi.Compiler;
 //   Refuted, SPEC 8.2.3's Refuted read by the one table their premise meets read, Meet; an abstract Type by proper parts, up to
 //   structure; a conformance's instance in the conforming Type's terms, the required side in the scope's), which the Contract
 //   judge's paths and the Callable judge's signature read before they refute (PLAN G866).
-// - Invariants: the classes are a function of the premise set and the seeds (union by the smaller index, states from the round that
+// - Invariants: the classes are a function of the premise set and the seeds and, in an inference's view, RS and the held agreements
+//   read under the request's hold (union by the smaller index, states from the round that
 //   joins nothing; a node a binding ground adds records its least derivation, Derive, so the closure limit reads no premise or round
 //   order, R7-M248); one finality rule per class (final unless a meet rests on an Origin "no" while a declaration it read is not complete or the
 //   premise environment cannot be rented); a reading reads one table, R(A) over its asked closures (e2-7 R3.1), and only a Final
@@ -53,7 +56,9 @@ namespace Kimi.Compiler;
 //   reads times the view's premise nodes (the reads include the premise clauses' own, so it is quadratic in the premises and linear
 //   in the uses); warm 0 B (pooled tables).
 // - Prohibitions: no premise is withheld, ranked or chosen by order, and no mode parameter; no judgment inside the closure but the
-//   attribute domains', which read no identity; an erroneous class proves nothing and makes its declaration's context no failed one.
+//   attribute domains', which read no identity, and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
+//   the reader's hold, another scope's table; R7-M<c>); an erroneous class proves nothing and makes its declaration's context no failed
+//   one.
 public sealed partial class Binding
 {
     // e2-7 (R3.1, R3.4): per view scope, the base table T(G ∪ U) (a reading with no closure, ReadingOf) and T(G) (a closure's first
@@ -808,8 +813,8 @@ public sealed partial class Binding
     // marked. So an answer left unproven over it is the declaration's refusal
     // (ReadIdentityLimit: AssociatedTypesAgree's Unknown, the pair's Error), an atom reads Refuted there only where known heads differ
     // (ClassesRefuted), and Proven answers and Conflict classes stand: the pair is compared, or the limit recorded. A re-entered build is a
-    // broken contract, never an answer: the agreement's verdict runs outside every table build, and nothing a build reaches reads a head
-    // scope. Readers: HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet.
+    // broken contract, never an answer: a build reaches no read of its own head scope: a nested evaluation reads another entry's (A1c's
+    // per-(pair, key) scopes; A1b's, AD's per C3, C4). Readers: HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet.
     private IdentityClasses HeadClasses(BindingScope head, ReadOnlySpan<BoundType?> asked)
     {
         var classes = this.ClassesOf(head, asked, out _);

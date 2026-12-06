@@ -218,14 +218,15 @@ public sealed partial class Binding
     // its key does not carry (FormationRead; R7-C2e2 e2-3b Revision 4).
     private bool Batched => this.collectingAssociated is not null && this.FormationRead;
 
-    // The associated collection's answer, by every input including the active requirement (Binding.AssociatedInference's batch);
+    // The associated collection's answer, by every input including the active requirement and the open hold (Binding.AssociatedInference's
+    // batch; a held fact evaluated inside the run reads under its own hold, O-639 (e) A1c);
     // Provisional (W4) whatever the batch stored, as the batch is open. An entry whose formation made an unkeyed read (unkeyedReads)
     // keeps its call's query and answers that call only (design R3.1.1), a hit on it counting as that read (CC-53 B1); any other (Query 0)
     // answers the batch.
     private (BoundType Image, Completion Completion, bool Deferred) BatchedContractType(BoundType type, in ContractQuery q)
     {
         var batch = this.collectingAssociated!;
-        var key = (type, q.Scope, q.Self, q.Normalize, this.activeRequirementContract);
+        var key = (type, q.Scope, q.Self, q.Normalize, this.activeRequirementContract, this.inferenceOpen.Hold);
         if (!batch.Normalized.TryGetValue(key, out var known) || (known.Query != 0 && known.Query != q.Parts))
         {
             var reads = this.unkeyedReads;
@@ -316,15 +317,17 @@ public sealed partial class Binding
                 // frame), as a specification's does.
                 if (result.Kind == BoundTypeKind.AssociatedProjection)
                 {
-                    var member = this.MemberOf(result.Components[0], q.Scope, out var table);
+                    var member = this.MemberOf(result.Components[0], q.Scope, out var table, out var classes);
                     completion = Meet(completion, table);
                     if (!ReferenceEquals(member, result.Components[0]) && this.ContractTypeAnswer(member, in q) is var formed)
                     {
+                        // The gate reads the table MemberOf read (non-null: the Member differs). Two instances are two selected paths
+                        // proven to agree, one Type wherever both heads hold: the first, by declaration order (O-639 (e) A1c).
                         var start = this.bindingScratch.Count;
-                        this.SelectedBindings(formed.Image, result, this.bindingScratch, out var unfinished);
+                        this.SelectedBindings(formed.Image, result, classes!, this.bindingScratch, out var unfinished, out _);
                         if (this.bindingScratch.Count != start)
                         {
-                            var grounded = this.bindingScratch[start]; // one Type while the unequal-instance test stands
+                            var grounded = this.bindingScratch[start];
                             this.bindingScratch.RemoveRange(start, this.bindingScratch.Count - start);
                             var instance = this.ContractTypeAnswer(grounded, in q);
                             return (instance.Image, Meet(Meet(completion, formed.Completion), unfinished ? Completion.Provisional : instance.Completion), deferred || formed.Deferred || instance.Deferred);

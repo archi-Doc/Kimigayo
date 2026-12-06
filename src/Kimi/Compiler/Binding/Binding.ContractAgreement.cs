@@ -66,6 +66,12 @@ public sealed partial class Binding
         return scope;
     }
 
+    // SPEC 8.9.2 as revised (O-639 (e) A1a's screen, A1c; DECISIONS R7-M<c>): whether `a` and `b` store one object for `key` (equal stored
+    // Types are interned, so one object agrees and reads nothing). Readers: discovery's agreement entries (none for such a pair) and
+    // HeldAgreement's pair without one.
+    private static bool OneObject(BoundConformancePath a, BoundConformancePath b, BoundRequirement key)
+        => a.AssociatedStorage.TryGetValue(key, out var x) && b.AssociatedStorage.TryGetValue(key, out var y) && ReferenceEquals(x, y);
+
     // ContractAgreement's entry: every identity's agreement within its reference, then each Type's pairs across references (the contract's order).
     private void VerifyAgreements(BindingMode mode)
     {
@@ -167,6 +173,7 @@ public sealed partial class Binding
     {
         if (identity.Invalid)
         {
+            this.RecordAgreementLimit(identity);
             return ConstraintProof.Error;
         }
 
@@ -282,8 +289,37 @@ public sealed partial class Binding
             }
         }
 
+        if (this.RecordAgreementLimit(identity))
+        {
+            proof = ConstraintProof.Error;
+        }
+
         identity.IsVerified = proof == ConstraintProof.Proven;
         return proof;
+    }
+
+    // SPEC 8.3.3 Limits, 23.1.1-23.1.2 (O-639 (e) A1c; OE-143 item 2; as HoldsInferenceLimit for bindings): at each exit of the identity's
+    // agreement, whether one of its paths' uses holds its component's one agreement-limit record (DecideHeldAtLimit: a limited entry's
+    // LimitUse, the later path's use of the component's least pair), written there once, beside the pair's own records, depending on
+    // nothing the check found.
+    private bool RecordAgreementLimit(BoundConformance identity)
+    {
+        var paths = this.impls.PathsOf(identity);
+        if (paths.Count < 2 || !this.associatedInferenceReady || !this.heldEntriesOf.TryGetValue(paths[0].Type, out var range))
+        {
+            return false;
+        }
+
+        for (var e = range.Start; e < range.Start + range.Count; e++)
+        {
+            if (this.heldEntries[e] is { LimitUse: { } use } limited && ReferenceEquals(use, limited.Path.Use) && paths.Contains(limited.Path))
+            {
+                this.RecordNumbered(use, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 8.9.2: these equalities describe the intersection where two references coincide, not new declaration
@@ -553,7 +589,12 @@ public sealed partial class Binding
     {
         if (a.AssociatedStorage.Count != b.AssociatedStorage.Count)
         {
-            return this.HeadsNeverMeet(this.JointHeadScope(a, b, overlap)) ? ConstraintProof.Proven : ConstraintProof.Refuted;
+            // A binding of the path with more keys has no counterpart, read in that path's first key's scope (every key reads the pair's
+            // joint head through a scope of its own, JointHeadScope; batch-align §3; the content is the pair's, so any key's answers alike).
+            foreach (var key in (a.AssociatedStorage.Count > b.AssociatedStorage.Count ? a : b).AssociatedStorage.Keys)
+            {
+                return this.HeadsNeverMeet(this.JointHeadScope(a, b, key, overlap)) ? ConstraintProof.Proven : ConstraintProof.Refuted;
+            }
         }
 
         var proof = ConstraintProof.Proven;
@@ -579,12 +620,18 @@ public sealed partial class Binding
     // (HeadsNeverMeet). Answers as AssociatedTypesAgree's, for one associated Type.
     private ConstraintProof AssociatedTypeAgrees(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap, BindingScope keys, Koto use)
     {
-        var x = a.AssociatedStorage[key];
+        // The bindings as the joint head holds them (HeadBinding: stored, or read now inside the pass's requests, O-639 (e) A1c); a held
+        // one (no Type yet) is not decided.
+        if (this.HeadBinding(a, key) is not { } x)
+        {
+            return ConstraintProof.Unknown;
+        }
+
         BindingScope? joint = null;
         var meets = true;
         var proof = ConstraintProof.Proven;
         var found = false;
-        foreach (var (other, y) in b.AssociatedStorage)
+        foreach (var other in b.Contract.Contract!.AssociatedStorage)
         {
             if (!this.SameNormalizedRequirement(key, other, keys, use))
             {
@@ -592,6 +639,12 @@ public sealed partial class Binding
             }
 
             found = true;
+            if (this.HeadBinding(b, other) is not { } y)
+            {
+                proof = ConstraintProof.Unknown; // held: not decided
+                continue;
+            }
+
             if (ReferenceEquals(x, y) || !Meets() || this.HeadIdentityProven(x, y, joint!, out var read))
             {
                 continue; // one object needs no scope (the library's LentItem pairs)
@@ -611,7 +664,7 @@ public sealed partial class Binding
         {
             if (joint is null)
             {
-                joint = this.JointHeadScope(a, b, overlap);
+                joint = this.JointHeadScope(a, b, key, overlap);
                 meets = !this.HeadsNeverMeet(joint);
             }
 

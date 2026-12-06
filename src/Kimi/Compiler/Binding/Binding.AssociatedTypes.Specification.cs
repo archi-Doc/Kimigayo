@@ -7,21 +7,29 @@ namespace Kimi.Compiler;
 // by declaration or selected by a bound reference, whose paths must agree (PathsAgree). ProjectionReading is a storage walk's reading of
 // a projection: the identity judge (ClassForm), then the specification. Reads the associated bindings (ResolveAssociated(path),
 // AssociatedInPath: Binding.AssociatedTypes) and the conformance tables.
-// Binding selection (SPEC 8.2.3 Projections, 8.5.1, 8.6.1; DECISIONS R7-M245): SelectedBindings, the selection of the bindings a
-// projection on a constructed member denotes; ResolveAssociated's by-declaration loop, which also proves path conditions, stays a second
-// selection until O-639 (e) A4 makes ProjectionSpecification's by-declaration route its reader. Readers: the identity table's binding
-// grounds (BindingGrounds, each binding a ground of the projection node) and ContractTypeCore's Member specification (one Type).
+// Binding selection (SPEC 8.2.3 Projections as revised (4), 8.5.1, 8.6.1, 8.9.1, 8.9.2, 8.3.3 Finality; DECISIONS R7-M245, R7-M<c>):
+// SelectedBindings, the per-node gate: the bindings a projection on a constructed member denotes; ResolveAssociated's by-declaration loop,
+// which also proves path conditions, stays a second selection until O-639 (e) A4 makes ProjectionSpecification's by-declaration route
+// its reader. Readers: the identity table's binding grounds (BindingGrounds, each binding a ground of the projection node, and its RS
+// pass, RestingPass) and ContractTypeCore's Member specification (the first instance).
 // - Responsibility: the member declaration's conformance selected by the projection's Contract declaration, each path's associated
 //   identity (AssociatedInPath, the one pattern test) and binding (ResolveAssociated(path, identity)), instanced at the member's
-//   arguments and the projection's Origin arguments.
-// - Inputs: the member, the projection and the declarations as published.
+//   arguments and the projection's Origin arguments, of every selected path no other path of the conformance blocks. A path blocks
+//   unless it is excluded at the node (Excluded: 8.9.1's unification of the member with its head in the view's identity, MayUnify),
+//   proven to agree with the selected path on the projected associated Type (HeldAgreement, the held agreement state under the reader's
+//   hold), or resting in an inference's view (Rests). The selected path's own resting is never read: every condition only grows with the
+//   view, so a table's rounds reach one least fixed point in any order.
+// - Inputs: the member, the projection, the view's table (its classes and RS) and the declarations as published.
 // - Outputs: the distinct binding instances, appended to the caller's list (the caller takes the count before the call and removes its
-//   range after reading it), and `pending` while a binding or its instance is incomplete.
-// - Invariants: a function of the declarations; a path is selected only when unconditional, not inherited and named by a reference
-//   without Type arguments, and two unequal instances give none, until O-639 (e)'s A1c (the per-node gate), A2 (conditional and
-//   inherited paths) and A3 (references with Type arguments).
+//   range after reading it); `pending` while a binding, its instance or an agreement read is incomplete or held; `rests` when the
+//   projection itself rests (a selected binding held pending, or U-SPEC (4) (b)).
+// - Invariants: a function of the declarations and the view; a path is selected only when unconditional, not inherited and named by a
+//   reference without Type arguments until A2 (conditional and inherited paths) and A3 (references with Type arguments); until A2 an
+//   inherited rival agrees only as one object (HeldAgreement's no-entry arm) and exclusion reads no Semantics or origin atom; until A3
+//   the rivals are one identity's paths; PathsAgree stays until A4.
 // - Prohibitions: no judgment (ProveConformance, ProveConstraint, PathConditions, RequestCapability, SameConformanceType,
-//   NormalizeProof*, IsGenericInteger), no class form, no collision verdict, no mode parameter, no second copy of the pattern test.
+//   NormalizeProof*, IsGenericInteger) but the held agreement's (HeldAgreement), no class form, no collision verdict, no mode parameter,
+//   no second copy of the pattern test, no read of the selected path's own resting.
 // Head scopes (SPEC 8.2.3 Projections as revised (4), 8.9.2 (14b); O-639 (e) A1a, DECISIONS R7-M<h>): HeadScope, the head premises of a
 // scope chain (a path's conditions and the Type's Constraints: identity and Semantics atoms, and connectives over identity atoms) in a
 // parentless view owned by the Type's declaration, kept on the chain's start (BindingScope.Head); JointHeadScope, a pair's two heads
@@ -34,6 +42,15 @@ public sealed partial class Binding
     // SelectedBindings appends at the list's end; its caller takes the count before the call and removes that range after reading it,
     // so a nested call (through ResolveAssociated, or BindingGrounds' Add) leaves the list as it found it.
     private readonly List<BoundType> bindingScratch = new();
+
+    // Rests' walks (O-639 (e) A1c), one per nesting depth (a projection of no class reads its own `rests`, ProjectionRests): the classes
+    // a walk read and the head parameters it bound; and the projections under test per table (the recursion's guard; a held agreement's
+    // judge builds another table inside a test, which reads its own). Capacity kept.
+    private readonly List<(HashSet<int> Seen, Dictionary<BoundType, BoundType> Bound)> restWalks = new();
+
+    private readonly HashSet<(IdentityClasses Classes, BoundType Projection)> restProjections = new();
+
+    private int restWalkDepth;
 
     // Whether `fact` is an identity atom or a connective (and, or, not) over identity atoms only: HeadPremise's third arm and the operands
     // ContractAgreement's HeadReading reads.
@@ -111,10 +128,14 @@ public sealed partial class Binding
             ? new(identified, null, false, null, default, completion)
             : this.ProjectionSpecification(projection, scope, site);
 
-    // Binding selection (the file's header).
-    private void SelectedBindings(BoundType member, BoundType projection, List<BoundType> into, out bool pending)
+    // Binding selection (the file's header): the gate. `classes`: the view's table (BindingGrounds' own, in its rounds; ContractTypeCore's,
+    // the one MemberOf read), so exclusion always reads the view's identity. `pending`: a fact read is not final (a binding or an agreement
+    // held or unpublished; a refused instance): the caller's table is Provisional (W7). `rests`: the projection itself rests (RS's base, a
+    // selected binding held pending in this view, and U-SPEC (4) (b): a path rests and each path not excluded rests), read by the table's
+    // RS pass (BindingGrounds).
+    private void SelectedBindings(BoundType member, BoundType projection, IdentityClasses classes, List<BoundType> into, out bool pending, out bool rests)
     {
-        pending = false;
+        (pending, rests) = (false, false);
         var associated = projection.Symbol!;
         var qualifier = projection.Components.Count == 2 ? projection.Components[1] : null;
         if (member.Symbol is not { } owner || qualifier is { Kind: BoundTypeKind.Constructed } || associated.Scope.Owner.BoundSymbol is not { } contract ||
@@ -123,35 +144,252 @@ public sealed partial class Binding
             return; // a Contract reference with Type arguments selects by reference (a proof): none until A3
         }
 
-        var start = into.Count;
-        for (var i = 0; i < this.impls.PathsOf(identity).Count; i++)
+        var paths = this.impls.PathsOf(identity);
+        var (restingPaths, open) = (0, 0);
+
+        // Outside a request nothing rests.
+        for (var i = 0; this.InferenceRequestOpen && i < paths.Count; i++)
         {
-            var path = this.impls.PathsOf(identity)[i];
+            var excluded = this.Excluded(paths[i], member, classes);
+            var resting = this.Rests(paths[i], member, classes); // read on an excluded path too: (b) counts it
+            restingPaths += resting ? 1 : 0;
+            open += excluded || resting ? 0 : 1;
+        }
+
+        rests = restingPaths > 0 && open == 0;
+        var start = into.Count;
+        for (var i = 0; i < paths.Count; i++)
+        {
+            var path = paths[i];
             if (path.InheritedFrom is not null || path.Premises is not null ||
                 this.AssociatedInPath(path, member, associated, qualifier, path.Scope, QuerySite.Nested) is not { } selected)
             {
-                continue; // the restriction: unconditional, not inherited (until A2)
+                continue; // not selected (until A2: conditional and inherited paths are not)
             }
 
             var answer = this.ResolveAssociated(path, selected);
-            var binding = answer.Type;
-            var instance = binding is null ? null : this.StoredType(this.SubstituteStoredOrigins(binding, associated.Declaration, (BoundOrigin[])projection.OriginArguments), member);
-            pending |= instance is null && (binding is not null || answer.Pending); // a refused instance is pending, as ContractTypeCore's route
+            var instance = answer.Type is { } binding ? this.StoredType(this.SubstituteStoredOrigins(binding, associated.Declaration, (BoundOrigin[])projection.OriginArguments), member) : null;
             if (instance is null)
+            {
+                pending |= answer.Type is not null || answer.Pending; // a refused instance is pending, as ContractTypeCore's route
+                rests |= answer.Pending && this.InferenceRequestOpen; // RS's base: a value held pending in this view (8.5.5)
+                continue;
+            }
+
+            if (into.IndexOf(instance, start) < 0 && !this.Blocked(paths, i, selected, member, classes, ref pending))
+            {
+                into.Add(instance); // the distinct instances (interned: equal instances are one object)
+            }
+        }
+    }
+
+    // Whether a path other than paths[at] blocks it (SPEC 8.2.3 Projections as revised): not excluded, not resting, and not proven to
+    // agree on `selected`'s associated Type (HeldAgreement: a held or unpublished agreement blocks and makes the read pending; Unknown,
+    // the identity limit or a joint head class cut at the limit, blocks, and the comparison's ReadIdentityLimit records the refusal).
+    private bool Blocked(List<BoundConformancePath> paths, int at, BoundRequirement selected, BoundType member, IdentityClasses classes, ref bool pending)
+    {
+        for (var j = 0; j < paths.Count; j++)
+        {
+            if (j == at || this.Excluded(paths[j], member, classes) || this.Rests(paths[j], member, classes))
             {
                 continue;
             }
 
-            if (into.Count == start)
+            var agreement = this.HeldAgreement(paths[at], paths[j], selected, out var held);
+            pending |= held;
+            if (agreement != ConstraintProof.Proven)
             {
-                into.Add(instance);
-            }
-            else if (!ReferenceEquals(into[start], instance))
-            {
-                into.RemoveRange(start, into.Count - start); // the unequal-instance test (interned: equal instances are one object); A1c's gate replaces it
-                return;
+                return true;
             }
         }
+
+        return false;
+    }
+
+    // SPEC 8.2.3 Projections (revised (4) and (a)), 8.9.1 steps 2-4: `path` is excluded at the projection when unification of the node's
+    // member with the path's conforming Type, the head's identity atoms as further equations, has no unifier in the view's identity
+    // (MayUnify with `classes`: a class one variable unified against each of its constructed members, a Type of no class read by its
+    // parts, a projection among them one variable keyed by the interned Type), the path's parameters bound by the member's parts: the
+    // path's Type declaration is the head's binder side, so its parameters are the head's own variables, never the view's Types that
+    // spell them alike inside that declaration (`S<Option<A>>` is an instance of `S<A>`). Under the gate's restriction (until A3) the
+    // rivals are one identity's paths, so the references are one argument-free reference and add no equation; a head Semantics or origin
+    // atom is read with A2's head checks (until A2 none excludes). No instancing: no growth.
+    private bool Excluded(BoundConformancePath path, BoundType member, IdentityClasses classes)
+    {
+        var head = this.HeadScope(path.Scope).Constraints!; // filled before the unification: MayUnify's substitution is shared scratch
+        if (!this.MayUnify(member, this.SelfType(path.Type), rightBinder: path.Type.Declaration, identity: classes))
+        {
+            return true;
+        }
+
+        foreach (var fact in head.DirectFacts)
+        {
+            if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required } &&
+                !this.UnifyTypes(new(subject, CollisionSide.Right), new(required, CollisionSide.Right)))
+            {
+                return true; // in MayUnify's substitution: the member's parts bound to the path's parameters (the head's side)
+            }
+        }
+
+        return false;
+    }
+
+    // SPEC 8.2.3 Projections (revised (4) (c)): in an inference's view, `path` rests when a Type on either side of the exclusion test (the
+    // member against the path's conforming Type, then the head's identity atoms, the path's parameters read as the member's parts they
+    // bind) contains, in the view's identity, a value held pending or a resting projection: a class holding a node in RS (the table's
+    // set; RestingClass), or a projection of no class resting by its own `rests` (ProjectionRests). Its own walk, never MayUnify's: it
+    // reads every Type on both sides past a mismatch, and each term's class before its constructed members, each once per walk; a member
+    // part aligned with a head parameter's first occurrence only binds it. Every read grows with the view, so RS is a least fixed point.
+    // Outside a request nothing rests.
+    private bool Rests(BoundConformancePath path, BoundType member, IdentityClasses classes)
+    {
+        if (!this.InferenceRequestOpen)
+        {
+            return false;
+        }
+
+        if (this.restWalkDepth == this.restWalks.Count)
+        {
+            this.restWalks.Add((new HashSet<int>(), new Dictionary<BoundType, BoundType>(ReferenceEqualityComparer.Instance)));
+        }
+
+        var walk = this.restWalks[this.restWalkDepth++];
+        walk.Seen.Clear();
+        walk.Bound.Clear();
+        try
+        {
+            var rests = this.RestsAligned(member, this.SelfType(path.Type), classes, walk);
+            foreach (var fact in this.HeadScope(path.Scope).Constraints!.DirectFacts)
+            {
+                if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
+                {
+                    rests |= this.RestsHead(subject, classes, walk) | this.RestsHead(required, classes, walk);
+                }
+            }
+
+            return rests;
+        }
+        finally
+        {
+            this.restWalkDepth--;
+        }
+    }
+
+    // Rests' walk of the view's term `type` against the aligned head term `head` (null: `type` read alone). A head parameter met first
+    // binds the aligned term (neither read there); met again, it reads the term it bound and the aligned term. A view's term is never
+    // substituted: inside the path's Type declaration it may spell the head's parameters alike (Excluded's binder side).
+    private bool RestsAligned(BoundType type, BoundType? head, IdentityClasses classes, (HashSet<int> Seen, Dictionary<BoundType, BoundType> Bound) walk)
+    {
+        if (head is { Kind: BoundTypeKind.Parameter })
+        {
+            if (walk.Bound.TryAdd(head, type))
+            {
+                return false;
+            }
+
+            return this.RestsAligned(walk.Bound[head], null, classes, walk) | this.RestsAligned(type, null, classes, walk);
+        }
+
+        var root = classes.ClassOf(type);
+        if (root < 0)
+        {
+            var rests = type.Kind == BoundTypeKind.AssociatedProjection && this.ProjectionRests(type, classes);
+            return rests | this.RestsParts(type, head, classes, walk);
+        }
+
+        if (!walk.Seen.Add(root))
+        {
+            return head is not null && this.RestsHead(head, classes, walk); // the class read once per walk; the head side still read
+        }
+
+        var resting = classes.RestingClass(root);
+        var constructed = false;
+        for (var m = classes.ConstructedMember(root, -1); m >= 0; m = classes.ConstructedMember(root, m))
+        {
+            constructed = true;
+            resting |= this.RestsParts(classes.TypeOf(m), head, classes, walk);
+        }
+
+        return resting | (!constructed && head is not null && this.RestsHead(head, classes, walk));
+    }
+
+    // A head term read alone: a head parameter reads the view's term it bound (none before its first occurrence), a term naming one
+    // reads its parts so, and a term naming none is a Type of the view.
+    private bool RestsHead(BoundType head, IdentityClasses classes, (HashSet<int> Seen, Dictionary<BoundType, BoundType> Bound) walk)
+    {
+        if (!head.ContainsParameter)
+        {
+            return this.RestsAligned(head, null, classes, walk);
+        }
+
+        if (head.Kind == BoundTypeKind.Parameter)
+        {
+            return walk.Bound.TryGetValue(head, out var bound) && this.RestsAligned(bound, null, classes, walk);
+        }
+
+        var rests = false;
+        for (var i = 0; i < head.Components.Count; i++)
+        {
+            rests |= this.RestsHead(head.Components[i], classes, walk);
+        }
+
+        return rests;
+    }
+
+    // `type`'s parts against `head`'s, pairwise where both have one constructor, else each side's parts read alone (past the mismatch).
+    private bool RestsParts(BoundType type, BoundType? head, IdentityClasses classes, (HashSet<int> Seen, Dictionary<BoundType, BoundType> Bound) walk)
+    {
+        var rests = false;
+        var pairwise = head is not null && head.Kind == type.Kind && ReferenceEquals(head.Symbol, type.Symbol) && head.Components.Count == type.Components.Count;
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            rests |= this.RestsAligned(type.Components[i], pairwise ? head!.Components[i] : null, classes, walk);
+        }
+
+        for (var i = 0; !pairwise && head is not null && i < head.Components.Count; i++)
+        {
+            rests |= this.RestsHead(head.Components[i], classes, walk);
+        }
+
+        return rests;
+    }
+
+    // A projection of no class in the view rests by its own `rests` (SelectedBindings on each constructed member of its subject's class,
+    // or on its constructed subject), the recursion guarded by the projections under test: a re-entered one reads as not resting (the
+    // least fixed point's start).
+    private bool ProjectionRests(BoundType projection, IdentityClasses classes)
+    {
+        if (!this.restProjections.Add((classes, projection)))
+        {
+            return false;
+        }
+
+        try
+        {
+            var subject = projection.Components[0];
+            var root = classes.ClassOf(subject);
+            for (var m = root < 0 ? -1 : classes.ConstructedMember(root, -1); root >= 0 && m >= 0; m = classes.ConstructedMember(root, m))
+            {
+                if (this.MemberRests(classes.TypeOf(m), projection, classes))
+                {
+                    return true;
+                }
+            }
+
+            return root < 0 && !subject.IsAbstractType && this.MemberRests(subject, projection, classes);
+        }
+        finally
+        {
+            this.restProjections.Remove((classes, projection));
+        }
+    }
+
+    private bool MemberRests(BoundType member, BoundType projection, IdentityClasses classes)
+    {
+        var start = this.bindingScratch.Count;
+        this.SelectedBindings(member, projection, classes, this.bindingScratch, out _, out var rests);
+        this.bindingScratch.RemoveRange(start, this.bindingScratch.Count - start);
+        return rests;
     }
 
     // Head scopes (the file's header). SPEC 8.2.3 Projections (revised (4): path heads), 8.5.5, 8.9.2 (14b): the head scope of the scope
@@ -218,19 +456,21 @@ public sealed partial class Binding
     // SPEC 8.9.2 (14b): a pair's joint head scope, no parent: both paths' head premises and, where two references meet, the overlap's
     // head premises (its collision substitution and the references' identity, ContractOverlapScope); the facts AddOverlapFacts adds there
     // from b's chain pass HeadPremise only as b's head premises again, which add nothing. Kept with the pair's left path (JointHeadScopes,
-    // as OverlapScopes) and refilled in place at each read.
-    private BindingScope JointHeadScope(BoundConformancePath a, BoundConformancePath b, BindingScope? overlap)
+    // as OverlapScopes) and refilled in place at each read. The pair's joint head, read by the agreement on `key` through a scope of its
+    // own (O-639 (e) A1c; batch-align §3), so a sibling key's agreement, which Finality evaluates under a larger hold while this one's table
+    // is built, builds its own table (TI keeps one build per scope).
+    private BindingScope JointHeadScope(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap)
     {
         var scopes = a.JointHeadScopes ??= new();
         BindingScope? scope = null;
         for (var i = 0; i < scopes.Count && scope is null; i++)
         {
-            scope = ReferenceEquals(scopes[i].Right, b) ? scopes[i].Scope : null;
+            scope = ReferenceEquals(scopes[i].Right, b) && scopes[i].Key == key ? scopes[i].Scope : null;
         }
 
         if (scope is null)
         {
-            scopes.Add((b, scope = new BindingScope(a.Type.Declaration, a.Type.Declaration)));
+            scopes.Add((b, key, scope = new BindingScope(a.Type.Declaration, a.Type.Declaration)));
         }
 
         scope.Reset();
@@ -248,16 +488,19 @@ public sealed partial class Binding
 
         this.AddHeadPremises(environment, overlap);
 
-        // The joint head scope's Types (r1.5): both paths' bindings as stored and the Types of its connective premises' identity atoms, the
-        // Types its readings compare (HeadIdentityProven, HeadIdentityReading), seeded as nodes of its tables, never premises.
-        foreach (var type in a.AssociatedStorage.Values)
+        // The joint head scope's Types (r1.5): both paths' bindings as the head holds them (HeadBinding: stored, or read now inside the pass's
+        // requests; a held one skipped) and the Types of its connective premises' identity atoms, the Types its readings compare
+        // (HeadIdentityProven, HeadIdentityReading), seeded as nodes of its tables, never premises.
+        for (var side = 0; side < 2; side++)
         {
-            environment.AddHeadType(type);
-        }
-
-        foreach (var type in b.AssociatedStorage.Values)
-        {
-            environment.AddHeadType(type);
+            var path = side == 0 ? a : b;
+            foreach (var associated in path.Contract.Contract!.AssociatedStorage)
+            {
+                if (this.HeadBinding(path, associated) is { } type)
+                {
+                    environment.AddHeadType(type);
+                }
+            }
         }
 
         foreach (var fact in environment.DirectFacts)

@@ -8,17 +8,20 @@ namespace Kimi.Compiler;
 // any inferred binding is read, what each inferring definition can read and the components the inferring definitions form under it.
 // - Inputs: the pass's inferring definitions (the batches with paths, PrepareAssociatedInference) and their members' Types as written: each
 //   function's result and parameters, in the definition's container and in each conditional block (SPEC 8.5.5: the declared results and
-//   the identification keys are a source's reads), read from their syntax through each use's one lookup (NamePath), never a bound header.
+//   the identification keys are a source's reads), read from their syntax through each use's one lookup (NamePath), never a bound header;
+//   the pass's identities' paths with their bindings and heads as bound (Constraint clauses, bound before discovery; O-639 (e) A1c).
 // - Outputs: per batch its Heads (the definitions its written Types name, at any depth) and Reads (the inferring definitions it can read:
 //   a projection's subject definition; for a value-dependent projection, one whose subject is itself a projection, every inferring
 //   definition among the Heads of the definition that subject reads and of what that definition reads, closed: SPEC 8.5.5 Extraction
-//   reads the subject's value first); the components of the inferring definitions under Reads in Tarjan's emission order (each after
-//   every component it reads), and each batch's component (AssociatedInference.Component).
+//   reads the subject's value first; the agreement entries on a projected Type it names); the agreement entries (HeldEntry; DECISIONS
+//   R7-M<c>) with their Reads; the components of the nodes, inferring definitions and entries, under Reads in Tarjan's emission order
+//   (each after every component it reads), and each node's component (InferenceNode.Component).
 // - Invariants: a function of the declarations, whichever order Tarjan visits; no inferred binding, normalization, identification or
 //   proof is read; Reads only grows to its fixpoint. A generic definition's parameter names no definition: its argument's definitions are
 //   among the subject's Heads (D2-B1). The walks keep their work on the batches' lists and this owner's stack (no host recursion per
 //   definition: a chain of 10,000 definitions is 10,000 steps).
-// - Prohibitions: no read of an inferred value; no state but the batches' discovery fields and the lists below, reset here each pass.
+// - Prohibitions: no read of an inferred value (an entry's walk substitutes, never normalizes); no state but the nodes' discovery fields
+//   and the lists below, reset here each pass.
 // Every batch present after PrepareAssociatedInference drops the inactive ones has paths (an active batch's paths include the one
 // that made it active), so a batch found by its Type infers.
 // - The binding a written projection or a requirement's Type names is decided by identity, directly or through the definition's one
@@ -62,6 +65,16 @@ public sealed partial class Binding
     // The published equalities one NamesIdentity walk has read.
     private readonly List<AssociatedBinding> inferenceEqualities = new();
 
+    // The pass's held entries (O-639 (e) A1c §3.4), made first in discovery and reused in place (heldEntryCount in use); each by value, a
+    // pair in both orders (HeldEntryOf); each Type's entries as one range (the entries a projection on it reads).
+    private readonly List<HeldEntry> heldEntries = new();
+
+    private readonly Dictionary<(HeldKind Kind, BoundConformancePath Path, BoundConformancePath? Other, BoundRequirement Key), HeldEntry> heldEntryIndex = new();
+
+    private readonly Dictionary<BindingSymbol, (int Start, int Count)> heldEntriesOf = new(ReferenceEqualityComparer.Instance);
+
+    private int heldEntryCount;
+
     private int inferenceVisit;
 
     // The component's canonical entries (ConnectValues), so a Reach of that many covers it.
@@ -79,6 +92,7 @@ public sealed partial class Binding
     private void DiscoverInferenceComponents()
     {
         this.inferenceComponents.Clear();
+        this.DiscoverAgreements(); // before the batches' walks, which read the entries
         for (var batches = this.associatedInference.Values.In(this.pass); batches.MoveNext();)
         {
             if (batches.Current is { } batch && batch.Paths.Count > 0)
@@ -95,6 +109,11 @@ public sealed partial class Binding
                     this.DiscoverMember(batch, container.Members[i]);
                 }
             }
+        }
+
+        for (var e = 0; e < this.heldEntryCount; e++)
+        {
+            this.DiscoverEntryReads(e);
         }
 
         // A value-dependent projection reads every inferring definition among the Heads its subject's definition can name, and what that
@@ -121,6 +140,162 @@ public sealed partial class Binding
             {
                 this.ConnectInference(batch, ref counter);
             }
+        }
+
+        for (var e = 0; e < this.heldEntryCount; e++)
+        {
+            if (this.heldEntries[e].Index < 0)
+            {
+                this.ConnectInference(this.heldEntries[e], ref counter);
+            }
+        }
+    }
+
+    // SPEC 8.9.2 as revised, 8.3.3 Finality (O-639 (e) A1c §3.4; DECISIONS R7-M<c>): an agreement entry for each pair of one identity's direct
+    // paths and associated requirement not stored as one object (OneObject; a binding not stored yet is not), also in a pass with no
+    // inferring definition. Until A2 a pair with an inherited path has none (it agrees only as one object: HeldAgreement), until A3 none
+    // across references.
+    private void DiscoverAgreements()
+    {
+        this.heldEntryCount = 0;
+        this.heldEntryIndex.Clear();
+        this.heldEntriesOf.Clear();
+        foreach (var identities in this.impls.InPass.ByType)
+        {
+            var start = this.heldEntryCount;
+            foreach (var identity in identities)
+            {
+                var paths = this.impls.PathsOf(identity);
+                for (var i = 0; i < paths.Count; i++)
+                {
+                    for (var j = 0; j < i && paths[i].InheritedFrom is null; j++)
+                    {
+                        foreach (var key in paths[i].Contract.Contract!.AssociatedStorage)
+                        {
+                            if (paths[j].InheritedFrom is null && !OneObject(paths[i], paths[j], key))
+                            {
+                                this.AddHeldEntry(HeldKind.Agreement, paths[i], paths[j], key);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (this.heldEntryCount > start)
+            {
+                this.heldEntriesOf[this.heldEntries[start].Type] = (start, this.heldEntryCount - start);
+            }
+        }
+    }
+
+    private void AddHeldEntry(HeldKind kind, BoundConformancePath path, BoundConformancePath? other, BoundRequirement key)
+    {
+        if (this.heldEntryCount == this.heldEntries.Count)
+        {
+            this.heldEntries.Add(new());
+        }
+
+        var entry = this.heldEntries[this.heldEntryCount++];
+        (entry.Kind, entry.Path, entry.Other, entry.Key) = (kind, path, other, key);
+        (entry.Index, entry.Component, entry.RequestIndex, entry.Published, entry.Answer) = (-1, -1, -1, false, ConstraintProof.Unknown);
+        entry.LimitUse = null;
+        entry.Reads.Clear();
+        this.heldEntryIndex[(kind, path, other, key)] = entry;
+        if (other is not null)
+        {
+            this.heldEntryIndex[(kind, other, path, key)] = entry; // a pair is one entry in either order
+        }
+    }
+
+    // The pass's entry of `kind` on (`path`, `other`, `key`), or none (the gate's lookup, HeldAgreement).
+    private HeldEntry? HeldEntryOf(HeldKind kind, BoundConformancePath path, BoundConformancePath? other, BoundRequirement key)
+        => this.heldEntryIndex.TryGetValue((kind, path, other, key), out var entry) ? entry : null;
+
+    // An agreement entry's Reads (A1c §3.4, batch-align §3): what the Types its judge compares and its joint head holds name: every key's
+    // binding of both paths as a head Type (WrittenBinding; an inferred binding reads its definition) and both heads' premises. One walk
+    // per pair: a later key's entry of the same pair (adjacent) copies the first's Reads. The walk substitutes, never normalizes, and reads
+    // no inferred binding.
+    private void DiscoverEntryReads(int e)
+    {
+        var entry = this.heldEntries[e];
+        if (e > 0 && this.heldEntries[e - 1] is var previous && ReferenceEquals(previous.Path, entry.Path) && ReferenceEquals(previous.Other, entry.Other))
+        {
+            entry.Reads.AddRange(previous.Reads);
+            return;
+        }
+
+        for (var side = 0; side < 2; side++)
+        {
+            var path = side == 0 ? entry.Path : entry.Other!;
+            foreach (var key in path.Contract.Contract!.AssociatedStorage)
+            {
+                if (this.WrittenBinding(path, key) is { } written)
+                {
+                    this.AddNamedReads(entry, written);
+                }
+                else if (this.InferenceHole(path, key) && this.InferringDefinition(path.Type) is { } hole)
+                {
+                    AddOnce(entry.Reads, hole);
+                }
+            }
+
+            foreach (var fact in this.HeadScope(path.Scope).Constraints!.DirectFacts)
+            {
+                this.AddFactReads(entry, fact);
+            }
+        }
+    }
+
+    // The inferring definitions and entries `type` names (its projections at any depth: the subject's batch, the subject Type's entries on
+    // the key).
+    private void AddNamedReads(HeldEntry entry, BoundType type)
+    {
+        if (type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Symbol is { } subject)
+        {
+            if (this.InferringDefinition(subject) is { } batch)
+            {
+                AddOnce(entry.Reads, batch);
+            }
+
+            if (this.heldEntriesOf.TryGetValue(subject, out var range))
+            {
+                for (var e = range.Start; e < range.Start + range.Count; e++)
+                {
+                    if (ReferenceEquals(this.heldEntries[e].Key.Symbol, type.Symbol))
+                    {
+                        AddOnce(entry.Reads, this.heldEntries[e]);
+                    }
+                }
+            }
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            this.AddNamedReads(entry, type.Components[i]);
+        }
+    }
+
+    // A head premise's Types (an identity or Semantics atom's subject and Type; a connective's operands).
+    private void AddFactReads(HeldEntry entry, BoundConstraint fact)
+    {
+        if (fact.Subject is { } subject)
+        {
+            this.AddNamedReads(entry, subject);
+        }
+
+        if (fact.RequiredType is { } required)
+        {
+            this.AddNamedReads(entry, required);
+        }
+
+        if (fact.Left is { } left)
+        {
+            this.AddFactReads(entry, left);
+        }
+
+        if (fact.Right is { } right)
+        {
+            this.AddFactReads(entry, right);
         }
     }
 
@@ -168,10 +343,11 @@ public sealed partial class Binding
             if (use is MemberAccessKoto member && path.End == PathEnd.Projection)
             {
                 var receiver = member.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto } qualified ? qualified.Left : member.Left;
-                var read = this.InferringDefinition(this.DiscoverWritten(batch, source, receiver, scope, true));
+                var receiverType = this.DiscoverWritten(batch, source, receiver, scope, true);
+                var read = this.InferringDefinition(receiverType);
                 if (read is not null)
                 {
-                    batch.MemberReads.Add(new(source, read, this.ProjectedAssociated(read, member, scope), subject));
+                    batch.MemberReads.Add(new(source, read, this.ProjectedAssociated(receiverType!, member, scope), subject));
                 }
 
                 if (read is not null && !ReferenceEquals(read, batch))
@@ -180,6 +356,22 @@ public sealed partial class Binding
                     if (subject)
                     {
                         AddOnce(batch.Dependent, read);
+                    }
+                }
+
+                // SPEC 8.9.2, 8.3.3 Finality (O-639 (e) A1c): the gate grounding this projection reads the receiver Type's agreement
+                // entries on the projected associated Type (every entry of the Type when the name finds none); never value-dependent (an
+                // entry's Reads are its own).
+                if (receiverType is not null && this.heldEntriesOf.TryGetValue(receiverType, out var range))
+                {
+                    var associated = this.ProjectedAssociated(receiverType, member, scope);
+                    for (var e = range.Start; e < range.Start + range.Count; e++)
+                    {
+                        if (associated is null || ReferenceEquals(this.heldEntries[e].Key.Symbol, associated))
+                        {
+                            batch.MemberReads.Add(new(source, this.heldEntries[e], associated, false));
+                            AddOnce(batch.Reads, this.heldEntries[e]);
+                        }
                     }
                 }
 
@@ -249,14 +441,14 @@ public sealed partial class Binding
         return null;
     }
 
-    // The associated Type a written projection on the inferring definition `read` names (SPEC 8.5.2), by the binder's one search
-    // (SearchAssociated, recording nothing, its site the projection as in the binder's own search of it) over the definition's
-    // conformances; a `.(C)` qualifier is not looked up (discovery's one lookup of a use is NamePath's), so a name two of its Contracts
-    // declare is ambiguous here. None when the name is ambiguous or names none: the read then reads every binding of the definition
-    // (Reach over-approximates; it never misses).
-    private BindingSymbol? ProjectedAssociated(AssociatedInference read, MemberAccessKoto projection, BindingScope scope)
+    // The associated Type a written projection on the Type `type` (an inferring definition, or a Type with agreement entries) names (SPEC
+    // 8.5.2), by the binder's one search (SearchAssociated, recording nothing, its site the projection as in the binder's own search of it)
+    // over the Type's conformances; a `.(C)` qualifier is not looked up (discovery's one lookup of a use is NamePath's), so a name two of its
+    // Contracts declare is ambiguous here. None when the name is ambiguous or names none: the read then reads every binding (or entry) of
+    // the Type (Reach over-approximates; it never misses).
+    private BindingSymbol? ProjectedAssociated(BindingSymbol type, MemberAccessKoto projection, BindingScope scope)
         => TypeSpelling(projection.Right) is { } name &&
-            this.SearchAssociated(this.SelfType(read.Type), scope, name, null, projection) is { Alternative: null, Found: { } found } ? found : null;
+            this.SearchAssociated(this.SelfType(type), scope, name, null, projection) is { Alternative: null, Found: { } found } ? found : null;
 
     private void AddHead(AssociatedInference batch, BindingSymbol? symbol)
     {
@@ -374,10 +566,14 @@ public sealed partial class Binding
         this.inferenceValueFacts.Clear();
         this.inferenceReachArena.Clear();
         this.inferenceReachOf.Clear();
-        for (var e = 0; e < entries.Count; e++)
+        for (var e = 0; e < this.InferenceEntryCount; e++)
         {
             var (sources, edges) = (this.inferenceValueSources.Count, this.inferenceEdges.Count);
-            if (this.inferenceBindingIndex[entries[e].Binding] == e)
+            if (e >= entries.Count)
+            {
+                this.AddReadEdges(this.inferenceHeld[e - entries.Count], edges, component);
+            }
+            else if (this.inferenceBindingIndex[entries[e].Binding] == e)
             {
                 this.DiscoverSources(entries[e], edges, component);
             }
@@ -488,6 +684,12 @@ public sealed partial class Binding
 
     private void AddValueReads(WrittenRead read, int edges, int component)
     {
+        if (read.Read is HeldEntry held)
+        {
+            this.AddHeldEdge(held, edges); // never value-dependent
+            return;
+        }
+
         var batch = (AssociatedInference)read.Read;
         if (!read.Dependent)
         {
@@ -504,9 +706,31 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < batch.Reads.Count; i++)
+        this.AddReadEdges(batch, edges, component);
+    }
+
+    // A node's direct reads in the request (O-639 (e) A1c; a value-dependent read's batch and a held entry alike): every binding of each
+    // batch it reads (Reach over-approximates), each entry of the request it reads.
+    private void AddReadEdges(InferenceNode node, int edges, int component)
+    {
+        foreach (var read in node.Reads)
         {
-            this.AddValueEdges((AssociatedInference)batch.Reads[i], null, edges, component);
+            if (read is AssociatedInference batch)
+            {
+                this.AddValueEdges(batch, null, edges, component);
+            }
+            else
+            {
+                this.AddHeldEdge((HeldEntry)read, edges);
+            }
+        }
+    }
+
+    private void AddHeldEdge(HeldEntry entry, int edges)
+    {
+        if (entry.RequestIndex >= 0 && this.inferenceEdges.IndexOf(entry.RequestIndex, edges) < 0)
+        {
+            this.inferenceEdges.Add(entry.RequestIndex);
         }
     }
 
@@ -534,7 +758,7 @@ public sealed partial class Binding
         index.Clear();
         low.Clear();
         scc.Clear();
-        for (var e = 0; e < this.inferenceBindings.Count; e++)
+        for (var e = 0; e < this.InferenceEntryCount; e++)
         {
             index.Add(-1);
             low.Add(-1);
@@ -543,9 +767,9 @@ public sealed partial class Binding
 
         var (work, stack) = (this.inferenceValueWork, this.inferenceValueStack);
         var counter = 0;
-        for (var root = 0; root < this.inferenceBindings.Count; root++)
+        for (var root = 0; root < this.InferenceEntryCount; root++)
         {
-            if (index[root] >= 0 || this.inferenceBindingIndex[this.inferenceBindings[root].Binding] != root)
+            if (index[root] >= 0 || !this.Canonical(root))
             {
                 continue;
             }
@@ -623,8 +847,9 @@ public sealed partial class Binding
     private bool ReachCoversComponent(int index)
         => this.inferenceReachOf.Count == 1 || this.ReachOf(this.inferenceValueScc[index]).Count == this.inferenceCanonicalCount;
 
-    // Whether `index`'s Reach holds another binding of the component (design §3.4: its value reads the component; DecideAtLimit).
-    private bool ReachesAnotherBinding(int index)
+    // Whether `index`'s Reach holds another entry of the component, a binding or a held entry (design §3.4: its value reads the component;
+    // DecideAtLimit). The arena holds canonical entries only.
+    private bool ReachesAnotherEntry(int index)
     {
         if (this.inferenceReachOf.Count == 1)
         {
@@ -634,7 +859,7 @@ public sealed partial class Binding
         var (start, count) = this.ReachOf(this.inferenceValueScc[index]);
         for (var i = start; i < start + count; i++)
         {
-            if (this.inferenceBindingIndex[this.inferenceBindings[this.inferenceReachArena[i]].Binding] != index)
+            if (this.inferenceReachArena[i] != index)
             {
                 return true;
             }
@@ -653,14 +878,14 @@ public sealed partial class Binding
         }
 
         var (arena, work, visit) = (this.inferenceReachArena, this.inferenceValueStack, this.inferenceValueVisit);
-        while (visit.Count < this.inferenceBindings.Count)
+        while (visit.Count < this.InferenceEntryCount)
         {
             visit.Add(0);
         }
 
         var stamp = ++this.inferenceVisit;
         start = arena.Count;
-        for (var e = 0; e < this.inferenceBindings.Count; e++)
+        for (var e = 0; e < this.InferenceEntryCount; e++)
         {
             if (this.inferenceValueScc[e] == a)
             {

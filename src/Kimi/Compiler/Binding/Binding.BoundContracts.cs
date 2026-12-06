@@ -26,6 +26,15 @@ public sealed partial class Binding
 {
     private readonly Dictionary<CollisionTerm, CollisionTerm> collisionSubstitutions = new();
 
+    // MayUnify's identity input (O-639 (e) A1c): the view's classes met so far as variables, merged (parent per class root) and each with
+    // its constructor (a constructed member, checked against the others at the class's first meeting, or the binder side's term it met);
+    // cleared per MayUnify, capacity kept.
+    private readonly Dictionary<int, int> collisionClassParent = new();
+
+    private readonly Dictionary<int, CollisionTerm?> collisionClassValue = new();
+
+    private IdentityClasses? collisionIdentity;
+
     // The running pass's bound Contract references (PassPart.BoundContracts, EnterPass); a lookup finds the layer's part first.
     private Dictionary<BoundType, BindingSymbol> boundContracts;
 
@@ -72,6 +81,11 @@ public sealed partial class Binding
 
         return syntax is ParenthesizedTypeKoto ? null : syntax;
     }
+
+    // UnifyTypes' variable term: a parameter, or (with MayUnify's identity) a residual term of no class, one variable keyed by its
+    // interned Type.
+    private static bool IsVariableTerm(BoundType type)
+        => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
 
     // The bound Contract reference a Contract use names: the one its Type is (BindContractReference, CompleteQualifier), else its selection.
     private BindingSymbol? ContractReferenceOf(Koto use)
@@ -360,10 +374,21 @@ public sealed partial class Binding
     // SPEC 8.9.1 steps 2-4, shared with the parameter acquisition shape (SPEC 7.4): Type parameters are variables with an
     // occurs check, residual terms unify, and only a fixed-structure mismatch proves two Types apart. Unification calls back into
     // nothing, so one scratch map serves every check (a warm bind allocates none).
-    private bool MayUnify(BoundType left, BoundType right, FunctionKoto? leftBinder = null, FunctionKoto? rightBinder = null, bool shared = false)
+    // `identity` (O-639 (e) A1c; SPEC 8.2.3 Projections as revised (a)): the view the test compares in (SelectedBindings' exclusion). A
+    // Type of a class (IdentityClasses.ClassOf) is that class's variable, which unifies against each constructed member of the class in
+    // the same substitution (a Conflict class has no unifier, whatever member is the root's); a projection of no class is one variable
+    // keyed by the interned Type, as a parameter is. Without it nothing changes: a projection is step 4's residual (8.9.1's verdict on
+    // completed headers). A binder names its side's variables: an overload pair function's own slots (its container's are fixed), or
+    // every slot, own and inherited, of a conformance head's Type declaration (ContainerSlot; SPEC 6.1), whose parameters are the
+    // head's own, never the view's Types (only a view term, side None, reads the identity), however the view's own Types spell them
+    // inside that declaration.
+    private bool MayUnify(BoundType left, BoundType right, Koto? leftBinder = null, Koto? rightBinder = null, bool shared = false, IdentityClasses? identity = null)
     {
-        Debug.Assert(leftBinder is null || !ReferenceEquals(leftBinder, rightBinder), "MayUnify's two binders differ when both are set: a side names one function.");
+        Debug.Assert(leftBinder is null || !ReferenceEquals(leftBinder, rightBinder), "MayUnify's two binders differ when both are set: a side names one declaration.");
         this.collisionSubstitutions.Clear();
+        this.collisionClassParent.Clear();
+        this.collisionClassValue.Clear();
+        this.collisionIdentity = identity;
         this.collisionLeft = leftBinder;
         this.collisionRight = rightBinder;
         this.collisionShared = shared;
@@ -375,9 +400,10 @@ public sealed partial class Binding
     // one identity. No synthetic Type tree or declaration is needed for candidate independence.
     private readonly record struct CollisionTerm(BoundType Type, CollisionSide Side);
 
-    // A term's candidate by its side of the unification (R7-N5 B8; DECISIONS BU-220): the two functions are MayUnify's (CollisionBinder),
-    // distinct whenever both are set (an overload pair's), so a side names exactly the function whose inferred variables the term's are;
-    // None: no candidate (no binder, or a variable not the binder's own).
+    // A term's candidate by its side of the unification (R7-N5 B8; DECISIONS BU-220): the two binders are MayUnify's (CollisionBinder),
+    // distinct whenever both are set (an overload pair's), so a side names exactly the declaration whose inferred variables the term's
+    // are (a conformance head's Type declaration: its parameters; O-639 (e) A1c); None: no candidate (no binder, or a variable not the
+    // binder's own).
     private enum CollisionSide : byte
     {
         None,
@@ -385,23 +411,24 @@ public sealed partial class Binding
         Right,
     }
 
-    private FunctionKoto? CollisionBinder(CollisionSide side)
+    private Koto? CollisionBinder(CollisionSide side)
         => side == CollisionSide.Left ? this.collisionLeft : side == CollisionSide.Right ? this.collisionRight : null;
 
+    // A term naming no Type parameter has no variable of its side: it is the view's own Type (side None).
     private CollisionTerm NormalizeCollisionTerm(CollisionTerm term)
     {
         if (term.Type.Kind != BoundTypeKind.Parameter)
         {
-            return term;
+            return term.Type.ContainsParameter ? term : new(term.Type, CollisionSide.None);
         }
 
         if (this.CollisionBinder(term.Side) is not { } binder || term.Type.Symbol is not { } symbol ||
-            !ReferenceEquals(symbol.Scope.Owner, CallSlotOwner(binder)) || symbol.Slot >= CallOwnSlots(binder).Count)
+            (binder is FunctionKoto ? !ReferenceEquals(symbol.Scope.Owner, CallSlotOwner(binder)) || symbol.Slot >= CallOwnSlots(binder).Count : ContainerSlot(binder, symbol) < 0))
         {
             return new(term.Type, CollisionSide.None);
         }
 
-        if (this.collisionShared && this.collisionLeft is { } left && this.collisionRight is { } right && PermittedSlotSharing(left, right))
+        if (this.collisionShared && this.collisionLeft is FunctionKoto left && this.collisionRight is FunctionKoto right && PermittedSlotSharing(left, right))
         {
             if (!this.shapeSharedSlots.Contains(symbol.Slot))
             {
@@ -472,27 +499,128 @@ public sealed partial class Binding
             return true;
         }
 
-        var a = left.Type;
-        var b = right.Type;
-        if (a.Kind == BoundTypeKind.Parameter || b.Kind == BoundTypeKind.Parameter)
+        if (this.collisionIdentity is { } identity && (this.ClassVariable(identity, left), this.ClassVariable(identity, right)) is var (x, y) && (x >= 0 || y >= 0))
         {
-            var variable = a.Kind == BoundTypeKind.Parameter ? left : right;
-            var value = variable == left ? right : left;
-            if (this.ContainsVariable(value, variable))
-            {
-                return !this.IsFreeTerm(value); // An occurs check proves inequality only for free constructors.
-            }
-
-            this.collisionSubstitutions.Add(variable, value);
-            return true;
+            // A1c's identity input (MayUnify's header): a class meets a class by merging (both constructors then unify), a variable by
+            // binding the variable, anything else by its constructor; every class met is met once (a Conflict class has no unifier).
+            var (term, other) = x >= 0 ? (left, right) : (right, left);
+            var root = x >= 0 ? x : y;
+            return x == y ? this.MeetClass(identity, x) : x >= 0 && y >= 0 ? this.MergeClasses(identity, x, y) :
+                IsVariableTerm(other.Type) ? this.MeetClass(identity, root) && this.BindVariable(other, term) : this.BindClass(identity, root, other);
         }
 
-        if (a.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation ||
-            b.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation)
+        var a = left.Type;
+        var b = right.Type;
+        if (a.Kind == BoundTypeKind.Parameter || b.Kind == BoundTypeKind.Parameter || (this.collisionIdentity is not null && (IsVariableTerm(a) || IsVariableTerm(b))))
+        {
+            var variable = a.Kind == BoundTypeKind.Parameter || (b.Kind != BoundTypeKind.Parameter && IsVariableTerm(a)) ? left : right;
+            return this.BindVariable(variable, variable == left ? right : left);
+        }
+
+        if (IsVariableTerm(a) || IsVariableTerm(b))
         {
             return true; // Residual terms are not injective constructors.
         }
 
+        return this.UnifyConstructors(left, right);
+    }
+
+    // Binds `variable` to `value`, with the occurs check (it proves inequality only for free constructors).
+    private bool BindVariable(CollisionTerm variable, CollisionTerm value)
+    {
+        if (this.ContainsVariable(value, variable))
+        {
+            return !this.IsFreeTerm(value);
+        }
+
+        this.collisionSubstitutions.Add(variable, value);
+        return true;
+    }
+
+    // The class variable of a view term in the identity (its class root, merged as MayUnify's classes merged), else -1: a binder side's
+    // term names its declaration's variables, never a Type of the view.
+    private int ClassVariable(IdentityClasses identity, CollisionTerm term)
+        => term.Side == CollisionSide.None ? this.MergedClass(identity.ClassOf(term.Type)) : -1;
+
+    private int MergedClass(int root)
+    {
+        while (root >= 0 && this.collisionClassParent.TryGetValue(root, out var parent) && parent != root)
+        {
+            root = parent;
+        }
+
+        return root;
+    }
+
+    // A class met for the first time: its constructor is its first constructed member, and every other one must unify with it (a Conflict
+    // class has no unifier). Marked before the members are read, so a cyclic class reads its constructor so far.
+    private bool MeetClass(IdentityClasses identity, int root)
+    {
+        if (!this.collisionClassParent.TryAdd(root, root))
+        {
+            return true;
+        }
+
+        this.collisionClassValue[root] = null;
+        for (var m = identity.ConstructedMember(root, -1); m >= 0; m = identity.ConstructedMember(root, m))
+        {
+            if (this.collisionClassValue[root] is not { } first)
+            {
+                this.collisionClassValue[root] = new CollisionTerm(identity.TypeOf(m), CollisionSide.None);
+            }
+            else if (!this.UnifyConstructors(first, new(identity.TypeOf(m), CollisionSide.None)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Two classes merged before their constructors unify (so a cycle through them ends at the merged class). A first meeting may merge
+    // either into another, so both are found again after it.
+    private bool MergeClasses(IdentityClasses identity, int x, int y)
+    {
+        if (!this.MeetClass(identity, x) || !this.MeetClass(identity, y))
+        {
+            return false;
+        }
+
+        (x, y) = (this.MergedClass(x), this.MergedClass(y));
+        if (x == y)
+        {
+            return true;
+        }
+
+        this.collisionClassParent[y] = x;
+        var (first, second) = (this.collisionClassValue[x], this.collisionClassValue[y]);
+        this.collisionClassValue[x] = first ?? second;
+        return first is not { } one || second is not { } two || this.UnifyConstructors(one, two);
+    }
+
+    // A class against a constructor term: the class's constructor unifies with it, or it becomes the constructor.
+    private bool BindClass(IdentityClasses identity, int root, CollisionTerm value)
+    {
+        if (!this.MeetClass(identity, root))
+        {
+            return false;
+        }
+
+        root = this.MergedClass(root);
+        if (this.collisionClassValue[root] is not { } constructor)
+        {
+            this.collisionClassValue[root] = value;
+            return true;
+        }
+
+        return this.UnifyConstructors(constructor, value);
+    }
+
+    // Two constructor terms: one constructor, unified part by part.
+    private bool UnifyConstructors(CollisionTerm left, CollisionTerm right)
+    {
+        var a = left.Type;
+        var b = right.Type;
         if (a.Kind != b.Kind || a.Symbol != b.Symbol || a.Semantics != b.Semantics || a.Components.Count != b.Components.Count || a.LengthArguments.Length != b.LengthArguments.Length ||
             (a.Kind == BoundTypeKind.Primitive && a.Name != b.Name) ||
             (a.Kind == BoundTypeKind.FixedArray && a.LengthExpression is null && b.LengthExpression is null && a.Length != b.Length))

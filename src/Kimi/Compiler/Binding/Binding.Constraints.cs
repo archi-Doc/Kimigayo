@@ -203,7 +203,7 @@ public sealed partial class Binding
         // R7-C2c2 c2-4 (SPEC 8.2.3, 8.3.2; design R1.1): an identity, Callable or Semantics atom is judged on its subject's Member
         // (MemberOf); the Contract and capability judges read it at their own entries (ProveConformance, RequestCapability).
         if (proposition.Kind is ConstraintKind.TypeIdentity or ConstraintKind.Callable or ConstraintKind.Semantics &&
-            proposition.Subject is { } held && this.MemberOf(held, scope, out _) is var member && !ReferenceEquals(member, held))
+            proposition.Subject is { } held && this.MemberOf(held, scope, out _, out _) is var member && !ReferenceEquals(member, held))
         {
             return this.JudgeConstraintAtom(this.InternConstraint(new(proposition.Kind, member, proposition.RequiredType, proposition.Contract, proposition.Mask)), scope);
         }

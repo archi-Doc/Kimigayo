@@ -380,9 +380,10 @@ public sealed class BoundConformancePath : ICheckCause
     // Binding.ContractAgreement: the overlap scope of this path, the pair's left, with each right path (VerifyConformanceAgreement).
     internal List<(BoundConformancePath Right, BindingScope Scope)>? OverlapScopes { get; set; }
 
-    // Binding.AssociatedTypes.Specification: the joint head scopes of this path, the pair's left, with each right path (JointHeadScope,
-    // O-639 (e) A1a). The path's own head is its scope's (HeadScope(Scope)), so Reuse, which replaces Scope, replaces it too.
-    internal List<(BoundConformancePath Right, BindingScope Scope)>? JointHeadScopes { get; set; }
+    // Binding.AssociatedTypes.Specification: the joint head scopes of this path, the pair's left, one per right path and associated
+    // requirement (each agreement's own reading of the pair's joint head, JointHeadScope; O-639 (e) A1a, A1c). The path's own head is its
+    // scope's (HeadScope(Scope)), so Reuse, which replaces Scope, replaces it too.
+    internal List<(BoundConformancePath Right, BoundRequirement Key, BindingScope Scope)>? JointHeadScopes { get; set; }
 
     // Binding.AssociatedInference: the pass's identification of each requirement in this path (IdentifyRequirement), and the paths
     // whose inferred bindings rest on this path's evidence (AddInferenceConsumer); the first is per-pass state of the path, the second

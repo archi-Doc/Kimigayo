@@ -15,8 +15,8 @@ public sealed partial class Binding
     private readonly List<ShapeContract> shapeContracts = [];
     private readonly List<int> shapeDependencies = [];
     private readonly List<int> shapeSharedSlots = [];
-    private FunctionKoto? collisionLeft;
-    private FunctionKoto? collisionRight;
+    private Koto? collisionLeft;
+    private Koto? collisionRight;
     private bool collisionShared;
     private long shapeJudgmentRuns;
 

@@ -935,12 +935,27 @@ public sealed partial class Binding
     // path's in their overlap scope (SameResolvedAssociated, until A2); the selection (ResolveAssociated, SelectedBindings) and
     // CheckConformance's access test read the binding in the conformance scope.
     private BoundType StoredBinding(BoundConformancePath path, BoundRequirement associated, BoundType resolved)
+        => this.WrittenBinding(path, associated) ?? resolved;
+
+    // StoredBinding's written arm: the binding as written for a path that stores it so, else null (an inferred binding, and an inherited
+    // path's until A2, stored as resolved). Discovery's agreement entries walk it (no binding read: it substitutes, never normalizes).
+    private BoundType? WrittenBinding(BoundConformancePath path, BoundRequirement associated)
     {
         var root = path.RootPath;
         return StoresWritten(path) && this.AssociatedBindingOf(root, associated) is { Candidates.Count: > 0 } binding
             ? this.ContractType(binding.Specification ?? binding.Candidates[0], root.Scope, this.ConformanceSelf(root), normalize: false)
-            : resolved;
+            : null;
     }
+
+    // SPEC 8.9.2 (14b), 8.3.3 Finality (O-639 (e) A1c; DECISIONS R7-M<c>): `path`'s binding of `associated` as a Type of the pair's joint head
+    // in the open view: what StoredBinding stores, read now (its two arms; AD, which moves inferred bindings' storage, changes both). A
+    // binding naming an inferred value is stored only when the pass's requests end (PrepareAssociatedInference; a pending result is not
+    // stored), while the held agreement compares it inside them; the stored Type, interned, is the same object once stored. It compares a
+    // pending inferred value where storage would leave the path unverified, and a written binding whose formation fails (its path is
+    // unverified, so only the gate reads it). Null while the read has no Type (an inferred binding held or not inferred): the agreement is
+    // then not decided.
+    private BoundType? HeadBinding(BoundConformancePath path, BoundRequirement associated)
+        => path.AssociatedStorage.TryGetValue(associated, out var stored) ? stored : this.WrittenBinding(path, associated) ?? this.ResolveAssociated(path, associated).Type;
 
     // SPEC 23.1.2 (R7-N6, F's N6-7): an inference hole of `path` with no Type that a candidate of its binding of `associated` names,
     // formed as FormBinding forms it, else null: the binding forms no Type over that failed part (`associate Outer is Option<Inner>` with

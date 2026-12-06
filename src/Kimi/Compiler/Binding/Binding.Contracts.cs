@@ -494,7 +494,7 @@ public sealed partial class Binding
             return this.JoinOrSettle(ConstraintProof.Error, failed, null); // R7-C3 (B1'): as ProveProposition's intake; the direct callers read the failed premises too
         }
 
-        type = this.MemberOf(type, scope, out _); // R7-C2c2 c2-4 (design R1.1): the Contract judge's subject is its class's Member
+        type = this.MemberOf(type, scope, out _, out _); // R7-C2c2 c2-4 (design R1.1): the Contract judge's subject is its class's Member
 
         // R7-C2c2 c2-4b (design R4.12b, J1): the Contract judge's own entry is J1's intake too, since its direct callers bypass
         // ProveProposition: the subject in its class's form in the judging view (SPEC 8.2.3, 8.3.1), and the demanded reference read by

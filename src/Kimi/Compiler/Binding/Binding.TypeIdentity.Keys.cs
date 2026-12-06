@@ -90,9 +90,12 @@ public sealed partial class Binding
     // yet: the Type itself is judged, Unknown as before (UnresolvedCapabilityProofBindingTest's pending `Target`). ContractTypeCore's
     // (E) arm meets the Completion (W4); the judges (ProveConformance, RequestCapability, JudgeConstraintAtom's other arms) read it
     // unthreaded, as PremiseRefines' (ContractSolver's header), until R7-C2e2 carries Completion through the judgments' answers.
-    private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion)
+    // `table`: the table the Member was read in (O-639 (e) A1c), so non-null wherever the Member differs from `type`: ContractTypeCore's
+    // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity.
+    private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? table)
     {
         completion = Completion.Complete;
+        table = null;
         if (!HasTypeIdentity(scope))
         {
             return type;
@@ -105,6 +108,7 @@ public sealed partial class Binding
 
         if (classes.Member(type) is { } member && !this.OperandContexts(member).Unresolved)
         {
+            table = classes;
             return member;
         }
 

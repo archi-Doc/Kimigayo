@@ -518,6 +518,22 @@ public partial class AssociatedInferenceTest
         Assert.False(c.Binding.Result.IsComplete);
     }
 
+    // O-639 (e) A1c: a Type with two direct paths and a key not one object (agree-held-w) has an agreement entry each pass, reused in place
+    // with its Reads, states and joint head scopes: a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AHeldAgreementRebindsWithoutAllocation()
+    {
+        var c = Bound(AgreeHeldW);
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The held agreement lost its proof.");
+            }
+        }));
+    }
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
     // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
     [Theory]

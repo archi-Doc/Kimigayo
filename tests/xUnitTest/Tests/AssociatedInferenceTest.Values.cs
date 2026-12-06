@@ -166,6 +166,32 @@ public partial class AssociatedInferenceTest
     // then bool, not result-compatible with i32: b's implementation at S's conformance.
     private const string G1792N1 = "contract HasItem\n    associate Item\nstruct Gate<T>\n    Self is HasItem when T is i32\n        associate HasItem.Item is bool\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> S.(C).X => $abort(\"y\")\nstruct S\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n    public func b(self: ref/Self) -> Gate<T2.(K).Y>.(HasItem).Item => $abort(\"b\")\n()\n";
 
+    // O-639 (e) A1c (SPEC 8.2.3 Projections as revised (4), 8.9.2, 8.3.3 Finality; DECISIONS R7-M<c>; twins `artifacts\units\o639-e\twins\a1c\`,
+    // labelled from SPEC before any run): W's two paths to C (D1, Option<bool>; D2<E's Tag>, Option<E.(Kind).Tag>) are a held agreement on X.
+    private const string HeldPair = "contract C\n    associate X\ncontract D1: C\n    Self.(C).X is Option<bool>\ncontract D2<U>: C\n    Self.(C).X is Option<U>\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct W\n    Self is D1\n    Self is D2<E.(Kind).Tag>\n";
+
+    // invalid under reading 1: E's Tag is inferred from `W.(C).X`, whose two paths agree only once Tag is known (8.3.3 Finality: the
+    // agreement reads E's held Tag), so W.X grounds nothing in E's view and Tag has no evidence; after completion the pair disagrees.
+    private const string AgreeHeld = HeldPair + "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> W.(C).X => $abort(\"unused\")\n()\n";
+
+    // valid: the same with E's Tag written: the agreement holds with nothing held (Option<bool> both).
+    private const string AgreeHeldW = HeldPair + "struct E\n    Self is Kind\n    associate Kind.Tag is bool\n    public func tag(self: ref/Self) -> W.(C).X => $abort(\"unused\")\n()\n";
+
+    // valid: 8.9.2: Q's Box path (when V is E's Tag) and Plain path meet where V is E's Tag, bool, and agree there; Plain gives E's Tag
+    // bool (8.5.5), in either declaration order (the pair's first read inside E's request, or a certain read first).
+    private const string AgreeCondQ = "contract HasItem\n    associate Item\ncontract Box<T>: HasItem\n    Self.(HasItem).Item is T\ncontract Plain: HasItem\n    Self.(HasItem).Item is bool\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct Q<V>\n    Self is Box<V> when V is E.(Kind).Tag\n    Self is Plain\n";
+
+    private const string AgreeCondE = "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<Q<E.(Kind).Tag>.(HasItem).Item> => $abort(\"unused\")\n";
+
+    // valid: 8.9.2 under S's `A is i32`: the D1 and D2<A> paths agree on Y (i32, A), so on X (Option<Y>, Option<A>) and Z (X); sibling
+    // keys of one pair are agreements of their own that read each other (A1a alone rejects it: one table per pair).
+    private const string A1cSib = "contract C\n    associate X\n    associate Y\n    associate Z\ncontract D1: C\n    Self.(C).Y is i32\n    Self.(C).X is Option<Self.(C).Y>\n    Self.(C).Z is Self.(C).X\ncontract D2<T>: C\n    Self.(C).Y is T\n    Self.(C).X is Option<T>\n    Self.(C).Z is Self.(C).X\nstruct S<A>\n    A is i32\n    Self is D1\n    Self is D2<A>\n()\n";
+
+    // invalid: 8.9.2: S's D1 and D2<A> paths meet where A is Option<i32> and give Option<bool> and Option<Option<i32>>. In get's view V is
+    // S<Option<A>>: the D2<A> path, D1's rival at `V.(C).X`, is not excluded (its head's A is its own variable, SPEC 6.1, bound to
+    // Option<A>, so its condition unifies) and does not agree, so it blocks D1 (8.2.3 Projections as revised (4)): the premise forms no Conflict.
+    private const string A1cC1 = "contract C\n    associate X\ncontract D1: C\n    Self.(C).X is Option<bool>\ncontract D2<U>: C\n    Self.(C).X is Option<U>\nstruct S<A>\n    Self is D1\n    Self is D2<A> when A is Option<i32>\n    public func get<V>(self: ref/Self, v: ref/V) -> i32\n        V is S<Option<A>>\n        V.(C).X is Option<i64>\n        return 0\npublic func main() => ()\n";
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records).
     [Theory]
     [InlineData("guard", "n1-d", C4N1D, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
@@ -218,4 +244,25 @@ public partial class AssociatedInferenceTest
     [InlineData("G1792", "ad0-n1", G1792N1, "IncompatibleContractImplementation_Kd: Self is C | ...")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
+
+    // O-639 (e) A1c's rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records). A2's rows (conditional paths
+    // selected) are Explicit until A2 lands and removes the marker.
+    [Theory]
+    [InlineData("A1c", "agree-held", AgreeHeld, "AssociatedTypeInferenceFailed_Kd: Self is Kind | ...")]
+    [InlineData("A1c", "agree-held-w", AgreeHeldW, "")]
+    [InlineData("A1c", "a1c-sib", A1cSib, "")]
+    [InlineData("A2", "agree-cond", AgreeCondQ + AgreeCondE + "()\n", "", Explicit = true)]
+    [InlineData("A2", "agree-cond-r", AgreeCondE + AgreeCondQ + "()\n", "", Explicit = true)]
+    public void AHeldAgreementGroundsOnlyOnceProven(string unit, string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
+
+    // O-639 (e) A1c (twin a1c-c1, labelled from SPEC before any run): exactly S's two records and get's two resting on S's failed
+    // conformance, one per line. An exclusion reading the rival head's A as get's view's A fails the occurs check and lets D1 ground
+    // Option<bool>: a second InvalidConstraint_Kd on the premise's line, the clause-wide Conflict (a false record, DECISIONS Q13).
+    [Fact]
+    public void ARivalsHeadParametersAreItsOwnAtExclusion()
+    {
+        CompilationTestHelper.AssertRecordsAtLines("a1c-c1 [A1c]", A1cC1, "IncompatibleContractImplementation_Kd: Self is D1 | IncompatibleContractImplementation_Kd: Self is D2<A> when A is Option<i32> | InvalidConstraint_Kd: public func get<V>(self: ref/Self, v: ref/V) -> i32 <- V.(C).X is Option<i64> | InvalidConstraint_Kd: V.(C).X is Option<i64>");
+        Assert.Equal("2*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(A1cC1, "Application"));
+    }
 }

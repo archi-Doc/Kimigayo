@@ -14,7 +14,11 @@ namespace Kimi.Compiler;
 //   collection with v held and the collection with v's definition's bindings held give it the same complete Type (HeldValue). A
 //   collection under a hold is a run (a batch's run object, InferenceRun): identification, extraction and the usable positions, every
 //   read of another binding of the component answered under the run's hold (ResolveAssociated), every answer Provisional.
-// - Invariants: one request per component, none nested in another; a request's tables (values, runs, holds) are request-local and
+// - Held facts (O-639 (e) A1c; DECISIONS R7-M<c>): a component's agreement entries are its hold space after its bindings; a held fact's
+//   state (entry, P n Reach(entry)) is its judge's answer with the entry held (HeldFact), Provisional in its request; an entry is published
+//   by a request holding no binding, at the empty hold (Final).
+// - Invariants: a component's request of its bindings, then, when it holds entries too, a request of its entries alone; none nested in
+//   another; a request's tables (values, held facts, runs, holds) are request-local and
 //   dropped at its end (capacity kept); a state's runs go back to their batch's pool when it is answered, so a request holds about two
 //   runs per open state, and a pool keeps at most InferenceRunsKept runs across requests (C4 ruling 15); a binding is written once, at
 //   its request's end; problems are recorded by the definition's run (the hold of its bindings, made at publication), never by a held run.
@@ -48,8 +52,20 @@ public sealed partial class Binding
 
     private readonly Dictionary<(AssociatedBinding Binding, int Hold), HeldAnswer> inferenceValues = new();
 
+    // The open request's held entries in hold-space order, after its bindings (HeldEntry.RequestIndex), and their states (HeldFact; O-639
+    // (e) A1c): request-local, as the binding states.
+    private readonly List<HeldEntry> inferenceHeld = new();
+
+    private readonly Dictionary<(int Entry, int Hold), HeldFactAnswer> heldFacts = new();
+
     // The held states the requests evaluated in this compilation (design §6, D2-C3: the cost per state is the time over this count).
     internal int InferenceStates { get; private set; }
+
+    // The request's hold space: its bindings' entries, then its held entries.
+    private int InferenceEntryCount => this.inferenceBindings.Count + this.inferenceHeld.Count;
+
+    // Whether a component's request is open: an inference's view, where a path may rest (SelectedBindings' gate, O-639 (e) A1c).
+    private bool InferenceRequestOpen => this.inferenceRequest >= 0;
 
     // Whether the open request reached InferenceStateLimit (HeldValue): no state is evaluated after it, and the component is decided at
     // the limit (DecideAtLimit).
@@ -207,8 +223,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.5.5, 8.3.3 Finality (R7-C4; the owner's O-484 (2 x)): the inferring definitions' components in Tarjan's emission order, one
-    // request each; a component's bindings are published when its request ends, so a later component reads them as Complete.
+    // SPEC 8.5.5, 8.3.3 Finality (R7-C4; the owner's O-484 (2 x); O-639 (e) A1c): discovery's components in Tarjan's emission order, one
+    // request each, and a component holding both bindings and held entries a second request of its entries alone once its bindings are
+    // published; a component's bindings and entries are published when their request ends, so a later component reads them as Complete.
     private void InferComponents()
     {
         var start = 0;
@@ -221,31 +238,43 @@ public sealed partial class Binding
                 end++;
             }
 
-            this.RunComponent(component, start, end);
+            if (!this.RunComponent(component, start, end))
+            {
+                this.RunComponent(component, start, end); // its entries alone, its bindings now published (their answers at ∅ are Final)
+            }
+
             start = end;
         }
     }
 
-    // One component's request: every binding's root state Value(v | {}) and the held states they reach, in request-local tables; then
-    // publication. Nothing but the published bindings outlives the request.
-    private void RunComponent(int component, int start, int end)
+    // One component's request: the unpublished bindings' root states Value(v | {}) and the held states they reach, in request-local
+    // tables, the component's held entries after the bindings in the hold space (O-639 (e) A1c); then publication: its bindings, or,
+    // holding none, its entries (each its answer at the empty hold, Final: every binding it reads is written). Returns whether its entries
+    // are published (false: a request of its entries alone follows, InferComponents). Nothing else outlives the request.
+    private bool RunComponent(int component, int start, int end)
     {
         this.inferenceValues.Clear();
+        this.heldFacts.Clear();
         this.inferenceBindingIndex.Clear();
         this.inferenceBindings.Clear();
+        this.inferenceHeld.Clear();
         this.inferenceHolds.Clear();
         this.inferenceHoldIds.Clear();
         this.inferenceHoldOrder.Clear();
         this.inferenceHoldEntry.Clear();
         for (var b = start; b < end; b++)
         {
-            var batch = (AssociatedInference)this.inferenceComponents[b];
+            if (this.inferenceComponents[b] is not AssociatedInference batch)
+            {
+                continue;
+            }
+
             batch.FirstEntry = this.inferenceBindings.Count;
             foreach (var path in batch.Paths)
             {
-                if (path != path.RootPath || path.InheritedFrom is not null)
+                if (batch.Published || path != path.RootPath || path.InheritedFrom is not null)
                 {
-                    continue;
+                    continue; // a published batch (a request of entries alone) holds none
                 }
 
                 foreach (var identity in path.Contract.Contract!.AssociatedStorage)
@@ -273,21 +302,36 @@ public sealed partial class Binding
             batch.EntryEnd = this.inferenceBindings.Count;
         }
 
+        for (var b = start; b < end; b++)
+        {
+            if (this.inferenceComponents[b] is HeldEntry entry)
+            {
+                entry.RequestIndex = this.InferenceEntryCount;
+                this.inferenceHeld.Add(entry);
+            }
+        }
+
         this.BindBeforeRequest(start, end);
         this.DiscoverValues(component);
         this.inferenceRequest = component;
-        for (var i = 0; i < this.inferenceBindings.Count; i++)
+        for (var i = 0; i < this.InferenceEntryCount; i++)
         {
             this.inferenceHoldOrder.Add(-1);
         }
 
         var empty = this.inferenceEmptyHold = this.HoldNode(-1, -1);
         this.inferenceOpen = (empty, null, -1);
+        var entries = this.inferenceBindings.Count == 0; // this request publishes its entries
         try
         {
             for (var i = 0; i < this.inferenceBindings.Count; i++)
             {
                 this.HeldValue(this.inferenceBindings[i].Binding, empty);
+            }
+
+            for (var i = 0; entries && i < this.inferenceHeld.Count; i++)
+            {
+                this.HeldFact(this.inferenceHeld[i], out _);
             }
 
             if (this.inferenceLimited)
@@ -298,8 +342,7 @@ public sealed partial class Binding
             {
                 for (var b = start; b < end; b++)
                 {
-                    var batch = (AssociatedInference)this.inferenceComponents[b];
-                    if (batch.FirstEntry == batch.EntryEnd)
+                    if (this.inferenceComponents[b] is not AssociatedInference batch || batch.FirstEntry == batch.EntryEnd)
                     {
                         continue;
                     }
@@ -312,6 +355,12 @@ public sealed partial class Binding
 
                     batch.ReturnRun(definition);
                 }
+
+                for (var i = 0; entries && i < this.inferenceHeld.Count; i++)
+                {
+                    var entry = this.inferenceHeld[i];
+                    (entry.Answer, entry.Published) = (this.heldFacts[(entry.RequestIndex, empty)].Proof!.Value, true);
+                }
             }
         }
         finally
@@ -321,11 +370,20 @@ public sealed partial class Binding
             this.inferenceOpen = (empty, null, -1);
             for (var b = start; b < end; b++)
             {
-                var batch = (AssociatedInference)this.inferenceComponents[b];
-                batch.Published = true;
-                batch.KeepRuns();
+                if (this.inferenceComponents[b] is AssociatedInference batch)
+                {
+                    batch.Published = true;
+                    batch.KeepRuns();
+                }
+            }
+
+            foreach (var entry in this.inferenceHeld)
+            {
+                entry.RequestIndex = -1;
             }
         }
+
+        return entries || this.inferenceHeld.Count == 0;
     }
 
     // Value(v | P) (design §3.1): pending when v is held; else a source position supplies its Type when the run with v held and the run
@@ -347,7 +405,7 @@ public sealed partial class Binding
             return known.State != HeldState.Open ? known : throw new InvalidOperationException("A held state reads itself: a read lies outside its reader's Reach (InternalInvariant; R7-C4).");
         }
 
-        if (this.inferenceLimited || this.inferenceValues.Count == InferenceStateLimit)
+        if (this.inferenceLimited || this.inferenceValues.Count + this.heldFacts.Count == InferenceStateLimit)
         {
             // SPEC 8.3.3 Limits: past OQ2's items no state is evaluated; the open runs unwind with pending answers, which nothing keeps
             // (the component is decided at the limit, DecideAtLimit).
@@ -393,6 +451,85 @@ public sealed partial class Binding
         return answer;
     }
 
+    // SPEC 8.9.2 as revised, 8.3.3 Finality (R7-M105's held relation; O-639 (e) A1c §3.4; DECISIONS R7-M<c>): a held fact's answer under
+    // the open hold. An entry outside the open request, or read before the request's tables exist (BindBeforeRequest), is its published
+    // answer, or `held` (Unknown) before its component's request of entries ended (the reader's table Provisional, W7). In the open
+    // request every answer is Provisional (`held`): Unknown while the open hold holds the entry; else its state (entry, hold n
+    // Reach(entry)), the one memo key, evaluated at its first need with the entry added to the open hold (JudgeHeldFact), so a read of
+    // itself through any gate is held and every inference and entry its judge reads answers under that hold; a state counts toward
+    // InferenceStateLimit with the binding states. Its judge keeps nothing outside its evaluation but its answer.
+    private ConstraintProof HeldFact(HeldEntry entry, out bool held)
+    {
+        var index = entry.RequestIndex;
+        this.ValidateInferenceRead(entry, index);
+        if (index < 0 || this.inferenceRequest < 0)
+        {
+            held = !entry.Published;
+            return entry.Published ? entry.Answer : ConstraintProof.Unknown;
+        }
+
+        held = true;
+        if (this.HoldContains(this.inferenceOpen.Hold, index))
+        {
+            return ConstraintProof.Unknown;
+        }
+
+        var hold = this.HoldMeet(this.inferenceOpen.Hold, index);
+        if (this.heldFacts.TryGetValue((index, hold), out var known))
+        {
+            // As HeldValue's: a state open here was reached by a read outside its reader's Reach (the validator's broken contract).
+            return known.Proof ?? throw new InvalidOperationException("A held state reads itself: a read lies outside its reader's Reach (InternalInvariant; R7-C4).");
+        }
+
+        if (this.inferenceLimited || this.inferenceValues.Count + this.heldFacts.Count == InferenceStateLimit)
+        {
+            this.inferenceLimited = true; // SPEC 8.3.3 Limits, as HeldValue's: the component is decided at the limit
+            return ConstraintProof.Unknown;
+        }
+
+        this.heldFacts[(index, hold)] = default;
+        var proof = this.JudgeHeldFact(entry, this.HoldAdd(hold, index));
+        this.heldFacts[(index, hold)] = new(proof);
+        this.InferenceStates++;
+        return proof;
+    }
+
+    // A held fact's judge, its kind's owner's (agreement: ContractAgreement's AssociatedTypeAgrees; A1e adds eligibility, A1b reference
+    // identity), evaluated as the open evaluation of the entry under `hold`: a formation (the bindings as stored, PrepareAssociatedInference's
+    // read, whatever evidence is open where the state is first read), the open run's batch cache keyed by that hold (BatchedContractType).
+    private ConstraintProof JudgeHeldFact(HeldEntry entry, int hold)
+    {
+        var outer = this.inferenceOpen;
+        this.inferenceOpen = (hold, entry, entry.RequestIndex);
+        var formation = this.BeginFormation();
+        try
+        {
+            return this.AssociatedTypeAgrees(entry.Path, entry.Other!, entry.Key, null, entry.Path.Scope, entry.Path.Use); // HeldKind.Agreement
+        }
+        finally
+        {
+            this.EndFormation(formation);
+            this.inferenceOpen = outer;
+        }
+    }
+
+    // SPEC 8.9.2 as revised, 8.2.3 Projections revised (4) (O-639 (e) A1c; DECISIONS R7-M<c>): whether two paths of one Type to one Contract
+    // declaration agree on `key`, as the gate reads it: the pair's agreement entry's held answer (HeldFact). A pair with none agrees
+    // exactly when it stores one object (OneObject; discovery makes no entry for such a pair, and until A2 none for a pair with an
+    // inherited path), `held` while a binding is not stored yet, or before this pass's discovery made its entries (as an inference hole is
+    // held before readiness, CC-64), never a certain answer read from a previous pass's entries.
+    private ConstraintProof HeldAgreement(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, out bool held)
+    {
+        if (this.associatedInferenceReady && this.HeldEntryOf(HeldKind.Agreement, a, b, key) is { } entry)
+        {
+            return this.HeldFact(entry, out held);
+        }
+
+        var one = OneObject(a, b, key);
+        held = !one && (!this.associatedInferenceReady || !a.AssociatedStorage.ContainsKey(key) || !b.AssociatedStorage.ContainsKey(key));
+        return one ? ConstraintProof.Proven : ConstraintProof.Refuted;
+    }
+
     // Whether `own[at]` supplies the same complete Type in the other run. A position's identity across runs is hold-free (design R4 (c)):
     // its path, its source member and the requirement's part there, with its ordinal among that source's positions at the part; never
     // a formed Type's reference.
@@ -428,7 +565,11 @@ public sealed partial class Binding
     {
         for (var b = start; b < end; b++)
         {
-            var batch = (AssociatedInference)this.inferenceComponents[b];
+            if (this.inferenceComponents[b] is not AssociatedInference { Published: false } batch)
+            {
+                continue; // a held entry, or a published batch (a request of entries alone)
+            }
+
             foreach (var path in batch.Paths)
             {
                 if (path.InheritedFrom is not null)
@@ -688,12 +829,18 @@ public sealed partial class Binding
             all = this.HoldAdd(all, this.inferenceHoldEntry[o]);
         }
 
-        for (var i = 0; i < this.inferenceBindings.Count; i++)
+        for (var i = 0; i < this.InferenceEntryCount; i++)
         {
-            if (this.inferenceBindingIndex[this.inferenceBindings[i].Binding] is var index && this.inferenceHoldOrder[index] < 0)
+            if (this.Canonical(i) && this.inferenceHoldOrder[i] < 0)
             {
-                all = this.HoldAdd(all, index);
+                all = this.HoldAdd(all, i);
             }
+        }
+
+        if (this.inferenceBindings.Count == 0)
+        {
+            this.DecideHeldAtLimit(all); // a request of held entries alone
+            return;
         }
 
         BoundConformancePath? least = null;
@@ -729,7 +876,7 @@ public sealed partial class Binding
             }
 
             batch.ReturnRun(run);
-            if (!binding.InferenceConflict && this.ReachesAnotherBinding(index))
+            if (!binding.InferenceConflict && this.ReachesAnotherEntry(index))
             {
                 binding.Inferred = null;
                 binding.InferenceSource = null;
@@ -755,6 +902,31 @@ public sealed partial class Binding
             {
                 limited.ProblemDetail = least.Use; // the use holding the component's one record (VerifyConformance)
             }
+        }
+    }
+
+    // SPEC 8.3.3 Limits (O-639 (e) A1c; OE-143 item 2): a request of held entries alone past OQ2's items. Each entry is judged once under
+    // `all`, the hold of every entry, where a read of another entry is held: Proven stands (the gate is monotone: a larger table proves no
+    // less, Lemma M), anything else is published Unknown (a Refuted under `all` may rest on a held read). The component's one Resource
+    // record is decided here, as DecideAtLimit's for bindings: at the later path's use of its least limited pair by the Type's full name,
+    // kept on every limited entry (LimitUse), and written by VerifyConformanceAgreement at that identity's judgment (RecordAgreementLimit),
+    // so it depends on nothing the check found. Known exposure, as a Limit binding's: a certain reader of a limited entry blocks.
+    private void DecideHeldAtLimit(int all)
+    {
+        HeldEntry? least = null;
+        foreach (var entry in this.inferenceHeld)
+        {
+            var proof = this.JudgeHeldFact(entry, all);
+            (entry.Answer, entry.Published) = (proof == ConstraintProof.Proven ? proof : ConstraintProof.Unknown, true);
+            if (proof != ConstraintProof.Proven && (least is null || PrecedesByFullName(entry.Path.Type.Declaration, least.Path.Type.Declaration)))
+            {
+                least = entry;
+            }
+        }
+
+        foreach (var entry in this.inferenceHeld)
+        {
+            entry.LimitUse = entry.Answer == ConstraintProof.Proven ? null : least!.Path.Use;
         }
     }
 
@@ -870,6 +1042,9 @@ public sealed partial class Binding
         return order >= 0 && this.inferenceHolds[at].Top == order;
     }
 
+    // Whether the hold-space entry `e` is canonical: a held entry, or the first binding of its definition and identity (RunComponent).
+    private bool Canonical(int e) => e >= this.inferenceBindings.Count || this.inferenceBindingIndex[this.inferenceBindings[e].Binding] == e;
+
     internal enum HeldState : byte
     {
         Type,
@@ -881,9 +1056,46 @@ public sealed partial class Binding
         Open,
     }
 
+    // The kinds of held fact beside an inferred value (SPEC 8.3.3 Finality; DECISIONS R7-M105's held relation, R7-M<c>): each kind's judge
+    // is its owner's (JudgeHeldFact; agreement: ContractAgreement's AssociatedTypeAgrees). A closed vocabulary (A1e adds Eligibility, A1b
+    // Reference): a kind not listed has no state.
+    internal enum HeldKind : byte
+    {
+        Agreement,
+    }
+
     // A held state's answer (design §3.1): a Type, or pending, missing or a conflict.
     internal readonly record struct HeldAnswer(BoundType? Type, HeldState State);
 
+    // A held fact's state answer (HeldFact); null while it is evaluated (A1e adds the witness set).
+    internal readonly record struct HeldFactAnswer(ConstraintProof? Proof);
+
     // A binding of the component under request, numbered for holds: its batch, root path and identity.
     internal readonly record struct InferenceEntry(AssociatedBinding Binding, AssociatedInference Batch, BoundConformancePath Path, BoundRequirement Identity);
+
+    // A held fact (O-639 (e) A1c; DECISIONS R7-M<c>): a node of discovery's graph (Reads: the inferring definitions and held facts its
+    // judge can read); while its component's request is open, its index in the request's hold space (after the bindings), else -1; its
+    // answer once published (by a request holding no binding, at the empty hold: Final), and, past the limit, the use holding its
+    // component's one Resource record (DecideHeldAtLimit). Agreement: Path and Other a pair of one identity's direct paths (Path the
+    // later in PathsOf, ContractAgreement's left), Key the associated requirement. Discovery's pass list keeps them, reused in place.
+    internal sealed class HeldEntry : InferenceNode
+    {
+        internal override BindingSymbol Type => this.Path.Type;
+
+        internal HeldKind Kind { get; set; }
+
+        internal BoundConformancePath Path { get; set; } = null!;
+
+        internal BoundConformancePath? Other { get; set; }
+
+        internal BoundRequirement Key { get; set; }
+
+        internal int RequestIndex { get; set; } = -1;
+
+        internal bool Published { get; set; }
+
+        internal ConstraintProof Answer { get; set; }
+
+        internal Koto? LimitUse { get; set; }
+    }
 }
