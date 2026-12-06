@@ -193,7 +193,7 @@ group Paths
 - `--jobs N` limits live cases across all Projects; `--no-parallel` means one. `--timeout DURATION` sets each case's deadline: a positive integer with `ms`, `s` or `m`, at most 24 hours.
 - `--Format json` writes one versioned result document to standard output.
 - Unknown, repeated, invalid or conflicting options (`--case` with `--filter`, `--jobs` with `--no-parallel`) are errors, never clamped.
-- A Project's `Test` setting holds `Timeout` (default `30s`), which options override, and `Environment`, a variable map in which `TMP`, `TEMP` and `KIMI_TEST_*` are reserved.
+- A Project's `Test` setting holds `Timeout` (default `30s`), which options override, and `Environment`, a variable map whose names compare ignoring case, as windows-x64 compares environment variable names: two equal names are an error of test preparation ([§20.6.1](#2061-selection-and-preparation)), and `TMP`, `TEMP` and `KIMI_TEST_*` are reserved in any case.
 - Default `--jobs`, result location and retention, recovery bounds and the result schema are implementation-defined.
 
 A test's **fully qualified name** is its declaring Container path from the project root and its Name, joined by `.` (`MeasureTests.doubled`). The **project identity** is `TestProjectId`, else `PackageId`, else the project file name with extension; an implicit project uses its source file name (`A.kimi`). Two selected Projects with one identity are an error. TestId and CaseId formats are implementation-defined, stable while the project identity, fully qualified name and logical source path are unchanged, and independent of absolute paths and solution position.

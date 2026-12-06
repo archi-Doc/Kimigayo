@@ -42020,7 +42020,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     value."; Environment a node of its entries ("Test.Environment entry 'X' has an ill-typed value.", "Duplicate test environment
     name: X"), its names compared ordinally as every map's, and `TestSettings.Environment`'s dictionary ordinal too, so construction
     keeps every name the load kept; the case of an environment name is TestSettings.Validate's rule alone, at test preparation, as
-    every test setting's failure is (PLAN G1787 reports IMPL 20.6.2's missing case rule). A note gates only its own element's value
+    every test setting's failure is (IMPL 20.6.2: its names compare ignoring case, as windows-x64 compares environment variable names; the owner's O-659 (A1), 2026-12-06, closing PLAN G1787). A note gates only its own element's value
     read; Test fails only by its key's repeat or its header; `Keep` leaves out a failed field or entry (R9-M19).
   - Deleted: `ValidateTestMap` (Test's second name list, its note "Unknown or duplicate Test setting: X", its nil skip, its
     note-only Environment loop and its host comparison) and the whole-Test value read gated on its notes. The reasons that no longer
