@@ -626,13 +626,15 @@ public sealed partial class Binding
     // Origin that names the target there (DECISIONS R7-M254): those named by the target itself, the whole group, with their variance (At)
     // and the pair layers whose outer slot they are (Pairs), whose weakest cases the Closure's body numbers (WeakestCases), and each
     // distinct meet that names it as an operand with its group (Meets). Every joins the groups: every occurrence's variance and layers.
-    internal readonly record struct RegionPosition(OriginVariance At, PairOccurrences Pairs, MeetPosition? Meets = null)
+    // Positions holds, for each place of a part's Origin where a meet names it, that place's own groups (OriginPosition, R7-M<m7>): the
+    // parts of the walk's own root (a Closure argument's signature walk keeps its signature's, which OccurrenceOf's row never reads).
+    internal readonly record struct RegionPosition(OriginVariance At, PairOccurrences Pairs, MeetPosition? Meets = null, OriginPosition? Positions = null)
     {
         internal RegionPosition Every
         {
             get
             {
-                var every = this with { Meets = null };
+                var every = this with { Meets = null, Positions = null };
                 for (var meet = this.Meets; meet is not null; meet = meet.Next)
                 {
                     every = every.Join(meet.Position.At, meet.Position.Pairs);
@@ -645,7 +647,7 @@ public sealed partial class Binding
         // This group with occurrences of variance `at` and pair layers `pairs` joined in.
         internal RegionPosition Join(OriginVariance at, PairOccurrences pairs) => this with { At = JoinVariance(this.At, at), Pairs = this.Pairs.Join(pairs) };
 
-        // This position with `other`'s groups joined in, each into the group of its key.
+        // This position with `other`'s groups joined in, each into the group of its key (`other`'s Positions are not read).
         internal RegionPosition Join(RegionPosition other)
         {
             var joined = this.Join(other.At, other.Pairs);
