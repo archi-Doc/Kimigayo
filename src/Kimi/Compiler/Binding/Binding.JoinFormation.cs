@@ -172,6 +172,10 @@ public sealed partial class Binding
         // Dictionary literal, at any depth of nested control flow; an untyped literal is HasLiteral's.
         internal bool HasValue { get; set; }
 
+        // SPEC 14.9.2 step 3, 3.4.1: whether the survey found the target one value, a literal or an owner value of a literal form among its
+        // sources at any depth (HasLiteral or HasValue), so that each source is acquired by value (Materialization's join row; AcquiresByValue).
+        internal bool OneValue => this.HasLiteral || this.HasValue;
+
         // Whether the join holds a typed part (G368 (1)): its survey found one at any depth (its evidence, ResultSurvey.Typed), kept
         // after the survey drops its evidence and whatever Target it chose, or a collected source is one (ResultCandidates).
         internal bool HasTyped { get; set; }
