@@ -54,7 +54,7 @@ public sealed partial class Binding
             }
             else if (ReceiverShape(function.BoundSymbol!) == SemanticsKind.ObjUniq)
             {
-                this.RecordLocated(function, function.DispatchModifierSpan, unresolved: true);
+                this.RecordPending(function, BindingFailure.Unsupported, [LocatedFact(function, function.DispatchModifierSpan)]);
             }
         }
     }
