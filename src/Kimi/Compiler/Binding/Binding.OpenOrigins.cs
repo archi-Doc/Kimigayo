@@ -290,7 +290,7 @@ public sealed partial class Binding
     // until a `let` declaration fixes it (SPEC 15.4.4); the premises the call's judgment visits over it, the waiting part's fit
     // included, are that region's bounds, recorded on its row (a result-only `s` of `constant() -> ref/i32 during s`, one only a default
     // names, the Origins only a join's or an aggregate's `.None` leaves name), and whether it has a candidate (SPEC 15.3.6) is read
-    // from those bounds: one with none recorded has none. One that a `let` declaration fixes (LocalRegion.FixedByDeclaration) is no
+    // from those bounds: one with none recorded has none. One that a `let` declaration or its call fixes (LocalRegion.FixedBy) is no
     // call region still forming (OriginClasses' FormingCallRegion), so a Closure body that carries it reads it through those bounds, or
     // as a fixed Origin with no premise where none is recorded (15.6.5).
     // It needs no annotation and is never replaced by static. It is the call's open region (CallRegion); the input Origins are opened

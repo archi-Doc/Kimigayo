@@ -347,6 +347,16 @@ public sealed partial class Binding
             {
                 var region = this.CallRegion(use, RegionKey(variable.Origin));
                 Set(variable.Origin, Get(variable.Origin, origins, inputs, slotValues) is { } solved ? this.Meet(inference.Open(region, solved), region) : region, origins, inputs, slotValues);
+                for (var i = 0; CaseOpened(variable.Origin) && i < inference.Bounds.Count; i++)
+                {
+                    // R7-M256 (amended): the case limits of a case-opened variable are its region's, published with E, so the region is fixed
+                    // at its call (RecordOpening).
+                    if (inference.Bounds[i] is { Condition: not 0, ShorterVariable: true } bound && ReferenceEquals(bound.Shorter, variable.Origin) &&
+                        Resolve(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit)
+                    {
+                        inference.Limit(region, limit, bound.Condition);
+                    }
+                }
             }
         }
 
@@ -775,7 +785,12 @@ public sealed partial class Binding
     // step 3): the solve's attempt adds them only after the opening (SolveCallOriginInference), and a result-only variable bounded
     // through an opened one would read its E, fail the attempt and keep that value in the fallback (tw-m-rp-v; d2-fix).
     // A variable a Constraint of the candidate reads, through any of its Types (ConstraintReads), keeps the fold (O-368 (a): a Constraint
-    // is proven from premises, which name no call region; tw-m-cons-v2), whether or not J2's `blocked` holds it.
+    // is proven from premises, which name no call region; tw-m-cons-v2), whether or not J2's `blocked` holds it. The region of an opened
+    // variable is fixed at its call (RecordOpening; R7-M256 as amended), a fixed Origin equal to its value in each case, so a variable
+    // opens only where each limit it reads here is fixed in the body: a fixed Origin, or a region fixed at its call (FixedAtCall); a
+    // finite Origin or a free region keeps the fold (tw-m-fin-v). An every-case limit that names a variable is read in the fixpoint, so
+    // E may be that variable's value, which this test does not see (tw-m-fin2-i: one more record, counted under Q13; closing it here
+    // would fold tw-r5-r13z, valid).
     private void CollectCaseLimits(OriginInference inference, BoundType? declaringType)
     {
         if (!inference.Conditional || InComparison(inference.Comparison))
@@ -806,10 +821,28 @@ public sealed partial class Binding
                 if (bounded && bound is { Condition: not 0, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable.Origin) &&
                     (every is null || !this.ProvesOriginOutlives(bound.Longer, every, inference.Use, this.formingBody, inference.Comparison, bound.Condition)))
                 {
-                    inference.CaseLimited.Add(variable.Origin);
+                    if ((every is null || this.FixedLimit(every)) && FixedLimits(variable.Origin))
+                    {
+                        inference.CaseLimited.Add(variable.Origin);
+                    }
+
                     break;
                 }
             }
+        }
+
+        // Whether each case limit of `variable` is fixed in the body (FixedLimit).
+        bool FixedLimits(BoundOrigin variable)
+        {
+            foreach (var bound in inference.Bounds)
+            {
+                if (bound is { Condition: not 0, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable) && !this.FixedLimit(bound.Longer))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // Whether a bound (a declared relation's included) or an input's premise names `variable` at its longer end and another variable
@@ -848,6 +881,26 @@ public sealed partial class Binding
 
             return false;
         }
+    }
+
+    // Whether a limit is fixed in the forming body, its meet's every operand: a fixed Origin there (FixedIn), or a call's region fixed at
+    // its call (FixedAtCall), whose value is a fixed Origin in each case.
+    private bool FixedLimit(BoundOrigin limit)
+    {
+        if (limit.Kind == OriginKind.Intersection)
+        {
+            for (var i = 0; i < limit.Operands.Count; i++)
+            {
+                if (!this.FixedLimit(limit.Operands[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return FixedIn(limit, this.formingBody) || this.FixedAtCall(limit);
     }
 
     private sealed class OriginInference
@@ -904,8 +957,9 @@ public sealed partial class Binding
         // solution is `(E and region)`. Written at the opening (Open), cleared at the first solve of a candidate that opens anything
         // (OpenWaited) and kept for its later runs in the same evaluation (SlotSolution.Kept); any other candidate's stays empty, as
         // its state is rented clean (ReturnInference). The selected candidate's are the region graph's records (RecordOpenings). E is
-        // never read back from a meet.
-        internal List<(BoundOrigin Region, BoundOrigin Bound)> Opened { get; } = new();
+        // never read back from a meet. An entry with a Condition is a case limit of a variable opened for its case limits (the solve's
+        // CaseOpened; Limit): such a region's value is known at its call in each case, E with the limits present there (R7-M256).
+        internal List<(BoundOrigin Region, BoundOrigin Bound, ulong Condition)> Opened { get; } = new();
 
         // SPEC 15.3.4: the per-call binders (BoundType.Binder) of the Function Types the collection is inside, on either side
         // (CollectOriginInference, the one writer); empty between collections.
@@ -935,11 +989,11 @@ public sealed partial class Binding
             var later = HoldsOrigin(solved, region);
             for (var i = 0; i < this.Opened.Count; i++)
             {
-                if (ReferenceEquals(this.Opened[i].Region, region))
+                if (ReferenceEquals(this.Opened[i].Region, region) && this.Opened[i].Condition == 0)
                 {
                     if (!later)
                     {
-                        this.Opened[i] = (region, solved);
+                        this.Opened[i] = (region, solved, 0);
                     }
 
                     return this.Opened[i].Bound;
@@ -948,10 +1002,19 @@ public sealed partial class Binding
 
             if (!later)
             {
-                this.Opened.Add((region, solved));
+                this.Opened.Add((region, solved, 0));
             }
 
             return solved;
+        }
+
+        // A case limit `limit` of the variable `region` stands for, in the cases `condition` names (the solve's CaseOpened), once.
+        internal void Limit(BoundOrigin region, BoundOrigin limit, ulong condition)
+        {
+            if (!this.Opened.Contains((region, limit, condition)))
+            {
+                this.Opened.Add((region, limit, condition));
+            }
         }
 
         internal void Add(BoundOrigin longer, BoundOrigin shorter, bool longerVariable = true, bool shorterVariable = true, ulong condition = 0)

@@ -129,9 +129,9 @@ public sealed partial class Binding
     {
         if (solution.Kept is [{ Opened.Count: > 0 } inference])
         {
-            foreach (var (region, bound) in inference.Opened)
+            foreach (var (region, bound, condition) in inference.Opened)
             {
-                this.RecordOpening(region, bound, call);
+                this.RecordOpening(region, bound, condition, call);
             }
         }
     }

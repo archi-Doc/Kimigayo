@@ -30,7 +30,7 @@
 //   (Binding.Diagnostics.cs, ReportOriginContract) and a value call's receiver dependence (Binding.ValueCalls.cs, HasEnvironmentOrigin).
 // - Invariants: AnchorsTopIn reads only the atom's Body, and the premise graph is Within's one reader (OriginPremiseClosure.Node).
 //   Each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedRegion and
-//   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark, LocalRegion.FixedByDeclaration, read once no
+//   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark, LocalRegion.FixedBy, read once no
 //   body is being bound), and the capture formation's with the regions' values (RegionValue),
 //   CarriedRegion's walk formed once per Closure
 //   per region-graph version once no body is being bound (BoundClosure.Walk, its one memo), and while a body is bound its admission over
@@ -214,7 +214,7 @@ public sealed partial class Binding
     // region still forming, whose bounds the waiting part gives after selection: in a nested body only its own body's rows decide a
     // relation over it (the view's row 6, EnclosingCallRegion; A5's nested-body limit), no region is carried in turn through a value
     // naming it (CarriedRegions) and the body's oracle does not equate that value (UniversalRelations.Value), so that no premise proves
-    // what the limit leaves open, until G936's late solve. A call region that a `let` declaration fixed (LocalRegion.FixedByDeclaration)
+    // what the limit leaves open, until G936's late solve. A call region that a `let` declaration or its call fixed (LocalRegion.FixedBy)
     // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, or as
     // a fixed Origin with no premise where it has none (15.3.6), and a failing chain there is its own record. Read once no body is being
     // bound, when every bound of the pass is recorded.
@@ -233,7 +233,7 @@ public sealed partial class Binding
             return false;
         }
 
-        return IsCallRegion(origin) && this.Region(origin) is not { FixedByDeclaration: true };
+        return IsCallRegion(origin) && this.Region(origin) is not { FixedBy: not RegionFixing.None };
     }
 
     // SPEC 15.6.5 (its Closure sentence and last clause; DECISIONS R7-O2 A1), 7.7.2, 15.3.6 (O-466 (b); D-993's bullet: a region reached
