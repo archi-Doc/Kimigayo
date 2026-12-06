@@ -54,7 +54,11 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string HandleJoins = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\n    public func read(self: objref/Self) -> i32 => self.v\nfunc firstO(p: (objref/Box during a, i32)) -> objref/Box during a => p.0\nfunc lookO(p: (objref/Box during a, i32)) -> i32 => p.1\nfunc f(c: bool) -> i32\n";
 
+    private const string CallbackJoins = "func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc mkAny<U>() -> U => $abort(\"any\")\nfunc run<T>(f: (T) -> i32, s: T) -> i32 => 0\nfunc k(a: ref/i32, w: ref/(ref/i32 during b), v: ref/(ref/i32 during a), c: bool, d: bool) -> i32\n";
+
     private const string Wholes = "func put<T>(a: T, b: T) -> i32 => 0\nfunc put3<T>(a: T, b: T, c: T) -> i32 => 0\nfunc id<T>(value: T) -> T => value@move\nfunc stop() -> Never => $abort(\"stop\")\nfunc fr<T>(value: T, code: i32) -> (T, i32) => (value@move, code)\nfunc fr<T>(value: T, name: string) -> (i64, T) => (0, value@move)\nfunc w(c: bool, k: i64, f: [2 of i32], a2: [2 of i32], wide: Array<i64>) -> i32\n    var y: i32 = 1\n    var n32: i32 = 2\n";
+
+    private const string Placed = "func put<T>(a: T, b: T) -> i32 => 0\nfunc k(y: i32, b: ref/i32, r: ref/(i32, i32), t: (ref/(i32, i32) during b, i32), ro: ref/(ref/i32 during b, i32), fr: ref/[2 of i32], ft: ([2 of i32], i32)) -> i32\n";
 
     private const string PickArrayFirst = "func pick(values: Array<i32>) -> i32 => 0\nfunc pick<T>(value: T) -> i32 => 1\nfunc w() -> i32\n    var y: i32 = 1\n";
 
@@ -264,6 +268,19 @@ public partial class ApplicabilityChainRegressionTest
 
     // SPEC 10.8: evidence for one slot agrees across arguments, elements and joins in every order; o18's two positions are two parts and need not agree.
     [InlineData("guard", "o01", Sources + SourcesBody + "    r = h2([y], [u@ref])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted.
+
+    // SPEC 4.3.1 Places, 14.9.2 step 2, 10.8 (PLAN G378 P0): a Tuple literal's parts meet at their place in either order (p0-1 to p0-3); typed
+    // arguments are independent evidence, so `i32` and `ref/i32` conflict (p0-4, p0-5) while Origins alone never do (p0-6, p0-7); a place with no
+    // common Type rejects (p0-8, p0-9).
+    [InlineData("guard", "p0-1", Sources + SourcesBody + "    r = h2((y, u), (y, u@ref))\n    return r\n", "")]
+    [InlineData("guard", "p0-2", Sources + SourcesBody + "    r = h2((y, u@ref), (y, u))\n    return r\n", "")]
+    [InlineData("guard", "p0-3", Sources + SourcesBody + "    r = p2(((y, u), (y, u@ref)))\n    return r\n", "")]
+    [InlineData("guard", "p0-4", Sources + SourcesBody + "    r = h2(u, u@ref)\n    return r\n", "NoApplicableOverload_Kd: r = h2(u, u@ref)")]
+    [InlineData("guard", "p0-5", Sources + SourcesBody + "    r = h2(u@ref, u)\n    return r\n", "NoApplicableOverload_Kd: r = h2(u@ref, u)")]
+    [InlineData("guard", "p0-6", Sources + SourcesBody + "    r = h2(u@ref, v@ref)\n    return r\n", "")]
+    [InlineData("guard", "p0-7", Sources + SourcesBody + "    r = h2(v@ref, u@ref)\n    return r\n", "")]
+    [InlineData("guard", "p0-8", Sources + SourcesBody + "    r = h2((y, u), (y, b))\n    return r\n", "NoApplicableOverload_Kd: r = h2((y, u), (y, b))")]
+    [InlineData("guard", "p0-9", Sources + SourcesBody + "    r = h2((y, b), (y, u))\n    return r\n", "NoApplicableOverload_Kd: r = h2((y, b), (y, u))")]
     [InlineData("guard", "o02", Sources + SourcesBody + "    r = h2([u@ref], [y])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted.
     [InlineData("guard", "o03", Sources + SourcesBody + "    r = p2(([y], [u@ref]))\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted.
     [InlineData("guard", "o04", Sources + SourcesBody + "    r = p2(([u@ref], [y]))\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted.
@@ -499,6 +516,17 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "j23n", JoinPositions + "    let q = if c => (n, 1) else => (1, 2)\n    let z: bool = q.0\n    return 0\n", "TypeMismatch_Kd: let z: bool = q.0")]
     [InlineData("G729", "j24", JoinPositions + "    return pn(if c => ((n, 1), 2) else => ((1, 2), 3))\n", "")]
     [InlineData("G729", "j25", JoinPositions + "    var x: i32 = 1\n    let q = pt(if c => (x@ref, 1) else => (1, 2))\n    x = 3\n    return q\n", "")]
+    // SPEC 15.6.1, 15.6.5 (PLAN G378 on G1480; M's stack RP17 §5, the twins of the corpus' s9_jtuple programs): a join of Tuple literals at a
+    // callback's slot meets the callback's whole contract, so an I twin keeps UnprovenOriginContract_Kd at the callback: an unrelated region
+    // (tw-ws-i; tw-wn-i beside Never), the join's meet (tw-mx-i), a nested Closure's input (tw-nc-i), a local Borrow (tw-lc-i). V twins: accepted.
+    [InlineData("G378", "tw-ws-i", CallbackJoins + "    return run(func [] (p: (ref/(ref/i32 during a), i32)) -> i32 => 0, if c => (w, 1) else => (w, 2))\n", "UnprovenOriginContract_Kd: return run(func [] (p: (ref/(ref/i32 during a), i32)) -> i32 => 0, if c => (w, 1) else => (w, 2))")]
+    [InlineData("G378", "tw-ws-v", CallbackJoins + "    origin b outlives a\n    return run(func [] (p: (ref/(ref/i32 during a), i32)) -> i32 => 0, if c => (w, 1) else => (w, 2))\n", "")]
+    [InlineData("G378", "tw-wn-i", CallbackJoins + "    return run(func [] (p: (ref/(ref/i32 during a), i32)) -> i32 => 0, if c => (w, 1) else => (stop(), 2))\n", "UnprovenOriginContract_Kd: return run(func [] (p: (ref/(ref/i32 during a), i32)) -> i32 => 0, if c => (w, 1) else => (stop(), 2))")]
+    [InlineData("G378", "tw-mx-i", CallbackJoins + "    origin b outlives a\n    return run(func [] (p: (ref/(ref/i32 during b), i32)) -> i32 => 0, if c => (v, 1) else => (w, 2))\n", "UnprovenOriginContract_Kd: return run(func [] (p: (ref/(ref/i32 during b), i32)) -> i32 => 0, if c => (v, 1) else => (w, 2))")]
+    [InlineData("G378", "tw-mx-v", CallbackJoins + "    origin b outlives a\n    return run(func [] (p: (ref/(ref/i32 during a), i32)) -> i32 => 0, if c => (v, 1) else => (w, 2))\n", "")]
+    [InlineData("G378", "tw-nc-i", CallbackJoins + "    origin b outlives a\n    let g = func [] (q: ref/i32, e: bool) -> i32 => run(func [] (p: (ref/(ref/i32 during a), i32)) -> i32 => 0, if e => (q@ref, 1) else => (stop(), 2))\n    return g(a, c)\n", "UnprovenOriginContract_Kd: let g = func [] (q: ref/i32, e: bool) -> i32 => run(func [] (p: (ref/(ref/i32 during a), i32)) -> i32 => 0, if e => (q@ref, 1) else => (stop(), 2))")]
+    [InlineData("G378", "tw-nc-v", CallbackJoins + "    origin b outlives a\n    let g = func [] (q: ref/(ref/i32 during a), e: bool) -> i32 => run(func [] (p: (ref/(ref/i32 during a), i32)) -> i32 => 0, if e => (q, 1) else => (stop(), 2))\n    return g(v, c)\n", "")]
+    [InlineData("G378", "tw-lc-i", CallbackJoins + "    origin b outlives a\n    let x: i32 = 1\n    let r = x@ref\n    return run(func [] (p: (ref/(ref/i32 during a), i32)) -> i32 => 0, if c => (r@ref, 1) else => (stop(), 2))\n", "UnprovenOriginContract_Kd: return run(func [] (p: (ref/(ref/i32 during a), i32)) -> i32 => 0, if c => (r@ref, 1) else => (stop(), 2))")]
     public void ACommonTypeFormationHasItsVerdict(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
@@ -586,6 +614,11 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G924", "t-fn1", Wholes + "    let r = id([func [] (v: i64) -> i64 => v])\n    return 0\n", "UnboundTypeArgument_Kd: let r = id([func [] (v: i64) -> i64 => v]) | ...")]
     [InlineData("G924", "pick-a", PickArrayFirst + "    let r = pick([y, 1])\n    return r\n", "")]
     [InlineData("G924", "pick-g", PickGenericFirst + "    let r = pick([y, 1])\n    return r\n", "")]
+
+    // SPEC 4.3.1 Places, 10.2 Temporaries (PLAN G378): a standing fixed array makes a list literal a fixed array of its length (bullet 2: r1-n).
+    // b1-r `put(r, (1, 2))`, b1-n, b1-o and r1-m `put(fr, [y, y])` (its standing binding `ref/[2 of i32]` is no fixed-array Type) are I by SPEC 4.3.1,
+    // 10.8 and 10.5.1 and accepted on dev (class 1, R7-I2 d2 U1's list), so they have no row here.
+    [InlineData("guard", "r1-n", Placed + "    return put(ft, ([y, y], 1))\n", "")]
     public void ASlotTakesItsWholesInOneMeet(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
