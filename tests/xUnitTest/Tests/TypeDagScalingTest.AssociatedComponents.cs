@@ -21,6 +21,9 @@ public partial class TypeDagScalingTest
     // every value i32): `over` at 30 and 40 (acyclic in its real reads; the model's 64 and 84 plus Z.Y, a binding the program's Z declares,
     // since CC has two values, and the model's `over` leaves out), the diamond ladder (3n + 1 one-binding components), the ladder and the
     // two-value chain with a back edge (one component each).
+    // O-639 (e) AD-D (PLAN G1795): a premise-read chain (each definition naming the next one's binding in an identity premise of its
+    // Constraints; valid by SPEC 8.5.5, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each:
+    // discovery reads the premises, so each definition follows the one its runs read (dev: a read outside Reach, InternalInvariant_Kd).
     [Theory]
     [InlineData("ring", 4, 364)]
     [InlineData("ring", 6, 4122)]
@@ -33,6 +36,8 @@ public partial class TypeDagScalingTest
     [InlineData("ladder, back edge", 8, 18114)]
     [InlineData("two-value chain, back edge", 4, 352)]
     [InlineData("two-value chain, back edge", 8, 21594)]
+    [InlineData("premise-read chain", 30, 31)]
+    [InlineData("premise-read chain", 60, 61)]
     public void AComponentEvaluatesTheModelsHeldStates(string shape, int size, int states)
     {
         var c = MinimalEmissionTest.Analyze(Shape(shape, size));
@@ -123,6 +128,7 @@ public partial class TypeDagScalingTest
         "over" => Verification.AssociatedInferenceWorkloads.Over(size),
         "diamond ladder" => Verification.AssociatedInferenceWorkloads.Ladder(size, "i32"),
         "ladder, back edge" => Verification.AssociatedInferenceWorkloads.Ladder(size, "L0.(LC).X"),
+        "premise-read chain" => Verification.AssociatedInferenceWorkloads.PremiseReadChain(size),
         _ => Verification.AssociatedInferenceWorkloads.TwoValueChainBackEdge(size),
     };
 }
