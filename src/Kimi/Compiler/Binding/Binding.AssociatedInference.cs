@@ -721,10 +721,10 @@ public sealed partial class Binding
     private MemberSelection RequirementCandidates(BoundConformancePath path, BoundRequirement identity, BoundType self)
         => this.LookupMember(self, identity.Symbol.Name, path.Scope, LookupRole.Value, self);
 
-    // A projection a member's written Type makes on an inferring definition (Discovery): the definition, the associated Type it names
-    // (none: every binding of the definition), and whether it
-    // is the subject of another projection (value-dependent: `E.(EC).W.(FC).U`).
-    internal readonly record struct WrittenRead(FunctionKoto Member, InferenceNode Read, BindingSymbol? Associated, bool Dependent);
+    // A projection a written Type makes on an inferring definition (Discovery), by its owning part (Member: a member, the definition's
+    // declaration for its premises, a conditional block's conditions): the definition, the associated Type it names (none: every binding
+    // of the definition), and whether it is the subject of another projection (value-dependent: `E.(EC).W.(FC).U`).
+    internal readonly record struct WrittenRead(Koto Member, InferenceNode Read, BindingSymbol? Associated, bool Dependent);
 
     internal readonly record struct RequirementMatch(RequirementMatchState State, BindingSymbol? Member, MemberSelection Selection);
 
@@ -825,14 +825,15 @@ public sealed partial class Binding
 
         internal HashSet<BoundType> ProblemTypes { get; } = new(ReferenceEqualityComparer.Instance);
 
-        // Discovery (Binding.AssociatedInference.Discovery): the definitions the batch's written Types name and the definitions whose value
-        // its value-dependent projections read (its Reads, Tarjan state and component are the node's).
+        // Discovery (Binding.AssociatedInference.Discovery): the definitions the batch's written Types and premises name and the definitions
+        // whose value its value-dependent projections read (its Reads, Tarjan state and component are the node's).
         internal List<BindingSymbol> Heads { get; } = new();
 
         internal List<AssociatedInference> Dependent { get; } = new();
 
-        // Each projection on an inferring definition its members' written Types make, per member (Discovery: a binding's reads are its
-        // sources' candidates'), and, while its component's request is open, its bindings' range in the request's entries.
+        // Each projection on an inferring definition its members' written Types and its premises make, per owning part (Discovery: a
+        // binding's reads are its sources' candidates' and the premises its runs read), and, while its component's request is open, its
+        // bindings' range in the request's entries.
         internal List<WrittenRead> MemberReads { get; } = new();
 
         internal int FirstEntry { get; set; }

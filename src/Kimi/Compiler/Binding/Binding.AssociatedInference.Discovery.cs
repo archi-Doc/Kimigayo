@@ -8,16 +8,23 @@ namespace Kimi.Compiler;
 // any inferred binding is read, what each inferring definition can read and the components the inferring definitions form under it.
 // - Inputs: the pass's inferring definitions (the batches with paths, PrepareAssociatedInference) and their members' Types as written: each
 //   function's result and parameters, in the definition's container and in each conditional block (SPEC 8.5.5: the declared results and
-//   the identification keys are a source's reads), read from their syntax through each use's one lookup (NamePath), never a bound header;
-//   the pass's identities' paths with their bindings and heads as bound (Constraint clauses, bound before discovery; O-639 (e) A1c).
-// - Outputs: per batch its Heads (the definitions its written Types name, at any depth) and Reads (the inferring definitions it can read:
-//   a projection's subject definition; for a value-dependent projection, one whose subject is itself a projection, every inferring
-//   definition among the Heads of the definition that subject reads and of what that definition reads, closed: SPEC 8.5.5 Extraction
-//   reads the subject's value first; the agreement entries on a projected Type it names); the agreement entries (HeldEntry; DECISIONS
-//   R7-M<c>) with their Reads; the components of the nodes, inferring definitions and entries, under Reads in Tarjan's emission order
-//   (each after every component it reads), and each node's component (InferenceNode.Component).
+//   the identification keys are a source's reads); and the premises its runs read (O-639 (e) AD-D; SPEC 8.2.3, 8.8.2: identification,
+//   usability and the evidence's formation read each path's scope chain): the Constraint clauses of the definition's declaration and of
+//   each enclosing declaration, each path's conditional block (its conformance clause and conditions), and the Constraint clauses of each
+//   Contract of the pass their Contract atoms name that holds an identity clause, with its ancestors' (SPEC 8.3.2: a Contract premise
+//   supplies them). All are read from their syntax through each use's one lookup (NamePath), never a bound header; the pass's
+//   identities' paths with their bindings and heads as bound (Constraint clauses, bound before discovery; O-639 (e) A1c).
+// - Outputs: per batch its Heads (the definitions its written Types and premises name, at any depth), Reads (the inferring definitions
+//   it can read: a projection's subject definition; for a value-dependent projection, one whose subject is itself a projection, every
+//   inferring definition among the Heads of the definition that subject reads and of what that definition reads, closed: SPEC 8.5.5
+//   Extraction reads the subject's value first; the agreement entries on a projected Type it names) and its projection reads by owning
+//   part (MemberReads: a member; the declaration for its and its enclosing declarations' clauses and the Contracts' clauses, which every
+//   run reads; a block's conditions, which usability reads for that path); the agreement entries (HeldEntry; DECISIONS R7-M<c>) with
+//   their Reads; the components of the nodes, inferring definitions and entries, under Reads in Tarjan's emission order (each after every
+//   component it reads), and each node's component (InferenceNode.Component).
 // - Invariants: a function of the declarations, whichever order Tarjan visits; no inferred binding, normalization, identification or
-//   proof is read; Reads only grows to its fixpoint. A generic definition's parameter names no definition: its argument's definitions are
+//   proof is read; Reads only grows to its fixpoint; a premise read that no run takes only merges components and enlarges Reach (more
+//   state keys, the same answers). A generic definition's parameter names no definition: its argument's definitions are
 //   among the subject's Heads (D2-B1). The walks keep their work on the batches' lists and this owner's stack (no host recursion per
 //   definition: a chain of 10,000 definitions is 10,000 steps).
 // - Prohibitions: no read of an inferred value (an entry's walk substitutes, never normalizes); no state but the nodes' discovery fields
@@ -36,6 +43,10 @@ public sealed partial class Binding
     private readonly List<InferenceNode> inferenceWork = new();
 
     private readonly Stack<InferenceNode> inferenceTarjan = new();
+
+    // The Contracts one batch's premise walk reaches (DiscoverPremises), each once, in the order reached: its work list (a batch reaches
+    // few), cleared per batch, capacity kept.
+    private readonly List<BoundContract> inferenceContracts = new();
 
     // Per binding of the component under request, by its entry (DiscoverValues; C4 ruling 11): its sources and its direct reads (canonical
     // entries) in two arenas, the strongly connected components of the bindings under those reads (Tarjan's state per entry), and each such
@@ -108,6 +119,8 @@ public sealed partial class Binding
                 {
                     this.DiscoverMember(batch, container.Members[i]);
                 }
+
+                this.DiscoverPremises(batch, container);
             }
         }
 
@@ -325,16 +338,121 @@ public sealed partial class Binding
         }
     }
 
-    // A member's Type syntax as written, walked with the binder's one lookup of each use (NamePath, published on the use as the Type binder's
-    // first call of it publishes it): discovery runs before the members' headers are bound (the batches bind them, IdentifyRequirement), and
-    // binding a header here would complete a pending one before `associatedInferenceReady` (BindFunctionHeader) or, after it, read an
-    // inferred binding. Every named definition is a Head; a projection reads its receiver's definition; one inside another projection's
-    // receiver (`subject`: `S.(EC).W.(FC).U`, `Option<S.(EC).W>.(FC).U`) makes the reader value-dependent on it. The walk takes the Type
-    // forms' own Type parts (a length or an Origin argument is no Type) and looks up only the uses the Type binder looks up, in its order (a
-    // path, then a projection's receiver). Each projection on an inferring definition is also kept as the member's read (MemberReads, the
-    // definition's own included: a binding's Reach reads it), with the associated Type it names (ProjectedAssociated). Returns the
-    // definition a name, generic or path use selects (a projection's receiver), or none.
-    private BindingSymbol? DiscoverWritten(AssociatedInference batch, FunctionKoto source, Koto? syntax, BindingScope scope, bool subject)
+    // SPEC 8.2.3, 8.8.2, 8.3.2 (O-639 (e) AD-D): the premises the batch's runs read, walked as written. The Constraint clauses of the
+    // definition's declaration and of each enclosing declaration (the scope chain every path's scope extends), read by every run: owned
+    // by the declaration. Each path's conditional block, its conformance clause and conditions (an inherited path's its base's), read by
+    // usability for that path: owned by the conditions, once per root path. Then the Constraint clauses of each Contract those name
+    // (inferenceContracts), read by every run through the Contract premise's supply: owned by the declaration.
+    private void DiscoverPremises(AssociatedInference batch, DeclarationContainerKoto declaration)
+    {
+        this.inferenceContracts.Clear();
+        for (var scope = this.scopes[declaration]; scope is not null; scope = scope.Parent)
+        {
+            if (scope.Owner is DeclarationContainerKoto owner)
+            {
+                this.DiscoverClauses(batch, declaration, owner.ConstraintNodes, scope);
+            }
+        }
+
+        for (var p = 0; p < batch.Paths.Count; p++)
+        {
+            if (batch.Paths[p] is { Premises: { Parent: SyntaxFormKoto conditional } premises } path && ReferenceEquals(path, path.RootPath))
+            {
+                // As BindConditionalDeclarations binds them: the conformance clause in the container's scope, the conditions in the block's.
+                this.DiscoverClause(batch, premises, (IsKoto)conditional.Operands[0], this.scopes[conditional.Parent!]);
+                for (var i = 0; i < premises.Operands.Length; i++)
+                {
+                    if (premises.Operands[i] is IsKoto condition)
+                    {
+                        this.DiscoverClause(batch, premises, condition, this.scopes[conditional]);
+                    }
+                }
+            }
+        }
+
+        for (var c = 0; c < this.inferenceContracts.Count; c++)
+        {
+            var contract = (ContractKoto)this.inferenceContracts[c].Symbol.Declaration;
+            this.DiscoverClauses(batch, declaration, contract.ConstraintNodes, this.scopes[contract]);
+        }
+    }
+
+    private void DiscoverClauses(AssociatedInference batch, Koto owner, IReadOnlyList<IsKoto> clauses, BindingScope scope)
+    {
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            this.DiscoverClause(batch, owner, clauses[i], scope);
+        }
+    }
+
+    // A Constraint clause's Types as the binder looks them up (BindConstraint in `scope`): its subject and each atom of its requirement
+    // under `and`, `or`, `not` and groups (BindRequirement's); a Semantics atom writes no Type, and a recovery clause binds none. A
+    // Contract atom's Contract, with its ancestors, joins inferenceContracts once when its declaration holds an identity clause
+    // (BoundContract.HoldsIdentity; SPEC 8.3.2: a Contract premise supplies that clause, which the runs read).
+    private void DiscoverClause(AssociatedInference batch, Koto owner, IsKoto clause, BindingScope scope)
+    {
+        if (IsRecovery(clause, out _))
+        {
+            return;
+        }
+
+        scope = this.NodeScope(clause, scope);
+        if (this.DiscoverWritten(batch, owner, clause.Left, scope, false) is not { Kind: BindingSymbolKind.SemanticsParameter })
+        {
+            this.DiscoverRequirement(batch, owner, clause.Right, scope);
+        }
+    }
+
+    private void DiscoverRequirement(AssociatedInference batch, Koto owner, Koto requirement, BindingScope scope)
+    {
+        switch (requirement)
+        {
+            case ParenthesizedKoto group:
+                this.DiscoverRequirement(batch, owner, group.Operand, scope);
+                break;
+            case UnaryKoto { Akind: KotoKind.Not } not:
+                this.DiscoverRequirement(batch, owner, not.Operand, scope);
+                break;
+            case BinaryKoto { Akind: KotoKind.And or KotoKind.Or } binary:
+                this.DiscoverRequirement(batch, owner, binary.Left, scope);
+                this.DiscoverRequirement(batch, owner, binary.Right, scope);
+                break;
+            default:
+                if (this.DiscoverWritten(batch, owner, requirement, scope, false)?.Declaration.BoundSymbol?.Contract is { HoldsIdentity: true } contract)
+                {
+                    this.AddPremiseContract(contract);
+                    for (var i = 0; i < contract.Ancestors.Count; i++)
+                    {
+                        if (contract.Ancestors[i].Declaration.BoundSymbol?.Contract is { HoldsIdentity: true } ancestor)
+                        {
+                            this.AddPremiseContract(ancestor);
+                        }
+                    }
+                }
+
+                break;
+        }
+    }
+
+    // A Contract an earlier pass declares (the frozen library) names none of this pass's definitions, so its clauses are not walked.
+    private void AddPremiseContract(BoundContract contract)
+    {
+        if (this.pass.Binds(contract.Symbol.Declaration.SyntaxOwner) && !this.inferenceContracts.Contains(contract))
+        {
+            this.inferenceContracts.Add(contract);
+        }
+    }
+
+    // A member's or a premise's Type syntax as written, walked with the binder's one lookup of each use (NamePath, published on the use as
+    // the Type binder's first call of it publishes it): discovery runs before the members' headers are bound (the batches bind them,
+    // IdentifyRequirement), and binding a header here would complete a pending one before `associatedInferenceReady` (BindFunctionHeader)
+    // or, after it, read an inferred binding. Every named definition is a Head; a projection reads its receiver's definition; one inside
+    // another projection's receiver (`subject`: `S.(EC).W.(FC).U`, `Option<S.(EC).W>.(FC).U`) makes the reader value-dependent on it. The
+    // walk takes the Type forms' own Type parts (a length or an Origin argument is no Type) and looks up only the uses the Type binder looks
+    // up, in its order (a path, then a projection's receiver). Each projection on an inferring definition is also kept as its owning part's
+    // read (MemberReads, `source`; the definition's own included: a binding's Reach reads it), with the associated Type it names
+    // (ProjectedAssociated). Returns the definition a name, generic or path use selects (a projection's receiver), or none.
+    private BindingSymbol? DiscoverWritten(AssociatedInference batch, Koto source, Koto? syntax, BindingScope scope, bool subject)
     {
         var use = syntax is null ? null : UseNode(syntax);
         if (use is MemberAccessKoto { Right: not ParenthesizedTypeKoto } or GenericsKoto || (use is not null && TypeSpelling(use) is not null))
@@ -554,8 +672,10 @@ public sealed partial class Binding
     // Per binding of a component, before its request (the owner's O-484 (1 a); C4 ruling 11; BindBeforeRequest has bound the requirement
     // headers): its sources, the function requirements of the definition's paths whose required Type names the binding (SPEC 8.5.5
     // Extraction: a source is a requirement's identified implementation; NamesBinding), and its direct reads, the component's bindings
-    // its sources' candidates' written Types name (the candidates identification looks up, RequirementCandidates; each read's binding by
-    // NamesBinding; a value-dependent read reads every binding of the definitions its subject's definition can name, as Reads does); then
+    // its sources' candidates' written Types name (the candidates identification looks up, RequirementCandidates) and the premises its runs
+    // read name (O-639 (e) AD-D: the declaration's, and the conditions of its own path and of each source path, which usability reads; each
+    // read's binding by NamesBinding; a value-dependent read reads every binding of the definitions its subject's definition can name, as
+    // Reads does); then
     // the bindings' components (Tarjan, iterative), each after those it reads. Reach(v) is v's binding component and every one it reads
     // (ValueReaches). A requirement whose header is not bound names every binding.
     private void DiscoverValues(int component)
@@ -587,6 +707,8 @@ public sealed partial class Binding
     private void DiscoverSources(InferenceEntry entry, int edges, int component)
     {
         var batch = entry.Batch;
+        this.AddPartReads(batch, batch.Type.Declaration, edges, component);
+        this.AddPartReads(batch, entry.Path.Premises, edges, component);
         for (var p = 0; p < batch.Paths.Count; p++)
         {
             var path = batch.Paths[p];
@@ -595,6 +717,7 @@ public sealed partial class Binding
                 continue;
             }
 
+            var source = false;
             foreach (var identity in path.Contract.Contract!.RequirementStorage)
             {
                 if (!path.Contract.Contract!.Declares(identity) || identity.Symbol.Declaration is not FunctionKoto requirement)
@@ -607,7 +730,13 @@ public sealed partial class Binding
                 {
                     this.inferenceValueSources.Add((path, identity));
                     this.AddCandidateReads(batch, path, identity, edges, component);
+                    source = true;
                 }
+            }
+
+            if (source)
+            {
+                this.AddPartReads(batch, path.Premises, edges, component);
             }
         }
     }
@@ -672,12 +801,18 @@ public sealed partial class Binding
         var self = this.ConformanceSelf(path);
         for (var candidate = this.RequirementCandidates(path, requirement, self).Member; candidate is not null; candidate = candidate.Next)
         {
-            for (var r = 0; r < batch.MemberReads.Count; r++)
+            this.AddPartReads(batch, candidate.Declaration, edges, component);
+        }
+    }
+
+    // The reads `batch`'s written Types make in the owning part `part` (MemberReads: a member, the declaration, a block's conditions).
+    private void AddPartReads(AssociatedInference batch, Koto? part, int edges, int component)
+    {
+        for (var r = 0; r < batch.MemberReads.Count; r++)
+        {
+            if (ReferenceEquals(batch.MemberReads[r].Member, part))
             {
-                if (ReferenceEquals(batch.MemberReads[r].Member, candidate.Declaration))
-                {
-                    this.AddValueReads(batch.MemberReads[r], edges, component);
-                }
+                this.AddValueReads(batch.MemberReads[r], edges, component);
             }
         }
     }

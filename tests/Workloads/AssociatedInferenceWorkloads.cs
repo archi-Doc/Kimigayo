@@ -12,6 +12,13 @@ internal static class AssociatedInferenceWorkloads
             string.Concat(Enumerable.Range(0, n).Select(static i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> C{i + 1}.(CC).X => $abort(\"a\")\n")) +
             $"struct C{n}\n    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n()";
 
+    // O-639 (e) AD-D (PLAN G1795): a chain of n definitions, each naming the next one's binding in an identity premise of its Constraints
+    // (valid by SPEC 8.5.5: every X is i32, a's result), so each definition's runs read the next one's binding.
+    internal static string PremiseReadChain(int n)
+        => "contract Source\n    associate Element\n    func read(self: ref/Self) -> Self.Element\ncontract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\n" +
+            string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct C{i}<A>\n    A is Source\n" + (i < n ? $"    A.(Source).Element is C{i + 1}<A>.(CC).X\n" : string.Empty) +
+                "    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n")) + "()";
+
     // R7-C4 (PLAN G172): a two-value ring of n definitions (valid by SPEC 8.3.3 Finality: every X and Y is i32), one component.
     internal static string TwoValueRing(int n)
         => "contract RC\n    associate X\n    associate Y\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n" +

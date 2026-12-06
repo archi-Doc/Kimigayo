@@ -192,6 +192,29 @@ public partial class AssociatedInferenceTest
     // Option<A>, so its condition unifies) and does not agree, so it blocks D1 (8.2.3 Projections as revised (4)): the premise forms no Conflict.
     private const string A1cC1 = "contract C\n    associate X\ncontract D1: C\n    Self.(C).X is Option<bool>\ncontract D2<U>: C\n    Self.(C).X is Option<U>\nstruct S<A>\n    Self is D1\n    Self is D2<A> when A is Option<i32>\n    public func get<V>(self: ref/Self, v: ref/V) -> i32\n        V is S<Option<A>>\n        V.(C).X is Option<i64>\n        return 0\npublic func main() => ()\n";
 
+    // valid: SPEC 8.5.5, 8.2.3 (O-639 (e) AD-D, PLAN G1795; `twins\ad` ad-r1, labelled before any run): Qr's premise
+    // `A.(Source).Element is T2.(K).Y` names T2's binding (T2.Y = i32), which Qr's runs read; a's and b's evidence are one Type only through
+    // that premise, so until AD (the head-scope comparison) Qr.Z is rejected as inf-id is: conflicting evidence at Qr's conformance (dev:
+    // a read outside Qr's Reach, InternalInvariant_Kd).
+    private const string G1795R1 = "contract Source\n    associate Element\n    func read(self: ref/Self) -> Element\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> i32 => 0\nstruct Qr<A>\n    A is Source\n    A.(Source).Element is T2.(K).Y\n    Self is Two\n    public func a(self: ref/Self) -> A.(Source).Element => $abort(\"unused\")\n    public func b(self: ref/Self) -> i32 => 0\n()\n";
+
+    // valid: the same through the enclosing declaration's premise (ad-r5; SPEC 6.1: a nested Container's premises include its enclosing
+    // declaration's): rejected at Inner's conformance until AD.
+    private const string G1795R5 = "contract Source\n    associate Element\n    func read(self: ref/Self) -> Element\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> i32 => 0\nstruct Outer<A>\n    A is Source\n    A.(Source).Element is T2.(K).Y\n    struct Inner\n        Self is Two\n        public func a(self: ref/Self) -> A.(Source).Element => $abort(\"unused\")\n        public func b(self: ref/Self) -> i32 => 0\n()\n";
+
+    // invalid: SPEC 8.5.5, 8.6.3 (ad-r3n): T2.Y is inferred from `Qr<Src>.(Two).Z` and Qr's premise names T2.Y (one component {Qr, T2});
+    // Src's Element is i64, so `Qr<Src>`'s obligation `i64 is T2.(K).Y` fails for T2.Y = i32. Until AD the records are Qr's conflicting
+    // evidence and T2's inference reading it (dev: a read outside Qr's Reach, InternalInvariant_Kd).
+    private const string G1795R3n = "contract Source\n    associate Element\n    func read(self: ref/Self) -> Element\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct Src\n    Self is Source\n    public func read(self: ref/Self) -> i64 => 0\nstruct Qr<A>\n    A is Source\n    A.(Source).Element is T2.(K).Y\n    Self is Two\n    public func a(self: ref/Self) -> A.(Source).Element => $abort(\"unused\")\n    public func b(self: ref/Self) -> i32 => 0\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> Qr<Src>.(Two).Z => $abort(\"unused\")\n()\n";
+
+    // valid: SPEC 8.5.5, 8.8.2 (ad-r4): the conformance's condition `A is Q<T2.(K).Y>` names T2's binding (a Contract atom's argument),
+    // which Qc's runs read; a and b give i32 (dev: a read outside Qc's Reach, InternalInvariant_Kd).
+    private const string G1795R4 = "contract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract Q<T>\n    func get(self: ref/Self) -> T\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> i32 => 0\nstruct Qc<A>\n    Self is Two when A is Q<T2.(K).Y>\n        public func a(self: ref/Self) -> i32 => 0\n        public func b(self: ref/Self) -> i32 => 0\n()\n";
+
+    // invalid: SPEC 8.6.3, 8.8.2 (ad-r4n): ad-r4 used: `Qc<P64>`'s condition is `P64 is Q<i32>` (T2.Y = i32), Refuted, so needTwo's
+    // `W is Two` does not hold for x: the call's one candidate does not apply (the record a written `associate K.Y is i32` gives too).
+    private const string G1795R4n = "contract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract Q<T>\n    func get(self: ref/Self) -> T\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> i32 => 0\nstruct Qc<A>\n    Self is Two when A is Q<T2.(K).Y>\n        public func a(self: ref/Self) -> i32 => 0\n        public func b(self: ref/Self) -> i32 => 0\nstruct P64\n    Self is Q<i64>\n    public func get(self: ref/Self) -> i64 => 0\nfunc needTwo<W>(w: ref/W)\n    W is Two\n    ()\nfunc callTwo(x: ref/Qc<P64>)\n    needTwo(x)\n()\n";
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records).
     [Theory]
     [InlineData("guard", "n1-d", C4N1D, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
@@ -242,6 +265,11 @@ public partial class AssociatedInferenceTest
     [InlineData("G1792", "ln-u", G1792LnU, "")]
     [InlineData("guard", "late-never-c", G1792LateNeverC, "AssociatedTypeInferenceFailed_Kd: Self is C | ...")]
     [InlineData("G1792", "ad0-n1", G1792N1, "IncompatibleContractImplementation_Kd: Self is C | ...")]
+    [InlineData("G1795", "ad-r1", G1795R1, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
+    [InlineData("G1795", "ad-r5", G1795R5, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
+    [InlineData("G1795", "ad-r3n", G1795R3n, "AssociatedTypeInferenceFailed_Kd: Self is Two | AssociatedTypeInferenceFailed_Kd: Self is K | ...")]
+    [InlineData("G1795", "ad-r4", G1795R4, "")]
+    [InlineData("G1795", "ad-r4n", G1795R4n, "NoApplicableOverload_Kd: needTwo(x)")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
 
