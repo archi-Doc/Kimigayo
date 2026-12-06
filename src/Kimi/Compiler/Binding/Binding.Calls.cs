@@ -660,7 +660,10 @@ public sealed partial class Binding
     // its missing spelling; otherwise each candidate the selection considered is a party of the record, with the facts its row and columns
     // hold: one pair (the first argument's range shape or refused call signature, else the receiver's authority: the precedence dev's
     // rows showed), the closure receivers, the checked part (SPEC 10.5.1) and the refuted clause. It reads rows, columns and
-    // LastAcquisition, and runs no fit, inference or proof.
+    // LastAcquisition, and runs no fit, inference or proof. The named Place rests on the record that names it (RestOnPart; SPEC 23.1.2:
+    // its acquisition is reported once, by that record, located at it), so no later judgment of that acquisition (CheckTransfers' S4,
+    // a held join's source left Replaced under this call) records it again; where the call keeps an earlier failure, no record names
+    // the Place, and it does not rest.
     private BoundType? RecordNoneApplicable(in CallEvaluation evaluation)
     {
         var (call, evaluated) = (evaluation.Call, evaluation.Evaluated);
@@ -668,8 +671,15 @@ public sealed partial class Binding
         var failure = acquisition?.Kind ?? BindingFailure.NoApplicableCandidate;
         if (failure != BindingFailure.NoApplicableCandidate && acquisition is { } absent)
         {
+            var records = this.RecordedFailure(call) == BindingFailure.None;
             this.AcquisitionFacts(this.candidateFacts, call, failure, absent.Place, absent.Object);
-            return this.RecordSelection(call, failure); // The selection's one guard (R7-E4 ruling 6, D2).
+            this.RecordSelection(call, failure); // The selection's one guard (R7-E4 ruling 6, D2).
+            if (records)
+            {
+                this.RestOnPart(absent.Place, call);
+            }
+
+            return null;
         }
 
         var argumentCount = PartCount(call);

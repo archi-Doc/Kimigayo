@@ -5,12 +5,18 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 3.5, 7.2.3, 7.7.2, 8.15, 23.1.2 (R6-check H1, DECISIONS BU-84): Binding judges every bare acquisition that moves a Place, from
-// the published columns (S1, a consumed child; S2, a discarded Place) and at closure binding (S3, an omitted capture list's capture);
-// a Place rooted in a prepared parameter records DefaultArgumentMove_Kd, a pair-layer Place its cases. The old analysis's cascades
-// after such a record are gone, and the forms SPEC lets through record nothing (Q14's (d) rows: an element followed in place, a
-// default's Copy, a case-wise Reborrow).
+// the published columns (S1, a consumed child; S2, a discarded Place; S4, the source of a by-value selection an Error left unpublished)
+// and at closure binding (S3, an omitted capture list's capture); a Place rooted in a prepared parameter records DefaultArgumentMove_Kd,
+// a pair-layer Place its cases. The old analysis's cascades after such a record are gone, and the forms SPEC lets through record
+// nothing (Q14's (d) rows: an element followed in place, a default's Copy, a case-wise Reborrow).
 public sealed class TransferJudgmentTest
 {
+    // The by-value selection rows' declarations, ending in the body of `t`, where each row's use is written.
+    private const string OneValueDeclarations = "func takeAI(x: Array<i32>) -> () => ()\nfunc takeDI(d: Dictionary<i64, i32>) -> () => ()\n" +
+        "func takeTA(p: (Array<i32>, i32)) -> () => ()\nfunc idf<T>(value: T) -> T => value@move\nfunc kd64(x: ref/Dictionary<string, i64>) -> () => ()\n" +
+        "func apply(f: (Array<i32>) -> Array<i32>, y: i32) -> () => ()\n" +
+        "func t(c: bool, d: bool, am: Array<i32>, bm: Array<i32>, xs: Array<i32>, bs: Array<string>, dm: Dictionary<i64, i32>, tp: (Array<i32>, i32))\n    ";
+
     [Theory]
     [InlineData("public func main()\n    let text = Text.toString(1)\n    text\n    Console.writeLine(text)\n", "TransferRequired_Kd text repair")]
     [InlineData("public func main()\n    let text = Text.toString(1)\n    let f = func () -> string => text\n    Console.writeLine(f())\n", "TransferRequired_Kd func () -> string => text | The omitted capture list captures text only by Copy; it never infers a Move, a borrow or a Reborrow; TransferRequired_Kd text repair; TransferRequired_Kd f repair")]
@@ -42,7 +48,51 @@ public sealed class TransferJudgmentTest
     // 7.7.2 "each must be Copy", 23.1.2): two Non-Copy parameters, and t beside x's interim limit (PLAN G170), which took the slot first.
     [InlineData("func run(a: string, b: string) -> bool\n    let action = func () => a == b\n    return action()\npublic func main() => ()\n", "TransferRequired_Kd func () => a == b | The omitted capture list captures a only by Copy; it never infers a Move, a borrow or a Reborrow; TransferRequired_Kd func () => a == b | The omitted capture list captures b only by Copy; it never infers a Move, a borrow or a Reborrow")]
     [InlineData("func inspect(text: ref/string) -> i32 => 3\nfunc f<s/T, r/U>(m: s/T, n: r/U, x: T, w: ref/i32 during a, t: string) -> i32\n    s is owner or ref\n    r is owner or ref\n    T is r/i32 during a\n    var g = func () -> i32 => x + inspect(t@ref)\n    return g()\npublic func main() => ()\n", "TransferRequired_Kd func () -> i32 => x + inspect(t@ref) | The omitted capture list captures t only by Copy; it never infers a Move, a borrow or a Reborrow")]
+    [InlineData("func g(c: bool, am: Array<i32>) -> Array<i32> => if c => [2.5] else => am\npublic func main() => ()\n", "TransferRequired_Kd am repair")] // G1566: a declared result's by-value selection.
     public void ABareMoveIsBindingsRecord(string source, string expected) => Assert.Equal(expected, Records(source));
+
+    // SPEC 14.9.2 steps 1 and 3, 10.2, 3.5, 3.4.1, 23.1.2 (DECISIONS BU-84 as amended by G1566, S4): a selection that is one value (a
+    // literal or an owner value of a literal form among its sources, at any depth), or whose given Target is an owner Type, acquires each
+    // source by value, so a bare Non-Copy Place source keeps its own record, once, when an Error left it unpublished (an unselected
+    // call's held join, a conflicting join, a nested one); a Places-only selection's source at an inferred or borrow Target rests on the
+    // Error, a discarded selection's source is not its row's take, an explicit transfer or copy is no bare acquisition, a published
+    // source is S1's alone, and a source its call's selection names as the absent spelling keeps that call's record alone (it rests on
+    // it); a failed call moves nothing, so a later bare acquisition keeps its own record.
+    [Theory]
+    [InlineData("takeAI(if c => [2.5] else => am)", "TransferRequired_Kd am repair")]
+    [InlineData("takeAI(if c => [2 of 2.5] else => am)", "TransferRequired_Kd am repair")]
+    [InlineData("takeAI(if c => [2.5] else => (am))", "TransferRequired_Kd (am) repair")]
+    [InlineData("takeAI(match d\n        true => [2.5]\n        false => am\n    )", "TransferRequired_Kd am repair")]
+    [InlineData("let j = if c => 1 else => am", "TransferRequired_Kd am repair")]
+    [InlineData("takeAI(if c => [2.5] else => (if d => am else => bm))", "TransferRequired_Kd am repair; TransferRequired_Kd bm repair")]
+    [InlineData("takeAI(if c => (if d => [2.5] else => am) else => bm)", "TransferRequired_Kd am repair; TransferRequired_Kd bm repair")]
+    [InlineData("let j = if c => [1] else => (if d => am else => bs)", "TransferRequired_Kd am repair; TransferRequired_Kd bs repair")]
+    [InlineData("takeAI(if c => [2.5] else => (if d => am else => bs))", "TransferRequired_Kd am repair; TransferRequired_Kd bs repair")]
+    [InlineData("apply(func (x: Array<i32>) => if c => [1] else => x, 2.5)", "TransferRequired_Kd x repair")]
+    [InlineData("let x: Array<i32> = if c => am else => bs", "TransferRequired_Kd am repair; TransferRequired_Kd bs repair")] // The misfit is the join's, at the if.
+    [InlineData("let x: Array<i32> = if c => [2.5] else => am", "TransferRequired_Kd am repair")]
+    [InlineData("let r: ref/Array<i32> = if c => [2.5] else => am", "TransferRequired_Kd am repair")]
+    [InlineData("takeAI(if c => [2] else => am)", "TransferRequired_Kd am repair")]
+    [InlineData("takeAI(match d\n        true => [2]\n        false => am\n    )", "TransferRequired_Kd am repair")]
+    [InlineData("let x: Array<i32> = if c => [2] else => am\n    takeAI(if c => [2] else => xs)", "TransferRequired_Kd am repair; TransferRequired_Kd xs repair")]
+    [InlineData("takeAI(if c => [2] else => (if d => am else => bm))", "TransferRequired_Kd am repair; TransferRequired_Kd bm repair")]
+    [InlineData("takeAI(am)", "TransferRequired_Kd am repair")]
+    [InlineData("takeAI(if c => [2] else => am)\n    takeAI(am)", "TransferRequired_Kd am repair; TransferRequired_Kd am repair")]
+    [InlineData("takeAI(if c => [2] else => am)\n    takeAI(am@move)", "TransferRequired_Kd am repair")]
+    [InlineData("takeAI(if c => [2] else => bs)", "TransferRequired_Kd bs repair")] // Beside the call's selection record.
+    [InlineData("takeAI(if c => [2] else => (if d => am else => bs))", "TransferRequired_Kd am repair; TransferRequired_Kd bs repair")]
+    [InlineData("takeAI(if c => [2] else => am, 1)", "TransferRequired_Kd am repair")] // Beside the call's arity record.
+    [InlineData("takeDI(if c => [1: 2.5] else => dm)", "TransferRequired_Kd dm repair")]
+    [InlineData("takeTA(if c => (xs@move, 2.5) else => tp)", "TransferRequired_Kd tp repair")]
+    [InlineData("takeAI(if c => [idf(2.5)] else => am@move)", "")]
+    [InlineData("takeAI(if c => [2.5] else => am@copy)", "")]
+    [InlineData("let j = if c => am else => bs", "")]
+    [InlineData("let r: ref/Array<i32> = if c => am else => bs", "")]
+    [InlineData("kd64(if c => [\"a\": idf(1)] else => [\"b\": true])", "")]
+    [InlineData("apply(func (x) => if c => [1] else => x, 2.5)", "")]
+    [InlineData("takeAI(match d\n        true => [2.5]\n        false\n            if c => am else => bm\n            xs@move\n    )", "")] // Discard-Context takes, lost in the Replaced region.
+    public void AByValueSelectionsSourceUnderAnErrorIsItsOwnRecord(string use, string expected)
+        => Assert.Equal(expected, Records(OneValueDeclarations + use + "\npublic func main() => ()\n"));
 
     // SPEC 4.7.2, 13.5.5 (PLAN G384, resolved by the H5 merge): an index expression denotes an element Place without copying it, and
     // `E@follow` selects the referent, Copying and Moving nothing, so a write and then a read through an exclusive path's element record
