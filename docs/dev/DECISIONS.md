@@ -7517,6 +7517,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     body, as the body's view classes it (`HasLocalRegionIn`), this entry's stated meaning; and a row's every end, operand by operand,
     is one the body's view classes (`ClassedIn`, shared with `ClassifyAtom`; C-400 above). A nested body's region at either end keeps
     the comparison's record.
+  - Amended by R7-M252 as amended by G1480b (PLAN G1813, 2026-12-06): in `InstanceOutlives` a shorter meet's operands are
+    tried by the premises alone and the meet reaches the one decision whole (SPEC 15.3.6), so no longer-end or L1 row is formed for a
+    single operand of it.
 - **R4-M223 A setter's receiver is reserved where it is located (stream Z's Z11, A5-F8's 2d-2, PLAN G396 (1))** (2026-11-20, landing
   with Q-553; Middle, MIR build; Major, no record or acceptance moves; the Middle's independent design and code review ACCEPT WITH
   CONDITIONS) SPEC 13.7.2, 11.3.1. Amends R4-M37's Open "a custom setter's receiver is reserved only at the setter call, not from
@@ -36319,6 +36322,28 @@ Replace with:
     The longer end's test alone without the every-end class (ruling 4: `solved` let a nested longer end through, sec5-biv).
   - **Open.** PLAN G1476 (O-655). The SPEC 15.6.1 gap (C4, D5). Recheck N2: a meet at the shorter end with a local-input operand
     keeps the premises (no program known; one that appears needs the located Unsupported_Kd there).
+  - Amended by G1480b (PLAN G1813, Q-1112, D-1709, 2026-12-06; e54f8a455; the Middle's ruling 1 `artifacts/units/g1480b/m-ruling.md`, G1476
+    r3's B2 `artifacts/units/g1476/design.md` §1.4, its recheck `recheck-r3.md` §3-§4) SPEC 15.3.6: a meet at the shorter end is never
+    split. `InstanceOutlives` tries a shorter meet's operands by the premises alone (the comparison without its row sink,
+    `CallableInstance.Rows` null: J1, a resting end, the required-slot proof, the result-only rule) and, with none proven, hands the
+    meet whole to `LeavesBodyRows`, as `FitOrigin`, the clause check and the result premises already do, so no operand's row stands
+    for the meet (G1480's split row `p outlives w` rejected the valid g1480-split-v). `LeavesBodyRows` instantiates a meet operand by
+    operand (`Instantiated`), and the L1 lift reads a shorter meet's operands (`LiftedShorter`: a required per-call operand becomes its
+    bound, a classed operand stays, any other keeps the comparison's record). `BodyInferenceVariableIn` reads an atom only, so a meet
+    with a body inference variable operand and no operand proven keeps the premises alone until PLAN G1476 (ruling 1 G1 (a)); Open N2
+    now has a program, g1480-split-i, and it gets the located Unsupported_Kd, as N2 states.
+    Moves (Q13, against dev 076672271): g1480-split-v (V) UnprovenOriginRelation_Kd 8:44 -> accepted; b2a-v (V) UnprovenOriginRelation_Kd
+    7:31 -> accepted and b2b-v (V) UnprovenOriginContract_Kd 4:44 -> accepted (R4-M222's operand rows and the L1 lift through a whole
+    meet); b2a-i (I) keeps two UnprovenOriginRelation_Kd records, 7:31 moving to the comparison 9:40 (A5's meet-law edge) and 10:32
+    kept; b2b-i (I) UnprovenOriginContract_Kd 4:44 -> UnprovenOriginRelation_Kd 4:44 (`w outlives static`) plus UnprovenConstraint_Kd
+    4:44 (the conversion's Owned environment, SPEC 7.7.4, an independent failure that rested on the failed comparison); g1480-split-i
+    (I) UnprovenOriginRelation_Kd 8:44 -> the located Unsupported_Kd 8:9, which dev 3b45464e3 (before G1480) gives byte for byte: the
+    split row was G1480's product, so the move restores dev's record (RP17 `artifacts/units/g1480b/rp17/rp17.md`). tw-biv-v (V) is a
+    second Open N2 program (Unsupported_Kd 9:9 on dev and head alike; PLAN G1476 takes tw-biv-v/-i as rows). Class-level moves the
+    design names (`artifacts/units/g1480b/review-impl.md`): a dev-accepted V program of the G1 shape keeps its acceptance only where an
+    operand is proven by premises; a DeferredIn whole-meet row replaces an operand row; an operand neither classed nor required keeps
+    the comparison's record. Every other program of G1476's and G1480's twins, CLI sets
+    and RP17 r2 twins is unchanged. Twins `artifacts/units/g1480b/twins/`, CLI `artifacts/units/g1480b/cli/{base,head}/`.
 - **R7-M253 A path stores its specified bindings as written** (Front, 2026-12-06; O-639 (e) U3, Q-1110, W-494, a882bb79b; behavior-preserving;
   design `artifacts\units\o639-e\design-u3.md` r1.1, its review ACCEPT WITH CONDITIONS, F's OE-7, OE-11 and OE-105) SPEC 8.5.1, 8.5.5, 9.4.4.
   - Adopted: a path's `AssociatedStorage` holds a binding with candidates as written, a Type of its head scope (the Contract's Self and
