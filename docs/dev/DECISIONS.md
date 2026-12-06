@@ -7520,6 +7520,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Amended by R7-M252 as amended by G1480b (PLAN G1813, 2026-12-06): in `InstanceOutlives` a shorter meet's operands are
     tried by the premises alone and the meet reaches the one decision whole (SPEC 15.3.6), so no longer-end or L1 row is formed for a
     single operand of it.
+  - Superseded in part by R7-M257 (PLAN G1476, the owner's O-655 (a), 2026-12-06): "A conjunct whose longer end is no region keeps
+    the premises alone (J1 for a region at the shorter end, below)" no longer holds for a local region of the body or of an enclosing
+    body at the shorter end, or a meet with one there: the conjunct is the body's row, except a shorter end a use reads as its value;
 - **R4-M223 A setter's receiver is reserved where it is located (stream Z's Z11, A5-F8's 2d-2, PLAN G396 (1))** (2026-11-20, landing
   with Q-553; Middle, MIR build; Major, no record or acceptance moves; the Middle's independent design and code review ACCEPT WITH
   CONDITIONS) SPEC 13.7.2, 11.3.1. Amends R4-M37's Open "a custom setter's receiver is reserved only at the setter call, not from
@@ -30400,6 +30403,8 @@ Closure row of `MirCases.Branch`).
   - Amended by R7-M225 (FCR): J2's interim (:30174-30177) reads FormingCallRegion, and NamesOpenRegion is removed; a `let` value is read and carried in turn, so WaitedSolution:274 (cap15) is accepted and q4 and q4vs record `UnprovenOriginRelation_Kd` twice (q4vr, q4vv unchanged); the rejected options' reasons (:30237-30242) held for a forming region only.
   - Amended by R7-M252 (PLAN G1480, 2026-12-05): "`LeavesBodyRows` keeps the one-way form" holds for every region at the shorter
     end but a body inference variable, which leaves a row: RegionChain's test with the shorter end narrowed (SPEC 15.3.7, 15.6.1).
+  - Amended by R7-M257 (PLAN G1476): "`LeavesBodyRows` keeps the one-way form" no longer holds: `LeavesBodyRows` reads RegionChain at
+    both ends, except a shorter end a use reads as its value.
 - **R7-M90 An erasure's deferred Owned part is a Binding obligation, `BindingObligationKind.Owned` (R7-O2 O2-N)** (Middle, 2026-11-22;
   Major; Q-640, D-1050; design `r7-o2-design.md` Revision 4 §9, the owner's O-487 (a); the Front's O2-N implementation review ACCEPT
   WITH CONDITIONS (C-417 14:05), N1 and N5 met; the planning session's decision, no owner question: `BindingObligationKind` is not a
@@ -36347,6 +36352,12 @@ Replace with:
     operand is proven by premises; a DeferredIn whole-meet row replaces an operand row; an operand neither classed nor required keeps
     the comparison's record. Every other program of G1476's and G1480's twins, CLI sets
     and RP17 r2 twins is unchanged. Twins `artifacts/units/g1480b/twins/`, CLI `artifacts/units/g1480b/cli/{base,head}/`.
+  - Superseded in part by R7-M257 (PLAN G1476, the owner's O-655 (a)): its narrowing of the shorter end to a body inference variable
+    (`BodyInferenceVariableIn`, `solved`), its Reason's last sentence, its Rejected "r1's full RegionChain at the shorter end", and its
+    Open items "PLAN G1476 (O-655)", "Recheck N2: a meet at the shorter end with a local-input operand keeps the premises" (closed:
+    tw-biv-v accepted; g1480-split-i and tw-biv-i A5's record at the comparison) and "The SPEC 15.6.1 gap (C4, D5)" (closed: SPEC
+    15.6.1 r5 states the body's relations with a local region "at either end", R4-M222's longer-end rows among them; draft §3 item 3;
+    implementation review N5).
 - **R7-M253 A path stores its specified bindings as written** (Front, 2026-12-06; O-639 (e) U3, Q-1110, W-494, a882bb79b; behavior-preserving;
   design `artifacts\units\o639-e\design-u3.md` r1.1, its review ACCEPT WITH CONDITIONS, F's OE-7, OE-11 and OE-105) SPEC 8.5.1, 8.5.5, 9.4.4.
   - Adopted: a path's `AssociatedStorage` holds a binding with candidates as written, a Type of its head scope (the Contract's Self and
@@ -36417,6 +36428,55 @@ Replace with:
     signatures reach the call's view and the kept reading); a depth bound or a library-layer rule (a second, syntactic copy of termination;
     a user header has the defect too); keying only `retentionContracts` by form (every identified projection still listed and requested);
     reading `Recurs` on the form (no program needs it).
+- **R7-M257 A comparison conjunct with a local region of its body or of an enclosing body at its shorter end, or a meet with one
+  there, is its body's row (PLAN G1476; the owner's O-655 (a))** (Middle, 2026-12-06; Binding; Major, an acceptance mover (Q17 class
+  3); Q-1118, D-1718; design `artifacts/units/g1476/design.md` r3.2, its reviews `review-design.md`, `recheck-r2.md`, `recheck-r3.md`
+  (ACCEPT WITH CONDITIONS), K's SPEC reviews `review-spec-k.md`, `review-spec-k-r2.md`, M's rulings 1-10 `m-ruling.md`, M's RP17 `rp17/rp17.md`, the stop's labels `labels-stop.md`; 4c80dbda8, a89dbd88f, 788ebb795) SPEC
+  15.3.6, 15.3.7, 15.4.4, 15.6.1, 15.6.5. Supersedes in part R7-M252 and R4-M222; amends R7-M89.
+  - **Rule.** RegionChain reads `HasLocalRegionIn` at both ends (a local region of the forming body or of an enclosing body, or a meet
+    with one; a nested body's is none). `LeavesBodyRows` reads it in its guard and in `Row`: a conjunct its premises (J1 first) did not
+    prove is the body's row when RegionChain holds for it, every end staying one the body's view classes (`ClassedIn`, R7-M252). A
+    meet at the shorter end reaches `LeavesBodyRows` whole from every caller and the L1 lift reads its operands (`LiftedShorter`;
+    G1480b's, R7-M252 as amended), so A5's meet law judges its row. A shorter end a use reads as its value (`ReadsAsValue`: a `let`
+    local's region with a candidate, itself or a meet's operand) is no region of the rule, so no row of this rule requires an Origin
+    to outlive it (SPEC 15.6.1: such a relation is not one of the body's relations); the longer end alone decides there, R4-M222's row
+    under O-400 (b)'s gate, until PLAN G1815. `ReadsAsValue` is true for any region with a published value in the use's body (a `let`
+    slot, the layer a `let` Pattern binding or a `for` slot adds, a Subject borrowed in place, an equality-fixed slot of a `let` or `var`
+    local), wider than SPEC 15.6.1's "a `let` local's region with a candidate"; the other classes keep the base's path (the located
+    limit, or UnprovenOriginContract_Kd for an equality slot, which 15.3.6 fixes), so nothing moves (implementation review N2). On the
+    left such a region is read as its slot and the other end decides (letBiv,
+    letLong).
+  - **Reason.** The owner's O-655 (a), verbatim 「O-655 a」, and its adopted rationale (one rule for a region at either end, as O-261
+    Q2 (a) for the longer end and O-363 (a) for a slot); K's Q-K (a) (12-05 19:39): an enclosing body's local region at the shorter
+    end in a Closure body is in the same class. The reasons that no longer hold: R4-M222's "J1 for a region at the shorter end" and
+    R7-M252's "every other region at the shorter end keeps the one-way form until the owner answers O-655", both 15.6.1's literal text
+    before the revision. J1 stays the first step (O-264 Q5 (a)).
+  - **Moves** (Q13; head CLI over `artifacts/units/g1476/twins`, `g1480/cli/progs`, `g1480/cli/sec5/progs`, `g1480b/twins`,
+    `g1480b/rp17` against dev 7468eb6ed, `artifacts/units/g1476/cli/phaseb/`). Rejected -> accepted (V): cmpsVq, encl-var-v,
+    encl-let-v, meet-res-v, tw-biv-v. Record moves (I), each one record at the same site or A5's chain: cmps-var-i
+    (UnprovenOriginContract_Kd 7:71 -> UnprovenOriginRelation_Kd 8:12), order-var-i (8:71 -> 7:48), encl-var-i and encl-let-i
+    (UnprovenOriginContract_Kd -> UnprovenOriginRelation_Kd 8:75), meet-res-i (7:97, the same), msplit-i (Unsupported_Kd 6:5 ->
+    UnprovenOriginRelation_Kd 6:63), tw-biv-i (Unsupported_Kd 9:9 -> UnprovenOriginRelation_Kd 9:44), g1480-split-i (Unsupported_Kd 8:9
+    -> UnprovenOriginRelation_Kd 8:44), tw-m3-i (Unsupported_Kd 8:5 -> UnprovenOriginRelation_Kd 8:40); 14 of 57 CLI programs move, each as design §6
+    reads. Suite rows (M's ruling 7): r5-case's tw-turn, tw-meet, tw-nested (UnprovenOriginContract_Kd 9:53, 8:61, 9:57 -> accepted;
+    V by the revised 15.6.1, I by the text before it); r2-a, r2-b (UnprovenOriginContract_Kd 8:53 -> UnprovenOriginRelation_Kd 9:53, 9:12:
+    the comparison bounds r and the later use's chain o -> r -> static is Unknown where s is owner); PLAN G1584's c11-use-i (the located
+    Unsupported_Kd 9:5 -> UnprovenOriginRelation_Kd 8:5 and 8:51: x.r, a `let` region with no candidate where s is ref, at d's shorter
+    end is in the rule; A5's chains at x.r's own rows; SPEC's own failure, line 8's Refuted relations, stays PLAN G1584's open issue).
+    tw-meetfix-i (M's RP17, CLI only): UnprovenOriginContract_Kd 8:97 -> UnprovenOriginRelation_Kd 8:97 and 10:12 (the
+    same failed requirement `u outlives q` reached as a chain through the meet node at `return y`: a record added on a rejected
+    program, counted by code, +1; M's ruling 10 C1); tw-n1-i, tw-n1-v unchanged (guard rows). m2_b keeps UnprovenOriginContract_Kd at `h@move`; its label names the parameter's well-formedness (`b` outliving the target's omitted outer Origin, no local region at
+    either end) instead of the equality, whose two directions now leave rows (design §6 predicted A5's record; Q13 record selection).
+    Unchanged: leakLet, leakLetVar (Unsupported_Kd 7:71, 8:71), us2s, vlet-i, letBiv, letLong, letLong-i, sec5-var-v/-i, sec5-biv,
+    mixed-x-v/-i, G1480's and G1480b's rows; gate-late-i and gate-lvlv-i stay accepted (PLAN G1815's).
+  - **Rejected.** Two classes per end (`BodyInferenceVariableIn` beside RegionChain); `HasLocalRegion` at the shorter end without the
+    view's classes (review C1); premises alone for a meet at the shorter end (a case for a form; it rejects meet-res-v); meet-short-v/-i
+    as the meet's twins (recheck B1); deferring the never-split fix (M's ruling 2; carved out as G1480b and landed first); (b)'s
+    own-only shorter end (Q-K (a)); an exclusion gate for a nested body's atom (PLAN G1809); a shorter end a use reads as its value
+    under O-400 (b)'s gate alone (r3: leakLetVar was accepted; K's review B1, fix (i)); excluding a conjunct whose longer end is such a
+    region (it rejects letBiv and letLong, K's re-check r2 G1, G2); a "no row" branch for a valued shorter end in this unit (it moves
+    R4-M222's rows, PLAN G1815's, and rejects bivL-v, which SPEC 15.3.7 solves).
+  - **Removes** `BodyInferenceVariableIn` (and its `Binding.OriginClasses.cs` header line) and `solved`.
 - **R7-M258 A refinement's verification holds its ancestors' verifications; an ancestor conformance fails on its own limit**
   (Middle, 2026-12-06; PLAN G1637, G207 (a) (b); amends BU-22's R7-C5 r3 line and R7-M188's scope; Major) SPEC 8.3.2, 8.3.3, 8.6.1,
   8.7.1, 23.1.2. CheckConformance's scope opens before its ancestor loop, so an ancestor's limit joins the refinement's scope, an exact
