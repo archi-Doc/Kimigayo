@@ -39,8 +39,8 @@ public sealed partial class Binding
     // Ordinary members of Origin-bearing containers remain limited; constrained requirements use RequirementItems.
     // An instance member is referenced unbound through its Type (SPEC 7.3).
     private static bool UnsupportedReference(BindingSymbol candidate, bool unbound, BoundType? declaringType)
-        => (candidate.ReceiverIndex >= 0 && !unbound) || candidate.Scope.Owner is ContractKoto || candidate.Scope.Owner.BoundSymbol?.Schema is { Origins.Count: > 0 } ||
-            (candidate.Scope.Owner.BoundSymbol?.Schema is { GenericSlots.Count: > 0 } && !ContainerBound(candidate, declaringType));
+        => (candidate.ReceiverIndex >= 0 && !unbound) || candidate.Scope.Owner is ContractKoto || HirTables.Symbol(candidate.Scope.Owner)?.Schema is { Origins.Count: > 0 } ||
+            (HirTables.Symbol(candidate.Scope.Owner)?.Schema is { GenericSlots.Count: > 0 } && !ContainerBound(candidate, declaringType));
 
     // SV (SPEC 7.3, 23.1.1): a group a reference cannot form, whatever S: a member that is no function, or one UnsupportedReference
     // limits (G1565's arm included). Indexing facts only, so it is judged before any row is tried.
@@ -291,7 +291,7 @@ public sealed partial class Binding
                 {
                     for (var i = 0; i < target.GenericArguments.Count && i < written.TypeArguments.Count; i++)
                     {
-                        if (written.TypeArguments[i].BoundType is { } type && frame.Types[i] is { } bound && SameExceptOmittedOrigins(this.types, type, bound))
+                        if (HirTables.TypeOf(written.TypeArguments[i]) is { } type && frame.Types[i] is { } bound && SameExceptOmittedOrigins(this.types, type, bound))
                         {
                             this.SolveOmittedOrigins(type, bound, use);
                         }
@@ -498,7 +498,7 @@ public sealed partial class Binding
         frame.ClearLengths(CallSlotCount(function));
         for (var i = 0; explicitReference is not null && i < function.GenericArguments.Count; i++)
         {
-            if (function.GenericArguments[i] is not LengthParameterKoto && explicitReference.TypeArguments[i].BoundType is { } written && !OmitsOrigins(written))
+            if (function.GenericArguments[i] is not LengthParameterKoto && HirTables.TypeOf(explicitReference.TypeArguments[i]) is { } written && !OmitsOrigins(written))
             {
                 frame.SetType(i, written);
             }
@@ -595,7 +595,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (explicitReference.TypeArguments[i].BoundType is not { } written)
+            if (HirTables.TypeOf(explicitReference.TypeArguments[i]) is not { } written)
             {
                 return false;
             }
@@ -704,7 +704,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var written = explicitReference?.TypeArguments[i].BoundType;
+                var written = explicitReference is null ? null : HirTables.TypeOf(explicitReference.TypeArguments[i]);
                 if (frame.Types[i] is null)
                 {
                     frame.SetType(i, fromResult.Types[i] ?? written);
@@ -754,7 +754,7 @@ public sealed partial class Binding
         var proof = this.CheckConstraints(function.TypeConstraints, SubstitutionOf(function, container, arguments[..count], lengths.IsEmpty ? default : lengths[..count]), scope, site);
         var clauses = this.TakeUnknownFact(); // The clause list's U fact, for the reference's record.
         var held = this.HoldClause(null); // Each clause list's clause fact (G351a), for the reference's record and its trial's (G352).
-        proof = CombineProof(proof, this.ProveMemberConditions(function.BoundSymbol!, container, scope, site), true);
+        proof = CombineProof(proof, this.ProveMemberConditions(HirTables.Symbol(function)!, container, scope, site), true);
         held = this.HoldClause(held);
         if (container is not null)
         {

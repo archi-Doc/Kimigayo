@@ -33,7 +33,7 @@ public sealed partial class Binding
     private static ArgumentPart Core(in ArgumentPart part) => part.Node is { } node ? KotoHelper.UnwrapParentheses(node) : part;
 
     // The part's bound Type, as its node holds it (ArgumentTypeAt reads a `let` region over it as its value), or its prepared Type.
-    private static BoundType? BoundTypeOf(in ArgumentPart part) => part.Node is { } node ? node.BoundType : part.PreparedType;
+    private static BoundType? BoundTypeOf(in ArgumentPart part) => part.Node is { } node ? HirTables.TypeOf(node) : part.PreparedType;
 
     // The part's own binding failure.
     private static BindingFailure FailureOf(in ArgumentPart part) => part.Node is { } node ? node.BindingFailure : BindingFailure.None;

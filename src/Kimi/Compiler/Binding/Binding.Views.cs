@@ -11,7 +11,7 @@ public sealed partial class Binding
 
     internal InvocationKoto? ViewRangeCall(Koto node)
         => KotoHelper.UnwrapParentheses(node) is IndexKoto { BindingState: BindingState.Resolved } index &&
-            this.viewRangeCalls.TryGetValue(index, out var call) && call.BindingState == BindingState.Resolved ? call : null;
+            this.viewRangeCalls.TryGetValue(index, out var call) && HirTables.State(call) == BindingState.Resolved ? call : null;
 
     // `core` is the receiver's terminal (BindElement's; SPEC 3.4.3, 4.8.4).
     private bool TryBindViewSelection(IndexKoto source, BindingScope scope, BoundType? core, out BoundType? result)
@@ -48,7 +48,7 @@ public sealed partial class Binding
             }
         }
 
-        result = Complete(source, range ? shared?.BoundType : this.LentElement(shared));
+        result = Complete(source, range ? (shared is null ? null : HirTables.TypeOf(shared)) : this.LentElement(shared));
         return true;
     }
 

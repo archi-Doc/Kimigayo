@@ -232,7 +232,7 @@ public sealed partial class Binding
                 }
 
                 return !unsolved.IsEmpty &&
-                    (this.Signature.ResultHoldsEverySlot || (this.Function.BoundSymbol?.Type is { } result && this.Binding.MentionsSlots(result, this.SlotOwner, unsolved)));
+                    (this.Signature.ResultHoldsEverySlot || (HirTables.Symbol(this.Function)?.Type is { } result && this.Binding.MentionsSlots(result, this.SlotOwner, unsolved)));
             }
             finally
             {
@@ -481,7 +481,7 @@ public sealed partial class Binding
             var closedOwner = this.DeclaringType is { } declaringType
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
             var bindings = new CandidateBindings(
-                function, function.BoundSymbol!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, unbound, constructor);
+                function, HirTables.Symbol(function)!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, unbound, constructor);
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
             // The trial's alone until R7-C2 (b) (PLAN G375); a requirement candidate's under the Contract reference it is tried under (SPEC 8.6.4).
@@ -523,13 +523,13 @@ public sealed partial class Binding
                 this.FitsCallable(node, instantiated))
             {
                 binding.InstantiateOpenOrigins(this.Frame, CallOwnSlots(this.Function).Count, argument, type);
-                operation = new(argument, node.BoundType, instantiated, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
+                operation = new(argument, HirTables.TypeOf(node), instantiated, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
                 return CandidateApplicability.Applicable;
             }
 
             if (binding.PerCallStandIn(type, argument, type) is { } standIn && this.FitsCallable(node, standIn))
             {
-                operation = new(argument, node.BoundType, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure, MissingOrigin: true);
+                operation = new(argument, HirTables.TypeOf(node), type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure, MissingOrigin: true);
                 return CandidateApplicability.Applicable;
             }
 
@@ -544,9 +544,9 @@ public sealed partial class Binding
         private readonly bool FitsCallable(Koto node, BoundType type)
         {
             var binding = this.Binding;
-            if (node.BoundType is not { } actual)
+            if (HirTables.TypeOf(node) is not { } actual)
             {
-                return binding.FunctionGroupFits(node, node.BoundSymbol!, type, this.Scope);
+                return binding.FunctionGroupFits(node, HirTables.Symbol(node)!, type, this.Scope);
             }
 
             return binding.ErasureSignatureFits(actual, type, node);

@@ -332,7 +332,7 @@ public sealed partial class Binding
         var function = solution.Function;
         var declaringType = solution.DeclaringType;
         if (expected is null ||
-            (function.IsConstructor && declaringType is not null ? this.SelfType(declaringType.Symbol!) : function.BoundSymbol?.Type) is not { } returnPattern)
+            (function.IsConstructor && declaringType is not null ? this.SelfType(declaringType.Symbol!) : HirTables.Symbol(function)?.Type) is not { } returnPattern)
         {
             return true;
         }
@@ -447,16 +447,16 @@ public sealed partial class Binding
             // SPEC 9.5: an unqualified written Name never selects a member that needs a receiver. A pinned call has no written Name, so
             // the rule does not apply to it (DECISIONS R7-M210).
             var name = call.Method is { } written ? generic?.Identifier ?? KotoHelper.UnwrapParentheses(written) : null;
-            if (receiver is null && function.BoundSymbol!.ReceiverIndex >= 0 && name is not (null or MemberAccessKoto))
+            if (receiver is null && HirTables.Symbol(function)!.ReceiverIndex >= 0 && name is not (null or MemberAccessKoto))
             {
                 return CandidateApplicability.Inapplicable;
             }
 
-            var receiverSlot = receiver is null ? -1 : function.BoundSymbol!.ReceiverIndex;
+            var receiverSlot = receiver is null ? -1 : HirTables.Symbol(function)!.ReceiverIndex;
             var receiverPath = receiver is not null && name is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) ? selection.Path : null;
             if (receiver is not null)
             {
-                if (receiverSlot < 0 || receiver.BoundType is not { } receiverType)
+                if (receiverSlot < 0 || HirTables.TypeOf(receiver) is not { } receiverType)
                 {
                     return CandidateApplicability.Inapplicable;
                 }
@@ -556,7 +556,7 @@ public sealed partial class Binding
                 if (!this.AdaptInput(
                         receiver!,
                         FixedPattern.Open(requiredReceiver),
-                        receiver!.BoundType!,
+                        HirTables.TypeOf(receiver!)!,
                         scope,
                         receiverPath,
                         declaringType,
@@ -570,7 +570,7 @@ public sealed partial class Binding
                     return CandidateApplicability.Inapplicable;
                 }
 
-                operations[^1] = new(receiver, receiver.BoundType, requiredReceiver, kind, quality, receiverPath, receiverSlot, AdaptedType: adaptedReceiver);
+                operations[^1] = new(receiver, HirTables.TypeOf(receiver!), requiredReceiver, kind, quality, receiverPath, receiverSlot, AdaptedType: adaptedReceiver);
             }
 
             var ordinaryPasses = contextualInputs ? 2 : 1;
@@ -809,7 +809,7 @@ public sealed partial class Binding
 
             solution.CompleteOperationTypes(operations);
 
-            var resultPattern = function.IsConstructor && declaringType is not null ? this.SelfType(declaringType.Symbol!) : function.BoundSymbol!.Type;
+            var resultPattern = function.IsConstructor && declaringType is not null ? this.SelfType(declaringType.Symbol!) : HirTables.Symbol(function)!.Type;
             var resultMark = this.unformedWrites;
             var result = resultPattern is not null ? solution.Type(resultPattern) : null;
             if (result is not null && !this.ProveTypeLengths(result, scope.Function))
@@ -855,7 +855,7 @@ public sealed partial class Binding
             // binding decides, reads the split without its case.
             this.premiseReadsSplit = proof == ConstraintProof.Unknown && (splitDecided || this.SelectsUnformed(frame.Selectors[..CallSlotCount(function)]));
 
-            var failure = ClauseFailure(this.TakeTrialClause(call), function.BoundSymbol); // The trial's clause fact, before a later proof's.
+            var failure = ClauseFailure(this.TakeTrialClause(call), HirTables.Symbol(function)); // The trial's clause fact, before a later proof's.
             if (proof is ConstraintProof.Refuted or ConstraintProof.Unknown && !waitingCallables && solution.PerCallCallables(operations))
             {
                 proof = ConstraintProof.Proven;
@@ -1055,5 +1055,5 @@ public sealed partial class Binding
     // candidate's expected Type, once per distinct Type.
     private bool ClassifiedResultOpen(BoundType? expected, InvocationKoto call, FunctionKoto function, SlotSet unbound)
         => expected is null && this.AtClassifiedPosition(call, CallableTarget(call)) &&
-            (function.IsConstructor || (function.BoundSymbol?.Type is { } result && this.MentionsSlots(result, CallSlotOwner(function), unbound)));
+            (function.IsConstructor || (HirTables.Symbol(function)?.Type is { } result && this.MentionsSlots(result, CallSlotOwner(function), unbound)));
 }

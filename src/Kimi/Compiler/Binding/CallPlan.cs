@@ -59,7 +59,7 @@ internal readonly record struct DefaultDecl(FunctionKoto Function, int Index)
     internal static DefaultDecl Of(in BoundDefaultArgument argument) => Of(argument.Parameter);
 
     // P_i, the declared Type of parameter i.
-    internal BoundType Parameter(int i) => this.Function.Parameters[i].Type.BoundType!;
+    internal BoundType Parameter(int i) => HirTables.TypeOf(this.Function.Parameters[i].Type)!;
 }
 
 /// <summary>The committed callee and argument mapping of one call; storage is reused when the same call is rebound.</summary>
@@ -122,7 +122,7 @@ public sealed class CallPlan
     /// <summary>Gets the invoked callable value of a value call.</summary>
     public Koto CalleeValue => this.Kind == CalleeKind.Value ? this.receiver! : null!;
 
-    public BoundType CalleeType => this.CalleeValue.BoundType!;
+    public BoundType CalleeType => HirTables.TypeOf(this.CalleeValue)!;
 
     /// <summary>Gets a value call's signature after argument instantiation.</summary>
     public BoundType Signature { get; private set; } = null!;
@@ -255,7 +255,7 @@ public sealed class CallPlan
     internal static Koto? Called(Binding binding, Koto node, int ordinal = 0) => node switch
     {
         InvocationKoto invocation => ordinal == 0 && binding.CallOf(invocation) is { } call ? binding.Library.PresentedTarget(call.Target).Declaration : null,
-        MemberAccessKoto or IdentifierNameKoto when node.BoundSymbol?.Property is not null =>
+        MemberAccessKoto or IdentifierNameKoto when HirTables.Symbol(node)?.Property is not null =>
             Of(binding, node, ordinal)?.Target.Declaration is FunctionKoto view && HirTables.Accessor(view)?.Declaration is { } accessor ? accessor : null,
         _ => null,
     };
@@ -266,7 +266,7 @@ public sealed class CallPlan
     /// <param name="accessor">An accessor with a body.</param>
     /// <returns>The executing function's symbol.</returns>
     internal static BindingSymbol Accessor(Binding binding, PropertyAccessorKoto accessor)
-        => binding.AccessorFunction(Binding.Accessor(accessor)).BoundSymbol!;
+        => HirTables.Symbol(binding.AccessorFunction(Binding.Accessor(accessor)))!;
 
     /// <summary>Gets how a call of a function is selected (SPEC 6.4.6, 8.4): a virtual slot dispatches on its receiver's Type, a requirement
     /// to its conforming Type's witness, any other function is called directly.</summary>

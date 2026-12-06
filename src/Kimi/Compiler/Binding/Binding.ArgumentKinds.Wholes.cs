@@ -48,7 +48,7 @@ public sealed partial class Binding
     }
 
     private static bool HoldsNeverPart(Koto part)
-        => ReferenceEquals(part.BoundType, BoundType.Never) || HoldsNever(KotoHelper.UnwrapParentheses(part));
+        => ReferenceEquals(HirTables.TypeOf(part), BoundType.Never) || HoldsNever(KotoHelper.UnwrapParentheses(part));
 
     // One aggregate's skeleton at its place: the shape's family; a list literal's length at a fill's or fixed array's; `known`'s
     // family, as a call-argument literal fits it (ProbeAggregateArgument).

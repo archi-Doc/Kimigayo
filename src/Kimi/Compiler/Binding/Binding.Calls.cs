@@ -80,7 +80,7 @@ public sealed partial class Binding
                 this.BindType(syntax, scope);
             }
 
-            evaluation.ExplicitTypes[i] = evaluation.ExplicitLengths[i] is null ? syntax.BoundType : null;
+            evaluation.ExplicitTypes[i] = evaluation.ExplicitLengths[i] is null ? HirTables.TypeOf(syntax) : null;
         }
 
         return true;
@@ -142,10 +142,10 @@ public sealed partial class Binding
         else
         {
             this.BindNode(callee, scope);
-            group = callee.BoundSymbol;
+            group = HirTables.Symbol(callee);
             var inner = KotoHelper.UnwrapParentheses(callee);
             var named = inner is GenericsKoto { Identifier: var identifier } ? identifier : inner;
-            if (callee is ParenthesizedKoto && named is IdentifierNameKoto or MemberAccessKoto && named.BoundSymbol is { Kind: BindingSymbolKind.Function } function)
+            if (callee is ParenthesizedKoto && named is IdentifierNameKoto or MemberAccessKoto && HirTables.Symbol(named) is { Kind: BindingSymbolKind.Function } function)
             {
                 // SPEC 12.5.2: parentheses stay part of a referenced function name, so `(f)(1)` is the call `f(1)`; a member is
                 // selected again as a callee, with its receiver.
@@ -171,7 +171,7 @@ public sealed partial class Binding
         IdentityClasses? read = null; // the callable rows' reading (TryCallable), which a not-callable record reads (ReadIdentityLimit)
         if (callee is InvocationKoto || group?.Kind != BindingSymbolKind.Function)
         {
-            var callableType = callee is InvocationKoto || group is null ? callee.BoundType : this.BindReference(callee, group, scope);
+            var callableType = callee is InvocationKoto || group is null ? HirTables.TypeOf(callee) : this.BindReference(callee, group, scope);
             var several = false;
             BoundType signature = null!;
             var receiverKind = SemanticsKind.Owner;
@@ -260,8 +260,8 @@ public sealed partial class Binding
         // A written callee's publication; a pinned call has none (DECISIONS R7-M210).
         if (callee is { } written)
         {
-            written.BoundSymbol = group;
-            written.BindingState = ResolvedState(written.BindingState);
+            HirTables.WriteSymbol(written, group);
+            HirTables.WriteState(written, ResolvedState(HirTables.State(written)));
             if (this.GatheredGroupFails(written, candidates))
             {
                 this.candidateScratch.Return(evaluated, clearArray: true); // NamedCandidates' rows; RentEvaluation rented nothing yet
@@ -570,27 +570,27 @@ public sealed partial class Binding
         // A written callee's publication (DECISIONS R7-M210).
         if (callee is { } written)
         {
-            written.BoundSymbol = symbol;
-            written.BindingState = ResolvedState(written.BindingState);
+            HirTables.WriteSymbol(written, symbol);
+            HirTables.WriteState(written, ResolvedState(HirTables.State(written)));
             if (written is MemberAccessKoto selectedMember)
             {
-                selectedMember.Right.BoundSymbol = symbol;
+                HirTables.WriteSymbol(selectedMember.Right, symbol);
             }
         }
 
         if (evaluation.Generic is { } generic)
         {
-            generic.BoundSymbol = symbol;
-            generic.BindingState = ResolvedState(generic.BindingState);
+            HirTables.WriteSymbol(generic, symbol);
+            HirTables.WriteState(generic, ResolvedState(HirTables.State(generic)));
         }
 
         for (var wrapper = call.Method; wrapper is ParenthesizedKoto parentheses; wrapper = parentheses.Operand)
         {
-            wrapper.BoundSymbol = symbol;
-            wrapper.BindingState = ResolvedState(wrapper.BindingState);
+            HirTables.WriteSymbol(wrapper, symbol);
+            HirTables.WriteState(wrapper, ResolvedState(HirTables.State(wrapper)));
         }
 
-        call.BoundSymbol = symbol;
+        HirTables.WriteSymbol(call, symbol);
         if (selected.IsConstructor)
         {
             result = selectedType!;

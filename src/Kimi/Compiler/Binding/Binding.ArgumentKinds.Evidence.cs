@@ -307,7 +307,7 @@ public sealed partial class Binding
         // An anonymous function: once bound, its Type at any pattern but a Function Type (where its signature meets the pattern after
         // selection); always the Types its header writes, at a pattern with a call signature.
         private bool InferAnonymous(BoundType pattern, Koto part, FunctionKoto closure)
-            => (closure.BoundType is not { } actual || pattern.Kind == BoundTypeKind.Function || this.InferAdapted(pattern, actual, part)) &&
+            => (HirTables.TypeOf(closure) is not { } actual || pattern.Kind == BoundTypeKind.Function || this.InferAdapted(pattern, actual, part)) &&
                 (!this.Binding.TryCallable(pattern, this.Binding.ConstraintScope(this.Binder), out var header, out _) ||
                 this.InferClosureHeader(header, closure));
 
@@ -804,7 +804,7 @@ public sealed partial class Binding
         // SPEC 4.6.2: a literal-only boundary still unbound takes the other boundary's integer Type, else i32 (rules 2 and 3).
         private readonly Koto? DefaultBoundary(Koto? boundary, Koto? other, BoundType pattern, BoundType omitted, SlotSet unsolved, ref bool applied)
         {
-            if (boundary is null || !IsLiteralOnlyPosition(boundary) || boundary.BoundType is not null || !this.Binding.MentionsSlots(pattern, this.SlotOwner, unsolved))
+            if (boundary is null || !IsLiteralOnlyPosition(boundary) || HirTables.TypeOf(boundary) is not null || !this.Binding.MentionsSlots(pattern, this.SlotOwner, unsolved))
             {
                 return null;
             }
