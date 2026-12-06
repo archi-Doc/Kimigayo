@@ -211,7 +211,7 @@ public sealed partial class Binding
     // whose projection chain repeats an associated declaration (Recurs: `associate Next is Mk`) is not walked, a subject just below an
     // own recursing Type included (an own `T.(Mk).Next.(Mk).Next` skips `T.(Mk).Next.(Mk).Next.(Mk).F`): its rows are those of its
     // first occurrence, Self one link deeper, so the walk is finite (probed for raw writers; an Origin writer at such a level is
-    // unprobed). O-639 (e) S1-R (SPEC 8.2.3; PLAN G1810): a reached Type is walked only when its form in the callee's view (ClassForm in
+    // unprobed). O-639 (e) S1-R (SPEC 8.2.3; DECISIONS R7-M255): a reached Type is walked only when its form in the callee's view (ClassForm in
     // its constraint scope, its Completion discarded) is new (retentionForms, the form's one reader here and the set's key only: no form
     // leaves the walk): a Type the view identifies with a walked one has the class's rows (FirstRows) and its signatures are the walked
     // one's in every view that reads them. So the walk skips same-form duplicates, and with them the signatures Recurs leaves out for an
@@ -271,6 +271,7 @@ public sealed partial class Binding
             {
                 // A Type rooted in no parameter has no row (a closed proposition is never a premise); one the callee's view identifies
                 // with a walked Type has its rows and signatures (SPEC 8.2.3: FirstRows reads the class's rows).
+                // The form is claimed after the two skip tests, so a Type the walk skips claims none (F's OE-110).
                 continue;
             }
 

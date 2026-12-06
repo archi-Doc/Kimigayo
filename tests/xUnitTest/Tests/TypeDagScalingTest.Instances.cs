@@ -405,7 +405,7 @@ public partial class TypeDagScalingTest
 
     public partial class AllocationTests
     {
-        // O-639 (e) S1-R (PLAN G1810; SPEC 15.6.4, 8.2.3): the callables `b.get()`'s premises hand get's body (HandedSignatures) under k
+        // O-639 (e) S1-R (DECISIONS R7-M255; SPEC 15.6.4, 8.2.3): the callables `b.get()`'s premises hand get's body (HandedSignatures) under k
         // user Contracts `A{i}<Rhs>` whose Output P makes Self: get's walk reaches `T.(A{i}<T>).Output` through each requirement
         // signature, each identical to T in get's view, so it walks T once and hands each signature once. At k = 2 and 4, the cold call's
         // allocation, and the identity work it adds (IdentityMateWork + ClosureIndexWork) with the Types it interns, each at most 3 times
