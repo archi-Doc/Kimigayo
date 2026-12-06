@@ -40924,7 +40924,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       --results-dir: " -> "Invalid path: '': ", 2 (the JSON form's errors entry alike); on Windows a word of spaces and a word whose full path passes the host's limit at every path word, as these; an empty input word (`build ""`, `test ""`,
       `check --Format json ""`'s `ProjectLoadFailed_Kd` note): the host's text -> the same form. Unchanged: an ill-formed invocation
       directory, an input word holding a name-set character (R9-M32's record) and a path option's name no file can have (PLAN
-      G1735).
+      G1735). Amended by PLAN G1735 (R9-M32's G1735 amendment): `FullPath` judges a word's names before the host's refusal.
     - Tests: `SolutionInputTest.APathTheHostCannotMakeFullIsTheCommandsInputError` (the empty word and a NUL; Windows: a word of
       spaces and a name past the length limit; `FullPath`, and `ResolveInputPath` but for the NUL, which R9-M32's record judges
       first; fail-first: the host's exception left `FullPath`); `CommandExecutionTest.ACommandFailsByItsInputItsToolchainOrItsOwnFault`
@@ -41883,6 +41883,25 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     record, by R9-M12's `IsReadFailure`, for what the set does not decide" reads through `Solution.FullPath` for the host's refusal
     to make the word full (the empty word, a name past the host's length limit): "Invalid path: '<word>': " and the host's text. An
     attribute read's failure keeps the host's text alone (`ResolveInputPath`).
+  - Amended by PLAN G1735 (R9, Q-1116, 2026-12-06; Major; the owner's O-660 (A); design `artifacts\units\r9-g1735\design.md`;
+    commit 9da9df0b0): the input word's naming record is `Solution.FullPath`'s, every path word's (R9-M12's G1624 list): a path option's
+    word or `run`'s executable holding a name no file on this host can have is the command's Input error, decided before any host
+    call; `Resolve` keeps its `FullPath` call, so an input's record and order are unchanged. A NUL inside the word's root still
+    reaches the host's refusal (R9-M12's G1760 amendment).
+    - Moves (Q13; the design's §4): acceptance, `test --list` (and `--allow-empty` with no selected case) with such a
+      `--results-dir`, `"R|x"` or `"Rx:s"`: 0 -> 2; exit, a `test` run with it: 3 -> 2, nothing stored; records, a `test`'s load and
+      check records (`ProjectLoadFailed_Kd`, the check's Language records) and `build --Native`'s load records
+      (`ProjectLoadFailed_Kd`), dropped behind the record because that work no longer runs (IMPL 20.3), counted by code; text at
+      exit 1, `build --Native`'s pair (the native build's OS text), `build --Manifest`, `run "a|b.exe"`, `toolchain verify --Report`
+      (`"a|b.txt"`, the OS text naming Kimi's temporary file; `"r.txt:s"`, now writing nothing), tatara's NUL lines (G1760's
+      "Null character in path." text) and the other `:` forms outside `test`. No `Unsupported_Kd` or `InternalInvariant_Kd` moves,
+      no Language error is added and nothing moves on a valid program.
+    - Tests: `SolutionInputTest.AWordNamingNoFileIsItsOwnInputError` (`FullPath` beside `ResolveInputPath`) and
+      `APathTheHostCannotMakeFullIsTheCommandsInputError` (its NUL row is now the former's; a Windows row with a NUL in a UNC root);
+      `CommandExecutionTest.ACommandFailsByItsInputItsToolchainOrItsOwnFault` rows "report name" and "run name";
+      `TestProtocolTest.EachIndependentOptionFailureIsItsOwnMessage`'s `--results-dir "R<NUL>x"` row.
+    - Rejected: (B), the work's failure (two rules for one word kind; `run`'s `.exe`, an input, would need a check of its own; f5's
+      text names Kimi's temporary file); a check per caller (a second copy of the rule).
 - **R9-M33 A graph's source reads are established by the front end (PLAN G1702)** (Middle, 2026-12-03; Q-1032; Major; under the
   owner's O-635 (A), IMPL 20.1, 20.5 and SPEC 18.4.2, 18.4.3, 23.1.2, 23.2.1, 23.2.2; amends R9-M12's G1010 and G1624 bullets and
   closes R9-M27's known limit)
