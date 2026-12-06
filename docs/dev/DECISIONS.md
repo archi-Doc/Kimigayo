@@ -36282,6 +36282,23 @@ Replace with:
     The longer end's test alone without the every-end class (ruling 4: `solved` let a nested longer end through, sec5-biv).
   - **Open.** PLAN G1476 (O-655). The SPEC 15.6.1 gap (C4, D5). Recheck N2: a meet at the shorter end with a local-input operand
     keeps the premises (no program known; one that appears needs the located Unsupported_Kd there).
+- **R7-M253 A path stores its specified bindings as written** (Front, 2026-12-06; O-639 (e) U3, Q-1110, W-494, a882bb79b; behavior-preserving;
+  design `artifacts\units\o639-e\design-u3.md` r1.1, its review ACCEPT WITH CONDITIONS, F's OE-7, OE-11 and OE-105) SPEC 8.5.1, 8.5.5, 9.4.4.
+  - Adopted: a path's `AssociatedStorage` holds a binding with candidates as written, a Type of its head scope (the Contract's Self and
+    bound reference substituted, nothing normalized): its specification, which the binding publishes (`AssociatedBinding.Specification`,
+    the first candidate a block's or the Type's `associate` clause wrote), else its first candidate, an identity Constraint of the Contract
+    or an ancestor. One member, `StoredBinding`, says what each of the three writers stores (PrepareAssociatedBindings, inside the
+    conformance's consultation frame; the post-inference pass; the inherited verification). Iterator's `LentItem(step) is Item` is an
+    obligation of a path that specifies `LentItem` (8.5.1): FormBinding's agreement and the conformance's clause proof check it, and the
+    path stores the specification. The agreement checks normalize the stored Types in the pair's overlap scope; CheckConformance's access
+    test judges the binding in the conformance scope (`ResolveAssociated`), as the selection (`ResolveAssociated`, `SelectedBindings`)
+    still reads it. An inferred binding (inference, extraction and decomposition stay in the conformance scope until AD) and an inherited
+    path's (until A2) are stored as resolved.
+  - Rejected: storing the binding normalized in the conformance scope (a representative choice that the head scope cannot read back);
+    `Candidates[0]` as written (Iterator's constraint would be a second binding); reordering the candidates or dropping the Contract's
+    identity Constraint from them (records on failing programs move); a second storage beside the normalized one; the access test reading
+    the stored Type, as written (Access records move) or normalized (normalization is not canonical, so it can judge another spelling than
+    the binding's `Result`).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
