@@ -245,6 +245,7 @@ public class ArchitectureRulesTest
         "Binding.ConstructorValidation.cs:AnswersFixedConstruction=1 key",
         "Binding.ConstructorValidation.cs:KeepsWaitingContexts=1 sufficient",
         "Binding.ConstructorValidation.cs:StableConstructionPremises=1 sufficient",
+        "Binding.ContractAgreement.cs:AssociatedTypesAgree=1 sufficient",
         "Binding.ContractAgreement.cs:DisjointConformanceFacts=1 declared",
         "Binding.ContractAgreement.cs:DisjointConformanceFacts=1 key",
         "Binding.ContractMatching.cs:ProveSpecification=1 declared",
@@ -740,7 +741,7 @@ public class ArchitectureRulesTest
     // record writer refuses, over the reading its own answer read, and a judge in the proof channel; no reader or search step does,
     // except HandedSignatures' in-pass verdict over a cut walk (Retention, G1406-65 11b). RefuseProof's callers are ReadIdentityLimit
     // and TypeHeightLimit alone. A further caller fails here until its row is reviewed.
-    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.cs=2;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=3;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractSolver.Rows.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
+    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.cs=2;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=3;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=1;Binding.ContractSolver.Rows.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
     // R9-M37 (R9 G1733 (S)-op-1, op-2; R7-M214): the argument binder reads a call's positions only through PartAt and PartCount
     // (Binding.ArgumentParts.cs), so a prepared position is a part on every binder path; ArgumentNodes is read elsewhere in Binding only
     // by a call's creators and by readers that see written calls (design-op1.md P2.2.1, group C).

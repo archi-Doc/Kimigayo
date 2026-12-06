@@ -1165,6 +1165,14 @@ internal sealed class BindingScope(Koto owner)
     // the reading is decided; kept with this scope and reset with it each pass, so a warm pass forms none.
     internal BindingScope EvaluatedPremises => this.evaluatedPremises ??= new(this.Owner) { Parent = this, Function = this.Function };
 
+    // The head scope of the chain that starts at this scope (Binding.AssociatedTypes.Specification's HeadScope; O-639 (e) A1a), created
+    // at its first read and kept with this scope, refilled at its first read after this scope's Reset, which clears HeadFilled (every
+    // pass resets a node scope, and a path's scope in its ResetPass): the one freshness rule. Not a link (no LinkVersion): the head is a
+    // parentless scope of its own.
+    internal BindingScope? Head { get; set; }
+
+    internal bool HeadFilled { get; set; }
+
     internal BoundConformancePath? ConformancePath
     {
         get => this.conformancePath;
@@ -1183,6 +1191,7 @@ internal sealed class BindingScope(Koto owner)
         this.OriginSets?.Clear();
         this.Constraints?.Reset();
         this.evaluatedPremises?.Reset();
+        this.HeadFilled = false;
     }
 
     private void Link<T>(ref T? field, T? value)

@@ -22,11 +22,22 @@ namespace Kimi.Compiler;
 //   inherited paths) and A3 (references with Type arguments).
 // - Prohibitions: no judgment (ProveConformance, ProveConstraint, PathConditions, RequestCapability, SameConformanceType,
 //   NormalizeProof*, IsGenericInteger), no class form, no collision verdict, no mode parameter, no second copy of the pattern test.
+// Head scopes (SPEC 8.2.3 Projections as revised (4), 8.9.2 (14b); O-639 (e) A1a, DECISIONS R7-M<h>): HeadScope, the head premises of a
+// scope chain (a path's conditions and the Type's Constraints: identity and Semantics atoms, and connectives over identity atoms) in a
+// parentless view owned by the Type's declaration, kept on the chain's start (BindingScope.Head); JointHeadScope, a pair's two heads
+// and, where two references meet, their collision substitution, kept on the pair's left path. No judgment enters a head: a Contract,
+// capability or Callable atom is no head premise, and no derived supply is read. Reader: ContractAgreement's AssociatedTypesAgree.
 public sealed partial class Binding
 {
     // SelectedBindings appends at the list's end; its caller takes the count before the call and removes that range after reading it,
     // so a nested call (through ResolveAssociated, or BindingGrounds' Add) leaves the list as it found it.
     private readonly List<BoundType> bindingScratch = new();
+
+    // Whether `fact` is an identity atom or a connective (and, or, not) over identity atoms only: HeadPremise's third arm and the operands
+    // ContractAgreement's HeadReading reads.
+    private static bool IdentityConnective(BoundConstraint fact)
+        => fact.Kind == ConstraintKind.TypeIdentity ||
+            (fact.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not && IdentityConnective(fact.Left!) && (fact.Right is null || IdentityConnective(fact.Right)));
 
     // SPEC 8.6.1 (DECISIONS BU-50): what a projection names before its subject substitutes it, asked in the owner declaration's scope, one
     // outcome for every subject. Finality is independence of scope: a Type found there is the answer, since the declaration's premises are
@@ -121,6 +132,102 @@ public sealed partial class Binding
                 return;
             }
         }
+    }
+
+    // Head scopes (the file's header). SPEC 8.2.3 Projections (revised (4): path heads), 8.5.5, 8.9.2 (14b): the head scope of the scope
+    // chain from `start`, a view of its own (no parent). `start` is a conformance path's scope (the path's head scope), owned by the Type's
+    // declaration, the head's Owner.
+    // - Premises: the head premises (HeadPremise) among the direct facts of the chain from `start` to its root: a path's conditions (an
+    //   inherited path's substituted conditions on its own scope; a block's on the block scope) and the Type's Constraints with its
+    //   enclosing declarations' (D: 8.2.3's nominal row); no other scope of the chain holds a Constraint. Never a derived supply
+    //   (DerivedFacts), and never a Contract, capability or Callable atom, which are judgments.
+    // - Origin relations: D's `origin` relations are no fact; they reach the head through its Owner, where the classes decide the Origin
+    //   attribute (OriginsAgree at the table's Owner).
+    // - Its Types are compared by HeadIdentityProven alone; its projection nodes ground through SelectedBindings, each path's bindings as
+    //   stored (written).
+    // Kept on `start` (Head) and refilled in place at its first read after `start`'s Reset: a warm pass allocates nothing.
+    private BindingScope HeadScope(BindingScope start)
+    {
+        var scope = start.Head ??= new BindingScope(start.Owner, start.Owner); // the limit is the Type's (SPEC 8.3.3)
+        if (start.HeadFilled)
+        {
+            return scope;
+        }
+
+        start.HeadFilled = true;
+        scope.Reset();
+        scope.Parent = null;
+        var environment = scope.Constraints ??= new();
+        for (var current = start; current is not null; current = current.Parent)
+        {
+            this.AddHeadPremises(environment, current);
+        }
+
+        return scope;
+    }
+
+    // The head premises among `scope`'s direct facts, added to `environment` (HeadScope's chain, JointHeadScope's overlap).
+    private void AddHeadPremises(ConstraintEnvironment environment, BindingScope? scope)
+    {
+        if (scope?.Constraints is not { } facts)
+        {
+            return;
+        }
+
+        foreach (var fact in facts.DirectFacts)
+        {
+            if (this.HeadPremise(fact) is { } premise)
+            {
+                this.AddConstraintFact(environment, premise);
+            }
+        }
+    }
+
+    // A head premise (SPEC 8.2.3 revised (4), 8.3.4, 8.9.1 step 1 and 8.9.2 (14b) as revised): an identity or Semantics atom as written;
+    // a Semantics premise written with and, or or not over one subject as the one Semantics atom of its admitted set (SemanticsPremise,
+    // SemanticsSet, as ProveProposition reads it), so DisjointConformanceFacts, which compares Semantics atoms by mask, reads it; a
+    // connective all of whose atoms are identity atoms (IdentityConnective: `A is i32 or u8`, `A is not i32`) as written: no ground
+    // (8.2.3: atoms under or or not are none; IdentityClasses.Seed stops at an identity atom, so no table changes), read only by the joint
+    // head scope's contradiction test (ContractAgreement's HeadsNeverMeet); anything else is none (a connective with a Contract,
+    // capability or Callable atom: a judgment).
+    private BoundConstraint? HeadPremise(BoundConstraint fact)
+        => fact.Kind is ConstraintKind.TypeIdentity or ConstraintKind.Semantics ? fact :
+            fact.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not && ClauseSubject(fact) is { } whole && SemanticsPremise(fact, whole)
+                ? this.InternConstraint(new(ConstraintKind.Semantics, whole, mask: SemanticsSet(fact))) : IdentityConnective(fact) ? fact : null;
+
+    // SPEC 8.9.2 (14b): a pair's joint head scope, no parent: both paths' head premises and, where two references meet, the overlap's
+    // head premises (its collision substitution and the references' identity, ContractOverlapScope); the facts AddOverlapFacts adds there
+    // from b's chain pass HeadPremise only as b's head premises again, which add nothing. Kept with the pair's left path (JointHeadScopes,
+    // as OverlapScopes) and refilled in place at each read.
+    private BindingScope JointHeadScope(BoundConformancePath a, BoundConformancePath b, BindingScope? overlap)
+    {
+        var scopes = a.JointHeadScopes ??= new();
+        BindingScope? scope = null;
+        for (var i = 0; i < scopes.Count && scope is null; i++)
+        {
+            scope = ReferenceEquals(scopes[i].Right, b) ? scopes[i].Scope : null;
+        }
+
+        if (scope is null)
+        {
+            scopes.Add((b, scope = new BindingScope(a.Type.Declaration, a.Type.Declaration)));
+        }
+
+        scope.Reset();
+        scope.Parent = null;
+        var environment = scope.Constraints ??= new();
+        foreach (var fact in this.HeadScope(a.Scope).Constraints!.DirectFacts)
+        {
+            this.AddConstraintFact(environment, fact);
+        }
+
+        foreach (var fact in this.HeadScope(b.Scope).Constraints!.DirectFacts)
+        {
+            this.AddConstraintFact(environment, fact);
+        }
+
+        this.AddHeadPremises(environment, overlap);
+        return scope;
     }
 
     // `qualifier` is the declaring Contract reference of the projection (SPEC 8.6.1); a bound reference of a Contract with Type

@@ -60,6 +60,15 @@ public partial class TypeIdentityTest
 
     private const string Opt = "contract Marker\nstruct Opt<A>\n    Self is HasItem when A is Marker\n        associate HasItem.Item is A\n    public init() => ()\n";
 
+    // O-639 (e) A1a's rows (r8 §5.2's declarations): two paths to C through D1 and D2, K's binding Y, two references It<..>, HasMore.
+    private const string PathC = "contract C\n    associate X\ncontract D1: C\ncontract D2: C\n";
+
+    private const string PathK = "contract Marker\ncontract Describe\n    func describe(self: ref/Self) -> string\ncontract K\n    associate Y\ncontract K1: K\ncontract K2: K\n    Self.(K).Y is i32\n" + PathC;
+
+    private const string PathIt = "contract It<T>\n    associate X\ncontract J1<T>: It<T>\ncontract J2<T>: It<T>\n";
+
+    private const string More = "contract HasItem\n    associate Item\ncontract HasMore: HasItem\n    associate Elem\n    associate HasItem.Item is Elem\n";
+
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
     // guard: the row runs today and must keep passing. Any other unit is the plan's unit that makes the row pass: the row is Explicit
@@ -316,6 +325,45 @@ public partial class TypeIdentityTest
     [InlineData("C3", "cyc-supply-t", "contract C\n    associate X\n    associate Y\n    Self.X is Option<Self.Y>\nfunc f<T>(value: T) -> i32\n    T is C\n    T.(C).Y is i32\n    return 0\n", "")]
     [InlineData("C3", "cyc-pair", "func f<s/A>(x: ref/A) -> ()\n    s is owner or ref\n    A is s/A\n    ()\n", "UnprovenConstraint_Kd: A is s/A")]
     [InlineData("C3", "cyc-pair-t", "func f<s/A>(x: ref/A) -> ()\n    s is owner\n    A is s/A\n    ()\n", "")]
+
+    // SPEC 8.9.2 as revised (14b), 8.9.1 step 1 (O-639 (e) A1a): two paths of one Type to one Contract declaration agree on their
+    // associated Types in their joint head scope, which holds the heads' identity and Semantics atoms and connectives over identity atoms
+    // only. A condition's or the Type's judgment (`A is K2`, `T is Marker`, a supplied `A.(K).Y is i32`, `Copy`) neither makes their
+    // bindings one (path2-a, path2-d, a1a-vs, adv-supply, mix-c) nor keeps them apart (path2-b, adv-ctor; adv-ref across two references);
+    // an identity premise, a selected binding or one written binding makes them one (a1a-vs-r, a1a-idc, a1a-gnd, adv-ref-v); a
+    // contradictory joint head keeps them apart (excl-*, not-*, or-*; -r: the blocks in the other order), never by case analysis (oror-d).
+    // A binding read through another Type's reference with Type arguments grounds nothing (mut-ok, invalid). rank2 and own-z wait for A2's
+    // grounds of conditional paths, mut-ref and own-ref for A3's references with Type arguments.
+    [InlineData("A1a", "path2-a", PathK + "struct S<A>\n    A is K\n    Self is D1 when A is K1\n        associate C.X is A.(K).Y\n    Self is D2 when A is K2\n        associate C.X is i32\n", "IncompatibleContractImplementation_Kd: Self is D1 when A is K1 | IncompatibleContractImplementation_Kd: Self is D2 when A is K2")]
+    [InlineData("A1a", "path2-b", PathK + "struct S<T>\n    Self is D1 when T is Marker\n        associate C.X is string\n    Self is D2 when T is i32\n        associate C.X is u8\n", "IncompatibleContractImplementation_Kd: Self is D1 when T is Marker | IncompatibleContractImplementation_Kd: Self is D2 when T is i32")]
+    [InlineData("A1a", "path2-d", PathK + "struct S3<A>\n    A is K2\n    Self is D1 when A is Marker\n        associate C.X is A.(K).Y\n    Self is D2 when A is Describe\n        associate C.X is i32\n", "IncompatibleContractImplementation_Kd: Self is D1 when A is Marker | IncompatibleContractImplementation_Kd: Self is D2 when A is Describe")]
+    [InlineData("A1a", "a1a-vs", More + "struct V<S>\n    Self is HasItem when S is HasItem\n        associate HasItem.Item is S.(HasItem).Item\n    Self is HasMore when S is HasMore\n        associate HasMore.Elem is S.(HasMore).Elem\n", "IncompatibleContractImplementation_Kd: Self is HasItem when S is HasItem | IncompatibleContractImplementation_Kd: Self is HasMore when S is HasMore")]
+    [InlineData("A1a", "a1a-vs-r", More + "struct V<S>\n    Self is HasItem when S is HasItem\n        associate HasItem.Item is S.(HasItem).Item\n    Self is HasMore when S is HasMore\n        associate HasItem.Item is S.(HasItem).Item\n        associate HasMore.Elem is S.(HasMore).Elem\n", "")]
+    [InlineData("A1a", "a1a-idc", PathK + "struct S8<A>\n    A is K\n    Self is D1 when A is Marker\n        associate C.X is A.(K).Y\n    Self is D2 when A.(K).Y is i32\n        associate C.X is i32\n", "")]
+    [InlineData("A1a", "a1a-gnd", "contract HasItem\n    associate Item\n" + PathK + "struct Bx<A>\n    Self is HasItem\n    associate HasItem.Item is A\nstruct S9<A>\n    Self is D1 when A is Marker\n        associate C.X is Bx<A>.(HasItem).Item\n    Self is D2 when A is Describe\n        associate C.X is A\n", "")]
+    [InlineData("A1a", "adv-supply", PathK + "struct S5<A, B>\n    A is K2\n    A.(K).Y is B\n    Self is D1 when A is Marker\n        associate C.X is B\n    Self is D2 when A is Describe\n        associate C.X is i32\n", "IncompatibleContractImplementation_Kd: Self is D1 when A is Marker | IncompatibleContractImplementation_Kd: Self is D2 when A is Describe")]
+    [InlineData("A1a", "adv-ctor", PathK + "struct S6<T>\n    Self is D1 when T is Marker\n        associate C.X is string\n    Self is D2 when T is Option<i32>\n        associate C.X is u8\n", "IncompatibleContractImplementation_Kd: Self is D1 when T is Marker | IncompatibleContractImplementation_Kd: Self is D2 when T is Option<i32>")]
+    [InlineData("A1a", "adv-ref", PathK + PathIt + "struct S7<A>\n    Self is J1<A> when A is Marker\n        associate It<A>.X is string\n    Self is J2<i32> when A is Describe\n        associate It<i32>.X is u8\n", "IncompatibleContractImplementation_Kd: Self is J2<i32> when A is Describe")]
+    [InlineData("A1a", "adv-ref-v", PathK + PathIt + "struct S7<A>\n    Self is J1<A> when A is Marker\n        associate It<A>.X is string\n    Self is J2<i32> when A is Describe\n        associate It<i32>.X is string\n", "")]
+    [InlineData("A1a", "excl-w", PathC + "struct S11<T>\n    Self is D1 when T is i32\n        associate C.X is string\n    Self is D2 when T is u8\n        associate C.X is u8\n", "")]
+    [InlineData("A1a", "excl-x", PathK + PathIt + "struct S12<A>\n    Self is J1<A> when A is u8\n        associate It<A>.X is string\n    Self is J2<i32> when A is Describe\n        associate It<i32>.X is u8\n", "")]
+    [InlineData("A1a", "excl-x-r", PathK + PathIt + "struct S12<A>\n    Self is J2<i32> when A is Describe\n        associate It<i32>.X is u8\n    Self is J1<A> when A is u8\n        associate It<A>.X is string\n", "")]
+    [InlineData("A1a", "not-d", PathC + "struct S<A, B>\n    A is not i32\n    Self is D1 when A is B\n        associate C.X is string\n    Self is D2 when B is i32\n        associate C.X is u8\n", "")]
+    [InlineData("A1a", "not-d-r", PathC + "struct S<A, B>\n    A is not i32\n    Self is D2 when B is i32\n        associate C.X is u8\n    Self is D1 when A is B\n        associate C.X is string\n", "")]
+    [InlineData("A1a", "or-d", PathC + "struct S<A, B>\n    A is i32 or u8\n    Self is D1 when A is B\n        associate C.X is string\n    Self is D2 when B is string\n        associate C.X is u8\n", "")]
+    [InlineData("A1a", "or-d-r", PathC + "struct S<A, B>\n    A is i32 or u8\n    Self is D2 when B is string\n        associate C.X is u8\n    Self is D1 when A is B\n        associate C.X is string\n", "")]
+    [InlineData("A1a", "oror-d", PathC + "struct S<A, B, E>\n    A is i32 or u8\n    B is string or bool\n    Self is D1 when A is E\n        associate C.X is string\n    Self is D2 when B is E\n        associate C.X is u8\n", "IncompatibleContractImplementation_Kd: Self is D1 when A is E | IncompatibleContractImplementation_Kd: Self is D2 when B is E")]
+    [InlineData("A1a", "oror-d-r", PathC + "struct S<A, B, E>\n    A is i32 or u8\n    B is string or bool\n    Self is D2 when B is E\n        associate C.X is u8\n    Self is D1 when A is E\n        associate C.X is string\n", "IncompatibleContractImplementation_Kd: Self is D1 when A is E | IncompatibleContractImplementation_Kd: Self is D2 when B is E")]
+    [InlineData("A1a", "not-x", PathIt + "struct S<A>\n    A is not i32\n    Self is J1<A> when A is Copy\n        associate It<A>.X is string\n    Self is J2<i32> when A is Copy\n        associate It<i32>.X is u8\n", "")]
+    [InlineData("A1a", "not-x-r", PathIt + "struct S<A>\n    A is not i32\n    Self is J2<i32> when A is Copy\n        associate It<i32>.X is u8\n    Self is J1<A> when A is Copy\n        associate It<A>.X is string\n", "")]
+    [InlineData("A1a", "or-x", PathIt + "struct S<A>\n    A is u8 or bool\n    Self is J1<A> when A is Copy\n        associate It<A>.X is string\n    Self is J2<i32> when A is Copy\n        associate It<i32>.X is u8\n", "")]
+    [InlineData("A1a", "or-x-r", PathIt + "struct S<A>\n    A is u8 or bool\n    Self is J2<i32> when A is Copy\n        associate It<i32>.X is u8\n    Self is J1<A> when A is Copy\n        associate It<A>.X is string\n", "")]
+    [InlineData("A1a", "mix-c", PathC + "struct S<A, B>\n    A is not i32 and Copy\n    Self is D1 when B is i32 and Copy\n        associate C.X is string\n    Self is D2 when A is B\n        associate C.X is u8\n", "IncompatibleContractImplementation_Kd: Self is D1 when B is i32 and Copy | IncompatibleContractImplementation_Kd: Self is D2 when A is B")]
+    [InlineData("A1a", "mut-ok", "contract It<T>\n    associate X\ncontract J1<T>: It<T>\n    Self.(It<T>).X is Option<bool>\ncontract J3<T, U>: It<T>\n    Self.(It<T>).X is U\nstruct S\n    Self is J1<i32>\n    Self is J3<i32, Tb.(It<i32>).X>\nstruct Tb\n    Self is J1<i32>\n    Self is J3<i32, S.(It<i32>).X>\n", "IncompatibleContractImplementation_Kd: Self is J1<i32> | IncompatibleContractImplementation_Kd: Self is J3<i32, Tb.(It<i32>).X> | IncompatibleContractImplementation_Kd: Self is J3<i32, S.(It<i32>).X>")]
+    [InlineData("A2", "rank2", PathK + "struct W2<A>\n    A is K\n    Self is D1 when A is Marker\n        associate C.X is i32\n    Self is D2 when A is Describe\n        associate C.X is i32\nstruct V3<A>\n    A is K\n    Self is D1 when A is Marker\n        associate C.X is W2<A>.(C).X\n    Self is D2 when A is Describe\n        associate C.X is i32\n", "", Explicit = true)]
+    [InlineData("A2", "own-z", "contract Marker\ncontract Describe\n    func describe(self: ref/Self) -> string\ncontract K\n    associate Y\ncontract C\n    associate X\n    associate Z\ncontract D1: C\ncontract D2: C\nstruct Wz<A>\n    A is K\n    Self is D1 when A is Marker\n        associate C.X is Wz<A>.(C).Z\n        associate C.Z is i32\n    Self is D2 when A is Describe\n        associate C.X is i32\n        associate C.Z is i32\n", "", Explicit = true)]
+    [InlineData("A3", "mut-ref", PathK + PathIt + "struct W<A>\n    A is K\n    Self is It<string>\n    associate It<string>.X is A.(K).Y\n    Self is J1<u8> when A is Marker\n        associate It<u8>.X is A.(K).Y\n    Self is J2<u8> when A is Describe\n        associate It<u8>.X is V<A>.(It<string>).X\nstruct V<A>\n    A is K\n    Self is It<string>\n    associate It<string>.X is A.(K).Y\n    Self is J1<u8> when A is Marker\n        associate It<u8>.X is A.(K).Y\n    Self is J2<u8> when A is Describe\n        associate It<u8>.X is W<A>.(It<string>).X\n", "", Explicit = true)]
+    [InlineData("A3", "own-ref", PathK + PathIt + "struct W<A>\n    A is K\n    Self is It<string>\n    associate It<string>.X is A.(K).Y\n    Self is J1<u8> when A is Marker\n        associate It<u8>.X is A.(K).Y\n    Self is J2<u8> when A is Describe\n        associate It<u8>.X is W<A>.(It<string>).X\n", "", Explicit = true)]
     public void ContractReferencesAreIdentifiedByTheirNormalizedForm(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 

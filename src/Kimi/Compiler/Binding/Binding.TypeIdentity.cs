@@ -19,7 +19,8 @@ namespace Kimi.Compiler;
 //   record per error group at its last own premise clause and a supplied group at its supplier (R7-C3 C3d), by one recorder, the
 //   validation step over its own reading (RecordIdentityPremiseError, e2-7 R3.2);
 //   the identity proposition's Proven (IdentityProven; two complete Types by SameCompleteType, Binding.TypeIdentity.Complete, R7-C3
-//   C3c); the class domain, where a view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in
+//   C3c), and in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading (HeadIdentityReading), both
+//   over the head's one table read (HeadClasses; O-639 (e) A1a); the class domain, where a view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in
 //   the chain, R7-M248); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
 //   readers closed to the intakes of the judgments over identical Types).
@@ -756,7 +757,7 @@ public sealed partial class Binding
 
     // The verdict of `classes`, its caller's table over `a` and `b` in `scope` (ClassesOf), on `a is b`: Same (a class in state One);
     // where they leave it unproven, the premise error's read and the reading for the limit (IdentityRead). Each caller answers a
-    // re-entered build itself (IdentityProven: nothing).
+    // re-entered build itself (IdentityProven: nothing; HeadIdentityProven: InternalInvariant, HeadClasses).
     private bool ClassesProven(BoundType a, BoundType b, BindingScope scope, IdentityClasses classes, out IdentityClasses? read)
     {
         read = null;
@@ -768,6 +769,41 @@ public sealed partial class Binding
         this.ReadIdentityPremiseError(scope, a, b);
         read = this.IdentityRead(scope, a, b, classes);
         return false;
+    }
+
+    // SPEC 8.2.3 (revised (4): a head scope's Types; grounds), 8.5.5, 8.9.2 (14b) (O-639 (e) A1a; DECISIONS R7-M<h>): `a is b` in a head
+    // scope (HeadScope, JointHeadScope), the Types as stored (written): one complete Type, or one class of the head scope's classes, whose
+    // grounds are its identity premises, the bindings SelectedBindings gives its projection nodes and, through its Owner, D's `origin`
+    // relations. No premise gate: a head's Types are not normalized, so a selected binding or an Origin relation joins two Types in a
+    // head with no identity premise. `read` is the answer's reading for the limit (ReadIdentityLimit). Reader: ContractAgreement's
+    // AssociatedTypesAgree.
+    private bool HeadIdentityProven(BoundType a, BoundType b, BindingScope head, out IdentityClasses? read)
+    {
+        read = null;
+        return this.SameCompleteType(a, b) || this.ClassesProven(a, b, head, this.HeadClasses(head, [a, b]), out read);
+    }
+
+    // The table a head scope's reading reads: ClassesOf over `asked` (a comparison's two Types, an identity atom's two Types, or none for
+    // the base table), so every head reading asks its Types and their projection nodes ground. A re-entered build is a broken contract,
+    // never an answer: the agreement's verdict runs outside every table build, and nothing a build reaches reads a head scope. Readers:
+    // HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet.
+    private IdentityClasses HeadClasses(BindingScope head, ReadOnlySpan<BoundType?> asked)
+        => this.ClassesOf(head, asked, out _) ?? throw new InvalidOperationException("A head scope's table re-entered its own build (InternalInvariant; O-639 (e)).");
+
+    // SPEC 8.3.2 (Concrete judgment, Exact assumption), 8.2.3 (O-639 (e) A1a): the identity atom `x is u` of a head premise read in
+    // `head`: Proven where the two are one (one complete Type, or Same in the table over both, HeadClasses), Refuted where that table
+    // holds a class in Conflict or refutes them (ClassesRefuted, IdentityRefuted's rule), else Unknown. Reader: ContractAgreement's
+    // HeadReading, which combines the connectives over such atoms.
+    private ConstraintProof HeadIdentityReading(BoundType x, BoundType u, BindingScope head)
+    {
+        if (this.SameCompleteType(x, u))
+        {
+            return ConstraintProof.Proven;
+        }
+
+        var classes = this.HeadClasses(head, [x, u]);
+        return classes.Same(x, u) ? ConstraintProof.Proven :
+            classes.Worst == IdentityClasses.Conflict || this.ClassesRefuted(classes, x, u) ? ConstraintProof.Refuted : ConstraintProof.Unknown;
     }
 
     // SPEC 8.2.3 (Refuted), 8.3.2 ("absence of proof is not enough"; "Unbound Types ... are never negative results"): whether two
@@ -789,7 +825,7 @@ public sealed partial class Binding
 
     // The verdict of `classes`, a table over `a` and `b`, that the two are known to differ (IdentityClasses.Refuted), at a Limited reading
     // only where known heads differ (IdentityClasses.Distinct: the answer reads no closure; SPEC 8.3.3, G1406-26 D1). The one copy of
-    // that rule; its reader is IdentityRefuted.
+    // that rule; its readers are IdentityRefuted and HeadIdentityReading.
     private bool ClassesRefuted(IdentityClasses classes, BoundType a, BoundType b)
         => (!classes.Limited || IdentityClasses.Distinct(this.types, a, b)) && classes.Refuted(a, b);
 

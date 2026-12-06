@@ -39,6 +39,11 @@ public sealed partial class Binding
     private static BindingSymbol ProjectionEvidence(BindingSymbol associated, BindingSymbol? reference, BindingSymbol? qualifier)
         => qualifier ?? reference ?? associated.Scope.Owner.BoundSymbol!;
 
+    // SPEC 8.5.1, 8.5.5 (O-639 (e) U3, A1a): the one test of whether a path stores its specified bindings as written, Types of its head
+    // scope (StoredBinding); an inherited path stores them as resolved until A2, which removes this member with StoredBinding's exception.
+    // Readers: StoredBinding and ContractAgreement's agreement checks (a written pair compares in its joint head scope).
+    private static bool StoresWritten(BoundConformancePath path) => path.InheritedFrom is null;
+
     // The Type that `Self` denotes inside a declaration: a Contract's Self parameter, or the declared Type applied to its own
     // Type parameters.
     private BoundType DeclarationSelf(BindingSymbol owner) => owner.Declaration is ContractKoto ? this.ContractSelfType(owner) : this.SelfType(owner);
@@ -925,12 +930,13 @@ public sealed partial class Binding
     // Contract's Self and bound reference substituted and nothing normalized. An inferred binding (inference, extraction and decomposition
     // stay in the conformance scope until O-639 (e) AD) and an inherited path's (until A2) are stored as resolved. Its callers hold the
     // conformance's frame (a consultation frame or a query site), the site of a height refusal of the written image (Binding.TypeHeight.cs).
-    // The agreement checks normalize the stored Type in their overlap scope; the selection (ResolveAssociated, SelectedBindings) and
+    // The agreement checks compare written stored Types in the pair's joint head scope (AssociatedTypesAgree) and a pair with an inherited
+    // path's in their overlap scope (SameResolvedAssociated, until A2); the selection (ResolveAssociated, SelectedBindings) and
     // CheckConformance's access test read the binding in the conformance scope.
     private BoundType StoredBinding(BoundConformancePath path, BoundRequirement associated, BoundType resolved)
     {
         var root = path.RootPath;
-        return path.InheritedFrom is null && this.AssociatedBindingOf(root, associated) is { Candidates.Count: > 0 } binding
+        return StoresWritten(path) && this.AssociatedBindingOf(root, associated) is { Candidates.Count: > 0 } binding
             ? this.ContractType(binding.Specification ?? binding.Candidates[0], root.Scope, this.ConformanceSelf(root), normalize: false)
             : resolved;
     }

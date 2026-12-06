@@ -8,9 +8,11 @@ namespace Kimi.Compiler;
 // ContractAgreement (SPEC 8.9.1, 8.9.2; DECISIONS R7-M250; O-639 (e) U0): the agreement of a Type's conformances to one Contract
 // declaration, and of a scope's premise specifications of one projection.
 // - Responsibility: 8.9.2's agreement of two paths of one Type to one Contract declaration where they may meet: within one bound
-//   reference, each pair of an identity's paths whose conditions do not exclude each other (VerifyConformanceAgreement, in the pair's
-//   overlap scope, OverlapScope), and across two bound references that may unify (ValidateBoundConformanceAgreement, in
-//   ContractOverlapScope), each mapping compared there, an associated Type by SameConformanceType; 8.9.1's exclusion of two paths'
+//   reference, each pair of an identity's paths (VerifyConformanceAgreement), and across two bound references that may unify
+//   (ValidateBoundConformanceAgreement, in ContractOverlapScope): each associated Type in the pair's joint head scope by the identity
+//   classes (AssociatedTypesAgree, O-639 (e) A1a; the pair excluded only where that scope is contradictory, HeadsNeverMeet), a pair with
+//   an inherited path's by SameConformanceType in the overlap scope until A2 (SameResolvedAssociated), and each mapping in the overlap
+//   scope (OverlapScope within a reference) where the paths' conditions do not exclude each other; 8.9.1's exclusion of two paths'
 //   conditions (a refutation in an independently valid view, RefutedOverlapInputs over CollisionScope, or a concrete mismatch,
 //   DisjointConformanceFacts); 8.9.2's agreement of a scope's premise specifications of one projection through two references that may
 //   coincide (ValidateAssociatedOverlapAgreement).
@@ -21,8 +23,10 @@ namespace Kimi.Compiler;
 //   ReportDisagreement, the diagnostics adapter's renderer of this component's records (Binding.Problems).
 // - Inputs: ImplTable's InPass identities and ByType lists, PathsOf; each path's verification and verdict (VerifyConformance,
 //   ContractMatching; IsVerified), scope, conditions and mappings (WitnessStorage, AssociatedStorage, PropertyWitnessStorage); the judge
-//   (SameConformanceType, ProveConformanceConditions, ProveConstraint); Closure(view)'s TypeIdentity and Semantics rows, read only
-//   (ContractSolver's Readers); MayUnify's collision substitution (ContractBindingsMayCollide); the run's BindingMode.
+//   (SameConformanceType, ProveConformanceConditions, ProveConstraint); a pair's joint head scope (JointHeadScope,
+//   Binding.AssociatedTypes.Specification) and its readings (HeadIdentityProven, HeadIdentityReading, HeadClasses: Binding.TypeIdentity);
+//   Closure(view)'s TypeIdentity and Semantics rows, read only (ContractSolver's Readers); MayUnify's collision substitution
+//   (ContractBindingsMayCollide); the run's BindingMode.
 // - Outputs: an identity's Invalid and IsVerified; Overridden on a disagreeing pair's paths; IncompatibleContractImplementation_Kd at both
 //   paths' declarations within a reference and at the left path's use across references (ReportDisagreement), InvalidAssociatedType and
 //   the premises' failure for a scope's premises; the agreement's verdict required at the identity's first path's use
@@ -37,8 +41,8 @@ namespace Kimi.Compiler;
 //   premises, runs earlier, from ValidateContractDeclarations); no record of its own outside the sites above; no second entry for paths.
 // - Staged (R11): 8.6.1's duplicate of one reference and 8.9.1's collision of direct conformances stay the registrar's
 //   (RegisterConformanceDeclaration, Binding.Contracts.Registration; records through FailDuplicate) until A1b moves both after
-//   completion. A1a makes the agreement per (pair, associated Type) a held state in the pair's joint head scope, after which the order
-//   above decides nothing.
+//   completion. A1c makes the agreement per (pair, associated Type) a held state, after which the order above decides nothing; A2
+//   compares an inherited path's associated Types in the joint head scope too (SameResolvedAssociated's removal).
 public sealed partial class Binding
 {
     private readonly Dictionary<(BindingScope Parent, BindingSymbol Left, BindingSymbol Right), BindingScope> contractOverlapScopes = new();
@@ -202,49 +206,55 @@ public sealed partial class Binding
                 var ab = this.ProveConformanceConditions(a, self, b.Scope, site);
                 var ba = this.ProveConformanceConditions(b, self, a.Scope, site);
                 var disjoint = this.DisjointConformanceFacts(a.Scope, b.Scope);
-                if (ab == ConstraintProof.Error || ba == ConstraintProof.Error)
+                if ((ab == ConstraintProof.Error || ba == ConstraintProof.Error) && !disjoint)
                 {
                     // Substitution can expose a directly inconsistent intersection of two
                     // individually valid paths. Only the concrete fact check may exclude it.
-                    if (!disjoint)
-                    {
-                        proof = ConstraintProof.Error;
-                        continue;
-                    }
-                }
-
-                if (ab == ConstraintProof.Refuted || ba == ConstraintProof.Refuted || disjoint)
-                {
+                    proof = ConstraintProof.Error;
                     continue;
                 }
 
-                var scope = OverlapScope(a, b);
-
-                // SPEC 8.9.2: the pair's intersection is a's conformance scope with every premise of b's, read along b's scope chain where
-                // b keeps them (a declared path's in its block, an inherited path's in its own scope), as the Contract agreement check
-                // reads them, so the judgment does not depend on which path is declared first.
-                scope.Reset();
-                scope.Parent = a.Scope;
-                this.AddOverlapFacts(scope, b.Scope);
-
-                var same = a.WitnessStorage.Count == b.WitnessStorage.Count && a.AssociatedStorage.Count == b.AssociatedStorage.Count && a.PropertyWitnessStorage.Count == b.PropertyWitnessStorage.Count;
-                for (var w = 0; w < a.WitnessStorage.Count; w++)
+                // SPEC 8.9.2 as revised (O-639 (e) A1a): the associated Types agree where the heads meet (AssociatedTypesAgree); the
+                // mappings where the whole conditions do, compared in the overlap scope as before. A pair with an inherited path
+                // compares its associated Types there too until A2 (StoresWritten, SameResolvedAssociated).
+                var written = StoresWritten(a) && StoresWritten(b);
+                var agree = written ? this.AssociatedTypesAgree(a, b, null, a.Scope, a.Use) : ConstraintProof.Proven;
+                var same = agree != ConstraintProof.Refuted;
+                if (agree == ConstraintProof.Unknown)
                 {
-                    var witness = a.WitnessStorage[w];
-                    same &= b.WitnessMap.TryGetValue(witness.Identity, out var otherWitness) && ReferenceEquals(witness.Implementation, otherWitness.Implementation) && this.SameFunctionWitness(witness.Function, otherWitness.Function, scope, a.Use);
+                    proof = ConstraintProof.Error; // the limit's refusal is the pair's record (ReadIdentityLimit), never a disagreement
                 }
 
-                same &= this.SameResolvedAssociated(a, b, scope, a.Use);
-                for (var w = 0; w < a.PropertyWitnessStorage.Count; w++)
+                if (ab != ConstraintProof.Refuted && ba != ConstraintProof.Refuted && !disjoint)
                 {
-                    var x = a.PropertyWitnessStorage[w];
-                    if (!b.PropertyWitnessMap.TryGetValue((x.Identity, x.Requirement.Kind), out var y))
+                    var scope = OverlapScope(a, b);
+
+                    // SPEC 8.9.2: the pair's intersection is a's conformance scope with every premise of b's, read along b's scope chain
+                    // where b keeps them (a declared path's in its block, an inherited path's in its own scope), as the Contract agreement
+                    // check reads them, so the judgment does not depend on which path is declared first.
+                    scope.Reset();
+                    scope.Parent = a.Scope;
+                    this.AddOverlapFacts(scope, b.Scope);
+
+                    same &= a.WitnessStorage.Count == b.WitnessStorage.Count && a.PropertyWitnessStorage.Count == b.PropertyWitnessStorage.Count;
+                    for (var w = 0; w < a.WitnessStorage.Count; w++)
                     {
-                        same = false;
-                        continue;
+                        var witness = a.WitnessStorage[w];
+                        same &= b.WitnessMap.TryGetValue(witness.Identity, out var otherWitness) && ReferenceEquals(witness.Implementation, otherWitness.Implementation) && this.SameFunctionWitness(witness.Function, otherWitness.Function, scope, a.Use);
                     }
 
-                    same &= this.SamePropertyWitness(x, y, scope, a.Use);
+                    same &= written || (a.AssociatedStorage.Count == b.AssociatedStorage.Count && this.SameResolvedAssociated(a, b, scope, a.Use)); // until A2
+                    for (var w = 0; w < a.PropertyWitnessStorage.Count; w++)
+                    {
+                        var x = a.PropertyWitnessStorage[w];
+                        if (!b.PropertyWitnessMap.TryGetValue((x.Identity, x.Requirement.Kind), out var y))
+                        {
+                            same = false;
+                            continue;
+                        }
+
+                        same &= this.SamePropertyWitness(x, y, scope, a.Use);
+                    }
                 }
 
                 if (!same)
@@ -492,15 +502,16 @@ public sealed partial class Binding
                                 continue;
                             }
 
+                            // SPEC 8.9.2 as revised (O-639 (e) A1a): the associated Types agree where the heads meet (AssociatedTypesAgree,
+                            // its keys matched in `scope`, so an excluded pair's facts are added too); the mappings where the whole
+                            // conditions do. A pair with an inherited path compares its associated Types in `scope` until A2.
                             var self = this.SelfType(left.Type);
-                            if (this.DisjointConformanceFacts(a.Scope, b.Scope) || this.RefutedOverlapInputs(a.Scope, scope, a.Use) || this.RefutedOverlapInputs(b.Scope, scope, a.Use) ||
-                                this.ProveConformanceConditions(a, self, scope, a.Use) == ConstraintProof.Refuted || this.ProveConformanceConditions(b, self, scope, a.Use) == ConstraintProof.Refuted)
-                            {
-                                continue;
-                            }
-
+                            var excluded = this.DisjointConformanceFacts(a.Scope, b.Scope) || this.RefutedOverlapInputs(a.Scope, scope, a.Use) || this.RefutedOverlapInputs(b.Scope, scope, a.Use) ||
+                                this.ProveConformanceConditions(a, self, scope, a.Use) == ConstraintProof.Refuted || this.ProveConformanceConditions(b, self, scope, a.Use) == ConstraintProof.Refuted;
                             this.AddOverlapFacts(scope, b.Scope);
-                            if (!this.SameNormalizedMappings(a, b, scope, a.Use) || !this.SameNormalizedMappings(b, a, scope, a.Use))
+                            var agree = StoresWritten(a) && StoresWritten(b) ? this.AssociatedTypesAgree(a, b, scope, scope, a.Use) :
+                                excluded || (this.SameResolvedAssociated(a, b, scope, a.Use) && this.SameResolvedAssociated(b, a, scope, a.Use)) ? ConstraintProof.Proven : ConstraintProof.Refuted; // until A2
+                            if (agree == ConstraintProof.Refuted || (!excluded && (!this.SameNormalizedMappings(a, b, scope, a.Use) || !this.SameNormalizedMappings(b, a, scope, a.Use))))
                             {
                                 left.Invalid = right.Invalid = true;
                                 left.IsVerified = right.IsVerified = false;
@@ -530,6 +541,105 @@ public sealed partial class Binding
             }
         }
     }
+
+    // SPEC 8.9.2 as revised (O-639 (e) A1a; DECISIONS R7-M<c>): two paths of one Type to one Contract declaration agree on their associated
+    // Types where their heads may meet. Every associated Type `a` binds, `b` binds by the same requirement (the keys matched by
+    // SameNormalizedRequirement in `keys`, a judgment until A1b's reference identity replaces it) to a Type that is one with it there: one
+    // object, or one Type of the joint head scope (HeadIdentityProven: the Types are compared without a judgment, no ProveConstraint,
+    // ContractType normalization or PathConditions). The joint head scope is formed only at the first pair that is not one object, and the
+    // heads never meet where it is contradictory (HeadsNeverMeet; SPEC 8.9.1 step 1 as revised). One direction suffices: the counts are
+    // equal and each path's keys are distinct requirements of its one reference. Answers: Proven, they agree; Refuted, a binding differs
+    // (the caller's record); Unknown, a reading reached the limit, whose refusal ReadIdentityLimit records at the Type and `use` rests on
+    // (SPEC 8.3.3 Limits, 23.1.1), never a disagreement. Callers: VerifyConformanceAgreement, ValidateBoundConformanceAgreement.
+    private ConstraintProof AssociatedTypesAgree(BoundConformancePath a, BoundConformancePath b, BindingScope? overlap, BindingScope keys, Koto use)
+    {
+        BindingScope? joint = null;
+        var meets = true;
+        if (a.AssociatedStorage.Count != b.AssociatedStorage.Count)
+        {
+            return Meets() ? ConstraintProof.Refuted : ConstraintProof.Proven;
+        }
+
+        var proof = ConstraintProof.Proven;
+        foreach (var (key, x) in a.AssociatedStorage)
+        {
+            var found = false;
+            foreach (var (other, y) in b.AssociatedStorage)
+            {
+                if (!this.SameNormalizedRequirement(key, other, keys, use))
+                {
+                    continue;
+                }
+
+                found = true;
+                if (ReferenceEquals(x, y) || !Meets() || this.HeadIdentityProven(x, y, joint!, out var read))
+                {
+                    continue; // one object needs no scope (the library's LentItem pairs)
+                }
+
+                if (!this.ReadIdentityLimit(use, joint!, read))
+                {
+                    return ConstraintProof.Refuted;
+                }
+
+                proof = ConstraintProof.Unknown;
+            }
+
+            if (!found && Meets())
+            {
+                return ConstraintProof.Refuted;
+            }
+        }
+
+        return proof;
+
+        bool Meets()
+        {
+            if (joint is null)
+            {
+                joint = this.JointHeadScope(a, b, overlap);
+                meets = !this.HeadsNeverMeet(joint);
+            }
+
+            return meets;
+        }
+    }
+
+    // SPEC 8.9.1 step 1 and 8.9.2 (14b) as revised, 8.3.2 (O-639 (e) A1a): two paths' heads never meet where their joint head scope is
+    // contradictory: its base table (HeadClasses, nothing asked) holds a class in Conflict; two of its atoms of one subject cannot both
+    // hold (DisjointConformanceFacts over its own facts, which pairs TypeIdentity and Semantics facts only); or a head premise over
+    // identity atoms (`or`, `not`; HeadPremise's IdentityConnective arm; a top-level `and` is split into its atoms) reads Refuted under its
+    // classes (HeadReading). No case splitting: `A is i32 or u8` where A is string never meets; two disjunctions whose sets share no Type
+    // meet (8.3.2: no case analysis). Its one caller is AssociatedTypesAgree, once per pair, so both agreement checks read it; it reads
+    // only the joint head scope (no judgment, no overlap scope).
+    private bool HeadsNeverMeet(BindingScope joint)
+    {
+        if (this.HeadClasses(joint, []).Worst == IdentityClasses.Conflict || this.DisjointConformanceFacts(joint, joint))
+        {
+            return true;
+        }
+
+        foreach (var premise in joint.Constraints!.DirectFacts)
+        {
+            if (premise.Kind is ConstraintKind.Or or ConstraintKind.Not && this.HeadReading(premise, joint) == ConstraintProof.Refuted)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // A connective over identity atoms (IdentityConnective) read in `head` by 8.3.2's rules, as ProveProposition combines them (NegateProof,
+    // CombineProof): each atom by TypeIdentity's HeadIdentityReading; a negated compound identity reads Refuted only where the compound
+    // is Proven (8.2.3: it never chooses which component differs).
+    private ConstraintProof HeadReading(BoundConstraint premise, BindingScope head)
+        => premise.Kind switch
+        {
+            ConstraintKind.TypeIdentity => this.HeadIdentityReading(premise.Subject!, premise.RequiredType!, head),
+            ConstraintKind.Not => NegateProof(this.HeadReading(premise.Left!, head)),
+            _ => CombineProof(this.HeadReading(premise.Left!, head), this.HeadReading(premise.Right!, head), premise.Kind == ConstraintKind.And),
+        };
 
     // SPEC 8.9.2: two coinciding instances of one Contract that disagree, one problem per disagreeing pair (RecordNumbered): each instance's
     // Contract declaration (Related, role 0, shared by both) with the instance (Instance) and, for an associated Type they bind to Types
@@ -585,11 +695,6 @@ public sealed partial class Binding
             }
         }
 
-        if (!this.SameResolvedAssociated(a, b, scope, site))
-        {
-            return false;
-        }
-
         foreach (var x in a.PropertyWitnessStorage)
         {
             var found = false;
@@ -617,9 +722,10 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 8.9.2: the comparison of two paths' associated Types in `scope`: every associated Type `a` binds, `b` binds by a matching
-    // requirement (SameNormalizedRequirement) to a Type SameConformanceType proves one with it there. Both agreement checks call it, so
-    // the comparison has one copy.
+    // SPEC 8.9.2, dev's comparison of associated Types (O-639 (e) A1a): a pair with an inherited path compares its associated Types in the
+    // overlap scope, as resolved: every associated Type `a` binds, `b` binds by a matching requirement (SameNormalizedRequirement) to a
+    // Type SameConformanceType proves one with it there. Both agreement checks call it, so the staged comparison has one copy.
+    [Transitional("R7", Reason = "O-639 (e) A1a: an inherited path stores its bindings as resolved until A2 (StoresWritten, StoredBinding); A2 stores them as written and deletes this member with StoresWritten, every pair then comparing by AssociatedTypesAgree.")]
     private bool SameResolvedAssociated(BoundConformancePath a, BoundConformancePath b, BindingScope scope, QuerySite site)
     {
         foreach (var x in a.AssociatedStorage)
