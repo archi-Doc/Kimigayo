@@ -766,7 +766,7 @@ public sealed partial class Binding
         {
             if (this.associatedInferenceReady && this.associatedInference.TryGetValue(path.Type, out var batch))
             {
-                this.ValidateInferenceRead(batch, binding);
+                this.ValidateInferenceRead(batch, this.inferenceRequest >= 0 && this.inferenceBindingIndex.TryGetValue(binding, out var readEntry) ? readEntry : -1);
 
                 // SPEC 8.5.5, 8.6.3 (PLAN G1001): a formation reads an inferred binding as its normal form, a requirement's evidence as its
                 // sources wrote it (InferredEvidence). SPEC 6.2, DECISIONS BU-128: one on an inline cycle names no Type to either reader
@@ -777,7 +777,7 @@ public sealed partial class Binding
                     // R7-C4 (SPEC 8.5.5, 8.3.3): a binding of the component under request is its answer under the reading run's hold, a
                     // Type only when determined there; inside a run every answer is Provisional (AssociatedEvidencePending). Undecided
                     // never reads the hold (CC-57 item 3, CC-64: Held is HeldPair's).
-                    return Answer(this.HeldValue(binding, this.collectingAssociated?.Hold ?? this.inferenceEmptyHold) is { State: HeldState.Type } held ? held.Type : null, pending, false);
+                    return Answer(this.HeldValue(binding, this.inferenceOpen.Hold) is { State: HeldState.Type } held ? held.Type : null, pending, false);
                 }
 
                 // An inference hole whose batch is not published yet is undecided; a conflict, an inline cycle or no inferred Type is none.

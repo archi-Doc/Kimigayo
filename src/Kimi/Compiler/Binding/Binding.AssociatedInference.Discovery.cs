@@ -26,13 +26,13 @@ namespace Kimi.Compiler;
 //   name. The validator (ValidateInferenceRead) makes a read outside Reach a broken contract (InternalInvariant_Kd), never a count.
 public sealed partial class Binding
 {
-    // The inferring definitions of the pass in Tarjan's emission order (each component after every component it reads).
-    private readonly List<AssociatedInference> inferenceComponents = new();
+    // The nodes of the pass in Tarjan's emission order (each component after every component it reads).
+    private readonly List<InferenceNode> inferenceComponents = new();
 
     // Discovery's work stack (Tarjan's stack, then the Reach walk's), kept with its capacity across passes.
-    private readonly List<AssociatedInference> inferenceWork = new();
+    private readonly List<InferenceNode> inferenceWork = new();
 
-    private readonly Stack<AssociatedInference> inferenceTarjan = new();
+    private readonly Stack<InferenceNode> inferenceTarjan = new();
 
     // Per binding of the component under request, by its entry (DiscoverValues; C4 ruling 11): its sources and its direct reads (canonical
     // entries) in two arenas, the strongly connected components of the bindings under those reads (Tarjan's state per entry), and each such
@@ -66,6 +66,15 @@ public sealed partial class Binding
 
     // The component's canonical entries (ConnectValues), so a Reach of that many covers it.
     private int inferenceCanonicalCount;
+
+    private static void AddOnce<T>(List<T> list, T item)
+        where T : InferenceNode
+    {
+        if (!list.Contains(item))
+        {
+            list.Add(item);
+        }
+    }
 
     private void DiscoverInferenceComponents()
     {
@@ -238,14 +247,6 @@ public sealed partial class Binding
         }
 
         return null;
-
-        static void AddOnce(List<AssociatedInference> list, AssociatedInference item)
-        {
-            if (!list.Contains(item))
-            {
-                list.Add(item);
-            }
-        }
     }
 
     // The associated Type a written projection on the inferring definition `read` names (SPEC 8.5.2), by the binder's one search
@@ -301,9 +302,9 @@ public sealed partial class Binding
         return added;
     }
 
-    // Tarjan's algorithm over the inferring definitions under Reads, iterative on this owner's work list (a batch's Cursor is its next
-    // read); a component is emitted after every component it reads.
-    private void ConnectInference(AssociatedInference root, ref int counter)
+    // Tarjan's algorithm over the nodes under Reads, iterative on this owner's work list (a node's Cursor is its next read); a component
+    // is emitted after every component it reads.
+    private void ConnectInference(InferenceNode root, ref int counter)
     {
         var stack = this.inferenceWork;
         stack.Clear();
@@ -311,17 +312,17 @@ public sealed partial class Binding
         Enter(root, ref counter);
         while (stack.Count > 0)
         {
-            var batch = stack[^1];
-            if (batch.Cursor < batch.Reads.Count)
+            var node = stack[^1];
+            if (node.Cursor < node.Reads.Count)
             {
-                var read = batch.Reads[batch.Cursor++];
+                var read = node.Reads[node.Cursor++];
                 if (read.Index < 0)
                 {
                     Enter(read, ref counter);
                 }
                 else if (read.OnStack)
                 {
-                    batch.Low = Math.Min(batch.Low, read.Index);
+                    node.Low = Math.Min(node.Low, read.Index);
                 }
 
                 continue;
@@ -330,13 +331,13 @@ public sealed partial class Binding
             stack.RemoveAt(stack.Count - 1);
             if (stack.Count > 0)
             {
-                stack[^1].Low = Math.Min(stack[^1].Low, batch.Low);
+                stack[^1].Low = Math.Min(stack[^1].Low, node.Low);
             }
 
-            if (batch.Low == batch.Index)
+            if (node.Low == node.Index)
             {
                 var component = this.inferenceComponents.Count == 0 ? 0 : this.inferenceComponents[^1].Component + 1;
-                AssociatedInference member;
+                InferenceNode member;
                 do
                 {
                     member = tarjan.Pop();
@@ -344,11 +345,11 @@ public sealed partial class Binding
                     member.Component = component;
                     this.inferenceComponents.Add(member);
                 }
-                while (!ReferenceEquals(member, batch));
+                while (!ReferenceEquals(member, node));
             }
         }
 
-        void Enter(AssociatedInference entered, ref int next)
+        void Enter(InferenceNode entered, ref int next)
         {
             entered.Index = entered.Low = next++;
             entered.Cursor = 0;
@@ -487,24 +488,25 @@ public sealed partial class Binding
 
     private void AddValueReads(WrittenRead read, int edges, int component)
     {
+        var batch = (AssociatedInference)read.Read;
         if (!read.Dependent)
         {
-            this.AddValueEdges(read.Read, read.Associated, edges, component);
+            this.AddValueEdges(batch, read.Associated, edges, component);
             return;
         }
 
-        this.AddValueEdges(read.Read, null, edges, component);
-        for (var i = 0; i < read.Read.Heads.Count; i++)
+        this.AddValueEdges(batch, null, edges, component);
+        for (var i = 0; i < batch.Heads.Count; i++)
         {
-            if (this.associatedInference.TryGetValue(read.Read.Heads[i], out var head))
+            if (this.associatedInference.TryGetValue(batch.Heads[i], out var head))
             {
                 this.AddValueEdges(head, null, edges, component);
             }
         }
 
-        for (var i = 0; i < read.Read.Reads.Count; i++)
+        for (var i = 0; i < batch.Reads.Count; i++)
         {
-            this.AddValueEdges(read.Read.Reads[i], null, edges, component);
+            this.AddValueEdges((AssociatedInference)batch.Reads[i], null, edges, component);
         }
     }
 
@@ -705,30 +707,33 @@ public sealed partial class Binding
         return false;
     }
 
-    // The validator (design §3.2; C4 ruling 17 B1), ResolveAssociated's one site: a run reads an inferring definition's binding only within
-    // its reader's Reach as discovery found it. In the component under request, the own run of a binding reads that binding's Reach, or a
-    // binding its own additions hold (C4 ruling 14: itself, or in the run of its definition's bindings, Frozen being the run itself, a
-    // binding of its definition; such a read answers pending whatever the outer hold, so the state's key keeps it out); a definition's run
-    // (publication) reads under the definition's hold. Another component's binding is one the reader's Reads reach (an earlier component,
-    // published). A read outside is a broken contract of the key or of the components' order: InternalInvariant_Kd, never a count.
-    private void ValidateInferenceRead(AssociatedInference read, AssociatedBinding binding)
+    // The validator (design §3.2; C4 ruling 17 B1; O-639 (e) A1c), the one site of every read inside an open evaluation (inferenceOpen):
+    // a read lies within its reader's Reach as discovery found it. In the request's hold space (`index`, the read's entry), the reader's
+    // entry reads its Reach, or what its own additions hold (C4 ruling 14: itself, or in the run of its definition's bindings, Frozen
+    // being the run itself, a binding of its definition; such a read answers pending whatever the outer hold, so the state's key keeps it
+    // out); a definition's run (publication) reads under the definition's hold. Elsewhere the read is a node the reader's Reads reach (an
+    // earlier component, published). Outside every evaluation nothing is checked (a certain read: published, or held, W7). A read outside
+    // is a broken contract of the key or of the components' order: InternalInvariant_Kd, never a count.
+    private void ValidateInferenceRead(InferenceNode read, int index)
     {
-        if (this.collectingAssociated is not { } run)
+        if (this.inferenceOpen.Node is not { } reader)
         {
             return;
         }
 
-        var within = this.inferenceRequest >= 0 && read.Component == this.inferenceRequest && this.inferenceBindingIndex.TryGetValue(binding, out var index)
-            ? run.Owner < 0 || index == run.Owner || this.ValueReaches(run.Owner, index) || (ReferenceEquals(run.Frozen, run) && ReferenceEquals(read.Type, run.Type))
-            : ReferenceEquals(read.Type, run.Type) || (this.associatedInference.TryGetValue(run.Type, out var reader) && this.Reaches(reader, read));
+        var owner = this.inferenceOpen.Owner;
+        var within = index >= 0 && this.inferenceRequest >= 0
+            ? owner < 0 || index == owner || this.ValueReaches(owner, index) ||
+                (this.collectingAssociated is { } run && ReferenceEquals(run.Frozen, run) && ReferenceEquals(read, reader) && index < this.inferenceBindings.Count)
+            : ReferenceEquals(read, reader) || this.Reaches(reader, read);
         if (!within)
         {
-            throw new InvalidOperationException($"A run of `{run.Type.Name}` reads `{read.Type.Name}`'s binding outside its Reach (InternalInvariant; R7-C4).");
+            throw new InvalidOperationException($"A read of `{read.Type.Name}` by `{reader.Type.Name}` lies outside its reader's Reach (InternalInvariant; R7-C4).");
         }
     }
 
     // Whether `to` is in `from`'s Reach: Reads closed transitively, walked on the work list with a visit stamp (no allocation).
-    private bool Reaches(AssociatedInference from, AssociatedInference to)
+    private bool Reaches(InferenceNode from, InferenceNode to)
     {
         var visit = ++this.inferenceVisit;
         var work = this.inferenceWork;
@@ -737,11 +742,11 @@ public sealed partial class Binding
         from.Visit = visit;
         while (work.Count > 0)
         {
-            var batch = work[^1];
+            var node = work[^1];
             work.RemoveAt(work.Count - 1);
-            for (var i = 0; i < batch.Reads.Count; i++)
+            for (var i = 0; i < node.Reads.Count; i++)
             {
-                var read = batch.Reads[i];
+                var read = node.Reads[i];
                 if (ReferenceEquals(read, to))
                 {
                     return true;

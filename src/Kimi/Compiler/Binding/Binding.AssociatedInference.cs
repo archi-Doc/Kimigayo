@@ -724,7 +724,7 @@ public sealed partial class Binding
     // A projection a member's written Type makes on an inferring definition (Discovery): the definition, the associated Type it names
     // (none: every binding of the definition), and whether it
     // is the subject of another projection (value-dependent: `E.(EC).W.(FC).U`).
-    internal readonly record struct WrittenRead(FunctionKoto Member, AssociatedInference Read, BindingSymbol? Associated, bool Dependent);
+    internal readonly record struct WrittenRead(FunctionKoto Member, InferenceNode Read, BindingSymbol? Associated, bool Dependent);
 
     internal readonly record struct RequirementMatch(RequirementMatchState State, BindingSymbol? Member, MemberSelection Selection);
 
@@ -775,9 +775,30 @@ public sealed partial class Binding
                 : throw new InvalidOperationException($"`{type.Name}` reads the inference batch of `{batch.Type.Name}` (InternalInvariant; DECISIONS BU-220).");
     }
 
-    internal sealed class AssociatedInference(BindingSymbol type)
+    // Discovery's graph (Binding.AssociatedInference.Discovery; O-639 (e) A1c): a node is an inferring definition (AssociatedInference) or
+    // a held fact (HeldEntry); the nodes it can read, its Tarjan state and its component, set again each pass.
+    internal abstract class InferenceNode
     {
-        internal BindingSymbol Type { get; } = type;
+        internal abstract BindingSymbol Type { get; }
+
+        internal List<InferenceNode> Reads { get; } = new();
+
+        internal int Index { get; set; }
+
+        internal int Low { get; set; }
+
+        internal int Cursor { get; set; }
+
+        internal int Visit { get; set; }
+
+        internal bool OnStack { get; set; }
+
+        internal int Component { get; set; } = -1;
+    }
+
+    internal sealed class AssociatedInference(BindingSymbol type) : InferenceNode
+    {
+        internal override BindingSymbol Type { get; } = type;
 
         // Whether its component's request has ended: its bindings are published (Complete). R7-C4: no batch is open; availability is
         // the request's (Binding.AssociatedInference.Demand), never a batch state.
@@ -804,11 +825,9 @@ public sealed partial class Binding
 
         internal HashSet<BoundType> ProblemTypes { get; } = new(ReferenceEqualityComparer.Instance);
 
-        // Discovery (Binding.AssociatedInference.Discovery): the definitions the batch's written Types name, the inferring definitions it can
-        // read, the definitions whose value its value-dependent projections read, and its Tarjan state and component.
+        // Discovery (Binding.AssociatedInference.Discovery): the definitions the batch's written Types name and the definitions whose value
+        // its value-dependent projections read (its Reads, Tarjan state and component are the node's).
         internal List<BindingSymbol> Heads { get; } = new();
-
-        internal List<AssociatedInference> Reads { get; } = new();
 
         internal List<AssociatedInference> Dependent { get; } = new();
 
@@ -819,18 +838,6 @@ public sealed partial class Binding
         internal int FirstEntry { get; set; }
 
         internal int EntryEnd { get; set; }
-
-        internal int Index { get; set; }
-
-        internal int Low { get; set; }
-
-        internal int Cursor { get; set; }
-
-        internal int Visit { get; set; }
-
-        internal bool OnStack { get; set; }
-
-        internal int Component { get; set; } = -1;
 
         // A run (R7-C4, Binding.AssociatedInference.Demand): the hold it collects under, whether it records the problems (the root's
         // frozen run), each hole's usable positions with their normal Types; the batch's pool of runs, rented per request.

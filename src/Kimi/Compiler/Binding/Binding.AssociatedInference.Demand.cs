@@ -60,6 +60,11 @@ public sealed partial class Binding
 
     private int inferenceEmptyHold;
 
+    // The innermost open evaluation (O-639 (e) A1c): the hold its reads answer under, its node (the run's definition, or the held fact)
+    // and its entry in the hold space (-1: a definition's run); none outside every evaluation. InferenceRun sets and restores it;
+    // ResolveAssociated and the validator (ValidateInferenceRead) read it.
+    private (int Hold, InferenceNode? Node, int Owner) inferenceOpen;
+
     // A declaration's full name, the order of a limit's one record (SPEC 8.3.3 Finality): the enclosing declarations' names from the
     // outermost, joined by `.` (below every identifier character, so the ordinal order is the names' order part by part, a shorter path
     // first): `GA.R0` before `GB.R0` (C4 ruling 17 C1), whichever is declared first; the module's name breaks a tie.
@@ -234,7 +239,7 @@ public sealed partial class Binding
         this.inferenceHoldEntry.Clear();
         for (var b = start; b < end; b++)
         {
-            var batch = this.inferenceComponents[b];
+            var batch = (AssociatedInference)this.inferenceComponents[b];
             batch.FirstEntry = this.inferenceBindings.Count;
             foreach (var path in batch.Paths)
             {
@@ -277,6 +282,7 @@ public sealed partial class Binding
         }
 
         var empty = this.inferenceEmptyHold = this.HoldNode(-1, -1);
+        this.inferenceOpen = (empty, null, -1);
         try
         {
             for (var i = 0; i < this.inferenceBindings.Count; i++)
@@ -292,7 +298,7 @@ public sealed partial class Binding
             {
                 for (var b = start; b < end; b++)
                 {
-                    var batch = this.inferenceComponents[b];
+                    var batch = (AssociatedInference)this.inferenceComponents[b];
                     if (batch.FirstEntry == batch.EntryEnd)
                     {
                         continue;
@@ -312,9 +318,10 @@ public sealed partial class Binding
         {
             this.inferenceRequest = -1;
             this.inferenceLimited = false;
+            this.inferenceOpen = (empty, null, -1);
             for (var b = start; b < end; b++)
             {
-                var batch = this.inferenceComponents[b];
+                var batch = (AssociatedInference)this.inferenceComponents[b];
                 batch.Published = true;
                 batch.KeepRuns();
             }
@@ -421,7 +428,7 @@ public sealed partial class Binding
     {
         for (var b = start; b < end; b++)
         {
-            var batch = this.inferenceComponents[b];
+            var batch = (AssociatedInference)this.inferenceComponents[b];
             foreach (var path in batch.Paths)
             {
                 if (path.InheritedFrom is not null)
@@ -458,8 +465,8 @@ public sealed partial class Binding
         run.Frozen = frozen ?? run;
         run.Records = owner < 0 && hold == this.HoldWith(this.inferenceEmptyHold, -1, batch); // the root's frozen run records the problems
 
-        var previous = this.collectingAssociated;
-        this.collectingAssociated = run;
+        var (previous, outer) = (this.collectingAssociated, this.inferenceOpen);
+        (this.collectingAssociated, this.inferenceOpen) = (run, (hold, batch, owner));
         var formation = this.BeginFormation(); // SPEC 8.5.5, 8.6.3: the inferred bindings are formed from the signatures, whatever the reader.
         try
         {
@@ -468,7 +475,7 @@ public sealed partial class Binding
         finally
         {
             this.EndFormation(formation);
-            this.collectingAssociated = previous;
+            (this.collectingAssociated, this.inferenceOpen) = (previous, outer);
             this.pendingAssociatedTypes.Clear();
         }
 
@@ -540,9 +547,10 @@ public sealed partial class Binding
                     continue;
                 }
 
-                this.collectingAssociated = run.Frozen; // the requirement's Type reads none of the definition's bindings (C4 ruling 11)
+                // The requirement's Type reads none of the definition's bindings (C4 ruling 11): the frozen run's hold, the same node and entry.
+                (this.collectingAssociated, this.inferenceOpen.Hold) = (run.Frozen, run.Frozen!.Hold);
                 required = this.ContractType(required, path.Scope, self);
-                this.collectingAssociated = run;
+                (this.collectingAssociated, this.inferenceOpen.Hold) = (run, run.Hold);
                 var written = this.MemberType(this.AsWritten(implementation.ReturnType, this.scopes[implementation], actual), match.Selection.DeclaringType)!;
                 actual = this.ContractType(this.MemberType(actual, match.Selection.DeclaringType)!, path.Scope);
                 run.Pairs.Clear();
