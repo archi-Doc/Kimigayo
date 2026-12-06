@@ -15,9 +15,9 @@ namespace Kimi.Compiler;
 // replaced a required Origin. One enumeration serves both (WellFormedPremises); each entry here consumes it.
 public sealed partial class Binding
 {
-    // The stored relation a whole-contract comparison's premises did not prove (ProvesPremises), kept for its failure (PremiseFailure);
-    // its readers clear it before the proof.
-    private (BoundOrigin Longer, BoundOrigin Shorter)? failedResultPremise;
+    // The stored relation a whole-contract comparison's premises did not prove (ProvesPremises), with the Semantics cases it was required
+    // in, kept for its failure (PremiseFailure); its readers clear it before the proof.
+    private (BoundOrigin Longer, BoundOrigin Shorter, ulong Condition)? failedResultPremise;
 
     // The failure of the last definition's solve that did not hold (ContractFits; DefinitionContractFits reads it), and the declared clause a solve's
     // CheckCallOriginRelations did not prove, with its substituted ends.
@@ -435,7 +435,7 @@ public sealed partial class Binding
             {
                 if (premise.Clause is null)
                 {
-                    this.failedResultPremise ??= (premise.Value, premise.Substituted);
+                    this.failedResultPremise ??= (premise.Value, premise.Substituted, premise.Condition);
                 }
 
                 return false;
@@ -474,14 +474,14 @@ public sealed partial class Binding
     // SPEC 15.3.7, the owner's (a): the first part of the implementation's own well-formedness, its n-th input's or its result's, that the
     // required signatures' own well-formedness and the premises at `use` do not prove under the instantiation (null when every part
     // holds), with the failing relation.
-    private (int Part, BoundOrigin Longer, BoundOrigin Shorter)? FailedSignatureWellFormedness(BoundType actual, in CallableInstance instance, Koto use)
+    private (int Part, BoundOrigin Longer, BoundOrigin Shorter, ulong Condition)? FailedSignatureWellFormedness(BoundType actual, in CallableInstance instance, Koto use)
     {
         var inputs = actual.Components[0];
         for (var i = 0; i <= inputs.Components.Count; i++)
         {
             if (this.FailedWellFormedness(i < inputs.Components.Count ? inputs.Components[i] : actual.Components[1], instance, use) is { } failed)
             {
-                return (i, failed.Longer, failed.Shorter);
+                return (i, failed.Longer, failed.Shorter, failed.Condition);
             }
         }
 
@@ -491,23 +491,31 @@ public sealed partial class Binding
     // The first relation of a signature part's own well-formedness (its stored relations and its Types' clauses) that the instance's
     // premises and those at `use` do not prove under the instantiation, null when each holds: FailedSignatureWellFormedness's per part,
     // and an anonymous function's result condition in a whole-contract comparison (ProvesResultPremises; board D-822).
-    private (BoundOrigin Longer, BoundOrigin Shorter)? FailedWellFormedness(BoundType part, in CallableInstance instance, Koto use)
+    private (BoundOrigin Longer, BoundOrigin Shorter, ulong Condition)? FailedWellFormedness(BoundType part, in CallableInstance instance, Koto use)
     {
         foreach (var premise in new WellFormedPremises(this, part, part, null, WellFormedSubject.Input, null, use, instance))
         {
             if (!InstanceOutlives(premise.Value, premise.Substituted, instance, this, this, use, premise.Condition) ||
                 (premise.Equality && !InstanceOutlives(premise.Substituted, premise.Value, instance, this, this, use)))
             {
-                return (premise.Value, premise.Substituted);
+                return (premise.Value, premise.Substituted, premise.Condition);
             }
         }
 
         return null;
     }
 
-    // The failure of a premise a Prove enumeration did not prove, under `comparison` (ContractFits).
-    private ComparisonFailure PremiseFailure(ComparisonFailureKind kind, in CallableInstance comparison)
-        => this.failedResultPremise is { } failed ? new(kind, failed.Longer, failed.Shorter, false, comparison) : default;
+    // The failure of a premise a Prove enumeration did not prove, under `comparison` at `use` (ContractFits), classed as every failed
+    // condition of the comparison is (ComparedRegionLimit).
+    private ComparisonFailure PremiseFailure(ComparisonFailureKind kind, Koto use, in CallableInstance comparison)
+        => this.failedResultPremise is { } failed
+            ? new(
+                this.ComparedRegionLimit(failed.Longer, failed.Shorter, false, use, comparison, failed.Condition) ? ComparisonFailureKind.Limit : kind,
+                failed.Longer,
+                failed.Shorter,
+                false,
+                comparison)
+            : default;
 
     private OriginContractFact ConditionFact(Koto at, string member, BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, Koto use)
     {

@@ -114,7 +114,7 @@ public sealed partial class Binding
 
         if (selection.Ambiguous)
         {
-            this.Record(member, BindingFailure.Ambiguous, [], unresolved: true); // MemberSelection keeps a flag, not the candidates.
+            this.RecordPending(member, BindingFailure.Ambiguous, []); // MemberSelection keeps a flag, not the candidates.
             recorded = member;
             return null;
         }
