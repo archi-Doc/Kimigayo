@@ -626,7 +626,7 @@ public sealed partial class Binding
     // Origin that names the target there (DECISIONS R7-M254): those named by the target itself, the whole group, with their variance (At)
     // and the pair layers whose outer slot they are (Pairs), whose weakest cases the Closure's body numbers (WeakestCases), and each
     // distinct meet that names it as an operand with its group (Meets). Every joins the groups: every occurrence's variance and layers.
-    // Positions holds, for each place of a part's Origin where a meet names it, that place's own groups (OriginPosition, R7-M<m7>): the
+    // Positions holds, for each place of a part's Origin where a meet names it, that place's own groups (OriginPosition, R7-M259): the
     // parts of the walk's own root (a Closure argument's signature walk keeps its signature's, which OccurrenceOf's row never reads).
     internal readonly record struct RegionPosition(OriginVariance At, PairOccurrences Pairs, MeetPosition? Meets = null, OriginPosition? Positions = null)
     {

@@ -461,7 +461,7 @@ public sealed partial class Binding
         }
 
         // `named`, the Origin at `part`'s place `argument` (an Origin argument in PartsOf's numbering, null for its own Origin), read at
-        // that place in `root` (SPEC 15.8.2: each Origin of the result is published per position; DECISIONS R7-M<m7>): Resolve's fold,
+        // that place in `root` (SPEC 15.8.2: each Origin of the result is published per position; DECISIONS R7-M259): Resolve's fold,
         // each region at its groups in `root`, so every limit is R7-M254's and a fold resting on a failure stays (Q13 rule W). Where a
         // meet names a region at this place (OriginPosition, keyed by the place, never by `named`: another place of the part holding the
         // same Origin is its own position), and the place's keys all hold one meet (CommonMeet: `named` itself where it is a meet, else
@@ -506,7 +506,7 @@ public sealed partial class Binding
         // `value`, one Origin in every case containing each weakest case of `position` (PositionValue's Exact: a region variable's exact
         // value that is a meet, ResolveAt; a place's common meet's, At), read in turn there while it names a region of the body and its
         // read there is Exact (each such read is the last value in those cases, so the reads compose: SPEC 15.3.6, 15.8.2; DECISIONS
-        // R7-M<m7>), then as operands (OperandAt: one still naming a region of the body reads it as R7-M254's dev reading). It records
+        // R7-M259), then as operands (OperandAt: one still naming a region of the body reads it as R7-M254's dev reading). It records
         // nothing: a meet's limit is MeetAt's, and a region's whole Origin is ResolveAt's. The reads end: each replaces the regions it
         // names by their values, and a value names no region whose value names it back (RegionValue), a call's open region's sources
         // being finite or fixed in its body (LocalRegionSources), so the chain is at most as long as the body's longest chain of values.

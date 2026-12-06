@@ -24,12 +24,13 @@ namespace XunitTest;
 // tw-m-covx (r whole at a pair slot and inside a meet at a covariant result, an entry only where t is ref; accepted before d1 c4,
 // fail-first) and tw-m-covx1 (one binder) keep dev's records, as a region in a meet dev reads is read as an operand at every occurrence
 // (R7-M254), with their -v twins; tw-m-3gx (three exact groups) keeps its independent record, and tw-m-3gx-v is accepted.
-// Each Origin of a part is read at its own place where a meet names a region there (R7-M<m7>; PLAN G1801 (14);
+// Each Origin of a part is read at its own place where a meet names a region there (R7-M259; PLAN G1801 (14);
 // `artifacts/units/r5-case-e/labels.md`): a returned literal's argument whose signature names it only inside one meet (tw-meet-prem;
 // tw-meet-nest one Closure deeper), beside the region's other positions (tw-pa-env, captured; tw-pa-slot, whole at a captured Closure's
-// pair slot; tw-pa-nest-env, both, its inner `r` the outer literal's environment binding), the meet every key holds of two (tw-pa-least),
-// and a meet that is itself the argument, read at its images too and in turn through the `let` region its maker opens (tw-meet-arg), and a
-// region variable whose value is a meet, read in turn as one (tw-pa-var), each accepted before R7-M<m7> (fail-first), with their -v twins.
+// pair slot; tw-pa-nest-env, tw-meet-nest's form with `r` captured, its inner `r` the outer literal's environment binding), the meet every
+// key holds of two (tw-pa-least), and a meet that is itself the argument, read at its images too and in turn through the `let` region its
+// maker opens (tw-meet-arg), and a region variable whose value is a meet, read in turn as one (tw-pa-var), each accepted before R7-M259
+// (fail-first), with their -v twins.
 // tw-pa-twice (a maker's two arguments imaged to one region, one naming it only whole, the other inside a meet) keeps its record and
 // tw-pa-twice-v is accepted: each place is its own position. tw-meet-prem-w-v and tw-meet-2case-v, whose argument has no one meet every key
 // holds, keep R7-M254's reading (their I twins are G1801 (14)'s kept parts).

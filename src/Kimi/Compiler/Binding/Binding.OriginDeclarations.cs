@@ -218,7 +218,7 @@ public sealed partial class Binding
     // included), each group's variance (At) and the pair layers whose outer slot its occurrences are (Pairs: layers, not bits), a pair
     // layer's outer slot existing only in its binder's cases (SPEC 8.1.1, 15.3.6), and occurrences reached through a declared Type's
     // argument or a held slot Unread (OriginArgumentOccurrence); and, where a meet names the target, each place of a part's Origin with its
-    // own groups (Positions, R7-M<m7>). A reader that needs only the variance reads Every.At.
+    // own groups (Positions, R7-M259). A reader that needs only the variance reads Every.At.
     private RegionPosition OccurrenceOf(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -291,7 +291,7 @@ public sealed partial class Binding
         // through an argument), grouped by the Origin that names the target: their own group under `named` (the whole group where `named`
         // is the target, else that meet's), each of their meets' under that meet. A group with no occurrence (Unused with no pair layer: a
         // signature that names the argument only inside meets) adds none; an Unread argument's variance joins as it reads. These groups
-        // are joined into the target's, and where a meet names the target there they are also that place's own (OriginPosition, R7-M<m7>:
+        // are joined into the target's, and where a meet names the target there they are also that place's own (OriginPosition, R7-M259:
         // SPEC 15.8.2 publishes each Origin of the result per position).
         static RegionPosition Join(RegionPosition position, BoundType part, int? argument, BoundOrigin named, BoundOrigin target, OriginVariance polarity, RegionPosition occurrences)
         {
@@ -991,7 +991,7 @@ public sealed partial class Binding
                 : meets with { Next = Join(meets.Next, meet, at, pairs) };
     }
 
-    // SPEC 15.8.2 (DECISIONS R7-M<m7>; PLAN G1801 (14)): one Origin position of a part where a meet names the target, keyed by its place
+    // SPEC 15.8.2 (DECISIONS R7-M259; PLAN G1801 (14)): one Origin position of a part where a meet names the target, keyed by its place
     // in the part: `Argument`, the Origin argument's index in PartsOf's numbering (a returned literal's argument whose signature names
     // the target inside a meet, or a meet that is itself the argument), null for the part's own Origin, which that numbering does not
     // count; with its own groups (OccurrenceOf's row, composed at the part's polarity), then the next: a short list, made only where a meet
