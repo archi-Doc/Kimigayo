@@ -24,6 +24,10 @@ public partial class TypeDagScalingTest
     // O-639 (e) AD-D (PLAN G1795): a premise-read chain (each definition naming the next one's binding in an identity premise of its
     // Constraints; valid by SPEC 8.5.5, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each:
     // discovery reads the premises, so each definition follows the one its runs read (dev: a read outside Reach, InternalInvariant_Kd).
+    // O-639 (e) A1e (design §5, C4; valid by SPEC 8.6.2, 8.5.5): eligibility entries by the heirs' name closures. A chain of N heirs
+    // whose last base names a hole (N entries, each an SCC of its own: N + 1 states) and AD-D's chain of N holes in a pass with one entry
+    // (each Cover its one hub: N + 2) are linear. A cyclic chain of N heirs (elig-held's shape: one SCC, its Reads through its hub) holds
+    // N(N + 1)/2 + 1 states (measured): in one Reach a held state is keyed by its whole hold.
     [Theory]
     [InlineData("ring", 4, 364)]
     [InlineData("ring", 6, 4122)]
@@ -38,6 +42,12 @@ public partial class TypeDagScalingTest
     [InlineData("two-value chain, back edge", 8, 21594)]
     [InlineData("premise-read chain", 30, 31)]
     [InlineData("premise-read chain", 60, 61)]
+    [InlineData("heir chain", 30, 31)]
+    [InlineData("heir chain", 60, 61)]
+    [InlineData("cyclic heir chain", 30, 466)]
+    [InlineData("cyclic heir chain", 60, 1831)]
+    [InlineData("hole chain over one heir", 30, 32)]
+    [InlineData("hole chain over one heir", 60, 62)]
     public void AComponentEvaluatesTheModelsHeldStates(string shape, int size, int states)
     {
         var c = MinimalEmissionTest.Analyze(Shape(shape, size));
@@ -129,6 +139,9 @@ public partial class TypeDagScalingTest
         "diamond ladder" => Verification.AssociatedInferenceWorkloads.Ladder(size, "i32"),
         "ladder, back edge" => Verification.AssociatedInferenceWorkloads.Ladder(size, "L0.(LC).X"),
         "premise-read chain" => Verification.AssociatedInferenceWorkloads.PremiseReadChain(size),
+        "heir chain" => Verification.AssociatedInferenceWorkloads.HeirChain(size, false),
+        "cyclic heir chain" => Verification.AssociatedInferenceWorkloads.HeirChain(size, true),
+        "hole chain over one heir" => Verification.AssociatedInferenceWorkloads.HoleChainOverOneHeir(size),
         _ => Verification.AssociatedInferenceWorkloads.TwoValueChainBackEdge(size),
     };
 }

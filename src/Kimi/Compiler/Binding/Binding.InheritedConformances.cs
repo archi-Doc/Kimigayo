@@ -8,7 +8,9 @@ namespace Kimi.Compiler;
 // - Responsibility: registering a struct's inherited paths, its base's under the base clause, once its base's are, with each path's
 //   declared path and Self composed from its first source's (BoundConformancePath.DeclaredPath); the one by-type read of ImplTable
 //   (ConformancesOf, ConformanceOf); verifying an inherited path, its heir's base clause formed as written while the path is open (SPEC
-//   8.6.2, 8.1.3), and building its conformance scope.
+//   8.6.2, 8.1.3), in the certain view or as its eligibility entry's held judge (HeldInheritedVerdict: nothing kept on the path, a Proven
+//   state's witness set its own; O-639 (e) A1e), with the one read of a Proven path's witnesses (ProvenWitnesses), and building its
+//   conformance scope.
 // - Inputs: the struct's base clause read through DirectBase, the base's paths in ImplTable. Outputs: the paths in ImplTable.
 // - Invariants: once clauses are bindable every by-type read demands the query first; a Done query has filled the table, and a read
 //   after an abandoned demand sees it without the struct's inherited paths, which no final reading has given yet. Before, a read sees
@@ -18,6 +20,10 @@ namespace Kimi.Compiler;
 //   go at R7-D2 d3 with R7-M9's temporaries.
 public sealed partial class Binding
 {
+    // The witness sets a held eligibility evaluation fills (HeldInheritedVerdict; O-639 (e) A1e): rented per evaluation, kept by a Proven
+    // state until its request ends, emptied when returned.
+    private readonly Stack<WitnessStores> witnessStoresPool = new();
+
     private int inheritedSteps;
     private int inheritedPremiseSteps;
 
@@ -268,7 +274,16 @@ public sealed partial class Binding
 
             for (var s = 0; s < path.InheritedSourceCount; s++)
             {
-                foreach (var witness in path.InheritedSource(s).WitnessStorage)
+                // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e): a source's witnesses are those of the verdict read above, in the same view;
+                // a source with none gives no evidence. The set is a state's or the certain one, never the source path's scratch, so a
+                // nested evaluation of the source at another key during this loop changes nothing it iterates.
+                if (this.ProvenWitnesses(path.InheritedSource(s)) is not { } sourceWitnesses)
+                {
+                    proof = CombineProof(proof, ConstraintProof.Unknown, true);
+                    continue;
+                }
+
+                foreach (var witness in sourceWitnesses.Functions)
                 {
                     var identity = new BoundRequirement(witness.Requirement, this.SubstituteRequirementContract(witness.Identity.Contract, path.InheritedBase!));
                     if (path.WitnessMap.TryGetValue(identity, out var previous))
@@ -286,7 +301,7 @@ public sealed partial class Binding
                     if (!shape.Declares(identity))
                     {
                         var ancestor = this.impls.Path(path.Type, identity.Contract, path.Declaration, path.RootContract);
-                        if (!CopyRequirementWitness(ancestor, path, identity))
+                        if (!this.CopyRequirementWitness(ancestor, path, identity))
                         {
                             proof = CombineProof(proof, ConstraintProof.Unknown, true);
                         }
@@ -359,6 +374,76 @@ public sealed partial class Binding
             path.Unsupported &= completed; // An interrupted verification records no limit.
             this.conformanceChecks--;
         }
+    }
+
+    // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M<c>): an inherited path's eligibility in a held view (JudgeHeldFact, inside
+    // the request of its entry): VerifyInheritedConformance's verdict, keeping nothing on the path. The path's verification state is
+    // IsVerified, Unsupported, RejectedSelfSignature, the Contract's AssociatedStorage entries and its witness set: the scalars and entries
+    // are restored, and the judge fills a pooled set in place of the path's, which the state keeps when it answers Proven (its reader:
+    // ProvenWitnesses) and the pool takes back otherwise. A path verified in the certain view (IsVerified) is Proven at every hold and is
+    // not evaluated: its witnesses are the path's set.
+    private HeldFactAnswer HeldInheritedVerdict(BoundConformancePath path)
+    {
+        if (path.IsVerified)
+        {
+            return new(ConstraintProof.Proven, null);
+        }
+
+        var (unsupported, rejected) = (path.Unsupported, path.RejectedSelfSignature);
+        var identities = path.Contract.Contract!.AssociatedStorage;
+        var stored = this.typeScratch.Rent(identities.Count);
+        for (var i = 0; i < identities.Count; i++)
+        {
+            stored[i] = path.AssociatedStorage.GetValueOrDefault(identities[i]);
+        }
+
+        var certain = path.ExchangeStores(this.witnessStoresPool.Count > 0 ? this.witnessStoresPool.Pop() : new());
+        var proof = ConstraintProof.Unknown;
+        try
+        {
+            proof = this.VerifyInheritedConformance(path);
+            return new(proof, proof == ConstraintProof.Proven ? path.Stores : null);
+        }
+        finally
+        {
+            var filled = path.ExchangeStores(certain);
+            if (proof != ConstraintProof.Proven)
+            {
+                this.ReturnWitnessStores(filled); // no reader reads a non-Proven state's witnesses
+            }
+
+            (path.IsVerified, path.Unsupported, path.RejectedSelfSignature) = (false, unsupported, rejected);
+            for (var i = 0; i < identities.Count; i++)
+            {
+                if (stored[i] is { } type)
+                {
+                    path.AssociatedStorage[identities[i]] = type; // present before: put back
+                }
+                else
+                {
+                    path.AssociatedStorage.Remove(identities[i]); // absent before: removed
+                }
+            }
+
+            this.typeScratch.Return(stored, clearArray: true);
+        }
+    }
+
+    // SPEC 8.6.2 ("its mapping"), 8.6.1, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M<c>): the witnesses of `path`'s Proven verdict in the
+    // reader's view: the certain verification's set (IsVerified), or, inside the request of the path's eligibility entry, the set its held
+    // state at the reader's hold proved (the state the reader's own VerifyConformance(path) answered from: the hold has not changed in the
+    // reader's frame). Null when the path is Proven in neither: the reader has no evidence. Readers: the heir's source walk
+    // (VerifyInheritedConformance) and the ancestor copy (CopyRequirementWitness).
+    private WitnessStores? ProvenWitnesses(BoundConformancePath path)
+        => path.IsVerified ? path.Stores
+            : this.HeldEntryOf(HeldKind.Eligibility, path, null, default) is { RequestIndex: >= 0 } entry &&
+                this.HeldAnswerAt(entry) is { Proof: ConstraintProof.Proven, Witnesses: { } held } ? held : null;
+
+    // A held evaluation's witness set back to the pool, emptied (capacity kept across requests).
+    private void ReturnWitnessStores(WitnessStores stores)
+    {
+        stores.Clear();
+        this.witnessStoresPool.Push(stores);
     }
 
     // SPEC 8.8.2: each inherited path's conformance scope, the heir D and its premises P (Register copies the declared path's) at its

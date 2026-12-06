@@ -6,6 +6,10 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // The depth of open inherited verifications with no eligibility entry in the open request (CheckConformance's arm; O-639 (e) A1e):
+    // ValidateInferenceRead's input, read by no member's answer.
+    private int certainEligibility;
+
     // SPEC 8.4.2, 8.6.3: the bound Schemas' generic slot kinds, position by position, of two declarations whose generic counts
     // (FnSig.GenericCount) the caller found equal.
     private static bool SameGenericShape(FunctionKoto requirement, FunctionKoto implementation)
@@ -157,9 +161,26 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
+        // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M<c>): an inherited path's eligibility. A path with an eligibility entry
+        // in the open request is its held state's answer under the open hold; any other path is its verification, which reads only
+        // published facts (Discovery's contract): certainEligibility marks it open, and ValidateInferenceRead makes a read of the open
+        // component inside it a broken contract.
         if (conformance.InheritedFrom is not null)
         {
-            return this.VerifyInheritedConformance(conformance);
+            if (this.HeldEntryOf(HeldKind.Eligibility, conformance, null, default) is { RequestIndex: >= 0 } entry)
+            {
+                return this.HeldFact(entry, out _);
+            }
+
+            this.certainEligibility++;
+            try
+            {
+                return this.VerifyInheritedConformance(conformance);
+            }
+            finally
+            {
+                this.certainEligibility--;
+            }
         }
 
         // SPEC 23.1.2 (G1141-B2): the guard reads the check's own verdicts and its owners' facts, never another check's state of the
@@ -268,6 +289,15 @@ public sealed partial class Binding
             {
                 if (!conformance.AssociatedStorage.ContainsKey(shape.AssociatedTypes[i]))
                 {
+                    if (this.InferenceRequestOpen)
+                    {
+                        // SPEC 8.5.5, 8.3.3 Finality (O-639 (e) A1e): the pass stores a path's bindings when its requests end
+                        // (PrepareAssociatedInference: the inferred ones and the written ones naming them), so inside a request a missing
+                        // one is no failed part yet. An early Unknown: every later part reads the path's bindings; the check after the
+                        // requests decides the path and writes its records.
+                        return ConstraintProof.Unknown;
+                    }
+
                     var identity = shape.AssociatedTypes[i];
                     if (this.CandidateHole(conformance, identity) is not null)
                     {
@@ -431,7 +461,7 @@ public sealed partial class Binding
                 if (!shape.Declares(identity))
                 {
                     var ancestor = this.impls.Path(conformance.Type, identity.Contract, conformance.Declaration, conformance.RootContract);
-                    if (!CopyRequirementWitness(ancestor, conformance, identity))
+                    if (!this.CopyRequirementWitness(ancestor, conformance, identity))
                     {
                         proof = CombineProof(proof, ConstraintProof.Unknown, true);
                     }
@@ -579,13 +609,20 @@ public sealed partial class Binding
         ProblemFact Cause(Koto part) => new(ProblemFactKind.Cause, this.FactSite(part), -1);
     }
 
-    // Whether the conformance's use holds its component's one inference-limit record (DecideAtLimit: a Resource binding's ProblemDetail),
-    // the published fields read first, since every exit of a check asks it; a Contract without a shape has no hole.
+    // Whether the conformance's use holds its component's one inference-limit record (DecideAtLimit: a Resource binding's ProblemDetail;
+    // DecideHeldAtLimit: an inherited path's eligibility entry's LimitUse, O-639 (e) A1e, as RecordAgreementLimit's), the published
+    // fields read first, since every exit of a check asks it; a Contract without a shape has no hole.
     private bool HoldsInferenceLimit(BoundConformancePath conformance)
     {
         if (conformance.Contract.Contract is not { } shape)
         {
             return false;
+        }
+
+        if (conformance.InheritedFrom is not null && this.associatedInferenceReady &&
+            this.HeldEntryOf(HeldKind.Eligibility, conformance, null, default) is { LimitUse: { } use } && ReferenceEquals(use, conformance.Use))
+        {
+            return true;
         }
 
         for (var i = 0; i < shape.AssociatedTypes.Count; i++)

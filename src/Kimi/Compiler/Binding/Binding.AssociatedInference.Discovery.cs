@@ -14,20 +14,26 @@ namespace Kimi.Compiler;
 //   Contract of the pass their Contract atoms name that holds an identity clause, with its ancestors' (SPEC 8.3.2: a Contract premise
 //   supplies them). All are read from their syntax through each use's one lookup (NamePath), never a bound header, by declaration rows
 //   (O-639 (e) R-H: each part walked once per pass, whoever asks); the pass's identities' paths with their bindings and heads as bound
-//   (Constraint clauses, bound before discovery; O-639 (e) A1c).
+//   (Constraint clauses, bound before discovery; O-639 (e) A1c); the pass's inherited paths and every declaration part holding a written
+//   Type (DiscoverEligibility's parts table), by declaration rows (O-639 (e) A1e; SPEC 8.6.1, 8.2.3, 8.5.5; 11.6's Initializer: PLAN G1849).
 // - Outputs: per batch its Heads (the definitions its written Types and premises name, at any depth), Reads (the inferring definitions
 //   it can read: a projection's subject definition; for a value-dependent projection, one whose subject is itself a projection, every
 //   inferring definition among the Heads of the definition that subject reads and of what that definition reads, closed: SPEC 8.5.5
 //   Extraction reads the subject's value first; the agreement entries on a projected Type it names) and its projection reads by owning
 //   part (MemberReads: a member; the declaration for its and its enclosing declarations' clauses and the Contracts' clauses, which every
 //   run reads; a block's conditions, which usability reads for that path); the agreement entries (HeldEntry; DECISIONS R7-M<c>) with
-//   their Reads; the components of the nodes, inferring definitions and entries, under Reads in Tarjan's emission order (each after every
-//   component it reads), and each node's component (InferenceNode.Component).
+//   their Reads; the rows of the eligibility closure, their SCCs and hubs, the eligibility entries (one per inherited path whose heir's
+//   name closure holds a hole or a Type with agreement entries) and their Reads, through one hub per SCC (O-639 (e) A1e); the components
+//   of the nodes, inferring definitions and entries, under Reads in Tarjan's emission order (each after every component it reads), and
+//   each node's component (InferenceNode.Component).
 // - Invariants: a function of the declarations, whichever order Tarjan visits; no inferred binding, normalization, identification or
 //   proof is read; Reads only grows to its fixpoint; a premise read that no run takes only merges components and enlarges Reach (more
 //   state keys, the same answers). A generic definition's parameter names no definition: its argument's definitions are
 //   among the subject's Heads (D2-B1). A batch's Heads and reads are those of the (row, part) set it reads (its members, its scope
-//   chain's and the named Contracts' clauses, its root paths' conditions), whoever walked the part first. The walks keep their work on
+//   chain's and the named Contracts' clauses, its root paths' conditions), whoever walked the part first; a row's other parts give it
+//   Heads only. An eligibility entry's Reach holds every hole and entry of its heir's closure, and a hole's every hub its closure names
+//   (an entry-less verification reads only published facts; a path's stored bindings are published when the pass's requests end, so
+//   inside a request CheckConformance reads a missing one as undecided). The walks keep their work on
 //   the batches' lists and this owner's stack (no host recursion per definition: a chain of 10,000 definitions is 10,000 steps).
 // - Prohibitions: no read of an inferred value (an entry's walk substitutes, never normalizes); no state but the nodes' discovery fields
 //   and the lists below, reset here each pass.
@@ -51,19 +57,38 @@ public sealed partial class Binding
     private readonly List<BoundContract> inferenceContracts = new();
 
     // Names by declaration (O-639 (e) R-H; DECISIONS R7-C4's discovery line): a declaration's row is its parts, each walked once per pass
-    // whoever asks (DiscoverPart): a function member's header and a conditional block's conformance clause and conditions (read by their
-    // definition's batch alone) and a declaration's or a Contract's Constraint clauses (read by every batch it encloses or whose premises
-    // name it: kept by the scope they are walked in, the declaration's own, ClausePart). A part holds, in walk order, the definitions it
-    // names (Heads: structs, enums and Contracts), its projection reads on inferring definitions and agreement entries (WrittenRead,
-    // Member the part) and the Contracts its Contract atoms name with their ancestors (a premise's supply), as ranges of the three
-    // arenas. Made in discovery, before the first request; cleared each pass, capacities kept.
-    private readonly Dictionary<BindingScope, DeclarationPart> declarationClauses = new(ReferenceEqualityComparer.Instance);
+    // whoever asks (Part, kept by the scope it is walked in: a function's own, a conditional block's, the declaration's own): a function
+    // member's header and a conditional block's conformance clause and conditions (read by their definition's batch and its row) and a
+    // declaration's or a Contract's Constraint clauses (read by every batch it encloses or whose premises name it). A part holds, in walk
+    // order, the definitions it names (Heads: structs, enums and Contracts), its projection reads on inferring definitions and agreement
+    // entries (WrittenRead, Member the part) and the Contracts its Contract atoms name with their ancestors (a premise's supply), as
+    // ranges of the three arenas. Made in discovery, before the first request; cleared each pass, capacities kept.
+    private readonly Dictionary<BindingScope, DeclarationPart> declarationParts = new(ReferenceEqualityComparer.Instance);
 
     private readonly List<BindingSymbol> declarationHeads = new();
 
     private readonly List<WrittenRead> declarationReads = new();
 
     private readonly List<BoundContract> declarationContracts = new();
+
+    // The rows of the eligibility closure (O-639 (e) A1e; design §2.5 items 1-6): per declaration of the pass the closure reached (RowOf),
+    // the rows its parts' Heads name (WalkRow: an edge range of declarationRowEdges), its SCC under them (ConnectGraph, emission order) and
+    // per SCC its rows (a range of declarationSccRows), whether it or an SCC it names holds a hole or an agreement entry (Hole), its hub
+    // (its first eligibility entry) and its Cover (the hubs a hole or an agreement entry there reads, a range of declarationCovers). Made
+    // in discovery, before the first request; cleared each pass, capacities kept.
+    private readonly Dictionary<BindingSymbol, int> declarationRows = new(ReferenceEqualityComparer.Instance);
+
+    private readonly List<BindingSymbol> declarationRowSymbols = new();
+
+    private readonly List<(int Start, int Count)> declarationRowRanges = new();
+
+    private readonly List<int> declarationRowEdges = new();
+
+    private readonly List<int> declarationSccRows = new();
+
+    private readonly List<(int Rows, int RowCount, bool Hole, HeldEntry? Hub, int Covers, int CoverCount)> declarationSccs = new();
+
+    private readonly List<HeldEntry> declarationCovers = new();
 
     // Per binding of the component under request, by its entry (DiscoverValues; C4 ruling 11): its sources and its direct reads (canonical
     // entries) in two arenas, the strongly connected components of the bindings under those reads (Tarjan's state per entry), and each such
@@ -72,7 +97,9 @@ public sealed partial class Binding
 
     private readonly List<int> inferenceEdges = new();
 
-    private readonly List<(int Sources, int SourceCount, int Edges, int EdgeCount)> inferenceValueFacts = new();
+    private readonly List<(int Start, int Count)> inferenceValueSourceRanges = new();
+
+    private readonly List<(int Start, int Count)> inferenceValueEdgeRanges = new();
 
     private readonly List<int> inferenceValueIndex = new();
 
@@ -120,11 +147,12 @@ public sealed partial class Binding
     private void DiscoverInferenceComponents()
     {
         this.inferenceComponents.Clear();
-        this.declarationClauses.Clear();
+        this.declarationParts.Clear();
         this.declarationHeads.Clear();
         this.declarationReads.Clear();
         this.declarationContracts.Clear();
         this.DiscoverAgreements(); // before the batches' walks, which read the entries
+        var agreements = this.heldEntryCount;
         for (var batches = this.associatedInference.Values.In(this.pass); batches.MoveNext();)
         {
             if (batches.Current is { } batch && batch.Paths.Count > 0)
@@ -145,10 +173,12 @@ public sealed partial class Binding
             }
         }
 
-        for (var e = 0; e < this.heldEntryCount; e++)
+        for (var e = 0; e < agreements; e++)
         {
             this.DiscoverEntryReads(e);
         }
+
+        this.DiscoverEligibility(agreements); // its entries after the agreement ranges, before the fixpoint (B2 (7))
 
         // A value-dependent projection reads every inferring definition among the Heads its subject's definition can name, and what that
         // definition reads, to the fixpoint (Reads only grows; the inferring definitions are finite).
@@ -241,9 +271,17 @@ public sealed partial class Binding
         }
     }
 
-    // The pass's entry of `kind` on (`path`, `other`, `key`), or none (the gate's lookup, HeldAgreement).
+    // The pass's entry of `kind` on (`path`, `other`, `key`), or none (the gate's lookup, HeldAgreement; an eligibility's: `path` an
+    // inherited path, `other` null, `key` default, read by CheckConformance's arm, ProvenWitnesses, EligibilityUnpublished and
+    // HoldsInferenceLimit; its entry in the open request has RequestIndex >= 0).
     private HeldEntry? HeldEntryOf(HeldKind kind, BoundConformancePath path, BoundConformancePath? other, BoundRequirement key)
         => this.heldEntryIndex.TryGetValue((kind, path, other, key), out var entry) ? entry : null;
+
+    // Whether an inherited path's eligibility is not final (O-639 (e) A1e; Excluded's `pending`): before this pass's discovery made its
+    // entries (as HeldAgreement's readiness), or its entry unpublished (held in its request, or before its component ran). An entry-less
+    // path's verification reads only published facts, so its answer is final.
+    private bool EligibilityUnpublished(BoundConformancePath path)
+        => !this.associatedInferenceReady || this.HeldEntryOf(HeldKind.Eligibility, path, null, default) is { Published: false };
 
     // An agreement entry's Reads (A1c §3.4, batch-align §3): what the Types its judge compares and its joint head holds name: every key's
     // binding of both paths as a head Type (WrittenBinding; an inferred binding reads its definition) and both heads' premises. One walk
@@ -333,13 +371,453 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.6.1, 8.2.3, 8.5.5 (O-639 (e) A1e; design §2.5 items 1-6 with S1 (a); DECISIONS R7-C4's discovery line): the eligibility
+    // entries and their Reads, after the agreements' (B2 (7)). Every Type an inherited path's verification reads is built from declarations
+    // in its heir's name closure (the rows its parts name, closed), so a path whose heir's closure holds a hole of the pass or a Type with
+    // agreement entries gets an entry, outside heldEntriesOf. An SCC of rows owning entries is read through its hub (its first entry): its
+    // other entries, holes and agreement entries read the hub and the hub reads each, and the hub reads, by one walk stopping at SCCs
+    // owning entries (their hubs), the holes and agreement entries of the SCCs it names; a hole or an agreement entry of an SCC owning none
+    // reads that SCC's Cover (the hubs its closure names through SCCs owning none). Only in a pass with an inherited path and a hole or an
+    // agreement entry; rows from the heirs, the holes and the agreements' Types.
+    private void DiscoverEligibility(int agreements)
+    {
+        this.declarationRows.Clear();
+        this.declarationRowSymbols.Clear();
+        this.declarationRowRanges.Clear();
+        this.declarationRowEdges.Clear();
+        this.declarationSccRows.Clear();
+        this.declarationSccs.Clear();
+        this.declarationCovers.Clear();
+        var (paths, inherited, holes) = (this.impls.InPass.Paths, false, agreements > 0);
+        for (var p = 0; p < paths.Count && !inherited; p++)
+        {
+            inherited = paths[p].InheritedFrom is not null;
+        }
+
+        for (var batches = this.associatedInference.Values.In(this.pass); !holes && batches.MoveNext();)
+        {
+            holes = batches.Current is { } batch && batch.Paths.Count > 0;
+        }
+
+        if (!inherited || !holes)
+        {
+            return;
+        }
+
+        for (var p = 0; p < paths.Count; p++)
+        {
+            if (paths[p].InheritedFrom is not null)
+            {
+                this.RowOf(paths[p].Type);
+            }
+        }
+
+        for (var batches = this.associatedInference.Values.In(this.pass); batches.MoveNext();)
+        {
+            if (batches.Current is { } batch && batch.Paths.Count > 0)
+            {
+                this.RowOf(batch.Type);
+            }
+        }
+
+        for (var e = 0; e < agreements; e++)
+        {
+            this.RowOf(this.heldEntries[e].Type);
+        }
+
+        for (var r = 0; r < this.declarationRowSymbols.Count; r++)
+        {
+            this.WalkRow(r); // may make rows, walked in turn
+        }
+
+        // The rows' SCCs (item 2), each emitted after those it names, and each SCC's rows as one range.
+        var (rows, scc, counter, sccs) = (this.declarationRowSymbols.Count, this.inferenceValueScc, 0, 0);
+        this.ResetGraph(rows);
+        for (var root = 0; root < rows; root++)
+        {
+            if (this.inferenceValueIndex[root] < 0)
+            {
+                this.ConnectGraph(root, this.declarationRowRanges, this.declarationRowEdges, ref counter, ref sccs);
+            }
+        }
+
+        for (var s = 0; s < sccs; s++)
+        {
+            this.declarationSccs.Add(default);
+        }
+
+        for (var r = 0; r < rows; r++)
+        {
+            this.declarationSccs[scc[r]] = this.declarationSccs[scc[r]] with { RowCount = this.declarationSccs[scc[r]].RowCount + 1 };
+            this.declarationSccRows.Add(-1);
+        }
+
+        for (int s = 0, start = 0; s < sccs; s++)
+        {
+            var count = this.declarationSccs[s].RowCount;
+            this.declarationSccs[s] = (start, 0, false, null, 0, 0);
+            start += count;
+        }
+
+        for (var r = 0; r < rows; r++)
+        {
+            var x = this.declarationSccs[scc[r]];
+            this.declarationSccRows[x.Rows + x.RowCount] = r;
+            this.declarationSccs[scc[r]] = x with { RowCount = x.RowCount + 1 };
+        }
+
+        // Hole (item 2, S1 (a)): a member is a hole of the pass or a Type with agreement entries, or an SCC it names has Hole.
+        for (var s = 0; s < sccs; s++)
+        {
+            var x = this.declarationSccs[s];
+            var hole = false;
+            for (var i = x.Rows; i < x.Rows + x.RowCount && !hole; i++)
+            {
+                var row = this.declarationSccRows[i];
+                hole = this.InferringDefinition(this.declarationRowSymbols[row]) is not null || this.heldEntriesOf.ContainsKey(this.declarationRowSymbols[row]);
+                var (edges, count) = this.declarationRowRanges[row];
+                for (var k = edges; k < edges + count && !hole; k++)
+                {
+                    hole = this.declarationSccs[scc[this.declarationRowEdges[k]]].Hole;
+                }
+            }
+
+            this.declarationSccs[s] = x with { Hole = hole };
+        }
+
+        // Entries (item 3), each SCC's first its hub.
+        for (var p = 0; p < paths.Count; p++)
+        {
+            if (paths[p].InheritedFrom is not null && this.declarationRows.TryGetValue(paths[p].Type, out var heir) && scc[heir] is var s &&
+                this.declarationSccs[s] is { Hole: true } x)
+            {
+                this.AddHeldEntry(HeldKind.Eligibility, paths[p], null, default);
+                if (x.Hub is null)
+                {
+                    this.declarationSccs[s] = x with { Hub = this.heldEntries[this.heldEntryCount - 1] };
+                }
+            }
+        }
+
+        if (this.heldEntryCount == agreements)
+        {
+            return;
+        }
+
+        // Covers (item 4), in emission order: the SCC's hub, else the Covers of the SCCs it names, each hub once.
+        for (var s = 0; s < sccs; s++)
+        {
+            var x = this.declarationSccs[s];
+            if (!x.Hole)
+            {
+                continue;
+            }
+
+            var covers = this.declarationCovers.Count;
+            if (x.Hub is { } hub)
+            {
+                this.declarationCovers.Add(hub);
+            }
+            else
+            {
+                var visit = ++this.inferenceVisit;
+                for (var i = x.Rows; i < x.Rows + x.RowCount; i++)
+                {
+                    var (edges, count) = this.declarationRowRanges[this.declarationSccRows[i]];
+                    for (var k = edges; k < edges + count; k++)
+                    {
+                        var named = this.declarationSccs[scc[this.declarationRowEdges[k]]];
+                        for (var c = named.Covers; c < named.Covers + named.CoverCount; c++)
+                        {
+                            if (this.declarationCovers[c].Visit != visit)
+                            {
+                                this.declarationCovers[c].Visit = visit;
+                                this.declarationCovers.Add(this.declarationCovers[c]);
+                            }
+                        }
+                    }
+                }
+            }
+
+            this.declarationSccs[s] = x with { Covers = covers, CoverCount = this.declarationCovers.Count - covers };
+        }
+
+        // Reads (item 5): each hole and agreement entry reads its SCC's Cover and its SCC's hub reads it; each entry and its hub read each
+        // other; each hub walks the SCCs it names.
+        for (var s = 0; s < sccs; s++)
+        {
+            var x = this.declarationSccs[s];
+            for (var i = x.Rows; x.Hole && i < x.Rows + x.RowCount; i++)
+            {
+                var symbol = this.declarationRowSymbols[this.declarationSccRows[i]];
+                if (this.InferringDefinition(symbol) is { } batch)
+                {
+                    this.ReadCover(batch, x);
+                }
+
+                if (this.heldEntriesOf.TryGetValue(symbol, out var range))
+                {
+                    for (var e = range.Start; e < range.Start + range.Count; e++)
+                    {
+                        this.ReadCover(this.heldEntries[e], x);
+                    }
+                }
+            }
+
+            if (x.Hub is { } hub)
+            {
+                this.WalkFromHub(s, hub);
+            }
+        }
+
+        for (var e = agreements; e < this.heldEntryCount; e++)
+        {
+            var (entry, hub) = (this.heldEntries[e], this.declarationSccs[scc[this.declarationRows[this.heldEntries[e].Type]]].Hub!);
+            if (!ReferenceEquals(entry, hub))
+            {
+                AddOnce(entry.Reads, hub);
+                AddOnce(hub.Reads, entry);
+            }
+        }
+    }
+
+    // A hole or an agreement entry of an SCC with Hole reads the SCC's Cover (a hole's every run reads it: a read of the declaration part),
+    // and the SCC's hub reads it.
+    private void ReadCover(InferenceNode node, (int Rows, int RowCount, bool Hole, HeldEntry? Hub, int Covers, int CoverCount) scc)
+    {
+        for (var c = scc.Covers; c < scc.Covers + scc.CoverCount; c++)
+        {
+            var hub = this.declarationCovers[c];
+            if (!node.Reads.Contains(hub))
+            {
+                node.Reads.Add(hub);
+                if (node is AssociatedInference batch)
+                {
+                    batch.MemberReads.Add(new(batch.Type.Declaration, hub, null, false));
+                }
+            }
+        }
+
+        if (scc.Hub is { } own)
+        {
+            AddOnce(own.Reads, node);
+        }
+    }
+
+    // The hub's one walk over the SCCs its SCC names (item 5), with a visit stamp: an SCC owning entries is read through its hub and not
+    // passed; one owning none gives its holes and agreement entries; an SCC without Hole names none.
+    private void WalkFromHub(int start, HeldEntry hub)
+    {
+        var (scc, visit, work) = (this.inferenceValueScc, this.inferenceValueVisit, this.inferenceValueStack);
+        while (visit.Count < this.declarationSccs.Count)
+        {
+            visit.Add(0);
+        }
+
+        var stamp = ++this.inferenceVisit;
+        visit[start] = stamp;
+        work.Add(start);
+        while (work.Count > 0)
+        {
+            var x = this.declarationSccs[work[^1]];
+            work.RemoveAt(work.Count - 1);
+            for (var i = x.Rows; i < x.Rows + x.RowCount; i++)
+            {
+                var (edges, count) = this.declarationRowRanges[this.declarationSccRows[i]];
+                for (var k = edges; k < edges + count; k++)
+                {
+                    var t = scc[this.declarationRowEdges[k]];
+                    if (visit[t] == stamp || this.declarationSccs[t] is not { Hole: true } named)
+                    {
+                        continue;
+                    }
+
+                    visit[t] = stamp;
+                    if (named.Hub is { } other)
+                    {
+                        AddOnce(hub.Reads, other);
+                        continue;
+                    }
+
+                    for (var j = named.Rows; j < named.Rows + named.RowCount; j++)
+                    {
+                        var symbol = this.declarationRowSymbols[this.declarationSccRows[j]];
+                        if (this.InferringDefinition(symbol) is { } batch)
+                        {
+                            AddOnce(hub.Reads, batch);
+                        }
+
+                        if (this.heldEntriesOf.TryGetValue(symbol, out var range))
+                        {
+                            for (var e = range.Start; e < range.Start + range.Count; e++)
+                            {
+                                AddOnce(hub.Reads, this.heldEntries[e]);
+                            }
+                        }
+                    }
+
+                    work.Add(t);
+                }
+            }
+        }
+    }
+
+    // The row of `symbol` (a struct, enum or Contract the pass binds: the walk stops at an earlier pass's declarations, which name none of
+    // this pass's), made at its first need and walked once (WalkRow, in DiscoverEligibility's loop); -1 for none.
+    private int RowOf(BindingSymbol symbol)
+    {
+        if (this.declarationRows.TryGetValue(symbol, out var row))
+        {
+            return row;
+        }
+
+        if (symbol.Declaration is not (StructKoto or EnumKoto or ContractKoto) || !this.pass.Binds(symbol.Declaration.SyntaxOwner))
+        {
+            return -1;
+        }
+
+        row = this.declarationRowSymbols.Count;
+        this.declarationRows.Add(symbol, row);
+        this.declarationRowSymbols.Add(symbol);
+        this.declarationRowRanges.Add((0, 0));
+        return row;
+    }
+
+    // A row's parts (design §2.5's table; Appendix F.6-F.7; a missed part is one row of this walk, never a case): the declaration's
+    // Constraint clauses, its enclosing declaration (whose clauses are its premises), its base clause or Contract parents, and its members
+    // (WalkRowMember); each Head an edge to its row. A part a batch reads is that part (Part); the others give Heads only (no run reads them
+    // as a source's, 8.5.5), so their walk's reads are no batch's.
+    private void WalkRow(int row)
+    {
+        var declaration = (DeclarationContainerKoto)this.declarationRowSymbols[row].Declaration;
+        var scope = this.scopes[declaration];
+        var start = this.declarationRowEdges.Count;
+        var clauses = this.Part(declaration, scope);
+        this.AddRowEdges(clauses.Heads, clauses.HeadCount);
+        if (scope.Parent?.Owner.BoundSymbol is { } enclosing && this.RowOf(enclosing) is >= 0 and var outer)
+        {
+            this.declarationRowEdges.Add(outer);
+        }
+
+        var heads = this.declarationHeads.Count;
+        if (declaration is StructKoto { BaseClause: { } clause })
+        {
+            this.DiscoverWritten(declaration, clause, scope, false);
+        }
+
+        this.AddRowEdges(heads, this.declarationHeads.Count - heads);
+        for (var i = 0; this.declarationRowSymbols[row].Contract is { } contract && i < contract.Ancestors.Count; i++)
+        {
+            // A Contract's parents, closed, as its registration bound them (SPEC 8.4.3): a bound reference `C<E>` is C's row and the rows
+            // of the definitions its Type arguments name (ContractParentList's written Types); one row per declaration.
+            var ancestor = contract.Ancestors[i];
+            if (IsBoundContractReference(ancestor))
+            {
+                this.AddTypeRows(ancestor.Type!);
+            }
+            else if (this.RowOf(ancestor) is >= 0 and var parent)
+            {
+                this.declarationRowEdges.Add(parent);
+            }
+        }
+
+        for (var i = 0; i < declaration.Members.Count; i++)
+        {
+            this.WalkRowMember(declaration, declaration.Members[i], scope);
+        }
+
+        this.declarationRowRanges[row] = (start, this.declarationRowEdges.Count - start);
+    }
+
+    // A member's parts: a function's header (Part) and leading Constraint clauses; a Field's or Property's written Type (an un-annotated
+    // stored Property's Initializer is no part: no request reads the Type it gives, PLAN G1849); an enum case's payload Types; an
+    // associated Type's formation Type; a specification; a conditional block's conformance clause and conditions (Part) and its items (a
+    // directive's selected items are its owner's items, SPEC 19.4).
+    private void WalkRowMember(DeclarationContainerKoto declaration, Koto member, BindingScope scope)
+    {
+        var heads = this.declarationHeads.Count;
+        switch (member)
+        {
+            case FunctionKoto function when this.scopes.TryGetValue(function, out var own):
+                var header = this.Part(function, own);
+                this.AddRowEdges(header.Heads, header.HeadCount);
+                heads = this.declarationHeads.Count;
+                for (var i = 0; i < function.TypeConstraints.Count; i++)
+                {
+                    if (function.TypeConstraints[i] is IsKoto clause)
+                    {
+                        this.DiscoverClause(function, clause, own);
+                    }
+                }
+
+                break;
+            case VariableKoto variable:
+                this.DiscoverWritten(declaration, variable.TypeKoto, scope, false);
+                break;
+            case SyntaxFormKoto { Akind: KotoKind.EnumCase } when TryEnumPayload(member, out var payload):
+                for (var i = 0; i < payload.Operands.Length; i++)
+                {
+                    this.DiscoverWritten(declaration, payload.Operands[i], scope, false);
+                }
+
+                break;
+            case SyntaxFormKoto { Akind: KotoKind.AssociatedType, Operands.Length: 2 } associated:
+                this.DiscoverWritten(declaration, associated.Operands[1], scope, false);
+                break;
+            case IsKoto clause:
+                this.DiscoverClause(declaration, clause, scope);
+                break;
+            case SyntaxFormKoto conditional when TryConditionalBlock(conditional, out var block):
+                if (conditional.Operands[1] is SyntaxFormKoto premises)
+                {
+                    var conditions = this.Part(premises, this.scopes[conditional]);
+                    this.AddRowEdges(conditions.Heads, conditions.HeadCount);
+                }
+
+                for (var i = 0; i < block.Items.Count; i++)
+                {
+                    this.WalkRowMember(declaration, block.Items[i], this.scopes[conditional]);
+                }
+
+                return;
+        }
+
+        this.AddRowEdges(heads, this.declarationHeads.Count - heads);
+    }
+
+    // The rows of the definitions a bound Type names at any depth, read as bound (no normalization, as AddNamedReads).
+    private void AddTypeRows(BoundType type)
+    {
+        if (type.Symbol?.Named is { } named && this.RowOf(named) is >= 0 and var row)
+        {
+            this.declarationRowEdges.Add(row);
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            this.AddTypeRows(type.Components[i]);
+        }
+    }
+
+    // An edge to the row of each Head in a range of declarationHeads (the rows of definitions the pass binds).
+    private void AddRowEdges(int heads, int count)
+    {
+        for (var h = heads; h < heads + count; h++)
+        {
+            if (this.RowOf(this.declarationHeads[h]) is >= 0 and var row)
+            {
+                this.declarationRowEdges.Add(row);
+            }
+        }
+    }
+
     // The sink's member parts (R-H): each function member's header, the conditional blocks' items included, in the container's order.
     private void TakeMember(AssociatedInference batch, Koto member)
     {
         switch (member)
         {
             case FunctionKoto function when this.scopes.TryGetValue(function, out var scope):
-                this.TakePart(batch, function, this.DiscoverPart(function, scope));
+                this.TakePart(batch, function, this.Part(function, scope));
                 break;
             case SyntaxFormKoto syntax when TryConditionalBlock(syntax, out var block):
                 for (var i = 0; i < block.Items.Count; i++)
@@ -363,7 +841,7 @@ public sealed partial class Binding
         {
             if (scope.Owner is DeclarationContainerKoto owner)
             {
-                this.TakePart(batch, declaration, this.ClausePart(owner, scope));
+                this.TakePart(batch, declaration, this.Part(owner, scope));
             }
         }
 
@@ -371,14 +849,14 @@ public sealed partial class Binding
         {
             if (batch.Paths[p] is { Premises: { Parent: SyntaxFormKoto conditional } premises } path && ReferenceEquals(path, path.RootPath))
             {
-                this.TakePart(batch, premises, this.DiscoverPart(premises, this.scopes[conditional]));
+                this.TakePart(batch, premises, this.Part(premises, this.scopes[conditional]));
             }
         }
 
         for (var c = 0; c < this.inferenceContracts.Count; c++)
         {
             var contract = (ContractKoto)this.inferenceContracts[c].Symbol.Declaration;
-            this.TakePart(batch, declaration, this.ClausePart(contract, this.scopes[contract]));
+            this.TakePart(batch, declaration, this.Part(contract, this.scopes[contract]));
         }
     }
 
@@ -413,16 +891,17 @@ public sealed partial class Binding
         }
     }
 
-    // A declaration's or a Contract's Constraint clauses (DiscoverPart), walked at their first need in the pass, in `scope`.
-    private DeclarationPart ClausePart(DeclarationContainerKoto declaration, BindingScope scope)
+    // A part (DiscoverPart), walked at its first need in the pass, in `scope` (its own: one part per scope), whoever asks: a batch's sink
+    // or a row (WalkRow).
+    private DeclarationPart Part(Koto part, BindingScope scope)
     {
-        if (!this.declarationClauses.TryGetValue(scope, out var part))
+        if (!this.declarationParts.TryGetValue(scope, out var found))
         {
-            part = this.DiscoverPart(declaration, scope);
-            this.declarationClauses.Add(scope, part);
+            found = this.DiscoverPart(part, scope);
+            this.declarationParts.Add(scope, found);
         }
 
-        return part;
+        return found;
     }
 
     // A part of a declaration's row (Names by declaration), walked into one range of each arena, in `scope` (the part's own: a
@@ -765,7 +1244,8 @@ public sealed partial class Binding
         var entries = this.inferenceBindings;
         this.inferenceValueSources.Clear();
         this.inferenceEdges.Clear();
-        this.inferenceValueFacts.Clear();
+        this.inferenceValueSourceRanges.Clear();
+        this.inferenceValueEdgeRanges.Clear();
         this.inferenceReachArena.Clear();
         this.inferenceReachOf.Clear();
         for (var e = 0; e < this.InferenceEntryCount; e++)
@@ -780,7 +1260,8 @@ public sealed partial class Binding
                 this.DiscoverSources(entries[e], edges, component);
             }
 
-            this.inferenceValueFacts.Add((sources, this.inferenceValueSources.Count - sources, edges, this.inferenceEdges.Count - edges));
+            this.inferenceValueSourceRanges.Add((sources, this.inferenceValueSources.Count - sources));
+            this.inferenceValueEdgeRanges.Add((edges, this.inferenceEdges.Count - edges));
         }
 
         this.ConnectValues();
@@ -967,74 +1448,90 @@ public sealed partial class Binding
         }
     }
 
-    // Tarjan's algorithm over the canonical entries under their direct reads, iterative on the work list; the binding components are
-    // numbered in emission order (each after every one it reads).
+    // Tarjan's algorithm over the canonical entries under their direct reads; the binding components are numbered in emission order
+    // (each after every one it reads), each with its Reach slot.
     private void ConnectValues()
+    {
+        this.ResetGraph(this.InferenceEntryCount);
+        var (counter, sccs) = (0, 0);
+        for (var root = 0; root < this.InferenceEntryCount; root++)
+        {
+            if (this.inferenceValueIndex[root] < 0 && this.Canonical(root))
+            {
+                this.ConnectGraph(root, this.inferenceValueEdgeRanges, this.inferenceEdges, ref counter, ref sccs);
+            }
+        }
+
+        this.inferenceCanonicalCount = counter;
+        for (var i = 0; i < sccs; i++)
+        {
+            this.inferenceReachOf.Add((-1, 0));
+        }
+    }
+
+    // The graph walk's state for `count` nodes, none reached (ConnectGraph).
+    private void ResetGraph(int count)
     {
         var (index, low, scc) = (this.inferenceValueIndex, this.inferenceValueLow, this.inferenceValueScc);
         index.Clear();
         low.Clear();
         scc.Clear();
-        for (var e = 0; e < this.InferenceEntryCount; e++)
+        for (var e = 0; e < count; e++)
         {
             index.Add(-1);
             low.Add(-1);
             scc.Add(-1);
         }
+    }
 
+    // Tarjan's algorithm from `root` over a graph in arenas (node n's edges: `edges` in `ranges[n]`), iterative on the work list, on the
+    // scratch lists ResetGraph sets (index, low, and each node's SCC, -1 until reached); each SCC is numbered in emission order (each
+    // after every one it reads), `sccs` counting them. The one Tarjan of the bindings (ConnectValues) and of the declaration rows
+    // (DiscoverEligibility; O-639 (e) A1e, design §2.5 item 2); ConnectInference is the nodes'.
+    private void ConnectGraph(int root, List<(int Start, int Count)> ranges, List<int> edges, ref int counter, ref int sccs)
+    {
+        var (index, low, scc) = (this.inferenceValueIndex, this.inferenceValueLow, this.inferenceValueScc);
         var (work, stack) = (this.inferenceValueWork, this.inferenceValueStack);
-        var counter = 0;
-        for (var root = 0; root < this.InferenceEntryCount; root++)
+        Enter(root, ref counter);
+        while (work.Count > 0)
         {
-            if (index[root] >= 0 || !this.Canonical(root))
+            var (e, cursor) = work[^1];
+            var range = ranges[e];
+            if (cursor < range.Count)
             {
+                work[^1] = (e, cursor + 1);
+                var x = edges[range.Start + cursor];
+                if (index[x] < 0)
+                {
+                    Enter(x, ref counter);
+                }
+                else if (scc[x] == -2)
+                {
+                    low[e] = Math.Min(low[e], index[x]);
+                }
+
                 continue;
             }
 
-            Enter(root, ref counter);
-            while (work.Count > 0)
+            work.RemoveAt(work.Count - 1);
+            if (work.Count > 0)
             {
-                var (e, cursor) = work[^1];
-                var facts = this.inferenceValueFacts[e];
-                if (cursor < facts.EdgeCount)
-                {
-                    work[^1] = (e, cursor + 1);
-                    var x = this.inferenceEdges[facts.Edges + cursor];
-                    if (index[x] < 0)
-                    {
-                        Enter(x, ref counter);
-                    }
-                    else if (scc[x] == -2)
-                    {
-                        low[e] = Math.Min(low[e], index[x]);
-                    }
+                low[work[^1].Entry] = Math.Min(low[work[^1].Entry], low[e]);
+            }
 
-                    continue;
-                }
-
-                work.RemoveAt(work.Count - 1);
-                if (work.Count > 0)
+            if (low[e] == index[e])
+            {
+                var id = sccs++;
+                int member;
+                do
                 {
-                    low[work[^1].Entry] = Math.Min(low[work[^1].Entry], low[e]);
+                    member = stack[^1];
+                    stack.RemoveAt(stack.Count - 1);
+                    scc[member] = id;
                 }
-
-                if (low[e] == index[e])
-                {
-                    var id = this.inferenceReachOf.Count;
-                    this.inferenceReachOf.Add((-1, 0));
-                    int member;
-                    do
-                    {
-                        member = stack[^1];
-                        stack.RemoveAt(stack.Count - 1);
-                        scc[member] = id;
-                    }
-                    while (member != e);
-                }
+                while (member != e);
             }
         }
-
-        this.inferenceCanonicalCount = counter;
 
         void Enter(int entry, ref int next)
         {
@@ -1116,10 +1613,10 @@ public sealed partial class Binding
             var e = work[^1];
             work.RemoveAt(work.Count - 1);
             arena.Add(e);
-            var facts = this.inferenceValueFacts[e];
-            for (var i = 0; i < facts.EdgeCount; i++)
+            var range = this.inferenceValueEdgeRanges[e];
+            for (var i = 0; i < range.Count; i++)
             {
-                var x = this.inferenceEdges[facts.Edges + i];
+                var x = this.inferenceEdges[range.Start + i];
                 if (visit[x] != stamp)
                 {
                     visit[x] = stamp;
@@ -1137,7 +1634,7 @@ public sealed partial class Binding
     // Whether `owner`'s sources include the requirement `requirement` on `path` (the own run's filter, the definition run's validator).
     private bool SourceOf(int owner, BoundConformancePath path, BindingSymbol requirement)
     {
-        var (sources, count) = (this.inferenceValueFacts[owner].Sources, this.inferenceValueFacts[owner].SourceCount);
+        var (sources, count) = this.inferenceValueSourceRanges[owner];
         for (var i = sources; i < sources + count; i++)
         {
             if (ReferenceEquals(this.inferenceValueSources[i].Path, path) && ReferenceEquals(this.inferenceValueSources[i].Requirement.Symbol, requirement))
@@ -1155,12 +1652,19 @@ public sealed partial class Binding
     // being the run itself, a binding of its definition; such a read answers pending whatever the outer hold, so the state's key keeps it
     // out); a definition's run (publication) reads under the definition's hold. Elsewhere the read is a node the reader's Reads reach (an
     // earlier component, published). Outside every evaluation nothing is checked (a certain read: published, or held, W7). A read outside
-    // is a broken contract of the key or of the components' order: InternalInvariant_Kd, never a count.
+    // is a broken contract of the key or of the components' order: InternalInvariant_Kd, never a count. O-639 (e) A1e: inside an
+    // inherited verification with no eligibility entry in the open request (certainEligibility), a read of the open component (a binding
+    // or a held entry) is a missed entry (the name closure failed): loud in every evaluation, the reader's own included.
     private void ValidateInferenceRead(InferenceNode read, int index)
     {
         if (this.inferenceOpen.Node is not { } reader)
         {
             return;
+        }
+
+        if (this.certainEligibility > 0 && this.inferenceRequest >= 0 && read.Component == this.inferenceRequest)
+        {
+            throw new InvalidOperationException($"An inherited path verified without an eligibility entry reads `{read.Type.Name}` in its request (InternalInvariant; O-639 (e) A1e).");
         }
 
         var owner = this.inferenceOpen.Owner;

@@ -308,6 +308,7 @@ public class ArchitectureRulesTest
         "Binding.InPlaceReads.cs:ElementRead=1 unchanged",
         "Binding.InPlaceReads.cs:StringThroughLayers=2 kind",
         "Binding.InferCtxt.cs:BindsDistinctTypes=1 formed",
+        "Binding.InheritedConformances.cs:HeldInheritedVerdict=1 key",
         "Binding.InlineLayouts.cs:AddInlinePart=1 key",
         "Binding.InlineLayouts.cs:WithComponent=1 unchanged",
         "Binding.Interpolation.cs:BindTryWrite=1 kind",

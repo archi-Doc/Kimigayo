@@ -6,6 +6,11 @@ namespace Verification;
 
 internal static class AssociatedInferenceWorkloads
 {
+    // O-639 (e) A1e: the Contracts and the base of HeirChain and HoleChainOverOneHeir (B's `get` names E's hole).
+    private const string HeirBase = "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract Kind\n    associate Tag\n" +
+        "    func tag(self: ref/Self) -> Option<Self.Tag>\nopen struct B\n    Self is C\n    associate C.X is Option<bool>\n" +
+        "    public func get(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"get\")\n";
+
     // R7-C4 (PLAN G172): a one-value chain of n definitions (valid by SPEC 8.5.5: every X is i32), n requests in sequence.
     internal static string OneValueChain(int n)
         => "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\n" +
@@ -18,6 +23,20 @@ internal static class AssociatedInferenceWorkloads
         => "contract Source\n    associate Element\n    func read(self: ref/Self) -> Self.Element\ncontract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\n" +
             string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct C{i}<A>\n    A is Source\n" + (i < n ? $"    A.(Source).Element is C{i + 1}<A>.(CC).X\n" : string.Empty) +
                 "    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n")) + "()";
+
+    // O-639 (e) A1e (design §5, C4): inherited paths whose heirs' closures hold E's hole (valid by SPEC 8.6.2, 8.5.5: every X is
+    // Option<bool>, E's Tag bool). A chain of n heirs D0 : D1 : ... : B, B's `get` naming the hole; with `cyclic` E's `tag` reads D0.(C).X
+    // (elig-held's shape, n heirs long: one SCC of rows), else Option<bool> (n entries, each an SCC of its own).
+    internal static string HeirChain(int n, bool cyclic)
+        => HeirBase + string.Concat(Enumerable.Range(0, n).Select(i => $"open struct D{i} : {(i + 1 < n ? $"D{i + 1}" : "B")}\n")) +
+            $"struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> {(cyclic ? "D0.(C).X" : "Option<bool>")} => $abort(\"tag\")\n()";
+
+    // O-639 (e) A1e (design §5, C4 (b)): AD-D's chain of n holes H0 -> ... -> H(n-1) in a pass with one entry: H(n-1) reads D.(C).X, D an
+    // heir whose base names E's hole (valid by SPEC 8.6.2, 8.5.5: every X is Option<bool>), so every hole's Cover is D's one hub.
+    internal static string HoleChainOverOneHeir(int n)
+        => HeirBase + "struct D : B\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<bool> => $abort(\"tag\")\n" +
+            "contract HC\n    associate X\n    func a(self: ref/Self) -> Self.X\n" +
+            string.Concat(Enumerable.Range(0, n).Select(i => $"struct H{i}\n    Self is HC\n    public func a(self: ref/Self) -> {(i + 1 < n ? $"H{i + 1}.(HC).X" : "D.(C).X")} => $abort(\"a\")\n")) + "()";
 
     // R7-C4 (PLAN G172): a two-value ring of n definitions (valid by SPEC 8.3.3 Finality: every X and Y is i32), one component.
     internal static string TwoValueRing(int n)
