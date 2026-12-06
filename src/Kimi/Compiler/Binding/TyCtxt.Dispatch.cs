@@ -216,7 +216,7 @@ internal sealed partial class TyCtxt
             origins[i] = binding.WitnessOrigin(origin, binder, subst.Origins, subst.Inputs);
         }
 
-        var accessor = binding.AccessorFunction(property.Implementation).BoundSymbol!;
+        var accessor = HirTables.Symbol(binding.AccessorFunction(property.Implementation))!;
         var at = property.Origins.Count;
         return Body(accessor, this.Intern(accessor, null, witness.Declaring, [], [], origins[..at], origins[at..]));
     }

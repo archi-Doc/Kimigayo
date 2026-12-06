@@ -257,7 +257,7 @@ public sealed partial class Binding
             }
         }
 
-        var symbol = function.BoundSymbol!;
+        var symbol = HirTables.Symbol(function)!;
         switch (this.BeginQuery(symbol, DeclQueryKind.SignatureVerdict))
         {
             case DeclState.Done:
@@ -298,7 +298,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.nodes.Count; i++)
         {
             if (this.nodes[i] is FunctionKoto function && ReferenceEquals(function.CodeContext?.Kotonoha, library) &&
-                function.BoundSymbol is { Kind: BindingSymbolKind.Function } symbol && ReferenceEquals(symbol.Declaration, function))
+                HirTables.Symbol(function) is { Kind: BindingSymbolKind.Function } symbol && ReferenceEquals(symbol.Declaration, function))
             {
                 this.BeginProof(function);
                 this.EndProof(this.CheckSignatureTypeConstraints(function, QuerySite.Nested, null));
@@ -312,7 +312,7 @@ public sealed partial class Binding
         var inferring = this.inferringHeader;
         this.inferringHeader = false;
         var scope = this.scopes[function];
-        var proof = function.BoundSymbol?.Type is { } result ? this.CheckDeclaredTypeConstraints(result, scope, site) : ConstraintProof.Unknown;
+        var proof = HirTables.Symbol(function)?.Type is { } result ? this.CheckDeclaredTypeConstraints(result, scope, site) : ConstraintProof.Unknown;
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             proof = CombineProof(
@@ -343,7 +343,7 @@ public sealed partial class Binding
             var scope = this.scopes[function];
             for (var i = 0; i <= function.Parameters.Count && i < 64; i++)
             {
-                var written = i < function.Parameters.Count ? this.ParameterOf(new FnSig(function), i) : function.BoundSymbol?.Type;
+                var written = i < function.Parameters.Count ? this.ParameterOf(new FnSig(function), i) : HirTables.Symbol(function)?.Type;
                 if (written is not null && this.BeginTypeFormation(written, scope, QuerySite.Nested) is { } open &&
                     this.EndProof(this.EndTypeFormation(written, scope, open)) == ConstraintProof.Refuted)
                 {
