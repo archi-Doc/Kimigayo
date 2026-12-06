@@ -376,7 +376,7 @@ public sealed class BoundConformancePath : ICheckCause
     // Binding.PropertyMatching: a non-standard Property operation's input and Origin bindings (OperationOrigins).
     internal List<(BoundAccessor Requirement, BoundOrigin[] Inputs, BoundOrigin[] Origins)>? PropertyWitnessOrigins { get; set; }
 
-    // Binding.ConditionalConformances: the overlap scope of this path, the pair's left, with each right path (VerifyConformanceAgreement).
+    // Binding.ContractAgreement: the overlap scope of this path, the pair's left, with each right path (VerifyConformanceAgreement).
     internal List<(BoundConformancePath Right, BindingScope Scope)>? OverlapScopes { get; set; }
 
     // Binding.AssociatedInference: the pass's identification of each requirement in this path (IdentifyRequirement), and the paths

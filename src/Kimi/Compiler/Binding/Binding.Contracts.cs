@@ -588,37 +588,7 @@ public sealed partial class Binding
         if (final)
         {
             this.InvalidateAssociatedEvidence();
-            foreach (var identity in this.impls.InPass.Identities)
-            {
-                if (this.impls.PathsOf(identity).Count != 0)
-                {
-                    this.failedCause = null;
-                    this.conformanceChecks++;
-                    var frame = this.BeginJudgment(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
-                    var agreement = this.VerifyConformanceAgreement(identity, this.impls.PathsOf(identity)[0].Use);
-                    this.conformanceChecks--;
-                    var explicitPath = false;
-                    foreach (var path in this.impls.PathsOf(identity))
-                    {
-                        explicitPath |= path.InheritedFrom is null;
-                    }
-
-                    if (explicitPath || agreement == ConstraintProof.Error)
-                    {
-                        // SPEC 8.9.2 (G1141-B2 W2): the agreement's failure is its first path's use's record, so that clause's own verdict.
-                        if (this.RequireConstraintInFrame(this.impls.PathsOf(identity)[0].Use, agreement, mode, frame) && this.impls.PathsOf(identity)[0] is { InheritedFrom: null } first)
-                        {
-                            HirTables.WriteClauseFailed(first.Declaration, true);
-                        }
-                    }
-                    else
-                    {
-                        this.DropConsultation(frame);
-                    }
-                }
-            }
-
-            this.ValidateBoundConformanceAgreement();
+            this.VerifyAgreements(mode); // ContractAgreement (SPEC 8.9.2).
             for (var i = 0; i < this.projectionUses.Count; i++)
             {
                 var use = this.projectionUses[i];
