@@ -320,6 +320,7 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
     - revising SPEC 23.1.2 now, to define dependence by a check's inputs: rule W needs no SPEC change, and the revision
       stays an optional later SPEC unit;
     - keeping exact suppression, with an `Unsupported_Kd` at each new form: it keeps the open family.
+  - Amended by the owner's O-665 (2) (2026-12-06, in the Middle's dialog, verbatim 「規則Wの改善策 1-4を全て適用してください。」): a record added on a rejected program is classified as SPEC's own independent record or as one SPEC does not give; the latter gets a PLAN class 4 row per cause (WORKFLOW "Diagnostics scope").
 
 - **Q14 Two change classes, documents by the Coordinator, a lighter working-time approval** (2026-11-06, owner;
   [WORKFLOW](WORKFLOW.md) "Sessions", "Documents", "Change classes", "Working-time limit" and "Repeated reviews"; AGENTS
