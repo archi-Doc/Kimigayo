@@ -35908,7 +35908,10 @@ Replace with:
     its slot keeps the first failure. ReportIssue's CaseLimit arm is gone: ReportProblem's fact-less CaseLimit row reports it, and the
     report still recomputes the count. Amends R4-M18 and BU-237 (their lines). Rejected: a Count fact (two calls in a pass may count
     differently: a Defect at one key); keeping the first-failure drop (a lost independent record); a QueryRecord guard at a Property
-    whose header failed (a clause for one form).
+    whose header failed (a clause for one form). **b2-loan (R; Q-1129, D-1741; design-b2 §3 accepted by F's E5-54 and E5-55 with the
+    review's C1-C3):** `Loan<T>`'s formation (SPEC 15.3.5) records InvalidTypeFormation with a Related fact, role 1, naming the argument it
+    judged, which its row reads and does not show; the record is dev's. Rejected: the arm moved as a row keyed by the node's syntax (a
+    consumer deciding by syntax what the check publishes). b2-q's arm went with R7-N1 d-2 (b7a27b4ce).
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
