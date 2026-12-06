@@ -23,7 +23,7 @@ public sealed partial class Binding
         {
             FromEndIndexKoto fromEnd => SurveyablePosition(fromEnd.Operand),
             RangeKoto range => (range.Start is null || SurveyablePosition(range.Start)) && (range.End is null || SurveyablePosition(range.End)),
-            _ => IsUnfittedLiteral(node) || node.BindingState == BindingState.Resolved || node is IdentifierNameKoto,
+            _ => IsUnfittedLiteral(node) || HirTables.State(node) == BindingState.Resolved || node is IdentifierNameKoto,
         };
     }
 
@@ -165,7 +165,7 @@ public sealed partial class Binding
     private BoundType? ResultEvidence(Koto source, BindingScope scope, bool readConversions = false)
     {
         source = KotoHelper.UnwrapParentheses(source);
-        if (source.BoundType is { } known)
+        if (HirTables.TypeOf(source) is { } known)
         {
             // SPEC 14.9.2 step 2: a source that awaits its position, a literal holding a Never part included, supplies no candidate.
             return this.AwaitsPosition(source) ? null : known;
@@ -216,7 +216,7 @@ public sealed partial class Binding
                 // known. Do not bind conversions over unavailable block locals while surveying result sources.
                 var conversionScope = this.NodeScope(source, scope);
                 var operandSyntax = KotoHelper.UnwrapParentheses(conversion.Left);
-                if (readConversions && (operandSyntax.BindingState == BindingState.Resolved || operandSyntax is IdentifierNameKoto) &&
+                if (readConversions && (HirTables.State(operandSyntax) == BindingState.Resolved || operandSyntax is IdentifierNameKoto) &&
                     this.ResultEvidence(conversion.Left, conversionScope) is { } operandType &&
                     (this.IsReadType(operandType, conversionScope, source) || this.ReadTypeReferent(operandType, conversionScope, source) is not null))
                 {
@@ -267,7 +267,7 @@ public sealed partial class Binding
                 // or evaluating a receiver. Unbound qualifiers and overloaded functions still wait for ordinary binding.
                 var selected = this.Member(member, this.NodeScope(member, scope), out _);
                 var declaring = this.memberSelections.GetValueOrDefault(member).DeclaringType ??
-                    (selected?.Declaration is FunctionKoto { IsConstructor: true } ? member.Left.BoundType : null);
+                    (selected?.Declaration is FunctionKoto { IsConstructor: true } ? HirTables.TypeOf(member.Left) : null);
                 if (declaring is not null && (selected?.EnumCase is not null || selected?.Declaration is FunctionKoto { IsConstructor: true }))
                 {
                     if (declaring.Components.Count != (declaring.Symbol?.Schema?.GenericSlots.Count ?? 0) ||

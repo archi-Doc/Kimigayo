@@ -81,7 +81,7 @@ public sealed partial class Binding
         incompatible = null;
         var originalDeclaration = this.originDeclarations.GetValueOrDefault(definition);
         var count = InputOriginCount(definition);
-        var definitionOrigins = definition.BoundSymbol!.Schema?.Origins ?? [];
+        var definitionOrigins = HirTables.Symbol(definition)!.Schema?.Origins ?? [];
         var inputs = this.originScratch.Rent(count);
         var binders = this.originScratch.Rent(definitionOrigins.Count);
         Array.Clear(inputs, 0, count);
@@ -94,15 +94,15 @@ public sealed partial class Binding
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
                 inputs[i] = this.OriginAtom(function, OriginKind.Input, i);
-                if (definition.Parameters[i].Type.BoundType is { } pattern && function.Parameters[i].Type.BoundType is { } actual)
+                if (HirTables.TypeOf(definition.Parameters[i].Type) is { } pattern && HirTables.TypeOf(function.Parameters[i].Type) is { } actual)
                 {
                     MapInputSlots(pattern, actual);
                 }
             }
 
-            if (definition.BoundSymbol!.AggregateInputOrigins is { } aggregate)
+            if (HirTables.Symbol(definition)!.AggregateInputOrigins is { } aggregate)
             {
-                var slots = function.BoundSymbol!.AggregateInputOrigins ??= new();
+                var slots = HirTables.Symbol(function)!.AggregateInputOrigins ??= new();
                 for (var i = 0; i < aggregate.Count; i++)
                 {
                     var original = aggregate[i];
@@ -137,7 +137,7 @@ public sealed partial class Binding
             }
 
             // SPEC 8.13.2 and 6.4: implementations inherit named Origin binders without adding or renaming them.
-            var written = function.BoundSymbol!.Schema?.Origins ?? [];
+            var written = HirTables.Symbol(function)!.Schema?.Origins ?? [];
             for (var i = 0; i < definitionOrigins.Count; i++)
             {
                 BoundOrigin? inherited = null;
@@ -154,7 +154,7 @@ public sealed partial class Binding
                 for (var p = 0; inherited is null && p < definition.Parameters.Count; p++)
                 {
                     var originalOrigin = originalDeclaration is null ? definitionOrigins[i].Origin : this.ResolveOrigin(definitionOrigins[i].Origin, originalDeclaration);
-                    if (definition.Parameters[p].Type.BoundType is { } parameter && MentionsOrigin(parameter, originalOrigin))
+                    if (HirTables.TypeOf(definition.Parameters[p].Type) is { } parameter && MentionsOrigin(parameter, originalOrigin))
                     {
                         inherited = inputs[p];
                     }
@@ -227,13 +227,13 @@ public sealed partial class Binding
             var valid = true;
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
-                var pattern = BindContractType(definition.Parameters[i].Type.BoundType!);
+                var pattern = BindContractType(HirTables.TypeOf(definition.Parameters[i].Type)!);
                 if (pattern is null)
                 {
                     return false;
                 }
 
-                if (implementingType is not null && i == definition.BoundSymbol.ReceiverIndex)
+                if (implementingType is not null && i == HirTables.Symbol(definition)!.ReceiverIndex)
                 {
                     // Only the receiver's core Self changes. Its public Origin is inherited unchanged.
                     pattern = this.types.Intern(BoundTypeKind.Semantics, null, pattern.Semantics, [implementingType], origin: pattern.Origin);
@@ -256,7 +256,7 @@ public sealed partial class Binding
                 }
             }
 
-            if (definition.BoundSymbol.Type is not { } output || BindContractType(output) is not { } result)
+            if (HirTables.Symbol(definition)!.Type is not { } output || BindContractType(output) is not { } result)
             {
                 return false;
             }
@@ -269,7 +269,7 @@ public sealed partial class Binding
                 actualResult = this.BindType(returnSyntax, scope);
             }
 
-            function.BoundSymbol!.Type = actualResult;
+            HirTables.Symbol(function)!.Type = actualResult;
             var (requiredResult, boundResult) = (this.ClassForm(result, scope, out _), actualResult is null ? null : this.ClassForm(actualResult, scope, out _));
             var resultFits = ReferenceEquals(requiredResult, boundResult);
             if (actualResult is not null && !resultFits)

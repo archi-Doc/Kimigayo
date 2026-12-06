@@ -37,7 +37,7 @@ public sealed partial class Binding
         while (current is MemberAccessKoto or IndexKoto)
         {
             current = KotoHelper.UnwrapParentheses(current is MemberAccessKoto member ? member.Left : ((IndexKoto)current).Left);
-            if (current.BoundType is { Kind: BoundTypeKind.Semantics, Semantics: not SemanticsKind.Owner })
+            if (HirTables.TypeOf(current) is { Kind: BoundTypeKind.Semantics, Semantics: not SemanticsKind.Owner })
             {
                 return false;
             }
@@ -97,7 +97,7 @@ public sealed partial class Binding
         return HirTables.AdjustOf(node).Acquire switch
         {
             HirAcquire.Move => !ExplicitTransfer(node),
-            HirAcquire.Unset => !IsValueContext(node) && node.BoundType is { } type &&
+            HirAcquire.Unset => !IsValueContext(node) && HirTables.TypeOf(node) is { } type &&
                 this.BareAcquire(type, node, out var proof) == HirAcquire.Move && proof != ConstraintProof.Error,
             HirAcquire.None or HirAcquire.Copy or HirAcquire.Reborrow or HirAcquire.ByCase => false, // Not a Move.
             HirAcquire.Temporary or HirAcquire.Failed => false, // A value, or one derived from its failure.

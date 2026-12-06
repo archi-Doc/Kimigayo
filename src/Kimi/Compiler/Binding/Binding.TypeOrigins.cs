@@ -79,15 +79,15 @@ public sealed partial class Binding
 
     private static Koto OriginFormationSite(Koto node, BoundType type)
     {
-        var declaration = node is VariableKoto ? node : node.BoundSymbol?.Declaration;
+        var declaration = node is VariableKoto ? node : HirTables.Symbol(node)?.Declaration;
         Koto? annotation = declaration switch
         {
             VariableKoto variable => variable.TypeKoto,
             FunctionKoto function => function.ReturnType,
             _ => null,
         };
-        var site = annotation is not null && ReferenceEquals(annotation.BoundType, type) ? annotation : node;
-        while (site.Parent is TypeKoto parent && ReferenceEquals(parent.BoundType, type))
+        var site = annotation is not null && ReferenceEquals(HirTables.TypeOf(annotation), type) ? annotation : node;
+        while (site.Parent is TypeKoto parent && ReferenceEquals(HirTables.TypeOf(parent), type))
         {
             site = parent;
         }
@@ -119,7 +119,7 @@ public sealed partial class Binding
                 return this.Record(use, BindingFailure.InvalidOrigin, []);
             }
 
-            annotation!.OriginExpression!.BindingState = BindingState.Resolved;
+            HirTables.WriteState(annotation!.OriginExpression!, BindingState.Resolved);
             context = context with { SuppressOuter = false };
         }
 
@@ -332,7 +332,7 @@ public sealed partial class Binding
             {
                 this.localLayerSites[kept++] = (owner, site);
             }
-            else if (site.BoundType is { } type)
+            else if (HirTables.TypeOf(site) is { } type)
             {
                 this.RetainLayerOutlives(type, site, OriginDischarge.Judgment);
             }
@@ -621,7 +621,7 @@ public sealed partial class Binding
         for (var n = 0; n < this.nodes.Count; n++)
         {
             var node = this.nodes[n];
-            if (node.BoundType is not { } type)
+            if (HirTables.TypeOf(node) is not { } type)
             {
                 continue;
             }
@@ -764,7 +764,7 @@ public sealed partial class Binding
                     }
                 }
             }
-            else if (container.BoundSymbol?.Adt is { } shape)
+            else if (HirTables.Symbol(container)?.Adt is { } shape)
             {
                 for (var i = 0; i < shape.Types.Count; i++)
                 {

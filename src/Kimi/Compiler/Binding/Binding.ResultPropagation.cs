@@ -161,7 +161,7 @@ public sealed partial class Binding
             _ when LiteralPartCount(node) >= 0 => this.PartsAwait(node),
             _ when DeliversResult(node) => this.AwaitingOf(node), // DECISIONS BU-87: published while Waiting.
             _ when this.AwaitsCall(node) => Awaiting.Call, // SPEC 10.5.1: a part its call completes takes the Type there.
-            _ => node.BindingState == BindingState.Unvisited && IsUnfittedLiteral(node) ? Awaiting.Literal : Awaiting.None,
+            _ => HirTables.State(node) == BindingState.Unvisited && IsUnfittedLiteral(node) ? Awaiting.Literal : Awaiting.None,
         };
     }
 
@@ -171,7 +171,7 @@ public sealed partial class Binding
     private Awaiting PartsAwait(Koto aggregate)
     {
         var count = LiteralPartCount(aggregate);
-        var awaiting = count == 0 && aggregate.BoundType is null ? Awaiting.Never : Awaiting.None;
+        var awaiting = count == 0 && HirTables.TypeOf(aggregate) is null ? Awaiting.Never : Awaiting.None;
         for (var i = 0; i < count; i++)
         {
             awaiting |= this.PartAwaits(LiteralPart(aggregate, i, out _));
@@ -180,7 +180,7 @@ public sealed partial class Binding
         return awaiting;
     }
 
-    private Awaiting PartAwaits(Koto part) => ReferenceEquals(part.BoundType, BoundType.Never) ? Awaiting.Never : this.AwaitsFor(part);
+    private Awaiting PartAwaits(Koto part) => ReferenceEquals(HirTables.TypeOf(part), BoundType.Never) ? Awaiting.Never : this.AwaitsFor(part);
 
     // A result target awaits when it delivers a value and each of its value sources awaits, has Type Never, or waited and holds only
     // parts bound since (BoundSince), which await nothing but the join's decision. A failed source takes no part (U1.6h site 2): the join
@@ -228,7 +228,7 @@ public sealed partial class Binding
     // SPEC 14.9.2 step 3, 4.3, 10.5.1, 12.3: an unfitted literal reached without an expected Type waits, unbound, while its position's Type
     // is decided later (DecidedLater): it is no evidence, and it is bound once, at that Type or at its default (BindWaiting).
     private bool WaitsForPosition(Koto node, BoundType? expected)
-        => expected is null && node.BindingState == BindingState.Unvisited && IsUnfittedLiteral(node) && this.DecidedLater(node);
+        => expected is null && HirTables.State(node) == BindingState.Unvisited && IsUnfittedLiteral(node) && this.DecidedLater(node);
 
     // The result target to which the position an expression supplies belongs, or null. The one walk (PartHolder) passes the forms that
     // deliver it and the literals it is a part of (a fill's included, DECISIONS BU-43); `collecting` tells whether one of them collects
@@ -266,7 +266,7 @@ public sealed partial class Binding
 
     // The same with the source's Awaiting (AwaitsFor) when the caller already has it, so the source is not walked twice.
     private bool Deferred(Koto source, Awaiting? awaits)
-        => !this.PartFailed(source) && (this.AwaitsCall(source) || (source.BindingState is BindingState.Unvisited or BindingState.Unresolved &&
+        => !this.PartFailed(source) && (this.AwaitsCall(source) || (HirTables.State(source) is BindingState.Unvisited or BindingState.Unresolved &&
             ((awaits ?? this.AwaitsFor(source)) != Awaiting.None || this.BoundSince(source))));
 
     // A result target that waits for its position's Type (AwaitsWithoutCandidate).
@@ -276,7 +276,7 @@ public sealed partial class Binding
     // A result target that waited for its position and is unresolved since, which its position decides (DecideWaiting): one still
     // waiting, or one its root judged (JudgeNested: Conflict, Dependent) and binds by its pass (BindWaitedSources).
     private ResultContext? WaitedResult(Koto node)
-        => DeliversResult(node) && node.BindingState == BindingState.Unresolved && this.resultContexts.TryGetValue(node, out var context) &&
+        => DeliversResult(node) && HirTables.State(node) == BindingState.Unresolved && this.resultContexts.TryGetValue(node, out var context) &&
             context.Outcome is JoinOutcome.Waiting or JoinOutcome.Conflict or JoinOutcome.Dependent ? context : null;
 
     // Whether a waited source holds a join that waited (WaitedResult), through the held-part walk (AddHeldParts): binding the source
@@ -317,7 +317,7 @@ public sealed partial class Binding
             return part.BindingFailure != BindingFailure.None || IsRecovery(part, out _);
         }
 
-        return part.BoundType is null ? !this.IsCheckedCall(part) && this.HasFailureCauses(part) : part.BindingState == BindingState.Invalid;
+        return HirTables.TypeOf(part) is null ? !this.IsCheckedCall(part) && this.HasFailureCauses(part) : HirTables.State(part) == BindingState.Invalid;
     }
 
     // SPEC 10.5.1, 14.9.2 (DECISIONS BU-43, BU-74): whether a waited source's parts are bound since, by its call (TakeWaiting) or its
@@ -332,7 +332,7 @@ public sealed partial class Binding
             return this.BoundSince(operand);
         }
 
-        return this.WaitingResult(source) is not null || source.BoundType is not null ||
+        return this.WaitingResult(source) is not null || HirTables.TypeOf(source) is not null ||
             (LiteralPartCount(source) > 0 && this.AllBoundSince(source));
     }
 
@@ -592,7 +592,7 @@ public sealed partial class Binding
                 this.PublishAwaiting(source); // Step 3 bound parts of its tree (DECISIONS R7-M189).
             }
 
-            var bound = waited && source.BoundType is not null && !this.Deferred(source); // Bound since it waited: fitted below, not rebound.
+            var bound = waited && HirTables.TypeOf(source) is not null && !this.Deferred(source); // Bound since it waited: fitted below, not rebound.
             var held = waited && this.HoldsWaitedResult(source);
             if (waited && !bound && !held && this.RestOnFailedCore(source))
             {
@@ -765,7 +765,7 @@ public sealed partial class Binding
             for (var i = adaptations; i < this.lateAdaptations.Count; i++)
             {
                 var (part, type) = this.lateAdaptations[i];
-                if (!this.AdaptAtPosition(part, part.BoundType!, type))
+                if (!this.AdaptAtPosition(part, HirTables.TypeOf(part)!, type))
                 {
                     failedConversion ??= part;
                 }
@@ -803,12 +803,12 @@ public sealed partial class Binding
     // A bound part that awaits its position takes `type` when it fits it, before its consumer checks it; its Type, null when unbound.
     private BoundType? PropagateBound(Koto part, BoundType? type)
     {
-        if (type is not null && part.BoundType is not null && this.AwaitsPosition(part))
+        if (type is not null && HirTables.TypeOf(part) is not null && this.AwaitsPosition(part))
         {
             this.TryPropagate(part, type, part, out _);
         }
 
-        return part.BoundType;
+        return HirTables.TypeOf(part);
     }
 
     // A part at its position's Type: one that waited is bound at it (BindWaiting), a bound one that awaits takes it (PropagateBound).
@@ -839,7 +839,7 @@ public sealed partial class Binding
     // The Type at `target` and the writes that give it; a part that does not await keeps its own Type and is not written.
     private BoundType? LateType(Koto node, BoundType target)
     {
-        if (ReferenceEquals(node.BoundType, BoundType.Never))
+        if (ReferenceEquals(HirTables.TypeOf(node), BoundType.Never))
         {
             return target; // SPEC 3.8: a Never expression fits; the literal around it takes its position's Type.
         }
@@ -900,7 +900,7 @@ public sealed partial class Binding
     // its join's decision instead.
     private BoundType? LateWrite(Koto node, BoundType? late)
     {
-        if (late is not null && node.BoundType is not null)
+        if (late is not null && HirTables.TypeOf(node) is not null)
         {
             this.lateWrites.Add((node, late));
         }
@@ -960,7 +960,7 @@ public sealed partial class Binding
     // SPEC 4.3: whether an array literal has the target's shape: its own fixed array's, or the one it constructs there (ConstructsAt).
     private bool ArrayShapeAt(ArrayLiteralKoto array, BoundType target)
         => target.Components.Count == 1 &&
-            (array.BoundType is { Kind: BoundTypeKind.FixedArray } own ? SameArrayShape(own, target) : this.ConstructsAt(array, target));
+            (HirTables.TypeOf(array) is { Kind: BoundTypeKind.FixedArray } own ? SameArrayShape(own, target) : this.ConstructsAt(array, target));
 
     // The shape a waiting array literal constructs at the target (SPEC 4.3.1, 4.3.3); its length agrees with a length atom (G814 rule L).
     private bool ConstructsAt(ArrayLiteralKoto array, BoundType target)
@@ -978,7 +978,7 @@ public sealed partial class Binding
     // SPEC 12.4.3: a dictionary literal takes the target's key and value Types when every key and value fits them, also one waiting.
     private BoundType? LateDictionaryType(DictionaryLiteralKoto dictionary, BoundType target)
     {
-        if (dictionary.BoundType is { Kind: not BoundTypeKind.Dictionary } || target.Kind != BoundTypeKind.Dictionary || target.Components.Count != 2)
+        if (HirTables.TypeOf(dictionary) is { Kind: not BoundTypeKind.Dictionary } || target.Kind != BoundTypeKind.Dictionary || target.Components.Count != 2)
         {
             return null;
         }
