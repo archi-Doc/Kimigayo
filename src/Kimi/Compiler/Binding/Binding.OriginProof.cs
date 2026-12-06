@@ -458,9 +458,11 @@ public sealed partial class Binding
     // narrowed: at its longer end a local region of the body or of an enclosing one, fixed there (HasLocalRegionIn, as the view classes
     // it; R4-M222), or at its shorter end a body inference variable of the body or of an enclosing one (BodyInferenceVariableIn, SPEC
     // 15.3.4's set), which the comparison solves and never judges from premises (SPEC 15.3.7; 15.6.1 excepts it), its candidate formed with
-    // the bound the row records (15.3.6). Any other region at the shorter end, the body's own `var` region among them (PLAN G1476), keeps
-    // the premises alone until the owner's answer, and so does a nested body's region at either end (no relation of the body names it)
-    // and every other conjunct; the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M252).
+    // the bound the row records (15.3.6). A meet at the shorter end arrives whole from every caller (InstanceOutlives tries its operands by
+    // the premises alone first) and is never split (15.3.6), so a body inference variable among its operands is no shorter end of its own.
+    // Any other region at the shorter end, the body's own `var` region among them (PLAN G1476), keeps the premises alone until the owner's
+    // answer, and so does a nested body's region at either end (no relation of the body names it) and every other conjunct; the condition
+    // fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M252).
     // The comparison forms no row: it publishes each to its query's row sink (CallableInstance.Rows), whose reader forms or drops them; a
     // query without one (a Constraint's proof, conformance, specialization, a contract match) reads the conjunct as not proven: premises
     // alone.
@@ -471,13 +473,13 @@ public sealed partial class Binding
     // which it solves (SPEC 15.3.7, DefinitionContractFits; board D-822), or an enclosing comparison's required per-call Origin, which is
     // rigid (a30: g's result compared under the outer required j0); at the longer end any of them, this comparison's required per-call
     // Origins included, which no lift bounds from below (n8i, e1n; no valid program is known to reach that record, and one that did would
-    // need the located Unsupported_Kd instead). A required per-call Origin of this comparison at the shorter end is the L1 lift's. A
-    // condition naming a deferred result slot's atom not yet completed, at either end (DeferredIn, R7-O2 O2-F), is one row before that
-    // guard: its premises cannot decide it before Final (SPEC 15.4.4), so A5 judges it with the atom completed or reads a refuted atom's
-    // Dependent end, never a record judged without the fact; a row with another declaration's end as written is that signature's
-    // declaration row (Stamped). A deferred slot's provisional Origin is its meet with its pending atom, so a call images the meet's
-    // operands and the completion names no other declaration's atom (one that did is BU-102's broken contract). The ends arrive as written;
-    // the comparison instantiates them here.
+    // need the located Unsupported_Kd instead). A required per-call Origin of this comparison at the shorter end, a meet's operand there
+    // included, is the L1 lift's (LiftedShorter). A condition naming a deferred result slot's atom not yet completed, at either end
+    // (DeferredIn, R7-O2 O2-F), is one row before that guard: its premises cannot decide it before Final (SPEC 15.4.4), so A5 judges it
+    // with the atom completed or reads a refuted atom's Dependent end, never a record judged without the fact; a row with another
+    // declaration's end as written is that signature's declaration row (Stamped). A deferred slot's provisional Origin is its meet with its
+    // pending atom, so a call images the meet's operands and the completion names no other declaration's atom (one that did is BU-102's
+    // broken contract). The ends arrive as written; the comparison instantiates them here, a meet operand by operand (Instantiated).
     private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition, Koto? clause)
     {
         if (comparison.Rows is not { } rows)
@@ -485,8 +487,8 @@ public sealed partial class Binding
             return false;
         }
 
-        longer = this.OriginAtUse(comparison.Instantiate(longer), use, comparison);
-        shorter = this.OriginAtUse(comparison.Instantiate(shorter), use, comparison);
+        longer = this.OriginAtUse(this.Instantiated(longer, comparison), use, comparison);
+        shorter = this.OriginAtUse(this.Instantiated(shorter, comparison), use, comparison);
         if (this.formingBody.IsBody && (this.DeferredIn(longer) is not null || this.DeferredIn(shorter) is not null))
         {
             rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause, Condition: condition) { Compared = true });
@@ -495,7 +497,7 @@ public sealed partial class Binding
 
         var solved = BodyInferenceVariableIn(shorter, this.formingBody);
         if (!(this.formingBody.IsBody && (solved || HasLocalRegionIn(longer, this.formingBody))) ||
-            (!this.ClassedIn(shorter, this.formingBody) && !comparison.IsRequiredSlot(shorter)))
+            this.LiftedShorter(shorter, use, comparison, condition) is not { } bound)
         {
             return false;
         }
@@ -510,10 +512,6 @@ public sealed partial class Binding
             }
         }
 
-        // The L1 lift: a required per-call Origin j at the shorter end is rigid: the comparison holds for every j its premises allow (SPEC
-        // 15.3.7), so `R outlives j` holds exactly when R outlives the meet of the body's Origins those premises put above j, `static`
-        // when they put none (j may be any Origin then). The row names that bound, an Origin of the body.
-        var bound = comparison.IsRequiredSlot(shorter) ? this.RequiredSlotBound(shorter, use, comparison, condition) : shorter;
         for (var i = 0; i < conjuncts; i++)
         {
             var operand = conjuncts == 1 ? longer : longer.Operands[i];
@@ -534,8 +532,37 @@ public sealed partial class Binding
         return true;
 
         // A conjunct the body judges: RegionChain's test through the view's classes, with the shorter end narrowed to a body inference
-        // variable (above), and a longer end the view classes.
+        // variable and classed by the guard (above), and a longer end the view classes.
         bool Row(BoundOrigin operand) => (solved || HasLocalRegionIn(operand, this.formingBody)) && this.ClassedIn(operand, this.formingBody);
+    }
+
+    // The shorter end as a row names it (the L1 lift): a required per-call Origin j of `comparison`, the end or a meet's operand, is rigid:
+    // the comparison holds for every j its premises allow (SPEC 15.3.7), so `R outlives j` holds exactly when R outlives the meet of the
+    // body's Origins those premises put above j, `static` when they put none (j may be any Origin then), and the row names that bound
+    // (RequiredSlotBound). Any other operand stays when the body's view classes it (ClassedIn); null when one is neither, which keeps the
+    // comparison's record. A meet is lifted operand by operand and never split (SPEC 15.3.6): for every j at once, `R outlives (j and k)`
+    // holds exactly when R outlives the meet with j at its bound.
+    private BoundOrigin? LiftedShorter(BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition)
+    {
+        if (shorter.Kind != OriginKind.Intersection)
+        {
+            return comparison.IsRequiredSlot(shorter) ? this.RequiredSlotBound(shorter, use, comparison, condition) : this.ClassedIn(shorter, this.formingBody) ? shorter : null;
+        }
+
+        var lifted = BoundOrigin.Static;
+        var changed = false;
+        for (var i = 0; i < shorter.Operands.Count; i++)
+        {
+            if (this.LiftedShorter(shorter.Operands[i], use, comparison, condition) is not { } operand)
+            {
+                return null;
+            }
+
+            changed |= !ReferenceEquals(operand, shorter.Operands[i]);
+            lifted = this.Meet(lifted, operand);
+        }
+
+        return changed ? lifted : shorter;
     }
 
     // The L1 lift's bound: the meet of the Origins of the body that the comparison's premises entail to outlive the required per-call
