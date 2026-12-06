@@ -208,7 +208,7 @@ public sealed partial class Binding
         // SPEC 10.2, 10.8.1: the expected enum of a contextual Case at `ref/U` is U's.
         if (this.CaseAt(reference, scope, this.ExpectedTypeOf(expected), out var missing) is not { } member)
         {
-            this.Record(reference, missing, [], unresolved: missing == BindingFailure.MissingType);
+            _ = missing == BindingFailure.MissingType ? this.RecordPending(reference, missing, []) : this.Record(reference, missing, []);
             return null;
         }
 
@@ -520,7 +520,7 @@ public sealed partial class Binding
                     this.MarkWaitingHeaders(call);
                 }
 
-                return this.Record(use, BindingFailure.MissingType, [], unresolved: true);
+                return this.RecordPending(use, BindingFailure.MissingType, []);
             }
 
             // SPEC 15.6.4 steps 1, 3, 15.3.6 (F1, DECISIONS R4-M164 U4): a construction is a call. The Origins that its expected Type leaves
@@ -553,7 +553,7 @@ public sealed partial class Binding
             {
                 if (origins[i] is null)
                 {
-                    return this.Record(use, BindingFailure.MissingOrigin, [], unresolved: true);
+                    return this.RecordPending(use, BindingFailure.MissingOrigin, []);
                 }
             }
 
@@ -607,7 +607,7 @@ public sealed partial class Binding
             var proof = forms ? this.CheckConstraints(declaration.ConstraintNodes, new CallSubstitution(declaration, frame.Types[..slots]), scope, use) : ConstraintProof.Proven;
             if (proof != ConstraintProof.Proven)
             {
-                return proof == ConstraintProof.Unknown ? this.FailUnprovenConstraint(use, this.TakeUnknownFact(), unresolved: true) : this.RecordConstraint(use, proof, []);
+                return proof == ConstraintProof.Unknown ? this.FailUnprovenConstraint(use, this.TakeUnknownFact(), BindingState.Unresolved) : this.RecordConstraint(use, proof, [], BindingState.Invalid);
             }
 
             if (!this.enumConstructions.TryGetValue(use, out var plan))
@@ -951,7 +951,7 @@ public sealed partial class Binding
             if (formation != ConstraintProof.Proven)
             {
                 plan.IsValid = false;
-                this.RecordConstraint(use, formation, [], formation == ConstraintProof.Unknown);
+                this.RecordConstraint(use, formation, [], formation == ConstraintProof.Unknown ? BindingState.Unresolved : BindingState.Invalid);
                 continue;
             }
 

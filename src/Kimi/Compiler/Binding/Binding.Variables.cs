@@ -56,7 +56,7 @@ public sealed partial class Binding
         // Interim until R7-D2 d4 (Binding.DeclQuery): the variable binding and the header read each other's Running state.
         if (symbol.Resolving || this.QueryState(symbol, DeclQueryKind.Signature) == DeclState.Running)
         {
-            return this.Record(variable, BindingFailure.Cycle, [], unresolved: true);
+            return this.RecordPending(variable, BindingFailure.Cycle, []);
         }
 
         // SPEC 11.6, 23.1.2 (DECISIONS BU-105; G812 rulings 173, 174): a header whose query failed (Error, its re-entry's cycle) is final in
@@ -199,7 +199,7 @@ public sealed partial class Binding
                 this.Consulted(written);
             }
 
-            this.Record(variable, BindingFailure.MissingType, [], unresolved: true);
+            this.RecordPending(variable, BindingFailure.MissingType, []);
         }
 
         return rests ? null : Complete(variable, symbol.Type);

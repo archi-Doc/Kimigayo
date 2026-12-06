@@ -495,7 +495,7 @@ public sealed partial class Binding
         {
             if (CallOwnSlots(selected)[i] is LengthParameterKoto ? solveFrame.Lengths[i] is null : solveFrame.Types[i] is null)
             {
-                return this.Record(call, BindingFailure.MissingType, [], unresolved: true);
+                return this.RecordPending(call, BindingFailure.MissingType, []);
             }
         }
 
@@ -521,7 +521,7 @@ public sealed partial class Binding
             ? (instantiated.HasAbstractPart ? this.CallableContractType(instantiated, evaluation.Scope) : instantiated) : null;
         if (result is null)
         {
-            return this.Record(call, BindingFailure.MissingType, [], unresolved: true);
+            return this.RecordPending(call, BindingFailure.MissingType, []);
         }
 
         var selectedOperations = evaluation.OperationsOf(winner);
