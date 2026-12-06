@@ -507,8 +507,12 @@ public sealed partial class Binding
     // condition of the comparison is (ComparedRegionLimit).
     private ComparisonFailure PremiseFailure(ComparisonFailureKind kind, Koto use, in CallableInstance comparison)
         => this.failedResultPremise is { } failed
-            ? new(this.ComparedRegionLimit(failed.Longer, failed.Shorter, false, use, comparison, failed.Condition) ? ComparisonFailureKind.Limit : kind,
-                failed.Longer, failed.Shorter, false, comparison)
+            ? new(
+                this.ComparedRegionLimit(failed.Longer, failed.Shorter, false, use, comparison, failed.Condition) ? ComparisonFailureKind.Limit : kind,
+                failed.Longer,
+                failed.Shorter,
+                false,
+                comparison)
             : default;
 
     private OriginContractFact ConditionFact(Koto at, string member, BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, Koto use)

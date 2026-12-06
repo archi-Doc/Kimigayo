@@ -147,16 +147,10 @@ public sealed partial class Binding
         (longer, shorter) = (this.ComparedEnd(longer, use, comparison), this.ComparedEnd(shorter, use, comparison));
         var atShorter = this.ReadsLetValue(this.LiftedShorter(shorter, use, comparison, condition) ?? shorter, use);
         var atLonger = equality && this.ReadsLetValue(this.LiftedShorter(longer, use, comparison, condition) ?? longer, use);
-        return (atShorter || atLonger) &&
-            (atShorter || this.JudgeOriginRelation(longer, shorter, use, this.formingBody) == OriginJudgment.Proven) &&
-            (!equality || atLonger || this.JudgeOriginRelation(shorter, longer, use, this.formingBody) == OriginJudgment.Proven);
-    }
+        return (atShorter || atLonger) && (atShorter || Proven(longer, shorter)) && (!equality || atLonger || Proven(shorter, longer));
 
-    // An end of a Callable comparison's condition, as written, as the comparison reads it: the implementation's per-call inputs
-    // instantiated (Instantiated, a meet operand by operand) and resolved at the use with a `let` region kept as the slot (OriginAtUse
-    // with the comparison, O-363 (a)). The one reading of LeavesBodyRows and ComparedRegionLimit.
-    private BoundOrigin ComparedEnd(BoundOrigin end, Koto use, in CallableInstance comparison)
-        => this.OriginAtUse(this.Instantiated(end, comparison), use, comparison);
+        bool Proven(BoundOrigin a, BoundOrigin b) => this.JudgeOriginRelation(a, b, use, this.formingBody) == OriginJudgment.Proven;
+    }
 
     // Whether `end` holds a region of the use's body that may lie inside the value a use reads for it (RegionValueAtUse): a value published
     // as an inclusion (LocalRegion.Equality false): a `let` region's, or that of a `let` or `var` slot an equality fixes to such an end
@@ -201,6 +195,12 @@ public sealed partial class Binding
 
         return false;
     }
+
+    // An end of a Callable comparison's condition, as written, as the comparison reads it: the implementation's per-call inputs
+    // instantiated (Instantiated, a meet operand by operand) and resolved at the use with a `let` region kept as the slot (OriginAtUse
+    // with the comparison, O-363 (a)). The one reading of LeavesBodyRows and ComparedRegionLimit.
+    private BoundOrigin ComparedEnd(BoundOrigin end, Koto use, in CallableInstance comparison)
+        => this.OriginAtUse(this.Instantiated(end, comparison), use, comparison);
 
     // SPEC 15.6.1: the judge reads premises alone, so a relation between two fixed Origins it does not prove is Unknown, a region at a fixed
     // end included, whose value is no premise: no reader takes it as holding. A caller that leaves a row asks ConstrainsRegions first.
