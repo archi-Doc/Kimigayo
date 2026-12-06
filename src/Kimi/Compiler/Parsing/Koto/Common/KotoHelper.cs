@@ -29,8 +29,6 @@ public static partial class KotoHelper
             TokenKind.Minus => new UnaryKoto(ref reader, range, KotoKind.PrefixMinus, operand),
             TokenKind.Not => new UnaryKoto(ref reader, range, KotoKind.Not, operand),
             TokenKind.Caret => new FromEndIndexKoto(ref reader, range, operand),
-            TokenKind.PlusPlus => new UnaryKoto(ref reader, range, KotoKind.PrefixPlusPlus, operand),
-            TokenKind.MinusMinus => new UnaryKoto(ref reader, range, KotoKind.PrefixMinusMinus, operand),
             _ => throw new InvalidOperationException(),
         };
     }

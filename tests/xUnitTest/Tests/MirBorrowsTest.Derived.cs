@@ -202,7 +202,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("i32", "(missing) = take(t@move)\n    use(t@move)", "f: t MovedPlace_Kd", false)] // Z16: the Place a parenthesized target designates (SPEC 3.4).
     [InlineData("i32", "((missing)) = take(t@move)\n    use(t@move)", "f: t MovedPlace_Kd", false)]
     [InlineData("i32", "(missing) += take(t@move)\n    use(t@move)", "f: t MovedPlace_Kd", false)]
-    [InlineData("i32", "(missing)++", "", false)]
+    [InlineData("i32", "(missing) += 1", "", false)]
     [InlineData("i32", "(p.nofield) = take(t@move)\n    use(t@move)", "f: t MovedPlace_Kd", false)]
     [InlineData("i32", "var q = missing\n    (q) = take(t@move)\n    use(t@move)", "f: t MovedPlace_Kd", false)]
     [InlineData("i32", "(m) = take(t@move)", "", true)]

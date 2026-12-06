@@ -74,7 +74,7 @@ public static partial class Parser
             IsPostfixOperator,
             [
                 TokenKind.Dot, TokenKind.OpenParenthesis, TokenKind.LessThan,
-                TokenKind.OpenBracket, TokenKind.PlusPlus, TokenKind.MinusMinus,
+                TokenKind.OpenBracket,
                 TokenKind.At, // Only @follow is postfix (SPEC 13.1); other @ operations keep their infix precedence.
             ],
             true);
@@ -83,7 +83,7 @@ public static partial class Parser
             IsPrefixOperator,
             [
                 TokenKind.Dollar, TokenKind.Asterisk, TokenKind.Plus,
-                TokenKind.Minus, TokenKind.Not, TokenKind.Caret, TokenKind.PlusPlus, TokenKind.MinusMinus,
+                TokenKind.Minus, TokenKind.Not, TokenKind.Caret,
             ],
             true);
 
