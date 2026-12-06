@@ -222,7 +222,7 @@ public sealed partial class Binding
                             return null;
                         }
 
-                        return this.RecordLocated(node, sourceReceiver.Span, unresolved: true); // SPEC 7.3: a receiver no rule lends or denies yet.
+                        return this.RecordPending(node, BindingFailure.Unsupported, [LocatedFact(node, sourceReceiver.Span)]); // SPEC 7.3: a receiver no rule lends or denies yet.
                     }
 
                     var compatibility = kind == ArgumentOperationKind.PayloadProjection ? ConstraintProof.Proven : this.ProjectedReceiverProof(symbol, operation);

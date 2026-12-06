@@ -136,13 +136,20 @@ public sealed partial class Binding
     // Valid and invalid programs alike: no fact at the comparison separates them, since each verdict is decided at the uses of the
     // compared Type (us2 and us2n are identical through the comparison). So the invalid us family is rejected at the comparison by
     // this limit at dev's UnprovenOriginContract_Kd site, a record that differs from the one O-400 (b) states (Q13; no acceptance move).
-    internal bool ComparedRegionLimit(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use)
+    // The class of every failed condition whose check calls LeavesBodyRows (DECISIONS R4-M222's owners: a member position,
+    // RelationWalk.PositionFits; a Function component's well-formedness, RelationWalk.FunctionFits; a declared clause, ContractFits; an
+    // input's well-formedness or a result premise, PremiseFailure), so a conjunct the gate refused for such an end is the limit at every
+    // one (the owner's O-661 (C); PLAN G1815). Its ends arrive as written and are read as LeavesBodyRows reads them (ComparedEnd), a
+    // direction's shorter end as its row names it: a required per-call Origin lifted to its bound (LiftedShorter, in the condition's
+    // cases; the end itself where no lift applies).
+    internal bool ComparedRegionLimit(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use, in CallableInstance comparison, ulong condition)
     {
-        return Shrinks(longer, shorter) && (!equality || Shrinks(shorter, longer)) &&
-            (this.ReadsLetValue(shorter, use) || (equality && this.ReadsLetValue(longer, use)));
+        (longer, shorter) = (this.ComparedEnd(longer, use, comparison), this.ComparedEnd(shorter, use, comparison));
+        var atShorter = this.ReadsLetValue(this.LiftedShorter(shorter, use, comparison, condition) ?? shorter, use);
+        var atLonger = equality && this.ReadsLetValue(this.LiftedShorter(longer, use, comparison, condition) ?? longer, use);
+        return (atShorter || atLonger) && (atShorter || Proven(longer, shorter)) && (!equality || atLonger || Proven(shorter, longer));
 
-        bool Shrinks(BoundOrigin a, BoundOrigin b)
-            => this.ReadsLetValue(b, use) || this.JudgeOriginRelation(a, b, use, this.formingBody) == OriginJudgment.Proven;
+        bool Proven(BoundOrigin a, BoundOrigin b) => this.JudgeOriginRelation(a, b, use, this.formingBody) == OriginJudgment.Proven;
     }
 
     // Whether `end` holds a region of the use's body that may lie inside the value a use reads for it (RegionValueAtUse): a value published
@@ -188,6 +195,12 @@ public sealed partial class Binding
 
         return false;
     }
+
+    // An end of a Callable comparison's condition, as written, as the comparison reads it: the implementation's per-call inputs
+    // instantiated (Instantiated, a meet operand by operand) and resolved at the use with a `let` region kept as the slot (OriginAtUse
+    // with the comparison, O-363 (a)). The one reading of LeavesBodyRows and ComparedRegionLimit.
+    private BoundOrigin ComparedEnd(BoundOrigin end, Koto use, in CallableInstance comparison)
+        => this.OriginAtUse(this.Instantiated(end, comparison), use, comparison);
 
     // SPEC 15.6.1: the judge reads premises alone, so a relation between two fixed Origins it does not prove is Unknown, a region at a fixed
     // end included, whose value is no premise: no reader takes it as holding. A caller that leaves a row asks ConstrainsRegions first.
@@ -451,18 +464,23 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.6.1 under the owner's O-261 Q2 (a) (DECISIONS <G492-a (iii)>, R7-M252): the one decision for a condition of a comparison
-    // that its premises (J1 included, the owner's O-264 Q5 (a)) did not prove, called by the condition's owning check (the walk's leaf, the
-    // clause check, the well-formedness visit; never the solve). Split at its longer end into one conjunct per operand of a meet (SPEC
-    // 15.3.6), a conjunct is that body's relation, a row A5 judges by SPEC 15.6.5, when RegionChain's test holds with its shorter end
-    // narrowed: at its longer end a local region of the body or of an enclosing one, fixed there (HasLocalRegionIn, as the view classes
-    // it; R4-M222), or at its shorter end a body inference variable of the body or of an enclosing one (BodyInferenceVariableIn, SPEC
-    // 15.3.4's set), which the comparison solves and never judges from premises (SPEC 15.3.7; 15.6.1 excepts it), its candidate formed with
-    // the bound the row records (15.3.6). A meet at the shorter end arrives whole from every caller (InstanceOutlives tries its operands by
-    // the premises alone first) and is never split (15.3.6), so a body inference variable among its operands is no shorter end of its own.
-    // Any other region at the shorter end, the body's own `var` region among them (PLAN G1476), keeps the premises alone until the owner's
-    // answer, and so does a nested body's region at either end (no relation of the body names it) and every other conjunct; the condition
-    // fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M252).
+    // SPEC 15.6.1 under the owner's O-261 Q2 (a) and O-655 (a) (DECISIONS <G492-a (iii)>, R7-M252, R7-M257): the one decision for a
+    // condition of a comparison that its premises (J1 first, the owner's O-264 Q5 (a)) did not prove, called by the condition's owning
+    // check (the walk's leaf, the clause check, the well-formedness visit; never the solve). Split at its longer end into one conjunct per
+    // operand of a meet (SPEC 15.3.6), a conjunct is that body's relation, a row A5 judges by SPEC 15.6.5, when RegionChain holds for it: a
+    // local region of the body or of an enclosing body at either end, or as an operand of a meet at the shorter end; a body inference
+    // variable (solved, SPEC 15.3.7) or a local's region (a later use that constrains it, SPEC 15.4.4) among them. A shorter end a use
+    // reads as its value (ReadsAsValue, itself or a meet's operand: any region with a published value in the use's body, a `let` local's
+    // region with a candidate among them, SPEC 15.3.6) is none of them, and a relation that requires an Origin to outlive a `let` local's
+    // region with a candidate is no body relation (SPEC 15.6.1): a row over it would bound a region no later use reads (leakLet). The
+    // longer end alone decides there, R4-M222's row under O-400 (b)'s gate as before, until the gate's fix (PLAN G1815); that row also
+    // stands for such a region at the longer end against a fixed shorter end, which SPEC 15.6.1 leaves to premises alone (PLAN G1100,
+    // G1815). The other valued regions (a `let` Pattern binding's or a `for` slot's layer, a Subject borrowed in place, an equality-fixed
+    // slot) keep that path too: the located limit, or the comparison's record for an equality slot, which 15.3.6 fixes. A meet at the
+    // shorter end arrives whole from every caller (InstanceOutlives tries its operands by the premises alone first) and is never split
+    // (15.3.6): A5's meet law judges its row. The row bounds the body's own region (15.3.6), and A5 reads an enclosing body's as SPEC
+    // 15.6.5 does. A nested body's region is none (no relation of the body names it), and every other conjunct keeps the premises alone;
+    // the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M252, R7-M257).
     // The comparison forms no row: it publishes each to its query's row sink (CallableInstance.Rows), whose reader forms or drops them; a
     // query without one (a Constraint's proof, conformance, specialization, a contract match) reads the conjunct as not proven: premises
     // alone.
@@ -479,7 +497,7 @@ public sealed partial class Binding
     // with the atom completed or reads a refuted atom's Dependent end, never a record judged without the fact; a row with another
     // declaration's end as written is that signature's declaration row (Stamped). A deferred slot's provisional Origin is its meet with its
     // pending atom, so a call images the meet's operands and the completion names no other declaration's atom (one that did is BU-102's
-    // broken contract). The ends arrive as written; the comparison instantiates them here, a meet operand by operand (Instantiated).
+    // broken contract). The ends arrive as written; the comparison reads them here (ComparedEnd), as ComparedRegionLimit classes a failure.
     private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition, Koto? clause)
     {
         if (comparison.Rows is not { } rows)
@@ -487,17 +505,16 @@ public sealed partial class Binding
             return false;
         }
 
-        longer = this.OriginAtUse(this.Instantiated(longer, comparison), use, comparison);
-        shorter = this.OriginAtUse(this.Instantiated(shorter, comparison), use, comparison);
+        longer = this.ComparedEnd(longer, use, comparison);
+        shorter = this.ComparedEnd(shorter, use, comparison);
         if (this.formingBody.IsBody && (this.DeferredIn(longer) is not null || this.DeferredIn(shorter) is not null))
         {
             rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause, Condition: condition) { Compared = true });
             return true;
         }
 
-        var solved = BodyInferenceVariableIn(shorter, this.formingBody);
-        if (!(this.formingBody.IsBody && (solved || HasLocalRegionIn(longer, this.formingBody))) ||
-            this.LiftedShorter(shorter, use, comparison, condition) is not { } bound)
+        var valued = this.ReadsAsValue(shorter, use);
+        if (!Chained(longer) || this.LiftedShorter(shorter, use, comparison, condition) is not { } bound)
         {
             return false;
         }
@@ -518,9 +535,15 @@ public sealed partial class Binding
             if (Row(operand) && (conjuncts == 1 || !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, condition)))
             {
                 // O-400 (b): a row over a region of the use's body with a value only where its ends' values prove it too, as every use of
-                // the compared Type reads them; otherwise the condition fails (ComparedRegionLimit classes it). A row over `var` regions
-                // and body inference variables alone is as before.
-                if ((this.ReadsAsValue(operand, use) || this.ReadsAsValue(bound, use)) && this.JudgeOriginRelation(this.OriginAtUse(operand, use), this.OriginAtUse(bound, use), use, this.formingBody, condition) != OriginJudgment.Proven)
+                // the compared Type reads them; otherwise the condition fails (ComparedRegionLimit classes it). Where the shorter end is a
+                // `let` region read as its value (ReadsLetValue), which the comparison reads as the region (O-363 (a)), only fixed values
+                // prove it: values that take part in region inference (ConstrainsRegions) need bounds and classes the comparison does not
+                // have yet (a later use, the Closure's classification), so the judge's Proven there fails the condition too (the owner's
+                // O-661 (C); PLAN G1815) until PLAN G1100 removes the gate. A row over regions with no value at the use (`var` regions,
+                // body inference variables, an enclosing body's regions) alone needs no gate.
+                if ((this.ReadsAsValue(operand, use) || this.ReadsAsValue(bound, use)) &&
+                    (this.JudgeOriginRelation(this.OriginAtUse(operand, use), this.OriginAtUse(bound, use), use, this.formingBody, condition) != OriginJudgment.Proven ||
+                    (this.ReadsLetValue(bound, use) && ConstrainsRegions(this.OriginAtUse(operand, use), this.OriginAtUse(bound, use), this.formingBody))))
                 {
                     return false;
                 }
@@ -531,9 +554,10 @@ public sealed partial class Binding
 
         return true;
 
-        // A conjunct the body judges: RegionChain's test through the view's classes, with the shorter end narrowed to a body inference
-        // variable and classed by the guard (above), and a longer end the view classes.
-        bool Row(BoundOrigin operand) => (solved || HasLocalRegionIn(operand, this.formingBody)) && this.ClassedIn(operand, this.formingBody);
+        // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value), and a
+        // longer end the view classes (the shorter end's class is the guard's, above).
+        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody);
+        bool Row(BoundOrigin operand) => Chained(operand) && this.ClassedIn(operand, this.formingBody);
     }
 
     // The shorter end as a row names it (the L1 lift): a required per-call Origin j of `comparison`, the end or a meet's operand, is rigid:
