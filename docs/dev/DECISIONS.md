@@ -35911,7 +35911,8 @@ Replace with:
     whose header failed (a clause for one form). **b2-loan (R; Q-1129, D-1741; design-b2 §3 accepted by F's E5-54 and E5-55 with the
     review's C1-C3):** `Loan<T>`'s formation (SPEC 15.3.5) records InvalidTypeFormation with a Related fact, role 1, naming the argument it
     judged, which its row reads and does not show; the record is dev's. Rejected: the arm moved as a row keyed by the node's syntax (a
-    consumer deciding by syntax what the check publishes). b2-q's arm went with R7-N1 d-2 (b7a27b4ce).
+    consumer deciding by syntax what the check publishes). b2-q's arm went with R7-N1 d-2 (b7a27b4ce). Amended by R7-M262 (G1831): the
+    check reads `UnformedLoan`, and its row also keys `[Instance]`, an inferred construction's record.
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
@@ -36656,6 +36657,21 @@ Replace with:
     WholeEvidence's; `partTypes` stays the parts' scratch. ArchitectureRulesTest's TypeComparisonSites row moves
     (`Binding.Places.cs:SameBinding=1 sufficient`). No vocabulary entry.
   - **Rejected:** cherry-picking d2's commit 1 (`9ebd370396`): its member texts predate G378 (rule B), R9 G1733 and R7-T3.
+
+- **R7-M262 Loan's formation is one predicate read at both sites where a Loan Type is formed (PLAN G1831, G1830)** (Front, 2026-12-07;
+  Q-1129, D-1741; Major: li1 A -> R (class 1), lp1 R -> A (class 3, the same cause); the owner's O-664 (b); design-g1831 r1.1 §2.1, F's
+  E5-67, E5-71, E5-72) SPEC 15.3.5, 10.8.1, 8.1.2, 8.3.4, 3.3.
+  - **Adopted:** Loan's formation (SPEC 15.3.5) stays a compiler rule over `Loan<T>`, whose requirement is no clause (SPEC 3.3): one
+    predicate, `UnformedLoan` (Binding.Types) over the published `HasBorrowSemantics` (PLAN G924, O-416 (b)), read at the two sites where a
+    Loan Type is formed: a written occurrence (BindConstructedType) and an inferred construction's solved Type (PublishSelected, before
+    the fixed-binding query). Its records are `InvalidTypeFormation_Kd` with the formation note ("Loan<T> keeps the dependency of a borrow
+    value, so T must be a complete ref, uniq, objref or objuniq borrow Type"), keyed `[Related 1]` (the written argument, R7-M240's
+    b2-loan bullet) or `[Instance]` (the Type the construction formed), both read by one ReportProblem row and not shown.
+  - **Removes:** BindConstructedType's own copy of the borrow test (`HasBorrowSemantics`' non-pair arm, without its pair arm: G1830).
+  - **Reason:** the copy lacked the pair arm (G1830) and was read at the written site only (G1831).
+  - **Rejected:** `Loan<s/T>` with `s is borrow` (its Copy, "exactly when T is", has no clause form without a further SPEC change:
+    8.8.1/F.6 admit no `or` in a `when` list); a shared formation site (none both paths reach without a new fact or cause:
+    `CheckConstraints` judges a clause list and would need a Loan-only branch).
 
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
