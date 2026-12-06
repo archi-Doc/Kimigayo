@@ -36215,6 +36215,24 @@ Replace with:
     tw-call-opt, tw-call-opt-var, tw-rp-arg, tw-rp-argcall; I, accepted; r5-case-c's O-653 (A) limit), tw-decl0 (I, accepted: rv-a through a declared Type's Origin argument) and
     tw-call-differ (I, accepted: a call region whose source is a direct pair-slot parameter); O-653 (A)'s limit follows as its own
     commit or unit.
+- **R7-M250 Agreement and collisions have one owner** (Front, 2026-12-05; O-639 (e) U0, Q-1106, W-493, da8c394be; behavior-preserving;
+  design `artifacts\units\o639-e\design-u0.md` r1.1, its review, F's OE-2 and OE-4) SPEC 8.9.1, 8.9.2, 8.6.1.
+  - Adopted: ContractAgreement (`Binding.ContractAgreement.cs`, its contract at the head) owns the agreement of a Type's paths to one
+    Contract declaration, within a reference (`VerifyConformanceAgreement`, moved from `Binding.ConditionalConformances.cs` with
+    `OverlapScope` and 8.9.1's condition exclusion `DisjointConformanceFacts`) and across references (`ValidateBoundConformanceAgreement`),
+    each associated Type compared in the pair's overlap scope, through one entry, `VerifyAgreements`, that `ValidateConformances`' final
+    run calls where its loop stood, in that loop's order (G1141-B2's clause-verdict writes moved with it). The direct-collision proof and
+    8.6.1's duplicate stay at registration until A1b (R11: `RecordDuplicateGroups` runs before the final agreement, and every conformance
+    proof between registration and it reads the identity's `Invalid`). The record sites are unchanged (DuplicateDiagnostics owns the
+    collision records). R7-M188's list of `Overridden()` callers names the conditional identity check in ConditionalConformances.cs; it is
+    now ContractAgreement's.
+  - Not taken in U0: one entry per Type and Contract declaration called in `ByType` order (a later Type's within-reference check would
+    follow an earlier Type's across-reference check, whose `Invalid` `ResolveConformance` reads); A1a decides the grain once its
+    agreements are held states. Rejected: moving the collision proof's code to ContractAgreement while registration still calls it
+    (`ImplTable.Register` sits between its two halves, and A1b rewrites both); a verdict per group or per Type (coarser than SPEC 8.3.3
+    Finality and 8.5.5, which use each binding as soon as the facts it depends on hold: it rejects mut-ref, own-ref and inf-x, which
+    current SPEC accepts); a verdict enum beside `Invalid` and `IsVerified` (two states for one fact); a published round number per
+    binding (r5's `EstablishedRound`: a schedule of its own beside Finality's held relation).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
