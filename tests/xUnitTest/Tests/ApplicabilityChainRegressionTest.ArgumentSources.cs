@@ -615,11 +615,10 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G924", "pick-a", PickArrayFirst + "    let r = pick([y, 1])\n    return r\n", "")]
     [InlineData("G924", "pick-g", PickGenericFirst + "    let r = pick([y, 1])\n    return r\n", "")]
 
-    // SPEC 4.3.1 Places, 10.2 Temporaries (PLAN G378): a standing fixed array makes a list literal a fixed array of its length (bullet 2: r1-n,
-    // and under a `ref` layer r1-m). b1-r `put(r, (1, 2))`, b1-n and b1-o are I by SPEC 4.3.1, 10.8 and 10.5.1 and accepted on dev (class 1,
-    // R7-I2 d2 U1's list), so they have no row here.
+    // SPEC 4.3.1 Places, 10.2 Temporaries (PLAN G378): a standing fixed array makes a list literal a fixed array of its length (bullet 2: r1-n).
+    // b1-r `put(r, (1, 2))`, b1-n, b1-o and r1-m `put(fr, [y, y])` (its standing binding `ref/[2 of i32]` is no fixed-array Type) are I by SPEC 4.3.1,
+    // 10.8 and 10.5.1 and accepted on dev (class 1, R7-I2 d2 U1's list), so they have no row here.
     [InlineData("guard", "r1-n", Placed + "    return put(ft, ([y, y], 1))\n", "")]
-    [InlineData("guard", "r1-m", Placed + "    return put(fr, [y, y])\n", "")]
     public void ASlotTakesItsWholesInOneMeet(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
