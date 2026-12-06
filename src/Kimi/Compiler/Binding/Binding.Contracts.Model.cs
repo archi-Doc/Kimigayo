@@ -70,6 +70,13 @@ public sealed class BoundContract
 
     internal bool HasUnresolvedParents { get; set; }
 
+    /// <summary>Tests whether this Contract declares a requirement or associated Type itself, not through an ancestor (SPEC 8.4.3, 8.9):
+    /// its tables key its own members by its own identity (a bound reference's by the reference, IdentityContractUnder) and an inherited
+    /// one by the ancestor's reference in this Contract's terms (DECISIONS R7-M30).</summary>
+    /// <param name="identity">An identity of this Contract's requirement or associated-Type table.</param>
+    /// <returns>True if this Contract declares it.</returns>
+    internal bool Declares(BoundRequirement identity) => ReferenceEquals(identity.Contract, this.Symbol);
+
     /// <summary>Gets the first requirement this Contract declares itself, the one its built-in target executes (Equatable's equals);
     /// null for a Contract that declares none.</summary>
     /// <returns>The requirement's declaration identity.</returns>
@@ -77,7 +84,7 @@ public sealed class BoundContract
     {
         for (var i = 0; i < this.RequirementStorage.Count; i++)
         {
-            if (ReferenceEquals(this.RequirementStorage[i].Contract, this.Symbol))
+            if (this.Declares(this.RequirementStorage[i]))
             {
                 return this.RequirementStorage[i].Symbol;
             }
@@ -271,7 +278,8 @@ public sealed class BoundConformancePath : ICheckCause
     /// <summary>Gets requirement-to-member mappings, usable only while IsVerified is true.</summary>
     public IReadOnlyList<BoundWitness> Witnesses => this.Current ? this.WitnessStorage : Array.Empty<BoundWitness>();
 
-    /// <summary>Gets completed, normalized associated-Type bindings; provenance does not change Type identity.</summary>
+    /// <summary>Gets completed associated-Type bindings: a specified one as written (a Type of the path's head scope), an inferred one as
+    /// inferred; provenance does not change Type identity.</summary>
     public IReadOnlyDictionary<BoundRequirement, BoundType> AssociatedTypes => this.Current ? this.AssociatedStorage : BoundConformance.EmptyAssociated;
 
     /// <summary>Gets inferred-binding provenance; this does not certify an unverified conformance.</summary>
@@ -369,7 +377,7 @@ public sealed class BoundConformancePath : ICheckCause
     // Binding.PropertyMatching: a non-standard Property operation's input and Origin bindings (OperationOrigins).
     internal List<(BoundAccessor Requirement, BoundOrigin[] Inputs, BoundOrigin[] Origins)>? PropertyWitnessOrigins { get; set; }
 
-    // Binding.ConditionalConformances: the overlap scope of this path, the pair's left, with each right path (VerifyConformanceAgreement).
+    // Binding.ContractAgreement: the overlap scope of this path, the pair's left, with each right path (VerifyConformanceAgreement).
     internal List<(BoundConformancePath Right, BindingScope Scope)>? OverlapScopes { get; set; }
 
     // Binding.AssociatedInference: the pass's identification of each requirement in this path (IdentifyRequirement), and the paths

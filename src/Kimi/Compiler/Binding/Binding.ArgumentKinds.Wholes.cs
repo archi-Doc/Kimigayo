@@ -12,9 +12,12 @@ namespace Kimi.Compiler;
 // - Inputs: the wholes the evidence walk records (SlotSolution.InferComposite: the slot and the position's parts), the walks'
 //   positions (AddPartsAt, AddResultPart: a join's sources flattened, Never dropped), the slot's binding in the frame, and in the late
 //   pass each part's own Type (DefaultOf: O-341 (a)'s OwnType, written by DefaultArguments).
-// - Outputs: the slot's binding (BindWholes), or the candidate inapplicable where the places disagree in structure; where they differ
-//   only in Origins (Position or Limit, SPEC 15.6.1), the binding by the first source's structure and the trial's OriginsAlone
-//   (R7-P7b-2 C1); IsWholeEvidence, read by 7.4.4's comparison (ShapeEvidence).
+// - Outputs: per bare slot, the Type met order-free from every whole (SPEC 4.3.1: a typed part's Type at its place, the literals' formed
+//   Type in the skeleton and `ref` layer a standing Type fixes), recorded through Infer as one of the slot's evidence bindings at a
+//   covariant position (SlotBinding, polarity 1 by 4.3.1), so the call's one solve values its Origins with the slot's other bindings
+//   (SPEC 10.8, R7-M73); the candidate inapplicable where the places disagree in structure; where they differ only in Origins (Position
+//   or Limit, SPEC 15.6.1), no binding: the slot keeps the standing Type, or binds by the first source's structure, and the trial's
+//   OriginsAlone stands (R7-P7b-2 C1, until G443); IsWholeEvidence, read by 7.4.4's comparison (ShapeEvidence).
 // - Invariants: a whole is a tree of places (its root; a Tuple component; an array's or fill's one element place shared by every
 //   element; a Dictionary's key and value places). At a place the typed parts meet as 14.9.2 step 2 finds a common Type, its sentence on
 //   safe reference layers over one read Type with or without a literal beside them (SelectCommonType; the owner's O-352 (a)); a part's Type, or the slot's binding, at a place stands at each place below it (4.3.1 Places, ruling 27), and the Types at
@@ -75,7 +78,7 @@ public sealed partial class Binding
         var place = end;
         for (var i = position; i < end; i++)
         {
-            if (!this.AddWhole(this.positionParts[i]))
+            if (!this.AddWhole(this.positionParts[i].Node!))
             {
                 this.ClosePosition(place);
                 return false;
@@ -112,7 +115,8 @@ public sealed partial class Binding
     }
 
     // The Type of the place [start, end) of a slot's wholes (the contract above); `exact` is the Type a part or the slot's binding at a
-    // place above stands at here. Null for a hole. `conflict` joins (JoinFailure) what disagrees: Shape, with null, when the place's
+    // place above stands at here. Its Type is its typed parts' common Type where one stands, else the Type its literals form in the
+    // skeleton of `exact` (its `ref` layer over a materialized place), else `exact`. Null for a hole. `conflict` joins (JoinFailure) what disagrees: Shape, with null, when the place's
     // Types or skeletons disagree in structure; Position or Limit when its Types differ only in Origins (SPEC 15.6.1), the place then
     // taking its first source's structure (R7-P7b-2 C1), whose difference from `exact` still refuses.
     private BoundType? PlaceType(int start, int end, BoundType? exact, bool late, ref ComparisonFailureKind conflict)
@@ -122,7 +126,7 @@ public sealed partial class Binding
             return exact; // A place with no part: unbound unless a Type above stands here (u4m, e1).
         }
 
-        if (end - start == 1 && KotoHelper.UnwrapParentheses(this.positionParts[start]) is RangeKoto range && IsMixedRange(range))
+        if (end - start == 1 && Core(this.positionParts[start]).Node! is RangeKoto range && IsMixedRange(range))
         {
             return exact ?? this.IndependentRangeType(range);
         }
@@ -135,8 +139,8 @@ public sealed partial class Binding
             }
         }
 
-        var scope = this.ConstraintScope(this.positionParts[start]);
-        var common = this.PositionType(start, end, scope, this.positionParts[start], out var typed, out var failure, out var structure);
+        var scope = this.ConstraintScope(this.positionParts[start].Location);
+        var common = this.PositionType(start, end, scope, this.positionParts[start].Location, out var typed, out var failure, out var structure);
         if (structure is not null)
         {
             common = structure; // SPEC 15.6.1 (P7-F14 2, C1): only the Origins are unknown; the structure stays evidence.
@@ -152,11 +156,12 @@ public sealed partial class Binding
         var known = exact ?? common;
         if (this.PartsShape(start, end) is not { } shape)
         {
-            return known ?? (late ? this.PlaceOwnType(start, end, ref conflict) : null);
+            return common ?? exact ?? (late ? this.PlaceOwnType(start, end, ref conflict) : null); // SPEC 4.3.1: a typed part's Type is the place's
         }
 
         // SPEC 10.2 row 2, 3.6 (PLAN G924 rule B): at a `ref/U` place the literals are owner temporaries of U (Materialization).
-        var formed = known is null ? null : this.Materialization(shape, known, scope) ?? known;
+        var materialized = known is null ? null : this.Materialization(shape, known, scope);
+        var formed = materialized ?? known;
         if (!this.SkeletonsAgree(start, end, shape, formed, out var fill))
         {
             conflict = ComparisonFailureKind.Shape;
@@ -183,7 +188,16 @@ public sealed partial class Binding
                 children[i] = type!;
             }
 
-            return known ?? (hole ? null : this.ShapeType(fill ?? shape, children.AsSpan(0, count)));
+            if (common is not null || hole)
+            {
+                return common ?? exact; // N4: a literal beside a typed part forms no binding yet (PLAN G378)
+            }
+
+            // SPEC 4.3.1 (a Type standing here fixes the skeleton, a list literal's fixed-array kind included: R1), 10.2 row 2 (rule B: a
+            // materialized place keeps its `ref` layer: B1).
+            var parts = children.AsSpan(0, count);
+            var shaped = formed is null ? this.ShapeType(fill ?? shape, parts) : this.types.Rebuild(formed, parts, formed.Origin, (BoundOrigin[])formed.OriginArguments);
+            return materialized is null ? shaped : this.types.Rebuild(known!, [shaped], known!.Origin, (BoundOrigin[])known.OriginArguments);
         }
         finally
         {
@@ -203,7 +217,7 @@ public sealed partial class Binding
         fill = null;
         for (var i = start; i < end; i++)
         {
-            var part = KotoHelper.UnwrapParentheses(this.positionParts[i]);
+            var part = KotoHelper.UnwrapParentheses(this.positionParts[i].Node!);
             if (IsUnfittedLiteral(part))
             {
                 return false;
@@ -221,7 +235,7 @@ public sealed partial class Binding
 
         for (var i = start; i < end; i++)
         {
-            var part = KotoHelper.UnwrapParentheses(this.positionParts[i]);
+            var part = KotoHelper.UnwrapParentheses(this.positionParts[i].Node!);
             if (this.IsAggregatePart(part) && !SkeletonAt(part, shape, known, fill))
             {
                 return false;
@@ -240,7 +254,7 @@ public sealed partial class Binding
         types.Clear();
         for (var i = start; i < end; i++)
         {
-            if (this.DefaultOf(KotoHelper.UnwrapParentheses(this.positionParts[i])) is not { } own)
+            if (this.DefaultOf(Core(this.positionParts[i])) is not { } own)
             {
                 types.Clear();
                 return null;
@@ -249,7 +263,7 @@ public sealed partial class Binding
             types.Add(own);
         }
 
-        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start]), this.positionParts[start], out var failure);
+        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start].Location), this.positionParts[start].Location, out var failure);
         if (failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit)
         {
             common = FirstSource(types);
@@ -309,9 +323,13 @@ public sealed partial class Binding
                 var conflict = ComparisonFailureKind.None;
                 var type = binding.PlaceType(place, binding.positionParts.Count, exact, late, ref conflict);
                 binding.ClosePosition(place);
-                this.OriginsAlone |= conflict is ComparisonFailureKind.Position or ComparisonFailureKind.Limit;
-                bound = conflict is ComparisonFailureKind.None or ComparisonFailureKind.Position or ComparisonFailureKind.Limit &&
-                    (type is null || binding.Infer(slot, type, this.Solve, this.Frame, lengths: true));
+                var alone = conflict is ComparisonFailureKind.Position or ComparisonFailureKind.Limit;
+                this.OriginsAlone |= alone;
+
+                // SPEC 4.3.1, 10.8 (G378): the formed Type is one of the slot's evidence bindings at a covariant position (polarity 1, nothing
+                // computed); a place differing only in Origins gives none: the standing Type, else its structure, binds as before (C1, G443).
+                bound = (conflict == ComparisonFailureKind.None || alone) &&
+                    (type is null || binding.Infer(slot, alone ? exact ?? type : type, this.Solve, this.Frame, lengths: true, relateLater: !alone));
             }
 
             wholes.RemoveRange(mark, wholes.Count - mark);

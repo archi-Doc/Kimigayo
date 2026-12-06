@@ -192,11 +192,14 @@ public sealed partial class FunctionCodegenTest
         Assert.Equal(["()"], writes.Select(CompilationTestHelper.PinnedTypes).Where(static x => x.Length > 0));
     }
 
-    // SPEC 22.10.3: the invalid counterpart, a write whose value is not Utf8Format, is recorded at the value it writes.
-    [Fact]
-    public void AnUnformattableWriteIsRecordedAtItsValue()
+    // SPEC 22.10.3, 22.10.4: the invalid counterpart, a write whose value is not Utf8Format, is recorded at the value it writes, in an owning
+    // interpolation and in a $tryWrite, whose writer is the write's prepared input (DECISIONS R9-M37).
+    [Theory]
+    [InlineData("", "string", "\"p = \\(p)\"")]
+    [InlineData("w: uniq/Utf8Writer", "Result<(), BufferFull>", "$tryWrite(w, \"p = \\(p)\")")]
+    public void AnUnformattableWriteIsRecordedAtItsValue(string parameters, string result, string written)
     {
-        var c = CompilationTestHelper.Parse("struct P\n    public init() => ()\n\nfunc show() -> string\n    let p = P.init()\n    return \"p = \\(p)\"\n");
+        var c = CompilationTestHelper.Parse("struct P\n    public init() => ()\n\nfunc show(" + parameters + ") -> " + result + "\n    let p = P.init()\n    return " + written + "\n");
         c.Bind();
         var error = Assert.Single(CompilationTestHelper.BindingErrors(c));
         Assert.Equal(("NoApplicableOverload_Kd", "p"), (error.Code, error.Text));

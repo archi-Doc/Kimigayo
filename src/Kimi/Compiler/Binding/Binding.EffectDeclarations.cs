@@ -761,7 +761,7 @@ public sealed partial class Binding
         }
 
         internal EffectBoundKoto? GetValueOrDefault(FunctionKoto function)
-            => function.SyntaxOwner is { } table ? table.Hir.Families.VirtualEffectBounds.Get(function.SyntaxId, binding) : null;
+            => function.SyntaxOwner is { } table ? HirTables.In(table).Families.VirtualEffectBounds.Get(function.SyntaxId, binding) : null;
 
         internal bool TryGetValue(FunctionKoto function, [NotNullWhen(true)] out EffectBoundKoto? bound) => (bound = this.GetValueOrDefault(function)) is not null;
     }

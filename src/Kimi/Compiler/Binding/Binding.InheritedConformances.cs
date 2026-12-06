@@ -247,7 +247,7 @@ public sealed partial class Binding
                     return ConstraintProof.Unknown; // An early Unknown: every later part reads the path's bindings.
                 }
 
-                path.AssociatedStorage[associated] = binding;
+                path.AssociatedStorage[associated] = this.StoredBinding(path, associated, binding);
                 if (!this.TypeAccessCovers(binding, path.Type, path.Contract))
                 {
                     return ConstraintProof.Refuted;
@@ -283,7 +283,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    if (!ReferenceEquals(identity.Contract, path.Contract))
+                    if (!shape.Declares(identity))
                     {
                         var ancestor = this.impls.Path(path.Type, identity.Contract, path.Declaration, path.RootContract);
                         if (!CopyRequirementWitness(ancestor, path, identity))

@@ -40,15 +40,23 @@ public sealed partial class Binding
             Add(Named(own));
         }
 
-        // SPEC 8.3.2, 8.5.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
-        // judged); the reader (Identified) identifies the rest.
+        // SPEC 8.3.2, 8.4.3, 8.9.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
+        // judged), each giving the members its own Contract declares: ContractSupply supplies every ancestor as a row at the subject, Self
+        // the conforming Type, so an inherited member is read on its ancestor's row, never through a descendant's table, which keys it in
+        // the declaring Contract's terms (`Addable<Self>` of `contract PA: Addable<Self>`; R7-M30). The reader (Identified) identifies the rest.
         var start = this.premiseRows.Count;
         var classes = this.PremiseRows(type, scope, this.premiseRows);
         for (var i = start; i < this.premiseRows.Count; i++)
         {
-            if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape })
+            if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape } && Named(shape) is { } members)
             {
-                Add(Named(shape));
+                for (var j = 0; j < members.Count; j++)
+                {
+                    if (shape.Declares(members[j]))
+                    {
+                        Consider(members[j]);
+                    }
+                }
             }
         }
 
@@ -132,30 +140,29 @@ public sealed partial class Binding
 
         void Add(List<BoundRequirement>? members)
         {
-            if (members is null)
+            for (var i = 0; members is not null && i < members.Count; i++)
             {
-                return;
+                Consider(members[i]);
             }
+        }
 
-            for (var i = 0; i < members.Count; i++)
+        // SPEC 8.6.1: one requirement reached through distinct bound references (Indexable<isize>, Indexable<Name>) is one candidate per
+        // reference; a refinement's ancestor is its own row.
+        void Consider(BoundRequirement identity)
+        {
+            var requirement = identity.Symbol;
+            if (requirement.Declaration is FunctionKoto && group.Seen.Add(identity) && !Identified(group.Members, group.Contracts, identity))
             {
-                // SPEC 8.6.1: one requirement reached through distinct bound references (Indexable<isize>, Indexable<Name>)
-                // is one candidate per reference; a refinement reaches the same reference as its ancestor.
-                var identity = members[i];
-                var requirement = identity.Symbol;
-                if (requirement.Declaration is FunctionKoto && group.Seen.Add(identity) && !Identified(group.Members, group.Contracts, identity))
+                group.Members.Add(requirement);
+                group.Contracts.Add(identity.Contract);
+            }
+            else if (requirement.Kind == BindingSymbolKind.Property)
+            {
+                group.PropertyRequirement = true;
+                if (group.Seen.Add(identity) && !Identified(group.Properties, group.PropertyContracts, identity))
                 {
-                    group.Members.Add(requirement);
-                    group.Contracts.Add(identity.Contract);
-                }
-                else if (requirement.Kind == BindingSymbolKind.Property)
-                {
-                    group.PropertyRequirement = true;
-                    if (group.Seen.Add(identity) && !Identified(group.Properties, group.PropertyContracts, identity))
-                    {
-                        group.Properties.Add(requirement);
-                        group.PropertyContracts.Add(identity.Contract);
-                    }
+                    group.Properties.Add(requirement);
+                    group.PropertyContracts.Add(identity.Contract);
                 }
             }
         }
@@ -234,7 +241,7 @@ public sealed partial class Binding
         internal ref RequirementGroup? Ref(Koto node) => ref HirTables.Of(node).Families.RequirementGroups.Ref(node.SyntaxId, binding);
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out RequirementGroup? group)
-            => (group = node.SyntaxOwner is { } table ? table.Hir.Families.RequirementGroups.Get(node.SyntaxId, binding) : null) is not null;
+            => (group = node.SyntaxOwner is { } table ? HirTables.In(table).Families.RequirementGroups.Get(node.SyntaxId, binding) : null) is not null;
     }
 
     internal sealed class RequirementGroup

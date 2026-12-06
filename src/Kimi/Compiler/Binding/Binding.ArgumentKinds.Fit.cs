@@ -84,62 +84,62 @@ public sealed partial class Binding
     // Literal by its Type (SPEC 12.3), shared-borrowed at ref/T as an owner temporary; a typed part by erasure or the common
     // adaptation, structurally (SPEC 15.6.1). Fitting publishes nothing else. Every site that decides whether an awaiting part fits a
     // closed Type calls this one (FitsPosition, ProbeRangeBoundary, LateType).
-    private CandidateApplicability FitArgument(Koto part, BoundType type, BindingScope scope, Koto use, out BoundArgumentOperation operation)
+    private CandidateApplicability FitArgument(in ArgumentPart part, BoundType type, BindingScope scope, Koto use, out BoundArgumentOperation operation)
     {
         this.waitingParts.RemoveRange(this.waitingBase, this.waitingParts.Count - this.waitingBase);
         return this.FitArgumentPart(part, type, scope, use, out operation);
     }
 
     // FitArgument within an enclosing fit: a literal's element, a Case's payload, a join's late part.
-    private CandidateApplicability FitArgumentPart(Koto part, BoundType type, BindingScope scope, Koto use, out BoundArgumentOperation operation)
+    private CandidateApplicability FitArgumentPart(in ArgumentPart part, BoundType type, BindingScope scope, Koto use, out BoundArgumentOperation operation)
     {
-        var node = KotoHelper.UnwrapParentheses(part);
+        var core = Core(part);
         operation = default;
         this.argumentMisfit = default;
-        var kind = this.KindOf(node);
+        var kind = this.KindOf(core);
         switch (kind)
         {
-            case var _ when node.BindingState == BindingState.Invalid && this.PartFailed(node):
+            case var _ when this.PartFailed(core) && core.Node!.BindingState == BindingState.Invalid:
                 // SPEC 23.1.2 (DECISIONS BU-43, U2.1 r2-3, BU-79): a failed argument whose failure is final (Invalid: one that kept its
                 // Type, or a nested call the defaults resolved alone whose failure is reported, its own record or one it rests on at any
                 // depth, EndAwait) fits every candidate the evidence walk keeps, with the operation its kept Type, if any, takes at the
                 // parameter by structure; its record stays its own, and the call rests on it. Rule W at the argument's top. A provisional
                 // failure (Unresolved), such as an operator's anonymous function whose omitted header rests on its call, is completed by
                 // the call and stays FitTyped's (C19's reason, kept; PLAN G924, ruling 115).
-                var erases = node.BoundType is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } && type.Kind == BoundTypeKind.Function;
-                operation = new(part, this.ArgumentTypeAt(node), type, ArgumentOperationKind.Value, erases ? ArgumentAdaptation.Erasure : ArgumentAdaptation.Exact);
+                var erases = BoundTypeOf(core) is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } && type.Kind == BoundTypeKind.Function;
+                operation = new(part.Node, this.ArgumentTypeAt(core), type, ArgumentOperationKind.Value, erases ? ArgumentAdaptation.Erasure : ArgumentAdaptation.Exact);
                 return CandidateApplicability.Applicable;
-            case var _ when type.ContainsOpenSlot && this.PlacedAtOpenSlot(node, kind, type, scope):
+            case var _ when type.ContainsOpenSlot && this.PlacedAtOpenSlot(core, kind, type, scope):
                 // SPEC 10.5.1, 10.8 (Binding.OpenSlots' place rule): a checked part that is not a nested call holds at a bare atom and
                 // binds nothing; it is completed after selection. Ranked as an owner value by its form, an awaited callable by
                 // CallableAtSlotClass.
                 var placed = kind is PartKind.Function or PartKind.Reference ? CallableAtSlotClass : this.CheckedClass(type, ownerResult: true);
-                operation = new(part, null, type, ArgumentOperationKind.Value, placed);
+                operation = new(part.Node, null, type, ArgumentOperationKind.Value, placed);
                 return CandidateApplicability.Applicable;
-            case PartKind.Function when this.AwaitsCall(node) && node is FunctionKoto closure:
+            case PartKind.Function when this.AwaitsCall(core) && core.Node! is FunctionKoto closure:
                 if (!this.ClosureSignatureFits(closure, type))
                 {
                     return CandidateApplicability.Inapplicable;
                 }
 
-                operation = new(part, null, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
+                operation = new(part.Node, null, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
                 return CandidateApplicability.Applicable;
             case PartKind.Reference:
-                if (type.Kind != BoundTypeKind.Function || !this.FunctionGroupFits(node, node.BoundSymbol!, type, scope))
+                if (type.Kind != BoundTypeKind.Function || !this.FunctionGroupFits(core.Node!, core.Node!.BoundSymbol!, type, scope))
                 {
                     return CandidateApplicability.Inapplicable;
                 }
 
-                operation = new(part, null, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
+                operation = new(part.Node, null, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
                 return CandidateApplicability.Applicable;
             case PartKind.Aggregate or PartKind.Join:
-                return this.FitComposite(part, node, type, scope, out operation);
+                return this.FitComposite(part.Node!, core.Node!, type, scope, out operation);
             case PartKind.Literal:
-                return this.FitLiteral(part, node, type, scope, out operation);
-            case PartKind.Case or PartKind.Call when this.AwaitsCall(node):
-                return this.FitChecked(part, node, kind, type, scope, out operation);
+                return this.FitLiteral(part.Node!, core.Node!, type, scope, out operation);
+            case PartKind.Case or PartKind.Call when this.AwaitsCall(core):
+                return this.FitChecked(part.Node!, core.Node!, kind, type, scope, out operation);
             default:
-                return this.FitTyped(part, node, type, scope, use, out operation);
+                return this.FitTyped(part, core, type, scope, use, out operation);
         }
     }
 
@@ -289,7 +289,7 @@ public sealed partial class Binding
         var held = false;
         for (var i = start; i < end; i++)
         {
-            var part = this.positionParts[i];
+            var part = this.positionParts[i].Node!;
             var fits = (kind, KotoHelper.UnwrapParentheses(part)) switch
             {
                 _ when this.PartFailed(part) => true, // SPEC 23.1.2: what only a failed part would cause is dependent.
@@ -409,37 +409,37 @@ public sealed partial class Binding
         return CandidateApplicability.Inapplicable;
     }
 
-    private CandidateApplicability FitTyped(Koto part, Koto node, BoundType type, BindingScope scope, Koto use, out BoundArgumentOperation operation)
+    private CandidateApplicability FitTyped(in ArgumentPart part, in ArgumentPart core, BoundType type, BindingScope scope, Koto use, out BoundArgumentOperation operation)
     {
         operation = default;
-        if (this.ArgumentTypeAt(node) is not { } actual)
+        if (this.ArgumentTypeAt(core) is not { } actual)
         {
             return CandidateApplicability.Pending;
         }
 
-        if (this.AwaitsPosition(node) && this.LateTypeOf(node, type) is { } late && this.FitsStructuralPartAt(late, type, use))
+        if (this.AwaitsPosition(core) && this.LateTypeOf(core.Node!, type) is { } late && this.FitsStructuralPartAt(late, type, use))
         {
-            operation = new(part, late, type, ArgumentOperationKind.Value, ArgumentAdaptation.Exact); // SPEC 14.9.2 step 3: it takes the Type.
+            operation = new(part.Node, late, type, ArgumentOperationKind.Value, ArgumentAdaptation.Exact); // SPEC 14.9.2 step 3: it takes the Type.
             return CandidateApplicability.Applicable;
         }
 
-        if (this.ErasureSignatureFits(actual, type, node))
+        if (this.ErasureSignatureFits(actual, type, core.Location))
         {
             // SPEC 7.7.4: a concrete Closure value or a Function Item converts to the parameter's common Function Type, as at an
             // initialization; a Closure's Owned environment is a Constraint of the candidate (ErasedArgumentsEnvironment, SPEC 10.1 step 5),
             // the rest of either judged once the call is selected (SPEC 10.5, 15.6.1: ErasesToFunction).
-            operation = new(part, actual, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
+            operation = new(part.Node, actual, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
             return CandidateApplicability.Applicable;
         }
 
         if (!this.AdaptInput(
-                node, FixedPattern.Open(type), actual, scope, null, null, out var adapted, out var quality, out var kind, recordPair: false, deferAcquisition: true) ||
+                core, FixedPattern.Open(type), actual, scope, null, null, out var adapted, out var quality, out var kind, recordPair: false, deferAcquisition: true) ||
             !this.FitsStructuralPartAt(adapted, type, use, out this.argumentMisfit))
         {
             return CandidateApplicability.Inapplicable;
         }
 
-        operation = new(part, actual, type, kind, quality, AdaptedType: adapted);
+        operation = new(part.Node, actual, type, kind, quality, AdaptedType: adapted);
         return CandidateApplicability.Applicable;
     }
 

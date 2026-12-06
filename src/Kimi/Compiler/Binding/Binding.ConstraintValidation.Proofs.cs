@@ -78,7 +78,7 @@ public sealed partial class Binding
 
     // The site frame the outermost proof scope opened at its judgment's node (BeginProof, OpenQuerySite), closed with that scope (EndProof);
     // null: none opened.
-    private (int Start, Koto? Node, bool Held)? proofSite;
+    private (int Start, Koto? Node, bool Held, Koto? Judged)? proofSite;
 
     // What the proof scope in progress read: the slot of the channel's stack at its depth.
     private ref ProofReads ScopeReads => ref this.proofScopes[this.proofNesting];
@@ -195,7 +195,8 @@ public sealed partial class Binding
     }
 
     // The Error cause a settled proof left, held without resting on it (an erasure's Owned proof, r2-1a): an erasure publishes no limit
-    // (it may be judged where nothing records); its record rests on it (FailOwnedConversion).
+    // (it may be judged where nothing records); its record rests on it (FailOwnedConversion). A wrap holds its source operand's while it
+    // judges its target, and its record takes it only where the source alone failed (BindWrapConversion).
     private ICheckCause? HoldCause()
     {
         var cause = this.failedCause;
@@ -563,8 +564,8 @@ public sealed partial class Binding
     // channel's failedCause) is a node a Resource record failed. Then the judgment adds no record of its own: the refused site keeps its
     // record, and another site is its dependent (CompleteDependent). Any other verdict is the judgment's own failure, which its reader
     // records. The one place for every reader that fails on such a verdict where the answer is no longer combined (EndProof leaves its
-    // cause in the channel): an acquisition's, `@copy`'s or a fill's Copy, and a validation pass's proof at a use (RequireConstraint:
-    // a conformance's verification, a Constraint use's clause).
+    // cause in the channel): an acquisition's, `@copy`'s or a fill's Copy, a wrap's integer proofs, and a validation pass's proof at a use
+    // (RequireConstraint: a conformance's verification, a Constraint use's clause).
     private bool ProofRestsOnLimit(Koto site, ConstraintProof proof)
     {
         if (proof != ConstraintProof.Error || this.failedCause is not { Use: { } cause } || !this.ResourceFailed(cause))

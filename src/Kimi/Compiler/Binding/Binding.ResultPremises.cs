@@ -590,23 +590,24 @@ public sealed partial class Binding
                 {
                     this.CollectOriginInference(parameters.Components[i], actual, inference, use);
                 }
-                else if (solution.Rows[i].Part is { } root)
+                else if (solution.Rows[i].Part.Node is { } root)
                 {
+                    // A default row has no node; a value call's row (clause (iv)), never a prepared part.
                     this.AddTemporaryBound(root, parameters.Components[i], inference, scope);
                 }
 
                 for (var j = start; j < end; j++)
                 {
                     if (this.IsEvidenceLeaf(solution, j, end) && this.childRows[j] is { Pattern: { } pattern, Part: var part } &&
-                        KotoHelper.UnwrapParentheses(part).BoundType is { } typed && !ReferenceEquals(typed, BoundType.Never) &&
-                        !this.WaitsForValueCallSolve(part, pattern) &&
+                        BoundTypeOf(Core(part)) is { } typed && !ReferenceEquals(typed, BoundType.Never) &&
+                        !this.WaitsForValueCallSolve(part.Node!, pattern) &&
                         this.AdaptInput(part, FixedPattern.Of(this, pattern, solution.Fixed, default), this.ArgumentType(part, typed), scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                     {
                         this.CollectOriginInference(pattern, adapted, inference, use);
                     }
                     else if (this.childRows[j] is { Pattern: { } borrowed, Part: var temporary })
                     {
-                        this.AddTemporaryBound(temporary, borrowed, inference, scope);
+                        this.AddTemporaryBound(temporary.Node!, borrowed, inference, scope);
                     }
                 }
 

@@ -80,6 +80,17 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
     }
 
+    // SPEC 8.5.2, 8.4.3, 8.9.2 (PLAN G1804; DECISIONS R7-M30): an inherited associated Type is read on its ancestor's row at the subject,
+    // so `T.Output` under `T is PA` (`contract PA: Addable<Self>`) is `Addable<T>`'s one Output, which PA's clause makes T, and `need<T>()`
+    // proves `T is Marker` (b1-assoc; it was AmbiguousBinding_Kd 9:5 with PA's key `Addable<Self>.Output` beside `Addable<T>.Output`,
+    // and InvalidConstraint_Kd 10:5 at `need<T>()`). One declaration under two bindings stays two associated Types (b1r-assoc-args-i;
+    // 8.5.1), so the unqualified name is ambiguous (it had a third, PA's key).
+    [Theory]
+    [InlineData("b1-assoc", "contract Marker\ncontract PA: Addable<Self>\n    Self.(Addable<Self>).Output is Self\nfunc need<X>()\n    X is Marker\n    ()\nfunc f<T>()\n    T is PA\n    T.Output is Marker\n    need<T>()\n", "")]
+    [InlineData("b1r-assoc-args-i", "contract Marker\ncontract PA: Addable<Self>\n    Self.(Addable<Self>).Output is Self\nfunc f<T>()\n    T is PA\n    T is Addable<i32>\n    T.Output is Marker\n    ()\n", "AmbiguousBinding_Kd 7:5 T.Output, Addable<T>.Output, Addable<i32>.Output")]
+    public void AnInheritedAssociatedTypeIsReadOnItsAncestorsRow(string id, string program, string records)
+        => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "public func main() => ()\n"))));
+
     [Theory]
     [InlineData("i32", 1)]
     [InlineData("i64", 2)]
@@ -183,6 +194,45 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
                 Assert.Same(identity.Contract.Type!.Components[0], type);
             }
         });
+    }
+
+    // SPEC 8.5.1 (O-639 (e) U3): a path stores a specified binding as written, a Type of its head scope: the clause's own Type. Sd's
+    // `A.(K).Y` and Sc's `Src.(K).Y` (i32 in Sc's conformance scope) stay projections, and the library's OwningIterator stores its
+    // out-of-block specification of LentItem on its Iterator path too, where Iterator's `LentItem(step) is Item` is an obligation.
+    [Fact]
+    public void APathStoresItsSpecifiedBindingsAsWritten()
+    {
+        const string Source = "contract HasItem\n    associate Item\ncontract K\n    associate Y\ncontract K2: K\n    Self.(K).Y is i32\n" +
+            "struct Sd<A>\n    A is K2\n    Self is HasItem\n    associate HasItem.Item is A.(K).Y\n" +
+            "struct Src\n    Self is K\n    associate K.Y is i32\nstruct Sc\n    Self is HasItem\n    associate HasItem.Item is Src.(K).Y\n" +
+            "contract K3: K\n    associate Z\n    Self.(K).Y is Self.(K3).Z\nstruct Sk\n    Self is K3\n    associate K3.Z is i32\nlet present = 1";
+        var c = MinimalEmissionTest.Analyze(Source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var hasItem = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<ContractKoto>().Single(static x => x.Name == "HasItem").SymbolOf()!;
+        foreach (var name in (string[])["Sd", "Sc"])
+        {
+            var type = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<StructKoto>().Single(x => x.Name == name);
+            var written = type.Members.OfType<IsKoto>().Single(static x => x.IsAssociatedConstraint).ConstraintOf()!.RequiredType;
+            var path = Assert.Single(c.Binding.GetConformanceDefinition(type.TypeOf()!, hasItem)!.Paths);
+            Assert.Same(written, Assert.Single(path.AssociatedTypes).Value);
+        }
+
+        // With no specification, the first candidate with the Contract's Self substituted: Sk's K3 path stores K3's `Self.(K).Y is
+        // Self.(K3).Z` as `Sk.(K3).Z`, not i32.
+        var sk = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<StructKoto>().Single(static x => x.Name == "Sk").TypeOf()!;
+        var k3 = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<ContractKoto>().Single(static x => x.Name == "K3").SymbolOf()!;
+        var skPath = Assert.Single(c.Binding.GetConformanceDefinition(sk, k3)!.Paths);
+        var stored = skPath.AssociatedTypes.Single(static x => x.Key.Symbol.Name == "Y").Value;
+        Assert.Equal(BoundTypeKind.AssociatedProjection, stored.Kind);
+        Assert.Same(sk, stored.Components[0]);
+        Assert.Equal("Z", stored.Symbol!.Name);
+
+        var library = KotoTree.Walk(c.Library.Kotonoha.RootKoto).ToArray();
+        var owning = library.OfType<StructKoto>().Single(static x => x.Name == "OwningIterator");
+        var lent = c.Semantics.ConstraintOf(owning.Members.OfType<IsKoto>().First(static x => x.IsAssociatedConstraint))!.RequiredType;
+        var iterator = library.OfType<ContractKoto>().Single(static x => x.Name == "Iterator").SymbolOf(c)!;
+        var iteratorPath = Assert.Single(c.Binding.GetConformanceDefinition(owning.TypeOf(c)!, iterator)!.Paths);
+        Assert.Same(lent, iteratorPath.AssociatedTypes.Single(static x => x.Key.Symbol.Name == "LentItem").Value);
     }
 
     [Fact]

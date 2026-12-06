@@ -135,6 +135,16 @@ public class CopyOperationTest
             records is null ? [] : records.Split('|'),
             RawPointerSyntaxTest.Records("struct C\n    Self is Copy\n    let p: raw/i32" + annotation + "\n    public init() => self.p = null\nfunc f(c: C) -> C => c@copy"));
 
+    // PLAN G1141: a copy whose Copy proof rests on a failed premise derives from the premise's declaration (SPEC 13.5.3, 8.2.3, 23.1.2); a
+    // copy beside a failed premise is valid where a valid premise proves it (8.3.2); a Non-Copy operand the premise does not name keeps the
+    // copy's own record (13.5.3, 3.5.2).
+    [Theory]
+    [InlineData("T is Copyy\n    return v@copy", "InvalidConstraint_Kd: f<T>(v: T) -> T\n    T is Copyy\n    return v@copy|UnresolvedBinding_Kd: Copyy")]
+    [InlineData("T is Copy\n    T is Missing\n    return v@copy", "InvalidConstraint_Kd: f<T>(v: T) -> T\n    T is Copy\n    T is Missing\n    return v@copy|UnresolvedBinding_Kd: Missing")]
+    [InlineData("T is Missing\n    let text = \"a\"\n    let b = text@copy\n    return v", "InvalidConstraint_Kd: f<T>(v: T) -> T\n    T is Missing\n    let text = \"a\"\n    let b = text@copy\n    return v|UnresolvedBinding_Kd: Missing|NonCopyOperand_Kd: text@copy")]
+    public void ACopyOverAFailedPremiseIsThatPremisesDependent(string body, string records)
+        => Assert.Equal(records.Split('|'), RawPointerSyntaxTest.Records("func f<T>(v: T) -> T\n    " + body));
+
     // G949 S1-r2 (s1r1-design's v13; SPEC 3.5.2, 8.7.1): a program's Copy proof of a library container reads the library's Copy
     // declaration, Option's `Self is Copy when T is Copy` (the copyByType family), which each pass resets over its own modules only, so the
     // proof holds after a second Bind and, from PLAN G949 S1-r1b, after a program pass. Labelled from SPEC first: Option<Point> is Copy

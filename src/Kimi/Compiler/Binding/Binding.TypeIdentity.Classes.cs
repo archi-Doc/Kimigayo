@@ -5,8 +5,9 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Binding.TypeIdentity's identity classes of one view (the entry file states the contract): a union-find over the premises' subterms,
-// closed under decomposition and congruence, each class with its state and its finality.
+// Binding.TypeIdentity's identity classes of one view (the entry file states the contract): a union-find over the premises' subterms
+// and the seeds' (the written projection facts' Types, R7-M248), closed under decomposition and congruence, each class with
+// its state and its finality.
 public sealed partial class Binding
 {
     internal sealed partial class IdentityClasses(Binding binding)
@@ -33,6 +34,9 @@ public sealed partial class Binding
         private readonly Dictionary<int, int> roundFamilies = new(); // FamilyGrounds' round index: FamilyKey -> first family node (chained by roundNext)
         private readonly List<int> roundNext = new();
         private readonly Dictionary<int, (BindingSymbol Owner, BindingSymbol Associated, int From)> groundOrigin = new(); // a ground's new nodes: the binding and the node it grounded
+        private readonly List<int> deriveWalk = new(); // Derive's walk over a ground's nodes of its round (R7-M248)
+        private readonly HashSet<int> deriveSeen = new();
+        private readonly List<(BindingSymbol Owner, BindingSymbol Associated, int Net)> uses = new(); // Less's net count per (declaration, associated Type)
         private readonly List<int> unbounded = new(); // projection nodes whose ground passes the closure limit (SPEC 8.3.3 Limits)
         private readonly List<byte> state = new();
         private readonly List<int> head = new();
@@ -182,6 +186,28 @@ public sealed partial class Binding
         {
             this.Read(availability);
             this.pending.Add((this.Add(a), this.Add(b)));
+        }
+
+        // R7-M248: a written fact's Types that hold an abstract part become nodes with their parts (Add), the subject, the required Type and the
+        // Contract reference with its arguments, compound facts by their parts. A seed joins nothing and records no ground origin (a chain
+        // root, as a premise's node), so BindingGrounds grounds its projections and a request meets the fact by class.
+        internal void Seed(BoundConstraint? fact)
+        {
+            if (fact is null || fact.Kind == ConstraintKind.TypeIdentity)
+            {
+                return;
+            }
+
+            foreach (var type in (ReadOnlySpan<BoundType?>)[fact.Subject, fact.RequiredType, fact.Contract?.Type])
+            {
+                if (type is { HasAbstractPart: true })
+                {
+                    this.Add(type);
+                }
+            }
+
+            this.Seed(fact.Left);
+            this.Seed(fact.Right);
         }
 
         // The one finality rule (W7): a class is final unless one of its meets rests on an Origin "no" from incomplete declarations or an
@@ -541,7 +567,7 @@ public sealed partial class Binding
 
         // Applies every premise, joins congruent nodes, and meets each class's constructor pairs, whose agreeing parts join, to a fixpoint:
         // the round that joins nothing judged the final classes, so its meets are the states (binding grounds add nodes within their bound,
-        // BindingGrounds). Each round is linear in the nodes plus the
+        // BindingGrounds; a node a round adds records its least derivation, R7-M248). Each round is linear in the nodes plus the
         // class sizes' squares (constructors of one class only).
         internal void Close()
         {
@@ -965,11 +991,11 @@ public sealed partial class Binding
         }
 
         // R7-C2c2 c2-4 (design RB3): a projection node whose subject's class has a constructor member with an unconditional binding
-        // for it (UnconditionalBinding: declarations only, no identity or proof, within this table's prohibition) is joined with that
+        // for it (SelectedBindings: declarations only, no identity or proof, within this table's prohibition) is joined with that
         // binding's instance, as a premise is; once per node, so its pending union starts the next round as decomposition's do, and the
         // rounds end when one joins nothing. A binding not yet complete makes the table Provisional (W7). The bound (SPEC 8.3.3
-        // Limits): the nodes a ground adds remember the binding (conforming declaration, associated Type) and the node it grounded;
-        // a chain uses one binding at most PremiseClosureLimit times (each use is one round of the premises' closure, the limit
+        // Limits): the nodes a ground adds remember the binding (conforming declaration, associated Type) and the node it grounded (a node
+        // a round adds records its least derivation, Derive; R7-M248); a chain uses one binding at most PremiseClosureLimit times (each use is one round of the premises' closure, the limit
         // G881b's request rounds count), whatever the spelling of its Types (ground-dec2 and its directly spelled twin alike). A
         // ground past it is not taken and its class is in state Limit, recorded once at the declaration as AnalysisLimit_Kd
         // (a Resource record); a growing expansion (`associate C.X is Option<G<Option<A>>.(C).X>`) and a descent deeper than the limit
@@ -1061,27 +1087,32 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    var instance = binding.UnconditionalBinding(this.types[m], type, QuerySite.Nested, out var unfinished);
+                    var bindings = binding.bindingScratch;
+                    var start = bindings.Count;
+                    binding.SelectedBindings(this.types[m], type, bindings, out var unfinished);
                     this.provisional |= unfinished;
-                    if (instance is null)
+                    if (bindings.Count == start)
                     {
                         continue;
                     }
 
                     this.grounded.Add(n);
-                    if (this.PastClosureLimit(n, this.types[m].Symbol!, type.Symbol!))
+                    var use = (this.types[m].Symbol!, type.Symbol!, n);
+                    if (this.PastClosureLimit(n, use.Item1, use.Item2))
                     {
                         this.unbounded.Add(n);
-                        break;
                     }
-
-                    var before = this.types.Count;
-                    this.pending.Add((n, this.Add(instance)));
-                    for (var k = before; k < this.types.Count; k++)
+                    else
                     {
-                        this.groundOrigin[k] = (this.types[m].Symbol!, type.Symbol!, n);
+                        for (var k = start; k < bindings.Count; k++)
+                        {
+                            var at = this.Add(bindings[k]);
+                            this.pending.Add((n, at)); // each binding a ground of the node
+                            this.Derive(at, count, use);
+                        }
                     }
 
+                    bindings.RemoveRange(start, bindings.Count - start);
                     break;
                 }
             }
@@ -1090,6 +1121,75 @@ public sealed partial class Binding
             {
                 this.Members(); // the instances' new nodes are classes of their own until the next round joins them
             }
+        }
+
+        // R7-M248 (SPEC 8.3.3 Limits): a node this round added (index from `round`) records, among the round's derivations reaching it, the
+        // one whose use vector is least (Less), so whether a chain reaches PremiseClosureLimit reads no round or check order. A node of an
+        // earlier round, a premise's or a seed's keeps its record (none: a root); an older node's parts are older. Each node once per call.
+        private void Derive(int at, int round, (BindingSymbol Owner, BindingSymbol Associated, int From) use)
+        {
+            this.deriveSeen.Clear();
+            this.deriveWalk.Add(at);
+            while (this.deriveWalk.Count != 0)
+            {
+                var k = this.deriveWalk[^1];
+                this.deriveWalk.RemoveAt(this.deriveWalk.Count - 1);
+                if (k < round || !this.deriveSeen.Add(k))
+                {
+                    continue;
+                }
+
+                if (!this.groundOrigin.TryGetValue(k, out var known) || this.Less(use, known))
+                {
+                    this.groundOrigin[k] = use;
+                }
+
+                for (var i = 0; i < Arity(this.types[k]); i++)
+                {
+                    this.deriveWalk.Add(this.node[Component(this.types[k], i)]);
+                }
+            }
+        }
+
+        // Whether derivation a's use vector (its own use plus its From's recorded chain) is less than b's: at the least (declaration,
+        // associated Type) pair, by SymbolOrder of each (declaration order, which SPEC 8.3.3 lets a limit read), whose counts differ, a has fewer.
+        private bool Less((BindingSymbol Owner, BindingSymbol Associated, int From) a, (BindingSymbol Owner, BindingSymbol Associated, int From) b)
+        {
+            this.uses.Clear();
+            Count(a, 1);
+            Count(b, -1);
+            var least = -1;
+            for (var i = 0; i < this.uses.Count; i++)
+            {
+                if (this.uses[i].Net != 0 && (least < 0 || PairOrder(this.uses[i], this.uses[least]) < 0))
+                {
+                    least = i;
+                }
+            }
+
+            return least >= 0 && this.uses[least].Net < 0;
+
+            void Count((BindingSymbol Owner, BindingSymbol Associated, int From) d, int sign)
+            {
+                for (var more = true; more; more = this.groundOrigin.TryGetValue(d.From, out d))
+                {
+                    var i = 0;
+                    while (i < this.uses.Count && !(ReferenceEquals(this.uses[i].Owner, d.Owner) && ReferenceEquals(this.uses[i].Associated, d.Associated)))
+                    {
+                        i++;
+                    }
+
+                    if (i == this.uses.Count)
+                    {
+                        this.uses.Add((d.Owner, d.Associated, 0));
+                    }
+
+                    this.uses[i] = this.uses[i] with { Net = this.uses[i].Net + sign };
+                }
+            }
+
+            static int PairOrder((BindingSymbol Owner, BindingSymbol Associated, int Net) x, (BindingSymbol Owner, BindingSymbol Associated, int Net) y)
+                => SymbolOrder(x.Owner, y.Owner) is var c && c != 0 ? c : SymbolOrder(x.Associated, y.Associated);
         }
 
         // Whether grounding node n through `owner`'s binding for `associated` passes the closure limit: n's chain (the grounds that

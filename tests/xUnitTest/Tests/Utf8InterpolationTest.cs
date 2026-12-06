@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -11,6 +13,26 @@ public class Utf8InterpolationTest
     {
         var c = MinimalEmissionTest.Analyze("let n = 42@i64\nlet text = \"My number is \\(n)\"\nConsole.writeLine(text)");
         Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues.Select(x => x.Code + ": " + x.Node.ToString())));
+    }
+
+    // SPEC 22.10.3 (DECISIONS R7-M213, R9-M37): an owning interpolation's calls take their storage as prepared inputs, no node: the heap
+    // its capacity (isize), the adapter its buffer's borrow and each write the writer's borrow, each at position 0, an operation without
+    // a Source of its pin's prepared Type; a write's one node is its value.
+    [Fact]
+    public void AnInterpolationsCallsTakeTheirStorageAsPreparedInputs()
+    {
+        var c = CompilationTestHelper.BindSuccess("func f(x: i32) -> string => \"a\\(x)\"\n");
+        var formatting = HirTables.PlanOf(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InterpolatedStringKoto>().Single()).Formatting!;
+        InvocationKoto[] calls = [formatting.Heap, formatting.Adapter, .. formatting.Writes];
+        Assert.Equal([0, 0, 1, 1], calls.Select(static x => x.ArgumentNodes.Count));
+        Assert.All(calls, x =>
+        {
+            var plan = c.Binding.CallOf(x)!;
+            Assert.Equal(0, plan.Prepared);
+            Assert.Null(plan.ArgumentOperations[0].Source);
+            Assert.Same(HirTables.CallStorage(x)!.Pin!.Value.PreparedType, plan.ArgumentOperations[0].SourceType);
+        });
+        Assert.Same(BoundType.ISize, HirTables.CallStorage(formatting.Heap)!.Pin!.Value.PreparedType);
     }
 
     // SPEC 22.10.5 (R8-W2 c3b): the buffer starts empty (Text.heap(0)), and the first reservation grows it once by its bytes, the deferred

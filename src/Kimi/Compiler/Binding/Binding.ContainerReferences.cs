@@ -458,6 +458,6 @@ public sealed partial class Binding
     {
         internal void Add(Koto syntax) => HirTables.Of(syntax).Families.InferredConstructionTargets.Ref(syntax.SyntaxId, binding) = true;
 
-        internal bool Contains(Koto syntax) => syntax.SyntaxOwner is { } table && table.Hir.Families.InferredConstructionTargets.Get(syntax.SyntaxId, binding);
+        internal bool Contains(Koto syntax) => syntax.SyntaxOwner is { } table && HirTables.In(table).Families.InferredConstructionTargets.Get(syntax.SyntaxId, binding);
     }
 }

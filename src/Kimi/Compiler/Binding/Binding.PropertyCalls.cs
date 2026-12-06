@@ -312,7 +312,7 @@ public sealed partial class Binding
             }
 
             // SPEC 13.7.1, 13.7.2 step 4: an update's set takes the result the update computed, which has no node: the operation at the
-            // call's Evaluated position (0), Source null, which the expansion gives (MirBuilder.Expansions); a write's input is its source operand.
+            // call's Prepared position (0), Source null, which the expansion gives (MirBuilder.Expansions); a write's input is its source operand.
             var evaluated = accessor.Kind == PropertyAccessorKind.Set && IsWriteTarget(node, out var write) && !write;
             if (!this.propertyCalls.TryGetValue((node, accessor.Kind), out var call) ||
                 call.ArgumentNodes.Count != (input is null ? 0 : 1) + (receiver is null ? 0 : 1) ||
@@ -322,7 +322,7 @@ public sealed partial class Binding
                 var method = new IdentifierNameKoto(node, accessor.Property.Symbol.Name + "." + accessor.Kind);
                 Koto[] arguments = input is null ? receiver is null ? [] : [receiver] : receiver is null ? [input] : [input, receiver];
                 call = new(node, method, arguments);
-                HirTables.WriteCallStorage(call, new() { Evaluated = evaluated ? 0 : -1 });
+                HirTables.WriteCallStorage(call, new() { Prepared = evaluated ? 0 : -1 });
                 this.propertyCalls[(node, accessor.Kind)] = call;
             }
 
@@ -380,7 +380,7 @@ public sealed partial class Binding
                 plan.Set(this, function.BoundSymbol!, result, null, mapping[..count], [], conformingType: requirement?.Self, declaringType: requirement is { } r ? this.ContractReferenceType(r.PropertyContracts[0]) : declaringType, origins: origins.AsSpan(0, originCount), inputOrigins: inputs.AsSpan(0, inputCount), operations: operations.AsSpan(0, count));
                 plan.RequirementContract = requirement?.PropertyContracts[0];
                 // A written value and the receiver are typed parts: Evidence rows at their operations' parameter Types. An update's computed
-                // value (Evaluated 0) is no part: the update fits it to the destination (FitsUpdateResult), so the call judges the parts after it.
+                // value (Prepared 0) is no part: the update fits it to the destination (FitsUpdateResult), so the call judges the parts after it.
                 var judged = evaluated ? 1 : 0;
                 for (var i = judged; i < count; i++)
                 {
@@ -417,7 +417,7 @@ public sealed partial class Binding
     /// (ResetSyntheticCalls). Its members keep the names its readers use.</summary>
     private readonly struct PropertyCallRows(Binding binding)
     {
-        internal FamilyRows<InvocationKoto?[]?> Values => new(binding, static (table, _) => table.Hir.Families.PropertyCalls.Enumerate());
+        internal FamilyRows<InvocationKoto?[]?> Values => new(binding, static (table, _) => HirTables.In(table).Families.PropertyCalls.Enumerate());
 
         internal InvocationKoto this[(Koto Source, PropertyAccessorKind Kind) key]
         {
@@ -426,7 +426,7 @@ public sealed partial class Binding
         }
 
         internal InvocationKoto? GetValueOrDefault((Koto Source, PropertyAccessorKind Kind) key)
-            => key.Source.SyntaxOwner is { } table && table.Hir.Families.PropertyCalls.Get(key.Source.SyntaxId) is { } row ? row[(int)key.Kind] : null;
+            => key.Source.SyntaxOwner is { } table && HirTables.In(table).Families.PropertyCalls.Get(key.Source.SyntaxId) is { } row ? row[(int)key.Kind] : null;
 
         internal bool TryGetValue((Koto Source, PropertyAccessorKind Kind) key, [NotNullWhen(true)] out InvocationKoto? value)
             => (value = this.GetValueOrDefault(key)) is not null;
@@ -437,7 +437,7 @@ public sealed partial class Binding
     /// NodeColumns at its SyntaxId. Its members keep the names its readers use.</summary>
     private readonly struct StorageProjectionRows(Binding binding)
     {
-        internal FamilyRows<MemberAccessKoto?> Values => new(binding, static (table, _) => table.Hir.Families.StorageProjections.Enumerate());
+        internal FamilyRows<MemberAccessKoto?> Values => new(binding, static (table, _) => HirTables.In(table).Families.StorageProjections.Enumerate());
 
         internal void Add(Koto node, MemberAccessKoto value)
         {
@@ -446,7 +446,7 @@ public sealed partial class Binding
         }
 
         internal MemberAccessKoto? GetValueOrDefault(Koto node)
-            => node.SyntaxOwner is { } table ? table.Hir.Families.StorageProjections.Get(node.SyntaxId) : null;
+            => node.SyntaxOwner is { } table ? HirTables.In(table).Families.StorageProjections.Get(node.SyntaxId) : null;
 
         internal bool TryGetValue(Koto node, [NotNullWhen(true)] out MemberAccessKoto? value)
             => (value = this.GetValueOrDefault(node)) is not null;
@@ -459,7 +459,7 @@ public sealed partial class Binding
     {
         internal BoundType? this[Koto node]
         {
-            get => node.SyntaxOwner is { } table ? table.Hir.Families.PropertyUpdateInputs.Get(node.SyntaxId, binding) : null;
+            get => node.SyntaxOwner is { } table ? HirTables.In(table).Families.PropertyUpdateInputs.Get(node.SyntaxId, binding) : null;
             set => HirTables.Of(node).Families.PropertyUpdateInputs.Ref(node.SyntaxId, binding) = value;
         }
     }

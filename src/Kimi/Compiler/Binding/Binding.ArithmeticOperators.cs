@@ -70,11 +70,13 @@ public sealed partial class Binding
         var rightLiteral = IsUnfittedLiteral(binary.Right);
         var left = leftLiteral ? null : this.BindIndependentOperand(binary.Left, scope);
         var leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
-        var ordinary = leftCore is not null && (UserArithmeticProvider(leftCore) || this.HasArithmeticPremise(leftCore, ArithmeticContract(operation), scope));
-        // SPEC 14.9.2, 10.5.1: a built-in input Type still guides a Literal control-flow operand, every result source a literal, surveyed
-        // without committing their defaults; such an operand cannot supply a user provider.
-        if (!ordinary && leftCore is not null && this.BuiltinNumeric(leftCore, scope, binary) &&
-            ControlFlowExpression(binary.Right) is { } operand && this.SurveyResult(operand, scope).AllLiteral)
+        // SPEC 13.3.4 row 1, before any premise: both operands numeric (built-in numeric terminal Types, or numeric literal-only operands,
+        // SPEC 12.3.3), whatever arithmetic premise is stated or supplied.
+        var leftNumeric = this.NumericOperand(leftLiteral ? binary.Left : null, leftCore, scope, binary);
+        // SPEC 14.9.2, 10.5.1: a built-in input Type still guides a Literal control-flow operand of numeric literals, surveyed without
+        // committing their defaults.
+        if (leftCore is not null && leftNumeric && ControlFlowExpression(binary.Right) is { } operand &&
+            this.SurveyResult(operand, scope) is { AllLiteral: true, Default.IsNumeric: true })
         {
             return false;
         }
@@ -82,6 +84,14 @@ public sealed partial class Binding
         // A fixed left provider can give the other operand a bounded expected Type after selection.
         right = rightLiteral ? null : this.BindIndependentOperand(binary.Right, scope);
         var rightCore = right is null ? null : this.OperandTerminal(binary.Right, right);
+        if (leftNumeric && this.NumericOperand(rightLiteral ? binary.Right : null, rightCore, scope, binary))
+        {
+            return false;
+        }
+
+        // SPEC 13.3.4: a user provider fixes its route; otherwise only directly applicable evidence for the pair does.
+        var ordinary = leftCore is not null &&
+            (UserArithmeticProvider(leftCore) || this.ApplicablePremise(leftCore, binary.Right, rightCore, ArithmeticContract(operation), scope, binary));
         var domain = leftCore is not null && this.ArithmeticNumericDomain(leftCore, operation, scope, binary);
         if ((!leftLiteral && this.RestsOn(binary.Left, left)) || (!rightLiteral && this.RestsOn(binary.Right, right)))
         {
@@ -97,8 +107,8 @@ public sealed partial class Binding
 
         // SPEC 13.3.4: a pair that takes neither Contract route is the built-in table's (BindBinary), a non-numeric left beside a right
         // provider included (no provider).
-        var reverse = ((leftLiteral && NumericLiteralDefault(binary.Left) is not null) || domain) &&
-            rightCore is not null && (UserArithmeticProvider(rightCore) || this.HasArithmeticPremise(rightCore, ArithmeticContract(operation, true), scope));
+        var reverse = ((leftLiteral && leftNumeric) || domain) && rightCore is not null &&
+            (UserArithmeticProvider(rightCore) || this.ApplicablePremise(rightCore, binary.Left, leftCore, ArithmeticContract(operation, true), scope, binary));
         if (!ordinary && !reverse)
         {
             return false;
@@ -109,12 +119,6 @@ public sealed partial class Binding
         {
             this.FailOperator(binary, binary, restriction);
             return true;
-        }
-
-        // The whole built-in operation must be proven, rather than just one numeric operand.
-        if (leftCore is not null && ReferenceEquals(leftCore, rightCore) && this.BuiltinNumeric(leftCore, scope, binary))
-        {
-            return false;
         }
 
         var plan = HirTables.ArithmeticStorage(binary);
@@ -147,6 +151,38 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 13.3.4 row 1's test of one operand, read before any premise by every arithmetic arm: a numeric literal-only operand waiting for
+    // its Type (`literal`, SPEC 12.3.3), which fits only built-in numeric Types, or a built-in numeric terminal Type (SPEC 13.3.3 Terms).
+    private bool NumericOperand(Koto? literal, BoundType? terminal, BindingScope scope, QuerySite site)
+        => literal is not null ? NumericLiteralDefault(literal) is not null : terminal is not null && this.BuiltinNumeric(terminal, scope, site);
+
+    // SPEC 13.3.4: directly applicable evidence for the pair: an available premise row of `self` for the operation's Contract `id`
+    // (PremiseRows, the rows SelectArithmetic selects among) whose counterpart the other operand can be (FitsArithmeticCounterpart).
+    // A premise for another counterpart fixes nothing: the other operand's provider or the built-in table decides.
+    private bool ApplicablePremise(BoundType self, Koto other, BoundType? counterpart, KimiDeclarationId id, BindingScope scope, QuerySite site)
+    {
+        var start = this.premiseRows.Count;
+        this.PremiseRows(self, scope, this.premiseRows);
+        var applicable = false;
+        for (var i = start; !applicable && i < this.premiseRows.Count; i++)
+        {
+            applicable = this.premiseRows[i] is { Alias: false, Available: true, Symbol: { } contract } &&
+                ArithmeticContractSyntax.Identity(contract) == id &&
+                this.FitsArithmeticCounterpart(self, contract.Type!.Components[0], other, counterpart, scope, site);
+        }
+
+        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+        return applicable;
+    }
+
+    // SPEC 13.3.4: whether the other operand can be `expected`, the counterpart of a conformance of `self`: a literal-only operand fits it
+    // (SPEC 12.3.3), a typed one fits `ref/expected` structurally, and one waiting for its Type is guided by it (Literals); never when
+    // `self` and `expected` are both built-in numeric, a pair the built-in route takes even with a premise stated (a waiting operand's
+    // only settled case; another counterpart beside it fixes this route: O-654 (a)). The route (ApplicablePremise) and selection share it.
+    private bool FitsArithmeticCounterpart(BoundType self, BoundType expected, Koto other, BoundType? counterpart, BindingScope scope, QuerySite site)
+        => (IsUnfittedLiteral(other) ? this.FitsInputLiteral(other, expected, scope) : counterpart is null || this.FitsStructuralPart(counterpart, expected)) &&
+            !(this.BuiltinNumeric(self, scope, site) && this.BuiltinNumeric(expected, scope, site));
+
     // SPEC 23.1.2, rule W (DECISIONS BU-79): a probed operand that bound to nothing and is no deferred call or waiting callable has failed,
     // itself or through a part it rests on, so its operator rests at once; binding it again would bind the failed subtree again (PLAN G506).
     private bool RestsOn(Koto operand, BoundType? bound)
@@ -174,7 +210,9 @@ public sealed partial class Binding
         }
 
         var self = this.OperandTerminal(unary.Operand, operand);
-        if ((self.IsNumeric || this.IsGenericWrapping(self, scope, unary)) || !(UserArithmeticProvider(self) || this.HasArithmeticPremise(self, KimiDeclarationId.Negatable, scope)))
+        // SPEC 13.3, 13.3.4 row 1 for the one operand: a numeric operand takes the built-in route whatever Negatable premise is stated (BindUnary's
+        // table judges it, SPEC 8.7.4, 13.2); otherwise a user provider or an available Negatable premise fixes the Contract route.
+        if (this.NumericOperand(null, self, scope, unary) || !(UserArithmeticProvider(self) || this.HasArithmeticPremise(self, KimiDeclarationId.Negatable, scope)))
         {
             return false;
         }
@@ -238,13 +276,9 @@ public sealed partial class Binding
         for (var i = 0; i < plan.Candidates.Count; i++)
         {
             var candidate = plan.Candidates[i];
-            if (other is not null)
+            if (other is not null && !this.FitsArithmeticCounterpart(self, candidate.Type!.Components[0], other, counterpart, scope, use))
             {
-                var expected = candidate.Type!.Components[0];
-                if (IsUnfittedLiteral(other) ? !this.FitsInputLiteral(other, expected, scope) : counterpart is not null && !this.FitsStructuralPart(counterpart, expected))
-                {
-                    continue;
-                }
+                continue;
             }
 
             var proof = this.ProveConformance(self, candidate, scope, use);

@@ -79,17 +79,17 @@ public sealed partial class Binding
     // required per-call Origins are rigid: one outlives another only at the same position or by the own well-formedness of the
     // comparison's required signatures (the owner's (a)), and a fixed Origin outlives one only when it is static, since the call that
     // binds it may come after every point of the enclosing body. A meet outlives an Origin when each operand does, and an Origin
-    // outlives a meet when it outlives one operand; nested meets stop at depth 8. `condition` is the Semantics cases the relation is
+    // outlives a meet when the premises alone prove it to outlive one operand, else by the comparison's one decision over the whole meet
+    // (SPEC 15.3.6: never split); nested meets stop at depth 8. `condition` is the Semantics cases the relation is
     // required in (SPEC 15.6.5), so a premise of those cases proves it. `owner` is the walk's Binding, which reads Types' parts (PartsOf);
     // `binding` gives the region facts, null for a walk that judges without them.
     private static bool InstanceOutlives(BoundOrigin a, BoundOrigin b, in CallableInstance instance, Binding owner, Binding? binding, Koto? use, ulong condition = 0)
     {
-        var comparison = instance;
-        return Outlives(a, b, 0);
+        return Outlives(a, b, instance, 0);
 
         // The ends as written, before the implementation's per-call Origins are instantiated: every exit hands them so to the comparison's
         // one decision for a region conjunct (LeavesBodyRows, directly or through FitOrigin), which instantiates where it reads them.
-        bool Outlives(BoundOrigin writtenLonger, BoundOrigin writtenShorter, int depth)
+        bool Outlives(BoundOrigin writtenLonger, BoundOrigin writtenShorter, in CallableInstance comparison, int depth)
         {
             if (depth > 8)
             {
@@ -107,7 +107,7 @@ public sealed partial class Binding
             {
                 for (var i = 0; i < longer.Operands.Count; i++)
                 {
-                    if (!Outlives(longer.Operands[i], writtenShorter, depth + 1))
+                    if (!Outlives(longer.Operands[i], writtenShorter, comparison, depth + 1))
                     {
                         return false;
                     }
@@ -118,15 +118,20 @@ public sealed partial class Binding
 
             if (shorter.Kind == OriginKind.Intersection)
             {
+                // SPEC 15.3.6: `x outlives a` proves `x outlives (a and b)`, and a meet on the right is never split into separate
+                // requirements. Each operand is tried by the premises alone (the comparison without its row sink, CallableInstance.Rows);
+                // with none proven, the meet goes whole to the one decision, as FitOrigin hands it without an implementation signature,
+                // so no operand's row stands for the meet.
+                var premises = comparison with { Rows = null };
                 for (var i = 0; i < shorter.Operands.Count; i++)
                 {
-                    if (Outlives(writtenLonger, shorter.Operands[i], depth + 1))
+                    if (Outlives(writtenLonger, shorter.Operands[i], premises, depth + 1))
                     {
                         return true;
                     }
                 }
 
-                return false;
+                return binding is not null && binding.LeavesBodyRows(writtenLonger, writtenShorter, use!, comparison, condition, null);
             }
 
             if (comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter))

@@ -221,7 +221,7 @@ public partial class PairAnnotationBindingTest
         Assert.Collection(
             c.Binding.DerivedIssues,
             static x => Assert.Equal("h.item", x.Node.ToString()),
-            static x => Assert.EndsWith(", h.item)", Assert.IsAssignableFrom<InvocationKoto>(x.Node).ToString(), StringComparison.Ordinal)); // The interpolation's formatting call.
+            static x => Assert.Equal("(h.item)", Assert.IsAssignableFrom<InvocationKoto>(x.Node).ToString())); // The interpolation's write, its writer a prepared input.
     }
 
     // SPEC 8.1.2, 23.1.2 (R7-N5 B3-2, B's ruling P3): a pair occurrence's formation causes are its Final check's. An edit of the semantics
@@ -441,11 +441,11 @@ public partial class PairAnnotationBindingTest
         HirTables.Publish(c);
         var nodes = HirColumnsTest.Reachable(c.Kotonoha);
         Assert.DoesNotContain(nodes, static x => HirTables.TypeOf(x) is { ContainsOpen: true });
-        Assert.Empty(c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
         var literal = nodes.OfType<NumberLiteralKoto>().First(static x => HirTables.TypeOf(x) is not null);
         HirTables.Of(literal).Meanings[literal.SyntaxId] = c.Types.Open(HirTables.TypeOf(literal)!);
         typeof(Binding).GetMethod("PublishPass", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(c.Binding, null);
-        Assert.Contains(literal, c.Kotonoha.Syntax.Hir.Broken!);
+        Assert.Contains(literal, HirTables.In(c.Kotonoha.Syntax).Broken!);
     }
 
     private static Compilation Parse(string source)

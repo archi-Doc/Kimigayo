@@ -159,7 +159,7 @@ public sealed partial class Binding
         var use = this.VerdictUse(node);
         var target = this.Library.PresentedTarget(call.Target);
         this.RequireClauses(use, this.CheckCallObligation(call, this.ConstraintScope(node), use), mode, target);
-        var frame = this.BeginConsultation(use);
+        var frame = this.BeginJudgment(use);
         this.RequireClauses(use, this.CheckCallTypes(call, this.ConstraintScope(node), use), mode, target);
         this.EndConsultation(use, frame);
     }
@@ -266,7 +266,7 @@ public sealed partial class Binding
             row = consumer;
         }
 
-        internal Koto? GetValueOrDefault(InvocationKoto call) => call.SyntaxOwner is { } table ? table.Hir.Families.SynthesizedCalls.Get(call.SyntaxId, binding) : null;
+        internal Koto? GetValueOrDefault(InvocationKoto call) => call.SyntaxOwner is { } table ? HirTables.In(table).Families.SynthesizedCalls.Get(call.SyntaxId, binding) : null;
 
         internal bool ContainsKey(InvocationKoto call) => this.GetValueOrDefault(call) is not null;
     }

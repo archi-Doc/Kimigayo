@@ -86,7 +86,7 @@ public sealed partial class Binding
     /// NodeColumns at its SyntaxId. Its members keep the names its readers use.</summary>
     private readonly struct ViewRangeCallRows(Binding binding)
     {
-        internal FamilyRows<InvocationKoto?> Values => new(binding, static (table, _) => table.Hir.Families.ViewRangeCalls.Enumerate());
+        internal FamilyRows<InvocationKoto?> Values => new(binding, static (table, _) => HirTables.In(table).Families.ViewRangeCalls.Enumerate());
 
         internal InvocationKoto this[IndexKoto node]
         {
@@ -94,6 +94,6 @@ public sealed partial class Binding
         }
 
         internal bool TryGetValue(IndexKoto node, [NotNullWhen(true)] out InvocationKoto? value)
-            => (value = node.SyntaxOwner is { } table ? table.Hir.Families.ViewRangeCalls.Get(node.SyntaxId) : null) is not null;
+            => (value = node.SyntaxOwner is { } table ? HirTables.In(table).Families.ViewRangeCalls.Get(node.SyntaxId) : null) is not null;
     }
 }

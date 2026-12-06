@@ -8,8 +8,8 @@ namespace Kimi.Compiler;
 // determines the inferred bindings and publishes them.
 // - Inputs: discovery's components in emission order (Binding.AssociatedInference.Discovery), each inferring definition's paths.
 // - Outputs: each hole's binding (AssociatedBinding.Inferred, InferenceConflict, Problem, EvidenceSources), published when its component's
-//   request ends; then the paths' AssociatedStorage and InferenceStorage, each path's resolved in a site frame at its conformance where
-//   none is open (OpenQuerySite; PLAN G651 a2, F2), and the inherited paths' inference.
+//   request ends; then the paths' AssociatedStorage (StoredBinding) and InferenceStorage, each path's resolved and stored in a site
+//   frame at its conformance where none is open (OpenQuerySite; PLAN G651 a2, F2), and the inherited paths' inference.
 // - The rule (SPEC 8.5.5, 8.3.3 Finality): Value(v | P) is pending when v is held; else a source position supplies its Type when the
 //   collection with v held and the collection with v's definition's bindings held give it the same complete Type (HeldValue). A
 //   collection under a hold is a run (a batch's run object, InferenceRun): identification, extraction and the usable positions, every
@@ -137,7 +137,7 @@ public sealed partial class Binding
             {
                 if (this.ResolveAssociated(path, identity).Type is { } result && !this.PendingAssociatedType(result))
                 {
-                    path.AssociatedStorage[identity] = result;
+                    path.AssociatedStorage[identity] = this.StoredBinding(path, identity, result);
                     if (this.AssociatedBindingOf(path.RootPath, identity) is { } binding)
                     {
                         foreach (var evidence in binding.EvidenceSources)
@@ -431,7 +431,7 @@ public sealed partial class Binding
 
                 foreach (var identity in path.Contract.Contract!.RequirementStorage)
                 {
-                    if (identity.Contract == path.Contract && identity.Symbol.Declaration is FunctionKoto)
+                    if (path.Contract.Contract!.Declares(identity) && identity.Symbol.Declaration is FunctionKoto)
                     {
                         this.BindHeader(identity.Symbol);
                         this.IdentifyRequirement(path, identity);
@@ -503,7 +503,7 @@ public sealed partial class Binding
             var self = this.ConformanceSelf(path);
             foreach (var identity in path.Contract.Contract!.RequirementStorage)
             {
-                if (identity.Contract != path.Contract || identity.Symbol.Declaration is not FunctionKoto requirement ||
+                if (!path.Contract.Contract!.Declares(identity) || identity.Symbol.Declaration is not FunctionKoto requirement ||
                     (run.Owner >= 0 && !this.SourceOf(run.Owner, path, identity.Symbol)))
                 {
                     continue;

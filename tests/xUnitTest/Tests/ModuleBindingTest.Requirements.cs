@@ -255,6 +255,7 @@ public partial class ModuleBindingTest
         for (var pass = 0; pass < 2; pass++)
         {
             Assert.True(c.Bind().IsComplete);
+            function = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Consumer").Members.OfType<FunctionKoto>().Single(x => x.Name == "call");
             Assert.NotNull(Assert.IsType<InvocationKoto>(function.Body!.Items.Single()).CallOf());
             foreach (var module in c.SourceModules)
             {

@@ -3,7 +3,8 @@
 // Owns the Binding facts and published HIR columns indexed by a module's SyntaxId, and Binding's private node families (NodeColumns).
 // Input: Binding's decisions and syntax identity. Output: reusable columns and PlanRows for readers; a node's row facts are read and
 // written through HirTables.Slots.cs, which states each Koto class's plan-row slots.
-// Column rows move with renumbered nodes and are cleared for the current pass; a node family's kept rows move with their nodes too,
+// The columns are the module's Kotonoha's; column rows move with renumbered nodes (Renumber, by the table's PreviousIds; DECISIONS
+// R7-M244) and are cleared for the current pass; a node family's kept rows move with their nodes too,
 // and a pass or edit family's rows read absent once the counter its column follows advances, until its first write (StampedColumn).
 // Must not let consumers reconstruct semantic facts from syntax; no file outside Compiler/Binding names NodeColumns (DECISIONS BU-220).
 
@@ -18,8 +19,9 @@ namespace Kimi.Compiler;
 /// <summary>
 /// The base HIR columns of one module, indexed by <see cref="Koto.SyntaxId"/>: each node's Binding state, failure, meaning (a
 /// Type or an Origin, which occupy different namespaces), selected symbol, erased Function Type and the index of its plan row.
-/// The module's <see cref="SyntaxTable"/> sizes them with its ids, keeps them across warm rebinds and moves each row, plan row
-/// included, with its node when it renumbers. A node without an id has the default row; its first write gives it one.
+/// They are the module's (<see cref="Kotonoha.Hir"/>): a write grows them to the <see cref="SyntaxTable.Capacity"/>
+/// of the module's table (<see cref="Of"/>), they are kept across warm rebinds, and <see cref="Renumber"/> moves each row, plan row
+/// included, with its node when the table renumbers. A node without an id has the default row; its first write gives it one.
 /// The published columns, <see cref="Ops"/>, <see cref="Completions"/>, <see cref="Adjusts"/> and <see cref="Places"/>, are
 /// empty until <see cref="Publish"/> fills them for a pass.
 /// </summary>
@@ -62,7 +64,7 @@ internal partial struct HirTables
     }
 
     // A node the latest publish did not reach, such as one synthesized after it, reads as unpublished.
-    internal static HirOp Op(Koto node) => node.SyntaxOwner?.Hir.Ops is { } ops && node.SyntaxId < ops.Length ? ops[node.SyntaxId] : default;
+    internal static HirOp Op(Koto node) => node.SyntaxOwner is { } table && In(table).Ops is { } ops && node.SyntaxId < ops.Length ? ops[node.SyntaxId] : default;
 
     // What a node's selected symbol names, derived from the symbol, so no column repeats it; a parameter read in the default of a later
     // parameter of its function names the prepared slot (SPEC 7.2.3).
@@ -77,11 +79,11 @@ internal partial struct HirTables
         _ => HirRes.Decl,
     };
 
-    internal static HirCompletion CompletionOf(Koto node) => node.SyntaxOwner?.Hir.Completions is { } completions && node.SyntaxId < completions.Length ? completions[node.SyntaxId] : default;
+    internal static HirCompletion CompletionOf(Koto node) => node.SyntaxOwner is { } table && In(table).Completions is { } completions && node.SyntaxId < completions.Length ? completions[node.SyntaxId] : default;
 
-    internal static HirAdjust AdjustOf(Koto node) => node.SyntaxOwner?.Hir.Adjusts is { } adjusts && node.SyntaxId < adjusts.Length ? adjusts[node.SyntaxId] : default;
+    internal static HirAdjust AdjustOf(Koto node) => node.SyntaxOwner is { } table && In(table).Adjusts is { } adjusts && node.SyntaxId < adjusts.Length ? adjusts[node.SyntaxId] : default;
 
-    internal static HirPlace PlaceOf(Koto node) => node.SyntaxOwner?.Hir.Places is { } places && node.SyntaxId < places.Length ? places[node.SyntaxId] : default;
+    internal static HirPlace PlaceOf(Koto node) => node.SyntaxOwner is { } table && In(table).Places is { } places && node.SyntaxId < places.Length ? places[node.SyntaxId] : default;
 
     /// <summary>Gets the take by which the form of the Error a kept operand belongs to reads the operand's whole Place, default where it
     /// does not (DECISIONS D-986; <see cref="PlanRow.KeptAdjust"/>): its <see cref="HirAdjust.Reads"/> is whether the form reads it. Read
@@ -113,9 +115,9 @@ internal partial struct HirTables
     /// <returns>The plan row.</returns>
     internal static ref readonly PlanRow PlanOf(Koto node)
     {
-        if (node.SyntaxOwner is { } table && table.Hir.PlanIndexes[node.SyntaxId] is var index and not 0)
+        if (node.SyntaxOwner is { } table && In(table).PlanIndexes[node.SyntaxId] is var index and not 0)
         {
-            return ref table.Hir.Plans[index];
+            return ref In(table).Plans[index];
         }
 
         return ref NoPlan;
@@ -127,10 +129,10 @@ internal partial struct HirTables
     /// <returns>The plan row to write.</returns>
     internal static ref PlanRow PlanFor(Koto node, bool written)
     {
-        if (node.SyntaxOwner is { } table && table.Hir.PlanIndexes[node.SyntaxId] is var index and not 0)
+        if (node.SyntaxOwner is { } table && In(table).PlanIndexes[node.SyntaxId] is var index and not 0)
         {
             table.EnsureWritable(nameof(PlanFor));
-            return ref table.Hir.Plans[index];
+            return ref In(table).Plans[index];
         }
 
         if (!written)
@@ -144,16 +146,44 @@ internal partial struct HirTables
         return ref hir.Plans[added];
     }
 
-    /// <summary>Gets the columns that hold a node's row for a write, giving the node an id first when it has none.</summary>
+    /// <summary>Gets a module's columns by its table: the read path of a table's HIR store, which a writer that holds the table and
+    /// checked it (the publisher, a pass's emptying of a family, the freeze) takes too. It gives no id and checks no writability, so a
+    /// node's own write takes <see cref="Of"/>, the write path.</summary>
+    /// <param name="table">The module's table.</param>
+    /// <returns>The module's columns.</returns>
+    internal static ref HirTables In(SyntaxTable table) => ref table.Kotonoha.Hir;
+
+    /// <summary>Gets the columns that hold a node's row for a write, giving the node an id and a row first when it has none
+    /// (<see cref="EnsureRow"/>); it reaches the store through <see cref="In"/>, the one path to it.</summary>
     /// <param name="node">The node.</param>
     /// <returns>The columns of the node's table.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static ref HirTables Of(Koto node)
     {
-        SyntaxTable.EnsureId(node);
+        EnsureRow(node);
         var table = node.SyntaxOwner!;
         table.EnsureWritable(nameof(Of));
-        return ref table.Hir;
+        return ref In(table);
+    }
+
+    /// <summary>Gets a node's id, giving a node without one the next id of its module (<see cref="SyntaxTable.EnsureId"/>) and growing
+    /// the module's columns to its table's <see cref="SyntaxTable.Capacity"/> when the id is beyond them: the one growth point, which
+    /// every id a table gives outside a numbering takes (<see cref="Of"/>, <see cref="SourceRef.Of"/>), so every id is in range before
+    /// it is read (review B4).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The node's id in its table.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int EnsureRow(Koto node)
+    {
+        var id = SyntaxTable.EnsureId(node);
+        var table = node.SyntaxOwner!;
+        ref var hir = ref In(table);
+        if (id >= (hir.States?.Length ?? 0))
+        {
+            hir.Resize(table.Capacity);
+        }
+
+        return id;
     }
 
     /// <summary>Clears a node's base row, as Binding's first visit of a pass does; its plan row stays for reuse.</summary>
@@ -163,7 +193,8 @@ internal partial struct HirTables
         if (node.SyntaxOwner is { } table)
         {
             table.EnsureWritable(nameof(Reset));
-            table.Hir.CopyBase(0, table.Hir, node.SyntaxId);
+            ref var hir = ref In(table);
+            hir.CopyBase(0, hir, node.SyntaxId);
         }
     }
 
@@ -179,9 +210,33 @@ internal partial struct HirTables
         if (parent.SyntaxOwner is { } table)
         {
             table.EnsureWritable(nameof(Revoke));
-            table.Hir.CopyBase(0, table.Hir, parent.SyntaxId);
-            table.Hir.PlanIndexes[parent.SyntaxId] = 0;
+            ref var hir = ref In(table);
+            hir.CopyBase(0, hir, parent.SyntaxId);
+            hir.PlanIndexes[parent.SyntaxId] = 0;
         }
+    }
+
+    /// <summary>Moves a renumbered module's rows with their nodes, within its table (<see cref="SyntaxTable.PreviousIds"/>), into
+    /// new columns of the table's <see cref="SyntaxTable.Capacity"/>, which become the module's; the row of a node that left the table
+    /// or came from another module is dropped. Binding calls it when <see cref="SyntaxTable.Number"/> renumbered.</summary>
+    /// <param name="table">The renumbered table.</param>
+    internal static void Renumber(SyntaxTable table)
+    {
+        ref var hir = ref In(table);
+
+        // About one node in fourteen has a plan row (the library: 658 of 9,596).
+        var renumbered = hir.Renumbered(table.Capacity, Math.Max(hir.PlanCount, table.ParsedCount / 8) + 16);
+        var previousIds = table.PreviousIds;
+        for (var id = 1; id < previousIds.Length; id++)
+        {
+            if (previousIds[id] is var previous and not 0)
+            {
+                hir.Move(previous, ref renumbered, id);
+            }
+        }
+
+        hir = renumbered;
+        hir.Retire();
     }
 
     /// <summary>Gives the columns a renumbering of this table's module moves its rows into (<see cref="Move"/>): the base columns new, each

@@ -367,10 +367,8 @@ public sealed partial class Binding
             !(bare == HirAcquire.Move && proof == ConstraintProof.Error) ? bare : HirAcquire.Failed;
     }
 
-    // A bare Place (SPEC 3.5; a raw Place and its parts included, SPEC 3.4.1, 5.2), a static, or the storage a formatting plan prepared
-    // (its buffer, its writer).
-    private bool IsPlace(Koto child) => this.IsBarePlace(child) || child is FormattingKoto { Operation: FormattingOperation.Storage } ||
-        IsStatic(KotoHelper.UnwrapParentheses(child).BoundSymbol);
+    // A bare Place (SPEC 3.5; a raw Place and its parts included, SPEC 3.4.1, 5.2) or a static.
+    private bool IsPlace(Koto child) => this.IsBarePlace(child) || IsStatic(KotoHelper.UnwrapParentheses(child).BoundSymbol);
 
     // What a take needs of what it takes, a Place storing the Type, acquired at the node (SPEC 10.2, 4.7.2, 8.14, 7.7.2): a pair-case
     // acquisition that Reborrows in some case (BareReborrows, the owner case's target included), ByCase, tested first, so that a pair
@@ -448,7 +446,7 @@ public sealed partial class Binding
             this.preceding = child;
             if (this.Owns(child))
             {
-                ref var column = ref table.Hir.Adjusts![child!.SyntaxId];
+                ref var column = ref HirTables.In(table).Adjusts![child!.SyntaxId];
                 if (this.callOrdinal >= 0)
                 {
                     var earlier = EarlierAdjust(this.callOrdinal, child!, preceding, column, adjust);
@@ -458,7 +456,7 @@ public sealed partial class Binding
                 column = adjust;
                 if (place.Kind != HirPlaceKind.Unset)
                 {
-                    table.Hir.Places![child.SyntaxId] = place;
+                    HirTables.In(table).Places![child.SyntaxId] = place;
                 }
             }
         }
@@ -472,7 +470,7 @@ public sealed partial class Binding
             : binding.UseOf(node, default, default, parent);
 
         // Whether a node is of the module being published.
-        internal readonly bool Owns(Koto? node) => node is not null && ReferenceEquals(node.SyntaxOwner, table) && node.SyntaxId < table.Hir.Adjusts!.Length;
+        internal readonly bool Owns(Koto? node) => node is not null && ReferenceEquals(node.SyntaxOwner, table) && node.SyntaxId < HirTables.In(table).Adjusts!.Length;
     }
 
     // The HIR publisher's record of an Error's form (DECISIONS D-986): the children the rule's takes for the form the Error has (KindOp)
@@ -503,7 +501,7 @@ public sealed partial class Binding
         // The take by which the form of the Error a node belongs to read its whole Place in a publication (else default), and whether it
         // took the node as a call's input.
         internal static (HirAdjust Take, bool Input) Of(Binding binding, Koto node, uint publication)
-            => node.SyntaxOwner is { } table && table.Hir.Families.FormReads.Get(node.SyntaxId, binding) is var row && row.Publication == publication
+            => node.SyntaxOwner is { } table && HirTables.In(table).Families.FormReads.Get(node.SyntaxId, binding) is var row && row.Publication == publication
                 ? (row.Take, row.Input) : default;
 
         private readonly void Add(Koto? child, HirAdjust adjust)

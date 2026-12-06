@@ -275,12 +275,12 @@ internal sealed partial class MirBuilder(Compilation compilation)
     {
         if (templates)
         {
-            foreach (var node in table.Hir.Broken!)
+            foreach (var node in HirTables.In(table).Broken!)
             {
                 this.program.Report(SourceRef.Of(node), DiagnosticCode.InternalInvariant_Kd); // A broken HIR contract (DECISIONS R4-M61).
             }
 
-            foreach (var decl in table.Hir.Defaults!)
+            foreach (var decl in HirTables.In(table).Defaults!)
             {
                 if (BoundClosure.Of(decl.Function) is null && !this.visited.ContainsKey(decl))
                 {

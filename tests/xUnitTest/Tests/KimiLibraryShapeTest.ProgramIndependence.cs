@@ -136,7 +136,7 @@ public partial class KimiLibraryShapeTest
         var functions = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<FunctionKoto>().ToArray();
         Assert.Contains(functions, static x => x.IsConstructor);
         Assert.Empty(functions.Where(static x => x.Parameters.Any(static y => y.DefaultValue is not null)).Select(Line));
-        Assert.Empty(c.Library.Kotonoha.Syntax.Hir.Defaults!);
+        Assert.Empty(HirTables.In(c.Library.Kotonoha.Syntax).Defaults!);
         Assert.DoesNotContain(c.ConstructMir().Bodies.ToArray(), static x => x.Source.IsLibrary && x.Key.Kind == MirBodyKind.DefaultTemplate);
     }
 

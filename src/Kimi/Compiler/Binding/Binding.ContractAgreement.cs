@@ -5,11 +5,280 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
+// ContractAgreement (SPEC 8.9.1, 8.9.2; DECISIONS R7-M250; O-639 (e) U0): the agreement of a Type's conformances to one Contract
+// declaration, and of a scope's premise specifications of one projection.
+// - Responsibility: 8.9.2's agreement of two paths of one Type to one Contract declaration where they may meet: within one bound
+//   reference, each pair of an identity's paths whose conditions do not exclude each other (VerifyConformanceAgreement, in the pair's
+//   overlap scope, OverlapScope), and across two bound references that may unify (ValidateBoundConformanceAgreement, in
+//   ContractOverlapScope), each mapping compared there, an associated Type by SameConformanceType; 8.9.1's exclusion of two paths'
+//   conditions (a refutation in an independently valid view, RefutedOverlapInputs over CollisionScope, or a concrete mismatch,
+//   DisjointConformanceFacts); 8.9.2's agreement of a scope's premise specifications of one projection through two references that may
+//   coincide (ValidateAssociatedOverlapAgreement).
+// - Entries: VerifyAgreements, once per final run of ValidateConformances (Binding.Contracts), after every path's verdict
+//   (JudgeConformancePath) and InvalidateAssociatedEvidence; ValidateAssociatedOverlapAgreement, per scope, from
+//   ValidateContractDeclarations in its owner's site frame.
+// - Read outside: SameNormalizedRequirement, also RequirementMember's candidate dedup (Binding.ContractCalls);
+//   ReportDisagreement, the diagnostics adapter's renderer of this component's records (Binding.Problems).
+// - Inputs: ImplTable's InPass identities and ByType lists, PathsOf; each path's verification and verdict (VerifyConformance,
+//   ContractMatching; IsVerified), scope, conditions and mappings (WitnessStorage, AssociatedStorage, PropertyWitnessStorage); the judge
+//   (SameConformanceType, ProveConformanceConditions, ProveConstraint); Closure(view)'s TypeIdentity and Semantics rows, read only
+//   (ContractSolver's Readers); MayUnify's collision substitution (ContractBindingsMayCollide); the run's BindingMode.
+// - Outputs: an identity's Invalid and IsVerified; Overridden on a disagreeing pair's paths; IncompatibleContractImplementation_Kd at both
+//   paths' declarations within a reference and at the left path's use across references (ReportDisagreement), InvalidAssociatedType and
+//   the premises' failure for a scope's premises; the agreement's verdict required at the identity's first path's use
+//   (RequireConstraintInFrame) unless every path is inherited and the verdict is not Error; a direct path's clause failed where its record
+//   is (HirTables.WriteClauseFailed, G1141-B2 W2: both paths' within a reference, the left path's across references, the first path's
+//   where its use's verdict fails). The overlap scopes (OverlapScopes on the left path, contractOverlapScopes, collisionScopes) are its
+//   own; ContractSolver reads OverlapScopes' views' serials at each publication.
+// - Invariants: the order is every identity's agreement within its reference, in InPass registration order, then each Type's pairs of
+//   identities to one Contract declaration, in ByType order (a check's proofs read an earlier check's Invalid through ResolveConformance);
+//   a residual term never excludes; a path's specifications are compared, never an excuse for the overlap.
+// - Prohibitions: no path agreement before every path's verdict in the final run (ValidateAssociatedOverlapAgreement, a scope's
+//   premises, runs earlier, from ValidateContractDeclarations); no record of its own outside the sites above; no second entry for paths.
+// - Staged (R11): 8.6.1's duplicate of one reference and 8.9.1's collision of direct conformances stay the registrar's
+//   (RegisterConformanceDeclaration, Binding.Contracts.Registration; records through FailDuplicate) until A1b moves both after
+//   completion. A1a makes the agreement per (pair, associated Type) a held state in the pair's joint head scope, after which the order
+//   above decides nothing.
 public sealed partial class Binding
 {
     private readonly Dictionary<(BindingScope Parent, BindingSymbol Left, BindingSymbol Right), BindingScope> contractOverlapScopes = new();
     private readonly Dictionary<BindingScope, BindingScope> collisionScopes = new(ReferenceEqualityComparer.Instance); // CollisionScope's, per overlap scope
     private readonly List<(BoundConstraint A, BoundConstraint B)> associatedOverlapPairs = new();
+
+    // A pair's overlap scope, kept with its left path (BoundConformancePath.OverlapScopes); both paths share their Type, so their store.
+    private static BindingScope OverlapScope(BoundConformancePath a, BoundConformancePath b)
+    {
+        var scopes = a.OverlapScopes ??= new();
+        for (var i = 0; i < scopes.Count; i++)
+        {
+            if (ReferenceEquals(scopes[i].Right, b))
+            {
+                return scopes[i].Scope;
+            }
+        }
+
+        var scope = new BindingScope(a.Declaration, a.Type.Declaration); // SPEC 8.9.2: the pair's agreement is the Type's.
+        scopes.Add((b, scope));
+        return scope;
+    }
+
+    // ContractAgreement's entry: every identity's agreement within its reference, then each Type's pairs across references (the contract's order).
+    private void VerifyAgreements(BindingMode mode)
+    {
+        foreach (var identity in this.impls.InPass.Identities)
+        {
+            if (this.impls.PathsOf(identity).Count != 0)
+            {
+                this.failedCause = null;
+                this.conformanceChecks++;
+                var frame = this.BeginJudgment(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
+                var agreement = this.VerifyConformanceAgreement(identity, this.impls.PathsOf(identity)[0].Use);
+                this.conformanceChecks--;
+                var explicitPath = false;
+                foreach (var path in this.impls.PathsOf(identity))
+                {
+                    explicitPath |= path.InheritedFrom is null;
+                }
+
+                if (explicitPath || agreement == ConstraintProof.Error)
+                {
+                    // SPEC 8.9.2 (G1141-B2 W2): the agreement's failure is its first path's use's record, so that clause's own verdict.
+                    if (this.RequireConstraintInFrame(this.impls.PathsOf(identity)[0].Use, agreement, mode, frame) && this.impls.PathsOf(identity)[0] is { InheritedFrom: null } first)
+                    {
+                        HirTables.WriteClauseFailed(first.Declaration, true);
+                    }
+                }
+                else
+                {
+                    this.DropConsultation(frame);
+                }
+            }
+        }
+
+        this.ValidateBoundConformanceAgreement();
+    }
+
+    // SPEC 8.9.1: two conformances' conditions exclude each other when a's chain and b's hold facts of one subject that cannot both
+    // hold: identities to different complete Types, or Semantics sets that share no member. Each TypeIdentity or Semantics fact of a's
+    // chain meets b's facts of its kind and subject key in Closure(view of b)'s row (ContractSolver's Readers: nothing here proves).
+    private bool DisjointConformanceFacts(BindingScope a, BindingScope b)
+    {
+        ViewIndex? index = null;
+        try
+        {
+            for (var left = a; left is not null; left = left.Parent)
+            {
+                if (left.Constraints is not { } x)
+                {
+                    continue;
+                }
+
+                for (var right = b; right is not null; right = right.Parent)
+                {
+                    if (right.Constraints is not { } y)
+                    {
+                        continue;
+                    }
+
+                    foreach (var p in x.Facts)
+                    {
+                        if (p is not { Kind: ConstraintKind.TypeIdentity or ConstraintKind.Semantics, Subject: { } subject } ||
+                            (index ??= this.BeginClosureRead(b)).Buckets.GetValueOrDefault((right, p.Kind, SubjectKey(subject).Symbol, SubjectKey(subject).Type)) is not { } bucket)
+                        {
+                            continue;
+                        }
+
+                        foreach (var (q, _) in bucket)
+                        {
+                            if (!ReferenceEquals(subject, q.Subject) || !this.AvailableConstraintFact(x, p, out _) || !this.AvailableConstraintFact(y, q, out _))
+                            {
+                                continue;
+                            }
+
+                            // Substitute explicit identities, then compare determined concrete atoms.
+                            // No case splitting, contrapositive, or general satisfiability solver.
+                            if (p.Kind == ConstraintKind.TypeIdentity ?
+                                p.RequiredType is { } pt && q.RequiredType is { } qt && !this.DependentType(pt) && !this.DependentType(qt) && !this.SameCompleteType(pt, qt) :
+                                (p.Mask & q.Mask) == 0)
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (index is not null)
+            {
+                this.EndClosureRead();
+            }
+        }
+
+        return false;
+    }
+
+    private ConstraintProof VerifyConformanceAgreement(BoundConformance identity, QuerySite site)
+    {
+        if (identity.Invalid)
+        {
+            return ConstraintProof.Error;
+        }
+
+        var proof = ConstraintProof.Proven;
+        for (var i = 0; i < this.impls.PathsOf(identity).Count; i++)
+        {
+            var a = this.impls.PathsOf(identity)[i];
+            var available = this.VerifyConformance(a);
+            if (a.InheritedFrom is not null && available != ConstraintProof.Proven)
+            {
+                if (available != ConstraintProof.Refuted)
+                {
+                    proof = CombineProof(proof, available, true);
+                }
+
+                continue; // An unavailable inherited path is not a declaration obligation.
+            }
+
+            proof = CombineProof(proof, available, true);
+            for (var j = 0; j < i; j++)
+            {
+                var b = this.impls.PathsOf(identity)[j];
+                if (b.InheritedFrom is not null && !b.IsVerified)
+                {
+                    continue;
+                }
+
+                if (!a.IsVerified || !b.IsVerified)
+                {
+                    proof = CombineProof(proof, ConstraintProof.Unknown, true);
+                    continue;
+                }
+
+                // Only refutation in an independently valid environment establishes exclusion.
+                // Arbitrary errors (invalid names, declarations, cycles) are never disjointness.
+                var self = this.SelfType(a.Type);
+                var ab = this.ProveConformanceConditions(a, self, b.Scope, site);
+                var ba = this.ProveConformanceConditions(b, self, a.Scope, site);
+                var disjoint = this.DisjointConformanceFacts(a.Scope, b.Scope);
+                if (ab == ConstraintProof.Error || ba == ConstraintProof.Error)
+                {
+                    // Substitution can expose a directly inconsistent intersection of two
+                    // individually valid paths. Only the concrete fact check may exclude it.
+                    if (!disjoint)
+                    {
+                        proof = ConstraintProof.Error;
+                        continue;
+                    }
+                }
+
+                if (ab == ConstraintProof.Refuted || ba == ConstraintProof.Refuted || disjoint)
+                {
+                    continue;
+                }
+
+                var scope = OverlapScope(a, b);
+
+                // SPEC 8.9.2: the pair's intersection is a's conformance scope with every premise of b's, read along b's scope chain where
+                // b keeps them (a declared path's in its block, an inherited path's in its own scope), as the Contract agreement check
+                // reads them, so the judgment does not depend on which path is declared first.
+                scope.Reset();
+                scope.Parent = a.Scope;
+                this.AddOverlapFacts(scope, b.Scope);
+
+                var same = a.WitnessStorage.Count == b.WitnessStorage.Count && a.AssociatedStorage.Count == b.AssociatedStorage.Count && a.PropertyWitnessStorage.Count == b.PropertyWitnessStorage.Count;
+                for (var w = 0; w < a.WitnessStorage.Count; w++)
+                {
+                    var witness = a.WitnessStorage[w];
+                    same &= b.WitnessMap.TryGetValue(witness.Identity, out var otherWitness) && ReferenceEquals(witness.Implementation, otherWitness.Implementation) && this.SameFunctionWitness(witness.Function, otherWitness.Function, scope, a.Use);
+                }
+
+                foreach (var binding in a.AssociatedStorage)
+                {
+                    same &= b.AssociatedStorage.TryGetValue(binding.Key, out var otherType) && this.SameConformanceType(binding.Value, otherType, scope, a.Use);
+                }
+
+                for (var w = 0; w < a.PropertyWitnessStorage.Count; w++)
+                {
+                    var x = a.PropertyWitnessStorage[w];
+                    if (!b.PropertyWitnessMap.TryGetValue((x.Identity, x.Requirement.Kind), out var y))
+                    {
+                        same = false;
+                        continue;
+                    }
+
+                    same &= this.SamePropertyWitness(x, y, scope, a.Use);
+                }
+
+                if (!same)
+                {
+                    identity.Invalid = true;
+                    a.Overridden();
+                    b.Overridden();
+                    this.Record(a.Declaration, BindingFailure.IncompatibleImplementation, []);
+                    this.Record(b.Declaration, BindingFailure.IncompatibleImplementation, []);
+
+                    // SPEC 8.9.2 (G1141-B2 W2): the disagreement's records are each direct path's clause's own verdict; an inherited path's
+                    // clause is its base's, which has no failure of its own (8.6.2).
+                    if (a.InheritedFrom is null)
+                    {
+                        HirTables.WriteClauseFailed(a.Declaration, true);
+                    }
+
+                    if (b.InheritedFrom is null)
+                    {
+                        HirTables.WriteClauseFailed(b.Declaration, true);
+                    }
+
+                    proof = ConstraintProof.Error;
+                }
+            }
+        }
+
+        identity.IsVerified = proof == ConstraintProof.Proven;
+        return proof;
+    }
 
     // SPEC 8.9.2: these equalities describe the intersection where two references coincide, not new declaration
     // premises. The ordinary bounded prover must establish consistency there; a residual term is never disjointness.
@@ -251,6 +520,13 @@ public sealed partial class Binding
                                         new(ProblemFactKind.Related, r, 0),
                                         new(ProblemFactKind.Instance, r, this.report.Keep(right.Contract.Type!)),
                                     ]);
+
+                                // SPEC 8.9.2 (G1141-B2 W2): the record is a's clause's own verdict; b's clause has none (its paths stay
+                                // unusable through the identities' Invalid).
+                                if (a.InheritedFrom is null)
+                                {
+                                    HirTables.WriteClauseFailed(a.Declaration, true);
+                                }
                             }
                         }
                     }

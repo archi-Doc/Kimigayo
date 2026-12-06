@@ -5,8 +5,9 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // The Types of locals over the local-region graph (SPEC 15.4.4): a Type inferred per part opened into region slots, a local's, `let` or
-// `var`, a var Pattern binding's and a var for slot's alike (LocalBorrowType), a result's own body's regions resolved to their sources
-// (ResolveLocalResultOrigins), and the queries on the regions of a Type's parts (HasLocalRegion, which also counts a pending atom,
+// `var`, a var Pattern binding's and a var for slot's alike (LocalBorrowType), a result's own body's regions resolved to their values at
+// their positions in the result (ResolveLocalResultOrigins: LocalRegions' PositionOf and PositionValue, a call's open region through
+// SourcesValue), and the queries on the regions of a Type's parts (HasLocalRegion, which also counts a pending atom,
 // HasRegionBounds, CarrierOf).
 public sealed partial class Binding
 {
@@ -388,18 +389,21 @@ public sealed partial class Binding
         return read;
     }
 
-    // SPEC 15.3.6, 15.8.2 (DECISIONS: G570): a Closure's result with the regions of its own body resolved: a local region as its value
-    // (RegionValue, R7-O2 A1), a call's open region as its sources' meet (it has no local value; retention's AddRegionMeet reads it so),
-    // each in turn until no region of the body is left. An enclosing region is fixed in `body` (BU-28), so it stays: the result and the
-    // environment name one Origin, solved over all its bounds. One call is one query of
-    // rewrittenParts (DECISIONS BU-19), as PublishedResult is: a part's resolution is a function of the part and `body`, so each distinct
-    // part is resolved once (PLAN G492-a (ii)).
+    // SPEC 15.3.6, 15.8.2, 8.15.2 (DECISIONS: G570, R7-M249, R7-M251): a Closure's result with the regions of its own body resolved: each
+    // as its value at its position in the result (PositionValue at PositionOf: a local region's value, a call's open region's sources'
+    // meet, the value at its occurrences' weakest cases where it is one in every case containing them, or the located limit), each in
+    // turn at that position until no region of the body is left. An enclosing region is fixed in `body` (BU-28), so it stays: the result
+    // and the environment name one Origin, solved over all its bounds. One call is one query of rewrittenParts (DECISIONS BU-19), as
+    // PublishedResult is: a part's resolution is a function of the part and `body`, so each distinct part is resolved once (PLAN G492-a
+    // (ii)).
     private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
+        this.regionPositions.Clear(); // positions and their reads are the root's (PositionOf, PositionValue)
+        this.positionReads.Clear();
         try
         {
-            return this.ResolveLocalResultOrigins(type, body, query);
+            return this.ResolveLocalResultOrigins(type, type, body, query);
         }
         finally
         {
@@ -407,18 +411,20 @@ public sealed partial class Binding
         }
     }
 
-    private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body, uint query)
+    // A part of `root`, whose positions give each region's (PositionOf): one position per region per root, so a part's resolution is still a
+    // function of the part within the query.
+    private BoundType ResolveLocalResultOrigins(BoundType root, BoundType type, ExecutableBody body, uint query)
     {
         if (!this.rewrittenParts.TryGet(type, query, out var resolved))
         {
-            resolved = this.ResolveLocalResultPart(type, body, query);
+            resolved = this.ResolveLocalResultPart(root, type, body, query);
             this.rewrittenParts.Set(type, query, resolved);
         }
 
         return resolved!;
     }
 
-    private BoundType ResolveLocalResultPart(BoundType type, ExecutableBody body, uint query)
+    private BoundType ResolveLocalResultPart(BoundType root, BoundType type, ExecutableBody body, uint query)
     {
         if (!this.HasLocalRegion(type))
         {
@@ -432,7 +438,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.ResolveLocalResultOrigins(parts.Types[i], body, query);
+                components[i] = this.ResolveLocalResultOrigins(root, parts.Types[i], body, query);
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
@@ -454,6 +460,8 @@ public sealed partial class Binding
             this.originScratch.Return(arguments, clearArray: true);
         }
 
+        // A part's Origin: each region of the body read at its own position in `root`, as the slot's whole Origin (ResolveAt), or as an
+        // operand (OperandAt), never the limit at its own position, where some occurrence names it inside a meet (OccurrenceOf's Operand).
         BoundOrigin Resolve(BoundOrigin origin)
         {
             if (origin.Kind == OriginKind.Intersection)
@@ -472,24 +480,51 @@ public sealed partial class Binding
                 return origin;
             }
 
-            if (RegionVariable(origin))
+            var position = this.PositionOf(root, origin);
+            return position.Pairs.Operand ? OperandAt(origin, position) : ResolveAt(origin, position);
+        }
+
+        // `origin`, a slot's whole Origin or the one atom a region's exact value is, read for a region at `position`: a region of the body
+        // as its value there, or the located limit where its values provably differ (PositionValue's Differs, RegionLimit; DECISIONS
+        // R7-M251); a region variable's exact value's regions in turn there, a meet's and a dev reading's as operands (OperandAt: dev's
+        // case-free value can name a region whose values the slot never reads, recheck-r4 C1), and a call's open region's sources' meet as
+        // it is (dev's in-turn reading).
+        BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)
+        {
+            if (origin.Kind == OriginKind.Intersection)
             {
-                return this.RegionValue(origin) is { } value ? Resolve(value) : origin;
+                return OperandAt(origin, position);
             }
 
-            var sources = this.LocalRegionSources(origin);
-            if (sources.IsEmpty)
+            if (!RegionIn(origin, body))
             {
                 return origin;
             }
 
-            var result = sources[0].Origin;
-            for (var i = 1; i < sources.Length; i++)
+            var (value, exact, differs) = this.PositionValue(origin, position, body);
+            return differs ? this.RegionLimit(origin) : value is null ? origin : !RegionVariable(origin) ? value
+                : exact ? ResolveAt(value, position) : OperandAt(value, position);
+        }
+
+        // `origin`, an operand of a meet (a region some occurrence names inside one, or a region's value), read for a region at `position`
+        // as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ, never the limit at its own position: an
+        // operand's variation alone is not the slot's (R7-M251; PLAN G1801). The same region is still the limit where it is another
+        // region's exact single-atom value, read whole at that region's position (ResolveAt).
+        BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
+        {
+            if (origin.Kind == OriginKind.Intersection)
             {
-                result = this.Meet(result, sources[i].Origin);
+                var resolved = BoundOrigin.Static;
+                for (var i = 0; i < origin.Operands.Count; i++)
+                {
+                    resolved = this.Meet(resolved, OperandAt(origin.Operands[i], position));
+                }
+
+                return resolved;
             }
 
-            return result;
+            return !RegionIn(origin, body) || this.PositionValue(origin, position, body).Value is not { } value ? origin
+                : RegionVariable(origin) ? OperandAt(value, position) : value;
         }
     }
 }

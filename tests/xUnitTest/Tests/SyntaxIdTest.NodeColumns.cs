@@ -185,7 +185,7 @@ public partial class SyntaxIdTest
         Assert.Same(before, Read<Array>(Column(), "arena"));
         Assert.Same(row, Column().GetType().GetMethod("Get", Members)!.Invoke(Column(), [node.SyntaxId]));
 
-        object Column() => field.GetValue(c.Kotonoha.Syntax.Hir.Families)!;
+        object Column() => field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families)!;
     }
 
     // G949 D2b-d's d10, per pass or edit family: an edit's renumbering hands the family's column over, stale, so the Bind after each
@@ -280,8 +280,8 @@ public partial class SyntaxIdTest
         // A valid program's Bind is complete; a failure family's program reports its failure at each Bind.
         bool Bound() => c.Bind() is var result && (reported is { } code ? c.Binding.Issues.Any(x => x.Code == code) : result.IsComplete);
 
-        Array? Arena() => Read<Array?>(Read<object>(field.GetValue(c.Kotonoha.Syntax.Hir.Families)!, "rows"), "arena");
-        int Used() => (int)field.FieldType.GetProperty("Used", Members)!.GetValue(field.GetValue(c.Kotonoha.Syntax.Hir.Families))!;
+        Array? Arena() => Read<Array?>(Read<object>(field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families)!, "rows"), "arena");
+        int Used() => (int)field.FieldType.GetProperty("Used", Members)!.GetValue(field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families))!;
     }
 
     // G949 N5-5's n15: an owner-keyed Origin interner's row (originAtoms, openOrigins) keeps its owner's atoms in key order, so a search
@@ -317,17 +317,37 @@ public partial class SyntaxIdTest
         var c = MinimalEmissionTest.Analyze("contract K\n    associate X\n    func x(self: ref/Self) -> Self.X\nstruct S\n    Self is K\n    public func x(self: ref/Self) -> i32 => 0\n()");
         Assert.True(c.Binding.Result.IsComplete);
         var s = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<StructKoto>().Single();
-        var batch = c.Kotonoha.Syntax.Hir.Families.AssociatedInference.Get(s.SyntaxId);
+        var batch = HirTables.In(c.Kotonoha.Syntax).Families.AssociatedInference.Get(s.SyntaxId);
         Assert.NotNull(batch);
-        var before = Read<Array>(c.Kotonoha.Syntax.Hir.Families.AssociatedInference, "arena");
+        var before = Read<Array>(HirTables.In(c.Kotonoha.Syntax).Families.AssociatedInference, "arena");
         for (var i = 0; i < 2; i++)
         {
             c.Kotonoha.Syntax.Edit();
             Assert.True(c.Binding.Bind(BindingMode.Final).IsComplete);
         }
 
-        Assert.Same(before, Read<Array>(c.Kotonoha.Syntax.Hir.Families.AssociatedInference, "arena"));
-        Assert.Same(batch, c.Kotonoha.Syntax.Hir.Families.AssociatedInference.Get(s.SyntaxId));
+        Assert.Same(before, Read<Array>(HirTables.In(c.Kotonoha.Syntax).Families.AssociatedInference, "arena"));
+        Assert.Same(batch, HirTables.In(c.Kotonoha.Syntax).Families.AssociatedInference.Get(s.SyntaxId));
+    }
+
+    // SPEC 22.10.3, 22.10.4, 4.6.3 (DECISIONS R9-M37): a prepared input takes no SyntaxId, so no NodeColumns row: the nodes Binding
+    // synthesizes in a module for an owning interpolation, a $tryWrite and a resolved key are their calls (fail-before: 3 more per
+    // interpolation, its storage operands; 2 per $tryWrite, its writer and its acquisition's Unit; 3 per key, its length's receiver, access
+    // and name).
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void PreparedInputsTakeNoSyntaxId()
+    {
+        var c = CompilationTestHelper.BindSuccess(
+            "func f(w: uniq/Utf8Writer, values: ref/[4 of i32], x: i32) -> string\n    _ = $tryWrite(w, \"a\\(x)\")\n    _ = values[(^1)]\n    return \"b\\(x)\"\n");
+        var nodes = KotoTree.Walk(c.Kotonoha.RootKoto).ToArray();
+        var owning = HirTables.PlanOf(nodes.OfType<InterpolatedStringKoto>().Last()).Formatting!;
+        var written = HirTables.PlanOf(nodes.OfType<MacroKoto>().Single()).Formatting!;
+        InvocationKoto[] calls = [owning.Heap, owning.Adapter, .. owning.Writes, written.Acquisition!, .. written.Writes, written.Outcome,
+            c.Binding.ResolvedKeyCall(nodes.OfType<IndexKoto>().Single())!];
+        var table = c.Kotonoha.Syntax;
+        Assert.All(calls, x => Assert.True(ReferenceEquals(x.SyntaxOwner, table) && x.SyntaxId > table.ParsedCount));
+        Assert.Equal(calls.Length + 1, table.Count - table.ParsedCount); // And the key's own call, `^1`'s construction.
     }
 
     private static bool IsKept(FieldInfo field) => field.FieldType.IsGenericType && field.FieldType.GetGenericTypeDefinition() == typeof(PagedColumn<>);

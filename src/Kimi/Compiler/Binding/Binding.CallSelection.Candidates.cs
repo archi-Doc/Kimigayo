@@ -114,7 +114,7 @@ public sealed partial class Binding
         while (!waiting.IsEmpty)
         {
             var settled = false;
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < PartCount(call); i++)
             {
                 if (waiting.Contains(i) && !this.HasOpenApplication(this.ParameterOf(solution.Signature, solution.Mapping[i])!, owner, solution.Frame))
                 {
@@ -134,7 +134,7 @@ public sealed partial class Binding
             }
 
             var bound = SourcedSlots(solution.Frame);
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < PartCount(call); i++)
             {
                 if (waiting.Contains(i) && !sourced.Contains(i))
                 {
@@ -159,9 +159,9 @@ public sealed partial class Binding
     private bool InferWaiting(ref SlotSolution solution, int i)
     {
         var type = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
-        var part = solution.Call.ArgumentNodes[i];
+        var part = PartAt(solution.Call, i);
         var mark = this.unformedWrites;
-        return (solution.Pattern(type) is { } evidencePattern ? solution.InferArgument(evidencePattern, part, late: false) : part.BoundType is null) ||
+        return (solution.Pattern(type) is { } evidencePattern ? solution.InferArgument(evidencePattern, part, late: false) : BoundTypeOf(part) is null) ||
             this.UnformedPart(ref solution, type, i, this.FormsNone(type, mark)) == true;
     }
 
@@ -180,9 +180,9 @@ public sealed partial class Binding
             return null;
         }
 
-        var part = solution.Call.ArgumentNodes[i];
+        var part = PartAt(solution.Call, i);
         if (this.KindOf(part) == PartKind.Literal
-            ? this.PartDefault(part, solution.Scope) is { } shape && !solution.FitsLiteralShape(type, shape, part, out _)
+            ? this.PartDefault(part, solution.Scope) is { } shape && !solution.FitsLiteralShape(type, shape, part.Node!, out _)
             : this.TypedPartFails(ref solution, type, part))
         {
             return false;
@@ -199,15 +199,15 @@ public sealed partial class Binding
 
     // SPEC 10.8, 10.2: whether a typed part whose pattern forms no Type fails case-independently: at a closed leaf by IsSource
     // (LeafDisagrees), or where no case of the split layer adapts it (FitsOpenLayer); otherwise it rests on the split.
-    private bool TypedPartFails(ref SlotSolution solution, BoundType type, Koto part)
+    private bool TypedPartFails(ref SlotSolution solution, BoundType type, in ArgumentPart part)
         => this.LeafDisagrees(ref solution, type, part) || !this.FitsOpenLayer(ref solution, type, part);
 
     // SPEC 7.7.4, 10.5 (C-359 C1): whether a Function Item part whose own signature forms no Type (DECISIONS BU-240) fits no case of its
     // split at the Function Type the frame completes (ErasureSignatureFits); one that some case fits, or whose parameter is still open,
     // rests on the split. Read once every part's evidence is in (TryCandidateCore), so the argument order decides nothing.
-    private bool UnformedItemFails(ref SlotSolution solution, BoundType type, Koto part)
+    private bool UnformedItemFails(ref SlotSolution solution, BoundType type, in ArgumentPart part)
     {
-        if (part.BoundType is not { Kind: BoundTypeKind.FunctionItem } item)
+        if (BoundTypeOf(part) is not { Kind: BoundTypeKind.FunctionItem } item)
         {
             return false;
         }
@@ -221,7 +221,7 @@ public sealed partial class Binding
             return false;
         }
 
-        return !this.ErasureSignatureFits(item, required, part); // SPEC 15.6.1: before selection, the structural part alone.
+        return !this.ErasureSignatureFits(item, required, part.Location); // SPEC 15.6.1: before selection, the structural part alone.
     }
 
     // SPEC 10.2, 10.8 (O3; the owner's O-366 (a)): whether a typed part fits its parameter with the split layer open: the common
@@ -234,9 +234,9 @@ public sealed partial class Binding
     //   C-359 C1) or the receiver's container binder (`x.g(g)` over `S<U>`, E1). The part is judged at the Type its parameter forms
     //   in each combination of split cases (RestsOnSplitCases over its member pattern and the frame, as SlotSolution.Pattern and
     //   the substitution form it), whichever binding that formation meets.
-    private bool FitsOpenLayer(ref SlotSolution solution, BoundType type, Koto part)
+    private bool FitsOpenLayer(ref SlotSolution solution, BoundType type, in ArgumentPart part)
     {
-        if (part.BoundType is not { } actual)
+        if (BoundTypeOf(part) is not { } actual)
         {
             return true;
         }
@@ -275,16 +275,16 @@ public sealed partial class Binding
 
     // SPEC 10.2: whether a typed part adapts at one case's layer of its application and fits it (FitsOpenLayer); none where the layer
     // forms no Type.
-    private bool AdaptsAtLayer(Koto part, BoundType actual, BoundType? layer, BindingScope scope, BoundType? declaringType)
+    private bool AdaptsAtLayer(in ArgumentPart part, BoundType actual, BoundType? layer, BindingScope scope, BoundType? declaringType)
         => layer is not null && this.AdaptInput(part, FixedPattern.Open(layer), actual, scope, null, declaringType, out var adapted, out _, out _, deferAcquisition: true) &&
-            this.FitsStructuralPartAt(adapted, layer, part);
+            this.FitsStructuralPartAt(adapted, layer, part.Location);
 
     // SPEC 10.8 (the owner's O-338 (a)), 8.1.2: whether a typed part at an application over a closed leaf (IsExactSource) disagrees with
     // the evidence its binder's sources gave (IsSource): a Language verdict that reads no unformed Type. A binder fixed before any
     // evidence (explicit Type arguments) compares nothing.
-    private bool LeafDisagrees(ref SlotSolution solution, BoundType type, Koto part)
+    private bool LeafDisagrees(ref SlotSolution solution, BoundType type, in ArgumentPart part)
     {
-        if (part.BoundType is not { } actual ||
+        if (BoundTypeOf(part) is not { } actual ||
             solution.Pattern(type) is not { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector, Components: [var target] } member)
         {
             return false;
@@ -386,14 +386,14 @@ public sealed partial class Binding
         var origins = solution.Origins;
         var inputs = solution.Inputs;
         var declaringType = solution.DeclaringType;
-        var sourced = this.RentSlotSet(call.ArgumentNodes.Count);
-        var waiting = this.RentSlotSet(call.ArgumentNodes.Count);
-        var open = this.RentSlotSet(call.ArgumentNodes.Count);
-        var openSignatures = this.RentSlotSet(call.ArgumentNodes.Count);
+        var sourced = this.RentSlotSet(PartCount(call));
+        var waiting = this.RentSlotSet(PartCount(call));
+        var open = this.RentSlotSet(PartCount(call));
+        var openSignatures = this.RentSlotSet(PartCount(call));
         var unboundSlots = this.RentSlotSet(CallSlotCount(function));
         var unsolvedSlots = this.RentSlotSet(CallSlotCount(function));
         var defaults = this.RentSlotSet(function.Parameters.Count);
-        solution.Unknown = this.RentSlotSet(call.ArgumentNodes.Count); // The parts whose own pattern forms no Type (UnformedPart).
+        solution.Unknown = this.RentSlotSet(PartCount(call)); // The parts whose own pattern forms no Type (UnformedPart).
         try
         {
             row.DefaultsUsed = argumentMap.DefaultsUsed;
@@ -464,11 +464,6 @@ public sealed partial class Binding
                 if (this.ParameterOf(solution.Signature, receiverSlot) is { } parameterType &&
                     !solution.InferInput(parameterType, receiverType, receiver, receiverPath, receiver: true))
                 {
-                    if (solution.Type(parameterType) is { } required && SharedObjectAuthorityMismatch(receiverType, required))
-                    {
-                        operations[^1] = new(receiver, receiverType, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, receiverPath, receiverSlot);
-                    }
-
                     return CandidateApplicability.Inapplicable;
                 }
             }
@@ -477,9 +472,9 @@ public sealed partial class Binding
             var contextualCallables = false;
             var waitingCallables = false;
             var wholes = this.wholes.Count;
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < PartCount(call); i++)
             {
-                var part = call.ArgumentNodes[i];
+                var part = PartAt(call, i);
                 var kind = this.KindOf(part);
                 contextualInputs |= kind is PartKind.Aggregate or PartKind.Join;
                 contextualCallables |= kind is PartKind.Function or PartKind.Reference;
@@ -496,17 +491,17 @@ public sealed partial class Binding
 
                 var mark = this.unformedWrites;
                 if ((solution.Pattern(type) is { } evidencePattern
-                    ? !solution.InferArgument(evidencePattern, part, late: false) : part.BoundType is not null) &&
+                    ? !solution.InferArgument(evidencePattern, part, late: false) : BoundTypeOf(part) is not null) &&
                     this.UnformedPart(ref solution, type, i, this.FormsNone(type, mark)) is not true)
                 {
-                    if (part.BoundType is { } actual)
+                    if (BoundTypeOf(part) is { } actual)
                     {
                         row.IndependentRejection = function.IsConstructor && IndependentInputPattern(type) && !actual.CarriesOrigin;
                         // Retain this failed comparison in existing candidate scratch space. It is used only if no candidate
                         // applies; a successful overload selection publishes nothing from rejected alternatives.
                         if (DifferentRangeShapes(actual, type))
                         {
-                            operations[i] = new(part, actual, type, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: mapping[i]);
+                            operations[i] = new(part.Node, actual, type, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: mapping[i]);
                         }
                     }
 
@@ -572,11 +567,6 @@ public sealed partial class Binding
                         deferAcquisition: true) ||
                     !this.FitsStructuralPartAt(adaptedReceiver, requiredReceiver, call))
                 {
-                    if (SharedObjectAuthorityMismatch(receiver.BoundType!, requiredReceiver))
-                    {
-                        operations[^1] = new(receiver, receiver.BoundType, requiredReceiver, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, receiverPath, receiverSlot);
-                    }
-
                     return CandidateApplicability.Inapplicable;
                 }
 
@@ -586,9 +576,10 @@ public sealed partial class Binding
             var ordinaryPasses = contextualInputs ? 2 : 1;
             for (var pass = 0; pass < ordinaryPasses + (contextualCallables ? 1 : 0); pass++)
             {
-                for (var i = 0; i < call.ArgumentNodes.Count; i++)
+                for (var i = 0; i < PartCount(call); i++)
                 {
-                    var argument = KotoHelper.UnwrapParentheses(call.ArgumentNodes[i]);
+                    var part = PartAt(call, i);
+                    var argument = Core(part);
                     var kind = this.KindOf(argument);
                     if (solution.Unknown.Contains(i) || this.ParameterOf(solution.Signature, mapping[i]) is not { } pattern ||
                         (kind is PartKind.Function or PartKind.Reference ? pass != ordinaryPasses :
@@ -621,7 +612,7 @@ public sealed partial class Binding
 
                                     openSignatures.Add(i);
                                 }
-                                else if (argument is FunctionKoto anonymous && !this.ClosureSignatureFits(anonymous, signature))
+                                else if (argument.Node! is FunctionKoto anonymous && !this.ClosureSignatureFits(anonymous, signature))
                                 {
                                     return CandidateApplicability.Inapplicable;
                                 }
@@ -631,7 +622,7 @@ public sealed partial class Binding
                             // 10.4 without the body, and only if it is selected is the argument checked without S. At its F it is ranked by
                             // CallableAtSlotClass.
                             waitingCallables = true;
-                            operations[i] = new(call.ArgumentNodes[i], null, signature, ArgumentOperationKind.Value, CallableAtSlotClass, ParameterIndex: mapping[i]);
+                            operations[i] = new(part.Node, null, signature, ArgumentOperationKind.Value, CallableAtSlotClass, ParameterIndex: mapping[i]);
                             continue;
                         }
 
@@ -662,7 +653,7 @@ public sealed partial class Binding
                                 row.Deferred |= openType is null && this.AwaitedKind(argument) is PartKind.Call or PartKind.Case;
                                 var adaptation = pattern.Kind == BoundTypeKind.Function && this.IsWaitingCallable(argument) ? ArgumentAdaptation.Erasure
                                     : kind is PartKind.Aggregate or PartKind.Join
-                                    ? ExpectedTypeClass(this.Materialization(argument, pattern, scope)) : ArgumentAdaptation.Exact;
+                                    ? ExpectedTypeClass(this.Materialization(argument.Node!, pattern, scope)) : ArgumentAdaptation.Exact;
                                 var checkedOperation = default(BoundArgumentOperation);
                                 if (openType is not null)
                                 {
@@ -670,7 +661,7 @@ public sealed partial class Binding
                                     this.infer.PushOwner(frame.Id);
                                     try
                                     {
-                                        checkedFit = this.FitArgument(call.ArgumentNodes[i], openType, scope, call, out checkedOperation);
+                                        checkedFit = this.FitArgument(part, openType, scope, call, out checkedOperation);
                                     }
                                     finally
                                     {
@@ -686,7 +677,7 @@ public sealed partial class Binding
                                     adaptation = checkedOperation.Adaptation;
                                 }
 
-                                operations[i] = new(call.ArgumentNodes[i], null, null, ArgumentOperationKind.Value, adaptation, ParameterIndex: mapping[i], Positions: checkedOperation.Positions);
+                                operations[i] = new(part.Node, null, null, ArgumentOperationKind.Value, adaptation, ParameterIndex: mapping[i], Positions: checkedOperation.Positions);
                                 if (this.WaitingPartsBind(argument, pattern, function, unboundSlots, ref unsolvedSlots))
                                 {
                                     waitingCallables = true;
@@ -707,12 +698,12 @@ public sealed partial class Binding
                             return solution.IsComplete() ? CandidateApplicability.Inapplicable : CandidateApplicability.Pending;
                         }
 
-                        if (!solution.FitsLiteralShape(pattern, shape, argument, out var met))
+                        if (!solution.FitsLiteralShape(pattern, shape, argument.Node!, out var met))
                         {
                             if (DifferentRangeShapes(shape, pattern))
                             {
                                 operations[i] = new(
-                                    call.ArgumentNodes[i], shape, pattern, ArgumentOperationKind.Value, ArgumentAdaptation.ExpectedTypeFitting, ParameterIndex: mapping[i]);
+                                    part.Node, shape, pattern, ArgumentOperationKind.Value, ArgumentAdaptation.ExpectedTypeFitting, ParameterIndex: mapping[i]);
                             }
 
                             return CandidateApplicability.Inapplicable;
@@ -733,8 +724,8 @@ public sealed partial class Binding
                                 // needs whatever the slot binds: the borrow of its temporary under a ref layer (TemporaryTarget, as FitLiteral
                                 // ranks a closed one), else the Literal fit; so it ties with a candidate that fits the Literal, and step 2 decides.
                                 open.Add(i);
-                                var adaptation = this.Materialization(argument, met, scope) is null ? ArgumentAdaptation.ExpectedTypeFitting : ArgumentAdaptation.CrossSemanticsBorrow;
-                                operations[i] = new(call.ArgumentNodes[i], null, null, ArgumentOperationKind.Value, adaptation, ParameterIndex: mapping[i]);
+                                var adaptation = this.Materialization(argument.Node!, met, scope) is null ? ArgumentAdaptation.ExpectedTypeFitting : ArgumentAdaptation.CrossSemanticsBorrow;
+                                operations[i] = new(part.Node, null, null, ArgumentOperationKind.Value, adaptation, ParameterIndex: mapping[i]);
                                 continue;
                             }
 
@@ -745,13 +736,14 @@ public sealed partial class Binding
                     // SPEC 10.7, 10.8: an argument with a per-call stand-in is decided by it (FitPerCall), a fact of the solve, never by
                     // its fit failing first.
                     BoundArgumentOperation operation;
-                    var applicability = solution.HasPerCallStandIn(call.ArgumentNodes[i], type)
-                        ? solution.FitPerCall(call.ArgumentNodes[i], type, out operation)
-                        : this.FitArgument(call.ArgumentNodes[i], type, scope, call, out operation);
+                    var applicability = solution.HasPerCallStandIn(part, type)
+                        ? solution.FitPerCall(part.Node!, type, out operation)
+                        : this.FitArgument(part, type, scope, call, out operation);
 
-                    if (operation.Source is not null)
+                    operation = operation with { ParameterIndex = mapping[i] };
+                    if (operation.Made)
                     {
-                        operations[i] = operation with { ParameterIndex = mapping[i] };
+                        operations[i] = operation;
                     }
 
                     waitingCallables |= applicability == CandidateApplicability.Waiting;
@@ -767,10 +759,10 @@ public sealed partial class Binding
                 }
             }
 
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < PartCount(call); i++)
             {
                 // DECISIONS BU-240 (C-359 C1): a Function Item part left unknown through its own signature fails where no case fits it.
-                if (solution.Unknown.Contains(i) && this.UnformedItemFails(ref solution, this.ParameterOf(solution.Signature, mapping[i])!, call.ArgumentNodes[i]))
+                if (solution.Unknown.Contains(i) && this.UnformedItemFails(ref solution, this.ParameterOf(solution.Signature, mapping[i])!, PartAt(call, i)))
                 {
                     return CandidateApplicability.Inapplicable;
                 }
@@ -952,7 +944,7 @@ public sealed partial class Binding
         var wholes = this.wholes.Count;
         var ownTypes = this.ownTypes.Count;
         solution.LeaveUnbound(ref left);
-        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        for (var i = 0; i < PartCount(call); i++)
         {
             if (solution.Unknown.Contains(i))
             {
@@ -966,7 +958,7 @@ public sealed partial class Binding
 
             var mark = this.unformedWrites;
             var gathered = this.ownTypes.Count;
-            if (solution.Pattern(parameter) is { } latePattern && !solution.InferArgument(latePattern, call.ArgumentNodes[i], late: true) &&
+            if (solution.Pattern(parameter) is { } latePattern && !solution.InferArgument(latePattern, PartAt(call, i), late: true) &&
                 this.UnformedPart(ref solution, parameter, i, this.FormsNone(parameter, mark)) is not true)
             {
                 return false;

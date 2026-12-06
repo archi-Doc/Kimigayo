@@ -588,38 +588,12 @@ public sealed partial class Binding
         if (final)
         {
             this.InvalidateAssociatedEvidence();
-            foreach (var identity in this.impls.InPass.Identities)
-            {
-                if (this.impls.PathsOf(identity).Count != 0)
-                {
-                    this.failedCause = null;
-                    this.conformanceChecks++;
-                    var frame = this.BeginConsultation(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
-                    var agreement = this.VerifyConformanceAgreement(identity, this.impls.PathsOf(identity)[0].Use);
-                    this.conformanceChecks--;
-                    var explicitPath = false;
-                    foreach (var path in this.impls.PathsOf(identity))
-                    {
-                        explicitPath |= path.InheritedFrom is null;
-                    }
-
-                    if (explicitPath || agreement == ConstraintProof.Error)
-                    {
-                        this.RequireConstraintInFrame(this.impls.PathsOf(identity)[0].Use, agreement, mode, frame);
-                    }
-                    else
-                    {
-                        this.DropConsultation(frame);
-                    }
-                }
-            }
-
-            this.ValidateBoundConformanceAgreement();
+            this.VerifyAgreements(mode); // ContractAgreement (SPEC 8.9.2).
             for (var i = 0; i < this.projectionUses.Count; i++)
             {
                 var use = this.projectionUses[i];
                 this.failedCause = null;
-                var frame = this.BeginConsultation(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
+                var frame = this.BeginJudgment(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
                 this.RequireConstraintInFrame(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
             }
         }
@@ -632,11 +606,15 @@ public sealed partial class Binding
     private void JudgeConformancePath(BoundConformancePath conformance, BindingMode mode, bool final)
     {
         this.failedCause = null;
-        var frame = this.BeginConsultation(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
+        var frame = this.BeginJudgment(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
         var proof = this.VerifyConformance(conformance);
         if (final && conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
         {
-            this.RequireConstraintInFrame(conformance.Use, proof, mode, frame);
+            if (this.RequireConstraintInFrame(conformance.Use, proof, mode, frame))
+            {
+                HirTables.WriteClauseFailed(conformance.Declaration, true); // G1141-B2 W1b: the clause's requirement failed its use
+            }
+
             return;
         }
 
@@ -644,6 +622,7 @@ public sealed partial class Binding
         if (final && conformance.InheritedFrom is null)
         {
             this.Fail(conformance.Use, BindingFailure.Unsupported); // SPEC 12.7, 23.1.1: the limit's one location
+            HirTables.WriteClauseFailed(conformance.Declaration, true);
         }
     }
 

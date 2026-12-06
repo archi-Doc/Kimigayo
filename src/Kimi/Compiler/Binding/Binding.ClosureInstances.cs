@@ -9,10 +9,10 @@
 //   environment; FixedAtoms, the one walk of the enclosing anonymous functions' atoms a Type names (R7-D3); ClosureSignature, a
 //   Closure Type's call signature as its value reads it:
 //   its definition's under its closure context, each definition argument replaced by the Type's; ClosureDefinitionSignature, the
-//   definition's under the context, which a call declares (CallPlan.DeclaredSignature) and retention reads; ClosureArgumentVariance,
-//   an argument's variance by its occurrences in the definition's signature; CloseNestedTypes, the nested definitions' Types an
-//   instance makes closed, each holding that instance as its context (BoundType.InstanceContext: a function's instance, or
-//   TyCtxt.HeldContext of the enclosing Container's instance).
+//   definition's under the context, which a call declares (CallPlan.DeclaredSignature) and retention reads; ClosureArgumentOccurrence,
+//   an argument's variance by its occurrences in the definition's signature, and their pair layers (PairOccurrences);
+//   CloseNestedTypes, the nested definitions' Types an instance makes closed, each holding that instance as its context
+//   (BoundType.InstanceContext: a function's instance, or TyCtxt.HeldContext of the enclosing Container's instance).
 // - Inputs: the definition (BoundClosure.Of), its published signature and its Type (EnvironmentType); for the closing step, the
 //   declaration whose instance a nested definition holds (TyCtxt.EnclosingDeclaration).
 // - Outputs: interned Types and Origin arguments.
@@ -71,16 +71,17 @@ public sealed partial class Binding
             : type.InstanceContext is { } context ? this.types.ReadableInstance(signature, context) : signature;
 
     // SPEC 15.3.5: the variance of a Closure Type's Origin argument `index`: the composition of its atom's occurrences in its definition's
-    // signature (OccurrenceVariance); an argument the signature does not name is invariant.
-    private OriginVariance ClosureArgumentVariance(BoundType type, int index, Binding? binding)
+    // signature (OccurrenceOf); an argument the signature does not name is invariant. With it, the pair layers whose outer slot those
+    // occurrences are (RegionPosition's Pairs, DECISIONS R7-M249, R7-M251): the one walk gives both.
+    private RegionPosition ClosureArgumentOccurrence(BoundType type, int index, Binding? binding)
     {
         if (BoundClosure.Of(type) is not { Signature: { } signature, EnvironmentType: { } definition } || index >= definition.OriginArguments.Count)
         {
-            return OriginVariance.Invariant;
+            return new(OriginVariance.Invariant, PairOccurrences.Unread);
         }
 
-        var variance = this.OccurrenceVariance(signature, definition.OriginArguments[index], null, binding);
-        return variance == OriginVariance.Unused ? OriginVariance.Invariant : variance;
+        var position = this.OccurrenceOf(signature, definition.OriginArguments[index], null, binding);
+        return position.At == OriginVariance.Unused ? position with { At = OriginVariance.Invariant } : position;
     }
 
     // SPEC 3.2.1, 15.3.4, 15.6.4 (DECISIONS R4-M159): the Type of the Closure `function` with its environment and call signature: its Origin

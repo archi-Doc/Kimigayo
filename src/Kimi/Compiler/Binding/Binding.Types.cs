@@ -539,7 +539,7 @@ public sealed partial class Binding
 
         internal void Remove(Koto syntax) => HirTables.Of(syntax).Families.ResolvingTypes.Ref(syntax.SyntaxId, binding) = false;
 
-        internal bool Contains(Koto syntax) => syntax.SyntaxOwner is { } table && table.Hir.Families.ResolvingTypes.Get(syntax.SyntaxId, binding);
+        internal bool Contains(Koto syntax) => syntax.SyntaxOwner is { } table && HirTables.In(table).Families.ResolvingTypes.Get(syntax.SyntaxId, binding);
     }
 
     /// <summary>The `formedTypes` family's one accessor (DECISIONS BU-220, R7-M80; PLAN G1278, SPEC 9.7, 9.7.1, 12.4): a kept family, the
@@ -564,7 +564,7 @@ public sealed partial class Binding
         internal static void Add(Koto node, ExecutableBody frame)
             => HirTables.Of(node).Families.FormedTypes.Ref(node.SyntaxId) = frame.IsBody ? FormationFrame.Body : FormationFrame.Declaration;
 
-        internal static FormationFrame Frame(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Families.FormedTypes.Get(node.SyntaxId) : FormationFrame.None;
+        internal static FormationFrame Frame(Koto node) => node.SyntaxOwner is { } table ? HirTables.In(table).Families.FormedTypes.Get(node.SyntaxId) : FormationFrame.None;
 
         internal static bool Contains(Koto node) => Frame(node) != FormationFrame.None;
 
@@ -573,7 +573,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < pass.Count; i++)
             {
-                pass[i].Syntax.Hir.Families.FormedTypes.Empty();
+                HirTables.In(pass[i].Syntax).Families.FormedTypes.Empty();
             }
         }
     }

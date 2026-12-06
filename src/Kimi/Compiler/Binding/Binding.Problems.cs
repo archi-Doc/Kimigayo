@@ -250,6 +250,23 @@ public sealed partial class Binding
     private ProblemFact? FailedInput(Koto? part)
         => part is not null && this.IsUnresolvedPrerequisite(part) ? new(ProblemFactKind.Cause, this.FactSite(part), -1) : null;
 
+    // SPEC 23.1.2 (PLAN G1141): a node that takes another node's failure code (ConstraintValidation's implementing Type over its invalid
+    // conformance clause, Properties' signature-less setter over its re-bound Type syntax) records it with that node as its one input, at
+    // a node without a failure; a node that already failed keeps its first failure (Fail: the slot's drop), so a second copy at one node
+    // adds no second record.
+    [Transitional("R7", Reason = "Records only at a node without a failure, so the node keeps its first failure and a second copy at one node (another failed node of one property Type syntax, another invalid conformance clause of one Type) adds no second record, until R7-E5 c2-con-2b, after D-924's per-problem inputs decide a dependent record and the copying node rests on its source instead of taking its code.")]
+    private void RecordCopy(Koto node, Koto source)
+    {
+        if (this.RecordedFailure(node) == BindingFailure.None)
+        {
+            this.Record(node, source.BindingFailure, this.FailedInput(source) is { } input ? [input] : []);
+        }
+        else
+        {
+            this.Fail(node, source.BindingFailure);
+        }
+    }
+
     // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when IsDerived derives it by what its
     // requirement's Inputs column names, else direct (SPEC 23.1.2).
     private void CollectProblem(Koto node, BindingFailure failure, DiagnosticCode code, int problem)
