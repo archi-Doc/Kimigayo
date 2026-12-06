@@ -611,6 +611,7 @@ public class UserArithmeticOperatorTest
     private const string Scale = "func scale<S, V>(s: ref/S, v: ref/V) -> V.(LeftMultipliable<S>).Output\n    S is PrimitiveInteger\n";
     private const string Make = "func make<U>() -> U\n    U is PrimitiveInteger\n    return 1\n";
     private const string None = "func none<U>() -> Option<U>\n    return Option<U>.None\n";
+    private const string Negatable = "    T is Negatable\n    T.(Negatable).Output is T\n";
     private const string AddableT = "    T is Addable<T>\n    T.(Addable<T>).Output is T\n";
     private const string AddableOption = "    T is Addable<Option<i32>>\n    T.(Addable<Option<i32>>).Output is T\n";
     private const string LeftBox = "struct Box<T>\n    T is PrimitiveInteger\n    Self is LeftAddable<T>\n    associate LeftAddable<T>.Output is T\n    public let value: T\n    public init(value: T)\n        self.value = value\n    public func addedFrom(left: ref/T, self: ref/Self) -> T\n        return left + self.value\nfunc g<T>(x: T, b: ref/Box<T>) -> T\n    T is PrimitiveInteger\n";
@@ -622,6 +623,9 @@ public class UserArithmeticOperatorTest
     // (were Addable); s1-rt-mix-p, s1f-rev-b and s1f-lit-left-b rejected (were accepted); s1r-left-p, s1f-sv-p and s1f-call-o2 accepted
     // (were ArithmeticSelection_Kd); s1-rt-mix-t, s1f-bool-p, s1f-cf-mix, s1rc-cf-range and s1rc-left-nofit take the built-in table's or
     // the right provider's record (Q13). The others are guards; s1f-call-o is O-654 (a): a premise fixes the route for a waiting right.
+    // Unary `-` reads row 1 for its one operand (PLAN G1805): a Type parameter with proven PrimitiveInteger takes the built-in route
+    // whatever Negatable premise is stated, and has no unary `-` there (SPEC 8.7.4). Moved: s1rc-neg-p, s1n-out, s1n-nest and s1n-ref
+    // rejected (were accepted through the premise's `negated`); s1n-t, s1n-id and s1n-proj are guards.
     [Theory]
     [InlineData("s1-rt", Step + "    var y = x + 1\n    y += 1\n    return y\n", "none none; clean")]
     [InlineData("s1-rt-p", Step + AddableT + "    var y = x + 1\n    y += 1\n    return y\n", "none none; clean")]
@@ -645,12 +649,19 @@ public class UserArithmeticOperatorTest
     [InlineData("s1f-cf-mix", Flow + AddableOption + "    return x + (if c => 1 else => null)\n", "none; UnresolvedBinding_Kd 5:35 null")]
     [InlineData("s1rc-cf-range", Flow + "    return x + (if c => 0..5 else => 1..3)\n", "none; ArithmeticSelection_Kd 3:12 x + (if c => 0..5 else => 1..3)")]
     [InlineData("s1rc-left-nofit", "func f<T, V>(x: T, v: ref/V) -> T\n    T is PrimitiveInteger\n    V is LeftAddable<i64>\n    V.(LeftAddable<i64>).Output is T\n    return x + v\n", "none; UnprovenConstraint_Kd 5:12 x + v")]
+    [InlineData("s1rc-neg-p", Step + Negatable + "    return -x\n", "none; OperatorNotDefined_Kd 5:12 -x")]
+    [InlineData("s1n-out", "func neg<T>(x: T) -> i64\n    T is PrimitiveInteger\n    T is Negatable\n    T.(Negatable).Output is i64\n    return -x\n", "none; OperatorNotDefined_Kd 5:12 -x")]
+    [InlineData("s1n-nest", Step + Negatable + "    return -x + x\n", "none none; OperatorNotDefined_Kd 5:12 -x")]
+    [InlineData("s1n-ref", "contract MyNeg: Negatable\n" + Step + "    T is MyNeg\n    T.(Negatable).Output is T\n    return -x\n", "none; OperatorNotDefined_Kd 6:12 -x")]
+    [InlineData("s1n-t", "func step<T>(x: ref/T) -> T.(Negatable).Output\n    T is Negatable\n    return -x\n", "Negatable; clean")]
+    [InlineData("s1n-id", "func step<T>(a: T) -> T\n    T is i32\n    return -a\n", "none; clean")]
+    [InlineData("s1n-proj", "contract K\n    associate N\nfunc step<T>(a: T.(K).N) -> T.(K).N\n    T is K\n    T.(K).N is i32\n    return -a\n", "none; clean")]
     public void TheRouteReadsRowOneThenApplicableEvidence(string name, string program, string expected)
     {
         var c = MinimalEmissionTest.Analyze(program + MainLine);
-        var routes = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<BinaryKoto>()
-            .Where(static x => x.Akind is KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent or (>= KotoKind.PlusEquals and <= KotoKind.PercentEquals))
-            .Select(static x => HirTables.ArithmeticStorage(x) is { Active: true } plan ? ArithmeticContractSyntax.Identity(plan.Candidates[0]).ToString() : "none");
+        var routes = KotoTree.Walk(c.Kotonoha.RootKoto)
+            .Where(static x => x is BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent or (>= KotoKind.PlusEquals and <= KotoKind.PercentEquals) } or UnaryKoto { Akind: KotoKind.PrefixMinus })
+            .Select(static x => (x is BinaryKoto binary ? HirTables.ArithmeticStorage(binary) : HirTables.ArithmeticStorage((UnaryKoto)x)) is { Active: true } plan ? ArithmeticContractSyntax.Identity(plan.Candidates[0]).ToString() : "none");
         var records = DiagnosticCorpus.LocatedRecords(program + MainLine);
         Assert.Equal($"{name}: {expected}", $"{name}: {string.Join(' ', routes)}; {(records.Length == 0 ? "clean" : string.Join(" | ", records))}");
     }

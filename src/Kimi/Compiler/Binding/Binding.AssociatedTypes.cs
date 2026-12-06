@@ -164,15 +164,23 @@ public sealed partial class Binding
                 Search(own);
             }
 
-            // SPEC 8.3.2, 8.5.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
-            // judged); the reader (SameFoundReference, SameConformanceType) identifies the rest.
+            // SPEC 8.3.2, 8.4.3, 8.5.2, 8.9.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows
+            // (the use is judged), each giving the associated Types its own Contract declares: an inherited one is read on its ancestor's
+            // row, which ContractSupply supplies at the subject, as RequirementMember reads members (R7-M30); the reader
+            // (SameFoundReference, SameConformanceType) identifies the rest.
             var start = this.premiseRows.Count;
             classes = this.PremiseRows(type, scope, this.premiseRows);
             for (var i = start; i < this.premiseRows.Count; i++)
             {
                 if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape })
                 {
-                    Search(shape);
+                    for (var j = 0; j < shape.AssociatedTypes.Count; j++)
+                    {
+                        if (shape.Declares(shape.AssociatedTypes[j]))
+                        {
+                            Consider(shape.AssociatedTypes[j]);
+                        }
+                    }
                 }
             }
 
@@ -196,35 +204,40 @@ public sealed partial class Binding
         {
             for (var i = 0; i < shape.AssociatedTypes.Count; i++)
             {
-                var identity = shape.AssociatedTypes[i];
-                var associated = identity.Symbol;
-                if (associated.Name == name)
+                Consider(shape.AssociatedTypes[i]);
+            }
+        }
+
+        void Consider(BoundRequirement identity)
+        {
+            var associated = identity.Symbol;
+            if (associated.Name == name)
+            {
+                var candidate = identity.Contract;
+                if (found is null || (ReferenceEquals(found, associated) && ReferenceEquals(foundReference, candidate)))
                 {
-                    var candidate = identity.Contract;
-                    if (found is null || (ReferenceEquals(found, associated) && ReferenceEquals(foundReference, candidate)))
-                    {
-                        found = associated;
-                        foundReference = candidate;
-                        source ??= searching;
-                    }
-                    else if (!ReferenceEquals(found, associated) || !IsBoundContractReference(foundReference!) ||
-                        !this.SameFoundReference(candidate, foundReference!, type, scope, site))
-                    {
-                        // SPEC 8.5.1: paths with equal bindings count once, so a reference naming the earlier match's conformance (one
-                        // bound reference at `type` in `scope`, SameFoundReference) names the same associated Type; any other is an alternative.
-                        alternative ??= identity;
-                        (this.ambiguousAssociatedMatches ??= new()).Add(new(found, foundReference!));
-                        this.ambiguousAssociatedMatches.Add(identity);
-                    }
+                    found = associated;
+                    foundReference = candidate;
+                    source ??= searching;
+                }
+                else if (!ReferenceEquals(found, associated) || !IsBoundContractReference(foundReference!) ||
+                    !this.SameFoundReference(candidate, foundReference!, type, scope, site))
+                {
+                    // SPEC 8.5.1: paths with equal bindings count once, so a reference naming the earlier match's conformance (one
+                    // bound reference at `type` in `scope`, SameFoundReference) names the same associated Type; any other is an alternative.
+                    alternative ??= identity;
+                    (this.ambiguousAssociatedMatches ??= new()).Add(new(found, foundReference!));
+                    this.ambiguousAssociatedMatches.Add(identity);
                 }
             }
         }
     }
 
     // SPEC 8.5.1: two keyed shapes SearchAssociated found name one conformance when they are of one declaration and one key, at `type`'s
-    // arguments, is one Type with the other in `scope` (SameConformanceType; PLAN G798). Keys, not instances: a key's Contract Self stays,
-    // so an unqualified name over a refinement-implied and an explicit identity of one Contract stays ambiguous (DECISIONS R4-M253's
-    // limit). Removed when SearchAssociated's keys are instantiated on both sides.
+    // arguments, is one Type with the other in `scope` (SameConformanceType; PLAN G798). A premise row gives only the keys its own Contract
+    // declares, the supply's instances at the subject (R7-M30); the Type's own Contract, the qualifier's table and a conformance's table
+    // (ConformancesOf) give keys in their Contract's terms, whose Contract Self stays, so an unqualified name over a refinement-implied and an
+    // explicit identity of one Contract stays ambiguous there (DECISIONS R4-M253's limit). Removed when those keys are instantiated too.
     private bool SameFoundReference(BindingSymbol candidate, BindingSymbol found, BoundType type, BindingScope scope, QuerySite site)
         => ReferenceEquals(candidate.Declaration, found.Declaration) && (ReferenceEquals(candidate.Type, found.Type) ||
             (candidate.Type is { } formal && ReferenceEquals(formal.Symbol, found.Type!.Symbol) && this.StoredType(formal, type) is { } at &&

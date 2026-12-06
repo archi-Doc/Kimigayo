@@ -8343,6 +8343,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
     identity is read with the heir as Self (`Addable<D>` for D : B; SPEC 8.6.2 gives `Addable<B>`), since the declared Self is per
     path and one key holds D's own and inherited conformances. Whether a use over a failed conformance is a derived record is
     R7-E5's question; no suppression is added here.
+  - Limits narrowed by R7-M30's S1-B1 amendment (Q-1103, 2026-12-05): a premise row's keys are the supply's instances, so the
+    Contract-terms limit holds only for `own`, the qualified table and `ConformancesOf`.
 - **R4-M254 A store of the body is Φ_B in its holder's write slot, direct or through a Deref; `mixed` is removed (G1446)**
   (2026-11-29; Middle, A5; Major, an acceptance mover) SPEC 15.6 Holders and its write sentence (l. 547-548), 15.1.1, 7 (a
   parameter's storage is never reassigned). Supersedes R4-M250's two-forms sentence and its Limit; amends R4-M250's Rule and
@@ -27506,6 +27508,20 @@ R8-M* and R9-M* by the stage of the recording unit.
     `UnprovenConstraint_Kd` 6:12 by the built-in table, not `ArithmeticSelection_Kd` NoFit (Q13, rejected before and after). The entry's
     "arithmetic premises ask `PremiseRefines`" now holds for unary `-` only (`HasArithmeticPremise`); the binary route reads `PremiseRows`
     through `ApplicablePremise`.
+  - Amended by O-639 (e) S1-B1 (Q-1103, PLAN G1804; Front, 2026-12-05): c3-2a's rule (an ancestor is a row of its own) holds for
+    `RequirementMember` and `SearchAssociated` too. A premise row gives a candidate reader only the members and associated Types its own
+    Contract declares (`BoundContract.Declares(identity)`, the one statement of "declared by this Contract", which `OwnRequirement`
+    reads); an inherited one is read on its ancestor's row, which `ContractSupply` supplies at the subject with Self the conforming Type
+    (SPEC 8.4.3, 8.9.2), never through a descendant's table, which keys it in the declaring Contract's terms (`Addable<Self>` of
+    `contract PA: Addable<Self>`). The Type's own Contract (`own`), the qualified table and `ConformancesOf` read whole tables as before,
+    so R4-M253's limit (keys in Contract terms) now covers those three only. Moves (Q13, class 3): valid programs whose requirement member
+    or unqualified associated Type is inherited through a parent whose argument carries a Contract's Self are accepted (s1-fn-pi,
+    b1-one, b1-noout, b1-written, b1-deep, b1-run-item were AmbiguousBinding_Kd at `T.added`; b1-assoc, b1r-assoc-deep were
+    AmbiguousBinding_Kd at `T.Output` and InvalidConstraint_Kd at the use resting on it); b1-other-i, b1-args-i and b1r-assoc-args-i
+    stay AmbiguousBinding_Kd with one candidate fewer (3 -> 2, the descendant's key). Rejected: instantiating each inherited identity
+    at the subject inside the reader (a second copy of `ContractSupply`'s instantiation); judging `Addable<Self of PI>` and `Addable<T>`
+    one in `SameNormalizedRequirement` (the agreement checks' judge; R4-M166); merging candidates by declaration in
+    `BindRequirementItem` (accepts b1-args-i, SPEC 8.9.2).
 - **R7-M31 `Enumerate`'s rows are every kind's with a reader, and carry their Source** (Front, 2026-11-14; R7-C2c2 c2-3b;
   design-c23b.md §11, review-c23b.md C1-C6 and N2, F's rulings 37, 38 and 40). SPEC 8.3.2, 8.10, 8.11.3, 8.11.4, 10.5.5.
   - A Contract row is one per reference. A constraint of another kind with a reader (`RowKind`, the one list the index and the
