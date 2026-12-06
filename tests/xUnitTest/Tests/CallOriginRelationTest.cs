@@ -185,26 +185,58 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 8.15.2, 15.6.5 (PLAN G809): a call's solve reads each bound's Semantics cases: `y`'s slot bounds put's `q` only in the `ref`
     // case, where the caller's `x` proves `p outlives q`, so put's `q` is the caller's `q`, valid in each case (rejected before G809);
-    // without `x` the relation stays unproven.
+    // without `x` the relation stays unproven. There put's `q` is the call's region (R7-M<m5>), so `p outlives q` is reported at the
+    // call and, where t is ref, at `y@move`'s fit (DECISIONS Q13: a record added on a rejected program; one record before R7-M<m5>).
     [Theory]
     [InlineData("x: t/(ref/i32 during p) during q, ", "clean")]
-    [InlineData("", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("", "2*UnprovenOriginRelation_Kd")]
     public void ACallsBoundOfABorrowCaseIsMetByAPremiseOfThatCase(string premise, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             "func put<t/U>(q: ref/i32, y: t/U during q, r: ref/i32 during q) -> ref/i32 during q\n    t is owner or ref\n    return r\n" +
             $"func call<t/U>(q: ref/i32, p: ref/i32, {premise}y: t/U during p, r: ref/i32 during q) -> ref/i32 during q\n    t is owner or ref\n    return put(q, y@move, r)\n"));
 
-    // SPEC 8.15.2 (PLAN G809's limit, the open issue "a call in a generic body is solved once for all Semantics cases"): valid in each
-    // Semantics case, as put's `a` there is the meet of the bounds that case has. The call's one solve for every case leaves `l1` in its
-    // candidate where `s` alone is a borrow, and `w` does not hold there: rejected, sound but incomplete. This row pins today's record
-    // (dev's too).
+    // SPEC 8.15.2 (PLAN G809, G834; DECISIONS R7-M<m5>): valid in each Semantics case, as put's `a` there is the meet of the bounds that
+    // case has. `a` has `u` in every case and `l1`, `l2` only where t, s is a borrow, which no premise proves to outlive `u`, so the call
+    // opens it as its region, whose value is that meet in each case: accepted. Before R7-M<m5> the call's one solve for every case left
+    // `l1` in its candidate where `s` alone is a borrow, where `w` does not hold: rejected (fail-first).
     [Fact]
     public void ACallInAGenericBodyIsSolvedOnceForEveryCase()
-        => Assert.Equal("1*UnprovenOriginRelation_Kd", DiagnosticCorpus.RecordProfile(
+        => Assert.Equal("clean", DiagnosticCorpus.RecordProfile(
             "func put<t/U, s/W>(a: ref/i32, b: t/U during a, c: s/W during a) -> s/W during a\n    t is owner or ref\n    s is owner or ref\n    return c@move\n" +
             "func call<t/U, s/W>(u: ref/i32, l1: ref/i32, l2: ref/i32, f: ref/i32, w: t/(ref/i32 during l1) during l2, x2: s/(ref/i32 during l2) during f, " +
             "y2: ref/(ref/i32 during u) during f, a: ref/i32 during u, b: t/U during l1, c: s/W during l2) -> s/W during f\n" +
             "    t is owner or ref\n    s is owner or ref\n    return put(a, b@move, c@move)\n"));
+
+    // SPEC 8.15.2, 15.3.6, 15.6.5 (PLAN G1801 (13); DECISIONS R7-M<m5>): a callee Origin whose limits only some Semantics cases require
+    // (`a: s2/U during q` given `s/T during o`, beside `b` given `static`) is the call's region, whose value is that case's meet in each
+    // case: `static` where s is owner, `o` where s is ref. So a use needing `static` fails where s is ref (tw-call-body) and one needing
+    // `o` holds in both (tw-call-body-v). A callee variable bounded through it (`origin q outlives r`) keeps the solve's fold, where it
+    // is `o` in every case (tw-call-clause, tw-call-clause-v): the clause is a bound before the opening reads them. A later call
+    // reads an earlier opened value through its every-case operands (tw-chain-short-v: `u` proves x3's limit, so pick2's `q` keeps
+    // that value where s is owner) and through its earlier regions (tw-chain-keep-v: z's limit holds t1's region, which t2's value
+    // names, so pick2's `q` folds nothing; tw-chain-keep, without `y`, keeps its record at `t3`): the guards of R7-M<m5>'s rejected
+    // linear spellings of E. Each record: its code and the source at its span.
+    [Theory]
+    // tw-call-body
+    [InlineData("func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    let t = pick<s/T>(x@move, p)\n    let w: ref/i32 during static = t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t")]
+    // tw-call-body-v
+    [InlineData("func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    let t = pick<s/T>(x@move, p)\n    let w: ref/i32 during o = t\n    return 0\n\n", "")]
+    // tw-call-clause
+    [InlineData("func pick2<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during r\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, p)\n    let w: ref/i32 during static = t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t")]
+    // tw-call-clause-v
+    [InlineData("func pick2<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during r\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, p)\n    let w: ref/i32 during o = t\n    return 0\n\n", "")]
+    // tw-chain-short-v
+    [InlineData("func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc pick2<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during r\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during u, e1: ref/(ref/i32 during u) during d, e2: ref/(ref/i32 during c) during d, y: s/(ref/i32 during o) during u, x1: s/T during c, x2: s/T during c, x3: s/T during o) -> i32\n    s is owner or ref\n    let t1 = pick<s/T>(x1@move, p)\n    let t2 = pick<s/T>(x2@move, t1)\n    let t3 = pick2<s/T>(x3@move, t2)\n    let w: ref/i32 during d = t3\n    return 0\n\n", "")]
+    // tw-chain-keep-v
+    [InlineData("func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc pick2<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during r\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc mk<s2/U>(a: s2/U during q, b: ref/i32 during q, e: ref/i32 during q) -> s2/U during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during u, po: ref/i32 during o, e1: ref/(ref/i32 during u) during d, e2: ref/(ref/i32 during c) during d, y: s/(ref/i32 during o) during u, x1: s/T during c, x2: s/T during c, x3: s/T during u) -> i32\n    s is owner or ref\n    let t1 = pick<s/T>(x1@move, p)\n    let t2 = pick<s/T>(x2@move, t1)\n    let z = mk<s/T>(x3@move, t1, po)\n    let t3 = pick2<s/T>(z@move, t2)\n    let w: ref/i32 during d = t3\n    return 0\n\n", "")]
+    // tw-chain-keep
+    [InlineData("func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc pick2<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during r\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc mk<s2/U>(a: s2/U during q, b: ref/i32 during q, e: ref/i32 during q) -> s2/U during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during u, po: ref/i32 during o, e1: ref/(ref/i32 during u) during d, e2: ref/(ref/i32 during c) during d, x1: s/T during c, x2: s/T during c, x3: s/T during u) -> i32\n    s is owner or ref\n    let t1 = pick<s/T>(x1@move, p)\n    let t2 = pick<s/T>(x2@move, t1)\n    let z = mk<s/T>(x3@move, t1, po)\n    let t3 = pick2<s/T>(z@move, t2)\n    let w: ref/i32 during d = t3\n    return 0\n\n", "UnprovenOriginRelation_Kd@t3")]
+    public void ACallsOriginWithLimitsOnlySomeCasesRequireIsReadPerCase(string body, string records)
+    {
+        var source = body + Main;
+        var check = DiagnosticCorpus.Check(source);
+        Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
+    }
 
     // SPEC 15.6.1: every failed chain is reported, each at the argument that does not fit.
     [Fact]

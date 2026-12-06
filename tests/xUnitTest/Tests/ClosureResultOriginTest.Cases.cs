@@ -9,18 +9,19 @@ namespace XunitTest;
 // containing them and those values are one Origin (rv-a: `static` in both cases, as w makes `o outlives static` where s is ref, so `g(v)`
 // needs `o outlives static`), never the meet of every case's entries. Rows: rv-a (r5-case's C1 witness, labelled blind) and the twins of
 // r5-case-b, r5-case-c and r5-case-d (`artifacts/units/r5-case-b/twins/labels.md`, `rp17/`, `artifacts/units/r5-case-c/twins/labels.md`,
-// `rp17/labels-m.md`, `artifacts/units/r5-case-d/twins/labels-d1.md`, `recheck-labels-d1.md`), without their `// name` line, so each
-// record's line is one less there. rv-a, tw-pub-meet and tw-call-opt-w are accepted before r5-case-b, tw-pub-inv before r5-case-c
-// (fail-first); tw-pub-call keeps its record; their -v twins, rv-a-ctl, tw-mix-w-v (one Origin from w's premise at {s}), tw-rp-arg-w-v and
-// tw-rp-argcall-w-v (w makes the cases agree while the caller's argument differs by case) guard the value's exactness; res-a, res-a-v and
-// tw-na-v (g1629-gate's probe-c2) guard dev's covariant reading; tw-cond-v and tw-2b-v read one value above each weakest case; tw-na-c-v
-// keeps dev's reading where the case has no value, tw-inv-var-v and tw-mix-var-v where a compared value holds an unresolved region,
-// tw-meet-op-v (a meet in a Closure's signature that is one Origin in every case), tw-c-wholeop-v (r whole at a pair slot that exists only
-// where r is `o`, and inside such a meet) and tw-cov-meet-v (r whole at a covariant result and inside such a meet at an input: each group
-// of its occurrences has its own variance, R7-M<m4>), tw-meet-prem-v (a meet that is q in every case: proving a meet at a case's borrows
-// alone, without each entry's condition, would limit it), tw-inv-meet-v and tw-meet-2b-v where only a meet operand's values differ,
-// tw-dev-atom-v where dev's case-free value names a region the slot does not read in every case, tw-decl-v and tw-decl-inv-v where a
-// declared Type's storage is not read (PLAN G1801); res-c keeps dev's two records.
+// `rp17/labels-m.md`, `artifacts/units/r5-case-d/twins/labels-d1.md`, `recheck-labels-d1.md`, `labels-d2.md`), without their `// name`
+// line, so each record's line is one less there. rv-a, tw-pub-meet and tw-call-opt-w are accepted before r5-case-b, tw-pub-inv before
+// r5-case-c (fail-first); tw-pub-call keeps its record; their -v twins, rv-a-ctl, tw-mix-w-v (one Origin from w's premise at {s}),
+// tw-rp-arg-w-v and tw-rp-argcall-w-v (w makes the cases agree while the caller's argument differs by case) guard the value's exactness;
+// res-a, res-a-v and tw-na-v (g1629-gate's probe-c2) guard dev's covariant reading; tw-cond-v and tw-2b-v read one value above each
+// weakest case; tw-na-c-v keeps dev's reading where the case has no value, tw-inv-var-v and tw-mix-var-v where a compared value holds an
+// unresolved region, tw-meet-op-v (a meet in a Closure's signature that is one Origin in every case), tw-c-wholeop-v (r whole at a pair
+// slot that exists only where r is `o`, and inside such a meet) and tw-cov-meet-v (r whole at a covariant result and inside such a meet
+// at an input: each group of its occurrences has its own variance, R7-M<m4>), tw-meet-prem-v (a meet that is q in every case: proving a
+// meet at a case's borrows alone, without each entry's condition, would limit it), tw-inv-meet-v and tw-meet-2b-v where only a meet
+// operand's values differ, tw-dev-atom-v where dev's case-free value names a region the slot does not read in every case, tw-decl-v and
+// tw-decl-inv-v where a declared Type's storage is not read (PLAN G1801), tw-call-clause-differ-v where a callee variable is bounded
+// through the call's Origin, which keeps the fold (PLAN G1801 (13)); res-c keeps dev's two records.
 public partial class ClosureResultOriginTest
 {
     [Theory]
@@ -55,6 +56,7 @@ public partial class ClosureResultOriginTest
     [InlineData("tw-inv-meet-v", "func k<s/T>(p: ref/i32 during static, q0: ref/i32 during o, x: s/T during o) -> i32\n    s is owner or ref\n    let f = func [p, q0] (x2: s/T during o)\n        var z = p\n        let cz = func [z] (y: s/T during z) -> i32 => 0\n        z = p\n        let e = cz(x2@move)\n        var r = q0\n        r = z\n        return func [] (w: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = f(x@move)\n    return 0\n\npublic func main() => ()\n", "")]
     [InlineData("tw-meet-2b-v", "func k<s/T>(p: ref/i32 during static, q0: ref/i32 during o, x: s/T during o) -> i32\n    s is owner or ref\n    let f = func [p, q0] (x2: s/T during o)\n        var z = p\n        let cz = func [z] (y: s/T during z) -> i32 => 0\n        z = p\n        let e = cz(x2@move)\n        var r = q0\n        r = z\n        return func [] (w: ref/i32 during r, y3: s/T during r) -> i32 => 0\n    let g = f(x@move)\n    return 0\n\npublic func main() => ()\n", "")]
     [InlineData("tw-dev-atom-v", "func k<s/T, t/U>(p: ref/i32 during static, w: ref/Option<s/T during o> during static, x: s/T during static, z3: t/U during o) -> i32\n    s is owner or ref\n    t is owner or ref\n    let f = func [p] (x2: s/T during static, z4: t/U during o)\n        var z = p\n        z = p\n        let y2: s/T during z = x2@move\n        let y3: t/U during z = z4@move\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(y2@move)\n        return func [] (q: ref/i32 during r) -> i32 => 0\n    let g = f(x@move, z3@move)\n    return 0\n\npublic func main() => ()\n", "")]
+    [InlineData("tw-call-clause-differ-v", "func pick2<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during r\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o, v: ref/i32 during static) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var t = pick2<s/T>(x2@move, p)\n        return func [] (z: ref/i32 during t) -> i32 => 0\n    let g = f(x@move)\n    return g(v)\n\npublic func main() => ()\n", "")]
     public void APublishedPositionReadsItsRegionsValueInEveryCaseThatHasIt(string form, string source, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {Records(source)}");
 
@@ -65,12 +67,13 @@ public partial class ClosureResultOriginTest
     // tw-rp-nest-v at a nested Closure's slot), until a published Type carries per-case Origins (O-653 (C)). A use of the slot reads the
     // Closure's call result atom, so it adds no record (tw-inv-st's UnprovenOriginRelation_Kd at `u@move` goes), and an independent failure
     // stays reported beside it (tw-inv-indep, tw-call-opt-indep). A region read in turn at two positions reads each (tw-memo-ba,
-    // tw-memo-ab: the order of the slots does not matter). A call region whose pair-slot source is a direct pair parameter (`pick`) shows
-    // one value until PLAN G1801 (13). Each group of a region's occurrences is judged at its own weakest cases (R7-M<m4>; K's (a) within
-    // O-656 (A), PLAN G1801 (14)): its whole occurrences beside a meet (tw-whole-meet; r5-case-c's tw-c-wholeop is the same program with
-    // renamed parameters), and each meet whose values differ by case, at the region whose own values differ there (tw-rp-meet,
-    // tw-two-meets, tw-c-op2b; tw-rp-meet-v, the thirteenth STATUS row). Before R7-M251 tw-inv-st and the -indep rows were rejected
-    // otherwise and every other row was accepted, before R7-M<m4> the meet rows were accepted (fail-first).
+    // tw-memo-ab: the order of the slots does not matter). A call's Origin whose limits only some cases require is the call's region, read
+    // per case (`pick`: tw-call-differ, tw-call-indep, tw-inv-call, tw-call-differ-v; R7-M<m5>, PLAN G1801 (13)). Each group of a region's
+    // occurrences is judged at its own weakest cases (R7-M<m4>; K's (a) within O-656 (A), PLAN G1801 (14)): its whole occurrences beside a
+    // meet (tw-whole-meet; r5-case-c's tw-c-wholeop is the same program with renamed parameters), and each meet whose values differ by
+    // case, at the region whose own values differ there (tw-rp-meet, tw-two-meets, tw-c-op2b; tw-rp-meet-v, the thirteenth STATUS row).
+    // Before R7-M251 tw-inv-st and the -indep rows were rejected otherwise and every other row was accepted, before R7-M<m4> the meet rows
+    // were accepted, and before R7-M<m5> the `pick` rows were accepted (fail-first).
     [Theory]
     [InlineData("tw-inv-o", "func k<s/T>(p: ref/i32 during static, x: s/T during o, u: uniq/(ref/i32 during o)) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = f(x@move)\n    return g(u@move)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p")]
     [InlineData("tw-inv-st", "func k<s/T>(p: ref/i32 during static, x: s/T during o, u: uniq/(ref/i32 during static)) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = f(x@move)\n    return g(u@move)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p")]
@@ -102,6 +105,10 @@ public partial class ClosureResultOriginTest
     [InlineData("tw-two-meets", "func k<s/T>(p: ref/i32 during static, x: s/T during o, x4: s/T during o, v: ref/i32 during o) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o, x5: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        var r4 = p\n        let c4 = func [r4] (y: s/T during r4) -> i32 => 0\n        r4 = p\n        let e4 = c4(x5@move)\n        return func [] (z: ref/i32 during (r and r4), w: ref/i32 during (r and o), w4: ref/i32 during (r4 and o)) -> i32 => 0\n    let g = f(x@move, x4@move)\n    return g(v, v, v)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p; Unsupported_Kd var r4 = p")]
     [InlineData("tw-c-op2b", "func k<s/T, t/U>(p: ref/i32 during static, x: s/T during o, x4: t/U during o, v: ref/i32 during o) -> i32\n    s is owner or ref\n    t is owner or ref\n    let f = func [p] (x2: s/T during o, x5: t/U during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        var r4 = p\n        let c4 = func [r4] (y: t/U during r4) -> i32 => 0\n        r4 = p\n        let e4 = c4(x5@move)\n        return func [] (z: ref/i32 during (r and r4)) -> i32 => 0\n    let g = f(x@move, x4@move)\n    return g(v)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p; Unsupported_Kd var r4 = p")]
     [InlineData("tw-rp-meet-v", "func k<s/T>(p: ref/i32 during static, x: s/T during o, x4: s/T during o, v: ref/i32 during static) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o, x5: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        var r4 = p\n        let c4 = func [r4] (y: s/T during r4) -> i32 => 0\n        r4 = p\n        let e4 = c4(x5@move)\n        return func [] (z: ref/i32 during (r and r4)) -> i32 => 0\n    let g = f(x@move, x4@move)\n    return g(v)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p; Unsupported_Kd var r4 = p")]
+    [InlineData("tw-call-differ", "func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o, v: ref/i32 during o) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var t = pick<s/T>(x2@move, p)\n        return func [] (z: ref/i32 during t) -> i32 => 0\n    let g = f(x@move)\n    return g(v)\n\npublic func main() => ()\n", "Unsupported_Kd pick<s/T>(x2@move, p)")]
+    [InlineData("tw-call-indep", "func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o, v: ref/i32 during o) -> i32\n    s is owner or ref\n    let f = func [p, v] (x2: s/T during o)\n        var t = pick<s/T>(x2@move, p)\n        let q2: ref/i32 during static = v\n        return func [] (z: uniq/(ref/i32 during t)) -> i32 => 0\n    let g = f(x@move)\n    let q3: ref/i32 during static = v\n    return 0\n\npublic func main() => ()\n", "Unsupported_Kd pick<s/T>(x2@move, p); UnprovenOriginRelation_Kd v; UnprovenOriginRelation_Kd v")]
+    [InlineData("tw-inv-call", "func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var t = pick<s/T>(x2@move, p)\n        return func [] (z: uniq/(ref/i32 during t)) -> i32 => 0\n    let g = f(x@move)\n    return 0\n\npublic func main() => ()\n", "Unsupported_Kd pick<s/T>(x2@move, p)")]
+    [InlineData("tw-call-differ-v", "func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o, v: ref/i32 during static) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var t = pick<s/T>(x2@move, p)\n        return func [] (z: ref/i32 during t) -> i32 => 0\n    let g = f(x@move)\n    return g(v)\n\npublic func main() => ()\n", "Unsupported_Kd pick<s/T>(x2@move, p)")]
     public void APublishedSlotWithNoOneOriginAcrossCasesIsTheLocatedLimit(string form, string source, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {Records(source)}");
 }
