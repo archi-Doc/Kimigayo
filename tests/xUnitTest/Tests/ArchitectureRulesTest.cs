@@ -589,7 +589,8 @@ public class ArchitectureRulesTest
     [InlineData("Allocation windows outside AllocationMeasurement", "tests", @"\bGC\.GetAllocatedBytesForCurrentThrea[d]\b", "xUnitTest/AllocationMeasurement.cs=7")]
     // R7-N4 (RP6): the parser classifies an attribute by its Name once, so AttributeKoto.Classify is the one read of the Name, and Binding
     // names no attribute by string (SourcePatternDoesNotGrow's row; its two hits were the deleted Kimi.Test shell's Name, R8-G1 G1-5).
-    [InlineData("Reads of an attribute's Name", "src/Kimi/Compiler", @"\bIdentifierKoto\b", "Parsing/Koto/Expressions/UnaryKoto.cs=2")]
+    // G892: Classify stays that one read, and NameSite publishes the Name's node as a record's site (a location only, the owner's third).
+    [InlineData("Reads of an attribute's Name", "src/Kimi/Compiler", @"\bIdentifierKoto\b", "Parsing/Koto/Expressions/UnaryKoto.cs=3")]
     // COMPILER_ARCHITECTURE's dependency rules (DECISIONS R5-M9; R7-M244): at R7 Syntax reads no Binding. A module's HIR store is its
     // Kotonoha's, and Syntax publishes each renumbering (SyntaxTable.PreviousIds) for HirTables to apply, so SyntaxTable names no Binding
     // table. Koto's four forwarders (R7-Y4's rows 1, 2 and 4, `[Transitional("R7")]`) go at Y4 z; a comment counts.

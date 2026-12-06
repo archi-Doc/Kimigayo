@@ -87,6 +87,23 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 6.7, F.3 (G892): an attribute no kind's row takes (IndexAttribute's fall-through: AttributeKind.Unknown, and #LibraryImport off a
+    // function) is an error at its Name, which is no expression: nothing is looked up, so a declaration of the same Name is never consulted.
+    // The record is the resolver's plain miss (FailUnselected's), so a use without such a declaration keeps its record. Each argument is an
+    // expression of its own, bound for its own failures (SPEC 23.1.2); the attribute rests on the Name's record.
+    private BoundType? BindUnreadAttribute(AttributeKoto attribute, BindingScope scope)
+    {
+        var arguments = attribute.Arguments;
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            this.BindNode(arguments[i], scope);
+        }
+
+        var name = attribute.NameSite;
+        this.Record(name, BindingFailure.MissingName, [], unresolved: true);
+        return this.CompleteDependent(attribute, name);
+    }
+
     // SPEC 22.6: validate each selected import declaration and its defining module's
     // native requirement (SPEC 20.4) without reading native files.
     private void ValidateLibraryImports()
