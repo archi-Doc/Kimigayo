@@ -518,7 +518,7 @@ public sealed partial class MirOriginsTest
     // row the view cannot class. A row's every end is one the body's view classes (ClassedIn; R4-M222, board C-400), so a nested body's
     // region at either end keeps the premises alone: at the longer end sec5-cov (I, c's G2: the comparison's record) and sec5-v (V), also
     // against f's own solved W (sec5-biv, V); at the shorter end against f's own `var` x (mixed-x-i, I; mixed-x-v, V). A row naming c's
-    // region in f was an internal fault (mixed-x also on dev). PLAN G1476 (DECISIONS R7-M<g1476>) widens the shorter end to f's own and
+    // region in f was an internal fault (mixed-x also on dev). PLAN G1476 (DECISIONS R7-M257) widens the shorter end to f's own and
     // an enclosing body's regions and keeps the class: c's G2 at the longer end against f's own `var` x stays no row (sec5-var-v, V;
     // sec5-var-i, I). The V forms stay the located limit: c's inferred result keeps its body's region (PLAN G1809). Lines count main.
     [Theory]

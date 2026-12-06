@@ -34,7 +34,7 @@ namespace XunitTest;
 /// conjunct whose shorter end is a body inference variable is the body's row, so spec_1537's k, k2-lit-v and G378's p2 and p4 are valid (p3
 /// a guard). PLAN G1813 (DECISIONS R7-M252 as amended; SPEC 15.3.6): a meet at the shorter end is never split: an operand the premises
 /// prove decides it (g1480-split-v, msplit-v), else the meet goes whole to the one decision and no operand's row stands for it (b2a-v and
-/// b2b-v valid; b2a-i and b2b-i keep A5's record at the comparison). PLAN G1476 (DECISIONS R7-M&lt;g1476&gt;; the owner's O-655 (a); SPEC
+/// b2b-v valid; b2a-i and b2b-i keep A5's record at the comparison). PLAN G1476 (DECISIONS R7-M257; the owner's O-655 (a); SPEC
 /// 15.4.4, 15.6.1): a local region of the body or of an enclosing body at the shorter end, or a meet with one there, makes the conjunct the
 /// body's row too, so cmpsVq, encl-var-v, encl-let-v, meet-res-v and tw-biv-v are valid, and cmps-var-i, order-var-i, encl-var-i,
 /// encl-let-i, meet-res-i, msplit-i, tw-biv-i and g1480-split-i keep one record, A5's chain (order-var-v is valid by J1). A relation that

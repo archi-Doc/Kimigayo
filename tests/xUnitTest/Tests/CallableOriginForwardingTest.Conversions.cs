@@ -542,9 +542,10 @@ public partial class CallableOriginForwardingTest
     // fixed Origins: one Proof record naming the failed direction first, at a parameter's uniq target (m2_1), inside a uniq Function Type
     // (m2_f) and below a contravariant Reader (m2_f_r), never the located limit the proven direction gave; `origin a == b` holds (m2_1v)
     // and without a clause the record names the ends in the walk's order, the implementation's input first (m2_2; R7-T3 R2). A
-    // `var` region of `a` equal to `b` leaves both directions as rows (PLAN G1476, the owner's O-655 (a)), so the failed condition is
-    // the parameter's well-formedness, `b` outliving the target's omitted outer Origin, whose ends name no local region: premises alone,
-    // one Proof record (m2_b), never the located limit; a region of `b` holds both ways (m2_bv).
+    // `var` region of `a` equal to `b` leaves both directions as rows (PLAN G1476, the owner's O-655 (a)), which the failed comparison
+    // drops, so its record is the parameter's well-formedness, `b` outliving the target's omitted outer Origin, whose ends name no local
+    // region: premises alone, one Proof record (m2_b), never the located limit; the equality's chain a -> z -> b is not reported (an open
+    // issue); a region of `b` holds both ways (m2_bv).
     [Theory]
     [InlineData("m2_1", UniqInputHead + "    origin a outlives b\n" + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
     [InlineData("m2_1v", UniqInputHead + "    origin a == b\n" + UniqInputTarget, "", null)]

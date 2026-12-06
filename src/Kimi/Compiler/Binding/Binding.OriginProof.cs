@@ -451,20 +451,23 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.6.1 under the owner's O-261 Q2 (a) and O-655 (a) (DECISIONS <G492-a (iii)>, R7-M252, R7-M<g1476>): the one decision for a
+    // SPEC 15.6.1 under the owner's O-261 Q2 (a) and O-655 (a) (DECISIONS <G492-a (iii)>, R7-M252, R7-M257): the one decision for a
     // condition of a comparison that its premises (J1 first, the owner's O-264 Q5 (a)) did not prove, called by the condition's owning
     // check (the walk's leaf, the clause check, the well-formedness visit; never the solve). Split at its longer end into one conjunct per
     // operand of a meet (SPEC 15.3.6), a conjunct is that body's relation, a row A5 judges by SPEC 15.6.5, when RegionChain holds for it: a
     // local region of the body or of an enclosing body at either end, or as an operand of a meet at the shorter end; a body inference
     // variable (solved, SPEC 15.3.7) or a local's region (a later use that constrains it, SPEC 15.4.4) among them. A shorter end a use
-    // reads as its value (ReadsAsValue: a `let` local's region with a candidate, itself or a meet's operand, SPEC 15.3.6) is none of them,
-    // and a relation that requires an Origin to outlive a `let` local's region with a candidate is no body relation (SPEC 15.6.1): a row
-    // over it would bound a region no later use reads (leakLet). The longer end alone decides there, R4-M222's row under O-400 (b)'s gate
-    // as before, until the gate's fix (PLAN G1815). A meet at the shorter end arrives whole from every caller (InstanceOutlives tries its
-    // operands by the premises alone first) and is never split (15.3.6): A5's meet law judges its row. The row bounds the body's own region
-    // (15.3.6), and A5 reads an enclosing body's as SPEC 15.6.5 does. A nested body's region is none (no relation of the body names it),
-    // and every other conjunct keeps the premises alone; the condition fails with it. This member owns which ends leave a row (DECISIONS
-    // R4-M222, R7-M252, R7-M<g1476>).
+    // reads as its value (ReadsAsValue, itself or a meet's operand: any region with a published value in the use's body, a `let` local's
+    // region with a candidate among them, SPEC 15.3.6) is none of them, and a relation that requires an Origin to outlive a `let` local's
+    // region with a candidate is no body relation (SPEC 15.6.1): a row over it would bound a region no later use reads (leakLet). The
+    // longer end alone decides there, R4-M222's row under O-400 (b)'s gate as before, until the gate's fix (PLAN G1815); that row also
+    // stands for such a region at the longer end against a fixed shorter end, which SPEC 15.6.1 leaves to premises alone (PLAN G1100,
+    // G1815). The other valued regions (a `let` Pattern binding's or a `for` slot's layer, a Subject borrowed in place, an equality-fixed
+    // slot) keep that path too: the located limit, or the comparison's record for an equality slot, which 15.3.6 fixes. A meet at the
+    // shorter end arrives whole from every caller (InstanceOutlives tries its operands by the premises alone first) and is never split
+    // (15.3.6): A5's meet law judges its row. The row bounds the body's own region (15.3.6), and A5 reads an enclosing body's as SPEC
+    // 15.6.5 does. A nested body's region is none (no relation of the body names it), and every other conjunct keeps the premises alone;
+    // the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M252, R7-M257).
     // The comparison forms no row: it publishes each to its query's row sink (CallableInstance.Rows), whose reader forms or drops them; a
     // query without one (a Constraint's proof, conformance, specialization, a contract match) reads the conjunct as not proven: premises
     // alone.

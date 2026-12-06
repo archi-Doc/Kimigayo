@@ -405,7 +405,7 @@ public partial class OriginPremiseCatalogTest
     // SPEC 15.6.1, 15.6.5, 8.15.2 (r5-case; the owner's O-264 Q5 (a), O-286 (a), O-655 (a), J1): a bound of a region of the body is a
     // premise only in the Semantics cases it exists in, since a relation is Proven only from premises that hold in every case that
     // requires it; where s is ref, w's well-formedness gives `o outlives static`, and c(x@move) bounds r by o. A comparison with a local
-    // region of its body at a condition's shorter end is a relation of the body (15.6.1; PLAN G1476, DECISIONS R7-M<g1476>): `o
+    // region of its body at a condition's shorter end is a relation of the body (15.6.1; PLAN G1476, DECISIONS R7-M257): `o
     // outlives r` bounds r by o in every case (15.4.4), so tw-turn (r's value in turn through q's region), tw-meet (a meet at the
     // shorter end) and tw-nested (a Closure body's own region, its Condition numbered by that body) are V, rejected at `idr` before.
     // A later use that requires r to outlive static then needs `o outlives static`, a premise only where s is ref: r2-a (g's `=> r`)
