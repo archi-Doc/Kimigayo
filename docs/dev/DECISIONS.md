@@ -40054,7 +40054,17 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     receiver resolution is already BorrowSource's supplier); the receiver resolution moved to the store too (a Closure is classified
     after its body's bounds are stored; R4-M133).
   - **O-400 (b): the comparison constrains a `let` region only where the values agree.** A Callable comparison's region reading of a
-    `let` region (O-363 (a)) leaves a `Compared` row only where the row's ends, read as their values, are proven. A failed condition
+    `let` region (O-363 (a)) leaves a `Compared` row only where the row's ends, read as their values, are proven. Where the shorter end is a `let` region read as its value (`ReadsLetValue`), proven means proven between fixed values: values that
+    take part in region inference (`ConstrainsRegions`: a `var` region, a Borrow, a body inference variable or a Closure's pending
+    environment atom among them) are decided only by later bounds and classes, so the judge's Proven for them fails the condition (PLAN
+    G1815, the owner's O-661 (C), Q-1120, D-1724; the class-1 programs gate-lvlv-i and cenvp-i were accepted through that Proven).
+    `ComparedRegionLimit` classes every failed condition whose check calls `LeavesBodyRows` (R4-M222's owners: a member position, a
+    Function component's well-formedness, a clause, an input's well-formedness or a result premise), whether or not the gate ran (a fixed
+    longer end never reaches it: pfx), and reads their ends as `LeavesBodyRows` does (`ComparedEnd`; a required per-call Origin at a
+    shorter end lifted, `LiftedShorter`), so a conjunct the gate refuses for a `let` region at its shorter end is the limit at every one
+    (veqzc: its input's well-formedness, lifted to `x outlives (z and x@ref)`), and R4-M222's well-formedness record becomes the limit
+    there.
+    A failed condition
     with a `let` region of the use's body at a shorter end, which only the region reading decides (a `let` region lies inside its
     value, so a fixed shorter end has the value reading's verdict), is the located limit (`ComparisonFailureKind.Limit` by
     `ComparedRegionLimit`, with one predicate, `ReadsLetValue`, for `LeavesBodyRows`' gate and the limit; `Binding.LocalRegions.cs`'
