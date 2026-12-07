@@ -115,8 +115,6 @@ public class FloatEmissionTest
     }
 
     [Theory]
-    [InlineData("var x: f32 = 1.0\nx++")]
-    [InlineData("var x: f64 = 1.0\n--x")]
     [InlineData("1.0 % 2.0")]
     [InlineData("1.0 & 2.0")]
     [InlineData("1.0 | 2.0")]

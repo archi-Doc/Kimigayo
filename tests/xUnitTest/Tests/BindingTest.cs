@@ -112,7 +112,6 @@ public class BindingTest
     [InlineData("let x: f32 = 1e100", DiagnosticCode.InvalidNumericLiteral_Kd)]
     [InlineData("let x = 1\nfunc f() => x", DiagnosticCode.InvalidCaptureBinding_Kd)]
     [InlineData("let x: u32 = 1\nlet y = -x", DiagnosticCode.OperatorNotDefined_Kd)]
-    [InlineData("var x: f64 = 1.0\nx++", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("var x: f64 = 1.0\nx %= 2.0", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("var x: f64 = 1.0\nx <<= 1", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("let x: i32 = 1\nlet y = x << 1.0", DiagnosticCode.InvalidShiftCount_Kd)]
@@ -314,7 +313,6 @@ public class BindingTest
     [InlineData("let y = 'a' < 'b'", "bool")]
     [InlineData("let y = \"a\" >= \"b\"", "bool")]
     [InlineData("let y = () == ()", "bool")]
-    [InlineData("var x: i8 = 1\nlet y = x++", "i8")]
     [InlineData("let x: f32 = 1.0\nlet y = -x", "f32")]
     public void BuiltInOperatorsFollowTheirOperandCategories(string source, string type)
     {
@@ -884,8 +882,8 @@ public class BindingTest
         Assert.False(c.Bind().IsComplete);
         Koto node = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<NumberLiteralKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, ushort, bool, BoundType?>>(c.Binding);
-        record(node, BindingFailure.InvalidInlineLayout, [], 0, false);
+            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        record(node, BindingFailure.InvalidInlineLayout, []);
         Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
         c.Binding.CheckBound();
         Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.InvalidInlineLayout && x.Problem >= 0);
@@ -907,8 +905,8 @@ public class BindingTest
         Koto node = library.OfType<GenericsKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
         Koto declaration = library.OfType<StructKoto>().First(static x => x.GenericParameterNodes.Count != 0);
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, ushort, bool, BoundType?>>(c.Binding);
-        record(node, BindingFailure.InvalidTypeFormation, [new(ProblemFactKind.Related, SourceRef.Of(declaration), 0), new(ProblemFactKind.Count, SourceRef.Of(node), 1), new(ProblemFactKind.Count, SourceRef.Of(node), 2)], 0, false);
+            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        record(node, BindingFailure.InvalidTypeFormation, [new(ProblemFactKind.Related, SourceRef.Of(declaration), 0), new(ProblemFactKind.Count, SourceRef.Of(node), 1), new(ProblemFactKind.Count, SourceRef.Of(node), 2)]);
         AssertTheProgramsOneRecord(c, node, DiagnosticCode.InvalidTypeFormation_Kd);
     }
 
@@ -958,8 +956,8 @@ public class BindingTest
             _ => throw new ArgumentOutOfRangeException(nameof(family)),
         };
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, ushort, bool, BoundType?>>(c.Binding);
-        record(node, (BindingFailure)failure, facts, 0, false);
+            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        record(node, (BindingFailure)failure, facts);
         AssertTheProgramsOneRecord(c, node, code);
 
         static ProblemFact Related(Koto at, long role = 0) => new(ProblemFactKind.Related, SourceRef.Of(at), role);
@@ -976,8 +974,8 @@ public class BindingTest
         Assert.False(c.Bind().IsComplete);
         Koto node = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<IsKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, ushort, bool, BoundType?>>(c.Binding);
-        record(node, BindingFailure.InvalidConstraint, [], 0, false);
+            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        record(node, BindingFailure.InvalidConstraint, []);
         AssertTheProgramsOneRecord(c, node, DiagnosticCode.InvalidConstraint_Kd);
     }
 
@@ -995,8 +993,8 @@ public class BindingTest
         Koto clause = library.OfType<IsKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
         var condition = 8L; // OverrideFailureCause.Condition
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, ushort, bool, BoundType?>>(c.Binding);
-        record(node, BindingFailure.UnprovenOverrideCondition, [new(ProblemFactKind.Reason, SourceRef.Of(node), condition | ((long)ConstraintProof.Unknown << 8)), new(ProblemFactKind.Related, SourceRef.Of(functions[1]), 1), new(ProblemFactKind.Related, SourceRef.Of(clause), 0)], 0, false);
+            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        record(node, BindingFailure.UnprovenOverrideCondition, [new(ProblemFactKind.Reason, SourceRef.Of(node), condition | ((long)ConstraintProof.Unknown << 8)), new(ProblemFactKind.Related, SourceRef.Of(functions[1]), 1), new(ProblemFactKind.Related, SourceRef.Of(clause), 0)]);
         AssertTheProgramsOneRecord(c, node, DiagnosticCode.UnprovenOverrideCondition_Kd);
     }
 
@@ -1014,10 +1012,10 @@ public class BindingTest
         var node = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single();
         var unresolved = CompilationTestHelper.BindingErrors(c).Count(static x => x.Code == nameof(DiagnosticCode.UnresolvedBinding_Kd));
         var record = typeof(Binding).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, ushort, bool, BoundType?>>(c.Binding);
-        record(node, BindingFailure.MissingType, [], 0, false);
-        record(node, BindingFailure.MissingName, [], 0, false);
-        record(node, BindingFailure.InvalidInlineLayout, [], 0, false);
+            .CreateDelegate<Func<Koto, BindingFailure, ReadOnlySpan<ProblemFact>, BoundType?>>(c.Binding);
+        record(node, BindingFailure.MissingType, []);
+        record(node, BindingFailure.MissingName, []);
+        record(node, BindingFailure.InvalidInlineLayout, []);
         c.Binding.CheckBound();
         Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.MissingType && x.Problem >= 0);
         Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, node) && x.Failure == BindingFailure.MissingName && x.Problem >= 0);

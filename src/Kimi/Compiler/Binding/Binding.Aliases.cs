@@ -168,7 +168,7 @@ public sealed partial class Binding
 
             if (symbol?.Declaration is not DeclarationContainerKoto || (alias.Name is not null && symbol.Declaration is not GroupKoto))
             {
-                this.Record(alias, BindingFailure.InvalidTypeFormation, [], unresolved: true);
+                this.RecordPending(alias, BindingFailure.InvalidTypeFormation, []);
                 RestPendingOn(originDeclaration, alias);
                 return null;
             }

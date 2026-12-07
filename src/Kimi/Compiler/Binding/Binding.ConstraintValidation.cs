@@ -979,13 +979,15 @@ public sealed partial class Binding
     // through RecordErasure) and the Callable Origin-only record of FailUnprovenConstraint's Callable branch and FailCallableSelection
     // (RecordCallableConstraint; R7-E4 E4e). A record of the two Stated rows names its judgment frame's inputs (ConstraintInputs).
     // FailClauseRecord records always (E2-5b) but at a use that already holds its judged proposition (G1782).
-    private BoundType? RecordConstraint(Koto use, ConstraintProof proof, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
-        => this.RecordConstraint(use, ConstraintFailureOf(proof), facts, unresolved);
+    // `state` is the record's (Invalid, or Unresolved where a later pass may resolve it), passed unchanged to the adder.
+    private BoundType? RecordConstraint(Koto use, ConstraintProof proof, ReadOnlySpan<ProblemFact> facts, BindingState state)
+        => this.RecordConstraint(use, ConstraintFailureOf(proof), facts, state);
 
     // The rule above for a failure already mapped (an erasure's Owned record, RecordErasure).
     [Transitional("R7", Reason = "Records only at a use without a failure, so the use keeps its first failure, until R7-E5 c2-con-2b, after D-924's per-problem inputs decide a dependent record. It keeps E2-5a's drops (a Refuted constraint may rest on the use's own rejected registration, probe c2; FailIterationSubject's iterable that already failed, RangeDiagnosticTest's `missing..3`) and, since FailConstraint's guard went (c2-con-2), D4's (RequireConstraint's Error proof at a use that already failed) and the two repeat callers' (InheritVirtualConstraints and BindArrayFill, whose repeat has the same key).")]
-    private BoundType? RecordConstraint(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
-        => this.RecordedFailure(use) == BindingFailure.None ? this.Record(use, failure, this.ConstraintInputs(use, failure, facts), unresolved: unresolved) : this.Fail(use, failure, unresolved);
+    private BoundType? RecordConstraint(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, BindingState state)
+        => this.RecordedFailure(use) == BindingFailure.None ? this.AddProblem(use, failure, this.ConstraintInputs(use, failure, facts), 0, state)
+            : this.Fail(use, failure, state == BindingState.Unresolved);
 
     // The one table of a proof at a use: Error is FailConstraint's record (with its cause), unless it rests on a limit's
     // record (ProofRestsOnLimit: the use is that record's dependent, SPEC 23.1.2; R7-C6 a, F's C8 ruling 9 C1), Refuted and the final
@@ -1013,12 +1015,12 @@ public sealed partial class Binding
         }
         else if (proof == ConstraintProof.Refuted)
         {
-            this.RecordConstraint(use, proof, proposition is null ? [] : [this.PropositionFact(use, proposition)]);
+            this.RecordConstraint(use, proof, proposition is null ? [] : [this.PropositionFact(use, proposition)], BindingState.Invalid);
             return true;
         }
         else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final)
         {
-            this.FailUnprovenConstraint(use, this.TakeUnknownFact(), unresolved: false, proposition);
+            this.FailUnprovenConstraint(use, this.TakeUnknownFact(), BindingState.Invalid, proposition);
             return true;
         }
         else if (proof == ConstraintProof.Unknown)
@@ -1049,7 +1051,7 @@ public sealed partial class Binding
     {
         if (mode == BindingMode.Final)
         {
-            this.FailUnprovenConstraint(use, null, unresolved: false);
+            this.FailUnprovenConstraint(use, null, BindingState.Invalid);
         }
         else if (use.BindingState != BindingState.Invalid)
         {
@@ -1061,7 +1063,7 @@ public sealed partial class Binding
     // comparison's failing condition (design-r2 Amendments 4 and 5); without one, the constraint family's record (RecordConstraint) with
     // the caller's proposition if any; a foreign fact is a broken contract. RequireConstraint, RequireUnproven and the direct sites that
     // settle a clause list themselves (Enums, Specializations) record through it.
-    private BoundType? FailUnprovenConstraint(Koto use, CallableUnknown? fact, bool unresolved, BoundConstraint? proposition = null)
+    private BoundType? FailUnprovenConstraint(Koto use, CallableUnknown? fact, BindingState state, BoundConstraint? proposition = null)
     {
         if (!this.OwnFrame(use, fact?.Epoch))
         {
@@ -1070,11 +1072,11 @@ public sealed partial class Binding
 
         if (fact is not { Clause: { } clause } || !fact.Failure.IsCondition)
         {
-            return this.RecordConstraint(use, ConstraintProof.Unknown, proposition is null ? [] : [this.PropositionFact(use, proposition)], unresolved);
+            return this.RecordConstraint(use, ConstraintProof.Unknown, proposition is null ? [] : [this.PropositionFact(use, proposition)], state);
         }
 
         var at = this.CallableArgument(use, clause) ?? use; // Located as the trial locates it (CallableOriginFailure).
-        return this.RecordCallableConstraint(use, new(clause, fact.Proposition, this.ContractFact(at, fact.Failure, use)), unresolved);
+        return this.RecordCallableConstraint(use, new(clause, fact.Proposition, this.ContractFact(at, fact.Failure, use)), state);
     }
 
     // A proof of a proposition from `site` (QuerySite; PLAN G651 a1), settled where it is no longer combined (EndProof).

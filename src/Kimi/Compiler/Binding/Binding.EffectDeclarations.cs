@@ -596,7 +596,7 @@ public sealed partial class Binding
             // record is the parser's, under its own requirement (Syntax), so the item holds both.
             if (own is { } fault)
             {
-                this.RecordEffectRejection(effect, fault, 0);
+                this.RecordEffectRejection(effect, fault);
             }
 
             return Complete(effect, null);
@@ -607,14 +607,14 @@ public sealed partial class Binding
             return this.RecordedState(effect) == BindingState.Unresolved ? null : Complete(effect, BoundType.Unit);
         }
 
-        this.RecordEffectRejection(effect, rejection, 0);
+        this.RecordEffectRejection(effect, rejection);
         return null;
     }
 
     // SPEC 8.11.1: a rejection's problem at the item: its kind (Reason), the bounded declaration (Related, role 0: a function requirement,
     // an original virtual slot or a Callable effect list's Constraint), an earlier bound (role 1), the Contract the rejection names (role 2,
     // its declaration) and the count it states (Count).
-    private void RecordEffectRejection(EffectBoundKoto effect, in EffectBoundRejection rejection, ushort condition)
+    private void RecordEffectRejection(EffectBoundKoto effect, in EffectBoundRejection rejection)
     {
         Span<ProblemFact> facts = stackalloc ProblemFact[5];
         var count = 0;
@@ -639,7 +639,7 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.Count, SourceRef.Of(effect), rejection.Count);
         }
 
-        this.Record(effect, BindingFailure.InvalidEffectBound, facts[..count], condition);
+        this.Record(effect, BindingFailure.InvalidEffectBound, facts[..count]);
     }
 
     // SPEC 8.11.1: a rejection's record from its problem's facts: the Reason names the cause, the Note its path and the related locations

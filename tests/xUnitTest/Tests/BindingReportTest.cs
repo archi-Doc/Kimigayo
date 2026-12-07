@@ -220,6 +220,9 @@ public sealed class BindingReportTest
     [InlineData(Import, "Unsupported_Kd", true)]
     [InlineData("let x = missing", "UnresolvedBinding_Kd", true)]
     [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "UnresolvedBinding_Kd", false)]
+    [InlineData("struct Holder {source}\n    let loan: Loan<i32>\n    let target: ref/i32 during source\n", "InvalidTypeFormation_Kd", true)]
+    [InlineData("let l = Loan.init(5)", "InvalidTypeFormation_Kd", true)]
+    [InlineData("func f<s/T, q/U>(p: ref/i32) -> i32\n    return 0\n", "OwnershipCaseLimit_Kd", true)]
     public void AnIssueNamesItsProblem(string source, string code, bool recorded)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -304,8 +307,8 @@ public sealed class BindingReportTest
     [Fact]
     public void AFurtherRecordIsAnIssueOfItsOwn()
     {
-        var c = MinimalEmissionTest.Analyze("func f(b: bool) -> ()\n    b++\npublic func main() => ()");
-        var issues = c.Binding.Issues.Where(static x => x.Node.ToString() == "b++").ToArray();
+        var c = MinimalEmissionTest.Analyze("func f(b: bool) -> ()\n    b += 1\npublic func main() => ()");
+        var issues = c.Binding.Issues.Where(static x => x.Node.ToString() == "b += 1").ToArray();
         Assert.Equal([DiagnosticCode.InvalidAssignment_Kd, DiagnosticCode.NonNumericOperand_Kd], issues.Select(static x => x.Code));
         // R7-E4 E4a-1 (rulings 2, 3): the denied write records its problem (RecordWrite), the slot's: InvalidAssignment_Kd with the
         // target `b` as its related location (role 0); the operand's NonNumericOperand_Kd is a problem of its own.
@@ -315,7 +318,31 @@ public sealed class BindingReportTest
         Assert.Equal((ProblemFactKind.Related, 0L, "b"), (target.Kind, target.Value, c.SyntaxOf(target.Site).ToString()));
         Assert.Equal(DiagnosticCode.NonNumericOperand_Kd, report.Problem(issues[1].Problem).Code);
         Assert.False(c.Binding.CheckBound().IsComplete);
-        Assert.Equal(issues.Select(static x => x.Code), c.Binding.Issues.Where(static x => x.Node.ToString() == "b++").Select(static x => x.Code));
+        Assert.Equal(issues.Select(static x => x.Code), c.Binding.Issues.Where(static x => x.Node.ToString() == "b += 1").Select(static x => x.Code));
+    }
+
+    // SPEC 23.1.2, DIAGNOSTICS 4.1 (R7-E5 b1): a pending site's record (RecordPending; the resolver's miss, FailUnselected) leaves its node
+    // Unresolved, a later pass may resolve it, with its problem at condition 0.
+    [Fact]
+    public void APendingRecordLeavesItsNodeUnresolvedAtCondition0()
+    {
+        var c = MinimalEmissionTest.Analyze("let x = missing");
+        var issue = Assert.Single(c.Binding.Issues, static x => x.Code == DiagnosticCode.UnresolvedBinding_Kd);
+        var report = (BindingReport)typeof(Binding).GetField("report", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c.Binding)!;
+        var problem = report.Problem(issue.Problem);
+        Assert.Equal((BindingState.Unresolved, DiagnosticRequirement.Binding(BindingFailure.MissingName), (ushort)0), (issue.Node.StateOf(), problem.Requirement, problem.Condition));
+    }
+
+    // SPEC 22.6, 23.1.2, DIAGNOSTICS 4.3 (R7-E5 b1, RecordAtOrdinal): an import's failed rows are fact-less problems of its Attribute, each its
+    // ordinal among the failed ones as its condition, so none merges: an expression body and the two empty arguments are three records.
+    [Fact]
+    public void AnImportsFailedRowsAreProblemsAtTheirOrdinals()
+    {
+        var c = MinimalEmissionTest.Analyze("group Native\n    #LibraryImport(\"\", \"\")\n    public func f() -> i32 => 1\n");
+        var issues = c.Binding.Issues.Where(static x => x.Code == DiagnosticCode.InvalidLibraryImport_Kd).ToArray();
+        var report = (BindingReport)typeof(Binding).GetField("report", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c.Binding)!;
+        Assert.Equal([0, 1, 2], issues.Select(x => (int)report.Problem(x.Problem).Condition).Order());
+        Assert.Single(issues.Select(static x => x.Node).Distinct());
     }
 
     // n parts at one node: a report takes one step (the key index, not the chain, DIAGNOSTICS 4.3), which a walk of the chain per report would

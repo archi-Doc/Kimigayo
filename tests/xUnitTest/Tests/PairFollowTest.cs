@@ -651,7 +651,7 @@ public class PairFollowTest
     // layer (PLAN G1137, DECISIONS R7-M207). With owner admitted, `@follow` of a newly owned temporary selects its whole Temporary Place
     // (P itself, SPEC 3.6: exclusively writable), a valid target no lowering writes whole yet: the located limit, also parenthesized and
     // for an update (D-827); a let local's is not writable, the referent under `s is uniq` is, and a ref case shares it. PLAN G1112
-    // (labels from SPEC 3.5, 13.5.5, 13.7.2): an update of a Property with a custom accessor (`+=`, `++`, `--`)
+    // (labels from SPEC 3.5, 13.5.5, 13.7.2): an update of a Property with a custom accessor (`+=`)
     // locates its receiver once below the layer, as its assignment, its `@follow` and its concrete `uniq/P` twins do: valid under
     // `s is uniq` and, with owner admitted, through a `var` local; invalid through a ref case and through a parameter slot.
     // PLAN G1122 (labels from SPEC 3.4.3, 7.3.3, 9.6.1, 13.5.5): a receiver selected through several safe layers in either order
@@ -675,7 +675,6 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p@move@follow = P.init(1)", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    p.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    p.v += 1", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    p.v++", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, x: Box<s/P during b>)\n    s is owner or uniq\n    x.item.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/(t/P during b))\n    s is owner or uniq\n    t is owner or uniq\n    x.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/(t/P during b))\n    s is owner or uniq\n    t is owner or uniq\n    let y = x.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
@@ -697,8 +696,6 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    let r = p.v@uniq\n    r@follow = 3", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p@follow.v = 5", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p.level += 1", null)]
-    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p.level++", null)]
-    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    --p.level", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p.tally += 1", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    var q = p@move\n    q.level += 1", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p.level = 1", null)]
@@ -754,7 +751,7 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is uniq\n    p.level += 1", null)]
     [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is uniq\n    p.level = 1", null)]
     [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is uniq\n    p.bump()", null)]
-    [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is owner or uniq\n    p.level++", null)]
+    [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is owner or uniq\n    p.level += 1", null)]
     [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is ref or uniq\n    p.level += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M171, Q13 (recode): was InvalidAssignment_Kd
     [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is ref or uniq\n    p.bump()", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is uniq\n    p.level += 1", null)]

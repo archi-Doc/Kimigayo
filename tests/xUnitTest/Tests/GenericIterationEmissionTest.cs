@@ -34,7 +34,7 @@ public class GenericIterationEmissionTest
 
     [Fact]
     public void SharedScalarReadsRetainSnapshots()
-        => ScalarEmissionTest.EmitFixture("GenericIterationSnapshot", "func snapshot<T>(x: T) -> isize\n    var n: isize = 1\n    let value = n + n++\n    return value\nrequire snapshot<i32>(7) == 2 else => $abort(\"snapshot\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("GenericIterationSnapshot", "func take(n: uniq/isize) -> isize\n    let old = n@follow\n    n@follow += 1\n    return old\nfunc snapshot<T>(x: T) -> isize\n    var n: isize = 1\n    let value = n + take(n@uniq)\n    return value\nrequire snapshot<i32>(7) == 2 else => $abort(\"snapshot\")", string.Empty);
 
     [Fact]
     public void SharedAdditionChecksOverflow()

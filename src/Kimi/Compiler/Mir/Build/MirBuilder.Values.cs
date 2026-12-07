@@ -130,13 +130,13 @@ internal sealed partial class MirBuilder
                 this.Aggregate(destination, node, TypeOf(node));
                 break;
             case HirOp.Assign or HirOp.CompoundAssign when HirTables.Op(Designated(Child(node))) == HirOp.Error: // Its target Place's error.
-                this.DerivedWrite(node, destination);
+                this.DerivedWrite((BinaryKoto)node, destination);
                 break;
             case HirOp.Assign:
                 this.Replace(destination, (BinaryKoto)node);
                 break;
             case HirOp.CompoundAssign:
-                this.Update(destination, node);
+                this.Update(destination, (BinaryKoto)node);
                 break;
             case HirOp.Index when HirTables.PlaceOf(node).Kind == HirPlaceKind.Value: // A built-in range selection.
                 this.Slice(destination, (IndexKoto)node);

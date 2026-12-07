@@ -1,6 +1,6 @@
 # Disjoint element paths
 
-An exclusive update protects its selected element path. Distinct tuple elements and distinct in-range literal indices of fixed arrays are statically disjoint, including nested paths. This allows `values[0] += values[1]` and `values[0] += values[1]++`. The old value and destination are evaluated once, and the exclusive Loan lasts through the store.
+An exclusive update protects its selected element path. Distinct tuple elements and distinct in-range literal indices of fixed arrays are statically disjoint, including nested paths. This allows `values[0] += values[1]`. The old value and destination are evaluated once, and the exclusive Loan lasts through the store.
 
 Static array indices follow SPEC's literal-only rule: `1`, `(1)` and `0x1` identify the same element. Names, `+1`, `1 + 0`, conversions and conditional expressions do not supply static indices, even if an optimizer can determine their values. Out-of-range literals retain their ordinary runtime bounds checks.
 
@@ -8,7 +8,7 @@ A dynamic index conservatively covers its known parent subtree. Thus `groups.1[i
 
 Locating a receiver does not read or Copy the whole aggregate. The final Copy read or store is checked against its path. A whole-parent Copy, Move or replacement still conflicts with an exclusive Loan into that parent. Equal paths and ancestor/descendant paths overlap. For example, `values[0] += values[0]` remains invalid.
 
-Receiver storage stays protected against any writes, Moves or destruction during index evaluation. This protection is distinct from an element's exclusive Loan; disjoint-path support does not allow writes from an index expression while that root is being located. Independent nested updates end only their own Loans. Normal abandoning transfers release abandoned Loans before cleanup; Abort does not run cleanup.
+Receiver storage stays protected against any writes, Moves or destruction during index evaluation. This protection is distinct from an element's exclusive Loan; disjoint-path support does not allow writes from an index expression while that root is being located. Normal abandoning transfers release abandoned Loans before cleanup; Abort does not run cleanup.
 
 With the Windows backend prepared, run from the repository root:
 

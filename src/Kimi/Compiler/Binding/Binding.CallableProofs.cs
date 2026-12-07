@@ -122,7 +122,7 @@ public sealed partial class Binding
     // SPEC 8.3, 15.6.1, 23.1 (R7-E4 E4e): a Callable Constraint Unknown only in its Origin part, recorded at `use` through the constraint
     // family's recorder (RecordConstraint: UnprovenConstraint_Kd) with a clause record's facts, the clause (Related, role 0, "constraint")
     // and the judged proposition (Constraint), then the trial's contract (OriginRecord, sited at its At).
-    private BoundType? RecordCallableConstraint(Koto use, in CallableConstraintFact fact, bool unresolved)
+    private BoundType? RecordCallableConstraint(Koto use, in CallableConstraintFact fact, BindingState state)
     {
         var site = this.FactSite(fact.Clause);
         ReadOnlySpan<ProblemFact> facts =
@@ -131,6 +131,6 @@ public sealed partial class Binding
             new(ProblemFactKind.Constraint, site, this.report.Keep(fact.Proposition)),
             new(ProblemFactKind.OriginRecord, this.FactSite(fact.Contract.At), this.report.Keep(new OriginRecord(null, fact.Contract))),
         ];
-        return this.RecordConstraint(use, ConstraintProof.Unknown, facts, unresolved);
+        return this.RecordConstraint(use, ConstraintProof.Unknown, facts, state);
     }
 }

@@ -148,7 +148,9 @@ blocking findings above stand:
 - **Rule W** suppresses a record only where its check reads a failed or resting input directly and that input's record, or the
   record it rests on, is still reported (SPEC 23.1.2, "caused only by another reported failure"). Such a removal, and any other
   record added on a program the base already rejects (other than `InternalInvariant_Kd`), is dependent: counted by diagnostic code in
-  the commit, never argued and never blocking.
+  the commit, never argued and never blocking. An added record is classified in the commit and the Ready post either as SPEC's own
+  independent record or as a record SPEC does not give (the owner's O-665 (2)); both are counted and neither blocks, and a record SPEC
+  does not give has one PLAN open-issue row per cause (class 4) unless the unit removes it. RP17 consents report the split.
 - The commit names DECISIONS Q13 for each expectation it changes under rule W. Q13 never moves an expectation of acceptance or of an
   independent record.
 - A form found outside the unit's rows that is none of 1-3 becomes an open issue, and a pre-existing defect stays one (one row per
