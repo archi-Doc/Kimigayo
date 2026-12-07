@@ -891,8 +891,14 @@ internal sealed partial class MirBorrows
             this.Work += this.sets.Count(set);
             foreach (var element in this.sets.Elements(set))
             {
-                if (element == Writable ? this.ChangesUnowned() : element >= this.loanBase &&
-                    this.loans[element - this.loanBase] is { Direct: true, Named: >= 0, Mode: not MirRefKind.Shared } loan &&
+                if (element == Writable)
+                {
+                    if (this.ChangesUnowned())
+                    {
+                        return true;
+                    }
+                }
+                else if (element >= this.loanBase && this.loans[element - this.loanBase] is { Direct: true, Named: >= 0, Mode: not MirRefKind.Shared } loan &&
                     this.Changes(loan, stops ? null : this.PlaceType(loan)))
                 {
                     return true;
