@@ -105,10 +105,10 @@ internal readonly record struct MirRvalue(
     internal static MirRvalue Opaque(BoundType? type, int site) => new(MirRvalueKind.Opaque, Arg: site, Type: type);
 
     // From the first, the operand acquired by value and the token of Binding's source Type; the payload is the Place one implicit layer
-    // below the operand's, which an object borrow borrows.
-    internal static MirRvalue Adapt(int operands, MirPlace payload, BoundType target, bool shorthand, bool input) => new(
+    // below the operand's, which an object borrow borrows; its Op flags (AdaptShorthand, AdaptInput).
+    internal static MirRvalue Adapt(int operands, MirPlace payload, BoundType target, byte flags) => new(
         MirRvalueKind.Adapt,
-        (byte)((shorthand ? AdaptShorthand : 0) | (input ? AdaptInput : 0)),
+        flags,
         payload,
         operands,
         2,

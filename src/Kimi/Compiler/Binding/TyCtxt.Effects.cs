@@ -26,7 +26,7 @@ internal sealed partial class TyCtxt
         { Definition.Kind: DispositionKind.Intrinsic } => BodylessKind.Intrinsic,
         { Definition.Kind: DispositionKind.Shim } => BodylessKind.Shim,
         { Definition.Kind: DispositionKind.Form } => BodylessKind.Form,
-        { Declaration.BindingState: not BindingState.Resolved } or { Declaration: FunctionKoto { MissingBody: true } } => BodylessKind.Dependent,
+        { Declaration: { } declared } when HirTables.State(declared) != BindingState.Resolved || declared is FunctionKoto { MissingBody: true } => BodylessKind.Dependent,
         { Declaration: FunctionKoto declaration } when declaration.FindAttribute(AttributeKind.LibraryImport) is not null => BodylessKind.Import,
         _ => BodylessKind.Unclassified,
     };
@@ -35,7 +35,7 @@ internal sealed partial class TyCtxt
     // reads only its boundaries and the length and has no other effect (Binding.DispatchBounds: every bound; A4's Discharged). The `format`
     // they inherit is Utf8Format's and takes its bound from their effect item.
     internal static bool ClosedRequirement(BindingSymbol callee)
-        => callee.Scope.Owner.BoundSymbol?.LibraryDeclaration is KimiDeclarationId.Position or KimiDeclarationId.PositionRange;
+        => HirTables.Symbol(callee.Scope.Owner)?.LibraryDeclaration is KimiDeclarationId.Position or KimiDeclarationId.PositionRange;
 
     // SPEC 4.9.6, 12.4.3: an operation's published row in MIR terms (KimiLibraryCatalog.Row): the requirement it runs on the Type below
     // parameter On, the parameter slots below which it destroys (bit i: slot i, 0 for none), whether it destroys its one target in place

@@ -43,7 +43,7 @@ public sealed partial class Binding
     {
         FunctionKoto f => f.IsGenerated || f.IsConstructor || f.IsDestructor ||
             (f.ReturnType is null && !f.IsAnonymous) || IsUnitType(f.ReturnType) ||
-            (HirTables.ClosureStorage(f) is not { InfersResult: true } && ReferenceEquals(f.BoundSymbol?.Type, BoundType.Unit)),
+            (HirTables.ClosureStorage(f) is not { InfersResult: true } && ReferenceEquals(HirTables.Symbol(f)?.Type, BoundType.Unit)),
         PropertyAccessorKoto a => a.AccessorKind == PropertyAccessorKind.Set || IsUnitType(a.ReturnType) ||
             (a.ReturnType is null && a.Parent is PropertyKoto property && IsUnitType(property.TypeKoto)),
         _ => false,
@@ -89,6 +89,6 @@ public sealed partial class Binding
     }
 
     private static bool IsUnitType(Koto? type)
-        => type is TupleTypeKoto { ElementNodes.Count: 0 } || ReferenceEquals(type?.BoundType, BoundType.Unit) ||
+        => type is TupleTypeKoto { ElementNodes.Count: 0 } || ReferenceEquals(type is null ? null : HirTables.TypeOf(type), BoundType.Unit) ||
             (type is ParenthesizedTypeKoto p && IsUnitType(p.Type));
 }

@@ -142,7 +142,7 @@ public sealed partial class Binding
             var operations = !compiler && !function.IsVirtual ? [] : new BoundArgumentOperation[function.Parameters.Count];
             for (var i = 0; i < operations.Length; i++)
             {
-                var parameter = this.ItemType(function.Parameters[i].Type.BoundType!, type, function)!;
+                var parameter = this.ItemType(HirTables.TypeOf(function.Parameters[i].Type)!, type, function)!;
                 operations[i] = new(function.Parameters[i].Type, parameter, parameter, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: i);
             }
 
@@ -159,7 +159,7 @@ public sealed partial class Binding
 
     // SPEC 7.3, 10.5: a member of a generic container is referenced through a Type that binds the container's slots.
     private static bool ContainerBound(BindingSymbol symbol, BoundType? declaringType)
-        => declaringType is not null && ReferenceEquals(declaringType.Symbol, symbol.Scope.Owner.BoundSymbol);
+        => declaringType is not null && ReferenceEquals(declaringType.Symbol, HirTables.Symbol(symbol.Scope.Owner));
 
     private static int ItemTypeArgumentCount(FunctionKoto function) => ItemComponent(function, function.GenericArguments.Count);
 
@@ -219,7 +219,7 @@ public sealed partial class Binding
 
     // The declaring Type that binds the slots of a generic container whose member is referenced.
     private BoundType? ReferenceContainer(Koto use, BindingSymbol candidate)
-        => this.ReferenceDeclaringType(use) is { } declaring && candidate.Scope.Owner.BoundSymbol?.Schema is { GenericSlots.Count: > 0 } && ContainerBound(candidate, declaring) ? declaring : null;
+        => this.ReferenceDeclaringType(use) is { } declaring && HirTables.Symbol(candidate.Scope.Owner)?.Schema is { GenericSlots.Count: > 0 } && ContainerBound(candidate, declaring) ? declaring : null;
 
     // A fixed Function or Callable signature can select a function reference after the outer candidate is determined.
     private bool TakesCallableContext(FunctionGroup group)
@@ -230,7 +230,7 @@ public sealed partial class Binding
             {
                 for (var i = 0; i < function.Parameters.Count; i++)
                 {
-                    if (function.Parameters[i].Type.BoundType is { } type && this.TryCallable(type, this.ConstraintScope(function), out _, out _))
+                    if (HirTables.TypeOf(function.Parameters[i].Type) is { } type && this.TryCallable(type, this.ConstraintScope(function), out _, out _))
                     {
                         return true;
                     }
@@ -487,7 +487,7 @@ public sealed partial class Binding
         {
             var syntax = explicitReference.TypeArguments[i];
             var length = function.GenericArguments[i] is LengthParameterKoto;
-            arguments[i] = length ? null : syntax.BoundType;
+            arguments[i] = length ? null : HirTables.TypeOf(syntax);
             lengths[i] = length ? this.BindLength(syntax, scope) : null;
             if (length ? lengths[i] is null : arguments[i] is null)
             {
@@ -512,22 +512,22 @@ public sealed partial class Binding
 
         while (use is ParenthesizedKoto parentheses)
         {
-            use.BoundSymbol = symbol;
+            HirTables.WriteSymbol(use, symbol);
             Complete(use, type);
             use = parentheses.Operand;
         }
 
-        use.BoundSymbol = symbol;
+        HirTables.WriteSymbol(use, symbol);
         var name = use is GenericsKoto { Identifier: var identifier } ? identifier : use;
         if (!ReferenceEquals(name, use))
         {
-            name.BoundSymbol = symbol;
+            HirTables.WriteSymbol(name, symbol);
             Complete(name, type);
         }
 
         if (name is MemberAccessKoto member)
         {
-            member.Right.BoundSymbol = symbol;
+            HirTables.WriteSymbol(member.Right, symbol);
             Complete(member.Right, type);
         }
 

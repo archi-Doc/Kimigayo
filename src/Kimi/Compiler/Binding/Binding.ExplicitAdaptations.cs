@@ -19,7 +19,7 @@ public sealed partial class Binding
         => HirTables.Conversion(conversion) == ConversionBinding.CaseAdaptation
             ? this.AdaptationOf(conversion) is { } plan &&
                 (this.ResultSemantics(plan.Target, this.ConstraintScope(conversion), conversion) & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0
-            : conversion.BoundType is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) == true;
+            : HirTables.TypeOf(conversion) is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) == true;
 
     // SPEC 13.5.6, 5.4, 8.14 (G1615): whether an explicit adaptation lends its operand, its result a reference, object view or address
     // of the operand's Place (AdaptationBorrow), a case adaptation in some admitted case: a case whose target is a reference or object
@@ -28,7 +28,7 @@ public sealed partial class Binding
         => HirTables.Conversion(conversion) == ConversionBinding.CaseAdaptation
             ? this.AdaptationOf(conversion) is { } plan && (plan.AddressBorrow is not null ||
                 (this.ResultSemantics(plan.Target, this.ConstraintScope(conversion), conversion) & SemanticsMask.Borrow) != 0)
-            : conversion.BoundType is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) is not null;
+            : HirTables.TypeOf(conversion) is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) is not null;
 
     // Inputs and acquisition were verified at definition. A context substitutes them and selects the canonical factory.
     internal CallPlan ResolveObjectCreation(ConversionKoto conversion, BoundType source, BoundType target, CallPlan destination)

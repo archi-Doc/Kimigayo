@@ -507,7 +507,7 @@ public sealed partial class Binding
     /// <returns>The image, or null when <paramref name="origin"/> is no <c>o</c> of the binder owning that column or the column does not
     /// bind its slot (an own slot past its column stays unbound).</returns>
     private BoundOrigin? PairOuterImage(BoundOrigin origin, in CallSubstitution substitution)
-        => origin is { Kind: OriginKind.Parameter, Slot: < 0, Occurrence: GenericParameterKoto declaration } && declaration.BoundSymbol is { } target &&
+        => origin is { Kind: OriginKind.Parameter, Slot: < 0, Occurrence: GenericParameterKoto declaration } && HirTables.Symbol(declaration) is { } target &&
             substitution.Slot(target, out var arguments, out var owner) is >= 0 and var slot && ReferenceEquals(origin.Binder, owner) &&
             slot < arguments.Length && arguments[slot] is { } bound
             ? IsBorrow(bound.Semantics) ? bound.Origin ?? BoundOrigin.Static : this.OuterOrigin(bound) ?? BoundOrigin.Static

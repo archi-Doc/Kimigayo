@@ -29,8 +29,8 @@ public sealed partial class Binding
             return false;
         }
 
-        var width = node.BoundType!.Width;
-        var signed = node.BoundType!.IsSigned;
+        var width = HirTables.TypeOf(node)!.Width;
+        var signed = HirTables.TypeOf(node)!.IsSigned;
         // Resolution only admits [0, isize.MaxValue]. Saturate outside that interval before forming inequalities,
         // so even a u128 maximum or a negated i128 minimum cannot overflow their arithmetic.
         var limit = (Int128)1 << (BoundType.ISize.Width - 1);
@@ -44,7 +44,7 @@ public sealed partial class Binding
     {
         bits = 0;
         node = KotoHelper.UnwrapParentheses(node);
-        if (node.BoundType is not { IsInteger: true, Width: var width } type)
+        if (HirTables.TypeOf(node) is not { IsInteger: true, Width: var width } type)
         {
             return false;
         }
@@ -166,10 +166,10 @@ public sealed partial class Binding
         }
 
         var owner = function.Parent;
-        if (ReferenceEquals(owner, this.Library.Slice.Declaration) || ReferenceEquals(owner, this.Library.DynamicArray.Declaration) || ReferenceEquals(owner, this.Library.FixedArrayMembers) || owner is StructKoto { BoundSymbol.LibraryDeclaration: KimiDeclarationId.UniqSlice })
+        if (ReferenceEquals(owner, this.Library.Slice.Declaration) || ReferenceEquals(owner, this.Library.DynamicArray.Declaration) || ReferenceEquals(owner, this.Library.FixedArrayMembers) || (owner is StructKoto structure && HirTables.Symbol(structure) is { LibraryDeclaration: KimiDeclarationId.UniqSlice }))
         {
             // SPEC 3.4.3, 4.7: the fixed array below every layer of the receiver's own Type (CollectionBelowLayers), as an element's.
-            var receiver = bound.Receiver?.BoundType;
+            var receiver = bound.Receiver is { } receiverNode ? HirTables.TypeOf(receiverNode) : null;
             var core = (bound.Receiver is { } node ? this.CollectionBelowLayers(node, receiver) : null) ?? receiver;
             var fixedLength = FixedLength(core);
             var mapping = bound.ArgumentToParameter;
@@ -181,7 +181,7 @@ public sealed partial class Binding
                 }
             }
         }
-        else if (function.Name is "resolve" or "tryResolve" && bound.Receiver is { } positioned && owner is DeclarationContainerKoto { BoundSymbol: { } type })
+        else if (function.Name is "resolve" or "tryResolve" && bound.Receiver is { } positioned && owner is DeclarationContainerKoto container && HirTables.Symbol(container) is { } type)
         {
             if (ReferenceEquals(type, this.Library.FromEnd) || ReferenceEquals(type, this.Library.Start) || ReferenceEquals(type, this.Library.End))
             {

@@ -88,8 +88,21 @@ internal sealed partial class MirBorrows
     private bool walkComposes;
     private ulong holdingVersion; // The program version whose case Types the holding memo answers (0: none).
 
+    // Rule W's read-through clause (SPEC 15.6.5): a reach of a holder through its whole value, and one through no shared Loan (Queued,
+    // Parts).
+    [Flags]
+    private enum ReadThrough : byte
+    {
+        Whole = 1,
+        Writable = 2,
+    }
+
+    private static ReadThrough Whole(bool whole) => whole ? ReadThrough.Whole : default;
+
     // Whether a direct Loan's Place is its holder's whole value, through which rule W's read-through clause reads a Copy (Parts).
-    private static bool Whole(in Loan loan) => loan.Count == 0;
+    private static ReadThrough Whole(in Loan loan) => Whole(loan.Count == 0);
+
+    private static ReadThrough Unshared(bool writable) => writable ? ReadThrough.Writable : default;
 
     // The root local of the holder a direct Loan names, whose Type guards it (Guard) and whose exposure a store reads (MirBorrows.Flow);
     // none (-1) for E: a static's direct Loan names E and keeps the static's key, past the locals, as its Root (MirBorrows.Holders).
@@ -114,7 +127,7 @@ internal sealed partial class MirBorrows
     // The one reach rule for storage the body does not own (S-2 (b′); SPEC 5, 15.6): a set reaches E where it carries Φ_E, or Φ_N (bytes A5
     // did not see formed) and no direct Loan; a set naming neither, a null or a raw value (SPEC 5: a raw pointer reaches no storage the
     // body does not own), reaches nothing.
-    private static bool ReachesE(bool escaped, bool unformed, bool direct) => escaped || (unformed && !direct);
+    private bool ReachesE(int set, bool direct) => this.sets.Contains(set, Escaped) || (!direct && this.sets.Contains(set, Unformed));
 
     // content(S) (A3 5): the states of the holders its direct Loans name, and E's where it reaches E (ReachesE), each read through
     // rule W's clause (Parts), a shared Loan's holder and E for a set carrying Φ_E without Φ_W read-only (E for a set with Φ_N and
@@ -127,7 +140,7 @@ internal sealed partial class MirBorrows
             return this.reads[set].Content - 1;
         }
 
-        var (direct, escaped, writable, unformed) = (false, false, false, false);
+        var (direct, escaped, writable) = (false, false, false);
         this.Work += this.sets.Count(set);
         this.partsWritable = false;
         this.parts.Clear();
@@ -136,20 +149,19 @@ internal sealed partial class MirBorrows
         {
             escaped |= element == Escaped;
             writable |= element == Writable;
-            unformed |= element == Unformed;
             if (element >= this.loanBase && this.loans[element - this.loanBase] is { Direct: true } loan)
             {
                 direct = true;
                 if (loan.Named >= 0)
                 {
-                    this.Parts(state[loan.Named], Whole(loan), loan.Mode != MirRefKind.Shared);
+                    this.Parts(state[loan.Named], Whole(loan) | Unshared(loan.Mode != MirRefKind.Shared));
                 }
             }
         }
 
-        if (ReachesE(escaped, unformed, direct))
+        if (this.ReachesE(set, direct))
         {
-            this.Parts(state[Escaped], whole: false, writable || !escaped);
+            this.Parts(state[Escaped], Unshared(writable || !escaped));
         }
 
         var content = this.PartsUnion();
@@ -175,10 +187,10 @@ internal sealed partial class MirBorrows
         MirDataflow.Grow(ref this.writableBy, this.holderCount);
         this.closures++;
         this.chained.Clear();
-        if (ReachesE(escaped: false, this.sets.Contains(set, Unformed), this.Queue(set, writable: true)))
+        if (this.ReachesE(set, this.Queue(set, writable: true)))
         {
             // content's rule: E where S carries Φ_N and no direct Loan, writable where S carries no Φ_E; Queue read its Φ_E and Φ_W.
-            this.Queued(Escaped, whole: false, writable: !this.sets.Contains(set, Escaped));
+            this.Queued(Escaped, Unshared(!this.sets.Contains(set, Escaped)));
         }
 
         this.Step();
@@ -198,7 +210,7 @@ internal sealed partial class MirBorrows
         this.Step();
         foreach (var holder in this.chained)
         {
-            this.Parts(state[holder], whole: this.partlyBy[holder] != this.closures, this.writableBy[holder] == this.closures);
+            this.Parts(state[holder], Whole(this.partlyBy[holder] != this.closures) | Unshared(this.writableBy[holder] == this.closures));
         }
 
         var chain = this.PartsUnion();
@@ -218,14 +230,14 @@ internal sealed partial class MirBorrows
         {
             if (element is Escaped or Writable)
             {
-                this.Queued(Escaped, whole: false, writable && element == Writable);
+                this.Queued(Escaped, Unshared(writable && element == Writable));
             }
             else if (element >= this.loanBase && this.loans[element - this.loanBase] is { Direct: true } loan)
             {
                 direct = true;
                 if (loan.Named >= 0)
                 {
-                    this.Queued(loan.Named, Whole(loan), writable && loan.Mode != MirRefKind.Shared);
+                    this.Queued(loan.Named, Whole(loan) | Unshared(writable && loan.Mode != MirRefKind.Shared));
                 }
             }
         }
@@ -235,8 +247,9 @@ internal sealed partial class MirBorrows
 
     // A holder Chain reads, once per closure and again where a reach of it is the first through no shared Loan, and whether a reach of it
     // was through a part or through E, and one through no shared Loan (may-facts, joined): so a holder is queued at most twice per closure.
-    private void Queued(int holder, bool whole, bool writable)
+    private void Queued(int holder, ReadThrough through)
     {
+        var writable = (through & ReadThrough.Writable) != 0;
         if (this.queuedBy[holder] != this.closures || (writable && this.writableBy[holder] != this.closures))
         {
             this.queuedBy[holder] = this.closures;
@@ -248,7 +261,7 @@ internal sealed partial class MirBorrows
             this.writableBy[holder] = this.closures;
         }
 
-        if (!whole)
+        if ((through & ReadThrough.Whole) == 0)
         {
             this.partlyBy[holder] = this.closures;
         }
@@ -270,15 +283,16 @@ internal sealed partial class MirBorrows
     // to a part of it, or through E, not (Indirect, MirBorrows.Causes); into the parts an n-ary union joins: its Placed set, and its
     // Shared set where the walk (Step) has not read it at that level (Indirect distributes over the parts' union); and whether a read of a
     // holder reached through no shared Loan (`writable`) carries Φ_W.
-    private void Parts(ulong held, bool whole, bool writable)
+    private void Parts(ulong held, ReadThrough through)
     {
+        var whole = (through & ReadThrough.Whole) != 0;
         this.parts.Add(whole ? Placed(held) : this.Indirect(Placed(held)));
         if (Steps(ref this.steppedBy, Shared(held), this.stepping + (whole ? 0 : 1)))
         {
             this.parts.Add(whole ? Shared(held) : this.Indirect(Shared(held)));
         }
 
-        this.partsWritable |= writable && (this.sets.Contains(Placed(held), Writable) || this.sets.Contains(Shared(held), Writable));
+        this.partsWritable |= (through & ReadThrough.Writable) != 0 && (this.sets.Contains(Placed(held), Writable) || this.sets.Contains(Shared(held), Writable));
     }
 
     // The parts' n-ary union, without Φ_W where no part read through no shared Loan carries it (SPEC 15.6.4, R4-M170).
@@ -294,13 +308,11 @@ internal sealed partial class MirBorrows
     // step all but those a shared Loan names (FirstStep; SPEC 15.6.4 item 1, DECISIONS R4-M177).
     private void Refs(int set)
     {
-        var (direct, escaped, unformed) = (false, false, false);
+        var direct = false;
         this.refs.Clear();
         this.Work += this.sets.Count(set);
         foreach (var element in this.sets.Elements(set))
         {
-            escaped |= element == Escaped;
-            unformed |= element == Unformed;
             if (element >= this.loanBase && this.loans[element - this.loanBase] is { Direct: true } loan)
             {
                 direct = true;
@@ -311,7 +323,7 @@ internal sealed partial class MirBorrows
             }
         }
 
-        if (ReachesE(escaped, unformed, direct))
+        if (this.ReachesE(set, direct))
         {
             this.refs.Add((Escaped, -1, null));
         }

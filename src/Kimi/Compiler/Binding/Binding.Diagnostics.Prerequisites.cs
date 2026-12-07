@@ -271,7 +271,7 @@ public sealed partial class Binding
     // The recorder's two readers: a node the running pass has an entry for (ForeignEntry) reads the entry, any other node its columns, so
     // a node of another module that the pass never wrote reads the state its own pass left (for a library node, the library's final state).
     private BindingState RecordedState(Koto node)
-        => this.IndexOfForeign(node) is var i and >= 0 ? this.foreignFailures[i].State : node.BindingState;
+        => this.IndexOfForeign(node) is var i and >= 0 ? this.foreignFailures[i].State : HirTables.State(node);
 
     private BindingFailure RecordedFailure(Koto node)
         => this.IndexOfForeign(node) is var i and >= 0 ? this.foreignFailures[i].Failure : node.BindingFailure;
@@ -282,7 +282,7 @@ public sealed partial class Binding
     {
         if (this.pass.Binds(node.SyntaxOwner))
         {
-            node.BindingState = state;
+            HirTables.WriteState(node, state);
         }
         else
         {
@@ -344,7 +344,7 @@ public sealed partial class Binding
         if (i < 0)
         {
             i = this.foreignFailures.Count;
-            this.foreignFailures.Add((node, node.BindingState, node.BindingState, node.BindingFailure));
+            this.foreignFailures.Add((node, HirTables.State(node), HirTables.State(node), node.BindingFailure));
         }
 
         return ref CollectionsMarshal.AsSpan(this.foreignFailures)[i];
@@ -489,7 +489,7 @@ public sealed partial class Binding
         if (this.pass.Binds(node.SyntaxOwner))
         {
             var top = node;
-            while (top.Parent is { BindingState: BindingState.Resolved } parent && this.BuiltOn(parent, top))
+            while (top.Parent is { } parent && HirTables.State(parent) == BindingState.Resolved && this.BuiltOn(parent, top))
             {
                 top = parent;
             }
@@ -595,7 +595,7 @@ public sealed partial class Binding
     {
         var from = this.consultationStart;
         var reads = this.consulted.Count - from;
-        if (reads != 0 && !this.consultationHeld && node.BindingState != BindingState.Resolved)
+        if (reads != 0 && !this.consultationHeld && HirTables.State(node) != BindingState.Resolved)
         {
             this.Rest(node, RestRole.Read, CollectionsMarshal.AsSpan(this.consulted).Slice(from, reads));
         }

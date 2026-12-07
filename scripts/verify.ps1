@@ -1,7 +1,7 @@
 # Kimigayo verification entry point. Evidence goes to artifacts/verify/<timestamp>-<mode>[-<name>]/.
 #
 # Unit mode (per implementation unit): Kimi + tests Release build with warnings as errors, the selected xUnit
-# classes/methods joined with the common compiler checks (ArchitectureRulesTest),
+# classes/methods joined with the common compiler checks (ArchitectureRulesTest; these alone when nothing is selected),
 # then native O0/O2 execution of the fixtures those tests regenerated and the selected milestone harnesses.
 #   ./scripts/verify.ps1 -Class XunitTest.ForeignEmissionTest -Fixtures 'ForeignPointer*.ll'
 #   ./scripts/verify.ps1 -Class XunitTest.IterationAdapterTest -Fixtures 'IterationAdapter*.ll','LendingIterator*.ll'
@@ -61,9 +61,12 @@ if ($Mode -eq 'Session' -and $Class.Count + $Method.Count -gt 0) { throw 'Sessio
 . (Join-Path $PSScriptRoot 'verification-native.ps1')
 $requestedClass = @($Class | ForEach-Object { ConvertTo-KimiTestPattern $_ })
 $requestedMethod = @($Method | ForEach-Object { ConvertTo-KimiTestPattern $_ -Method })
-$Class = @(Join-KimiCommonTestSelections $requestedClass)
-$Method = @(Join-KimiCommonTestSelections $requestedMethod -Method)
 $Mode = if ($Mode -eq 'Session') { 'Session' } else { 'Unit' } # summary.json records the canonical spelling.
+if ($Mode -eq 'Unit') {
+    $selection = Join-KimiCommonTestSelections $requestedClass $requestedMethod $TestPurpose
+    $Class = $selection.Class
+    $Method = $selection.Method
+}
 $repo = Split-Path -Parent $PSScriptRoot
 $buildTarget = if ($Mode -eq 'Session') { 'Kimigayo.slnx' } else { 'tests/xUnitTest/xUnitTest.csproj' }
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss-fff')
@@ -258,9 +261,8 @@ if (-not $failed -and $VerifyToolchain) {
     Add-Step 'development toolchain check' $checked $log $timer.Elapsed.TotalSeconds
     $toolchainVerification = if ($ok -and $checked) { 'passed' } else { 'failed' }
 }
-$runsTests = $Mode -eq 'Session' -or $hasTestSelection -or $TestPurpose -ne 'All'
-if (-not $failed -and $runsTests -and $Mode -eq 'Unit') { Test-Selection $Configuration $filters }
-if (-not $failed -and $runsTests) { Invoke-Tests $Configuration $filters $(if ($Mode -eq 'Session') { 'full' } else { 'focused' }) }
+if (-not $failed -and $Mode -eq 'Unit') { Test-Selection $Configuration $filters }
+if (-not $failed) { Invoke-Tests $Configuration $filters $(if ($Mode -eq 'Session') { 'full' } else { 'focused' }) }
 
 if (-not $failed -and $DiagnosticSnapshot) {
     $timer = Start-Step "diagnostic snapshot $Configuration"

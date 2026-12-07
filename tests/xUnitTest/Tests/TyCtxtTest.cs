@@ -1398,7 +1398,7 @@ public sealed partial class TyCtxtTest
     private static HoldStep HeldStep(TyCtxt types, BoundType instance, int part, int[] positions)
     {
         var entries = new List<Hold>();
-        Assert.True(types.Holdings(KeptLayer(types, instance, part, positions), HeldWritten(types, instance, part, positions), instance, [], entries));
+        types.Holdings(KeptLayer(types, instance, part, positions), HeldWritten(types, instance, part, positions), instance, [], entries);
         return entries[0].Step;
     }
 

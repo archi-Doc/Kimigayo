@@ -290,7 +290,7 @@ public sealed partial class Binding
     // until a `let` declaration fixes it (SPEC 15.4.4); the premises the call's judgment visits over it, the waiting part's fit
     // included, are that region's bounds, recorded on its row (a result-only `s` of `constant() -> ref/i32 during s`, one only a default
     // names, the Origins only a join's or an aggregate's `.None` leaves name), and whether it has a candidate (SPEC 15.3.6) is read
-    // from those bounds: one with none recorded has none. One that a `let` declaration fixes (LocalRegion.FixedByDeclaration) is no
+    // from those bounds: one with none recorded has none. One that a `let` declaration or its call fixes (LocalRegion.FixedBy) is no
     // call region still forming (OriginClasses' FormingCallRegion), so a Closure body that carries it reads it through those bounds, or
     // as a fixed Origin with no premise where none is recorded (15.6.5).
     // It needs no annotation and is never replaced by static. It is the call's open region (CallRegion); the input Origins are opened
@@ -330,8 +330,11 @@ public sealed partial class Binding
     // the existence walks HasLocalRegion and HasRegionBounds): a nested query has its own frame (Binding.TypeMemo's invariant), so the
     // nesting changes no answer; no memo (the window's RP8 Bind reading decides whether one is needed).
     private bool CallRegionComplete(BoundOrigin region)
-        => IsCallRegion(region) && region.Binder is { BoundType: { } result } && !this.HasRecordedBound(region) &&
+    {
+        var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
+        return IsCallRegion(region) && result is not null && !this.HasRecordedBound(region) &&
             this.OccurrenceVariance(result, region, null, this) == OriginVariance.Covariant;
+    }
 
     // SPEC 15.8.2, 15.6.4, 15.3.6 (B1; DECISIONS BU-104): a value call's instance of its callee Closure's call result atom, the per-call
     // result Origin P8 publishes where a source was left out: a region of the calling body that only the call's result names, so with no

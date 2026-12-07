@@ -80,7 +80,7 @@ public sealed partial class Binding
     /// <returns>Whether a valid construction was selected in the latest pass.</returns>
     public bool TryGetEnumConstruction(Koto use, out BoundEnumConstruction? construction)
     {
-        if (use.BindingState == BindingState.Resolved && this.enumConstructions.TryGetValue(use, out var plan) && plan.IsValid)
+        if (HirTables.State(use) == BindingState.Resolved && this.enumConstructions.TryGetValue(use, out var plan) && plan.IsValid)
         {
             construction = plan;
             return true;
@@ -154,7 +154,7 @@ public sealed partial class Binding
             type = FormedByPath(qualifier, symbol) ? this.ConstructionTargetType(qualifier, symbol, scope, supplied) : supplied ?? symbol.Type;
         }
 
-        qualifier.BoundSymbol = symbol;
+        HirTables.WriteSymbol(qualifier, symbol);
         return Complete(qualifier, type);
     }
 
@@ -165,7 +165,7 @@ public sealed partial class Binding
     // inferredConstructionTargets (C3).
     private BoundType? QualifiedEnumAt(Koto qualifier, BindingSymbol symbol, BoundType expected)
     {
-        var published = qualifier.BoundType;
+        var published = HirTables.TypeOf(qualifier);
         if (!OmitsOwnList(qualifier, symbol) || this.SuppliedOwner(symbol, expected) is not { } supplied)
         {
             return published;
@@ -213,7 +213,8 @@ public sealed partial class Binding
         }
 
         var name = (IdentifierNameKoto)reference.Operands[0];
-        reference.BoundSymbol = name.BoundSymbol = member;
+        HirTables.WriteSymbol(name, member);
+        HirTables.WriteSymbol(reference, member);
         Complete(name, BoundType.Unit);
         return member;
     }
@@ -245,15 +246,15 @@ public sealed partial class Binding
     {
         var enumeration = symbol.EnumCase!;
         var payload = enumeration.Payload;
-        if (!EnumArityMatches(payload.Length, call) || symbol.Declaration.BindingState == BindingState.Invalid ||
-            enumeration.Owner.Declaration.BindingState == BindingState.Invalid || (reference is MemberAccessKoto member && this.MemberSideOf(member) != MemberSide.Type))
+        if (!EnumArityMatches(payload.Length, call) || HirTables.State(symbol.Declaration) == BindingState.Invalid ||
+            HirTables.State(enumeration.Owner.Declaration) == BindingState.Invalid || (reference is MemberAccessKoto member && this.MemberSideOf(member) != MemberSide.Type))
         {
             return false;
         }
 
         for (var i = 0; i < payload.Length; i++)
         {
-            if (call!.GetArgumentLabel(i) is not null || payload[i].BoundType is null)
+            if (call!.GetArgumentLabel(i) is not null || HirTables.TypeOf(payload[i]) is null)
             {
                 return false;
             }
@@ -272,7 +273,7 @@ public sealed partial class Binding
     {
         var enumeration = target.Case.EnumCase!;
         var declaration = (EnumKoto)enumeration.Owner.Declaration;
-        var slots = declaration.BoundSymbol!.Schema!.GenericSlots.Count;
+        var slots = HirTables.Symbol(declaration)!.Schema!.GenericSlots.Count;
         if (target.Owner is { } owner)
         {
             for (var i = 0; i < Math.Min(slots, owner.Components.Count); i++)
@@ -298,7 +299,7 @@ public sealed partial class Binding
             {
                 if (frame.Types[i] is null)
                 {
-                    frame.SetType(i, this.types.OpenSlot(declaration.BoundSymbol.Schema.GenericSlots[i].Symbol, this.infer.OwnerCount));
+                    frame.SetType(i, this.types.OpenSlot(HirTables.Symbol(declaration)!.Schema!.GenericSlots[i].Symbol, this.infer.OwnerCount));
                 }
             }
 
@@ -318,7 +319,7 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < Math.Min(declaration.BoundSymbol.Schema.Origins.Count, supplied.Count); i++)
+        for (var i = 0; i < Math.Min(HirTables.Symbol(declaration)!.Schema!.Origins.Count, supplied.Count); i++)
         {
             origins[i] = supplied[i];
         }
@@ -349,8 +350,8 @@ public sealed partial class Binding
         var target = reference switch
         {
             SyntaxFormKoto { Akind: KotoKind.InferredCase } contextual when this.CaseAt(contextual, scope, result, out _) is { } member => new ConstructionTarget(member, result),
-            MemberAccessKoto { BoundSymbol.EnumCase: not null } qualified when qualified.Left.BoundSymbol is { } enumeration =>
-                new ConstructionTarget(qualified.BoundSymbol!, this.QualifiedEnumAt(qualified.Left, enumeration, result)),
+            MemberAccessKoto qualified when HirTables.Symbol(qualified) is { EnumCase: not null } && HirTables.Symbol(qualified.Left) is { } enumeration =>
+                new ConstructionTarget(HirTables.Symbol(qualified)!, this.QualifiedEnumAt(qualified.Left, enumeration, result)),
             _ => default(ConstructionTarget?),
         };
         var query = this.BeginSelectionQuery(); // A payload's fit may defer an acquisition or query its own parts.
@@ -448,8 +449,8 @@ public sealed partial class Binding
 
         var owner = target.Owner;
         var inferred = reference is MemberAccessKoto qualified && this.inferredConstructionTargets.Contains(qualified.Left);
-        var slots = declaration.BoundSymbol!.Schema!.GenericSlots.Count;
-        var originCount = declaration.BoundSymbol.Schema.Origins.Count;
+        var slots = HirTables.Symbol(declaration)!.Schema!.GenericSlots.Count;
+        var originCount = HirTables.Symbol(declaration)!.Schema!.Origins.Count;
         var frame = this.infer.Rent(slots, use, scope);
         var origins = this.originScratch.Rent(originCount);
         var operations = this.argumentOperationScratch.Rent(count);
@@ -592,7 +593,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.RequireInputPremises(source, payload[done].BoundType!, operations[done].ParameterType!, adapted[done], rows[done].Contribution, solution.OriginInference);
+                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, operations[done].ParameterType!, adapted[done], rows[done].Contribution, solution.OriginInference);
                 }
             }
 
@@ -634,7 +635,8 @@ public sealed partial class Binding
                 Complete(((MemberAccessKoto)reference).Left, result);
             }
 
-            use.BoundSymbol = reference.BoundSymbol = symbol;
+            HirTables.WriteSymbol(reference, symbol);
+            HirTables.WriteSymbol(use, symbol);
             Complete(reference, result);
             return Complete(use, result);
         }
@@ -667,7 +669,7 @@ public sealed partial class Binding
         for (var i = 0; i < payload.Length; i++)
         {
             // Before any evidence the frame holds exactly the fixed bindings, an open slot unbound: a payload is settled when they complete it.
-            if (solution.FrameType(payload[i].BoundType!) is { } fixedType &&
+            if (solution.FrameType(HirTables.TypeOf(payload[i])!) is { } fixedType &&
                 !this.LacksImage(fixedType, solution.SlotOwner, solution.Origins.Slice(0, solution.OriginCount)))
             {
                 settled.Add(i);
@@ -734,7 +736,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < payload.Length && unsolved.IsEmpty; i++)
             {
-                var taken = this.TakeWaiting(PartAt(solution.Call, i), payload[i].BoundType!, solution.SlotOwner, solution);
+                var taken = this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, solution);
                 this.PublishAwaiting(PartAt(solution.Call, i)); // The take bound parts of the payload's tree (DECISIONS R7-M189).
                 if (!taken)
                 {
@@ -766,6 +768,7 @@ public sealed partial class Binding
         }
 
         // A selection's solve never fails (SolveOriginInference with `select`); the payload walk and the Type-formation check judge it.
+        this.CollectDeclaredRelations(inference, null);
         _ = this.SolveOriginInference(inference, solution.Origins, solution.Inputs, slotValues, select: true);
     }
 
@@ -779,7 +782,7 @@ public sealed partial class Binding
         var inferred = true;
         for (var i = 0; inferred && i < payload.Length; i++)
         {
-            inferred = settled.Contains(i) || solution.InferArgument(payload[i].BoundType!, PartAt(solution.Call, i), late);
+            inferred = settled.Contains(i) || solution.InferArgument(HirTables.TypeOf(payload[i])!, PartAt(solution.Call, i), late);
         }
 
         for (var p = ownTypes; inferred && p < this.ownTypes.Count; p++)
@@ -934,8 +937,8 @@ public sealed partial class Binding
             this.CompleteEnumOrigins(use, plan);
 
             // SPEC 23.1.2: a construction of a Case whose declaration, enum or declaration context failed has that failed node as its input.
-            if ((plan.Case.Symbol.Declaration.BindingState != BindingState.Resolved ? plan.Case.Symbol.Declaration
-                : plan.Case.Owner.Declaration.BindingState != BindingState.Resolved ? plan.Case.Owner.Declaration
+            if ((HirTables.State(plan.Case.Symbol.Declaration) != BindingState.Resolved ? plan.Case.Symbol.Declaration
+                : HirTables.State(plan.Case.Owner.Declaration) != BindingState.Resolved ? plan.Case.Owner.Declaration
                 : this.InvalidDeclarationContextCause(plan.Case.Owner.Declaration)) is { } failed)
             {
                 plan.IsValid = false;
@@ -1019,9 +1022,9 @@ public sealed partial class Binding
 
                 // A resting construction forms no result (DECISIONS BU-96 amended; whether it publishes one is PLAN G495's), so only a
                 // published result Type is rewritten.
-                if (use.BoundType is not null)
+                if (HirTables.TypeOf(use) is not null)
                 {
-                    use.BoundType = type;
+                    HirTables.WriteMeaning(use, type);
                 }
             }
             finally

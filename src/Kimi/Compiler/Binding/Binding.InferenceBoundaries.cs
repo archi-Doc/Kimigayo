@@ -130,7 +130,7 @@ public sealed partial class Binding
                 var linked = false;
                 for (var h = 0; !linked && boundary.Contains(g) && slots[g] is not LengthParameterKoto && h < slots.Count; h++)
                 {
-                    linked = !boundary.Contains(h) && slots[h] is not LengthParameterKoto && read.SamePart(slots[g].BoundSymbol!.Type!, slots[h].BoundSymbol!.Type!);
+                    linked = !boundary.Contains(h) && slots[h] is not LengthParameterKoto && read.SamePart(HirTables.Symbol(slots[g])!.Type!, HirTables.Symbol(slots[h])!.Type!);
                 }
 
                 if (boundary.Contains(g) && !linked)

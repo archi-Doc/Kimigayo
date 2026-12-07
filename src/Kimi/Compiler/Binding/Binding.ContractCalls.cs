@@ -62,26 +62,15 @@ public sealed partial class Binding
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
 
-        // SPEC 8.7.4: PrimitiveInteger implies Position, whose requirement is called through an integer Type parameter, and the
-        // arithmetic Contract whose method is the member's name, a numeric witness under generic evidence; concrete integers gain no
-        // members. SPEC 8.3.3 (G1406-56 (i)): the PrimitiveInteger judgment is asked only where its answer adds a member of the name,
-        // so a lookup whose result cannot depend on it rests on no answer of it. Temporary: this clause names Position apart from
-        // PrimitiveIntegerSupplies until PLAN G776 decides the member calls an entailed built-in conformance gives; it then reads
-        // that list or goes.
-        var positional = this.Library.Position.Contract is { } position ? Named(position) : null;
-        KimiDeclarationId? arithmetic = null;
-        for (var id = KimiDeclarationId.Addable; id <= KimiDeclarationId.RemainderProvider && arithmetic is null; id++)
-        {
-            arithmetic = name == ArithmeticContractSyntax.Method(id) ? id : null;
-        }
-
-        if ((positional is not null || arithmetic is not null) && this.IsGenericInteger(type, scope, member))
+        // SPEC 8.7.4: PrimitiveInteger implies Position, whose requirement is called through an integer Type parameter; concrete integers
+        // gain no members; the arithmetic Contracts are its refinement parents, each read on its own premise row above (SPEC 8.4.3, 8.6.4).
+        // SPEC 8.3.3 (G1406-56 (i)): the PrimitiveInteger judgment is asked only where its answer adds a member of the name, so a lookup
+        // whose result cannot depend on it rests on no answer of it. Temporary: this clause names Position apart from
+        // PrimitiveIntegerSupplies until PLAN G776 decides the member calls an entailed built-in conformance gives; it then reads that
+        // list or goes.
+        if (this.Library.Position.Contract is { } position && Named(position) is { } positional && this.IsGenericInteger(type, scope, member))
         {
             Add(positional);
-            if (arithmetic is { } id)
-            {
-                Add(Named(this.ArithmeticReference(id, type).Contract!));
-            }
         }
 
         // Expand the proved contracts of this referenced receiver only, as for an explicit associated
@@ -202,7 +191,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < InputCount(binder) && i < inputs.Length; i++)
         {
-            if (InputType(binder, i)?.BoundType?.Origin is { BorrowCondition: { } selector } &&
+            if (InputType(binder, i) is { } inputType && HirTables.TypeOf(inputType)?.Origin is { BorrowCondition: { } selector } &&
                 ContainerSlot(CallSlotOwner(binder), selector) is var slot && slot >= 0 && slot < arguments.Length &&
                 arguments[slot] is { } binding && !this.HasOuterSlot(binding))
             {

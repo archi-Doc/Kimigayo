@@ -285,7 +285,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
             // own Types and lengths (SPEC 8.6.3): the item keeps the call's substitution in the view, here alone its Self and its
             // reference taking their case Types, without the Origins A4 never reads (InView).
             var reference = subst.Declaring is { } declaring ? cases.Type(declaring) : null;
-            this.Item(self, Requires, callee.Symbol, callee.Contract, types.InView(subst, self, reference));
+            this.Item(new(self, Requires, callee.Symbol, callee.Contract, types.InView(subst, self, reference)));
         }
         else if (callee.Kind is MirCalleeKind.Requirement or MirCalleeKind.Virtual)
         {
@@ -298,7 +298,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
             var type = cases.TypeOf(terminator.Operand);
             _ = TyCtxt.Layer(type, out var callable, out _);
             var signature = body.Consts[callee.Arg].Type; // The signature the call selected (MirCallee), as Binding states it.
-            this.Item(callable, (byte)(1 + (int)(type.SafeReferent is not null ? type.Semantics : SemanticsKind.Owner)), signature: signature);
+            this.Item(new(callable, (byte)(1 + (int)(type.SafeReferent is not null ? type.Semantics : SemanticsKind.Owner)), null, Signature: signature));
             if (callable is { IsAbstract: true })
             {
                 this.Given(body, terminator);
@@ -311,7 +311,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         }
         else if (callee.Arg == (int)IntrinsicId.DestroyValues)
         {
-            this.Item(cases.Type(callee.Subst!.Types[0]!), Drop); // SPEC 4.9.7: the values of its Type argument.
+            this.Item(new(cases.Type(callee.Subst!.Types[0]!), Drop, null)); // SPEC 4.9.7: the values of its Type argument.
         }
     }
 
@@ -323,12 +323,12 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         {
             if (row.Runs is { } requirement)
             {
-                this.Item(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement));
+                this.Item(new(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement)));
             }
 
             for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
             {
-                this.Item(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop);
+                this.Item(new(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop, null));
             }
 
             if (row.Calls >= 0)
@@ -336,7 +336,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
                 // SPEC 4.9.6, 8.11.4: the row's Callable input, called through a shared borrow of the actual argument with its one
                 // signature (its destruction is a Destroys slot).
                 var signature = this.CallsSignature(symbol, subst, row.Calls);
-                this.Item(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, signature: signature);
+                this.Item(new(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, null, Signature: signature));
             }
 
             return;
@@ -399,7 +399,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
             }
             else if (leaf.Kind == ComparisonKind.Requirement)
             {
-                this.Item(leaf.Type, Requires, leaf.Target, contract);
+                this.Item(new(leaf.Type, Requires, leaf.Target, contract));
             }
             else
             {
@@ -469,7 +469,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         var group = program.Drops.Group(body.Ordinal, block, view);
         if (group < 0)
         {
-            this.Item(type, Drop);
+            this.Item(new(type, Drop, null));
             return;
         }
 
@@ -481,7 +481,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         {
             if (step.Kind is MirDropStepKind.Whole or MirDropStepKind.Run)
             {
-                this.Item(step.Type, Drop);
+                this.Item(new(step.Type, Drop, null));
             }
         }
 
@@ -495,20 +495,20 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         {
             if (operand.Kind == MirOperandKind.Move)
             {
-                this.Item(cases.TypeOf(operand), Drop);
+                this.Item(new(cases.TypeOf(operand), Drop, null));
             }
         }
     }
 
-    private void Item(BoundType? type, byte kind, BindingSymbol? requirement = null, BindingSymbol? contract = null, Subst? call = null, BoundType? signature = null)
+    private void Item(in Atom atom)
     {
-        if (type is null)
+        if (atom.Type is null)
         {
             this.found |= Deep; // A published row's parameter past Binding's storage bound (Below).
             return;
         }
 
-        this.writing.Add(new Atom(type, kind, requirement, contract, call, signature));
+        this.writing.Add(atom);
     }
 
     private void AddEdge(MirBody callee, Subst? subst) => this.writing.Add(new Edge(callee.Ordinal, this.Views(callee, subst), subst));
@@ -538,7 +538,8 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
 
     /// <summary>An atom of a summary or a local input: a Type and a kind (<see cref="Drop"/>, 1 + a call's receiver, or
     /// <see cref="Requires"/> with its requirement and the Contract reference its call recorded).</summary>
-    /// <param name="Type">The Type.</param>
+    /// <param name="Type">The Type; null for an unsited input, a published row's parameter past Binding's storage bound (Below). A
+    /// stored atom is sited (Item checks it), so its readers read it as non-null.</param>
     /// <param name="Kind">The kind.</param>
     /// <param name="Requirement">The requirement of a <see cref="Requires"/> atom.</param>
     /// <param name="Contract">The Contract reference the requirement's call recorded (<see cref="MirCallee.Contract"/>; a published row's
@@ -550,7 +551,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     /// <param name="Signature">The signature of a call through its Type (a kind 1 + a receiver; SPEC 8.11.4): the one the call selected
     /// (<see cref="MirCallee"/>'s TypeToken) or a published row's Callable input's (<see cref="TyCtxt.CallsSignature"/>), whose premises'
     /// bounds the call uses on an abstract Type; null for any other kind.</param>
-    internal readonly record struct Atom(BoundType Type, byte Kind, BindingSymbol? Requirement, BindingSymbol? Contract = null, Subst? Call = null, BoundType? Signature = null);
+    internal readonly record struct Atom(BoundType? Type, byte Kind, BindingSymbol? Requirement, BindingSymbol? Contract = null, Subst? Call = null, BoundType? Signature = null);
 
     // A call of a body: the callee's ordinal, the views its substitution selects under the caller's view and the substitution: the call's;
     // null for a body entered in every view (the initializer of a static with several slots, Initialize); the identity (TyCtxt.Identity) for the callee's own Types read in the

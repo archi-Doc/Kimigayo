@@ -101,7 +101,7 @@ public sealed partial class Binding
         this.candidateTrials++;
         try
         {
-            verdict = kind == PartKind.Call && node is InvocationKoto call && CheckedCallee(call, out _).BoundSymbol?.EnumCase is null
+            verdict = kind == PartKind.Call && node is InvocationKoto call && HirTables.Symbol(CheckedCallee(call, out _))?.EnumCase is null
                 ? this.SelectCallAt(call, type, scope) : this.FitConstructionAt(node, type, scope);
         }
         finally

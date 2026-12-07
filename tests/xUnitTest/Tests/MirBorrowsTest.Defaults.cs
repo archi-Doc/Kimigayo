@@ -991,7 +991,7 @@ public sealed partial class MirBorrowsTest
             Problems(c, program, DefaultCodes));
     }
 
-    // Round 20's group State (2e-D §5; draft/Sketches/A5 Step 0/prototype.md, round 20): the mutable statics counter and other; poke borrows
+    // Round 20's group State (2e-D §5; docs/archive/Sketches/A5 Step 0/prototype.md, round 20): the mutable statics counter and other; poke borrows
     // its argument exclusively, touch writes counter (A4's key), peek and peekCount read it. Templates: add's default pokes counter (PLAN
     // G171; addOther and addRead the disjoint and read-only twins, Counter.add the effect form), f's omits g's (§4 row 1), f2 keeps its own
     // Loan across g's copy (row 2), g5 and add5 conflict inside themselves (r before the poke),

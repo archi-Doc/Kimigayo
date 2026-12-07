@@ -28,7 +28,7 @@ public sealed partial class Binding
             var entry = literal.Entries[i];
             var actualKey = this.RequireAtPosition(entry.Key, scope, expected.Components[0]);
             var actualValue = this.RequireAtPosition(entry.Value, scope, expected.Components[1]);
-            if (actualKey is null || actualValue is null || entry.Key.BindingState == BindingState.Invalid || entry.Value.BindingState == BindingState.Invalid)
+            if (actualKey is null || actualValue is null || HirTables.State(entry.Key) == BindingState.Invalid || HirTables.State(entry.Value) == BindingState.Invalid)
             {
                 complete = false;
                 continue;
@@ -55,7 +55,7 @@ public sealed partial class Binding
         for (var i = 0; i < literal.Entries.Count; i++)
         {
             var syntax = literal.Entries[i].Key;
-            if (syntax.BoundType is { } actual && this.TryDictionaryLiteralKey(syntax, actual, scope, out var constant) && !this.dictionaryLiteralKeys.Add(constant))
+            if (HirTables.TypeOf(syntax) is { } actual && this.TryDictionaryLiteralKey(syntax, actual, scope, out var constant) && !this.dictionaryLiteralKeys.Add(constant))
             {
                 this.Fail(syntax, BindingFailure.DuplicateDictionaryKey);
                 complete = false;

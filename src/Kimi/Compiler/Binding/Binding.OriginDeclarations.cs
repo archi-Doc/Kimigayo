@@ -403,7 +403,7 @@ public sealed partial class Binding
 
         bool Pending(Koto syntax) => syntax switch
         {
-            IdentifierNameKoto name => declaration.Set(name.IdentifierName) is { BoundType: null },
+            IdentifierNameKoto name => declaration.Set(name.IdentifierName) is { } occurrence && HirTables.TypeOf(occurrence) is null,
             ParenthesizedKoto parentheses => Pending(parentheses.Operand),
             MemberAccessKoto member => Pending(member.Left),
             BinaryKoto binary => Pending(binary.Left) || Pending(binary.Right),
@@ -450,7 +450,7 @@ public sealed partial class Binding
                     this.Fail(annotation, BindingFailure.Duplicate);
                 }
 
-                if (owner is VariableKoto and not PropertyKoto && owner.BoundSymbol is { } local)
+                if (owner is VariableKoto and not PropertyKoto && HirTables.Symbol(owner) is { } local)
                 {
                     local.Scope.OriginSets ??= new(StringComparer.Ordinal);
                     if (!local.Scope.OriginSets.TryAdd(label, annotation))
@@ -620,7 +620,7 @@ public sealed partial class Binding
 
     private BoundType? BindOriginSetType(TypeSemanticsKoto syntax, BindingScope scope)
     {
-        if (syntax.BoundType is { } known)
+        if (HirTables.TypeOf(syntax) is { } known)
         {
             return known;
         }
@@ -712,7 +712,7 @@ public sealed partial class Binding
             else
             {
                 declaration.Forming.Relations.Add(new(a, b, clause.IsEquality, clause));
-                clause.BindingState = BindingState.Resolved;
+                HirTables.WriteState(clause, BindingState.Resolved);
             }
         }
 
@@ -817,7 +817,7 @@ public sealed partial class Binding
     // equality the equality composes).
     private BoundOrigin FixedRegion(Koto local, BoundOrigin pending, BoundOrigin value, int slot)
     {
-        var row = (local as VariableKoto)?.TypeKoto?.BoundType is { } type ? this.OccurrenceVariance(type, pending, null, this) : OriginVariance.Unused;
+        var row = (local as VariableKoto)?.TypeKoto is { } annotation && HirTables.TypeOf(annotation) is { } type ? this.OccurrenceVariance(type, pending, null, this) : OriginVariance.Unused;
         var region = this.LocalRegionSlot(local, slot, row == OriginVariance.Unused ? OriginVariance.Invariant : row);
         var published = this.PublishRegionValue(region, value, local);
         published.Equality = !this.ReadsLetValue(value, local);
@@ -856,7 +856,7 @@ public sealed partial class Binding
             }
 
             BoundOrigin? completed;
-            if (quantified && declaration.Owner.BoundSymbol is { } symbol)
+            if (quantified && HirTables.Symbol(declaration.Owner) is { } symbol)
             {
                 var slots = symbol.AggregateInputOrigins ??= new();
                 completed = null;
@@ -1064,9 +1064,9 @@ public sealed partial class Binding
             }
 
             var declaration = this.Declaration!;
-            if (node.BoundType is { } type)
+            if (HirTables.TypeOf(node) is { } type)
             {
-                node.BoundType = binding.RewriteOrigins(type, declaration);
+                HirTables.WriteMeaning(node, binding.RewriteOrigins(type, declaration));
             }
 
             if (HirTables.Meaning(node) is BoundOrigin origin)
@@ -1079,7 +1079,7 @@ public sealed partial class Binding
                 }
             }
 
-            if (node.BoundSymbol is { Type: { } symbolType } symbol && ReferenceEquals(symbol.Declaration, node))
+            if (HirTables.Symbol(node) is { Type: { } symbolType } symbol && ReferenceEquals(symbol.Declaration, node))
             {
                 symbol.Type = binding.RewriteOrigins(symbolType, declaration);
             }

@@ -69,10 +69,10 @@ internal sealed class BoundFormatting(Koto root)
 
         plan.Pin = new(target, declaringType, null, Unrestricted: false, plan.PinnedTypes(typeArguments), null) { PreparedType = preparedType };
         arguments.CopyTo((Koto[])call.ArgumentNodes);
-        call.BindingState = BindingState.Unvisited;
+        HirTables.WriteState(call, BindingState.Unvisited);
         binding.ClearFailure(call);
         HirTables.WriteMeaning(call, null);
-        call.BoundSymbol = null;
+        HirTables.WriteSymbol(call, null);
         HirTables.WriteErasedType(call, null);
         return call;
 
@@ -151,22 +151,22 @@ public sealed partial class Binding
 
         plan.Outcome = this.FormattingCall(syntax, KimiDeclarationId.WriterStatus, [], 0, writer, [], scope, writerType);
         Complete(source.Method!, BoundType.Unit); // The written $tryWrite.
-        Complete(source, plan.Outcome.BoundType);
-        return Complete(syntax, valid ? plan.Outcome.BoundType : null);
+        Complete(source, HirTables.TypeOf(plan.Outcome));
+        return Complete(syntax, valid ? HirTables.TypeOf(plan.Outcome) : null);
     }
 
     private BoundType? BindInterpolation(InterpolatedStringKoto syntax, BindingScope scope)
     {
         var plan = BoundFormatting.Begin(syntax);
         plan.Heap = this.FormattingCall(syntax, KimiDeclarationId.TextHeap, [], 0, BoundType.ISize, [], scope);
-        if (plan.Heap.BoundType is not { } bufferType)
+        if (HirTables.TypeOf(plan.Heap) is not { } bufferType)
         {
             return Complete(syntax, null);
         }
 
         var bufferBorrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [bufferType], origin: this.OriginAtom(plan.Heap, OriginKind.Projection, 0));
         plan.Adapter = this.FormattingCall(syntax, KimiDeclarationId.TextWriter, [], 0, bufferBorrow, [], scope);
-        if (plan.Adapter.BoundType is not { } writerType)
+        if (HirTables.TypeOf(plan.Adapter) is not { } writerType)
         {
             return Complete(syntax, null);
         }
