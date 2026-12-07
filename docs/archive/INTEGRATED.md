@@ -1635,6 +1635,8 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
 - Revision 162 (2026-12-07, plan §14; R7-Y4 k0-k5 landed, Q-1133, W-507): §5.1's Y4 row: k0-k2, k0b and k3-k5 move from open to
   landed; semantic reads go through HirTables' accessors and a declared input's declaration-side reads through ParameterOf. No SPEC
   or IMPL text. Nothing frozen.
+- Revision 163 (2026-12-07, plan §14; R7-E6 checked and closed, W-509): §5.1's E6 row: done; DIAGNOSTICS's one spelling of the
+  ControlFlow partition aligned. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
