@@ -23861,9 +23861,9 @@ Closure row of `MirCases.Branch`).
     closing), `TypeMismatch_Kd` +2, `Unsupported_Kd` -1. Kept: u1-b1x-da (V; `Filled`'s guard), u1-b1, u1-b1l, u1-b1o, u1-b1v (V).
 
 - **R7-M265 A published position reads every weakest case, each value read in turn; a declared Type's or held slot's occurrences name
-  their cases (PLAN G1801 (5), (11), (12))** (Middle with the Front; 2026-12-0x; Major, class 1 under rev 69; Q-1142, D-1767; design
+  their cases (PLAN G1801 (5), (11), (12))** (Middle with the Front; 2026-12-07; Major, class 1 under rev 69; Q-1142, D-1767; design
   `artifacts/units/r5-case-f/design.md` r1.1, its recheck ACCEPT WITH CONDITIONS (`recheck-r11.md`), F's C6 CONSENT WITH CONDITIONS
-  (`f-consent-c6.md`), M's rulings 1-6; <commit>) SPEC 8.15.2, 15.3.4, 15.3.5, 15.3.6, 15.8.2, 23.1.2. Amends R7-M251 and R7-M259.
+  (`f-consent-c6.md`), M's rulings 1-6; 45fc6ef1c) SPEC 8.15.2, 15.3.4, 15.3.5, 15.3.6, 15.8.2, 23.1.2. Amends R7-M251 and R7-M259.
   - **Rule A (OriginDeclarations' walk).** PairOccurrences is `(Unconditional, Layers)`: a short immutable list of pair layers, one per
     binder (PairLayer), with neither Many nor Unread. WeakestCases returns `(Bits, Zero)`, every weakest case. Through a declared Type's
     Origin argument the walk reads the declaration's published **OriginParameter.Occurrence** (a schema column of the requirement fixed
@@ -23918,7 +23918,7 @@ Closure row of `MirCases.Branch`).
     OpenOrigins, Retention.Atoms, LocalRegions.Types) and OccurrenceOf's (OccurrenceVariance's readers, HeldSlotOccurrence); the walk
     makes a PairLayer per pair binder per group, where dev's First/Second struct made none. PositionValue: k reads and at most k² SameIn
     per (region, weakest set), memoized (k at most the body's pair binders plus one). The fixed point joins one more SlotRequirement per
-    occurrence. RP8 rows: <RP8 run's rows and verdict>.
+    occurrence. RP8: T-W513's Bind columns, attributed per unit.
   - **New representation.** PairLayer; OriginParameter.Occurrence.
   - **Open.** A held slot and a signature-less definition: no program (rule only). A slot that phase 1 closes as Invariant keeps no
     Occurrence, so a published position through it reads no case (N5; PLAN G1801 (12) stays open for it).
