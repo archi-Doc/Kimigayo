@@ -218,7 +218,7 @@ internal sealed partial class TyCtxt
     }
 
     // The substitution that binds none of a binder's slots: its own body's.
-    internal Subst Identity(Koto binder) => this.Intern(binder.BoundSymbol!, null, null, [], [], [], []);
+    internal Subst Identity(Koto binder) => this.Intern(HirTables.Symbol(binder)!, null, null, [], [], [], []);
 
     // A call the MIR builder synthesizes, of the function serving a built-in form (R3 decision 5), or the instance an analysis enters a
     // target at: its declaring Type's instance, its Type arguments and its length arguments by slot (a direct line's Text.fixed, R8-W2;

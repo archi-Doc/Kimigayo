@@ -16,7 +16,7 @@ public sealed partial class Binding
         var valid = true;
         if (receiver)
         {
-            var slot = function.BoundSymbol!.ReceiverIndex;
+            var slot = HirTables.Symbol(function)!.ReceiverIndex;
             if (slot < 0)
             {
                 valid = false;

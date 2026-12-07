@@ -51,10 +51,6 @@ public class ExpressionPrecedenceTest
     [InlineData("-128@i8", "(-128)@i8")]
     [InlineData("+value@i64", "(+value)@i64")]
     [InlineData("*pointer@i64", "(*pointer)@i64")]
-    [InlineData("++value@i64", "(++value)@i64")]
-    [InlineData("--value@i64", "(--value)@i64")]
-    [InlineData("value++@i64", "(value++)@i64")]
-    [InlineData("value--@i64", "(value--)@i64")]
     [InlineData("not ready@bool", "(not ready)@bool")]
     [InlineData("value@i64@f64", "(value@i64)@f64")]
     [InlineData("value@i64 < limit", "(value@i64) < limit")]
@@ -239,8 +235,6 @@ public class ExpressionPrecedenceTest
     [InlineData("x@i32?\n    .foo", ".foo", "postfix suffix after an open adaptation target")]
     [InlineData("pair@(i32, u8)?.0", ".0", "postfix suffix after an open adaptation target")]
     [InlineData("a@[2 of i32]?[0]", "[0]", "postfix suffix after an open adaptation target")]
-    [InlineData("x@i64++", "++", "postfix suffix after an open adaptation target")]
-    [InlineData("x@i64--", "--", "postfix suffix after an open adaptation target")]
     [InlineData("p@P@follow", "@follow", "postfix suffix after an open adaptation target")]
     [InlineData("f(p@(P)@P(1))", "(1)", "postfix suffix after an open adaptation target")]
 
@@ -322,7 +316,6 @@ public class ExpressionPrecedenceTest
     [InlineData("a@(Array<i32>)[0]")]
     [InlineData("x@(S{k}).Item")] // F.9.4: (x@(S{k})).Item, a ClosedTarget and the value's selection.
     [InlineData("x@(i32?)[0]")]
-    [InlineData("x@(i64)++")]
     [InlineData("p@(P)@follow")]
     [InlineData("pair@ref/(i32, u8).0")]
     [InlineData("a@uniq[0]")]

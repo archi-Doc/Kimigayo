@@ -402,14 +402,15 @@ public sealed partial class MirOriginsTest
     // covariant x.s has no upper bound where s is owner (accepted before). v-owned and t1-owned-v are V guards. Lines count main last.
     // A judgment varies by case only through a region whose candidate its read takes (PLAN G1667, D; SPEC 8.15.2, 15.3.6, 8.3.3 Limits,
     // 23.1.2). Beyond the case bound one that reads a `var` region of the definition rests on its OwnershipCaseLimit_Kd (var-limit;
-    // clo-limit, through a carried region), or on the first failure the definition keeps (dup-var: Duplicate, before which CaseLimit is not
-    // recorded); each was a cause-less InvalidConstraint_Kd before. A read that is one Origin in every case (a parameter's, `static`, a
-    // `let` region's value, a Type's or a signature's) has the one case-free judgment, which holds in every admitted binding (SPEC 8.1.2),
-    // in a body beyond the bound too: its record is independent of the limit (23.1.2). cl-need, cl-sig, dup-limit and pG (a caller's trial
-    // of f's signature) keep only the limit's or Duplicate's record, and box-keep, box-big (128 borrow patterns) and req-sig are V, each an
-    // InvalidConstraint_Kd before; sig-i, sig-need, sig-local and let-limit keep their UnprovenConstraint_Kd beside the limit (sig-*
-    // InvalidConstraint_Kd before). A slot over the binder is judged in its case's Type (8.1.2): field-s-i and cond-i are I in the `ref`
-    // case (field-s-i at its Field too), field-s-v and cond-v V, and cond-prem I, as a premise of the `ref` case alone proves no Owned (15.2.3).
+    // clo-limit, through a carried region), or on the first failure the definition keeps (dup-var: Duplicate, its first failure; the
+    // CaseLimit beside it is its own record); each was a cause-less InvalidConstraint_Kd before. A read that is one Origin in every case (a
+    // parameter's, `static`, a `let` region's value, a Type's or a signature's) has the one case-free judgment, which holds in every
+    // admitted binding (SPEC 8.1.2), in a body beyond the bound too: its record is independent of the limit (23.1.2). cl-need, cl-sig and
+    // pG (a caller's trial of f's signature) keep only the limit's record, dup-limit Duplicate's and each f's limit, and box-keep, box-big
+    // (128 borrow patterns) and req-sig are V, each an InvalidConstraint_Kd before; sig-i, sig-need, sig-local and let-limit keep their
+    // UnprovenConstraint_Kd beside the limit (sig-* InvalidConstraint_Kd before). A slot over the binder is judged in its case's Type
+    // (8.1.2): field-s-i and cond-i are I in the `ref` case (field-s-i at its Field too), field-s-v and cond-v V, and cond-prem I, as a
+    // premise of the `ref` case alone proves no Owned (15.2.3).
     [Theory]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(p: ref/i32 during static, q: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives static\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    need(z)\n    return 0\n", "UnprovenConstraint_Kd 12:5")] // diag-i: I: where s is owner x.s has no candidate, so `x.s outlives static` is unproven
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(p: ref/i32 during static, q: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives static\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    let d = func [z] () -> () => need(z)\n    return 0\n", "UnprovenConstraint_Kd 12:34")] // adv-clo-owned: I: in d's body, as diag-i
@@ -424,7 +425,7 @@ public sealed partial class MirOriginsTest
     [InlineData("struct Keep<E>\n    E is Owned\nstruct Big<a/A, b/B, c/C, d/D, e/W, f/F, g/G>\n    a is owner or ref\n    b is owner or ref\n    c is owner or ref\n    d is owner or ref\n    e is owner or ref\n    f is owner or ref\n    g is owner or ref\n    public var k: Keep<ref/i32 during static>\n", "")] // box-big: V: as box-keep, with seven varying binders
     [InlineData("struct Keep<E>\n    E is Owned\nstruct Box<s/T> {q}\n    s is owner or ref\n    public var k: Keep<s/i32 during q>\n", "UnprovenConstraint_Kd 5:12 | UnprovenConstraint_Kd 5:19")] // field-s-i: I: in the `ref` case q is in OwnedOrigins and unproven
     [InlineData("struct Keep<E>\n    E is Owned\nstruct Box<s/T> {q}\n    s is owner or ref\n    public var k: Keep<s/i32 during static>\n", "")] // field-s-v: V: `i32` or `ref/i32 during static` in each case
-    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, q/U>(p: ref/i32 during static) -> i32\n    need(p)\n    return 0\nfunc f<s/T, q/U>(p: ref/i32 during static) -> i32\n    need(p)\n    return 0\n", "DuplicateBinding_Kd 6:6")] // dup-limit: each call reads `static`, which is Owned: only Duplicate
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, q/U>(p: ref/i32 during static) -> i32\n    need(p)\n    return 0\nfunc f<s/T, q/U>(p: ref/i32 during static) -> i32\n    need(p)\n    return 0\n", "OwnershipCaseLimit_Kd 3:6 | DuplicateBinding_Kd 6:6 | OwnershipCaseLimit_Kd 6:6")] // dup-limit: each call reads `static`, which is Owned: Duplicate, and each f's own limit (R7-E5 b2-case)
     [InlineData("struct Keep<E>\n    E is Owned\nfunc g(k: Keep<ref/i32 during static>) -> i32 => f<i32, i32>(k@move)\nfunc f<s/T, q/U>(k: Keep<ref/i32 during static>) -> i32\n    return 0\n", "OwnershipCaseLimit_Kd 4:6")] // pG: V but for f's limit: g's trial of f's signature reads `static`, one Origin, so it is checked normally
     [InlineData("struct Keep<E>\n    E is Owned\nfunc f<s/T, q/U>(p: ref/i32, k: Keep<ref/i32 during p>) -> i32\n    return 0\n", "OwnershipCaseLimit_Kd 3:6 | UnprovenConstraint_Kd 3:33")] // sig-i: I: f's signature, judged once: `p outlives static` is unproven, independent of the limit
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nstruct Keep<E>\n    E is Owned\nfunc f<s/T, q/U>(p: ref/i32, k: Keep<ref/i32 during p>) -> i32\n    need(p)\n    return 0\n", "OwnershipCaseLimit_Kd 5:6 | UnprovenConstraint_Kd 5:33 | UnprovenConstraint_Kd 6:5")] // sig-need: I: need(p) reads p, fixed, so its record is independent of the limit
@@ -432,7 +433,7 @@ public sealed partial class MirOriginsTest
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    var r = p\n    need(r)\n    return 0\n", "OwnershipCaseLimit_Kd 3:6")] // var-limit: need(r) reads r's candidate, which f's per-case analysis decides: it rests on the limit
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    var r = p\n    let d = func [r] () -> () => need(r)\n    return 0\n", "OwnershipCaseLimit_Kd 3:6")] // clo-limit: as var-limit in d's body, which carries r's region
     [InlineData("struct Keep<E>\n    E is Owned\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    let z = p\n    let k: Option<Keep<ref/i32 during z>> = .None\n    return 0\n", "OwnershipCaseLimit_Kd 3:6 | UnprovenConstraint_Kd 5:19")] // let-limit: I: z's region is fixed to p's Origin, so k's Type is judged once, beside the limit
-    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    var r = p\n    need(r)\n    return 0\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    var r = p\n    need(r)\n    return 0\n", "DuplicateBinding_Kd 7:6")] // dup-var: each need(r) rests on its f's Duplicate
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    var r = p\n    need(r)\n    return 0\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    var r = p\n    need(r)\n    return 0\n", "OwnershipCaseLimit_Kd 3:6 | DuplicateBinding_Kd 7:6 | OwnershipCaseLimit_Kd 7:6")] // dup-var: each need(r) rests on its f's Duplicate, its first failure; each f's limit is its own record
     [InlineData("struct Keep<E>\n    E is Owned\nfunc f<s/T>(p: ref/i32) -> i32\n    s is owner or ref\n    let k: Option<Keep<s/i32 during p>> = .None\n    return 0\n", "UnprovenConstraint_Kd 5:19")] // cond-i: I: in the `ref` case p is in OwnedOrigins and unproven
     [InlineData("struct Keep<E>\n    E is Owned\nfunc f<s/T>(p: ref/i32) -> i32\n    s is owner or ref\n    let k: Option<Keep<s/i32 during static>> = .None\n    return 0\n", "")] // cond-v: V: `i32` or `ref/i32 during static` in each case
     [InlineData("struct Keep<E>\n    E is Owned\nstruct Box<E>\n    public var item: E\nfunc f<s/T>(b: ref/Box<s/T during a> during static) -> i32\n    s is owner or ref\n    let k: Option<Keep<s/i32 during a>> = .None\n    return 0\n", "UnprovenConstraint_Kd 7:19")] // cond-prem: I: `a outlives static` holds in the `ref` case only, from b's Type, a premise no Owned proof reads
@@ -452,10 +453,12 @@ public sealed partial class MirOriginsTest
     // is a fixed Origin with no premise (SPEC 15.3.6, 15.6.5), and `t outlives p` proves `t outlives (p and G)`. tw-let-v (V, rejected
     // before) is accepted: x2.r is fixed at x.r, read in each case (tw-let-i keeps its record).
     // Guards: ends equal by premise (h7-eq-v) or by a borrow-case premise (h7-cond-v, h7-cond2-v), no candidate in one case (c11-tup-i,
-    // its accepted cell PLAN's open issue; h8-use-i and c11-use-i keep the use's limit), a `let` that failed first (c11-use-g-i, its
-    // records as before), an equality (c11-tup-fix), the declaration's Condition-0 bounds (c1-*, tw-letprem-i), the oracle's gate in
-    // the case with every pair binder a borrow (tw-nar-v, rejected before, accepted now: each entry and edge reads its own case;
-    // tw-nar-i), the named V row tw-prem-v (PLAN's open issue), and 2b's rows tw-two-i, tw-two-rev-i and tw-three-i.
+    // its accepted cell PLAN's open issue; h8-use-i keeps the use's limit; c11-use-i's d has x.r, with no candidate where s is ref, at
+    // its comparison's shorter end, so its row is the body's (PLAN G1476), and A5's chains p -> x.r -> t and p -> x.r -> h1.r give the
+    // records at x.r's own rows, the `let`), a `let` that failed first (c11-use-g-i, its records as before), an equality (c11-tup-fix),
+    // the declaration's Condition-0 bounds (c1-*, tw-letprem-i), the oracle's gate in the case with every pair binder a borrow (tw-nar-v,
+    // rejected before, accepted now: each entry and edge reads its own case; tw-nar-i), the named V row tw-prem-v (PLAN's open issue),
+    // and 2b's rows tw-two-i, tw-two-rev-i and tw-three-i.
     // Lines count main.
     [Theory]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    origin h1.r outlives t\n" + LetTuple + "    return 0\n", "")]
@@ -466,7 +469,7 @@ public sealed partial class MirOriginsTest
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n" + LetTuple + "    return 0\n", "Unsupported_Kd 9:5")]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n" + LetTuple + "    return 0\n", "")]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n" + LetTuple + "        origin x.r == h1.r\n    return 0\n", "UnprovenOriginContract_Kd 9:61")]
-    [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, p: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n" + LetTuple + "    let d: (s/T during p) -> i32 = b.1@move\n    return 0\n", "Unsupported_Kd 9:5")]
+    [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, p: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n" + LetTuple + "    let d: (s/T during p) -> i32 = b.1@move\n    return 0\n", "UnprovenOriginRelation_Kd 8:5 | UnprovenOriginRelation_Kd 8:51")]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, p: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    origin p outlives t\n" + LetTuple + "    let d: (s/T during p) -> i32 = b.1@move\n    return 0\n", "Unsupported_Kd 10:5")]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n" + LetTuple + "    let d = func [b@move] (y: ref/i32 during x.r) -> ref/i32 during t => y\n    return 0\n", "Unsupported_Kd 9:5")]
     [InlineData(Main + LetCallback + "func f<s/T>(t: ref/i32, p: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    origin t outlives p\n" + LetTuple + "    let d = func [b@move] (y: ref/i32 during x.r) -> ref/i32 during p => y\n    return 0\n", "Unsupported_Kd 10:5")]
@@ -516,8 +519,9 @@ public sealed partial class MirOriginsTest
     // row the view cannot class. A row's every end is one the body's view classes (ClassedIn; R4-M222, board C-400), so a nested body's
     // region at either end keeps the premises alone: at the longer end sec5-cov (I, c's G2: the comparison's record) and sec5-v (V), also
     // against f's own solved W (sec5-biv, V); at the shorter end against f's own `var` x (mixed-x-i, I; mixed-x-v, V). A row naming c's
-    // region in f was an internal fault (mixed-x also on dev). The V forms stay the located limit: c's inferred result keeps its body's
-    // region (PLAN G1809). Lines count main.
+    // region in f was an internal fault (mixed-x also on dev). PLAN G1476 (DECISIONS R7-M257) widens the shorter end to f's own and
+    // an enclosing body's regions and keeps the class: c's G2 at the longer end against f's own `var` x stays no row (sec5-var-v, V;
+    // sec5-var-i, I). The V forms stay the located limit: c's inferred result keeps its body's region (PLAN G1809). Lines count main.
     [Theory]
     [InlineData(Main + LetCallback + "func f(t: ref/i32, p: ref/i32, q: ref/i32) -> i32\n    origin q outlives t\n    origin p outlives t\n    var a: ref/i32 = p\n    var g: (Option<ref/i32>) -> i32 = func (o: Option<ref/i32 during a>) -> i32 => 0\n    let n = g(.Some(q))\n    let d = func [a@move] (y: ref/i32 during a) -> ref/i32 during t => y\n    return n\n", "UnprovenOriginRelation_Kd 12:72")] // o1-par-v: I
     [InlineData(Main + LetCallback + "func f(t: ref/i32, p: ref/i32, q: ref/i32) -> i32\n    origin q outlives t\n    origin p outlives t\n    var a: ref/i32 = p\n    let g: (Option<ref/i32>) -> i32 = func (o: Option<ref/i32 during a>) -> i32 => 0\n    let n = g(.Some(q))\n    let d = func [a@move] (y: ref/i32 during a) -> ref/i32 during t => y\n    return n\n", "UnprovenOriginRelation_Kd 12:72")] // o1-par-let-i: I
@@ -544,6 +548,8 @@ public sealed partial class MirOriginsTest
     [InlineData(Main + "func f(t: ref/i32, p: ref/i32) -> i32\n    let c = func [] ()\n        var g: ((Option<ref/i32>) -> i32) -> i32 = func (k: (Option<ref/i32 during t>) -> i32) -> i32 => 0\n        return g@move\n    let k: ((Option<ref/i32>) -> i32) -> i32 = c()\n    return 0\n", "Unsupported_Kd 6:5")] // sec5-biv: V; f's own W at the shorter end is solved, but c's G2 at the longer end is no end of f's view: no row
     [InlineData(Main + "func f(t: ref/i32, p: ref/i32) -> i32\n    var x = p\n    let c = func [] ()\n        var l: (Option<ref/i32>) -> i32 = func (o: Option<ref/i32 during t>) -> i32 => 0\n        return l@move\n    let k: (Option<ref/i32 during x>) -> i32 = c()\n    return 0\n", "Unsupported_Kd 7:5")] // mixed-x-i: I (`p outlives t`); f's x at the longer end, c's L at the shorter end: no row
     [InlineData(Main + "func f(t: ref/i32, p: ref/i32) -> i32\n    origin p outlives t\n    var x = p\n    let c = func [] ()\n        var l: (Option<ref/i32>) -> i32 = func (o: Option<ref/i32 during t>) -> i32 => 0\n        return l@move\n    let k: (Option<ref/i32 during x>) -> i32 = c()\n    return 0\n", "Unsupported_Kd 8:5")] // mixed-x-v: V, the same
+    [InlineData(Main + "func f(t: ref/i32, p: ref/i32) -> i32\n    var x = p\n    let c = func [] ()\n        var g: ((Option<ref/i32>) -> i32) -> i32 = func (k: (Option<ref/i32 during t>) -> i32) -> i32 => 0\n        return g@move\n    let k: ((Option<ref/i32 during x>) -> i32) -> i32 = c()\n    return 0\n", "Unsupported_Kd 7:5")] // sec5-var-v: V (c's G2 is t, so `t outlives x` bounds x); PLAN G1476 admits f's own `var` x at the shorter end, but c's G2 at the longer end is no end of f's view: no row
+    [InlineData(Main + "func f(t: ref/i32, p: ref/i32) -> ref/i32 during p\n    var x = p\n    let c = func [] ()\n        var g: ((Option<ref/i32>) -> i32) -> i32 = func (k: (Option<ref/i32 during t>) -> i32) -> i32 => 0\n        return g@move\n    let k: ((Option<ref/i32 during x>) -> i32) -> i32 = c()\n    return x\n", "Unsupported_Kd 7:5")] // sec5-var-i: I (the return makes x equal to p: `t outlives p`), the same
     public void ALocalInputIsReadOnlyAsItsValue(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 

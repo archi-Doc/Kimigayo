@@ -135,7 +135,7 @@ public sealed partial class Binding
                 candidate.Type = null;
             }
 
-            if (binding.Operands[0].BindingState == BindingState.Resolved)
+            if (HirTables.State(binding.Operands[0]) == BindingState.Resolved)
             {
                 this.CompleteDependent(binding.Operands[0], binding);
             }
@@ -349,7 +349,7 @@ public sealed partial class Binding
         var index = plan.PositionStorage.Count;
         plan.PositionStorage.Add(new(syntax, matched, BoundPatternKind.Invalid, parent, element, index + 1));
         var position = plan.PositionStorage[index];
-        if (syntax.BindingState == BindingState.Invalid)
+        if (HirTables.State(syntax) == BindingState.Invalid)
         {
             // A position that failed before the plan, such as a repeated binding name, is a part the match consulted.
             plan.Invalid = true;
@@ -393,7 +393,7 @@ public sealed partial class Binding
                     this.RecordOwningLayerBorrow(stored, binding, layer, binding);
                 }
 
-                binding.Operands[0].BoundSymbol = symbol;
+                HirTables.WriteSymbol(binding.Operands[0], symbol);
                 Complete(binding.Operands[0], matched);
                 position = position with { Kind = BoundPatternKind.Binding, BodySymbol = symbol, WholePosition = true };
                 if (this.symbols.TryGetValue(binding.Operands[0], out var candidate) && candidate.Kind == BindingSymbolKind.PatternCandidate)
@@ -424,13 +424,13 @@ public sealed partial class Binding
             case SyntaxFormKoto { Akind: KotoKind.CasePattern } enumeration when type.Symbol?.Declaration is EnumKoto && type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed:
                 var selected = this.ResolvePatternCase(enumeration.Operands[0], type, outer);
                 var children = enumeration.Operands.Length == 2 ? ((SyntaxFormKoto)enumeration.Operands[1]).Operands : default;
-                if (selected is null || selected.Symbol.Declaration.BindingState == BindingState.Invalid || selected.Owner.Declaration.BindingState == BindingState.Invalid ||
+                if (selected is null || HirTables.State(selected.Symbol.Declaration) == BindingState.Invalid || HirTables.State(selected.Owner.Declaration) == BindingState.Invalid ||
                     selected.Payload.Length != children.Length || (selected.Payload.Length == 0) != (enumeration.Operands.Length == 1))
                 {
                     break;
                 }
 
-                syntax.BoundSymbol = selected.Symbol;
+                HirTables.WriteSymbol(syntax, selected.Symbol);
 
                 // SPEC 6.5.2, 14.8.1: every payload's Type is read at the position first (payloadReads: a nested Case's run lies above its
                 // parent's; a `during self` layer read as `raw/T`, SPEC 5.7), then each read payload's Pattern is bound against it, making
@@ -832,7 +832,7 @@ public sealed partial class Binding
         public override void Visit(Koto node)
         {
             var outer = this.failure;
-            if (node.BindingState == BindingState.Unvisited)
+            if (HirTables.State(node) == BindingState.Unvisited)
             {
                 if (outer is null)
                 {
@@ -863,10 +863,10 @@ public sealed partial class Binding
     {
         public override void Visit(Koto node)
         {
-            if (node.BindingState == BindingState.Unvisited)
+            if (HirTables.State(node) == BindingState.Unvisited)
             {
                 // Unknown, not failed: the enclosing guard/body reports the single Unsupported diagnostic.
-                node.BindingState = BindingState.Unresolved;
+                HirTables.WriteState(node, BindingState.Unresolved);
             }
 
             node.VisitChildren(this);

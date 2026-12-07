@@ -130,18 +130,6 @@ public sealed partial class Binding
             case KotoKind.PrefixPlus or KotoKind.PrefixMinus:
                 var decision = this.OperatorApplicabilityOf(unary, operand, null, scope);
                 return decision.Failure == BindingFailure.None ? Complete(unary, operand) : this.FailOperator(unary, unary, decision);
-            case KotoKind.PrefixPlusPlus or KotoKind.PrefixMinusMinus or KotoKind.PostfixIncrement or KotoKind.PostfixDecrement:
-                // SPEC 13.7.1, 23.1.2: the route reads no verdict of the destination, so it is judged whatever the destination gave, its
-                // record beside the destination's, in the read Type a located target has (DesignatesDestination); a refused update keeps
-                // no Type. Increment and decrement apply to integer and wrapping integer Types, never to floats (SPEC 13.2).
-                var refused = !this.CheckDestination(unary, unary.Operand, operand, scope) || !this.FitsUpdateResult(unary, unary.Operand, operand);
-                if (refused && !this.DesignatesDestination(unary.Operand))
-                {
-                    return Complete(unary, null);
-                }
-
-                var update = this.OperatorApplicabilityOf(unary, this.UpdateOperand(unary, unary.Operand, operand), null, scope);
-                return update.Failure != BindingFailure.None ? this.FailOperator(unary, unary, update) : Complete(unary, refused ? null : operand);
             case KotoKind.Dereference:
                 // SPEC 5.2: *p denotes a Place of the pointee Type; the unsafe context is checked by control flow.
                 return operand.IsPointer ? Complete(unary, operand.Components[0]) : this.Fail(unary, BindingFailure.TypeMismatch);
@@ -194,12 +182,12 @@ public sealed partial class Binding
         // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): the source of a write to an owning raw layer's Place, or an enclosing one, is a
         // `raw/T`, no fit by Origins applying: its destination Type is the Left's read Type, no Origin at the layers (ReadHolder).
         var holder = kind == KotoKind.Equals && bound is not null ? this.HolderPlace(binary.Left) : null;
-        var left = !assignment ? this.ReadReferent(binary.Left, bound) : kind != KotoKind.Equals ? this.UpdateOperand(binary, binary.Left, bound)
+        var left = !assignment ? this.ReadReferent(binary.Left, bound) : kind != KotoKind.Equals ? this.UpdateOperand(binary, bound)
             : bound;
         // SPEC 15.1.6 (R7-E4 rulings 8, 9, 15): an `=` that names a reference binding's mode (ReferenceBindingAssignment's one decision: an
         // `=` to a non-reassignable binding, whatever the value) records it ahead of the value's fit; an `=` to a reassignable one is a
         // rebind, bound and judged below as any `=`. An update names the mode at its destination check, its route judged below.
-        var referenceBinding = kind == KotoKind.Equals ? ReferenceBindingAssignment(binary.Left, bound, binary) : null;
+        var referenceBinding = kind == KotoKind.Equals ? ReferenceBindingAssignment(binary, bound) : null;
         if (referenceBinding is { } binding && IsUnfittedLiteral(binary.Right))
         {
             this.BindNode(binary.Right, scope, bound!.SafeReferent);
@@ -225,7 +213,7 @@ public sealed partial class Binding
         // located target has (DesignatesDestination); a refused node keeps no Type. SPEC 5.7: a write that puts a pointer in an owning raw
         // layer needs an unsafe context, which the value decides (JudgeHolderWrite).
         var refused = assignment && bound is not null &&
-            (!this.CheckDestination(binary, binary.Left, bound, scope) || (kind != KotoKind.Equals && !this.FitsUpdateResult(binary, binary.Left, bound)));
+            (!this.CheckDestination(binary, bound, scope) || (kind != KotoKind.Equals && !this.FitsUpdateResult(binary, bound)));
         if (refused && !located)
         {
             return Complete(binary, null);
@@ -287,39 +275,39 @@ public sealed partial class Binding
     // its destination check records (ReferenceBindingAssignment, the one predicate both read), computes in the read Type its layers reach,
     // a query that writes no adaptation (a raw pointer is no read Type, so its own Type stays); any other update reads its destination's
     // Type, as the admitted path does.
-    private BoundType? UpdateOperand(Koto operation, Koto target, BoundType? type)
-        => ReferenceBindingAssignment(target, type, operation) is not null && this.ReadTypeReferent(type, target) is { } read ? read : type;
+    private BoundType? UpdateOperand(BinaryKoto update, BoundType? type)
+        => ReferenceBindingAssignment(update, type) is not null && this.ReadTypeReferent(type, update.Left) is { } read ? read : type;
 
     // SPEC 13.7.1, 13.7.2, 23.1.2: whether a write's target designates a destination, a Place (IsBarePlace) or a Property access, whose
     // destination and read Types stand whatever its permission, so a refused write's value fit and route are still judged in them. A
     // target that designates neither (a Temporary Value: a call result, a literal, an element of a Never receiver) has no destination or
     // read Type, so a refused write's value fit and route over it rest on the destination's record.
     private bool DesignatesDestination(Koto target)
-        => this.IsBarePlace(target) || KotoHelper.UnwrapParentheses(target).BoundSymbol?.Property is not null;
+        => this.IsBarePlace(target) || HirTables.Symbol(KotoHelper.UnwrapParentheses(target))?.Property is not null;
 
-    // SPEC 13.7.1, 3.4, 15.1.5: the one destination check of an assignment, compound assignment, increment or decrement, run once the
-    // operands and route have bound, whatever they gave: the target is located with write permission under the path, `let`/`var` and
-    // Property permissions. It reads the target, never the value's Type. A write whose code is a reference binding's mode
-    // (ReferenceBindingAssignment's one decision, SPEC 15.1.6) records it.
-    private bool CheckDestination(Koto operation, Koto target, BoundType type, BindingScope scope)
+    // SPEC 13.7.1, 3.4, 15.1.5: the one destination check of an assignment or compound assignment, run once the operands and route have
+    // bound, whatever they gave: the target is located with write permission under the path, `let`/`var` and Property permissions. It
+    // reads the target, never the value's Type. A write whose code is a reference binding's mode (ReferenceBindingAssignment's one
+    // decision, SPEC 15.1.6) records it.
+    private bool CheckDestination(BinaryKoto write, BoundType type, BindingScope scope)
     {
+        var target = write.Left;
         if (!this.ValidPropertyWritePath(target, scope))
         {
-            this.FailWrite(operation, target);
+            this.FailWrite(write, target);
             return false;
         }
 
-        if (ReferenceBindingAssignment(target, type, operation) is { } referenceBinding)
+        if (ReferenceBindingAssignment(write, type) is { } referenceBinding)
         {
-            this.RecordWrite(operation, referenceBinding, target);
+            this.RecordWrite(write, referenceBinding, target);
             return false;
         }
 
-        var write = operation is BinaryKoto { Akind: KotoKind.Equals };
         if (!this.Writable(target) &&
-            !(write && (CanInitializeLocal(target, scope) || (IsSpecialField(target, out var constructor) && constructor.IsConstructor))))
+            !(write.Akind == KotoKind.Equals && (CanInitializeLocal(target, scope) || (IsSpecialField(target, out var constructor) && constructor.IsConstructor))))
         {
-            this.FailWrite(operation, target);
+            this.FailWrite(write, target);
             return false;
         }
 
@@ -332,7 +320,7 @@ public sealed partial class Binding
     // undecided (Undecided; DECISIONS R5-M195, R7-M190).
     private BoundType? CompleteRoutedUpdate(BinaryKoto binary, BoundType? computed, BindingScope scope)
     {
-        if (binary.Left.BoundType is not { } target || !this.CheckDestination(binary, binary.Left, target, scope))
+        if (HirTables.TypeOf(binary.Left) is not { } target || !this.CheckDestination(binary, target, scope))
         {
             return Complete(binary, null);
         }
@@ -349,16 +337,16 @@ public sealed partial class Binding
             ? Complete(binary, BoundType.Unit) : this.FailMismatch(binary, binary, computed, destination, failure);
     }
 
-    // SPEC 13.7.1: compound assignment, increment and decrement compute in the read Type; the result is fitted to a Property's destination
-    // Type. An arithmetic route fits its own result (CompleteRoutedUpdate).
-    private bool FitsUpdateResult(Koto operation, Koto target, BoundType read)
+    // SPEC 13.7.1: compound assignment computes in the read Type; the result is fitted to a Property's destination Type. An arithmetic route
+    // fits its own result (CompleteRoutedUpdate).
+    private bool FitsUpdateResult(BinaryKoto update, BoundType read)
     {
-        if (this.PropertyUpdateDestination(target) is not { } destination || this.FitsValueAt(read, destination, operation, target, out var failure))
+        if (this.PropertyUpdateDestination(update.Left) is not { } destination || this.FitsValueAt(read, destination, update, update.Left, out var failure))
         {
             return true;
         }
 
-        this.FailMismatch(operation, target, read, destination, failure);
+        this.FailMismatch(update, update.Left, read, destination, failure);
         return false;
     }
 

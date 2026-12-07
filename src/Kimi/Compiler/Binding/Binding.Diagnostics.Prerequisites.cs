@@ -271,7 +271,7 @@ public sealed partial class Binding
     // The recorder's two readers: a node the running pass has an entry for (ForeignEntry) reads the entry, any other node its columns, so
     // a node of another module that the pass never wrote reads the state its own pass left (for a library node, the library's final state).
     private BindingState RecordedState(Koto node)
-        => this.IndexOfForeign(node) is var i and >= 0 ? this.foreignFailures[i].State : node.BindingState;
+        => this.IndexOfForeign(node) is var i and >= 0 ? this.foreignFailures[i].State : HirTables.State(node);
 
     private BindingFailure RecordedFailure(Koto node)
         => this.IndexOfForeign(node) is var i and >= 0 ? this.foreignFailures[i].Failure : node.BindingFailure;
@@ -282,7 +282,7 @@ public sealed partial class Binding
     {
         if (this.pass.Binds(node.SyntaxOwner))
         {
-            node.BindingState = state;
+            HirTables.WriteState(node, state);
         }
         else
         {
@@ -344,7 +344,7 @@ public sealed partial class Binding
         if (i < 0)
         {
             i = this.foreignFailures.Count;
-            this.foreignFailures.Add((node, node.BindingState, node.BindingState, node.BindingFailure));
+            this.foreignFailures.Add((node, HirTables.State(node), HirTables.State(node), node.BindingFailure));
         }
 
         return ref CollectionsMarshal.AsSpan(this.foreignFailures)[i];
@@ -595,7 +595,7 @@ public sealed partial class Binding
     {
         var from = this.consultationStart;
         var reads = this.consulted.Count - from;
-        if (reads != 0 && !this.consultationHeld && node.BindingState != BindingState.Resolved)
+        if (reads != 0 && !this.consultationHeld && HirTables.State(node) != BindingState.Resolved)
         {
             this.Rest(node, RestRole.Read, CollectionsMarshal.AsSpan(this.consulted).Slice(from, reads));
         }
@@ -772,13 +772,14 @@ public sealed partial class Binding
     // another check writes, a layer of a written Type that forms its operand's Type (a wrapper, parentheses, `owner/`) on the Type
     // node it is (RestLayersOnType, R7-V1c), whose record ValidateConstraintUses writes at that node, a check whose answer reads a
     // Limited reading (its writer's node, ReadIdentityLimit; e2-7, G1406-18 C1) on the node of its declaration's refusal, whose record
-    // RefuseProof writes (SPEC 8.3.3: reported once), a split C-layout struct on its split Field (ValidateLayoutFragments, G1141-in
-    // B1), whose SplitCLayoutStorage record publishes direct where the Field rests on nothing else (q1a, q1e), a declaration row with
-    // an Unbound end on the failed part that left its atom unbound (UnboundCause, JudgeDeclarationRows; R7-E5 c2-con-3), on whose
-    // record, or the record it rests on (a failed Field Type's component's), the use rests, and a specialization's header verdict over
-    // its placement Error, a failed Type argument or a failed restated input (RestsOn, PrepareSpecializations; R7-E5 c2-con-3b), whose
-    // part's record publishes (the parser's placement record, or the part's own or the record it rests on). The state change is a
-    // change signal (Invalidated; before the pass's first environment walk it moves none).
+    // RefuseProof writes (SPEC 8.3.3: reported once), a Place a call's selection names as its absent spelling (RecordNoneApplicable) on
+    // that call, whose record, located at the Place, is that Place's acquisition's (SPEC 15.1.5: reported once), a split C-layout struct
+    // on its split Field (ValidateLayoutFragments, G1141-in B1), whose SplitCLayoutStorage record publishes direct where the Field rests
+    // on nothing else (q1a, q1e), a declaration row with an Unbound end on the failed part that left its atom unbound (UnboundCause,
+    // JudgeDeclarationRows; R7-E5 c2-con-3), on whose record, or the record it rests on (a failed Field Type's component's), the use
+    // rests, and a specialization's header verdict over its placement Error, a failed Type argument or a failed restated input (RestsOn,
+    // PrepareSpecializations; R7-E5 c2-con-3b), whose part's record publishes (the parser's placement record, or the part's own or the
+    // record it rests on). The state change is a change signal (Invalidated; before the pass's first environment walk it moves none).
     private void RestOnPart(Koto owner, Koto part)
     {
         this.Invalidated();
@@ -803,7 +804,7 @@ public sealed partial class Binding
         => this.RecordedFailure(node) is var failure && failure != BindingFailure.None && IsResource(this.CodeOf(node, failure));
 
     // SPEC 8.3.3 (Limits), 23.1.1: an input holds a reached implementation limit when its slot's failure is Resource (ResourceFailed: a
-    // Binding limit is recorded through Fail alone, CaseLimit, TypeHeightLimit, AnalysisLimit and ResolutionWorkLimit) or one of its
+    // Binding limit whose record may be its slot alone, TypeHeightLimit, AnalysisLimit and ResolutionWorkLimit) or one of its
     // problems is, whatever its first record (F's ruling 339, the review's B1). The limit half's one input test (RestsOnRecoveryOrLimit),
     // read only at publication and by the constraint family's recorder, for a failing record's frame reads, seeding the walk with the
     // read (ConstraintInputs); a valid program has no problem and pays the slot's test alone.

@@ -48,12 +48,12 @@ public sealed partial class Binding
     // The declaration owning structural inference is independent of the binder owning the Origins: a function owns its slots and a
     // constructor's structure owns them; an enum constructing a Case owns its own (SPEC 10.8.1).
     private static Koto CallSlotOwner(Koto binder)
-        => binder is FunctionKoto { IsConstructor: true } constructor ? constructor.BoundSymbol!.Scope.Owner : binder;
+        => binder is FunctionKoto { IsConstructor: true } constructor ? HirTables.Symbol(constructor)!.Scope.Owner : binder;
 
     // SPEC 10.1 step 5, 10.8.1, 10.9: the Constraint clause lists a candidate is proven under, in order: 0 its own, 1 its owner
     // structure's, a constructor's, whose slots are the owner's (`slotOwner`, CallSlotOwner); null where it has none. The one
     // enumeration of StepFiveConjunction, which proves them, and of J2's CollectPositionNames, which reads the variables they name
-    // (the owner's O-368 (a)).
+    // (the owner's O-368 (a)), and of ConstraintReads (R7-M256's case test, until PLAN G1834).
     private static IReadOnlyList<Koto>? CandidateClauses(Koto binder, Koto? slotOwner, int list)
         => list == 0 ? (binder as FunctionKoto)?.TypeConstraints
             : list == 1 && slotOwner is StructKoto owner && !ReferenceEquals(owner, binder) ? owner.ConstraintNodes : null;
@@ -66,8 +66,8 @@ public sealed partial class Binding
     // structure's.
     private static int CallSlotCount(Koto binder)
         => binder is FunctionKoto { IsConstructor: false } function
-            ? function.GenericArguments.Count + (DeclaringContainer(function)?.BoundSymbol?.Schema?.GenericSlots.Count ?? 0)
-            : CallSlotOwner(binder).BoundSymbol!.Schema!.GenericSlots.Count;
+            ? function.GenericArguments.Count + ((DeclaringContainer(function) is { } declaring ? HirTables.Symbol(declaring) : null)?.Schema?.GenericSlots.Count ?? 0)
+            : HirTables.Symbol(CallSlotOwner(binder))!.Schema!.GenericSlots.Count;
 
     // selfcall F1, SPEC 9.7.1 (a frame fact only): a slot's index in a solve's frame: the slot owner's own (ContainerSlot), else a method's
     // or a requirement's container slot after its own slots; -1 for none. Every substitution reads a container slot from its declaring
@@ -83,7 +83,7 @@ public sealed partial class Binding
         => binder is FunctionKoto { IsConstructor: false, BoundSymbol.Scope.Owner: DeclarationContainerKoto container } ? container : null;
 
     // The Origin slots a binder binds: a function's, or a declaration's.
-    private static int CallOriginCount(Koto binder) => binder is FunctionKoto function ? function.Origins.Count : binder.BoundSymbol!.Schema!.Origins.Count;
+    private static int CallOriginCount(Koto binder) => binder is FunctionKoto function ? function.Origins.Count : HirTables.Symbol(binder)!.Schema!.Origins.Count;
 
     // SPEC 10.8.1, 9.7.1: the slots a declaring Type fixes: its components, an open own slot as its own parameter. The one producer of a
     // declaring occurrence's fixed span, with two uses: the framed seeding copies it into the candidate's frame after the callee's own
@@ -259,7 +259,7 @@ public sealed partial class Binding
         {
             var supplied = i < explicitTypes.Length;
             slots.SetFixedLength(i, supplied ? explicitLengths[i] : null);
-            slots.SetFixedType(i, supplied ? explicitTypes[i] : function.GenericArguments[i].BoundSymbol!.WholeType);
+            slots.SetFixedType(i, supplied ? explicitTypes[i] : HirTables.Symbol(function.GenericArguments[i])!.WholeType);
             if (!supplied)
             {
                 slots.SetOpen(i);
@@ -275,7 +275,7 @@ public sealed partial class Binding
     // (InternalInvariant, no recovery): the occurrence is one of the function's declaring container, one component per container slot.
     private FixedSlots SeedDeclaringSlots(FunctionKoto function, BoundType? declaringType, int own, bool inferred, SlotFrame slots)
     {
-        var container = (DeclarationContainerKoto)function.BoundSymbol!.Scope.Owner;
+        var container = (DeclarationContainerKoto)HirTables.Symbol(function)!.Scope.Owner;
         var count = CallSlotCount(function) - own;
         if (declaringType is null || declaringType.Components.Count != count || !ReferenceEquals(declaringType.Symbol?.Declaration, container))
         {

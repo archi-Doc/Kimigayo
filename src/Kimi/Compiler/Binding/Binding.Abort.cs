@@ -17,15 +17,15 @@ public sealed partial class Binding
 
         var argument = call.ArgumentNodes[0];
         var actual = this.RequireType(argument, scope, BoundType.String);
-        if (argument.BindingState != BindingState.Resolved || actual is null)
+        if (HirTables.State(argument) != BindingState.Resolved || actual is null)
         {
             return Complete(syntax, null);
         }
 
         var target = this.Library.Abort;
-        call.Method.BoundSymbol = target;
+        HirTables.WriteSymbol(call.Method, target);
         Complete(call.Method, BoundType.Never);
-        call.BoundSymbol = target;
+        HirTables.WriteSymbol(call, target);
         var operations = this.argumentOperationScratch.Rent(1);
         try
         {

@@ -122,16 +122,16 @@ public sealed partial class Binding
         this.CollectFitBounds(operations, argumentCount);
     }
 
-    // J2 (PLAN G936): the selected candidate's openings become the region graph's records (RecordOpening), before its fits and
-    // clauses are judged; only a candidate with a position without evidence opened anything (HasWaitingPosition, the gate
-    // SlotSolution.OpenWaited reads).
+    // J2 (PLAN G936, G1801 (13)): the selected candidate's openings (OriginInference.Opened: a waited or case-limited variable's and a
+    // Type slot's) become the region graph's records (RecordOpening), before its fits and clauses are judged; a candidate that opened
+    // nothing has none (its state is rented clean).
     private void RecordOpenings(Koto call, in SlotSolution solution)
     {
-        if (this.HasWaitingPosition(solution) && solution.Kept is [{ } inference])
+        if (solution.Kept is [{ Opened.Count: > 0 } inference])
         {
-            foreach (var (region, bound) in inference.Opened)
+            foreach (var (region, bound, condition) in inference.Opened)
             {
-                this.RecordOpening(region, bound, call);
+                this.RecordOpening(region, bound, condition, call);
             }
         }
     }

@@ -53,7 +53,7 @@ public sealed partial class Binding
 
             // A complete, exact input has no literal/default or waiting-context dependency.
             // Its checked acquisition and constraints remain valid at the same fixed bindings.
-            if (operation.Source.BoundType is not { } actual || operation.ParameterType is not { } required ||
+            if (HirTables.TypeOf(operation.Source) is not { } actual || operation.ParameterType is not { } required ||
                 operation.Adaptation != ArgumentAdaptation.Exact || !ReferenceEquals(actual, required))
             {
                 return false;

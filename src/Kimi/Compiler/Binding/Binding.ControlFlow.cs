@@ -31,11 +31,11 @@ public sealed partial class Binding
     internal static BoundType? DeclaredResult(Koto boundary) => boundary switch
     {
         FunctionKoto { ReturnType: { BindingState: BindingState.Resolved } written } => written.BoundType,
-        FunctionKoto function => DiscardsFunctionBody(function) ? BoundType.Unit : function.BoundSymbol?.Type,
+        FunctionKoto function => DiscardsFunctionBody(function) ? BoundType.Unit : HirTables.Symbol(function)?.Type,
         PropertyAccessorKoto { AccessorKind: PropertyAccessorKind.Set } => BoundType.Unit,
         PropertyAccessorKoto { ReturnType: { BindingState: BindingState.Resolved } written } => written.BoundType,
         PropertyAccessorKoto { Parent: PropertyKoto { BindingState: BindingState.Resolved } property } => property.BoundType,
-        PropertyAccessorKoto accessor => accessor.ReturnType?.BoundType ?? accessor.BoundType,
+        PropertyAccessorKoto accessor => (accessor.ReturnType is { } returnType ? HirTables.TypeOf(returnType) : null) ?? HirTables.TypeOf(accessor),
         _ => null,
     };
 
@@ -128,8 +128,8 @@ public sealed partial class Binding
     /// <param name="target">A function, do or selection.</param>
     /// <returns>Whether the target's final result is that inferred Unit: a function's is its signature's result, not its value.</returns>
     internal bool InfersUnit(Koto target)
-        => this.resultContexts.TryGetValue(target, out var context) && context.Inferred && target.BindingState == BindingState.Resolved &&
-            ReferenceEquals(target is FunctionKoto function ? function.BoundSymbol?.Type : target.BoundType, BoundType.Unit);
+        => this.resultContexts.TryGetValue(target, out var context) && context.Inferred && HirTables.State(target) == BindingState.Resolved &&
+            ReferenceEquals(target is FunctionKoto function ? HirTables.Symbol(function)?.Type : HirTables.TypeOf(target), BoundType.Unit);
 
     // JoinFailure's rank (SPEC 14.9.2 step 2): Shape, the structural part (15.6.1), is the only Type mismatch and outranks every kind.
     private static int FailureRank(ComparisonFailureKind kind) => kind switch
@@ -280,7 +280,7 @@ public sealed partial class Binding
         if (KotoHelper.IsBodyExpression(item) && IsValueContext(item))
         {
             // SPEC 3.5.3, 10.2: an adapted source supplies the Type of its one adaptation.
-            context.Add(body, this.adaptations.TryGetValue(item, out var adaptation) ? adaptation.Type : HirTables.ErasedType(item) ?? item.BoundType);
+            context.Add(body, this.adaptations.TryGetValue(item, out var adaptation) ? adaptation.Type : HirTables.ErasedType(item) ?? HirTables.TypeOf(item));
         }
         else if (structural.CanComplete(body))
         {

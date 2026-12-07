@@ -92,7 +92,7 @@ public sealed partial class Binding
     {
         entry = null;
         operand = KotoHelper.UnwrapParentheses(operand);
-        for (var depth = 0; operand.BoundType is { IsObjectBorrow: true } && depth <= this.nodes.Count; depth++)
+        for (var depth = 0; HirTables.TypeOf(operand) is { IsObjectBorrow: true } && depth <= this.nodes.Count; depth++)
         {
             if (this.TryGetObjectErasure(operand, out var inherited) && ReferenceEquals(source, inherited.Target))
             {
@@ -101,7 +101,7 @@ public sealed partial class Binding
             }
 
             if (operand is IdentifierNameKoto { BoundSymbol: { } value } && this.ImmutableObjectAlias(value) is { InitializerKoto: { } initializer } alias &&
-                initializer.BoundType is { IsObjectBorrow: true })
+                HirTables.TypeOf(initializer) is { IsObjectBorrow: true })
             {
                 if (this.TryGetObjectErasure(alias, out var cached) && ReferenceEquals(source, cached.Target))
                 {
@@ -113,7 +113,7 @@ public sealed partial class Binding
                 operand = KotoHelper.UnwrapParentheses(initializer);
             }
             else if (operand is ConversionKoto conversion && HirTables.Conversion(conversion) is ConversionBinding.Identity or ConversionBinding.Transfer or ConversionBinding.Borrow or ConversionBinding.ObjectUpcast &&
-                conversion.Left.BoundType is { IsObjectBorrow: true })
+                HirTables.TypeOf(conversion.Left) is { IsObjectBorrow: true })
             {
                 operand = KotoHelper.UnwrapParentheses(conversion.Left);
             }
@@ -188,7 +188,7 @@ public sealed partial class Binding
         var core = actual.Components[0];
         for (var parent = core; parent is not null; parent = AdtDef.Base(this.types, parent))
         {
-            if (parent.Symbol?.Declaration.BindingState == BindingState.Invalid)
+            if (parent.Symbol is { } symbol && HirTables.State(symbol.Declaration) == BindingState.Invalid)
             {
                 Complete(conversion, null);
                 return false;
@@ -223,7 +223,7 @@ public sealed partial class Binding
                 return this.FailMismatch(conversion, conversion, actual, target, ComparisonFailure.Shape);
             }
 
-            if (KotoHelper.UnwrapParentheses(conversion.Left).BoundSymbol?.Kind == BindingSymbolKind.PatternCandidate)
+            if (HirTables.Symbol(KotoHelper.UnwrapParentheses(conversion.Left))?.Kind == BindingSymbolKind.PatternCandidate)
             {
                 return this.Record(conversion, BindingFailure.InvalidAssignment, []);
             }

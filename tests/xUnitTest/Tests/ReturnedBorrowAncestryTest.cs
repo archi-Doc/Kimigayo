@@ -11,7 +11,7 @@ public class ReturnedBorrowAncestryTest
 
     [Theory]
     [InlineData("Update", "func change(p: uniq/Counter)\n    relay(p).value += 1\n    p.value += 1\nvar counter = Counter.init()\nchange(counter@uniq)\nrequire counter.value == 3 else => $abort(\"value\")")]
-    [InlineData("Repeated", "func change(p: uniq/Counter)\n    relay(p).value = 5\n    relay(p).value += 2\n    let before = relay(p).value++\n    require before == 7 and p.value == 8 else => $abort(\"result\")\nvar counter = Counter.init()\nchange(counter@uniq)\nrequire counter.value == 8 else => $abort(\"value\")")]
+    [InlineData("Repeated", "func change(p: uniq/Counter)\n    relay(p).value = 5\n    relay(p).value += 2\n    let before = relay(p).value\n    relay(p).value += 1\n    require before == 7 and p.value == 8 else => $abort(\"result\")\nvar counter = Counter.init()\nchange(counter@uniq)\nrequire counter.value == 8 else => $abort(\"value\")")]
     [InlineData("Nested", "func change(p: uniq/Counter)\n    relay(relay(p)).value += 1\n    p.value += 1\nvar counter = Counter.init()\nchange(counter@uniq)\nrequire counter.value == 3 else => $abort(\"value\")")]
     [InlineData("Slot", "func change(p: uniq/Counter, q: uniq/Counter)\n    second(q, p).value += 1\n    second(a: q, b: p).value += 1\n    p.value += q.value\nvar left = Counter.init()\nvar right = Counter.init()\nchange(left@uniq, right@uniq)\nrequire left.value == 4 and right.value == 1 else => $abort(\"value\")")]
     [InlineData("Local", "func change(p: uniq/Counter)\n    let r = relay(p)\n    r.value += 1\n    p.value += 1\nvar counter = Counter.init()\nchange(counter@uniq)\nrequire counter.value == 3 else => $abort(\"value\")")]

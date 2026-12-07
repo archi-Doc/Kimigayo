@@ -58,7 +58,7 @@ public sealed partial class Binding
     // in the header has the getter's premises as its body does: its inputs' (R2) and its result's (R3, AssumedResult; PLAN G214).
     private static PropertyAccessorKoto? HeaderGetter(Koto node, Koto? previous)
         => node is PropertyKoto { DeclarationKind: PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement, TypeKoto: { } header } property &&
-            ReferenceEquals(header, previous) && property.BoundSymbol?.Property is not null ? property.GetAccessor(PropertyAccessorKind.Get) : null;
+            ReferenceEquals(header, previous) && HirTables.Symbol(property)?.Property is not null ? property.GetAccessor(PropertyAccessorKind.Get) : null;
 
     // Whether ExtractOriginPremises reads `node`, reached from its child `previous`: an associated requirement or application (R4), a
     // signature (R2, R3; a computed or requirement Property's header reads its getter's) or a declaration whose clauses it reads (R1).
@@ -530,7 +530,7 @@ public sealed partial class Binding
     // arguments; the requirement's own declaration is not a premise of itself.
     private void AddAssociatedRequirementPremises(OriginPremiseEnvironment environment, Koto node)
     {
-        if (AssociatedHead(node) is not OriginApplicationKoto || node.BoundSymbol is not { Kind: BindingSymbolKind.AssociatedType } associated ||
+        if (AssociatedHead(node) is not OriginApplicationKoto || HirTables.Symbol(node) is not { Kind: BindingSymbolKind.AssociatedType } associated ||
             ReferenceEquals(associated.Declaration, node))
         {
             return;

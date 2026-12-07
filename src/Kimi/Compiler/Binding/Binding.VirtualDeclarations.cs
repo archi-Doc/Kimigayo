@@ -52,9 +52,9 @@ public sealed partial class Binding
                 // original without a failure of its own (PLAN's open issue; R7-E2-5 or E5).
                 this.MarkUnresolved(function);
             }
-            else if (ReceiverShape(function.BoundSymbol!) == SemanticsKind.ObjUniq)
+            else if (ReceiverShape(HirTables.Symbol(function)!) == SemanticsKind.ObjUniq)
             {
-                this.RecordLocated(function, function.DispatchModifierSpan, unresolved: true);
+                this.RecordPending(function, BindingFailure.Unsupported, [LocatedFact(function, function.DispatchModifierSpan)]);
             }
         }
     }

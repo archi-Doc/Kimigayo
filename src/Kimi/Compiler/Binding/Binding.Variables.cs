@@ -56,13 +56,14 @@ public sealed partial class Binding
         // Interim until R7-D2 d4 (Binding.DeclQuery): the variable binding and the header read each other's Running state.
         if (symbol.Resolving || this.QueryState(symbol, DeclQueryKind.Signature) == DeclState.Running)
         {
-            return this.Record(variable, BindingFailure.Cycle, [], unresolved: true);
+            return this.RecordPending(variable, BindingFailure.Cycle, []);
         }
 
         // SPEC 11.6, 23.1.2 (DECISIONS BU-105; G812 rulings 173, 174): a header whose query failed (Error, its re-entry's cycle) is final in
         // the pass, even where the computation the re-entry interrupted formed its Type: the declaration rests at that record and records
-        // nothing more (its Type stays the header's and it is not completed), while its parts are still bound (the initializer, the
-        // literal bodies its header left and the accessor bodies), so their independent records stay visible.
+        // nothing more but its case bound (CheckCaseBound: the count reads the binders, not the header; SPEC 8.15.2, 23.1.2); its Type
+        // stays the header's and it is not completed, while its parts are still bound (the initializer, the literal bodies its header left
+        // and the accessor bodies), so their independent records stay visible.
         var rests = false;
         if (symbol.Property is not null)
         {
@@ -88,7 +89,7 @@ public sealed partial class Binding
         {
             this.BindOriginSetTypes(originDeclaration, scope);
             this.CompleteOriginDeclaration(originDeclaration);
-            declared = variable.TypeKoto?.BoundType ?? declared;
+            declared = (variable.TypeKoto is { } written ? HirTables.TypeOf(written) : null) ?? declared;
         }
 
         if (declared is not null)
@@ -169,7 +170,7 @@ public sealed partial class Binding
 
         // An unavailable written Type cannot be replaced by the initializer's Type.
         symbol.Type = variable.TypeKoto is null && !rests ? declared ?? inferred : declared;
-        variable.NameKoto.BoundSymbol = symbol;
+        HirTables.WriteSymbol(variable.NameKoto, symbol);
         Complete(variable.NameKoto, symbol.Type);
         if (variable is PropertyKoto property)
         {
@@ -199,7 +200,7 @@ public sealed partial class Binding
                 this.Consulted(written);
             }
 
-            this.Record(variable, BindingFailure.MissingType, [], unresolved: true);
+            this.RecordPending(variable, BindingFailure.MissingType, []);
         }
 
         return rests ? null : Complete(variable, symbol.Type);

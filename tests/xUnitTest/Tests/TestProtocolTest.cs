@@ -154,7 +154,8 @@ public class TestProtocolTest
     // SPEC 23.1.2 (PLAN G1649; the owner's O-623 (a)): each independent option failure is its own message, the reader's (IMPL 20.3) and
     // TestOptions' own (20.6.2): first the reader's in argument order, then the input count, the conflict, each number that does not
     // read in the option table's order, the deadlines and --results-dir (the last row the whole order). A repeated option's later value
-    // is checked as the first is, beside its repeat (PLAN G1715: t6-t9; each check still reports once).
+    // is checked as the first is, beside its repeat (PLAN G1715: t6-t9; each check still reports once). A --results-dir holding a name
+    // no file on this host can have is Solution.FullPath's naming record (PLAN G1735; fail-before the host's text for the NUL).
     [Theory]
     [InlineData(new[] { "--timeout", "x", "--case-log-bytes", "y" }, new[] { "Invalid nonnegative integer: --case-log-bytes", Durations })]
     [InlineData(new[] { "--jobs", "x", "--no-parallel" }, new[] { Conflict, "Invalid nonnegative integer: --jobs" })]
@@ -165,6 +166,7 @@ public class TestProtocolTest
     [InlineData(new[] { "--jobs", "2", "--jobs", "0" }, new[] { "Repeated option: --jobs", Conflict })]
     [InlineData(new[] { "--timeout", "1s", "--timeout", "0s" }, new[] { "Repeated option: --timeout", Durations })]
     [InlineData(new[] { "--recovery-grace", "1s", "--recovery-grace", "x" }, new[] { "Repeated option: --recovery-grace", Durations })]
+    [InlineData(new[] { "--bogus", "--results-dir", "R\0x" }, new[] { "Unknown option: --bogus", "Invalid path: 'R\0x' holds a name no file on this host can have." })]
     [InlineData(
         new[] { "--Format", "xml", "a", "b", "--bogus", "--case", "id", "--filter", "f", "--run-log-bytes", "y", "--case-log-bytes", "x", "--timeout", "0s" },
         new[] { "Invalid value: --Format xml", "Unknown option: --bogus", "Test accepts one project, source, solution or directory input.", Conflict, "Invalid nonnegative integer: --case-log-bytes", "Invalid nonnegative integer: --run-log-bytes", Durations })]

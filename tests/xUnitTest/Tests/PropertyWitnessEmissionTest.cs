@@ -23,7 +23,6 @@ public class PropertyWitnessEmissionTest
         { "Copy", Counted + "func read<T>(x: ref/T) -> i32\n    T is Counted\n    return x.count\nlet x = Leaf.init()\nConsole.writeLine(\"\\(read(x@ref))\")", "1\n" },
         { "Set", Counted + "func write<T>(x: uniq/T) -> ()\n    T is Counted\n    x.count = 5\nvar x = Leaf.init()\nwrite(x@uniq)\nConsole.writeLine(\"\\(x.count)\")", "5\n" },
         { "Compound", Counted + "func bump<T>(x: uniq/T) -> ()\n    T is Counted\n    x.count += 1\nvar x = Leaf.init()\nbump(x@uniq)\nConsole.writeLine(\"\\(x.count)\")", "2\n" },
-        { "Increment", Counted + "func bump<T>(x: uniq/T) -> ()\n    T is Counted\n    x.count++\nvar x = Leaf.init()\nbump(x@uniq)\nConsole.writeLine(\"\\(x.count)\")", "2\n" },
         { "Borrow", Viewed + "Console.writeLine(\"\\(r)\")\nx.count = 2\nConsole.writeLine(\"\\(x.count)\")", "1\n2\n" },
         { "Conformance", "contract Counted\n    property count: i32 has get, set\npublic open struct Base\n    Self is Counted\n    public var count: i32 = 1\n    public init() => ()\npublic struct Leaf : Base\n    public init() : base() => ()\nfunc read<T>(x: ref/T) -> i32\n    T is Counted\n    return x.count\nfunc write<T>(x: uniq/T) -> ()\n    T is Counted\n    x.count = 5\nvar b = Base.init()\nwrite(b@uniq)\nConsole.writeLine(\"\\(read(b@ref))\")\nvar x = Leaf.init()\nwrite(x@uniq)\nConsole.writeLine(\"\\(read(x@ref))\")", "5\n5\n" },
         { "GenericBase", "contract Holds\n    associate E\n    property item: ref/E\n        get(self: ref/Self) -> ref/E\npublic open struct Base<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\npublic open struct Middle<V> : Base<V>\n    public init(item: V) : base(item@move) => ()\npublic struct Leaf<U> : Middle<U>\n    Self is Holds\n    associate Holds.E is U\n    public init(item: U) : base(item@move) => ()\nfunc view<X>(x: ref/X) -> ref/X.E\n    X is Holds\n    return x.item\nlet x = Leaf<string>.init(\"hi\")\nConsole.writeLine(view(x@ref))", "hi\n" },
@@ -135,7 +134,6 @@ public class PropertyWitnessEmissionTest
     [Theory]
     [InlineData("Assign", "s.item = 9")]
     [InlineData("Compound", "s.item += 2")]
-    [InlineData("Increment", "s.item++\n    s.item++")]
     public void BoundContractSetterUsesItsSubstitutedInput(string name, string update)
         => ScalarEmissionTest.EmitFixture("PropertyWitnessBound" + name, "contract C<E>\n    E is Copy\n    property item: E has get, set\nstruct S\n    Self is C<i32>\n    public var item: i32 = 7\nfunc update<T>(s: uniq/T) -> i32\n    T is C<i32>\n    " + update + "\n    return s.item\nvar s = S.init()\nrequire update(s@uniq) == 9 else => $abort(\"bound setter\")", string.Empty);
 

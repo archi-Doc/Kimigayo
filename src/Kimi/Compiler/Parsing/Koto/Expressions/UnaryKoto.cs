@@ -30,14 +30,10 @@ public class UnaryKoto : ExpressionKoto
         PrefixTexts[(int)KotoKind.Dereference] = "*";
         PrefixTexts[(int)KotoKind.FromEndIndex] = "^";
         PrefixTexts[(int)KotoKind.PrefixPlus] = "+";
-        PrefixTexts[(int)KotoKind.PrefixPlusPlus] = "++";
         PrefixTexts[(int)KotoKind.PrefixMinus] = "-";
-        PrefixTexts[(int)KotoKind.PrefixMinusMinus] = "--";
         PrefixTexts[(int)KotoKind.Not] = TokenKind.Not.ToText() + " ";
         PrefixTexts[(int)KotoKind.Parenthesized] = "(";
         PostfixTexts[(int)KotoKind.Parenthesized] = ")";
-        PostfixTexts[(int)KotoKind.PostfixIncrement] = "++";
-        PostfixTexts[(int)KotoKind.PostfixDecrement] = "--";
     }
 
     /// <summary>Initializes a new instance of the <see cref="UnaryKoto"/> class.</summary>
@@ -91,7 +87,7 @@ public class UnaryKoto : ExpressionKoto
 /// </summary>
 public enum AttributeKind : byte
 {
-    /// <summary>A Name the compiler does not read; Binding binds it as an expression.</summary>
+    /// <summary>A Name the compiler does not read: an error at the Name, which Binding never looks up (SPEC 6.7).</summary>
     Unknown,
 
     /// <summary><c>#Layout</c> (SPEC 6.7.1).</summary>
@@ -143,6 +139,10 @@ public sealed class AttributeKoto : UnaryKoto
     /// <summary>Gets the attribute arguments.</summary>
     public List<Koto> Arguments
         => this.Operand is InvocationKoto { Method: IdentifierNameKoto } invocation ? invocation.Arguments : field ??= [];
+
+    /// <summary>Gets the node at which an error of this attribute's Name stands (SPEC 6.7, 23.3): the Name, as a location only. Binding records there
+    /// an attribute that no kind's row takes; it reads <see cref="Kind"/>, never the Name, whose one read stays <see cref="Classify"/>.</summary>
+    internal Koto NameSite => this.IdentifierKoto;
 
     /// <inheritdoc/>
     internal override void CompleteLazyFields() => _ = this.Arguments;

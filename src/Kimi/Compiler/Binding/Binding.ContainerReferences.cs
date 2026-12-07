@@ -19,7 +19,7 @@ public sealed partial class Binding
             return parameter.Slot;
         }
 
-        if (binder is DeclarationContainerKoto && binder.BoundSymbol?.Schema is { } schema)
+        if (binder is DeclarationContainerKoto && HirTables.Symbol(binder)?.Schema is { } schema)
         {
             for (var i = 0; i < schema.GenericSlots.Count; i++)
             {
@@ -53,7 +53,7 @@ public sealed partial class Binding
     {
         for (Koto? node = qualifier; node is not null; node = node switch { ParenthesizedTypeKoto grouped => grouped.Type, TypeSemanticsKoto { Type: { } inner } => inner, _ => null })
         {
-            if (node.BindingState == BindingState.Invalid)
+            if (HirTables.State(node) == BindingState.Invalid)
             {
                 return node;
             }
@@ -121,10 +121,10 @@ public sealed partial class Binding
     // its record is reported and a consumer rests on it (SPEC 23.1.2; PLAN G481).
     private static void PublishQualifier(Koto qualifier, BindingSymbol symbol)
     {
-        qualifier.BoundSymbol = symbol;
-        if (qualifier.BindingState == BindingState.Unvisited)
+        HirTables.WriteSymbol(qualifier, symbol);
+        if (HirTables.State(qualifier) == BindingState.Unvisited)
         {
-            qualifier.BindingState = BindingState.Resolved;
+            HirTables.WriteState(qualifier, BindingState.Resolved);
         }
     }
 
@@ -232,7 +232,7 @@ public sealed partial class Binding
                 Consider(value.Declaration, null, null, false);
             }
 
-            if (current.Origins?.TryGetValue(name, out var origin) == true && current.Owner.BoundSymbol?.Schema is { } schema)
+            if (current.Origins?.TryGetValue(name, out var origin) == true && HirTables.Symbol(current.Owner)?.Schema is { } schema)
             {
                 for (var i = 0; i < schema.Origins.Count; i++)
                 {
@@ -291,7 +291,7 @@ public sealed partial class Binding
     {
         var declaration = (DeclarationContainerKoto)symbol.Declaration;
         var parent = declaration.Parent as DeclarationContainerKoto;
-        var inherited = parent?.BoundSymbol?.Schema;
+        var inherited = (parent is null ? null : HirTables.Symbol(parent))?.Schema;
         if (own.Length != declaration.GenericParameterNodes.Count)
         {
             return this.RecordArity(syntax, symbol, declaration.GenericParameterNodes.Count, own.Length);
@@ -316,12 +316,12 @@ public sealed partial class Binding
 
                 if (IsCore(qualifier) && symbol.Kind == BindingSymbolKind.Type && this.AlsoAssociated(environment, symbol.Name, member, scope))
                 {
-                    return this.Record(member, BindingFailure.Ambiguous, [], unresolved: true); // SPEC 9.7.3: it resolves both ways (a flag).
+                    return this.RecordPending(member, BindingFailure.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
                 }
 
                 environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax);
             }
-            else if (qualifier is null && HirTables.LookupOf(UseNode(member.Left)) == PathEnd.Projection && UseNode(member.Left).BoundType is { Symbol: { } formed } projected)
+            else if (qualifier is null && HirTables.LookupOf(UseNode(member.Left)) == PathEnd.Projection && HirTables.TypeOf(UseNode(member.Left)) is { Symbol: { } formed } projected)
             {
                 // SPEC 9.6, 8.5.2 (PLAN G724 (b)): after a projection the qualifier is its formed normal form (BindAssociatedProjection).
                 var selected = ReferenceEquals(formed.Declaration, parent) ? default : this.LookupMember(projected, symbol.Name, scope, LookupRole.Qualifier);
@@ -340,7 +340,7 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(current.Owner, parent))
                 {
-                    environment = this.SelfType(parent!.BoundSymbol!);
+                    environment = this.SelfType(HirTables.Symbol(parent!)!);
                     break;
                 }
             }
@@ -348,7 +348,7 @@ public sealed partial class Binding
 
         if (environment is null || environment.Components.Count != inherited.GenericSlots.Count)
         {
-            return this.RecordArity(syntax, parent!.BoundSymbol!, inherited.GenericSlots.Count, environment?.Components.Count ?? 0);
+            return this.RecordArity(syntax, HirTables.Symbol(parent!)!, inherited.GenericSlots.Count, environment?.Components.Count ?? 0);
         }
 
         return this.FormReference(symbol, own, (BoundType[])environment.Components, (BoundOrigin[])environment.OriginArguments);
@@ -365,7 +365,7 @@ public sealed partial class Binding
         }
 
         var declaration = (DeclarationContainerKoto)symbol.Declaration;
-        var slots = declaration.OriginNames.Count + ((DeclarationContainerKoto)declaration.Parent!).BoundSymbol!.Schema!.Origins.Count;
+        var slots = declaration.OriginNames.Count + HirTables.Symbol((DeclarationContainerKoto)declaration.Parent!)!.Schema!.Origins.Count;
         var count = own.Length + environment.Length;
         var types = this.RentTypes(count);
         var origins = this.originScratch.Rent(slots);
@@ -401,7 +401,7 @@ public sealed partial class Binding
 
     private BoundType? BindContainerQualifier(Koto syntax, BindingSymbol symbol, BindingScope scope, TypeBindingContext context)
     {
-        if (syntax.BoundType is { } known)
+        if (HirTables.TypeOf(syntax) is { } known)
         {
             return known;
         }
@@ -417,7 +417,7 @@ public sealed partial class Binding
             var result = UnwrapTypeSyntax(syntax) is GenericsKoto generic ? this.BindConstructedType(generic, symbol, scope, context) : this.BindContainerReference(syntax, symbol, scope, context, []);
 
             // The qualifier names its group, as BindType names a struct qualifier, so no consumer takes the group's Type as a value.
-            syntax.BoundSymbol = symbol;
+            HirTables.WriteSymbol(syntax, symbol);
             return result is null ? null : this.PublishType(syntax, this.CompleteOrigins(result, syntax as TypeSemanticsKoto, syntax, scope, context with { SuppressOuter = true }));
         }
 

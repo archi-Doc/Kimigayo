@@ -148,7 +148,9 @@ blocking findings above stand:
 - **Rule W** suppresses a record only where its check reads a failed or resting input directly and that input's record, or the
   record it rests on, is still reported (SPEC 23.1.2, "caused only by another reported failure"). Such a removal, and any other
   record added on a program the base already rejects (other than `InternalInvariant_Kd`), is dependent: counted by diagnostic code in
-  the commit, never argued and never blocking.
+  the commit, never argued and never blocking. An added record is classified in the commit and the Ready post either as SPEC's own
+  independent record or as a record SPEC does not give (the owner's O-665 (2)); both are counted and neither blocks, and a record SPEC
+  does not give has one PLAN open-issue row per cause (class 4) unless the unit removes it. RP17 consents report the split.
 - The commit names DECISIONS Q13 for each expectation it changes under rule W. Q13 never moves an expectation of acceptance or of an
   independent record.
 - A form found outside the unit's rows that is none of 1-3 becomes an open issue, and a pre-existing defect stays one (one row per
@@ -243,8 +245,11 @@ PLAN's open issues hold one row per cause (DECISIONS Q17).
 
 A window merges queued units onto dev, verifies them once and lands them together (DECISIONS Q15).
 
-- **Entry.** A unit enters when its review is ACCEPT, its unit checks (Unit verification, no Session of its own: DECISIONS Q20) passed on a base at most two windows old, and its queue row
-  names its branch head (the Coordinator's docs commit included) and its expected record and acceptance moves. A unit that changes
+- **Entry.** A unit enters when its review is ACCEPT, its unit checks (Unit verification, no Session of its own: DECISIONS Q20) passed on a base at most three windows old (DECISIONS Q26), and its queue row
+  names its branch head (the Coordinator's docs commit included), its Unit check classes and its expected record and acceptance moves. When
+  the base is older, the Coordinator's kit merges the newest dev into the head; a clean merge whose hunks are none within 3 lines of dev's,
+  built strictly and passing the unit's Unit check classes and the ratchet, enters as that merge, and a conflict, a failed check or a
+  near hunk returns the unit to its session. A unit that changes
   runtime code or code generation also names its O2 kernel A/B against the newest dev (DECISIONS Q24).
 - **Moves.** A unit moves acceptance when a program it changes goes from rejected to accepted or back; it moves records when only
   the records of programs that stay rejected change.

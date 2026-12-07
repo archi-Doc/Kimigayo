@@ -52,7 +52,7 @@ public sealed partial class Binding
         }
 
         var self = this.SelfType(type);
-        if (structure.BindingState == BindingState.Invalid || AdtDef.BaseNotStored(this.types, self))
+        if (HirTables.State(structure) == BindingState.Invalid || AdtDef.BaseNotStored(this.types, self))
         {
             return this.CompleteDependent(reference, structure);
         }
@@ -68,7 +68,7 @@ public sealed partial class Binding
     {
         if (function is not { IsAnonymous: true })
         {
-            return this.ParameterSymbol(lexical, lexical.BoundSymbol!.ReceiverIndex);
+            return this.ParameterSymbol(lexical, HirTables.Symbol(lexical)!.ReceiverIndex);
         }
 
         if (function.Captures is null || this.BaseReceiver(this.scopes[function].Parent?.Function, lexical) is not { } source ||
@@ -114,7 +114,7 @@ public sealed partial class Binding
 
         if (selection.Ambiguous)
         {
-            this.Record(member, BindingFailure.Ambiguous, [], unresolved: true); // MemberSelection keeps a flag, not the candidates.
+            this.RecordPending(member, BindingFailure.Ambiguous, []); // MemberSelection keeps a flag, not the candidates.
             recorded = member;
             return null;
         }

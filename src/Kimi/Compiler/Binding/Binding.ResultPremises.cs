@@ -15,9 +15,9 @@ namespace Kimi.Compiler;
 // replaced a required Origin. One enumeration serves both (WellFormedPremises); each entry here consumes it.
 public sealed partial class Binding
 {
-    // The stored relation a whole-contract comparison's premises did not prove (ProvesPremises), kept for its failure (PremiseFailure);
-    // its readers clear it before the proof.
-    private (BoundOrigin Longer, BoundOrigin Shorter)? failedResultPremise;
+    // The stored relation a whole-contract comparison's premises did not prove (ProvesPremises), with the Semantics cases it was required
+    // in, kept for its failure (PremiseFailure); its readers clear it before the proof.
+    private (BoundOrigin Longer, BoundOrigin Shorter, ulong Condition)? failedResultPremise;
 
     // The failure of the last definition's solve that did not hold (ContractFits; DefinitionContractFits reads it), and the declared clause a solve's
     // CheckCallOriginRelations did not prove, with its substituted ends.
@@ -127,7 +127,7 @@ public sealed partial class Binding
 
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
-    // As SolveOriginInference does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
+    // As CollectDeclaredRelations does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
     // variable, also a result-only one. An input's relation shortens only Origins that the call already solves (OriginInference.WellFormed).
     // A relation over an Origin that this inference does not solve is no bound.
     private static void BoundOrigins(OriginInference inference, BoundOrigin longer, BoundOrigin shorter, bool result)
@@ -177,10 +177,10 @@ public sealed partial class Binding
         var function = (FunctionKoto)inference.Binder;
         if (!CarriesResultPremises(function))
         {
-            return this.SolveOriginInference(inference, origins, inputs, slotValues, declaringType, select);
+            return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
         }
 
-        var type = function.BoundSymbol!.Type!;
+        var type = HirTables.Symbol(function)!.Type!;
         this.RemoveResultBounds(function, inference, declaringType); // Left by an earlier pass.
         var count = inference.Bounds.Count;
         var variables = inference.Variables.Count;
@@ -192,7 +192,7 @@ public sealed partial class Binding
 
         if (inference.Bounds.Count != count)
         {
-            if (this.SolveOriginInference(inference, origins, inputs, slotValues, declaringType))
+            if (this.SolveOriginInference(inference, origins, inputs, slotValues))
             {
                 return true;
             }
@@ -201,17 +201,19 @@ public sealed partial class Binding
             inference.Variables.RemoveRange(variables, inference.Variables.Count - variables); // The result-only Origins they discovered.
         }
 
-        return this.SolveOriginInference(inference, origins, inputs, slotValues, declaringType, select);
+        return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
     }
 
-    // The bounds the result premises of `function` added to a call's inference, removed again.
+    // The bounds the result premises of `function` added to a call's inference, removed again. A premise equal to a declared relation,
+    // collected before it (CollectDeclaredRelations), added nothing (OriginInference.Add): that bound is the clause's and stays.
     private void RemoveResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType)
     {
-        var type = function.BoundSymbol!.Type!;
+        var type = HirTables.Symbol(function)!.Type!;
         foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.NamedResult, function, inference.Use, default))
         {
             var (longer, outer) = this.AtCall(premise, declaringType);
-            if (inference.IndexOf((Longer: longer, Shorter: outer, LongerVariable: true, ShorterVariable: true)) is >= 0 and var index)
+            if (inference.IndexOf((Longer: longer, Shorter: outer, LongerVariable: true, ShorterVariable: true)) is >= 0 and var index &&
+                inference.Bounds[index].Clause is null)
             {
                 inference.Bounds.RemoveAt(index);
             }
@@ -225,7 +227,7 @@ public sealed partial class Binding
     {
         if (CarriesResultPremises(function))
         {
-            foreach (var premise in new WellFormedPremises(this, function.BoundSymbol!.Type!, result, null, WellFormedSubject.CallResult, function, use, default))
+            foreach (var premise in new WellFormedPremises(this, HirTables.Symbol(function)!.Type!, result, null, WellFormedSubject.CallResult, function, use, default))
             {
                 if (premise.Clause is { } clause)
                 {
@@ -408,7 +410,7 @@ public sealed partial class Binding
         if (!function.IsAnonymous)
         {
             return !CarriesResultPremises(function) ||
-                this.ProvesPremises(new(this, function.BoundSymbol!.Type!, result, null, WellFormedSubject.NamedResult, function, use, comparison), use, comparison);
+                this.ProvesPremises(new(this, HirTables.Symbol(function)!.Type!, result, null, WellFormedSubject.NamedResult, function, use, comparison), use, comparison);
         }
 
         if (result.StoresOrigin && this.FailedWellFormedness(result, comparison, use) is { } failed)
@@ -433,7 +435,7 @@ public sealed partial class Binding
             {
                 if (premise.Clause is null)
                 {
-                    this.failedResultPremise ??= (premise.Value, premise.Substituted);
+                    this.failedResultPremise ??= (premise.Value, premise.Substituted, premise.Condition);
                 }
 
                 return false;
@@ -457,7 +459,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var type = function.BoundSymbol!.Type!;
+        var type = HirTables.Symbol(function)!.Type!;
         var premises = new WellFormedPremises(this, type, type, null, WellFormedSubject.NamedResult, function, function, default);
         try
         {
@@ -472,14 +474,14 @@ public sealed partial class Binding
     // SPEC 15.3.7, the owner's (a): the first part of the implementation's own well-formedness, its n-th input's or its result's, that the
     // required signatures' own well-formedness and the premises at `use` do not prove under the instantiation (null when every part
     // holds), with the failing relation.
-    private (int Part, BoundOrigin Longer, BoundOrigin Shorter)? FailedSignatureWellFormedness(BoundType actual, in CallableInstance instance, Koto use)
+    private (int Part, BoundOrigin Longer, BoundOrigin Shorter, ulong Condition)? FailedSignatureWellFormedness(BoundType actual, in CallableInstance instance, Koto use)
     {
         var inputs = actual.Components[0];
         for (var i = 0; i <= inputs.Components.Count; i++)
         {
             if (this.FailedWellFormedness(i < inputs.Components.Count ? inputs.Components[i] : actual.Components[1], instance, use) is { } failed)
             {
-                return (i, failed.Longer, failed.Shorter);
+                return (i, failed.Longer, failed.Shorter, failed.Condition);
             }
         }
 
@@ -489,23 +491,31 @@ public sealed partial class Binding
     // The first relation of a signature part's own well-formedness (its stored relations and its Types' clauses) that the instance's
     // premises and those at `use` do not prove under the instantiation, null when each holds: FailedSignatureWellFormedness's per part,
     // and an anonymous function's result condition in a whole-contract comparison (ProvesResultPremises; board D-822).
-    private (BoundOrigin Longer, BoundOrigin Shorter)? FailedWellFormedness(BoundType part, in CallableInstance instance, Koto use)
+    private (BoundOrigin Longer, BoundOrigin Shorter, ulong Condition)? FailedWellFormedness(BoundType part, in CallableInstance instance, Koto use)
     {
         foreach (var premise in new WellFormedPremises(this, part, part, null, WellFormedSubject.Input, null, use, instance))
         {
             if (!InstanceOutlives(premise.Value, premise.Substituted, instance, this, this, use, premise.Condition) ||
                 (premise.Equality && !InstanceOutlives(premise.Substituted, premise.Value, instance, this, this, use)))
             {
-                return (premise.Value, premise.Substituted);
+                return (premise.Value, premise.Substituted, premise.Condition);
             }
         }
 
         return null;
     }
 
-    // The failure of a premise a Prove enumeration did not prove, under `comparison` (ContractFits).
-    private ComparisonFailure PremiseFailure(ComparisonFailureKind kind, in CallableInstance comparison)
-        => this.failedResultPremise is { } failed ? new(kind, failed.Longer, failed.Shorter, false, comparison) : default;
+    // The failure of a premise a Prove enumeration did not prove, under `comparison` at `use` (ContractFits), classed as every failed
+    // condition of the comparison is (ComparedRegionLimit).
+    private ComparisonFailure PremiseFailure(ComparisonFailureKind kind, Koto use, in CallableInstance comparison)
+        => this.failedResultPremise is { } failed
+            ? new(
+                this.ComparedRegionLimit(failed.Longer, failed.Shorter, false, use, comparison, failed.Condition) ? ComparisonFailureKind.Limit : kind,
+                failed.Longer,
+                failed.Shorter,
+                false,
+                comparison)
+            : default;
 
     private OriginContractFact ConditionFact(Koto at, string member, BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, Koto use)
     {
@@ -613,6 +623,8 @@ public sealed partial class Binding
 
                 this.CollectInputPremises(parameters.Components[i], parameters.Components[i], inference, use);
             }
+
+            this.CollectDeclaredRelations(inference, null); // The solve's last bounds, collected before the opening.
 
             // J2 (SPEC 15.3.6, 15.2.2; PLAN G936; R7-O1 b1, the Middle's ruling of 2026-11-19): the direct call's rule, one member for both
             // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position and an evidence position both name is a

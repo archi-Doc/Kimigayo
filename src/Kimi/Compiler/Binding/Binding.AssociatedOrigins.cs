@@ -250,7 +250,8 @@ public sealed partial class Binding
 
             projection = this.WithOrigins(projection, null, arguments.AsSpan(0, count));
             this.associatedApplications.Add((application, projection));
-            application.BoundSymbol = target.BoundSymbol = associated;
+            HirTables.WriteSymbol(target, associated);
+            HirTables.WriteSymbol(application, associated);
             Complete(target, projection);
             return this.bindingConstraintTypes ? projection : this.ContractType(projection, scope);
         }
@@ -265,7 +266,7 @@ public sealed partial class Binding
         foreach (var node in this.nodes)
         {
             if (AssociatedHead(node) is OriginApplicationKoto && !IsAssociatedRequirement(node) &&
-                node.BoundSymbol is { Kind: BindingSymbolKind.AssociatedType } associated && AssociatedFormationType(node) is { } definition)
+                HirTables.Symbol(node) is { Kind: BindingSymbolKind.AssociatedType } associated && AssociatedFormationType(node) is { } definition)
             {
                 definition = this.SubstituteStoredOrigins(definition, associated.Declaration, this.AssociatedParameters(node));
                 if (!this.CheckAssociatedFormation(definition, node))

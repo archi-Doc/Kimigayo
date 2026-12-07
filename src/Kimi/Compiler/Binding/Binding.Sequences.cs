@@ -141,13 +141,13 @@ public sealed partial class Binding
         for (var i = 0; i < source.Bindings.Count; i++)
         {
             var name = source.Bindings[i];
-            duplicate ??= name.BoundSymbol!.Next is not null ? name : null;
+            duplicate ??= HirTables.Symbol(name)!.Next is not null ? name : null;
             var slot = source.IsTupleBinding && tuple?.Kind == BoundTypeKind.Tuple && i < tuple.Components.Count ? tuple.Components[i] : element;
             var slotReach = reach;
             var slotLayers = 0;
             var selected = decomposition is not null && source.IsTupleBinding && slot is not null && name.IdentifierName != "_"
                 ? this.SelectLayers(decomposition, slot, structural: false, scope, ref slotReach, out slotLayers) : slot;
-            var symbol = name.BoundSymbol!;
+            var symbol = HirTables.Symbol(name)!;
             symbol.Type = selected is null ? null : this.BindingTypeOf(selected, slotReach, name);
             symbol.BindsReference = slotReach.Access != PatternAccessMode.Owned;
             if (iterable is null)
@@ -226,7 +226,8 @@ public sealed partial class Binding
         this.RecordConstraint(
             source.Iterable,
             proof,
-            proof != ConstraintProof.Error && IsRangeShape(subject) ? [new(ProblemFactKind.Related, this.FactSite(entry.Declaration), 2), this.PropositionFact(source.Iterable, proposition)] : []);
+            proof != ConstraintProof.Error && IsRangeShape(subject) ? [new(ProblemFactKind.Related, this.FactSite(entry.Declaration), 2), this.PropositionFact(source.Iterable, proposition)] : [],
+            BindingState.Invalid);
         return Complete(source, null);
     }
 
@@ -402,10 +403,15 @@ public sealed partial class Binding
     // the iterator is (BindIterationNext).
     private void BindIterationSubject(BoundIteration plan, BoundType subject)
     {
-        var symbol = plan.SubjectDeclaration.BoundSymbol ??= new BindingSymbol("$for.subject", BindingSymbolKind.Local, plan.SubjectDeclaration, plan.Scope);
+        var symbol = HirTables.Symbol(plan.SubjectDeclaration);
+        if (symbol is null)
+        {
+            HirTables.WriteSymbol(plan.SubjectDeclaration, symbol = new BindingSymbol("$for.subject", BindingSymbolKind.Local, plan.SubjectDeclaration, plan.Scope));
+        }
+
         symbol.Type = subject;
         plan.Scope.Values[symbol.Name] = symbol;
-        plan.Subject.BoundSymbol = symbol;
+        HirTables.WriteSymbol(plan.Subject, symbol);
         Complete(plan.SubjectDeclaration, subject);
         Complete(plan.Subject, subject);
     }
@@ -413,10 +419,15 @@ public sealed partial class Binding
     private BoundType? BindIterationNext(ForKoto source, BoundType iterator)
     {
         var plan = HirTables.Iteration(source)!;
-        var symbol = plan.Iterator.BoundSymbol ??= new BindingSymbol("$for.iterator", BindingSymbolKind.Local, plan.Iterator, plan.Scope);
+        var symbol = HirTables.Symbol(plan.Iterator);
+        if (symbol is null)
+        {
+            HirTables.WriteSymbol(plan.Iterator, symbol = new BindingSymbol("$for.iterator", BindingSymbolKind.Local, plan.Iterator, plan.Scope));
+        }
+
         symbol.Type = iterator;
         plan.Scope.Values[symbol.Name] = symbol;
-        plan.Receiver.BoundSymbol = symbol;
+        HirTables.WriteSymbol(plan.Receiver, symbol);
         Complete(plan.Iterator, iterator);
         Complete(plan.Receiver, iterator);
         this.ResetSynthetic(plan.Next);
@@ -431,7 +442,7 @@ public sealed partial class Binding
     private BoundMatch? BeginIterationStep(ForKoto source, BoundType item, BoundType? borrow, BoundType? subject)
     {
         var plan = HirTables.Iteration(source)!;
-        if (plan.Next.BoundType is not { } option || !ReferenceEquals(option.Symbol, this.Library.Option) ||
+        if (HirTables.TypeOf(plan.Next) is not { } option || !ReferenceEquals(option.Symbol, this.Library.Option) ||
             option.Components.Count != 1 || !ReferenceEquals(option.Components[0], item))
         {
             this.Fail(source, BindingFailure.TypeMismatch);

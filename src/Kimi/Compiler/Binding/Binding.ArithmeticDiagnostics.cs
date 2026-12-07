@@ -62,7 +62,7 @@ public sealed partial class Binding
             ArithmeticConformanceCause.RhsNotOwner => "Every binding must give Rhs outer owner Semantics, excluding string",
             _ => throw new UnreachableException(),
         };
-        use.ReportIn(store, problem.Requirement, problem.Code, type, contract.BoundSymbol!.Name, note: note, evidence: [cause], related: [("contract", contract, "arithmetic Contract declaration")], condition: problem.Condition);
+        use.ReportIn(store, problem.Requirement, problem.Code, type, HirTables.Symbol(contract)!.Name, note: note, evidence: [cause], related: [("contract", contract, "arithmetic Contract declaration")], condition: problem.Condition);
     }
 
     // SPEC 13.3.4 under 8.2.3 and 8.3.2 (PLAN G882, x41n): the premises of a pair are rows. A scope with premises of its own takes as

@@ -14,20 +14,20 @@ public sealed partial class Binding
     // the binding's Type (a borrow, or an owner temporary at `ref/U`, SPEC 10.2) or is the value's mismatch. A binding whose stored Type is
     // itself a reference, on an owned path, gets the ordinary mismatch. A guard candidate is a shared layer that grants Read only (SPEC
     // 14.8.3).
-    private static BindingFailure? ReferenceBindingAssignment(Koto target, BoundType? targetType, Koto operation)
+    private static BindingFailure? ReferenceBindingAssignment(BinaryKoto write, BoundType? targetType)
     {
         if (targetType?.SafeReferent is null)
         {
             return null;
         }
 
-        var (mode, symbol) = KotoHelper.UnwrapParentheses(target) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.PatternCandidate } candidate }
+        var (mode, symbol) = KotoHelper.UnwrapParentheses(write.Left) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.PatternCandidate } candidate }
             ? (BindingFailure.SharedPathAccess, candidate)
-            : KotoHelper.UnwrapParentheses(target) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Type: { SafeReferent: not null } type } local } &&
+            : KotoHelper.UnwrapParentheses(write.Left) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Type: { SafeReferent: not null } type } local } &&
                 (local.BindsReference || (local.Declaration is IdentifierNameKoto { Parent: ForKoto loop } && HirTables.Mode(loop) != SubjectMode.ByValue))
             ? (type.Semantics == SemanticsKind.Uniq ? BindingFailure.ExclusiveBindingAssignment : BindingFailure.SharedBindingAssignment, local)
             : (BindingFailure.None, (BindingSymbol?)null);
-        return symbol is null || (operation is BinaryKoto { Akind: KotoKind.Equals } && Reassignable(symbol)) ? null : mode;
+        return symbol is null || (write.Akind == KotoKind.Equals && Reassignable(symbol)) ? null : mode;
     }
 
     // SPEC 7.6, 22.6: the functions that support direct calls only: an unsafe function and a #LibraryImport function, the latter by
@@ -67,7 +67,7 @@ public sealed partial class Binding
     private static bool CanInitializeLocal(Koto node, BindingScope scope)
     {
         node = KotoHelper.UnwrapParentheses(node);
-        if (node.BoundSymbol is not { Kind: BindingSymbolKind.Local, Declaration: FieldKoto, Scope: var declarationScope })
+        if (HirTables.Symbol(node) is not { Kind: BindingSymbolKind.Local, Declaration: FieldKoto, Scope: var declarationScope })
         {
             return false;
         }
@@ -81,7 +81,7 @@ public sealed partial class Binding
     private static bool IsUnfittedLiteral(Koto node)
     {
         node = KotoHelper.UnwrapParentheses(node);
-        return node.BoundType is null &&
+        return HirTables.TypeOf(node) is null &&
             (node is NullLiteralKoto || KotoHelper.SignedNumber(node, out _) is not null ||
             IsLiteralOnlyOperation(node) || IsLiteralOnlyFromEnd(node) || IsLiteralOnlyRange(node));
     }
@@ -145,10 +145,10 @@ public sealed partial class Binding
 
     private static BoundType? Complete(Koto node, BoundType? type)
     {
-        node.BoundType = type;
-        if (node.BindingState != BindingState.Invalid)
+        HirTables.WriteMeaning(node, type);
+        if (HirTables.State(node) != BindingState.Invalid)
         {
-            node.BindingState = CompletedState(node.BindingState, type);
+            HirTables.WriteState(node, CompletedState(HirTables.State(node), type));
         }
 
         return type;
@@ -168,7 +168,7 @@ public sealed partial class Binding
     // and is bound on its own once its call ends (CompleteUnselected). A typed part there holds (the relation holds at a mark); an
     // anonymous function reads the mark (BindClosure: every part open).
     private static bool RestsAtOpenPosition(Koto node, BoundType? expected)
-        => expected is { Kind: BoundTypeKind.Open } && node.BoundType is null && KotoHelper.UnwrapParentheses(node) is not FunctionKoto { IsAnonymous: true };
+        => expected is { Kind: BoundTypeKind.Open } && HirTables.TypeOf(node) is null && KotoHelper.UnwrapParentheses(node) is not FunctionKoto { IsAnonymous: true };
 
     // DECISIONS BU-240 (temporary with BoundTypeKind.Open; rule W; G812 ruling 151): a node bound at a position holding a mark that forms
     // no Type and has no failure cause (no record of its own, no failed or resting input: HasFailureCauses) formed none because a part
@@ -212,7 +212,7 @@ public sealed partial class Binding
     private bool FitsInputLiteral(Koto node, BoundType type, BindingScope scope)
     {
         node = KotoHelper.UnwrapParentheses(node);
-        if ((IsLiteralOnlyFromEnd(node) || IsLiteralOnlyRange(node)) && node.BoundType is null)
+        if ((IsLiteralOnlyFromEnd(node) || IsLiteralOnlyRange(node)) && HirTables.TypeOf(node) is null)
         {
             // SPEC 4.6.2: each boundary fits its S or E, and a `^a` operand the T of FromEnd<T>. A comparison operand is
             // already fitted.
@@ -306,7 +306,8 @@ public sealed partial class Binding
             actual = this.BindNodeCore(node, scope, temporary);
             if (actual is null && node.BindingFailure == BindingFailure.None && this.HasRest(node, RestRole.Read))
             {
-                actual = node.BoundType = temporary;
+                HirTables.WriteMeaning(node, temporary);
+                actual = temporary;
             }
         }
         else
@@ -327,22 +328,22 @@ public sealed partial class Binding
         if (actual is not null && this.ClassForm(actual, scope, out _) is var substituted && !ReferenceEquals(substituted, actual))
         {
             // SPEC 8.2: the expression has the one Type that the identity premises of its scope make of its Types.
-            if (ReferenceEquals(node.BoundType, actual))
+            if (ReferenceEquals(HirTables.TypeOf(node), actual))
             {
-                node.BoundType = substituted;
+                HirTables.WriteMeaning(node, substituted);
             }
 
             actual = substituted;
         }
 
-        if (actual is null && expected?.Kind == BoundTypeKind.Function && node.BindingState == BindingState.Resolved &&
-            node.BoundSymbol is { Kind: BindingSymbolKind.Function } symbol && IsValueUse(node))
+        if (actual is null && expected?.Kind == BoundTypeKind.Function && HirTables.State(node) == BindingState.Resolved &&
+            HirTables.Symbol(node) is { Kind: BindingSymbolKind.Function } symbol && IsValueUse(node))
         {
             return this.BindFunctionReference(node, symbol, expected, scope);
         }
 
-        if (actual is null && expected?.Kind != BoundTypeKind.Function && node.BindingState == BindingState.Resolved &&
-            node.BoundSymbol is { Kind: BindingSymbolKind.Function } item && IsValueUse(node) &&
+        if (actual is null && expected?.Kind != BoundTypeKind.Function && HirTables.State(node) == BindingState.Resolved &&
+            HirTables.Symbol(node) is { Kind: BindingSymbolKind.Function } item && IsValueUse(node) &&
             (expected is not null || !this.AtArgumentPosition(node, item, scope)))
         {
             actual = this.BindFunctionItem(node, item, scope);
@@ -396,20 +397,20 @@ public sealed partial class Binding
             this.BindNode(precedingAttribute, scope);
         }
 
-        if (node.BindingState == BindingState.Resolved)
+        if (HirTables.State(node) == BindingState.Resolved)
         {
-            return node.BoundType;
+            return HirTables.TypeOf(node);
         }
 
         // Declaration errors must not prevent independent bodies and siblings from being visited.
-        if (node.BindingState == BindingState.Invalid && node is not DeclarationKoto)
+        if (HirTables.State(node) == BindingState.Invalid && node is not DeclarationKoto)
         {
-            return node.BoundType;
+            return HirTables.TypeOf(node);
         }
 
         if (node is FunctionKoto testDefinition && TestDefinition.Marker(testDefinition) is not null && !TestDefinition.IsIncluded(this.compilation, testDefinition))
         {
-            return testDefinition.BoundType;
+            return HirTables.TypeOf(testDefinition);
         }
 
         if (node is not AttributeKoto && node.AttributeChain is { } attribute)
@@ -441,7 +442,7 @@ public sealed partial class Binding
             case EffectBoundKoto effect:
                 return this.BindEffectBound(effect);
             case SyntaxFormKoto { Akind: KotoKind.EnumCase } enumeration when TryEnumPayload(enumeration, out var payload):
-                enumeration.Operands[0].BoundSymbol = enumeration.BoundSymbol;
+                HirTables.WriteSymbol(enumeration.Operands[0], HirTables.Symbol(enumeration));
                 Complete(enumeration.Operands[0], BoundType.Unit);
                 Complete(payload, BoundType.Unit);
                 return Complete(enumeration, BoundType.Unit);
@@ -477,7 +478,7 @@ public sealed partial class Binding
                     return this.Record(node, BindingFailure.InvalidTypeFormation, this.FailedInput(slot) is { } input ? [input] : []);
                 }
 
-                return Complete(node, container.BoundSymbol?.Type ?? BoundType.Unit);
+                return Complete(node, HirTables.Symbol(container)?.Type ?? BoundType.Unit);
             case FunctionKoto function:
                 return function.IsAnonymous ? this.BindClosure(function, scope, expected) : this.BindFunction(function, scope);
             case VariableKoto variable:
@@ -534,7 +535,7 @@ public sealed partial class Binding
 
                 return FitsLiteral(number, numberType, false) ? Complete(node, numberType) : this.Record(node, BindingFailure.InvalidLiteral, []);
             case NullLiteralKoto:
-                return expected is { IsPointer: true } ? Complete(node, expected) : this.Record(node, BindingFailure.MissingType, [], unresolved: true);
+                return expected is { IsPointer: true } ? Complete(node, expected) : this.RecordPending(node, BindingFailure.MissingType, []);
             case BaseReferenceKoto baseReference:
                 return this.BindBaseReference(baseReference, scope);
             case IdentifierNameKoto identifier:
@@ -569,6 +570,8 @@ public sealed partial class Binding
                 return memberSymbol.EnumCase is not null ? this.BindEnumConstruction(member, member, this.PublishedTarget(member, memberSymbol, expected), null, scope, expected) : this.BindReference(member, memberSymbol, scope);
             case ParenthesizedKoto parent:
                 return Complete(node, this.BindNode(parent.Operand, scope, expected));
+            case AttributeKoto unread: // IndexAttribute's fall-through: the attributes no kind's row took.
+                return this.BindUnreadAttribute(unread, scope);
             case UnaryKoto unary:
                 return this.BindUnary(unary, scope, expected);
             case ConversionKoto conversion:

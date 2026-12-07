@@ -220,7 +220,7 @@ public sealed partial class Binding
     // replaces did. A Pending state a publication's check reads orders the next round (OrderPendingSources).
     private ConstraintProof ReadSourceState(BindingSymbol symbol, QuerySite site, out Completion completion)
     {
-        var declaration = ((DeclarationContainerKoto)symbol.Declaration).BoundSymbol!;
+        var declaration = HirTables.Symbol((DeclarationContainerKoto)symbol.Declaration)!;
         completion = declaration.SourceState is ConstraintProof.Proven or ConstraintProof.Refuted ? Completion.Complete : Completion.Provisional;
         if (this.sourceReader is { } reader && declaration.SourceState == ConstraintProof.Unknown)
         {
@@ -256,7 +256,7 @@ public sealed partial class Binding
 
             var closed = this.RolePart(clause, constraint, RoleColumn.Closed)!;
             var scope = this.scopes[container];
-            var subject = clause.Left.BoundType;
+            var subject = HirTables.TypeOf(clause.Left);
             var formation = subject is null ? ConstraintProof.Unknown : this.CheckTypeConstraints(subject, scope, QuerySite.Nested);
             proof = CombineProof(proof, CombineProof(formation, this.ProveConstraint(closed, scope, QuerySite.Nested), true), true);
         }

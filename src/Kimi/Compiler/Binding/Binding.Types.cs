@@ -71,7 +71,7 @@ public sealed partial class Binding
             return this.BindType(syntax, scope);
         }
 
-        syntax.BoundSymbol = symbol;
+        HirTables.WriteSymbol(syntax, symbol);
         return this.PublishType(syntax, symbol.Type);
     }
 
@@ -94,12 +94,12 @@ public sealed partial class Binding
     // parameter.
     private BoundType? BindType(Koto syntax, BindingScope scope, TypeBindingContext context)
     {
-        if (syntax.BoundType is { } known && !(this.closureHeader?.ReturnType is { } result && IsWithin(syntax, result)))
+        if (HirTables.TypeOf(syntax) is { } known && !(this.closureHeader?.ReturnType is { } result && IsWithin(syntax, result)))
         {
             return known;
         }
 
-        if (IsArrayHole(syntax) && syntax.BindingState != BindingState.Unvisited)
+        if (IsArrayHole(syntax) && HirTables.State(syntax) != BindingState.Unvisited)
         {
             this.Consulted(syntax);
             return null; // A failed local inference request is not a Type name to look up again.
@@ -124,7 +124,7 @@ public sealed partial class Binding
                 this.ResumeConsultation(consultation);
             }
 
-            if (syntax.BoundType is { } bound)
+            if (HirTables.TypeOf(syntax) is { } bound)
             {
                 return bound;
             }
@@ -132,7 +132,7 @@ public sealed partial class Binding
 
         if (!this.resolvingTypes.Add(syntax))
         {
-            return this.Record(syntax, BindingFailure.Cycle, [], unresolved: true);
+            return this.RecordPending(syntax, BindingFailure.Cycle, []);
         }
 
         // A Type expression is checked like an expression: the components that failed are its prerequisites. A Type a local owns is
@@ -155,9 +155,9 @@ public sealed partial class Binding
             if (type is null)
             {
                 RestPendingOn(originDeclaration, syntax);
-                if (syntax.BindingState == BindingState.Resolved)
+                if (HirTables.State(syntax) == BindingState.Resolved)
                 {
-                    syntax.BindingState = BindingState.Unresolved; // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
+                    HirTables.WriteState(syntax, BindingState.Unresolved); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
                 }
 
                 return null;
@@ -179,7 +179,7 @@ public sealed partial class Binding
             FormedTypeRows.Add(syntax, this.formingBody);
             this.PublishType(syntax, type);
             this.CompleteOriginDeclaration(originDeclaration);
-            return syntax.BoundType;
+            return HirTables.TypeOf(syntax);
         }
         finally
         {
@@ -198,17 +198,17 @@ public sealed partial class Binding
                 scope.Owner is FunctionKoto { IsAnonymous: false, IsConstructor: false, BoundSymbol: { ReceiverIndex: >= 0 } functionSymbol } function &&
                 ReferenceEquals(function.Parameters[functionSymbol.ReceiverIndex].Type, syntax):
                 // Bare self has a fixed shared receiver Type; the body supplies no inference.
-                return this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [this.DeclarationSelf(functionSymbol.Scope.Owner.BoundSymbol!)]);
+                return this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [this.DeclarationSelf(HirTables.Symbol(functionSymbol.Scope.Owner)!)]);
             case SyntaxFormKoto { Akind: KotoKind.RootName } root when root.Operands.Length == 1 && UnwrapTypeSyntax(root.Operands[0]) is GenericsKoto rootedGeneric:
                 var rootDefinition = this.TypeName(root, scope);
                 var rootType = this.BindConstructedType(rootedGeneric, rootDefinition, scope, context);
-                root.BoundSymbol = rootDefinition;
-                root.Operands[0].BoundSymbol = rootDefinition;
+                HirTables.WriteSymbol(root, rootDefinition);
+                HirTables.WriteSymbol(root.Operands[0], rootDefinition);
                 FormedTypeRows.Add(root.Operands[0], this.formingBody);
                 this.PublishType(root.Operands[0], rootType);
                 return rootType;
             case GenericParameterKoto:
-                return syntax.BoundSymbol?.WholeType;
+                return HirTables.Symbol(syntax)?.WholeType;
             case LengthParameterKoto:
                 return BoundType.ISize;
             case OptionalTypeKoto optional:
@@ -241,7 +241,7 @@ public sealed partial class Binding
                             var groupedTarget = semantics.Type;
                             while (true)
                             {
-                                groupedTarget.BoundSymbol = target;
+                                HirTables.WriteSymbol(groupedTarget, target);
                                 this.PublishType(groupedTarget, inner);
                                 if (groupedTarget is not ParenthesizedTypeKoto targetParentheses)
                                 {
@@ -263,7 +263,7 @@ public sealed partial class Binding
                             return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
                         }
 
-                        syntax.BoundSymbol = parameter;
+                        HirTables.WriteSymbol(syntax, parameter);
                         if (inner is null)
                         {
                             return null;
@@ -336,7 +336,7 @@ public sealed partial class Binding
                 var length = this.BindLength(array.Length, scope);
                 if (length is null)
                 {
-                    return array.Length.BindingState != BindingState.Resolved
+                    return HirTables.State(array.Length) != BindingState.Resolved
                         ? this.CompleteDependent(array, array.Length) : this.Fail(array, BindingFailure.InvalidTypeFormation);
                 }
 
@@ -392,7 +392,7 @@ public sealed partial class Binding
             return this.FailMissing(this.UnselectedTypeSite(syntax, out var recorded), scope, BindingFailure.MissingType, search.MissRead, recorded);
         }
 
-        syntax.BoundSymbol = symbol;
+        HirTables.WriteSymbol(syntax, symbol);
         if (symbol.Kind is BindingSymbolKind.Container or BindingSymbolKind.SemanticsParameter || symbol.IsContract)
         {
             return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
@@ -418,7 +418,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            syntax.BoundSymbol = symbol;
+            HirTables.WriteSymbol(syntax, symbol);
 
             return this.NormalizedProjection(this.ProjectionIdentity(self, symbol, search.Reference, null), scope, applyingOrigins);
         }
@@ -455,9 +455,9 @@ public sealed partial class Binding
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }
 
-        generic.Identifier.BoundSymbol = definition;
-        generic.Identifier.BindingState = BindingState.Resolved;
-        generic.BoundSymbol = definition;
+        HirTables.WriteSymbol(generic.Identifier, definition);
+        HirTables.WriteState(generic.Identifier, BindingState.Resolved);
+        HirTables.WriteSymbol(generic, definition);
         var own = this.BindTypeList(generic.TypeArguments, scope, context.Nested, BoundTypeKind.Constructed, definition);
         if (own is { IsWrappingInteger: true })
         {
@@ -466,15 +466,22 @@ public sealed partial class Binding
             return this.PublishType(generic, own);
         }
 
-        // SPEC 15.3.5: Loan<T> is formed only over a complete ref, uniq, objref or objuniq borrow Type.
-        if (definition.LibraryDeclaration == KimiDeclarationId.Loan && own is { Components: [var borrowed] } &&
-            borrowed is not { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq, Components.Count: 1 })
+        // SPEC 15.3.5: Loan<T> is formed only over a borrow Type (UnformedLoan): the occurrence's own failure, naming the argument it judged
+        // (Related role 1, read by its adapter row; R7-E5 b2).
+        if (own is not null && this.UnformedLoan(definition, own.Components))
         {
-            return this.Fail(generic, BindingFailure.InvalidTypeFormation);
+            return this.Record(generic, BindingFailure.InvalidTypeFormation, [new(ProblemFactKind.Related, this.FactSite(generic.TypeArguments[0]), 1)]);
         }
 
         return own is null ? null : this.PublishType(generic, this.BindContainerReference(generic, definition, scope, context, (BoundType[])own.Components));
     }
+
+    // SPEC 15.3.5 (PLAN G1831, G1830): whether `arguments` fail to form Loan<T> when `declaration` is Loan's: T has no borrow value's outer
+    // Semantics (HasBorrowSemantics: ref, uniq, objref or objuniq, or a pair layer whose binder's admitted set lies within borrow, 8.3.4).
+    // Read where a Loan Type is formed: a written occurrence (BindConstructedType) and an inferred construction's solved Type
+    // (PublishSelected); its requirement is no clause of Loan<T> (SPEC 3.3), so no clause judge reads it.
+    private bool UnformedLoan(BindingSymbol? declaration, IReadOnlyList<BoundType> arguments)
+        => declaration?.LibraryDeclaration == KimiDeclarationId.Loan && arguments is [var borrowed] && !this.HasBorrowSemantics(borrowed);
 
     // SPEC 9.7, 23.1.2: explicit Type arguments resolve in the use-site context, whatever their head, so a head or arity that forms no
     // application (a Type's or a Contract reference's) never hides their own failures; only a formed application interns them.

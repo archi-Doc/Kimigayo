@@ -94,14 +94,14 @@ public sealed partial class Binding
             }
             else
             {
-                this.RecordConstraint(UnwrapTransparentType(node)!, ConstraintProof.Error, [new(ProblemFactKind.Cause, this.FactSite(cause), -1)]);
+                this.RecordConstraint(UnwrapTransparentType(node)!, ConstraintProof.Error, [new(ProblemFactKind.Cause, this.FactSite(cause), -1)], BindingState.Invalid);
             }
         }
-        else if (result.HasUnresolved && node.BindingState != BindingState.Invalid)
+        else if (result.HasUnresolved && HirTables.State(node) != BindingState.Invalid)
         {
-            node.BindingState = BindingState.Unresolved;
+            HirTables.WriteState(node, BindingState.Unresolved);
         }
-        else if (node.BoundType is null)
+        else if (HirTables.TypeOf(node) is null)
         {
             Complete(node, BoundType.Boolean);
         }

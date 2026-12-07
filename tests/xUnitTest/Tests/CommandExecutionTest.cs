@@ -39,7 +39,9 @@ public sealed class CommandExecutionTest : IDisposable
     //   is the file's failure), a project file check cannot read (the load's reason, PLAN G1010), build --Native's input that fails to
     //   load (its unit's record), and a path word the host cannot make full, Solution.FullPath's Input error naming the word (PLAN
     //   G1760): build --Native's empty pair beside an input that loads (fail-before one CheckFaulted_Kd) and an empty --Manifest
-    //   (fail-before the host's text alone, as the toolchain's message).
+    //   (fail-before the host's text alone, as the toolchain's message); and a path word holding a name no file on this host can have,
+    //   FullPath's naming record before any host call (PLAN G1735): toolchain verify's --Report and run's executable (fail-before the
+    //   host's text for the NUL).
     // - CheckFaulted_Kd: the host's console throwing at the selected project's line (build with a type the toolchain's classification
     //   lists, which printed as a plain failure, and with one it does not, which escaped the command; check and emit), at the line after
     //   the projects (printed as a plain failure), at restore's lock line, and at the line that renders a toolchain failure (escaped).
@@ -60,6 +62,7 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData("run selection", null, false, "Run requires exactly one")]
     [InlineData("manifest", null, false, "missing.link.json")]
     [InlineData("manifest path", null, false, "Invalid path: '': ")]
+    [InlineData("report name", null, false, "Invalid path: 'a\0b.txt' holds a name no file on this host can have.")]
     [InlineData("no build", null, false, "No built Application is available.")]
     [InlineData("restore output", null, false, "Hello.kimi.lock.json. ")]
     [InlineData("malformed solution", null, false, "Projects has an ill-typed value.")]
@@ -72,6 +75,7 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData("restore source", null, false, "Restore requires a .kimiproj input.")]
     [InlineData("restore missing", null, false, "Input not found")]
     [InlineData("missing executable", null, false, "Executable not found")]
+    [InlineData("run name", null, false, "Invalid path: 'a\0b.exe' holds a name no file on this host can have.")]
     [InlineData("selection", "Project: ", true, null)]
     [InlineData("selection, unlisted", "Project: ", true, null)]
     [InlineData("selection, not cancelled", "Project: ", true, null)]
@@ -401,6 +405,9 @@ public sealed class CommandExecutionTest : IDisposable
             case "manifest path":
                 await build.Execute(["--Manifest", string.Empty], token);
                 break;
+            case "report name":
+                await new ToolchainCommand(kimigayo).Execute(["verify", "--Report", "a\0b.txt"], token);
+                break;
             case "no build":
                 await new RunCommand(null!, kimigayo, solution).Execute(["--no-build", project], token);
                 break;
@@ -451,6 +458,9 @@ public sealed class CommandExecutionTest : IDisposable
                 break;
             case "missing executable":
                 await new RunCommand(null!, kimigayo, solution).Execute([Path.Combine(this.directory, "missing.exe")], token);
+                break;
+            case "run name":
+                await new RunCommand(null!, kimigayo, solution).Execute(["a\0b.exe"], token);
                 break;
             case "check selection":
                 await new CheckCommand(null!, kimigayo, solution).Execute([project], token);

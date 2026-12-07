@@ -71,8 +71,8 @@ public sealed partial class Binding
     private void IndexLayoutAttribute(AttributeKoto attribute)
     {
         this.ClearFailure(attribute);
-        attribute.BindingState = BindingState.Unvisited;
-        attribute.BoundType = null;
+        HirTables.WriteState(attribute, BindingState.Unvisited);
+        HirTables.WriteMeaning(attribute, null);
         this.nodes.Add(attribute);
         var target = AttributeTarget(attribute);
 
@@ -85,6 +85,23 @@ public sealed partial class Binding
         {
             Complete(attribute, BoundType.Unit);
         }
+    }
+
+    // SPEC 6.7, F.3 (G892): an attribute no kind's row takes (IndexAttribute's fall-through: AttributeKind.Unknown, and #LibraryImport off a
+    // function) is an error at its Name, which is no expression: nothing is looked up, so a declaration of the same Name is never consulted.
+    // The record is the resolver's plain miss (FailUnselected's), so a use without such a declaration keeps its record. Each argument is an
+    // expression of its own, bound for its own failures (SPEC 23.1.2); the attribute rests on the Name's record.
+    private BoundType? BindUnreadAttribute(AttributeKoto attribute, BindingScope scope)
+    {
+        var arguments = attribute.Arguments;
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            this.BindNode(arguments[i], scope);
+        }
+
+        var name = attribute.NameSite;
+        this.RecordPending(name, BindingFailure.MissingName, []);
+        return this.CompleteDependent(attribute, name);
     }
 
     // SPEC 22.6: validate each selected import declaration and its defining module's
@@ -122,7 +139,7 @@ public sealed partial class Binding
             // on it. Each check below reads its own parts only: the native requirement the name, a reserved supply's catalog the name
             // and the symbol, and the signature the receiverless function (IsImportShape's symbol).
             var declares = function.FindAttribute(AttributeKind.LibraryImport) == attribute;
-            var import = function.BoundSymbol is { ReceiverIndex: < 0 } receiverless ? receiverless : null;
+            var import = HirTables.Symbol(function) is { ReceiverIndex: < 0 } receiverless ? receiverless : null;
             var call = attribute.Operand is InvocationKoto { ArgumentNodes.Count: 2 } invocation ? invocation : null;
             var name = ImportName(call, 0);
             var symbol = ImportName(call, 1) is { } external && !IsReservedExternalName(external) ? external : null;
@@ -140,7 +157,7 @@ public sealed partial class Binding
             {
                 if (!held)
                 {
-                    this.Record(attribute, BindingFailure.InvalidLibraryImport, [], failed++);
+                    this.RecordAtOrdinal(attribute, BindingFailure.InvalidLibraryImport, [], failed++);
                 }
             }
 
@@ -238,7 +255,7 @@ public sealed partial class Binding
 
             // A failure above already made the attribute Invalid; Complete keeps that state.
             Complete(attribute, BoundType.Unit);
-            if (attribute.BindingState == BindingState.Resolved && signature is not null && kind is not null)
+            if (HirTables.State(attribute) == BindingState.Resolved && signature is not null && kind is not null)
             {
                 this.libraryImports.Add(new(import, name, symbol, kind, signature));
             }
@@ -340,7 +357,7 @@ public sealed partial class Binding
             }
             else if ((codes[p] = p == 0 && ReferenceEquals(type, BoundType.Unit) ? 'v' : this.PhysicalCode(type)) == '\0')
             {
-                this.Record(attribute, BindingFailure.InvalidImportSignature, [], invalid++);
+                this.RecordAtOrdinal(attribute, BindingFailure.InvalidImportSignature, [], invalid++);
                 complete = false;
             }
             else
@@ -470,7 +487,7 @@ public sealed partial class Binding
                     this.Record(attribute, BindingFailure.InvalidLayoutAttribute, []);
                 }
 
-                if (attribute.BindingState == BindingState.Invalid)
+                if (HirTables.State(attribute) == BindingState.Invalid)
                 {
                     this.InvalidateAttributeTarget(attribute);
                     valid = false;
@@ -514,7 +531,7 @@ public sealed partial class Binding
             // The published facts, written for every struct in every pass; PrepareStorage reuses a shape created here on a first pass.
             var selected = mode == "C" && valid;
             var unavailable = selected && ((container.Modifier & ModifierKind.Open) != 0 || container.BaseClause is not null || instanceFields == 0);
-            var adt = container.BoundSymbol!.Adt ??= new();
+            var adt = HirTables.Symbol(container)!.Adt ??= new();
             adt.IsCLayout = selected && !unavailable;
             adt.CLayoutUnavailable = unavailable;
         }

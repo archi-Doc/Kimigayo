@@ -88,7 +88,7 @@ public sealed partial class Binding
         }
 
         return context is { } signature
-            ? this.BindFunctionReference(part, node.BoundSymbol!, signature, scope, erase: false) : this.BindFunctionItem(part, node.BoundSymbol!, scope);
+            ? this.BindFunctionReference(part, HirTables.Symbol(node)!, signature, scope, erase: false) : this.BindFunctionItem(part, HirTables.Symbol(node)!, scope);
     }
 
     // SPEC 10.5, 10.2: completes the selected candidate's arguments at its operations: a part still unbound is bound at its parameter's
@@ -103,7 +103,7 @@ public sealed partial class Binding
             if (this.PropagateBound(argument, operations[i].ParameterType) is null)
             {
                 this.RequireType(argument.Node!, scope, operations[i].SourceType ?? operations[i].ParameterType);
-                if (argument.Node!.BindingState != BindingState.Resolved)
+                if (HirTables.State(argument.Node!) != BindingState.Resolved)
                 {
                     completed = false;
                     continue;
@@ -153,7 +153,7 @@ public sealed partial class Binding
     // classifies is the solve's evidence only by its typed parts' rows (PLAN G504, SolveValueCallOrigins).
     private bool WaitsForValueCallSolve(Koto part, BoundType parameter) => this.KindOf(part) switch
     {
-        PartKind.Typed => part.BoundType is not { } typed ||
+        PartKind.Typed => HirTables.TypeOf(part) is not { } typed ||
             (typed.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && parameter.Kind == BoundTypeKind.Function),
         _ => true,
     };
@@ -165,7 +165,7 @@ public sealed partial class Binding
     // when it fails.
     private BoundType? CompleteValueCallPart(Koto part, BoundType parameter, BindingScope scope)
     {
-        if (this.KindOf(part) != PartKind.Typed || part.BoundType is not { } typed)
+        if (this.KindOf(part) != PartKind.Typed || HirTables.TypeOf(part) is not { } typed)
         {
             return this.BindNode(part, scope, this.Materialization(part, parameter, scope) ?? parameter);
         }
@@ -236,7 +236,7 @@ public sealed partial class Binding
     private void CompleteUnselectedPart(Koto part, InvocationKoto call, BindingScope scope)
     {
         var node = KotoHelper.UnwrapParentheses(part);
-        if (node.BoundType is not null)
+        if (HirTables.TypeOf(node) is not null)
         {
             return;
         }
@@ -262,7 +262,7 @@ public sealed partial class Binding
         }
 
         // Unprepared, as a waiting Case's payload is: bound on its own; a nested call that defers under the probe is completed below.
-        if (ClassifyPart(part) == PartKind.Typed && part.BindingState == BindingState.Unvisited && this.BindIndependentArgument(part, scope) is not null)
+        if (ClassifyPart(part) == PartKind.Typed && HirTables.State(part) == BindingState.Unvisited && this.BindIndependentArgument(part, scope) is not null)
         {
             return;
         }

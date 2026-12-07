@@ -15,8 +15,6 @@ public class StoredReferenceLendingTest
     [InlineData(true, "Compound", "self.value@follow += 1")]
     [InlineData(false, "Assignment", "self.value@follow = self.value@follow + 1")]
     [InlineData(true, "Assignment", "self.value@follow = self.value@follow + 1")]
-    [InlineData(false, "Postfix", "self.value@follow++")]
-    [InlineData(true, "Postfix", "self.value@follow++")]
     public void LendingStepsCanUpdateAndReborrowStoredExclusiveReferences(bool generic, string name, string update)
     {
         var next = generic ? "advance(cursor@uniq)" : "cursor.next()";
@@ -42,7 +40,6 @@ public class StoredReferenceLendingTest
 
     [Theory]
     [InlineData("self.value@follow += 1")]
-    [InlineData("self.value@follow++")]
     [InlineData("_ = self.value@follow@uniq")]
     public void SharedReceiverCannotGrantExclusiveReferentAccess(string operation)
     {

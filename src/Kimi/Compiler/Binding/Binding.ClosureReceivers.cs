@@ -97,13 +97,13 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node.BoundSymbol is { Kind: BindingSymbolKind.Capture } symbol && this.CaptureOf(symbol) is >= 0 and var at)
+            if (HirTables.Symbol(node) is { Kind: BindingSymbolKind.Capture } symbol && this.CaptureOf(symbol) is >= 0 and var at)
             {
                 var use = node;
                 while (use.Parent is ParenthesizedKoto ||
-                    (use.Parent is IndexKoto index && ReferenceEquals(index.Left, use) && use.BoundType?.Kind == BoundTypeKind.FixedArray) ||
+                    (use.Parent is IndexKoto index && ReferenceEquals(index.Left, use) && HirTables.TypeOf(use)?.Kind == BoundTypeKind.FixedArray) ||
                     (use.Parent is MemberAccessKoto part && ReferenceEquals(part.Left, use) &&
-                        (use.BoundType?.Kind == BoundTypeKind.Tuple || (AdtDef.IsStruct(use.BoundType) && part.BoundSymbol?.Property?.IsStored == true && !IsGetterResult(part)))))
+                        (HirTables.TypeOf(use)?.Kind == BoundTypeKind.Tuple || (AdtDef.IsStruct(HirTables.TypeOf(use)) && HirTables.Symbol(part)?.Property?.IsStored == true && !IsGetterResult(part)))))
                 {
                     // Reading or updating a captured stored part obtains that part's authority, not a whole-value Move: the
                     // Consuming need is the take of the stored part a use takes.
@@ -250,7 +250,7 @@ public sealed partial class Binding
                 return new(PlaceUse.Exclusive, true);
             }
 
-            var byCase = place.BoundType is { } bare && binding.BareReborrows(bare, place) ? this.TakenByCase(place) : false;
+            var byCase = HirTables.TypeOf(place) is { } bare && binding.BareReborrows(bare, place) ? this.TakenByCase(place) : false;
             return new(byCase == true ? PlaceUse.ByCase : use == PlaceUse.Consuming ? PlaceUse.Consuming : PlaceUse.Shared, byCase is not null);
         }
 
@@ -387,7 +387,7 @@ public sealed partial class Binding
         {
             // Whether either take is a pair-case acquisition of the child that Reborrows in some admitted case (Binding.Take's ByCase).
             public bool ByCase(Binding binding, Koto child) =>
-                binding.Take(child.BoundType, child, this.Last) == PlaceUse.ByCase || binding.Take(child.BoundType, child, this.Earlier) == PlaceUse.ByCase;
+                binding.Take(HirTables.TypeOf(child), child, this.Last) == PlaceUse.ByCase || binding.Take(HirTables.TypeOf(child), child, this.Earlier) == PlaceUse.ByCase;
         }
 
         // What one Classify knows of a node it met: its evaluated Op (OpOf) and its takes by its consumer under each selection (TakeRecord),

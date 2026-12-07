@@ -23,7 +23,7 @@ public class ResultEmissionTest
         { "ResultOuterLoop", "let x = label outer: loop\n    loop\n        exit to outer 3\nif x == 3 => Console.writeLine(\"ok\")" },
         { "ResultOneInput", "var c = true\nwhile true\n    let x = if c => 1 else => exit\n    if x == 1 => Console.writeLine(\"ok\")\n    exit" },
         { "ResultNestedLoop", Nested },
-        { "ResultReadOrder", "var x = 2\nlet y = x + (if true => x++ else => 0)\nif y == 4 and x == 3 => Console.writeLine(\"ok\")" },
+        { "ResultReadOrder", "func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar x = 2\nlet y = x + (if true => take(x@uniq) else => 0)\nif y == 4 and x == 3 => Console.writeLine(\"ok\")" },
         { "ResultCheckedEdge", "var x = 3\nlet y = if true => x + 1 else => x - 1\nif y == 4 => Console.writeLine(\"ok\")" },
         { "ResultDead", "while true\n    exit\n    let x = if true => 1 else => 2\nConsole.writeLine(\"ok\")" },
         { "ResultNever", "while true\n    let x: i32 = if true => exit else => continue\nConsole.writeLine(\"ok\")" },

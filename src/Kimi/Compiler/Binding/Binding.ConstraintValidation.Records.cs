@@ -69,11 +69,11 @@ public sealed partial class Binding
         if (proof == ConstraintProof.Unknown && this.failedUnknown is { Failure.IsCondition: true } fact &&
             ReferenceEquals(fact.Clause, clause.Clause))
         {
-            this.FailUnprovenConstraint(use, this.TakeUnknownFact(), unresolved: false);
+            this.FailUnprovenConstraint(use, this.TakeUnknownFact(), BindingState.Invalid);
             return;
         }
 
-        this.FailClauseRecord(use, clause, unresolved: false);
+        this.FailClauseRecord(use, clause, BindingState.Invalid);
     }
 
     // SPEC 23.1.2 rule W (R7-C3 B1; PLAN G1356, B's ruling 7): a record resting on a reported failure is derived. The node's record rests
@@ -138,7 +138,7 @@ public sealed partial class Binding
     // Recorded always (E2-5b) but at a use that already holds its judged proposition (G1782, a same-node input), outside
     // RecordConstraint's read: its callers RequireClauses (whose own test of the clause fact stays), FailPendingConstraint and
     // FunctionReferences' single inapplicable candidate (B1 none by reading: each earlier failure returns).
-    private BoundType? FailClauseRecord(Koto use, ReferenceConstraintFailure clause, bool unresolved)
+    private BoundType? FailClauseRecord(Koto use, ReferenceConstraintFailure clause, BindingState state)
     {
         if (this.HoldsJudgedProposition(use, clause.Constraint))
         {
@@ -154,7 +154,7 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(declaration), 1);
         }
 
-        return this.Record(use, failure, this.ConstraintInputs(use, failure, facts[..count]), unresolved: unresolved);
+        return this.AddProblem(use, failure, this.ConstraintInputs(use, failure, facts[..count]), 0, state);
     }
 
     // SPEC 23.1.2, 8.3.3 Limits (PLAN G1141, G1141-B5a; DECISIONS R7-M243): the inputs of a constraint-family record at `use`
@@ -230,8 +230,8 @@ public sealed partial class Binding
         var facts = this.report.Facts(index);
         var clause = (IsKoto)this.compilation.SyntaxOf(facts[0].Site);
         var declaration = facts is [_, _, { Kind: ProblemFactKind.Related, Value: 1 } declared, ..] ? this.compilation.SyntaxOf(declared.Site) : null;
-        var member = declaration is not null ? declaration.BoundSymbol!.Name : use.BoundSymbol?.Name ?? "the referenced function";
-        var owner = ForeignClauseOwner(clause, declaration ?? use.BoundSymbol?.Declaration);
+        var member = declaration is not null ? HirTables.Symbol(declaration)!.Name : HirTables.Symbol(use)?.Name ?? "the referenced function";
+        var owner = ForeignClauseOwner(clause, declaration ?? HirTables.Symbol(use)?.Declaration);
         var subject = ClauseSubject(this.report.Constraint(facts[1])) is { } type ? DiagnosticTypeName(type) : null;
         var text = clause.ToString();
         var outcome = (BindingFailure)problem.Requirement.Kind == BindingFailure.UnsatisfiedConstraint ? "is refuted" : "cannot be proven";
