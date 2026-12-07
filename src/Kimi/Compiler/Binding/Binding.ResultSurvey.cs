@@ -86,30 +86,6 @@ public sealed partial class Binding
     private void InferResultExpected(Koto target, BindingScope scope, ResultContext context)
     {
         this.resultLocalEvidence.Clear();
-        if (this.arrayInferenceShapes.TryGetValue(target, out var shape))
-        {
-            context.ArrayShape = shape;
-            this.FindResultEvidence(target, scope, context);
-            context.ArrayShape = null;
-            context.SetTarget(this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault));
-            if (context.Target is null && context.ArrayFailure is null)
-            {
-                var leaf = shape;
-                while (leaf is FixedArrayTypeKoto array)
-                {
-                    leaf = ArrayShapeSyntax(array.ElementType);
-                }
-
-                if (IsArrayHole(leaf))
-                {
-                    this.RecordArrayInference(leaf, ArrayInferenceProblem.Element, target, []);
-                }
-            }
-
-            context.Collecting = true;
-            return;
-        }
-
         this.FindResultEvidence(target, scope, context);
         if (context.HasLiteral)
         {
@@ -387,21 +363,6 @@ public sealed partial class Binding
     private void SourceEvidence(Koto expression, BindingScope scope, ResultContext context)
     {
         expression = KotoHelper.UnwrapParentheses(expression);
-        if (context.ArrayShape is { } shape)
-        {
-            if (context.ArrayFailure is null)
-            {
-                var element = context.ArrayElement;
-                var literalDefault = context.ArrayDefault;
-                this.ArrayElementEvidence(shape, expression, this.NodeScope(expression, scope), ref element, ref literalDefault, out var failed);
-                context.ArrayElement = element;
-                context.ArrayDefault = literalDefault;
-                context.ArrayFailure = failed;
-            }
-
-            return;
-        }
-
         if (expression is LabeledKoto label)
         {
             expression = label.Target;

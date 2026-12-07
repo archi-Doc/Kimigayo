@@ -1,14 +1,31 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
+// ArrayInference (SPEC 4.3.1 Array literals and annotation holes, 4.3.3, 12.3.1): an array literal's and a fill's Type, and an
+// initialized local's written holes.
+// - Responsibility: a fill and a list literal at an expected Type (BindArrayFill, BindContextualArrayLiteral); a collecting literal's
+//   root (BindIndependentArrayLiteral, RootType, FormRoot over Places' FormPlaces); an initialized local's annotation with holes
+//   (ReadHoles): without an element hole an expectation for the initializer (ArrayAnnotationExpectation), with one the initializer
+//   bound as its whole's root with the written skeleton standing at its places (`holes`, WrittenAt); each hole then reads its place in
+//   the initializer's Type (ReadLevel), and a written skeleton's miss is recorded once (RecordAgainst).
+// - Inputs: the literal and its expected Type, or none; the declaration's annotation and initializer.
+// - Outputs: the literal's Type, or none with its record or the input it rests on; each hole completed (ISize for a length, its place's
+//   Type for an element), recorded (ArrayAnnotationInference_Kd: Element, Length, LengthConflict, FixedArrayRequired; a written length's
+//   miss is 12.3.1's TypeMismatch_Kd) or resting on its cause.
+// - Invariants: a hole takes its Type only from the initializer's Type; a negative length exists only in an expectation and in the Type
+//   of an initializer that leaves that dimension without evidence (S5, removed by the expected-result row: DECISIONS R7-M<e2>);
+//   `holes` is set only within ReadHoles, around its one BindNode and the holes' reading (ReadLevel).
+// - Prohibitions: no state about a hole beside its own completion (no pass family or side table); no walk of the initializer beside its
+//   binding; no callee signature read here (a written part reaches it as an expectation).
 public sealed partial class Binding
 {
-    private readonly InferredArrayLengthRows inferredArrayLengths;
-    private readonly ArrayInferenceShapeRows arrayInferenceShapes;
+    // SPEC 4.3.1's hole paragraph: the initializer ReadHoles binds as its whole's root and the annotation whose written skeleton stands at
+    // its places (WrittenAt); set around that one BindNode and the holes' reading, as collectingElements is around a collecting root's
+    // parts.
+    private (Koto Initializer, Koto Annotation)? holes;
 
     private enum ArrayInferenceProblem : byte
     {
@@ -18,8 +35,12 @@ public sealed partial class Binding
         FixedArrayRequired,
     }
 
-    // A negative length exists only in an initializer expectation, never in a completed Type. There is no inference
-    // variable or inverse length solver: literal counts and complete result Types supply each written length hole.
+    // SPEC 4.3.1 (S5, temporary): a written part of an annotation without an element hole is an expectation for the initializer, also
+    // through a callee's signature (`let wide: [_ of i64] = zeros()`), so a length hole is a negative length in that expectation
+    // (ArrayAnnotationExpectation) and, where no part reaches that dimension, in the initializer's Type, which the hole's Length record
+    // explains (ReadLevel); no completed annotation holds one. There is no inference variable or inverse length solver. Removed, with
+    // its readers, by the unit that gives a call's expected result as evidence per position of its result pattern (the solver's
+    // expected-result row; DECISIONS R7-M<e2>).
     private static bool HasArrayLengthHole(BoundType type)
         => type.Kind == BoundTypeKind.FixedArray && (type.Length < 0 || HasArrayLengthHole(type.Components[0]));
 
@@ -63,21 +84,6 @@ public sealed partial class Binding
         Span<ProblemFact> facts = [new(ProblemFactKind.Reason, SourceRef.Of(node), (long)reason), new(ProblemFactKind.Related, this.FactSite(related), 0), default, default];
         sides.CopyTo(facts[2..]);
         this.Record(node, BindingFailure.ArrayAnnotationInference, facts[..(2 + sides.Length)]);
-    }
-
-    private Koto? MissingArrayElementCause(ArrayLiteralKoto literal)
-    {
-        if (!this.arrayInferenceShapes.TryGetValue(literal, out var shape))
-        {
-            return null;
-        }
-
-        while (shape is FixedArrayTypeKoto array)
-        {
-            shape = ArrayShapeSyntax(array.ElementType);
-        }
-
-        return IsArrayHole(shape) && HirTables.State(shape) == BindingState.Invalid ? shape : null;
     }
 
     private BoundType? BindArrayFill(ArrayLiteralKoto fill, BindingScope scope, BoundType? expected)
@@ -182,6 +188,10 @@ public sealed partial class Binding
         return Complete(literal, complete ? this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length) : null);
     }
 
+    // SPEC 4.3.1's hole paragraph (R7-I2 e2): an initialized local's annotation with holes. Without an element hole it is an expectation
+    // for the initializer (ArrayAnnotationExpectation, S5's form; a failed written part gives none, and the holes rest on it); with one the
+    // initializer is bound as its whole's root with the written skeleton standing at its places (`holes`: WrittenAt). Each hole then
+    // reads its place in the initializer's Type (ReadLevel). The one entry, before the declaration's Origins and BindType (Variables).
     private void ReadHoles(Koto syntax, Koto initializer, BindingScope scope)
     {
         var hole = ArrayShapeSyntax(syntax);
@@ -202,85 +212,202 @@ public sealed partial class Binding
             return;
         }
 
-        BoundType? established = null;
-        BoundType? literalDefault = null;
-        var gathered = this.ArrayElementEvidence(syntax, initializer, scope, ref established, ref literalDefault, out var failed);
+        var saved = this.holes;
+        BoundType? type;
+        var cause = initializer;
         if (IsArrayHole(hole))
         {
-            if (gathered && (established ?? literalDefault) is { } element)
+            this.holes = (initializer, syntax);
+            type = this.BindNode(initializer, scope);
+        }
+        else
+        {
+            var expectation = this.ArrayAnnotationExpectation(syntax, scope);
+            type = expectation is null ? null : this.BindNode(initializer, scope, expectation);
+            cause = expectation is null ? hole : initializer;
+            this.holes = (initializer, syntax);
+        }
+
+        _ = this.ReadLevel(syntax, type, initializer, cause, scope);
+        this.holes = saved;
+    }
+
+    // SPEC 4.3.1 (R7-I2 e2): each hole of the written skeleton `written` reads its place in the initializer's Type `type`, along the
+    // annotation's own nodes (no walk of the initializer): a length hole its level's length, the element hole the leaf's Type. A level
+    // holding a hole is completed at its written length or the formed one once its element reads (a level holding none is a written
+    // Type, BindType's); where its element failed its length hole rests on that element. A negative length at a length hole (S5: no part
+    // reached that dimension) or a Never Type determines nothing (RecordAgainst); a Type of no fixed array at a level is FixedArrayRequired
+    // at the initializer, on which the level's holes rest; with no `type` each hole not already failed rests on `cause`. Returns the
+    // level's Type, null where it failed or rests.
+    private BoundType? ReadLevel(Koto written, BoundType? type, Koto initializer, Koto cause, BindingScope scope)
+    {
+        var shape = ArrayShapeSyntax(written);
+        if (!HoldsHole(shape))
+        {
+            return this.BindType(shape, scope);
+        }
+
+        if (type is null)
+        {
+            this.RestHoles(shape, cause);
+            return null;
+        }
+
+        if (ReferenceEquals(type, BoundType.Never))
+        {
+            this.RecordAgainst((shape, shape, null));
+            return null;
+        }
+
+        if (shape is not FixedArrayTypeKoto level)
+        {
+            return Complete(shape, type); // The element hole: its place's Type.
+        }
+
+        if (type.Kind != BoundTypeKind.FixedArray)
+        {
+            var site = SourceRef.Of(initializer);
+            this.RecordArrayInference(initializer, ArrayInferenceProblem.FixedArrayRequired, level, [new(ProblemFactKind.Actual, site, this.report.Keep(type)), new(ProblemFactKind.ExpectedForm, site, (long)MismatchForm.FixedArray)]);
+            this.RestHoles(level, initializer);
+            return null;
+        }
+
+        if (IsArrayHole(level.Length) && type.Length < 0 && type.LengthExpression is null)
+        {
+            this.RecordAgainst((level, level, null));
+            return null;
+        }
+
+        var element = this.ReadLevel(level.ElementType, type.Components[0], initializer, cause, scope);
+        if (element is null)
+        {
+            this.RestHoles(level, ArrayShapeSyntax(level.ElementType));
+            return null;
+        }
+
+        var length = IsArrayHole(level.Length) ? type.LengthExpression ?? this.InternLength(LengthOperation.Constant, type.Length) : this.BindLength(level.Length, scope);
+        if (length is null)
+        {
+            return null; // A written length that fails keeps its record; BindType rests the level on it.
+        }
+
+        if (IsArrayHole(level.Length))
+        {
+            Complete(level.Length, BoundType.ISize);
+        }
+
+        return Complete(level, this.FixedArrayType(element, length));
+    }
+
+    // Whether a written shape holds a hole at or below it: a level's length or the leaf.
+    private static bool HoldsHole(Koto shape)
+    {
+        for (; shape is FixedArrayTypeKoto level; shape = ArrayShapeSyntax(level.ElementType))
+        {
+            if (IsArrayHole(level.Length))
             {
-                Complete(hole, element);
-            }
-            else
-            {
-                if (failed is not null)
-                {
-                    this.CompleteDependent(hole, failed);
-                }
-                else
-                {
-                    this.RecordArrayInference(hole, ArrayInferenceProblem.Element, initializer, []);
-                }
+                return true;
             }
         }
 
-        for (var shape = ArrayShapeSyntax(syntax); shape is FixedArrayTypeKoto array; shape = ArrayShapeSyntax(array.ElementType))
+        return IsArrayHole(shape);
+    }
+
+    // Each hole at or below `shape` not yet read or failed rests on `cause` (SPEC 23.1.2).
+    private void RestHoles(Koto shape, Koto cause)
+    {
+        for (shape = ArrayShapeSyntax(shape); shape is FixedArrayTypeKoto level; shape = ArrayShapeSyntax(level.ElementType))
         {
-            if (IsArrayHole(array.Length) && !this.inferredArrayLengths.ContainsKey(array.Length))
+            if (IsArrayHole(level.Length) && HirTables.State(level.Length) == BindingState.Unvisited)
             {
-                if (failed is not null)
-                {
-                    this.CompleteDependent(array.Length, failed);
-                }
-                else
-                {
-                    this.RecordArrayInference(array.Length, ArrayInferenceProblem.Length, initializer, []);
-                }
+                this.CompleteDependent(level.Length, cause);
             }
+        }
+
+        if (IsArrayHole(shape) && HirTables.State(shape) == BindingState.Unvisited)
+        {
+            this.CompleteDependent(shape, cause);
         }
     }
 
-    // Only a known leaf supplies an expectation. `_` alone does not demand another fixed dimension or select an element
-    // Type for an otherwise unconstrained generic call. Ordinary candidate inference receives the written structure.
-    private BoundType? ArrayAnnotationExpectation(Koto shape, BindingScope scope, BoundType? inferredElement = null)
+    // SPEC 4.3.1's hole paragraph: the written skeleton standing at a root's places, only at the initializer ReadHoles binds (through
+    // parentheses and a label); a nested root or a nested declaration's reads none.
+    private Koto? WrittenAt(Koto root)
+        => this.holes is { } h && (ReferenceEquals(KotoHelper.UnwrapParentheses(h.Initializer), root) || ReferenceEquals(ControlFlowExpression(h.Initializer), root))
+            ? ArrayShapeSyntax(h.Annotation) : null;
+
+    // SPEC 4.3.1, 12.3.1 (R7-I2 e2): the one recorder of a written skeleton's miss at a declaration's root (FormPlaces' `against`,
+    // ReadLevel's), recorded once: FormRoot and JudgeOwn run again around TakeOwnTypes, so a hole or `At` already failed is not recorded
+    // again. `At == Written`, a place under it that formed nothing: Element at the element hole and Length at each length hole at or
+    // below `Written`, Related the initializer. Else `At` of no fixed-array Type or kind: FixedArrayRequired at `At`, Related the level.
+    // Else `At`'s length disagrees with `Length`: at a length hole LengthConflict at `At` (Related the hole; Actual `At`'s length,
+    // Expected `Length`); at a written length 12.3.1's record, TypeMismatch_Kd at `At`, the part checked against its written part as
+    // BindContextualArrayLiteral checks a literal's count. Returns `At`, the root's cause.
+    private Koto RecordAgainst((Koto At, Koto Written, BoundLength? Length) miss)
+    {
+        var (at, written, length) = miss;
+        if (ReferenceEquals(at, written))
+        {
+            var initializer = this.holes!.Value.Initializer;
+            var shape = ArrayShapeSyntax(written);
+            for (; shape is FixedArrayTypeKoto level; shape = ArrayShapeSyntax(level.ElementType))
+            {
+                if (IsArrayHole(level.Length) && HirTables.State(level.Length) == BindingState.Unvisited)
+                {
+                    this.RecordArrayInference(level.Length, ArrayInferenceProblem.Length, initializer, []);
+                }
+            }
+
+            if (IsArrayHole(shape) && HirTables.State(shape) == BindingState.Unvisited)
+            {
+                this.RecordArrayInference(shape, ArrayInferenceProblem.Element, initializer, []);
+            }
+
+            return at;
+        }
+
+        if (at.BindingFailure != BindingFailure.None)
+        {
+            return at;
+        }
+
+        var site = SourceRef.Of(at);
+        var level = (FixedArrayTypeKoto)written;
+        if (length is null)
+        {
+            var actual = HirTables.TypeOf(at) ?? (IsUnfittedLiteral(at) ? this.LiteralDefault(at) : null);
+            ProblemFact expectedForm = new(ProblemFactKind.ExpectedForm, site, (long)MismatchForm.FixedArray);
+            this.RecordArrayInference(at, ArrayInferenceProblem.FixedArrayRequired, level, actual is null ? [expectedForm] : [new(ProblemFactKind.Actual, site, this.report.Keep(actual)), expectedForm]);
+        }
+        else if (IsArrayHole(level.Length))
+        {
+            this.RecordArrayInference(at, ArrayInferenceProblem.LengthConflict, level.Length, [new(ProblemFactKind.Actual, site, this.report.Keep(this.PartLength(at)!)), new(ProblemFactKind.Expected, site, this.report.Keep(length))]);
+        }
+        else
+        {
+            this.Fail(at, BindingFailure.TypeMismatch);
+        }
+
+        return at;
+    }
+
+    // Only a known leaf supplies an expectation (ReadHoles' annotation without an element hole). A length hole does not demand another
+    // fixed dimension: it is a negative length (S5). Ordinary candidate inference receives the written structure.
+    private BoundType? ArrayAnnotationExpectation(Koto shape, BindingScope scope)
     {
         shape = ArrayShapeSyntax(shape);
         if (shape is not FixedArrayTypeKoto array)
         {
-            return IsArrayHole(shape) ? inferredElement : this.BindType(shape, scope);
+            return this.BindType(shape, scope);
         }
 
-        if (this.ArrayAnnotationExpectation(array.ElementType, scope, inferredElement) is not { } element)
+        if (this.ArrayAnnotationExpectation(array.ElementType, scope) is not { } element)
         {
             return null;
         }
 
-        var length = IsArrayHole(array.Length) ? this.inferredArrayLengths.GetValueOrDefault(array.Length) : this.BindLength(array.Length, scope);
+        var length = IsArrayHole(array.Length) ? null : this.BindLength(array.Length, scope);
         return this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length is null ? -1 : length.IsConstant ? length.Value : 0, lengthExpression: length is { IsConstant: false } ? length : null);
-    }
-
-    private bool InferArrayLength(FixedArrayTypeKoto array, BoundLength length, Koto source)
-    {
-        if (!IsArrayHole(array.Length))
-        {
-            return true;
-        }
-
-        if (length.IsConstant && length.Value < 0)
-        {
-            return true; // An empty contextual literal with an unknown nested dimension supplies no length evidence.
-        }
-
-        if (this.inferredArrayLengths.TryGetValue(array.Length, out var previous) && !ReferenceEquals(previous, length))
-        {
-            var site = SourceRef.Of(source);
-            this.RecordArrayInference(source, ArrayInferenceProblem.LengthConflict, array.Length, [new(ProblemFactKind.Actual, site, this.report.Keep(length)), new(ProblemFactKind.Expected, site, this.report.Keep(previous))]);
-            return false;
-        }
-
-        this.inferredArrayLengths[array.Length] = length;
-        Complete(array.Length, BoundType.ISize);
-        return true;
     }
 
     private BoundType CompleteArrayExpectation(BoundType expected, BoundType actual)
@@ -387,147 +514,28 @@ public sealed partial class Binding
         var conflict = PartsConflict.None;
         kind = ComparisonFailureKind.None;
         cause = null;
-        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(literal), literal, null, ref conflict, ref kind, ref cause);
+        (Koto At, Koto Written, BoundLength? Length)? against = null;
+        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(literal), literal, this.WrittenAt(literal), ref conflict, ref kind, ref cause, ref against);
         this.ClosePosition(start);
+        if (against is { } miss && this.RecordAgainst(miss) is var at)
+        {
+            // The literal's own miss (its written root length, 12.3.1) is its own record, as a conflict among its places is (FailJoin);
+            // any other is its cause, on which RootType's failure path rests its waiting parts and the literal.
+            if (ReferenceEquals(at, literal))
+            {
+                kind = JoinFailure(kind, ComparisonFailureKind.Shape);
+            }
+            else
+            {
+                cause ??= at;
+            }
+        }
+
         if ((conflict & (PartsConflict.Defaults | PartsConflict.Standing)) != 0)
         {
             kind = JoinFailure(kind, ComparisonFailureKind.Shape);
         }
 
         return kind == ComparisonFailureKind.None && cause is null ? type : null;
-    }
-
-    private bool ArrayElementEvidence(Koto shape, Koto source, BindingScope scope, ref BoundType? established, ref BoundType? literalDefault, out Koto? failed)
-    {
-        failed = null;
-        shape = ArrayShapeSyntax(shape);
-        source = KotoHelper.UnwrapParentheses(source);
-        if (shape is FixedArrayTypeKoto array && source is ArrayLiteralKoto literal)
-        {
-            if (literal.Elements.Count == 0)
-            {
-                this.arrayInferenceShapes[literal] = shape;
-            }
-
-            var length = literal.FillLength is { } fill ? this.BindLength(fill, scope) : this.InternLength(LengthOperation.Constant, literal.Elements.Count);
-            if (length is null || !this.InferArrayLength(array, length, source))
-            {
-                failed = length is null ? literal.FillLength : source;
-                return false;
-            }
-
-            for (var i = 0; i < literal.Elements.Count; i++)
-            {
-                if (!this.ArrayElementEvidence(array.ElementType, literal.Elements[i], scope, ref established, ref literalDefault, out failed))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        if (shape is not FixedArrayTypeKoto && !IsArrayHole(shape))
-        {
-            return true; // Ordinary contextual Binding will fit known leaves after all lengths are established.
-        }
-
-        if (IsArrayHole(shape) && IsUnfittedLiteral(source))
-        {
-            literalDefault ??= this.LiteralDefault(source);
-            return true;
-        }
-
-        var expectation = this.ArrayAnnotationExpectation(shape, scope);
-        var target = source is LabeledKoto label ? label.Target : source;
-        if (expectation is null && shape is FixedArrayTypeKoto && target is IfKoto or MatchKoto or DoKoto or LoopKoto)
-        {
-            // Preserve written dimensions through result-producing syntax even when its leaf Type is a hole. Result
-            // inference gathers the same array evidence after Pattern bindings exist, then fits the ordinary bodies.
-            this.arrayInferenceShapes[target] = shape;
-        }
-
-        var actual = this.BindNode(source, scope, expectation);
-        if (actual is null)
-        {
-            failed = source;
-            return false;
-        }
-
-        if (ReferenceEquals(actual, BoundType.Never))
-        {
-            return true;
-        }
-
-        // A typed initializer contributes its complete element Type. Dimensions
-        // are checked by ordinary fitting after the annotation is complete.
-        while (shape is FixedArrayTypeKoto nested)
-        {
-            if (actual.Kind != BoundTypeKind.FixedArray)
-            {
-                var site = SourceRef.Of(source);
-                this.RecordArrayInference(source, ArrayInferenceProblem.FixedArrayRequired, nested, [new(ProblemFactKind.Actual, site, this.report.Keep(actual)), new(ProblemFactKind.ExpectedForm, site, (long)MismatchForm.FixedArray)]);
-                failed = source;
-                return false;
-            }
-
-            if (!this.InferArrayLength(nested, actual.LengthExpression ?? this.InternLength(LengthOperation.Constant, actual.Length), source))
-            {
-                failed = source;
-                return false;
-            }
-
-            actual = actual.Components[0];
-            shape = ArrayShapeSyntax(nested.ElementType);
-        }
-
-        if (!IsArrayHole(shape))
-        {
-            return true;
-        }
-
-        var failure = default(ComparisonFailure);
-        var common = established is null ? actual : this.PlaceCommonType(established, actual, source, out failure);
-        if (common is null)
-        {
-            this.FailMismatch(source, source, actual, established!, failure);
-            failed = source;
-            return false;
-        }
-
-        established = common;
-        return true;
-    }
-
-    /// <summary>The `inferredArrayLengths` family's one accessor (DECISIONS BU-220): a pass family, the length an initializer supplied for
-    /// a written length hole `_` (SPEC 4.3.1), kept in the hole's module's NodeColumns at its SyntaxId (null for none). Its members keep the
-    /// names its readers use.</summary>
-    private readonly struct InferredArrayLengthRows(Binding binding)
-    {
-        internal BoundLength this[Koto hole]
-        {
-            set => HirTables.Of(hole).Families.InferredArrayLengths.Ref(hole.SyntaxId, binding) = value;
-        }
-
-        internal bool ContainsKey(Koto hole) => this.GetValueOrDefault(hole) is not null;
-
-        internal bool TryGetValue(Koto hole, [NotNullWhen(true)] out BoundLength? length) => (length = this.GetValueOrDefault(hole)) is not null;
-
-        internal BoundLength? GetValueOrDefault(Koto hole)
-            => hole.SyntaxOwner is { } table ? HirTables.In(table).Families.InferredArrayLengths.Get(hole.SyntaxId, binding) : null;
-    }
-
-    /// <summary>The `arrayInferenceShapes` family's one accessor (DECISIONS BU-220): a pass family, the written fixed-array shape an empty
-    /// literal or a result-producing target takes its array evidence from (SPEC 4.3.1, 14.9.2), kept in the target's module's NodeColumns
-    /// at its SyntaxId (null for none). Its members keep the names its readers use.</summary>
-    private readonly struct ArrayInferenceShapeRows(Binding binding)
-    {
-        internal Koto this[Koto target]
-        {
-            set => HirTables.Of(target).Families.ArrayInferenceShapes.Ref(target.SyntaxId, binding) = value;
-        }
-
-        internal bool TryGetValue(Koto target, [NotNullWhen(true)] out Koto? shape)
-            => (shape = target.SyntaxOwner is { } table ? HirTables.In(table).Families.ArrayInferenceShapes.Get(target.SyntaxId, binding) : null) is not null;
     }
 }

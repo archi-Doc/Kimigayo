@@ -16,7 +16,8 @@ namespace Kimi.Compiler;
 //   removes the parts it appended; the waiting parts the formation gathers at a position with no Type (ownTypeParts) are taken by its
 //   join's root decision or dropped (AwaitsByParts, JudgeHeld).
 // - Prohibitions: no record here but one: a held join judged Conflict writes its own record once, by its kind (FailJoin;
-//   ReportHeldConflicts, as DecideWaiting does); otherwise the join (AwaitsByParts) and the argument walks decide what the Type is to them.
+//   ReportHeldConflicts, as DecideWaiting does), and a written skeleton's miss at a declaration's root, recorded once by ArrayInference
+//   (RecordAgainst); otherwise the join (AwaitsByParts) and the argument walks decide what the Type is to them.
 public sealed partial class Binding
 {
     // The scratch of a position's typed Types or literal defaults, used by one SelectCommonType at a time.
@@ -107,9 +108,15 @@ public sealed partial class Binding
         var conflict = PartsConflict.None;
         var failure = ComparisonFailureKind.None;
         Koto? cause = null;
-        var common = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(join), join, null, ref conflict, ref failure, ref cause);
+        (Koto At, Koto Written, BoundLength? Length)? against = null;
+        var common = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(join), join, this.WrittenAt(join), ref conflict, ref failure, ref cause, ref against);
         shape = this.PartsShape(start, this.positionParts.Count);
         this.ClosePosition(start);
+        if (against is { } miss)
+        {
+            cause ??= this.RecordAgainst(miss);
+        }
+
         var waits = (failure != ComparisonFailureKind.None || (conflict & PartsConflict.Standing) != 0) && this.ConflictWaits(join);
         rooted = (conflict & PartsConflict.Defaults) != 0 || ((conflict & PartsConflict.Standing) != 0 && !this.JudgedByDecider(join));
         if (failure != ComparisonFailureKind.None && !waits)

@@ -95,8 +95,6 @@ public sealed partial class Binding
         this.effectBoundRejections = new(this);
         this.receiverOperations = new(this);
         this.reachedThroughBorrow = new(this);
-        this.inferredArrayLengths = new(this);
-        this.arrayInferenceShapes = new(this);
         this.resultContexts = new(this);
         this.uniqIndexing = new(this);
         this.requirementGroups = new(this);

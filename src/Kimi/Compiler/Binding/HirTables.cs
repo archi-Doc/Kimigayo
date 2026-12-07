@@ -362,8 +362,6 @@ internal struct NodeColumns
     internal StampedColumn<SemanticsMask, Binding.PassCounter> ImplicitPairFollows; // Pass: the admitted set of a pair layer selection follows implicitly (Binding.PairLayers.cs).
     internal StampedColumn<(bool Rejected, Binding.EffectBoundRejection Rejection), Binding.PassCounter> EffectBoundRejections; // Pass: an invalid effect item's rejection (Binding.EffectDeclarations.cs).
     internal StampedColumn<BoundArgumentOperation, Binding.PassCounter> ReceiverOperations; // Work: the receiver or storage operation selected for a call or member access, released at the freeze (Binding.ArgumentOperations.cs).
-    internal StampedColumn<BoundLength?, Binding.PassCounter> InferredArrayLengths; // Pass: the length an initializer supplied for a written length hole (Binding.ArrayInference.cs).
-    internal StampedColumn<Koto?, Binding.PassCounter> ArrayInferenceShapes; // Pass: the written fixed-array shape an empty literal or a result target takes its evidence from (Binding.ArrayInference.cs).
     internal StampedColumn<Binding.ResultContext?, Binding.PassCounter> ResultContexts; // Work: a result target's context, the running pass's working state, released at the freeze (Binding.JoinFormation.cs).
     internal StampedColumn<Binding.UniqIndexing, Binding.PassCounter> UniqIndexing; // Pass: a user or view index expression's UniqIndexable fact (Binding.Indexers.cs).
     internal StampedColumn<Binding.RequirementGroup?, Binding.PassCounter> RequirementGroups; // Work: a member access's lookup through requirements, the running pass's working state, released at the freeze (Binding.ContractCalls.cs).
@@ -438,8 +436,6 @@ internal struct NodeColumns
         this.ImplicitPairFollows.Grow(length);
         this.EffectBoundRejections.Grow(length);
         this.ReceiverOperations.Grow(length);
-        this.InferredArrayLengths.Grow(length);
-        this.ArrayInferenceShapes.Grow(length);
         this.ResultContexts.Grow(length);
         this.UniqIndexing.Grow(length);
         this.RequirementGroups.Grow(length);
@@ -493,8 +489,6 @@ internal struct NodeColumns
         this.EffectBoundRejections.Freeze(binding);
         this.ReceiverOperations.Release();
         this.PropertyUpdateInputs.Release();
-        this.InferredArrayLengths.Freeze(binding);
-        this.ArrayInferenceShapes.Freeze(binding);
         this.ResultContexts.Release();
         this.UniqIndexing.Freeze(binding);
         this.RequirementGroups.Release();
@@ -569,8 +563,6 @@ internal struct NodeColumns
             ImplicitPairFollows = this.ImplicitPairFollows.Renumbered(length),
             EffectBoundRejections = this.EffectBoundRejections.Renumbered(length),
             ReceiverOperations = this.ReceiverOperations.Renumbered(length),
-            InferredArrayLengths = this.InferredArrayLengths.Renumbered(length),
-            ArrayInferenceShapes = this.ArrayInferenceShapes.Renumbered(length),
             ResultContexts = this.ResultContexts.Renumbered(length),
             UniqIndexing = this.UniqIndexing.Renumbered(length),
             RequirementGroups = this.RequirementGroups.Renumbered(length),

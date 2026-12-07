@@ -505,7 +505,7 @@ public sealed partial class Binding
         if (IsArrayHole(syntax))
         {
             this.Consulted(syntax);
-            return this.inferredArrayLengths.GetValueOrDefault(syntax);
+            return null; // A hole's length is its level's Type (ReadLevel); a hole at a forbidden position keeps its record.
         }
 
         BoundType? type = null;

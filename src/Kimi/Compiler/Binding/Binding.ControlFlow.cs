@@ -286,12 +286,6 @@ public sealed partial class Binding
 
     private BoundType? FinishResult(Koto node, ResultContext context)
     {
-        if (context.ArrayFailure is { } failedEvidence)
-        {
-            // The bodies have still been checked for independent errors. Their join needs the shape evidence that failed.
-            return this.CompleteDependent(node, failedEvidence);
-        }
-
         var structural = this.ResultStructure();
         switch (node)
         {

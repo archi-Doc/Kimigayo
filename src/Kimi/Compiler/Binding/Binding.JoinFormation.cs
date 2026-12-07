@@ -9,13 +9,12 @@ namespace Kimi.Compiler;
 // constraint `Join(J; S1..Sn)` at a result target, knows before it decides.
 // - Responsibility: (1) a result target's context (ResultContext) with its one outcome (JoinOutcome), rented in the pass by its cursor
 //   (RentResult) and reset (Clear), kept at the target (ResultContextRows); (2) J before the sources bind (Target, SPEC 14.9.2 steps
-//   1-2), written by its one writer SetTarget: the expectation the join begins with (BeginResult, step 1), the survey's (the declared
-//   array annotation, step 1 with 4.3.1; the common Type of independent evidence, step 2, none where the join holds a whole (Whole); or
-//   its withdrawal) and the one its Waiting join's position decides (DecideWaiting, step 1); (3) what a Waiting join awaits (Awaiting,
-//   DECISIONS BU-87): published with the outcome by its one writer Wait and republished, innermost first, by PublishAwaiting, which
-//   each binder of its held parts calls right after it binds them (the call's completion after its take, taken or failed; a Case
-//   construction's completion; BindWaitedSources after step 3) and no query calls; every reader reads it as AwaitsFor does
-//   (AwaitingOf).
+//   1-2), written by its one writer SetTarget: the expectation the join begins with (BeginResult, step 1), the survey's (the common
+//   Type of independent evidence, step 2, none where the join holds a whole (Whole); or its withdrawal) and the one its Waiting join's
+//   position decides (DecideWaiting, step 1); (3) what a Waiting join awaits (Awaiting, DECISIONS BU-87): published with the outcome by
+//   its one writer Wait and republished, innermost first, by PublishAwaiting, which each binder of its held parts calls right after it
+//   binds them (the call's completion after its take, taken or failed; a Case construction's completion; BindWaitedSources after step
+//   3) and no query calls; every reader reads it as AwaitsFor does (AwaitingOf).
 // - Inputs: the expectation and the survey's evidence a join begins with; its sources as they are bound (Sources, SourceNodes); the
 //   held-part walk (AddHeldParts) and each held join's sources (SourcesAwait).
 // - Outputs: the context every reader of a result target takes in its pass; Target, which readers test or bind the join's sources and
@@ -132,14 +131,6 @@ public sealed partial class Binding
 
     internal sealed class ResultContext
     {
-        internal Koto? ArrayShape { get; set; }
-
-        internal BoundType? ArrayElement { get; set; }
-
-        internal BoundType? ArrayDefault { get; set; }
-
-        internal Koto? ArrayFailure { get; set; }
-
         // J known before the sources bind (SPEC 14.9.2 steps 1-2); the decided J is the node's BoundType.
         internal BoundType? Target { get; private set; }
 
@@ -222,9 +213,6 @@ public sealed partial class Binding
             this.Sources.Clear();
             this.SourceNodes.Clear();
             this.Evidence.Clear();
-            this.ArrayShape = null;
-            this.ArrayElement = this.ArrayDefault = null;
-            this.ArrayFailure = null;
         }
 
         // The one writer of Target (DECISIONS R7-M189): the expectation the join begins with, the survey's or its withdrawal, and the one
