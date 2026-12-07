@@ -151,8 +151,20 @@ internal sealed partial class MirBuilder
 
         // The result is held apart from the storage where a call computes it, a setter takes it or it is derived: where derived, at the
         // Type the write takes (a setter's Prepared input, else the storage's), else the call's or the old value's.
-        var held = !derived ? arithmetic?.ReturnType ?? this.body.TypeOf(read)
-            : plan.Second is { } set ? set.ArgumentOperations[set.Prepared].AdaptedType ?? set.ArgumentOperations[set.Prepared].ParameterType : this.body.TypeOf(storage);
+        BoundType? held;
+        if (!derived)
+        {
+            held = arithmetic?.ReturnType ?? this.body.TypeOf(read);
+        }
+        else if (plan.Second is { } set)
+        {
+            held = set.ArgumentOperations[set.Prepared].AdaptedType ?? set.ArgumentOperations[set.Prepared].ParameterType;
+        }
+        else
+        {
+            held = this.body.TypeOf(storage);
+        }
+
         var result = plan.Second is null && arithmetic is null && !derived ? storage : this.Hold(held, node);
         if (derived)
         {

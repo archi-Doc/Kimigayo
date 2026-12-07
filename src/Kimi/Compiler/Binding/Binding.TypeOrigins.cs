@@ -636,7 +636,7 @@ public sealed partial class Binding
 
             // SPEC 15.3.2 (DECISIONS BU-100): storage holds only public Origins; a written Origin there that is a Constraint set's
             // unrelated slot is a hidden Origin, judged once every declaration completed.
-            if (node is TypeSemanticsKoto { OriginExpression: { } expression, BoundType.Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
+            if (node is TypeSemanticsKoto { OriginExpression: { } expression } semantics && HirTables.TypeOf(semantics) is { Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
             {
                 this.Record(expression, BindingFailure.InvalidOrigin, []);
             }
@@ -675,7 +675,7 @@ public sealed partial class Binding
 
             if (node is PropertyKoto property && IsStoredVariable(property) && this.symbols[property].Scope.Owner is GroupKoto)
             {
-                if (property.TypeKoto is { BindingState: BindingState.Invalid } annotation)
+                if (property.TypeKoto is { } annotation && HirTables.State(annotation) == BindingState.Invalid)
                 {
                     this.CompleteDependent(property, annotation);
                     continue;

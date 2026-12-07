@@ -88,14 +88,14 @@ public sealed partial class Binding
 
     private static Koto? IncompleteSignature(FunctionKoto function)
     {
-        if (function.ReturnType is { BindingState: not BindingState.Resolved } result)
+        if (function.ReturnType is { } result && HirTables.State(result) != BindingState.Resolved)
         {
             return result;
         }
 
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            if (function.Parameters[i].Type is { BindingState: not BindingState.Resolved } type)
+            if (function.Parameters[i].Type is { } type && HirTables.State(type) != BindingState.Resolved)
             {
                 return type;
             }

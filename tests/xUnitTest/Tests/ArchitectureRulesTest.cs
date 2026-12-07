@@ -118,6 +118,21 @@ public class ArchitectureRulesTest
         @"pendingRelation[s]|(?:Add|Leave|Judge|Route)PendingRelatio[n]s?|HasCallRelatio[n]|JudgeCallPositio[n]|" +
         @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n]|SuppliedB[y]|JudgeCallClause[s]|JudgeLocalClaus[e]|FormCallRelatio[n])\b";
 
+    // The R7-R9 plan's §10.1 item 2 (R7-X1a; the Front's X1-1): the names R7 deleted that were already at 0 when X1 began, so nothing regrows
+    // before the rest of R7's rows join. They are the synthetic Koto classes (R5-M9, R7-M203, R7-M210, R7-M214, R9-M37), the requirement
+    // callee materializer (R5-M22, R7-M127), the closure context's second substitution (R5-M36), the root helpers R7-T2 moved into TyCtxt,
+    // BoundType, Binding and Abi or deleted (R4-M192, BU-130, R7-M56, R7-M132, R8-M20, R8-M21, BU-177; the commits of R7-T2 U1 and U2) and the
+    // storage-nesting capability row (R7-M54's c4 part, R7-T1 c4). The capability row counts only qualified, its bare name being a test name.
+    // A letter in brackets keeps the pattern from matching its source. The root helper names are ordinary words a test or comment may use, so
+    // they are in DeletedByR7InSources and only the sources and the project file must not name them.
+    private const string DeletedByR7 =
+        @"\b(?:StorageSubs[t]|InstantiateRequirementCal[l]|(?:Synthetic|RequirementCallee|Evaluated|Formatting)Kot[o])\b|" +
+        @"\bCapabilityGap\.StorageNestin[g]\b";
+
+    // The root helper names R7-T2 moved or deleted (R7-X1a, the Front's X1-2).
+    private const string DeletedByR7InSources =
+        @"\b(?:Reference|Scalar|Comparison|Formatting|Slot|SharedRead)Type[s]\b|\bDefaultParameter[s]\b|\bStrictBestCandidat[e]\b";
+
     // PLAN G609 (InterfaceEnumerationsStayAtTheirSites): the compiler's cold interface enumerations, by top-level type and method.
     private const string InterfaceEnumerationSites = "DeclarationContainerKoto.TryParsePropertyOrFunction=1;DeclarationContainerKoto.WriteAsBlockItem=2;" +
         "FunctionKoto.WriteDeclarationTo=2;Koto.CopyDocumentation=1;Kotonoha.AddSources=2;Kotonoha.CheckNames=1;Kotonoha.ReplaceDocumentation=1;" +
@@ -506,6 +521,10 @@ public class ArchitectureRulesTest
     [InlineData("Source references to R8's deleted components", "src", "*.cs", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Project references to R8's deleted components", "src/Kimi", "*.csproj", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Test references to R8's deleted components", "tests", "*.cs", DeletedByR8, 0)]
+    // The same for R7's deleted names already at 0 (R7-X1a), over the sources, the project file and the tests as R8's rows.
+    [InlineData("Source references to R7's deleted components", "src", "*.cs", DeletedByR7 + "|" + DeletedByR7InSources, 0)]
+    [InlineData("Project references to R7's deleted components", "src/Kimi", "*.csproj", DeletedByR7 + "|" + DeletedByR7InSources, 0)]
+    [InlineData("Test references to R7's deleted components", "tests", "*.cs", DeletedByR7, 0)]
     // R7-O1 c (RP6): the same for R7-O1's deleted body judge and the names c replaced, over every source as R8's rows (Benchmark sees
     // Kimi's internals).
     [InlineData("Source references to R7-O1's deleted body judge", "src", "*.cs", DeletedByO1, 0)]
@@ -1036,6 +1055,22 @@ public class ArchitectureRulesTest
             static x => Assert.Equal("false", x.ArgumentList.Arguments[3].Expression.ToString()));
     }
 
+    // G668-R c5 (DECISIONS R7-M130; the owner's O-555 (a), 2026-11-28): Mir keeps COMPILER_ARCHITECTURE's code rules at zero findings
+    // with no baseline, a subset of the rules the analyzer CR-R1 removed checked (KR2001, KR2002, KR2004, KR2005, KR2007, KR2008, KR2010,
+    // KR3002 and KR3003), read by Roslyn from the syntax alone (CodeRuleFindings), so comments and strings do not count. Each finding is
+    // `File:line rule`. Not seen, so review reads them: an attribute's argument and every area outside Mir.
+    [Fact]
+    public void MirKeepsTheCodeRules()
+    {
+        var root = Path.Combine(Repository.Root, "src/Kimi/Compiler/Mir");
+        var options = new CSharpParseOptions(LanguageVersion.Preview);
+        var findings = SourceFiles("src/Kimi/Compiler/Mir", "*.cs")
+            .SelectMany(file => CodeRuleFindings(CSharpSyntaxTree.ParseText(File.ReadAllText(file), options, cancellationToken: TestContext.Current.CancellationToken).GetRoot(TestContext.Current.CancellationToken))
+                .Select(x => $"{Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/')}:{x}"))
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.True(findings.Length == 0, $"Mir's code rules: {string.Join("; ", findings)}.");
+    }
+
     // R7-C3 C3c (RP6; DECISIONS R7-M24, R7-M63; the Front's C3 design §3 and §7 item 2): SPEC 8.2.3's identity of two Types in a view
     // is the judge's (Binding.TypeIdentity: IdentityProven, IdentityRefuted, and ClassForm at the intakes of the judgments over
     // identical Types). Types are interned, so every other comparison of two Types is an equality as written, which answers SPEC's
@@ -1146,6 +1181,106 @@ public class ArchitectureRulesTest
             BaseFieldDeclarationSyntax x => x.Declaration.Variables[0].Identifier.Text,
             _ => "this[]",
         };
+    }
+
+    // MirKeepsTheCodeRules' findings in one file, each `line rule` (the analyzer's definitions: draft/Changes/2026-10-11 Code Rules
+    // Analyzer.md §4.2-4.3):
+    // - params>6, out>1, bool>1, default>2: a method's, constructor's, operator's, local function's, indexer's or delegate's parameters (a
+    //   primary constructor's are data, not counted): over 6 (a constructor's count has no limit, CR-R2), over 1 `out`, over 1 by-value
+    //   `bool` or `bool?`, over 2 with a default;
+    // - literal: an unnamed `true` or `false` argument of a call, a creation or a constructor initializer, once per argument list;
+    // - nesting: a body inside more than 4 control statements (if, for, foreach, while, do, switch, try, using, lock; an else-if is its
+    //   if's level), at its first such body, once per member, accessor, local function or lambda, each counting from 0; a
+    //   CodeRuleException's Limit is the bound in its declaration and those inside it (COMPILER_ARCHITECTURE: the one limit it admits);
+    // - chain: 5 or more operands of one `&&`, `||`, pattern `and` or pattern `or` (a parenthesized part is its own chain);
+    // - nested conditional: a conditional expression with another in its condition or a branch, once at the outer (a lambda between them
+    //   separates them);
+    // - deconstruction: one into new locals only (`var (a, b) = ..`, `(var a, var b) = ..`) of a tuple literal with an element that is not
+    //   a name, a literal, a negative literal, `this`, `default(T)` or a member access of one.
+    private static IEnumerable<string> CodeRuleFindings(SyntaxNode root)
+    {
+        foreach (var node in root.DescendantNodes())
+        {
+            if (node is BaseParameterListSyntax { Parent: BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or IndexerDeclarationSyntax or DelegateDeclarationSyntax } list)
+            {
+                var parameters = list.Parameters;
+                if (parameters.Count > 6 && list.Parent is not ConstructorDeclarationSyntax)
+                {
+                    yield return $"{Line(list)} params>6";
+                }
+
+                if (parameters.Count(static x => x.Modifiers.Any(SyntaxKind.OutKeyword)) > 1)
+                {
+                    yield return $"{Line(list)} out>1";
+                }
+
+                if (parameters.Count(static x => x.Type?.ToString() is "bool" or "bool?" && !x.Modifiers.Any(static m => m.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword or SyntaxKind.InKeyword)) > 1)
+                {
+                    yield return $"{Line(list)} bool>1";
+                }
+
+                if (parameters.Count(static x => x.Default is not null) > 2)
+                {
+                    yield return $"{Line(list)} default>2";
+                }
+            }
+            else if (node is ArgumentListSyntax arguments &&
+                arguments.Arguments.FirstOrDefault(static x => x.NameColon is null && x.Expression.Kind() is SyntaxKind.TrueLiteralExpression or SyntaxKind.FalseLiteralExpression) is { } literal)
+            {
+                yield return $"{Line(literal)} literal";
+            }
+            else if (node.Kind() is SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression or SyntaxKind.AndPattern or SyntaxKind.OrPattern &&
+                !node.Parent!.IsKind(node.Kind()) && Operands(node, node.Kind()) >= 5)
+            {
+                yield return $"{Line(node)} chain";
+            }
+            else if (node is ConditionalExpressionSyntax &&
+                !node.Ancestors().TakeWhile(static x => x is not AnonymousFunctionExpressionSyntax).Any(static x => x is ConditionalExpressionSyntax) &&
+                node.DescendantNodes(static x => x is not AnonymousFunctionExpressionSyntax).Any(static x => x is ConditionalExpressionSyntax))
+            {
+                yield return $"{Line(node)} nested conditional";
+            }
+            else if (node is AssignmentExpressionSyntax { Right: TupleExpressionSyntax tuple } assignment && NewLocals(assignment.Left) && !tuple.Arguments.All(static x => Simple(x.Expression)))
+            {
+                yield return $"{Line(node)} deconstruction";
+            }
+            else if (Unit(node) && Bound(node) is var bound &&
+                node.DescendantNodes(x => x == node || !Unit(x)).FirstOrDefault(x => Control(x) && x.Ancestors().TakeWhile(y => y != node).Count(Control) >= bound) is { } deep)
+            {
+                yield return $"{Line(deep is SwitchStatementSyntax block ? (SyntaxNodeOrToken)block.OpenBraceToken : deep.ChildNodes().OfType<StatementSyntax>().First())} nesting";
+            }
+        }
+
+        static int Line(SyntaxNodeOrToken at) => at.GetLocation()!.GetLineSpan().StartLinePosition.Line + 1;
+
+        // A chain's operands: a part of another kind, a parenthesized part included, is one.
+        static int Operands(SyntaxNode part, SyntaxKind kind) => part.IsKind(kind) ? part.ChildNodes().Sum(x => Operands(x, kind)) : 1;
+
+        // A deconstruction's target of new locals only.
+        static bool NewLocals(ExpressionSyntax target)
+            => target is DeclarationExpressionSyntax || (target is TupleExpressionSyntax parts && parts.Arguments.All(static x => NewLocals(x.Expression)));
+
+        // KR3003's simple element.
+        static bool Simple(ExpressionSyntax element) => element switch
+        {
+            IdentifierNameSyntax or PredefinedTypeSyntax or LiteralExpressionSyntax or ThisExpressionSyntax or DefaultExpressionSyntax => true,
+            PrefixUnaryExpressionSyntax { Operand: LiteralExpressionSyntax } negative => negative.IsKind(SyntaxKind.UnaryMinusExpression),
+            MemberAccessExpressionSyntax access => Simple(access.Expression),
+            _ => false,
+        };
+
+        // A body whose nesting counts from 0.
+        static bool Unit(SyntaxNode body) => body is BaseMethodDeclarationSyntax or AccessorDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax;
+
+        // A control statement that adds a level (an else-if is on its if's).
+        static bool Control(SyntaxNode statement) => statement is IfStatementSyntax { Parent: not ElseClauseSyntax } or ForStatementSyntax or CommonForEachStatementSyntax or
+            WhileStatementSyntax or DoStatementSyntax or SwitchStatementSyntax or TryStatementSyntax or UsingStatementSyntax or LockStatementSyntax;
+
+        // A body's nesting bound: 4, or the Limit of a CodeRuleException on its declaration or one around it.
+        static int Bound(SyntaxNode body) => body.AncestorsAndSelf().SelectMany(static x => x.ChildNodes().OfType<AttributeListSyntax>()).SelectMany(static x => x.Attributes)
+            .Where(static x => x.Name.ToString() is "CodeRuleException" or "CodeRuleExceptionAttribute").SelectMany(static x => x.ArgumentList?.Arguments ?? default)
+            .Where(static x => x.NameEquals?.Name.Identifier.Text == "Limit").Select(static x => int.Parse(x.Expression.ToString(), System.Globalization.CultureInfo.InvariantCulture))
+            .DefaultIfEmpty(4).First();
     }
 
     // Any receiver: a nested visitor calls its Binding by a field (`binding.TypeName`), which a `this.`-only match missed (round 2).

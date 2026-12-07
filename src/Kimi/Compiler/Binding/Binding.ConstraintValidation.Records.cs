@@ -81,7 +81,7 @@ public sealed partial class Binding
     // FailOperator.
     private void RestOnCause(Koto node, Koto? cause)
     {
-        if (cause is { BindingState: BindingState.Invalid })
+        if (cause is not null && HirTables.State(cause) == BindingState.Invalid)
         {
             this.AddPrerequisite(node, cause);
         }

@@ -10,7 +10,7 @@ public sealed partial class Binding
     private readonly ViewRangeCallRows viewRangeCalls;
 
     internal InvocationKoto? ViewRangeCall(Koto node)
-        => KotoHelper.UnwrapParentheses(node) is IndexKoto { BindingState: BindingState.Resolved } index &&
+        => KotoHelper.UnwrapParentheses(node) is IndexKoto index && HirTables.State(index) == BindingState.Resolved &&
             this.viewRangeCalls.TryGetValue(index, out var call) && HirTables.State(call) == BindingState.Resolved ? call : null;
 
     // `core` is the receiver's terminal (BindElement's; SPEC 3.4.3, 4.8.4).

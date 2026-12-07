@@ -821,7 +821,7 @@ public partial class KimiLibraryShapeTest
         var ordinal = 0;
         foreach (var member in declaration.Members)
         {
-            if (member is not SyntaxFormKoto { BoundSymbol.EnumCase: { } bound })
+            if (member is not SyntaxFormKoto form || HirTables.Symbol(form) is not { EnumCase: { } bound })
             {
                 continue;
             }

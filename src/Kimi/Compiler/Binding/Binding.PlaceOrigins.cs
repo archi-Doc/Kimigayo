@@ -294,7 +294,7 @@ public sealed partial class Binding
     // a Place of the body or of the closure's receiver (SPEC 15.8.2).
     private BoundOrigin SlotOrigin(Koto source)
         => this.HelperOrigin(source) ?? (KotoHelper.UnwrapParentheses(source) is var slot &&
-            (slot is IdentifierNameKoto { BoundSymbol.Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture } ||
+            ((slot is IdentifierNameKoto name && HirTables.Symbol(name) is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture }) ||
             slot is InvocationKoto)
             ? this.PlaceAtom(this.PlaceOriginBinder(slot), PlaceOriginSlot(slot), HirTables.Symbol(slot), slot) : this.PlaceOrigin(source));
 
@@ -336,7 +336,7 @@ public sealed partial class Binding
             return this.FollowOrigin(selected.Left, HirTables.TypeOf(selected.Left));
         }
 
-        if (this.IndexerCall(source, false) is { BoundType.Origin: { } publishedElement })
+        if (this.IndexerCall(source, false) is { } indexer && HirTables.TypeOf(indexer) is { Origin: { } publishedElement })
         {
             return publishedElement; // SPEC 4.7.1: the element Place depends on the receiver under its contract.
         }

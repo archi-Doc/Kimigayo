@@ -170,7 +170,7 @@ public sealed partial class Binding
         this.knownBases.Empty();
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is StructKoto { BaseClause: { BoundType: { } type } clause } structure && this.ProbePath(clause, this.scopes[structure], UseRow(clause), 0)?.Declaration is not StructKoto)
+            if (this.nodes[i] is StructKoto { BaseClause: { } clause } structure && HirTables.TypeOf(clause) is { } type && this.ProbePath(clause, this.scopes[structure], UseRow(clause), 0)?.Declaration is not StructKoto)
             {
                 this.knownBases[structure] = type;
             }

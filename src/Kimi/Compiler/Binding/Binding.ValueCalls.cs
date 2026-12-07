@@ -161,7 +161,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if ((node is ConversionKoto { BoundType.Semantics: SemanticsKind.ObjRef or SemanticsKind.ObjUniq } borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow) ||
+        if ((node is ConversionKoto borrow && HirTables.TypeOf(borrow) is { Semantics: SemanticsKind.ObjRef or SemanticsKind.ObjUniq } && HirTables.Conversion(borrow) == ConversionBinding.Borrow) ||
             (node is not (IdentifierNameKoto or MemberAccessKoto or IndexKoto) &&
                 !(node is ConversionKoto selected && HirTables.Conversion(selected) is ConversionBinding.Follow or ConversionBinding.PayloadFollow or ConversionBinding.PairFollow) &&
                 !(node is BinaryKoto element && this.IsSyntax(element))))

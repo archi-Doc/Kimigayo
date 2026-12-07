@@ -195,7 +195,7 @@ public sealed partial class Binding
     private BindingScope? NameScope(Koto node)
     {
         var owner = OriginOwner(node);
-        if (owner is VariableKoto { BoundSymbol: { } local })
+        if (owner is VariableKoto variable && HirTables.Symbol(variable) is { } local)
         {
             return local.Scope;
         }
