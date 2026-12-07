@@ -79,15 +79,15 @@ public sealed partial class Binding
 
     private static Koto OriginFormationSite(Koto node, BoundType type)
     {
-        var declaration = node is VariableKoto ? node : node.BoundSymbol?.Declaration;
+        var declaration = node is VariableKoto ? node : HirTables.Symbol(node)?.Declaration;
         Koto? annotation = declaration switch
         {
             VariableKoto variable => variable.TypeKoto,
             FunctionKoto function => function.ReturnType,
             _ => null,
         };
-        var site = annotation is not null && ReferenceEquals(annotation.BoundType, type) ? annotation : node;
-        while (site.Parent is TypeKoto parent && ReferenceEquals(parent.BoundType, type))
+        var site = annotation is not null && ReferenceEquals(HirTables.TypeOf(annotation), type) ? annotation : node;
+        while (site.Parent is TypeKoto parent && ReferenceEquals(HirTables.TypeOf(parent), type))
         {
             site = parent;
         }
@@ -119,7 +119,7 @@ public sealed partial class Binding
                 return this.Record(use, BindingFailure.InvalidOrigin, []);
             }
 
-            annotation!.OriginExpression!.BindingState = BindingState.Resolved;
+            HirTables.WriteState(annotation!.OriginExpression!, BindingState.Resolved);
             context = context with { SuppressOuter = false };
         }
 
@@ -332,7 +332,7 @@ public sealed partial class Binding
             {
                 this.localLayerSites[kept++] = (owner, site);
             }
-            else if (site.BoundType is { } type)
+            else if (HirTables.TypeOf(site) is { } type)
             {
                 this.RetainLayerOutlives(type, site, OriginDischarge.Judgment);
             }
@@ -621,14 +621,14 @@ public sealed partial class Binding
         for (var n = 0; n < this.nodes.Count; n++)
         {
             var node = this.nodes[n];
-            if (node.BoundType is not { } type)
+            if (HirTables.TypeOf(node) is not { } type)
             {
                 continue;
             }
 
             // SPEC 15.3.2 (DECISIONS BU-100): storage holds only public Origins; a written Origin there that is a Constraint set's
             // unrelated slot is a hidden Origin, judged once every declaration completed.
-            if (node is TypeSemanticsKoto { OriginExpression: { } expression, BoundType.Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
+            if (node is TypeSemanticsKoto { OriginExpression: { } expression } semantics && HirTables.TypeOf(semantics) is { Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
             {
                 this.Record(expression, BindingFailure.InvalidOrigin, []);
             }
@@ -667,7 +667,7 @@ public sealed partial class Binding
 
             if (node is PropertyKoto property && IsStoredVariable(property) && this.symbols[property].Scope.Owner is GroupKoto)
             {
-                if (property.TypeKoto is { BindingState: BindingState.Invalid } annotation)
+                if (property.TypeKoto is { } annotation && HirTables.State(annotation) == BindingState.Invalid)
                 {
                     this.CompleteDependent(property, annotation);
                     continue;
@@ -764,7 +764,7 @@ public sealed partial class Binding
                     }
                 }
             }
-            else if (container.BoundSymbol?.Adt is { } shape)
+            else if (HirTables.Symbol(container)?.Adt is { } shape)
             {
                 for (var i = 0; i < shape.Types.Count; i++)
                 {

@@ -86,11 +86,11 @@ internal sealed partial class TyCtxt
             switch (scope.Owner)
             {
                 case FunctionKoto { IsAnonymous: false } function:
-                    return function.BoundSymbol;
+                    return HirTables.Symbol(function);
                 case PropertyAccessorKoto accessor:
                     return CallPlan.Accessor(binding, accessor);
                 case DeclarationContainerKoto container:
-                    return container.BoundSymbol;
+                    return HirTables.Symbol(container);
             }
         }
 
@@ -161,7 +161,7 @@ internal sealed partial class TyCtxt
             }
 
             // A scope's owner contributes the slots of the declaration it is, never those of a symbol it names (a Pattern's Type).
-            declaration = scope.Owner.BoundSymbol is { } owner && ReferenceEquals(owner.Declaration, scope.Owner) ? owner : null;
+            declaration = HirTables.Symbol(scope.Owner) is { } owner && ReferenceEquals(owner.Declaration, scope.Owner) ? owner : null;
         }
     }
 

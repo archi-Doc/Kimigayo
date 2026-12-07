@@ -107,7 +107,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < this.nodes.Count; i++)
             {
-                if (this.nodes[i] is { BoundType: { } type } node && this.DeclarationTypeRoot(node))
+                if (this.nodes[i] is { } node && HirTables.TypeOf(node) is { } type && this.DeclarationTypeRoot(node))
                 {
                     this.AddTypeClauseObligations(type, node);
                 }

@@ -126,6 +126,13 @@ public sealed partial class Binding
         // literals whole there; a slot those steps bound gives the parts at its positions their expected Type (10.8).
         internal SlotSet Left;
 
+        // SPEC 10.1 step 4, 10.5.1 (R7-I2 d2 U1): the Type slots the expected result filled, published by it in the trial's scratch
+        // (InferExpectedResult; nothing else writes that scratch before the trial ends) and read by the evidence walk alone
+        // (InferComposite): a waiting input inferred after step 4 records no whole again at such a slot, whose parts take their expected
+        // Type there and are checked by the fit at step 5 (10.2), never met as a standing binding (4.3.1). Empty before step 4 and in
+        // every other solve.
+        internal SlotSet Filled;
+
         // DECISIONS BU-240 (temporary, removed with (R)): the trial's arguments whose own pattern forms no Type, each unknown in the trial, a
         // wildcard in every later check (UnformedPart adds them; SolveLate and the pass loop skip them). The trial's scratch, rented and
         // returned by TryCandidateCore.
@@ -232,7 +239,7 @@ public sealed partial class Binding
                 }
 
                 return !unsolved.IsEmpty &&
-                    (this.Signature.ResultHoldsEverySlot || (this.Function.BoundSymbol?.Type is { } result && this.Binding.MentionsSlots(result, this.SlotOwner, unsolved)));
+                    (this.Signature.ResultHoldsEverySlot || (HirTables.Symbol(this.Function)?.Type is { } result && this.Binding.MentionsSlots(result, this.SlotOwner, unsolved)));
             }
             finally
             {
@@ -380,16 +387,23 @@ public sealed partial class Binding
         // uses exactly the meet of the bounds (SPEC 15.2.2). Such a Type slot, bound without an invariant binding and fixed by no
         // explicit or declaring Type, takes its solution with the Origins at its covariant positions opened (OpenSlotOrigins); its
         // structure and Semantics stay the evidence's, so applicability and ranking are unchanged and no candidate is solved twice. Such
-        // an Origin parameter or per-call input (SPEC 15.3.4) is published to the solve (OriginInference.WaitingNamed, by its CallRegion
+        // an Origin parameter or per-call input (SPEC 15.3.4) is published to the solve (OriginInference.OpensRegion, by its CallRegion
         // index: a parameter k at k, an input i at -1 - i, as OpenUnsolvedOrigins keys them), which writes a covariant one as its evidence
         // candidate met with the call's region (CallRegion). Either way the solution is `(E and region)`, SPEC 15.3.6's candidate
         // with the region for the bounds not known yet, and E is kept in the candidate's openings (OriginInference.Opened), which
-        // start empty at its first solve. A candidate without a position without evidence (HasWaitingPosition, the rows
-        // CollectPositionNames reads) reads nothing more. The Origin parameters' half runs before the solve (OpenWaited), the Type slots'
-        // half after it, over the slots' values once the solve's values replaced their variables (OpenWaitedSlots; G1128 R1.3 (f)): a slot
-        // opens only when every binding is covariant (SlotFrame.BindsCovariantly).
+        // start empty at its first solve. The same rule opens an Origin parameter or per-call input whose limits only some Semantics
+        // cases require the solve would fold into one value for every case (OriginInference.CaseLimited, collected here first; SPEC
+        // 8.15.2; PLAN G1801 (13)): it names into `waiting` as a position without evidence does. A candidate with neither
+        // (HasWaitingPosition, the rows CollectPositionNames reads; CaseLimited) reads nothing more. The Origin parameters' half runs
+        // before the solve (OpenWaited), the Type slots' half after it, over the slots' values once the solve's values replaced their
+        // variables (OpenWaitedSlots; G1128 R1.3 (f)): a slot opens only when every binding is covariant (SlotFrame.BindsCovariantly).
         internal readonly void OpenWaited()
         {
+            if (this.OriginInference is { } inference)
+            {
+                this.Binding.CollectCaseLimits(inference, this.DeclaringType);
+            }
+
             if (this.Waited() is not { } waited)
             {
                 return;
@@ -406,7 +420,7 @@ public sealed partial class Binding
             {
                 if (waited.Opens(CallSlotCount(this.Binder) + k))
                 {
-                    this.OriginInference.WaitingNamed.Add(k < this.OriginCount ? k : this.OriginCount - 1 - k);
+                    this.OriginInference.OpensRegion.Add(k < this.OriginCount ? k : this.OriginCount - 1 - k);
                 }
             }
 
@@ -433,11 +447,12 @@ public sealed partial class Binding
             waited.Return(this.Binding);
         }
 
-        // J2: the positions CollectPositionNames finds waited, rented for one half of the opening; none without a waiting position.
+        // J2: the positions CollectPositionNames finds waited, rented for one half of the opening; none without a waiting position or a
+        // case-limited variable.
         internal readonly WaitedNames? Waited()
         {
             var binding = this.Binding;
-            if (!binding.HasWaitingPosition(this))
+            if (!binding.HasWaitingPosition(this) && this.OriginInference is not { CaseLimited.Count: > 0 })
             {
                 return null;
             }
@@ -481,7 +496,7 @@ public sealed partial class Binding
             var closedOwner = this.DeclaringType is { } declaringType
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
             var bindings = new CandidateBindings(
-                function, function.BoundSymbol!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, unbound, constructor);
+                function, HirTables.Symbol(function)!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, unbound, constructor);
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
             // The trial's alone until R7-C2 (b) (PLAN G375); a requirement candidate's under the Contract reference it is tried under (SPEC 8.6.4).
@@ -523,13 +538,13 @@ public sealed partial class Binding
                 this.FitsCallable(node, instantiated))
             {
                 binding.InstantiateOpenOrigins(this.Frame, CallOwnSlots(this.Function).Count, argument, type);
-                operation = new(argument, node.BoundType, instantiated, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
+                operation = new(argument, HirTables.TypeOf(node), instantiated, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
                 return CandidateApplicability.Applicable;
             }
 
             if (binding.PerCallStandIn(type, argument, type) is { } standIn && this.FitsCallable(node, standIn))
             {
-                operation = new(argument, node.BoundType, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure, MissingOrigin: true);
+                operation = new(argument, HirTables.TypeOf(node), type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure, MissingOrigin: true);
                 return CandidateApplicability.Applicable;
             }
 
@@ -544,9 +559,9 @@ public sealed partial class Binding
         private readonly bool FitsCallable(Koto node, BoundType type)
         {
             var binding = this.Binding;
-            if (node.BoundType is not { } actual)
+            if (HirTables.TypeOf(node) is not { } actual)
             {
-                return binding.FunctionGroupFits(node, node.BoundSymbol!, type, this.Scope);
+                return binding.FunctionGroupFits(node, HirTables.Symbol(node)!, type, this.Scope);
             }
 
             return binding.ErasureSignatureFits(actual, type, node);

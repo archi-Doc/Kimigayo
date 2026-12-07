@@ -46,7 +46,7 @@ public sealed partial class Binding
         var lengths = subst is null ? default : subst.Lengths;
         if (this.SelectSpecialization(function, types, lengths) is { } selected)
         {
-            return index == 0 ? selected.BoundSymbol : null;
+            return index == 0 ? HirTables.Symbol(selected) : null;
         }
 
         var candidates = this.Specializations(function);
@@ -54,7 +54,7 @@ public sealed partial class Binding
         {
             if (MaySelect(this.specializations[candidates[i]], types, lengths) && --index == 0)
             {
-                return candidates[i].BoundSymbol;
+                return HirTables.Symbol(candidates[i]);
             }
         }
 
@@ -187,7 +187,7 @@ public sealed partial class Binding
     {
         foreach (var node in this.nodes)
         {
-            if (node is not FunctionKoto { IsSpecialization: true, BoundSymbol: { } symbol } function)
+            if (node is not FunctionKoto { IsSpecialization: true } function || HirTables.Symbol(function) is not { } symbol)
             {
                 continue;
             }
@@ -412,7 +412,7 @@ public sealed partial class Binding
         }
 
         // SPEC 23.1.2: the first failed part of a header syntax that formed no Type; a header verdict reading it rests on its record.
-        Koto? FailedPart(Koto syntax) => syntax.BoundType is null ? (this.failedSignaturePartVisitor ??= new()).Find(syntax, invalidState: true) : null;
+        Koto? FailedPart(Koto syntax) => HirTables.TypeOf(syntax) is null ? (this.failedSignaturePartVisitor ??= new()).Find(syntax, invalidState: true) : null;
 
         // SPEC 23.1.2 rule W: the header's verdict over a failed part (its placement Error, or an argument or input that formed no Type)
         // rests on that part and records nothing (RestOnPart: Invalid, no failure).

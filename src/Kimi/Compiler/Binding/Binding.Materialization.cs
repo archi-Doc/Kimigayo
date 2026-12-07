@@ -47,7 +47,7 @@ public sealed partial class Binding
         }
 
         return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (ControlFlowExpression(core) is { } join &&
-            (this.KindOf(core) == PartKind.Join || (core.BoundType is null && this.SurveyResult(join, scope).OneValue)))
+            (this.KindOf(core) == PartKind.Join || (HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue)))
             ? referent : null;
     }
 }

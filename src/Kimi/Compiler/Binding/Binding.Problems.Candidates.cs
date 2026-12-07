@@ -199,10 +199,10 @@ public sealed partial class Binding
                 var requirer = ForeignClauseOwner(clause, function) is { } owner ? $"{function.Name}: {owner}" : function.Name;
                 var conditionNote = $"{requirer} requires {clause}; this condition is refuted for {subject}";
                 string? retained = null;
-                if (implementation?.BoundSymbol is { } kept)
+                if (implementation is not null && HirTables.Symbol(implementation) is { } kept)
                 {
                     // SPEC 8.6.2: the retained implementation keeps its declaring Type as Self.
-                    var declaring = kept.Scope.Owner.BoundSymbol!.Name;
+                    var declaring = HirTables.Symbol(kept.Scope.Owner)!.Name;
                     retained = $"{declaring}.{kept.Name}";
                     conditionNote += $". The retained implementation {retained} keeps {declaring} as Self, so its input signature does not match Self = {subject}. Only a borrowed receiver may project to a base subobject; other inputs and owning receivers do not convert";
                 }

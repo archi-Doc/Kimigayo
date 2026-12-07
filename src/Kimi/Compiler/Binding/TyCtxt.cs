@@ -300,7 +300,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         if (kind == BoundTypeKind.Array || (symbol is not null && ReferenceEquals(symbol.Declaration, library.DynamicArray.Declaration)))
         {
             kind = BoundTypeKind.Array;
-            symbol = library.DynamicArray.Declaration.BoundSymbol ?? library.DynamicArray;
+            symbol = HirTables.Symbol(library.DynamicArray.Declaration) ?? library.DynamicArray;
         }
 
         if (symbol?.LibraryDeclaration == KimiDeclarationId.Dictionary)
@@ -311,7 +311,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         if (kind == BoundTypeKind.Slice || (symbol is not null && ReferenceEquals(symbol.Declaration, library.Slice.Declaration)))
         {
             kind = BoundTypeKind.Slice;
-            symbol = library.Slice.Declaration.BoundSymbol ?? library.Slice;
+            symbol = HirTables.Symbol(library.Slice.Declaration) ?? library.Slice;
             if (originArguments.Length == 1)
             {
                 origin ??= originArguments[0];

@@ -89,7 +89,7 @@ public sealed partial class Binding
         {
             this.BindOriginSetTypes(originDeclaration, scope);
             this.CompleteOriginDeclaration(originDeclaration);
-            declared = variable.TypeKoto?.BoundType ?? declared;
+            declared = (variable.TypeKoto is { } written ? HirTables.TypeOf(written) : null) ?? declared;
         }
 
         if (declared is not null)
@@ -170,7 +170,7 @@ public sealed partial class Binding
 
         // An unavailable written Type cannot be replaced by the initializer's Type.
         symbol.Type = variable.TypeKoto is null && !rests ? declared ?? inferred : declared;
-        variable.NameKoto.BoundSymbol = symbol;
+        HirTables.WriteSymbol(variable.NameKoto, symbol);
         Complete(variable.NameKoto, symbol.Type);
         if (variable is PropertyKoto property)
         {

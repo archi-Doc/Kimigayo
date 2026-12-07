@@ -33,7 +33,7 @@ public sealed partial class Binding
     private static ArgumentPart Core(in ArgumentPart part) => part.Node is { } node ? KotoHelper.UnwrapParentheses(node) : part;
 
     // The part's bound Type, as its node holds it (ArgumentTypeAt reads a `let` region over it as its value), or its prepared Type.
-    private static BoundType? BoundTypeOf(in ArgumentPart part) => part.Node is { } node ? node.BoundType : part.PreparedType;
+    private static BoundType? BoundTypeOf(in ArgumentPart part) => part.Node is { } node ? HirTables.TypeOf(node) : part.PreparedType;
 
     // The part's own binding failure.
     private static BindingFailure FailureOf(in ArgumentPart part) => part.Node is { } node ? node.BindingFailure : BindingFailure.None;
@@ -75,7 +75,10 @@ public sealed partial class Binding
     // unbound core, for AwaitsCall and the readers that also ask the kind (AwaitsParameterType, IsWaitingCallable). An awaiting part's KindOf is
     // that recorded kind.
     private PartKind? AwaitedKind(in ArgumentPart part)
-        => part.Node is { } node && PartCore(node) is { BoundType: null } core && this.RecordedPart(core) is var record && Awaits(core, record) ? record.Kind : null;
+    {
+        var core = part.Node is { } node ? PartCore(node) : null;
+        return core is not null && HirTables.TypeOf(core) is null && this.RecordedPart(core) is var record && Awaits(core, record) ? record.Kind : null;
+    }
 
     private bool ReadsReferent(in ArgumentPart part) => part.Node is { } node && this.ReadsReferent(node);
 

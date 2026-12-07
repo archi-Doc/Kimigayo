@@ -68,7 +68,7 @@ internal sealed partial class MirEffects
         this.glued.Clear();
         this.Begin(excluded);
         this.Terminator(this.program, body, block, view, body.Blocks[block].Terminator);
-        this.Inputs(this.writing, items, this.writing.ItemCount, edges, this.writing.EdgeCount, inits, this.writing.InitCount);
+        this.Inputs(this.writing.Items[items..], this.writing.Edges[edges..], this.writing.Inits[inits..]);
         this.writing.Truncate(items, edges, inits); // The site's inputs are not the body's.
         classes = (byte)(this.Found & (Unknown | Derived | Deep)); // With no reader an atom left abstract is Unknown (AddAtom).
         return this.keyScratch.AsSpan(0, this.keyWords + this.slotWords);

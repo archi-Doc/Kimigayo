@@ -193,6 +193,11 @@ public partial class CallOriginRelationTest
     // jc1 (PLAN G1379, B's ruling 10; DECISIONS BU-223 as amended): rc3v's `same3` with the per-call `b` for the written `c` (SPEC
     // 15.3.4): J2 opens the input as it opens an Origin parameter, so `b` is the meet of `c` and k's `b` (O at `c` before).
     [InlineData("func h(x: Option<ref/i32 during b>, b: ref/i32) -> i32 => 0\nfunc k(b: ref/i32, c: ref/i32) -> i32\n    return h(.Some(c), b)\n")]
+    // tw-r5-or, tw-r6-not (PLAN G1834; R7-M256's c-case guards): a Constraint that holds whatever its Contract argument's Origin is (`or
+    // Copy` under a Copy premise, `not` at a primitive) reads the waited variable only through its Contract reference, which J2's
+    // `blocked` misses (G1834), so it opens; d2's case test leaves J2's openings as they are.
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\nfunc keepE<U>(x: Option<ref/i32 during c>, y: ref/i32 during c, u: ref/U) -> i32\n    U is Eats<ref/i32 during c> or Copy\n    return 0\nfunc use<V>(p1: ref/i32 during a, p2: ref/i32 during b, v: ref/V) -> i32\n    V is Copy\n    return keepE(.Some(p2), p1, v)\n")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\nfunc keepN<U>(x: Option<ref/i32 during c>, y: ref/i32 during c, u: ref/U) -> i32\n    U is not Eats<ref/i32 during c>\n    return 0\nfunc use(p1: ref/i32 during a, p2: ref/i32 during b, v: ref/i32) -> i32\n    return keepN(.Some(p2), p1, v)\n")]
     public void AWaitedVariablesSolutionIsOneValueForEveryReader(string body)
     {
         var check = DiagnosticCorpus.Check(body + Main);

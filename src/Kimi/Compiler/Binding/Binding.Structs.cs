@@ -108,7 +108,7 @@ public sealed partial class Binding
     //   then goes.
     // - Destruction (16.3.1): access equivalent to uniq/Self, so no part offers Take, a Copy one included; of the whole receiver only a
     //   shared borrow is valid (no Take, Copy, exclusive acquisition or assignment), the helper borrow.
-    private static ReceiverAuthority? Receiver(Koto? node) => Receiver((node as IdentifierNameKoto)?.BoundSymbol);
+    private static ReceiverAuthority? Receiver(Koto? node) => Receiver(node is IdentifierNameKoto name ? HirTables.Symbol(name) : null);
 
     private static ReceiverAuthority? Receiver(BindingSymbol? symbol)
         => symbol is { Name: "self", Declaration: FunctionKoto function } ? function switch
@@ -133,7 +133,7 @@ public sealed partial class Binding
     // 6.3.4, 11.7: own Fields used as storage and placed first).
     private static bool IsSpecialField(Koto node, out FunctionKoto function)
     {
-        function = node is MemberAccessKoto { Left: IdentifierNameKoto { BoundSymbol.Declaration: FunctionKoto receiver } left } &&
+        function = node is MemberAccessKoto { Left: IdentifierNameKoto left } && HirTables.Symbol(left) is { Declaration: FunctionKoto receiver } &&
             Receiver(left) is not null ? receiver : null!;
         return function is not null;
     }
@@ -148,7 +148,7 @@ public sealed partial class Binding
     // destructor's HelperSlot Projection (H), so every value that carries the helper borrow carries H (SPEC 15.6), while the receiver's
     // parts keep its own Projection, its ReceiverSlot; null for any other place. PlaceOrigin and SlotOrigin ask it first.
     private BoundOrigin? HelperOrigin(Koto place)
-        => KotoHelper.UnwrapParentheses(place) is IdentifierNameKoto { BoundSymbol: { Declaration: FunctionKoto function } symbol } &&
+        => KotoHelper.UnwrapParentheses(place) is IdentifierNameKoto name && HirTables.Symbol(name) is { Declaration: FunctionKoto function } symbol &&
             Receiver(symbol) is { Whole: true } ? this.OriginAtom(function, OriginKind.Projection, HelperSlot) : null;
 
     // The helper borrow's Origin H of a function whose special receiver's row has Whole, once a borrow of the whole receiver interned it;
@@ -313,7 +313,7 @@ public sealed partial class Binding
         // The kept slot is read and written first: a later column write may carve a page and move the arena it points into.
         var receiver = SpecialReceiverRows.Slot(function) ??= new("self", BindingSymbolKind.Parameter, function, scope) { Slot = ReceiverSlot };
         receiver.Scope = scope;
-        receiver.Type = scope.Parent?.Owner.BoundSymbol?.Type;
+        receiver.Type = (scope.Parent is { } parent ? HirTables.Symbol(parent.Owner) : null)?.Type;
         if (!scope.Values.TryAdd("self", receiver))
         {
             // SPEC 9.3: the written `self` repeats the implicit receiver, which declares at the function itself (no first node). Numbered:
@@ -388,7 +388,7 @@ public sealed partial class Binding
         }
 
         var type = this.ConstructionTargetType(syntax, symbol, scope, null);
-        syntax.BoundSymbol = symbol;
+        HirTables.WriteSymbol(syntax, symbol);
         return this.PublishType(syntax, type);
     }
 
@@ -409,7 +409,7 @@ public sealed partial class Binding
 
             // SPEC 23.1.2 (PLAN G651 a2, B5): a clause that gives the selection no base (no Type, an inline cycle) has its record; the base
             // call rests on the struct's. With no clause, `: base(..)` without a base is the call's own error (SPEC 6.3.3).
-            if (constructor.BoundSymbol!.Scope.Owner is StructKoto { BaseClause: not null } declared)
+            if (HirTables.Symbol(constructor)!.Scope.Owner is StructKoto { BaseClause: not null } declared)
             {
                 return this.CompleteDependent(node, declared);
             }
@@ -421,7 +421,7 @@ public sealed partial class Binding
     // SPEC 6.3.3: the direct base's constructor group seen from a derived constructor, and the base Type it constructs.
     private BindingSymbol? BaseConstructorGroup(FunctionKoto constructor, out BoundType? parent)
     {
-        parent = constructor.BoundSymbol!.Scope.Owner is StructKoto owner ? this.SelectionBase(owner) : null;
+        parent = HirTables.Symbol(constructor)!.Scope.Owner is StructKoto owner ? this.SelectionBase(owner) : null;
         return parent?.Symbol?.Declaration is StructKoto declaration && this.scopes[declaration].Values.TryGetValue("init", out var group) ? group : null;
     }
 
@@ -501,7 +501,7 @@ public sealed partial class Binding
             // The decision is made once, from the derived declaration, so its Types are the declaration's own.
             var clause = part!;
             var declared = DiagnosticTypeName(this.SelfType(type.Symbol!));
-            var baseName = clause.BoundType is { } baseType ? DiagnosticTypeName(baseType) : clause.ToString();
+            var baseName = HirTables.TypeOf(clause) is { } baseType ? DiagnosticTypeName(baseType) : clause.ToString();
             var omitted = declared == name ? "its omitted base clause" : $"the omitted base clause of {declared}";
             if (absence == ConstructorAbsence.Unproven)
             {
@@ -564,12 +564,12 @@ public sealed partial class Binding
     // other one (after a Never or waiting argument, or none) is a region of the call (SPEC 15.3.6, DECISIONS BU-104), which its uses bound.
     private BoundType ConstructorType(InvocationKoto call, FunctionKoto function, BindingScope scope, ReadOnlySpan<int> mapping, BoundType? expected)
     {
-        var owner = (StructKoto)function.BoundSymbol!.Scope.Owner;
+        var owner = (StructKoto)HirTables.Symbol(function)!.Scope.Owner;
         var baseInitializer = call.Parent is FunctionKoto { IsConstructor: true } constructor && ReferenceEquals(constructor.BaseInitializer, call);
         var type = baseInitializer
-            ? this.SelectionBase((StructKoto)((FunctionKoto)call.Parent!).BoundSymbol!.Scope.Owner)!
+            ? this.SelectionBase((StructKoto)HirTables.Symbol((FunctionKoto)call.Parent!)!.Scope.Owner)!
             : this.memberSelections[(MemberAccessKoto)call.Method!].DeclaringType!; // ConstructorMember's published declaring Type (C-i)
-        var count = owner.BoundSymbol!.Schema!.Origins.Count;
+        var count = HirTables.Symbol(owner)!.Schema!.Origins.Count;
         if (count == 0)
         {
             return type;
@@ -597,7 +597,7 @@ public sealed partial class Binding
             for (var i = 0; i < call.ArgumentNodes.Count; i++)
             {
                 var slot = mapping[i];
-                if (function.Parameters[slot].Type.BoundType is { } pattern && call.ArgumentNodes[i].BoundType is { } actual &&
+                if (HirTables.TypeOf(function.Parameters[slot].Type) is { } pattern && HirTables.TypeOf(call.ArgumentNodes[i]) is { } actual &&
                     this.AdaptInput(call.ArgumentNodes[i], FixedPattern.Of(this, pattern, fixedSlots, default), actual, scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                 {
                     this.MatchInputOrigins(this.StoredType(pattern, type)!, adapted, owner, origins, []);

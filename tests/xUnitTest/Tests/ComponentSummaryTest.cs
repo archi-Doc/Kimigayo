@@ -10,7 +10,7 @@ namespace XunitTest;
 
 /// <summary>The per-declaration component summaries (SPEC 15.2.3, 15.3.5; docs/dev/DECISIONS.md BU-22): Owned of a nominal instance read
 /// through its declaration's summary, never by instantiating storage; a projection family's or a limit's located Unsupported_Kd at its
-/// stored Type. Rows follow the component-summary prototype's cases (draft/Sketches/A5 Step 2/ComponentSummaryPrototype.md), Owned
+/// stored Type. Rows follow the component-summary prototype's cases (docs/archive/Sketches/A5 Step 2/ComponentSummaryPrototype.md), Owned
 /// column; the Transferable column waits for unit 2b-4.</summary>
 public class ComponentSummaryTest
 {

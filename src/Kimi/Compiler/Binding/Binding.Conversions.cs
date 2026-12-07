@@ -15,7 +15,7 @@ public sealed partial class Binding
 
     internal bool ResultNeverEvidence(Koto source)
     {
-        if (source.BoundType is { } known)
+        if (HirTables.TypeOf(source) is { } known)
         {
             return ReferenceEquals(known, BoundType.Never);
         }
@@ -343,21 +343,21 @@ public sealed partial class Binding
         var source = KotoHelper.UnwrapParentheses(conversion.Left);
         while (!IsGetterResult(source))
         {
-            if (source.BoundSymbol?.Property is { Declaration.DeclarationKind: PropertyDeclarationKind.Var } property)
+            if (HirTables.Symbol(source)?.Property is { Declaration.DeclarationKind: PropertyDeclarationKind.Var } property)
             {
                 if (!property.Setter.IsStandard)
                 {
                     return this.Record(conversion, BindingFailure.InvalidAssignment, []);
                 }
 
-                if (!this.Accessible(property.Symbol, scope, property.Setter.Access, (source as MemberAccessKoto)?.Left.BoundType))
+                if (!this.Accessible(property.Symbol, scope, property.Setter.Access, source is MemberAccessKoto accessed ? HirTables.TypeOf(accessed.Left) : null))
                 {
                     return this.Fail(conversion, BindingFailure.Access);
                 }
             }
 
             if (source is not BinaryKoto projection || !(projection is MemberAccessKoto || this.IsSyntax(projection)) ||
-                projection.Left.BoundType?.Semantics != SemanticsKind.Owner)
+                HirTables.TypeOf(projection.Left)?.Semantics != SemanticsKind.Owner)
             {
                 break;
             }

@@ -84,7 +84,7 @@ public sealed partial class Binding
     // cause. ValidateCopyDeclarations calls it in D2b-d's d8 order.
     private void ValidateCopyDeclaration(CopyDeclaration declaration, BindingMode mode)
     {
-        var proof = this.RequestCapability(this.SelfType(declaration.Container.BoundSymbol!), this.Library.Copy, declaration.Scope, declaration.Clause, derivation: true);
+        var proof = this.RequestCapability(this.SelfType(HirTables.Symbol(declaration.Container)!), this.Library.Copy, declaration.Scope, declaration.Clause, derivation: true);
         if (this.RequireConstraint(declaration.Clause, proof, mode, proof == ConstraintProof.Error ? this.ConformanceDiagnosticCause(declaration.Container) : null))
         {
             HirTables.WriteClauseFailed(declaration.Clause, true); // G1141-B2 W-o: the same proposition `S is Copy` as the clause's conformance

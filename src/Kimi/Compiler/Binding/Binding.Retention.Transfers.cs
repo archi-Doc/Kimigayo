@@ -72,7 +72,7 @@ public sealed partial class Binding
 
     // The key a function's owner gives by declaring identity (SPEC 4.6 to 4.9): Elements for a member of Array or Dictionary, Values for
     // one of TransferTypes, None for any other; the one owner reading TransferKey and NoStore make.
-    private static Transfer OwnerKey(Koto? function) => function?.Parent?.BoundSymbol?.LibraryDeclaration switch
+    private static Transfer OwnerKey(Koto? function) => (function?.Parent is { } owner ? HirTables.Symbol(owner) : null)?.LibraryDeclaration switch
     {
         KimiDeclarationId.Array or KimiDeclarationId.Dictionary => Transfer.Elements,
         { } type when Array.IndexOf(TransferTypes, type) >= 0 => Transfer.Values,
@@ -83,7 +83,7 @@ public sealed partial class Binding
     // for any other.
     private Transfer TransferKey(FunctionKoto? callee)
     {
-        if (callee?.BoundSymbol is not { } symbol)
+        if (callee is null || HirTables.Symbol(callee) is not { } symbol)
         {
             return Transfer.None;
         }
@@ -104,7 +104,7 @@ public sealed partial class Binding
     // (CallRetention.Composes).
     private bool StatesWrites(FunctionKoto? callee)
         => this.TransferKey(callee) != Transfer.None ||
-            callee?.BoundSymbol?.LibraryDeclaration is KimiDeclarationId.Replace or KimiDeclarationId.RawInitialize;
+            (callee is null ? null : HirTables.Symbol(callee))?.LibraryDeclaration is KimiDeclarationId.Replace or KimiDeclarationId.RawInitialize;
 
     // CallRetention.ReferentStores (SPEC 4.9.6; DECISIONS BU-42): under the identity key of an operation of SPEC 4.6 to 4.9 (`exchange` and
     // `swap` have no receiver), the store at its receiver (an input's writable storage, never the result) when the receiver is an exclusive

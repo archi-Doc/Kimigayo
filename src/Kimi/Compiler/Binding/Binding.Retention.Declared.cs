@@ -31,7 +31,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly List<BoundType> viewMembers = new(); // View's scratch: an identity class's members.
+    private readonly List<BoundType> viewMembers = new(); // View's scratch: an identity class's members, emptied before View returns.
 
     // The declared counterpart of a Type's component `index` (StorageAt.Signature, RetentionAtom.Signature): that component of the declared
     // Type where it has the same constructor; null below any other declared Type (inside a hidden binding, Below keeps the abstract Type).
@@ -80,7 +80,6 @@ public sealed partial class Binding
             return signature;
         }
 
-        this.viewMembers.Clear();
         this.IdentityMembers(signature!, this.ConstraintScope(function), this.viewMembers);
         BoundType? constructed = null;
         BoundType? shown = null;
@@ -97,6 +96,7 @@ public sealed partial class Binding
             }
         }
 
+        this.viewMembers.Clear();
         return constructed ?? shown ?? signature;
     }
 

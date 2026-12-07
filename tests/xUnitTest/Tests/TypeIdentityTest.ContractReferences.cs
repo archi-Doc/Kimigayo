@@ -60,6 +60,10 @@ public partial class TypeIdentityTest
 
     private const string Opt = "contract Marker\nstruct Opt<A>\n    Self is HasItem when A is Marker\n        associate HasItem.Item is A\n    public init() => ()\n";
 
+    private const string Need = "contract Marker\nfunc need<X>()\n    X is Marker\n    ()\n";
+
+    private const string PiHeader = "contract PI: Copy, Owned, Addable<Self>, Subtractable<Self>, Multipliable<Self>, Dividable<Self>, RemainderProvider<Self>\n    Self.(Addable<Self>).Output is Self\n    Self.(Subtractable<Self>).Output is Self\n    Self.(Multipliable<Self>).Output is Self\n    Self.(Dividable<Self>).Output is Self\n    Self.(RemainderProvider<Self>).Output is Self\n";
+
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
     // guard: the row runs today and must keep passing. Any other unit is the plan's unit that makes the row pass: the row is Explicit
@@ -286,6 +290,20 @@ public partial class TypeIdentityTest
     [InlineData("guard", "a01", ShortItem + "contract Q: R, P<i32>, P<Self.(R).X>\n    Self.(R).X is i32\n    func get(self: ref/Self) -> Item\n", "")]
     [InlineData("guard", "a01r", ShortItem + "contract Q: R, P<Self.(R).X>, P<i32>\n    Self.(R).X is i32\n    func get(self: ref/Self) -> Item\n", "")]
     [InlineData("guard", "a01i", ShortItem + "contract Q: R, P<i32>, P<Self.(R).X>\n    Self.(R).X is i64\n    func get(self: ref/Self) -> Item\n", "AmbiguousBinding_Kd: func get(self: ref/Self) -> Item")]
+
+    // SPEC 8.7.4, 8.3.2, 8.2.3 (O-639 (e) S1): PrimitiveInteger refines the five binary arithmetic Contracts with Output Self, so a proven
+    // `T is PrimitiveInteger` supplies `T is Addable<T>` and `T.(Addable<T>).Output is T`, a ground of identity with no built-in row:
+    // X, the Output and T are one Type (ar-out-i; it was UnprovenConstraint_Kd), as through a user Contract with the same header (s1-hdr);
+    // without the Output clause nothing makes the Output T (s1-hdr-n), and an Output of T says nothing of another PrimitiveInteger U
+    // (ar-out-u). The supplied `Addable<T>` gives `added` on its own row, at a parameter (s1-total) and at a projection whose Contract
+    // supplies the PrimitiveInteger (s1rr-proj).
+    [InlineData("S1", "ar-out-i", Need + "func ai<T, X>()\n    T is PrimitiveInteger\n    X is T.(Addable<T>).Output\n    X is Marker\n    need<T>()\n", "")]
+    [InlineData("guard", "ar-out", Need + "func f<T>()\n    T is PrimitiveInteger\n    T.(Addable<T>).Output is Marker\n    need<T>()\n", "")]
+    [InlineData("guard", "s1-hdr", Need + PiHeader + "func f<T>()\n    T is PI\n    T.(Addable<T>).Output is Marker\n    need<T>()\n", "")]
+    [InlineData("guard", "s1-hdr-n", Need + "contract PI: Copy, Owned, Addable<Self>\nfunc f<T>()\n    T is PI\n    T.(Addable<T>).Output is Marker\n    need<T>()\n", "UnprovenConstraint_Kd: need<T>()")]
+    [InlineData("guard", "ar-out-u", Need + "func au<T, U, X>()\n    T is PrimitiveInteger\n    U is PrimitiveInteger\n    X is T.(Addable<T>).Output\n    X is Marker\n    need<U>()\n", "UnprovenConstraint_Kd: need<U>()")]
+    [InlineData("guard", "s1-total", "func total<T>(a: ref/T, b: ref/T) -> T\n    T is PrimitiveInteger\n    return a.added(b)\n", "")]
+    [InlineData("guard", "s1rr-proj", "contract K\n    associate Y is PrimitiveInteger\nfunc total<T>(a: ref/T.(K).Y, b: ref/T.(K).Y) -> T.(K).Y\n    T is K\n    return a.added(b)\n", "")]
 
     // SPEC 8.9.1: conformances that can collide are an error at the later clause, an unresolved projection included (step 4); the use is ambiguous.
     [InlineData("guard", "x2", "struct M<S>\n    Self is Indexable<S>\n    Self is Indexable<i32>\n    associate Indexable<S>.Element is i32\n    associate Indexable<i32>.Element is i64\n    var small: i32\n    var large: i64\n    public init(small: i32, large: i64)\n        self.small = small\n        self.large = large\n    public func index(self, key: ref/S) -> ref/i32 during self => self.small@ref\n    public func index(self, key: ref/i32) -> ref/i64 during self => self.large@ref\nlet m = M<i32>.init(3, 4)\nlet k: i32 = 1\nlet b = m[k]\n", "DuplicateBinding_Kd: Self is Indexable<i32> | AmbiguousBinding_Kd: let b = m[k]")]

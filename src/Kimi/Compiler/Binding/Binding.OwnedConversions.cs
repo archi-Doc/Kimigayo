@@ -117,7 +117,7 @@ public sealed partial class Binding
         var captures = member.Kind == OwnedMemberKind.Capture ? BoundClosure.Of(subject)!.Captures : null;
         var captured = captures is not null && origin is not null && captures[member.Ordinal].Source.Declaration is VariableKoto { InitializerKoto: { } initializer }
             ? KotoHelper.UnwrapParentheses(initializer) : null;
-        if (captured is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow && ReferenceEquals(borrow.BoundType?.Origin, origin))
+        if (captured is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow && ReferenceEquals(HirTables.TypeOf(borrow)?.Origin, origin))
         {
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(borrow), 3);
         }
@@ -164,7 +164,7 @@ public sealed partial class Binding
 
         for (var i = 0; written is not null && i < written.TypeArguments.Count; i++)
         {
-            if (written.TypeArguments[i] is not { BoundType: { } type } argument)
+            if (written.TypeArguments[i] is not { } argument || HirTables.TypeOf(argument) is not { } type)
             {
                 continue;
             }
@@ -229,7 +229,7 @@ public sealed partial class Binding
             plan.FailureType = plan.ErrorFit.Adaptation == HirAdaptation.Erasure ? result : null;
         }
 
-        this.JudgeDeferredErasure(node, actual, node.BoundType, HirTables.ErasedType(node), obligation.Body);
+        this.JudgeDeferredErasure(node, actual, HirTables.TypeOf(node), HirTables.ErasedType(node), obligation.Body);
     }
 
     // An erasure's deferred Owned part (JudgeErasedOwned): `subject` into `erased` at `node`, as one use published it, judged where
@@ -296,12 +296,12 @@ public sealed partial class Binding
         for (var i = 0; this.derivedUses is { } uses && i < uses.Count; i++)
         {
             var (use, cause) = uses[i];
-            if (cause is { BindingState: BindingState.Invalid } && this.FirstRest(use) is null)
+            if (cause is not null && HirTables.State(cause) == BindingState.Invalid && this.FirstRest(use) is null)
             {
                 this.Rest(use, RestRole.Part, cause);
             }
 
-            if (this.FirstRest(use) is not { BindingState: BindingState.Invalid })
+            if (this.FirstRest(use) is not { } rest || HirTables.State(rest) != BindingState.Invalid)
             {
                 this.ClearFailure(use);
                 this.Fail(use, BindingFailure.Internal);
