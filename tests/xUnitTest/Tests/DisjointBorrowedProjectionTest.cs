@@ -42,11 +42,11 @@ public class DisjointBorrowedProjectionTest
 
     // SPEC 15.6: direct inline paths below a borrowed base are Places.
     [Theory]
-    [InlineData("NestedWrite", Pair + "func f(p: uniq/Pair)\n    p.left.value = 3\n    p.right.value += 4\n    let before = p.left.value++\n    require before == 3 else => $abort(\"result\")\nvar pair = Pair.init()\nf(pair@uniq)\nrequire pair.left.value == 4 and pair.right.value == 5 else => $abort(\"value\")")]
+    [InlineData("NestedWrite", Pair + "func f(p: uniq/Pair)\n    p.left.value = 3\n    p.right.value += 4\n    let before = p.left.value\n    p.left.value += 1\n    require before == 3 else => $abort(\"result\")\nvar pair = Pair.init()\nf(pair@uniq)\nrequire pair.left.value == 4 and pair.right.value == 5 else => $abort(\"value\")")]
     [InlineData("NestedRead", Pair + "func f(p: ref/Pair) -> i32 => p.left.value + p.right.value\nvar pair = Pair.init()\npair.right.value = 5\nrequire f(pair@ref) == 6 else => $abort(\"value\")")]
     [InlineData("NestedDisjoint", Pair + "func f(p: uniq/Pair)\n    let a = p.left@uniq\n    p.right.value = 4\n    a.value += p.right.value\nvar pair = Pair.init()\nf(pair@uniq)\nrequire pair.left.value == 5 and pair.right.value == 4 else => $abort(\"value\")")]
-    [InlineData("NestedTuple", Pair + "func f(p: uniq/(i32, Counter))\n    p.1.value = p.0 + 3\n    p.1.value++\nvar t: (i32, Counter) = (1, Counter.init())\nf(t@uniq)\nrequire t.0 == 1 and t.1.value == 5 else => $abort(\"value\")")]
-    [InlineData("NestedTupleElement", Pair + "func f(p: uniq/((i32, i32), Counter))\n    p.0.1 += 2\n    p.0.0 = p.0.1\n    let before = p.0.1--\n    p.1.value = before\nvar t: ((i32, i32), Counter) = ((1, 2), Counter.init())\nf(t@uniq)\nrequire t.0.0 == 4 and t.0.1 == 3 and t.1.value == 4 else => $abort(\"value\")")]
+    [InlineData("NestedTuple", Pair + "func f(p: uniq/(i32, Counter))\n    p.1.value = p.0 + 3\n    p.1.value += 1\nvar t: (i32, Counter) = (1, Counter.init())\nf(t@uniq)\nrequire t.0 == 1 and t.1.value == 5 else => $abort(\"value\")")]
+    [InlineData("NestedTupleElement", Pair + "func f(p: uniq/((i32, i32), Counter))\n    p.0.1 += 2\n    p.0.0 = p.0.1\n    let before = p.0.1\n    p.0.1 -= 1\n    p.1.value = before\nvar t: ((i32, i32), Counter) = ((1, 2), Counter.init())\nf(t@uniq)\nrequire t.0.0 == 4 and t.0.1 == 3 and t.1.value == 4 else => $abort(\"value\")")]
     public void ExecutesNestedBorrowedPaths(string name, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

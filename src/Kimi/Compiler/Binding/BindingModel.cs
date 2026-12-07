@@ -329,8 +329,8 @@ internal enum BindingFailure : byte
     BareOwningShorthand,
     NonCopyOperand,
 
-    // SPEC 13.2, 13.3.1: an arithmetic, bitwise, shift, sign, increment or decrement operand is numeric; bool, Unit, char and
-    // string have no such operators. %, the bitwise and shift operators, increment and decrement also need an integer or
+    // SPEC 13.2, 13.3.1: an arithmetic, bitwise, shift or sign operand is numeric; bool, Unit, char and
+    // string have no such operators. %, the bitwise and shift operators also need an integer or
     // wrapping integer operand, and a shift count an integer Type.
     NonNumericOperand,
     NonIntegerOperand,

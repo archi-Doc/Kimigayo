@@ -350,7 +350,7 @@ public sealed partial class Binding
         if (this.ProjectsThroughItsOwnClause(syntax, type, scope))
         {
             recorded = syntax;
-            return this.Record(syntax, BindingFailure.Cycle, [], unresolved: true);
+            return this.RecordPending(syntax, BindingFailure.Cycle, []);
         }
 
         var associated = this.FindAssociated(type, scope, name, qualifier, syntax, out var search);

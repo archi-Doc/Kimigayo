@@ -45,7 +45,6 @@ public class InheritedAccessorEmissionTest
     // matching aggregate storage" or "Reborrow has no matching reference source").
     [Theory]
     [InlineData("Compound", "var x = Leaf.init()\nx.level += 1\nConsole.writeLine(\"\\(x.level)\")", "2\n")]
-    [InlineData("Increment", "var x = Leaf.init()\nx.level++\nConsole.writeLine(\"\\(x.level)\")", "2\n")]
     [InlineData("Exclusive", "func up(x: uniq/Leaf) -> ()\n    x.level += 1\nvar x = Leaf.init()\nup(x@uniq)\nConsole.writeLine(\"\\(x.level)\")", "2\n")]
     [InlineData("Mixed", "var x = Leaf.init()\nx.level = 5\nx.level += 1\nConsole.writeLine(\"\\(x.level)\")", "6\n")]
     [InlineData("Generic", "struct Other<U>: Leveled<U>\n    public init() => ()\nfunc up<V>(x: uniq/Other<V>) -> ()\n    x.level += 2\nvar x = Other<bool>.init()\nup(x@uniq)\nConsole.writeLine(\"\\(x.level)\")", "3\n")]

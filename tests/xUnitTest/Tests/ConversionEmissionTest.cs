@@ -55,7 +55,7 @@ public class ConversionEmissionTest
     [InlineData("ConversionWideNegative", "let x: i8 = -128\nif x@i64 == -128 => Console.writeLine(\"ok\")", "ok\n")]
     [InlineData("ConversionUnsignedHigh", "let x: u8 = 200\nif x@i64 == 200 => Console.writeLine(\"ok\")", "ok\n")]
     [InlineData("ConversionTypedOverload", "func f(x: u8) -> i32 => 1\nfunc f(x: i32) -> i32 => 2\nif f(1@u8) == 1 => Console.writeLine(\"ok\")", "ok\n")]
-    [InlineData("ConversionEvaluateOnce", "var x = 1\nlet y = (x++)@u8\nif y == 1 and x == 2 => Console.writeLine(\"ok\")", "ok\n")]
+    [InlineData("ConversionEvaluateOnce", "func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar x = 1\nlet y = (take(x@uniq))@u8\nif y == 1 and x == 2 => Console.writeLine(\"ok\")", "ok\n")]
     [InlineData("ConversionSkipped", "var x = -1\nif true or x@u8 == 0 => Console.writeLine(\"ok\")", "ok\n")]
     [InlineData("ConversionExit", "loop\n    (exit)@u8\nConsole.writeLine(\"ok\")", "ok\n")]
     [InlineData("ConversionReturn", "func f() -> i32\n    (return 42)@u8\nif f() == 42 => Console.writeLine(\"ok\")", "ok\n")]

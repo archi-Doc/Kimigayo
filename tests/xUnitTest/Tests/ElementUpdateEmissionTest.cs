@@ -12,24 +12,22 @@ public class ElementUpdateEmissionTest
     public static TheoryData<string, string> Fixtures => new()
     {
         { "Compound", "var a: [1 of i32] = [10]\nlet done: () = (a[0] += 32)\nif a[0] == 42 => Console.writeLine(\"ok\")" },
-        { "Increment", "var a = (42, true)\nlet before = a.0++\nlet after = --a.0\nlet next = ++a.0\nlet last = a.0--\nif before == 42 and after == 42 and next == 43 and last == 43 and a.0 == 42 => Console.writeLine(\"ok\")" },
         { "Mixed", "var a: (string, [2 of i32]) = (\"held\", [40, 2])\nlet amount = a.1[1]\na.1[0] += amount\nif a.1[0] == 42 => Console.writeLine(\"ok\")" },
         { "Nested", "var a: [1 of [1 of i32]] = [[40]]\na[0][0] += 2\nif a[0][0] == 42 => Console.writeLine(\"ok\")" },
         { "SelfRead", "var a: [1 of i32] = [21]\na[0] += a[0]\nif a[0] == 42 => Console.writeLine(\"ok\")" },
         { "SelfReadSnapshot", "var a: [1 of i32] = [21]\nlet amount = a[0]\na[0] += amount\nif a[0] == 42 => Console.writeLine(\"ok\")" },
-        { "RhsUpdate", "var a = (40, true)\nvar b = (2, false)\na.0 += b.0++\nif a.0 == 42 and b.0 == 3 => Console.writeLine(\"ok\")" },
-        { "IndexUpdate", "var a: [2 of i32] = [40, 0]\nvar i: [1 of isize] = [0]\na[i[0]++] += 2\nif a[0] == 42 and i[0] == 1 => Console.writeLine(\"ok\")" },
-        { "IndexSnapshot", "var a: [2 of i32] = [40, 0]\nvar i: isize = 0\na[i++] += 2\nif a[0] == 42 and a[1] == 0 and i == 1 => Console.writeLine(\"ok\")" },
+        { "RhsUpdate", "func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar a = (40, true)\nvar b = (2, false)\na.0 += take(b.0@uniq)\nif a.0 == 42 and b.0 == 3 => Console.writeLine(\"ok\")" },
+        { "IndexUpdate", "func take(n: uniq/isize) -> isize\n    let old = n@follow\n    n@follow += 1\n    return old\nvar a: [2 of i32] = [40, 0]\nvar i: [1 of isize] = [0]\na[take(i[0]@uniq)] += 2\nif a[0] == 42 and i[0] == 1 => Console.writeLine(\"ok\")" },
+        { "IndexSnapshot", "func take(n: uniq/isize) -> isize\n    let old = n@follow\n    n@follow += 1\n    return old\nvar a: [2 of i32] = [40, 0]\nvar i: isize = 0\na[take(i@uniq)] += 2\nif a[0] == 42 and a[1] == 0 and i == 1 => Console.writeLine(\"ok\")" },
         { "RhsSelection", "var a = (40, true)\nlet flag = a.1\na.0 += if flag => 2 else => 0\nif a.0 == 42 => Console.writeLine(\"ok\")" },
         { "RhsDo", "var a = (40, true)\na.0 += label work: do\n    exit to work 2\nif a.0 == 42 => Console.writeLine(\"ok\")" },
         { "Deferred", "var a = (0, \"held\")\nvar i = 0\nloop\n    defer => a.0 += 14\n    i += 1\n    if i < 3 => continue\n    exit\nif a.0 == 42 => Console.writeLine(\"ok\")" },
-        { "DeferredIncrement", "var a = (39, \"held\")\nvar i = 0\nloop\n    defer => ++a.0\n    i += 1\n    if i < 3 => continue\n    exit\nif a.0 == 42 => Console.writeLine(\"ok\")" },
+        { "DeferredIncrement", "var a = (39, \"held\")\nvar i = 0\nloop\n    defer => a.0 += 1\n    i += 1\n    if i < 3 => continue\n    exit\nif a.0 == 42 => Console.writeLine(\"ok\")" },
         { "Function", "func f(input: [1 of i32]) -> i32\n    var a = input\n    a[0] += 2\n    return a[0]\nlet input: [1 of i32] = [40]\nif f(input) == 42 and input[0] == 40 => Console.writeLine(\"ok\")" },
         { "Covered", "var a = (40, true)\nmatch true\n    _ => a.0 += 2\n    true => a.0 -= 1\nif a.0 == 42 => Console.writeLine(\"ok\")" },
-        { "RhsTransfer", "func f() -> i32\n    var a = (0, true)\n    defer => a.0++\n    a.0 += (return 42)\n    return 0\nif f() == 42 => Console.writeLine(\"ok\")" },
+        { "RhsTransfer", "func f() -> i32\n    var a = (0, true)\n    defer => a.0 += 1\n    a.0 += (return 42)\n    return 0\nif f() == 42 => Console.writeLine(\"ok\")" },
         { "IndexTransfer", "func f() -> i32\n    var a: [1 of i32] = [0]\n    a[(return 42)] += 2\n    return 0\nif f() == 42 => Console.writeLine(\"ok\")" },
         { "FieldTransfer", "struct S\n    public var n: i32 = 0\n    public init() => ()\nfunc make() -> i32 => 1\nfunc f() -> i32\n    var b: [1 of S] = [S.init()]\n    defer => if b[0].n != 0 => Console.writeLine(\"bad\")\n    b[(return 42)].n += make()\n    return 0\nif f() == 42 => Console.writeLine(\"ok\")" },
-        { "IncrementTransfer", "func f() -> i32\n    var a: [1 of i32] = [0]\n    ++a[(return 42)]\n    return 0\nif f() == 42 => Console.writeLine(\"ok\")" },
         { "ShiftTransfer", "func f() -> i32\n    var a: [1 of i32] = [0]\n    a[0] <<= (return 42)\n    return 0\nif f() == 42 => Console.writeLine(\"ok\")" },
         { "TransferPriority", "func f() -> i32\n    var a: [1 of i32] = [0]\n    a[(return 42)] += (return 1)\n    return 0\nif f() == 1 => Console.writeLine(\"ok\")" }, // SPEC 13.7.2: the right-hand side transfers first.
         { "MixedShift", "var a: [1 of i8] = [-128]\nlet wide: u128 = 7\na[0] >>= wide\nvar b: [1 of u64] = [1]\nlet narrow: i8 = 63\nb[0] <<= narrow\nif a[0] == -1 and b[0] == 9223372036854775808 => Console.writeLine(\"ok\")" },
@@ -98,7 +96,7 @@ public class ElementUpdateEmissionTest
     [InlineData("usize")]
     public void IntegerUpdatesPreserveEveryWidth(string type)
     {
-        var source = $"var a: [1 of {type}] = [10]\na[0] += 11\na[0] *= 2\na[0] -= 2\na[0] |= 3\na[0] &= 63\na[0] ^= 1\na[0] <<= 1\na[0] >>= 1\nlet old = a[0]++\nlet now = --a[0]\nif old == 42 and now == 42 and a[0] == 42 => Console.writeLine(\"ok\")";
+        var source = $"var a: [1 of {type}] = [10]\na[0] += 11\na[0] *= 2\na[0] -= 2\na[0] |= 3\na[0] &= 63\na[0] ^= 1\na[0] <<= 1\na[0] >>= 1\nlet old = a[0]\na[0] += 1\na[0] -= 1\nlet now = a[0]\nif old == 42 and now == 42 and a[0] == 42 => Console.writeLine(\"ok\")";
         ScalarEmissionTest.EmitFixture("ElementUpdate" + type, source, "ok\n");
     }
 
@@ -133,10 +131,6 @@ public class ElementUpdateEmissionTest
     [InlineData("Add", "i8", "127", "a[0] += 1", "INT_OVERFLOW", "Integer overflow")]
     [InlineData("Subtract", "u8", "0", "a[0] -= 1", "INT_OVERFLOW", "Integer overflow")]
     [InlineData("Multiply", "i128", "170141183460469231731687303715884105727", "a[0] *= 2", "INT_OVERFLOW", "Integer overflow")]
-    [InlineData("PostIncrement", "u128", "340282366920938463463374607431768211455", "a[0]++", "INT_OVERFLOW", "Integer overflow")]
-    [InlineData("PreIncrement", "i8", "127", "++a[0]", "INT_OVERFLOW", "Integer overflow")]
-    [InlineData("PostDecrement", "i8", "-128", "a[0]--", "INT_OVERFLOW", "Integer overflow")]
-    [InlineData("PreDecrement", "u8", "0", "--a[0]", "INT_OVERFLOW", "Integer overflow")]
     [InlineData("DivideZero", "i64", "42", "a[0] /= 0", "INT_DIV_ZERO", "Integer division or remainder by zero")]
     [InlineData("RemainderZero", "u64", "42", "a[0] %= 0", "INT_DIV_ZERO", "Integer division or remainder by zero")]
     [InlineData("DivideMinimum", "i64", "-9223372036854775808", "a[0] /= -1", "INT_OVERFLOW", "Integer overflow")]
@@ -156,20 +150,18 @@ public class ElementUpdateEmissionTest
 
     [Theory]
     [InlineData("Compound", "a[0] += rhs()")]
-    [InlineData("Increment", "++a[0]")]
     public void BoundsFailureFollowsTheRightSideAndPrecedesCleanup(string name, string expression)
     {
         // SPEC 13.7.2: the right-hand side runs before the element is located; Abort runs no cleanup.
         var source = $"func rhs() -> i32\n    Console.writeLine(\"rhs\")\n    return 1\nvar a: [0 of i32] = []\ndefer => Console.writeLine(\"bad\")\n{expression}";
-        var column = name == "Increment" ? 3 : 1;
-        ScalarEmissionTest.EmitFixture("ElementUpdateBounds" + name, source, name == "Compound" ? "rhs\n" : string.Empty, 1, $"Hello.kimi:6:{column}: abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
+        ScalarEmissionTest.EmitFixture("ElementUpdateBounds" + name, source, "rhs\n", 1, "Hello.kimi:6:1: abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
     }
 
     // SPEC 13.7.2: the RHS, including its cleanup, completes before the element is located, read and written.
     [Theory]
     [InlineData("var a: [1 of i32] = [0]\na[0] += (label work: do\n    a = [1]\n    exit to work 42\n)")]
-    [InlineData("var a: [1 of i32] = [0]\na[0] += a[0]++")]
-    [InlineData("var a: [2 of i32] = [0, 0]\nlet i: isize = 1\na[0] += ++a[i]")]
+    [InlineData("func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar a: [1 of i32] = [0]\na[0] += take(a[0]@uniq)")]
+    [InlineData("func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar a: [2 of i32] = [0, 0]\nlet i: isize = 1\na[0] += take(a[i]@uniq) + 1")]
     [InlineData("var a: [1 of i32] = [0]\na[0] += (label work: do\n    defer => a[0] = 1\n    exit to work 42\n)")]
     public void RightSideEffectsPrecedeTheAccessProtection(string source)
     {
@@ -181,8 +173,8 @@ public class ElementUpdateEmissionTest
 
     // The located receiver stays protected while its index operands evaluate (SPEC 4.7.4).
     [Theory]
-    [InlineData("var a: [1 of i32] = [0]\na[(label work: do\n    a[0]++\n    exit to work 0\n)]++")]
-    [InlineData("var a: [1 of i32] = [21]\nlet x = a[(label work: do\n    a[0]++\n    exit to work 0\n)]")]
+    [InlineData("var a: [1 of i32] = [0]\na[(label work: do\n    a[0] += 1\n    exit to work 0\n)] += 1")]
+    [InlineData("var a: [1 of i32] = [21]\nlet x = a[(label work: do\n    a[0] += 1\n    exit to work 0\n)]")]
     public void IndexOperandsCannotMutateTheProtectedReceiver(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -202,7 +194,7 @@ public class ElementUpdateEmissionTest
 
     [Theory]
     [InlineData("Rhs", "a.1[0] += label work: do\n    defer => loop => ()\n    exit to work 42")]
-    [InlineData("Index", "a.1[label work: do\n    defer => loop => ()\n    exit to work 0\n]++")]
+    [InlineData("Index", "a.1[label work: do\n    defer => loop => ()\n    exit to work 0\n] += 1")]
     public void NonterminatingCleanupPreventsTheStore(string name, string expression)
     {
         var source = "var a: (string, [1 of i32]) = (\"held\", [0])\n" + expression;
@@ -212,7 +204,7 @@ public class ElementUpdateEmissionTest
     [Fact]
     public void UpdatesPreserveParentDestructionResponsibility()
     {
-        const string Source = "var a = (\"first\", 40, \"last\")\na.1 += 1\nlet previous = a.1++\nif previous == 41 and a.1 == 42 => Console.writeLine(\"ok\")";
+        const string Source = "var a = (\"first\", 40, \"last\")\na.1 += 1\nlet previous = a.1\na.1 += 1\nif previous == 41 and a.1 == 42 => Console.writeLine(\"ok\")";
         var ir = ScalarEmissionTest.EmitFixture("ElementUpdateLifetime", Source, "ok\n");
         StringEmissionTest.WriteAuditedFixture("ElementUpdateLifetime", ir, "ok\n", "first=1;last=1;ok=1", order: [2, 1, 0]);
     }
@@ -220,7 +212,7 @@ public class ElementUpdateEmissionTest
     [Fact]
     public void AbortedUpdateDoesNotDestroyTheParent()
     {
-        const string Source = "var a: (string, u8) = (\"held\", 255)\ndefer => Console.writeLine(\"bad\")\na.1++";
+        const string Source = "var a: (string, u8) = (\"held\", 255)\ndefer => Console.writeLine(\"bad\")\na.1 += 1";
         const string Error = "Hello.kimi:3:1: abort KIMI_E_INT_OVERFLOW: Integer overflow\n";
         var ir = ScalarEmissionTest.EmitFixture("ElementUpdateAbortLifetime", Source, string.Empty, 1, Error);
         StringEmissionTest.WriteAuditedFixture("ElementUpdateAbortLifetime", ir, string.Empty, "held=0;bad=0", 1, Error);
@@ -254,7 +246,7 @@ public class ElementUpdateEmissionTest
     [Fact]
     public void WarmElementUpdatesAllocateNothing()
     {
-        const string Source = "var a: (string, [2 of i32]) = (\"held\", [0, 2])\nvar b: [1 of isize] = [0]\nvar i = 0\nloop\n    defer => a.1[0]++\n    let amount = a.1[1]\n    a.1[b[0]++] += if true => amount else => 0\n    --b[0]\n    i += 1\n    if i < 3 => continue\n    exit";
+        const string Source = "var a: (string, [2 of i32]) = (\"held\", [0, 2])\nvar b: [1 of isize] = [0]\nvar i = 0\nloop\n    defer => a.1[0] += 1\n    let amount = a.1[1]\n    a.1[b[0]] += if true => amount else => 0\n    b[0] += 1\n    b[0] -= 1\n    i += 1\n    if i < 3 => continue\n    exit";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Bind().IsComplete);
         c.Binding.CheckStartup(OutputKind.Application);
@@ -276,18 +268,16 @@ public class ElementUpdateEmissionTest
 
     [Theory]
     [InlineData("let a = (1, true)\na.0 += 2")]
-    [InlineData("let a = (1, true)\na.0++")]
-    [InlineData("var a: [1 of i32]\na[0]++")]
+    [InlineData("var a: [1 of i32]\na[0] += 1")]
     [InlineData("var a = (\"held\", 1)\nlet b = a\na.1 += 2")]
-    [InlineData("var a = (1.0, true)\na.0++")]
-    [InlineData("var a = ('a', true)\na.0++")]
+    [InlineData("var a = ('a', true)\na.0 += 1")]
     [InlineData("var a = (true, 1)\na.0 &= false")]
     [InlineData("var a = ((), 1)\na.0 += ()")]
     [InlineData("var a = ((1, 2), true)\na.0 += (3, 4)")]
     [InlineData("var a = (\"a\", true)\na.0 += \"b\"")]
     [InlineData("var a: [1 of i128] = [42]\na[0] /= 2")]
     [InlineData("var a: [1 of u128] = [42]\na[0] %= 2")]
-    [InlineData("func f(a: [1 of i32])\n    a[0]++")]
+    [InlineData("func f(a: [1 of i32])\n    a[0] += 1")]
     [InlineData("func f()\n    return\n    var a: [1 of i32]\n    a[0] += 2")]
     public void InvalidUpdatesProduceNoIr(string source)
     {

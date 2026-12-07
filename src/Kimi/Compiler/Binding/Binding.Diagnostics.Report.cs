@@ -152,10 +152,6 @@ public sealed partial class Binding
                 (issue.Node is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : (SourceSpan?)null);
             issue.Node.ReportIn(store, requirement, issue.Code, condition: this.ConditionOf(issue.Problem), span: span);
         }
-        else if (issue.Failure == BindingFailure.CaseLimit)
-        {
-            this.ReportCaseLimit(issue.Node, store, requirement);
-        }
         else if (ImplementationLimit(issue.Failure) is { } limit)
         {
             issue.Node.ReportIn(store, requirement, issue.Code, limit.Limit, limit.Bound);
@@ -164,15 +160,6 @@ public sealed partial class Binding
         {
             var (code, evidence, note) = this.TryFailure(issue.Node, issue.Problem);
             issue.Node.ReportIn(store, requirement, code, condition: this.ConditionOf(issue.Problem), note: note, evidence: evidence);
-        }
-        else if (issue.Code == DiagnosticCode.InvalidTypeFormation_Kd && issue.Node is GenericsKoto { BoundSymbol.LibraryDeclaration: KimiDeclarationId.Loan })
-        {
-            // SPEC 15.3.5: the formation condition of Loan<T>.
-            issue.Node.ReportIn(
-                store,
-                requirement,
-                issue.Code,
-                note: "Loan<T> keeps the dependency of a borrow value, so T must be a complete ref, uniq, objref or objuniq borrow Type");
         }
         else if (issue.Code == DiagnosticCode.DuplicateBinding_Kd && issue.Node is TypeSemanticsKoto { BindingSetName: { } reusedSet } bindingSet)
         {

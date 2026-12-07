@@ -234,7 +234,7 @@ public sealed partial class Binding
                 recorded = member;
                 return null;
             case LeftReading.Ambiguous:
-                this.Record(member, BindingFailure.Ambiguous, [], unresolved: true); // ReadLeft keeps the reading, not both members.
+                this.RecordPending(member, BindingFailure.Ambiguous, []); // ReadLeft keeps the reading, not both members.
                 recorded = member;
                 return null;
             case LeftReading.ValueFailure:
@@ -408,7 +408,7 @@ public sealed partial class Binding
         var valueMember = valueSide.Member;
         if (typeSide.Selection.Ambiguous || valueSide.Selection.Ambiguous)
         {
-            this.Record(member, BindingFailure.Ambiguous, [], unresolved: true); // A side's selection keeps a flag, not the candidates.
+            this.RecordPending(member, BindingFailure.Ambiguous, []); // A side's selection keeps a flag, not the candidates.
             return null;
         }
 

@@ -361,6 +361,13 @@ public sealed partial class Binding
                 }
             }
 
+            // SPEC 8.3.2, 8.3.3 Limits and Finality, 8.6.1 (PLAN G207, DECISIONS BU-22; R7-C5 r3 as amended by R7-M258): the path's
+            // ancestors' verifications and its own parts are one judgment at its use, one proof scope every part's scope nests in, closed
+            // after the failed-premise consult; a part's limit (L) settles at that close, where the answer is no longer combined, so an
+            // exact refutation in one part decides over another's L, an ancestor's included, and the root's kept limit (Completed) is
+            // its ancestors' too. The source state is read before it as a settled answer; a path to a judged intrinsic Contract returns
+            // before it.
+            this.BeginProof(conformance.Use);
             if (inheritedProof is { } inheritedResult)
             {
                 proof = CombineProof(proof, inheritedResult, true);
@@ -385,7 +392,9 @@ public sealed partial class Binding
                         }
 
                         var ancestorPath = this.impls.Path(conformance.Type, ancestor, conformance.Declaration, conformance.RootContract);
+                        var outer = this.SetAsideLimit();
                         ancestorProofs[i] = this.VerifyConformance(ancestorPath, prerequisites);
+                        this.FailAncestorLimit(ancestor, ancestorProofs[i], this.TakeOwnLimit(outer));
                         recorded |= ancestorPath.Invalid;
                         proof = CombineProof(proof, ancestorProofs[i], true);
                     }
@@ -396,12 +405,6 @@ public sealed partial class Binding
                 }
             }
 
-            // SPEC 8.3.2, 8.3.3 Limits (PLAN G207, DECISIONS BU-22; R7-C5 r3): the path's own parts are one judgment at its use, one proof
-            // scope every part's scope nests in, closed after the failed-premise consult; a part's limit (L) settles at that close, where
-            // the answer is no longer combined, so an exact refutation in one part decides over another's L. The source state, an
-            // intrinsic judgment and each ancestor's verification are read before it as settled answers, the ancestors' because they
-            // are paths at the same clause (PLAN G207's two gaps).
-            this.BeginProof(conformance.Use);
             for (var i = 0; i < shape.ClauseStorage.Count; i++)
             {
                 if (HirTables.Constraint(shape.ClauseStorage[i]) is not { } constraint)
@@ -635,6 +638,26 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // SPEC 8.6.1, 8.3.3 Limits, 23.1.2 (PLAN G207 (b), R7-M258): an ancestor conformance verified inside its refinement's scope is also
+    // its own judgment at the clause, one record per judgment: where its answer is a verdict (the pass decides, conformancesDecided, E3e
+    // ruling 20, and the refinement's scope is a judgment's own verdict scope, OwnVerdictScope: not inside a source-state publication's
+    // rounds, a capability work or a candidate trial, where the limit joins the combined answer as every limit does) and that answer is
+    // the limit (`answer` Unknown: an L read inside the scope), it fails on the limit its own verification rested on (`own`,
+    // TakeOwnLimit), whatever the refinement's answer (FailOnLimit). Each program path its own records did not fail is verified again at
+    // its own judgment in the final run (JudgeConformancePath), a Refuted or Unknown path being kept by none; one whose own check failed
+    // where it was first verified (the pass's first run, or a nested read in the final run) is not, so its ancestors' limits get no
+    // judgment there (PLAN G207 (b)). A Refuted or Error answer rests on no limit (a limit its reads met beside it is no judgment's),
+    // and Proven on none. An intrinsic parent is no such judgment: `contract C: Owned` means `Self is Owned` in C's body (SPEC 8.7.1,
+    // SelfRequirement), a part of the refinement's judgment alone.
+    private void FailAncestorLimit(BindingSymbol ancestor, ConstraintProof answer, ICheckCause? own)
+    {
+        if (answer == ConstraintProof.Unknown && own is not null && this.conformancesDecided && this.OwnVerdictScope &&
+            !IntrinsicContract.Of(ancestor.Intrinsic).SelfRequirement)
+        {
+            this.FailOnLimit(own);
+        }
     }
 
     // SPEC 8.6.3, 8.3.3 Finality (R7-C2e2 e2-3b Revision 4): a requirement's evidence, that the specified Types meet a Contract clause (or a

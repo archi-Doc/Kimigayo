@@ -132,7 +132,7 @@ public sealed class MirAnalysisTest
         func updated()
             var x = 1
             let r = x@ref
-            x++
+            x += 1
             inspect(r)
         func increment(x: uniq/i32) -> i32
             x@follow += 1
