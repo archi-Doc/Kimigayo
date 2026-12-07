@@ -13588,6 +13588,24 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     one update); a ` += 1` repair (right only for a whole statement, which the token reader does not know; SPEC 23.1.3); skipping an error-only token at
     an expression start (changes `&&`/`||` recovery; Q13).
   - SPECJ is unchanged by the owner's word and still describes `++`/`--`.
+- **BU-309 Holdings publishes SPEC 3.3.4's entries; storage preparation's verdict is asked by its one reader (PLAN G1854)** (Front,
+  2026-12-07; Binding, one line of the Middle's `MirTypes.Holding.cs` with M's consent; `artifacts/units/g1854`, F's G1854-1). Amends
+  the Holdings contract (G416's accessor, BU-41/BU-58's file header of `Binding.Holdings.cs`) where it answered "false at Binding's
+  Limit". `Holdings` bundled two facts: SPEC 3.3.4's entries and, for a struct or enum, storage preparation's verdict (`StoredHoldings`
+  ran `Readable(type, PrepareTypeStorage(type))` first, BU-12, BU-36). Of its two readers only Binding's retention producer stops at the
+  Limit; A5's HoldsLoans walk reads past it by design (R4-M153) and discarded the answer, so each instance it entered paid a verdict walk
+  of up to 256 Types, which the interner keeps for the compilation's life.
+  - Decision: `Binding.Holdings` appends the entries and returns true exactly where the run is a struct's or enum's stored parts
+    (`StoredHoldings`, now void); it computes no verdict. The retention producer asks the verdict on the same Type: `HeldRun`
+    (`complete = !Holdings(...) || Readable(type, PrepareTypeStorage(type))`) and `StoredRun`. `TyCtxt.Holdings` returns nothing; A5
+    reads entries only (`MirTypes.Holding.Holds`).
+  - Kept: R4-M153 unchanged (A5's bound covers the growth; its Deep facts and records are unchanged); BU-12's path limit and its
+    accepted order-dependence past the cap; retention's verdicts (the same Type and outcome, now asked after the entries).
+  - Rejected: isolating the test (every compilation of the program pays); A5 stopping at Binding's Limit (reverses R4-M153 and
+    R4-M157); memoizing capped verdicts (BU-12; the chain heads are distinct, so nothing is saved); HeldRun deciding stored-ness by
+    `AdtDef.IsStruct || IsEnum` (a second copy of Holdings' dispatch, and UniqSlice is a struct Holdings reads as a view); a verdict flag
+    on Holdings; lower `StoragePathLimit` or `MirTypes.Bound` (owner values; the waste only scales); scoped interning (TyCtxt's interning
+    is never cleared by contract).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
