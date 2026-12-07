@@ -66,7 +66,7 @@ public sealed partial class Binding
         {
             switch (place)
             {
-                case IdentifierNameKoto { BoundSymbol.Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture }:
+                case IdentifierNameKoto name when HirTables.Symbol(name) is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture }:
                     return AcquisitionJudgment.Verified;
                 case IdentifierNameKoto:
                     return AcquisitionJudgment.Refuted;
@@ -75,7 +75,7 @@ public sealed partial class Binding
                     break;
                 case IndexKoto or InvocationKoto:
                     return AcquisitionJudgment.Refuted;
-                case MemberAccessKoto { BoundSymbol.Property.Getter.IsStandard: false }:
+                case MemberAccessKoto access when HirTables.Symbol(access) is { Property.Getter.IsStandard: false }:
                     return AcquisitionJudgment.Refuted;
                 case MemberAccessKoto member:
                     place = KotoHelper.UnwrapParentheses(member.Left);
@@ -308,7 +308,7 @@ public sealed partial class Binding
         next = source;
         switch (source)
         {
-            case IdentifierNameKoto { BoundSymbol.Kind: BindingSymbolKind.PatternCandidate }:
+            case IdentifierNameKoto candidate when HirTables.Symbol(candidate) is { Kind: BindingSymbolKind.PatternCandidate }:
                 return PathStep.Candidate;
             case ConversionKoto selected when HirTables.Conversion(selected) is ConversionBinding.Follow or ConversionBinding.PayloadFollow:
                 next = selected.Left;
@@ -438,7 +438,8 @@ public sealed partial class Binding
 
         // SPEC 13.5.5: the receiver's own Type adds no exclusive or shared layer, so the Field lies inline in its storage, past an
         // owning handle or in the owner case of a pair layer too (no member is selected through a raw pointer).
-        if (node is MemberAccessKoto { BoundSymbol.Property.IsStored: true } field &&
+        var field = node is MemberAccessKoto member && HirTables.Symbol(member) is { Property.IsStored: true } ? member : null;
+        if (field is not null &&
             this.LayerAuthority(field.Left, []) is null && AdtDef.IsStruct(DeclaringType(HirTables.TypeOf(field.Left))) &&
             Receiver(field.Left) is null && !this.WritableOwner(field.Left, this.Owner(owner, field.Left)))
         {
@@ -748,7 +749,7 @@ public sealed partial class Binding
             return !exclusive || this.IndexerCall(userIndex, true) is not null; // SPEC 4.7.1
         }
 
-        if (node is IndexKoto { Left.BoundType.Kind: BoundTypeKind.Slice })
+        if (node is IndexKoto { Left: { } indexed } && HirTables.TypeOf(indexed) is { Kind: BoundTypeKind.Slice })
         {
             return !exclusive;
         }

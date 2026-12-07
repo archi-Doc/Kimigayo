@@ -141,7 +141,7 @@ internal sealed class AdtDef
 
     // SPEC 11.7: whether a constructor may place a stored Field only once: a let Field, or a var with a custom set.
     internal static bool PlacedOnce(BoundType type, int index)
-        => Field(type, index) is not { VariableKind: VariableKind.Var, BoundSymbol.Property.Setter.IsStandard: true };
+        => Field(type, index) is not { VariableKind: VariableKind.Var } field || HirTables.Symbol(field) is not { Property.Setter.IsStandard: true };
 
     // The logical stored index of the Field `name`. Generated code addresses Kimi library record Fields by name; a missing
     // Field is a defect of the compiler build.

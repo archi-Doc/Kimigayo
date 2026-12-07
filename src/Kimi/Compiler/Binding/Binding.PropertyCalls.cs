@@ -68,11 +68,11 @@ public sealed partial class Binding
         }
 
         return !StorageAccess(node, kind == PropertyAccessorKind.Get ? property.Getter : property.Setter) &&
-            this.propertyCalls.GetValueOrDefault((node, kind)) is { BindingState: BindingState.Resolved } call ? call : null;
+            this.propertyCalls.GetValueOrDefault((node, kind)) is { } call && HirTables.State(call) == BindingState.Resolved ? call : null;
     }
 
     internal MemberAccessKoto? StorageProjection(Koto node)
-        => HirTables.Symbol(node)?.Kind == BindingSymbolKind.Storage && this.storageProjections.GetValueOrDefault(node) is { BindingState: BindingState.Resolved } projection ? projection : null;
+        => HirTables.Symbol(node)?.Kind == BindingSymbolKind.Storage && this.storageProjections.GetValueOrDefault(node) is { } projection && HirTables.State(projection) == BindingState.Resolved ? projection : null;
 
     // SPEC 6.3.4, 11.2, 11.7: whether an accessor is the storage at a node, no call: a constructor's own Field (its first placement writes
     // the storage, a custom setter included) or a standard accessor. Read per accessor by PropertyCall (its guard), the access binding

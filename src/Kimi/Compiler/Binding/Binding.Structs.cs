@@ -133,7 +133,7 @@ public sealed partial class Binding
     // 6.3.4, 11.7: own Fields used as storage and placed first).
     private static bool IsSpecialField(Koto node, out FunctionKoto function)
     {
-        function = node is MemberAccessKoto { Left: IdentifierNameKoto { BoundSymbol.Declaration: FunctionKoto receiver } left } &&
+        function = node is MemberAccessKoto { Left: IdentifierNameKoto left } && HirTables.Symbol(left) is { Declaration: FunctionKoto receiver } &&
             Receiver(left) is not null ? receiver : null!;
         return function is not null;
     }
@@ -148,7 +148,7 @@ public sealed partial class Binding
     // destructor's HelperSlot Projection (H), so every value that carries the helper borrow carries H (SPEC 15.6), while the receiver's
     // parts keep its own Projection, its ReceiverSlot; null for any other place. PlaceOrigin and SlotOrigin ask it first.
     private BoundOrigin? HelperOrigin(Koto place)
-        => KotoHelper.UnwrapParentheses(place) is IdentifierNameKoto { BoundSymbol: { Declaration: FunctionKoto function } symbol } &&
+        => KotoHelper.UnwrapParentheses(place) is IdentifierNameKoto name && HirTables.Symbol(name) is { Declaration: FunctionKoto function } symbol &&
             Receiver(symbol) is { Whole: true } ? this.OriginAtom(function, OriginKind.Projection, HelperSlot) : null;
 
     // The helper borrow's Origin H of a function whose special receiver's row has Whole, once a borrow of the whole receiver interned it;

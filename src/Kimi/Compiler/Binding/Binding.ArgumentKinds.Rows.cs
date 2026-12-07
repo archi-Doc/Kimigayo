@@ -172,7 +172,8 @@ public sealed partial class Binding
             }
         }
 
-        if (solution.Binder is FunctionKoto { BoundSymbol.ReceiverIndex: >= 0 and var index } &&
+        var symbol = solution.Binder is FunctionKoto binder ? HirTables.Symbol(binder) : null;
+        if (symbol is { ReceiverIndex: >= 0 and var index } &&
             solution.Receiver is { } receiver &&
             this.ParameterOf(solution.Signature, index) is { } parameter && solution.Pattern(parameter) is { } receiverPattern)
         {
@@ -237,7 +238,7 @@ public sealed partial class Binding
             }
         }
 
-        if (solution.Binder is FunctionKoto { BoundSymbol.ReceiverIndex: >= 0 and var receiver } &&
+        if (solution.Binder is FunctionKoto binder && HirTables.Symbol(binder) is { ReceiverIndex: >= 0 and var receiver } &&
             this.ParameterOf(solution.Signature, receiver) is { } receiverPattern)
         {
             this.AddPositionNames(receiverPattern, Contribution.Evidence, solution, ref waiting, ref covariant, ref blocked);

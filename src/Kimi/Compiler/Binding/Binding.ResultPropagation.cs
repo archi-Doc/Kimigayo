@@ -377,7 +377,7 @@ public sealed partial class Binding
         context.ConflictKind = ComparisonFailureKind.None;
         for (var i = 0; i < context.Sources.Count; i++)
         {
-            if (context.Sources[i] is null && context.SourceNodes[i] is { BoundType: not null } source)
+            if (context.Sources[i] is null && context.SourceNodes[i] is { } source && HirTables.TypeOf(source) is not null)
             {
                 context.Sources[i] = this.BindWaiting(source, null);
             }
@@ -705,7 +705,7 @@ public sealed partial class Binding
             case PartKind.Typed:
                 for (var i = start; i < end; i++)
                 {
-                    if (this.positionParts[i].Node! is { BoundType: null } part && this.Deferred(part))
+                    if (this.positionParts[i].Node! is { } part && HirTables.TypeOf(part) is null && this.Deferred(part))
                     {
                         var type = (this.AwaitsCall(part) ? target : null) ?? common;
                         _ = type is null ? this.Fail(part, BindingFailure.Internal) : this.BindWaiting(part, type);

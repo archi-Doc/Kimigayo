@@ -83,7 +83,7 @@ public sealed partial class Binding
         (target is not null && (this.LayerAdmitted(target) & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0);
 
     // SPEC 13.6.1: an object upcast to a view (objref, objuniq) of an operand of another Semantics borrows the operand in the view's mode.
-    private static HirAdaptation ViewBorrow(Koto node) => node is ConversionKoto { BoundType: { IsObjectBorrow: true } view } upcast && HirTables.Conversion(upcast) == ConversionBinding.ObjectUpcast &&
+    private static HirAdaptation ViewBorrow(Koto node) => node is ConversionKoto upcast && HirTables.TypeOf(upcast) is { IsObjectBorrow: true } view && HirTables.Conversion(upcast) == ConversionBinding.ObjectUpcast &&
         HirTables.TypeOf(upcast.Left)?.Semantics != view.Semantics ? view.Semantics == SemanticsKind.ObjUniq ? HirAdaptation.ExclusiveBorrow : HirAdaptation.SharedBorrow : HirAdaptation.None;
 
     // A body or operand that supplies its construct's value (SPEC 14.9); none in Discard Context.

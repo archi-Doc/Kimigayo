@@ -127,7 +127,7 @@ public sealed partial class Binding
     // Decided at the projection from its subject's declaration chain, which stops at the struct, so never from the clause's progress.
     private bool ProjectsThroughItsOwnClause(Koto projection, BoundType subject, BindingScope scope)
     {
-        if (scope.Owner is not StructKoto { BaseClause: { } clause, BoundSymbol: { } own } || !IsWithin(projection, clause) || subject.Symbol is not { } start)
+        if (scope.Owner is not StructKoto { BaseClause: { } clause } structure || HirTables.Symbol(structure) is not { } own || !IsWithin(projection, clause) || subject.Symbol is not { } start)
         {
             return false;
         }

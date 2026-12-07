@@ -112,7 +112,7 @@ public sealed partial class Binding
         // syntax.BoundType is null: the first test above returned a known Type, and its closure-header exception's syntax has an
         // anonymous Origin owner, which this test excludes.
         if (syntax is TypeSemanticsKoto { BindingSetName: not null } &&
-            OriginOwner(syntax) is FunctionKoto { IsAnonymous: false, BoundSymbol: { } function })
+            OriginOwner(syntax) is FunctionKoto { IsAnonymous: false } named && HirTables.Symbol(named) is { } function)
         {
             var consultation = this.SuspendConsultation();
             try
@@ -195,7 +195,7 @@ public sealed partial class Binding
         switch (syntax)
         {
             case SyntaxFormKoto { Akind: KotoKind.InferredType } when
-                scope.Owner is FunctionKoto { IsAnonymous: false, IsConstructor: false, BoundSymbol: { ReceiverIndex: >= 0 } functionSymbol } function &&
+                scope.Owner is FunctionKoto { IsAnonymous: false, IsConstructor: false } function && HirTables.Symbol(function) is { ReceiverIndex: >= 0 } functionSymbol &&
                 ReferenceEquals(function.Parameters[functionSymbol.ReceiverIndex].Type, syntax):
                 // Bare self has a fixed shared receiver Type; the body supplies no inference.
                 return this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [this.DeclarationSelf(HirTables.Symbol(functionSymbol.Scope.Owner)!)]);

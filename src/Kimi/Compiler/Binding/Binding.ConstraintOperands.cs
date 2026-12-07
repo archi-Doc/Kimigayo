@@ -26,7 +26,7 @@ public sealed partial class Binding
         for (Koto? node = declaration; node is not null; node = node.Parent)
         {
             if ((node is StructKoto or EnumKoto or ContractKoto && HirTables.State(node) == BindingState.Unresolved) ||
-                node is ContractKoto { BoundSymbol.Contract.HasUnresolvedParents: true })
+                (node is ContractKoto contract && HirTables.Symbol(contract) is { Contract.HasUnresolvedParents: true }))
             {
                 return true;
             }
@@ -279,7 +279,7 @@ public sealed partial class Binding
     {
         if (type.Symbol is { } symbol && this.FailedDeclarationContext(symbol.Declaration) is { } context)
         {
-            return this.InvalidDeclarationCause(context) is { BindingState: BindingState.Invalid } cause ? cause : context;
+            return this.InvalidDeclarationCause(context) is { } cause && HirTables.State(cause) == BindingState.Invalid ? cause : context;
         }
 
         for (var i = 0; i < type.Components.Count; i++)

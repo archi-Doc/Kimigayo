@@ -30,7 +30,7 @@ public sealed partial class Binding
         // SPEC 6.4.4: lexical self is the receiver of the function whose body holds the reference, an instance accessor's included (DECISIONS
         // BU-53), and the lexical declaring struct is that function's.
         if (this.types.EnclosingDeclaration(scope) is not
-            { ReceiverIndex: >= 0, Declaration: FunctionKoto lexical, Scope.Owner: StructKoto { BoundSymbol: { } type } structure })
+            { ReceiverIndex: >= 0, Declaration: FunctionKoto lexical, Scope.Owner: StructKoto structure } || HirTables.Symbol(structure) is not { } type)
         {
             return this.FailBaseCall(reference, BaseCallCause.NoReceiver);
         }

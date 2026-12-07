@@ -180,7 +180,7 @@ public sealed partial class Binding
 
     // SPEC 17.5.3: a name of a local or a parameter, whose read has no effect.
     private static bool IsStableName(Koto node)
-        => KotoHelper.UnwrapParentheses(node) is IdentifierNameKoto { BoundSymbol.Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter };
+        => KotoHelper.UnwrapParentheses(node) is IdentifierNameKoto name && HirTables.Symbol(name) is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter };
 
     // SPEC 17.5.2: an iteration's value comes from its exits, never from a tail it discards.
     private static bool IsIteration(Koto node) => node is LoopKoto or ForKoto or WhileKoto;
@@ -508,7 +508,7 @@ public sealed partial class Binding
     // SPEC 17.5.1, 17.5.3: a discarded Kimi Result, a try success value that is neither Unit nor Never, or an effect-free value.
     private LintRow DiscardRow(Koto value)
     {
-        if (value is { BindingState: BindingState.Resolved, BoundType: { Kind: BoundTypeKind.Constructed } type } && type.Symbol == this.Library.Result)
+        if (HirTables.State(value) == BindingState.Resolved && HirTables.TypeOf(value) is { Kind: BoundTypeKind.Constructed } type && type.Symbol == this.Library.Result)
         {
             return LintRow.DiscardedResult;
         }
@@ -528,7 +528,7 @@ public sealed partial class Binding
         node = KotoHelper.UnwrapParentheses(node);
         if (node is IsKoto { IsRuntimeTest: true } test)
         {
-            return test is { BindingState: BindingState.Resolved } && HirTables.RuntimeTest(test) is not null && IsStableName(test.Left);
+            return HirTables.State(test) == BindingState.Resolved && HirTables.RuntimeTest(test) is not null && IsStableName(test.Left);
         }
 
         if (node is TupleLiteralKoto tuple)
@@ -538,7 +538,7 @@ public sealed partial class Binding
 
         if (this.TryGetEnumConstruction(node, out _))
         {
-            return node is { BindingState: BindingState.Resolved, BoundType: { } type } && this.ProveCopy(type, node) == ConstraintProof.Proven &&
+            return HirTables.State(node) == BindingState.Resolved && HirTables.TypeOf(node) is { } type && this.ProveCopy(type, node) == ConstraintProof.Proven &&
                 (node is not InvocationKoto call || this.AreEffectFree(call.ArgumentNodes));
         }
 

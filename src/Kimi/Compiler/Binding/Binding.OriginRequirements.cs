@@ -264,7 +264,7 @@ public sealed partial class Binding
                 Visit(result, 1);
             }
         }
-        else if (work.Owner is DeclarationContainerKoto { BoundSymbol.Adt: { } shape })
+        else if (work.Owner is DeclarationContainerKoto container && HirTables.Symbol(container) is { Adt: { } shape })
         {
             for (var i = 0; i < shape.Types.Count; i++)
             {
