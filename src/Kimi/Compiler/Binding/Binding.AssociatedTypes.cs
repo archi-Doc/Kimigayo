@@ -58,31 +58,6 @@ public sealed partial class Binding
     // ancestors One with it in the Type head (8.6.2; QualifiedSet, O-639 (e) A1b).
     private static bool SelectorQualifies(BindingSymbol owner, BindingSymbol contract) => !ReferenceEquals(contract, owner) && IsRefinement(owner, contract);
 
-    // SPEC 8.5.1 Qualification, 8.6.1 (11), 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): whether `type` names a binding (a projection
-    // whose subject is no Type parameter: a value another definition infers or a clause specifies). QualifiedSet's decide-at-the-clause test.
-    private static bool ReadsBinding(BoundType type)
-    {
-        if (type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Kind != BoundTypeKind.Parameter)
-        {
-            return true;
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            if (ReadsBinding(type.Components[i]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // Whether a fact's Types name a binding (its subject and Type; a connective's operands).
-    private static bool ReadsBinding(BoundConstraint? fact)
-        => fact is not null && ((fact.Subject is { } subject && ReadsBinding(subject)) || (fact.RequiredType is { } required && ReadsBinding(required)) ||
-            ReadsBinding(fact.Left) || ReadsBinding(fact.Right));
-
     // The Type that `Self` denotes inside a declaration: a Contract's Self parameter, or the declared Type applied to its own
     // Type parameters.
     private BoundType DeclarationSelf(BindingSymbol owner) => owner.Declaration is ContractKoto ? this.ContractSelfType(owner) : this.SelfType(owner);
@@ -691,32 +666,23 @@ public sealed partial class Binding
     // A Contract reference symbol's Type as a relation reads it: a bound reference's Type, or a Contract declaration's own reference.
     private BoundType ReferenceOf(BindingSymbol contract) => IsBoundContractReference(contract) ? contract.Type! : this.SelfType(contract);
 
-    // SPEC 8.5.1 Qualification, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R7-M<c>; design-a1b §2.4 with OE-44 C1, C2, OE-127 item 5, recheck
-    // C5, recheck R1 and R2): the candidate a struct's or an enum's specification clause names, its group's representative (the first by
-    // search order: the Type's conformances in registration order), among its search's candidates [start, end) of associatedCandidates:
-    // with a qualifier, the candidates of the qualifier's declaration One with it; without, the candidates, which must form one group of
-    // One. Decided at the clause where none of its pairs reads the Type head (ReadsTypeHead), or where neither a candidate's reference, its
-    // qualifier nor a premise of the Type head names a binding (ReadsBinding): no binding can be read there, so the answer is final and a
-    // pending read is a broken contract. Otherwise the
-    // clause is held (HeldClause, read in completion by ResolveAssociated's held arm; a conditional block's is the located Unsupported_Kd,
-    // recheck R1) and its projection carries its qualifier or its first candidate's reference (R2 (1)). Records at a decided clause:
-    // InvalidAssociatedType where nothing is named (a miss over cut rows is the limit's); Ambiguous where the candidates are not one group;
-    // the limit's refusal where only a Limited reading leaves them apart. Null after a record.
+    // SPEC 8.5.1 Qualification, 8.6.1 (11), 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): the candidate a struct's or an enum's
+    // specification clause names, its group's representative (the first by search order: the Type's conformances in registration order),
+    // among its search's candidates [start, end) of associatedCandidates: with a qualifier, the candidates of the qualifier's declaration
+    // One with it; without, the candidates, which must form one group of One. Decided at the clause where each pair's relation is final
+    // where it stands (Grouping's reads: ReferencesRelate's `pending` false, by their forms or a Type-head table that read no value not yet
+    // published; every binding is unpublished here). Otherwise the clause is held (HeldClause, read in completion by ResolveAssociated's
+    // held arm; a conditional block's is the located Unsupported_Kd, SPEC 8.8.1) and its projection carries its qualifier or its first
+    // candidate's reference. Records at a decided clause: InvalidAssociatedType where nothing is named (a miss over cut rows is the
+    // limit's); Ambiguous where the candidates are not one group; the limit's refusal where only a Limited reading leaves them apart. Null
+    // after a record.
     private BoundRequirement? QualifiedSet(BindingSymbol owner, IsKoto clause, BindingScope scope, BindingSymbol? qualifier, int start)
     {
-        var end = this.associatedCandidates.Count;
-        var (first, readsHead) = (-1, false);
+        var (end, first) = (this.associatedCandidates.Count, -1);
         var named = qualifier is null ? null : this.ReferenceOf(qualifier);
-        var decided = named is null || !ReadsBinding(named);
-        for (var i = start; i < end; i++)
+        for (var i = start; i < end && first < 0; i++)
         {
-            var reference = this.ReferenceOf(this.associatedCandidates[i].Contract);
-            if (named is null || ReferenceEquals(reference.Symbol, named.Symbol))
-            {
-                first = first < 0 ? i : first;
-                decided &= !ReadsBinding(reference);
-                readsHead |= ReadsTypeHead(named ?? this.ReferenceOf(this.associatedCandidates[first].Contract), reference);
-            }
+            first = named is null || ReferenceEquals(this.ReferenceOf(this.associatedCandidates[i].Contract).Symbol, named.Symbol) ? i : -1;
         }
 
         if (first < 0)
@@ -725,47 +691,37 @@ public sealed partial class Binding
             return null;
         }
 
-        // A clause none of whose pairs reads the Type head (ReadsTypeHead: one object, or apart by their forms) is decided where it stands
-        // whatever the head holds; otherwise the head's premises (HeadScope of the declaration scope, complete once BindConstraints' passes
-        // bound the Type's Constraints) must name no binding either.
-        if (decided && readsHead)
+        var answer = this.Grouping(owner, named, this.associatedCandidates, start, end, clause, scope, null, out var pending);
+        if (!pending)
         {
-            foreach (var fact in this.HeadScope(this.scopes[owner.Declaration]).Constraints!.DirectFacts)
-            {
-                decided &= !ReadsBinding(fact);
-            }
+            return answer;
         }
 
-        if (!decided && readsHead)
+        if (scope.ConformancePath is not null)
         {
-            if (scope.ConformancePath is not null)
-            {
-                // SPEC 8.8.1 (recheck R1 (a); AGENTS Diagnostics): a held clause of a conditional block is the located Unsupported_Kd: 8.8.1's
-                // test reads the identity a clause names at bind time, and a held clause's is known only after completion. PLAN open issue
-                // (A1b's D row): held block clauses, removed by 8.8.1's test over the named candidates at the held clause's judgment.
-                this.Fail(clause, BindingFailure.Unsupported);
-                return null;
-            }
-
-            this.TakeHeldClause(owner, clause, named, start, end);
-            return qualifier is null ? this.associatedCandidates[first] : new(this.associatedCandidates[first].Symbol, qualifier);
+            // SPEC 8.8.1 (AGENTS Diagnostics): a held clause of a conditional block is the located Unsupported_Kd: 8.8.1's test reads the
+            // identity a clause names at bind time, and a held clause's is known only after completion. PLAN open issue (A1b's D row): held
+            // block clauses, removed by 8.8.1's test over the named candidates at the held clause's judgment.
+            this.Fail(clause, BindingFailure.Unsupported);
+            return null;
         }
 
-        return this.Grouping(owner, named, this.associatedCandidates, start, end, clause, scope, null);
+        this.TakeHeldClause(owner, clause, named, start, end);
+        return qualifier is null ? this.associatedCandidates[first] : new(this.associatedCandidates[first].Symbol, qualifier);
     }
 
-    // SPEC 8.5.1 Qualification, 8.3.3 Limits (O-639 (e) A1b; DECISIONS R7-M<c>; OE-127 item 5, recheck-a1b-anchors C5, recheck-a1b-align
-    // C-a, design-a1b-align §3 item 6): the one grouping rule of a specification clause of `type` over its candidates [start, end) of
-    // `candidates` (those of the qualifier's declaration, if qualified), each relation read directly (a pending read is a broken contract:
-    // the clause is decided where it stands, or judged after completion, JudgeHeldClauses): with a qualifier, the first candidate One with
-    // it; without, the first candidate, where every candidate is One with it. Otherwise it records at `clause` and answers null: the
-    // limit's refusal where only a Limited reading leaves the set open (a qualified clause: any candidate's; an unqualified one: no pair
-    // left apart or meeting without the limit); Ambiguous where the candidates are not one group; InvalidAssociatedType where a qualifier
-    // names none (a candidate that may meet it is not named: 8.9.1 and 8.9.2 judge that pair); the located Unsupported_Kd where `held`
-    // is the first holder of a candidate Apart from its qualifier that no held clause names (OE-158 item 2; PLAN open issue:
-    // clause-sourced batch holes).
-    private BoundRequirement? Grouping(BindingSymbol type, BoundType? qualifier, List<BoundRequirement> candidates, int start, int end, IsKoto clause, BindingScope scope, HeldClause? held)
+    // SPEC 8.5.1 Qualification, 8.3.3 Limits (O-639 (e) A1b; DECISIONS R7-M<c>): the one grouping rule of a specification clause of `type`
+    // over its candidates [start, end) of `candidates` (those of the qualifier's declaration, if qualified), each relation read directly
+    // (`pending` where a read is not final: Grouping then answers null and records nothing (QualifiedSet holds the clause; after
+    // completion, JudgeHeldClauses, it is a broken contract)): with a qualifier, the first candidate One with it; without, the first
+    // candidate, where every candidate is One with it. Otherwise it records at `clause` and answers null: the limit's refusal where only a
+    // Limited reading leaves the set open (a qualified clause: any candidate's; an unqualified one: no pair left apart or meeting without
+    // the limit); Ambiguous where the candidates are not one group; InvalidAssociatedType where a qualifier names none (a candidate that
+    // may meet it is not named: 8.9.1 and 8.9.2 judge that pair); the located Unsupported_Kd where `held` is the first holder of a
+    // candidate Apart from its qualifier that no held clause names (PLAN open issue: clause-sourced batch holes).
+    private BoundRequirement? Grouping(BindingSymbol type, BoundType? qualifier, List<BoundRequirement> candidates, int start, int end, IsKoto clause, BindingScope scope, HeldClause? held, out bool pending)
     {
+        pending = false;
         BoundRequirement? named = null;
         var anchor = qualifier;
         IdentityClasses? limit = null;
@@ -779,10 +735,10 @@ public sealed partial class Binding
             }
 
             anchor ??= reference;
-            var relation = this.ReferencesRelate(type, anchor, reference, out var pending, out var read);
+            var relation = this.ReferencesRelate(type, anchor, reference, out pending, out var read);
             if (pending)
             {
-                throw new InvalidOperationException("A specification clause's grouping read a value not yet final (InternalInvariant; O-639 (e) A1b).");
+                return null; // no record before the last read (QualifiedSet holds the clause)
             }
 
             if (relation == ReferenceRelation.One)
@@ -885,20 +841,26 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.1 Qualification, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R7-M<c>): whether `held`'s grouping names `candidate`, each pair read
-    // through HeldReference (`waiting` where a read is held): with a qualifier, `candidate`'s reference One with it (one read); without,
-    // every reference of the clause One with the first (One is an equivalence in the Type head: r - 1 reads decide "every two One").
+    // through HeldReference (`waiting` where a read is held and Unknown): with a qualifier, `candidate`'s reference One with it (one read);
+    // without, every reference of the clause One with the first (One is an equivalence in the Type head: r - 1 reads decide "every two One").
+    // SPEC 8.5.5, 8.3.3 Finality (OE-223): a read Proven or Refuted under the open hold holds with its held values pending, so it is the
+    // pair's answer at ∅ too (a held value is MayUnify's variable there, and ∅ only adds its Type); only an Unknown one waits. Outside a
+    // request a held read is Unknown, so there `waiting` is the read's `held`.
     private bool GroupNames(HeldClause held, BindingSymbol type, BoundRequirement candidate, out bool waiting)
     {
         if (held.Qualifier is { } qualifier)
         {
-            return this.HeldReference(type, qualifier, candidate.Contract.Type!, out waiting) == ConstraintProof.Proven;
+            var proof = this.HeldReference(type, qualifier, candidate.Contract.Type!, out waiting);
+            waiting &= proof == ConstraintProof.Unknown;
+            return proof == ConstraintProof.Proven;
         }
 
         (var names, waiting) = (true, false);
         for (var i = 1; i < held.References.Count; i++)
         {
-            names &= this.HeldReference(type, held.References[0], held.References[i], out var wait) == ConstraintProof.Proven;
-            waiting |= wait;
+            var proof = this.HeldReference(type, held.References[0], held.References[i], out var wait);
+            names &= proof == ConstraintProof.Proven;
+            waiting |= wait && proof == ConstraintProof.Unknown;
         }
 
         return names;
@@ -973,7 +935,11 @@ public sealed partial class Binding
                 var held = scope.HeldClauses![c];
                 if (!this.RecordClauseLimit(type, held))
                 {
-                    this.Grouping(type, held.Qualifier, held.Candidates, 0, held.Candidates.Count, held.Clause, scope, held);
+                    this.Grouping(type, held.Qualifier, held.Candidates, 0, held.Candidates.Count, held.Clause, scope, held, out var pending);
+                    if (pending)
+                    {
+                        throw new InvalidOperationException("A specification clause's grouping read a value not yet final (InternalInvariant; O-639 (e) A1b).");
+                    }
                 }
             }
         }
@@ -1140,15 +1106,22 @@ public sealed partial class Binding
 
         // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): a binding held clauses may name is theirs: each held
         // clause of the Type holding it is read in order (GroupNames, through HeldReference); Undecided while an earlier holding clause waits
-        // (before readiness included); the identity atom as written (WrittenBinding's form) of the first clause whose grouping names it; a
-        // later naming clause's atom is that clause's obligation (ContractMatching's grouping test, HeldNames); Failed where none names it
-        // (the binding rests on the first holding clause, SpecificationPart, whose judgment records there). The answer is the written form,
-        // as storage needs it; a decided clause's answer is the normalized one, so a reader comparing a held binding's answer by reference
-        // is counted at P1 (N1).
+        // with another atom (before readiness included); the identity atom as written (WrittenBinding's form) of the first clause whose
+        // grouping names it, past earlier waiting clauses only where each would give its atom (OE-225); a later naming clause's atom is that
+        // clause's obligation (ContractMatching's grouping test, HeldNames); Failed where none names it (the binding rests on the first
+        // holding clause, SpecificationPart, whose judgment records there). The answer is the written form, as storage needs it; a decided
+        // clause's answer is the normalized one, so a reader comparing a held binding's answer by reference is counted at P1 (N1). Inside
+        // its entries' request the grouping is read under the open hold (HeldFact's state), as a binding of the component is (R7-C4; SPEC
+        // 8.5.5, held pending; OE-219, OE-223): a clause names where Proven there and waits only where a read is Unknown there; a Proven or
+        // Refuted read is so at ∅ too (GroupNames), so a Refuted earlier clause lets a later one name, and where none names and none waits
+        // the answer is Failed, as at ∅, Provisional as every answer there (`pending && InferenceRequestOpen`: in a run); before readiness
+        // and outside a request Failed rests on final reads alone.
         if (binding.Candidates.Count == 0 && this.HeldClauseNaming(path.Type, associated) is not null)
         {
             var scope = this.scopes[path.Type.Declaration];
-            var waiting = false;
+
+            // SPEC 8.5.1, 8.5.5: `waited` is the one atom every earlier waiting or naming clause would give.
+            var (waiting, waited) = (false, (BoundType?)null);
             for (var c = 0; c < scope.HeldClauseCount; c++)
             {
                 var held = scope.HeldClauses![c];
@@ -1158,15 +1131,16 @@ public sealed partial class Binding
                 }
 
                 var names = this.GroupNames(held, path.Type, associated, out var wait);
-                if (names && !wait && !waiting)
+                if (names && (!waiting || ReferenceEquals(waited, held.Atom)))
                 {
                     return Answer(this.ContractType(held.Atom, path.Scope, this.ConformanceSelf(path), normalize: false), pending, false);
                 }
 
+                waited = !wait && !names ? waited : waiting && !ReferenceEquals(waited, held.Atom) ? null : held.Atom;
                 waiting |= wait;
             }
 
-            return waiting ? Answer(null, pending, true) : Answer(null, false, false) with { Failed = true };
+            return waiting ? Answer(null, pending, true) : Answer(null, pending && this.InferenceRequestOpen, false) with { Failed = true };
         }
 
         if (binding.Candidates.Count == 0)

@@ -25,18 +25,19 @@ namespace Kimi.Compiler;
 //   run reads; a block's conditions, which usability reads for that path); the held entries of each Type's range (HeldEntry; DECISIONS
 //   R7-M<c>: its agreement entries, then its reference entries, O-639 (e) A1b; "agreement entries" below means both) with their Reads;
 //   the rows of the eligibility closure, their SCCs and hubs, the eligibility entries (one per inherited path whose heir's
-//   name closure holds a hole or a Type with agreement entries) and their Reads, through one hub per SCC (O-639 (e) A1e); the components
-//   of the nodes, inferring definitions and entries, under Reads in Tarjan's emission order (each after every component it reads), and
-//   each node's component (InferenceNode.Component).
+//   name closure holds a hole or a Type with agreement entries) and the held clauses' reference entries, which read the closure through
+//   one hub per SCC (O-639 (e) A1e; DECISIONS R7-M<c>); the components of the nodes, inferring definitions and entries, under Reads in
+//   Tarjan's emission order (each after every component it reads), and each node's component (InferenceNode.Component).
 // - Invariants: a function of the declarations, whichever order Tarjan visits; no inferred binding, normalization, identification or
 //   proof is read; Reads only grows to its fixpoint; a premise read that no run takes only merges components and enlarges Reach (more
 //   state keys, the same answers). A generic definition's parameter names no definition: its argument's definitions are
 //   among the subject's Heads (D2-B1). A batch's Heads and reads are those of the (row, part) set it reads (its members, its scope
 //   chain's and the named Contracts' clauses, its root paths' conditions), whoever walked the part first; a row's other parts give it
-//   Heads only. An eligibility entry's Reach holds every hole and entry of its heir's closure, and a hole's every hub its closure names
-//   (an entry-less verification reads only published facts; a path's stored bindings are published when the pass's requests end, so
-//   inside a request CheckConformance reads a missing one as undecided). The walks keep their work on
-//   the batches' lists and this owner's stack (no host recursion per definition: a chain of 10,000 definitions is 10,000 steps).
+//   Heads only. An eligibility entry's Reach holds every hole and entry of its heir's closure (a reference entry's, of its Type's
+//   closure), and a hole's every hub its closure names (an entry-less verification reads only published facts; a path's stored bindings
+//   are published when the pass's requests end, so inside a request CheckConformance reads a missing one as undecided). The walks keep
+//   their work on the batches' lists and this owner's stack (no host recursion per definition: a chain of 10,000 definitions is 10,000
+//   steps).
 // - Prohibitions: no read of an inferred value (an entry's walk substitutes, never normalizes); no state but the nodes' discovery fields
 //   and the lists below, reset here each pass.
 // Every batch present after PrepareAssociatedInference drops the inactive ones has paths (an active batch's paths include the one
@@ -77,8 +78,8 @@ public sealed partial class Binding
     // The rows of the eligibility closure (O-639 (e) A1e; design §2.5 items 1-6): per declaration of the pass the closure reached (RowOf),
     // the rows its parts' Heads name (WalkRow: an edge range of declarationRowEdges), its SCC under them (ConnectGraph, emission order) and
     // per SCC its rows (a range of declarationSccRows), whether it or an SCC it names holds a hole or an agreement entry (Hole), its hub
-    // (its first eligibility entry) and its Cover (the hubs a hole or an agreement entry there reads, a range of declarationCovers). Made
-    // in discovery, before the first request; cleared each pass, capacities kept.
+    // (its first eligibility entry, else its first reference entry) and its Cover (the hubs a hole or an agreement entry there reads, a
+    // range of declarationCovers). Made in discovery, before the first request; cleared each pass, capacities kept.
     private readonly Dictionary<BindingSymbol, int> declarationRows = new(ReferenceEqualityComparer.Instance);
 
     private readonly List<BindingSymbol> declarationRowSymbols = new();
@@ -310,11 +311,11 @@ public sealed partial class Binding
     private bool EligibilityUnpublished(BoundConformancePath path)
         => !this.associatedInferenceReady || this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { Published: false };
 
-    // A range entry's Reads (A1c §3.4, batch-align §3): what the Types its judge compares and its head holds name: an agreement's, every
-    // key's binding of both paths as a head Type (WrittenBinding; an inferred binding reads its definition) and both heads' premises; a
-    // reference's (O-639 (e) A1b), its two references and the Type head's premises. One walk per pair: a later key's entry of the same
-    // pair (adjacent) copies the first's Reads. The walk substitutes, never normalizes, and reads no inferred binding. An eligibility
-    // entry never reaches it (its Reads are DiscoverEligibility's, after the ranges).
+    // A range entry's Reads (O-639 (e) A1c; DECISIONS R7-M<c>): what the Types its judge compares and its head holds name: an agreement's,
+    // every key's binding of both paths as a head Type (WrittenBinding; an inferred binding reads its definition) and both heads'
+    // premises; a reference's (O-639 (e) A1b), none here: its Type's name closure's, through its SCC's hub (DiscoverEligibility). One walk
+    // per pair: a later key's entry of the same pair (adjacent) copies the first's Reads. The walk substitutes, never normalizes, and
+    // reads no inferred binding. An eligibility entry never reaches it (its Reads are DiscoverEligibility's, after the ranges).
     private void DiscoverEntryReads(int e)
     {
         var entry = this.heldEntries[e];
@@ -324,35 +325,21 @@ public sealed partial class Binding
             return;
         }
 
-        switch (entry.Fact.Kind)
+        if (entry.Fact.Kind == HeldKind.Agreement)
         {
-            case HeldKind.Agreement:
-                for (var side = 0; side < 2; side++)
+            for (var side = 0; side < 2; side++)
+            {
+                var path = side == 0 ? entry.Fact.Path! : entry.Fact.Other!;
+                foreach (var key in path.Contract.Contract!.AssociatedStorage)
                 {
-                    var path = side == 0 ? entry.Fact.Path! : entry.Fact.Other!;
-                    foreach (var key in path.Contract.Contract!.AssociatedStorage)
-                    {
-                        this.AddBindingReads(entry, path, key);
-                    }
-
-                    foreach (var fact in this.HeadScope(path.Scope).Constraints!.DirectFacts)
-                    {
-                        this.AddFactReads(entry, fact);
-                    }
+                    this.AddBindingReads(entry, path, key);
                 }
 
-                break;
-            case HeldKind.Reference:
-                // SPEC 8.5.1 (O-639 (e) A1b; OE-129 item 1): its per-pair Type head, the two references and the Type head's premises (A1e's
-                // walk adds the Cover of its Type's declaration's SCC, as for an agreement: SccNodes reads the range).
-                this.AddNamedReads(entry, entry.Fact.A!);
-                this.AddNamedReads(entry, entry.Fact.B!);
-                foreach (var fact in this.HeadScope(this.scopes[entry.Type.Declaration]).Constraints!.DirectFacts)
+                foreach (var fact in this.HeadScope(path.Scope).Constraints!.DirectFacts)
                 {
                     this.AddFactReads(entry, fact);
                 }
-
-                break;
+            }
         }
     }
 
@@ -437,14 +424,16 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1, 8.2.3, 8.5.5 (O-639 (e) A1e; design §2.5 items 1-6 with S1 (a); DECISIONS R7-C4's discovery line): the eligibility
-    // entries and their Reads, after the agreements' (B2 (7)). Every Type an inherited path's verification reads is built from declarations
-    // in its heir's name closure (the rows its parts name, closed), so a path whose heir's closure holds a hole of the pass or a Type with
-    // agreement entries gets an entry, outside heldEntriesOf. An SCC of rows owning entries is read through its hub (its first entry): its
-    // other entries, holes and agreement entries read the hub and the hub reads each, and the hub reads, by one walk stopping at SCCs
-    // owning entries (their hubs), the holes and agreement entries of the SCCs it names; a hole or an agreement entry of an SCC owning none
-    // reads that SCC's Cover (the hubs its closure names through SCCs owning none). Only in a pass with an inherited path and a hole or an
-    // agreement entry; rows from the heirs, the holes and the agreements' Types.
+    // SPEC 8.6.1, 8.2.3, 8.5.5 (O-639 (e) A1e; DECISIONS R7-C4's discovery line, R7-M<c>): the eligibility entries and their Reads, after
+    // the agreements', and the reference entries' Reads. Every Type an inherited path's verification reads is built from declarations in
+    // its heir's name closure (the rows its parts name, closed), so a path whose heir's closure holds a hole of the pass or a Type with
+    // agreement entries gets an entry, outside heldEntriesOf; a held clause's reference entry's judge builds its Types from its own Type's
+    // closure the same way, so it reads that closure too. An SCC with a hub (its first eligibility entry, else its first reference entry)
+    // is read through it: its other entries, holes and agreement entries read the hub and the hub reads each, and the hub reads, by one
+    // walk stopping at SCCs with a hub (read through that hub), the holes and agreement entries of the SCCs it names; a hole or an
+    // agreement entry of an SCC without a hub reads that SCC's Cover (the hubs its closure names through SCCs without one). Only in a pass
+    // with an inherited path and a hole or an agreement entry, or with a reference entry; rows from the heirs, the holes and the
+    // agreements' Types (a reference entry's Type in every such pass).
     private void DiscoverEligibility(int agreements)
     {
         this.declarationRows.Clear();
@@ -454,7 +443,7 @@ public sealed partial class Binding
         this.declarationSccRows.Clear();
         this.declarationSccs.Clear();
         this.declarationCovers.Clear();
-        var (paths, inherited, holes) = (this.impls.InPass.Paths, false, agreements > 0);
+        var (paths, inherited, holes, references) = (this.impls.InPass.Paths, false, agreements > 0, false);
         for (var p = 0; p < paths.Count; p++)
         {
             if (paths[p].InheritedFrom is not null)
@@ -473,12 +462,18 @@ public sealed partial class Binding
             }
         }
 
-        for (var e = 0; inherited && e < agreements; e++)
+        // A range entry's Type is a row where an inherited path's verification may read it; a held clause's reference entry reads its own
+        // Type's name closure.
+        for (var e = 0; e < agreements; e++)
         {
-            this.RowOf(this.heldEntries[e].Type);
+            references |= this.heldEntries[e].Fact.Kind == HeldKind.Reference;
+            if (inherited || this.heldEntries[e].Fact.Kind == HeldKind.Reference)
+            {
+                this.RowOf(this.heldEntries[e].Type);
+            }
         }
 
-        if (!inherited || !holes)
+        if (!(inherited && holes) && !references)
         {
             return;
         }
@@ -557,7 +552,20 @@ public sealed partial class Binding
             }
         }
 
-        if (this.heldEntryCount == agreements)
+        // SPEC 8.2.3 Projections, 8.5.1 (O-639 (e) A1b; DECISIONS R7-M<c>): a reference entry's judge builds Types from its Type's
+        // declarations as an inherited path's verification does from its heir's (the head premises' Types, a binding a named declaration
+        // writes or infers), so it is an entry of its row's SCC (Hole: its Type has range entries): an SCC with no eligibility hub has its
+        // first reference entry as its hub.
+        for (var e = 0; references && e < agreements; e++)
+        {
+            if (this.heldEntries[e] is { Fact.Kind: HeldKind.Reference } entry && scc[this.declarationRows[entry.Type]] is var s &&
+                this.declarationSccs[s] is { Hub: null } x)
+            {
+                this.declarationSccs[s] = x with { Hub = entry };
+            }
+        }
+
+        if (this.heldEntryCount == agreements && !references)
         {
             return;
         }
@@ -678,9 +686,10 @@ public sealed partial class Binding
         }
     }
 
-    // The hub's one walk from its SCC over the SCCs it names (item 5), with a visit stamp: the hub reads the holes and agreement entries of
-    // its SCC and of each SCC owning no entries it passes; an SCC owning entries is read through its hub and not passed; an SCC without
-    // Hole names none.
+    // The hub's one walk from its SCC over the SCCs it names (an eligibility hub's or a reference hub's), with a visit stamp: the hub reads
+    // the holes and agreement entries of its SCC and of each SCC without a hub it passes, each added once (an SCC is entered once and its
+    // nodes are distinct; a reference hub already reads itself through its Cover); an SCC with a hub is read through that hub and not
+    // passed; an SCC without Hole names none.
     private void WalkFromHub(int start, HeldEntry hub)
     {
         var (scc, visit, work) = (this.inferenceValueScc, this.inferenceValueVisit, this.inferenceValueStack);
@@ -724,7 +733,10 @@ public sealed partial class Binding
             var nodes = this.SccNodes(this.declarationSccs[t]);
             for (var j = 0; j < nodes.Count; j++)
             {
-                AddOnce(hub.Reads, nodes[j]);
+                if (!ReferenceEquals(nodes[j], hub))
+                {
+                    hub.Reads.Add(nodes[j]);
+                }
             }
 
             work.Add(t);
@@ -1165,7 +1177,7 @@ public sealed partial class Binding
                 this.DiscoverWritten(source, generic.TypeArguments[i], scope, subject);
             }
 
-            // A nested Type's qualifiers write Types of their own (`Outer<E.(EC).W>.Inner`, `Outer.Inner<E.(EC).W>`), each bound by
+            // A nested Type's qualifiers write Types of their own (`Outer<E.(EC).W>.Inner`, `Outer<E.(EC).W>.Inner<U>`), each bound by
             // BindContainerReference from its ContainerPath's left: their generic arguments are the path's reads. The last one is the path's
             // head (the use itself when it has none).
             var head = use!;
@@ -1820,6 +1832,7 @@ public sealed partial class Binding
     internal readonly record struct DeclarationPart(int Heads, int HeadCount, int Reads, int ReadCount, int Contracts, int ContractCount);
 
     // An SCC of the eligibility closure's rows (DiscoverEligibility): its rows (a range of declarationSccRows), whether it or an SCC it
-    // names holds a hole or an agreement entry (Hole), its hub and its Cover (a range of declarationCovers).
+    // names holds a hole or an agreement entry (Hole), its hub (its first entry: an eligibility entry, else a reference entry) and its
+    // Cover (a range of declarationCovers).
     internal readonly record struct DeclarationScc(int Rows, int RowCount, bool Hole, HeldEntry? Hub, int Covers, int CoverCount);
 }

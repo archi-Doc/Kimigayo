@@ -432,7 +432,8 @@ public sealed partial class Binding
     }
 
     // The alias import a container reference's syntax took (PublishPath's row on its head step), read below a Constructed Type's head and the
-    // transparent wrappers: the binder's environment and discovery's alias row (DiscoverWritten) read it.
+    // transparent wrappers, or default (no Declaration) when no row holds: the binder's environment and discovery's alias row
+    // (DiscoverWritten) read it.
     private AliasImport ImportedContainer(Koto syntax)
     {
         for (; ;)

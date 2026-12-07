@@ -136,10 +136,10 @@ public sealed partial class Binding
     // gives no reading) or, at a reading that is not Limited, 8.9.1's unifier over the table (MayUnify with its identity) finds none; else
     // MayMeet. `read`: the reading for the limit of a MayMeet answer, which each record writer passes to ReadIdentityLimit before its
     // record (TI's rule); null for One and Apart. `pending`: the table is not Final (a binding or a held qualification it read is not
-    // published); the caller then asks the held state (HeldReference), never takes the answer as a default, and where no held state
-    // answers (a clause decided where it stands, VerifyCollisions after completion) a pending read is a broken contract. On MayMeet over a
-    // reading that is not Limited the collision substitution is the unifier's, and on One or a Limited MayMeet it is empty (an Apart pair
-    // has no overlap): the overlap's callers copy it at once (ContractOverlapScope's argument; recheck-a1b-anchors C3).
+    // published); the caller then asks the held state (HeldReference) or holds its clause (QualifiedSet, through Grouping), never takes the
+    // answer as a default, and where no held state answers (VerifyCollisions and a held clause's judgment, both after completion) a pending
+    // read is a broken contract. On MayMeet over a reading that is not Limited the collision substitution is the unifier's, and on One or a
+    // Limited MayMeet it is empty (an Apart pair has no overlap): the overlap's callers copy it at once (ContractOverlapScope's argument).
     private ReferenceRelation ReferencesRelate(BindingSymbol type, BoundType a, BoundType b, out bool pending, out IdentityClasses? read)
     {
         (pending, read) = (false, null);

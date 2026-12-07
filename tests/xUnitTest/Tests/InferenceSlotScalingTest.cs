@@ -244,6 +244,30 @@ public class InferenceSlotScalingTest
         }
     }
 
+    // O-639 (e) A1b (SPEC 8.5.1, 8.5.2, 8.5.5; DECISIONS R7-M<c>): the row above with R's Y of K inferred from `y`'s declared result
+    // `Self.(Qv<i32>).X` (a direct P0<i32> is the reference the qualifier names): R's batch reads its held clause, so the batch and the
+    // reference entries, whose hub reads R's name closure, are one component, and the batch's runs read the entries nested under its holds.
+    // At most one state per entry per hold: the n(n + 1)/2 entries at the empty hold and the n pairs the held arm reads under each of the
+    // batch's holds, so at most n(n + 1), growing at most 4.5 times per doubling of n (8, 16, 32); the program is accepted (X and Y `bool`).
+    [Fact]
+    public void AHeldClauseReadByItsTypesBatchHoldsOneStatePerEntryPerHold()
+    {
+        long[] states = [.. new[] { 8, 16, 32 }.Select(States)];
+        Assert.True(states[0] > 0 && MirBorrowsTest.Grows(states, 4.5), $"states {string.Join(", ", states)}");
+
+        static long States(int n)
+        {
+            var c = MinimalEmissionTest.Analyze("contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n" +
+                "contract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract P0<T>: Qv<T>\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static k => $"contract P{k}<T>: Qv<T>\nstruct V{k}\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n")) +
+                "struct R\n    Self is P0<i32>\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is P{k}<V{k}.(HasItem).Item>\n")) +
+                "    Self is K\n    associate X is bool\n    public func y(self: ref/Self) -> Self.(Qv<i32>).X => $abort(\"unused\")\n()");
+            Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
+            Assert.True(c.Binding.InferenceStates <= n * (n + 1), $"n {n}: {c.Binding.InferenceStates} states");
+            return c.Binding.InferenceStates;
+        }
+    }
+
     // R7-I1's cost rows (the plan's I2 row and exit item 3): BindingBenchmark's `Calls` workload and the argument forms I2 rewrites, each a valid
     // program (SPEC 10.5.1, 14.9.2). A warm rebind allocates nothing at 32 and at 512 calls: revision B's review B5 found 104 B per rebind on a
     // reference join at a call argument, which no regression saw. wholes (G378): a typed binding and a whole at one slot, differing in an Origin.
