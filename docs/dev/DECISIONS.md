@@ -22946,6 +22946,31 @@ Closure row of `MirCases.Branch`).
     judged, which its row reads and does not show; the record is dev's. Rejected: the arm moved as a row keyed by the node's syntax (a
     consumer deciding by syntax what the check publishes). b2-q's arm went with R7-N1 d-2 (b7a27b4ce). Amended by R7-M262 (G1831): the
     check reads `UnformedLoan`, and its row also keys `[Instance]`, an inferred construction's record.
+  - **c2-decl-a (B; Q-1144, D-1770; design-c2decl r1.1 accepted by F's E5-46 and E5-47; the review's C1-C3 by E5-80; the x2o cure by E5-81).**
+    Four declaration checks read a published input in place of the node's first failure (rule W; SPEC 23.1.2). (1) An override's result
+    comparison (`CheckVirtualOverrideSignature` returns its verdict) and Origin completion record nothing over a failed premise of the
+    override (`HoldsFailedPremise`: every `FailPremise` writer's premise is the override's own declaration error, SPEC 8.2.3) and record
+    beside any other failure of the override, the result beside a renamed name too (x2n; the name loop breaks, as 6.4.1's rows are two).
+    The completion runs only when the result comparison held (`resultHeld`, a published verdict read by the next check of the same node):
+    a result of another Type adds no Origin record (x2o: `Duo<x, y>` against `Flip<y, x>`, whose Origins pair by position), as on dev, and
+    the unlocated Origin-binders record never follows the override's own result mismatch (x2t, s4o). (2) An early object form's opt-out
+    (`NotObjectPayload`) records beside the form's other failures. (3) An invalidated inference consumer's use rests on its source's use
+    (`RestOnPart`, whose contract gains this owner). (4) A formation Type on a specification records nothing (BindSpecification's record at
+    the clause), and on a requirement that fixes its Type records its own InvalidAssociatedType. **Kept limits (each named in the comments
+    and PLAN G1141):** (a) the declared result (s1, x2) or Origin binders (s3, s6) beside a failed premise the comparison did not read stay
+    unrecorded, as on dev, until c4-node's named reads (`HoldsFailedPremise` is a node fact and the comparison publishes no read of the
+    premise); (b) beside the override's own result mismatch, the completion's other comparisons (binders, inputs, clauses) stay unrecorded,
+    as on dev, since `resultHeld` gates the whole completion, which pairs Origins by position; removal: the completion pairs Origins only
+    within equal layers (PLAN G1876's cure), after which `resultHeld` gates only the result's misfit. **Moves (Q13,
+    by code, twins):** s3o +1 `OverrideContractMismatch_Kd` ("Origin binders") and x2n +1 result `OverrideContractMismatch_Kd` (class 4 (+),
+    an independent record regained); S3's no-premise (+) at an override that failed otherwise has no reaching program, nor has S8's (+): ob
+    equals np4, no row (E5-59 items 1 and 2); ic2 -1: S10's consumer's dependent `UnprovenConstraint_Kd` goes, its use resting on its source's
+    (class 4 (-)); f1's dependent `InvalidAssociatedType_Kd` at the conformance (4:5) is pre-existing, PLAN G1827; x2o equals dev. The A5
+    corpus reaches none of the instrumented arms (S1, S3, S10, S11; E5-79); the suite and the twins exercise every census bucket. S15
+    (ArithmeticDiagnostics' guard) stays with R7-E5 c2-ard (E5-60). **Shared cause left open:** `ImplementationOriginMismatch` also serves
+    specializations (PLAN G1876). Waiting for (e): AT `BindAssociatedName` (A1b), CM `CheckConformance` (A1e). Rejected: Record with
+    `Cause(input)` (Node rows have no derived test before their row is Stated, R7-M243); a mode parameter for the completion; reading
+    `failedCause` around `MemberType` (no consult there sets it by reading).
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
