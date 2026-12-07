@@ -205,8 +205,6 @@ public sealed partial class Binding
                     => this.IntegerApplicability(type, scope, site, BindingFailure.NonIntegerOperand),
                 KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan
                     => this.IntegerApplicability(type, scope, site, BindingFailure.NonIntegerOperand),
-                KotoKind.PrefixPlusPlus or KotoKind.PrefixMinusMinus or KotoKind.PostfixIncrement or KotoKind.PostfixDecrement
-                    => this.IntegerApplicability(type, scope, site, BindingFailure.NonIntegerOperand),
                 KotoKind.PrefixMinus => this.NegationApplicability(type, scope, site),
                 KotoKind.Plus or KotoKind.Minus when type.IsPointer => default,
                 KotoKind.PrefixPlus or KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash

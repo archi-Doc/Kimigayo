@@ -51,8 +51,8 @@ public class CallReservationTest(ITestOutputHelper output)
     [InlineData("Concrete", "let f = func (c: uniq/Cell, n: i32) => c.value = n\nvar c = Cell.init()\nf(c@uniq, read(c) + 1)\nrequire c.value == 2 else => $abort(\"concrete\")")]
     [InlineData("Deferred", "func run(flag: bool)\n    var c = Cell.init()\n    defer => set(c@uniq, read(c) + 1)\n    if flag => return\nrun(true)\nrun(false)")]
     [InlineData("GenericArgument", "func use<T>(c: uniq/T, n: i32) => ()\nvar c = Cell.init()\nuse(c@uniq, read(c))")]
-    [InlineData("ExplicitCallable", "func inspect<T>(value: ref/T) -> i32 => 2\nlet n: i32 = 0\nvar f = func [var n] (x: i32) => ++n + x\nrequire (f@uniq)(inspect(f)) == 3 else => $abort(\"callable\")")]
-    [InlineData("ImplicitCallable", "func inspect<T>(value: ref/T) -> i32 => 2\nlet n: i32 = 0\nvar f = func [var n] (x: i32) => ++n + x\nrequire f@uniq(inspect(f)) == 3 else => $abort(\"callable\")")]
+    [InlineData("ExplicitCallable", "func inspect<T>(value: ref/T) -> i32 => 2\nlet n: i32 = 0\nvar f = func [var n] (x: i32) -> i32\n    n += 1\n    return n + x\nrequire (f@uniq)(inspect(f)) == 3 else => $abort(\"callable\")")]
+    [InlineData("ImplicitCallable", "func inspect<T>(value: ref/T) -> i32 => 2\nlet n: i32 = 0\nvar f = func [var n] (x: i32) -> i32\n    n += 1\n    return n + x\nrequire f@uniq(inspect(f)) == 3 else => $abort(\"callable\")")]
     [InlineData("DisjointReborrow", "func two(a: uniq/Cell, b: uniq/Cell)\n    a.value = 2\n    b.value = 3\nvar pair = (Cell.init(), Cell.init())\nlet u = pair@uniq\ntwo(u.0@uniq, u.1@uniq)")]
     [InlineData("MultipleDefaults", "func next(c: uniq/Cell, n: i32 = c.value, m: i32 = c.value + n) => c.value = m\nvar c = Cell.init()\nnext(c@uniq)\nnext(c@uniq)\nrequire c.value == 4 else => $abort(\"defaults\")")]
     [InlineData("Object", "func put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Kimi.Intrinsics.makeObj(Cell.init())\nput(o@objuniq, read(o@follow@ref) + 1)\nrequire read(o@follow@ref) == 2 else => $abort(\"object\")")]
@@ -246,7 +246,7 @@ public class CallReservationTest(ITestOutputHelper output)
     [InlineData("var values = [1, 2, 3]\nvalues.append(values.remove(0))", "values.remove(0)", "borrow 7:1 values | loan 7:1 values.append(values.remove(0)) | reservation 7:15 values")]
     [InlineData("struct Holder\n    public var items: Array<i32>\n    public init() => self.items = [1, 2, 3]\nvar holder = Holder.init()\nholder.items.append(holder.items.remove(0))", "holder.items.remove(0)", "borrow 10:1 holder.items | loan 10:1 holder.items.append(holder.items.remove(0)) | reservation 10:21 holder.items")]
     [InlineData(Both + "var c = Cell.init()\nlet u = c@uniq\nboth(u, u)", "both(u, u)", "borrow 9:9 u | loan 9:1 both(u, u) | reservation 9:6 u")]
-    [InlineData("let n: i32 = 0\nvar f = func [var n] (x: i32) => ++n + x\nlet r = f(f(1))", "f(1)", "borrow 8:9 f | loan 8:9 f(f(1)) | reservation 8:11 f")]
+    [InlineData("let n: i32 = 0\nvar f = func [var n] (x: i32) -> i32\n    n += 1\n    return n + x\nlet r = f(f(1))", "f(1)", "borrow 10:9 f | loan 10:9 f(f(1)) | reservation 10:11 f")]
     [InlineData(Both + "func run(flag: bool)\n    var c = Cell.init()\n    defer => both(c@uniq, c@uniq)\n    if flag => return\nrun(true)", "both(c@uniq, c@uniq)", "borrow 9:27 c@uniq | loan 9:14 both(c@uniq, c@uniq) | reservation 9:19 c@uniq")]
     public void OverlappingExclusiveInputsConflictOnceAtTheCall(string body, string call, string related)
         => this.AssertOneRecord(Cell + body, "CallReservationConflict_Kd", call, ReservationConflict, related);
@@ -285,7 +285,7 @@ public class CallReservationTest(ITestOutputHelper output)
     [InlineData(Change + "var a = Cell.init()\nvar b = Cell.init()\nset(a@uniq, change(b@uniq))")]
     [InlineData(Change + "var c = Cell.init()\nlet n = change(c@uniq)\nset(c@uniq, n)")]
     [InlineData(Counter + "var k = Counter.init()\nlet n = k.take()\nk.add(n)")]
-    [InlineData("let n: i32 = 0\nvar f = func [var n] (x: i32) => ++n + x\nlet a = f(1)\nlet r = f(a)")]
+    [InlineData("let n: i32 = 0\nvar f = func [var n] (x: i32) -> i32\n    n += 1\n    return n + x\nlet a = f(1)\nlet r = f(a)")]
     [InlineData("var c = Cell.init()\nc.value = 2\nset(c@uniq, 3)")]
     [InlineData("var c = Cell.init()\nset(c@uniq, (label scope: do\n    let n = c.value\n    exit to scope n\n))")]
     public void SeparateOrSharedInputsAreAccepted(string body)

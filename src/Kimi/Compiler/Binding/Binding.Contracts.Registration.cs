@@ -114,7 +114,7 @@ public sealed partial class Binding
             {
                 if (this.AlsoAssociated(type, name, use, scope))
                 {
-                    this.Record(use, BindingFailure.Ambiguous, [], unresolved: true); // SPEC 9.7.3: it resolves both ways.
+                    this.RecordPending(use, BindingFailure.Ambiguous, []); // SPEC 9.7.3: it resolves both ways.
                 }
             }
             else if (use.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType && this.FindAssociated(type, scope, name, qualifier, use) is not null)

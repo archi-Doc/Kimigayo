@@ -485,16 +485,20 @@ public sealed partial class Binding
         this.RecordOwningLayerBorrow(path.Stored, place, path.Field?.Accessor, at);
     }
 
+    // The facts of a bare Place's acquisition record in FailAcquisition's scratch (its one builder, AcquisitionFacts).
+    private ReadOnlySpan<ProblemFact> AcquisitionRecord(Koto node, BindingFailure failure, Koto place, bool @object)
+    {
+        this.acquisitionFacts.Clear();
+        this.AcquisitionFacts(this.acquisitionFacts, node, failure, place, @object);
+        return CollectionsMarshal.AsSpan(this.acquisitionFacts);
+    }
+
     // The one recorder of a bare Place that needs its acquisition spelled (TransferRequired or ExclusiveBorrowRequired; SPEC 15.1.5),
     // numbered: the Place as `Related` role 0, "place"; a Reason: bit 0 whether an exclusive borrow is of an object handle, above it a
     // transfer's Take judgment (O-A1); and, for a transfer of a Place whose Type has a pair layer, a second Reason: the mask of the cases
     // its bare acquisition moves in (R7-E4 ruling 6, D1), the judgments the adapter once made at publication, made here at the failure.
-    private BoundType? FailAcquisition(Koto node, BindingFailure failure, Koto place, bool @object = false, bool unresolved = false)
-    {
-        this.acquisitionFacts.Clear();
-        this.AcquisitionFacts(this.acquisitionFacts, node, failure, place, @object);
-        return this.RecordNumbered(node, failure, CollectionsMarshal.AsSpan(this.acquisitionFacts), unresolved);
-    }
+    private BoundType? FailAcquisition(Koto node, BindingFailure failure, Koto place, bool @object = false)
+        => this.RecordNumbered(node, failure, this.AcquisitionRecord(node, failure, place, @object));
 
     // The facts of a bare Place's acquisition record, appended to `facts` (FailAcquisition's scratch, or the selection's when a call's
     // selection records it through RecordSelection's one guard).
@@ -794,7 +798,7 @@ public sealed partial class Binding
         // SPEC 8.3, 23.1.2: an invalid Constraint, with the part its check named as the cause it rests on (a Cause fact, Value -1: a Binding
         // cause at the site, never shown); a cause whose own record is missing information makes this record derived from that one
         // (CollectProblem, MissingInformationCause). Later validators still see an invalid node.
-        this.RecordConstraint(use, ConstraintProof.Error, diagnosticCause is null ? [] : [new(ProblemFactKind.Cause, this.FactSite(diagnosticCause), -1)]);
+        this.RecordConstraint(use, ConstraintProof.Error, diagnosticCause is null ? [] : [new(ProblemFactKind.Cause, this.FactSite(diagnosticCause), -1)], BindingState.Invalid);
     }
 
     // The part a node's InvalidConstraint problem names as its cause, or null.

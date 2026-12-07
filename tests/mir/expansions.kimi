@@ -42,4 +42,4 @@ struct Box
 
 func update(box: uniq/Box, step: i32)
     box.item += step
-    box.level++
+    box.level += 1
