@@ -169,30 +169,6 @@ public sealed partial class Binding
         return expected;
     }
 
-    // The first array literal source of a join, through the forms that deliver it (DeliveredOperand), that is still unbound: it awaits
-    // its position; null when there is none.
-    // Temporary path (F's ruling 48): a Tuple literal source keeps step 3 at its typed sources' Type, since classifying it by the call
-    // makes an Origins-only difference an inapplicable candidate (g586h3 would give NoApplicableOverload_Kd on a valid program instead of
-    // G443's located Unsupported_Kd). Removal condition: PLAN G443's landing (R7-I2 d), which then classifies Tuple sources here too.
-    private static Koto? AwaitingAggregateSource(ResultContext context)
-    {
-        foreach (var source in context.SourceNodes)
-        {
-            var core = source;
-            while (core is not null && DeliveredOperand(core) is { } operand)
-            {
-                core = operand;
-            }
-
-            if (core is ArrayLiteralKoto literal && HirTables.TypeOf(literal) is null)
-            {
-                return core;
-            }
-        }
-
-        return null;
-    }
-
     // SPEC 14.5.2, 14.9.2 step 1, 17.3: the Type a transfer's operand is checked against when it binds: a function's fixed result, an
     // accessor's, Unit at an iteration or a deferred block, else its target's result context's Target (null while an anonymous
     // function's result is inferred and its survey found none). The JumpKoto binding and a try's failure return (Binding.Try) read it.
@@ -209,18 +185,16 @@ public sealed partial class Binding
     private BoundType? FailJoin(Koto at, ComparisonFailureKind kind)
         => this.Fail(at, kind is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch);
 
-    // SPEC 10.5.1, 14.9.2 steps 1-3, 4.3 (DECISIONS BU-43, BU-78, R7-M212, R7-M221; PLAN G924 B2, F's ruling 46): whether a join that
-    // is no conflict waits for the Type a later decider fixes: a typed one holding a failed source, under its call's argument probe; one
-    // with an array literal source that awaits its position (step 3 at its typed sources' Type would decide it before the call's places
-    // meet); or one whose results hold a part awaiting its classification (AwaitsCall, of any kind: ArgFlow ruling 190, R7-M212), which
-    // is checked and completed at step 1's Type or at the step-2 Type of the tree it is flattened into, never at its own typed sources'
-    // alone. The probe's own join waits for its call (ClassifiedByCall, which records it first); a nested one for its result target where
-    // that target decides later (DecidesLater: its call, or an enclosing join that collects without a Target Result Type), which reads
-    // its typed parts. A collecting literal's root is such a decider: it reads its parts (FormPlaces, SPEC 4.3.1).
+    // SPEC 10.5.1, 14.9.2 steps 1-3, 4.3 (DECISIONS BU-43, BU-78, R7-M212, R7-M221; F's ruling 46): whether a join that is no conflict
+    // waits for the Type a later decider fixes: a typed one holding a failed source, under its call's argument probe; or one whose
+    // results hold a part awaiting its classification (AwaitsCall, of any kind: ArgFlow ruling 190, R7-M212), which is checked and
+    // completed at step 1's Type or at the step-2 Type of the tree it is flattened into, never at its own typed sources' alone. The
+    // probe's own join waits for its call (ClassifiedByCall, which records it first); a nested one for its result target where that
+    // target decides later (DecidesLater: its call, or an enclosing join that collects without a Target Result Type), which reads its
+    // typed parts. A collecting literal's root is such a decider: it reads its parts (FormPlaces, SPEC 4.3.1).
     private bool WaitsForItsCall(Koto node, ResultContext context, bool awaiting)
         => context.HasTyped && context.Cause is not null ? (this.ClassifiedByCall(node, null) || (this.UnderArgumentProbe(node) && this.DecidedLater(node)))
-            : awaiting && (AwaitingAggregateSource(context) is { } shape ? this.ClassifiedByCall(node, shape)
-                : this.HoldsPartAwaitingCall(node) && (this.ClassifiedByCall(node, null) || this.DecidedLater(node)));
+            : awaiting && this.HoldsPartAwaitingCall(node) && (this.ClassifiedByCall(node, null) || this.DecidedLater(node));
 
     // SPEC 14.9.2: result sources whose reference layers over one read Type differ in number or kind unify to that Type;
     // sources with the same layers keep the ordinary common-borrow rule.
@@ -366,7 +340,9 @@ public sealed partial class Binding
         types.Clear();
         values.Clear();
         var awaiting = this.ResultCandidates(context, types, values);
-        if (context.Target is null && types.Count == 0 && awaiting && this.AwaitsByParts(node, context, types))
+        // SPEC 14.9.2 step 2, 4.3.1 Places: a join none of whose sources supplies a candidate, or one that holds a whole (Whole), is formed
+        // at its root over its flattened parts (AwaitsByParts), a nested one waiting for that root or its call.
+        if (context.Target is null && (types.Count == 0 || context.Whole) && awaiting && this.AwaitsByParts(node, context, types))
         {
             return Complete(node, null); // SPEC 14.9.2: nested results propagate the same way; its position decides its Type.
         }
@@ -411,8 +387,7 @@ public sealed partial class Binding
         }
 
         // SPEC 10.5.1, 23.1.2: a typed join fixes no complete Type without its call when its typed parts have no common Type (U1.6g
-        // (a)) or, holding a typed part (HasTyped), it holds a failed source (G368 (1), DECISIONS BU-78 as amended), or an aggregate
-        // source awaits its position (PLAN G924 B2: its sources meet at the parameter's places, 10.5.1 ¶1, 4.3.1), or its results hold
+        // (a)) or, holding a typed part (HasTyped), it holds a failed source (G368 (1), DECISIONS BU-78 as amended), or its results hold
         // a part awaiting its call (AwaitsCall; R7-M212); under its call's argument probe it waits: its call classifies it and binds it
         // at the selected candidate's Type, and a nested one waits for a result target that decides later (DecidesLater).
         if (conflict != ComparisonFailureKind.None ? this.ConflictWaits(node) : this.WaitsForItsCall(node, context, awaiting))

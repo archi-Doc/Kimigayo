@@ -343,11 +343,13 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1, 14.9.2 step 2 (U1.6g (a); supersedes BU-43's "fails it at once" for call arguments): a join under the argument probe
-    // that classifies its call's argument, whose typed parts have no common Type, fixes no complete Type without its call's expectation,
-    // so it waits: P4 records it as a Join, which its call completes at the selected candidate's Type, an enclosing join holding it as
-    // a waiting source. Once its call has selected and taken the argument (TakenByCall), as when DecideTaken decides it again, no
-    // expectation is left to wait for (the owner's answer, 2026-10-31: (i)); there, as outside a call argument, the conflict is the
-    // join's own record. A part a nested join's step 3 bound (SPEC 14.9.2: no call involved) leaves the argument untaken.
+    // that classifies its call's argument, whose typed parts have no common Type, or whose places disagree with a standing Type (SPEC
+    // 4.3.1 P1: its call's places judge them with the slot's other parts, its wholes waiting, WaitsAsWhole), fixes no complete Type
+    // without its call's expectation, so it waits: P4 records it as a Join, which its call completes at the selected candidate's Type,
+    // an enclosing join holding it as a waiting source. Once its call has selected and taken the argument (TakenByCall), as when
+    // DecideTaken decides it again, no expectation is left to wait for (the owner's answer, 2026-10-31: (i)); there, as outside a call
+    // argument, the conflict is the join's own record. A part a nested join's step 3 bound (SPEC 14.9.2: no call involved) leaves the
+    // argument untaken.
     private bool ConflictWaits(Koto join)
     {
         if (!this.UnderArgumentProbe(join) || this.TakenByCall(this.argumentProbe!))
@@ -363,8 +365,7 @@ public sealed partial class Binding
     // whole's root: at a classified position (AtClassifiedPosition: its call's argument probe, or a result target that decides later
     // reads its parts), or classified by its call (its Join record, ClassifiedByCall's or ConflictWaits', kept once the call selects:
     // the selection judged the slot's places whole, WholeEvidence, or fixes them, step 1), as where DecideTaken decides outside the
-    // probe a join whose only waiting parts were callables the take completed (R7-M197). Until U4-J (R7-I2 d2 U34), a join under the
-    // probe that is not its control flow decides without waiting, and no decider judges its places (u4-tup's open class 1).
+    // probe a join whose only waiting parts were callables the take completed (R7-M197).
     private bool JudgedByDecider(Koto join)
         => this.AtClassifiedPosition(join) || this.RecordedPart(join).Kind == PartKind.Join;
 

@@ -18,9 +18,9 @@ namespace Kimi.Compiler;
 //   (AwaitsPosition: a Tuple, array or dictionary literal with a part of Type Never or a part that awaits; a result target every value
 //   source of which awaits or has Type Never; through parentheses, labels and expression bodies), which is no evidence
 //   beside one that is (SPEC 14.9.2 step 2, 4.3, 10.8) and takes the Type that a join, its literal's element evidence or its selected
-//   call decides (TryPropagate); (4) where no source supplies a candidate, the join's Type formed part by part
-//   (Binding.ResultPropagation.Parts.cs), its waiting nested calls, then its anonymous functions, taking their own Types where nothing
-//   else forms one (JoinOwnTypeRows), or, for a call's control-flow argument, the wait for the call that classifies it
+//   call decides (TryPropagate); (4) where no source supplies a candidate or the join holds a whole, the join's Type formed part by
+//   part (Binding.ResultPropagation.Parts.cs), its waiting nested calls, then its anonymous functions, taking their own Types where
+//   nothing else forms one (JoinOwnTypeRows), or, for a call's control-flow argument, the wait for the call that classifies it
 //   (AwaitsByParts; DECISIONS BU-43), whose late fit takes a waiting literal and a waiting list or fill literal by the shape
 //   it constructs, writing nothing; an anonymous function among its results waits for the call, which completes it (TakeWaiting) and
 //   then decides the join part by part, the sources holding it waiting until then (BoundSince, DecideTaken); (5) the join's one
@@ -434,19 +434,20 @@ public sealed partial class Binding
         return this.DecideResult(node, context);
     }
 
-    // SPEC 14.9.2 step 2 (DECISIONS BU-43): a join none of whose value sources supplies a candidate. Its tree is judged first
-    // (JudgeNested), then its own formation (JudgeOwn): a conflict among its typed parts fails it at once (Conflict, its own record, on
-    // which an outer join rests), and a failed part is recorded as its cause (RestOn), on which it rests at its verdict (DecideRest;
-    // SPEC 23.1.2). Clean, it waits for its position's Type (true) when a source waited for its Type and that Type is decided later
-    // (DecidedLater), or when it is a call's
-    // control-flow argument whose results are not Dictionaries: its call classifies it (ClassifiedByCall, SPEC 10.5.1) and completes
-    // it at the selected candidate's Type. Otherwise it is the root of its tree: a conflict among the literal defaults of the flattened
-    // tree, or a standing Type's disagreement with a place below it (SPEC 4.3.1 P1; none where a decider judges its places,
+    // SPEC 14.9.2 step 2 (DECISIONS BU-43): a join none of whose value sources supplies a candidate, or one that holds a whole (SPEC
+    // 4.3.1: a typed source is one typed part at its root's place). Its tree is judged first (JudgeNested), then its own formation
+    // (JudgeOwn): a conflict among its typed parts fails it at once (Conflict, its own record, on which an outer join rests), and a
+    // failed part is recorded as its cause (RestOn), on which it rests at its verdict (DecideRest; SPEC 23.1.2). Clean, it waits for
+    // its position's Type (true) when a source waited for its Type and that Type is decided later (DecidedLater: a decider that reads its
+    // parts, a collecting literal's root among them), or when it is a call's control-flow argument whose results are not Dictionaries:
+    // its call classifies it (ClassifiedByCall, SPEC 10.5.1) and completes it at the selected candidate's Type. Otherwise it is the root
+    // of its tree: a conflict among the literal defaults of the flattened tree, or a standing Type's disagreement with a place below it
+    // (SPEC 4.3.1 P1; none where a decider judges its places,
     // JudgedByDecider), is its own record (step 3); where its formation found no Type only for want of its waiting parts' own Types
     // (JoinOwnTypeRows), it takes them first, whether or not it failed (TakeOwnTypes; so does a nested join that failed, whose gathered
     // parts no enclosing formation reads, BU-9 r1), and judges its tree and itself again (JudgeNested, JudgeOwn); else the formed Type
-    // is the join's one candidate, at which its waited sources are bound (DecideResult, BindWaitedSources); failed or
-    // forming nothing, it binds them with no Type.
+    // is the join's one candidate, at which its waited sources are bound (DecideResult, BindWaitedSources); failed or forming nothing,
+    // it binds them with no Type.
     private bool AwaitsByParts(Koto node, ResultContext context, List<BoundType> types)
     {
         var waited = false;
