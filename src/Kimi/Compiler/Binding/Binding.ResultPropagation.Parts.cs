@@ -18,9 +18,9 @@ namespace Kimi.Compiler;
 //   outcome (Conflict with its kind, Dependent).
 // - Invariants: a part of Type Never is no part; a failed part is no part either (the join rests on it); the walk binds nothing and
 //   removes the parts it appended; the waiting parts it gathers at a position with no Type (ownTypeParts) are taken by its join's root
-//   decision or dropped (AwaitsWithoutCandidate, JudgeHeld).
+//   decision or dropped (AwaitsByParts, JudgeHeld).
 // - Prohibitions: no record here but one: a held join judged Conflict writes its own record once, by its kind (FailJoin;
-//   ReportHeldConflicts, as DecideWaiting does); otherwise the join (AwaitsWithoutCandidate) and the argument walks decide what the Type is to them.
+//   ReportHeldConflicts, as DecideWaiting does); otherwise the join (AwaitsByParts) and the argument walks decide what the Type is to them.
 public sealed partial class Binding
 {
     // The scratch of a position's typed Types or literal defaults, used by one SelectCommonType at a time.
@@ -123,7 +123,7 @@ public sealed partial class Binding
     // shapes is its own, found at any position (Conflict), unless under a call's argument probe it waits for its call (ConflictWaits,
     // U1.6g); else its first failed part is its cause (RestOn), on which it rests at its verdict (DecideRest). A conflict among
     // literal defaults, or a standing Type's disagreement with a place below it (Standing, SPEC 4.3.1 P1), is reported (`rooted`), not
-    // judged: neither is fixed before outer constraints (step 3; P3), so it is the whole's root's (AwaitsWithoutCandidate); a standing one
+    // judged: neither is fixed before outer constraints (step 3; P3), so it is the whole's root's (AwaitsByParts); a standing one
     // is not reported where a decider judges the join's places (JudgedByDecider). Idempotent: called at the join's own decision and again
     // by its root (JudgeNested). Returns the Type formed over the parts that are no conflict and no failure, null when none; `shape` is
     // the first aggregate part.

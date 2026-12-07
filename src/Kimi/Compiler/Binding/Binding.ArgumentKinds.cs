@@ -177,7 +177,7 @@ public sealed partial class Binding
         }
 
         var kind = ClassifyPart(node);
-        if (kind is not (PartKind.Function or PartKind.Case) || CallableTarget(node) is not { } target || !this.AtClassifiedPosition(node, target))
+        if (kind is not (PartKind.Function or PartKind.Case) || CallableTarget(node) is null || !this.AtClassifiedPosition(node))
         {
             return false;
         }
@@ -308,10 +308,9 @@ public sealed partial class Binding
     // argument would be" (10.5.1) and a part checked against the expected Type is recorded by its producer and awaits the Type its decider
     // fixes: under a call's argument probe (UnderArgumentProbe) the call's, and at a source position of a result target that decides later
     // (DecidesLater: it collects its sources without a Target Result Type) that target's step-2 Type, at which its step 3 binds the part
-    // (BindStepThree). `target` is the part's result target (CallableTarget). Elsewhere, a collecting literal's own element included, no
-    // form is classified.
-    private bool AtClassifiedPosition(Koto part, Koto? target)
-        => this.UnderArgumentProbe(part) || (target is not null && this.DecidesLater(target));
+    // (BindStepThree). Its result target is DeciderReadsParts'. Elsewhere, a collecting literal's own element included, no form is
+    // classified.
+    private bool AtClassifiedPosition(Koto part) => this.UnderArgumentProbe(part) || this.DeciderReadsParts(part, out _);
 
     // SPEC 10.5.1, 14.9.2: whether a join is a Literal or waiting control-flow part under the argument probe, or nested in one, so that
     // its call decides the Type its literal sources take (DecidedLater).
@@ -361,11 +360,11 @@ public sealed partial class Binding
     // SPEC 4.3.1 Places, 10.5.1, 14.9.2 steps 1-2 (R7-M221): whether a decider judges a join's places, so that the join is never its
     // whole's root: at a classified position (AtClassifiedPosition: its call's argument probe, or a result target that decides later
     // reads its parts), or classified by its call (its Join record, ClassifiedByCall's or ConflictWaits', kept once the call selects:
-    // the selection judged the slot's places whole, WholeEvidence, or fixes them, step 1), as where DecideTaken decides a join whose
-    // only waiting parts were callables the take completed outside the probe (R7-M197). Until U4-J (R7-I2 d2 U34), a join under the
+    // the selection judged the slot's places whole, WholeEvidence, or fixes them, step 1), as where DecideTaken decides outside the
+    // probe a join whose only waiting parts were callables the take completed (R7-M197). Until U4-J (R7-I2 d2 U34), a join under the
     // probe that is not its control flow decides without waiting, and no decider judges its places (u4-tup's open class 1).
     private bool JudgedByDecider(Koto join)
-        => this.AtClassifiedPosition(join, CallableTarget(join)) || this.RecordedPart(join).Kind == PartKind.Join;
+        => this.AtClassifiedPosition(join) || this.RecordedPart(join).Kind == PartKind.Join;
 
     // SPEC 10.5.1, 12.3, 14.9.2: the default of a Literal part; a control-flow one takes its first literal source's, which every other
     // source must fit once it applies.
@@ -395,7 +394,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (CallableTarget(node) is not { } target || !this.AtClassifiedPosition(node, target) || !this.NeedsCallSignature(node, item, scope))
+        if (CallableTarget(node) is null || !this.AtClassifiedPosition(node) || !this.NeedsCallSignature(node, item, scope))
         {
             return false;
         }
@@ -600,7 +599,7 @@ public sealed partial class Binding
     // an expectation, a nested call or construction waits for its outer call, its join's step 3 or its operator.
     private bool DeferNestedCall(Koto call, BoundType? expected)
     {
-        if (expected is not null || !(this.AtClassifiedPosition(call, CallableTarget(call)) || ReferenceEquals(this.nestedOperandProbe, call)))
+        if (expected is not null || !(this.AtClassifiedPosition(call) || ReferenceEquals(this.nestedOperandProbe, call)))
         {
             return false;
         }
@@ -632,7 +631,7 @@ public sealed partial class Binding
         var call = evaluation.Call;
         var selected = (FunctionKoto)evaluation.Evaluated[winner].Symbol!.Declaration;
         var solution = this.Solution(evaluation, winner, selected, declaringType);
-        var classified = evaluation.Expected is null && this.AtClassifiedPosition(call, CallableTarget(call));
+        var classified = evaluation.Expected is null && this.AtClassifiedPosition(call);
         if (classified && (evaluation.Applicable > 1 || solution.ResultHoldsUnsolved()))
         {
             this.DeferNestedCall(call, evaluation.Expected);

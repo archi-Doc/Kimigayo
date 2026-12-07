@@ -214,13 +214,12 @@ public sealed partial class Binding
     // is checked and completed at step 1's Type or at the step-2 Type of the tree it is flattened into, never at its own typed sources'
     // alone. The probe's own join waits for its call (ClassifiedByCall, which records it first); a nested one for its result target where
     // that target decides later (DecidesLater: its call, or an enclosing join that collects without a Target Result Type), which reads
-    // its typed parts. A collecting array or Dictionary literal is no such decider: a waiting join supplies it no evidence, so under it
-    // the join decides at its own step 2, and its Type establishes the element Type (4.3).
+    // its typed parts. A collecting array or Dictionary literal is no such decider (DeciderReadsParts): a waiting join supplies it no
+    // evidence, so under it the join decides at its own step 2, and its Type establishes the element Type (4.3).
     private bool WaitsForItsCall(Koto node, ResultContext context, bool awaiting)
         => context.HasTyped && context.Cause is not null ? (this.ClassifiedByCall(node, null) || (this.UnderArgumentProbe(node) && this.DecidedLater(node)))
             : awaiting && (AwaitingAggregateSource(context) is { } shape ? this.ClassifiedByCall(node, shape)
-                : this.HoldsPartAwaitingCall(node) &&
-                    (this.ClassifiedByCall(node, null) || (this.PositionTarget(node, out _) is { } target && this.DecidesLater(target))));
+                : this.HoldsPartAwaitingCall(node) && (this.ClassifiedByCall(node, null) || this.DeciderReadsParts(node, out _)));
 
     // SPEC 14.9.2: result sources whose reference layers over one read Type differ in number or kind unify to that Type;
     // sources with the same layers keep the ordinary common-borrow rule.
@@ -366,7 +365,7 @@ public sealed partial class Binding
         types.Clear();
         values.Clear();
         var awaiting = this.ResultCandidates(context, types, values);
-        if (context.Target is null && types.Count == 0 && awaiting && this.AwaitsWithoutCandidate(node, context, types))
+        if (context.Target is null && types.Count == 0 && awaiting && this.AwaitsByParts(node, context, types))
         {
             return Complete(node, null); // SPEC 14.9.2: nested results propagate the same way; its position decides its Type.
         }

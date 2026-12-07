@@ -27,7 +27,7 @@ namespace Kimi.Compiler;
 //   or PublishAwaiting last wrote it. The conflict kind (ConflictKind, R7-M182) is folded by Conflict (JoinFailure) and reset by Clear,
 //   Wait and DecideWaiting.
 // - Prohibitions: no join decision here: the verdict writers (Conflict, RestOn, DecideRest) are members whose callers decide
-//   (DecideResult in Binding.ControlFlow.cs; AwaitsWithoutCandidate, DecideWaiting and BindWaitedSources in
+//   (DecideResult in Binding.ControlFlow.cs; AwaitsByParts, DecideWaiting and BindWaitedSources in
 //   Binding.ResultPropagation.cs; JudgeOwn in Binding.ResultPropagation.Parts.cs); no republication from a query walk.
 public sealed partial class Binding
 {
