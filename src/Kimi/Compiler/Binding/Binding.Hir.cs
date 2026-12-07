@@ -11,6 +11,7 @@
 // Two by-case needs meeting at one node have deciders of one pair, which decide alike (UseNeed.Meet: a discarded group's take and its
 // operand's, one pair's occurrences annotated apart); deciders of two pairs meeting is a broken contract (InternalInvariant).
 // Invariant (DECISIONS Z16): every failure fact it publishes (FailureFact) has its causes (RestingCauses); one without is on Broken.
+// Invariant (DECISIONS BU-310): a Place other than a value sits only where HirPlaceKind admits it (PlaceAdmitted); one elsewhere is on Broken.
 // Must not resolve again.
 
 using Kimi.Compiler.Parsing;
@@ -126,11 +127,8 @@ public sealed partial class Binding
                     // lacks the facts its Op guarantees (HasFacts); so is an Error with a slot neither typed nor failed, whatever its state
                     // (SlotsStated, PLAN G1073), and a Type holding a split's mark, which is never a node's (BoundTypeKind.Open; G812 ruling 156),
                     // or an open atom, which ends at selection (Binding.OpenSlots).
-                    if ((FailureFact(node, op) && !binding.HasRestingCauses(node)) || (op == HirOp.Error && !binding.SlotsStated(node)) ||
-                        HirTables.TypeOf(node) is { ContainsOpen: true } or { ContainsOpenSlot: true })
-                    {
-                        HirTables.In(node.SyntaxOwner).Broken!.Add(node);
-                    }
+                    var broken = (FailureFact(node, op) && !binding.HasRestingCauses(node)) || (op == HirOp.Error && !binding.SlotsStated(node)) ||
+                        HirTables.TypeOf(node) is { ContainsOpen: true } or { ContainsOpenSlot: true };
 
                     ops[node.SyntaxId] = op;
                     completions[node.SyntaxId] = op is HirOp.Unset or HirOp.Syntax or HirOp.Body ? HirCompletion.Unset
@@ -143,6 +141,13 @@ public sealed partial class Binding
                         {
                             discardedType = this.DiscardRow(node);
                         }
+                    }
+
+                    // So is a Place HirPlaceKind does not admit on the node's Op (PlaceAdmitted), read after the node's own write: a plan's write
+                    // on a Pattern binding (Bindings) precedes the binding's visit.
+                    if (broken || !PlaceAdmitted(op, places[node.SyntaxId].Kind))
+                    {
+                        HirTables.In(node.SyntaxOwner).Broken!.Add(node);
                     }
 
                     // Every node a publish reaches gets its discarded Type, null where it is none, so no row keeps an earlier pass's (BU-98).
@@ -224,6 +229,17 @@ public sealed partial class Binding
             (this.parent, this.position, this.need, this.rooted) = (null, HirPosition.None, default, null);
             this.Visit(root);
         }
+
+        // HirPlaceKind's contract (DECISIONS BU-310): a Place other than a value on a node that designates one (SPEC 3.4.3, 3.5, 4.7.1, 15.1.3),
+        // on a group of one, or on a Pattern binding its plan borrows, which is published Syntax (SPEC 15.1.6).
+        private static bool PlaceAdmitted(HirOp op, HirPlaceKind kind) => kind is HirPlaceKind.Unset or HirPlaceKind.Value || op switch
+        {
+            HirOp.Name or HirOp.Field or HirOp.Index or HirOp.Deref => true, // A Place expression.
+            HirOp.Call => kind == HirPlaceKind.CallResult, // A subscript's selected call: the referent of the reference it returns.
+            HirOp.Group => true, // A parenthesized Place: its operand's.
+            HirOp.Syntax => kind is HirPlaceKind.Field or HirPlaceKind.Downcast, // A Pattern binding: an element's Field or a payload's Downcast.
+            _ => false,
+        };
 
         // The constant Binding decided that a node's own plan row keeps (Folded): a number literal's value as Binding fits it (SPEC 3.1,
         // 13.5.4), its floating-point Type's bits, else its integer value as its Type's payload (TyCtxt.Normalize, DECISIONS BU-133;
