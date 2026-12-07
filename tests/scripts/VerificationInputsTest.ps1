@@ -35,7 +35,8 @@ Put 'src/App.csproj' "<Project />`n"
 Put 'Directory.Build.props' "<Project />`n"
 Put 'docs/SPEC.md' "Required behavior`n"
 Put 'docs/dev/PLAN.md' "Current position`n"
-Put 'draft/Proposals/ongoing.md' "Draft`n"
+Put 'docs/proposals/ongoing.md' "Draft`n"
+Put 'docs/archive/PLAN_HISTORY.md' "History`n"
 Put 'src/obj/project.assets.json' '{}'
 foreach ($script in @('verify-commit.ps1', 'verification-inputs.ps1')) {
     Put "scripts/$script" ([IO.File]::ReadAllText((Join-Path $repo "scripts/$script")))
@@ -45,7 +46,8 @@ $null = Invoke-KimiVerificationGit $work @('commit', '--quiet', '-m', 'Baseline'
 $baseline = Get-KimiVerificationInputs $work
 Expect ($baseline.files.path -contains 'src/space 日.cs') 'Unicode/spaced paths must be represented.'
 Expect ($baseline.files.path -notcontains 'docs/dev/PLAN.md') 'Post-verification bookkeeping must be excluded.'
-Expect ($baseline.files.path -notcontains 'draft/Proposals/ongoing.md') 'Independent proposals must be excluded.'
+Expect ($baseline.files.path -notcontains 'docs/proposals/ongoing.md') 'Independent proposals must be excluded.'
+Expect ($baseline.files.path -notcontains 'docs/archive/PLAN_HISTORY.md') 'The archive must be excluded.'
 $first = Assert-KimiVerificationCommit $work $baseline
 Expect ($first.Length -ge 40) 'Commit must resolve to a full object identity.'
 Assert-KimiVerificationInputsStable $baseline (Get-KimiVerificationInputs $work)
@@ -53,7 +55,8 @@ $cases++
 
 Put 'src/bin/generated.dll' 'output'
 Put 'artifacts/report.json' 'output'
-Put 'draft/Proposals/ongoing.md' 'unrelated edit'
+Put 'docs/proposals/ongoing.md' 'unrelated edit'
+Put 'docs/archive/PLAN_HISTORY.md' 'new history'
 Put 'docs/dev/PLAN.md' 'new position'
 Assert-KimiVerificationInputsStable $baseline (Get-KimiVerificationInputs $work)
 $cases++

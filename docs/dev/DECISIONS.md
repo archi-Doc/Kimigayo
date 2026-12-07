@@ -3,7 +3,7 @@
 Decisions about the compiler's structure that SPEC/IMPL (language and implementation contracts) and
 [SETTLED](../SETTLED.md) (rejected language changes) do not record: new representations, components and vocabulary
 entries, responsibilities moved between phases, temporary structures and working-process decisions. The reduction
-[plan](../../draft/Proposals/2026-10-10%20Compiler%20Size%20Reduction%20and%20Single%20MIR%20Plan.md) §18 holds the
+[plan](../proposals/2026-10-10%20Compiler%20Size%20Reduction%20and%20Single%20MIR%20Plan.md) §18 holds the
 decisions of its adoption; this log holds the later ones. [COMPILER_ARCHITECTURE](COMPILER_ARCHITECTURE.md) states the
 rules that result from them.
 
@@ -73,7 +73,7 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
   - Deferred: metamorphic tests and fuzzing for shape-dependent code; consolidating tests into data-driven corpora;
     per-phase performance budgets; per-session goal metrics and the sequencing of R7 and R8 with milestone work.
 - **Q2 Code Rules Analyzer** (2026-10-11, owner; its enforcement retired by CR-R1). The
-  [proposal](../../draft/Changes/2026-10-11%20Code%20Rules%20Analyzer.md) §9: rules KR1xxx–KR3xxx and the built-in unused-code
+  [proposal](../archive/Changes/2026-10-11%20Code%20Rules%20Analyzer.md) §9: rules KR1xxx–KR3xxx and the built-in unused-code
   rules as build errors over a shrinking baseline, units A0–A8 after R3 and before R4. The limits are in
   COMPILER_ARCHITECTURE (structure limits). Superseded in part by Q19: the statement, token and line-length limits are removed.
 - **Q3 Compiler allocations** (2026-10-11, owner, AGENTS `8071549f`). An allocation in the compiler is allowed when it
@@ -333,7 +333,7 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
     - Classes Minor and Major. A Major change to a shared representation or across phases needs a design review (Q5's scope stays
       as this trigger). Prototype first stays the default (RP13). Two candidates or another special flow only on the owner's
       instruction for a unit.
-    - Only the Coordinator edits AGENTS, `docs/**` and `draft/**`, `docs/examples/**` excepted. Independent review for AGENTS, SPEC and
+    - Only the Coordinator edits AGENTS and `docs/**`, `docs/examples/**` excepted. Independent review for AGENTS, SPEC and
       IMPL only; no separate owner approval of SPEC or IMPL text (RQ10's "text shown to the owner first" ends). A DECISIONS entry
       is drafted by the implementer and landed by the Coordinator in the window that lands its unit.
     - Working-time limit (stops counted over a unit and its split units): after a first stop the split units start at once
@@ -479,12 +479,12 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
 - **Q22 The 90% rule is abolished; G396's remaining items are R7 exit conditions** (2026-11-19, the owner in K's dialog, verbatim
   「あと、「90% ルール」は撤廃します。」 and
   「G396 の残りの項目、「F7 の 2c-6・2c-7、F8、F10、A6 の 2g 単位、Unsupported_Kd 25個」はR7の出口条件に含めて、きちんと解決してください。」;
-  the [R7, R8 and R9 plan](../../draft/Proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) §10.1 item 6, §5.4 and
+  the [R7, R8 and R9 plan](../proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) §10.1 item 6, §5.4 and
   revision 102; PLAN G396).
   - Rule 1: a stage exits only when every exit task is done. An exception is the owner's, approved and named per task, never
     granted by a percentage; nothing passes an exit as an unnamed or unstaged remainder.
   - Rule 2: PLAN G396's remaining items are R7 exit conditions, to be resolved, not deferred: the items the owner named, A5-F7's
-    last units 2c-6 and 2c-7, A5-F8 with the [Complete Polonius A5 plan](../../draft/Changes/2026-10-16%20Complete%20Polonius%20A5%20Plan.md)'s
+    last units 2c-6 and 2c-7, A5-F8 with the [Complete Polonius A5 plan](../archive/Changes/2026-10-16%20Complete%20Polonius%20A5%20Plan.md)'s
     Appendix B U8s, A5-F10, A6's 2g units with G105 (Appendix B's U11) and the 25 `Unsupported_Kd` producers without a removal
     stage (DEC O4), and the row's other open items with them: (3)'s 18 unpinned producers; (5) G103, G124, G126, G147 (2), G160's
     remainder and G263; (6) G391, G216 (b) and G215; (7) X-5's non-blocking findings; (8) to (11). PLAN G396's row is the authority
@@ -498,7 +498,7 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
 - **Q23 Short fixed-form texts, prototype-first designs, and the oracle before Ready** (2026-11-24, the owner in K's dialog,
   verbatim 「3案とも採用します。作業を開始してください。各セッションに意見を聞き、問題なければ適用してください。」, to the Coordinator's three
   proposals; [WORKFLOW](WORKFLOW.md) "Change classes", "Design" steps 3 and 4, "Review"; the
-  [R7, R8 and R9 plan](../../draft/Proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) §3.3's RP17 bullet, §9 and
+  [R7, R8 and R9 plan](../proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) §3.3's RP17 bullet, §9 and
   revision 119). For units whose design starts after this entry lands; a unit in progress may follow the rules but need not
   rewrite its documents.
   - Rule 1 (short, fixed-form texts): a Major design keeps its required parts (the chain, the sites sharing the cause, the options
@@ -1301,7 +1301,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
 - **R4-M35** (owner: the plan's direction, its step 0, OD1–OD7 and OD12 on 2026-10-16; OD8–OD11, OD13's first list and A3 §9
   item 10 on 2026-10-17; supersedes the parts named below; plan §7's M39 Binding part void after OD8's and OD9's non-adoption:
   R4-M74 OQ6 (a), and A5-F9 landed without it, R4-M90) R4's remaining scope
-  follows the [Complete Polonius A5 Plan](../../draft/Changes/2026-10-16%20Complete%20Polonius%20A5%20Plan.md): the Binding facts A5 reads
+  follows the [Complete Polonius A5 Plan](../archive/Changes/2026-10-16%20Complete%20Polonius%20A5%20Plan.md): the Binding facts A5 reads
   first, then A5 deciding the SPEC rules of plan Appendix A as facts and a fixed set of rules that a C# evaluator runs, then A6 and
   the R4 exit tasks.
   - Adopted (plan §10): OD1 the complete approach against the rules as simplified, with no whitelist, in the order of plan §6 (a needed
@@ -1320,7 +1320,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     as plan §5.3 states, which is the owner's request for the resulting SPEC revisions; OD13 each list of precision losses is approved
     as one decision. Not adopted: OD8 (no Case terminator; case dependence stays per view, R4-M19) and OD9 (the inline default fold
     and the SETTLED entry stay; no closed defaults).
-  - Step 0 (plan §6.2) produced design A3 (`draft/Sketches/A5 Step 0/design-A3.md`). The owner chose the
+  - Step 0 (plan §6.2) produced design A3 (`docs/archive/Sketches/A5 Step 0/design-A3.md`). The owner chose the
     representation for the access-check family (A3's transit clause) and approved A3 §9 as recommended on 2026-10-17: A3's losses P1,
     P3, P4, P10 and P11, the optional P5, P6 and P9, and S1's `within` kill; relaxations (a) and (b); S1's additions; clarifications
     c1 and c2; V16 as A3 §6.3 restates it; the Origin boundary of A3 §7; the MIR contracts of A3 §4.1; the DEC and DIAGNOSTICS
@@ -1412,7 +1412,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   checks per element); A4 re-deriving reads and writes from access flags (a second copy of MirUses' rule). Not temporary.
 - **R4-M39** (owner: adopted on 2026-10-17, 「S1採用します」; its ending rule, the base before the last dereference, is superseded by
   R4-M52) The A5 plan's S1,
-  [Loan Identity by Base](../../draft/Changes/2026-10-16%20Loan%20Identity%20by%20Base.md) as revised in `61b1abf2`, which states
+  [Loan Identity by Base](../archive/Changes/2026-10-16%20Loan%20Identity%20by%20Base.md) as revised in `61b1abf2`, which states
   the additions from design A3 that the owner approved on 2026-10-17: a Loan is identified by its Borrow site and Semantics case, its
   Place named by its access path; a child Loan's base is the Place before the last borrow dereference of its path, and destroying in
   place (`=`, a storage end or a `replace` target) a Move Path that holds the base, with no borrow dereference between them, ends it,
@@ -1422,7 +1422,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   landed at `4372b058`, before the R4 exit; until then a program valid under the SPEC that S1 rejected was a located
   `Unsupported_Kd`. A library or milestone program that S1 rejects goes to O3. Not an integration before that revision: SPEC
   and INTEGRATED changed only at it, SPECJ only on an explicit translation update; the proposal is integrated (取り込み済み). Its
-  companion S2 ([Preserves Results by Receiver Place](../../draft/Obsolete/2026-10-16%20Preserves%20Results%20by%20Receiver%20Place.md))
+  companion S2 ([Preserves Results by Receiver Place](../archive/Obsolete/2026-10-16%20Preserves%20Results%20by%20Receiver%20Place.md))
   is not decided here.
 - **R4-M40** (2026-10-17; design A3 §4.1's Slice row, owner approval of A3 §9 item 8 on 2026-10-17; its handle copy and Open
   amended by A3 §12 E10, G123 and G94) `RawSlice` takes a third operand, its backing, what the Slice retains under A5's intrinsic
@@ -1460,7 +1460,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   parameter for two contracts). Not temporary.
 - **R4-M50** (2026-10-17; superseded in part by BU-27: tests whose S1 verdict the default pipeline now gives through Binding's meet
   names drop OldRule now, not at R6-check) A test that expects a rule an adopted SPEC revision replaced carries
-  `[Trait("OldRule", "<id>")]`, the id naming the revision's item as `draft/INTEGRATED.md` maps it (S1, S4, P1–P11, a, b; refined by
+  `[Trait("OldRule", "<id>")]`, the id naming the revision's item as `docs/archive/INTEGRATED.md` maps it (S1, S4, P1–P11, a, b; refined by
   R4-M136: or `ledger:<hash>:<line>` for an old verdict no item names, beside the test's required MIR target side),
   with a comment naming the affected rows. It marks what the default pipeline still decides; each such test migrates to the
   revised rule, dropping the trait, when MIR decides acceptance. Rejected: changing the expectations now (the default
@@ -1528,8 +1528,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
 - **R4-M52** (owner, 2026-10-17, choosing the recommended option of each of the questions on A5 step 1: 「(b2) 折り畳み」,
   「assumed completion + α」, 「(c) base なしで採用」, 「別セッションで実施」, and for unit 1a 「固定 Origin を関係ありと扱う」;
   supersedes R4-M39's ending rule and parts of R4-M37; its erased callables superseded in part by R4-M154) The choices of
-  `draft/Sketches/A5 Step 1/choice-1b.md` §4, recorded as design A3 §9 item 11 and §12 E8–E9.
-  - **Loan ending** (the [case 23a proposal](../../draft/Changes/2026-10-17%20Loan%20Termination%20Across%20Borrow%20Dereferences.md),
+  `docs/archive/Sketches/A5 Step 1/choice-1b.md` §4, recorded as design A3 §9 item 11 and §12 E8–E9.
+  - **Loan ending** (the [case 23a proposal](../archive/Changes/2026-10-17%20Loan%20Termination%20Across%20Borrow%20Dereferences.md),
     option (c)): destroying in place a Move Path ends every Loan whose access path it exactly prefixes (A3 E8). It replaces
     R4-M39's base before the last dereference and its ending; S1's other requirements stand. Conditions from the review: the
     reservation-route check (A3 E1) and the guard-local marker (E7) land with or before it, and the SPEC revision amends the
@@ -1773,7 +1773,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   `Destruction`. Not temporary.
 - **R4-M59** (2026-10-18; owner decision) An aggregate literal whose Binding Type holds a Never element as a located
   `Unsupported_Kd`: superseded by BU-9 (2026-10-19); full text: 4fb6fcdb1.
-- **R4-M62** (2026-10-17; implementing R4-M52's G92a (owner) as `draft/Sketches/A5 Step 1/choice-1b.md` §2 and A3 E9 state it;
+- **R4-M62** (2026-10-17; implementing R4-M52's G92a (owner) as `docs/archive/Sketches/A5 Step 1/choice-1b.md` §2 and A3 E9 state it;
   amends R4-M37 G6) Assumed completion in MIR construction (SPEC 14.10.3, 3.8, 3.1.3). On a check-only continuation every node is
   built and makes its own value and accesses as at run time. A node of Binding Type Never has no value: its temp, the Never value,
   is never written, carries no Loan and fits any operand position: every acquisition takes it as it is (`Acquire`), so a
@@ -2094,11 +2094,11 @@ and migration obligations remain in force; no numeric cap changes are authorized
     (V16); a warm run allocates nothing.
   - Found, not this unit: rule G's raw clause misses Loans stored through raw pointers that W does not name (PLAN G160).
 - **R4-M74 A5 step 2 plan** (owner, 2026-10-19; its PD21 and §3.7 superseded by DEC Q9) The owner's answers to all thirteen questions
-  of the [A5 Step 2 Implementation Plan](../../draft/Changes/2026-10-18%20A5%20Step%202%20Implementation%20Plan.md). Its unit and
+  of the [A5 Step 2 Implementation Plan](../archive/Changes/2026-10-18%20A5%20Step%202%20Implementation%20Plan.md). Its unit and
   decision names (2x-T1, PD18) are used as there; each planning-session decision PD1–PD31 is recorded by the unit that first implements
   it.
   - OQ1 (a): the plan is R4's formal plan for A5 step 2, A6 and R4's exit, with its exit gate (§5.4), which refines the A5
-    plan's §8 exit (R4-M35); step 2's design records go to `draft/Sketches/A5 Step 2/`. VERIFICATION names the census (2x-T1)
+    plan's §8 exit (R4-M35); step 2's design records go to `docs/archive/Sketches/A5 Step 2/`. VERIFICATION names the census (2x-T1)
     for every unit the plan marks +cen.
   - OQ2 (a): each family's design package (2a0-D, 2b-D, 2c-D, 2e-D, 2f-D (superseded by R4-M106), 2g-D) goes to the owner once, after
     its design review; its approval makes it the owner-approved design of DEC Q6 form 1 for its Binding views and form 2 for its group.
@@ -2330,7 +2330,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Superseded in part by the owner's decision of 2026-11-26 (PLAN G103 R1, census question (7) (b), option C): the Rejected item "Binding publishing the Expression Type now (option C: owner and BU scope)" no longer holds, since the owner chose it; Binding publishes a construct's Expression Type wherever SPEC 14.9.2 forms one (the Front's unit), Part 3's "Temporary" builder choice and Residual R1 go with it, and the construct exception narrows to a construct that has no Expression Type (G121 (2), past R7's exit).
   - Superseded in part by R7-M140 (the Middle's G103 builder deletion, 2026-11-28): Part 3's builder choice is deleted, not narrowed: a node Binding gave no Type that is no Error (a join no source supplied a candidate to) is held at no Type, an Error node at its consumer's expected Type (R4-M109 (b)); Residual R1 closes. Its 'wherever SPEC 14.9.2 forms one' does not include a join no source supplied a candidate to, which rests (BU-78, T1). Rule 2's construct exception stays for a construct with no published Type under an Error parent (G121 (2), past R7's exit).
 - **R4-M89 A5-F5's design package (2b-D) approved** (owner, 2026-10-21, verbatim 「推奨どおり承認 (推奨)」 to the package with OQ-F5-1 to OQ-F5-6
-  at their recommendations; R4-M74 OQ2) The package is `draft/Sketches/A5 Step 2/2b-D-package.md`. In short:
+  at their recommendations; R4-M74 OQ2) The package is `docs/archive/Sketches/A5 Step 2/2b-D-package.md`. In short:
   - err(effect) is an access in `MirBorrows` (`AccessKind` rows `EffectRead`, `EffectWrite`; three effect fact kinds); the Call's
     set is `Takes(n−1)` with no holder left out (a reading of E13 (1)(b)), the Drop's is `TakesValue`; W6; e1's code is
     `CallReservationConflict_Kd` by the A6 table's row 1 (a clarification of R4-M72's effect row); R3 issues no Loan and runs
@@ -2350,7 +2350,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     `Unsupported_Kd` registered at X-2 meanwhile. A third SPEC gap goes to the next SPEC session (the package's §4): 15.3.5's fixed
     point for projection families, which SPEC states as terminating only for Type-argument recursion.
 - **R4-M90 A5-F9's design package (2e-D) approved** (owner, 2026-10-21, verbatim 「推奨どおり承認 (推奨)」 to the package with OQ-F9-1 and OQ-F9-2
-  at their recommendations; R4-M74 OQ2) The package is `draft/Sketches/A5 Step 2/2e-D-package.md`. Units: 2e-0 (R4's own builder unit
+  at their recommendations; R4-M74 OQ2) The package is `docs/archive/Sketches/A5 Step 2/2e-D-package.md`. Units: 2e-0 (R4's own builder unit
   after 2x-E2), then G:A5-F9's 2e-1, 2e-2, 2e-3, 2e-4, 2e-5. PQ-1: 2b-6's qualified part lands as planned; its unqualified in-group and
   implicit-receiver part lands after G:A5-F9's dev merge, re-expecting the caller-owned witnesses (and any of 2b-3's tests that use
   those forms) as Binding's `Unsupported_Kd`, with a P42 row in PLAN. This amends the 2b-D package's §1.5 and 2b-6 row: 2b-8a waits for
@@ -2489,7 +2489,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     to its slot, which `HoldsRaw` walks).
 - **R4-M94 A5-F4's design package (2a0-D) approved** (owner, 2026-10-21, verbatim 「推奨どおり承認 (推奨)」 to the package with OQ-3 (a), and to
   the other questions verbatim: OQ-1 「(c) 別の BU 単位で後日 (推奨)」, OQ-2 「(a) R6-check で削除 (推奨)」, OQ-4 「(b) 条件を足す (推奨)」; R4-M74 OQ2; its PD21
-  clauses superseded by DEC Q9) The package is `draft/Sketches/A5 Step 2/2a0-D-package.md`. Units: the Binding view units 2a0-2, 2a0-3a
+  clauses superseded by DEC Q9) The package is `docs/archive/Sketches/A5 Step 2/2a0-D-package.md`. Units: the Binding view units 2a0-2, 2a0-3a
   and 2a0-3b; G:A5-F4's 2a-1a, 2a-1b, 2a-2, 2a-4 and 2a-5 (2a-3 is folded into 2a-1a); 2a0-4 and the new 2x-R15 (A5's Place steps,
   behavior-preserving). In short:
   - Rows (2a0-2): a relation is a body chain when an end, resolved at its use, is not fixed (`Binding.BodyChain`, the call test);
@@ -2541,7 +2541,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     condition (OQ-4 (a)).
 - **R4-M95 G160 and G184: raw reach and raw Origins** (owner, 2026-10-21; verbatim 「推奨の仕様で結構です。」 and 「残りの判断事項はすべて推奨どおりで確定します。」, on R4's
   exit 「案aで決定します。」, on the spelling `during self` 「OKです。」; the owner rejected the G160 plan's declaration statement, 「unsafe storage p
-  of T via loan なんて、私の言語的 許容範囲をオールト越えしている。」) The design is `draft/Changes/2026-10-21 G160 Raw Reach and Raw Origins.md` (its D1–D20,
+  of T via loan なんて、私の言語的 許容範囲をオールト越えしている。」) The design is `docs/archive/Changes/2026-10-21 G160 Raw Reach and Raw Origins.md` (its D1–D20,
   C1–C3 and units), integrated into SPEC §3.3.2, §3.8, §5 (new §5.7), §8.1.2, §8.11.4, §13.5.1, §13.5.3, §15.2–§15.6, §22.6 and
   Appendix E, with LIBRARY's `Raw.slice` row (INTEGRATED, 2026-10-21). In short:
   - Reach (D1, D2): a value carries the holders it addresses beside its Loans. `P@raw` addresses `P`'s root holder when `P` is
@@ -2590,7 +2590,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     unsound acceptances, the default pipeline keeps its verdicts until R6-check (D9), and the parser's Language errors for the new
     forms are a recorded limit (STATUS).
   - G160-4's entry supersedes R4-M36's "a raw pointer … hold[s] none", R4-M73's `Raw` bullet and A3 E16's raw clause. The G160 plan
-    (`draft/Obsolete/2026-10-21 G160 Raw Storage Kept by Declarations.md`, 完了) is answered: Q1 raw Origins, Q2 the SPEC rule
+    (`docs/archive/Obsolete/2026-10-21 G160 Raw Storage Kept by Declarations.md`, 完了) is answered: Q1 raw Origins, Q2 the SPEC rule
     above, Q3 a STATUS limit, Q4 confirmed, Q5 addresses carried by values, which removes the widening class its interim was for;
     until G160-4 the read side stays a recorded limit (its option (iii)).
   - Rejected: X-decl (the owner), K′, U, marker presence, a generic marker, integrated storage Types, an implicit
@@ -2746,7 +2746,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     relation.
 - **R4-M99 Closure calls follow the receiver rules** (integrated by R4-M123 with the owner's D1, D2 and F3) (owner, 2026-10-21, on the
   proposal written at the owner's instruction 「候補1（クロージャを受け手つき呼び出しとして定義）と候補3（派生失敗の定義）を、2c-D・2g-D の前に判断できるよう draft/Proposals
-  に提案書として書いてください。」; answers OQ-C1 (a) and OQ-C2 (a)) The proposal is `draft/Changes/2026-10-21 Closure Calls as Receiver Calls.md`.
+  に提案書として書いてください。」; answers OQ-C1 (a) and OQ-C2 (a)) The proposal is `docs/archive/Changes/2026-10-21 Closure Calls as Receiver Calls.md`.
   - Adopted: a Closure body is checked against its call receiver (SPEC 7.7.3) as an instance function's body is against its
     receiver, its environment bindings being Fields of the receiver's referent (15.6.5), so result Origins, containment (15.6.3) and
     retention (15.6.4) follow the receiver rules; 15.8.2's five-row table becomes a restatement. §7.7.2's per-call permissions, §7.7.3's
@@ -2862,24 +2862,24 @@ and migration obligations remain in force; no numeric cap changes are authorized
 - **R4-M103 Static slots for P42, layout requirements kept, lifecycle receivers' Borrows body-local** (owner, 2026-10-22, on three R4
   proposals written at the owner's instruction 「この勢いで、先ほどの新しく挙げる候補 2、4、5、6の提案書も書いてください。」; answers OQ-S1 (a), OQ-S2 (a), OQ-Y1 (d),
   OQ-L1 (b))
-  - Static slots (`draft/Proposals/2026-10-22 Static Slots for P42.md`): no SPEC change. One static slot key (SPEC 22.4.4's static
+  - Static slots (`docs/proposals/2026-10-22 Static Slots for P42.md`): no SPEC change. One static slot key (SPEC 22.4.4's static
     storage key), (Field, `TyCtxt.Erase` of the enclosing Subst), owned by `TyCtxt` and reusing the instance collector's identity
     (R5-M39, R5-M40), names a slot wherever storage, state or destruction is meant (MIR's open key, closed by `TyCtxt.Compose` at
     admission; code generation; the runtime); the Field stays the root for Loans and effects (SPEC 22.4.4). P42 starts with one
     full-process design package (Binding, MIR, A4/A5, code generation, runtime). Not adopted: the A5 plan's narrowings "static storage
     keys are never generic" and "static storage needs no shutdown cleanup". Left to the package: whether `TyCtxt.Erase` keeps unused
     enclosing arguments, which SPEC 22.4.4 says distinguish keys (H: R5-M39's null rule).
-  - Layout (`draft/Obsolete/2026-10-22 Layout Requirements on Type Parameters.md`): no change. The instance collector at `check`
+  - Layout (`docs/archive/Obsolete/2026-10-22 Layout Requirements on Type Parameters.md`): no change. The instance collector at `check`
     keeps reporting a zero-sized C-layout Field per instance (R5-M41); an intrinsic Contract stated on Type parameters (A′) is not
     adopted (locality for one record kind at the price of a narrowing and a vocabulary entry), nor the A5 plan's optional candidate;
     `OversizedLayout_Kd` stays a Language error (R5-M52, IMPL 21.1.1).
-  - Lifecycle receivers (`draft/Changes/2026-10-22 Lifecycle Receivers.md`): SPEC 15.6.5's body-local list gains "or in the receiver of
+  - Lifecycle receivers (`docs/archive/Changes/2026-10-22 Lifecycle Receivers.md`): SPEC 15.6.5's body-local list gains "or in the receiver of
     a constructor or `drop`"; the bound is the body, and SPEC 6.3.4's "Field borrows end before completion" stays a Loan rule. 2a0-D §3
     row 3 gains the receiver's part of a constructor (beside the destruction receiver's part and helper borrow, Finite), edited by
     2a0-2 (R4-M101), with the atom of BU's G160 C0c (`ReceiverSlot`; H until it lands); G161, G165 and G166 read this classification.
     Not adopted: a unified "lifecycle receiver" definition (editorial, with rule-drift risk).
 - **R4-M104 A Loan conflict caused only by Refuted relations (W)** (owner, 2026-10-22: 「P2は、W：個別規則に決定します」; the proposal
-  `draft/Changes/2026-10-21 Failures Caused Only by Other Failures.md`; integrated by R4-M122 with the owner's read-through clause)
+  `docs/archive/Changes/2026-10-21 Failures Caused Only by Other Failures.md`; integrated by R4-M122 with the owner's read-through clause)
   - Adopted for SPEC 15.6.5 (cited from 14.8.3 and 15.8.2), the proposal's sentence: "A Loan conflict on the Loan of a Borrow whose
     finite Origin Refuted chains carry to fixed Origins is caused only by the Refuted relations of those chains (23.1.2) when every
     value that carries the Loan and may be used after the access is the result or storage the body does not own and received the
@@ -2909,7 +2909,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     R26-borrow's `DefaultArgumentBorrow_Kd` is derived from the Refuted relation.
 - **R4-M105 Raw pointer rules left open by G160** (owner, 2026-10-22, verbatim 「以下で決定します」 with OQ-R1 「(a) 逆参照を通らない 書き込みは null だけ許す」,
   OQ-R2 「(a)」, OQ-R3 「(b) Warning」 and OQ-R4 「(a) drop で解放する Field への Information の診断」; the proposal
-  `draft/Changes/2026-10-22 Raw Pointer Rules Left Open by G160.md`)
+  `docs/archive/Changes/2026-10-22 Raw Pointer Rules Left Open by G160.md`)
   - OQ-R1 (a), SPEC 5.7 "Writing a Field": a write through a dereference gives a `during self` layer the Origin that reading it
     there gives; through no dereference, except through `self` in the Type's constructors and `drop`, the Place admits reads,
     shared borrows and `null` writes only; every other write (a `static` source included), an exclusive borrow (also in
@@ -2943,7 +2943,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
 - **R4-M106 Abstract calls reach by paths** (owner, 2026-10-22: the direction, verbatim 「推奨の通り修整し、bの移行方法で進めます。正式な変更案を書き、独立レビューにかけて下さい」;
   the adoption, verbatim 「Q1 (a) P12も削除、Q2 (a) CallEffectConflict_Kdを廃止、で採択します。提案をdevにコミット・pushしてください。」; and, verbatim
   「この計画書を採用し、処理してください。3回の独立レビューに通っています。処理の流れは、推奨の通りでOKです。」; its PD21 due states superseded by DEC Q9) The proposal is
-  `draft/Changes/2026-10-22 Abstract Calls Reach by Paths.md`, integrated into SPEC by unit U0 (INTEGRATED, 2026-10-22).
+  `docs/archive/Changes/2026-10-22 Abstract Calls Reach by Paths.md`, integrated into SPEC by unit U0 (INTEGRATED, 2026-10-22).
   - Adopted: an abstract call (a requirement call without a known concrete callee, a call through a Callable-constrained value, a
     dynamic virtual call) reaches what a concrete call reaches: the Places reachable by path from its inputs (SPEC 15.6.2), the Loans
     its published contract lets its results and writable storage keep (15.6.4, with 15.6.3's descent) and its environment effects
@@ -3319,7 +3319,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     every fixed source (Ft·F tests).
 - **R4-M115 Type identity by structural decomposition (proposal B) in SPEC** (owner, 2026-10-23, verbatim:
   「proposal B を Q1〜Q7 の推奨どおり（Q1 本案、Q2 入れない（§8.5.5 の改訂として別に扱う）、Q3 採用、Q4 本案、Q5 採用、Q6 採用、
-  Q7 経路等式を残す）採択します。R4 で SPEC へ取り込んでください（独立レビューつき）。」; `draft/Changes/2026-10-22 Type Identity by
+  Q7 経路等式を残す）採択します。R4 で SPEC へ取り込んでください（独立レビューつき）。」; `docs/archive/Changes/2026-10-22 Type Identity by
   Structural Decomposition B.md`, INTEGRATED 2026-10-23) SPEC §8.2.3 states B's section 3: Type identity is one relation from its grounds
   (premises, the Constraints `T is C` supplies
   for every projection a query needs, completed bindings), closed under replacement and the decomposition of constructed Types with one
@@ -3532,7 +3532,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
 - **R4-M122 Rule W in SPEC 15.6.5, a read through a reference counted as a Copy; 14.8.3 and 15.8.2 cite it** (owner, 2026-10-24,
   verbatim answers to two questions: 「(a) 今、W だけで開く (推奨)」, this SPEC session holds W alone, and
   「(a) SPEC の W の文に書く (推奨)」, the reading the prototype round needed is one clause of W's sentence; R4-M104's proposal,
-  now `draft/Changes/2026-10-21 Failures Caused Only by Other Failures.md`, closed as 取り込み済み)
+  now `docs/archive/Changes/2026-10-21 Failures Caused Only by Other Failures.md`, closed as 取り込み済み)
   - SPEC 15.6.5, a paragraph after the sentence on locals: "A Loan conflict on the Loan of a Borrow whose finite Origin Refuted chains
     carry to fixed Origins is caused only by the Refuted relations of those chains (23.1.2) when every value that carries the Loan and
     may be used after the access is the result or storage the body does not own and received the Loan only as the borrow or a Copy or
@@ -3572,7 +3572,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   Origin** (owner, 2026-10-25, verbatim answers to the questions after 2x-P7: D1 「(a) §7.7.2 の許可で決める (推奨)」,
   D2 「(a) 本体局所の源に限る (推奨)」, timing 「(a) 今開き、2c-D の設計と並行 (推奨)」, F3 「以下で決定します。(b) BU-28 を SPEC の読みにする（元の
   Origin）: 借り直しの子が親と同じ長さを持てる、と SPEC を直します。」; R4-M99's proposal, now
-  `draft/Changes/2026-10-21 Closure Calls as Receiver Calls.md`, closed as 取り込み済み)
+  `docs/archive/Changes/2026-10-21 Closure Calls as Receiver Calls.md`, closed as 取り込み済み)
   - SPEC 15.8.2, a paragraph before the table: R4-M99's sentence ("A Closure body is checked against its call receiver (7.7.3) as an
     instance function's body is against its receiver: its environment bindings are Fields of the receiver's referent, so its result
     Origins, containment (15.6.3) and retention (15.6.4) follow the receiver rules."), then "Each environment binding's permissions stay
@@ -3678,7 +3678,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
 - **R4-M126 A5-F7's design package (2c-D) approved: Closure calls as receiver calls in the existing owners** (owner, 2026-10-25;
   superseded in part by R4-M148 and R4-M152; verbatim answers: OQ-F7-1 「(a) すべて承認 (推奨)」, OQ-F7-2 「(a) 削除する (推奨)」, OQ-F7-3 「(a)
   メソッドと同じ規則 (推奨)」, on the review groups 「(a) 単独で入れる (推奨)」 (D-10, with AB-2's adaptation), on the implementers 「0c だけ BU (推奨)」
-  (confirmed in R4's dialog: 「はい、そのとおり」); R4-M74 OQ2, plan PD5) The package is `draft/Sketches/A5 Step 2/2c-D-package.md`.
+  (confirmed in R4's dialog: 「はい、そのとおり」); R4-M74 OQ2, plan PD5) The package is `docs/archive/Sketches/A5 Step 2/2c-D-package.md`.
   Implementers: R4 for every unit but 0c (2c-4), which is BU's. In short:
   - Rule (R4-M99, R4-M123): a Closure body is checked against its call receiver ρ (`ClosureValueSlot`'s atom) as a method body is
     against `self`. A walk that reaches an environment binding through a layer stored in it meets ρ (BU-27's C3, G6); a nested bare
@@ -4272,7 +4272,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Rule: a test that asserts an old rule keeps its default-pipeline assertion under `[Trait("OldRule", …)]` with a comment naming the
     rows and the SPEC rule (R4-M50), and asserts its MIR target side through `MirTargetSide.Check`: the MIR side of
     `MirDifferenceLedger.Sides` (Binding's and the MIR's Error records), each record at its exact subject span. The trait value is
-    R4-M50's revision item, or `ledger:<hash>:<line>` for an old verdict no `draft/INTEGRATED.md` item names: the ledger hash of the
+    R4-M50's revision item, or `ledger:<hash>:<line>` for an old verdict no `docs/archive/INTEGRATED.md` item names: the ledger hash of the
     test's compilation (`MirDifferenceLedger.Hash`, extracted from the ledger's `Write`) and the 1-based line of the record one side
     has and the other lacks. The key names no code, so a code change leaves it; `Check` on the analyzed compilation asserts that the
     key names such a line, and a theory carries one trait per ledger row. A test whose own compilation is out of reach (a native
@@ -8432,7 +8432,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
 
 - **PR-1 Place results removed; a subscript follows its selected call's reference** (2026-10-16, owner approved the removal, its timing
   before R6 and the D5 exception for it; proposal [Place Result
-  Removal](../../draft/Changes/2026-10-16%20Place%20Result%20Removal.md)).
+  Removal](../archive/Changes/2026-10-16%20Place%20Result%20Removal.md)).
   - Adopted: a function result is a Type (SPEC 7.1). `index` returns `ref/Element during self` and `indexUniq`
     `uniq/Element during self`; `receiver[key]` through a conformance designates the referent of the reference the
     selected call returns (SPEC 4.7.1), and a written `index`/`indexUniq` call is an ordinary call returning that
@@ -9268,7 +9268,7 @@ resumed by R4-M86 (2026-10-20).
 amended by R7-M178: it also carries a Callable effect bound's answer, whose Unknown over cut rows is the declaration's refusal (L);
 amended by R7-C5 r3 (PLAN G207): a conformance's own parts (CheckConformance with its ancestors, R7-M258) are one scope, whose limits settle at
 its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split lands with its first reader, Owned's summary of an owner-proven argument (c15), mapped exactly since G201's fix (R7-M220); F3, F4, the core reduction, ExcludesTransferable and the PairU site stay Transferable's (2b-4) under R4's Q1. This corrects a statement already wrong before R7-C6 b: an owner-proven projection or pair target already mapped to itself, so the site was reachable for Owned on valid programs (R7-C6 b's c13n and c15p))
-  (2026-10-21; A5 step 2 plan 2b-4a under R4-M89 (OQ-F5-2 (b), OQ-F5-3 (a)), the contract of `draft/Sketches/A5 Step
+  (2026-10-21; A5 step 2 plan 2b-4a under R4-M89 (OQ-F5-2 (b), OQ-F5-3 (a)), the contract of `docs/archive/Sketches/A5 Step
   2/ComponentSummaryPrototype.md` revision 3; PLAN G174; DEC Q6 form 1) The per-declaration component summary is a canonical component
   (`Binding/Binding.ComponentSummaries.cs`, its contract at the file's head): for each struct or enum, what its storage adds, in its
   own formals, to an instance's Owned beyond the instance's Type and Origin arguments (SPEC 15.2.3, 15.3.5): ExcludesOwned
@@ -9880,7 +9880,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
 
 - **BU-29** (superseded in part by BU-59: the staging of `SourceState` and of a source check's `UnderCheck`, and the reason for
   staging `Completion`; by R7-M20: the staging of `Completion` to C3) (2026-10-23; PLAN G170 unit C2, bu30, under PlanB C and C1's
-  owner-approved contract, `draft/Sketches/G170/C1/C1-design.md` §5 and §8; Q6) `Binding.ContractSolver` owns premise derivation and
+  owner-approved contract, `docs/archive/Sketches/G170/C1/C1-design.md` §5 and §8; Q6) `Binding.ContractSolver` owns premise derivation and
   evidence availability (SPEC 8.3, PlanB §4.1), R7's Contract-solver premise responsibility brought forward.
   `Supply(proposition, view)` answers `Evidence` (`Positive`, `Negative`, `Invalid`) under the `EvidenceView` that `ViewOf(scope)`,
   the one derivation point, gives; at C2 it is ProveProposition's walk over the existing environments, moved unchanged and read by
@@ -12199,7 +12199,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     fixed before any evidence is judged in its split cases instead; temporary, removed with PLAN G886 (R).
 
 - **BU-81 HIR publication is eager at the end of each Final pass; R7 writes inline** (2026-11-02; R6-check H1a, behavior-preserving;
-  the owner's Q8 approval 「Q8を承認」, R5-M23, design `draft/Sketches/R5 Step 0/Q8-design-2.md` D9 and `Q8-package.md` §3.7; H0's
+  the owner's Q8 approval 「Q8を承認」, R5-M23, design `docs/archive/Sketches/R5 Step 0/Q8-design-2.md` D9 and `Q8-package.md` §3.7; H0's
   division, R5-M182) Refines R2b-D2 ("lazily, at most once per Binding pass").
   - `Binding.Check` (`Binding.Check.cs`) is three steps: the failure producers (the Final prologue: definition obligations,
     specification links, needed conformance paths and capability sites, derived uses; per node: a failed called declaration, the
@@ -12275,7 +12275,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     found case set.
 
 - **BU-85 Binding judges its obligations at Final; no obligation reaches Analysis unjudged** (2026-11-03; R6-check H1b, H0b-13 of
-  `draft/Sketches/R6-check/H0b-flip.md`, BU's answer BU-5; H0's division, R5-M182)
+  `docs/archive/Sketches/R6-check/H0b-flip.md`, BU's answer BU-5; H0's division, R5-M182)
   - The reason is H1b's census. Over the test suite, the corpus, the library and the harnessed milestones, no obligation reached the
     old non-relation branch (`UnprovenConstraint_Kd`) under complete Binding.
   - `Binding.Obligations` owns the obligations: their record (`AddObligation`), the length verification and the Final pass's
@@ -12345,7 +12345,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Amended by R7-M191 (R7-P7b-2 commit 2): a fourth kind, `OriginsAlone` (the bullet there); temporary, removed with G443's unit.
 
 - **BU-84 TransferRequired is judged in Binding** (2026-11-03; superseded in part by R5-M185; R6-check H1; the owner's Q8 approval
-  「Q8を承認」, R5-M23, design `draft/Sketches/R5 Step 0/Q8-package.md` §3.7 and `Q8-design-2.md` §2.7; H0's division, R5-M182; Q14's runs 1
+  「Q8を承認」, R5-M23, design `docs/archive/Sketches/R5 Step 0/Q8-package.md` §3.7 and `Q8-design-2.md` §2.7; H0's division, R5-M182; Q14's runs 1
   and 2)
   - Subject source and owner: `Binding.Transfers`. After a Final pass's publication (BU-81's seam), `CheckTransfers` scans each
     module's published Op, Adjust and PlaceShape rows once (0 B). S1 is a written Place in a value Op whose Adjust is `Move` and
@@ -12412,7 +12412,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     records nothing; PLAN G1837), a labeled nested selection, a kept operand source, and a literal's elements (PLAN G1836).
   - Rejected (r1.2): S4 reading its Error call's record or failure to skip the Place it names (F's I2D2-28 (i): another check's record read afterwards; it also loses a part the record does not name, P-two); failing the named Place (I2D2-28 (ii): the failed Place publishes a fact-less record of its own); a row or ResultContext state of the Places a call named (a second representation of the record's fact, a state steering S4); the call resting on its Place for S4 to record (a second copy of S4's domain at the call; it moves the record's node and, at a prepared root, its code).
 - **BU-88 The validator's Copy rule** (2026-11-03; R6-check Q8-3, after H1, BU-84; the owner's Q8 approval, R5-M23, design
-  `draft/Sketches/R5 Step 0/Q8-package.md` §3.9; H0's division, R5-M182)
+  `docs/archive/Sketches/R5 Step 0/Q8-package.md` §3.9; H0's division, R5-M182)
   - Rule and owner: `MirValidator`, the builder's one validator (`MirValidator.Rvalues.cs`, the operand visitor's `Operand`). A `Copy`
     operand of a known Type is valid iff the body definition's Copy facts hold for it (`TyCtxt.Copies(body.Key.Decl).Copy(type)`):
     Binding's proof under the body definition's premises. The validator proves nothing and has no fallback. A finding is `MirViolation.Operation` (an operand its
@@ -12603,7 +12603,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     signature.
 
 - **BU-94 The position row is what an argument position is to its call** (2026-11-05; G216 (a) U1, the Position Rows proposal
-  `draft/Proposals/2026-11-03 G216 (a) Position Rows.md` §4-§6; the planning session's design `artifacts\verify\g216a-oracle\
+  `docs/proposals/2026-11-03 G216 (a) Position Rows.md` §4-§6; the planning session's design `artifacts\verify\g216a-oracle\
   U1-design.md`; behavior-preserving) SPEC 10.5.1, 14.9.2 step 2, 15.6.4 step 3. Amends R4-M164's store.
   - Representation: `PositionRow(Argument, Parent, Part, Kind, Pattern, Contribution)` (`Binding.ArgumentKinds.Rows.cs`). A root
     row per argument of each candidate replaces the `Contribution[]` value with its stride, lifetime and writers: `CallEvaluation.Rows`
@@ -21427,7 +21427,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
 ## R5 and R6 (adopted 2026-10-18)
 
 The owner's answers to the plan's questions OQ1–OQ17, given on 2026-10-18 and relayed by the R4 planning session. "Plan"
-is the [R5 and R6 Implementation Plan](../../draft/Changes/2026-10-17%20R5%20and%20R6%20Implementation%20Plan.md); its
+is the [R5 and R6 Implementation Plan](../archive/Changes/2026-10-17%20R5%20and%20R6%20Implementation%20Plan.md); its
 unit and decision names (S1, E2, PD12) are used as there. Each planning-session decision PD1–PD32, component and temporary
 structure is recorded here by the unit that first implements it.
 
@@ -21644,7 +21644,7 @@ structure is recorded here by the unit that first implements it.
   precondition or failure (the `Int128` minimum is correct at every width without a branch).
 - **R5-M18 The R5 design package S2–S4** (owner, 2026-10-18; OQ4, R5-M1;
   「S2〜S4パッケージを承認します。X33は(a)、GenerationFailed_Kdの後継はArtifactPublicationFailed_Kd、F11はX30′のとおりで進めてください。」;
-  amended by R5-M160, R5-M165 and R5-M167) The step-0 package in `draft/Sketches/R5 Step 0/` — `K-package.md` (S2),
+  amended by R5-M160, R5-M165 and R5-M167) The step-0 package in `docs/archive/Sketches/R5 Step 0/` — `K-package.md` (S2),
   `F-package.md` (S3) and `C-package.md` (S4), with `S2-S4-decisions.md` governing where they differ (X1–X37) — is the
   owner-approved design under which R5's units take one design and one review (DEC Q6 form 1) and the groups it names share
   one review (form 2): G:K-core (K1, K3, K4a, K4b), G:K-edges (K5, K7, K10a, K13b), G:K-capability (K9a, K9b, K13a), G:compare
@@ -21769,7 +21769,7 @@ structure is recorded here by the unit that first implements it.
     selected call's receiver is projected by `ProjectReceiver` from the core's base path. The core's callers are `ProjectReceiver`
     (the call's `ConstraintScope`) and `TyCtxt.Witness`.
 - **R5-M23 The R6-check prerequisite package Q8** (owner, 2026-10-18: 「Q8を承認」, answering the request to approve the package
-  with Q8-6 and Q8-7 as proposed; OQ10, R5-M1) `draft/Sketches/R5 Step 0/Q8-package.md` with `Q8-decisions.md` (Q8-1a–Q8-8) is
+  with Q8-6 and Q8-7 as proposed; OQ10, R5-M1) `docs/archive/Sketches/R5 Step 0/Q8-package.md` with `Q8-decisions.md` (Q8-1a–Q8-8) is
   the owner-approved design of DEC Q6 form 1 for Q7, Q16, Q17, Q21 and H1a, and of form 2 for the lint group G:L (Q9–Q12); H1
   and the validator rule take it with the final review in G:R6-check-flip. The owner approved with it Q8-6 (one renderer: the
   Semantics-case formatting moves into Binding beside `FailingCaseNote` and serves both forms; the old Analysis calls it until
@@ -23725,7 +23725,7 @@ structure is recorded here by the unit that first implements it.
     bodies (PD3); a MIR box for large environments (held MIR; IMPL leaves layout to the backend); a `MonoKind` per runtime routine.
   - Superseded by R5-M108 (C5c): the adapter entry under its source's own signature, ruling Q3's descriptor-arity test and the temporary
     structure above (an adapter item is keyed also by its erased target Function Type and its entry defined under that Type's signature).
-  - Amended (2026-10-31, G182 U1; option A of `draft/Sketches/R5/G182-design.md` revision 1): the Function glue calls the drop entry at
+  - Amended (2026-10-31, G182 U1; option A of `docs/archive/Sketches/R5/G182-design.md` revision 1): the Function glue calls the drop entry at
     the address of a copy of the environment word, a slot of its entry block, not at the Function value's address, which escaped into
     every non-inlined drop and kept the value's table store, its table and an entry no call reached at O2. The signature is unchanged
     (`DropGlue.Parameters`, one destruction signature), and an inline environment's glue stays its drop entry; under A it destroys a copy
@@ -25582,7 +25582,7 @@ structure is recorded here by the unit that first implements it.
   - Amended by R5-M160 (G4): the rollback lane's refusal of an exclusive borrow below a diverging key ended with the old generator's
     selection; MIR code generation runs those forms.
 - **R5-M160 The R5 scaffolding removed (R6-gen G4)** (2026-10-30, plan §4.9 row G4, PD4, PD10, OQ9; R5-M152 S6 and S7; design
-  `draft/Sketches/R6-gen/G4-design.md` with rulings Q-P1 to Q-P6; under R5-M18, R5-M156 and R5-M158; G:R6-gen-del)
+  `docs/archive/Sketches/R6-gen/G4-design.md` with rulings Q-P1 to Q-P6; under R5-M18, R5-M156 and R5-M158; G:R6-gen-del)
   - Rule: the code generator selection ends, and with it G3's rollback (S6). Removed: `KIMI_CODEGEN`, `CompilerCodegen`,
     `Compilation.DefaultCodegen`, `Codegen` and `CodegenOf`, the ` [codegen legacy]` marks, the test manifest's `codegen` rows and
     `verify.ps1 -Codegen`.
@@ -25662,7 +25662,7 @@ structure is recorded here by the unit that first implements it.
     R5-M158 and R5-M160.
   - Amended by R5-M162 (G7): the zeroed rows' members are deleted; the rows stay at limit 0 until G10's zero-reference rows.
 - **R5-M162 The old generator's driver, lowering, plans and instance machinery deleted (R6-gen G7)** (2026-10-30, plan §4.9 row G7, §5.1
-  M4 and M8; R5-M152 S7; design `draft/Sketches/R6-gen/G7-design.md` with rulings Q1-Q8; under R5-M5, R5-M88, R5-M160 and R5-M161;
+  M4 and M8; R5-M152 S7; design `docs/archive/Sketches/R6-gen/G7-design.md` with rulings Q1-Q8; under R5-M5, R5-M88, R5-M160 and R5-M161;
   G:R6-gen-del)
   - Rule: a component goes with its last caller (S7). Deleted: `LlvmEmitter*`, `BodyLowering*` (37 files), `GenericStoragePlan*`,
     `ObjectGenerationPlan`, `VirtualGenerationPlan`, `DefaultGenerationPlan`, `CompilerFunctionAdapters` and `NumericArithmetic`
@@ -25716,7 +25716,7 @@ structure is recorded here by the unit that first implements it.
     and the entry-point row's Emission half. `LegacyRuntimeHelpers` waits for R8; the Emission failure-string row stays at 0 over the
     surviving files (M8).
 - **R5-M163 The old Emission's physical IR layer deleted (R6-gen G8)** (2026-10-31, plan §4.9 row G8, §5.1 M4; R5-M152 S7; design
-  `draft/Sketches/R6-gen/G8-design.md` with rulings Q1-Q4; under R5-M5 and R5-M162; G:R6-gen-del)
+  `docs/archive/Sketches/R6-gen/G8-design.md` with rulings Q1-Q4; under R5-M5 and R5-M162; G:R6-gen-del)
   - Rule: a component goes with its last caller (S7). G8a deletes `EmissionModule` (with `EmissionOpcode`, `EmissionOperandKind`,
     `ArithmeticCheckKind`, `SliceShape` and the instruction records), `LlvmModuleWriter*` (16 files), `AggregateLayout` and
     `AggregateLayoutPool`, `FunctionAbiPool`, `WindowsLowering` and `StaticScalarEntry`: 21 files, 3,746 lines, which since G7
@@ -25759,7 +25759,7 @@ structure is recorded here by the unit that first implements it.
     `C/Emission` keeps the toolchain identity (`ToolchainIdentity.cs`) with the toolchain and publication files until R9.
   - Amended by R9-M6: the toolchain and publication files are `src/Kimi/Build`'s (namespace `Kimi.Build`).
 - **R5-M164 Emission-only Binding members deleted (R6-gen G9a)** (2026-10-31, plan §4.9 row G9, R5-M18's G9a/G9b split; design
-  `draft/Sketches/R6-gen/G9-design.md` with rulings Q1-Q10; under R5-M162; G:R6-gen-del)
+  `docs/archive/Sketches/R6-gen/G9-design.md` with rulings Q1-Q10; under R5-M162; G:R6-gen-del)
   - Rule: a member goes with its last reader (S7). Deleted, each without a reader in `src`, `tests` or `src/Benchmark` since G7:
     `Binding.IsInapplicableVirtualBody`, `ImplementationContext`, `IsVerifiedSpecialization`, both `SameModuloOpenOrigins`
     overloads, `AdtDef.IsOrInherits` and `KimiLibraryCatalog.IsArrayOperation` (the last two from R5-M162's list).
@@ -25774,7 +25774,7 @@ structure is recorded here by the unit that first implements it.
     R5-M28 (`DictionaryStorageCall`'s callee) and R5-M162 (G9's list).
 - **R5-M165 Publication records its failure; `GenerationFailed_Kd` and the out-string adapters removed (R6-gen G9b)** (2026-10-31, plan
   §4.9 row G9, §5.4 item 5; R5-M18's G9b with the owner's choice of `ArtifactPublicationFailed_Kd`; design
-  `draft/Sketches/R6-gen/G9-design.md` with rulings Q4-Q9; under R5-M64 and R5-M162; G:R6-gen-del)
+  `docs/archive/Sketches/R6-gen/G9-design.md` with rulings Q4-Q9; under R5-M64 and R5-M162; G:R6-gen-del)
   - Rule: publication owns its failure (R5-M64 rejected reporting it in `Generate`). `EmissionArtifacts.Publish` records, replacing the
     Emission partition's records as a generation does, at the project: `ArtifactPublicationFailed_Kd` (Input, "The build artifacts cannot
     be published"), its cause as a note (the Input precedent of `ProjectPreparationFailed_Kd` and `SourceReadFailed_Kd`; typed facts are a
@@ -25831,7 +25831,7 @@ structure is recorded here by the unit that first implements it.
     「承認します。」 (2026-10-31), as R5-M127 confirmed the previous one.
 - **R5-M167 R6-gen's exit gate item by item; the owner's review of the exit's exceptions and Transitional declarations (G11)** (owner,
   2026-10-31, verbatim 「R6-gen の出口も、推奨の内容でお願いします」 on G11's table; plan §4.9 row G11, §5.4, OQ17 (c); design
-  `draft/Sketches/R6-gen/G11-design.md`; under R5-M148, the model, R5-M152 and R5-M156 to R5-M165)
+  `docs/archive/Sketches/R6-gen/G11-design.md`; under R5-M148, the model, R5-M152 and R5-M156 to R5-M165)
   - The owner approved the table as recommended (`artifacts/benchmarks/r6-gen-exit/exceptions-and-transitional.md`, 18 rows; 100
     declarations at `25570bb00`: "R6" 51, "R6-check" 9, "R7" 12, "R8" 28, "R6-gen" 0): row 12, D5's Emission half ends at this exit,
     its Analysis half and exceptions continuing to R6-check (ARCH; R4-M35's amendment); row 13, R5-M7's shared-file hold protocol
@@ -25839,7 +25839,7 @@ structure is recorded here by the unit that first implements it.
     are lasting names, no attribute (R5-M18's amendment); row 15, option (B): the five `.ll.in` templates move to `Backend/`, beside
     their readers `LlvmModuleText` and `LegacyRuntimeHelpers.Formatting` (P11-P12's LLVM text), and the toolchain, publication and
     profile files stay in `C/Emission`, P13's build boundary, which R9 moves out of the compiler, so nothing moves twice (R5-M163's
-    amendment); row 18, draft/Design/LLVM_OPTIMIZATION.md §6.1 and P34_REMAINING (at 4fb6fcdb1) are in scope and name the code that exists. The other rows stand.
+    amendment); row 18, docs/archive/Design/LLVM_OPTIMIZATION.md §6.1 and P34_REMAINING (at 4fb6fcdb1) are in scope and name the code that exists. The other rows stand.
   - The template comment (G11c, option (a)): `WindowsRuntime.ll.in` line 18 names `RuntimeAbi`, line 1 the Backend's #0 profile; they
     named the deleted `WindowsLowering` and the emitter in every generated module, where G10's `*.cs` rows cannot see them. A declared
     `.ll` text change.
@@ -25883,7 +25883,7 @@ structure is recorded here by the unit that first implements it.
     each to the next unit changing its files (R6-gen ended without one): G157 (7), (17), (25)'s cache, (26), (28), (29)'s `Use`,
     (30), (37), (38), (40), (43), (44), (46) and (50), G153, G289 (4) and LN (whose old-generator copy, `ObjectGenerationPlan.WriteKey`,
     went at G7); G158 (1) and (2) to BU after the exit. G157 (34), the old generator's defect, closed by G7 as (22). BU's G147 (2),
-    G158 and G300 restate their old-generator outcomes as history or the current fact. draft/Design/LLVM_OPTIMIZATION.md §4 (`:638`) still names
+    G158 and G300 restate their old-generator outcomes as history or the current fact. docs/archive/Design/LLVM_OPTIMIZATION.md §4 (`:638`) still names
     `EmissionInstruction`, outside row 18's §6.1: an open item (PLAN G336).
   - Amends, each with its amendment line: R4-M35 (D5's Emission half), R5-M18 (the Emission names), R5-M148 (the hold protocol) and
     R5-M163 (the folder).
@@ -26499,7 +26499,7 @@ structure is recorded here by the unit that first implements it.
     record; the base only the latter); no lasting test, since no program makes generation throw without a production seam (R5-M175).
 - **R5-M182 R6-check's design H0 (OQ11)** (2026-11-02, the owner, verbatim 「1承認します 2はい 3はい」 answering the approval of H0, O-1 and O-2;
   under R4-M35, R5-M1 and Q13)
-  - Design: `draft/Sketches/R6-check/H0-design.md` with parts H0a, H0b and H0c is the owner-approved design for H1-H5 and the order of
+  - Design: `docs/archive/Sketches/R6-check/H0-design.md` with parts H0a, H0b and H0c is the owner-approved design for H1-H5 and the order of
     H6-H15. Division (the owner, 2026-11-02): R5 leads R6-check, R4 owns the MIR side, BU the Binding side.
   - Groups: G:R6-check-flip (H1, H1b, Q8-3, H5 with H6: one branch, one group review, one merge, after H1a, Q8-6, H3 and H4); G:check-tests
     (H10a, H8a-c); G:check-del (H7, H9, H10b, H11, H12, H14). H7 waits for G157 (1)'s fix (BU-4).
@@ -26728,8 +26728,8 @@ structure is recorded here by the unit that first implements it.
     check (R5-M185); an inexact body that reaches generation is `InternalInvariant_Kd` (R5-M96's amendment). Supersedes R5-M4's
     step 2.
 - **R5-M188 The ledger harness ends; the test MIR side reads the publisher's rows (R6-check H10a)** (2026-11-05, R5; design
-  `draft/Sketches/R6-check/H10a-design.md` revision 1 with §9's fixes, two design reviews) Major. Amended in place by R6-check H8a
-  (2026-11-05, R5's ruling on its OQ1; design `draft/Sketches/R6-check/H8a-design.md` D4) before the entry landed: `LegacyRecords`.
+  `docs/archive/Sketches/R6-check/H10a-design.md` revision 1 with §9's fixes, two design reviews) Major. Amended in place by R6-check H8a
+  (2026-11-05, R5's ruling on its OQ1; design `docs/archive/Sketches/R6-check/H8a-design.md` D4) before the entry landed: `LegacyRecords`.
   - The difference ledger (R4-M17) ends: its observer, compared set, matcher, aggregation, classification table and tests, and
     `Compilation.Analyzed`. Nothing classifies against it since H5 (D-c2); the last ledger is the last window's before H10a's merge, W-17's `shared-base/382126932/mir-diff/`. The difference categories (a)–(e) stay defined (COMPILER_ARCHITECTURE).
   - The test MIR side is `MirTargetSide.MirSide`: after `Analyze`, Binding's records without the twins, then
@@ -26747,7 +26747,7 @@ structure is recorded here by the unit that first implements it.
       `MirSide` (the group's one record pin, 79 call sites), and the MIR's (requirement, code, analysis) pairs of R4-M67 with
       `BindingComplete` move to their one reader, `MirCensusTest`.
 - **R5-M189 The old ownership analysis ends; the control-flow analysis follows at H10b-2 (R6-check H10b)** (2026-11-05, R5; design
-  `draft/Sketches/R6-check/H10b-design.md` revision 1 with BU's review) Major.
+  `docs/archive/Sketches/R6-check/H10b-design.md` revision 1 with BU's review) Major.
   - Split: H10b deletes 47 of the 48 files of `C/Analysis` (the old ownership analysis), its transitional entry
     (`Compilation.AnalyzeLegacyOwnership` with `ownership` and `legacyAnalyzed`; `InvalidateOwnership`, which only clears the MIR, is
     `InvalidateMir`) and every member only they read. **H10b-2** deletes `ControlFlowAnalysis.cs`, `Compilation.AnalyzeControlFlow`,
@@ -26786,15 +26786,15 @@ structure is recorded here by the unit that first implements it.
   - H7 moves to R7, a postponed removal: Binding's two closed-form capability gates (`Binding.Operators.cs`' wide division,
     `Binding.Conversions.cs`' wide float conversion) stay until A3b sees every operation: PLAN G121's operand residuals (an operation
     under a parent Binding rejects is never built) and R7-O3 (a body for a constructorless layer's Field initializers, PLAN G215).
-    H7's probes on dev `4862b9fc7` (`draft/Sketches/R6-check/H7-probes.md`): deleting them accepts such an initializer (an acceptance
+    H7's probes on dev `4862b9fc7` (`docs/archive/Sketches/R6-check/H7-probes.md`): deleting them accepts such an initializer (an acceptance
     move) and loses the operation's independent `Unsupported_Kd` under a rejected parent, an annotated `let` whose Type mismatches
-    included (SPEC 23.1.2; Q13). Design: `draft/Sketches/R6-check/H7-design.md`.
+    included (SPEC 23.1.2; Q13). Design: `docs/archive/Sketches/R6-check/H7-design.md`.
   - `BaseReferenceKoto.BasePath`, a Binding fact stored on syntax that CR-A7's count missed, is the 38th member of R5-M9's postponement:
     H14 ends its Parsing read and tags it `[Transitional("R7")]`.
   - Rejected: deleting the gates now with both moves named (an unimplemented form accepted silently and independent records lost on
     ordinary programs, to remove a 12-line duplicate rule); reading the lost records as dependent (HIR never built the operation, so
     A3b reads no failed input).
-- **R5-M191 The pipeline switch ends (R6-check H12)** (2026-11-05, R5; design `draft/Sketches/R6-check/H12-design.md` revision 0 with
+- **R5-M191 The pipeline switch ends (R6-check H12)** (2026-11-05, R5; design `docs/archive/Sketches/R6-check/H12-design.md` revision 0 with
   R5's rulings §6) Major.
   - Rule: MIR is the only pipeline, so nothing remains to select. Removed: `Compilation.Switch.cs` whole (`DefaultPipeline`,
     `Pipeline`, `PipelineOf`, `CompilerPipeline`, the five `[Transitional("R6")]` declarations, and `CompilerIdentity`), the test
@@ -26820,7 +26820,7 @@ structure is recorded here by the unit that first implements it.
     with `Compilation.Switch.cs`; R5-M156's `KIMI_PIPELINE=mir` "until H12"; R5-M160's `KIMI_PIPELINE` and `PipelineSwitchTest`
     loops "until H12", which H12 fulfils; R5-M182's H12 row (its size).
 - **R5-M192 The Binding members only the old analysis read end; H11 splits at R4-M108's twins (R6-check H11a)** (2026-11-05, R5;
-  design `draft/Sketches/R6-check/H11-design.md` revision 1) Major.
+  design `docs/archive/Sketches/R6-check/H11-design.md` revision 1) Major.
   - Split: H11a deletes every Binding member only the old analysis read, behavior-preserving, and adds the `src/Kimi` zero-reference
     row over H10b's names. H11b carries out R4-M108's list (the twins, the fit-failure gate, verdict-independent non-call rows) with
     R4-M111's `IsTwinRecord` and MirSide's filter, in its own design with probes, since it changes published records; its entry
@@ -26850,10 +26850,10 @@ structure is recorded here by the unit that first implements it.
     fixed" and 「Aでお願いします」); its twin-pair gate stopped commit (0) on pr1 and en1. Named exceptions to R7: R4-M108's twins
     (`IsTwinRecord`, retagged `[Transitional("R7")]`, and `MirTargetSide.MirSide`'s filter), OriginRecoveryTest's two pins, D-1
     (binder widening) and D-2 (a resting InvalidOrigin masks a later failure); the owner's G1 approval travels with H11b. The
-    "Superseded in part" lines on R4-M108 and R4-M111 are this amendment's. Evidence: `draft/Sketches/R6-check/H11b0-design.md`,
+    "Superseded in part" lines on R4-M108 and R4-M111 are this amendment's. Evidence: `docs/archive/Sketches/R6-check/H11b0-design.md`,
     `H11b-design.md`.
 - **R5-M193 The Koto semantic-slot reads outside Binding end (R6-check H14)** (2026-11-05, R5; design
-  `draft/Sketches/R6-check/H14-design.md` revision 1, an independent design review ACCEPT on re-check and the implementation review
+  `docs/archive/Sketches/R6-check/H14-design.md` revision 1, an independent design review ACCEPT on re-check and the implementation review
   ACCEPT; under R5-M9, R5-M182 and R5-M190; BU and R4 consenting) Major: three Binding-only rules' code moves with every reader and
   only read views are added; no representation, published fact or record changes.
   - Scope: the reads of the Koto semantic slots outside Binding end (Mir 8, the Backend 2, the root helpers 23, Parsing 4,
@@ -26889,7 +26889,7 @@ structure is recorded here by the unit that first implements it.
   - Superseded in part by R7-M167 (2026-11-29, R7-Y4): `PlanRow.Conversion` became `HirTables.Conversion(ConversionKoto)`, the same
     name; this entry's reason holds.
 - **R5-M194 R6-check exits at H15; its items moved to R7** (2026-11-06, R5; the owner, verbatim 「一括承認します。」 on H15's
-  postponements and retags; gate H0c §8, `draft/Sketches/R6-check/H0c-deletions.md`; record
+  postponements and retags; gate H0c §8, `docs/archive/Sketches/R6-check/H0c-deletions.md`; record
   `artifacts/benchmarks/2026-11-06-r6-check-exit/`) SPEC 23.1.2.
   - Gate, on `claude/r5-h15` over dev `2e56a695c`:
     1. MIR decides acceptance (H5, R5-M185); W-29's Session on the merged result passes (the landing merge's verify-commit
@@ -26901,7 +26901,7 @@ structure is recorded here by the unit that first implements it.
     4. `KIMI_PIPELINE`, the pipeline switch, `verify.ps1 -Pipeline` and the `[mir]` mark are gone (H12, R5-M191).
     5. MIR problems publish through `MirReport` (`Compilation.Publication`, R5-M184); TransferRequired is Binding's (H1, BU-84);
        only A4's effect checks remain (H5's B-del).
-    6. H13 confirmed the MIR readers' rules (`draft/Sketches/R6-check/H13-confirmation.md` §5); its two violations are fixed (dev
+    6. H13 confirmed the MIR readers' rules (`docs/archive/Sketches/R6-check/H13-confirmation.md` §5); its two violations are fixed (dev
        `13366c3e6`).
     7. PLAN10-P3 (T-18): stages 3+4 (BuildMir + collection) are 0.32-0.70 of the R6-gen exit's (median 0.48), their allocation
        0.51-0.79, the whole pipeline 0.81-0.91; cold collection is unchanged (0.92-1.04), 30-37% of 3+4 on Generic 32-128; the
@@ -26967,7 +26967,7 @@ structure is recorded here by the unit that first implements it.
 
 ## R7, R8 and R9 (adopted 2026-11-03)
 
-Entries of the [R7, R8 and R9 Implementation Plan](../../draft/Proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) (the plan; its decisions are RP1–RP21 and its owner questions
+Entries of the [R7, R8 and R9 Implementation Plan](../proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) (the plan; its decisions are RP1–RP21 and its owner questions
 RQ1–RQ17, numbers that never collide with the R5 and R6 plan's PD and OQ). Units of R7, R8 and R9 record their entries here as R7-M*,
 R8-M* and R9-M* by the stage of the recording unit.
 
@@ -34443,7 +34443,7 @@ Closure row of `MirCases.Branch`).
     lint records like any other record, so a library body that SPEC rejects (an operation that needs an unsafe context outside one,
     h31's write included) and a library lint warning (such as `UnnecessaryUnsafeBlock_Kd`) refuse the library at their location.
   - Why R5-M31's scope no longer holds: its only recorded reason was parity with the old `OwnershipAnalysis`'s scope
-    (`draft/Sketches/R5 Step 0/Q8-design-2.md`:69, "source modules only"), which R6 removed. The library is now a pass of its own,
+    (`docs/archive/Sketches/R5 Step 0/Q8-design-2.md`:69, "source modules only"), which R6 removed. The library is now a pass of its own,
     whose freeze refuses a record of any kind (R8-M53, G1684; B's ruling 40 (i)); the pass driver's invariant is that a step walks
     the running pass's modules; SPEC exempts no library body. Until this entry no library pass was linted, so the freeze accepted
     library bodies with a lint Error (pointer arithmetic or a call of an unsafe function outside an unsafe context: Q17 class 1),
@@ -42654,7 +42654,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
 
 ## Tatara (adopted 2026-11-19)
 
-Entries of the [Tatara Implementation Plan](../../draft/Changes/2026-11-19%20Tatara%20Implementation%20Plan.md) (the plan; its §2
+Entries of the [Tatara Implementation Plan](../archive/Changes/2026-11-19%20Tatara%20Implementation%20Plan.md) (the plan; its §2
 holds the owner's decisions 1–17). Units of the Tatara lane recorded their entries here as T-M1–T-M66; the Back's later Build and Tatara entries take the
 current plan's prefix (R7-M* during R7).
 
@@ -45041,7 +45041,7 @@ current plan's prefix (R7-M* during R7).
     calling-convention word; `Address` generalized (its check is the reserve's ABI); a second call writer or call text in the thunk;
     `@__kimi_entry.<H>` names.
 - **T-M66 The Back plans `src/Kimi/Build` and `src/Tatara`; the Tatara session ends** (owner, 2026-11-28; O-557 (b))
-  - Rule: Tatara is complete (the owner, 2026-11-28; the plan closed in `draft/Changes`), so the restart creates no Tatara session, and
+  - Rule: Tatara is complete (the owner, 2026-11-28; the plan closed in `docs/archive/Changes`), so the restart creates no Tatara session, and
     the Back session plans and implements P13 (`src/Kimi/Build`) and `src/Tatara`; the Middle still reviews their units. AGENTS
     (Roles), WORKFLOW (Sessions, the planning session and a window's size per area), VERIFICATION (the `kimi` job),
     COMPILER_ARCHITECTURE (the sessions paragraph, the Tatara row of the stage ledger) and PLAN (the stages and sessions items,

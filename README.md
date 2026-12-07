@@ -30,9 +30,10 @@ Native builds target Windows x64 and Linux x64 (static ELF, built on Windows); `
 | `docs/spec/` | Language specification chapters, indexed by [SPEC.md](docs/SPEC.md). |
 | `docs/impl/` | Implementation contracts, indexed by [IMPL.md](docs/IMPL.md). |
 | `docs/examples/` | Runnable examples and their instructions. |
-| `docs/dev/` | Current plan, session history and development prompts. |
+| `docs/dev/` | Current compiler architecture, workflow, verification, plan and decisions. |
+| `docs/proposals/` | Open proposals. |
+| `docs/archive/` | Frozen proposals, earlier designs and prototypes, the intake register and the plan history. |
 | `scripts/` | Repository-wide verification entry point. |
-| `draft/` | Proposals. Integrated proposals remain frozen. |
 | `.github/` | CI and package publishing workflows. |
 | `.vscode/` | Shared VS Code tasks and extension debugging configuration. |
 | `toolchain/` | Locally installed LLVM tools, `tatara.dll`, and the installed copy of the compiler's two libraries. |
@@ -307,7 +308,7 @@ or skip the tests; otherwise missing diagnostics appear as assertion failures or
 
 Each run records results in `artifacts/verify/<run>/`, including failed runs. Native scratch files go to `temp/verify/<run>/`. Fixture inputs and their expected results stay with the evidence so they can be replayed after scratch files are deleted. Do not edit sources or remove working directories during verification.
 
-The [current plan](docs/dev/PLAN.md) describes ongoing work; [session history](docs/dev/PLAN_HISTORY.md) links to retained evidence. Extension-specific checks are listed under [Visual Studio Code](#extension-development).
+The [current plan](docs/dev/PLAN.md) describes ongoing work; [session history](docs/archive/PLAN_HISTORY.md) links to retained evidence. Extension-specific checks are listed under [Visual Studio Code](#extension-development).
 
 ## Visual Studio Code
 

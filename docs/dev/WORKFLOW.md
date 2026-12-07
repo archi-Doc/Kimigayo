@@ -23,7 +23,7 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 
 ## Documents
 
-- Only the Coordinator edits `AGENTS.md`, `docs/**` and `draft/**`. `docs/examples/**` are test inputs and belong to the
+- Only the Coordinator edits `AGENTS.md` and `docs/**`. `docs/examples/**` are test inputs and belong to the
   implementing unit. Where a rule says a unit records something in a document, the Coordinator edits it on the session's request.
 - AGENTS, SPEC and IMPL changes get an independent review by an agent who did not write them; no other document needs review.
   Policy documents still change only on the owner's explicit instruction (AGENTS Documentation).
