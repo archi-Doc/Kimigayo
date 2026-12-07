@@ -658,7 +658,6 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Rejected: O-671 (b), U-SPEC, A3, A1a, A1c, A1e and AD-D on dev now, before A1b (rank2 and own-z rejected on dev until A2, by a
     Language error or new interim `Unsupported_Kd` code, an owner exception either way); O-671 (c), the stack on A1b's branch as
     before (the rework goes on); O-672 (b), the Q12 exception only (the window gates stay); O-672 (c), neither.
-```
 
 ## Code rules (2026-10-12)
 
