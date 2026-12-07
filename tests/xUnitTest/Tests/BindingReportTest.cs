@@ -214,17 +214,27 @@ public sealed class BindingReportTest
         Assert.Equal(0, report.Keep(BoundType.Boolean));
     }
 
-    // The bridge: the slot's issue names its problem, and a failure no site records as a problem has none (p1: Calls' fact-less Fail, R7-E5 c2-call).
+    // The bridge: the slot's issue names its problem (p1: the miss at a resolved value callee, FailUnselected's record since R7-E5 c2-call).
     [Theory]
     [InlineData("let x: i32 = true", "TypeMismatch_Kd", true)]
     [InlineData(Import, "Unsupported_Kd", true)]
     [InlineData("let x = missing", "UnresolvedBinding_Kd", true)]
-    [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "UnresolvedBinding_Kd", false)]
+    [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "UnresolvedBinding_Kd", true)]
     public void AnIssueNamesItsProblem(string source, string code, bool recorded)
     {
         var c = MinimalEmissionTest.Analyze(source);
         var issue = Assert.Single(c.Binding.Issues, x => x.Code.ToString() == code);
         Assert.Equal(recorded, issue.Problem >= 0);
+    }
+
+    // The bridge's other half: a failure no site records as a problem has none. A callee that only rests (`(missing)(1)`) keeps Calls'
+    // fact-less Fail (ValueRecorded's Transitional half, R7-E5 c2-call); R7-E5 b2-sel deletes this Fact with that Fail.
+    [Fact]
+    public void ARestedCalleesIssueNamesNoProblem()
+    {
+        var c = MinimalEmissionTest.Analyze("func f() -> i32\n    return (missing)(1)\n");
+        var issue = Assert.Single(c.Binding.DerivedIssues, static x => x.Node.ToString() == "(missing)");
+        Assert.True(issue.Problem < 0);
     }
 
     // A side that is no Type is a row with, packed above it, a count: the record says what the check found, by the adapter's text alone.

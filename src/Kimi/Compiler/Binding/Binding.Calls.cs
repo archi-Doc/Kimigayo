@@ -111,16 +111,15 @@ public sealed partial class Binding
             callee = generic.Identifier;
         }
 
-        // Where a callee no lookup selected recorded its failure (FailUnselected's `recorded`): the lookup's or Member's.
-        // Transitional, R7-E5 c2-call (E5-4, E5-5 R2-B4): a callee no lookup selects (BaseReference, InferredCase, BindNode) passes itself,
-        // which keeps dev's Fail; nothing is recorded at the callee of (x)(1) or (1)(2), whose only record that Fail is, until c2-call
-        // passes each branch's own recorded value (NotCallable at the call: F's open issue).
-        Koto? recorded = callee;
+        // Where a callee no lookup selected recorded its failure (FailUnselected's `recorded`, DECISIONS R7-M231): the lookup's or
+        // Member's statement, or for a callee bound as a value (BaseReference, InferredCase, BindNode) its bind's outcome (ValueRecorded).
+        Koto? recorded;
         BindingSymbol? group;
         if (callee is BaseReferenceKoto baseReference)
         {
             this.BindNode(baseReference, scope);
             group = null;
+            recorded = this.ValueRecorded(callee);
         }
         else if (callee is IdentifierNameKoto name)
         {
@@ -138,11 +137,13 @@ public sealed partial class Binding
         else if (callee is SyntaxFormKoto { Akind: KotoKind.InferredCase } inferred)
         {
             group = this.InferredCase(inferred, scope, expected);
+            recorded = this.ValueRecorded(callee);
         }
         else
         {
             this.BindNode(callee, scope);
             group = callee.BoundSymbol;
+            recorded = this.ValueRecorded(callee); // the `(f)(1)` sub-arm's Member (below) replaces it with the member's own
             var inner = KotoHelper.UnwrapParentheses(callee);
             var named = inner is GenericsKoto { Identifier: var identifier } ? identifier : inner;
             if (callee is ParenthesizedKoto && named is IdentifierNameKoto or MemberAccessKoto && named.BoundSymbol is { Kind: BindingSymbolKind.Function } function)
@@ -221,7 +222,7 @@ public sealed partial class Binding
             }
             else if (!this.ReadIdentityLimit(callee, scope, this.RequirementRead(callee)))
             {
-                this.FailUnselected(callee, callee.BindingFailure == BindingFailure.Ambiguous ? BindingFailure.Ambiguous : this.MissingFailure(callee, BindingFailure.MissingName), recorded);
+                this.FailUnselected(callee, this.MissingFailure(callee, BindingFailure.MissingName), recorded);
             }
 
             return Complete(call, null);
@@ -238,6 +239,12 @@ public sealed partial class Binding
 
         return this.SelectFromGroup(call, callee, generic, this.CallTargetOf(callee, group), candidates, unknownArgument, scope, expected);
     }
+
+    // SPEC 23.1.2 (DECISIONS R7-M231's `recorded`, R7-M240's c2-call line): what a callee bound as a value recorded, by its bind's
+    // outcome: none when it resolved (`(x)(1)`: its failure is its own, which FailUnselected records at the callee with dev's code until
+    // PLAN G1537's NotCallable at the call), else the callee (its own failure, or a rest: the Transitional half).
+    [Transitional("R7", Reason = "A callee that only rests (a rest and no failure, `(missing)(1)`) passes itself, which keeps dev's fact-less Fail at it, until R7-E5 b2-sel rests the call on the callee (Rest(call, callee); E5-6 R3-B2, C4-7).")]
+    private Koto? ValueRecorded(Koto callee) => this.RecordedState(callee) == BindingState.Resolved ? null : callee;
 
     // The pipeline from SV (NamedCandidates) for a call whose target and group are fixed: a written callee's (BindCallCore's arms) or a
     // pin's. Its target's Symbol is the group's head (non-null: a written call returned at a null group, a pinned one at a null pin Symbol, above).
