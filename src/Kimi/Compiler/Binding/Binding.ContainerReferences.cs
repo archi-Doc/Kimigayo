@@ -297,7 +297,7 @@ public sealed partial class Binding
             return this.RecordArity(syntax, symbol, declaration.GenericParameterNodes.Count, own.Length);
         }
 
-        BoundType? environment = this.ImportedEnvironment(syntax);
+        BoundType? environment = this.ImportedContainer(syntax).Environment;
         if (ReferenceEquals(environment?.Symbol, symbol) && own.IsEmpty)
         {
             return environment;
@@ -431,19 +431,21 @@ public sealed partial class Binding
         return this.BindType(syntax, scope, context with { SuppressOuter = true });
     }
 
-    private BoundType? ImportedEnvironment(Koto syntax)
+    // The alias import a container reference's syntax took (PublishPath's row on its head step), read below a Constructed Type's head and the
+    // transparent wrappers: the binder's environment and discovery's alias row (DiscoverWritten) read it.
+    private AliasImport ImportedContainer(Koto syntax)
     {
         for (; ;)
         {
             if (this.importedContainers.TryGetValue(syntax, out var import))
             {
-                return import.Environment;
+                return import;
             }
 
             var next = syntax is GenericsKoto generic ? generic.Identifier : UnwrapTypeSyntax(syntax);
             if (ReferenceEquals(next, syntax))
             {
-                return null;
+                return default;
             }
 
             syntax = next;

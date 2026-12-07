@@ -12,7 +12,8 @@ namespace Kimi.Compiler;
 //   usability and the evidence's formation read each path's scope chain): the Constraint clauses of the definition's declaration and of
 //   each enclosing declaration, each path's conditional block (its conformance clause and conditions), and the Constraint clauses of each
 //   Contract of the pass their Contract atoms name that holds an identity clause, with its ancestors' (SPEC 8.3.2: a Contract premise
-//   supplies them). All are read from their syntax through each use's one lookup (NamePath), never a bound header, by declaration rows
+//   supplies them). All are read from their syntax through each use's one lookup (NamePath), never a bound header (a use whose head an
+//   alias imported reads the alias's target as its qualifier: SPEC 18.2.2, the parts table's alias row), by declaration rows
 //   (O-639 (e) R-H: each part walked once per pass, whoever asks); the pass's identities' paths with their bindings and heads as bound
 //   (Constraint clauses, bound before discovery; O-639 (e) A1c); the pass's inherited paths and every declaration part holding a written
 //   Type (DiscoverEligibility's parts table), by declaration rows (O-639 (e) A1e; SPEC 8.6.1, 8.2.3, 8.5.5; 11.6's Initializer: PLAN G1849).
@@ -1103,7 +1104,8 @@ public sealed partial class Binding
     // or, after it, read an inferred binding. Every named definition is a Head of the part `source`; a projection reads its receiver's
     // definition; one inside another projection's receiver (`subject`: `S.(EC).W.(FC).U`, `Option<S.(EC).W>.(FC).U`) makes the reader
     // value-dependent on it. The walk takes the Type forms' own Type parts (a length or an Origin argument is no Type) and looks up only the
-    // uses the Type binder looks up, in its order (a path, then a projection's receiver). Each projection on an inferring definition is the
+    // uses the Type binder looks up, in its order (a path, then a projection's receiver); a path whose head an alias imported walks the
+    // alias's target as its qualifier (the binder's environment, ImportedContainer). Each projection on an inferring definition is the
     // part's read (WrittenRead, Member `source`; the definition's own included: a binding's Reach reads it), with the associated Type it
     // names (ProjectedAssociated). Writes the part's arenas only (the sink, TakePart, fills the batches). Returns the definition a name,
     // generic or path use selects (a projection's receiver), or none.
@@ -1163,15 +1165,27 @@ public sealed partial class Binding
                 this.DiscoverWritten(source, generic.TypeArguments[i], scope, subject);
             }
 
-            // A nested Type's qualifiers write Types of their own (`Outer<E.(EC).W>.Inner`), each bound by BindContainerReference: their
-            // generic arguments are the path's reads.
-            for (var qualifier = use is MemberAccessKoto nested ? UseNode(nested.Left) : null; qualifier is not null;
-                qualifier = qualifier is MemberAccessKoto outer ? UseNode(outer.Left) : null)
+            // A nested Type's qualifiers write Types of their own (`Outer<E.(EC).W>.Inner`, `Outer.Inner<E.(EC).W>`), each bound by
+            // BindContainerReference from its ContainerPath's left: their generic arguments are the path's reads. The last one is the path's
+            // head (the use itself when it has none).
+            var head = use!;
+            for (var qualifier = ContainerPath(use!) is MemberAccessKoto nested ? UseNode(nested.Left) : null; qualifier is not null;
+                qualifier = ContainerPath(qualifier) is MemberAccessKoto outer ? UseNode(outer.Left) : null)
             {
+                head = qualifier;
                 for (var i = 0; qualifier is GenericsKoto written && i < written.TypeArguments.Count; i++)
                 {
                     this.DiscoverWritten(source, written.TypeArguments[i], scope, subject);
                 }
+            }
+
+            // SPEC 18.2.2 (the parts table's alias row; O-639 (e) A1b): an alias fixes its target's declaration and argument bindings, so a
+            // head an alias opened or named (its import, published on the head's name where the target binds arguments) has the target,
+            // as written and resolved from the alias's Compilation root, as its qualifier. Its definitions and Type arguments are the path's,
+            // as a written qualifier's are. A target names no alias (18.2.1), so this walk reaches no further alias.
+            if (this.ImportedContainer(head).Declaration is { } alias)
+            {
+                this.DiscoverWritten(source, alias.TargetSyntax, this.ModuleScope(alias), subject);
             }
 
             return named;
