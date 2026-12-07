@@ -17430,7 +17430,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     value is its selected source's, every source fitted to U, so a misfit is its own record at U. A join of Places and references
     only is no value (R6 (b): a Non-Copy Place source is not taken by value); a temporary inside a source stays the source's
     (14.2.1). Readers: `FitComposite`, `FitLiteral`, `BindAndAdaptNode`, `CompleteValueCallPart`, `InferComposite`, `InferLiteral`,
-    `AddTemporaryBound`, `TryCandidateCore` and `WholeEvidence`'s `PlaceType`. It replaces BU-187's `TemporaryTarget`: a fill or
+    `AddTemporaryBound`, `TryCandidateCore` and `WholeEvidence`'s `PlaceType`. (`WholeEvidence`'s `PlaceType`: superseded by R7-M264) It replaces BU-187's `TemporaryTarget`: a fill or
     mixed range at `ref/U` is the temporary of U and takes U (BU-187's K2, K3 go), and a join its call classifies is its join row
     (BU-187's one exception). A call or a construction is no row: its own binding lowers its expected result (below), and the common
     adaptation's row 2 borrows its value.
@@ -17487,7 +17487,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     favourable of its sources' operations.
   - **The late pass and failed parts (fix22).** The late pass reads a whole only for a slot that steps 3 and 4 of SPEC 10.1 left
     unbound (`SlotSolution.Left`, published by `LeaveUnbound` in `SolveLate` and `SolveConstruction`, read by `InferComposite`); a
-    slot the expected result bound gives the parts at its positions their expected Type. After selection a part whose own binding
+    slot the expected result bound gives the parts at its positions their expected Type (also for a waiting input inferred after step 4: R7-M264, `SlotSolution.Filled`). After selection a part whose own binding
     failed is no misfit: the call rests on it only where every unsolved slot stands at such a part (`RestSlots`; U1.6h-1's sentence
     kept), and the unbound record's Reason names a slot that does not rest. `RequireType` gives no Type for a node whose fit failed.
     A range rests on a boundary whose own check failed at every attempt (`IndependentBoundary`), and a literal-only boundary is still
@@ -36781,6 +36781,49 @@ Replace with:
     Loan at the temporary is).
   - Rejected. A j20 clause in FitsJoin (the cause is Materialization's missing reader); a shape test that unwraps `ref` (a second
     copy of Materialization's rule: it would also take a `ref` over a borrow value, which has no owner temporary, 10.2.2 item 2).
+
+- **R7-M264 R7-I2 d2 U1: a whole's places materialize nothing, and no whole is taken at a slot the expected result filled (`SlotSolution.Filled`) (PLAN G394/G443)**
+  (2026-12-06; Back for Front's d2; Q-1131, D-1743; Major; SPEC 4.3.1 Places, 10.1 steps 4-5, 10.5.1, 10.8 Solving, 10.2 row 2; F's
+  I2D2-17, I2D2-19, I2D2-20, I2D2-27 (`Filled` taken; permanent)). Supersedes in part BU-224's Materialization reader list (`WholeEvidence`'s `PlaceType` leaves it), and extends
+  BU-224's late-pass rule (fix22: a slot the expected result bound gives the parts at its positions their expected Type) to the waiting
+  inputs inferred after step 4. Removes G378's rule B (B1: the `ref` layer over a materialized place), code that landed with G378 (Q-1097,
+  D-1687; G378 has no DECISIONS entry) and whose N-b reading F's I2D2-17 superseded.
+  - **The rule.** At a whole's place, the Type standing there (the slot's binding from other evidence, a part's Type above, or the typed
+    parts' common Type) meets the literals' formed Type without adaptation (4.3.1 bullet 1; 10.8). An aggregate literal at a `ref/U`
+    standing or common Type is Shape: the candidate is inapplicable (`BindWholes`), a Case construction's Type mismatches, and under U2 the
+    join's Conflict.
+  - **`SlotSolution.Filled`.** 10.2 row 2 is an adaptation at an expected Type, and no whole meets one: a fixed slot records no whole
+    (`FixedSlot`), and the expected result's fill (10.1 step 4) is published as `Filled` (`InferExpectedResult`, in the trial's scratch)
+    and read by the evidence walk alone (`InferComposite`). A waiting input inferred after step 4 (`SettleWaiting`'s `InferWaiting`, which
+    passes `late: false`: an input whose parameter holds an application `s/V` of a binder that only the expected result or a literal
+    default fixes, as `x: (s/i64 during a, T)`; an original `s/U` never waits) records no whole again at such a slot; its parts take their
+    expected Type there, and the fit checks them at step 5 (10.5.1: "each part of a literal that no unbound slot takes whole is bound or
+    checked as an argument at its position would be"). So `PlaceType`'s one Type input is `standing`. The re-record had no other reader:
+    only `BindWholes` reads the wholes; at a filled slot its Infer keeps the fill, and the evidence binding it adds (G378's
+    `relateLater`) is one SPEC 10.8 does not give a slot the expected result filled, whose parts take their expected Type (10.8: "A slot
+    bound by any of these gives the parts at its positions their expected Type"); its OriginsAlone comes from the typed parts the whole's
+    first record already met. Without `Filled`, the deletion alone would refuse a valid call there (u1-b1x-da: a borrowed argument
+    temporary at a filled `ref/(i32, i32)`), and with it a valid call dev refused is accepted (u1-b1vx-da: a value read at a filled
+    `(i32, i32)`).
+  - **Why BU-224's reader goes.** BU-224's wholes paragraph already requires a pushed binding to "agree ... without adaptation";
+    `PlaceType`'s Materialization contradicted it. F1 (a) (`r7-i2d2\f1-reading.md`, I2D2-17, M 12-06 11:00) found SPEC not open.
+  - **Rejected:** (a) the `expected`/`standing` split with the fill as `expected`'s writer: it needs `Filled` too, and every whole at a
+    filled slot holds a hole at its first record, so `expected` forms nothing and only repeats the fit's skeleton check, keeping
+    Materialization and rule B in the meet. `Left` published after step 4 as well: the early-flag walk would need a phase flag, or `Left`
+    inverted ("the slots steps 3 and 4 bound"), which also drops the meet with step-3 evidence that arrives in a later settle round. A
+    fact read from a slot's bindings (a filled slot has none): a consumer deciding what step 4 publishes.
+  - **Moves:** class 1 fixed to `NoApplicableOverload_Kd` (6): b3-h2s, b1-r (with h2-b1), b1-rr, b1-n, b1-o, r1-m. Class 3 fixed (acceptance
+    widenings; M's RP17 consent): a typed part at a slot the expected result filled is adapted at step 5: value read, erasure, a join's
+    sources. The row u1-b1vx-da (value read), `NoApplicableOverload_Kd` to accepted (`Filled`); its adversarial I twin u1-b1vxi-da (a
+    fill that would need a numeric conversion) keeps `NoApplicableOverload_Kd`. M's twins (`artifacts/units/r7-i2d2/m-rp17-u1/`)
+    tw-era-v (erasure: `f((1, (inc, 3)))` at a filled `((i32) -> i32, i32)`) and tw-jvr-v (a join's sources: `f((1, (if c => z else =>
+    m, 3)))` at a filled `(i32, i32)`), each `NoApplicableOverload_Kd` to accepted; their I twins tw-era-i and tw-jvr-i stay rejected.
+    Class 4 (3): u1-cn,
+    `UnsatisfiedOriginRelation_Kd` to `NoApplicableOverload_Kd` at the call (Origins are judged after selection; none is selected);
+    u1-case, `UnsatisfiedOriginRelation_Kd` to `TypeMismatch_Kd` at the construction (its Origin judgment runs only over a solved
+    construction); tc-ref (U2's row; U1 lands after U2, so U1 carries it), `Unsupported_Kd` to `TypeMismatch_Kd` at the `if`. By code,
+    over the rows: `UnsatisfiedOriginRelation_Kd` -2, `NoApplicableOverload_Kd` +6 (+7 by the class 1 and 4 moves, -1 by the class 3
+    closing), `TypeMismatch_Kd` +2, `Unsupported_Kd` -1. Kept: u1-b1x-da (V; `Filled`'s guard), u1-b1, u1-b1l, u1-b1o, u1-b1v (V).
 
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
