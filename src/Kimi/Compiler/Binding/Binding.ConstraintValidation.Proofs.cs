@@ -554,11 +554,11 @@ public sealed partial class Binding
         => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit).Recorded == true;
 
     // SPEC 8.3.3 Limits, 23.1.1, 23.1.2 (O-639 (e) OE-200, OE-203): whether a declaration's failure is its own limit refusal's record
-    // (AnalysisLimit or TypeHeightLimit), recorded at the declaration itself (RefuseProof with no frame open, or the declaration's own: a
-    // requirement's own judge, KeyRefused, a check outside every use, the declaration's own judgment). That record is the limit's one
-    // report, never the declaration's failure: the declaration keeps its context (InvalidDeclarationCause), a judgment reading the cut
-    // analysis refuses on its own reading and rests on the record (ReadIdentityLimit, Reach), and the declaration's other judgments stand
-    // (as its premise closure's limit, KeepsPremiseErrorContext). The library holds no row.
+    // (its row, read here too; AnalysisLimit or TypeHeightLimit), recorded at the declaration itself (RefuseProof with no frame open, or
+    // the declaration's own: a requirement's own judge, KeyRefused, a check outside every use, the declaration's own judgment). That
+    // record is the limit's one report, never the declaration's failure: the declaration keeps its context (InvalidDeclarationCause), a
+    // judgment reading the cut analysis refuses on its own reading and rests on the record (ReadIdentityLimit, Reach), and the
+    // declaration's other judgments stand (as its premise closure's limit, KeepsPremiseErrorContext). The library holds no row.
     private bool RefusedAt(Koto declaration)
         => HirTables.Of(declaration).Families.Refusals.Get(declaration.SyntaxId)?.RecordedAt(declaration, this.RecordedFailure(declaration)) == true;
 

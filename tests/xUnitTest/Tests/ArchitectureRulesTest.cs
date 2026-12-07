@@ -752,9 +752,10 @@ public class ArchitectureRulesTest
     // record writer refuses, over the reading its own answer read, a judge in the proof channel, and a requirement's own judge outside a
     // proof (ContractAgreement's KeyRefused: no node, no frame open, so the refusal settles at once at the declaration as that requirement's
     // record); no reader or search step does, except HandedSignatures' in-pass verdict over a cut walk (Retention, G1406-65 11b).
-    // RefuseProof's callers are ReadIdentityLimit and TypeHeightLimit alone. A further caller fails here until its row is reviewed. O-639 (e) A1b (F's review, OE-193 item 4): ContractAgreement
-    // 1 -> 4 (VerifyCollisions, ValidateBoundConformanceAgreement's pair record and AssociatedTypeAgrees' key match, record writers over the relation's or
-    // the joint head's reading, design-batch-align §2, recheck C1) and AssociatedTypes 2 -> 3 (Grouping, a specification clause's grouping refused).
+    // RefuseProof's callers are ReadIdentityLimit and TypeHeightLimit alone. A further caller fails here until its row is reviewed.
+    // O-639 (e) A1b (F's review, OE-193 item 4): ContractAgreement 1 -> 4 (VerifyCollisions, ValidateBoundConformanceAgreement's pair
+    // record and AssociatedTypeAgrees' key match, record writers over the relation's or the joint head's reading, design-batch-align §2,
+    // recheck C1) and AssociatedTypes 2 -> 3 (Grouping, a specification clause's grouping refused).
     // O-639 (e) OE-189 (F's review of the row, OE-193 item 4, OE-199 item 1): ContractAgreement 4 -> 5, KeyRefused in place of the two per-key
     // sites and the pair's two record writers (VerifyConformanceAgreement, ValidateBoundConformanceAgreement) resting its use on a key's refusal
     // where no requirement of the pair differs.
