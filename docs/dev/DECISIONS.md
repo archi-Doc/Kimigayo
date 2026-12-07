@@ -23863,6 +23863,12 @@ Closure row of `MirCases.Branch`).
     where the assignment gives none (`Binding.SemanticsAdaptations`' `TargetCases`).
   - **Rejected:** Mir reading its view by binder index (`cases[step.Arg]`): a second reading of the rule under Mir's view contract,
     with the empty assignment still special.
+  - **Code rules in Mir (c5; owner O-555 (a), 2026-11-28).** `ArchitectureRulesTest.MirKeepsTheCodeRules` asserts that
+    `src/Kimi/Compiler/Mir` has no finding of the removed analyzer's KR2001, KR2002, KR2004, KR2005, KR2007, KR2008, KR2010, KR3002
+    and KR3003 (Roslyn syntax only, expected empty). This departs from CR-R1's removal for Mir only, because review alone did not hold
+    the rules in Mir (G668-R's census on c76f8d4613 found 42 nested conditionals and 57 computed deconstructions; a blame sample put
+    most of the nested conditionals after 11-09). No analyzer, Report, baseline, approval file or build diagnostic returns; another
+    area's row is a new owner question.
 - **R7-M131 A Drop whose Type a case substitutes makes its body view-dependent (PLAN G1507)** (2026-11-28; Middle, MirMoveData;
   Major, an acceptance mover) SPEC 8.15.2 (each case is checked), 8.15 (a case substitutes only Types with a pair layer).
   - Rule: `MirMoveData.ViewDependent` gains one row: a Drop whose Place's Type, as the body's identity premises make it (A2's root,

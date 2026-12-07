@@ -227,7 +227,10 @@ DECISIONS Q19).
 
 The owner retired the analyzer workflow on 2026-10-15 after its producer/configuration were deleted in
 `2e341155` (DECISIONS CR-R1). The requirements below remain review obligations; they are not claimed as
-automated build diagnostics. `ArchitectureRulesTest` separately retains its existing no-growth assertions.
+automated build diagnostics. `ArchitectureRulesTest` separately retains its existing no-growth assertions, and its
+`MirKeepsTheCodeRules` row holds `src/Kimi/Compiler/Mir` at zero findings for parameters, nesting, chains, nested
+conditionals, computed deconstructions and unnamed `bool` literals (Roslyn syntax only; no analyzer, Report, baseline or
+build diagnostic; owner O-555 (a), DECISIONS R7-M130). Other areas keep these as review obligations.
 
 | Concern | Review contract |
 | --- | --- |
