@@ -569,6 +569,8 @@ public sealed partial class Binding
                 return memberSymbol.EnumCase is not null ? this.BindEnumConstruction(member, member, this.PublishedTarget(member, memberSymbol, expected), null, scope, expected) : this.BindReference(member, memberSymbol, scope);
             case ParenthesizedKoto parent:
                 return Complete(node, this.BindNode(parent.Operand, scope, expected));
+            case AttributeKoto unread: // IndexAttribute's fall-through: the attributes no kind's row took.
+                return this.BindUnreadAttribute(unread, scope);
             case UnaryKoto unary:
                 return this.BindUnary(unary, scope, expected);
             case ConversionKoto conversion:

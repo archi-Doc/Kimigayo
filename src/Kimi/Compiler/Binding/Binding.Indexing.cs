@@ -544,7 +544,8 @@ public sealed partial class Binding
             return true;
         }
 
-        // Other selected attributes still bind their own lookup failure.
+        // The fall-through: an attribute no row above takes (an unknown one; a LibraryImport off a function) keeps its operand indexed for its
+        // arguments, and BindUnreadAttribute records its Name without lookup (SPEC 6.7, F.3).
         this.InvalidateAttributeTarget(attribute);
         return false;
     }
