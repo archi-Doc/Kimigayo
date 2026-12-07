@@ -48,6 +48,29 @@ internal static class AssociatedInferenceWorkloads
             "struct Da : Db\n    public func h(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"h\")\n" +
             "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> Da.(C).X => $abort(\"tag\")\n()";
 
+    // O-639 (e) A1e C2 (twin c2-form; valid by SPEC 8.5.4, 8.6.2, 8.9.2, 8.5.5: X is Option<bool>, E's Tag bool): D's two paths to C
+    // (its explicit one and B's inherited one), whose closure names E's hole only in C's `associate V(a) is K for ref/E during a`, so D's
+    // paths are entries only when discovery walks an is-form associated declaration's formation Type.
+    internal static string HeirThroughFormationType()
+        => "contract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract K\ncontract C\n    associate X\n" +
+            "    associate V(a) is K for ref/E during a\n    func get(self: ref/Self) -> Self.X\n    func view(self: ref/Self during a) -> Self.V(a)\n" +
+            "struct W\n    Self is K\nopen struct B\n    Self is C\n    associate C.X is Option<bool>\n    associate C.V(a) is W\n" +
+            "    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n    public func view(self: ref/Self during a) -> W => $abort(\"view\")\n" +
+            "struct D : B\n    Self is C\n    associate C.X is Option<bool>\n    associate C.V(a) is W\n" +
+            "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> D.(C).X => $abort(\"tag\")\n()";
+
+    // O-639 (e) A1e C3 (twin c3-group-pub; valid by SPEC 6.1.5, 9.4.1, 8.4.1, 8.6.2, 8.5.5: X is Option<bool>, E's Tag bool): the heir D
+    // in `group Helpers` inside `struct Parser`, whose clause `Self is G<E>` names E's hole, so D's paths are entries only when discovery
+    // reads the nearest enclosing declaration with a row past the group.
+    internal static string HeirInGroupInStruct()
+        => "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract Kind\n    associate Tag\n" +
+            "    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract G<U>\n    U is Kind\n    func peek(self: ref/Self) -> Option<U.(Kind).Tag>\n" +
+            "struct Parser\n    Self is G<E>\n    public func peek(self: ref/Self) -> Option<bool> => $abort(\"peek\")\n    public group Helpers\n" +
+            "        public open struct B\n            Self is C\n            associate C.X is Option<bool>\n" +
+            "            public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n" +
+            "        public struct D : B\n            Self is C\n            associate C.X is Option<bool>\n" +
+            "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> Parser.Helpers.D.(C).X => $abort(\"tag\")\n()";
+
     // R7-C4 (PLAN G172): a two-value ring of n definitions (valid by SPEC 8.3.3 Finality: every X and Y is i32), one component.
     internal static string TwoValueRing(int n)
         => "contract RC\n    associate X\n    associate Y\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n" +

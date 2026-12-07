@@ -688,9 +688,10 @@ public sealed partial class Binding
     }
 
     // A row's parts (design §2.5's table; Appendix F.6-F.7; a missed part is one row of this walk, never a case): the declaration's
-    // Constraint clauses, its enclosing declaration (whose clauses are its premises), its base clause or Contract parents, and its members
-    // (WalkRowMember); each Head an edge to its row. A part a batch reads is that part (Part); the others give Heads only (no run reads them
-    // as a source's, 8.5.5), so their walk's reads are no batch's.
+    // Constraint clauses, its nearest enclosing declaration with a row (whose clauses are its premises), its base clause, an is-form
+    // associated declaration's formation Type, its Contract parents, and its members (WalkRowMember); each Head an edge to its row. A
+    // part a batch reads is that part (Part); the others give Heads only (no run reads them as a source's, 8.5.5), so their walk's reads
+    // are no batch's.
     private void WalkRow(int row)
     {
         var declaration = (DeclarationContainerKoto)this.declarationRowSymbols[row].Declaration;
@@ -698,15 +699,29 @@ public sealed partial class Binding
         var start = this.declarationRowEdges.Count;
         var clauses = this.Part(declaration, scope);
         this.AddRowEdges(clauses.Heads, clauses.HeadCount);
-        if (scope.Parent?.Owner.BoundSymbol is { } enclosing && this.RowOf(enclosing) is >= 0 and var outer)
+        for (var up = scope.Parent; up is not null; up = up.Parent)
         {
-            this.declarationRowEdges.Add(outer);
+            // The nearest enclosing declaration with a row (a group has none, SPEC 6.1.5): its clauses are premises in this scope chain.
+            if (up.Owner.BoundSymbol is { } enclosing && this.RowOf(enclosing) is >= 0 and var outer)
+            {
+                this.declarationRowEdges.Add(outer);
+                break;
+            }
         }
 
         var heads = this.declarationHeads.Count;
         if (declaration is StructKoto { BaseClause: { } clause })
         {
             this.DiscoverWritten(declaration, clause, scope, false);
+        }
+
+        for (var i = 0; i < declaration.ConstraintNodes.Count; i++)
+        {
+            // An is-form associated declaration's formation Type (SPEC 8.5.4), no part a batch reads (DiscoverClause): Heads only.
+            if (declaration.ConstraintNodes[i] is { FormationType: { } formation } associated)
+            {
+                this.DiscoverWritten(declaration, formation, this.NodeScope(associated, scope), false);
+            }
         }
 
         this.AddRowEdges(heads, this.declarationHeads.Count - heads);
@@ -735,8 +750,8 @@ public sealed partial class Binding
 
     // A member's parts: a function's header (Part) and leading Constraint clauses; a Field's or Property's written Type (an un-annotated
     // stored Property's Initializer is no part: no request reads the Type it gives, PLAN G1849); an enum case's payload Types; an
-    // associated Type's formation Type; a specification; a conditional block's conformance clause and conditions (Part) and its items (a
-    // directive's selected items are its owner's items, SPEC 19.4).
+    // associated Type's formation Type; a specification (with its formation Type); a conditional block's conformance clause and
+    // conditions (Part) and its items (a directive's selected items are its owner's items, SPEC 19.4).
     private void WalkRowMember(DeclarationContainerKoto declaration, Koto member, BindingScope scope)
     {
         var heads = this.declarationHeads.Count;
@@ -770,6 +785,11 @@ public sealed partial class Binding
                 break;
             case IsKoto clause:
                 this.DiscoverClause(declaration, clause, scope);
+                if (clause.FormationType is { } formation)
+                {
+                    this.DiscoverWritten(declaration, formation, this.NodeScope(clause, scope), false);
+                }
+
                 break;
             case SyntaxFormKoto conditional when TryConditionalBlock(conditional, out var block):
                 if (conditional.Operands[1] is SyntaxFormKoto premises)

@@ -31,7 +31,8 @@ public partial class TypeDagScalingTest
     // and each evaluation holds the heirs above it in the chain of sources, N(N + 1)/2 states, plus E's one. InferenceStateLimit bounds
     // them (SPEC 8.3.3 Limits; 362 heirs reach it (the Fact below); DECISIONS R7-M<c>, PLAN G<s5>).
     // An heir naming a hole only through its Contract's parent's Type argument (d2) gets its entries: 7 states, 3 when the parent's
-    // arguments are not walked.
+    // arguments are not walked. One naming it only in its Contract's formation Type (C2), or in the clauses of the struct enclosing its
+    // group (C3), gets its entry: 2 states each, 1 when that part is not walked.
     [Theory]
     [InlineData("ring", 4, 364)]
     [InlineData("ring", 6, 4122)]
@@ -54,6 +55,8 @@ public partial class TypeDagScalingTest
     [InlineData("hole chain over one heir", 30, 32)]
     [InlineData("hole chain over one heir", 60, 62)]
     [InlineData("heir through a parent's argument", 1, 7)]
+    [InlineData("heir through a formation Type", 1, 2)]
+    [InlineData("heir in a group in a struct", 1, 2)]
     public void AComponentEvaluatesTheModelsHeldStates(string shape, int size, int states)
     {
         var c = MinimalEmissionTest.Analyze(Shape(shape, size));
@@ -160,6 +163,8 @@ public partial class TypeDagScalingTest
         "cyclic heir chain" => Verification.AssociatedInferenceWorkloads.HeirChain(size, true),
         "hole chain over one heir" => Verification.AssociatedInferenceWorkloads.HoleChainOverOneHeir(size),
         "heir through a parent's argument" => Verification.AssociatedInferenceWorkloads.HeirThroughParentArgument(),
+        "heir through a formation Type" => Verification.AssociatedInferenceWorkloads.HeirThroughFormationType(),
+        "heir in a group in a struct" => Verification.AssociatedInferenceWorkloads.HeirInGroupInStruct(),
         _ => Verification.AssociatedInferenceWorkloads.TwoValueChainBackEdge(size),
     };
 }
