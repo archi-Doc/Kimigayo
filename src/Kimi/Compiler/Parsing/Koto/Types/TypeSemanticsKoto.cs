@@ -33,7 +33,8 @@ public sealed class TypeSemanticsKoto : TypeKoto
     public override string? SemanticsParameter
         => this.isTransparentWrapper && this.Type is TypeKoto type ? type.SemanticsParameter : this.Type is null || this.isConversionOperation ? null : this.nameOrSemanticsParameter;
 
-    /// <summary>Gets the conversion operation <c>wrap</c> or <c>bits</c> whose Type argument <see cref="Type"/> holds (SPEC 13.5.4), or null.</summary>
+    /// <summary>Gets the conversion operation <c>wrap</c> or <c>bits</c>, whose word and Type arguments as written <see cref="Type"/> holds (a
+    /// <see cref="GenericsKoto"/>; SPEC 13.5.4, F.9.4), or null.</summary>
     public string? ConversionOperation => this.isConversionOperation ? this.nameOrSemanticsParameter : null;
 
     internal string? HoverOperation => this.ConversionOperation ?? (this.Type is null
@@ -133,18 +134,18 @@ public sealed class TypeSemanticsKoto : TypeKoto
 
     /// <summary>Initializes a new instance of the <see cref="TypeSemanticsKoto"/> class for the conversion operations <c>@wrap&lt;U&gt;</c> and <c>@bits&lt;U&gt;</c> (SPEC 13.5.4).</summary>
     /// <param name="reader">The token reader.</param>
-    /// <param name="range">The source span of the operation and its argument.</param>
+    /// <param name="range">The source span of the operation and its Type arguments.</param>
     /// <param name="operation">The operation name, <c>wrap</c> or <c>bits</c>.</param>
-    /// <param name="typeArgument">The Type argument <c>U</c>.</param>
-    internal TypeSemanticsKoto(ref TokenReader reader, SourceSpan range, string operation, Koto typeArgument)
+    /// <param name="typeArguments">The operation word and its Type arguments as written (F.9.4's TypeArguments; Binding judges their number).</param>
+    internal TypeSemanticsKoto(ref TokenReader reader, SourceSpan range, string operation, GenericsKoto typeArguments)
         : base(ref reader, range)
     {
         this.coreTypeToken = TokenKind.Identifier;
         this.semanticsKind = SemanticsKind.Owner;
         this.nameOrSemanticsParameter = operation;
-        this.Type = typeArgument;
+        this.Type = typeArguments;
         this.isConversionOperation = true;
-        typeArgument.Parent = this;
+        typeArguments.Parent = this;
     }
 
     /// <summary>Initializes a new instance of the <see cref="TypeSemanticsKoto"/> class for a compound type with explicit semantics.</summary>
@@ -196,10 +197,7 @@ public sealed class TypeSemanticsKoto : TypeKoto
 
         if (this.isConversionOperation)
         {
-            builder.Append(this.nameOrSemanticsParameter);
-            builder.Append('<');
-            this.Type!.WriteTo(ref builder);
-            builder.Append('>');
+            this.Type!.WriteTo(ref builder); // The GenericsKoto writes the operation word and its Type arguments.
             return;
         }
 

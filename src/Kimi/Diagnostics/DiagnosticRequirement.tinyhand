@@ -318,10 +318,6 @@
     Description="the '$' prefix marks abort or tryWrite"
     Phrase="'abort(expression)' or 'tryWrite(writer, literal)' after '$'"
 
-  + Name="Syntax.ConversionTypeArgument"
-    Description="a conversion operation takes one Type argument"
-    Phrase="one Type argument on the conversion operation"
-
   + Name="Syntax.CompoundArrayLength"
     Description="a compound array length is parenthesized"
     Phrase="compound length before 'of'"
