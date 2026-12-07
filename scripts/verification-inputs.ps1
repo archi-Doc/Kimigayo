@@ -27,10 +27,19 @@ function Invoke-KimiVerificationGit([string] $Root, [string[]] $Arguments, [stri
     finally { $process.Dispose() }
 }
 
-function Test-KimiVerificationInput([string] $Path) {
-    # Proposals and the archive are not compiler inputs; PLAN changes after Session verification.
-    return -not ($Path.StartsWith('docs/proposals/', [StringComparison]::Ordinal) -or
-        $Path.StartsWith('docs/archive/', [StringComparison]::Ordinal) -or $Path -ceq 'docs/dev/PLAN.md')
+# Input policies by the name a manifest records; each pattern matches the paths it excludes. A manifest is checked under the
+# policy it records, so evidence recorded under an earlier policy stays valid.
+$KimiVerificationPolicies = @{
+    # Documents are not compiler inputs, except those tests read (the owner's plan 2026-12-07, D7; DECISIONS Q14).
+    'nonignored-and-tracked-except-docs-tests-do-not-read' = '^(?:AGENTS\.md\z|docs/(?!spec/|examples/|dev/DIAGNOSTICS\.md\z))'
+    # Proposals, the archive and PLAN, for manifests recorded before that plan's stage 1. Remove once every unit branch not merged
+    # into dev contains the commit that added this table (git merge-base --is-ancestor) or has been abandoned.
+    'nonignored-and-tracked-except-draft-and-plan-bookkeeping' = '^(?:docs/proposals/|docs/archive/|docs/dev/PLAN\.md\z)'
+}
+$KimiVerificationPolicy = 'nonignored-and-tracked-except-docs-tests-do-not-read'
+
+function Test-KimiVerificationInput([string] $Policy, [string] $Path) {
+    return $Path -cnotmatch $KimiVerificationPolicies[$Policy]
 }
 
 function Get-KimiVerificationFileHash([string] $Path) {
@@ -43,7 +52,7 @@ function Get-KimiVerificationInputs([string] $Root) {
     $listed = Invoke-KimiVerificationGit $Root @('ls-files', '-z', '--cached', '--others', '--exclude-standard')
     $paths = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     foreach ($path in $listed.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) {
-        if ((Test-KimiVerificationInput $path) -and [IO.File]::Exists((Join-Path $Root $path))) { $null = $paths.Add($path) }
+        if ((Test-KimiVerificationInput $KimiVerificationPolicy $path) -and [IO.File]::Exists((Join-Path $Root $path))) { $null = $paths.Add($path) }
     }
     $entries = [Collections.Generic.List[object]]::new()
     $stdin = [Text.StringBuilder]::new()
@@ -69,7 +78,7 @@ function Get-KimiVerificationInputs([string] $Root) {
             $dependencies.Add([ordered]@{ path = $relative; sha256 = if ([IO.File]::Exists($full)) { Get-KimiVerificationFileHash $full } else { $null } })
         }
     }
-    return [ordered]@{ schema = 1; policy = 'nonignored-and-tracked-except-draft-and-plan-bookkeeping'; files = $entries.ToArray(); dependencies = $dependencies.ToArray() }
+    return [ordered]@{ schema = 1; policy = $KimiVerificationPolicy; files = $entries.ToArray(); dependencies = $dependencies.ToArray() }
 }
 
 function Assert-KimiVerificationInputsStable($Before, $After) {
@@ -87,7 +96,7 @@ function Assert-KimiVerificationInputsStable($Before, $After) {
 }
 
 function Assert-KimiVerificationCommit([string] $Root, $Manifest, [string] $Commit = 'HEAD') {
-    if ($Manifest.schema -ne 1 -or $Manifest.policy -cne 'nonignored-and-tracked-except-draft-and-plan-bookkeeping') { throw 'Unknown verification input policy.' }
+    if ($Manifest.schema -ne 1 -or @($KimiVerificationPolicies.Keys) -cnotcontains $Manifest.policy) { throw 'Unknown verification input policy.' }
     $resolved = (Invoke-KimiVerificationGit $Root @('rev-parse', '--verify', '--end-of-options', "$Commit^{commit}")).Trim()
     $tree = Invoke-KimiVerificationGit $Root @('ls-tree', '-r', '-z', $resolved)
     $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
@@ -97,7 +106,7 @@ function Assert-KimiVerificationCommit([string] $Root, $Manifest, [string] $Comm
         $kind = $Matches[2]
         $blob = $Matches[3]
         $path = $Matches[4]
-        if (-not (Test-KimiVerificationInput $path)) { continue }
+        if (-not (Test-KimiVerificationInput $Manifest.policy $path)) { continue }
         if ($kind -ne 'blob' -or -not $expected.ContainsKey($path) -or $expected[$path] -cne $blob) { throw "Commit does not match verified input: $path" }
         $null = $expected.Remove($path)
     }
