@@ -94,7 +94,8 @@ public sealed partial class Binding
                 var parts = new string[origin.Operands.Count];
                 for (var i = 0; i < parts.Length; i++)
                 {
-                    var supplied = value is not null && KotoHelper.UnwrapParentheses(value) is ConversionKoto { BoundType.Origin: { } borrowed } borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow &&
+                    var borrow = value is not null ? KotoHelper.UnwrapParentheses(value) as ConversionKoto : null;
+                    var supplied = borrow is not null && HirTables.TypeOf(borrow) is { Origin: { } borrowed } && HirTables.Conversion(borrow) == ConversionBinding.Borrow &&
                         OriginIncludes(borrowed, origin.Operands[i]) ? value : null;
                     parts[i] = OriginDisplay(origin.Operands[i], supplied, typeLevel).Text;
                 }
@@ -144,7 +145,7 @@ public sealed partial class Binding
     // SPEC 15.3.4: an unrelated Constraint set's atom by its set and slot names (`m.at`), or by the set occurrence's text while its Type
     // has no schema.
     private static string SetSlotName(BoundOrigin origin)
-        => origin.Binder is TypeSemanticsKoto { BindingSetName: { } set, BoundType.Symbol.Schema.Origins: { } slots } && (uint)origin.Slot < (uint)slots.Count
+        => origin.Binder is TypeSemanticsKoto { BindingSetName: { } set } binder && HirTables.TypeOf(binder) is { Symbol.Schema.Origins: { } slots } && (uint)origin.Slot < (uint)slots.Count
             ? set + "." + slots[origin.Slot].Name : origin.Binder!.ToString();
 
     // Whether `atom` is `whole` or one of the operands of its meet, at any depth.
@@ -291,9 +292,9 @@ public sealed partial class Binding
         }
 
         var assigned = supplier.Kind == OriginKind.Projection &&
-            unwrapped is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Declaration: VariableKoto { InitializerKoto: { } initializer } } }
+            unwrapped is IdentifierNameKoto identifier && HirTables.Symbol(identifier) is { Kind: BindingSymbolKind.Local, Declaration: VariableKoto { InitializerKoto: { } initializer } }
             ? KotoHelper.UnwrapParentheses(initializer) : null;
-        if (assigned is ConversionKoto { BoundType.Origin: { } held } source && HirTables.Conversion(source) == ConversionBinding.Borrow && this.Supplies(source, held, supplier))
+        if (assigned is ConversionKoto source && HirTables.TypeOf(source) is { Origin: { } held } && HirTables.Conversion(source) == ConversionBinding.Borrow && this.Supplies(source, held, supplier))
         {
             return source;
         }
@@ -319,7 +320,7 @@ public sealed partial class Binding
                     case MemberAccessKoto access:
                         value = KotoHelper.UnwrapParentheses(access.Left);
                         continue;
-                    case IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Declaration: VariableKoto local } }:
+                    case IdentifierNameKoto name when HirTables.Symbol(name) is { Kind: BindingSymbolKind.Local, Declaration: VariableKoto local }:
                         return local;
                     default:
                         return null;
@@ -551,7 +552,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node is ConversionKoto { BoundType.Origin: { } borrowed } borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow && binding.Supplies(node, borrowed, supplier))
+            if (node is ConversionKoto borrow && HirTables.TypeOf(borrow) is { Origin: { } borrowed } && HirTables.Conversion(borrow) == ConversionBinding.Borrow && binding.Supplies(node, borrowed, supplier))
             {
                 this.Found = node;
                 return;

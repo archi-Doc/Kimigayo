@@ -164,7 +164,7 @@ public sealed partial class Binding
 
         for (var i = 0; written is not null && i < written.TypeArguments.Count; i++)
         {
-            if (written.TypeArguments[i] is not { BoundType: { } type } argument)
+            if (written.TypeArguments[i] is not { } argument || HirTables.TypeOf(argument) is not { } type)
             {
                 continue;
             }
@@ -296,12 +296,12 @@ public sealed partial class Binding
         for (var i = 0; this.derivedUses is { } uses && i < uses.Count; i++)
         {
             var (use, cause) = uses[i];
-            if (cause is { BindingState: BindingState.Invalid } && this.FirstRest(use) is null)
+            if (cause is not null && HirTables.State(cause) == BindingState.Invalid && this.FirstRest(use) is null)
             {
                 this.Rest(use, RestRole.Part, cause);
             }
 
-            if (this.FirstRest(use) is not { BindingState: BindingState.Invalid })
+            if (this.FirstRest(use) is not { } rest || HirTables.State(rest) != BindingState.Invalid)
             {
                 this.ClearFailure(use);
                 this.Fail(use, BindingFailure.Internal);
