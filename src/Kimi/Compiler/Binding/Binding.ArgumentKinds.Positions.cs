@@ -19,7 +19,8 @@ namespace Kimi.Compiler;
 //   position (14.9.2 step 2, AddPartsAt). AddResultPart forms every part of a child position (Never dropped, the forms that deliver it
 //   passed, a waiting join flattened). A position of several parts has one kind (PositionKind), typed first
 //   (SPEC 14.9.2 step 2): Typed at its typed parts' common Type (one evidence) whatever else it holds, its literals and the parts
-//   awaiting their call beside them taking it (step 3); a position whose typed parts have no common Type waits (Call; U1.6g (a)), and
+//   awaiting their call beside them taking it (step 3); a position whose typed parts have no common Type waits (Call; U1.6g (a); its
+//   typed parts still met below a slot the candidate does not fix: SlotSolution.InferParts, SPEC 10.5.1 ¶2), and
 //   one with no typed part, and so no candidate, waits (Call) when a part awaits its call; then Aggregate when its parts are
 //   aggregates, Literal when only literals remain; with no part (Never in every source, or only failed parts) it is Typed with no
 //   Type: no evidence, and no Type at a slot that takes the whole (SPEC 10.8, BU-2 U3's D6). A failed part (PartFailed) makes its
@@ -206,12 +207,15 @@ public sealed partial class Binding
 
     // The kind of a position of several parts, a join's, typed first (SPEC 14.9.2 step 2): Typed at the common Type of its typed parts,
     // whatever else it holds, or with no Type when it has no part; Call when its typed parts have no common Type (U1.6g (a)) or, with
-    // no typed part, when a part awaits its call
-    // (AwaitsCall), then Aggregate when its parts are aggregates, then Literal when only literals remain. A failed part (PartFailed)
-    // makes the position Call (U1.6h site 3; SPEC 10.5.1, 23.1.2): it fixes no complete Type, so the position waits for its call.
-    private PartKind PositionKind(int start, int end, out BoundType? type)
+    // no typed part, when a part awaits its call (AwaitsCall), then Aggregate when its parts are aggregates, then Literal when only
+    // literals remain. A failed part (PartFailed) makes the position Call (U1.6h site 3; SPEC 10.5.1, 23.1.2): it fixes no complete
+    // Type, so the position waits for its call. `typed` is PositionType's: whether the position holds a typed part, so a Call position
+    // with it is one whose typed parts have no common Type, which the evidence walk still meets below a slot the candidate does not fix
+    // (SlotSolution.InferParts; SPEC 10.5.1 ¶2; PLAN G1841); false at a failed part's position (rule W: no evidence).
+    private PartKind PositionKind(int start, int end, out BoundType? type, out bool typed)
     {
         type = null;
+        typed = false;
         var literal = false;
         var waits = false;
         var failed = false;
@@ -237,7 +241,7 @@ public sealed partial class Binding
             return PartKind.Call; // U1.6h site 3: Waiting under 10.5.1.
         }
 
-        if (end == start || (type = this.PositionType(start, end, this.ConstraintScope(this.positionParts[start].Location), this.positionParts[start].Location, out var typed, out _, out _)) is not null)
+        if (end == start || (type = this.PositionType(start, end, this.ConstraintScope(this.positionParts[start].Location), this.positionParts[start].Location, out typed, out _, out _)) is not null)
         {
             return PartKind.Typed;
         }

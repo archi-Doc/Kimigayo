@@ -89,7 +89,7 @@ public sealed partial class Binding
 
             var core = Core(this.positionParts[start]);
             BoundType? type = null;
-            var kind = end - start == 1 ? this.KindOf(core) : this.PositionKind(start, end, out type);
+            var kind = end - start == 1 ? this.KindOf(core) : this.PositionKind(start, end, out type, out _);
             if (kind is PartKind.Aggregate or PartKind.Join)
             {
                 return Composite(start, end, this.ExpectedTypeOf(a), this.ExpectedTypeOf(b));
