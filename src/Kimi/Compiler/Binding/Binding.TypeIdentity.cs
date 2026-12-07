@@ -829,8 +829,9 @@ public sealed partial class Binding
 
     // SPEC 8.3.2 (Concrete judgment, Exact assumption), 8.2.3 (O-639 (e) A1a): the identity atom `x is u` of a head premise read in
     // `head`: Proven where the two are one (one complete Type, or Same in the table over both, HeadClasses), Refuted where that table
-    // holds a class in Conflict or refutes them (ClassesRefuted, IdentityRefuted's rule), else Unknown. Reader: ContractAgreement's
-    // HeadReading, which combines the connectives over such atoms.
+    // refutes them (ClassesRefuted, IdentityRefuted's rule), else Unknown. No head in Conflict reaches it: HeadsNeverMeet exits on that
+    // base table first, and asking makes no node in a head. Reader: ContractAgreement's HeadReading, which combines the connectives over
+    // such atoms.
     private ConstraintProof HeadIdentityReading(BoundType x, BoundType u, BindingScope head)
     {
         if (this.SameCompleteType(x, u))
@@ -839,8 +840,7 @@ public sealed partial class Binding
         }
 
         var classes = this.HeadClasses(head, [x, u]);
-        return classes.Same(x, u) ? ConstraintProof.Proven :
-            classes.Worst == IdentityClasses.Conflict || this.ClassesRefuted(classes, x, u) ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+        return classes.Same(x, u) ? ConstraintProof.Proven : this.ClassesRefuted(classes, x, u) ? ConstraintProof.Refuted : ConstraintProof.Unknown;
     }
 
     // SPEC 8.2.3 (Refuted), 8.3.2 ("absence of proof is not enough"; "Unbound Types ... are never negative results"): whether two

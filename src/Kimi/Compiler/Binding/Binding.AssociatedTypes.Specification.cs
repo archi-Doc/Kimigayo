@@ -493,14 +493,12 @@ public sealed partial class Binding
         scope.Reset();
         scope.Parent = null;
         var environment = scope.Constraints ??= new();
-        foreach (var fact in this.HeadScope(a.Scope).Constraints!.DirectFacts)
+        foreach (var start in (ReadOnlySpan<BindingScope>)[a.Scope, b.Scope])
         {
-            this.AddConstraintFact(environment, fact);
-        }
-
-        foreach (var fact in this.HeadScope(b.Scope).Constraints!.DirectFacts)
-        {
-            this.AddConstraintFact(environment, fact);
+            foreach (var fact in this.HeadScope(start).Constraints!.DirectFacts)
+            {
+                this.AddConstraintFact(environment, fact);
+            }
         }
 
         this.AddHeadPremises(environment, overlap);
