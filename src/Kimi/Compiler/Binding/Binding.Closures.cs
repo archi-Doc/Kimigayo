@@ -696,7 +696,7 @@ public sealed partial class Binding
     // - Inputs: the literal, the call and the scope; the body's per-pass state (Unvisited: not yet checked in the pass).
     // - Outputs: the body's records; the literal's omitted parameter Types resting on `call` (MarkOmittedHeaders) on every exit.
     // - Invariants: nothing the call's next try reads is written at the literal (its Type, state, failure or prerequisite range, its
-    //   part record): the check runs in the literal's own consultation frame, dropped (DropConsultation), and a literal's FinishResult,
+    //   part record): the check runs in a site frame at the literal, which keeps no reads (BeginSite), and a literal's FinishResult,
     //   which decides its result, is the selected binding's alone (BindClosureBody). It starts from the pass's reset (BoundClosure.ResetPass)
     //   and FormClosure's receiver reset; it leaves the literal Classified with an undecided result context, both of which BindClosure
     //   clears before any later binding. A literal of a Property's initializer whose header is running or failed (InitializerHeader,
@@ -711,7 +711,7 @@ public sealed partial class Binding
             return; // SPEC 10.5.4: a body is never retried; this pass checked it.
         }
 
-        var parent = this.BeginConsultation(closure);
+        var parent = this.BeginSite(closure);
         try
         {
             if (body is null || this.InitializerHeader(closure) is not null || closure.Captures is { Length: > 0 } ||
@@ -734,7 +734,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.DropConsultation(parent);
+            this.ResumeConsultation(parent);
             this.MarkOmittedHeaders(closure, call);
         }
     }

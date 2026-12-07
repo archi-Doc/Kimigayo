@@ -88,14 +88,14 @@ public sealed partial class Binding
         // PLAN G651 a2 (F1, BU-161; IMPL 21.3.2): the computation is its declaration's, never the demander's (SPEC 23.1.2, as BaseLayers'
         // clause read): it runs in a site frame at the base clause whatever frame the demander holds, so a Type past the limit formed here
         // (the inherited declared Self) is refused at the clause that forms it, in either declaration order.
-        var frame = this.BeginConsultation(syntax);
+        var frame = this.BeginSite(syntax);
         try
         {
             return this.ComputeInheritedConformances(type, declaration, syntax);
         }
         finally
         {
-            this.DropConsultation(frame);
+            this.ResumeConsultation(frame);
         }
     }
 
@@ -385,7 +385,7 @@ public sealed partial class Binding
 
             // PLAN G651 a2 (B1, BU-161): the premises are formed at the declared Self in a site frame at the path's Use, the heir's base
             // clause, the conformance clause that forms them (IMPL 21.3.2); a premise past the limit fails that clause.
-            var frame = this.BeginConsultation(path.Use);
+            var frame = this.BeginSite(path.Use);
             var environment = path.Scope.Constraints ??= new();
             foreach (var clause in premises.Operands)
             {
@@ -396,7 +396,7 @@ public sealed partial class Binding
             }
 
             this.ExpandScopeContractPremises(path.Scope);
-            this.DropConsultation(frame);
+            this.ResumeConsultation(frame);
         }
     }
 

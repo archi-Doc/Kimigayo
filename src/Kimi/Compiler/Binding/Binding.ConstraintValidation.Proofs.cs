@@ -78,7 +78,7 @@ public sealed partial class Binding
 
     // The site frame the outermost proof scope opened at its judgment's node (BeginProof, OpenQuerySite), closed with that scope (EndProof);
     // null: none opened.
-    private (int Start, Koto? Node, bool Held, Koto? Judged)? proofSite;
+    private (int Start, QuerySite Site, bool Held, Koto? Judged)? proofSite;
 
     // What the proof scope in progress read: the slot of the channel's stack at its depth.
     private ref ProofReads ScopeReads => ref this.proofScopes[this.proofNesting];
@@ -476,7 +476,7 @@ public sealed partial class Binding
     // Declaration: a block, a loop body, a match arm or a Closure inside a definition is the definition's, a conformance path's is its
     // conditional conformance's or else its Type's; for a Type's height inside a capability work, the refused formation's site's scope,
     // RefuseHeight), and is reported once (SPEC 8.3.3): its record
-    // is at the first refused request's site in the run, the open consultation frame's node (the use; the owner's O-321 (b)), else
+    // is at the first refused request's site in the run, the running site (runningSite: the use; the owner's O-321 (b)), else
     // the declaration, and a later request of the run, in any of the declaration's bodies, rests on that record (Refusal.Reach),
     // so no refusal is without a node. Inside a proof the answer joins it
     // as a limit whose Use is that node: an Unknown resting on it is Error wherever it is read again (a capability result, a
@@ -508,7 +508,7 @@ public sealed partial class Binding
         // is a site or an owner).
         ref var row = ref HirTables.Of(owner).Families.Refusals.Ref(owner.SyntaxId);
         var refusal = (row ??= new(this, limit)).Of(limit);
-        refusal.Reach(this.consultationNode ?? owner);
+        refusal.Reach(this.runningSite.Node ?? owner);
         if (this.Combined)
         {
             this.ReadVerdict(ConstraintProof.Unknown, refusal, null);

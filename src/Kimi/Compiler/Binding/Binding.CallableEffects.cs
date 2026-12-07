@@ -243,9 +243,9 @@ public sealed partial class Binding
 
             // SPEC 8.3.3: the obligation's answer (CallableUseAnswer), read while the pass records, in a site frame at the use outside
             // every proof, so a negative answer over cut rows is refused at its use; the read decides no obligation (A4's, after the pass).
-            var frame = this.BeginConsultation(at);
+            var frame = this.BeginSite(at);
             this.CallableUseAnswer(found);
-            this.DropConsultation(frame);
+            this.ResumeConsultation(frame);
         }
     }
 

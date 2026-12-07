@@ -23,11 +23,11 @@ namespace Kimi.Compiler;
 // A consultation frame is the site of what a check reads and forms (PLAN G651 U1), in one of three forms: the walk's (BindNode,
 // BindType: BeginConsultation, EndConsultation); a judgment frame (BeginJudgment(use) before a validation check's proof,
 // RequireConstraintInFrame or RequireCallVerdicts' EndConsultation after it), which records the use it judges; a site frame
-// (BeginConsultation(element) around a pass element whose reads explain no outcome, DropConsultation after it; where none is open,
-// OpenQuerySite's at a judgment's proof query or at a pass element that forms Types
-// outside a proof, PLAN G651 a1, a2). A node's read rests have three writers: EndConsultation (a frame's reads), ConsultedFor (a check's
-// one read inside a frame) and RecordRead (a check's one read: inside its node's unheld frame, a read of that frame too). The range rule
-// (SPEC 23.1.2) holds for a frame's reads:
+// (BeginSite(element) around a pass element whose reads explain no outcome, ResumeConsultation after it: it keeps no reads and sets only
+// the running site, runningSite (R7-E5 c4-site, D-QS); where none runs, OpenQuerySite's at a judgment's proof query or at a pass element
+// that forms Types outside a proof, PLAN G651 a1, a2). A node's read rests have three writers: EndConsultation (a frame's reads),
+// ConsultedFor (a check's one read inside a frame) and RecordRead (a check's one read: inside its node's unheld frame, a read of that
+// frame too). The range rule (SPEC 23.1.2) holds for a frame's reads:
 // a check's reads explain only a failure first written by that check, so a failure first written inside a frame, its own proof's write
 // at the use included, takes the frame's reads, never a later check's one read in it (the proof's named cause, which the outcome's check
 // reads: ConsultedFor); a failure the node held when the check began (an earlier check's record: a declaration's validation before the
@@ -62,7 +62,11 @@ public sealed partial class Binding
     // The running walk's number (PrerequisiteVisitRows): a row carrying it is a node this walk visited, any other row one it did not.
     private uint prerequisiteWalk = FirstQuery;
     private int consultationStart = -1;
-    private Koto? consultationNode;
+
+    // R7-E5 c4-site (D-QS): the running judgment's site, where a refusal past a limit is recorded (RunSite, RefuseProof's Reach) and whose
+    // own checks are none of its readers (ChecksOwnSite): set by every opener (BeginConsultation's node, BeginJudgment's use, BeginSite's
+    // site) and restored at its frame's end; none (default) while suspended.
+    private QuerySite runningSite;
 
     // Whether the open frame's node held a failure when the frame began (BeginConsultation): the range rule's snapshot.
     private bool consultationHeld;
@@ -535,16 +539,16 @@ public sealed partial class Binding
         };
     }
 
-    private (int Start, Koto? Node, bool Held, Koto? Judged) BeginConsultation(Koto node)
+    private (int Start, QuerySite Site, bool Held, Koto? Judged) BeginConsultation(Koto node)
     {
-        var parent = (this.consultationStart, this.consultationNode, this.consultationHeld, this.consultationJudged);
-        (this.consultationStart, this.consultationNode, this.consultationHeld, this.consultationJudged) = (this.consulted.Count, node, this.RecordedFailure(node) != BindingFailure.None, null);
+        var parent = this.BeginSite(node);
+        (this.consultationStart, this.consultationHeld) = (this.consulted.Count, this.RecordedFailure(node) != BindingFailure.None);
         return parent;
     }
 
     // SPEC 23.1.2 (G1141-B5a): a judgment frame at `use` (the contract's second form), opened before a validation check's proof whose
     // outcome RequireConstraintInFrame (RequireCallVerdicts: RequireClauses) records at `use`, so the frame records the use it judges.
-    private (int Start, Koto? Node, bool Held, Koto? Judged) BeginJudgment(Koto use)
+    private (int Start, QuerySite Site, bool Held, Koto? Judged) BeginJudgment(Koto use)
     {
         var parent = this.BeginConsultation(use);
         this.consultationJudged = use;
@@ -558,7 +562,7 @@ public sealed partial class Binding
     // CheckConformance).
     private void RecordRead(Koto node, Koto read)
     {
-        if (ReferenceEquals(node, this.consultationNode) && !this.consultationHeld)
+        if (this.consultationStart >= 0 && ReferenceEquals(node, this.runningSite.Node) && !this.consultationHeld)
         {
             this.consulted.Add(read);
         }
@@ -591,7 +595,7 @@ public sealed partial class Binding
     // SPEC 23.1.2: a frame's reads replace its node's read rests when the node did not resolve, by the range rule (none for a node held
     // when the frame began, whose frame is dropped). Until c4-node (R7-E5), the named exception of the frames' implicit reads: the reads
     // are written as Fail and Consulted collected them, in their order.
-    private void EndConsultation(Koto node, (int Start, Koto? Node, bool Held, Koto? Judged) parent)
+    private void EndConsultation(Koto node, (int Start, QuerySite Site, bool Held, Koto? Judged) parent)
     {
         var from = this.consultationStart;
         var reads = this.consulted.Count - from;
@@ -603,44 +607,55 @@ public sealed partial class Binding
         this.DropConsultation(parent);
     }
 
-    // Closes a frame whose reads explain no outcome of its node (a site frame, a proof that answered no Error): nothing becomes its
-    // prerequisite. A frame's one end (EndConsultation's too): its reads leave the collector, and the enclosing frame is open again.
-    private void DropConsultation((int Start, Koto? Node, bool Held, Koto? Judged) parent)
+    // Closes a node or judgment frame whose reads explain no outcome of its node (a proof that answered no Error, a walk that stops before
+    // binding): nothing becomes its prerequisite. A frame's one end (EndConsultation's too): its reads leave the collector, and the
+    // enclosing frame is open again.
+    private void DropConsultation((int Start, QuerySite Site, bool Held, Koto? Judged) parent)
     {
         this.consulted.RemoveRange(this.consultationStart, this.consulted.Count - this.consultationStart);
-        (this.consultationStart, this.consultationNode, this.consultationHeld, this.consultationJudged) = parent;
+        (this.consultationStart, this.runningSite, this.consultationHeld, this.consultationJudged) = parent;
+    }
+
+    // R7-E5 c4-site (D-QS; PLAN G651 a2, BU-161): a site frame at `site` around a pass element whose reads explain no outcome of it (a
+    // header's or a base clause's premises, a source state, an override's premises, an obligation's answer, an environment's arithmetic
+    // directions, an unselected literal's body): what it forms past the height limit is refused at `site`, and it keeps no reads, whatever
+    // frame the demander holds (the enclosing frame takes none of them). ResumeConsultation closes it. Every opener's base: it saves the
+    // running frame's state, and BeginConsultation opens a read log on it.
+    private (int Start, QuerySite Site, bool Held, Koto? Judged) BeginSite(QuerySite site)
+    {
+        var parent = (this.consultationStart, this.runningSite, this.consultationHeld, this.consultationJudged);
+        (this.consultationStart, this.runningSite, this.consultationHeld, this.consultationJudged) = (-1, site, false, null);
+        return parent;
     }
 
     // R7-C6 a (PLAN G651 a1; BU-161's third form): the site frame of a judgment's proof query (a QuerySite at a node) asked during the pass
-    // with no consultation frame open, opened by the proof channel's outermost scope (BeginProof) and dropped at its close (EndProof), so
-    // its reads explain nothing; null where it opens none: inside a frame the frame is the site, Nested and AfterPass name no node, and
+    // where no site runs, opened by the proof channel's outermost scope (BeginProof) and closed at its close (EndProof); it keeps no reads
+    // (BeginSite); null where it opens none: inside a frame the frame is the site, Nested and AfterPass name no node, and
     // after the pass no node is failed (Binding.TypeHeight, RefuseProof). PLAN G651 a2 (F2): also the frame of a pass step's element that
     // forms Types outside a proof, opened by the member or step element that forms them at the node its record names and closed after them.
-    private (int Start, Koto? Node, bool Held, Koto? Judged)? OpenQuerySite(QuerySite site)
-        => this.producing && this.consultationNode is null && site.Node is { } node ? this.BeginConsultation(node) : null;
+    private (int Start, QuerySite Site, bool Held, Koto? Judged)? OpenQuerySite(QuerySite site)
+        => this.producing && this.runningSite.Node is null && site.Node is not null ? this.BeginSite(site) : null;
 
     // Closes the frame OpenQuerySite opened, if any.
-    private void CloseQuerySite((int Start, Koto? Node, bool Held, Koto? Judged)? parent)
+    private void CloseQuerySite((int Start, QuerySite Site, bool Held, Koto? Judged)? parent)
     {
         if (parent is { } opened)
         {
-            this.DropConsultation(opened);
+            this.ResumeConsultation(opened);
         }
     }
 
     // SPEC 23.1.2: a check whose result the node being checked does not read runs with no frame open, so nothing it fails becomes that
     // node's prerequisite: a header that a set Type demands is its declaration's (BindType), a part an unselected call binds on its
     // own is read by no check of that call (CompleteUnselected; DECISIONS U4b), and the binding result of a declaration that a container
-    // or a Property contains is read by no verdict of it (BindContainedDeclarations, BindVariableCore; DECISIONS G52-1). ResumeConsultation
-    // reopens the frame.
-    private (int Start, Koto? Node, bool Held, Koto? Judged) SuspendConsultation()
-    {
-        var parent = (this.consultationStart, this.consultationNode, this.consultationHeld, this.consultationJudged);
-        (this.consultationStart, this.consultationNode, this.consultationHeld, this.consultationJudged) = (-1, null, false, null);
-        return parent;
-    }
+    // or a Property contains is read by no verdict of it (BindContainedDeclarations, BindVariableCore; DECISIONS G52-1). It suspends the
+    // running site too: a refusal in it has no site. ResumeConsultation reopens the frame.
+    private (int Start, QuerySite Site, bool Held, Koto? Judged) SuspendConsultation() => this.BeginSite(default);
 
-    private void ResumeConsultation((int Start, Koto? Node, bool Held, Koto? Judged) parent) => (this.consultationStart, this.consultationNode, this.consultationHeld, this.consultationJudged) = parent;
+    // Closes a stretch that keeps no reads, and only such a stretch (BeginSite's, OpenQuerySite's and SuspendConsultation's): the enclosing
+    // frame runs again. A node or judgment frame closes by EndConsultation or DropConsultation, which remove its reads.
+    private void ResumeConsultation((int Start, QuerySite Site, bool Held, Koto? Judged) parent)
+        => (this.consultationStart, this.runningSite, this.consultationHeld, this.consultationJudged) = parent;
 
     // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.2.3, 23.1.2), R7-E5 c1: whether the open consultation is `site`'s own check. A
     // failure's own checks are its sites, never its readers: the one rule for a named unproven input (UnprovenInputRead) and an identity
@@ -650,7 +665,7 @@ public sealed partial class Binding
     // proves an own group clause's conformance (`T is K`) in the declaration's frame, that frame answers as the clause's own frame does,
     // so the conformance does not read the failed premises of its scope chain (F's ruling C3d-R2).
     private bool ChecksOwnSite(Koto site)
-        => ReferenceEquals(site, this.consultationNode) || (this.consultationNode is { } node && this.HoldsGroupRecord(node, site));
+        => ReferenceEquals(site, this.runningSite.Node) || (this.runningSite.Node is { } node && this.HoldsGroupRecord(node, site));
 
     /// <summary>Records that the node being bound read the result of another node; one that did not resolve becomes a prerequisite, but for
     /// a part that waits for the call reading it (SPEC 10.5.1), which depends on that call instead.</summary>
@@ -1111,7 +1126,7 @@ public sealed partial class Binding
     /// work's read), a query SubstituteType's family asks while it forms a Type, or a publication whose checks open their own site
     /// frames, whose site is the open frame's; AfterPass, a query after Binding's pass (MIR, R7-M38's after-pass rule, PLAN G651 U2).
     /// Nested and AfterPass are one value, a query that opens no frame of its own; their two names are the census's reading.
-    /// SubstituteType's family takes no site: its refusal reads the open consultation frame, the site's one carrier (BU-134, BU-161);
+    /// SubstituteType's family takes no site: its refusal reads the running site (runningSite), the site's one carrier (BU-134, BU-161);
     /// during the pass the outermost BeginProof opens a site frame at a judgment's node where none is open (OpenQuerySite).</summary>
     internal readonly struct QuerySite
     {

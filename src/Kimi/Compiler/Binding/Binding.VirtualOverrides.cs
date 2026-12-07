@@ -428,9 +428,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            var frame = this.BeginConsultation(function); // A site frame: the override's premises are its facts.
+            var frame = this.BeginSite(function); // A site frame: the override's premises are its facts.
             this.PrepareVirtualOverridePremises(function, slot);
-            this.DropConsultation(frame);
+            this.ResumeConsultation(frame);
             if (IncompleteSignature(slot.Original) is not null)
             {
                 continue;
