@@ -36673,6 +36673,33 @@ Replace with:
     8.8.1/F.6 admit no `or` in a `when` list); a shared formation site (none both paths reach without a new fact or cause:
     `CheckConstraints` judges a clause list and would need a Loan-only branch).
 
+- **R7-M263 A waiting aggregate at a `ref/U` position of a join's fit is the owner temporary of U: FitsPosition reads
+  Materialization** (2026-12-07; Back, Binding; Major, an acceptance narrowing on an I program; F's I2D2-31 item 1; design
+  `artifacts/units/r7-i2d2/design-h8.md`) SPEC 3.6, 4.3.1, 10.2 row 2, 10.4, 14.2.1.
+  - Rule. `FitsPosition` (Binding.ArgumentKinds.Fit) reads `Materialization` at an Aggregate position, at the part that stands for
+    its shape (`PartsShape`), and fits the position at U. The paths below it take the borrowed layer's step (ComponentPath:
+    `WaitingWithin(met, 0)`, `Within(0)`), as FitComposite does for a literal argument, so a value call's split blame names the
+    misfit's member. `Materialization` stays the one rule of a value at `ref/U`.
+  - Reason. Without that reader, a waiting aggregate at a `ref/(...)` position inside a join's sources failed its shape at the `ref`
+    layer, and a candidate that applies by SPEC 10.2 row 2 was dropped: j20d (`fv(if c => ((v, 1), 1) else => (q2, 2))`, I) was
+    accepted with the by-value `fv` alone. A candidate this reader alone makes applicable borrows a source's temporary, which ends
+    with the source (SPEC 3.6), so its program is judged after selection (10.4, 10.6).
+  - Moves (Q13). Class 1 fixed: j20d accepted -> `AmbiguousBinding_Kd`. Counted: j20s-l (`fvs(if c => ((v, 1), 1) else => (q2,
+    2))`) `NoApplicableOverload_Kd` -> BU-156's located `Unsupported_Kd` at its first source (PLAN G1838); SPEC 3.6's inspectRecord
+    join (s36j, `inspectRecord(if ready => (1, [2 of 1]) else => (2, [2 of 2]))`) `NoApplicableOverload_Kd` -> A5's
+    `ComparisonLoanConflict_Kd` at the first source's fill and BU-156's located `Unsupported_Kd` at the second source (PLAN G1838).
+    The probe j20s-ll (`fvs(if c => ((v, 1), 1) else => ((v, 2), 2))`, I) moves as s36j. On the rows, by code:
+    `NoApplicableOverload_Kd` -2, `Unsupported_Kd` +2, `ComparisonLoanConflict_Kd` +1, `AmbiguousBinding_Kd` +1; no V program
+    rejected, no SPEC record lost. M's RP17 twins (`artifacts/units/r7-i2d2/m-rp17-h8/`): class 1 also fixed on tw-sel-i
+    (`fz(if c => ((v, 1), 1) else => ((v, 2), 2))` with `fz(p: ref/((i32, i32), i32))` beside `fz(p: (ref/(i32, i32) during b, i32))`,
+    I) accepted -> A5's `ComparisonLoanConflict_Kd` 4:24 + BU-156's `Unsupported_Kd` 4:43 (PLAN G1838), and on tw-j20d-g (j20d's
+    argument with generic `fv<T>(p: (ref/(T, i32) during b, i32))`, I by 10.4 step 2) accepted -> `AmbiguousBinding_Kd`. Counted
+    (O-665 (2)): tw-wc-i (`pr2(if c => ((y, func (a) => a), func (a) => a) else => fail())`, I) `NoApplicableOverload_Kd` 7:12 ->
+    `UnboundTypeArgument_Kd` 7:12, the record its V twin tw-wc-v already gets on dev (PLAN G1851); neither is SPEC's record (A5's
+    Loan at the temporary is).
+  - Rejected. A j20 clause in FitsJoin (the cause is Materialization's missing reader); a shape test that unwraps `ref` (a second
+    copy of Materialization's rule: it would also take a `ref` over a borrow value, which has no owner temporary, 10.2.2 item 2).
+
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
