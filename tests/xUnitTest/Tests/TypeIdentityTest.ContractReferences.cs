@@ -378,10 +378,11 @@ public partial class TypeIdentityTest
     // open component. elig-req-dec's runs of E read B's and D's bindings through D's entry (a fault before A1e); B's and D's Inner, which
     // only 8.5.1 decomposition fixes, stay undetermined (PLAN G1248). elig-excl-o's inherited path is excluded once Refuted. Inside a
     // request a binding missing from a path's storage is undecided, never a failed part: the a1e-inh rows' inherited paths read a source
-    // whose binding is inferred or written over an inferred one (a1e-inh-conf's and a1e-inh-inf-x's records stand). The rest are guards:
-    // valid twins whose components gain an eligibility entry (elig-form through `Pick<D>`, a1e-parent-arg through a Contract parent's Type
-    // argument), elig-init (an un-annotated stored Property's Initializer, which no request reads: PLAN G1849) and invalid ones whose
-    // records stand.
+    // whose binding is inferred or written over an inferred one (a1e-inh-conf's and a1e-inh-inf-x's records stand). The rest record
+    // outcomes: valid twins whose components gain an eligibility entry (elig-form through `Pick<D>`, a1e-parent-arg through a Contract
+    // parent's Type argument; no bindings' request reads an eligibility on this head, so neither acceptance rests on its entry, and d2's
+    // guard is TypeDagScalingTest's held-state row), elig-init (an un-annotated stored Property's Initializer, which no request reads:
+    // PLAN G1849) and invalid ones whose records stand.
     [InlineData("A1e", "elig-excl-o", "contract C\n    associate X\n    func same(self: ref/Self, other: ref/Self) -> bool\nopen struct B\n    Self is C\n    associate C.X is string\n    public func same(self: ref/Self, other: ref/B) -> bool => true\n    public func same(self: ref/Self, other: ref/D) -> bool => false\nstruct D : B\n    Self is C\n    associate C.X is i32\nfunc u<X>(x: X) -> i32\n    X is D.(C).X\n    return x@move\n", "")]
     [InlineData("A1e", "elig-agree", "contract C\n    associate X\nopen struct B\n    Self is C\n    associate C.X is string\nstruct D : B\n    Self is C\n    associate C.X is string\nfunc u<X>(x: X) -> string\n    X is D.(C).X\n    return x@move\n", "")]
     [InlineData("A1e", "elig-two", "contract C\n    associate X\nopen struct B\n    Self is C\n    associate C.X is string\nstruct D : B\n    Self is C\n    associate C.X is i32\n", "IncompatibleContractImplementation_Kd: Self is C")]
