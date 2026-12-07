@@ -326,8 +326,8 @@ public sealed partial class Binding
     // SPEC 10.1 step 4, 15.6.1: the expected result fills a candidate's still-unbound slots by its structure, and its Origins are
     // matched and collected; its Origin relations to the completed result are judged at the destination. Returns whether the
     // structure fits; true without an expected result (SPEC 10.8: the slot-free structure of a result that keeps an unsolved slot is
-    // still checked).
-    private bool InferExpectedResult(ref SlotSolution solution, BoundType? expected)
+    // still checked). The slots it fills are published in `filled`, the trial's scratch (SlotSolution.Filled; SPEC 10.5.1).
+    private bool InferExpectedResult(ref SlotSolution solution, BoundType? expected, ref SlotSet filled)
     {
         var function = solution.Function;
         var declaringType = solution.DeclaringType;
@@ -353,6 +353,14 @@ public sealed partial class Binding
         var resultExpected = !ReferenceEquals(referent, expected) &&
             OwnerResult(returnPattern is { Kind: BoundTypeKind.Parameter, IsPairLayer: false } ? solution.Type(returnPattern) ?? returnPattern : returnPattern) ? referent : expected;
         var binder = solution.Solve;
+        for (var g = 0; g < CallSlotCount(function); g++)
+        {
+            if (solution.Types[g] is null)
+            {
+                filled.Add(g);
+            }
+        }
+
         bool structure;
         bool open;
         int sourced;
@@ -363,6 +371,16 @@ public sealed partial class Binding
             structure = this.Infer(returnPattern, resultExpected, binder, solution.Frame, true, true);
         }
         while (structure && open && SourcedSlots(solution.Frame) != sourced);
+
+        for (var g = 0; g < CallSlotCount(function); g++)
+        {
+            if (solution.Types[g] is null)
+            {
+                filled.Remove(g);
+            }
+        }
+
+        solution.Filled = filled;
 
         this.MatchResultOrigins(returnPattern, resultExpected, function, solution.Origins, solution.Inputs);
         if (returnPattern.CarriesOrigin)
@@ -392,6 +410,7 @@ public sealed partial class Binding
         var openSignatures = this.RentSlotSet(PartCount(call));
         var unboundSlots = this.RentSlotSet(CallSlotCount(function));
         var unsolvedSlots = this.RentSlotSet(CallSlotCount(function));
+        var filled = this.RentSlotSet(CallSlotCount(function)); // SPEC 10.1 step 4's slots (SlotSolution.Filled).
         var defaults = this.RentSlotSet(function.Parameters.Count);
         solution.Unknown = this.RentSlotSet(PartCount(call)); // The parts whose own pattern forms no Type (UnformedPart).
         try
@@ -526,7 +545,7 @@ public sealed partial class Binding
             }
 
             // Established input types cannot change; expectations only fill unresolved slots.
-            var expectedStructure = this.InferExpectedResult(ref solution, expected);
+            var expectedStructure = this.InferExpectedResult(ref solution, expected, ref filled);
 
             // SPEC 10.8: the expected result is the last source of a binder; an input formed only now is inferred now.
             if (!this.SettleSources(ref solution, ref waiting, ref sourced, wholes, late: false))
@@ -921,6 +940,7 @@ public sealed partial class Binding
         {
             this.ReturnSlotSet(solution.Unknown);
             this.ReturnSlotSet(defaults);
+            this.ReturnSlotSet(filled);
             this.ReturnSlotSet(unsolvedSlots);
             this.ReturnSlotSet(unboundSlots);
             this.ReturnSlotSet(openSignatures);
