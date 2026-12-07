@@ -401,7 +401,7 @@ public sealed partial class Binding
         {
             if (this.OriginInference is { } inference)
             {
-                this.Binding.CollectCaseLimits(inference, this.DeclaringType);
+                this.Binding.CollectCaseLimits(inference);
             }
 
             if (this.Waited() is not { } waited)
