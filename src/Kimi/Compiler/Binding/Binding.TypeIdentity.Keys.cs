@@ -139,7 +139,9 @@ public sealed partial class Binding
     //   receiver Type, in the use's view, and EvaluateProjection's normal form, in the left evaluation's view (its kept layer); each form
     //   is read by its step alone. (iv), SPEC 8.3.3's expanding recursion (Binding.Contracts.Expansion; F's G563C-1 Q1 (a)): a
     //   Contract's parameters and each reference its supply makes, in the Contract's view, through J1's NormalizedForm ("normalized
-    //   under K's premises", G563C-3). J2, the
+    //   under K's premises", G563C-3). (vi), SPEC 15.6.4's handed callables (Binding.Retention: HandedSignatures; O-639 (e) S1-R):
+    //   which reached Type the walk walks, one per form in the callee's view; the form is the walk's set key only, so the walk skips
+    //   same-form duplicates and the signatures Recurs leaves out for an identical Type. J2, the
     //   identity proposition, reads the classes (IdentityProven, among
     //   others ResolveAssociated's candidate agreement), no form. Every comparison of identical Types whose inputs are formed is one of
     //   J1-J4; one input is not formed: an anonymous function's written header Types, which the unifier's decomposition, Infer's

@@ -6,6 +6,11 @@ namespace Verification;
 
 internal static class AssociatedInferenceWorkloads
 {
+    // O-639 (e) A1e: the Contracts and the base of HeirChain and HoleChainOverOneHeir (B's `get` names E's hole).
+    private const string HeirBase = "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract Kind\n    associate Tag\n" +
+        "    func tag(self: ref/Self) -> Option<Self.Tag>\nopen struct B\n    Self is C\n    associate C.X is Option<bool>\n" +
+        "    public func get(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"get\")\n";
+
     // R7-C4 (PLAN G172): a one-value chain of n definitions (valid by SPEC 8.5.5: every X is i32), n requests in sequence.
     internal static string OneValueChain(int n)
         => "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\n" +
@@ -18,6 +23,53 @@ internal static class AssociatedInferenceWorkloads
         => "contract Source\n    associate Element\n    func read(self: ref/Self) -> Self.Element\ncontract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\n" +
             string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct C{i}<A>\n    A is Source\n" + (i < n ? $"    A.(Source).Element is C{i + 1}<A>.(CC).X\n" : string.Empty) +
                 "    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n")) + "()";
+
+    // O-639 (e) A1e (design §5, C4): inherited paths whose heirs' closures hold E's hole (valid by SPEC 8.6.2, 8.5.5: every X is
+    // Option<bool>, E's Tag bool). A chain of n heirs D0 : D1 : ... : B, B's `get` naming the hole; with `cyclic` E's `tag` reads D0.(C).X
+    // (elig-held's shape, n heirs long: one SCC of rows), else Option<bool> (n entries, each an SCC of its own).
+    internal static string HeirChain(int n, bool cyclic)
+        => HeirBase + string.Concat(Enumerable.Range(0, n).Select(i => $"open struct D{i} : {(i + 1 < n ? $"D{i + 1}" : "B")}\n")) +
+            $"struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> {(cyclic ? "D0.(C).X" : "Option<bool>")} => $abort(\"tag\")\n()";
+
+    // O-639 (e) A1e (design §5, C4 (b)): AD-D's chain of n holes H0 -> ... -> H(n-1) in a pass with one entry: H(n-1) reads D.(C).X, D an
+    // heir whose base names E's hole (valid by SPEC 8.6.2, 8.5.5: every X is Option<bool>), so every hole's Cover is D's one hub.
+    internal static string HoleChainOverOneHeir(int n)
+        => HeirBase + "struct D : B\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<bool> => $abort(\"tag\")\n" +
+            "contract HC\n    associate X\n    func a(self: ref/Self) -> Self.X\n" +
+            string.Concat(Enumerable.Range(0, n).Select(i => $"struct H{i}\n    Self is HC\n    public func a(self: ref/Self) -> {(i + 1 < n ? $"H{i + 1}.(HC).X" : "D.(C).X")} => $abort(\"a\")\n")) + "()";
+
+    // O-639 (e) A1e d2 (twin d2-src; valid by SPEC 8.4.3, 8.6.2, 8.5.5: X is Option<bool>, E's Tag bool): Da's eligibility judge verifies its
+    // source, Db's inherited path, whose heir names E's hole only through C's parent G<E>, so Db's paths are entries only when discovery walks a
+    // bound parent reference's Type arguments.
+    internal static string HeirThroughParentArgument()
+        => "contract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract G<T>\n    T is Kind\n" +
+            "    func get(self: ref/Self) -> Option<T.(Kind).Tag>\ncontract C: G<E>\n    associate X\nopen struct B\n    Self is C\n" +
+            "    associate C.X is Option<bool>\n    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\nopen struct Db : B\n" +
+            "struct Da : Db\n    public func h(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"h\")\n" +
+            "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> Da.(C).X => $abort(\"tag\")\n()";
+
+    // O-639 (e) A1e C2 (twin c2-form; valid by SPEC 8.5.4, 8.6.2, 8.9.2, 8.5.5: X is Option<bool>, E's Tag bool): D's two paths to C
+    // (its explicit one and B's inherited one), whose closure names E's hole only in C's `associate V(a) is K for ref/E during a`, so D's
+    // paths are entries only when discovery walks an is-form associated declaration's formation Type.
+    internal static string HeirThroughFormationType()
+        => "contract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract K\ncontract C\n    associate X\n" +
+            "    associate V(a) is K for ref/E during a\n    func get(self: ref/Self) -> Self.X\n    func view(self: ref/Self during a) -> Self.V(a)\n" +
+            "struct W\n    Self is K\nopen struct B\n    Self is C\n    associate C.X is Option<bool>\n    associate C.V(a) is W\n" +
+            "    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n    public func view(self: ref/Self during a) -> W => $abort(\"view\")\n" +
+            "struct D : B\n    Self is C\n    associate C.X is Option<bool>\n    associate C.V(a) is W\n" +
+            "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> D.(C).X => $abort(\"tag\")\n()";
+
+    // O-639 (e) A1e C3 (twin c3-group-pub; valid by SPEC 6.1.5, 9.4.1, 8.4.1, 8.6.2, 8.5.5: X is Option<bool>, E's Tag bool): the heir D
+    // in `group Helpers` inside `struct Parser`, whose clause `Self is G<E>` names E's hole, so D's paths are entries only when discovery
+    // reads the nearest enclosing declaration with a row past the group.
+    internal static string HeirInGroupInStruct()
+        => "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract Kind\n    associate Tag\n" +
+            "    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract G<U>\n    U is Kind\n    func peek(self: ref/Self) -> Option<U.(Kind).Tag>\n" +
+            "struct Parser\n    Self is G<E>\n    public func peek(self: ref/Self) -> Option<bool> => $abort(\"peek\")\n    public group Helpers\n" +
+            "        public open struct B\n            Self is C\n            associate C.X is Option<bool>\n" +
+            "            public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n" +
+            "        public struct D : B\n            Self is C\n            associate C.X is Option<bool>\n" +
+            "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> Parser.Helpers.D.(C).X => $abort(\"tag\")\n()";
 
     // R7-C4 (PLAN G172): a two-value ring of n definitions (valid by SPEC 8.3.3 Finality: every X and Y is i32), one component.
     internal static string TwoValueRing(int n)

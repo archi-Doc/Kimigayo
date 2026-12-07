@@ -57,8 +57,9 @@ namespace Kimi.Compiler;
 //   in the uses); warm 0 B (pooled tables).
 // - Prohibitions: no premise is withheld, ranked or chosen by order, and no mode parameter; no judgment inside the closure but the
 //   attribute domains', which read no identity, and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
-//   the reader's hold, another scope's table; R7-M<c>); an erroneous class proves nothing and makes its declaration's context no failed
-//   one.
+//   the reader's hold, another scope's table; R7-M<c>), and an inherited rival's eligibility (Excluded's VerifyConformance: its held
+//   entry, or its verification, whose tables are other scopes' and a re-entered build of which answers nothing, ClassesOf; O-639 (e)
+//   A1e); an erroneous class proves nothing and makes its declaration's context no failed one.
 public sealed partial class Binding
 {
     // e2-7 (R3.1, R3.4): per view scope, the base table T(G ∪ U) (a reading with no closure, ReadingOf) and T(G) (a closure's first

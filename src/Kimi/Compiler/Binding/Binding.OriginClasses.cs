@@ -5,7 +5,6 @@
 // the capture formation's fact, in turn through the regions' values; a region variable, a local input as a slot, PLAN G1756), an Origin
 // B judges through the sources the region graph records (SourcesIn) or may bound (BoundableIn), a finite Origin local to B (BodyLocalIn),
 // an Origin the view of B classes (ClassedIn), a local region the view classes in B, B's own or an enclosing body's (HasLocalRegionIn),
-// and among them the body inference variables B's comparisons solve (BodyInferenceVariableIn),
 // an atom B formed (FormedIn), which a Closure's
 // inferred result leaves out (SPEC 15.8.2), whether an Origin's anchors outlive every Origin in B (AnchorsTopIn: an anchor of B does,
 // and elsewhere it equals the Origin its pointer states, BoundOrigin.Within, with no premise without one; SPEC 15.6.5's raw sentence,
@@ -139,16 +138,12 @@ public sealed partial class Binding
     internal static bool ConstrainsRegions(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
         => !FixedIn(longer, body) || !FixedIn(shorter, body) || RegionChain(longer, shorter, body);
 
-    // SPEC 15.3.6, 15.6.5: a relation in `body` with a local region at either end, an enclosing body's, fixed there, included: the region's
-    // value is known only once every body is bound, so A5 alone reads it (UniversalRelations: a region `body` carries equals its value)
-    // and Binding leaves a row; the judge answers Unknown for it (JudgeOriginAtoms).
+    // SPEC 15.3.6, 15.6.1 (the owner's O-655 (a)), 15.6.5: a relation in `body` with a local region of `body` or of an enclosing body at
+    // either end, or as a meet's operand there (HasLocalRegionIn), the latter fixed there: the region's value is known only once every
+    // body is bound, so A5 alone reads it (UniversalRelations: a region `body` carries equals its value) and Binding leaves a row; the
+    // judge answers Unknown for it (JudgeOriginAtoms). A nested body's region is none (the view's row 9).
     internal static bool RegionChain(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
-        => body.IsBody && (HasLocalRegion(longer) || HasLocalRegion(shorter));
-
-    // SPEC 15.3.4, 15.3.7: whether `origin` is in the set of body inference variables (BoundOrigin.IsLocalInput) that a comparison in
-    // `body` solves: a local region the view classes in `body`, its own or an enclosing body's (HasLocalRegionIn); a nested body's is not.
-    internal static bool BodyInferenceVariableIn(BoundOrigin origin, ExecutableBody body)
-        => origin.IsLocalInput && HasLocalRegionIn(origin, body);
+        => body.IsBody && (HasLocalRegionIn(longer, body) || HasLocalRegionIn(shorter, body));
 
     // SPEC 15.6.1: whether a relation is Refuted in `body`: its longer end is a finite Origin local to it and its shorter end fixed in it.
     internal static bool RefutesOriginRelation(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
@@ -296,7 +291,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.3.4, 15.6.5 (DECISIONS R4-M222's longer end): whether `origin` is, or has as a meet operand, a pending atom or a local region
+    // SPEC 15.3.4, 15.6.1, 15.6.5 (RegionChain's end): whether `origin` is, or has as a meet operand, a pending atom or a local region
     // (IsLocalRegion: a local's or binding's region, a body inference variable, a call's open region) that the view classes in `body` as
     // its root by its forming body (BoundOrigin.Body) or as an enclosing body's atom (row 6): HasLocalRegion's set on the atoms of `body`
     // and of the bodies enclosing it. A nested body's region is another body's root there (row 9), which no relation of `body` names

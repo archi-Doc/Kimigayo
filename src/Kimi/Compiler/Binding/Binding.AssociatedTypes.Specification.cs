@@ -15,21 +15,24 @@ namespace Kimi.Compiler;
 // - Responsibility: the member declaration's conformance selected by the projection's Contract declaration, each path's associated
 //   identity (AssociatedInPath, the one pattern test) and binding (ResolveAssociated(path, identity)), instanced at the member's
 //   arguments and the projection's Origin arguments, of every selected path no other path of the conformance blocks. A path blocks
-//   unless it is excluded at the node (Excluded: 8.9.1's unification of the member with its head in the view's identity, MayUnify),
-//   proven to agree with the selected path on the projected associated Type (HeldAgreement, the held agreement state under the reader's
+//   unless it is excluded at the node (Excluded: an inherited path found ineligible (Refuted), or 8.9.1's unification of the member with
+//   its head in the view's identity, MayUnify), proven to agree with the selected path on the projected associated Type (HeldAgreement, the held agreement state under the reader's
 //   hold), or resting in an inference's view (Rests). The selected path's own resting is never read: every condition only grows with the
 //   view, so a table's rounds reach one least fixed point in any order.
 // - Inputs: the member, the projection, the view's table (its classes and RS) and the declarations as published.
 // - Outputs: the distinct binding instances, appended to the caller's list (the caller takes the count before the call and removes its
-//   range after reading it); `pending` while a binding, its instance or an agreement read is incomplete or held; `rests` when the
+//   range after reading it); `pending` while a binding, its instance or an agreement read is incomplete or held, or an inherited
+//   rival's eligibility unpublished; `rests` when the
 //   projection itself rests (a selected binding held pending, or U-SPEC (4) (b)).
 // - Invariants: a function of the declarations and the view; a path is selected only when unconditional, not inherited and named by a
 //   reference without Type arguments until A2 (conditional and inherited paths) and A3 (references with Type arguments); until A2 an
-//   inherited rival agrees only as one object (HeldAgreement's no-entry arm) and exclusion reads no Semantics or origin atom; until A3
+//   inherited rival agrees only as one object (HeldAgreement's no-entry arm) and is excluded once Refuted (A1e), and exclusion reads no
+//   Semantics or origin atom; until A3
 //   the rivals are one identity's paths; PathsAgree stays until A4.
 // - Prohibitions: no judgment (ProveConformance, ProveConstraint, PathConditions, RequestCapability, SameConformanceType,
-//   NormalizeProof*, IsGenericInteger) but the held agreement's (HeldAgreement), no class form, no collision verdict, no mode parameter,
-//   no second copy of the pattern test, no read of the selected path's own resting.
+//   NormalizeProof*, IsGenericInteger) but the held agreement's (HeldAgreement) and an inherited path's eligibility (Excluded:
+//   VerifyConformance, its held eligibility entry in the open request, else its verification; O-639 (e) A1e), no class form, no collision
+//   verdict, no mode parameter, no second copy of the pattern test, no read of the selected path's own resting.
 // Head scopes (SPEC 8.2.3 Projections as revised (4), 8.9.2 (14b); O-639 (e) A1a, DECISIONS R7-M<h>): HeadScope, the head premises of a
 // scope chain (a path's conditions and the Type's Constraints: identity and Semantics atoms, and connectives over identity atoms) in a
 // parentless view owned by the Type's declaration, kept on the chain's start (BindingScope.Head); JointHeadScope, a pair's two heads
@@ -150,7 +153,7 @@ public sealed partial class Binding
         // Outside a request nothing rests.
         for (var i = 0; this.InferenceRequestOpen && i < paths.Count; i++)
         {
-            var excluded = this.Excluded(paths[i], member, classes);
+            var excluded = this.Excluded(paths[i], member, classes, ref pending);
             var resting = this.Rests(paths[i], member, classes); // read on an excluded path too: (b) counts it
             restingPaths += resting ? 1 : 0;
             open += excluded || resting ? 0 : 1;
@@ -190,7 +193,7 @@ public sealed partial class Binding
     {
         for (var j = 0; j < paths.Count; j++)
         {
-            if (j == at || this.Excluded(paths[j], member, classes) || this.Rests(paths[j], member, classes))
+            if (j == at || this.Excluded(paths[j], member, classes, ref pending) || this.Rests(paths[j], member, classes))
             {
                 continue;
             }
@@ -213,9 +216,23 @@ public sealed partial class Binding
     // path's Type declaration is the head's binder side, so its parameters are the head's own variables, never the view's Types that
     // spell them alike inside that declaration (`S<Option<A>>` is an instance of `S<A>`). Under the gate's restriction (until A3) the
     // rivals are one identity's paths, so the references are one argument-free reference and add no equation; a head Semantics or origin
-    // atom is read with A2's head checks (until A2 none excludes). No instancing: no growth.
-    private bool Excluded(BoundConformancePath path, BoundType member, IdentityClasses classes)
+    // atom is read with A2's head checks (until A2 none excludes). No instancing: no growth. First (SPEC 8.2.3 Projections revised (4),
+    // 8.6.2; O-639 (e) A1e): an inherited path is excluded once found ineligible (Refuted); Proven, Unknown and Error count (an Invalid
+    // path is never evidence that a conformance does not apply, 8.3.2). The answer is not final while the path's eligibility entry is
+    // unpublished (held in its request, or before its component ran; EligibilityUnpublished): `pending`, the reader's table Provisional
+    // (W7). A verification reached here that re-enters the reading table's build reads it as answering nothing (ClassesOf, Provisional):
+    // the eligibility is Unknown and counts; other scopes' tables build. Before the unification, whose substitution is shared scratch.
+    private bool Excluded(BoundConformancePath path, BoundType member, IdentityClasses classes, ref bool pending)
     {
+        if (path.InheritedFrom is not null)
+        {
+            pending |= this.EligibilityUnpublished(path);
+            if (this.VerifyConformance(path) == ConstraintProof.Refuted)
+            {
+                return true;
+            }
+        }
+
         var head = this.HeadScope(path.Scope).Constraints!; // filled before the unification: MayUnify's substitution is shared scratch
         if (!this.MayUnify(member, this.SelfType(path.Type), rightBinder: path.Type.Declaration, identity: classes))
         {

@@ -469,8 +469,6 @@ public partial class PropertyBindingTest
     [Theory]
     [InlineData("value.item = 1")]
     [InlineData("value.item += 1")]
-    [InlineData("value.item++")]
-    [InlineData("++value.item")]
     public void StandardWritesAndUpdatesRequireTheSetterPermission(string expression)
     {
         var c = CompilationTestHelper.ParseSuccess($"struct S\n    public var item: i32\n        private set\nfunc write(value: uniq/S)\n    {expression}");
@@ -484,28 +482,28 @@ public partial class PropertyBindingTest
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
-    // SPEC 13.7.1, 13.7.2, 8.2.3 (PLAN G292, DECISIONS BU-50): a compound assignment, `++` or `--` with one custom accessor computes in
+    // SPEC 13.7.1, 13.7.2, 8.2.3 (PLAN G292, DECISIONS BU-50): a compound assignment with one custom accessor computes in
     // the read Type; its standard `get` reads and its standard `set` writes the Field's Place as the body reads it (MemberRead), as a
     // plain `h.x` does: `x: S` of `HY<i32>`, closed or under `T is PrimitiveInteger`, `x: S.Output` likewise, and a custom `get` with
     // the standard `set`, also of `S.Output` (before, TypeMismatch_Kd "expected S" or "expected S.Output"). Twins: both accessors
     // custom, a non-generic Field of a generic struct, a bool operand, which has no provider for `+=` (NonNumericOperand_Kd; PLAN G1356,
-    // Q13: before, TypeMismatch_Kd) and stays TypeMismatch_Kd for `|=`, and `++` of a bool Field, which gets its own NonNumericOperand_Kd
+    // Q13: before, TypeMismatch_Kd) and stays TypeMismatch_Kd for `|=`, and `+= 1` on a bool Field, which gets its own NonNumericOperand_Kd
     // (before, TypeMismatch_Kd "expected S").
     [Theory]
     [InlineData("", "var h = HY<i32>.init(x: 3)\n    h.x += 4", "")]
-    [InlineData("", "var h = HY<i32>.init(x: 3)\n    h.x |= 4\n    h.x++\n    ++h.x", "")]
+    [InlineData("", "var h = HY<i32>.init(x: 3)\n    h.x |= 4\n    h.x += 1\n    h.x += 1", "")]
     [InlineData("func f<T>(h: uniq/HY<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x += a\n    return h.x\n", "var h = HY<i64>.init(x: 3)\n    let v = f(h@uniq, 4)", "")]
-    [InlineData("", "var h = HS<i32>.init(x: 3)\n    h.x += 4\n    --h.x", "")]
-    [InlineData("func f<T>(h: uniq/HS<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x *= a\n    h.x++\n    return h.x\n", "var h = HS<u8>.init(x: 3)\n    let v = f(h@uniq, 4)", "")]
-    [InlineData("", "var h = HG<i32>.init(x: 3)\n    h.x |= 4\n    h.x++", "")]
+    [InlineData("", "var h = HS<i32>.init(x: 3)\n    h.x += 4\n    h.x -= 1", "")]
+    [InlineData("func f<T>(h: uniq/HS<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x *= a\n    h.x += 1\n    return h.x\n", "var h = HS<u8>.init(x: 3)\n    let v = f(h@uniq, 4)", "")]
+    [InlineData("", "var h = HG<i32>.init(x: 3)\n    h.x |= 4\n    h.x += 1", "")]
     [InlineData("func f<T>(h: uniq/HG<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x += a\n    return h.x\n", "var h = HG<i32>.init(x: 3)\n    let v = f(h@uniq, 4)", "")]
-    [InlineData(OutputGetter + "func f<T>(h: uniq/HQ<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x += a\n    h.x |= a\n    --h.x\n    return h.x\n", "var h = HQ<i32>.init(x: 3)\n    let v = f(h@uniq, 4)\n    h.x++", "")]
-    [InlineData("", "var h = HB<i32>.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x++", "")]
+    [InlineData(OutputGetter + "func f<T>(h: uniq/HQ<T>, a: T) -> T\n    T is PrimitiveInteger\n    h.x += a\n    h.x |= a\n    h.x -= 1\n    return h.x\n", "var h = HQ<i32>.init(x: 3)\n    let v = f(h@uniq, 4)\n    h.x += 1", "")]
+    [InlineData("", "var h = HB<i32>.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x += 1", "")]
     [InlineData("", "var h = HN<bool>.init(x: 3, s: true)\n    h.x += 4\n    h.x |= 4", "")]
     [InlineData("", "var h = HY<i32>.init(x: 3)\n    h.x += true", "NonNumericOperand_Kd h.x += true")] // PLAN G1356, Q13: was TypeMismatch_Kd
     [InlineData("func f<T>(h: uniq/HS<T>, a: T) -> ()\n    T is PrimitiveInteger\n    h.x |= true\n    return\n", "var h = HS<i32>.init(x: 3)\n    f(h@uniq, 4)", "TypeMismatch_Kd h.x |= true")]
     [InlineData("", "var h = HG<i32>.init(x: 3)\n    h.x += true", "NonNumericOperand_Kd h.x += true")] // PLAN G1356, Q13: was TypeMismatch_Kd
-    [InlineData("", "var h = HY<bool>.init(x: true)\n    h.x++", "NonNumericOperand_Kd h.x++")]
+    [InlineData("", "var h = HY<bool>.init(x: true)\n    h.x += 1", "NonNumericOperand_Kd h.x += 1")]
     public void AnUpdateReadsItsStandardSideAsTheBodyReadsTheField(string declarations, string use, string record)
     {
         const string Holders = """
@@ -550,7 +548,7 @@ public partial class PropertyBindingTest
     }
 
     // SPEC 13.7.1 (PLAN G296): each update fits its result to the destination Type BindPropertyUpdate publishes, so beside a computed
-    // `set` of another input Type, `+=`, `|=`, `++` and a user arithmetic `+=` (TryArithmetic) are each a labelled TypeMismatch_Kd at the
+    // `set` of another input Type, `+=`, `|=` and a user arithmetic `+=` (TryArithmetic) are each a labelled TypeMismatch_Kd at the
     // update; an update whose value failed rests, since its route and fit read that value (SPEC 13.3.4, 23.1.2), so it is that value's
     // record alone (PLAN G323; fail-before: InternalInvariant_Kd). Twin: a custom `get` of the Field's Type, which is valid. Updates
     // beside a wrongly typed custom accessor are judged against the Property's Type
@@ -558,9 +556,8 @@ public partial class PropertyBindingTest
     [Theory]
     [InlineData(ComputedLevel, "var h = HG.init()\n    h.level += 4", "TypeMismatch_Kd h.level += 4")]
     [InlineData(ComputedLevel, "var h = HG.init()\n    h.level |= 4", "TypeMismatch_Kd h.level |= 4")]
-    [InlineData(ComputedLevel, "var h = HG.init()\n    h.level++", "TypeMismatch_Kd h.level++")]
     [InlineData(ComputedCounter, "var h = HC.init()\n    h.c += Counter.init(2)", "TypeMismatch_Kd h.c += Counter.init(2)")]
-    [InlineData(RightGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x++", "")]
+    [InlineData(RightGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x += 1", "")]
     [InlineData(ComputedLevel, "var h = HG.init()\n    h.level += missing", "UnresolvedBinding_Kd missing")]
     public void AnUpdateFitsItsResultToItsPublishedDestination(string holder, string use, string records)
     {
@@ -571,7 +568,7 @@ public partial class PropertyBindingTest
 
     // SPEC 13.7.1, 13.7.2 step 4 (R7-P11d-3a, DECISIONS R7-M213): an update's `set` takes the result the update computed, which has no
     // syntax: the setter's plan publishes it at its prepared position (CallPlan.Prepared 0), an operation without a Source at the setter's
-    // input Type, and the call's written operands are its receiver alone; a `+=` on a custom `get` and `set` and a `++` on a standard `get`
+    // input Type, and the call's written operands are its receiver alone; a `+=` on a custom `get` and `set` and a `+= 1` on a standard `get`
     // beside a custom `set` take it so. A write's `set` takes its source operand: no prepared position, the written value its Source. The
     // invalid counterpart is AnUpdateFitsItsResultToItsPublishedDestination's. Fail-before: the operation's Source was a synthesized node,
     // the call's first argument.
@@ -585,7 +582,7 @@ public partial class PropertyBindingTest
             "struct Counter\n    public var stored: i32\n    public var count: i32\n        get() -> i32 => self.stored\n        set(value: i32) -> () => self.stored = value\n" +
             "struct Box\n    public var level: i32 = 2\n        set(value: i32) -> () => storage = value\n    public init() => ()\n" +
             "struct HG\n    public computed level: i64\n        get() -> i64 => 1\n        set(value: i64) -> () => ()\n" +
-            "func bump(counter: uniq/Counter, step: i32)\n    counter.count += step\nfunc raise(box: uniq/Box)\n    box.level++\n" +
+            "func bump(counter: uniq/Counter, step: i32)\n    counter.count += step\nfunc raise(box: uniq/Box)\n    box.level += 1\n" +
             "public func main() -> ()\n    var g = HG.init()\n    g.level = 3_000_000_000\n    return\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var node = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single(x => x.ToString() == target);
@@ -610,10 +607,8 @@ public partial class PropertyBindingTest
     [Theory]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += 4", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x |= 4", "TypeMismatch_Kd get() -> i64")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x++", "TypeMismatch_Kd get() -> i64")]
     [InlineData(GenericWrongGetter, "var h = HW<i32>.init(x: 3)\n    h.x += 4", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x |= 4", "TypeMismatch_Kd set(value: i64) -> ()")]
-    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    --h.x", "TypeMismatch_Kd set(value: i64) -> ()")]
     [InlineData(WrongCountGetter, "Config.count += 1", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let v: i32 = h.x", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let n: i32 = 4\n    h.x = n", "TypeMismatch_Kd set(value: i64) -> ()")]
@@ -646,7 +641,7 @@ public partial class PropertyBindingTest
     [InlineData(ShapeWrongGetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1\n    let v: bool = h.x", "AccessorReceiverShape_Kd get(self: uniq/Self) -> i64;TypeMismatch_Kd let v: bool = h.x")]
     [InlineData(UnformedGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    let v: i32 = h.x", UnformedGetterRecords)]
     [InlineData(UnformedSetter, "var h = HW.init(x: 3)\n    h.x = 5\n    h.x += 4", UnformedSetterRecords)]
-    [InlineData(RightGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x++\n    let v: i32 = h.x", "")]
+    [InlineData(RightGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x += 1\n    let v: i32 = h.x", "")]
     public void AUseOfAWronglyTypedAccessorIsJudgedAgainstItsPropertysType(string holder, string use, string records)
     {
         var c = MinimalEmissionTest.Analyze(holder + $"public func main() -> ()\n    {use}\n    return\n");
@@ -674,7 +669,7 @@ public partial class PropertyBindingTest
     [Fact]
     public void UsesOfAWronglyTypedAccessorRebindWithoutAllocating()
     {
-        var c = MinimalEmissionTest.Analyze(WrongGetter + "public func main() -> ()\n    var h = HW.init(x: 3)\n    h.x += 4\n    h.x++\n    let v: bool = h.x\n    return\n");
+        var c = MinimalEmissionTest.Analyze(WrongGetter + "public func main() -> ()\n    var h = HW.init(x: 3)\n    h.x += 4\n    h.x += 1\n    let v: bool = h.x\n    return\n");
         var allocated = AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(0, allocated);
@@ -688,7 +683,6 @@ public partial class PropertyBindingTest
     [Theory]
     [InlineData(RejectedHolder, "h.x += 1", "UnsatisfiedConstraint_Kd")]
     [InlineData(RejectedHolder, "h.x |= 1", "UnsatisfiedConstraint_Kd")]
-    [InlineData(RejectedHolder, "h.x++", "UnsatisfiedConstraint_Kd")]
     [InlineData(UnresolvedHolder, "h.x += 1", "")]
     [InlineData(RejectedStandard, "h.x += 1", "")]
     [InlineData(UnresolvedStandard, "h.x += 1", "")]
@@ -804,9 +798,8 @@ public partial class PropertyBindingTest
     // a root). Twins bind: the standard accessors, the qualified form (the later phases' limit), a bare read and a bare write.
     [Theory]
     [InlineData(CountSetter, "count += 1", "Unsupported_Kd count")]
-    [InlineData(CountSetter, "count++", "Unsupported_Kd count")]
     [InlineData(CountGetter, "count |= 1", "Unsupported_Kd count")]
-    [InlineData(CountGetter + CountSetter, "--count", "Unsupported_Kd count")]
+    [InlineData(CountGetter + CountSetter, "count -= 1", "Unsupported_Kd count")]
     [InlineData("", "count += 1", "")]
     [InlineData(CountSetter, "Config.count += 1", "")]
     [InlineData(CountGetter, "let v = count", "")]

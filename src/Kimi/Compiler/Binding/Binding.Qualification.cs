@@ -210,7 +210,7 @@ public sealed partial class Binding
 
         if (stop is not { } qualification)
         {
-            return this.Record(name, missing, [], unresolved: true);
+            return this.RecordPending(name, missing, []);
         }
 
         // SPEC 23.1.2: the repair candidates are no input of the stopped use, which never read them (the stop ended its lookup), so they

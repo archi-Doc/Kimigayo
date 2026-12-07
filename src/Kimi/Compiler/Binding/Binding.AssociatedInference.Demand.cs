@@ -14,9 +14,10 @@ namespace Kimi.Compiler;
 //   collection with v held and the collection with v's definition's bindings held give it the same complete Type (HeldValue). A
 //   collection under a hold is a run (a batch's run object, InferenceRun): identification, extraction and the usable positions, every
 //   read of another binding of the component answered under the run's hold (ResolveAssociated), every answer Provisional.
-// - Held facts (O-639 (e) A1c; DECISIONS R7-M<c>): a component's agreement entries are its hold space after its bindings; a held fact's
-//   state (entry, P n Reach(entry)) is its judge's answer with the entry held (HeldFact), Provisional in its request; an entry is published
-//   by a request holding no binding, at the empty hold (Final).
+// - Held facts (O-639 (e) A1c, A1e; DECISIONS R7-M<c>): a component's held entries (agreements, eligibilities) are its hold space after
+//   its bindings; a held fact's state (entry, P n Reach(entry)) is its judge's answer with the entry held (HeldFact), Provisional in its
+//   request, with a Proven eligibility's witness set, which the state keeps until the request ends; an entry is published by a request
+//   holding no binding, at the empty hold (Final).
 // - Invariants: a component's request of its bindings, then, when it holds entries too, a request of its entries alone; none nested in
 //   another; a request's tables (values, held facts, runs, holds) are request-local and
 //   dropped at its end (capacity kept); a state's runs go back to their batch's pool when it is answered, so a request holds about two
@@ -381,6 +382,14 @@ public sealed partial class Binding
             {
                 entry.RequestIndex = -1;
             }
+
+            foreach (var answer in this.heldFacts.Values)
+            {
+                if (answer.Witnesses is { } witnesses)
+                {
+                    this.ReturnWitnessStores(witnesses); // a Proven eligibility state's set: no reader outlives the request
+                }
+            }
         }
 
         return entries || this.inferenceHeld.Count == 0;
@@ -488,23 +497,29 @@ public sealed partial class Binding
         }
 
         this.heldFacts[(index, hold)] = default;
-        var proof = this.JudgeHeldFact(entry, this.HoldAdd(hold, index));
-        this.heldFacts[(index, hold)] = new(proof);
+        var answer = this.JudgeHeldFact(entry, this.HoldAdd(hold, index));
+        this.heldFacts[(index, hold)] = answer;
         this.InferenceStates++;
-        return proof;
+        return answer.Proof!.Value;
     }
 
-    // A held fact's judge, its kind's owner's (agreement: ContractAgreement's AssociatedTypeAgrees; A1e adds eligibility, A1b reference
-    // identity), evaluated as the open evaluation of the entry under `hold`: a formation (the bindings as stored, PrepareAssociatedInference's
-    // read, whatever evidence is open where the state is first read), the open run's batch cache keyed by that hold (BatchedContractType).
-    private ConstraintProof JudgeHeldFact(HeldEntry entry, int hold)
+    // A held fact's judge, its kind's owner's (agreement: ContractAgreement's AssociatedTypeAgrees; eligibility: InheritedConformances'
+    // HeldInheritedVerdict, with the witness set a Proven evaluation filled; A1b adds reference identity), evaluated as the open
+    // evaluation of the entry under `hold`: a formation (the bindings as stored, PrepareAssociatedInference's read, whatever evidence is
+    // open where the state is first read), the open run's batch cache keyed by that hold (BatchedContractType).
+    private HeldFactAnswer JudgeHeldFact(HeldEntry entry, int hold)
     {
         var outer = this.inferenceOpen;
         this.inferenceOpen = (hold, entry, entry.RequestIndex);
         var formation = this.BeginFormation();
         try
         {
-            return this.AssociatedTypeAgrees(entry.Path, entry.Other!, entry.Key, null, entry.Path.Scope, entry.Path.Use); // HeldKind.Agreement
+            return entry.Kind switch
+            {
+                HeldKind.Agreement => new(this.AssociatedTypeAgrees(entry.Path, entry.Other!, entry.Key, null, entry.Path.Scope, entry.Path.Use), null),
+                HeldKind.Eligibility => this.HeldInheritedVerdict(entry.Path),
+                _ => throw new InvalidOperationException("A held fact of no listed kind (InternalInvariant; O-639 (e) A1e)."),
+            };
         }
         finally
         {
@@ -512,6 +527,14 @@ public sealed partial class Binding
             this.inferenceOpen = outer;
         }
     }
+
+    // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M<c>): the state of `entry` the open evaluation's own reads answered from,
+    // without evaluating: its answer at (entry, open hold n Reach(entry)), or null outside the entry's request or before its tables exist
+    // (HeldFact's first arm); a held key or a state not read at that hold misses, and an open one has no proof. Its one reader is
+    // ProvenWitnesses.
+    private HeldFactAnswer? HeldAnswerAt(HeldEntry entry)
+        => entry.RequestIndex < 0 || this.inferenceRequest < 0 ? null
+            : this.heldFacts.TryGetValue((entry.RequestIndex, this.HoldMeet(this.inferenceOpen.Hold, entry.RequestIndex)), out var answer) ? answer : null;
 
     // SPEC 8.9.2 as revised, 8.2.3 Projections revised (4) (O-639 (e) A1c; DECISIONS R7-M<c>): whether two paths of one Type to one Contract
     // declaration agree on `key`, as the gate reads it: the pair's agreement entry's held answer (HeldFact). A pair with none agrees
@@ -908,16 +931,23 @@ public sealed partial class Binding
     // SPEC 8.3.3 Limits (O-639 (e) A1c; OE-143 item 2): a request of held entries alone past OQ2's items. Each entry is judged once under
     // `all`, the hold of every entry, where a read of another entry is held: Proven stands (the gate is monotone: a larger table proves no
     // less, Lemma M), anything else is published Unknown (a Refuted under `all` may rest on a held read). The component's one Resource
-    // record is decided here, as DecideAtLimit's for bindings: at the later path's use of its least limited pair by the Type's full name,
-    // kept on every limited entry (LimitUse), and written by VerifyConformanceAgreement at that identity's judgment (RecordAgreementLimit),
-    // so it depends on nothing the check found. Known exposure, as a Limit binding's: a certain reader of a limited entry blocks.
+    // record is decided here, as DecideAtLimit's for bindings: at the path's use of its least limited entry by the Type's full name (a
+    // pair's later path, an eligibility's inherited path), kept on every limited entry (LimitUse), and written at that path's judgment
+    // (an agreement's by VerifyConformanceAgreement, RecordAgreementLimit; an eligibility's by VerifyConformance, HoldsInferenceLimit; O-639
+    // (e) A1e), so it depends on nothing the check found. A Proven eligibility's witness set goes back to the pool here. Known exposure, as
+    // a Limit binding's: a certain reader of a limited entry blocks.
     private void DecideHeldAtLimit(int all)
     {
         HeldEntry? least = null;
         foreach (var entry in this.inferenceHeld)
         {
-            var proof = this.JudgeHeldFact(entry, all);
-            (entry.Answer, entry.Published) = (proof == ConstraintProof.Proven ? proof : ConstraintProof.Unknown, true);
+            var (proof, witnesses) = this.JudgeHeldFact(entry, all);
+            if (witnesses is not null)
+            {
+                this.ReturnWitnessStores(witnesses); // a published entry keeps its answer only
+            }
+
+            (entry.Answer, entry.Published) = (proof == ConstraintProof.Proven ? ConstraintProof.Proven : ConstraintProof.Unknown, true);
             if (proof != ConstraintProof.Proven && (least is null || PrecedesByFullName(entry.Path.Type.Declaration, least.Path.Type.Declaration)))
             {
                 least = entry;
@@ -1057,18 +1087,20 @@ public sealed partial class Binding
     }
 
     // The kinds of held fact beside an inferred value (SPEC 8.3.3 Finality; DECISIONS R7-M105's held relation, R7-M<c>): each kind's judge
-    // is its owner's (JudgeHeldFact; agreement: ContractAgreement's AssociatedTypeAgrees). A closed vocabulary (A1e adds Eligibility, A1b
-    // Reference): a kind not listed has no state.
+    // is its owner's (JudgeHeldFact; agreement: ContractAgreement's AssociatedTypeAgrees; eligibility: InheritedConformances'
+    // HeldInheritedVerdict). A closed vocabulary (A1b adds Reference): a kind not listed has no state.
     internal enum HeldKind : byte
     {
         Agreement,
+        Eligibility,
     }
 
     // A held state's answer (design §3.1): a Type, or pending, missing or a conflict.
     internal readonly record struct HeldAnswer(BoundType? Type, HeldState State);
 
-    // A held fact's state answer (HeldFact); null while it is evaluated (A1e adds the witness set).
-    internal readonly record struct HeldFactAnswer(ConstraintProof? Proof);
+    // A held fact's state answer (HeldFact): its proof, null while it is evaluated, and a Proven eligibility's witness set (the set its
+    // evaluation filled; ProvenWitnesses), else null; the set goes back to InheritedConformances' pool when the request ends.
+    internal readonly record struct HeldFactAnswer(ConstraintProof? Proof, WitnessStores? Witnesses);
 
     // A binding of the component under request, numbered for holds: its batch, root path and identity.
     internal readonly record struct InferenceEntry(AssociatedBinding Binding, AssociatedInference Batch, BoundConformancePath Path, BoundRequirement Identity);
@@ -1077,7 +1109,8 @@ public sealed partial class Binding
     // judge can read); while its component's request is open, its index in the request's hold space (after the bindings), else -1; its
     // answer once published (by a request holding no binding, at the empty hold: Final), and, past the limit, the use holding its
     // component's one Resource record (DecideHeldAtLimit). Agreement: Path and Other a pair of one identity's direct paths (Path the
-    // later in PathsOf, ContractAgreement's left), Key the associated requirement. Discovery's pass list keeps them, reused in place.
+    // later in PathsOf, ContractAgreement's left), Key the associated requirement. Eligibility: Path an inherited path, Other null, Key
+    // default. Discovery's pass list keeps them, reused in place.
     internal sealed class HeldEntry : InferenceNode
     {
         internal override BindingSymbol Type => this.Path.Type;

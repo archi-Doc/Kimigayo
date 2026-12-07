@@ -247,6 +247,8 @@ public sealed class BoundConformancePath : ICheckCause
 {
     private readonly ImplTable store;
 
+    private WitnessStores stores = new();
+
     internal BoundConformancePath(BindingSymbol type, BindingSymbol contract, ImplTable store)
     {
         this.Type = type;
@@ -336,13 +338,17 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal BindingSymbol? RejectedSelfSignature { get; set; }
 
-    internal List<BoundWitness> WitnessStorage { get; } = new();
+    // The path's witness set (WitnessStores): the four stores below read through it; ResetPass clears it. A held eligibility evaluation
+    // lends the path a pooled set and takes it back (ExchangeStores), so between requests the path holds its own.
+    internal WitnessStores Stores => this.stores;
 
-    internal Dictionary<BoundRequirement, BoundWitness> WitnessMap { get; } = new();
+    internal List<BoundWitness> WitnessStorage => this.Stores.Functions;
 
-    internal List<BoundPropertyWitness> PropertyWitnessStorage { get; } = new();
+    internal Dictionary<BoundRequirement, BoundWitness> WitnessMap => this.Stores.FunctionMap;
 
-    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyWitnessMap { get; } = new();
+    internal List<BoundPropertyWitness> PropertyWitnessStorage => this.Stores.Properties;
+
+    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyWitnessMap => this.Stores.PropertyMap;
 
     internal Dictionary<BoundRequirement, BoundType> AssociatedStorage { get; } = new();
 
@@ -425,6 +431,15 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal BoundConformancePath InheritedSource(int index) => index == 0 ? this.InheritedFrom! : this.AdditionalInheritedSources![index - 1];
 
+    // SPEC 8.6.2 (O-639 (e) A1e; DECISIONS R7-M<c>): the set the path's verification fills from now on, returning the one it held (the
+    // one writer: Binding.HeldInheritedVerdict, which gives the path its own set back before it returns).
+    internal WitnessStores ExchangeStores(WitnessStores stores)
+    {
+        var held = this.stores;
+        this.stores = stores;
+        return held;
+    }
+
     // The completed verification's one writer (Binding.CheckConformance's two completed exits): the verdict and, on a root, the limit its
     // Unknown rested on (Limit).
     internal void Completed(ConstraintProof proof, ICheckCause? limit)
@@ -454,10 +469,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.IsVerified = false;
         this.RejectedSelfSignature = null;
         this.Invalid = false;
-        this.WitnessStorage.Clear();
-        this.WitnessMap.Clear();
-        this.PropertyWitnessStorage.Clear();
-        this.PropertyWitnessMap.Clear();
+        this.Stores.Clear();
         this.Unsupported = false;
         this.Limit = null;
         this.Needed = false;
@@ -504,5 +516,27 @@ public sealed class BoundConformancePath : ICheckCause
         this.RootPath = null!;
         this.Premises = null;
         return this;
+    }
+}
+
+// SPEC 8.6.1 (the mapping fixed by the conformance), 8.6.2 (O-639 (e) A1e; DECISIONS R7-M<c>): one verification's witnesses, the
+// requirement-to-member mapping it proved with its Property operations. The path holds the certain view's set (read behind IsVerified);
+// a Proven held eligibility state holds the set its evaluation filled (Binding's ProvenWitnesses), pooled by the request. Cleared in place.
+internal sealed class WitnessStores
+{
+    internal List<BoundWitness> Functions { get; } = new();
+
+    internal Dictionary<BoundRequirement, BoundWitness> FunctionMap { get; } = new();
+
+    internal List<BoundPropertyWitness> Properties { get; } = new();
+
+    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyMap { get; } = new();
+
+    internal void Clear()
+    {
+        this.Functions.Clear();
+        this.FunctionMap.Clear();
+        this.Properties.Clear();
+        this.PropertyMap.Clear();
     }
 }
