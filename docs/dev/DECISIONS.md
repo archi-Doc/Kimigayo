@@ -23381,8 +23381,7 @@ Closure row of `MirCases.Branch`).
     binding (r5's `EstablishedRound`: a schedule of its own beside Finality's held relation).
 - **R7-M251 A Closure's published slot whose region has no single exact Origin across Semantics cases is the located limit (the owner's O-653 (A), O-656 (A); PLAN G1801, G1812)** (Middle with the Front; 2026-12-05; Major, an acceptance narrowing; Q-1107, D-1702; design `artifacts/units/r5-case-c/design.md` r4, its recheck ACCEPT WITH CONDITIONS, the re-scope read `rescope.md` (SPLIT) and M's rulings 1-5; b3b69bfbf) SPEC 8.15.2, 15.3.6, 15.6.5, 15.8.2, 23.1. Builds on R7-M249 and R7-M247.
   - **Rule.** RegionPosition's Pairs (OriginDeclarations' walk: `PairOccurrences`, the pair layers whose outer slot the occurrences are,
-    one per binder by its target symbol; a declared Type's Origin argument, a held slot and a Closure Type without a signature are
-    Unread) give each region of a Closure's body its occurrences' weakest cases, numbered by the body (WeakestCases: 0 where an
+    one per binder by its target symbol; (amended by R7-M265: every occurrence's weakest case; no Many, no Unread)) give each region of a Closure's body its occurrences' weakest cases, numbered by the body (WeakestCases: 0 where an
     occurrence exists in every case, a binder's bit at a pair slot; a third, none or Unread is Many). At a contravariant or invariant
     position PositionValue reads the region's value at each weakest case, exact only where it is the region's value in every case
     containing that case (OneValueAbove: every entry absent there proven, where it appears, to outlive it; a caller's argument may differ
@@ -23392,10 +23391,7 @@ Closure row of `MirCases.Branch`).
     declaration or the call forming an open region, and its Unbound image, which a use of the slot rests on); an Exact value's regions
     are read in turn the same way. The walk also publishes `Operand`: some occurrence names the region inside a meet (a meet at the
     slot, an argument that is one, or one in a Closure's signature). Such a region, a meet in a region's value and a dev-reading Value's
-    regions are read through OperandAt: Value, never the limit at its own position (the same region is still the limit where it is
-    another region's exact single-atom value, read whole at that region's position). A covariant or unused position, Many, no answer
-    yet, a weakest case with no value, and a comparison that would read an unresolved value (a region of the body, a pending atom, or an
-    Unbound atom resting on a failure) keep the earlier reading.
+    regions are read through OperandAt: Value, never the limit at its own position (amended by R7-M265: the limit is at the region whose own read Differs). A covariant or unused position, no answer yet, a weakest case with no value, and a comparison that would read an unresolved value (a pending atom, or an Unbound atom resting on a failure) keep the earlier reading.
   - **Reason.** tw-inv-o, tw-both-differ, tw-mix, tw-differ, tw-rp-arg, tw-rp-nest, tw-2b-differ, tw-2b-z, tw-call-opt,
     tw-call-opt-var, tw-rp-argcall, tw-memo-ab and tw-memo-ba (I) were accepted: a published slot gave one Origin (the case-free meet,
     or the case-0 value) where SPEC 8.15.2 gives the region a different value per case and 15.8.2 publishes one Origin per position.
@@ -23530,7 +23526,7 @@ Closure row of `MirCases.Branch`).
     OriginArgumentOccurrence, the At-only variance readers too (which also allocate MeetPosition nodes where a meet names the target).
     A meet of n regions: O(n²) over MeetAt's n reads, as PositionValue's NoAnswer runs before its memo. RP8 measures time and
     allocations.
-  - **Removal.** PLAN G1812 (the owner's (C)). **Open.** PLAN G1801 (14)'s kept class-1 parts: a region's one published Origin serving its whole group and each meet group of one argument, or two unordered meets of one argument, each exact through a premise of one borrow case (tw-meet-prem-w, tw-meet-2case: I where s is owner, accepted), fix route an Origin per signature slot in the published Closure Type (PLAN G1812 (C)) or K's word on the limit; and tw-dev-atom. Amended by R7-M259: a meet in a returned literal's signature, and a meet that is itself a Type argument, are read at their own place (tw-meet-prem, tw-meet-nest, tw-meet-arg closed).
+  - **Removal.** PLAN G1812 (the owner's (C)). **Open.** PLAN G1801 (14)'s kept class-1 parts: a region's one published Origin serving its whole group and each meet group of one argument, or two unordered meets of one argument, each exact through a premise of one borrow case (tw-meet-prem-w, tw-meet-2case: I where s is owner, accepted), fix route an Origin per signature slot in the published Closure Type (PLAN G1812 (C)) or K's word on the limit. Amended by R7-M259: a meet in a returned literal's signature, and a meet that is itself a Type argument, are read at their own place (tw-meet-prem, tw-meet-nest, tw-meet-arg closed).
 - **R7-M255 HandedSignatures walks one Type per form in the callee's view (PLAN G1810)** (Front, 2026-12-06; O-639 (e) S1-R, Q-1114, W-496,
   f576db6f6 + c2 bdec2769b; Minor, behavior-preserving; design `artifacts\units\o639-e\design-s1.md` r1.3 §2.6, its review `review-s1-r13.md` (C1), the cure's
   recheck `recheck-s1r-cure.md` (R1), F's OE-108 to OE-111, B's Back consent `b-consent-s1-r13.md`) SPEC 15.6.4, 8.2.3. Amends R7-M63.
@@ -23590,7 +23586,7 @@ Closure row of `MirCases.Branch`).
     constructor's projected end; no program found; F's C6 N1).
   - **Renamed.** `OriginInference.WaitingNamed` -> `OpensRegion` (BU-223 names the old one); `LocalRegion.FixedByDeclaration` ->
     `FixedBy` (R7-M225 names the old one).
-  - **Narrowing.** tw-inv-call and tw-call-differ-v (V) take the located limit at the call (8:17), completing O-656 (A)'s twelve (PLAN
+  - **Narrowing.** tw-inv-call and tw-call-differ-v (V) take the located limit at the declaration of the variable holding the call's region (8:9; at the call (8:17) until R7-M265, a counted Q13 location move), completing O-656 (A)'s twelve (PLAN
     G1812). Reason: tw-call-differ (I) was accepted. tw-r5-r13o (V; r13z with an `or Copy` Contract-argument clause on q) keeps G834's
     record, as on dev. Also: G834's r13 (`ACallInAGenericBodyIsSolvedOnceForEveryCase`) and tw-r5-r13z are newly accepted; G809's I row
     (`ACallsBoundOfABorrowCaseIsMetByAPremiseOfThatCase`, no premise) keeps its one record; tw-m-loc and tw-m-var (I) keep dev's record
@@ -23702,6 +23698,7 @@ Closure row of `MirCases.Branch`).
   trial's hold would carry the judgment's epoch: F's C5 consent C1).
 - **R7-M259 Each Origin of a published part is read at its own place where a meet names a region there (PLAN G1801 (14))** (Middle with the Front; 2026-12-06; Major, class 1 under rev 69; Q-1121, D-1726; design `artifacts/units/r5-case-e/design.md`; 7f3eba455, 79b0d1ea0, 2a002ce59) SPEC 8.15.2, 15.3.6, 15.8.2, 23.1.2. Builds on R7-M254; amends R7-M251's reading of a meet in a region's value (OperandAt -> ExactAt).
   - **Rule.** OccurrenceOf's one row (Join, both arms) also keeps, for each place of a part's Origin (an Origin argument by its index in PartsOf's numbering, or the part's own Origin) where a meet names the target, that place's own groups (OriginPosition in RegionPosition.Positions: the part, the place, its whole and meet groups as R7-M254 keys them). The key is the place, never the Origin: two places of one part holding one Origin are two positions, and the same place met at another polarity joins its groups. LocalRegions.Types reads the Origin at each place of a part at that place (At): Resolve's fold first (R7-M254's limits and records), then, where the place has no whole group and all its keys hold one meet (CommonMeet: the place's Origin itself where it is a meet, else the key every key holds), that meet's value where it is one Origin at the place's every occurrence (PositionValue's Exact), read in turn there by ExactAt: a value Exact at a position is read again there while it names a region of the body and that read is Exact (each read is the last value in every case containing the position's weakest cases, so the reads compose), then as operands; it records nothing, and it ends because a value names no region whose value names it back and a call's open region's sources are finite or fixed in its body. ExactAt also reads, in ResolveAt, a region variable's exact value that is a meet (one contract: a value Exact at a position, no record); ResolveAt keeps its atom steps, a slot's whole Origin, whose Differs is R7-M251's located limit. A region therefore publishes different Origins at different places only where a meet names it.
+  - Amended by R7-M265: ExactAt is removed; PositionValue's ValueAt reads an Exact value in turn, so At and ResolveAt publish it as it is.
   - **Reason.** tw-meet-prem, tw-meet-nest, tw-meet-arg (`artifacts/units/r5-case-d/twins/`), tw-pa-env, tw-pa-slot, tw-pa-nest-env and tw-pa-least (`artifacts/units/r5-case-e/twins/`) (I where s is owner) were accepted: a meet in a returned literal's signature is no part of the published root (FixedAtoms adds its operands, PartsOf has no signature), so the region was read at its groups joined over the root (dev's case-free value, or a whole group's value at another position); in tw-meet-arg the meet reaches the root through the `let` region its maker opens, so its exact value still names the region. tw-pa-var (I where s is owner: a `var` whose value is a meet, whole at the literal's slot) was accepted the same way in ResolveAt, which read that meet as operands. Each now gets SPEC's UnprovenOriginRelation_Kd at its use (tw-pa-var too); no V program moves. tw-pa-twice (I where s is ref: a maker's call puts one region at two places of a Closure Type, one only whole) keeps its record, and tw-pa-twice-v stays accepted.
   - **Rejected.** The part and its Origin as the key (two places holding one Origin share it, so a place naming the region only whole read the other place's meet: tw-pa-twice accepted); recording every join of such a key (the meet place loses its exact value, and the key is no SPEC 15.8.2 position); asserting that no part holds one Origin at two places (a maker's call images two inputs to one region); r5-case-d d1b r2's Resolve branch (a meet Origin read at its root-wide reach: never reaches a signature meet); one Origin per region from a meet-only region's one meet group (leaves tw-pa-env, tw-pa-slot accepted; the per-region choice Q13 does not refine again); a common meet over a whole group (no single argument Origin serves tw-meet-prem-w-v, tw-meet-2case-v); per-place reading of whole-only places (no class-1 witness; PLAN G1812); reading the place's exact value as operands only (it can name a `let` region's region: tw-meet-arg); the in-turn read in At alone (ResolveAt's meet arm is the same read: a second rule for one fact); At calling ResolveAt (it would add R7-M251's limit at a place, a record source At does not have); a cap on the in-turn reads (the value chain is acyclic).
   - **Cost.** Where a meet names the target: a second MeetPosition list per place and one OriginPosition, prepended (P places: O(P) nodes and O(P^2) Find comparisons per target), paid also by the variance readers (OccurrenceVariance, OriginArgumentVariance), which read only Every.At; beside MeetPosition's O(m^2). ExactAt adds at most one memoized PositionValue per step of the body's longest value chain. No walk is added (OccurrenceWork unchanged). RP8 measures time and allocations, a root with many meet places of one region included.
@@ -23853,6 +23850,69 @@ Closure row of `MirCases.Branch`).
     construction); tc-ref (U2's row; U1 lands after U2, so U1 carries it), `Unsupported_Kd` to `TypeMismatch_Kd` at the `if`. By code,
     over the rows: `UnsatisfiedOriginRelation_Kd` -2, `NoApplicableOverload_Kd` +6 (+7 by the class 1 and 4 moves, -1 by the class 3
     closing), `TypeMismatch_Kd` +2, `Unsupported_Kd` -1. Kept: u1-b1x-da (V; `Filled`'s guard), u1-b1, u1-b1l, u1-b1o, u1-b1v (V).
+
+- **R7-M265 A published position reads every weakest case, each value read in turn; a declared Type's or held slot's occurrences name
+  their cases (PLAN G1801 (5), (11), (12))** (Middle with the Front; 2026-12-0x; Major, class 1 under rev 69; Q-1142, D-1767; design
+  `artifacts/units/r5-case-f/design.md` r1.1, its recheck ACCEPT WITH CONDITIONS (`recheck-r11.md`), F's C6 CONSENT WITH CONDITIONS
+  (`f-consent-c6.md`), M's rulings 1-6; <commit>) SPEC 8.15.2, 15.3.4, 15.3.5, 15.3.6, 15.8.2, 23.1.2. Amends R7-M251 and R7-M259.
+  - **Rule A (OriginDeclarations' walk).** PairOccurrences is `(Unconditional, Layers)`: a short immutable list of pair layers, one per
+    binder (PairLayer), with neither Many nor Unread. WeakestCases returns `(Bits, Zero)`, every weakest case. Through a declared Type's
+    Origin argument the walk reads the declaration's published **OriginParameter.Occurrence** (a schema column of the requirement fixed
+    point, in Requirement's representation, joined at every position Variance reads: stored, in a stored signature, or unstored) and
+    maps each pair binder through the instance's argument (Selected: a pair layer is that binder's slot, a borrow-taking Type every case,
+    an owner none; SPEC 15.3.5, never by expanding the instance). A held slot keeps its signature walk's layers, mapped the same way
+    through the held instance (HeldOccurrence, SelectedLayers). A held slot no signature names, a declared slot whose Variance is still
+    Unused (phase 0 of the fixed point), and a Closure Type without a signature are invariant and exist in every case.
+  - **Rule B (LocalRegions' PositionValue).** Every weakest case is read; each value is read in turn at its case to the body's fixed
+    Origins (ValueAt: a region variable as its value there, a call's open region as its sources there, again), and OneValueAbove reads an
+    entry naming a body region as that region's own entries with the Conditions joined, each region read once per joined Condition (a
+    ladder of n diamonds costs O(n) reads). Exact is the value each other weakest value equals in its own case (SameIn); Differs where
+    one is not one above its case or none is equal. A meet operand of the read Origin that the body's view does not class (ClassedIn: a
+    returned literal's own per-call input, another declaration's per-call atom or another body's root; SPEC 15.3.4) reads as `static`,
+    the meet's unit, in PositionValue alone: every key of a place holding the meet holds its operands (OriginPosition.CommonMeet) and
+    meets that one again at each call, so the published value gives each slot SPEC's value; no premise of the body names it, so SameIn
+    and OneValueAbove read alike with it or without it, and MeetAt reads only their flags. A region's value read in turn keeps every atom
+    (ClassedIn's contract: none is unclassed). ExactAt is removed: an Exact value names no region of the body, so At and ResolveAt
+    publish it as it is, and the limit is at the region whose own read Differs, never read through another region's value.
+  - **Reason.** tw-decl0, tw-f-ind, tw-f-var, tw-f-mixvar and tw-f-many (I) were accepted and now get SPEC's
+    UnprovenOriginRelation_Kd; tw-inv-var, tw-mix-many, tw-rp-ind and tw-dev-atom (I) were accepted and now take the located limit
+    (no single exact Origin across cases, O-653 (A)). **The InternalInvariant_Kd class it removes:** an own-operand common meet at a
+    contravariant or invariant place, where At published the meet's per-case value holding the literal's own per-call input
+    (tw-c3-leak (I): InternalInvariant_Kd@10 -> UnprovenOriginRelation_Kd@12; tw-c3-leak-v (V): -> accepted; the recheck's tw-rcr-low (I)
+    and tw-rcr-inv-v (V) are of this class, their base cells by reading: InternalInvariant_Kd@10).
+  - **Narrowing (O-656 (A); K's (a) at Q-1142, per O-669 (a)).** Five V programs take the located `Unsupported_Kd`, each a region whose
+    value is `static` at one weakest case and `o` at another at a contravariant or invariant group: tw-rv-ind-v @9 (tw-differ-v's shape,
+    through Cb0's slot), tw-rv-many-v @6 (tw-mix-v's, a third weakest case), tw-rv-var-u @6 (T1 tw-inv-differ-v's, through `var z`),
+    tw-rv-atom-v @10 (tw-differ-v's) and tw-rp-ind-v @11 (tw-mix-v's mirror: one Origin `o` serves it; the exact rule needs a variance
+    per pair layer in the walk, PLAN G1812's row). **O-678 (A)/(D2) (the owner, 12-07 21:22):** tw-rp-ind-v narrows to `Unsupported_Kd`@11 (label Vn;
+    tw-rp-ind (I) closed @9); the recorded removal is the per-occurrence variance unit: a variance per pair layer in OriginDeclarations' walk,
+    Front-owned, scheduled after (e), with tw-rp-ind-v as its witness (PLAN G1812's list).
+  - **Moves.** tw-c3-leak-v accepted (toward its label). Q13 location: tw-memo-ab, tw-memo-ba and tw-rv-loc `Unsupported_Kd` 5 -> 9 (the
+    region whose own read Differs). Q13 location, the same line (`out-r11`'s cells give lines only; ClosureResultOriginTest's records):
+    tw-call-differ, tw-call-indep, tw-inv-call, tw-call-differ-v, tw-call-opt, tw-call-opt-var, tw-call-opt-indep, tw-call-opt-v,
+    tw-rp-argcall and tw-rp-argcall-v take the limit at the declaration of the variable holding the call's region (`var t = pick<...>`,
+    `let t = mk2<...>`; 8:9), no longer at the call (8:17): t's own read Differs (R7-M251's "at its declaration"; M's ruling 8). Every
+    other cell of the 160 rows is `=base`, the At hole's guards included (tw-cmh-n-v, tw-c3x-*:
+    on dev a covariant place is never read per case).
+  - **Refresh on dev af5a6f92f (W-512's G942), counted (Q13).** G942's three ClosureResultOriginTest rows tw-call-fn, tw-call-fn-nest and
+    tw-call-fn-v keep their one `Unsupported_Kd` each, at the declaration `var t = pickf<s/T>(...)` instead of the call (R7-M265's location, as the
+    `pick` rows; commit 8231e5128): 3 counted location moves.
+  - **Rejected.** Many and Unread read as Unconditional (rejects tw-decl-v and tw-rp-ind-v: their slot exists only at {s}); walking a
+    declared Type's instantiated storage (recursive Types; SPEC 15.3.5); reading Requirement for occurrences (stored uses only); the
+    meet's per-case value with its per-call operands (At publishes the literal's own input: tw-c3-leak); the per-call operand as no value
+    (accepts tw-c3-leak, I); the `static` reading inside a region's in-turn read (a silent default where ClassedIn's contract fails);
+    skipping the layer mapping on variance reads (the walk pays it anyway, and it needs a second dispatch or a mode; F's FC2); a variance
+    per occurrence (a new walk representation; tw-rp-ind-v, proposed for G1812).
+  - **Cost.** SelectedOccurrences: per read, a slot without Occurrence binders returns at once; else ListingSchema and, per binder,
+    Selecting (O(GenericSlots)) and ClassRange or one PairLayer; HeldOccurrence one PairLayer per layer of the held walk. Paid by every
+    reader of OriginArgumentOccurrence, the variance readers too: OriginArgumentVariance's (Relate, PlaceCandidate, OriginInference,
+    OpenOrigins, Retention.Atoms, LocalRegions.Types) and OccurrenceOf's (OccurrenceVariance's readers, HeldSlotOccurrence); the walk
+    makes a PairLayer per pair binder per group, where dev's First/Second struct made none. PositionValue: k reads and at most k² SameIn
+    per (region, weakest set), memoized (k at most the body's pair binders plus one). The fixed point joins one more SlotRequirement per
+    occurrence. RP8 rows: <RP8 run's rows and verdict>.
+  - **New representation.** PairLayer; OriginParameter.Occurrence.
+  - **Open.** A held slot and a signature-less definition: no program (rule only). A slot that phase 1 closes as Invariant keeps no
+    Occurrence, so a published position through it reads no case (N5; PLAN G1801 (12) stays open for it).
 
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
