@@ -294,7 +294,8 @@ public sealed partial class Binding
         }
         else if (syntax is MemberAccessKoto member && member.Left is IdentifierNameKoto input && member.Right is IdentifierNameKoto target)
         {
-            if (this.OriginCandidate(input.IdentifierName, syntax, scope, out _, out var type, out var repeated) is true)
+            var candidate = this.OriginCandidate(input.IdentifierName, syntax, scope, out _, out var type, out var repeated);
+            if (candidate is true)
             {
                 result = SelectedOrigin(syntax, ref type, out var slot);
                 var schema = type?.Symbol?.Schema;
@@ -320,7 +321,20 @@ public sealed partial class Binding
                     // SPEC 15.3.2: a slot the Type does not declare, with the Type's declaration related (role 1, "header" or "type").
                     this.Record(syntax, BindingFailure.InvalidOrigin, [new(ProblemFactKind.Related, this.FactSite(symbol.Declaration!), 1)]);
                 }
+                else
+                {
+                    // SPEC 15.3.1, 15.3.2: a projection on a Type with no Origin slots, or on no formed Type (as the identifier form, :247).
+                    this.Record(syntax, BindingFailure.InvalidOrigin, []);
+                }
             }
+            else if (candidate is false)
+            {
+                this.Record(syntax, BindingFailure.InvalidOrigin, []); // SPEC 15.3.1: `input` names no Origin, carrier or set.
+            }
+        }
+        else
+        {
+            this.Record(syntax, BindingFailure.InvalidOrigin, []); // SPEC 15.3.1: not an Origin expression.
         }
 
         if (result is not null)
@@ -330,13 +344,16 @@ public sealed partial class Binding
             HirTables.WriteMeaning(syntax, result);
         }
 
-        if (result is null || !OriginVisible(result, syntax))
+        // SPEC 23.1.2 (rule W; R7-E5 c2-org): each branch above wrote its own outcome where it found one (BindOriginName's records and
+        // rests, the repeated set's rest, OriginCandidate's DuplicateBinding_Kd, UnmergedSelection's located limit, the slot records), so
+        // the tail only rests on a failed operand; an Origin not visible here is the node's own failure.
+        if (failedOperand is not null && (result is null || !OriginVisible(result, syntax)))
         {
-            // Transitional, R7-E5 (E4c, B1): a null result reads BindOriginName's, OriginCandidate's DuplicateBinding_Kd or the absent
-            // slot's record at this node, or the operand's (OriginCandidate's InvalidOrigin or DuplicateBinding_Kd, its MissingOrigin, an
-            // absent slot's), so it keeps `Fail`, which adds no record there, until R7-E5's per-problem inputs; only an invisible Origin is
-            // its own failure.
-            _ = failedOperand is null ? this.Fail(syntax, BindingFailure.InvalidOrigin) : this.CompleteDependent(syntax, failedOperand);
+            this.CompleteDependent(syntax, failedOperand);
+        }
+        else if (result is not null && !OriginVisible(result, syntax))
+        {
+            this.Record(syntax, BindingFailure.InvalidOrigin, []);
         }
 
         return result;

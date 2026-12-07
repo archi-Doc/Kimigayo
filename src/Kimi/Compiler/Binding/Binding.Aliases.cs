@@ -187,9 +187,11 @@ public sealed partial class Binding
             reference = alias.BoundType!;
             if (reference.OriginArguments.Count != (symbol.Schema?.Origins.Count ?? 0) || reference.OriginArguments.Contains(null!))
             {
-                // Transitional, R7-E5 (E4c, B1): a null argument reads the alias's failed Origin clause (FailOriginClause's record at the
-                // clause), so it keeps `Fail` until R7-E5's per-problem inputs; with a clean declaration it is the alias's first failure.
-                this.Fail(alias, BindingFailure.InvalidOrigin);
+                // SPEC 18.2.1, 23.1.2 (R7-E5 c2-org): a missing Origin argument is a parent slot no binding set names (without a set the
+                // qualifier keeps omitted slots null: ContainerReferences' SuppressOuter), so no clause binds it, a failed one included: the
+                // alias's own record. A slot a clause names exists only under a set, as a pending atom that stays Unbound over a failed
+                // clause, so it never reaches this arm; its readers rest on the clause (UnboundCause).
+                this.Record(alias, BindingFailure.InvalidOrigin, []);
                 return null;
             }
 

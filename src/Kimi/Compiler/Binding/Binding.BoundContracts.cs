@@ -143,10 +143,8 @@ public sealed partial class Binding
         var reference = this.BindContainerReference(syntax, declaration, scope, context, own is null ? [] : (BoundType[])own.Components);
         if (reference is null)
         {
-            // Transitional, R7-E5 (E4c, B1, n2): a null reference reads BindContainerReference's record (its arity, its qualifier's
-            // dependence, or a Core qualifier's Ambiguous at the member path, ContainerReferences.cs:319), so it keeps `Fail` until
-            // R7-E5's per-problem inputs.
-            this.Fail(syntax, BindingFailure.InvalidOrigin);
+            // SPEC 9.7, 23.1.2 (rule W; R7-E5 c2-org): BindContainerReference returns null after `syntax` holds its outcome, its arity
+            // record or its rest on the qualifier whose formation failed (ContainerReferences.cs:314); the Contract reference adds nothing.
             return null;
         }
 
