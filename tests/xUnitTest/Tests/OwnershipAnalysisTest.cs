@@ -203,7 +203,7 @@ public class OwnershipAnalysisTest
     [Theory]
     [InlineData("func f(x: i32)\n    x = 2", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("let x: i32\nfunc f()\n    x = 2", DiagnosticCode.InvalidCaptureBinding_Kd)]
-    [InlineData("let x = 1\nx++", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("let x = 1\nx += 1", DiagnosticCode.InvalidAssignment_Kd)]
     public void StructuralAssignmentErrorsRemainInBinding(string source, DiagnosticCode code)
     {
         // Check's verdict: Binding's record rejects; the analysis verdict is the MIR's (DECISIONS R5-M185; Q13, H3b round 0).

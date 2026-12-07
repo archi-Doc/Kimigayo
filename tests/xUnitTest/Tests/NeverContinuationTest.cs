@@ -115,10 +115,6 @@ public class NeverContinuationTest
     [InlineData("func f() -> i32\n    -(return 1)", DiagnosticCode.OperatorNotDefined_Kd)]
     [InlineData("func f() -> i32\n    (return 1) << 1", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("func f() -> i32\n    (return 1) >> 1", DiagnosticCode.NonIntegerOperand_Kd)]
-    [InlineData("func f(x: Never)\n    var y = x\n    y++", DiagnosticCode.NonIntegerOperand_Kd)]
-    [InlineData("func f(x: Never)\n    var y = x\n    ++y", DiagnosticCode.NonIntegerOperand_Kd)]
-    [InlineData("func f(x: Never)\n    var y = x\n    y--", DiagnosticCode.NonIntegerOperand_Kd)]
-    [InlineData("func f(x: Never)\n    var y = x\n    --y", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("func f(x: Never)\n    var y = x\n    y <<= 1", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("func f(x: Never)\n    var y = x\n    y &= 1", DiagnosticCode.NonIntegerOperand_Kd)]
     [InlineData("func f() -> i32\n    (return 42)[0] = 1\n    return 0", DiagnosticCode.InvalidAssignment_Kd)] // A Never receiver has no element.

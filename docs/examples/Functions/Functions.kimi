@@ -4,6 +4,11 @@ func factorial(n: i32) -> i32
 
 func pair(! left => first: i32, right => second: i32) -> i32 => first * 10 + second
 
+func take(n: uniq/i32) -> i32
+    let old = n@follow
+    n@follow += 1
+    return old
+
 func snapshot() -> i32
     var value = 21
     defer => value /= 3
@@ -12,7 +17,7 @@ func snapshot() -> i32
 public func main() -> ()
     defer => Console.writeLine("done")
     var next = 1
-    if pair(right: next++, left: next++) == 21 and next == 3
+    if pair(right: take(next@uniq), left: take(next@uniq)) == 21 and next == 3
         if factorial(6) == 720 and snapshot() == 10
             Console.writeLine("ok")
             return

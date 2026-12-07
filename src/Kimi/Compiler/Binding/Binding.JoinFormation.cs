@@ -19,7 +19,9 @@ namespace Kimi.Compiler;
 //   held-part walk (AddHeldParts) and each held join's sources (SourcesAwait).
 // - Outputs: the context every reader of a result target takes in its pass; Target, which readers test or bind the join's sources and
 //   bodies at, and which step 4 checks each source against (DecideResult, BindWaitedSources); the Awaiting fact, which every reader of a
-//   Waiting join reads (AwaitsFor); the outcome and its cause and conflict kind, which every enclosing join and call reads.
+//   Waiting join reads (AwaitsFor); the outcome and its cause and conflict kind, which every enclosing join and call reads; and whether
+//   the target acquires its sources by value (AcquiresByValue: one value by its survey, SPEC 14.9.2 step 3, or a given owner Target, step
+//   1), which CheckTransfers' S4 reads in the pass.
 // - Invariants: the decided J is the node's BoundType, never Target; a context is rented once per target in a pass and lives until the
 //   next pass's reset (Pass), a Closure's being its latest binding's; a Waiting join's Awaiting is what its sources awaited when Wait
 //   or PublishAwaiting last wrote it. The conflict kind (ConflictKind, R7-M182) is folded by Conflict (JoinFailure) and reset by Clear,
@@ -39,6 +41,10 @@ public sealed partial class Binding
     internal Awaiting AwaitingOf(Koto join) => this.resultContexts.TryGetValue(join, out var context)
         ? context.Outcome == JoinOutcome.Waiting ? context.Awaiting : this.SourcesAwait(context)
         : Awaiting.None;
+
+    // SPEC 14.9.2 steps 1 and 3: whether a result target acquires its sources by value (ResultContext.AcquiresByValue), read in its pass
+    // whatever its outcome (CheckTransfers' S4); false without a context in this pass.
+    private bool AcquiresByValue(Koto target) => this.resultContexts.TryGetValue(target, out var context) && context.AcquiresByValue;
 
     // Rents a cleared context by the pass-local cursor, not by the map size: rebinding a target that is already mapped must not hand
     // the next target a context that is still in use.
@@ -171,6 +177,15 @@ public sealed partial class Binding
         // Whether a source is an owner value of a literal form (SPEC 3.6, 14.9.2; PLAN G924 rule B): a Tuple, array, fill, mixed range or
         // Dictionary literal, at any depth of nested control flow; an untyped literal is HasLiteral's.
         internal bool HasValue { get; set; }
+
+        // SPEC 14.9.2 step 3, 3.4.1: whether the survey found the target one value, a literal or an owner value of a literal form among its
+        // sources at any depth (HasLiteral or HasValue), so that each source is acquired by value (Materialization's join row; AcquiresByValue).
+        internal bool OneValue => this.HasLiteral || this.HasValue;
+
+        // SPEC 14.9.2 steps 1 and 3, 10.2, 3.5: whether the target acquires each source by value: it is one value (OneValue, the survey's
+        // where step 1 gave no Target), or step 1 gave it an owner Target (OwnerResult; a one-value selection at a given ref/U is bound at
+        // U by Materialization), so a bare Non-Copy Place source moves whatever the join's verdict (CheckTransfers' S4).
+        internal bool AcquiresByValue => this.OneValue || (!this.Inferred && this.Target is { } given && OwnerResult(given));
 
         // Whether the join holds a typed part (G368 (1)): its survey found one at any depth (its evidence, ResultSurvey.Typed), kept
         // after the survey drops its evidence and whatever Target it chose, or a collected source is one (ResultCandidates).

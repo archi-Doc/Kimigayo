@@ -30,14 +30,10 @@ public class UnaryKoto : ExpressionKoto
         PrefixTexts[(int)KotoKind.Dereference] = "*";
         PrefixTexts[(int)KotoKind.FromEndIndex] = "^";
         PrefixTexts[(int)KotoKind.PrefixPlus] = "+";
-        PrefixTexts[(int)KotoKind.PrefixPlusPlus] = "++";
         PrefixTexts[(int)KotoKind.PrefixMinus] = "-";
-        PrefixTexts[(int)KotoKind.PrefixMinusMinus] = "--";
         PrefixTexts[(int)KotoKind.Not] = TokenKind.Not.ToText() + " ";
         PrefixTexts[(int)KotoKind.Parenthesized] = "(";
         PostfixTexts[(int)KotoKind.Parenthesized] = ")";
-        PostfixTexts[(int)KotoKind.PostfixIncrement] = "++";
-        PostfixTexts[(int)KotoKind.PostfixDecrement] = "--";
     }
 
     /// <summary>Initializes a new instance of the <see cref="UnaryKoto"/> class.</summary>

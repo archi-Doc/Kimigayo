@@ -320,6 +320,7 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
     - revising SPEC 23.1.2 now, to define dependence by a check's inputs: rule W needs no SPEC change, and the revision
       stays an optional later SPEC unit;
     - keeping exact suppression, with an `Unsupported_Kd` at each new form: it keeps the open family.
+  - Amended by the owner's O-665 (2) (2026-12-06, in the Middle's dialog, verbatim 「規則Wの改善策 1-4を全て適用してください。」): a record added on a rejected program is classified as SPEC's own independent record or as one SPEC does not give; the latter gets a PLAN class 4 row per cause (WORKFLOW "Diagnostics scope").
 
 - **Q14 Two change classes, documents by the Coordinator, a lighter working-time approval** (2026-11-06, owner;
   [WORKFLOW](WORKFLOW.md) "Sessions", "Documents", "Change classes", "Working-time limit" and "Repeated reviews"; AGENTS
@@ -928,6 +929,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Amended by BU-129 (R7-E1d): CaseLimit takes the slot from a resting `InvalidOrigin` of the function's own clause.
   - Superseded in part by BU-159 (2026-11-11, H11b-0 B1): BU-129's amendment above; no owner holds its clause's resting
     `InvalidOrigin` any more.
+  - Amended by R7-M240 (R7-E5 b2-case): "fails with CaseLimit (only as its first failure)" holds for the slot only; the CaseLimit is
+    the definition's own record (`Record`), also beside an earlier failure, and is reported once by ReportProblem's CaseLimit row, the
+    count still recomputed at report time.
 - **R4-M45** (2026-10-17, tooling session; plan §8 of the Complete Polonius A5 Plan, R4-M35; amends R4-M17's MIR side) The
   SPEC-example oracle, which gives R4-M17's tier 1 its expected codes as an always-on theory beside `RequestedCorpus`.
   `tests/diagnostics/spec-cases.json` gives SPEC examples the Error records the SPEC gives them: the code DIAGNOSTICS names, else the
@@ -1791,6 +1795,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   Never-value component places nothing into that component, which A1 tracks (`MirMoveData`'s Never parts), and its other parts.
   - Amended by R8-M26 (G668c): its list of rvalues with a Place (Ref, Len, Discriminant) is the descriptor column
     `MirDescriptor.HasPlace` now, which also has Storage and Adapt.
+  Superseded in part by BU-308 (2026-12-06, the owner's O-662): increment and decrement are gone, and with them this entry's increment sentence and R5-M159's amendment of it (`MirBuilder.Update`'s unary path is deleted).
 - **R4-M63** (2026-10-18; A3 §12 E14; supersedes R4-M57's intrinsic rule and its separate unknown-callee loop, and R4-M40's "every
   operand to the result"; its store target refs(val(a_j)) superseded by R4-M73's W) A Call retains as its callee's contract says
   (SPEC 15.6, 15.6.4).
@@ -12351,6 +12356,46 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Superseded in part by R5-M185's line of 2026-11-04 (the old limit's Unsupported_Kd is 1x).
   - Amended by BU-219 (PLAN G949, S1-r2 and S1-r1b): `CheckTransfers` scans the pass's modules (BU-81's line), so the library's rows
     only in the library pass (once per compilation from S1-1).
+  - Amended by G1566 (PLAN G1566; F's I2D2-22 (1), superseding I2D2-21 (2)'s "the HIR transfer check unchanged", and I2D2-24 and
+    I2D2-25 (W2); I2D2-28 and I2D2-29 ((iii-b): the Place a call's selection names rests on its record); 2026-12-06; Front's Binding,
+    designed on a Back seat; SPEC 14.9.2 steps 1 and 3, 10.2, 3.4.1, 3.5, 23.1.2): S4.
+    A selection, `do` or `loop` acquires each source by value when it is one value, directly or through the nested ones its source is
+    a source of (14.9.2 step 3: under every Target Result Type), or when step 1 gave it an owner Target (10.2 ¶1, "the sources of a
+    fixed Target Result Type", with 3.5: a Places-only selection is no one value, but at a given owner Target each source is acquired
+    there; W2 `let x: Array<i32> = if c => am else => bs`); then a bare Non-Copy Place source's `TransferRequired_Kd` is independent
+    of the selection's verdict and of its call. The fact is Join formation's, read in its pass: `Binding.AcquiresByValue(target)`, the
+    target's `ResultContext.AcquiresByValue`, which is `OneValue` (`HasLiteral` or `HasValue`: a literal or an owner value of a literal
+    form among its sources at any depth, written by the survey before the sources bind, whatever the join's later outcome; the survey
+    record's `OneValue`, which Materialization's join row reads, is the same fact) or, where step 1 gave the Target (`Inferred` false),
+    whether that Target is an owner Type (`OwnerResult`), read from what BeginResult writes: no survey runs under a given Target and no
+    state is added. S4's subject is a node published Syntax, neither failed nor resting (nor its Place inside any parentheses) that
+    is a result source (`ResultTarget`, the outermost of its parentheses) in Value Context (the selection row's own test: a discarded
+    selection's Target is Unit and its row takes no body) of
+    a chain of targets one of which acquires by value, replaced under an Error (its nearest ancestor with an Op other than Syntax is
+    an Error: an Error selection's bodies, an unselected call's held join), whose take by the selection's row (`ChildAdjust` with no
+    adaptation, the take S1 reads where the selection is published) is Move; it fails with `TransferRequired` through
+    FailAcquisition. A source a call's selection names as its absent spelling (the call's NoneApplicable acquisition record, R7-M95's D2: the call's record, located at the Place) rests on that record (RestOnPart: Invalid, no failure of its own; it records nothing), and S4's subject is neither failed nor resting (nor its Place inside any parentheses), so that acquisition is reported once, by the call (`takeAI(if c => [2] else => am)` and `takeAI(if c => [2] else => (am))` with `takeAI(x: Array<i32>)`). S1 and S4 are disjoint on the Op column, and a Place the call's selection names rests on its record, so no record is written twice; S4 asks the Adjust rule, as S2 asks
+    BareAcquire, so "must not decide an acquisition" stands. A Places-only selection at an inferred or borrow Target is not by value:
+    its sources' takes are its Target's (a dependent record), so S4 leaves them. The reason that no longer holds: the published
+    columns were S1's and S2's only subjects, and an Error's replaced region publishes no take, so a by-value selection's source
+    under an Error lost its independent record (ajn `takeAI(if c => [2.5] else => am)`, `takeAI(x: Array<i32>)`; Stop 3
+    `let j = if c => [1] else => (if d => am else => bs)` and its call form). Records added (independent only):
+    `TransferRequired_Kd` at ajn's `am` and its fill, parenthesized and `match` twins', adv-nest2's, Stop 3's and its call form's
+    `am` and `bs`, an unselected call's closure body's written-Type Place, and W2's `am` and `bs` (its misfit is the join's, at the
+    `if`); and a by-value source beside another failure of its call or join: `takeAI(if c => [2] else => bs)`'s `bs` (beside the call's selection record), `takeAI(if c => [2] else => (if d => am else => bs))`'s `am` and `bs` (beside the inner join's mismatch) and `takeAI(if c => [2] else => am, 1)`'s `am` (beside the arity record); under R7-I2 d2 U34, djn's `dm` and tjn's `tp`. (lit-n `let j = if c => 1 else => am`, the declared-Target twin
+    `let x: Array<i32> = if c => [2.5] else => am`, its declared-result form and its given `ref/U` form keep S1's record, as on
+    dev.) Acceptance unchanged (S4 needs an Error ancestor). Rejected: r0's held-join decision (DecideHeldJoins: a
+    held join typed with a Type its call never gave; Stop 3 and its call form stay lost); judging a kept operand by KeptAdjust (the
+    Error form's stand-in take: it never reaches a replaced source and adds dependent records, read-higher d1-d3); a HirTables column
+    or plan-row slot for one value (a second representation of the survey's fact, read only in its pass); re-running the survey at
+    Check (a re-derivation); widening `OneValue` to a given Target or running the survey under one (W2 is no one value; a second
+    representation, and early binding at every given-Target join). Not covered (no record added): an owner value the survey types as
+    evidence rather than as one value, that is a `string`, `bool`, `char` or Unit literal, a transfer `x@move`, a Case construction or
+    a call result (PLAN G443's item (1) widens the survey for call results only; S4 reads it unchanged; the rest is PLAN G1837's), a
+    take inside a replaced region decided without the Error (a discarded selection's Discard-Context takes in a replaced arm: dsc's
+    `am` and `bm` in `takeAI(match d` / `true => [2.5]` / `false` + block `if c => am else => bm`, `xs@move`, whose explicit transfer
+    records nothing; PLAN G1837), a labeled nested selection, a kept operand source, and a literal's elements (PLAN G1836).
+  - Rejected (r1.2): S4 reading its Error call's record or failure to skip the Place it names (F's I2D2-28 (i): another check's record read afterwards; it also loses a part the record does not name, P-two); failing the named Place (I2D2-28 (ii): the failed Place publishes a fact-less record of its own); a row or ResultContext state of the Places a call named (a second representation of the record's fact, a state steering S4); the call resting on its Place for S4 to record (a second copy of S4's domain at the call; it moves the record's node and, at a prepared root, its code).
 - **BU-88 The validator's Copy rule** (2026-11-03; R6-check Q8-3, after H1, BU-84; the owner's Q8 approval, R5-M23, design
   `draft/Sketches/R5 Step 0/Q8-package.md` §3.9; H0's division, R5-M182)
   - Rule and owner: `MirValidator`, the builder's one validator (`MirValidator.Rvalues.cs`, the operand visitor's `Operand`). A `Copy`
@@ -17967,6 +18012,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     the stack as merged without this read, which newly accepted `var T = T.b`; and ruling 173's first form, an early return before
     the name, the initializer and the accessors: the MIR builder met an unbound getter, ac4i, and the getter's own record was lost,
     ac1i, ac2i; ruling 174 (2)).
+    Amended by R7-M240 (R7-E5 b2-case): it records nothing more but its case bound: CheckCaseBound's CaseLimit, whose count reads the
+    binders, not the header, is its own record beside the `CyclicBinding_Kd` (SPEC 8.15.2, 23.1.2).
   - **The header frame binds only what typing the declaration needs** (G812 rulings 174, 176, 179, 182). While an inferred
     Property's Signature query is Running or Error (`HeaderRunningOrFailed`, DeclQuery: its header is being computed, or a re-entry
     failed it and the interrupted computation continues), a literal of its initializer (`IsWithin`) whose header fixes its Type
@@ -20567,8 +20614,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     which names array literal sources only. So twn, `kd64(if c => ["a": idf(1)] else => ["b": true])` with
     `kd64(x: ref/Dictionary<string, i64>)`, and twnv (`kdv(x: Dictionary<string, i64>)`) each keep one added dependent
     `NoApplicableOverload_Kd` at `idf(1)`, counted. A Dictionary row there would lose djn's independent `TransferRequired_Kd` at
-    `dm`, as the array path loses ajn's on dev. Removal condition: PLAN G1566 (one rule at `AwaitingAggregateSource`'s owner for
-    every aggregate source).
+    `dm`, as the array path loses ajn's on dev. Removal condition: PLAN G1566, met by BU-84 as amended by G1566 (S4 keeps a
+    by-value join's replaced sources' records, so routing a Dictionary source through its call loses none); R7-I2 d2 (PLAN
+    G394/G443) U34's H5 removes the path: G1566, then U34.
   - **Moves** (labels from SPEC first, `labels.md`; Q13, Q17; against dev 5b04b1bec, the final head 72b08cde6a, G980's merge of
     ecf316a65 after commit 4 0fc1ced6f1, which moves no record: its 83 CLI twins equal 68abe93440's):
     - class 1 fixed (invalid, accepted on dev): d2, d2r, d3, dn, d2gl, d2j (`AmbiguousBinding_Kd`); A4 (`UnboundTypeArgument_Kd`);
@@ -21095,6 +21143,21 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       of times that grows with the DAG walks quadratic. The row is kept as `U\c2d-closure-argument-row.patch` (apply with `git apply`
       on C2d's head).
     - Not taken: a mutant (the brief names none; the counter changes no behaviour and the row has no fix to revert).
+- **BU-308 `++` and `--` are tokens only: every use is a syntax error** (Front, 2026-12-06; the owner's O-662; F-ID-1; SPEC F.2.1, 2.4, 13.8, 13.2).
+  - The owner (verbatim, relayed by the Q&A session 演算子の優先順位): 「A 削除」; 「SPECJは変更しなくて良いです。Front と K に伝えて、変更作業を開始してください。」
+  - Rule: increment and decrement leave the language; an integer Place is updated by `x += 1` and `x -= 1`. `++` and `--` stay tokens (F-ID-1), so
+    longest match still reads `a--b` and `a+++b` as before and every use is reported, never reparsed as `a - -b`.
+  - Representation: `TokenReader.ErrorOnlyToken`, one row per error-only token (SPEC F.2.1: tokens only so that every use is reported as an error;
+    its SyntaxForm, the operator token that replaces it, if any), is the one rule for `&&`, `||`, `++` and `--`: an expectation at any of them reports
+    the token as MisplacedSyntax_Kd; `&&` and `||` keep their ReplaceToken repair, `++` and `--` have none. New SyntaxForm members `PlusPlus`,
+    `MinusMinus` and their Syntax requirement rows.
+  - Removed: KotoKind `PrefixPlusPlus`, `PrefixMinusMinus`, `PostfixIncrement`, `PostfixDecrement` and every arm that served them (Parser, KotoHelper,
+    UnaryKoto, BindUnary's update arm, the HIR Op, position and adjust arms, ExpansionPlan, MirBuilder.Update's unary path and DerivedWrite's test for a right side (M3); R4-M62's increment sentence lapses); ReferenceBindingAssignment,
+    CheckDestination, FitsUpdateResult, UpdateOperand and MirBuilder.DerivedWrite take the BinaryKoto write.
+  - Rejected: dropping the tokens (`a--b` and `--x` would be accepted with another meaning); keeping `x++` as a Unit statement (option B, two forms of
+    one update); a ` += 1` repair (right only for a whole statement, which the token reader does not know; SPEC 23.1.3); skipping an error-only token at
+    an expression start (changes `&&`/`||` recovery; Q13).
+  - SPECJ is unchanged by the owner's word and still describes `++`/`--`.
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
@@ -30818,6 +30881,12 @@ Closure row of `MirCases.Branch`).
       (`r: t/Node`, `t is objref or objuniq`), as counted records. `let h` over `obj/` (n2i1) keeps `InvalidAssignment_Kd`.
       Measured on commit 2 (G0 `u10b-cells.md`): exactly these 7; no acceptance move. Q5: src +13 -12 (net +1), tests +36 -20
       (net +16), total net +17.
+  - Amended by G1566 (PLAN G1566, F's I2D2-29 on I2D2-28's (iii); 2026-12-06; SPEC 15.1.5, 23.1.2): the Place a call's
+    NoneApplicable acquisition record names rests on that record (RestOnPart: Invalid, no failure of its own, so it records
+    nothing), only where the record is written (RecordSelection's guard), so CheckTransfers' S4 (BU-84 as amended by G1566), which
+    judges a held join's source left Replaced under its call, does not record that acquisition again. The record itself (the
+    call's, at the Place's span, its code and Take repair) is unchanged. RestOnPart's documented uses gain this one (its "reported
+    once" meaning, as a Limited reading's on RefuseProof's record).
 - **R7-M96 A nested signature's per-call relation is that signature's declaration row (R7-O3 O3-B c1, PLAN G216 (b)'s U-O3)**
   (Front, 2026-11-23; Major, an acceptance mover; Q-727, D-1206; design `front\notes\restart10\o3\design-o3.md` §6.2, §7.1, §8, §10
   (O3-B), the independent design review `o3\review-o3.md` ACCEPT WITH CONDITIONS (C1-C4, C7), F's rulings O3-1, O3-2 and O3-6 to O3-9;
@@ -35830,6 +35899,20 @@ Replace with:
     parameter-shape check's callers choose the recorder over one facts builder each (`AcquisitionRecord`, `ParameterShapeFacts`), and the
     constraint family (FailClauseRecord, RecordCallableConstraint, FailUnprovenConstraint, the RecordConstraint pair) passes its record's
     `BindingState`, required, to the adder unchanged; no wrapper branches on it. Keys, codes, facts and states are dev's.
+  - **b2 (one unit per family, R or B with its moves named).** A check's bare `Fail` becomes its record: `Record`/`RecordPending` with its
+    own facts, or `Rest` where it reads a failed input directly (rule W, E5-43); each family's ReportIssue arm becomes its ReportProblem row,
+    keyed by the record's facts. **b2-case (B; Q-1127, D-1735; design-b2case r1 accepted by F's E5-61 item 1 with the review's C1-C3):**
+    CheckCaseBound records the definition's CaseLimit as its own problem (rule W: the count reads the pair binders, never the definition's
+    earlier failure or its header), so a definition that already failed (a Duplicate, a Property header's Error) also publishes
+    `OwnershipCaseLimit_Kd` (SPEC 8.15.2, 23.1.2; WORKFLOW Q13 class 4 (+), counted by code: MirOriginsTest dup-limit and dup-var +2 each);
+    its slot keeps the first failure. ReportIssue's CaseLimit arm is gone: ReportProblem's fact-less CaseLimit row reports it, and the
+    report still recomputes the count. Amends R4-M18 and BU-237 (their lines). Rejected: a Count fact (two calls in a pass may count
+    differently: a Defect at one key); keeping the first-failure drop (a lost independent record); a QueryRecord guard at a Property
+    whose header failed (a clause for one form). **b2-loan (R; Q-1129, D-1741; design-b2 §3 accepted by F's E5-54 and E5-55 with the
+    review's C1-C3):** `Loan<T>`'s formation (SPEC 15.3.5) records InvalidTypeFormation with a Related fact, role 1, naming the argument it
+    judged, which its row reads and does not show; the record is dev's. Rejected: the arm moved as a row keyed by the node's syntax (a
+    consumer deciding by syntax what the check publishes). b2-q's arm went with R7-N1 d-2 (b7a27b4ce). Amended by R7-M262 (G1831): the
+    check reads `UnformedLoan`, and its row also keys `[Instance]`, an inferred construction's record.
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
@@ -36574,6 +36657,21 @@ Replace with:
     WholeEvidence's; `partTypes` stays the parts' scratch. ArchitectureRulesTest's TypeComparisonSites row moves
     (`Binding.Places.cs:SameBinding=1 sufficient`). No vocabulary entry.
   - **Rejected:** cherry-picking d2's commit 1 (`9ebd370396`): its member texts predate G378 (rule B), R9 G1733 and R7-T3.
+
+- **R7-M262 Loan's formation is one predicate read at both sites where a Loan Type is formed (PLAN G1831, G1830)** (Front, 2026-12-07;
+  Q-1129, D-1741; Major: li1 A -> R (class 1), lp1 R -> A (class 3, the same cause); the owner's O-664 (b); design-g1831 r1.1 §2.1, F's
+  E5-67, E5-71, E5-72) SPEC 15.3.5, 10.8.1, 8.1.2, 8.3.4, 3.3.
+  - **Adopted:** Loan's formation (SPEC 15.3.5) stays a compiler rule over `Loan<T>`, whose requirement is no clause (SPEC 3.3): one
+    predicate, `UnformedLoan` (Binding.Types) over the published `HasBorrowSemantics` (PLAN G924, O-416 (b)), read at the two sites where a
+    Loan Type is formed: a written occurrence (BindConstructedType) and an inferred construction's solved Type (PublishSelected, before
+    the fixed-binding query). Its records are `InvalidTypeFormation_Kd` with the formation note ("Loan<T> keeps the dependency of a borrow
+    value, so T must be a complete ref, uniq, objref or objuniq borrow Type"), keyed `[Related 1]` (the written argument, R7-M240's
+    b2-loan bullet) or `[Instance]` (the Type the construction formed), both read by one ReportProblem row and not shown.
+  - **Removes:** BindConstructedType's own copy of the borrow test (`HasBorrowSemantics`' non-pair arm, without its pair arm: G1830).
+  - **Reason:** the copy lacked the pair arm (G1830) and was read at the written site only (G1831).
+  - **Rejected:** `Loan<s/T>` with `s is borrow` (its Copy, "exactly when T is", has no clause form without a further SPEC change:
+    8.8.1/F.6 admit no `or` in a `when` list); a shared formation site (none both paths reach without a new fact or cause:
+    `CheckConstraints` judges a clause list and would need a Loan-only branch).
 
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
