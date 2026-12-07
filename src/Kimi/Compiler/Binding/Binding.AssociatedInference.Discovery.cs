@@ -125,7 +125,7 @@ public sealed partial class Binding
     // pair in both orders (HeldEntryOf); each Type's entries as one range (the entries a projection on it reads).
     private readonly List<HeldEntry> heldEntries = new();
 
-    private readonly Dictionary<(HeldKind Kind, BoundConformancePath Path, BoundConformancePath? Other, BoundRequirement Key), HeldEntry> heldEntryIndex = new();
+    private readonly Dictionary<HeldFactKey, HeldEntry> heldEntryIndex = new();
 
     private readonly Dictionary<BindingSymbol, (int Start, int Count)> heldEntriesOf = new(ReferenceEqualityComparer.Instance);
 
@@ -239,7 +239,7 @@ public sealed partial class Binding
                         {
                             if (paths[j].InheritedFrom is null && !OneObject(paths[i], paths[j], key))
                             {
-                                this.AddHeldEntry(HeldKind.Agreement, paths[i], paths[j], key);
+                                this.AddHeldEntry(HeldFactKey.Agreement(paths[i], paths[j], key), paths[i].Use);
                             }
                         }
                     }
@@ -253,7 +253,7 @@ public sealed partial class Binding
         }
     }
 
-    private void AddHeldEntry(HeldKind kind, BoundConformancePath path, BoundConformancePath? other, BoundRequirement key)
+    private void AddHeldEntry(in HeldFactKey fact, Koto use)
     {
         if (this.heldEntryCount == this.heldEntries.Count)
         {
@@ -261,28 +261,23 @@ public sealed partial class Binding
         }
 
         var entry = this.heldEntries[this.heldEntryCount++];
-        (entry.Kind, entry.Path, entry.Other, entry.Key) = (kind, path, other, key);
+        (entry.Fact, entry.Use) = (fact, use);
         (entry.Index, entry.Component, entry.RequestIndex, entry.Published, entry.Answer) = (-1, -1, -1, false, ConstraintProof.Unknown);
         entry.LimitUse = null;
         entry.Reads.Clear();
-        this.heldEntryIndex[(kind, path, other, key)] = entry;
-        if (other is not null)
-        {
-            this.heldEntryIndex[(kind, other, path, key)] = entry; // a pair is one entry in either order
-        }
+        this.heldEntryIndex[fact] = entry;
+        this.heldEntryIndex[fact.Reversed] = entry; // a pair is one entry in either order
     }
 
-    // The pass's entry of `kind` on (`path`, `other`, `key`), or none (the gate's lookup, HeldAgreement; an eligibility's: `path` an
-    // inherited path, `other` null, `key` default, read by CheckConformance's arm, ProvenWitnesses, EligibilityUnpublished and
-    // HoldsInferenceLimit; its entry in the open request has RequestIndex >= 0).
-    private HeldEntry? HeldEntryOf(HeldKind kind, BoundConformancePath path, BoundConformancePath? other, BoundRequirement key)
-        => this.heldEntryIndex.TryGetValue((kind, path, other, key), out var entry) ? entry : null;
+    // The pass's entry of `fact`, or none, by value (the gate's lookup, HeldAgreement; an eligibility's, read by CheckConformance's arm,
+    // ProvenWitnesses, EligibilityUnpublished and HoldsInferenceLimit; its entry in the open request has RequestIndex >= 0).
+    private HeldEntry? HeldEntryOf(in HeldFactKey fact) => this.heldEntryIndex.TryGetValue(fact, out var entry) ? entry : null;
 
     // Whether an inherited path's eligibility is not final (O-639 (e) A1e; Excluded's `pending`): before this pass's discovery made its
     // entries (as HeldAgreement's readiness), or its entry unpublished (held in its request, or before its component ran). An entry-less
     // path's verification reads only published facts, so its answer is final.
     private bool EligibilityUnpublished(BoundConformancePath path)
-        => !this.associatedInferenceReady || this.HeldEntryOf(HeldKind.Eligibility, path, null, default) is { Published: false };
+        => !this.associatedInferenceReady || this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { Published: false };
 
     // An agreement entry's Reads (A1c §3.4, batch-align §3): what the Types its judge compares and its joint head holds name: every key's
     // binding of both paths as a head Type (WrittenBinding; an inferred binding reads its definition) and both heads' premises. One walk
@@ -291,31 +286,45 @@ public sealed partial class Binding
     private void DiscoverEntryReads(int e)
     {
         var entry = this.heldEntries[e];
-        if (e > 0 && this.heldEntries[e - 1] is var previous && ReferenceEquals(previous.Path, entry.Path) && ReferenceEquals(previous.Other, entry.Other))
+        if (e > 0 && this.heldEntries[e - 1].Fact.Pair == entry.Fact.Pair)
         {
-            entry.Reads.AddRange(previous.Reads);
+            entry.Reads.AddRange(this.heldEntries[e - 1].Reads);
             return;
         }
 
-        for (var side = 0; side < 2; side++)
+        switch (entry.Fact.Kind)
         {
-            var path = side == 0 ? entry.Path : entry.Other!;
-            foreach (var key in path.Contract.Contract!.AssociatedStorage)
-            {
-                if (this.WrittenBinding(path, key) is { } written)
+            case HeldKind.Agreement:
+                for (var side = 0; side < 2; side++)
                 {
-                    this.AddNamedReads(entry, written);
-                }
-                else if (this.InferenceHole(path, key) && this.InferringDefinition(path.Type) is { } hole)
-                {
-                    AddOnce(entry.Reads, hole);
-                }
-            }
+                    var path = side == 0 ? entry.Fact.Path! : entry.Fact.Other!;
+                    foreach (var key in path.Contract.Contract!.AssociatedStorage)
+                    {
+                        this.AddBindingReads(entry, path, key);
+                    }
 
-            foreach (var fact in this.HeadScope(path.Scope).Constraints!.DirectFacts)
-            {
-                this.AddFactReads(entry, fact);
-            }
+                    foreach (var fact in this.HeadScope(path.Scope).Constraints!.DirectFacts)
+                    {
+                        this.AddFactReads(entry, fact);
+                    }
+                }
+
+                break;
+            case HeldKind.Eligibility:
+                break; // its Reads are A1e's walk (DiscoverEligibility), after the Types' ranges
+        }
+    }
+
+    // A path's binding of `key` as a head Type reads: as written, what it names; an inferred one, its definition.
+    private void AddBindingReads(HeldEntry entry, BoundConformancePath path, BoundRequirement key)
+    {
+        if (this.WrittenBinding(path, key) is { } written)
+        {
+            this.AddNamedReads(entry, written);
+        }
+        else if (this.InferenceHole(path, key) && this.InferringDefinition(path.Type) is { } hole)
+        {
+            AddOnce(entry.Reads, hole);
         }
     }
 
@@ -330,21 +339,31 @@ public sealed partial class Binding
                 AddOnce(entry.Reads, batch);
             }
 
-            if (this.heldEntriesOf.TryGetValue(subject, out var range))
+            // A projection with no Symbol reads no entry (Answers(null) would read the whole range).
+            if (type.Symbol is { } associated)
             {
-                for (var e = range.Start; e < range.Start + range.Count; e++)
-                {
-                    if (ReferenceEquals(this.heldEntries[e].Key.Symbol, type.Symbol))
-                    {
-                        AddOnce(entry.Reads, this.heldEntries[e]);
-                    }
-                }
+                this.AddEntriesOn(entry, subject, associated);
             }
         }
 
         for (var i = 0; i < type.Components.Count; i++)
         {
             this.AddNamedReads(entry, type.Components[i]);
+        }
+    }
+
+    // The entries of `type`'s range a projection naming `associated` reads (HeldFactKey.Answers).
+    private void AddEntriesOn(HeldEntry entry, BindingSymbol type, BindingSymbol? associated)
+    {
+        if (this.heldEntriesOf.TryGetValue(type, out var range))
+        {
+            for (var e = range.Start; e < range.Start + range.Count; e++)
+            {
+                if (this.heldEntries[e].Fact.Answers(associated))
+                {
+                    AddOnce(entry.Reads, this.heldEntries[e]);
+                }
+            }
         }
     }
 
@@ -484,7 +503,7 @@ public sealed partial class Binding
             if (paths[p].InheritedFrom is not null && this.declarationRows.TryGetValue(paths[p].Type, out var heir) && scc[heir] is var s &&
                 this.declarationSccs[s] is { Hole: true } x)
             {
-                this.AddHeldEntry(HeldKind.Eligibility, paths[p], null, default);
+                this.AddHeldEntry(HeldFactKey.Eligibility(paths[p]), paths[p].Use);
                 if (x.Hub is null)
                 {
                     this.declarationSccs[s] = x with { Hub = this.heldEntries[this.heldEntryCount - 1] };
@@ -1066,7 +1085,7 @@ public sealed partial class Binding
                     var associated = this.ProjectedAssociated(receiverType, member, scope);
                     for (var e = range.Start; e < range.Start + range.Count; e++)
                     {
-                        if (associated is null || ReferenceEquals(this.heldEntries[e].Key.Symbol, associated))
+                        if (this.heldEntries[e].Fact.Answers(associated))
                         {
                             this.declarationReads.Add(new(source, this.heldEntries[e], associated, false));
                         }

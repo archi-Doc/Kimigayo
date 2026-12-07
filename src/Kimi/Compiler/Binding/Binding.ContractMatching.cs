@@ -167,7 +167,7 @@ public sealed partial class Binding
         // component inside it a broken contract.
         if (conformance.InheritedFrom is not null)
         {
-            if (this.HeldEntryOf(HeldKind.Eligibility, conformance, null, default) is { RequestIndex: >= 0 } entry)
+            if (this.HeldEntryOf(HeldFactKey.Eligibility(conformance)) is { RequestIndex: >= 0 } entry)
             {
                 return this.HeldFact(entry, out _);
             }
@@ -623,7 +623,7 @@ public sealed partial class Binding
         }
 
         if (conformance.InheritedFrom is not null && this.associatedInferenceReady &&
-            this.HeldEntryOf(HeldKind.Eligibility, conformance, null, default) is { LimitUse: { } use } && ReferenceEquals(use, conformance.Use))
+            this.HeldEntryOf(HeldFactKey.Eligibility(conformance)) is { LimitUse: { } use } && ReferenceEquals(use, conformance.Use))
         {
             return true;
         }

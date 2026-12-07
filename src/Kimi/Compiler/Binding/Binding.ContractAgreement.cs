@@ -312,7 +312,7 @@ public sealed partial class Binding
 
         for (var e = range.Start; e < range.Start + range.Count; e++)
         {
-            if (this.heldEntries[e] is { LimitUse: { } use } limited && ReferenceEquals(use, limited.Path.Use) && paths.Contains(limited.Path))
+            if (this.heldEntries[e] is { Fact.Kind: HeldKind.Agreement, LimitUse: { } use } limited && ReferenceEquals(use, limited.Use) && paths.Contains(limited.Fact.Path!))
             {
                 this.RecordNumbered(use, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
                 return true;
