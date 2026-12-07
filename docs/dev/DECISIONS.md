@@ -21162,6 +21162,60 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       of times that grows with the DAG walks quadratic. The row is kept as `U\c2d-closure-argument-row.patch` (apply with `git apply`
       on C2d's head).
     - Not taken: a mutant (the brief names none; the counter changes no behaviour and the row has no fix to revert).
+- **BU-307 PrimitiveInteger's header refines the five binary arithmetic Contracts and states their Output** (Front with the Back's consent,
+  2026-12-06; O-639 (e) S1, Q-1122; Major, an acceptance mover (ar-out-i) under the SPEC revision, with PLAN G1807's class-1 fix (s1-out-w);
+  SPEC 8.7.4, 13.3.3, 22.1, 23.1.2; `artifacts/units/o639-e/design-s1.md` r1.3, F's OE-54, OE-59, OE-63, OE-77, OE-83, OE-100, OE-101,
+  OE-102, OE-108; the Back's consent `b-consent-s1-r13.md` C1-C7). Its base is O-639 (e) S1-R (R7-M255, PLAN G1810): the handed-callable walk
+  takes one Type per form in the callee's view, so the header gives no library view a chain of identified `Output` projections.
+  - Adopted: Core.kimi's PrimitiveInteger declaration, bound as every judged intrinsic's header (R7-M26 and BU-152 as amended by O-639 (e)
+    U4), refines Copy, Owned and `Addable<Self>`, `Subtractable<Self>`, `Multipliable<Self>`, `Dividable<Self>` and `RemainderProvider<Self>`,
+    and states each Output as `Self`; a proven `T is PrimitiveInteger` supplies them by refinement (SPEC 8.3.2) through the rows every
+    refinement uses, each ancestor row giving the members its own Contract declares (R7-M30 as amended by O-639 (e) S1-B1), and its own
+    conformance stays the capability judgment (BU-152, O-153 (1a)). `Wrapping<T>`'s arithmetic rows stay Entailed rows over its argument
+    until A3 makes them head rows; its argument's PrimitiveInteger is its formation (SPEC 3.1.1). Operator routing is unchanged: each
+    supplied conformance's counterpart is Self, built-in numeric, so S1-0's route and selection never take it (SPEC 13.3.3, 13.3.4). Two
+    scratch stores are emptied by their owners: ContractSolver's RowJoins keys (`enumerateJoinKeys`, `enumerateJoins`) also when the
+    outermost request returns (LeaveRows), and Retention's `viewMembers` before View returns (its clear moved from View's start): after the
+    header every PrimitiveInteger view is an identity view whose requests close their roots, and the two left a request's scratch in the
+    library layer.
+  - Removes: the abstract subject's Entailed row (`ImplTable.Builtin`), with it `IsGenericInteger`'s gate for that row in `BuiltinConformance`
+    (its `Wrapping<T>` half goes with A3) and `BuiltinArithmeticOutput`'s abstract route (its code stays for the numeric and `Wrapping<T>`
+    rows), and `ContractCalls`' arithmetic member clause (PLAN G1235 (1), (4); its Position half stays until G776).
+  - Moves (the commit names them): ar-out-i accepted (was UnprovenConstraint_Kd), with every `T.(A<T>).Output` of the five Contracts
+    under a proven PrimitiveInteger, at any refinement depth; s1-out-w rejected, AmbiguousBinding_Kd at `T.Output` (PLAN G1807, class 1:
+    dev accepted it), with every unqualified `Output` beside a proven PrimitiveInteger; s1-dir rejected, ArithmeticDirection_Kd (the
+    supplied `T is Addable<T>` beside a stated `T is LeftAddable<T>`; by the SPEC revision), also at a projection supplied
+    PrimitiveInteger and at a generic struct's premises; s1-out-u's UnresolvedBinding_Kd becomes AmbiguousBinding_Kd at the same site (Q13); a
+    named Q13 record move (SPEC 23.1.2): a user Type stating a Contract that refines PrimitiveInteger (ContractBindingTest's two u4-sub rows,
+    `contract C: PrimitiveInteger` and `contract B: PrimitiveInteger` with `contract C: B`; RecursiveContractTest's b1-r12-userchild) records
+    five MissingContractImplementation_Kd at that clause, one per arithmetic ancestor, beside the kept UnsatisfiedConstraint_Kd (S's Copy and
+    PrimitiveInteger, one fact-less record; the C1 bullet below).
+    TypeDagScalingTest's `ArithmeticSelectionIsLinearInItsUsesAndTheProvidersDepth` reads IdentityKeyWork plus ClosureIndexWork, its bound
+    unchanged: a measure moved with its member (ClosureIndexWork's per-use share was the deleted Entailed row's PrimitiveInteger judgment).
+  - C1 (M's RP17 C1; F's OE-170, OE-171, OE-172; `artifacts/units/o639-e/design-s1-c1.md` and its review): a conformance check that records a
+    part of its clause records its Refuted parts beside it. CheckConformance folds each part's verdict with CombineProof, where the Error of a
+    part that recorded absorbs a Refuted part with no record of its own (an intrinsic ancestor such as Copy, SPEC 8.7.1; a Contract clause,
+    8.4.3; a specification, 8.5.1), whose only record was the clause's verdict record. Where the check recorded a part, RecordRefuted writes
+    that record at the use, fact-less (one record for all its Refuted parts), through ConstraintFailureOf and ConstraintInputs; no verdict,
+    `Invalid`, ClauseFailed or slot rule changes. Its moves (each SPEC's own independent record on a program the base rejects, counted under
+    rule W improvement (2)): the kept UnsatisfiedConstraint_Kd above, and the losses it restores where a missing member or an Access record
+    sat beside a refuted part (s1-sub-pi, a Contract requiring Copy with a missing member, a refuted Contract clause beside one, and a
+    refuted specification beside the conformance's rest on a specification its inline cycle failed: InlineLayoutTest's two
+    `associate C.Item is K` rows). Those two rows (:127, :139) gain UnsatisfiedConstraint_Kd@8:5 each: the refuted specification (`Box<S> is K`,
+    `Box<H<X>> is K`, SPEC 8.5.1) sits beside the InvalidAssociatedType rest on the failed specification (derived, not shown); without the cycle
+    the same record is the clause's verdict record; the theory asserts only the layout sites. ContractBindingTest's rule theory pins the
+    specification arm with c1-spec-m (`associate C.Item is i32 and Marker` beside a missing `f`) and its counterpart c1-spec (`f` present:
+    the clause's verdict record alone). The gate is a local patch (regression 3), until R7-E5 rw-id's later step (rule W improvement (1)):
+    the check records every failed part with its proposition, ungated, and the clause's verdict record is retired for conformance clauses
+    (PLAN G1842).
+  - Supersedes in part: R7-M74's Entailed row for an abstract subject, and its rejected option "the Entailed rows as premises beside
+    `PrimitiveIntegerSupplies`", whose reason (not behaviour-preserving) no longer holds: S1 is an acceptance mover under SPEC revision
+    (15), and every `ResolveConformance` reader that reaches an abstract T does so through `ProveConformance`, where `PremiseRefines` runs
+    first (design-s1 §1.2, R5).
+  - Rejected: keeping the entailed rows (a binding route that needs a capability proof, O-639 (e) N4); the nominal supplies as parents
+    (PLAN G776's question); `Parents` gaining the arithmetic parents (hand-built library content; U4 deleted `Parents`); keeping the
+    arithmetic member clause (a clause for one Contract); hiding supplied conformances from an unqualified associated name to keep
+    s1-out-w accepted (a consumer deciding by a conformance's origin, against SPEC 8.5.1).
 - **BU-308 `++` and `--` are tokens only: every use is a syntax error** (Front, 2026-12-06; the owner's O-662; F-ID-1; SPEC F.2.1, 2.4, 13.8, 13.2).
   - The owner (verbatim, relayed by the Q&A session 演算子の優先順位): 「A 削除」; 「SPECJは変更しなくて良いです。Front と K に伝えて、変更作業を開始してください。」
   - Rule: increment and decrement leave the language; an integer Place is updated by `x += 1` and `x -= 1`. `++` and `--` stay tokens (F-ID-1), so
@@ -29574,6 +29628,8 @@ Closure row of `MirCases.Branch`).
     `IntrinsicContract`).
   - Amended by R7-T2 U10 (2026-11-22; 36b1fd233): the arithmetic Target rows read `TyCtxt.HasBuiltinArithmetic` (was
     `ArithmeticContracts.Supports`).
+  - Amended by BU-307 (O-639 (e) S1, 2026-12-06): the abstract subject's Entailed row goes; an abstract `T`'s arithmetic conformances are
+    PrimitiveInteger's refinement parents (SPEC 8.7.4), and the Entailed kind holds `Wrapping<T>`'s rows only, over its argument.
 - **R7-M75 Family 2's problems record through `Record`; a fact-less own site records `Record(node, X, [])`** (Back, 2026-11-21;
   R7-E3 E3a-1, Q-629, D-1025; Major unit of a Major design, R7 plan §5.1 E3; design `back\notes\r7-e3\e3-design.md` §§2-4 with B's
   E3 rulings 1-7; the Front's design review on C-439, ACCEPT WITH CONDITIONS, C1 for this unit) SPEC 23.1.2, 23.3.
