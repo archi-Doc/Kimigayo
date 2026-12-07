@@ -400,7 +400,7 @@ public sealed partial class Binding
     }
 
     // An opened slot Origin: the evidence's bound, kept in the candidate's openings, met with its region.
-    private BoundOrigin OpenSlotOrigin(BoundOrigin bound, BoundOrigin region, OriginInference opened) => this.Meet(opened.Open(region, bound), region);
+    private BoundOrigin OpenSlotOrigin(BoundOrigin bound, BoundOrigin region, OriginInference opened) => this.Meet(opened.Open(this, region, bound), region);
 
     // J2: the polarity of component `index` of `type` at `polarity` (1 covariant, -1 contravariant, 0 invariant), as an Origin solve
     // collects it (ComponentPolarity), a Function Type's interior included: there a callee variable's polarity is the direction of the
