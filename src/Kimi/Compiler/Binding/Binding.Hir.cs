@@ -11,7 +11,7 @@
 // Two by-case needs meeting at one node have deciders of one pair, which decide alike (UseNeed.Meet: a discarded group's take and its
 // operand's, one pair's occurrences annotated apart); deciders of two pairs meeting is a broken contract (InternalInvariant).
 // Invariant (DECISIONS Z16): every failure fact it publishes (FailureFact) has its causes (RestingCauses); one without is on Broken.
-// Invariant (DECISIONS BU-<n>): a Place other than a value sits only where HirPlaceKind admits it (PlaceAdmitted); one elsewhere is on Broken.
+// Invariant (DECISIONS BU-310): a Place other than a value sits only where HirPlaceKind admits it (PlaceAdmitted); one elsewhere is on Broken.
 // Must not resolve again.
 
 using Kimi.Compiler.Parsing;
@@ -230,7 +230,7 @@ public sealed partial class Binding
             this.Visit(root);
         }
 
-        // HirPlaceKind's contract (DECISIONS BU-<n>): a Place other than a value on a node that designates one (SPEC 3.4.3, 3.5, 4.7.1, 15.1.3),
+        // HirPlaceKind's contract (DECISIONS BU-310): a Place other than a value on a node that designates one (SPEC 3.4.3, 3.5, 4.7.1, 15.1.3),
         // on a group of one, or on a Pattern binding its plan borrows, which is published Syntax (SPEC 15.1.6).
         private static bool PlaceAdmitted(HirOp op, HirPlaceKind kind) => kind is HirPlaceKind.Unset or HirPlaceKind.Value || op switch
         {

@@ -85,7 +85,7 @@ public sealed class HirColumnsTest
         Assert.Empty((HirTables.In(c.Kotonoha.Syntax).Broken ?? []).Select(static x => $"{x.Span} {x.Akind}"));
     }
 
-    // HirPlaceKind's contract (DECISIONS BU-<n>; the publisher's PlaceAdmitted): a Place other than a value sits only on a Name, Field, Index,
+    // HirPlaceKind's contract (DECISIONS BU-310; the publisher's PlaceAdmitted): a Place other than a value sits only on a Name, Field, Index,
     // Deref or Call, on a group of one, or on a Pattern binding its plan borrows, which is published Syntax. `p.x` designates its Field (the
     // MIR builder's discarded Place, MirBuilder.IntoAt) and `let inner` its payload's Downcast. A plan whose binding names a declaration
     // (published Body) puts a Downcast where no Place sits, and the publisher lists that node as broken (InternalInvariant_Kd at MIR build).

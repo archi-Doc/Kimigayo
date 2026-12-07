@@ -219,7 +219,7 @@ internal readonly record struct HirPlace(HirPlaceKind Kind, ushort Layers);
 /// <see cref="HirOp.Field"/>, <see cref="HirOp.Index"/> or <see cref="HirOp.Deref"/>, on a <see cref="HirOp.Call"/> (its
 /// <see cref="CallResult"/>), on a <see cref="HirOp.Group"/> of one (a parenthesized Place, its operand's), or on that Pattern binding,
 /// published <see cref="HirOp.Syntax"/> (a <see cref="Downcast"/> or <see cref="Field"/>). The publisher lists any other node as broken
-/// (<see cref="HirTables.Broken"/>; DECISIONS BU-&lt;n&gt;).</summary>
+/// (<see cref="HirTables.Broken"/>; DECISIONS BU-310).</summary>
 internal enum HirPlaceKind : byte
 {
     Unset,
