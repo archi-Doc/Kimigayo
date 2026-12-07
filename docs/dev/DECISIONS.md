@@ -29798,6 +29798,145 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     number); the indexer skipping the word and list (a row for one form, the target split between indexer and binder); a Type on the
     GenericsKoto (a formed-looking `wrap<U>` to Type readers); no survey Type for an operation target (valid joins change Type against
     dev); a dedicated operation-target Koto kind (a walker row everywhere for the same two facts).
+- **R7-M267 R7-I2 e1: a collecting literal is the root of its whole, formed at its places by Places' one formation; a whole literal
+  at a classified position waits for its places; a join's common Type meets Origins as a place's variables (PLAN G1737, G1858, G1859,
+  G858's `let` forms, G394/G443's whole-literal forms and Origins half)** (2026-12-08; Back seat for Front (R7-I2 e; F reviews and
+  rules); Q-1145, D-1771; Major, an acceptance mover both ways; designs `artifacts/units/r7-i2e/` design-e, design-e1, analysis-e1-stops,
+  and `artifacts/units/r7-i2d2/` design-u34-r14, design-g1840; design-e1-r12, design-e1-r13; F's I2D2-43, -47, -48, -49, -50, -51) SPEC 4.3.1 Places, 10.5.1, 10.5.2, 7.7.4,
+  12.3.1, 14.9.2 steps 2-3, 15.3.6, 23.1.2.
+  - **The rule (4.3.1 Places).** A Tuple, array, fill or Dictionary literal that no expected Type and no decider reaches is the root of
+    its whole:
+    - Its places are formed by `FormPlaces`, the one formation. It moved verbatim from Parts' `CommonTypeByParts` to Places, with
+      `PartsConflict` and its helpers.
+    - Then each waiting part is bound at its place's Type: 14.9.2 step 3, and 4.3.1's "every literal in it is checked against its
+      part".
+    - `FormPlaces` has two callers: a join's root (`JudgeOwn`) and the literal's root (`RootType`, ArrayInference). `RootType` is read by
+      `BindIndependentArrayLiteral` and `BindDictionaryLiteral`; `IndependentDictionaryType` is inlined.
+  - **One decider predicate (E1-C).** `DecidedLater(node)` answers "a decider reads this position's parts". It holds for a collecting
+    literal's root (`collectingElements`, kept) and for a result target that decides later (`DecidesLater`).
+    `AtClassifiedPosition(part)` is `UnderArgumentProbe(part) || DecidedLater(part)`, with one argument. Every classified reader reads it:
+    R7-M221's producer gates, `WaitsAsWhole`, `JudgedByDecider` and `WaitsForItsCall`.
+  - **The whole wait (U3, from d2 U34's c2).** A Tuple, array or Dictionary literal reached without an expected Type at a classified
+    position waits whole (`WaitsAsWhole`):
+    - Its parts other than untyped literals bind on their own, and it stays unbound with no record.
+    - It binds once: at the Type its decider's places form, or, where none forms, at its parts' own Types.
+    - Readers: `BindTuple`, `BindIndependentArrayLiteral` (replacing G924 B2's probe-only branch) and `BindDictionaryLiteral`.
+    - `AwaitsWithoutCandidate` is renamed `AwaitsByParts`.
+  - **The take (c1', design-g1840 §4).** Where other evidence binds F, `SlotSolution.Take` completes the callable at its position's
+    Type under the solution (10.5.1, 10.5.2, 7.7.4). 10.5.4's concrete binding is an unbound F's.
+  - **The root's verdict.**
+    - **A conflict is the literal's own record (E1-site (i); I2D2-49 item 5).** A typed or Standing conflict among its places is
+      recorded by `FailJoin`, as a join root's is, with no actual or expected Type (23.1.2: grouping is implementation-defined). A
+      record that carries its first failing pair is a PLAN row, not this unit's.
+    - **A failed part is the literal's cause** (`CompleteDependent`).
+    - **Waiting parts under a failed root** are first bound with no Type by `BindWithoutType`. This is BindWaitedSources' no-Type rows
+      (F2's extraction, I2D2-49 item 7), extracted as one member in a behavior-preserving commit and read by both.
+      `BindWithoutType` rests each held, still-waiting join on its failed root's `failure` before binding it. That is ResultContext's
+      one Dependent writer (RestOn/DecideRest), and `DecideWaiting`'s row 1 goes (I2D2-50 item 2).
+    - **`RestInput`, one member beside `PartFailed`** (I2D2-50 item 1). Every writer of a rest on a failed part reads it (Places,
+      ResultPropagation), through delivering forms and a Dependent join's Cause. It reads ResultContext's published Cause: neither a
+      mode nor a side table. Two inline copies are first extracted in a behavior-preserving commit.
+    - **An element that fails at the formed Type** leaves the literal no Type (F1; I2D2-49 item 1). That is the `complete` row the
+      Dictionary and contextual literal paths already have, so the `InternalInvariant_Kd` goes.
+    - **Rule W removals.** Records that read a node resting on the literal's own record are removed, counted by code, with no fix: the
+      `let`'s `UnresolvedBinding_Kd` (fa1 family), `UninitializedPlace_Kd` in f5-i3, `UnresolvedBinding_Kd` at e1-x1i's `[]`s and
+      `TransferRequired_Kd` in arr-t (I2D2-50 items 1 and 4; I2D2-51 item 3).
+    - **Formed nothing and nothing failed:** the Transitional `MissingType` stays.
+  - **Literal defaults first at every place (O-679 (B), SPEC 4.3.1 bullet 3; K 22:59 (ii); I2D2-55).** A place that holds literal
+    defaults and nested calls that are not independently typable takes the literals' Type, which reaches the calls as their expected
+    Type, at a whole's place as at a join's own position (14.9.2 step 3). DefaultsType keeps dev's rows: calls are gathered only where no
+    default exists. So `let a = [1, mkZero()]` and `let a = if c => 1 else => mkZero()` are both accepted, and `[mkZero()]` and
+    `[1: mkZero()]` keep `UnboundTypeArgument_Kd` (no literal reaches the call's place). I2D2-49 item 4's whole-place rows (F4) and
+    their published depth were removed before landing (the re-scope's correction of I2D2-55's expected shape).
+  - **One skeleton rule (E8b; 4.3.1's second bullet).** FormPlaces' shape row reads WholeEvidence's `SkeletonsAgree` and forms
+    `ShapeType(fill ?? shape)`, so a fill fixes its place's list literals: `[[2 of 1], [3, 4]]` is `Array<[2 of i32]>`.
+  - **G443's Origins half (F3; 14.9.2 step 2, "compared by their structural part only ... never a Type mismatch"; 4.3.1, "each Origin
+    is solved at the polarity of its position").**
+    - `SelectCommonType`'s Origin arm forms the common Type with `PlaceCommonType` (R7-M113), not `CommonOriginType`.
+    - Sources that differ in Origins alone meet as the place's variables. A contravariant difference is Limit, the located
+      `Unsupported_Kd`.
+    - Each source's fit forms its relations with its own premises: `RequireAtPosition` at a literal root, BindWaitedSources'
+      `CheckTypeUse` at a join root.
+    - `CommonOriginType` keeps its other readers: an equality's operands and a function reference's bindings.
+    - Every Origins-only join leaves BU-156's Position arm: `if c => a@move else => b@move` is accepted, and an unproven join gives one
+      `UnprovenOriginRelation_Kd` per unproven direction (I2D2-49 item 3; I2D2-51 item 2).
+  - **One scope reader (row 18's cure; I2D2-51 item 1).** `TakeOwnTypes` binds the deferred call again in `ConstraintScope(call)`.
+    `ScopeStop` reads `ScopeOf(current)` (Scopes.cs), and `ConstraintScope` returns `scope` (its NodeScope call goes). So a top-level
+    `[1, mkZero()]` keeps dev's `UnboundTypeArgument_Kd` instead of the fallback's `UnresolvedBinding_Kd`. Every caller reads the one
+    scope reader; there is no top-level clause.
+  - **Deletes:**
+    - `CollectLiteralElementEvidence` (G858's "fourth copy") and `DefaultWaitingPart` (the default step).
+    - The probe-only branch, `IndependentDictionaryType` and both `SameShape`.
+    - `DeciderReadsParts` (c1's name, deleted within the same Q row).
+    - U34's `later2` (U3-F''), its `PartsConflict.Unfixed` and c2-fix's `CompletedByDefault` never land.
+  - **Supersedes in part R7-M221:**
+    - *What goes:*
+      - "A collecting array or Dictionary literal is no such decider. Its default step (`DefaultWaitingPart`) defaults a part that holds
+        a literal or a part awaiting its join's step 3".
+      - The two-argument `AtClassifiedPosition(part, target)`.
+    - *Why it no longer holds:* the collector met whole element Types, so it could not read a waiting join's parts; the root formation
+      reads them.
+  - **Supersedes in part BU-156 (as amended by R7-M191):**
+    - *What goes:*
+      - The arm for whole literals at a classified position. They are formed at their places: BU-156's 18 forms are accepted.
+      - The Position half of "a join's own conflict of Origins alone (Position or Limit)". Sources that differ in Origins alone now form
+        their common Type.
+    - *Why it no longer holds:* the step-2 Type kept one typed source's Origins only because no rule met Origins at a place.
+    - *What stays (R7-O2):* Limit, BU-156's arm for a typed source supplying J, and FailJoin's Position arm there.
+  - **Amends:**
+    - R7-M197 (as amended by R7-M260): `JudgedByDecider`'s deciders include a collecting literal's root.
+    - R7-M261: Places gains `FormPlaces`; its prohibitions stand.
+    - BU-2's U7a bullet: the take, above.
+  - **Kept:**
+    - The Transitional `MissingType`. A literal root has no ResultContext on which its unbound waiting parts could rest, and building
+      one per literal is the allocation design-e avoided. Its removal condition is R7-E5's.
+    - `collectingElements`.
+  - **Rejected:**
+    - e1 without U3: arr-u and arr-v0 (V) would get a Language record.
+    - A BindTuple wait for collecting roots only, or r7's `WaitsWhole`: second copies of U3's predicate.
+    - `later2`, U3-F and U3-F': facts for a collector e1 deletes.
+    - IsAggregatePart reading bound literals (P-K): not needed once every whole under a root waits.
+    - F3' (CommonOriginType's root `IsSubtype` reading premises): it narrows G1379's place rule and keeps g2's `Unsupported_Kd`. The
+      other rejected option was waiting for G443 (option B).
+    - F4 at every FormPlaces root (r11b): it rejects the V scalar join, and it is (A) at every place.
+    - F4 at a whole's place (I2D2-49 item 4): it newly rejects V programs under O-679 (B) (s7-mzw family).
+    - A bool steering `DefaultsType`.
+    - RootType's own copy of the no-Type rows.
+    - A top-level clause in `ScopeStop` for row 18: the cure is at the scope owner.
+  - **Open:**
+    - A root's conflict record that carries its first failing pair (F's PLAN row, class 4, both roots).
+    - s1-t2's pre-existing class 1 (F's PLAN row).
+    - s1-i's SPEC-less `PrerequisiteUnavailable_Kd` at a `let` (G1877, class 2).
+  - **Staged for R7-I2 e2 (I2D2-53 item 6; the review's N1-N4):** BindWithoutType's held loop and HoldsWaitedResult become one walk that
+    returns `held` while resting; ArrayInference.cs's contract header;
+    the doubling scaling row (n elements that are joins; nesting depth n).
+- **R7-M268 R7-I2 d2 U34: a join that holds a whole forms once at its root, over its flattened parts (PLAN G394/G443)** (2026-12-08;
+  Back seat for Front (d2); Q-1145 with R7-M267; Major; designs `artifacts/units/r7-i2d2/` design-r8b, design-u34-r12,
+  design-u34-r14; F's I2D2-16, -21, -26, -31, -34 C3, -36, -49 items 2 and 6, -50 item 2) SPEC 4.3.1 Places, 10.5.1, 14.9.2 steps 1-3, 23.1.2.
+  - **U4 (c3; design-r8b, amended by r11 and r12).**
+    - `ResultContext.Whole` (Binding.JoinFormation) holds when a source is a Tuple, array, fill or Dictionary literal, directly or
+      through a nested selection, `do` or `loop`. Its one writer is the survey's `SourceEvidence`, and `Clear` resets it.
+    - Where `Whole` holds, the survey writes no step-2 Type and records no typed conflict.
+    - `DecideResult` enters `AwaitsByParts` for such a join, with or without a candidate. `JudgeOwn` forms J over the flattened parts;
+      the places below a typed root stand under it and are never adapted.
+    - A join a decider judges (`JudgedByDecider`) reports no root Standing and leaves its own record out: one failure, one record
+      (I2D2-49 item 6, u4-arr-i: one TypeMismatch_Kd at the literal; BindWithoutType rests the held join on its root's `failure`,
+      I2D2-50 item 2). Under its call's probe, a join whose places disagree with a standing Type waits for its call
+      (`ConflictWaits`) and forms no Type.
+    - **Deleted:** `AwaitingAggregateSource`, F's ruling 48's Tuple path, and BU-284's Dictionary exclusion.
+  - **Supersedes in part:**
+    - BU-224's "Temporary path (F's ruling 48)" sentence. Its "Joins at a call" sentence holds at every classified position.
+    - BU-284's "Temporary path" bullet. djn's record concern went to G1566.
+  - **Moves (Q13):**
+    - Class 1 fixed: n1g; tw15-ptr, ptm, ptl, ptlm; u4-i1, u4-i3, u4-i4, u4-tup, u4-arr-i (one record), u4-clo; s2-i (dev none -> TM
+      17:13; I2D2-50 item 2). u4-arr-sib is V (4.3.1's `[n, m]`; I2D2-49 item 2).
+    - Counted: tjn, djn, b3-prc, b3-prl, b3-nest2 (b3-nest2 owed).
+  - **Rejected:**
+    - FormTarget plus a wider `WaitsForItsCall`: a second formation entry.
+    - `later` keyed on a candidate (option A).
+    - A candidate test in the predicate.
+    - Excluding Dictionary or Tuple sources to keep G1566's records.
+    - H10 (PositionType's two-pass place test): the take replaces it.
 
 ## Tatara (adopted 2026-11-19)
 
