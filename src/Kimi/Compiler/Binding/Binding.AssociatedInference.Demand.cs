@@ -597,6 +597,23 @@ public sealed partial class Binding
             => ReferenceEquals(a.Path, b.Path) && ReferenceEquals(a.Source, b.Source) && ReferenceEquals(a.Required, b.Required);
     }
 
+    // A supplying position's Type written to its binding (SPEC 8.5.5): the first Type is the value, with its source; a later Type that is
+    // not the same complete Type is a conflict. One rule for both writers, PublishInferred and DecideAtLimit (O-639 (e) AD).
+    private void SupplyValue(AssociatedBinding binding, AssociatedEvidence source, BoundType type)
+    {
+        if (binding.Inferred is not null && !this.SameCompleteType(binding.Inferred, type))
+        {
+            binding.InferenceConflict = true;
+            binding.Problem = InferenceProblem.Conflict;
+            binding.ProblemSource = source.Source;
+            binding.ProblemDetail = null;
+        }
+
+        binding.Inferred ??= type;
+        binding.InferenceSource ??= source.Source;
+        binding.EvidenceSources.Add(source);
+    }
+
     // Design R4 (ruling 6 (ii)): before a component's request, with every earlier component published, the headers its runs read are bound
     // as dev's batch binds them (each path's function requirements and IdentifyRequirement's candidates): a header naming no value of the
     // component completes, one naming one is bound partially and abandoned (BindFunctionHeader), its projections kept for the runs to
@@ -822,22 +839,10 @@ public sealed partial class Binding
             for (var i = 0; i < owned.Count; i++)
             {
                 var (source, type) = owned[i];
-                if (!this.SuppliesInBoth(owned, i, usable))
+                if (this.SuppliesInBoth(owned, i, usable))
                 {
-                    continue;
+                    this.SupplyValue(binding, source, type);
                 }
-
-                if (binding.Inferred is not null && !this.SameCompleteType(binding.Inferred, type))
-                {
-                    binding.InferenceConflict = true;
-                    binding.Problem = InferenceProblem.Conflict;
-                    binding.ProblemSource = source.Source;
-                    binding.ProblemDetail = null;
-                }
-
-                binding.Inferred ??= type;
-                binding.InferenceSource ??= source.Source;
-                binding.EvidenceSources.Add(source);
             }
         }
 
@@ -897,22 +902,10 @@ public sealed partial class Binding
                 for (var u = 0; u < usable.Count; u++)
                 {
                     var (source, type) = usable[u];
-                    if (!this.SuppliesInBoth(usable, u, usable))
+                    if (this.SuppliesInBoth(usable, u, usable))
                     {
-                        continue;
+                        this.SupplyValue(binding, source, type);
                     }
-
-                    if (binding.Inferred is not null && !this.SameCompleteType(binding.Inferred, type))
-                    {
-                        binding.InferenceConflict = true;
-                        binding.Problem = InferenceProblem.Conflict;
-                        binding.ProblemSource = source.Source;
-                        binding.ProblemDetail = null;
-                    }
-
-                    binding.Inferred ??= type;
-                    binding.InferenceSource ??= source.Source;
-                    binding.EvidenceSources.Add(source);
                 }
             }
 

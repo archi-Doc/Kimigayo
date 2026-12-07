@@ -179,11 +179,10 @@ public class ArchitectureRulesTest
         "Binding.AsWritten.cs:WrittenProjection=1 kind",
         "Binding.AsWritten.cs:WrittenProjection=2 unchanged",
         "Binding.AssociatedFormation.cs:StoresTypeArgument=2 declared",
-        "Binding.AssociatedInference.Demand.cs:DecideAtLimit=1 declared",
         "Binding.AssociatedInference.Demand.cs:HeldValue=1 declared",
-        "Binding.AssociatedInference.Demand.cs:PublishInferred=1 declared",
         "Binding.AssociatedInference.Demand.cs:SuppliesInBoth=1 declared",
         "Binding.AssociatedInference.Demand.cs:SuppliesInBoth=1 key",
+        "Binding.AssociatedInference.Demand.cs:SupplyValue=1 declared", // O-639 (e) AD c1: PublishInferred's and DecideAtLimit's one write
         "Binding.AssociatedInference.cs:JoinEvidence=4 sufficient",
         "Binding.AssociatedOrigins.cs:AssociatedIdentityMatches=3 key",
         "Binding.AssociatedOrigins.cs:CanonicalAssociatedOrigins=1 unchanged",
