@@ -9846,6 +9846,24 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (`OriginInference.CaseLimited`, written by `CollectCaseLimits` at the opening). G1127 R2's two gates no longer both read
     `HasWaitingPosition`: `SlotSolution.Waited()` (OpenWaited's and OpenWaitedSlots' gate) also admits a call with a case-limited
     variable, and `RecordOpenings` reads the selected candidate's openings (`Opened.Count > 0`); J2's waited variables do not move.
+  - Amended by PLAN G942 (Q-1140, D-1765, 2026-12-07; Front; F's rulings G942-1 to G942-4, `artifacts/units/g942/f-ruling.md`; design
+    `g942/design.md` r1.1, its review ACCEPT WITH CONDITIONS; K's (a) within O-656 (A) for the three narrowings, 12-07 14:58 and
+    17:01; c81e924ec) SPEC 3.8, 10.7, 10.8, 15.3.4, 15.3.6, 15.3.7, 15.6.1, 15.6.4 step 1. **Reading (b):** a Function value's fit
+    over a call's region gives relations of the caller's body, judged after selection, not a contract judged from premises. A call
+    creates fresh regions for the callee's abstract Origins (15.6.4 step 1), and a Function Type keeps per-call direct-input
+    quantification (15.3.4), so 15.3.7's "Required universal Origins are rigid" covers only the Function Type's own per-call Origins;
+    a callee Origin it names takes the polarity of the bound its position gives (15.3.6, 10.8), and a typed Function value's fit is
+    subtyping, whose Origin positions yield relations (3.8, 10.7, 15.6.1). Why-only-these's "a Function Type's Origins are compared
+    as a contract (15.3.7: the required Origins are rigid)" and D1's "blocked: evidence at another variance, any position inside a
+    Function Type" are superseded. **The walk** (`CollectPositionNames`): a position without evidence names every variable it holds
+    into `waiting` (`EveryPosition`, which replaces `ContractPolarity`), Function interiors included; evidence names into `covariant`
+    only a variable whose bound there is an upper bound (`SlotComponentPolarity` reads `ComponentPolarity` inside a Function Type,
+    the solve's composition), and evidence at another variance names nothing, since the bound-reading gates decide (`Openable` for
+    an Origin parameter or per-call input, `BindsCovariantly` for a Type slot); `blocked` is O-368 (a)'s Constraint set alone (PLAN
+    G1834 reads it). `OpenSlotOrigins` keeps a slot's Function Type solution as the evidence binds it (its own per-call
+    quantification, 15.3.4), so the stated limit G942 narrows to that slot form (rv-slot-fn). **Moves:** rv08, rv25, rv26 and h9h
+    (V) accepted; `MirOriginsTest`'s source-region limit row is hole9 (I), as no valid program reaches that path; rv09 (I) records
+    `p outlives q` at the result and again at the waiting part (PLAN G1873); fr2 (I) loses a record SPEC does not give.
 - **BU-224 The expected Type reaches every part of an argument, and a value at `ref/U` is one temporary borrowed once: principles A
   and B of argument flow (PLAN G924 AF-1, AF-2)** (2026-11-18; Front, Binding; Major, an acceptance mover (Q-477); the owner's
   direction of 2026-11-15 answering O-331, verbatim 「提案の方針（原則A：期待型を引数の式に下ろす、原則B：ref/U に渡す値の式は引数の位置で一時値にして1回借用する）でOKです。提案書を作成し、設計、実装を進めて下さい。SPECもそれに合わせて、修正して下さい。」, and its
@@ -23607,6 +23625,13 @@ Closure row of `MirCases.Branch`).
   - **Owners.** OI's publication, conditions 4 and 5 and the Constraint skip, AKR's ConstraintReads, AKS and CR are the Front's (F's
     consent); LR, OC, AT and OR the Middle's.
   - **Open.** PLAN G1801 (13)'s kept class-1 parts; PLAN G1834.
+  - Amended by PLAN G942 (BU-223 as amended): `CollectPositionNames` puts no Function Type into `blocked`, so a case-limited
+    variable named inside a Function Type opens where its positions give an upper bound or none, and the Rule's "Function Types'
+    and O-368 (a)'s `blocked` are read" reads "O-368 (a)'s `blocked` is read". PLAN G1801 (13)'s Function-Type part closes for
+    covariant case-limited variables: tw-call-fn, tw-call-fn-nest and tw-call-fn-opt (I) take the located `Unsupported_Kd`, and
+    tw-call-fn-v, tw-call-fn-opt-w and tw-call-fn-opt-w2 (V) take it within O-656 (A) (K's (a), 12-07 14:58 and 17:01; PLAN G1812).
+    A variable that a Function value's fit gives a lower bound is invariant and not `Openable`, before and after: tw-call-fn-hi2
+    (I where s is owner, accepted) is G1801 (13)'s kept non-covariant part.
 - **R7-M257 A comparison conjunct with a local region of its body or of an enclosing body at its shorter end, or a meet with one
   there, is its body's row (PLAN G1476; the owner's O-655 (a))** (Middle, 2026-12-06; Binding; Major, an acceptance mover (Q17 class
   3); Q-1118, D-1718; design `artifacts/units/g1476/design.md` r3.2, its reviews `review-design.md`, `recheck-r2.md`, `recheck-r3.md`
@@ -23838,6 +23863,12 @@ Closure row of `MirCases.Branch`).
     where the assignment gives none (`Binding.SemanticsAdaptations`' `TargetCases`).
   - **Rejected:** Mir reading its view by binder index (`cases[step.Arg]`): a second reading of the rule under Mir's view contract,
     with the empty assignment still special.
+  - **Code rules in Mir (c5; owner O-555 (a), 2026-11-28).** `ArchitectureRulesTest.MirKeepsTheCodeRules` asserts that
+    `src/Kimi/Compiler/Mir` has no finding of the removed analyzer's KR2001, KR2002, KR2004, KR2005, KR2007, KR2008, KR2010, KR3002
+    and KR3003 (Roslyn syntax only, expected empty). This departs from CR-R1's removal for Mir only, because review alone did not hold
+    the rules in Mir (G668-R's census on c76f8d4613 found 42 nested conditionals and 57 computed deconstructions; a blame sample put
+    most of the nested conditionals after 11-09). No analyzer, Report, baseline, approval file or build diagnostic returns; another
+    area's row is a new owner question.
 - **R7-M131 A Drop whose Type a case substitutes makes its body view-dependent (PLAN G1507)** (2026-11-28; Middle, MirMoveData;
   Major, an acceptance mover) SPEC 8.15.2 (each case is checked), 8.15 (a case substitutes only Types with a pair layer).
   - Rule: `MirMoveData.ViewDependent` gains one row: a Drop whose Place's Type, as the body's identity premises make it (A2's root,
@@ -29584,6 +29615,29 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     write, the shared form for the status, the Never value as it is), so no prepared operand is given by node. EvaluatedKoto and
     FormattingKoto are deleted with their class tests (R7-M214's removal condition); the callee's-first-test clause above is
     withdrawn (both are members).
+- **R9-M39 A conversion operation's Type-argument count is Binding's Language rule; its target keeps F.9.4's TypeArguments, and
+  BindConversion's operation arm owns them (PLAN G1028)** (Front, 2026-12-06; Q-1138; Major: a responsibility moved from Parsing to Binding;
+  SPEC 13.5.1, 13.5.4, F.9.4, 19.4, 23.1.2, 23.2.2; design `artifacts\units\r9-front\design-g1028.md` with its review C1-C3; 656a5ac7d)
+  - The target of `E@wrap<U>` and `E@bits<U>` (TypeSemanticsKoto, ConversionOperation `wrap`/`bits`) holds the GenericsKoto the parser
+    reads as its `Type`: its Name is the operation word, a Type-shaped leaf that is never a Type use, and its TypeArguments are F.9.4's as
+    written. The parser judges no number; `SyntaxForm.ConversionTypeArgument` and its requirement row are removed, so excluded syntax
+    (19.4) accepts every number.
+  - BindConversion's operation arm owns the target's syntax: it resolves the word and the list whatever their number (`ResolvedState`:
+    the state a call's written callee and Generics take (R7-M210's publication), here with no symbol or Type), so Check's census and
+    SPEC 23.2.2's fallback read them.
+  - `WrittenTarget` (Binding.Conversions.cs) is the one statement of the Type syntax a conversion target writes: an operation target's one
+    argument U, no Type for another number, else the target itself. The arm binds and judges U as before; another number binds the operand
+    and every argument for their own records (23.1.2) and is the operation's own failure, InvalidWrapConversion_Kd or InvalidBitConversion_Kd
+    at the conversion (R9F-2, R9F-4), unless the list's closer failed (its last argument is the recovery; the conversion rests).
+  - The result survey's independent Type (`IndependentTargetType`, 14.9.2) reads `WrittenTarget` and binds U as the arm does; no binder binds
+    an operation's word, list or target node as a Type; HIR evaluates no conversion target.
+  - **Reason:** the number is 13.5.4's Language rule, not grammar (F.9.4 writes TypeArguments); the parser's check rejected derived excluded
+    syntax and dropped the other arguments' records (`x@wrap<u8, Missing>` never bound `Missing`).
+  - Rejected: a Language code from the parser (a Language rule is Binding's; the dropped arguments still lose their records); `Type` = the
+    first argument with a second list (two views of one list); a GenericsKoto only for another number (two representations steered by the
+    number); the indexer skipping the word and list (a row for one form, the target split between indexer and binder); a Type on the
+    GenericsKoto (a formed-looking `wrap<U>` to Type readers); no survey Type for an operation target (valid joins change Type against
+    dev); a dedicated operation-target Koto kind (a walker row everywhere for the same two facts).
 
 ## Tatara (adopted 2026-11-19)
 
