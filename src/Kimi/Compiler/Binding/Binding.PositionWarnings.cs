@@ -166,7 +166,7 @@ public sealed partial class Binding
         }
 
         var owner = function.Parent;
-        if (ReferenceEquals(owner, this.Library.Slice.Declaration) || ReferenceEquals(owner, this.Library.DynamicArray.Declaration) || ReferenceEquals(owner, this.Library.FixedArrayMembers) || owner is StructKoto { BoundSymbol.LibraryDeclaration: KimiDeclarationId.UniqSlice })
+        if (ReferenceEquals(owner, this.Library.Slice.Declaration) || ReferenceEquals(owner, this.Library.DynamicArray.Declaration) || ReferenceEquals(owner, this.Library.FixedArrayMembers) || (owner is StructKoto structure && HirTables.Symbol(structure) is { LibraryDeclaration: KimiDeclarationId.UniqSlice }))
         {
             // SPEC 3.4.3, 4.7: the fixed array below every layer of the receiver's own Type (CollectionBelowLayers), as an element's.
             var receiver = bound.Receiver is { } receiverNode ? HirTables.TypeOf(receiverNode) : null;
@@ -181,7 +181,7 @@ public sealed partial class Binding
                 }
             }
         }
-        else if (function.Name is "resolve" or "tryResolve" && bound.Receiver is { } positioned && owner is DeclarationContainerKoto { BoundSymbol: { } type })
+        else if (function.Name is "resolve" or "tryResolve" && bound.Receiver is { } positioned && owner is DeclarationContainerKoto container && HirTables.Symbol(container) is { } type)
         {
             if (ReferenceEquals(type, this.Library.FromEnd) || ReferenceEquals(type, this.Library.Start) || ReferenceEquals(type, this.Library.End))
             {

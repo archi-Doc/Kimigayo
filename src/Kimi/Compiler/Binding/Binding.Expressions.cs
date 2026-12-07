@@ -21,9 +21,9 @@ public sealed partial class Binding
             return null;
         }
 
-        var (mode, symbol) = KotoHelper.UnwrapParentheses(write.Left) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.PatternCandidate } candidate }
+        var (mode, symbol) = KotoHelper.UnwrapParentheses(write.Left) is IdentifierNameKoto guarded && HirTables.Symbol(guarded) is { Kind: BindingSymbolKind.PatternCandidate } candidate
             ? (BindingFailure.SharedPathAccess, candidate)
-            : KotoHelper.UnwrapParentheses(write.Left) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Type: { SafeReferent: not null } type } local } &&
+            : KotoHelper.UnwrapParentheses(write.Left) is IdentifierNameKoto named && HirTables.Symbol(named) is { Kind: BindingSymbolKind.Local, Type: { SafeReferent: not null } type } local &&
                 (local.BindsReference || (local.Declaration is IdentifierNameKoto { Parent: ForKoto loop } && HirTables.Mode(loop) != SubjectMode.ByValue))
             ? (type.Semantics == SemanticsKind.Uniq ? BindingFailure.ExclusiveBindingAssignment : BindingFailure.SharedBindingAssignment, local)
             : (BindingFailure.None, (BindingSymbol?)null);
@@ -701,7 +701,7 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            if (node is IdentifierNameKoto { BoundSymbol: { } declared } && ReferenceEquals(declared.Declaration, node) && node.Parent is { } form)
+            if (node is IdentifierNameKoto name && HirTables.Symbol(name) is { } declared && ReferenceEquals(declared.Declaration, node) && node.Parent is { } form)
             {
                 binding.CompleteDependent(node, form);
             }

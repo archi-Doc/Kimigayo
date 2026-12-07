@@ -489,7 +489,7 @@ public sealed partial class Binding
         if (this.pass.Binds(node.SyntaxOwner))
         {
             var top = node;
-            while (top.Parent is { BindingState: BindingState.Resolved } parent && this.BuiltOn(parent, top))
+            while (top.Parent is { } parent && HirTables.State(parent) == BindingState.Resolved && this.BuiltOn(parent, top))
             {
                 top = parent;
             }

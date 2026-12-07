@@ -108,7 +108,7 @@ public sealed partial class Binding
     // 23.1.2 (DECISIONS R5-M63 (1), R4-M152): a Closure literal whose creation failed after its definition was bound, such as a
     // returned value P8 fails, keeps its definition and so its signature.
     private static bool KeepsSignature(Koto declaration)
-        => declaration is DeclarationKoto { BindingState: BindingState.Invalid } &&
+        => declaration is DeclarationKoto declared && HirTables.State(declared) == BindingState.Invalid &&
             (declaration.BindingFailure is BindingFailure.CaseLimit ||
             declaration is FunctionKoto { BindingFailure: BindingFailure.ParameterShapeMismatch or BindingFailure.ReceiverShapeMismatch } ||
             (declaration is FunctionKoto { IsAnonymous: true } literal && BoundClosure.Of(literal) is not null));

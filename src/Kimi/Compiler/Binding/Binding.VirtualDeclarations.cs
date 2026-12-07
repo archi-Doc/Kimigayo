@@ -23,7 +23,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is not FunctionKoto { BoundSymbol: not null } function || (!function.IsVirtual && !function.IsOverride))
+            if (this.nodes[i] is not FunctionKoto function || HirTables.Symbol(function) is null || (!function.IsVirtual && !function.IsOverride))
             {
                 continue;
             }

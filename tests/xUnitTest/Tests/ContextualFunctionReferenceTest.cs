@@ -183,7 +183,7 @@ public class ContextualFunctionReferenceTest(ITestOutputHelper output)
     {
         var c = MinimalEmissionTest.Analyze(Functions + "func produce<R, F>(action: ref/F) -> R\n    F is Callable<(i32) -> R>\n    return action(41)\nlet result = produce(choose)");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.DoesNotContain(KotoTree.Walk(c.Kotonoha.RootKoto), x => x is IdentifierNameKoto { IdentifierName: "choose", BoundType.Kind: BoundTypeKind.FunctionItem });
+        Assert.DoesNotContain(KotoTree.Walk(c.Kotonoha.RootKoto), x => x is IdentifierNameKoto { IdentifierName: "choose" } name && HirTables.TypeOf(name) is { Kind: BoundTypeKind.FunctionItem });
     }
 
     [Trait("Purpose", "Allocation")]

@@ -31,7 +31,7 @@ public sealed partial class Binding
 
     // `syntax`'s Type as written, `bound` where it binds no Type.
     private BoundType AsWritten(Koto? syntax, BindingScope scope, BoundType bound)
-        => syntax is { BoundType: not null } ? this.Written(syntax, scope) : bound;
+        => syntax is not null && HirTables.TypeOf(syntax) is not null ? this.Written(syntax, scope) : bound;
 
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R3.2, R3.3.6): a requirement's or an implementation's signature part as written, so a
     // comparison reads both sides in one image: a function's parameter at `position` or its result (position InputCount); an accessor's
@@ -62,7 +62,7 @@ public sealed partial class Binding
             syntax = own ?? (position != 0 && (position > signature.InputCount || (result ? accessor!.Kind == PropertyAccessorKind.Get : accessor!.IsStandard)) ? accessor!.Property.Declaration.TypeKoto : null);
         }
 
-        if (syntax is not { BoundType: not null })
+        if (syntax is null || HirTables.TypeOf(syntax) is null)
         {
             return formed;
         }
@@ -82,14 +82,14 @@ public sealed partial class Binding
         var bound = HirTables.TypeOf(syntax)!;
         switch (syntax)
         {
-            case MemberAccessKoto { Right.BoundType: { Kind: BoundTypeKind.AssociatedProjection } projection } member:
+            case MemberAccessKoto { Right: { } right } member when HirTables.TypeOf(right) is { Kind: BoundTypeKind.AssociatedProjection } projection:
                 return this.WrittenProjection(member, projection, scope);
-            case OriginApplicationKoto application when UnwrapTransparentType(application.Type) is { BoundType: { Kind: BoundTypeKind.AssociatedProjection } applied } target:
+            case OriginApplicationKoto application when UnwrapTransparentType(application.Type) is { } target && HirTables.TypeOf(target) is { Kind: BoundTypeKind.AssociatedProjection } applied:
                 return target is MemberAccessKoto qualified ? this.WrittenProjection(qualified, applied, scope) : applied; // a bare target is bound as its identity
             case IdentifierNameKoto or TypeSemanticsKoto { Type: null } when HirTables.Symbol(syntax) is { Kind: BindingSymbolKind.AssociatedType } associated &&
                 this.EnclosingContractSelf(scope) is { Symbol.SelfOf: { } contract } self:
                 return this.ProjectionIdentity(self, associated, this.DeclaringReference(associated, this.SelfType(contract)), null); // SPEC 8.6.1 (B3)
-            case SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ BoundType: not null } operand] }:
+            case SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } operand] } when HirTables.TypeOf(operand) is not null:
                 return this.Through(bound, operand, scope);
             case FunctionTypeKoto function when bound is { Kind: BoundTypeKind.Function, Components: [var inputs, _] }:
                 var input = function.Parameters is TupleTypeKoto list ? this.Composed(inputs, list.ElementNodes, scope, null)
@@ -130,7 +130,7 @@ public sealed partial class Binding
         var receiver = HirTables.TypeOf(written) is not null ? this.Written(written, scope)
             : TypeSpelling(written) is not null ? projection.Components[0]
             : throw new InvalidOperationException($"The receiver of `{projection}` has no Type (InternalInvariant; SPEC 8.5.5).");
-        var contract = member.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto selector } && WrittenReference(selector) is { BoundType: { } type } reference &&
+        var contract = member.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto selector } && WrittenReference(selector) is { } reference && HirTables.TypeOf(reference) is { } type &&
             !ReferenceEquals(type, BoundType.Unit) ? this.ProjectionContract(projection.Symbol!, this.DeclaringReference(projection.Symbol!, this.Written(reference, scope))) : projection.Components[1];
         return ReferenceEquals(receiver, projection.Components[0]) && ReferenceEquals(contract, projection.Components[1]) ? projection
             : this.types.Rebuild(projection, [receiver, contract], projection.Origin, (BoundOrigin[])projection.OriginArguments);

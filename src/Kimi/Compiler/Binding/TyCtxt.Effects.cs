@@ -26,7 +26,7 @@ internal sealed partial class TyCtxt
         { Definition.Kind: DispositionKind.Intrinsic } => BodylessKind.Intrinsic,
         { Definition.Kind: DispositionKind.Shim } => BodylessKind.Shim,
         { Definition.Kind: DispositionKind.Form } => BodylessKind.Form,
-        { Declaration.BindingState: not BindingState.Resolved } or { Declaration: FunctionKoto { MissingBody: true } } => BodylessKind.Dependent,
+        { Declaration: { } declared } when HirTables.State(declared) != BindingState.Resolved || declared is FunctionKoto { MissingBody: true } => BodylessKind.Dependent,
         { Declaration: FunctionKoto declaration } when declaration.FindAttribute(AttributeKind.LibraryImport) is not null => BodylessKind.Import,
         _ => BodylessKind.Unclassified,
     };

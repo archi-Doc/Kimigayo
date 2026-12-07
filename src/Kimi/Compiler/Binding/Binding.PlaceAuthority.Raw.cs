@@ -112,7 +112,7 @@ public sealed partial class Binding
             var step = this.NextPathStep(source, out var next);
             if (field is null && selected >= 0)
             {
-                if (source is MemberAccessKoto { BoundSymbol.Property.IsStored: true } member)
+                if (source is MemberAccessKoto member && HirTables.Symbol(member) is { Property.IsStored: true })
                 {
                     field = member;
                 }

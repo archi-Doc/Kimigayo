@@ -100,7 +100,9 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 ## Working-time limit
 
 A unit's design phase and its implementation phase each stop when the agents' working time on that phase passes one hour
-(DECISIONS Q12). A design also stops when it needs a third revision before an ACCEPT (DECISIONS Q27).
+(DECISIONS Q12). A design also stops when it needs a third revision before an ACCEPT (DECISIONS Q27). Until O-639 (e)'s batch
+lands, its implementation phases are exempt from the hour: one implementer works to the commit and writes its state file at least
+each hour (DECISIONS Q29).
 
 - **Who.** Every agent given design or implementation work, and the planning session's own design work. Reviews follow
   [Repeated reviews](#repeated-reviews).

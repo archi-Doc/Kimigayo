@@ -460,8 +460,8 @@ public sealed partial class Binding
             var at = HasOuterOrigin(type) ? outer : position;
             var conditional = TryPairLayer(type, out var whole, out _);
             var loan = IsExclusive(type.Semantics) ? LoanRequirement.Uniq : LoanRequirement.Ref;
-            var use = at != StoragePosition.Stored ? default : conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default);
-            this.AccumulateOrigin(origin, schema, polarity, use, at, ref changed);
+            var occurrence = conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default);
+            this.AccumulateOrigin(origin, schema, polarity, at != StoragePosition.Stored ? default : occurrence, occurrence, at, ref changed);
         }
     }
 
@@ -491,19 +491,23 @@ public sealed partial class Binding
             // SPEC 15.3.5: the chain through a nested Type's slot bound to the argument reaches a stored signature where the slot's does,
             // and passes only where the walk's own chain does (the weaker).
             var sign = source.Variance == OriginVariance.Invariant ? 0 : source.Variance == OriginVariance.Contravariant ? -polarity : polarity;
+            // NestedUse's binders live in binderScratch until the next NestedUse, so the use and the occurrence are joined one by one.
+            var at = source.InStoredSignature ? inSignature : position;
             var use = position != StoragePosition.Stored ? default : this.NestedUse(source.Requirement, type, schema);
-            this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, source.InStoredSignature ? inSignature : position, ref changed);
+            this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, default, at, ref changed);
+            this.AccumulateOrigin(type.OriginArguments[i], schema, sign, default, this.NestedUse(source.Occurrence, type, schema), at, ref changed);
         }
 
         // SPEC 15:393, 03:102 (R7-P7b-3): a held part (PartsOf's entries past the own ones) that its definition's signature never names
-        // (HeldSlotOccurrence, Unused) is an invariant position and no use; one it names is read through that signature (below).
+        // (HeldSlotOccurrence, Unused) is an invariant position and no use, an occurrence in every case (Occurrence, DECISIONS R7-M265; no
+        // pair layer's slot); one it names is read through that signature (below).
         var parts = this.PartsOf(type);
         var heldOrigins = parts.Origins.Count - type.OriginArguments.Count;
         for (var i = type.OriginArguments.Count; i < parts.Origins.Count; i++)
         {
             if (this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
             {
-                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, inSignature, ref changed);
+                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotRequirement(LoanRequirement.Ref, default), inSignature, ref changed);
             }
         }
 
@@ -578,13 +582,16 @@ public sealed partial class Binding
             => (byte)(at == StoragePosition.Unstored ? 1 : 2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)));
     }
 
-    private void AccumulateOrigin(BoundOrigin origin, DeclarationSchema schema, int polarity, SlotRequirement use, StoragePosition position, ref bool changed)
+    // Joins an Origin's occurrence into each slot it names: its variance, a stored signature's reach, its stored use (Requirement) and the
+    // occurrence itself (Occurrence, every position; DECISIONS R7-M265).
+    private void AccumulateOrigin(
+        BoundOrigin origin, DeclarationSchema schema, int polarity, SlotRequirement use, SlotRequirement occurrence, StoragePosition position, ref bool changed)
     {
         if (origin.Kind == OriginKind.Intersection)
         {
             for (var i = 0; i < origin.Operands.Count; i++)
             {
-                this.AccumulateOrigin(origin.Operands[i], schema, polarity, use, position, ref changed);
+                this.AccumulateOrigin(origin.Operands[i], schema, polarity, use, occurrence, position, ref changed);
             }
 
             return;
@@ -613,6 +620,7 @@ public sealed partial class Binding
             }
 
             changed |= parameter.Absorb(use);
+            changed |= parameter.AbsorbOccurrence(occurrence);
         }
     }
 
@@ -628,7 +636,7 @@ public sealed partial class Binding
 
             // SPEC 15.3.2 (DECISIONS BU-100): storage holds only public Origins; a written Origin there that is a Constraint set's
             // unrelated slot is a hidden Origin, judged once every declaration completed.
-            if (node is TypeSemanticsKoto { OriginExpression: { } expression, BoundType.Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
+            if (node is TypeSemanticsKoto { OriginExpression: { } expression } semantics && HirTables.TypeOf(semantics) is { Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
             {
                 this.Record(expression, BindingFailure.InvalidOrigin, []);
             }
@@ -667,7 +675,7 @@ public sealed partial class Binding
 
             if (node is PropertyKoto property && IsStoredVariable(property) && this.symbols[property].Scope.Owner is GroupKoto)
             {
-                if (property.TypeKoto is { BindingState: BindingState.Invalid } annotation)
+                if (property.TypeKoto is { } annotation && HirTables.State(annotation) == BindingState.Invalid)
                 {
                     this.CompleteDependent(property, annotation);
                     continue;

@@ -127,7 +127,7 @@ public sealed partial class Binding
     // rests with it.
     private void RestOnFailure(Koto node, Koto failure)
     {
-        if (node is SyntaxFormKoto { Akind: KotoKind.BindingPattern, BoundSymbol: { } symbol } binding)
+        if (node is SyntaxFormKoto { Akind: KotoKind.BindingPattern } binding && HirTables.Symbol(binding) is { } symbol)
         {
             symbol.Type = null;
             if (this.symbols.TryGetValue(binding.Operands[0], out var candidate) && candidate.Kind == BindingSymbolKind.PatternCandidate)
@@ -375,7 +375,7 @@ public sealed partial class Binding
             case IdentifierNameKoto { IdentifierName: "_" }:
                 position = position with { Kind = BoundPatternKind.Wildcard, WholePosition = true };
                 break;
-            case SyntaxFormKoto { Akind: KotoKind.BindingPattern, BoundSymbol: { } symbol } binding:
+            case SyntaxFormKoto { Akind: KotoKind.BindingPattern } binding when HirTables.Symbol(binding) is { } symbol:
                 // SPEC 15.1.6: a whole-Subject binding of a reference-valued Subject copies that reference and never selects the
                 // internal slot. Exclusive access to an owned part of the Subject lends the Subject Place itself, which a getter result
                 // cannot lend exclusively (SPEC 15.1.5, 11.5): the binding is an error, never a shared binding. SPEC 5.7 J4: an exclusive
@@ -534,7 +534,7 @@ public sealed partial class Binding
             return (path.Stored, path.Field?.Accessor);
         }
 
-        if (plan.PositionStorage[position.Parent].Source is SyntaxFormKoto { Akind: KotoKind.CasePattern, BoundSymbol.EnumCase: { } selected } owner)
+        if (plan.PositionStorage[position.Parent].Source is SyntaxFormKoto { Akind: KotoKind.CasePattern } owner && HirTables.Symbol(owner) is { EnumCase: { } selected })
         {
             return (WrittenType(selected.Payload[position.Element]), owner.Operands[0]);
         }
@@ -750,7 +750,7 @@ public sealed partial class Binding
             }
         }
 
-        var caseCount = subject.Symbol?.Declaration is EnumKoto { BoundSymbol.Adt: { } shape } ? shape.Cases.Length : 0;
+        var caseCount = subject.Symbol?.Declaration is EnumKoto enumeration && HirTables.Symbol(enumeration) is { Adt: { } shape } ? shape.Cases.Length : 0;
         for (var i = 0; i < caseCount; i++)
         {
             plan.CaseCoverage.Add(0);

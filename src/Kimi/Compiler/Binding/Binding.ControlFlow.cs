@@ -30,11 +30,11 @@ public sealed partial class Binding
     /// <returns>The result Type, or null while Binding has not resolved it.</returns>
     internal static BoundType? DeclaredResult(Koto boundary) => boundary switch
     {
-        FunctionKoto { ReturnType: { BindingState: BindingState.Resolved } written } => written.BoundType,
+        FunctionKoto { ReturnType: { } written } when HirTables.State(written) == BindingState.Resolved => HirTables.TypeOf(written),
         FunctionKoto function => DiscardsFunctionBody(function) ? BoundType.Unit : HirTables.Symbol(function)?.Type,
         PropertyAccessorKoto { AccessorKind: PropertyAccessorKind.Set } => BoundType.Unit,
-        PropertyAccessorKoto { ReturnType: { BindingState: BindingState.Resolved } written } => written.BoundType,
-        PropertyAccessorKoto { Parent: PropertyKoto { BindingState: BindingState.Resolved } property } => property.BoundType,
+        PropertyAccessorKoto { ReturnType: { } written } when HirTables.State(written) == BindingState.Resolved => HirTables.TypeOf(written),
+        PropertyAccessorKoto { Parent: PropertyKoto property } when HirTables.State(property) == BindingState.Resolved => HirTables.TypeOf(property),
         PropertyAccessorKoto accessor => (accessor.ReturnType is { } returnType ? HirTables.TypeOf(returnType) : null) ?? HirTables.TypeOf(accessor),
         _ => null,
     };
@@ -182,7 +182,7 @@ public sealed partial class Binding
                 core = operand;
             }
 
-            if (core is ArrayLiteralKoto { BoundType: null })
+            if (core is ArrayLiteralKoto literal && HirTables.TypeOf(literal) is null)
             {
                 return core;
             }
