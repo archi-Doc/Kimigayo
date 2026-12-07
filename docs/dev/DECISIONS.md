@@ -9864,6 +9864,11 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     quantification, 15.3.4), so the stated limit G942 narrows to that slot form (rv-slot-fn). **Moves:** rv08, rv25, rv26 and h9h
     (V) accepted; `MirOriginsTest`'s source-region limit row is hole9 (I), as no valid program reaches that path; rv09 (I) records
     `p outlives q` at the result and again at the waiting part (PLAN G1873); fr2 (I) loses a record SPEC does not give.
+  - Amended by R7-M266 (PLAN G1801 (13)): D1's parenthesis reads "E: its candidate read in turn through every other
+    variable at its solution, an opened one at its `(E and ρ)`, its own waiting part left out; where the candidate holds the variable's
+    own region, the region is read there at the kept E (`OriginInference.Open`)". D1c's "never read back from a meet" stands: the kept E
+    is met at the region, never recovered from the solution. The R7-M256 amendment's "J2's waited variables do not move" holds for their
+    own solutions; their readers read them in turn.
 - **BU-224 The expected Type reaches every part of an argument, and a value at `ref/U` is one temporary borrowed once: principles A
   and B of argument flow (PLAN G924 AF-1, AF-2)** (2026-11-18; Front, Binding; Major, an acceptance mover (Q-477); the owner's
   direction of 2026-11-15 answering O-331, verbatim 「提案の方針（原則A：期待型を引数の式に下ろす、原則B：ref/U に渡す値の式は引数の位置で一時値にして1回借用する）でOKです。提案書を作成し、設計、実装を進めて下さい。SPECもそれに合わせて、修正して下さい。」, and its
@@ -23628,6 +23633,10 @@ Closure row of `MirCases.Branch`).
     tw-call-fn-v, tw-call-fn-opt-w and tw-call-fn-opt-w2 (V) take it within O-656 (A) (K's (a), 12-07 14:58 and 17:01; PLAN G1812).
     A variable that a Function value's fit gives a lower bound is invariant and not `Openable`, before and after: tw-call-fn-hi2
     (I where s is owner, accepted) is G1801 (13)'s kept non-covariant part.
+  - **Amended by R7-M266** (PLAN G1801 (13)): condition 4 is removed (ReadThrough goes): a variable bounded through an
+    opened one reads its `(E and region)` in turn, and the Rejected option "other variables reading `(E and region)`" is adopted. "J2's
+    waited variables do not move" (J2's two gates, condition 4) holds for their own solutions; their readers read them in turn, no J2
+    verdict moves, and jc1i's records move (counted, R7-M266).
 - **R7-M257 A comparison conjunct with a local region of its body or of an enclosing body at its shorter end, or a meet with one
   there, is its body's row (PLAN G1476; the owner's O-655 (a))** (Middle, 2026-12-06; Binding; Major, an acceptance mover (Q17 class
   3); Q-1118, D-1718; design `artifacts/units/g1476/design.md` r3.2, its reviews `review-design.md`, `recheck-r2.md`, `recheck-r3.md`
@@ -23913,6 +23922,72 @@ Closure row of `MirCases.Branch`).
   - **New representation.** PairLayer; OriginParameter.Occurrence.
   - **Open.** A held slot and a signature-less definition: no program (rule only). A slot that phase 1 closes as Invariant keeps no
     Occurrence, so a published position through it reads no case (N5; PLAN G1801 (12) stays open for it).
+
+- **R7-M266 An opened variable's solution is read in turn by the call solve's other variables, and its own region at its kept E
+  (PLAN G1801 (13))** (Middle with the Front; 2026-12-07; Major, an acceptance mover and a narrowing within the owner's O-656 (A); Q-1143,
+  D-1768; designs `artifacts/units/g1801-13/design.md` r2, `design-keep.md`, `design-c1.md`, `design-r21.md`; review `review-design.md`
+  (r1 REVISE), recheck `recheck-r2.md`, F's C6 `f-consent-c6.md` (C1-C4; keep's B1 lifted on its witness), M's rulings 1-11
+  `m-ruling.md`) SPEC 8.15.2, 15.3.6, 15.6.5, 23.1.2. Amends R7-M256 (condition 4 removed; its rejected option "other variables reading
+  `(E and region)`" adopted) and BU-223 D1.
+  - **Rule.** The call solve (`SolveOriginInferenceInSession`: `Rounds(first) && Openings`) writes its waited variables' solutions
+    `(E and ρ)` in stages. Each stage (`WriteOpenings`) reads every waited variable's candidate from one state through `Candidate`
+    (Limits and RowCandidate, Converge's own reading), so every other variable is read in turn at its solution and an opened one at its
+    `(E and ρ)` (SPEC 15.3.6); it then writes and holds them all, releases the rest, and the rounds re-solve the rest. No order of the
+    variables decides a value (as Hold's representatives). Where a candidate holds the variable's own region, reading in turn came back
+    to it (a reading cycle, one variable by 15.3.6, or a later run's completed waiting part): `OriginInference.Open` reads the region
+    there at the kept E, so E is the kept E met with the candidate's other operands, and an Origin that reached the variable in the same
+    stage as its region joins E. A case-opened variable is written so too, its case limits published beside E (R7-M256). The stages are
+    not a fallback: they run whenever the solve opens a variable, inside the one solve (O-362 (a)'s "no second solve" kept).
+  - **Bound (a contract).** The openings settle within count + 1 stages; a stage past them is `InternalInvariant_Kd`, in a selection
+    too (`Openings`' throw; F's C1, M's ruling 7). Proof: where every variable read between opened ones takes a meet, Conditional's fold
+    or its well-formedness shortening, an invariant's equality or a representative other than a strongest lower bound, each value keeps
+    every call region it read, as no premise bounds those regions from below during the solve; so a stage that writes a new value
+    extends a simple chain of opened variables, a chain back to the variable's own region joining E at Open (at most K stages), and an
+    invariant variable's one switch to its fixed equality partner, proven equal to its meet, adds one, that variable being counted.
+    **Outside the proof:** StrongestLowerBound (a contravariant variable, a covariant one without an upper bound, a lower bound read for
+    an invariant one or a representative), which can drop a region its floors read; and a call bound again in its pass (`Binding.Check`
+    :29), whose case-opened regions are then fixed by its first binding (R7-M155's one row per (call, Origin)), so the premise fails
+    where the rebinding's inputs differ (an identical rebinding holds by reading). No program reaching either is known; one is a class 1
+    defect, fixed by the cut published as the call's located `Unsupported_Kd` (RecordOpenings) or by PLAN G1208. Converge's own budget,
+    silent in a selection (`Rounds`' `!Converge(...) && !select`), is pre-existing: PLAN G1869 (dev 17b73c37b).
+  - **Reason.** tw-call-clause-differ, tw-cd-two, tw-cd-three, tw-cd-nest and adv-two-open (I) were accepted: condition 4 kept a
+    variable bounded through a case-opened one on the fold, and an opened reader read the other's E alone (r1's B1, adv-two-diff-v).
+    R7-M256 rejected this rule because "it moves J2's waited variables": measured, no J2 twin's verdict moves, and the J2 records that
+    move are counted below. Keep: with E kept whole, an Origin that reached a variable in the stage its region came back was dropped
+    (adv3-keep's trace, design-keep §2); its measured witness is adv4-cyc3n and adv4-share.
+  - **Moves** (Q13).
+    - Newly rejected (I): tw-cd-two (`UnprovenOriginRelation_Kd` at `v`, 10), tw-cd-three (11), tw-cd-nest (10), adv-two-open (10);
+      tw-call-clause-differ takes the located `Unsupported_Kd` at the call (9); G1812 (C) gives it SPEC's record at `v`.
+    - **Narrowing:** tw-call-clause-differ-v (V) takes the located `Unsupported_Kd` at the call (9), in tw-call-differ-v's shape, within
+      O-656 (A) by R7-M254's precedent (K's (a) at Q-1143); STATUS's next O-656 (A) row.
+    - Records only, on programs dev rejects, SPEC's record kept: adv3-cyc3 −3 (r2's); adv4-cyc3n −2 and adv4-share −3 (keep's witness:
+      keep's CLI against r2's, which equals dev there); jc1i and jc1i_o −3 (`r outlives b`, `b == p`, `p outlives b`) and +2
+      (`r outlives (p and b)`, `r outlives p`), SPEC's `b outlives p` kept: `u` reads `b`'s `(b and ρ)` in turn, so the waiting part's
+      fit `r outlives u` bounds ρ (BU-223 D1c, RecordRegionBound) instead of being judged. The two added records are records SPEC does
+      not give (O-665 (2)): PLAN G1875.
+    - Unchanged (measured): the other twins (adv3-keep and adv4-eq3-r included: dev already gives SPEC's record at `v`), the J2 guards
+      (tw-cd-j2, t6i, t7i, adv2-qr, adv2-cyc(-v), adv2-case-j2(-v)), r5-case-d's 112 programs, BU-223's census, jc1w, jo4i and
+      MirOriginsTest's mk4 (`Unsupported_Kd` at `u`). No J2 twin's verdict moves.
+    - Still given: J2 call records SPEC does not give at the call line (tw-cd-j2 7 ×2, adv2-qr 6 ×2, adv2-cyc 6, adv3-keep 7 ×2,
+      adv3-cyc3 8, adv4-cyc3n 9 ×2, adv4-share 9, adv4-eq3-r 9 ×3): PLAN G1875.
+  - **Cost.** A solve that opens nothing pays one WriteOpenings scan. A solve that opens K variables pays its first rounds and at most
+    count + 1 stages, each K candidate reads and one rounds; K = 1 settles in two stages. Open: one Meet per candidate operand. Per solve
+    O(m³) for a chain of m opened variables (AChainOfOpenedVariablesInOneCallSettlesInItsLength: closure insertions at most 9x per
+    doubling, m = 4 to 32). A chain of clause calls (`pick2`) joins R7-M256's O(n²) chain class (measured: 20 to 132 insertions for
+    n = 16 to 128 before, 455 to 25,151 after, as `pick`'s); independent `pick2` calls stay linear (the `pick2` chain's growth class changes, linear on dev and quadratic on the unit; the rows' quadratic bound holds; RP8 rides the window's T-W Bind-timing columns, K attributing it per unit as in T-W510c), and a J2 chain of clause-reader calls
+    is quadratic on both heads (418 to 17,666). Rows: CallsOpenedForTheirCaseLimitsGrowLinearly and
+    ACallChainOpenedForItsCaseLimitsGrowsAtMostQuadratically over `pick` and `pick2`, AJ2ChainOfClauseReaderCallsGrowsAtMostQuadratically.
+  - **Removed.** Condition 4: ReadThrough and CollectCaseLimits' declaring-Type parameter (AKS :404).
+  - **Rejected.** r1's single write after the first rounds (adv-two-diff-v rejected); writing the openings in the variables' order
+    (order decides: adv2-cyc-v); every opened region as an upper bound with E read back by removing it (BU-223 D1c, rq1); one rounds per
+    opened variable per stage with its own region absent (keep gives its values at one Meet per operand); the cycle solved as one
+    variable (a second reading of 15.3.6's cycle rule beside Converge and a class representation for one consumer); a silent cut or a
+    raised cap past count + 1, and a located `Unsupported_Kd` there now (no program reaches it); keeping jc1i's `b == p` record (a
+    relation SPEC does not require) or dev's `u = b` (it undoes the reading in turn for every reader).
+  - **Owners.** OI, AKS and OO are the Front's (F's C6); CallOriginRelationTest and ClosureResultOriginTest rows are shared;
+    OriginProofScalingTest's row is the Middle's.
+  - **Open.** PLAN G1862 (adv-contra-j2), G1869, G1872 (jc1i-v), G1875; a later run that adds bounds would add them to E
+    (design-keep §8.2; no program known).
 
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
