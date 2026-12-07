@@ -28,9 +28,9 @@ function Invoke-KimiVerificationGit([string] $Root, [string[]] $Arguments, [stri
 }
 
 function Test-KimiVerificationInput([string] $Path) {
-    # Proposals are not compiler inputs. These two bookkeeping documents change after Session verification.
-    return -not ($Path.StartsWith('draft/', [StringComparison]::Ordinal) -or
-        $Path -ceq 'docs/dev/PLAN.md' -or $Path -ceq 'docs/dev/PLAN_HISTORY.md')
+    # Proposals and the archive are not compiler inputs; PLAN changes after Session verification.
+    return -not ($Path.StartsWith('docs/proposals/', [StringComparison]::Ordinal) -or
+        $Path.StartsWith('docs/archive/', [StringComparison]::Ordinal) -or $Path -ceq 'docs/dev/PLAN.md')
 }
 
 function Get-KimiVerificationFileHash([string] $Path) {

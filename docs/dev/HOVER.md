@@ -101,7 +101,7 @@ Callable effects, operation token/error/non-code cases, split sources, footer tr
 regressions. `LspHoverTest` adds real variable/operation responses in Markdown and plaintext. Runtime Contract Views remain
 deferred language forms; their rejection does not justify inventing established variable facts or weakening the Hover spec.
 
-Automated verification is complete: Session `20261007-183827-283-session-virtual-remaining-session-repaired` passed all 19,318 functional/allocation tests, including the repaired Hover regressions, with a warning-free whole-solution Release build and stable inputs. [PLAN_HISTORY](PLAN_HISTORY.md#hover-verification) retains the earlier Smart App Control failures, the user's execution waiver and the later superseding verification.
+Automated verification is complete: Session `20261007-183827-283-session-virtual-remaining-session-repaired` passed all 19,318 functional/allocation tests, including the repaired Hover regressions, with a warning-free whole-solution Release build and stable inputs. [PLAN_HISTORY](../archive/PLAN_HISTORY.md#hover-verification) retains the earlier Smart App Control failures, the user's execution waiver and the later superseding verification.
 
 The user owns manual VS Code inspection of font size, wrapping, headings and source readability; agents must not automate or repeat it. Its result awaits the user's report and is not an outstanding agent task. No older client or automated test result certifies the new presentation.
 
@@ -133,7 +133,7 @@ Collection added about 9.1% allocation on the small compiler workload; timing ra
 
 ### Client evidence
 
-The original VS Code integration verified token ranges, kimi Markdown fences, Copy, untrusted Markdown, command-link removal and a mapped destination through vscode.open. Physical mouse-click behavior and heading scrolling were not asserted. [PLAN_HISTORY](PLAN_HISTORY.md#hover-verification) retains the exact suites, platform skips, corrected drive-letter assumption and log location. This evidence does not replace the user-owned display review of the later improvements.
+The original VS Code integration verified token ranges, kimi Markdown fences, Copy, untrusted Markdown, command-link removal and a mapped destination through vscode.open. Physical mouse-click behavior and heading scrolling were not asserted. [PLAN_HISTORY](../archive/PLAN_HISTORY.md#hover-verification) retains the exact suites, platform skips, corrected drive-letter assumption and log location. This evidence does not replace the user-owned display review of the later improvements.
 
 ### Measurements (2026-10-08)
 
