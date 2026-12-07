@@ -6200,12 +6200,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     `s2h` and `s2c` are valid (an erasure's Owned condition over a local `var` region reads the region's candidate once its body is
     bound: `s2h` accepted, `s2c` keeping O-406 (a)'s located limit) and `c12` stays invalid; the O-57 class is narrowed by `s2`
     (accepted).
-- **R4-M185 A Function Item's Value call covers as a direct call (PLAN G584)** (2026-11-09; Major; design review 2 and implementation review ACCEPT, the Middle's reviewer; the Front's C-164 for the `TyCtxt` hunk; amends R4-M183) SPEC 7.2.2, 7.3.4, 7.7.4, 15.6.4.
-  - R4-M183 gave a Value callee no covering, on the ground of "no declaration to read". Now `MirBorrows.Cover` reads the declaration of the Function Item the callee calls, `TyCtxt.CalledItem`, which is one `Binding.CallableCore` read. It runs the direct path under that Item's substitution, `TyCtxt.SubstOfItem`, and gives no covering where there is no substitution.
-  - Why it is sound: a Function Item value's target and slot order are fixed. Distinct declarations have distinct Item Types (7.7.4), and slots are positional (7.3.4). Closures, Function-typed parameters and erased values are not Items, so they stay uncovered.
-  - Moves. A Function Item's Value call in its own body, with `null` at a stated raw parameter and every member of its Origin an exclusive input, is newly accepted: `rec1` and the gate's 56 valid programs. Outside the own body the call keeps its located `Unsupported_Kd` at `null`; only false `ComparisonLoanConflict_Kd` records go, 168 record-only moves (Q13).
-  - Rejected: reading the Value call's instantiated signature (a Type argument's Origin would look stated); a covering column in Binding's rows (frozen by O-55 (c)); covering Closures.
-  - Superseded by R7-M235 (raw-c C1b-3, D-1639): `Cover` and `TyCtxt.CalledItem` are deleted.
+- **R4-M185** (2026-11-09) A Function Item's Value call covers as a direct call: superseded by R7-M235 (2026-12-04); full text: f2135e84f.
 - **R4-M186 An empty argument set at a covered store is null: A5's must-null fact (PLAN G598)** (2026-11-09; Major; design reviews 1
   REVISE, 2 ACCEPT; implementation reviews 1 REVISE, 2 ACCEPT; the Middle's reviewer; amends R4-M183) SPEC 5.1, 5.2, 5.3, 5.4, 5.5,
   5.7 Fits, 15.6.4.
