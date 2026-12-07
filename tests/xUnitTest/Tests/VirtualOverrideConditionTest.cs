@@ -87,13 +87,13 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
     // R7-E2 E2-5a (B's O8 and C3, M1; labelled from SPEC first): an override of a slot whose substituted condition is Refuted (x1) or
     // Error (s5n: `contract Bad: Missing`) also breaking the slot's external names (6.4.2's third step) fails two independent requirements:
     // the names are the two declarations' own, so each is its own record at the override (SPEC 6.4.3, 23.1.2; dev kept the first only).
-    // A result mismatch beside such a premise records nothing (R7-E5 c2-decl: the slot's result is formed through the failed premise; a
-    // declared result the comparison did not read, s1x below, is the kept limit until c4-node). Twins: the same contract break where the
+    // A result mismatch beside such a premise records nothing (R7-E5 c2-decl: the premise failed, a same-node input; a
+    // declared result the comparison did not read, s1x below, is the kept limit until c4-node; the s4 form, where the slot's result is
+    // formed through the failed premise, is the row above). Twins: the same contract break where the
     // condition holds (`i32 is Copy`) gives its one record; the condition alone is the row above.
     [Theory]
     [InlineData("x1", "", "Copy", "string", "renamed: i32) -> i32 => renamed", "InvalidConstraint_Kd: * | OverrideContractMismatch_Kd: *")]
     [InlineData("x1t", "", "Copy", "i32", "renamed: i32) -> i32 => renamed", "OverrideContractMismatch_Kd: *")]
-    [InlineData("x2t", "", "Copy", "i32", "value: i32) -> i64 => 2", "OverrideContractMismatch_Kd: *")]
     [InlineData("s5n", "contract Bad: Missing\nstruct Plain\n", "Bad", "Plain", "renamed: i32) -> i32 => renamed", "InvalidConstraint_Kd: contract Bad: Missing | UnresolvedBinding_Kd: contract Bad: Missing | InvalidConstraint_Kd: public virtual func read(self: objref/Self, value: i32) -> i32 | InvalidConstraint_Kd: override func read(self: objref/Self, renamed: i32) -> i32 => renamed | OverrideContractMismatch_Kd: override func read(self: objref/Self, renamed: i32) -> i32 => renamed")]
     public void AnInapplicableSlotsOverrideThatBreaksItsContractKeepsBothRecords(string form, string prelude, string premise, string argument, string tail, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, $"{prelude}open struct Base<T>\n    public virtual func read(self: objref/Self, value: i32) -> i32\n        T is {premise}\n        return value\nstruct Derived : Base<{argument}>\n    override func read(self: objref/Self, {tail}\npublic func main() => ()", records);
@@ -102,7 +102,8 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
     // the result comparison and the Origin completion record beside the override's other failures and over no failed premise of the
     // override. Counted by code, since one line holds the override's records: a renamed name beside a changed result (x2n) or beside
     // renamed Origin binders (s3o) is two records; the result mismatch is never followed by an "Origin binders" record (x2t, s4o beside
-    // its unproven containing condition); over a refuted premise the kept limit (s3r, s1x) records only the premise's declaration error.
+    // its unproven containing condition), nor by an Origin record when the result is another Type (x2o: its Origins pair with nothing);
+    // over a refuted premise the kept limit (s3r, s1x) records only the premise's declaration error.
     [Theory]
     [InlineData("s3o", Choose + "struct Derived : Base<i32>\n    override func choose(self: objref/Self, renamed: ref/i32 during other) -> ref/i32 during other => renamed", "2*OverrideContractMismatch_Kd")]
     [InlineData("s3v", Choose + "struct Derived : Base<i32>\n    override func choose(self: objref/Self, value: ref/i32 during source) -> ref/i32 during source => value", "clean")]
@@ -111,8 +112,9 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
     [InlineData("x2n", Read + "struct Derived : Base<i32>\n    override func read(self: objref/Self, renamed: i32) -> i64 => 2", "2*OverrideContractMismatch_Kd")]
     [InlineData("s1x", Read + "struct Derived : Base<string>\n    override func read(self: objref/Self, value: i32) -> i64 => 2", "1*InvalidConstraint_Kd")]
     [InlineData("s4o", "contract Marker\nopen struct Base<T>\n    public virtual func read(self: objref/Self, value: i32) -> i32 => value\nstruct Derived<U> : Base<U>\n    Self is Marker when U is Copy\n        override func read(self: objref/Self, value: i32) -> i64 => 2", "1*OverrideContractMismatch_Kd 1*UnprovenOverrideCondition_Kd")]
+    [InlineData("x2o", "struct Duo<A, B>\n    public let first: A\n    public let second: B\nstruct Flip<B, A>\n    public let second: B\n    public let first: A\nopen struct Base<T>\n    public virtual func pick(self: objref/Self, a: ref/i32 during x, b: ref/i32 during y) -> Duo<ref/i32 during x, ref/i32 during y>\n        T is Copy\n        $abort(\"unused\")\nstruct Derived : Base<i32>\n    override func pick(self: objref/Self, a: ref/i32 during x, b: ref/i32 during y) -> Flip<ref/i32 during y, ref/i32 during x> => $abort(\"unused\")", "1*OverrideContractMismatch_Kd")]
     public void AnOverridesSignatureRecordsBesideItsOtherFailures(string form, string program, string records)
-        => Assert.True(records == DiagnosticCorpus.RecordProfile(program + "\npublic func main() => ()\n"), form);
+        => Assert.Equal($"{form}: {records}", $"{form}: {DiagnosticCorpus.RecordProfile(program + "\npublic func main() => ()\n")}");
 
     // PLAN G1141 (G1141-B3; SPEC 6.4.3, 23.1.2; labels `artifacts\units\g1141\probes\LABELS.md`, `design-b3-probes\LABELS.md`): an override's
     // containing condition is judged whatever else failed the override, since no other check's failure is an input of its proof: beside a

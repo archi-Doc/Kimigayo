@@ -439,17 +439,19 @@ public sealed partial class Binding
             var resultHeld = this.CheckVirtualOverrideSignature(function, slot);
 
             // SPEC 6.4.2 (3), 23.1.2 (rule W; R7-E5 c2-decl): the completion reads the slot's Types formed through the override's inherited
-            // premises (s4's form) and the two results the signature check compared. Over a failed premise it records nothing, a same-node
-            // input; kept limit: Origin binders the completion compared without reading that premise (s3, s6) stay unrecorded, as the
-            // declared result the signature check compares (s1, x2), until c4-node's named reads. Any other failure of the override is no
+            // premises (s4's form) and the two results the signature check compared, whose Origins it pairs by position. Over a failed
+            // premise or a failed result comparison (resultHeld) it records nothing, a same-node input (s4, x2t, x2o). Kept limits: Origin
+            // binders it compared without reading that premise (s3, s6) stay unrecorded, as the declared result the signature check compares
+            // (s1, x2), until c4-node's named reads; beside the override's own result mismatch its other comparisons (binders, inputs,
+            // clauses) stay unrecorded, as on dev, until it pairs Origins only within equal layers. Any other failure of the override is no
             // input of it (s3o).
-            if (!this.HoldsFailedPremise(function) && !this.CompleteImplementationOrigins(function, slot.Original, [], [], out var incompatible, slot.DeclaringType, self))
+            if (resultHeld && !this.HoldsFailedPremise(function) && !this.CompleteImplementationOrigins(function, slot.Original, [], [], out var incompatible, slot.DeclaringType, self))
             {
                 if (incompatible is { } contract)
                 {
                     this.RecordOrigin(function, new(null, contract)); // A located Origin difference: its own requirement.
                 }
-                else if (resultHeld)
+                else
                 {
                     this.RecordOverride(function, BindingFailure.OverrideContractMismatch, this.OverrideFacts(function, OverrideFailureCause.OriginBinders, slot.Original));
                 }
