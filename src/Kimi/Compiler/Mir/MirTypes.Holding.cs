@@ -76,7 +76,7 @@ internal static partial class MirTypes
     private const int LoanOnly = 2;
 
     // Writable alone: what a step of the value's own storage that is no shared dereference adds (Past).
-    private static readonly Facts Writable = new(false, MirOutcome.None, writable: true);
+    private static readonly Facts Writable = new(loan: false, MirOutcome.None, writable: true);
 
     /// <summary>Gets whether a value of a Type holds a raw pointer, an rc handle or a Weak of one at any depth, so that reading it from an
     /// immutable static obtains authority from the environment (SPEC 8.11.2); a referent reached through the value counts too. A Field or
@@ -247,7 +247,7 @@ internal static partial class MirTypes
             var found = default(Facts);
             var owned = mode == Own ? MirOutcome.Decided : MirOutcome.None;
             var done = (mode & ~LoanOnly) == Own
-                ? new Facts(true, owned, unstated: mode == Own) : Met(mode);
+                ? new Facts(loan: true, owned, unstated: mode == Own) : Met(mode);
             for (var i = first; i < last && !found.Covers(done); i++)
             {
                 found = found.Join(this.Entry(entries[i], mode, depth + 1));
@@ -290,10 +290,10 @@ internal static partial class MirTypes
             {
                 (HoldStep.Own, HoldContent.Its) => this.Holds(entry.Part, null, null, mode, depth),
                 (HoldStep.Own, HoldContent.AnyOf) when (entry.Flags & HoldFlags.ExclusiveOrigin) != 0
-                    => Met(mode).Join(mode == Own ? new Facts(false, MirOutcome.Decided, writable: true, unstated: true) : default),
+                    => Met(mode).Join(mode == Own ? new Facts(loan: false, MirOutcome.Decided, writable: true, unstated: true) : default),
                 _ => default,
             },
-            HoldStep.Abstract => mode == Own ? new(true, MirOutcome.None, named: true, writable: true) : Met(mode),
+            HoldStep.Abstract => mode == Own ? new(loan: true, MirOutcome.None, named: true, writable: true) : Met(mode),
             HoldStep.Shared or HoldStep.Exclusive or HoldStep.Erased => Met(mode).Join(mode == Own ? this.Past(entry, depth) : default),
             _ => throw new InvalidOperationException($"HoldStep {entry.Step} has no row (InternalInvariant)."),
         };
@@ -315,7 +315,7 @@ internal static partial class MirTypes
         // writable.
         private Facts Past(in Hold entry, int depth) => entry.Step switch
         {
-            HoldStep.Erased => new(false, MirOutcome.Decided, writable: true, unstated: true),
+            HoldStep.Erased => new(loan: false, MirOutcome.Decided, writable: true, unstated: true),
             HoldStep.Shared => default,
             _ => this.Holds(entry.Part, null, null, Exclusive, depth).Join(Writable),
         };

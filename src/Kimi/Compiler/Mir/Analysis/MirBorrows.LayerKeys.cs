@@ -133,7 +133,8 @@ internal sealed partial class MirBorrows
             // (handedOtherOk).
             var hidden = own.Hidden && !Lists(this.layerFolds[fold], own.Kept!);
             facts = hidden ? facts with { Hidden = true } : facts with { Shown = true };
-            if ((layer is not null || step == HoldStep.Exclusive) && !address && past.Type is { } to && !hidden && !own.Loan)
+            var pastEntry = (layer is not null || step == HoldStep.Exclusive) && !address;
+            if (pastEntry && past.Type is { } to && !hidden && !own.Loan)
             {
                 this.layerViewTypes.Add(types.CaseType(to, keyCases));
                 this.layerPastKeys.Add(past);

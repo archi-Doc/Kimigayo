@@ -159,8 +159,8 @@ internal sealed partial class MirBorrows
         var written = this.writeCount > 0 ? this.WriteStored(state, last < count - 1) : 0;
         foreach (var (target, _, _) in this.refs) // Every holder, whatever its mode.
         {
-            var arrived = this.Arrive(target, receiving, false, through, value);
-            this.AddSlot(target, arrived, this.Arrive(target, receiving, false, through, own), JoinedThrough, issue);
+            var arrived = this.Arrive(target, receiving, whole: false, through, value);
+            this.AddSlot(target, arrived, this.Arrive(target, receiving, whole: false, through, own), JoinedThrough, issue);
             if (written != 0 && this.slotWrites[target] >= 0)
             {
                 this.AddSlot(this.slotWrites[target], written, 0, Joined, issue: false); // Its write slot (MirBorrows.Holders' WriteSlots).

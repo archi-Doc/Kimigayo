@@ -38,7 +38,7 @@ internal sealed partial class MirBuilder
         // Each path's first statement starts a source statement (SourceInfo): the success value as a body's result does (Result), the
         // failure value as a written `return` does (FailureValue).
         this.statementStart = true;
-        this.Use(destination, this.Acquire(MoveAdjust, value, plan.Value, false, attempt), attempt);
+        this.Use(destination, this.Acquire(MoveAdjust, value, plan.Value, input: false, attempt), attempt);
         var valued = !ReferenceEquals(plan.Value, BoundType.Never);
         this.scope = outer;
         this.CloseScope(bindings);
@@ -94,8 +94,8 @@ internal sealed partial class MirBuilder
         if (held is { } error)
         {
             completes = !this.IsNever(error);
-            var read = completes ? this.Acquire(plan.ErrorFit, error, failure.Components[1], false, attempt)
-                : this.NeverRead(plan.ErrorFit, error, failure.Components[1], false, attempt);
+            var read = completes ? this.Acquire(plan.ErrorFit, error, failure.Components[1], input: false, attempt)
+                : this.NeverRead(plan.ErrorFit, error, failure.Components[1], input: false, attempt);
             (start, count) = (this.body.AddOperand(read), 1);
         }
 

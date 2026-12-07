@@ -237,7 +237,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assign(pointer, MirRvalue.Cast(MirCastKind.IntToPointer, Operands(MirOperand.Copy(index)), body.TypeOf(pointer)!));
         Assign(result, MirRvalue.Opaque(BoundType.I32, body.AddOpaque(default, [new(array.Root)], 1, 0)));
         var token = MirOperand.Const(body.Const(new(MirConstKind.TypeToken, payload!)));
-        Assign(pair, MirRvalue.Adapt(Operands(MirOperand.Copy(value), token), value, types.Pair, shorthand: true, input: false));
+        Assign(pair, MirRvalue.Adapt(Operands(MirOperand.Copy(value), token), value, types.Pair, flags: MirRvalue.AdaptShorthand));
         body.Terminate(entry, MirTerminator.Call(MirCallee.Intrinsic(IntrinsicId.MakeObj), Operands(MirOperand.Copy(result)), 1, result, abort, At));
         var text = Operands(MirOperand.Const(body.Const(new(MirConstKind.String, BoundType.String, Value: "abort"))));
         body.Terminate(abort, MirTerminator.Call(MirCallee.Intrinsic(IntrinsicId.Abort), text, 1, result, -1, At) with { CheckTarget = drop });
@@ -1221,7 +1221,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var (place, rvalue) = form switch
         {
             "acquired" => (pair, MirRvalue.Acquire(AddOperands(body, [MirOperand.PairAcquire(0, pair)]), MirRefKind.Uniq)),
-            "adapted" => (pair, MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(layer), token]), layer, types.Pair, shorthand: true, input: true)),
+            "adapted" => (pair, MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(layer), token]), layer, types.Pair, flags: MirRvalue.AdaptShorthand | MirRvalue.AdaptInput)),
             _ => (MirModelTest.Local(c.Types, body, body.TypeOf(copied)!), MirRvalue.Use(AddOperands(body, [MirOperand.Copy(copied)]))),
         };
         body.Push(entry, MirStatement.Assign(place, rvalue, Broken));
@@ -1315,7 +1315,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var rvalue = form[..form.IndexOf(' ')] switch
         {
             "acquire" => MirRvalue.Acquire(body.AddOperand(MirOperand.PairAcquire(0, place)), MirRefKind.Uniq),
-            "adapt" => MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(place), MirOperand.Const(body.Const(new(MirConstKind.TypeToken, type)))]), place, types.Pair, shorthand: false, input: false),
+            "adapt" => MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(place), MirOperand.Const(body.Const(new(MirConstKind.TypeToken, type)))]), place, types.Pair, flags: 0),
             var kind => MirRvalue.Ref(kind == "uniq" ? MirRefKind.Uniq : MirRefKind.TwoPhaseUniq, place, c.Types.Reference(SemanticsKind.Uniq, type)),
         };
         var (entry, exit) = (body.AddBlock(), body.AddBlock());
@@ -1894,7 +1894,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         _ = TyCtxt.Layer(Fixture.Value.Types.Pair, out var payload, out _);
         var (value, adapted, block) = (MirModelTest.Local(types, body, payload!), MirModelTest.Local(types, body, BoundType.Boolean), body.AddBlock());
         var token = MirOperand.Const(body.Const(new(MirConstKind.TypeToken, payload!)));
-        var adapt = MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(value), token]), value, BoundType.Boolean, shorthand: false, input: false);
+        var adapt = MirRvalue.Adapt(AddOperands(body, [MirOperand.Copy(value), token]), value, BoundType.Boolean, flags: 0);
         body.Push(block, MirStatement.Assign(adapted, adapt, At));
         body.Terminate(block, MirTerminator.Return(At));
         body.Binders.AddRange(Enumerable.Repeat(binder, 6));
@@ -2433,9 +2433,9 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assign(a, MirRvalue.Use(Operands(MirOperand.Move(lost))), "opaque");
         MirOperand Token(BoundType type) => MirOperand.Const(body.Const(new(MirConstKind.TypeToken, type)));
         var (acquired, payload) = (broken == "token" ? flag : a, body.Project(c.Types, handle, MirProjectionKind.Deref, 0));
-        var adapt = MirRvalue.Adapt(Operands(broken == "acquisition" ? one : MirOperand.Copy(acquired), Token(BoundType.I32)), acquired, body.TypeOf(adapted)!, shorthand: false, input: false);
+        var adapt = MirRvalue.Adapt(Operands(broken == "acquisition" ? one : MirOperand.Copy(acquired), Token(BoundType.I32)), acquired, body.TypeOf(adapted)!, flags: 0);
         Assign(adapted, broken == "shorthand" ? adapt with { Op = 4 } : adapt, broken is "acquisition" or "token" or "shorthand" ? broken : "adapt");
-        var borrow = MirRvalue.Adapt(Operands(MirOperand.Copy(handle), Token(body.TypeOf(handle)!)), broken == "payload" ? handle : payload, body.TypeOf(borrowed)!, shorthand: false, input: false);
+        var borrow = MirRvalue.Adapt(Operands(MirOperand.Copy(handle), Token(body.TypeOf(handle)!)), broken == "payload" ? handle : payload, body.TypeOf(borrowed)!, flags: 0);
         Assign(borrowed, borrow, "payload");
 
         body.AddCase(0, blocks[1]);
@@ -2520,7 +2520,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assign(pair, MirRvalue.Acquire(Operands(MirOperand.PairAcquire(0, pair)), MirRefKind.TwoPhaseUniq));
         var layer = body.Project(c.Types, pair, MirProjectionKind.PairLayer, 0);
         var token = Const(MirConstKind.TypeToken, body.TypeOf(layer)!);
-        Assign(pair, MirRvalue.Adapt(Operands(MirOperand.Copy(layer), token), layer, types.Pair, shorthand: true, input: true));
+        Assign(pair, MirRvalue.Adapt(Operands(MirOperand.Copy(layer), token), layer, types.Pair, flags: MirRvalue.AdaptShorthand | MirRvalue.AdaptInput));
         Assign(flag, MirRvalue.Opaque(BoundType.Boolean, body.AddOpaque(default, [new(point.Root), x], 0, 0))); // Z17: an undecided use at a Place.
         Assign(index, MirRvalue.Discriminant(shape));
         Assign(index, MirRvalue.Len(array));
