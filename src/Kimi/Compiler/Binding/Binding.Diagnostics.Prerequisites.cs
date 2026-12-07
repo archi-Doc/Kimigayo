@@ -775,10 +775,11 @@ public sealed partial class Binding
     // RefuseProof writes (SPEC 8.3.3: reported once), a split C-layout struct on its split Field (ValidateLayoutFragments, G1141-in
     // B1), whose SplitCLayoutStorage record publishes direct where the Field rests on nothing else (q1a, q1e), a declaration row with
     // an Unbound end on the failed part that left its atom unbound (UnboundCause, JudgeDeclarationRows; R7-E5 c2-con-3), on whose
-    // record, or the record it rests on (a failed Field Type's component's), the use rests, and a specialization's header verdict over
+    // record, or the record it rests on (a failed Field Type's component's), the use rests, a specialization's header verdict over
     // its placement Error, a failed Type argument or a failed restated input (RestsOn, PrepareSpecializations; R7-E5 c2-con-3b), whose
-    // part's record publishes (the parser's placement record, or the part's own or the record it rests on). The state change is a
-    // change signal (Invalidated; before the pass's first environment walk it moves none).
+    // part's record publishes (the parser's placement record, or the part's own or the record it rests on), and an invalidated inference
+    // consumer's use on its source's use (InvalidateAssociatedEvidence; R7-E5 c2-decl), whose UnprovenConstraint or inference record
+    // publishes. The state change is a change signal (Invalidated; before the pass's first environment walk it moves none).
     private void RestOnPart(Koto owner, Koto part)
     {
         this.Invalidated();

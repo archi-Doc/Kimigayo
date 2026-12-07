@@ -70,11 +70,17 @@ public sealed partial class Binding
             return;
         }
 
-        if (!IsAssociatedRequirement(declaration) || (declaration is IsKoto clause && AssociatedIdentityType(HirTables.Constraint(clause)) is not null))
+        if (!IsAssociatedRequirement(declaration))
         {
-            // SPEC 23.1.2: BindSpecification judged a specification's formation Type first, by the same rule (SPEC 8.5), at this clause:
-            // the slot's first failure keeps one record until R7-E5's per-problem inputs (D-924; probe f1).
-            this.Fail(declaration, BindingFailure.InvalidAssociatedType);
+            // SPEC 8.5, 23.1.2 (R7-E5 c2-decl): only a requirement may end with a formation Type; BindSpecification judged this
+            // specification's by that rule at this clause and recorded there (AssociatedTypes' BindSpecification), a same-node input.
+            return;
+        }
+
+        if (declaration is IsKoto clause && AssociatedIdentityType(HirTables.Constraint(clause)) is not null)
+        {
+            // SPEC 8.5.4: a requirement that fixes its Type takes no formation Type; no other check judges it, so the record is its own.
+            this.Record(declaration, BindingFailure.InvalidAssociatedType, []);
             return;
         }
 

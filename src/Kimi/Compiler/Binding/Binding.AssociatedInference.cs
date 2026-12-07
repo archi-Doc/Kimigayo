@@ -527,10 +527,9 @@ public sealed partial class Binding
                     consumer.Identity.IsVerified = false;
                     if (!ReferenceEquals(consumer.Use, source.Use))
                     {
-                        // Transitional, R7-E5 (D-924): an owner over its failed part spelled as a failure (ruling 16 B1 (a)): the consumer's
-                        // use rests on its invalidated source's use, its part prerequisite, until R7-E5's per-problem inputs.
-                        this.AddPrerequisite(consumer.Use, source.Use);
-                        this.Fail(consumer.Use, BindingFailure.UnprovenConstraint);
+                        // SPEC 8.5.5, 23.1.2 (rule W, R7-M61; R7-E5 c2-decl): the consumer's use rests on its invalidated source's use, the
+                        // evidence it read; it records nothing of its own.
+                        this.RestOnPart(consumer.Use, source.Use);
                     }
 
                     this.inferenceInvalidation.Enqueue(consumer);
