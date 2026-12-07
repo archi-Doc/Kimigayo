@@ -272,7 +272,8 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     CPU polling and byte buffers add bounded verification work; completion may wait longer under load. Physical high load
     and CPU/kill/drain operational faults are not claimed reproduced.
 - **Q12 A one-hour working-time limit for design and implementation** (2026-10-30, owner; [WORKFLOW](WORKFLOW.md)
-  "Working-time limit", "Repeated reviews" and "Owner decisions"; its approval amended by Q14, its stops and records by Q27).
+  "Working-time limit", "Repeated reviews" and "Owner decisions"; its approval amended by Q14, its stops and records by Q27, its
+  hour for O-639 (e)'s implementation phases by Q29).
   - The owner's draft (verbatim):
     「・設計作業や実装作業において、エージェントの実働時間が1時間を超えたら、作業を中断する。
     ・作業内容、課題、今後の予定を記録する。
@@ -585,7 +586,8 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     windows); (c) the Coordinator's refresh with two windows (the owner chose (d)).
 
 - **Q27 Working time recorded in commits; design revisions stop a unit** (2026-12-07, owner; [WORKFLOW](WORKFLOW.md)
-  "Working-time limit", "Repeated reviews" and "Owner decisions"; amends Q12 and Q14's stop counting).
+  "Working-time limit", "Repeated reviews" and "Owner decisions"; amends Q12 and Q14's stop counting; its stop counting for
+  O-639 (e)'s implementation phases amended by Q29).
   - The owner (verbatim, 2026-12-07): 「D1〜D8 は推奨どおりでお願いします」, to the Coordinator's D1 (a working-time trailer) and
     D2 (a stop at a third design revision before an ACCEPT, counted with time stops).
   - Rule, as WORKFLOW states: a `Working-time:` trailer on a unit's last commit and each `held/…` WIP commit, giving the values the
@@ -637,6 +639,25 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     the Coordinator replacing placeholders in the window (its docs commit would change `src`, a verification input); the base
     run as a Verify gate (base compilation, a defect-fix label and a rerun at every refresh merge); a pointer in place of
     AGENTS's verification table (VERIFICATION is not loaded with every session).
+
+- **Q29 O-639 (e)'s landing route and occupancy** (2026-12-07, the owner in K's dialog, O-671 (a) and O-672 (a), verbatim
+  「O-668〜O-673 は、6 問すべて推奨どおりでお願いします」; [WORKFLOW](WORKFLOW.md) "Working-time limit"; amends Q12 and Q27's stop
+  counting for (e) only).
+  - Rule, the (e) trunk (O-671 (a)): (e)'s units land through `claude/f-o639-trunk`. A unit joins it only after its implementation
+    review and unit checks; the trunk moves forward by merge only, never rewritten or force-pushed; a fix to a joined unit is that
+    unit's own commit on the trunk, never on an upper unit's branch; an upper unit's design anchors code only on a trunk head; dev
+    takes the trunk in one window (r8 §10.3).
+  - Rule, occupancy (O-672 (a)): an (e) implementation phase is exempt from Q12's hour: one implementer works to its commit and
+    writes its state file at least each hour. The Coordinator opens windows at most every two hours.
+  - Amends Q12 and Q27 for (e)'s implementation phases only: they have no time stop, so Q27's count of time and revision stops
+    over a unit gets none from them; Q27's `Working-time:` trailer still records them.
+  - End: both rules end when (e)'s batch lands on dev.
+  - Reason (F's A1b rework report, relayed by the owner 2026-12-07): A1b was re-read or redone six times on 27 unlanded (e) commits
+    since 12-05; on 12-07, 63% of 07:35-12:47 passed inside window gates; A1a alone rejects rank2 and own-z (V) until A2, so the
+    batch cannot land in parts.
+  - Rejected: O-671 (b), U-SPEC, A3, A1a, A1c, A1e and AD-D on dev now, before A1b (rank2 and own-z rejected on dev until A2, by a
+    Language error or new interim `Unsupported_Kd` code, an owner exception either way); O-671 (c), the stack on A1b's branch as
+    before (the rework goes on); O-672 (b), the Q12 exception only (the window gates stay); O-672 (c), neither.
 
 ## Code rules (2026-10-12)
 
