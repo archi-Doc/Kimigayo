@@ -32,8 +32,8 @@ function Invoke-KimiVerificationGit([string] $Root, [string[]] $Arguments, [stri
 $KimiVerificationPolicies = @{
     # Documents are not compiler inputs, except those tests read (the owner's plan 2026-12-07, D7; DECISIONS Q14).
     'nonignored-and-tracked-except-docs-tests-do-not-read' = '^(?:AGENTS\.md\z|docs/(?!spec/|examples/|dev/DIAGNOSTICS\.md\z))'
-    # Proposals, the archive and PLAN, for manifests recorded before that plan's stage 1. Remove once no evidence recorded under
-    # it remains to be associated: every unit queued before stage 1 has landed or been refreshed.
+    # Proposals, the archive and PLAN, for manifests recorded before that plan's stage 1. Remove once every unit branch not merged
+    # into dev contains the commit that added this table (git merge-base --is-ancestor) or has been abandoned.
     'nonignored-and-tracked-except-draft-and-plan-bookkeeping' = '^(?:docs/proposals/|docs/archive/|docs/dev/PLAN\.md\z)'
 }
 $KimiVerificationPolicy = 'nonignored-and-tracked-except-docs-tests-do-not-read'
