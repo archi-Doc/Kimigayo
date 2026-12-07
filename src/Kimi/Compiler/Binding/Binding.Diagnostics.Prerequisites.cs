@@ -556,7 +556,8 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2: a check's one read (CompleteDependent's cause and each Place it rests, RestOnRepeatedSet's set, a failed base rule's
-    // part) replaces its node's read rests. Inside the node's own frame, unless the frame is held, it is also a read of that frame, taken
+    // part) replaces its node's read rests. Inside the node's own node or judgment frame (a site frame keeps no reads), unless the frame is
+    // held, it is also a read of that frame, taken
     // unfiltered (the readers filter at publication): the frame's end replaces the reads with the frame's, which hold it. The rest is
     // written in either case, for the readers inside the frame (a temporary's rest in BindAndAdaptNode, a conformance's use in
     // CheckConformance).
@@ -619,7 +620,7 @@ public sealed partial class Binding
     // R7-E5 c4-site (D-QS; PLAN G651 a2, BU-161): a site frame at `site` around a pass element whose reads explain no outcome of it (a
     // header's or a base clause's premises, a source state, an override's premises, an obligation's answer, an environment's arithmetic
     // directions, an unselected literal's body): what it forms past the height limit is refused at `site`, and it keeps no reads, whatever
-    // frame the demander holds (the enclosing frame takes none of them). ResumeConsultation closes it. Every opener's base: it saves the
+    // frame the demander holds. ResumeConsultation closes it. Every opener's base: it saves the
     // running frame's state, and BeginConsultation opens a read log on it.
     private (int Start, QuerySite Site, bool Held, Koto? Judged) BeginSite(QuerySite site)
     {
