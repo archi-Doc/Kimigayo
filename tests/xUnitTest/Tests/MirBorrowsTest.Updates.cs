@@ -4,7 +4,7 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>A5-F8's coverage of compound assignment, increment, decrement and whole-value updates on MIR (SPEC 13.7.2, 15.6.7, 15.7; the
+/// <summary>A5-F8's coverage of compound assignment and whole-value updates on MIR (SPEC 13.7.2, 15.6.7, 15.7; the
 /// A5 Step 2 plan's 2d-5 and 2d-0's diverging-update outcome, PLAN G396 (1)): an update protects its destination from its location to its
 /// write, also through a pair layer and on the assumed path after a diverging operand, and `replace`, `exchange` and `swap` are calls
 /// whose targets activate together. Each row's label is from SPEC; the rows passed on arrival, as coverage rows do.</summary>
@@ -28,13 +28,13 @@ public sealed partial class MirBorrowsTest
         """;
 
     // SPEC 13.7.2's writeback protection beside TheWritebackActivatesItsReservation and the setter rows
-    // (ASettersReservationProtectsItsReceiverUntilTheWrite): a live exclusive Loan meets the update's read (c3i, c9u for a prefix
-    // increment); the right-hand side completes before the destination is located (c4v), but an index that takes the Array exclusively
+    // (ASettersReservationProtectsItsReceiverUntilTheWrite): a live exclusive Loan meets the update's read (c3i);
+    // the right-hand side completes before the destination is located (c4v), but an index that takes the Array exclusively
     // meets the index call's reservation (c5i). A shared Loan live across the write conflicts for a fixed-array element (c6i), an Array
     // element at another index (c7i: the Array's index borrows the whole Array, SPEC 4.7.1), a Field of a fixed-array element (c8i), a
-    // postfix increment and a prefix decrement (c9i, c9p), a write through a reference (c10i), a stored Field (c12i), and a computed and a
+    // local (c9i), a write through a reference (c10i), a stored Field (c12i), and a computed and a
     // stored Property's setter below a pair layer (c11i, c11m; G1112's form, R4-M223). Distinct constant indices and distinct Fields of a
-    // fixed array or a struct are disjoint (c6v, c8v, c12v); an increment's result is a value (c9v); c10v and c11v (the Loan ended first)
+    // fixed array or a struct are disjoint (c6v, c8v, c12v); a Copy read before an update is a value of its own (c9v); c10v and c11v (the Loan ended first)
     // are valid.
     [Fact]
     public void AnUpdateProtectsItsDestinationUntilItsWrite()
@@ -42,7 +42,7 @@ public sealed partial class MirBorrowsTest
             [
                 "c3i: x += 1", "c5i: touchI(values@uniq) CallActivationConflict_Kd", "c6i: a[0] += 1 PlacementActivationConflict_Kd",
                 "c7i: values[1] += 1 PlacementActivationConflict_Kd", "c8i: fs[0].a += 1 PlacementActivationConflict_Kd",
-                "c9i: x++ PlacementActivationConflict_Kd", "c9p: --x PlacementActivationConflict_Kd", "c9u: ++x",
+                "c9i: x += 1 PlacementActivationConflict_Kd",
                 "c10i: p@follow += 1 PlacementActivationConflict_Kd", "c11i: p.level += 1 CallActivationConflict_Kd",
                 "c11m: p.mark += 1 CallActivationConflict_Kd", "c12i: pr.a *= 2 PlacementActivationConflict_Kd",
             ],
@@ -87,26 +87,17 @@ public sealed partial class MirBorrowsTest
                 func c9i()
                     var x = 1
                     let r = x@ref
-                    x++
+                    x += 1
                     inspect(r)
-                func c9p()
-                    var x = 1
-                    let r = x@ref
-                    --x
-                    inspect(r)
-                func c9u()
-                    var x = 1
-                    let u = x@uniq
-                    ++x
-                    touch(u)
                 func c9v()
                     var x = 1
-                    let old = x++
-                    --x
+                    let old = x
+                    x += 1
+                    x -= 1
                     inspect(old@ref)
                 func c10v(p: uniq/i32)
                     p@follow += 1
-                    p@follow++
+                    p@follow += 1
                 func c10i(p: uniq/i32)
                     let q = p@follow@ref
                     p@follow += 1
@@ -121,7 +112,7 @@ public sealed partial class MirBorrowsTest
                     let r = p@follow@ref
                     inspect(r)
                     p.level += 1
-                    p.mark++
+                    p.mark += 1
                 func c11m<s/T>(value: s/T, p: s/UGauge)
                     s is uniq
                     let r = p@follow@ref

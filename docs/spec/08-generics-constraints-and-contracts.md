@@ -637,10 +637,21 @@ func boxed<T>(value: T) -> obj/T
 
 ### 8.7.4. PrimitiveInteger
 
-`Kimi.PrimitiveInteger` has no members. It holds exactly for `owner` Semantics over the twelve integer Types (`i8` to `i128`, `u8` to `u128`, `isize`, `usize`). A proven `T is PrimitiveInteger` supplies:
+`Kimi.PrimitiveInteger` declares no members of its own. It holds exactly for `owner` Semantics over the twelve integer Types (`i8` to `i128`, `u8` to `u128`, `isize`, `usize`). Its declaration ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)) refines Copy, Owned and the five binary arithmetic Contracts with counterpart `Self` and states each Output as `Self`:
 
-- Scalar, Copy, Owned, `Position` ([§4.6.1](04-arrays-indexing-and-slices.md#461-positions)) and the built-in Equatable, Comparable and Utf8Format conformances; a reference to `T` is read by value ([§3.5.3](03-types-and-values.md#353-value-read)).
-- The arithmetic Contracts and operators of [§13.3.3](13-operators-and-assignment.md#1333-arithmetic-contracts) and [§13.3.4](13-operators-and-assignment.md#1334-route-selection); unary `-` is unavailable.
+```kimi
+public contract PrimitiveInteger: Copy, Owned, Addable<Self>, Subtractable<Self>, Multipliable<Self>, Dividable<Self>, RemainderProvider<Self>
+    Self.(Addable<Self>).Output is Self
+    Self.(Subtractable<Self>).Output is Self
+    Self.(Multipliable<Self>).Output is Self
+    Self.(Dividable<Self>).Output is Self
+    Self.(RemainderProvider<Self>).Output is Self
+```
+
+A proven `T is PrimitiveInteger` supplies these by refinement ([§8.3.2](#832-proof-rules)), and:
+
+- Scalar, `Position` ([§4.6.1](04-arrays-indexing-and-slices.md#461-positions)) and the built-in Equatable, Comparable and Utf8Format conformances; a reference to `T` is read by value ([§3.5.3](03-types-and-values.md#353-value-read)).
+- The arithmetic operators of [§13.3.3](13-operators-and-assignment.md#1333-arithmetic-contracts) and [§13.3.4](13-operators-and-assignment.md#1334-route-selection); unary `-` is unavailable.
 - Checked `value@U` between PrimitiveInteger Types, `value@Wrapping<T>` and back, and `value@wrap<U>` ([§13.5.4](13-operators-and-assignment.md#1354-numeric-wrapping-and-bit-conversions)).
 - Untyped literals 0 through 127, which fit all twelve Types ([§12.3](12-expressions.md#123-literal-typing)).
 - `Wrapping<T>` ([§3.1.1](03-types-and-values.md#311-wrapping-integer-types)) with these capabilities and unary `-`.

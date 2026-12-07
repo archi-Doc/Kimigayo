@@ -80,7 +80,7 @@ public sealed partial class Binding
                 this.BindType(syntax, scope);
             }
 
-            evaluation.ExplicitTypes[i] = evaluation.ExplicitLengths[i] is null ? syntax.BoundType : null;
+            evaluation.ExplicitTypes[i] = evaluation.ExplicitLengths[i] is null ? HirTables.TypeOf(syntax) : null;
         }
 
         return true;
@@ -142,10 +142,10 @@ public sealed partial class Binding
         else
         {
             this.BindNode(callee, scope);
-            group = callee.BoundSymbol;
+            group = HirTables.Symbol(callee);
             var inner = KotoHelper.UnwrapParentheses(callee);
             var named = inner is GenericsKoto { Identifier: var identifier } ? identifier : inner;
-            if (callee is ParenthesizedKoto && named is IdentifierNameKoto or MemberAccessKoto && named.BoundSymbol is { Kind: BindingSymbolKind.Function } function)
+            if (callee is ParenthesizedKoto && named is IdentifierNameKoto or MemberAccessKoto && HirTables.Symbol(named) is { Kind: BindingSymbolKind.Function } function)
             {
                 // SPEC 12.5.2: parentheses stay part of a referenced function name, so `(f)(1)` is the call `f(1)`; a member is
                 // selected again as a callee, with its receiver.
@@ -171,7 +171,7 @@ public sealed partial class Binding
         IdentityClasses? read = null; // the callable rows' reading (TryCallable), which a not-callable record reads (ReadIdentityLimit)
         if (callee is InvocationKoto || group?.Kind != BindingSymbolKind.Function)
         {
-            var callableType = callee is InvocationKoto || group is null ? callee.BoundType : this.BindReference(callee, group, scope);
+            var callableType = callee is InvocationKoto || group is null ? HirTables.TypeOf(callee) : this.BindReference(callee, group, scope);
             var several = false;
             BoundType signature = null!;
             var receiverKind = SemanticsKind.Owner;
@@ -260,8 +260,8 @@ public sealed partial class Binding
         // A written callee's publication; a pinned call has none (DECISIONS R7-M210).
         if (callee is { } written)
         {
-            written.BoundSymbol = group;
-            written.BindingState = ResolvedState(written.BindingState);
+            HirTables.WriteSymbol(written, group);
+            HirTables.WriteState(written, ResolvedState(HirTables.State(written)));
             if (this.GatheredGroupFails(written, candidates))
             {
                 this.candidateScratch.Return(evaluated, clearArray: true); // NamedCandidates' rows; RentEvaluation rented nothing yet
@@ -495,7 +495,7 @@ public sealed partial class Binding
         {
             if (CallOwnSlots(selected)[i] is LengthParameterKoto ? solveFrame.Lengths[i] is null : solveFrame.Types[i] is null)
             {
-                return this.Record(call, BindingFailure.MissingType, [], unresolved: true);
+                return this.RecordPending(call, BindingFailure.MissingType, []);
             }
         }
 
@@ -506,6 +506,13 @@ public sealed partial class Binding
 
         if (selected.IsConstructor && selectedType is not null && this.InfersConstruction(call))
         {
+            if (this.UnformedLoan(selectedType.Symbol, selectedType.Components))
+            {
+                // SPEC 15.3.5, 10.8.1 (PLAN G1831): the construction formed its Type here, as a written one is formed at BindConstructedType;
+                // its own failure, naming the Type it formed (Instance, read by its adapter row), before any query asks at that Type.
+                return this.Record(call, BindingFailure.InvalidTypeFormation, [new(ProblemFactKind.Instance, this.FactSite(call), this.report.Keep(selectedType))]);
+            }
+
             if (!this.ValidateFixedConstruction(evaluation, candidates, shape, selectedType, winner))
             {
                 return Complete(call, null);
@@ -521,7 +528,7 @@ public sealed partial class Binding
             ? (instantiated.HasAbstractPart ? this.CallableContractType(instantiated, evaluation.Scope) : instantiated) : null;
         if (result is null)
         {
-            return this.Record(call, BindingFailure.MissingType, [], unresolved: true);
+            return this.RecordPending(call, BindingFailure.MissingType, []);
         }
 
         var selectedOperations = evaluation.OperationsOf(winner);
@@ -570,27 +577,27 @@ public sealed partial class Binding
         // A written callee's publication (DECISIONS R7-M210).
         if (callee is { } written)
         {
-            written.BoundSymbol = symbol;
-            written.BindingState = ResolvedState(written.BindingState);
+            HirTables.WriteSymbol(written, symbol);
+            HirTables.WriteState(written, ResolvedState(HirTables.State(written)));
             if (written is MemberAccessKoto selectedMember)
             {
-                selectedMember.Right.BoundSymbol = symbol;
+                HirTables.WriteSymbol(selectedMember.Right, symbol);
             }
         }
 
         if (evaluation.Generic is { } generic)
         {
-            generic.BoundSymbol = symbol;
-            generic.BindingState = ResolvedState(generic.BindingState);
+            HirTables.WriteSymbol(generic, symbol);
+            HirTables.WriteState(generic, ResolvedState(HirTables.State(generic)));
         }
 
         for (var wrapper = call.Method; wrapper is ParenthesizedKoto parentheses; wrapper = parentheses.Operand)
         {
-            wrapper.BoundSymbol = symbol;
-            wrapper.BindingState = ResolvedState(wrapper.BindingState);
+            HirTables.WriteSymbol(wrapper, symbol);
+            HirTables.WriteState(wrapper, ResolvedState(HirTables.State(wrapper)));
         }
 
-        call.BoundSymbol = symbol;
+        HirTables.WriteSymbol(call, symbol);
         if (selected.IsConstructor)
         {
             result = selectedType!;
@@ -660,7 +667,10 @@ public sealed partial class Binding
     // its missing spelling; otherwise each candidate the selection considered is a party of the record, with the facts its row and columns
     // hold: one pair (the first argument's range shape or refused call signature, else the receiver's authority: the precedence dev's
     // rows showed), the closure receivers, the checked part (SPEC 10.5.1) and the refuted clause. It reads rows, columns and
-    // LastAcquisition, and runs no fit, inference or proof.
+    // LastAcquisition, and runs no fit, inference or proof. The named Place rests on the record that names it (RestOnPart; SPEC 23.1.2:
+    // its acquisition is reported once, by that record, located at it), so no later judgment of that acquisition (CheckTransfers' S4,
+    // a held join's source left Replaced under this call) records it again; where the call keeps an earlier failure, no record names
+    // the Place, and it does not rest.
     private BoundType? RecordNoneApplicable(in CallEvaluation evaluation)
     {
         var (call, evaluated) = (evaluation.Call, evaluation.Evaluated);
@@ -668,8 +678,15 @@ public sealed partial class Binding
         var failure = acquisition?.Kind ?? BindingFailure.NoApplicableCandidate;
         if (failure != BindingFailure.NoApplicableCandidate && acquisition is { } absent)
         {
+            var records = this.RecordedFailure(call) == BindingFailure.None;
             this.AcquisitionFacts(this.candidateFacts, call, failure, absent.Place, absent.Object);
-            return this.RecordSelection(call, failure); // The selection's one guard (R7-E4 ruling 6, D2).
+            this.RecordSelection(call, failure); // The selection's one guard (R7-E4 ruling 6, D2).
+            if (records)
+            {
+                this.RestOnPart(absent.Place, call);
+            }
+
+            return null;
         }
 
         var argumentCount = PartCount(call);

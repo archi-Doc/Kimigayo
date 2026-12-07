@@ -142,7 +142,7 @@ public sealed partial class Binding
         plan.Call = this.BindSelectedRequirement(binary, plan.Call, [binary.Left, binary.Right], self, requirement.Contract, requirement.Symbol, null, scope);
         plan.Active = this.CallOf(plan.Call) is not null;
         // A compound assignment's route gives its result; BindBinary completes the assignment at its destination (CompleteRoutedUpdate).
-        result = plan.Active ? plan.Call.BoundType : null;
+        result = plan.Active ? HirTables.TypeOf(plan.Call) : null;
         if (!compound)
         {
             Complete(binary, result);
@@ -233,7 +233,7 @@ public sealed partial class Binding
         var requirement = selected.Contract!.MembersByName["negated"][0];
         plan.Call = this.BindSelectedRequirement(unary, plan.Call, [unary.Operand], self, requirement.Contract, requirement.Symbol, null, scope);
         plan.Active = this.CallOf(plan.Call) is not null;
-        result = Complete(unary, plan.Active ? plan.Call.BoundType : null);
+        result = Complete(unary, plan.Active ? HirTables.TypeOf(plan.Call) : null);
         return true;
     }
 

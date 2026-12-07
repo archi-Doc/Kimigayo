@@ -69,7 +69,7 @@ public sealed partial class Binding
             var original = function.IsVirtual ? function : this.virtualOverrides.GetValueOrDefault(function).Slot.Original;
             var bounded = original is not null && this.virtualEffectBounds.GetValueOrDefault(original) is not null;
 
-            if (bounded && function.BoundSymbol is { } symbol && function.BindingFailure == BindingFailure.None)
+            if (bounded && HirTables.Symbol(function) is { } symbol && function.BindingFailure == BindingFailure.None)
             {
                 var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.VirtualEffectBound);
                 var code = DiagnosticCode.UnsatisfiedEffectBound_Kd;
@@ -150,7 +150,7 @@ public sealed partial class Binding
             return;
         }
 
-        var definition = this.ConstraintScope(use.Use).Function?.BoundSymbol;
+        var definition = this.ConstraintScope(use.Use).Function is { } function ? HirTables.Symbol(function) : null;
         var owner = use.Receiver == SemanticsKind.Owner && BoundClosure.Of(type) is { Receiver: not SemanticsKind.Owner };
         rows.Add(new(SourceRef.Of(use.At), code, requirement, definition, type, use.Receiver, owner, EffectRule.Confined));
     }
@@ -174,7 +174,7 @@ public sealed partial class Binding
             return !applies;
         }
 
-        var premises = this.EffectPremises(this.ConstraintScope(use.Use).Function?.BoundSymbol);
+        var premises = this.EffectPremises(this.ConstraintScope(use.Use).Function is { } function ? HirTables.Symbol(function) : null);
         var answer = this.AvailableCallableEffects(type, use.Signature, use.Receiver, premises);
         if (answer == ConstraintProof.Unknown && !this.RefusalRecorded(premises, BindingFailure.AnalysisLimit))
         {

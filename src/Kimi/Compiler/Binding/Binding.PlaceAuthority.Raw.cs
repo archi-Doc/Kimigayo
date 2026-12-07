@@ -112,7 +112,7 @@ public sealed partial class Binding
             var step = this.NextPathStep(source, out var next);
             if (field is null && selected >= 0)
             {
-                if (source is MemberAccessKoto { BoundSymbol.Property.IsStored: true } member)
+                if (source is MemberAccessKoto member && HirTables.Symbol(member) is { Property.IsStored: true })
                 {
                     field = member;
                 }
@@ -137,7 +137,7 @@ public sealed partial class Binding
             {
                 // Read once at the Place (the owner's O-385 (a)): a `let` region of its body as its value (PLAN G492-a (ii)).
                 var origin = reached.Origin is { } layer ? this.RegionValueAtUse(layer, place) : null;
-                return reached with { Origin = origin, Field = field, Stored = StoredPart(field?.BoundSymbol?.Type, positions[..Math.Max(selected, 0)]) };
+                return reached with { Origin = origin, Field = field, Stored = StoredPart((field is null ? null : HirTables.Symbol(field))?.Type, positions[..Math.Max(selected, 0)]) };
             }
 
             source = next;
@@ -156,17 +156,17 @@ public sealed partial class Binding
     {
         switch (step)
         {
-            case PathStep.Follow when next.BoundType is { Kind: BoundTypeKind.Semantics } followed && IsBorrow(followed.Semantics):
+            case PathStep.Follow when HirTables.TypeOf(next) is { Kind: BoundTypeKind.Semantics } followed && IsBorrow(followed.Semantics):
                 return this.Dereferenced(followed);
-            case PathStep.PairFollow or PathStep.RawFollow when next.BoundType is { } layer:
+            case PathStep.PairFollow or PathStep.RawFollow when HirTables.TypeOf(next) is { } layer:
                 return this.Reached(layer);
-            case PathStep.UserIndex when this.IndexerCall(source, exclusive: false)?.BoundType is { } element:
+            case PathStep.UserIndex when this.IndexerCall(source, exclusive: false) is { } call && HirTables.TypeOf(call) is { } element:
                 return this.Reached(element);
-            case PathStep.SliceElement when (this.CollectionBelowLayers(next, next.BoundType) ?? next.BoundType) is { } slice:
+            case PathStep.SliceElement when (this.CollectionBelowLayers(next, HirTables.TypeOf(next)) ?? HirTables.TypeOf(next)) is { } slice:
                 return this.Dereferenced(slice);
-            case PathStep.Receiver when source.BoundSymbol is { } receiver:
+            case PathStep.Receiver when HirTables.Symbol(source) is { } receiver:
                 return new(false, this.ReceiverOrigin(receiver));
-            case PathStep.Member or PathStep.BorrowedElement or PathStep.InlinePart when this.InnermostLayer(next.BoundType) is { } layer:
+            case PathStep.Member or PathStep.BorrowedElement or PathStep.InlinePart when this.InnermostLayer(HirTables.TypeOf(next)) is { } layer:
                 return this.Reached(layer);
             case PathStep.Follow or PathStep.BorrowedElement or PathStep.ArrayElement or PathStep.Member or PathStep.InlinePart:
                 return null;

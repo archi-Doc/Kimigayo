@@ -101,7 +101,7 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
         }
 
         var limit = function.NameBoundaryIndex < 0 ? function.Parameters.Count : function.NameBoundaryIndex;
-        var receiver = function.BoundSymbol?.ReceiverIndex ?? -1;
+        var receiver = HirTables.Symbol(function)?.ReceiverIndex ?? -1;
         return limit - (receiver >= 0 && receiver < limit ? 1 : 0);
     }
 }

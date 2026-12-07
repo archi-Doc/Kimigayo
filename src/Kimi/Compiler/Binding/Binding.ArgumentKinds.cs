@@ -104,7 +104,7 @@ public sealed partial class Binding
     // against the expected Type, checked at each candidate's Type first (FitChecked; IsCheckedCall), and a Function or Reference one
     // that 10.5.4 checks by its header or at S; a Join keeps its own rows (FitArgument, CompleteAtSelectedParameters).
     private static bool Awaits(Koto core, KindRecord record)
-        => (record.Relation & CallRelation.Awaits) != 0 && core.BoundType is null && core.BindingFailure == BindingFailure.None;
+        => (record.Relation & CallRelation.Awaits) != 0 && HirTables.TypeOf(core) is null && core.BindingFailure == BindingFailure.None;
 
     // SPEC 10.5.1: the kind a part's form gives it: an unfitted literal, a Tuple, array or Dictionary literal or mixed range, an anonymous
     // function, a contextual Case, or Typed. A Join, a Call, a Reference and a Literal control-flow part are their producers' records instead
@@ -148,7 +148,7 @@ public sealed partial class Binding
     {
         part = PartCore(part);
         var kind = ClassifyPart(part);
-        if (kind is PartKind.Literal or PartKind.Aggregate || part.BoundType is not null)
+        if (kind is PartKind.Literal or PartKind.Aggregate || HirTables.TypeOf(part) is not null)
         {
             return kind;
         }
@@ -171,7 +171,7 @@ public sealed partial class Binding
     // it at step 2's Type (BindStepThree); a Case's payloads are prepared there (PreparePayloads). Elsewhere no form is classified.
     private bool AwaitsCallAtResult(Koto node, BindingScope scope, BoundType? expected)
     {
-        if (expected is not null || node.BindingState != BindingState.Unvisited)
+        if (expected is not null || HirTables.State(node) != BindingState.Unvisited)
         {
             return false;
         }
@@ -250,9 +250,9 @@ public sealed partial class Binding
     {
         ref var record = ref this.PartRecord(part);
         record = record with { Relation = record.Relation & ~CallRelation.Awaits };
-        if (KotoHelper.UnwrapParentheses(part) is { BoundType: null } failed && this.FailureReported(failed))
+        if (KotoHelper.UnwrapParentheses(part) is { } failed && HirTables.TypeOf(failed) is null && this.FailureReported(failed))
         {
-            failed.BindingState = BindingState.Invalid;
+            HirTables.WriteState(failed, BindingState.Invalid);
         }
     }
 
@@ -357,6 +357,15 @@ public sealed partial class Binding
         this.RecordPart(join, PartKind.Join);
         return true;
     }
+
+    // SPEC 4.3.1 Places, 10.5.1, 14.9.2 steps 1-2 (R7-M221): whether a decider judges a join's places, so that the join is never its
+    // whole's root: at a classified position (AtClassifiedPosition: its call's argument probe, or a result target that decides later
+    // reads its parts), or classified by its call (its Join record, ClassifiedByCall's or ConflictWaits', kept once the call selects:
+    // the selection judged the slot's places whole, WholeEvidence, or fixes them, step 1), as where DecideTaken decides a join whose
+    // only waiting parts were callables the take completed outside the probe (R7-M197). Until U4-J (R7-I2 d2 U34), a join under the
+    // probe that is not its control flow decides without waiting, and no decider judges its places (u4-tup's open class 1).
+    private bool JudgedByDecider(Koto join)
+        => this.AtClassifiedPosition(join, CallableTarget(join)) || this.RecordedPart(join).Kind == PartKind.Join;
 
     // SPEC 10.5.1, 12.3, 14.9.2: the default of a Literal part; a control-flow one takes its first literal source's, which every other
     // source must fit once it applies.
@@ -497,7 +506,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (KotoHelper.UnwrapParentheses(part) is not { BindingState: BindingState.Resolved, BoundSymbol: { Kind: BindingSymbolKind.Function } item })
+        if (KotoHelper.UnwrapParentheses(part) is not { } argument || HirTables.State(argument) != BindingState.Resolved || HirTables.Symbol(argument) is not { Kind: BindingSymbolKind.Function } item)
         {
             return false;
         }
@@ -703,7 +712,7 @@ public sealed partial class Binding
         }
 
         var syntax = KotoHelper.UnwrapParentheses(boundary);
-        return IsLiteralOnlyPosition(syntax) || syntax.BoundType is not { } actual ? null : this.ReadTypeReferent(actual, syntax) ?? actual;
+        return IsLiteralOnlyPosition(syntax) || HirTables.TypeOf(syntax) is not { } actual ? null : this.ReadTypeReferent(actual, syntax) ?? actual;
     }
 
     // A literal-only boundary beside a typed one: that boundary's integer Type, or its T for FromEnd<T>, else i32 (SPEC 4.6.2).

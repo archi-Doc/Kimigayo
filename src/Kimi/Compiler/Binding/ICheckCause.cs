@@ -19,7 +19,8 @@ namespace Kimi.Compiler;
 // prologue, where the derived uses resting on it are settled (DECISIONS BU-76): a Type node by the Definition deadline, a limit when the
 // prologue fails it (OCC-X limits, then the summaries' sites; the loop publishes each once), after the erasure that holds a cause ran
 // in body binding (FailOwnedConversion's only caller is RecordMismatch); a refused analysis's node where an answer resting on it is
-// no longer combined (EndProof).
+// no longer combined (EndProof) or where an ancestor conformance's own judgment fails on it in its refinement's verdict scope
+// (Binding.FailOnLimit).
 // Must not publish a record itself or decide a proof.
 internal interface ICheckCause
 {

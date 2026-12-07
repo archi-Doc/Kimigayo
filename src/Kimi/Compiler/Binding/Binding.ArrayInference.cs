@@ -77,7 +77,7 @@ public sealed partial class Binding
             shape = ArrayShapeSyntax(array.ElementType);
         }
 
-        return IsArrayHole(shape) && shape.BindingState == BindingState.Invalid ? shape : null;
+        return IsArrayHole(shape) && HirTables.State(shape) == BindingState.Invalid ? shape : null;
     }
 
     private BoundType? BindArrayFill(ArrayLiteralKoto fill, BindingScope scope, BoundType? expected)
@@ -94,8 +94,8 @@ public sealed partial class Binding
         {
             // A failed element or length explains the fill (SPEC 23.1.2); a length syntax that binds but is no length keeps
             // the formation failure.
-            var failed = element is null && fill.Elements[0].BindingState != BindingState.Resolved ? fill.Elements[0]
-                : length is null && fill.FillLength!.BindingState != BindingState.Resolved ? fill.FillLength : null;
+            var failed = element is null && HirTables.State(fill.Elements[0]) != BindingState.Resolved ? fill.Elements[0]
+                : length is null && HirTables.State(fill.FillLength!) != BindingState.Resolved ? fill.FillLength : null;
             return failed is not null ? this.CompleteDependent(fill, failed) : this.Fail(fill, BindingFailure.InvalidTypeFormation);
         }
 

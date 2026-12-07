@@ -10,7 +10,7 @@ public sealed partial class Binding
 
     internal static BoundAccessor Accessor(PropertyAccessorKoto syntax)
     {
-        var property = ((PropertyKoto)syntax.Parent!).BoundSymbol!.Property!;
+        var property = HirTables.Symbol((PropertyKoto)syntax.Parent!)!.Property!;
         return syntax.AccessorKind == PropertyAccessorKind.Get ? property.Getter : property.Setter;
     }
 
@@ -75,7 +75,7 @@ public sealed partial class Binding
 
         accessor.SignatureSymbol.Scope = property.Symbol.Scope;
         accessor.SignatureSymbol.Type = null;
-        syntax.BoundSymbol = accessor.SignatureSymbol;
+        HirTables.WriteSymbol(syntax, accessor.SignatureSymbol);
         if (syntax.ReceiverType is not null || (!accessor.IsStandard && property.Symbol.Scope.Owner is StructKoto or ContractKoto))
         {
             if (accessor.SelfSymbol is null || !ReferenceEquals(accessor.SelfSymbol.Declaration, syntax))
@@ -157,7 +157,7 @@ public sealed partial class Binding
         }
         else if (property.Symbol.Scope.Owner is StructKoto or ContractKoto)
         {
-            var self = this.DeclarationSelf(property.Symbol.Scope.Owner.BoundSymbol!);
+            var self = this.DeclarationSelf(HirTables.Symbol(property.Symbol.Scope.Owner)!);
             accessor.Receiver = this.types.Intern(BoundTypeKind.Semantics, null, accessor.Kind == PropertyAccessorKind.Get ? SemanticsKind.Ref : SemanticsKind.Uniq, [self], origin: this.OriginAtom(syntax, OriginKind.Input, 0));
         }
 
@@ -205,9 +205,9 @@ public sealed partial class Binding
         accessor.Result = syntax!.ReturnType is { } result ? this.BindType(result, scope) : accessor.Kind == PropertyAccessorKind.Get ? property.Type : BoundType.Unit;
         accessor.SignatureSymbol!.Type = accessor.Result;
         this.CompleteOriginDeclaration(this.originDeclarations.GetValueOrDefault(syntax));
-        accessor.Receiver = syntax.ReceiverType?.BoundType ?? accessor.Receiver;
-        accessor.Input = syntax.ValueType?.BoundType ?? accessor.Input;
-        accessor.Result = syntax.ReturnType?.BoundType ?? accessor.Result;
+        accessor.Receiver = (syntax.ReceiverType is null ? null : HirTables.TypeOf(syntax.ReceiverType)) ?? accessor.Receiver;
+        accessor.Input = (syntax.ValueType is null ? null : HirTables.TypeOf(syntax.ValueType)) ?? accessor.Input;
+        accessor.Result = (syntax.ReturnType is null ? null : HirTables.TypeOf(syntax.ReturnType)) ?? accessor.Result;
         accessor.SignatureSymbol.Type = accessor.Result;
         if (accessor.SelfSymbol is { } self)
         {
@@ -271,12 +271,12 @@ public sealed partial class Binding
             var use = this.projectionUses[i];
             var declaration = PropertySignatureOwner(use.Use);
             var syntax = declaration as PropertyKoto ?? declaration?.Parent as PropertyKoto;
-            if (syntax?.BoundSymbol?.Property is not { } property)
+            if (syntax is null || HirTables.Symbol(syntax)?.Property is not { } property)
             {
                 continue;
             }
 
-            var domain = syntax.IsContractRequirement ? property.Symbol.Scope.Owner.BoundSymbol! : declaration!.BoundSymbol!;
+            var domain = syntax.IsContractRequirement ? HirTables.Symbol(property.Symbol.Scope.Owner)! : HirTables.Symbol(declaration!)!;
             if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, domain) is { } inaccessible)
             {
                 this.RecordAccess(declaration!, inaccessible, use.Use);
@@ -287,14 +287,14 @@ public sealed partial class Binding
 
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is not PropertyKoto syntax || syntax.BoundSymbol?.Property is not { } property)
+            if (this.nodes[i] is not PropertyKoto syntax || HirTables.Symbol(syntax)?.Property is not { } property)
             {
                 continue;
             }
 
             // The header/storage Type belongs to the Property domain even when
             // every accessor has narrower access. Requirements inherit the Contract domain.
-            var domain = syntax.IsContractRequirement ? property.Symbol.Scope.Owner.BoundSymbol! : property.Symbol;
+            var domain = syntax.IsContractRequirement ? HirTables.Symbol(property.Symbol.Scope.Owner)! : property.Symbol;
             if (property.Type is { } type && this.InaccessibleType(type, domain, domain) is { } inaccessible)
             {
                 this.RecordAccess(syntax, inaccessible, syntax.TypeKoto); // An inferred Type is checked as a written one, at the Property.
@@ -314,8 +314,8 @@ public sealed partial class Binding
             // SPEC 23.1.2: an accessor's own declaration Error explains the Property's failed verification; a second record at
             // the Property would restate it. Every other failure is the Property's own problem.
             var explainedByAccessor = proof == ConstraintProof.Error &&
-                ((property.Getter.Declaration is { } getter && (getter.BindingState == BindingState.Invalid || this.HasUnresolvedPrerequisite(getter))) ||
-                (property.Setter.Declaration is { } setter && (setter.BindingState == BindingState.Invalid || this.HasUnresolvedPrerequisite(setter))));
+                ((property.Getter.Declaration is { } getter && (HirTables.State(getter) == BindingState.Invalid || this.HasUnresolvedPrerequisite(getter))) ||
+                (property.Setter.Declaration is { } setter && (HirTables.State(setter) == BindingState.Invalid || this.HasUnresolvedPrerequisite(setter))));
             if (proof != ConstraintProof.Proven && !explainedByAccessor)
             {
                 this.RequireConstraint(syntax, proof, mode, this.ConformanceDiagnosticCause(property.Symbol.Scope.Owner));
@@ -332,7 +332,7 @@ public sealed partial class Binding
 
         var property = accessor.Property;
         var syntax = accessor.Declaration;
-        if (syntax?.BindingState == BindingState.Invalid)
+        if (syntax is not null && HirTables.State(syntax) == BindingState.Invalid)
         {
             return ConstraintProof.Error;
         }
@@ -352,7 +352,7 @@ public sealed partial class Binding
         if (!accessor.IsStandard && (syntax?.ReceiverType is null || accessor.Receiver is not null))
         {
             if (owner is StructKoto or ContractKoto
-                ? !this.IsReceiverType(accessor.Receiver, owner.BoundSymbol!)
+                ? !this.IsReceiverType(accessor.Receiver, HirTables.Symbol(owner)!)
                 : accessor.Receiver is not null)
             {
                 this.Fail(syntax!, BindingFailure.InvalidTypeFormation);
@@ -435,7 +435,7 @@ public sealed partial class Binding
             return ConstraintProof.Error;
         }
 
-        var domain = property.Declaration.IsContractRequirement ? property.Symbol.Scope.Owner.BoundSymbol! : accessor.SignatureSymbol!;
+        var domain = property.Declaration.IsContractRequirement ? HirTables.Symbol(property.Symbol.Scope.Owner)! : accessor.SignatureSymbol!;
         // SPEC 9.4.4: each accessor component is its own part (one problem each).
         var exposed = false;
         if (this.InaccessibleType(accessor.Result, domain, domain) is { } result)
@@ -501,7 +501,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var owner = accessor.Property.Symbol.Scope.Owner.BoundSymbol!;
+        var owner = HirTables.Symbol(accessor.Property.Symbol.Scope.Owner)!;
         var shaped = this.types.Intern(BoundTypeKind.Semantics, null, accessor.Kind == PropertyAccessorKind.Get ? SemanticsKind.Ref : SemanticsKind.Uniq, [this.DeclarationSelf(owner)], origin: this.OriginAtom(declaration, OriginKind.Input, 0));
         var required = declaringType is null ? shaped : this.MemberType(shaped, declaringType);
         if (required is null || !this.AdaptInput(receiver, FixedPattern.Open(required), actual, scope, path, declaringType, out _, out _, out _, explicitBorrow: explicitBorrow, receiver: true))
@@ -520,9 +520,9 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            this.Snapshots.Add(new(node, HirTables.Meaning(node), node.BoundSymbol, node.BindingState, node.BindingFailure, binding.UnlinkProblems(node)));
+            this.Snapshots.Add(new(node, HirTables.Meaning(node), HirTables.Symbol(node), HirTables.State(node), node.BindingFailure, binding.UnlinkProblems(node)));
             HirTables.WriteMeaning(node, null);
-            node.BindingState = BindingState.Unvisited;
+            HirTables.WriteState(node, BindingState.Unvisited);
             node.BindingFailure = BindingFailure.None;
             node.VisitChildren(this);
         }
@@ -533,8 +533,8 @@ public sealed partial class Binding
             {
                 var saved = this.Snapshots[i];
                 HirTables.WriteMeaning(saved.Node, saved.Meaning);
-                saved.Node.BoundSymbol = saved.Symbol;
-                saved.Node.BindingState = saved.State;
+                HirTables.WriteSymbol(saved.Node, saved.Symbol);
+                HirTables.WriteState(saved.Node, saved.State);
                 saved.Node.BindingFailure = saved.Failure;
                 binding.RestoreProblems(saved.Node, saved.Problems);
             }

@@ -132,7 +132,7 @@ public sealed class MirAnalysisTest
         func updated()
             var x = 1
             let r = x@ref
-            x++
+            x += 1
             inspect(r)
         func increment(x: uniq/i32) -> i32
             x@follow += 1
@@ -231,10 +231,10 @@ public sealed class MirAnalysisTest
     {
         var program = new MirProgram();
         var site = new SourceRef(0, 5);
-        program.Report(site);
+        program.Report(site, DiagnosticCode.Unsupported_Kd);
         program.Report(site, DiagnosticCode.Unsupported_Kd, MirRecordClass.Collection);
         program.Problems.Add(MirProblem.WithoutBody(DiagnosticCode.Unsupported_Kd, Moved, site));
-        program.Report(site);
+        program.Report(site, DiagnosticCode.Unsupported_Kd);
         program.Report(site, DiagnosticCode.Unsupported_Kd, MirRecordClass.Collection);
         Assert.Equal(
             [
@@ -290,7 +290,7 @@ public sealed class MirAnalysisTest
         var construction = new MirProblem(DiagnosticCode.Unsupported_Kd, DiagnosticRequirement.ControlFlow, site, (int)MirRecordClass.Construction, MirProblem.NoBodyViews);
         var collection = construction with { Body = (int)MirRecordClass.Collection };
         report.Begin((int)MirRecordClass.Collection);
-        program.Report(site);
+        program.Report(site, DiagnosticCode.Unsupported_Kd);
         program.Report(site, DiagnosticCode.Unsupported_Kd, MirRecordClass.Collection);
         report.Drop();
         Assert.Equal([construction], report.All.ToArray());
@@ -451,7 +451,7 @@ public sealed class MirAnalysisTest
     public void AMergedRecordKeepsItsClass()
     {
         var (program, site, limit) = (new MirProgram(), new SourceRef(0, 5), DiagnosticRequirement.Ownership(OwnershipRequirement.Unsupported));
-        program.Report(site);
+        program.Report(site, DiagnosticCode.Unsupported_Kd);
         program.Problems.Add(new(DiagnosticCode.Unsupported_Kd, limit, site, 0, 0b01));
         program.Report(site, DiagnosticCode.Unsupported_Kd, MirRecordClass.Collection);
         Assert.Equal(
@@ -497,7 +497,7 @@ public sealed class MirAnalysisTest
         program.Problems.Add(new(DiagnosticCode.UnsatisfiedOriginRelation_Kd, relation, new(0, 5), 1, 0b01));
         program.Problems.Add(new(DiagnosticCode.UnsatisfiedOriginRelation_Kd, relation, new(0, 6), 0, 0b01));
         program.Problems.Add(new(DiagnosticCode.UnsatisfiedOriginRelation_Kd, relation, new(0, 5), 1, 0b10, equality));
-        program.Report(new(0, 5));
+        program.Report(new(0, 5), DiagnosticCode.Unsupported_Kd);
         program.Problems.Add(new(DiagnosticCode.Unsupported_Kd, limit, new(0, 5), 0, 0b01));
         Assert.Equal(
             [(equality, 0), (default, 1), (default, 0), (default, 0), (default, 0)],

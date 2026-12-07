@@ -60,7 +60,7 @@ public sealed partial class Binding
 
     private static int InputCount(Koto owner) => owner is FunctionKoto f ? f.Parameters.Count : owner is PropertyAccessorKoto ? 2 : owner is FunctionTypeKoto t ? t.Parameters is TupleTypeKoto tuple ? tuple.ElementNodes.Count : 1 : 0;
 
-    private static int InputOriginCount(Koto owner) => InputCount(owner) + (owner.BoundSymbol?.AggregateInputOrigins?.Count ?? 0);
+    private static int InputOriginCount(Koto owner) => InputCount(owner) + (HirTables.Symbol(owner)?.AggregateInputOrigins?.Count ?? 0);
 
     private static Koto? InputType(Koto owner, int index) => owner is FunctionKoto f ? f.Parameters[index].Type : owner is PropertyAccessorKoto a ? index == 0 ? a.ReceiverType : a.ValueType : owner is FunctionTypeKoto t ? t.Parameters is TupleTypeKoto tuple ? tuple.ElementNodes[index] : t.Parameters : null;
 
@@ -145,7 +145,7 @@ public sealed partial class Binding
     private BoundType? BoundInputType(Koto owner, int index)
         => ReferenceEquals(owner, this.closureHeader) && InputType(owner, index) is SyntaxFormKoto { Akind: KotoKind.InferredType }
             ? this.closureHeaderInputs!.Components[index]
-            : owner is PropertyAccessorKoto accessor ? index == 0 ? Accessor(accessor).Receiver : Accessor(accessor).Input : InputType(owner, index)?.BoundType;
+            : owner is PropertyAccessorKoto accessor ? index == 0 ? Accessor(accessor).Receiver : Accessor(accessor).Input : InputType(owner, index) is { } inputType ? HirTables.TypeOf(inputType) : null;
 
     private TypeBindingContext TypeContext(Koto syntax, BindingScope scope)
     {
@@ -236,10 +236,10 @@ public sealed partial class Binding
 
             if (SelectedOrigin(use, ref carrier, out _) is { } origin)
             {
-                return this.UnmergedSelection(origin, use, use.BoundSymbol);
+                return this.UnmergedSelection(origin, use, HirTables.Symbol(use));
             }
 
-            if (use.BoundSymbol is { Slot: ReceiverSlot } receiver)
+            if (HirTables.Symbol(use) is { Slot: ReceiverSlot } receiver)
             {
                 return this.ReceiverOrigin(receiver); // SPEC 5.7, 15.2.1: in a constructor or drop, `self` is the receiver's Origin.
             }
@@ -248,7 +248,7 @@ public sealed partial class Binding
             return null;
         }
 
-        this.Record(use, BindingFailure.MissingOrigin, [], unresolved: true);
+        this.RecordPending(use, BindingFailure.MissingOrigin, []);
         return null;
     }
 
@@ -308,10 +308,11 @@ public sealed partial class Binding
                 else if (result is not null)
                 {
                     // The limit decides before the writes, so a rejected projection leaves no Origin on its target.
-                    result = this.UnmergedSelection(result, syntax, input.BoundSymbol);
+                    result = this.UnmergedSelection(result, syntax, HirTables.Symbol(input));
                     if (result is not null)
                     {
-                        input.BindingState = target.BindingState = BindingState.Resolved;
+                        HirTables.WriteState(target, BindingState.Resolved);
+                        HirTables.WriteState(input, BindingState.Resolved);
                         HirTables.WriteMeaning(target, result);
                     }
                 }
@@ -326,7 +327,7 @@ public sealed partial class Binding
         if (result is not null)
         {
             result = this.SlotAtUse(result, syntax);
-            syntax.BindingState = BindingState.Resolved;
+            HirTables.WriteState(syntax, BindingState.Resolved);
             HirTables.WriteMeaning(syntax, result);
         }
 
@@ -401,7 +402,7 @@ public sealed partial class Binding
 
             if (visibleSet is not null)
             {
-                if (OriginOwner(visibleSet) is { } setOwner && !ReferenceEquals(setOwner, owner) && setOwner.BoundSymbol is { } setLocal)
+                if (OriginOwner(visibleSet) is { } setOwner && !ReferenceEquals(setOwner, owner) && HirTables.Symbol(setOwner) is { } setLocal)
                 {
                     this.QueryValueType(setLocal);
                 }
@@ -431,7 +432,7 @@ public sealed partial class Binding
                     var nameNode = use is MemberAccessKoto member ? member.Left : use;
                     if (current.Values.TryGetValue(name, out var parameter))
                     {
-                        nameNode.BoundSymbol = parameter;
+                        HirTables.WriteSymbol(nameNode, parameter);
                     }
 
                     carrier = this.BoundInputType(current.Owner, i) ?? (InputType(current.Owner, i) is { } syntax ? this.BindType(syntax, current) : null);
@@ -448,7 +449,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                (use is MemberAccessKoto member ? member.Left : use).BoundSymbol = symbol;
+                HirTables.WriteSymbol(use is MemberAccessKoto member ? member.Left : use, symbol);
                 if (!ReferenceEquals(symbol.Declaration, owner))
                 {
                     this.QueryValueType(symbol);
@@ -496,7 +497,7 @@ public sealed partial class Binding
         if (aggregateSlot >= 0 && context.Position == TypePosition.Parameter &&
             context.Owner is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto)
         {
-            var slots = context.Owner.BoundSymbol!.AggregateInputOrigins ??= new();
+            var slots = HirTables.Symbol(context.Owner)!.AggregateInputOrigins ??= new();
             foreach (var slot in slots)
             {
                 if (ReferenceEquals(slot.Occurrence, use) && slot.TargetSlot == aggregateSlot)

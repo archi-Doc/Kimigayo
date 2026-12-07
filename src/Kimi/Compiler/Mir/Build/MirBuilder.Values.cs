@@ -130,13 +130,13 @@ internal sealed partial class MirBuilder
                 this.Aggregate(destination, node, TypeOf(node));
                 break;
             case HirOp.Assign or HirOp.CompoundAssign when HirTables.Op(Designated(Child(node))) == HirOp.Error: // Its target Place's error.
-                this.DerivedWrite(node, destination);
+                this.DerivedWrite((BinaryKoto)node, destination);
                 break;
             case HirOp.Assign:
                 this.Replace(destination, (BinaryKoto)node);
                 break;
             case HirOp.CompoundAssign:
-                this.Update(destination, node);
+                this.Update(destination, (BinaryKoto)node);
                 break;
             case HirOp.Index when HirTables.PlaceOf(node).Kind == HirPlaceKind.Value: // A built-in range selection.
                 this.Slice(destination, (IndexKoto)node);
@@ -183,17 +183,21 @@ internal sealed partial class MirBuilder
 
     // A node's value as an Adjust takes it (plan: Adjust to operand; the column's, or an update getter's plan row, DECISIONS R4-M109): a
     // literal as its constant, another value through a temp, a Place, or a value held in a temp, as Acquire takes it for the expected Type,
-    // a call's input as the call's (input, Reserved), a value the acquisition forms in the place given (into) where it has that Type. An
-    // input the call takes as a pair layer, exclusive only by case, reserves where it is acquired (reserves, MirCases.Reserves) and has no
-    // preparation path (A3 E13 (4)).
+    // a call's input as the call's (InputTake.Prepared, Reserved), a value the acquisition forms in the place given (into) where it has
+    // that Type. An input the call takes as a pair layer, exclusive only by case, reserves where it is acquired (InputTake.ByCase,
+    // MirCases.Reserves) and has no preparation path (A3 E13 (4)).
     private MirOperand OperandAt(Koto node, HirAdjust adjust, BoundType? expected, bool input, MirPlace? into)
     {
-        var reserves = input && MirCases.Reserves(this.body, expected ?? KnownType(node));
-        input = Reserved(input, node, adjust, expected);
-        reserves |= input;
+        var byCase = input && MirCases.Reserves(this.body, expected ?? KnownType(node));
+        var take = (Reserved(input, node, adjust, expected), byCase) switch
+        {
+            (true, _) => InputTake.Prepared,
+            (_, true) => InputTake.ByCase,
+            _ => InputTake.None,
+        };
         if (InPlace(adjust))
         {
-            return HirTables.Op(node) == HirOp.Literal ? this.Literal(node) : MirOperand.Move(this.Value(node, into, reserves, expected));
+            return HirTables.Op(node) == HirOp.Literal ? this.Literal(node) : MirOperand.Move(this.ValueAt(node, into, take != InputTake.None, expected));
         }
 
         if (adjust.Acquire == HirAcquire.Unset)
@@ -216,7 +220,7 @@ internal sealed partial class MirBuilder
             return MirOperand.Move(this.Invariant(node, expected));
         }
 
-        return this.Take(node, adjust, expected, input, reserves, into);
+        return this.Take(node, adjust, expected, take, into);
     }
 
     // SPEC 3.2, 4.3.1, 4.3.3, 6.6, 12.4.1: a Tuple, a fixed array, an Array or an enum Case value from its operands in order, an enum's

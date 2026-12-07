@@ -23,7 +23,7 @@ public sealed partial class Binding
     internal bool IsVerifiedLengthObligation(BindingObligation obligation)
     {
         if (obligation is not { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.Instantiation, Length: { } length } ||
-            obligation.Use.BindingState != BindingState.Resolved || obligation.Use.BoundType is not { IsInteger: true })
+            HirTables.State(obligation.Use) != BindingState.Resolved || HirTables.TypeOf(obligation.Use) is not { IsInteger: true })
         {
             return false;
         }
@@ -40,7 +40,7 @@ public sealed partial class Binding
         {
             if (current is VariableKoto local)
             {
-                return local.InitializerKoto?.BindingState == BindingState.Resolved && local.TypeKoto?.BindingState is null or BindingState.Resolved;
+                return local.InitializerKoto is not null && HirTables.State(local.InitializerKoto) == BindingState.Resolved && (local.TypeKoto is null || HirTables.State(local.TypeKoto) == BindingState.Resolved);
             }
         }
 
@@ -81,7 +81,7 @@ public sealed partial class Binding
     private bool IsUnjudged(in BindingObligation obligation) => obligation switch
     {
         { Discharge: OriginDischarge.CallBorrows } or { Kind: BindingObligationKind.OriginOutlives, Longer: not null, Shorter: not null } => false,
-        { Length: not null } => obligation.Use.BindingState == BindingState.Resolved && !this.IsVerifiedLengthObligation(obligation),
+        { Length: not null } => HirTables.State(obligation.Use) == BindingState.Resolved && !this.IsVerifiedLengthObligation(obligation),
         { Kind: BindingObligationKind.OriginInference } => LocalBound(obligation.Use) && !this.IsVerifiedOriginObligation(obligation),
         _ => true,
     };

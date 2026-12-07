@@ -15,7 +15,7 @@ public sealed partial class Binding
             : this.CompilerRequirementTarget(selected, self);
 
     private BindingSymbol CompilerRequirementTarget(BindingSymbol selected, BoundType? self)
-        => this.BuiltinTarget(ImplTable.Builtin(self, selected.Scope.Owner.BoundSymbol)) ?? selected;
+        => this.BuiltinTarget(ImplTable.Builtin(self, HirTables.Symbol(selected.Scope.Owner))) ?? selected;
 
     // F fact 11a: the built-in target a built-in row's requirement runs (ImplTable.Builtin's Target and Composed rows), its Contract's one
     // own requirement executed by the compiler; null for another row. A built-in target exists from the first pass's

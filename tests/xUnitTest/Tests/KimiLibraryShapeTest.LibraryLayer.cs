@@ -388,6 +388,10 @@ public partial class KimiLibraryShapeTest
             ["Binding.erasureOutcomes"] = Rule.Memo,
             ["Binding.pendingAssociatedTypes"] = Rule.Memo,
             ["Binding.storageMarks"] = Rule.Memo,
+            // SameCompleteType's view-free first-layer memo (TypeIdentity.Complete), reached from MIR's borrow rows through fromEnd's kept
+            // retention reading: each row a pure fact about two Types, on which no result depends; each pass's reset empties the store
+            // (B's R3 consent, 12-06).
+            ["Binding.completeTypeIdentities"] = Rule.Memo,
 
             // Memos the reads after a Bind (MIR's, at Analyze) fill too (PLAN G949 S1-1, ruling 199 w1 (ii)): a row is a function of its key,
             // whose Types are interned and whose declarations are frozen, so a later step adds rows and never changes or drops one (an edit's

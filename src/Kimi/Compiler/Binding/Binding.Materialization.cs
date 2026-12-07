@@ -13,7 +13,7 @@ namespace Kimi.Compiler;
 // - Outputs: Materialization, U, or null where the part is no such temporary; TemporaryBorrow, the Type of its one shared borrow.
 // - Invariants: a value is an owner value of a literal form: a Tuple literal with elements, an array literal or fill, a mixed range or
 //   a Dictionary literal (IsAggregateArgument), an untyped literal or a literal-only expression (12.3); or a value join, an unbound
-//   selection, `do` or `loop` with such a source at any depth (its survey's Literal or Value) or one its call classifies by its
+//   selection, `do` or `loop` with such a source at any depth (its survey's OneValue) or one its call classifies by its
 //   aggregate or waiting results (PartKind.Join), whose value is its selected source's, every source fitted to U (one temporary at the
 //   join's position; a temporary inside a source stays the source's, 14.2.1). A join of Places and references only is no value. The
 //   part is fitted to U as at an expected U, so a misfit is its own record at U; a call's fit tests it (FitLiteral, FitComposite). A
@@ -47,7 +47,7 @@ public sealed partial class Binding
         }
 
         return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (ControlFlowExpression(core) is { } join &&
-            (this.KindOf(core) == PartKind.Join || (core.BoundType is null && this.SurveyResult(join, scope) is { Literal: true } or { Value: true })))
+            (this.KindOf(core) == PartKind.Join || (HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue)))
             ? referent : null;
     }
 }

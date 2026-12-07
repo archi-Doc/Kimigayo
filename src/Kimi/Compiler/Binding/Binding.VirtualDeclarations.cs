@@ -23,7 +23,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is not FunctionKoto { BoundSymbol: not null } function || (!function.IsVirtual && !function.IsOverride))
+            if (this.nodes[i] is not FunctionKoto function || HirTables.Symbol(function) is null || (!function.IsVirtual && !function.IsOverride))
             {
                 continue;
             }
@@ -52,9 +52,9 @@ public sealed partial class Binding
                 // original without a failure of its own (PLAN's open issue; R7-E2-5 or E5).
                 this.MarkUnresolved(function);
             }
-            else if (ReceiverShape(function.BoundSymbol!) == SemanticsKind.ObjUniq)
+            else if (ReceiverShape(HirTables.Symbol(function)!) == SemanticsKind.ObjUniq)
             {
-                this.RecordLocated(function, function.DispatchModifierSpan, unresolved: true);
+                this.RecordPending(function, BindingFailure.Unsupported, [LocatedFact(function, function.DispatchModifierSpan)]);
             }
         }
     }

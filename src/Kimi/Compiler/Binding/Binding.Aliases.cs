@@ -27,7 +27,7 @@ public sealed partial class Binding
     // ResetAliases clears every consumer before the next pass or source invalidation. Normalized Type identity carries no syntax.
     internal readonly record struct AliasImport(AliasKoto? Declaration, Koto? WrittenOrigin)
     {
-        internal BoundType? Environment => this.Declaration?.BoundType is { } target && (target.Components.Count > 0 || target.OriginArguments.Count > 0) ? target : null;
+        internal BoundType? Environment => this.Declaration is { } declaration && HirTables.TypeOf(declaration) is { } target && (target.Components.Count > 0 || target.OriginArguments.Count > 0) ? target : null;
 
         // The caller has kept the same selection and environment; only the first actual witness may be added.
         internal AliasImport MergeWitness(AliasImport other) => this with { WrittenOrigin = this.WrittenOrigin ?? other.WrittenOrigin };
@@ -72,8 +72,8 @@ public sealed partial class Binding
 
             if (this.namedAliases.TryGetValue((document, name), out var previous))
             {
-                if (!ReferenceEquals(previous.Declaration!.BoundSymbol, alias.BoundSymbol) ||
-                    !ReferenceEquals(previous.Environment, import.Environment) || previous.Declaration!.BindingState == BindingState.Invalid)
+                if (!ReferenceEquals(HirTables.Symbol(previous.Declaration!), HirTables.Symbol(alias)) ||
+                    !ReferenceEquals(previous.Environment, import.Environment) || HirTables.State(previous.Declaration!) == BindingState.Invalid)
                 {
                     this.FailDuplicate(previous.Declaration!, alias, true);
                 }
@@ -102,7 +102,7 @@ public sealed partial class Binding
     {
         foreach (var alias in this.aliases)
         {
-            if (alias.Name is not { } name || alias.BindingState != BindingState.Resolved)
+            if (alias.Name is not { } name || HirTables.State(alias) != BindingState.Resolved)
             {
                 continue;
             }
@@ -118,13 +118,13 @@ public sealed partial class Binding
                 }
 
                 found = true;
-                same |= ReferenceEquals(candidate, alias.BoundSymbol);
+                same |= ReferenceEquals(candidate, HirTables.Symbol(alias));
             }
 
             if (!found && this.ModuleReference(alias, name) is { } reference)
             {
                 found = true;
-                same = ReferenceEquals(reference, alias.BoundSymbol);
+                same = ReferenceEquals(reference, HirTables.Symbol(alias));
             }
 
             if (found && !same)
@@ -148,7 +148,7 @@ public sealed partial class Binding
     {
         if (this.aliasTargets.TryGetValue(alias, out var cached))
         {
-            return alias.BindingState == BindingState.Invalid ? null : cached;
+            return HirTables.State(alias) == BindingState.Invalid ? null : cached;
         }
 
         this.aliasTargets.Add(alias, null);
@@ -168,7 +168,7 @@ public sealed partial class Binding
 
             if (symbol?.Declaration is not DeclarationContainerKoto || (alias.Name is not null && symbol.Declaration is not GroupKoto))
             {
-                this.Record(alias, BindingFailure.InvalidTypeFormation, [], unresolved: true);
+                this.RecordPending(alias, BindingFailure.InvalidTypeFormation, []);
                 RestPendingOn(originDeclaration, alias);
                 return null;
             }
@@ -181,10 +181,10 @@ public sealed partial class Binding
                 return null;
             }
 
-            alias.BoundSymbol = symbol;
+            HirTables.WriteSymbol(alias, symbol);
             this.PublishType(alias, reference); // Before the gate (PrepareAliases): never held back.
             this.CompleteOriginDeclaration(originDeclaration);
-            reference = alias.BoundType!;
+            reference = HirTables.TypeOf(alias)!;
             if (reference.OriginArguments.Count != (symbol.Schema?.Origins.Count ?? 0) || reference.OriginArguments.Contains(null!))
             {
                 // Transitional, R7-E5 (E4c, B1): a null argument reads the alias's failed Origin clause (FailOriginClause's record at the

@@ -77,7 +77,7 @@ internal sealed partial class TyCtxt
     // SPEC 8.6.1: the Contract that declares a requirement, also of a built-in target, which keeps its requirement's declaration and scope
     // (Binding.PrepareBuiltinTargets): the Contract whose mapping a comparison shim and whose operation an arithmetic shim runs, and whose
     // requirement a compiler function's call of a user witness names (DECISIONS R5-M126; PLAN G157 (16)).
-    internal static BindingSymbol Contract(BindingSymbol requirement) => requirement.Scope.Owner is ContractKoto { BoundSymbol: { } contract }
+    internal static BindingSymbol Contract(BindingSymbol requirement) => requirement.Scope.Owner is ContractKoto declared && HirTables.Symbol(declared) is { } contract
         ? contract : throw new InvalidOperationException($"{requirement.Name} is not a requirement.");
 
     // SPEC 8.6.1: a shim's Contract (Binding.PrepareBuiltinTargets) by its lang item, which names what the shim runs: Equatable's or
@@ -216,7 +216,7 @@ internal sealed partial class TyCtxt
             origins[i] = binding.WitnessOrigin(origin, binder, subst.Origins, subst.Inputs);
         }
 
-        var accessor = binding.AccessorFunction(property.Implementation).BoundSymbol!;
+        var accessor = HirTables.Symbol(binding.AccessorFunction(property.Implementation))!;
         var at = property.Origins.Count;
         return Body(accessor, this.Intern(accessor, null, witness.Declaring, [], [], origins[..at], origins[at..]));
     }

@@ -25,91 +25,107 @@ fn counters @11
   _3: isize arg i @18
   _4: i32 var mut count @21 s1
   _5: i32 var before @24 s1
-  _6: uniq/i32 temp @26 s1
-  _7: i32 var after @28 s1
-  _8: uniq/i32 temp @30 s1
-  _9: () temp @32 s1
-  _10: i32 temp @36 s1
-  _11: uniq/i32 temp @32 s1
-  _12: () temp @37 s1
-  _13: i32 temp @41 s1
-  _14: ref/[3 of i32] temp @38 s1
-  _15: isize temp @38 s1
-  _16: uniq/i32 temp @37 s1
-  _17: () temp @42 s1
-  _18: i32 temp (Assigned) @43 s1
-  _19: ref/[3 of i32] temp @43 s1
-  _20: isize temp @43 s1
-  _21: i32 temp @48 s1
-  _22: uniq/i32 temp @48 s1
-  _23: i32 temp (Result) @11
+  _6: () temp @27 s1
+  _7: uniq/i32 temp @27 s1
+  _8: () temp @30 s1
+  _9: uniq/i32 temp @30 s1
+  _10: i32 var after @33 s1
+  _11: () temp @36 s1
+  _12: i32 temp @40 s1
+  _13: uniq/i32 temp @36 s1
+  _14: () temp @41 s1
+  _15: i32 temp @45 s1
+  _16: ref/[3 of i32] temp @42 s1
+  _17: isize temp @42 s1
+  _18: uniq/i32 temp @41 s1
+  _19: () temp @46 s1
+  _20: i32 temp (Assigned) @47 s1
+  _21: ref/[3 of i32] temp @47 s1
+  _22: isize temp @47 s1
+  _23: i32 var level @51 s1
+  _24: () temp @56 s1
+  _25: uniq/i32 temp @56 s1
+  _26: i32 temp @62 s1
+  _27: i32 temp (Result) @11
   s1: lexical in s0 @20
   bb0:
       StorageLive(_4) @21 s1
     * _4 = const 0_i32 @23 s1
       StorageLive(_5) @24 s1
-      StorageLive(_6) @26 s1
-    * _6 = &uniq two-phase _4: uniq/i32 @26 s1
-      _5 = copy (*_6) @26 s1
-      (*_6) = Add(copy (*_6), const 1_i32) @26 s1
-      StorageDead(_6) @26 s1
-      StorageLive(_7) @28 s1
+    * _5 = copy _4 @26 s1
+      StorageLive(_6) @27 s1
+      StorageLive(_7) @27 s1
+    * _7 = &uniq two-phase _4: uniq/i32 @27 s1
+      (*_7) = Add(copy (*_7), const 1_i32) @27 s1
+      _6 = const () @27 s1
+      StorageDead(_7) @27 s1
+      StorageDead(_6) @27 s1
       StorageLive(_8) @30 s1
-    * _8 = &uniq two-phase _4: uniq/i32 @30 s1
-      (*_8) = Add(copy (*_8), const 1_i32) @30 s1
-      _7 = copy (*_8) @30 s1
+      StorageLive(_9) @30 s1
+    * _9 = &uniq two-phase _4: uniq/i32 @30 s1
+      (*_9) = Add(copy (*_9), const 1_i32) @30 s1
+      _8 = const () @30 s1
+      StorageDead(_9) @30 s1
       StorageDead(_8) @30 s1
-      StorageLive(_9) @32 s1
-      StorageLive(_10) @36 s1
-    * _10 = copy _5 @36 s1
-      StorageLive(_11) @32 s1
-      _11 = &uniq two-phase (*_1).0: uniq/i32 @32 s1
-      (*_11) = Add(copy (*_11), move _10) @32 s1
-      _9 = const () @32 s1
-      StorageDead(_11) @32 s1
-      StorageDead(_10) @36 s1
-      StorageDead(_9) @32 s1
-      StorageLive(_12) @37 s1
-      StorageLive(_13) @41 s1
-    * _13 = copy _7 @41 s1
-      StorageLive(_14) @38 s1
-      _14 = &(*_2): ref/[3 of i32] @38 s1
-      StorageLive(_15) @38 s1
-      _15 = copy _3 @40 s1
-      EndBorrow(_14) @38 s1
-      StorageLive(_16) @37 s1
-      _16 = &uniq two-phase (*_2)[_15]: uniq/i32 @37 s1
-      (*_16) = Sub(copy (*_16), move _13) @37 s1
-      _12 = const () @37 s1
-      StorageDead(_16) @37 s1
-      StorageDead(_15) @38 s1
-      StorageDead(_14) @38 s1
-      StorageDead(_13) @41 s1
-      StorageDead(_12) @37 s1
+      StorageLive(_10) @33 s1
+    * _10 = copy _4 @35 s1
+      StorageLive(_11) @36 s1
+      StorageLive(_12) @40 s1
+    * _12 = copy _5 @40 s1
+      StorageLive(_13) @36 s1
+      _13 = &uniq two-phase (*_1).0: uniq/i32 @36 s1
+      (*_13) = Add(copy (*_13), move _12) @36 s1
+      _11 = const () @36 s1
+      StorageDead(_13) @36 s1
+      StorageDead(_12) @40 s1
+      StorageDead(_11) @36 s1
+      StorageLive(_14) @41 s1
+      StorageLive(_15) @45 s1
+    * _15 = copy _10 @45 s1
+      StorageLive(_16) @42 s1
+      _16 = &(*_2): ref/[3 of i32] @42 s1
       StorageLive(_17) @42 s1
-      StorageLive(_18) @43 s1
-    * _18 = copy _4 @46 s1
-      StorageLive(_19) @43 s1
-      _19 = &(*_2): ref/[3 of i32] @43 s1
-      StorageLive(_20) @43 s1
-      _20 = const 1_i32 as isize (Integer) proven @45 s1
-      EndBorrow(_19) @43 s1
-      (*_2)[_20 = 1] = move _18 @42 s1
-      _17 = const () @42 s1
-      StorageDead(_20) @43 s1
-      StorageDead(_19) @43 s1
-      StorageDead(_18) @43 s1
+      _17 = copy _3 @44 s1
+      EndBorrow(_16) @42 s1
+      StorageLive(_18) @41 s1
+      _18 = &uniq two-phase (*_2)[_17]: uniq/i32 @41 s1
+      (*_18) = Sub(copy (*_18), move _15) @41 s1
+      _14 = const () @41 s1
+      StorageDead(_18) @41 s1
       StorageDead(_17) @42 s1
-      StorageLive(_21) @48 s1
-      StorageLive(_22) @48 s1
-    * _22 = &uniq two-phase (*_1).0: uniq/i32 @48 s1
-      _21 = copy (*_22) @48 s1
-      (*_22) = Sub(copy (*_22), const 1_i32) @48 s1
-      goto bb6 check bb7 @47 s1
+      StorageDead(_16) @42 s1
+      StorageDead(_15) @45 s1
+      StorageDead(_14) @41 s1
+      StorageLive(_19) @46 s1
+      StorageLive(_20) @47 s1
+    * _20 = copy _4 @50 s1
+      StorageLive(_21) @47 s1
+      _21 = &(*_2): ref/[3 of i32] @47 s1
+      StorageLive(_22) @47 s1
+      _22 = const 1_i32 as isize (Integer) proven @49 s1
+      EndBorrow(_21) @47 s1
+      (*_2)[_22 = 1] = move _20 @46 s1
+      _19 = const () @46 s1
+      StorageDead(_22) @47 s1
+      StorageDead(_21) @47 s1
+      StorageDead(_20) @47 s1
+      StorageDead(_19) @46 s1
+      StorageLive(_23) @51 s1
+    * _23 = copy (*_1).0 @53 s1
+      StorageLive(_24) @56 s1
+      StorageLive(_25) @56 s1
+    * _25 = &uniq two-phase (*_1).0: uniq/i32 @56 s1
+      (*_25) = Sub(copy (*_25), const 1_i32) @56 s1
+      _24 = const () @56 s1
+      StorageDead(_25) @56 s1
+      StorageDead(_24) @56 s1
+      StorageLive(_26) @62 s1
+    * _26 = copy _23 @62 s1
+      goto bb6 check bb7 @61 s1
   bb1:
       return @11
   bb2:
-      _0 = move _23 @11
+      _0 = move _27 @11
       goto bb1 @11
   bb3:
       StorageDead(_3) @18
@@ -117,505 +133,505 @@ fn counters @11
       StorageDead(_1) @12
       goto bb2 @11
   bb4:
-      StorageDead(_7) @28 s1
+      StorageDead(_23) @51 s1
+      StorageDead(_10) @33 s1
       StorageDead(_5) @24 s1
       StorageDead(_4) @21 s1
       goto bb3 @11
   bb5:
-      StorageDead(_22) @48 s1
-      StorageDead(_21) @48 s1
+      StorageDead(_26) @62 s1
       goto bb4 @11
   bb6:
-      _23 = move _21 @47 s1
-      goto bb5 @47 s1
+      _27 = move _26 @61 s1
+      goto bb5 @61 s1
   bb7:
-      StorageDead(_22) @48 s1
-      StorageDead(_21) @48 s1
-      StorageDead(_7) @28 s1
+      StorageDead(_26) @62 s1
+      StorageDead(_23) @51 s1
+      StorageDead(_10) @33 s1
       StorageDead(_5) @24 s1
       StorageDead(_4) @21 s1
       StorageDead(_3) @18
       StorageDead(_2) @14
       StorageDead(_1) @12
       unreachable @20
-fn divergentReplacement @52
-  _0: () return @52
-  _1: [1 of string] var mut a @54 s1
-  _2: () temp @61 s1
-  _3: string temp (Assigned) @62 s1
-  _4: string temp @66 s1
-  _5: () temp @68 s2
-  _6: Never temp @70 s3
-  _7: () temp @71 s3
-  _8: () temp @72 s4
-  _9: () temp @68 s2
-  _10: Never temp @70 s5
-  _11: () temp @71 s5
-  _12: () temp @72 s6
-  s1: lexical in s0 @53
-  s2: lexical in s1 @67
-  s3: deferred in s2 @69
-  s4: lexical in s3 @71
-  s5: deferred in s2 @69
-  s6: lexical in s5 @71
+fn divergentReplacement @63
+  _0: () return @63
+  _1: [1 of string] var mut a @65 s1
+  _2: () temp @72 s1
+  _3: string temp (Assigned) @73 s1
+  _4: string temp @77 s1
+  _5: () temp @79 s2
+  _6: Never temp @81 s3
+  _7: () temp @82 s3
+  _8: () temp @83 s4
+  _9: () temp @79 s2
+  _10: Never temp @81 s5
+  _11: () temp @82 s5
+  _12: () temp @83 s6
+  s1: lexical in s0 @64
+  s2: lexical in s1 @78
+  s3: deferred in s2 @80
+  s4: lexical in s3 @82
+  s5: deferred in s2 @80
+  s6: lexical in s5 @82
   bb0:
-      StorageLive(_1) @54 s1
-    * _1 = FixedArray(const "old"): [1 of string] @59 s1
-      StorageLive(_2) @61 s1
-      StorageLive(_3) @62 s1
-    * goto bb8 check bb9 @73 s2
+      StorageLive(_1) @65 s1
+    * _1 = FixedArray(const "old"): [1 of string] @70 s1
+      StorageLive(_2) @72 s1
+      StorageLive(_3) @73 s1
+    * goto bb8 check bb9 @84 s2
   bb1:
-      drop _1[0] -> bb14 [keep] @61 s1
+      drop _1[0] -> bb14 [keep] @72 s1
   bb2:
-      _3 = move _4 @66 s1
-      goto bb1 @66 s1
+      _3 = move _4 @77 s1
+      goto bb1 @77 s1
   bb3:
-      StorageLive(_5) @68 s2
-      StorageLive(_6) @70 s3
-    * goto bb5 @70 s3
+      StorageLive(_5) @79 s2
+      StorageLive(_6) @81 s3
+    * goto bb5 @81 s3
   bb4:
-      goto bb2 @52
+      goto bb2 @63
   bb5:
-      goto bb6 check bb7 @70 s3
+      goto bb6 check bb7 @81 s3
   bb6:
-      StorageLive(_7) @71 s3
-      StorageLive(_8) @72 s4
-    * _8 = const () @72 s4
-      StorageDead(_8) @72 s4
-      _7 = const () @71 s4
-      StorageDead(_7) @71 s3
-      goto bb5 @71 s3
+      StorageLive(_7) @82 s3
+      StorageLive(_8) @83 s4
+    * _8 = const () @83 s4
+      StorageDead(_8) @83 s4
+      _7 = const () @82 s4
+      StorageDead(_7) @82 s3
+      goto bb5 @82 s3
   bb7:
-      StorageDead(_6) @70 s3
-      StorageDead(_5) @68 s2
-      unreachable check bb4 @69 s2
+      StorageDead(_6) @81 s3
+      StorageDead(_5) @79 s2
+      unreachable check bb4 @80 s2
   bb8:
-      _4 = const "new" @73 s2
-      goto bb3 @73 s2
+      _4 = const "new" @84 s2
+      goto bb3 @84 s2
   bb9:
-      StorageLive(_9) @68 s2
-      StorageLive(_10) @70 s5
-    * goto bb11 @70 s5
+      StorageLive(_9) @79 s2
+      StorageLive(_10) @81 s5
+    * goto bb11 @81 s5
   bb10:
-      unreachable @67 s1
+      unreachable @78 s1
   bb11:
-      goto bb12 check bb13 @70 s5
+      goto bb12 check bb13 @81 s5
   bb12:
-      StorageLive(_11) @71 s5
-      StorageLive(_12) @72 s6
-    * _12 = const () @72 s6
-      StorageDead(_12) @72 s6
-      _11 = const () @71 s6
-      StorageDead(_11) @71 s5
-      goto bb11 @71 s5
+      StorageLive(_11) @82 s5
+      StorageLive(_12) @83 s6
+    * _12 = const () @83 s6
+      StorageDead(_12) @83 s6
+      _11 = const () @82 s6
+      StorageDead(_11) @82 s5
+      goto bb11 @82 s5
   bb13:
-      StorageDead(_10) @70 s5
-      StorageDead(_9) @68 s2
-      unreachable check bb10 @69 s2
+      StorageDead(_10) @81 s5
+      StorageDead(_9) @79 s2
+      unreachable check bb10 @80 s2
   bb14:
-      _1[0] = move _3 @61 s1
-      _2 = const () @61 s1
-      drop _3 -> bb15 [elide] @62 s1
+      _1[0] = move _3 @72 s1
+      _2 = const () @72 s1
+      drop _3 -> bb15 [elide] @73 s1
   bb15:
-      StorageDead(_3) @62 s1
-      StorageDead(_2) @61 s1
-      _0 = const () @53 s1
-      drop _1 -> bb16 [keep] @54 s1
+      StorageDead(_3) @73 s1
+      StorageDead(_2) @72 s1
+      _0 = const () @64 s1
+      drop _1 -> bb16 [keep] @65 s1
   bb16:
-      StorageDead(_1) @54 s1
-      return @53
-fn divergentReplacementIndex @75
-  _0: () return @75
-  _1: [1 of string] var mut a @77 s1
-  _2: () temp @84 s1
-  _3: string temp (Assigned) @85 s1
-  _4: ref/[1 of string] temp @85 s1
-  _5: i32 temp @87 s1
-  _6: i32 temp @89 s1
-  _7: () temp @91 s2
-  _8: Never temp @93 s3
-  _9: () temp @94 s3
-  _10: () temp @95 s4
-  _11: () temp @91 s2
-  _12: Never temp @93 s5
-  _13: () temp @94 s5
-  _14: () temp @95 s6
-  _15: isize temp @85 s1
-  s1: lexical in s0 @76
-  s2: lexical in s1 @90
-  s3: deferred in s2 @92
-  s4: lexical in s3 @94
-  s5: deferred in s2 @92
-  s6: lexical in s5 @94
+      StorageDead(_1) @65 s1
+      return @64
+fn divergentReplacementIndex @86
+  _0: () return @86
+  _1: [1 of string] var mut a @88 s1
+  _2: () temp @95 s1
+  _3: string temp (Assigned) @96 s1
+  _4: ref/[1 of string] temp @96 s1
+  _5: i32 temp @98 s1
+  _6: i32 temp @100 s1
+  _7: () temp @102 s2
+  _8: Never temp @104 s3
+  _9: () temp @105 s3
+  _10: () temp @106 s4
+  _11: () temp @102 s2
+  _12: Never temp @104 s5
+  _13: () temp @105 s5
+  _14: () temp @106 s6
+  _15: isize temp @96 s1
+  s1: lexical in s0 @87
+  s2: lexical in s1 @101
+  s3: deferred in s2 @103
+  s4: lexical in s3 @105
+  s5: deferred in s2 @103
+  s6: lexical in s5 @105
   bb0:
-      StorageLive(_1) @77 s1
-    * _1 = FixedArray(const "old"): [1 of string] @82 s1
-      StorageLive(_2) @84 s1
-      StorageLive(_3) @85 s1
-    * _3 = const "new" @98 s1
-      StorageLive(_4) @85 s1
-      _4 = &_1: ref/[1 of string] @85 s1
-      StorageLive(_5) @87 s1
-    * goto bb8 check bb9 @96 s2
+      StorageLive(_1) @88 s1
+    * _1 = FixedArray(const "old"): [1 of string] @93 s1
+      StorageLive(_2) @95 s1
+      StorageLive(_3) @96 s1
+    * _3 = const "new" @109 s1
+      StorageLive(_4) @96 s1
+      _4 = &_1: ref/[1 of string] @96 s1
+      StorageLive(_5) @98 s1
+    * goto bb8 check bb9 @107 s2
   bb1:
-      StorageLive(_15) @85 s1
-      _15 = move _5 as isize (Integer) proven @87 s1
-      EndBorrow(_4) @85 s1
-      drop _1[_15] -> bb14 @84 s1
+      StorageLive(_15) @96 s1
+      _15 = move _5 as isize (Integer) proven @98 s1
+      EndBorrow(_4) @96 s1
+      drop _1[_15] -> bb14 @95 s1
   bb2:
-      _5 = move _6 @89 s1
-      goto bb1 @89 s1
+      _5 = move _6 @100 s1
+      goto bb1 @100 s1
   bb3:
-      StorageLive(_7) @91 s2
-      StorageLive(_8) @93 s3
-    * goto bb5 @93 s3
+      StorageLive(_7) @102 s2
+      StorageLive(_8) @104 s3
+    * goto bb5 @104 s3
   bb4:
-      goto bb2 @75
+      goto bb2 @86
   bb5:
-      goto bb6 check bb7 @93 s3
+      goto bb6 check bb7 @104 s3
   bb6:
-      StorageLive(_9) @94 s3
-      StorageLive(_10) @95 s4
-    * _10 = const () @95 s4
-      StorageDead(_10) @95 s4
-      _9 = const () @94 s4
-      StorageDead(_9) @94 s3
-      goto bb5 @94 s3
+      StorageLive(_9) @105 s3
+      StorageLive(_10) @106 s4
+    * _10 = const () @106 s4
+      StorageDead(_10) @106 s4
+      _9 = const () @105 s4
+      StorageDead(_9) @105 s3
+      goto bb5 @105 s3
   bb7:
-      StorageDead(_8) @93 s3
-      StorageDead(_7) @91 s2
-      unreachable check bb4 @92 s2
+      StorageDead(_8) @104 s3
+      StorageDead(_7) @102 s2
+      unreachable check bb4 @103 s2
   bb8:
-      _6 = const 0_i32 @96 s2
-      goto bb3 @96 s2
+      _6 = const 0_i32 @107 s2
+      goto bb3 @107 s2
   bb9:
-      StorageLive(_11) @91 s2
-      StorageLive(_12) @93 s5
-    * goto bb11 @93 s5
+      StorageLive(_11) @102 s2
+      StorageLive(_12) @104 s5
+    * goto bb11 @104 s5
   bb10:
-      unreachable @90 s1
+      unreachable @101 s1
   bb11:
-      goto bb12 check bb13 @93 s5
+      goto bb12 check bb13 @104 s5
   bb12:
-      StorageLive(_13) @94 s5
-      StorageLive(_14) @95 s6
-    * _14 = const () @95 s6
-      StorageDead(_14) @95 s6
-      _13 = const () @94 s6
-      StorageDead(_13) @94 s5
-      goto bb11 @94 s5
+      StorageLive(_13) @105 s5
+      StorageLive(_14) @106 s6
+    * _14 = const () @106 s6
+      StorageDead(_14) @106 s6
+      _13 = const () @105 s6
+      StorageDead(_13) @105 s5
+      goto bb11 @105 s5
   bb13:
-      StorageDead(_12) @93 s5
-      StorageDead(_11) @91 s2
-      unreachable check bb10 @92 s2
+      StorageDead(_12) @104 s5
+      StorageDead(_11) @102 s2
+      unreachable check bb10 @103 s2
   bb14:
-      _1[_15] = move _3 @84 s1
-      _2 = const () @84 s1
-      StorageDead(_15) @85 s1
-      StorageDead(_5) @87 s1
-      StorageDead(_4) @85 s1
-      drop _3 -> bb15 [elide] @85 s1
+      _1[_15] = move _3 @95 s1
+      _2 = const () @95 s1
+      StorageDead(_15) @96 s1
+      StorageDead(_5) @98 s1
+      StorageDead(_4) @96 s1
+      drop _3 -> bb15 [elide] @96 s1
   bb15:
-      StorageDead(_3) @85 s1
-      StorageDead(_2) @84 s1
-      _0 = const () @76 s1
-      drop _1 -> bb16 [keep] @77 s1
+      StorageDead(_3) @96 s1
+      StorageDead(_2) @95 s1
+      _0 = const () @87 s1
+      drop _1 -> bb16 [keep] @88 s1
   bb16:
-      StorageDead(_1) @77 s1
-      return @76
-fn noncompletingWrite @99
-  _0: () return @99
-  _1: () temp @101 s1
-  _2: () temp @102 s1
-  _3: string var mut text @103 s2
-  _4: () temp @106 s2
-  _5: Never temp (Assigned) @108 s2
-  _6: () temp @101 s1
-  s1: lexical in s0 @100
-  s2: lexical in s1 @102
+      StorageDead(_1) @88 s1
+      return @87
+fn noncompletingWrite @110
+  _0: () return @110
+  _1: () temp @112 s1
+  _2: () temp @113 s1
+  _3: string var mut text @114 s2
+  _4: () temp @117 s2
+  _5: Never temp (Assigned) @119 s2
+  _6: () temp @112 s1
+  s1: lexical in s0 @111
+  s2: lexical in s1 @113
   bb0:
-      StorageLive(_1) @101 s1
-    * goto bb1 @101 s1
+      StorageLive(_1) @112 s1
+    * goto bb1 @112 s1
   bb1:
-      goto bb2 @101 s1
+      goto bb2 @112 s1
   bb2:
-      StorageLive(_2) @102 s1
-      StorageLive(_3) @103 s2
-    * _3 = const "old" @105 s2
-      StorageLive(_4) @106 s2
-      StorageLive(_5) @108 s2
-    * goto bb9 check bb10 @109 s2
+      StorageLive(_2) @113 s1
+      StorageLive(_3) @114 s2
+    * _3 = const "old" @116 s2
+      StorageLive(_4) @117 s2
+      StorageLive(_5) @119 s2
+    * goto bb9 check bb10 @120 s2
   bb3:
-      StorageDead(_1) @101 s1
-      _0 = const () @100 s1
-      return @100
+      StorageDead(_1) @112 s1
+      _0 = const () @111 s1
+      return @111
   bb4:
-      _1 = move _6 @101 s1
-      goto bb3 @101 s1
+      _1 = move _6 @112 s1
+      goto bb3 @112 s1
   bb5:
-      StorageDead(_2) @102 s1
-      goto bb4 @99
+      StorageDead(_2) @113 s1
+      goto bb4 @110
   bb6:
-      drop _3 -> bb7 [keep] @103 s2
+      drop _3 -> bb7 [keep] @114 s2
   bb7:
-      StorageDead(_3) @103 s2
-      goto bb5 @99
+      StorageDead(_3) @114 s2
+      goto bb5 @110
   bb8:
-      StorageDead(_5) @108 s2
-      StorageDead(_4) @106 s2
-      goto bb6 @99
+      StorageDead(_5) @119 s2
+      StorageDead(_4) @117 s2
+      goto bb6 @110
   bb9:
-      _6 = const () @109 s2
-      goto bb8 @109 s2
+      _6 = const () @120 s2
+      goto bb8 @120 s2
   bb10:
-      _4 = const () @106 s2
-      StorageDead(_5) @108 s2
-      StorageDead(_4) @106 s2
-      drop _3 -> bb11 [keep] @103 s2
+      _4 = const () @117 s2
+      StorageDead(_5) @119 s2
+      StorageDead(_4) @117 s2
+      drop _3 -> bb11 [keep] @114 s2
   bb11:
-      StorageDead(_3) @103 s2
-      StorageDead(_2) @102 s1
-      unreachable check bb1 @102 s1
-fn updateIndex @110
-  _0: isize return @111
+      StorageDead(_3) @114 s2
+      StorageDead(_2) @113 s1
+      unreachable check bb1 @113 s1
+fn updateIndex @121
+  _0: isize return @122
   bb0:
-    * _0 = const 0_isize @112
-      return @112
-fn updateRight @113
-  _0: i32 return @114
+    * _0 = const 0_isize @123
+      return @123
+fn updateRight @124
+  _0: i32 return @125
   bb0:
-    * _0 = const 2_i32 @115
-      return @115
-fn orderedUpdate @116
-  _0: i32 return @117
-  _1: [1 of i32] var mut a @119 s1
-  _2: () temp @126 s1
-  _3: i32 temp @131 s1
-  _4: ref/[1 of i32] temp @127 s1
-  _5: isize temp @129 s1
-  _6: isize temp @127 s1
-  _7: uniq/i32 temp @126 s1
-  _8: i32 temp @134 s1
-  _9: i32 temp (Result) @116
-  s1: lexical in s0 @118
+    * _0 = const 2_i32 @126
+      return @126
+fn orderedUpdate @127
+  _0: i32 return @128
+  _1: [1 of i32] var mut a @130 s1
+  _2: () temp @137 s1
+  _3: i32 temp @142 s1
+  _4: ref/[1 of i32] temp @138 s1
+  _5: isize temp @140 s1
+  _6: isize temp @138 s1
+  _7: uniq/i32 temp @137 s1
+  _8: i32 temp @145 s1
+  _9: i32 temp (Result) @127
+  s1: lexical in s0 @129
   bb0:
-      StorageLive(_1) @119 s1
-    * _1 = FixedArray(const 40_i32): [1 of i32] @124 s1
-      StorageLive(_2) @126 s1
-      StorageLive(_3) @131 s1
-    * _3 = updateRight() -> bb1 @131 s1
+      StorageLive(_1) @130 s1
+    * _1 = FixedArray(const 40_i32): [1 of i32] @135 s1
+      StorageLive(_2) @137 s1
+      StorageLive(_3) @142 s1
+    * _3 = updateRight() -> bb1 @142 s1
   bb1:
-      StorageLive(_4) @127 s1
-      _4 = &_1: ref/[1 of i32] @127 s1
-      StorageLive(_5) @129 s1
-      _5 = updateIndex() -> bb2 @129 s1
+      StorageLive(_4) @138 s1
+      _4 = &_1: ref/[1 of i32] @138 s1
+      StorageLive(_5) @140 s1
+      _5 = updateIndex() -> bb2 @140 s1
   bb2:
-      StorageLive(_6) @127 s1
-      _6 = move _5 @129 s1
-      EndBorrow(_4) @127 s1
-      StorageLive(_7) @126 s1
-      _7 = &uniq two-phase _1[_6]: uniq/i32 @126 s1
-      (*_7) = Add(copy (*_7), move _3) @126 s1
-      _2 = const () @126 s1
-      StorageDead(_7) @126 s1
-      StorageDead(_6) @127 s1
-      StorageDead(_5) @129 s1
-      StorageDead(_4) @127 s1
-      StorageDead(_3) @131 s1
-      StorageDead(_2) @126 s1
-      StorageLive(_8) @134 s1
-    * _8 = copy _1[0] @134 s1
-      goto bb7 check bb8 @133 s1
+      StorageLive(_6) @138 s1
+      _6 = move _5 @140 s1
+      EndBorrow(_4) @138 s1
+      StorageLive(_7) @137 s1
+      _7 = &uniq two-phase _1[_6]: uniq/i32 @137 s1
+      (*_7) = Add(copy (*_7), move _3) @137 s1
+      _2 = const () @137 s1
+      StorageDead(_7) @137 s1
+      StorageDead(_6) @138 s1
+      StorageDead(_5) @140 s1
+      StorageDead(_4) @138 s1
+      StorageDead(_3) @142 s1
+      StorageDead(_2) @137 s1
+      StorageLive(_8) @145 s1
+    * _8 = copy _1[0] @145 s1
+      goto bb7 check bb8 @144 s1
   bb3:
-      return @116
+      return @127
   bb4:
-      _0 = move _9 @116
-      goto bb3 @116
+      _0 = move _9 @127
+      goto bb3 @127
   bb5:
-      StorageDead(_1) @119 s1
-      goto bb4 @116
+      StorageDead(_1) @130 s1
+      goto bb4 @127
   bb6:
-      StorageDead(_8) @134 s1
-      goto bb5 @116
+      StorageDead(_8) @145 s1
+      goto bb5 @127
   bb7:
-      _9 = move _8 @133 s1
-      goto bb6 @133 s1
+      _9 = move _8 @144 s1
+      goto bb6 @144 s1
   bb8:
-      StorageDead(_8) @134 s1
-      StorageDead(_1) @119 s1
-      unreachable @118
-fn wholeLocal @137
-  _0: () return @137
-  _1: i32 var mut x @139 s1
-  _2: i32 var mut y @143 s1
-  _3: () temp @148 s1
-  _4: uniq/i32 temp @154 s1
-  _5: i32 temp @159 s1
-  _6: uniq/i32 temp @165 s1
-  _7: () temp @170 s1
-  _8: uniq/i32 temp @176 s1
-  _9: uniq/i32 temp @179 s1
-  s1: lexical in s0 @138
+      StorageDead(_8) @145 s1
+      StorageDead(_1) @130 s1
+      unreachable @129
+fn wholeLocal @148
+  _0: () return @148
+  _1: i32 var mut x @150 s1
+  _2: i32 var mut y @154 s1
+  _3: () temp @159 s1
+  _4: uniq/i32 temp @165 s1
+  _5: i32 temp @170 s1
+  _6: uniq/i32 temp @176 s1
+  _7: () temp @181 s1
+  _8: uniq/i32 temp @187 s1
+  _9: uniq/i32 temp @190 s1
+  s1: lexical in s0 @149
   bb0:
-      StorageLive(_1) @139 s1
-    * _1 = const 1_i32 @142 s1
-      StorageLive(_2) @143 s1
-    * _2 = const 2_i32 @146 s1
-      StorageLive(_3) @148 s1
-      StorageLive(_4) @154 s1
-    * _4 = &uniq two-phase _1: uniq/i32 @154 s1
-      _3 = replace<i32>(move _4, const 2_i32) -> bb1 @148 s1
+      StorageLive(_1) @150 s1
+    * _1 = const 1_i32 @153 s1
+      StorageLive(_2) @154 s1
+    * _2 = const 2_i32 @157 s1
+      StorageLive(_3) @159 s1
+      StorageLive(_4) @165 s1
+    * _4 = &uniq two-phase _1: uniq/i32 @165 s1
+      _3 = replace<i32>(move _4, const 2_i32) -> bb1 @159 s1
   bb1:
-      StorageDead(_4) @154 s1
-      StorageDead(_3) @148 s1
-      StorageLive(_5) @159 s1
-      StorageLive(_6) @165 s1
-    * _6 = &uniq two-phase _1: uniq/i32 @165 s1
-      _5 = exchange<i32>(move _6, const 2_i32) -> bb2 @159 s1
+      StorageDead(_4) @165 s1
+      StorageDead(_3) @159 s1
+      StorageLive(_5) @170 s1
+      StorageLive(_6) @176 s1
+    * _6 = &uniq two-phase _1: uniq/i32 @176 s1
+      _5 = exchange<i32>(move _6, const 2_i32) -> bb2 @170 s1
   bb2:
-      StorageDead(_6) @165 s1
-      StorageDead(_5) @159 s1
-      StorageLive(_7) @170 s1
-      StorageLive(_8) @176 s1
-    * _8 = &uniq two-phase _1: uniq/i32 @176 s1
-      StorageLive(_9) @179 s1
-      _9 = &uniq two-phase _2: uniq/i32 @179 s1
-      _7 = swap<i32>(move _8, move _9) -> bb3 @170 s1
+      StorageDead(_6) @176 s1
+      StorageDead(_5) @170 s1
+      StorageLive(_7) @181 s1
+      StorageLive(_8) @187 s1
+    * _8 = &uniq two-phase _1: uniq/i32 @187 s1
+      StorageLive(_9) @190 s1
+      _9 = &uniq two-phase _2: uniq/i32 @190 s1
+      _7 = swap<i32>(move _8, move _9) -> bb3 @181 s1
   bb3:
-      StorageDead(_9) @179 s1
-      StorageDead(_8) @176 s1
-      StorageDead(_7) @170 s1
-      _0 = const () @138 s1
-      StorageDead(_2) @143 s1
-      StorageDead(_1) @139 s1
-      return @138
-fn wholeBorrowed @182
-  _0: () return @182
-  _1: uniq/i32 arg x @183
-  _2: uniq/i32 arg y @185
-  _3: () temp @189 s1
-  _4: uniq/i32 temp @195 s1
-  _5: i32 temp @198 s1
-  _6: uniq/i32 temp @204 s1
-  _7: () temp @207 s1
-  _8: uniq/i32 temp @213 s1
-  _9: uniq/i32 temp @214 s1
-  s1: lexical in s0 @187
+      StorageDead(_9) @190 s1
+      StorageDead(_8) @187 s1
+      StorageDead(_7) @181 s1
+      _0 = const () @149 s1
+      StorageDead(_2) @154 s1
+      StorageDead(_1) @150 s1
+      return @149
+fn wholeBorrowed @193
+  _0: () return @193
+  _1: uniq/i32 arg x @194
+  _2: uniq/i32 arg y @196
+  _3: () temp @200 s1
+  _4: uniq/i32 temp @206 s1
+  _5: i32 temp @209 s1
+  _6: uniq/i32 temp @215 s1
+  _7: () temp @218 s1
+  _8: uniq/i32 temp @224 s1
+  _9: uniq/i32 temp @225 s1
+  s1: lexical in s0 @198
   bb0:
-      StorageLive(_3) @189 s1
-      StorageLive(_4) @195 s1
-    * _4 = &uniq two-phase (*_1): uniq/i32 @195 s1
-      _3 = replace<i32>(move _4, const 2_i32) -> bb1 @189 s1
+      StorageLive(_3) @200 s1
+      StorageLive(_4) @206 s1
+    * _4 = &uniq two-phase (*_1): uniq/i32 @206 s1
+      _3 = replace<i32>(move _4, const 2_i32) -> bb1 @200 s1
   bb1:
-      StorageDead(_4) @195 s1
-      StorageDead(_3) @189 s1
-      StorageLive(_5) @198 s1
-      StorageLive(_6) @204 s1
-    * _6 = &uniq two-phase (*_1): uniq/i32 @204 s1
-      _5 = exchange<i32>(move _6, const 2_i32) -> bb2 @198 s1
+      StorageDead(_4) @206 s1
+      StorageDead(_3) @200 s1
+      StorageLive(_5) @209 s1
+      StorageLive(_6) @215 s1
+    * _6 = &uniq two-phase (*_1): uniq/i32 @215 s1
+      _5 = exchange<i32>(move _6, const 2_i32) -> bb2 @209 s1
   bb2:
-      StorageDead(_6) @204 s1
-      StorageDead(_5) @198 s1
-      StorageLive(_7) @207 s1
-      StorageLive(_8) @213 s1
-    * _8 = &uniq two-phase (*_1): uniq/i32 @213 s1
-      StorageLive(_9) @214 s1
-      _9 = &uniq two-phase (*_2): uniq/i32 @214 s1
-      _7 = swap<i32>(move _8, move _9) -> bb3 @207 s1
+      StorageDead(_6) @215 s1
+      StorageDead(_5) @209 s1
+      StorageLive(_7) @218 s1
+      StorageLive(_8) @224 s1
+    * _8 = &uniq two-phase (*_1): uniq/i32 @224 s1
+      StorageLive(_9) @225 s1
+      _9 = &uniq two-phase (*_2): uniq/i32 @225 s1
+      _7 = swap<i32>(move _8, move _9) -> bb3 @218 s1
   bb3:
-      StorageDead(_9) @214 s1
-      StorageDead(_8) @213 s1
-      StorageDead(_7) @207 s1
-      _0 = const () @187 s1
-      StorageDead(_2) @185
-      StorageDead(_1) @183
-      return @187
-fn conditionalReplacement @215
-  _0: () return @215
-  _1: bool arg c @216
-  _2: string var mut s @218 s1
-  _3: () temp @221 s1
-  _4: bool temp @222 s1
-  _5: () temp @224 s2
-  _6: string temp (Assigned) @225 s2
-  _7: () temp @227 s1
-  _8: string temp (Assigned) @228 s1
-  _9: () temp @230 s1
-  _10: string temp (Assigned) @231 s1
-  s1: lexical in s0 @217
-  s2: lexical in s1 @223
+      StorageDead(_9) @225 s1
+      StorageDead(_8) @224 s1
+      StorageDead(_7) @218 s1
+      _0 = const () @198 s1
+      StorageDead(_2) @196
+      StorageDead(_1) @194
+      return @198
+fn conditionalReplacement @226
+  _0: () return @226
+  _1: bool arg c @227
+  _2: string var mut s @229 s1
+  _3: () temp @232 s1
+  _4: bool temp @233 s1
+  _5: () temp @235 s2
+  _6: string temp (Assigned) @236 s2
+  _7: () temp @238 s1
+  _8: string temp (Assigned) @239 s1
+  _9: () temp @241 s1
+  _10: string temp (Assigned) @242 s1
+  s1: lexical in s0 @228
+  s2: lexical in s1 @234
   flags 1
   bb0:
-      StorageLive(_2) [clear f0] @218 s1
-      StorageLive(_3) @221 s1
-      StorageLive(_4) @222 s1
-    * _4 = copy _1 @222 s1
-      switch copy _4 [0: bb3, otherwise: bb2] @222 s1
+      StorageLive(_2) [clear f0] @229 s1
+      StorageLive(_3) @232 s1
+      StorageLive(_4) @233 s1
+    * _4 = copy _1 @233 s1
+      switch copy _4 [0: bb3, otherwise: bb2] @233 s1
   bb1:
-      StorageDead(_3) @221 s1
-      StorageLive(_7) @227 s1
-      StorageLive(_8) @228 s1
-    * _8 = const "b" @229 s1
-      drop _2 -> bb6 [flag f0] [clear f0] @227 s1
+      StorageDead(_3) @232 s1
+      StorageLive(_7) @238 s1
+      StorageLive(_8) @239 s1
+    * _8 = const "b" @240 s1
+      drop _2 -> bb6 [flag f0] [clear f0] @238 s1
   bb2:
-      StorageDead(_4) @222 s1
-      StorageLive(_5) @224 s2
-      StorageLive(_6) @225 s2
-    * _6 = const "a" @226 s2
-      drop _2 -> bb4 [elide] [clear f0] @224 s2
+      StorageDead(_4) @233 s1
+      StorageLive(_5) @235 s2
+      StorageLive(_6) @236 s2
+    * _6 = const "a" @237 s2
+      drop _2 -> bb4 [elide] [clear f0] @235 s2
   bb3:
-      StorageDead(_4) @222 s1
-      _3 = const () @221 s1
-      goto bb1 @221 s1
+      StorageDead(_4) @233 s1
+      _3 = const () @232 s1
+      goto bb1 @232 s1
   bb4:
-      _2 = move _6 [set f0] @224 s2
-      _5 = const () @224 s2
-      drop _6 -> bb5 [elide] @225 s2
+      _2 = move _6 [set f0] @235 s2
+      _5 = const () @235 s2
+      drop _6 -> bb5 [elide] @236 s2
   bb5:
-      StorageDead(_6) @225 s2
-      StorageDead(_5) @224 s2
-      _3 = const () @223 s2
-      goto bb1 @223 s1
+      StorageDead(_6) @236 s2
+      StorageDead(_5) @235 s2
+      _3 = const () @234 s2
+      goto bb1 @234 s1
   bb6:
-      _2 = move _8 [set f0] @227 s1
-      _7 = const () @227 s1
-      drop _8 -> bb7 [elide] @228 s1
+      _2 = move _8 [set f0] @238 s1
+      _7 = const () @238 s1
+      drop _8 -> bb7 [elide] @239 s1
   bb7:
-      StorageDead(_8) @228 s1
-      StorageDead(_7) @227 s1
-      StorageLive(_9) @230 s1
-      StorageLive(_10) @231 s1
-    * _10 = move _2 [clear f0] @233 s1
-      drop _2 -> bb8 [elide] [clear f0] @230 s1
+      StorageDead(_8) @239 s1
+      StorageDead(_7) @238 s1
+      StorageLive(_9) @241 s1
+      StorageLive(_10) @242 s1
+    * _10 = move _2 [clear f0] @244 s1
+      drop _2 -> bb8 [elide] [clear f0] @241 s1
   bb8:
-      _2 = move _10 [set f0] @230 s1
-      _9 = const () @230 s1
-      drop _10 -> bb9 [elide] @231 s1
+      _2 = move _10 [set f0] @241 s1
+      _9 = const () @241 s1
+      drop _10 -> bb9 [elide] @242 s1
   bb9:
-      StorageDead(_10) @231 s1
-      StorageDead(_9) @230 s1
-      _0 = const () @217 s1
-      drop _2 -> bb10 [keep] [clear f0] @218 s1
+      StorageDead(_10) @242 s1
+      StorageDead(_9) @241 s1
+      _0 = const () @228 s1
+      drop _2 -> bb10 [keep] [clear f0] @229 s1
   bb10:
-      StorageDead(_2) [clear f0] @218 s1
-      StorageDead(_1) @216
-      return @217
-fn scalarSelfAssignment @235
-  _0: () return @235
-  _1: i32 var mut x @237 s1
-  _2: () temp @240 s1
-  _3: i32 temp (Assigned) @241 s1
-  s1: lexical in s0 @236
+      StorageDead(_2) [clear f0] @229 s1
+      StorageDead(_1) @227
+      return @228
+fn scalarSelfAssignment @246
+  _0: () return @246
+  _1: i32 var mut x @248 s1
+  _2: () temp @251 s1
+  _3: i32 temp (Assigned) @252 s1
+  s1: lexical in s0 @247
   bb0:
-      StorageLive(_1) @237 s1
-    * _1 = const 1_i32 @239 s1
-      StorageLive(_2) @240 s1
-      StorageLive(_3) @241 s1
-    * _3 = copy _1 @242 s1
-      _1 = move _3 @240 s1
-      _2 = const () @240 s1
-      StorageDead(_3) @241 s1
-      StorageDead(_2) @240 s1
-      _0 = const () @236 s1
-      StorageDead(_1) @237 s1
-      return @236
+      StorageLive(_1) @248 s1
+    * _1 = const 1_i32 @250 s1
+      StorageLive(_2) @251 s1
+      StorageLive(_3) @252 s1
+    * _3 = copy _1 @253 s1
+      _1 = move _3 @251 s1
+      _2 = const () @251 s1
+      StorageDead(_3) @252 s1
+      StorageDead(_2) @251 s1
+      _0 = const () @247 s1
+      StorageDead(_1) @248 s1
+      return @247

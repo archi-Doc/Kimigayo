@@ -18,7 +18,8 @@ public sealed partial class Binding
             : this.BoundContractReference(this.types.Intern(BoundTypeKind.Constructed, declaration, SemanticsKind.Owner, [counterpart]));
     }
 
-    // SPEC 13.3.3: an arithmetic built-in row's (Target or Entailed, BuiltinConformance) Output is Self. W5 (ContractSolver's
+    // SPEC 13.3.3: an arithmetic built-in row's (a numeric Type's Target row or `Wrapping<T>`'s Entailed row, BuiltinConformance) Output
+    // is Self; an abstract `T`'s Output is its PrimitiveInteger premise's supplied Constraint (SPEC 8.7.4), no row. W5 (ContractSolver's
     // Completion): Complete at the static gate, Provisional past it (the conformance proves).
     private BoundType? BuiltinArithmeticOutput(BoundType projection, BindingScope scope, QuerySite site, out Completion completion)
     {

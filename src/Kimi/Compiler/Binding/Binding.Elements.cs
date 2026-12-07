@@ -49,7 +49,7 @@ public sealed partial class Binding
                 var actual = this.BindNode(source.Right, scope, key);
                 // A lookup borrows K itself, including when K is a reference value. A key whose layers reach K is the index call's
                 // ref/K argument (KeyBelowLayers); it is never read into a key snapshot.
-                if (this.KeyBelowLayers(source.Right.BoundType, key, scope) is { } reached)
+                if (this.KeyBelowLayers(HirTables.TypeOf(source.Right), key, scope) is { } reached)
                 {
                     this.adaptations.Remove(source.Right);
                     actual = reached;

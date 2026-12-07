@@ -83,8 +83,8 @@ public sealed partial class Binding
         (target is not null && (this.LayerAdmitted(target) & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0);
 
     // SPEC 13.6.1: an object upcast to a view (objref, objuniq) of an operand of another Semantics borrows the operand in the view's mode.
-    private static HirAdaptation ViewBorrow(Koto node) => node is ConversionKoto { BoundType: { IsObjectBorrow: true } view } upcast && HirTables.Conversion(upcast) == ConversionBinding.ObjectUpcast &&
-        upcast.Left.BoundType?.Semantics != view.Semantics ? view.Semantics == SemanticsKind.ObjUniq ? HirAdaptation.ExclusiveBorrow : HirAdaptation.SharedBorrow : HirAdaptation.None;
+    private static HirAdaptation ViewBorrow(Koto node) => node is ConversionKoto upcast && HirTables.TypeOf(upcast) is { IsObjectBorrow: true } view && HirTables.Conversion(upcast) == ConversionBinding.ObjectUpcast &&
+        HirTables.TypeOf(upcast.Left)?.Semantics != view.Semantics ? view.Semantics == SemanticsKind.ObjUniq ? HirAdaptation.ExclusiveBorrow : HirAdaptation.SharedBorrow : HirAdaptation.None;
 
     // A body or operand that supplies its construct's value (SPEC 14.9); none in Discard Context.
     private static Koto? ResultOf(Koto? source) => source is not null && IsValueContext(source) ? source : null;
@@ -157,7 +157,7 @@ public sealed partial class Binding
                 break;
             case MemberAccessKoto member when op is HirOp.Field or HirOp.PrimitiveOp: // A stored Field or Tuple element, or a sequence's metadata.
                 var adaptation = this.receiverOperations.TryGetValue(member, out var receiver) ? HirAdjust.Of(receiver) : HirAdaptation.None;
-                if (member.BoundSymbol?.Property is { } property && CallsAccessor(member, property))
+                if (HirTables.Symbol(member)?.Property is { } property && CallsAccessor(member, property))
                 {
                     // SPEC 11.3.1, 13.7.1, 13.7.2, 15.6.7 (DECISIONS Z27): a target whose operation calls an accessor Binding did not plan
                     // (an Error's form: a planned one is a Call, NameOp) gives those calls its receiver as their input, as an unresolved
@@ -171,9 +171,9 @@ public sealed partial class Binding
                 uses.Use(index.Left, kind: UseKind.InPlace);
                 uses.Use(index.Right);
                 break;
-            case BinaryKoto or UnaryKoto when op is HirOp.Assign or HirOp.CompoundAssign:
-                uses.FixAdjust(node is BinaryKoto target ? target.Left : ((UnaryKoto)node).Operand, new(HirAcquire.None, HirAdaptation.None));
-                uses.Use((node as BinaryKoto)?.Right);
+            case BinaryKoto write when op is HirOp.Assign or HirOp.CompoundAssign:
+                uses.FixAdjust(write.Left, new(HirAcquire.None, HirAdaptation.None));
+                uses.Use(write.Right);
                 break;
             case BinaryKoto or UnaryKoto or RangeKoto when op is HirOp.PrimitiveOp or HirOp.Logical or HirOp.Range:
                 var use = op == HirOp.PrimitiveOp ? UseKind.Inspection : UseKind.Acquisition;
@@ -228,7 +228,7 @@ public sealed partial class Binding
                 this.CallOf(acquisition) is { ArgumentOperations: [var writer, ..] }:
                 uses.Use(writer.Source, writer); // A $tryWrite acquires its writer operand (SPEC 22.10.4).
                 break;
-            case InvocationKoto application when application.BindingState != BindingState.Resolved:
+            case InvocationKoto application when HirTables.State(application) != BindingState.Resolved:
                 // SPEC 7.4, 10.1, 10.2, 15.1.5 (DECISIONS G1178): an application Binding did not resolve has no plan and no Case
                 // construction (CallPlan.Of, TryGetEnumConstruction), so no operation takes its written arguments. Their operations would
                 // depend on the candidate (a `ref` parameter borrows where an owner one copies or moves), but every candidate's reads the
@@ -325,12 +325,12 @@ public sealed partial class Binding
     {
         var recordedWins = this.adaptations.TryGetValue(child, out var recorded) && !(this.IsSynthesizedAccess(child) &&
             (adaptation == HirAdaptation.ExclusiveBorrow || claimed != PlaceUse.Shared));
-        adaptation = recordedWins ? HirAdjust.Of(recorded, child.BoundType)
+        adaptation = recordedWins ? HirAdjust.Of(recorded, HirTables.TypeOf(child))
             : HirTables.ErasedType(child) is not null ? HirAdaptation.Erasure : adaptation;
         var acquire = adaptation is not (HirAdaptation.None or HirAdaptation.Erasure) || kind == UseKind.InPlace
             ? this.IsPlace(child) ? HirAcquire.None : HirAcquire.Temporary : this.BareOf(child);
         if (kind == UseKind.Inspection && adaptation == HirAdaptation.None && (acquire is HirAcquire.Move or HirAcquire.Reborrow or HirAcquire.ByCase ||
-            (acquire == HirAcquire.Temporary && child is not StringLiteralKoto && child.BoundType is { } type && this.ProveCopy(type, child) != ConstraintProof.Proven)))
+            (acquire == HirAcquire.Temporary && child is not StringLiteralKoto && HirTables.TypeOf(child) is { } type && this.ProveCopy(type, child) != ConstraintProof.Proven)))
         {
             (acquire, adaptation) = (acquire == HirAcquire.Temporary ? acquire : HirAcquire.None, HirAdaptation.SharedBorrow);
         }
@@ -363,12 +363,12 @@ public sealed partial class Binding
             return HirAcquire.Temporary;
         }
 
-        return child.BoundType is { } type && this.BareAcquire(type, child, out var proof) is var bare &&
+        return HirTables.TypeOf(child) is { } type && this.BareAcquire(type, child, out var proof) is var bare &&
             !(bare == HirAcquire.Move && proof == ConstraintProof.Error) ? bare : HirAcquire.Failed;
     }
 
     // A bare Place (SPEC 3.5; a raw Place and its parts included, SPEC 3.4.1, 5.2) or a static.
-    private bool IsPlace(Koto child) => this.IsBarePlace(child) || IsStatic(KotoHelper.UnwrapParentheses(child).BoundSymbol);
+    private bool IsPlace(Koto child) => this.IsBarePlace(child) || IsStatic(HirTables.Symbol(KotoHelper.UnwrapParentheses(child)));
 
     // What a take needs of what it takes, a Place storing the Type, acquired at the node (SPEC 10.2, 4.7.2, 8.14, 7.7.2): a pair-case
     // acquisition that Reborrows in some case (BareReborrows, the owner case's target included), ByCase, tested first, so that a pair
@@ -384,7 +384,7 @@ public sealed partial class Binding
     // (PlanRow.Adjust: an earlier call's, or its container's discard), the two rows every record of the uses keeps (DECISIONS R7-M8); a
     // `$tryWrite` storage's plan row has no defined value and no path below it (PLAN G103 (ii)).
     private PlaceUse Claimed(Koto child, HirAdjust last, HirAdjust earlier) => (PlaceUse)Math.Max(
-        (byte)Capability(this.Take(child.BoundType, child, last)), (byte)Capability(this.Take(child.BoundType, child, earlier)));
+        (byte)Capability(this.Take(HirTables.TypeOf(child), child, last)), (byte)Capability(this.Take(HirTables.TypeOf(child), child, earlier)));
 
     // The one rule of what a use of a Place needs of it (SPEC 4.7.1, 7.7.3, 8.14, 13.5.6, 15.1.5, 15.1.6): the strongest of its takes that
     // stand (the two rows, Take) and its parent's own operation on it, which no row states: an explicit adaptation that borrows it
@@ -405,7 +405,7 @@ public sealed partial class Binding
 
         // An own operation never moves its operand (an assignment target, a borrow's operand and a Subject are not moved), so Consuming
         // and an own exclusive operation never meet.
-        var use = (PlaceUse)Math.Max((byte)this.Take(child.BoundType, child, last), (byte)this.Take(child.BoundType, child, earlier));
+        var use = (PlaceUse)Math.Max((byte)this.Take(HirTables.TypeOf(child), child, last), (byte)this.Take(HirTables.TypeOf(child), child, earlier));
         return own && use < PlaceUse.Exclusive ? PlaceUse.Exclusive : use;
     }
 
@@ -564,7 +564,7 @@ public sealed partial class Binding
         private readonly record struct UseNeed(PlaceUse Use, BoundType? Decider)
         {
             // A node's own need, its own Type deciding a by-case one (Take's ByCase holds a Type).
-            public static UseNeed Of(PlaceUse use, Koto node) => new(use, use == PlaceUse.ByCase ? node.BoundType : null);
+            public static UseNeed Of(PlaceUse use, Koto node) => new(use, use == PlaceUse.ByCase ? HirTables.TypeOf(node) : null);
 
             // The stronger of two needs meeting at one node: Exclusive over ByCase over Shared. Two by-case needs meet only with deciders of
             // one pair, which decide alike (a discarded group's take and its operand's, one pair's occurrences annotated apart, `s/T` and `s/T

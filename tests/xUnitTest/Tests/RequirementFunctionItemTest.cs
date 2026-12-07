@@ -198,7 +198,9 @@ public class RequirementFunctionItemTest
     // A descendant's table, which keys the inherited `added` as `Addable<Self>`, gives no second candidate (each was AmbiguousBinding_Kd
     // with two). One declaration under two bindings (b1-args-i) and two declarations of one name (b1-other-i) stay two candidates, so a
     // reference without an expected call signature is ambiguous among two, as its primary label counts (each had a third, the descendant's key).
+    // PrimitiveInteger refines `Addable<Self>` (SPEC 8.7.4), so under `T is PrimitiveInteger` alone `T.added` is that row's one `added` (s1-fn).
     [Theory]
+    [InlineData("s1-fn", "func sumPair<T>(left: ref/T, right: ref/T) -> T\n    T is PrimitiveInteger\n    let add = T.added\n    return add(left, right)\n", "", "")]
     [InlineData("s1-fn-pi", "contract PI: Copy, Owned, Addable<Self>, Subtractable<Self>, Multipliable<Self>, Dividable<Self>, RemainderProvider<Self>\n    Self.(Addable<Self>).Output is Self\n    Self.(Subtractable<Self>).Output is Self\n    Self.(Multipliable<Self>).Output is Self\n    Self.(Dividable<Self>).Output is Self\n    Self.(RemainderProvider<Self>).Output is Self\nfunc sumPair<T>(left: ref/T, right: ref/T) -> T\n    T is PI\n    let add = T.added\n    return add(left, right)\n", "", "")]
     [InlineData("b1-deep", RefiningPA + "contract PB: PA\nfunc sumPair<T>(left: ref/T, right: ref/T) -> T\n    T is PB\n    let add = T.added\n    return add(left, right)\n", "", "")]
     [InlineData("b1-noout", "contract PA: Addable<Self>\nfunc pick<T>(left: ref/T, right: ref/T)\n    T is PA\n    let add = T.added\n    ()\n", "", "")]

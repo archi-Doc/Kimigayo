@@ -16,12 +16,12 @@ public sealed partial class Binding
     {
         var name = reference.Identifier;
         this.BindNodeCore(name, scope, null);
-        if (name.BindingState != BindingState.Resolved || name.BoundSymbol is not { Kind: BindingSymbolKind.Function } group)
+        if (HirTables.State(name) != BindingState.Resolved || HirTables.Symbol(name) is not { Kind: BindingSymbolKind.Function } group)
         {
             // SPEC 7.7, 10.5: a value has no Type parameters, so explicit Type arguments select nothing, as at a value call; at an
             // unresolved name the reference rests on the name's own record (SPEC 23.1.2).
             this.BindUnknownChildren(reference, scope);
-            return name.BindingState == BindingState.Resolved
+            return HirTables.State(name) == BindingState.Resolved
                 ? this.Record(reference, BindingFailure.NoApplicableCandidate, [])
                 : this.Fail(reference, BindingFailure.Unsupported, true);
         }
@@ -40,8 +40,8 @@ public sealed partial class Binding
             return this.CompleteDependent(reference, failed);
         }
 
-        reference.BoundSymbol = group;
-        reference.BindingState = BindingState.Resolved;
+        HirTables.WriteSymbol(reference, group);
+        HirTables.WriteState(reference, BindingState.Resolved);
         return null;
     }
 
@@ -82,7 +82,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.BindHeader(variable.BoundSymbol!);
+        this.BindHeader(HirTables.Symbol(variable)!);
     }
 
     // A value's declared Type for a member step (SPEC 9.6): its declaration queried (QueryValueType); none for a Property whose header is
@@ -95,7 +95,7 @@ public sealed partial class Binding
 
     private BoundType? BindReference(Koto node, BindingSymbol symbol, BindingScope scope)
     {
-        node.BoundSymbol = symbol;
+        HirTables.WriteSymbol(node, symbol);
         if (Receiver(node) is { } receiver && ((symbol.Declaration is FunctionKoto { BaseInitializer: { } initializer } && IsWithin(node, initializer)) ||
             (!receiver.Whole && (node.Parent is not MemberAccessKoto access || !ReferenceEquals(access.Left, node)))))
         {
@@ -123,7 +123,7 @@ public sealed partial class Binding
             }
 
             symbol = capture;
-            node.BoundSymbol = symbol;
+            HirTables.WriteSymbol(node, symbol);
         }
 
         if (symbol.Kind == BindingSymbolKind.Function)
@@ -150,7 +150,7 @@ public sealed partial class Binding
             }
 
             // A function group is resolved for call selection, but not an inferred first-class value.
-            node.BindingState = BindingState.Resolved;
+            HirTables.WriteState(node, BindingState.Resolved);
             return null;
         }
 
@@ -161,7 +161,7 @@ public sealed partial class Binding
             this.QueryValueType(symbol);
             if (symbol.Type is null && variable is PropertyKoto)
             {
-                this.Consulted(this.QueryRecord(variable.BoundSymbol!, DeclQueryKind.Signature) ?? variable.TypeKoto ?? variable.InitializerKoto ?? variable);
+                this.Consulted(this.QueryRecord(HirTables.Symbol(variable)!, DeclQueryKind.Signature) ?? variable.TypeKoto ?? variable.InitializerKoto ?? variable);
             }
         }
 
@@ -176,7 +176,7 @@ public sealed partial class Binding
             var update = IsWriteTarget(node, out var write) && !write;
             if (IsSpecialField(node, out var specialFunction) && specialFunction.IsConstructor)
             {
-                if (!ReferenceEquals(symbol.Scope.Owner, specialFunction.BoundSymbol!.Scope.Owner) || !property.IsStored ||
+                if (!ReferenceEquals(symbol.Scope.Owner, HirTables.Symbol(specialFunction)!.Scope.Owner) || !property.IsStored ||
                     (!write && (!property.Getter.IsStandard || (update && !property.Setter.IsStandard))))
                 {
                     // SPEC 6.3.4, 11.7: construction forbids inherited Field and computed access and custom accessor calls on self.
@@ -194,8 +194,8 @@ public sealed partial class Binding
             // SPEC 9.4, 11.3.2: an absent or inaccessible accessor at a use: the use located, the Property related (an accessor's access
             // word is part of its Property's declaration). SPEC 13.7.1, 23.1.2 (R7-M75 E3d, R7-M151): a stored destination's Types stand
             // whatever its permission, so its path and route are judged beside this record; so do an accessor use's (typesStand).
-            if (!operation.IsPresent || !this.Accessible(symbol, scope, operation.Access, sourceReceiver?.BoundType) ||
-                (update && (!property.Setter.IsPresent || !this.Accessible(symbol, scope, property.Setter.Access, sourceReceiver?.BoundType))))
+            if (!operation.IsPresent || !this.Accessible(symbol, scope, operation.Access, sourceReceiver is null ? null : HirTables.TypeOf(sourceReceiver)) ||
+                (update && (!property.Setter.IsPresent || !this.Accessible(symbol, scope, property.Setter.Access, sourceReceiver is null ? null : HirTables.TypeOf(sourceReceiver)))))
             {
                 this.RecordAccess(node, symbol, null);
                 if (!typesStand)
@@ -206,7 +206,7 @@ public sealed partial class Binding
 
             if (!DirectAccess(node, property))
             {
-                if (node is MemberAccessKoto projected && sourceReceiver?.BoundType is { } sourceType && this.memberSelections.TryGetValue(projected, out var pathSelection) &&
+                if (node is MemberAccessKoto projected && sourceReceiver is not null && HirTables.TypeOf(sourceReceiver) is { } sourceType && this.memberSelections.TryGetValue(projected, out var pathSelection) &&
                     (pathSelection.Path is not null || this.ObjectCases(sourceType, scope, out _) != SemanticsMask.None) && operation.Receiver is { } declaredReceiver && this.MemberType(declaredReceiver, pathSelection.DeclaringType) is { } required)
                 {
                     // SPEC 7.3, 13.7: an accessor receiver is a Receiver Expression and is acquired implicitly.
@@ -222,7 +222,7 @@ public sealed partial class Binding
                             return null;
                         }
 
-                        return this.RecordLocated(node, sourceReceiver.Span, unresolved: true); // SPEC 7.3: a receiver no rule lends or denies yet.
+                        return this.RecordPending(node, BindingFailure.Unsupported, [LocatedFact(node, sourceReceiver.Span)]); // SPEC 7.3: a receiver no rule lends or denies yet.
                     }
 
                     var compatibility = kind == ArgumentOperationKind.PayloadProjection ? ConstraintProof.Proven : this.ProjectedReceiverProof(symbol, operation);
@@ -241,7 +241,7 @@ public sealed partial class Binding
                 return update ? this.BindPropertyUpdate(node, scope) : Complete(node, this.AccessorUseType(node, operation));
             }
 
-            if (node is MemberAccessKoto stored && sourceReceiver?.BoundType is { } storedSource && this.memberSelections.TryGetValue(stored, out var storageSelection) && storageSelection.Path is not null)
+            if (node is MemberAccessKoto stored && sourceReceiver is not null && HirTables.TypeOf(sourceReceiver) is { } storedSource && this.memberSelections.TryGetValue(stored, out var storageSelection) && storageSelection.Path is not null)
             {
                 this.receiverOperations[node] = new(sourceReceiver, storedSource, storageSelection.DeclaringType, ArgumentOperationKind.StorageProjection, ArgumentAdaptation.Exact, storageSelection.Path);
             }

@@ -13,7 +13,7 @@ namespace Kimi.Compiler;
 //   positions (AddPartsAt, AddResultPart: a join's sources flattened, Never dropped), the slot's binding in the frame, and in the late
 //   pass each part's own Type (DefaultOf: O-341 (a)'s OwnType, written by DefaultArguments).
 // - Outputs: per bare slot, the Type met order-free from every whole (SPEC 4.3.1: a typed part's Type at its place, the literals' formed
-//   Type in the skeleton and `ref` layer a standing Type fixes), recorded through Infer as one of the slot's evidence bindings at a
+//   Type in the skeleton a standing Type fixes), recorded through Infer as one of the slot's evidence bindings at a
 //   covariant position (SlotBinding, polarity 1 by 4.3.1), so the call's one solve values its Origins with the slot's other bindings
 //   (SPEC 10.8, R7-M73); the candidate inapplicable where the places disagree in structure; where they differ only in Origins (Position
 //   or Limit, SPEC 15.6.1), no binding: the slot keeps the standing Type, or binds by the first source's structure, and the trial's
@@ -26,8 +26,9 @@ namespace Kimi.Compiler;
 //   array kind is Array<E>. A place with no Type is a hole: its literals and waiting parts take their own Types in the late pass, an
 //   anonymous function or an empty literal's element never (10.8, 10.2.1); a whole holding a part of Type Never gives nothing (10.8).
 //   The slot is bound only where no place is a hole (10.5.1 "only when every part is evidence").
-// - Prohibitions: no fit, completion or record here; no reader decides by an earlier argument's binding; no binding of a whole with no
-//   expected Type; no second gatherer of a whole's evidence.
+// - Prohibitions: no fit, completion, materialization or record here (a standing Type is met without adaptation, SPEC 4.3.1; no whole
+//   is recorded at a fixed slot or at a slot the expected result filled, SlotSolution.Filled); no reader decides by an earlier
+//   argument's binding; no binding of a whole with no expected Type; no second gatherer of a whole's evidence.
 public sealed partial class Binding
 {
     // The wholes recorded by the evidence walk at a bare slot, per pass (SlotSolution.BindWholes reads and removes those since its mark).
@@ -48,7 +49,7 @@ public sealed partial class Binding
     }
 
     private static bool HoldsNeverPart(Koto part)
-        => ReferenceEquals(part.BoundType, BoundType.Never) || HoldsNever(KotoHelper.UnwrapParentheses(part));
+        => ReferenceEquals(HirTables.TypeOf(part), BoundType.Never) || HoldsNever(KotoHelper.UnwrapParentheses(part));
 
     // One aggregate's skeleton at its place: the shape's family; a list literal's length at a fill's or fixed array's; `known`'s
     // family, as a call-argument literal fits it (ProbeAggregateArgument).
@@ -114,101 +115,6 @@ public sealed partial class Binding
         return true;
     }
 
-    // The Type of the place [start, end) of a slot's wholes (the contract above); `exact` is the Type a part or the slot's binding at a
-    // place above stands at here. Its Type is its typed parts' common Type where one stands, else the Type its literals form in the
-    // skeleton of `exact` (its `ref` layer over a materialized place), else `exact`. Null for a hole. `conflict` joins (JoinFailure) what disagrees: Shape, with null, when the place's
-    // Types or skeletons disagree in structure; Position or Limit when its Types differ only in Origins (SPEC 15.6.1), the place then
-    // taking its first source's structure (R7-P7b-2 C1), whose difference from `exact` still refuses.
-    private BoundType? PlaceType(int start, int end, BoundType? exact, bool late, ref ComparisonFailureKind conflict)
-    {
-        if (start == end)
-        {
-            return exact; // A place with no part: unbound unless a Type above stands here (u4m, e1).
-        }
-
-        if (end - start == 1 && Core(this.positionParts[start]).Node! is RangeKoto range && IsMixedRange(range))
-        {
-            return exact ?? this.IndependentRangeType(range);
-        }
-
-        for (var i = start; i < end; i++)
-        {
-            if (this.PartFailed(this.positionParts[i]))
-            {
-                return exact; // SPEC 23.1.2: a failed part is no evidence (rule W); its siblings are checked at the selection.
-            }
-        }
-
-        var scope = this.ConstraintScope(this.positionParts[start].Location);
-        var common = this.PositionType(start, end, scope, this.positionParts[start].Location, out var typed, out var failure, out var structure);
-        if (structure is not null)
-        {
-            common = structure; // SPEC 15.6.1 (P7-F14 2, C1): only the Origins are unknown; the structure stays evidence.
-            conflict = JoinFailure(conflict, failure);
-        }
-
-        if ((typed && common is null) || (common is not null && exact is not null && !this.SameBinding(common, exact)))
-        {
-            conflict = ComparisonFailureKind.Shape; // SPEC 10.8: two bindings of one place disagree in structure: refused.
-            return null;
-        }
-
-        var known = exact ?? common;
-        if (this.PartsShape(start, end) is not { } shape)
-        {
-            return common ?? exact ?? (late ? this.PlaceOwnType(start, end, ref conflict) : null); // SPEC 4.3.1: a typed part's Type is the place's
-        }
-
-        // SPEC 10.2 row 2, 3.6 (PLAN G924 rule B): at a `ref/U` place the literals are owner temporaries of U (Materialization).
-        var materialized = known is null ? null : this.Materialization(shape, known, scope);
-        var formed = materialized ?? known;
-        if (!this.SkeletonsAgree(start, end, shape, formed, out var fill))
-        {
-            conflict = ComparisonFailureKind.Shape;
-            return null;
-        }
-
-        var count = ShapeChildren(shape);
-        var children = this.RentTypes(count);
-        try
-        {
-            var hole = false;
-            for (var i = 0; i < count; i++)
-            {
-                var child = this.positionParts.Count;
-                this.AddPartsAt(start, end, i);
-                var type = this.PlaceType(child, this.positionParts.Count, formed is null ? null : ExpectedChild(shape, i, formed), late, ref conflict);
-                this.ClosePosition(child);
-                if (conflict == ComparisonFailureKind.Shape)
-                {
-                    return null;
-                }
-
-                hole |= type is null;
-                children[i] = type!;
-            }
-
-            if (common is not null || hole)
-            {
-                return common ?? exact; // N4: a literal beside a typed part forms no binding yet (PLAN G378)
-            }
-
-            // SPEC 4.3.1 (a Type standing here fixes the skeleton, a list literal's fixed-array kind included: R1), 10.2 row 2 (rule B: a
-            // materialized place keeps its `ref` layer: B1).
-            var parts = children.AsSpan(0, count);
-            var shaped = formed is null ? this.ShapeType(fill ?? shape, parts) : this.types.Rebuild(formed, parts, formed.Origin, (BoundOrigin[])formed.OriginArguments);
-            return materialized is null ? shaped : this.types.Rebuild(known!, [shaped], known!.Origin, (BoundOrigin[])known.OriginArguments);
-        }
-        finally
-        {
-            this.typeScratch.Return(children, clearArray: true);
-        }
-    }
-
-    // SPEC 10.8 Solving: two bindings of one place agree in structure and Semantics, without adaptation; Origins are judged after
-    // selection (15.6.1), so they are aside here (SameStructuralPart both ways).
-    private bool SameBinding(BoundType a, BoundType b) => ReferenceEquals(a, b) || (this.SameStructuralPart(a, b) && this.SameStructuralPart(b, a));
-
     // SPEC 10.8, 4.3.1, 4.3.3: whether the aggregate parts of [start, end) agree with `shape` and with `known`: Tuples of one arity,
     // Dictionaries, array literals and fills whose length a fill or a fixed array fixes; no literal beside them. `fill` is the place's
     // first fill, which fixes the kind.
@@ -243,35 +149,6 @@ public sealed partial class Binding
         }
 
         return true;
-    }
-
-    // SPEC 10.2.1 (O-341 (a)): a hole's own Type in the late pass: the common Type of its parts' own Types (DefaultOf), none when a part
-    // has none (an anonymous function, an empty literal's element) or they differ in structure (the place then unbound, as before);
-    // where they differ only in Origins (Position or Limit), the first source's, `conflict` joining that kind (R7-P7b-2 C1).
-    private BoundType? PlaceOwnType(int start, int end, ref ComparisonFailureKind conflict)
-    {
-        var types = this.partTypes;
-        types.Clear();
-        for (var i = start; i < end; i++)
-        {
-            if (this.DefaultOf(Core(this.positionParts[i])) is not { } own)
-            {
-                types.Clear();
-                return null;
-            }
-
-            types.Add(own);
-        }
-
-        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start].Location), this.positionParts[start].Location, out var failure);
-        if (failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit)
-        {
-            common = FirstSource(types);
-            conflict = JoinFailure(conflict, failure);
-        }
-
-        types.Clear();
-        return common;
     }
 
     // SPEC 4.6.2: a mixed range at a bare slot: without an expected range, a literal-only boundary takes the integer Type of the typed
@@ -310,7 +187,7 @@ public sealed partial class Binding
                 }
 
                 var place = binding.positionParts.Count;
-                var exact = this.FrameType(slot);
+                var standing = this.FrameType(slot);
                 for (var j = i; j < wholes.Count; j++)
                 {
                     if (ReferenceEquals(wholes[j].Slot, slot))
@@ -321,7 +198,7 @@ public sealed partial class Binding
                 }
 
                 var conflict = ComparisonFailureKind.None;
-                var type = binding.PlaceType(place, binding.positionParts.Count, exact, late, ref conflict);
+                var type = binding.PlaceType(place, binding.positionParts.Count, standing, late, ref conflict);
                 binding.ClosePosition(place);
                 var alone = conflict is ComparisonFailureKind.Position or ComparisonFailureKind.Limit;
                 this.OriginsAlone |= alone;
@@ -329,7 +206,7 @@ public sealed partial class Binding
                 // SPEC 4.3.1, 10.8 (G378): the formed Type is one of the slot's evidence bindings at a covariant position (polarity 1, nothing
                 // computed); a place differing only in Origins gives none: the standing Type, else its structure, binds as before (C1, G443).
                 bound = (conflict == ComparisonFailureKind.None || alone) &&
-                    (type is null || binding.Infer(slot, alone ? exact ?? type : type, this.Solve, this.Frame, lengths: true, relateLater: !alone));
+                    (type is null || binding.Infer(slot, alone ? standing ?? type : type, this.Solve, this.Frame, lengths: true, relateLater: !alone));
             }
 
             wholes.RemoveRange(mark, wholes.Count - mark);

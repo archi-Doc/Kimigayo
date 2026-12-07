@@ -69,7 +69,7 @@ public sealed partial class Binding
         {
             if (scope.Owner is DeclarationContainerKoto and not GroupKoto)
             {
-                return ReferenceEquals(scope.Owner.BoundSymbol, container);
+                return ReferenceEquals(HirTables.Symbol(scope.Owner), container);
             }
         }
 
@@ -131,7 +131,7 @@ public sealed partial class Binding
             }
 
             if (current.Owner is not DeclarationContainerKoto { GenericParameterNodes.Count: 0, OriginNames.Count: 0 } declaration ||
-                declaration.BoundSymbol is not { } symbol || !this.Accessible(symbol, fact.Scope))
+                HirTables.Symbol(declaration) is not { } symbol || !this.Accessible(symbol, fact.Scope))
             {
                 return false;
             }
@@ -210,7 +210,7 @@ public sealed partial class Binding
 
         if (stop is not { } qualification)
         {
-            return this.Record(name, missing, [], unresolved: true);
+            return this.RecordPending(name, missing, []);
         }
 
         // SPEC 23.1.2: the repair candidates are no input of the stopped use, which never read them (the stop ended its lookup), so they
@@ -238,7 +238,7 @@ public sealed partial class Binding
     private void QualificationFacts(Koto node, in QualificationFact fact)
     {
         var at = SourceRef.Of(fact.At!);
-        var container = fact.Container.Owner.BoundSymbol!;
+        var container = HirTables.Symbol(fact.Container.Owner)!;
         var instance = false;
         for (var member = fact.Member; member is not null; member = member.Next)
         {
@@ -333,7 +333,7 @@ public sealed partial class Binding
             return;
         }
 
-        var head = declaration is StructKoto && declaration.BoundSymbol is { } owner
+        var head = declaration is StructKoto && HirTables.Symbol(declaration) is { } owner
             ? this.LookupMember(this.SelfType(owner), fact.Name, fact.Scope, fact.Role).Member : scope.Values.GetValueOrDefault(fact.Name);
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
@@ -439,8 +439,8 @@ public sealed partial class Binding
         var facts = this.report.Facts(index);
         var at = this.compilation.SyntaxOf(facts[0].Site);
         var declaration = this.compilation.SyntaxOf(facts[1].Site);
-        var member = declaration.BoundSymbol!;
-        var container = this.compilation.SyntaxOf(facts[2].Site).BoundSymbol!;
+        var member = HirTables.Symbol(declaration)!;
+        var container = HirTables.Symbol(this.compilation.SyntaxOf(facts[2].Site))!;
         var baseClause = facts[3] is { Kind: ProblemFactKind.Related, Value: 3 } inherited ? this.compilation.SyntaxOf(inherited.Site) : null;
         var next = baseClause is null ? 3 : 4;
         var cause = (QualificationCause)(byte)facts[next].Value;
@@ -468,7 +468,7 @@ public sealed partial class Binding
             {
                 4 => "self.",
                 5 => "Self.",
-                6 => qualifier.BoundSymbol!.Name + ".",
+                6 => HirTables.Symbol(qualifier)!.Name + ".",
                 _ => this.RootPathText(qualifier, at, referenced, party >> 16),
             };
 
@@ -483,7 +483,7 @@ public sealed partial class Binding
             member.Name,
             container.Name,
             at: at,
-            evidence: baseClause is null ? [nameSpace, cause, instance] : [nameSpace, QualificationCause.Inherited, instance, member.Scope.Owner.BoundSymbol!.Name],
+            evidence: baseClause is null ? [nameSpace, cause, instance] : [nameSpace, QualificationCause.Inherited, instance, HirTables.Symbol(member.Scope.Owner)!.Name],
             related: baseClause is null ? [("declaration", declaration, "declaration requiring qualification")] : [("declaration", declaration, "inherited declaration"), ("base", baseClause, "base clause of " + container.Name)],
             repairs: repairs?.ToArray());
     }

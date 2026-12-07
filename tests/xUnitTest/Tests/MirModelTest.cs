@@ -213,13 +213,13 @@ public sealed class MirModelTest
         var (librarySite, programSite) = (new SourceRef(0, 1), new SourceRef(0, 2));
         program.Begin(fn, librarySite);
         var library = program.End();
-        program.Report(librarySite);
+        program.Report(librarySite, DiagnosticCode.Unsupported_Kd);
         program.Findings.Add(new(MirViolation.Callee, librarySite));
         program.Reserve(1);
         program.EndLibrary(7);
         program.Begin(closure, programSite);
         var made = program.End();
-        program.Report(programSite);
+        program.Report(programSite, DiagnosticCode.Unsupported_Kd);
         program.Findings.Add(new(MirViolation.Callee, programSite));
         program.ClearProgram();
         Assert.Equal((7UL, 1), (program.LibraryVersion, program.LibraryCount));

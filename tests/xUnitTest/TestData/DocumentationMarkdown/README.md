@@ -65,7 +65,7 @@ remains test-only. This is bounded coverage, not exhaustive conformance or
 cross-OS/runtime certification. Culture variation uses the current Windows/.NET
 environment. [Product API](../../../../src/Kimi/Documentation/README.md),
 [measurements](../../../../src/Benchmark/DocumentationMarkdown.md), and
-[execution evidence](../../../../docs/dev/PLAN_HISTORY.md#documentation-markdown-product-switch-20260920)
+[execution evidence](../../../../docs/archive/PLAN_HISTORY.md#documentation-markdown-product-switch-20260920)
 record conditions and limits; current next actions belong in
 [PLAN.md](../../../../docs/dev/PLAN.md#6-next-actions).
 

@@ -50,7 +50,7 @@ public sealed class MirPublicationTest
         foreach (var arm in HirTables.Iteration(loop)!.Match.Arms)
         {
             var site = SourceRef.Of(arm.Pattern);
-            program.Report(site);
+            program.Report(site, DiagnosticCode.Unsupported_Kd);
             program.Report(site, DiagnosticCode.OversizedLayout_Kd, MirRecordClass.Collection);
             program.Problems.Add(MirProblem.WithoutBody(DiagnosticCode.Unsupported_Kd, Limit, site));
             program.Problems.Add(Found(DiagnosticCode.OwnershipDepthLimit_Kd, Depth, site));

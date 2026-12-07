@@ -42,7 +42,7 @@ internal readonly record struct ExpansionPlan(ExpansionKind Kind, CallPlan? Firs
             case HirOp.DictionaryLiteral:
                 return new(ExpansionKind.DictionaryLiteral);
             case HirOp.CompoundAssign:
-                var target = node is BinaryKoto update ? update.Left : ((UnaryKoto)node).Operand;
+                var target = ((BinaryKoto)node).Left;
                 var getter = binding.PropertyCall(target, PropertyAccessorKind.Get);
                 var setter = binding.PropertyCall(target, PropertyAccessorKind.Set);
                 return new(ExpansionKind.CompoundAssign, getter is null ? null : HirTables.CallStorage(getter), setter is null ? null : HirTables.CallStorage(setter));

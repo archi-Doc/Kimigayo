@@ -40,10 +40,10 @@ internal sealed partial class MirBuilder
         return operand;
     }
 
-    private MirPlace Value(Koto node, MirPlace? into = null, bool input = false, BoundType? expected = null)
+    private MirPlace Value(Koto node, bool input = false)
     {
         var site = compilation.Types.OpenSite(SourceRef.Of(node));
-        var place = this.ValueAt(node, into, input, expected);
+        var place = this.ValueAt(node, null, input, null);
         compilation.Types.CloseSite(site);
         return place;
     }

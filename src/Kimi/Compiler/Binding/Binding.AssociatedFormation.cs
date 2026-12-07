@@ -10,7 +10,7 @@ public sealed partial class Binding
     /// <param name="declaration">The associated-Type declaration or specification.</param>
     /// <returns>The formation Type, or <see langword="null"/>.</returns>
     internal static BoundType? AssociatedFormationType(Koto declaration)
-        => AssociatedFormationSyntax(declaration)?.BoundType ?? (declaration is IsKoto clause ? AssociatedIdentityType(HirTables.Constraint(clause)) : null);
+        => (AssociatedFormationSyntax(declaration) is { } formation ? HirTables.TypeOf(formation) : null) ?? (declaration is IsKoto clause ? AssociatedIdentityType(HirTables.Constraint(clause)) : null);
 
     private static Koto? AssociatedFormationSyntax(Koto declaration)
         => declaration switch
@@ -162,7 +162,7 @@ public sealed partial class Binding
 
     private BoundType? InheritedAssociatedFormation(Koto node)
     {
-        if (AssociatedHead(node) is not OriginApplicationKoto || node.BoundSymbol is not { Kind: BindingSymbolKind.AssociatedType } associated ||
+        if (AssociatedHead(node) is not OriginApplicationKoto || HirTables.Symbol(node) is not { Kind: BindingSymbolKind.AssociatedType } associated ||
             ReferenceEquals(associated.Declaration, node) || AssociatedFormationType(associated.Declaration) is not { } formation)
         {
             return null;
@@ -172,9 +172,9 @@ public sealed partial class Binding
         var scope = this.ConstraintScope(node);
         for (var enclosing = scope; enclosing is not null; enclosing = enclosing.Parent)
         {
-            if (enclosing.Owner is StructKoto or EnumKoto or ContractKoto && enclosing.Owner.BoundSymbol is { } self)
+            if (enclosing.Owner is StructKoto or EnumKoto or ContractKoto && HirTables.Symbol(enclosing.Owner) is { } self)
             {
-                if (node is IsKoto clause && this.AssociatedIdentity(clause.Left.BoundType) is { } identity)
+                if (node is IsKoto clause && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity)
                 {
                     formation = this.SubstituteContractReference(formation, identity.Contract, out _);
                 }
