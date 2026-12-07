@@ -47,7 +47,8 @@ public sealed partial class Binding
     // The nodes of the pass in Tarjan's emission order (each component after every component it reads).
     private readonly List<InferenceNode> inferenceComponents = new();
 
-    // Discovery's work stack (Tarjan's stack, then the Reach walk's), kept with its capacity across passes.
+    // Discovery's work list (an SCC's nodes in DiscoverEligibility, Tarjan's stack, then the Reach walk's), kept with its capacity across
+    // passes.
     private readonly List<InferenceNode> inferenceWork = new();
 
     private readonly Stack<InferenceNode> inferenceTarjan = new();
@@ -86,7 +87,7 @@ public sealed partial class Binding
 
     private readonly List<int> declarationSccRows = new();
 
-    private readonly List<(int Rows, int RowCount, bool Hole, HeldEntry? Hub, int Covers, int CoverCount)> declarationSccs = new();
+    private readonly List<DeclarationScc> declarationSccs = new();
 
     private readonly List<HeldEntry> declarationCovers = new();
 
@@ -389,40 +390,32 @@ public sealed partial class Binding
         this.declarationSccs.Clear();
         this.declarationCovers.Clear();
         var (paths, inherited, holes) = (this.impls.InPass.Paths, false, agreements > 0);
-        for (var p = 0; p < paths.Count && !inherited; p++)
+        for (var p = 0; p < paths.Count; p++)
         {
-            inherited = paths[p].InheritedFrom is not null;
+            if (paths[p].InheritedFrom is not null)
+            {
+                inherited = true;
+                this.RowOf(paths[p].Type);
+            }
         }
 
-        for (var batches = this.associatedInference.Values.In(this.pass); !holes && batches.MoveNext();)
+        for (var batches = this.associatedInference.Values.In(this.pass); inherited && batches.MoveNext();)
         {
-            holes = batches.Current is { } batch && batch.Paths.Count > 0;
+            if (batches.Current is { } batch && batch.Paths.Count > 0)
+            {
+                holes = true;
+                this.RowOf(batch.Type);
+            }
+        }
+
+        for (var e = 0; inherited && e < agreements; e++)
+        {
+            this.RowOf(this.heldEntries[e].Type);
         }
 
         if (!inherited || !holes)
         {
             return;
-        }
-
-        for (var p = 0; p < paths.Count; p++)
-        {
-            if (paths[p].InheritedFrom is not null)
-            {
-                this.RowOf(paths[p].Type);
-            }
-        }
-
-        for (var batches = this.associatedInference.Values.In(this.pass); batches.MoveNext();)
-        {
-            if (batches.Current is { } batch && batch.Paths.Count > 0)
-            {
-                this.RowOf(batch.Type);
-            }
-        }
-
-        for (var e = 0; e < agreements; e++)
-        {
-            this.RowOf(this.heldEntries[e].Type);
         }
 
         for (var r = 0; r < this.declarationRowSymbols.Count; r++)
@@ -455,7 +448,7 @@ public sealed partial class Binding
         for (int s = 0, start = 0; s < sccs; s++)
         {
             var count = this.declarationSccs[s].RowCount;
-            this.declarationSccs[s] = (start, 0, false, null, 0, 0);
+            this.declarationSccs[s] = new(start, 0, false, null, 0, 0);
             start += count;
         }
 
@@ -520,53 +513,23 @@ public sealed partial class Binding
             }
             else
             {
-                var visit = ++this.inferenceVisit;
-                for (var i = x.Rows; i < x.Rows + x.RowCount; i++)
-                {
-                    var (edges, count) = this.declarationRowRanges[this.declarationSccRows[i]];
-                    for (var k = edges; k < edges + count; k++)
-                    {
-                        var named = this.declarationSccs[scc[this.declarationRowEdges[k]]];
-                        for (var c = named.Covers; c < named.Covers + named.CoverCount; c++)
-                        {
-                            if (this.declarationCovers[c].Visit != visit)
-                            {
-                                this.declarationCovers[c].Visit = visit;
-                                this.declarationCovers.Add(this.declarationCovers[c]);
-                            }
-                        }
-                    }
-                }
+                this.AddNamedCovers(x);
             }
 
             this.declarationSccs[s] = x with { Covers = covers, CoverCount = this.declarationCovers.Count - covers };
         }
 
-        // Reads (item 5): each hole and agreement entry reads its SCC's Cover and its SCC's hub reads it; each entry and its hub read each
-        // other; each hub walks the SCCs it names.
+        // Reads (item 5): each hole and agreement entry reads its SCC's Cover; each hub walks from its SCC (WalkFromHub: it reads its
+        // SCC's holes and agreement entries); each entry and its hub read each other.
         for (var s = 0; s < sccs; s++)
         {
-            var x = this.declarationSccs[s];
-            for (var i = x.Rows; x.Hole && i < x.Rows + x.RowCount; i++)
+            if (this.declarationSccs[s] is { Hole: true } x)
             {
-                var symbol = this.declarationRowSymbols[this.declarationSccRows[i]];
-                if (this.InferringDefinition(symbol) is { } batch)
+                this.ReadCover(x);
+                if (x.Hub is { } hub)
                 {
-                    this.ReadCover(batch, x);
+                    this.WalkFromHub(s, hub);
                 }
-
-                if (this.heldEntriesOf.TryGetValue(symbol, out var range))
-                {
-                    for (var e = range.Start; e < range.Start + range.Count; e++)
-                    {
-                        this.ReadCover(this.heldEntries[e], x);
-                    }
-                }
-            }
-
-            if (x.Hub is { } hub)
-            {
-                this.WalkFromHub(s, hub);
             }
         }
 
@@ -581,31 +544,78 @@ public sealed partial class Binding
         }
     }
 
-    // A hole or an agreement entry of an SCC with Hole reads the SCC's Cover (a hole's every run reads it: a read of the declaration part),
-    // and the SCC's hub reads it.
-    private void ReadCover(InferenceNode node, (int Rows, int RowCount, bool Hole, HeldEntry? Hub, int Covers, int CoverCount) scc)
+    // A hubless SCC's Cover (item 4): the hubs of the Covers of the SCCs it names, each once (a visit stamp), onto declarationCovers.
+    private void AddNamedCovers(DeclarationScc x)
     {
-        for (var c = scc.Covers; c < scc.Covers + scc.CoverCount; c++)
+        var visit = ++this.inferenceVisit;
+        for (var i = x.Rows; i < x.Rows + x.RowCount; i++)
         {
-            var hub = this.declarationCovers[c];
-            if (!node.Reads.Contains(hub))
+            var (edges, count) = this.declarationRowRanges[this.declarationSccRows[i]];
+            for (var k = edges; k < edges + count; k++)
             {
-                node.Reads.Add(hub);
-                if (node is AssociatedInference batch)
+                var named = this.declarationSccs[this.inferenceValueScc[this.declarationRowEdges[k]]];
+                for (var c = named.Covers; c < named.Covers + named.CoverCount; c++)
                 {
-                    batch.MemberReads.Add(new(batch.Type.Declaration, hub, null, false));
+                    if (this.declarationCovers[c].Visit != visit)
+                    {
+                        this.declarationCovers[c].Visit = visit;
+                        this.declarationCovers.Add(this.declarationCovers[c]);
+                    }
+                }
+            }
+        }
+    }
+
+    // The holes and agreement entries of an SCC's rows (item 5's nodes), in row order, on the work list.
+    private List<InferenceNode> SccNodes(DeclarationScc x)
+    {
+        var nodes = this.inferenceWork;
+        nodes.Clear();
+        for (var i = x.Rows; i < x.Rows + x.RowCount; i++)
+        {
+            var symbol = this.declarationRowSymbols[this.declarationSccRows[i]];
+            if (this.InferringDefinition(symbol) is { } batch)
+            {
+                nodes.Add(batch);
+            }
+
+            if (this.heldEntriesOf.TryGetValue(symbol, out var range))
+            {
+                for (var e = range.Start; e < range.Start + range.Count; e++)
+                {
+                    nodes.Add(this.heldEntries[e]);
                 }
             }
         }
 
-        if (scc.Hub is { } own)
+        return nodes;
+    }
+
+    // Each hole and agreement entry of an SCC with Hole reads the SCC's Cover (a hole's every run reads it: a read of the declaration part).
+    private void ReadCover(DeclarationScc x)
+    {
+        var nodes = this.SccNodes(x);
+        for (var i = 0; i < nodes.Count; i++)
         {
-            AddOnce(own.Reads, node);
+            var node = nodes[i];
+            for (var c = x.Covers; c < x.Covers + x.CoverCount; c++)
+            {
+                var hub = this.declarationCovers[c];
+                if (!node.Reads.Contains(hub))
+                {
+                    node.Reads.Add(hub);
+                    if (node is AssociatedInference batch)
+                    {
+                        batch.MemberReads.Add(new(batch.Type.Declaration, hub, null, false));
+                    }
+                }
+            }
         }
     }
 
-    // The hub's one walk over the SCCs its SCC names (item 5), with a visit stamp: an SCC owning entries is read through its hub and not
-    // passed; one owning none gives its holes and agreement entries; an SCC without Hole names none.
+    // The hub's one walk from its SCC over the SCCs it names (item 5), with a visit stamp: the hub reads the holes and agreement entries of
+    // its SCC and of each SCC owning no entries it passes; an SCC owning entries is read through its hub and not passed; an SCC without
+    // Hole names none.
     private void WalkFromHub(int start, HeldEntry hub)
     {
         var (scc, visit, work) = (this.inferenceValueScc, this.inferenceValueVisit, this.inferenceValueStack);
@@ -616,7 +626,7 @@ public sealed partial class Binding
 
         var stamp = ++this.inferenceVisit;
         visit[start] = stamp;
-        work.Add(start);
+        Enter(start);
         while (work.Count > 0)
         {
             var x = this.declarationSccs[work[^1]];
@@ -639,26 +649,20 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    for (var j = named.Rows; j < named.Rows + named.RowCount; j++)
-                    {
-                        var symbol = this.declarationRowSymbols[this.declarationSccRows[j]];
-                        if (this.InferringDefinition(symbol) is { } batch)
-                        {
-                            AddOnce(hub.Reads, batch);
-                        }
-
-                        if (this.heldEntriesOf.TryGetValue(symbol, out var range))
-                        {
-                            for (var e = range.Start; e < range.Start + range.Count; e++)
-                            {
-                                AddOnce(hub.Reads, this.heldEntries[e]);
-                            }
-                        }
-                    }
-
-                    work.Add(t);
+                    Enter(t);
                 }
             }
+        }
+
+        void Enter(int t)
+        {
+            var nodes = this.SccNodes(this.declarationSccs[t]);
+            for (var j = 0; j < nodes.Count; j++)
+            {
+                AddOnce(hub.Reads, nodes[j]);
+            }
+
+            work.Add(t);
         }
     }
 
@@ -1711,4 +1715,8 @@ public sealed partial class Binding
 
     // A part of a declaration's row (DiscoverPart): its ranges of the Heads, reads and premise-Contract arenas.
     internal readonly record struct DeclarationPart(int Heads, int HeadCount, int Reads, int ReadCount, int Contracts, int ContractCount);
+
+    // An SCC of the eligibility closure's rows (DiscoverEligibility): its rows (a range of declarationSccRows), whether it or an SCC it
+    // names holds a hole or an agreement entry (Hole), its hub and its Cover (a range of declarationCovers).
+    internal readonly record struct DeclarationScc(int Rows, int RowCount, bool Hole, HeldEntry? Hub, int Covers, int CoverCount);
 }
