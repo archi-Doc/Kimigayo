@@ -637,7 +637,7 @@ func boxed<T>(value: T) -> obj/T
 
 ### 8.7.4. PrimitiveInteger
 
-`Kimi.PrimitiveInteger` has no members. It holds exactly for `owner` Semantics over the twelve integer Types (`i8` to `i128`, `u8` to `u128`, `isize`, `usize`). Its declaration ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)) refines Copy, Owned and the five binary arithmetic Contracts at `Self` and states their Output:
+`Kimi.PrimitiveInteger` declares no members of its own. It holds exactly for `owner` Semantics over the twelve integer Types (`i8` to `i128`, `u8` to `u128`, `isize`, `usize`). Its declaration ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)) refines Copy, Owned and the five binary arithmetic Contracts with counterpart `Self` and states each Output as `Self`:
 
 ```kimi
 public contract PrimitiveInteger: Copy, Owned, Addable<Self>, Subtractable<Self>, Multipliable<Self>, Dividable<Self>, RemainderProvider<Self>
