@@ -25,8 +25,8 @@ public sealed partial class Binding
 
     // DECISIONS BU-240 (the owner's O-392 (c), G812 rulings 109, 111; temporary, removed with (R)): the components down to the part
     // where the last argument fit failed (FitArgument's Inapplicable): a literal's part at its component (ProbeAggregateArgument)
-    // or a join's child position (FitsPosition), below the layer it is borrowed at (FitComposite), then, below a typed part, the
-    // components its structural fit names (FitTyped), below a part awaiting its call, its checked verdict's (FitChecked,
+    // or a join's child position (FitsPosition), below the layer it is borrowed at (FitComposite, FitsPosition), then, below a typed
+    // part, the components its structural fit names (FitTyped), below a part awaiting its call, its checked verdict's (FitChecked,
     // CheckedVerdict.Misfit); none where the failure is the argument's own. A value call on the split reads it right after the fit and
     // blames that part's bindings (ArgumentPartFails).
     private ComponentPath argumentMisfit;
@@ -282,10 +282,25 @@ public sealed partial class Binding
         return fits;
     }
 
+    // SPEC 10.2 row 2, 4.3.1, 14.2.1: an aggregate position at `ref/U` is the owner temporary of U (Materialization, the one rule of a
+    // value at `ref/U`, read at the part that stands for the position's shape, PartsShape, the part PlaceType and JudgeOwn take as the
+    // place's shape), fitted at U with the paths below it within the layer's target, as FitComposite fits a literal argument there
+    // (ExpectedValueType), and the place rule places one (PlacedAtOpenSlot); inside a source that temporary is the source's
+    // (Materialization's contract; SPEC 3.6, 14.2.1), its borrow judged after selection (A5).
     private bool FitsPosition(int start, BoundType type)
     {
         var end = this.positionParts.Count;
         var kind = this.PositionKind(start, end, out var common);
+        var shape = kind == PartKind.Aggregate ? this.PartsShape(start, end) : null;
+        if (shape is not null && this.Materialization(shape, type, this.ConstraintScope(shape)) is { } value)
+        {
+            var met = this.waitingParts.Count;
+            var fits = this.FitsPosition(start, value); // At U, Materialization gives null: one level.
+            this.WaitingWithin(met, 0); // The position is the layer's target, as FitComposite's literal is.
+            this.argumentMisfit = fits ? this.argumentMisfit : this.argumentMisfit.Within(0);
+            return fits;
+        }
+
         var held = false;
         for (var i = start; i < end; i++)
         {
@@ -315,7 +330,6 @@ public sealed partial class Binding
             return true;
         }
 
-        var shape = kind == PartKind.Aggregate ? this.PartsShape(start, end) : null;
         var children = shape is null ? 0 : this.ChildPositions(start, end);
         for (var i = 0; i < children; i++)
         {

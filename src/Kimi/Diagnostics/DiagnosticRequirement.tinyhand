@@ -92,7 +92,7 @@
 
   + Name="Syntax.AttributeSuffix"
     Description="the attribute Name is followed only by its arguments"
-    Phrase="member access, Type arguments or index after an attribute Name"
+    Phrase="suffix after an attribute's Name or argument list"
 
   + Name="Syntax.StaticModifier"
     Description="no static modifier is written"

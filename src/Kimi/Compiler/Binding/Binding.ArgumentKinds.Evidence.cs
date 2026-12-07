@@ -574,12 +574,13 @@ public sealed partial class Binding
             {
                 // SPEC 10.5.1, 10.8 Solving (WholeEvidence): a whole at a slot no fixed binding solves is gathered with the slot's
                 // other wholes and evidence and bound once, at the pass's end (BindWholes); an earlier argument's binding never shapes it.
-                // SPEC 4.3.1 Places, 10.8: in the late pass only a slot that steps 3 and 4 left unbound (Left) takes its literals
-                // whole; a slot they bound gives the parts their expected Type, as a fixed binding does.
+                // SPEC 4.3.1 Places, 10.1 step 4, 10.8: a slot the expected result filled (Filled) takes no whole, and in the late pass
+                // only a slot that steps 3 and 4 left unbound (Left) takes its literals whole; a slot they bound gives the parts their
+                // expected Type, as a fixed binding does.
                 var fixedType = FixedPattern.Of(binding, pattern, this.Fixed, default).Type;
                 var solved = ReferenceEquals(fixedType, pattern) ? this.FrameType(pattern) : fixedType;
                 if (OwnSlot(pattern, this.SlotOwner) is >= 0 and var slot && !this.FixedSlot(slot) &&
-                    (solved is null || !late || this.Left.Contains(slot)))
+                    (solved is null || (!this.Filled.Contains(slot) && (!late || this.Left.Contains(slot)))))
                 {
                     for (var i = start; i < end; i++)
                     {

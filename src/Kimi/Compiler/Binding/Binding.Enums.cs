@@ -768,6 +768,7 @@ public sealed partial class Binding
         }
 
         // A selection's solve never fails (SolveOriginInference with `select`); the payload walk and the Type-formation check judge it.
+        this.CollectDeclaredRelations(inference, null);
         _ = this.SolveOriginInference(inference, solution.Origins, solution.Inputs, slotValues, select: true);
     }
 

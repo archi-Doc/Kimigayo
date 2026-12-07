@@ -223,10 +223,10 @@ internal static partial class MirTypes
     // HoldsLoans' walk over what a value holds (TyCtxt.Holdings, SPEC 3.3.4), one level at a time, each entry read on with its Part. A part
     // is entered once per key and mode at the shallowest depth it is met at (Enters); a raw layer at each meeting. Past any step but `Inline`
     // the walk leaves the stored part (null, null), where a raw layer reads its own Origin. Binding's storage Limit is no fact here: its
-    // entries stay published and the walk's own bound covers the growth (DECISIONS R4-M153), so the walk ignores Holdings' answer. Parts
-    // compose by Join, and a mode's walk stops only once it has the facts no other part changes (the write fact being the outcome's top),
-    // so a part past the bound it skips adds nothing the answer lacks. `entries` is the walk's scratch, in stack order; each level's entries
-    // are read in the view's `cases` (TyCtxt.Holdings), the one view of the walk.
+    // entries stay published and the walk's own bound covers the growth (DECISIONS R4-M153), and Holdings gives no storage verdict (PLAN
+    // G1854). Parts compose by Join, and a mode's walk stops only once it has the facts no other part changes (the write fact being the
+    // outcome's top), so a part past the bound it skips adds nothing the answer lacks. `entries` is the walk's scratch, in stack order;
+    // each level's entries are read in the view's `cases` (TyCtxt.Holdings), the one view of the walk.
     private readonly ref struct Holding(
         TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<Hold> entries, ReadOnlySpan<PairCase> cases)
     {
@@ -242,7 +242,7 @@ internal static partial class MirTypes
             }
 
             var first = entries.Count;
-            _ = types.Holdings(type, written, holder, this.cases, entries);
+            types.Holdings(type, written, holder, this.cases, entries);
             var last = entries.Count;
             var found = default(Facts);
             var owned = mode == Own ? MirOutcome.Decided : MirOutcome.None;

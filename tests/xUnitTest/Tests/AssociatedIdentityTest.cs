@@ -84,10 +84,14 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     // so `T.Output` under `T is PA` (`contract PA: Addable<Self>`) is `Addable<T>`'s one Output, which PA's clause makes T, and `need<T>()`
     // proves `T is Marker` (b1-assoc; it was AmbiguousBinding_Kd 9:5 with PA's key `Addable<Self>.Output` beside `Addable<T>.Output`,
     // and InvalidConstraint_Kd 10:5 at `need<T>()`). One declaration under two bindings stays two associated Types (b1r-assoc-args-i;
-    // 8.5.1), so the unqualified name is ambiguous (it had a third, PA's key).
+    // 8.5.1), so the unqualified name is ambiguous (it had a third, PA's key). PrimitiveInteger refines the five binary arithmetic Contracts
+    // (SPEC 8.7.4), each with its own `Output`, so `T.Output` under `T is PrimitiveInteger` is ambiguous among five (s1-out-u; it was
+    // UnresolvedBinding_Kd) and beside `T is Addable<i64>` among six (s1-out-w; it was accepted, `Addable<i64>`'s alone).
     [Theory]
     [InlineData("b1-assoc", "contract Marker\ncontract PA: Addable<Self>\n    Self.(Addable<Self>).Output is Self\nfunc need<X>()\n    X is Marker\n    ()\nfunc f<T>()\n    T is PA\n    T.Output is Marker\n    need<T>()\n", "")]
     [InlineData("b1r-assoc-args-i", "contract Marker\ncontract PA: Addable<Self>\n    Self.(Addable<Self>).Output is Self\nfunc f<T>()\n    T is PA\n    T is Addable<i32>\n    T.Output is Marker\n    ()\n", "AmbiguousBinding_Kd 7:5 T.Output, Addable<T>.Output, Addable<i32>.Output")]
+    [InlineData("s1-out-u", "func keep<T>(x: T) -> T.Output\n    T is PrimitiveInteger\n    return x\n", "AmbiguousBinding_Kd 1:23 T.Output, Addable<T>.Output, Subtractable<T>.Output")]
+    [InlineData("s1-out-w", "func keep<T>(x: T) -> T.Output\n    T is PrimitiveInteger\n    T is Addable<i64>\n    T.(Addable<i64>).Output is T\n    return x\n", "AmbiguousBinding_Kd 1:23 T.Output, Addable<T>.Output, Addable<i64>.Output")]
     public void AnInheritedAssociatedTypeIsReadOnItsAncestorsRow(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "public func main() => ()\n"))));
 

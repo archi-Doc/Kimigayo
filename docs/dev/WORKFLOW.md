@@ -23,7 +23,7 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 
 ## Documents
 
-- Only the Coordinator edits `AGENTS.md`, `docs/**` and `draft/**`. `docs/examples/**` are test inputs and belong to the
+- Only the Coordinator edits `AGENTS.md` and `docs/**`. `docs/examples/**` are test inputs and belong to the
   implementing unit. Where a rule says a unit records something in a document, the Coordinator edits it on the session's request.
 - AGENTS, SPEC and IMPL changes get an independent review by an agent who did not write them; no other document needs review.
   Policy documents still change only on the owner's explicit instruction (AGENTS Documentation).
@@ -245,8 +245,11 @@ PLAN's open issues hold one row per cause (DECISIONS Q17).
 
 A window merges queued units onto dev, verifies them once and lands them together (DECISIONS Q15).
 
-- **Entry.** A unit enters when its review is ACCEPT, its unit checks (Unit verification, no Session of its own: DECISIONS Q20) passed on a base at most two windows old, and its queue row
-  names its branch head (the Coordinator's docs commit included) and its expected record and acceptance moves. A unit that changes
+- **Entry.** A unit enters when its review is ACCEPT, its unit checks (Unit verification, no Session of its own: DECISIONS Q20) passed on a base at most three windows old (DECISIONS Q26), and its queue row
+  names its branch head (the Coordinator's docs commit included), its Unit check classes and its expected record and acceptance moves. When
+  the base is older, the Coordinator's kit merges the newest dev into the head; a clean merge whose hunks are none within 3 lines of dev's,
+  built strictly and passing the unit's Unit check classes and the ratchet, enters as that merge, and a conflict, a failed check or a
+  near hunk returns the unit to its session. A unit that changes
   runtime code or code generation also names its O2 kernel A/B against the newest dev (DECISIONS Q24).
 - **Moves.** A unit moves acceptance when a program it changes goes from rejected to accepted or back; it moves records when only
   the records of programs that stay rejected change.

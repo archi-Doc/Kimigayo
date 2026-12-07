@@ -202,7 +202,9 @@ public sealed partial class Binding
 
         if (RootOf(atom, role, slice.Body) || (slice.Layer.IsBody && RootOf(atom, role, slice.Layer)))
         {
-            return new(atom, this.RootKind(atom, role), role);
+            // R7-M256 (amended; SPEC 15.3.6, 15.4.4, 15.6.5): a region fixed at its call is a fixed Origin in its own body, equal in each
+            // case to its value there (its Value marks it for A5's split, which reads that value in the class's case, SplitValue).
+            return this.FixedAtCall(atom) ? new(atom, OriginAtomKind.Fixed, role, false, this.RegionValue(atom)) : new(atom, this.RootKind(atom, role), role);
         }
 
         // Row 6, the class left (ClassedIn): an enclosing body's atom, whether it is a call region still forming (FormingCallRegion), and for

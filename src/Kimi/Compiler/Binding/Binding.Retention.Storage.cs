@@ -762,12 +762,13 @@ public sealed partial class Binding
         => this.AtomNode(environment, new(CallRetention.ResultOutput, null, Writable: false, null, carrier, null));
 
     // The producer of every retention walk's entries: a Type's entries (Holdings) as a run on retentionHeld, a stack: its caller reads it
-    // and removes it, each entry read in the view `cases` (CaseEntries). At Binding's Limit, none, and false. Pure in its parameters: it
-    // reads no retentionViews and sets no retentionLimit.
+    // and removes it, each entry read in the view `cases` (CaseEntries). At Binding's Limit, none, and false: the verdict of a struct's or
+    // enum's storage is asked here, its one reader (PLAN G1854). Pure in its parameters: it reads no retentionViews and sets no
+    // retentionLimit.
     private HeldRange HeldRun(BoundType type, BoundType? written, BoundType? holder, ReadOnlySpan<PairCase> cases, out bool complete)
     {
         var start = this.retentionHeld.Count;
-        complete = this.Holdings(type, written, holder, this.retentionHeld);
+        complete = !this.Holdings(type, written, holder, this.retentionHeld) || this.Readable(type, this.PrepareTypeStorage(type));
         this.retentionHeld.RemoveRange(start, complete ? 0 : this.retentionHeld.Count - start);
         this.CaseEntries(this.retentionHeld, start, cases);
         return new(start, this.retentionHeld.Count);
@@ -786,7 +787,8 @@ public sealed partial class Binding
     private bool StoredRun(BoundType type, BoundType? holder, ReadOnlySpan<PairCase> cases)
     {
         var start = this.retentionHeld.Count;
-        var complete = this.StoredHoldings(type, holder, this.retentionHeld);
+        this.StoredHoldings(type, holder, this.retentionHeld);
+        var complete = this.Readable(type, this.PrepareTypeStorage(type));
         this.CaseEntries(this.retentionHeld, start, cases);
         return complete;
     }
