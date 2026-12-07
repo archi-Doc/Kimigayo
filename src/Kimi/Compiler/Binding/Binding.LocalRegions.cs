@@ -49,8 +49,11 @@ namespace Kimi.Compiler;
 // answer yet (the deferral fact). A `let` region that merges a stored part met on several of the local's paths is marked so
 // (LocalRegion.Merged, LocalBorrowType), read by a name outside its body alone, which reads its path region where the name has a root
 // (PathRegion, PLAN G922 U2), else is the located limit (U1). A call's region that a published value names,
-// itself or a meet's operand, is marked fixed by that declaration (LocalRegion.FixedByDeclaration; SPEC 15.3.6, 15.4.4), read by
-// OriginClasses' FormingCallRegion alone, once no body is being bound.
+// itself or a meet's operand, is marked fixed by that declaration (LocalRegion.FixedBy, Declaration; SPEC 15.3.6, 15.4.4), read by
+// OriginClasses' FormingCallRegion, once no body is being bound; a call's region opened for its case limits is fixed at its call
+// (RecordOpening; FixedBy, Call; DECISIONS R7-M256 as amended): its bounds are its call's (E and each case limit under its Condition),
+// it records no later bound (RecordLocalRegionBound, RecordRegionBound), and it is a fixed Origin in its own body too, equal in each case
+// to its value there (RegionValue: SourcesValue; the view's ClassifyAtom, the body's oracle).
 // FixDeclaredRegions (R7-O2 A4-L) reads a local's declaration once its last bound is recorded (its fit, its Type's well-formedness, its
 // clauses, which it records itself as region bounds) and publishes each of a `let` local's regions with no value with its own
 // candidate, or leaves it without one; a sibling region that reads back to it stays that variable (FixWaiting; the owner's O-544 (b)).
@@ -677,6 +680,14 @@ public sealed partial class Binding
             return (OriginVariance.Covariant, published);
         }
 
+        if (region.FixedBy == RegionFixing.Call && IsCallRegion(origin))
+        {
+            // R7-M256 (amended): a region fixed at its call reads its upper bounds, its call's: its sources, each under its Condition, and
+            // `Opposite` their meet (RegionValue's case-free value; E is present in every case).
+            into.AddRange(this.LocalRegionSources(origin));
+            return (OriginVariance.Covariant, this.SourcesValue(origin, ulong.MaxValue));
+        }
+
         var (members, variables) = this.BeginOutlivesRun();
         var body = this.RegionBody(origin);
         try
@@ -1037,6 +1048,14 @@ public sealed partial class Binding
     {
         every = null;
         var region = this.Region(origin);
+        if (region is { FixedBy: RegionFixing.Call } && IsCallRegion(origin))
+        {
+            // R7-M256 (amended): a region fixed at its call, its value in the request's cases (the borrows `~cases`), every source's meet
+            // where the request is case-free; both ends.
+            every = this.SourcesValue(origin, request is { } cases ? ~cases : ulong.MaxValue);
+            return every;
+        }
+
         if (!CandidateRegion(origin, region))
         {
             every = region?.Value is { } value ? this.ResolveReceiver(this.CompletedOrigin(value)) : null;
@@ -1506,8 +1525,8 @@ public sealed partial class Binding
     // the same body; also the region's one bound, so a nested body that reads the region through its sources (DECISIONS BU-127) reads
     // that value's. A re-binding publishes the same region again (the same slot) with its value read anew. Published as an inclusion;
     // FixedRegion sets an equality-fixed slot's relation (LocalRegion.Equality). Each call region the value names, itself or a meet's
-    // operand, is marked fixed by this declaration (LocalRegion.FixedByDeclaration), so it is no call region still forming
-    // (OriginClasses' FormingCallRegion, read once no body is being bound).
+    // operand, is marked fixed by this declaration (LocalRegion.FixedBy: Declaration, where its call did not fix it), so it is no call
+    // region still forming (OriginClasses' FormingCallRegion, read once no body is being bound).
     private LocalRegion PublishRegionValue(BoundOrigin region, BoundOrigin value, Koto evidence)
     {
         var record = this.WrittenRegion(region);
@@ -1518,9 +1537,9 @@ public sealed partial class Binding
         for (var i = 0; i < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); i++)
         {
             var atom = read.Kind == OriginKind.Intersection ? read.Operands[i] : read;
-            if (IsCallRegion(atom))
+            if (IsCallRegion(atom) && this.WrittenRegion(atom) is { FixedBy: RegionFixing.None } row)
             {
-                this.WrittenRegion(atom).FixedByDeclaration = true;
+                row.FixedBy = RegionFixing.Declaration; // a region fixed at its call stays so
             }
         }
 
@@ -1889,7 +1908,7 @@ public sealed partial class Binding
             region.Sources.Clear();
             region.Row = OriginVariance.Unused;
             region.Version = -1;
-            (region.Value, region.Equality, region.Merged, region.FixedByDeclaration) = (null, false, false, false);
+            (region.Value, region.Equality, region.Merged, region.FixedBy) = (null, false, false, RegionFixing.None);
             region.Body = null;
             region.Solved = null;
             (region.Solution, region.SolutionVersion, region.SolutionSet) = (null, -1, null);
@@ -1917,6 +1936,10 @@ public sealed partial class Binding
     // SPEC 15.3.6: whether a bound is recorded on `origin`'s row (LocalRegion.Parents, whose one writer is RecordRegionBound). The one
     // read of that fact: HasRegionBounds and CallRegionComplete (Binding.OpenOrigins) at a use read it.
     private bool HasRecordedBound(BoundOrigin origin) => this.Region(origin) is { Parents.Count: not 0 };
+
+    // R7-M256 (amended; SPEC 15.3.6, 15.4.4, 8.15.2): whether `origin` is a call's region fixed at its call (LocalRegion.FixedBy, Call):
+    // in each Semantics case its value is the meet of its call's bounds present there (SourcesValue), a fixed Origin in every body.
+    private bool FixedAtCall(BoundOrigin origin) => IsCallRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Call };
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
     private LocalRegion WrittenRegion(BoundOrigin origin)
@@ -2027,13 +2050,13 @@ public sealed partial class Binding
                 return;
             }
 
-            if (BoundableIn(target, body))
+            if (BoundableIn(target, body) && !this.FixedAtCall(target))
             {
                 this.RecordRegionBound(source, target, evidence, condition, body);
             }
             else
             {
-                this.RecordRegionTarget(source, target, condition, body);
+                this.RecordRegionTarget(source, target, condition, body); // A region fixed at its call is judged there, as a fixed Origin is.
             }
         }
     }
@@ -2057,7 +2080,7 @@ public sealed partial class Binding
         this.RecordRegionTarget(source, target, condition, body);
 
         // J2: a bound of a waited variable's own solution `(E and region)` bounds its region too (RecordOpening).
-        if (region.Solved is { } solved && BoundsSolved(source, target, solved))
+        if (region.Solved is { } solved && !this.FixedAtCall(solved) && BoundsSolved(source, target, solved))
         {
             this.RecordRegionBound(source, solved, evidence, condition, body);
         }
@@ -2081,9 +2104,19 @@ public sealed partial class Binding
     // at its completion before this, a well-formedness relation over the solution, and any relation formed later
     // (RecordRegionBound reads Solved). Both are free: with the shorter end exactly the solution, replacing the region by its meet
     // with the longer end keeps every requirement over the solution (SPEC 15.2.2). So the region has the sources that the oracle's
-    // reading of a region needs (UniversalRelations.Outlives, SourcesIn), and no row is added. A trial records nothing.
-    private void RecordOpening(BoundOrigin region, BoundOrigin bound, Koto call)
+    // reading of a region needs (UniversalRelations.Outlives, SourcesIn), and no row is added. A trial records nothing. An opening with a
+    // Condition is a case limit of a variable the call opened for its case limits (OriginInference.Limit; R7-M256 as amended): it bounds
+    // the region in those cases, and the region is fixed at its call (FixedBy, Call), so its bounds are E and its case limits, as the
+    // solve gives them (SPEC 15.3.6, 8.15.2), and no later relation bounds it (RecordLocalRegionBound).
+    private void RecordOpening(BoundOrigin region, BoundOrigin bound, ulong condition, Koto call)
     {
+        if (condition != 0)
+        {
+            this.RecordRegionBound(bound, region, call, this.BodyCaseMask(condition, call, this.formingBody), this.formingBody);
+            this.WrittenRegion(region).FixedBy = RegionFixing.Call;
+            return;
+        }
+
         this.RecordRegionBound(bound, region, call, 0, this.formingBody);
         var solution = this.Meet(bound, region);
         if (ReferenceEquals(solution, region))
@@ -2160,6 +2193,13 @@ public sealed partial class Binding
     // the Origins it is recorded to outlive (Targets, each with its case) and its slot's variance (Row, LocalRegionSlot), the memo of its
     // sources (Sources, current while Version is the graph's version) and, for a `let` region, its value and the body that reads it so
     // (PublishRegionValue).
+    internal enum RegionFixing : byte
+    {
+        None,
+        Declaration,
+        Call,
+    }
+
     internal sealed class LocalRegion
     {
         internal List<RegionBound> Parents { get; } = new();
@@ -2184,10 +2224,12 @@ public sealed partial class Binding
         // with the value (PublishRegionValue resets it).
         internal bool Merged { get; set; }
 
-        // SPEC 15.3.6's `let` sentence, 15.4.4 (DECISIONS R8-M56): a call's region that a `let` declaration fixes as the Origin it fixes
-        // for a region (PublishRegionValue). Set when a value naming it is published; reset with the values (ResetLocalRegions); read by
-        // FormingCallRegion alone, once no body is being bound.
-        internal bool FixedByDeclaration { get; set; }
+        // SPEC 15.3.6, 15.4.4 (DECISIONS R8-M56, R7-M225, R7-M256 as amended): how a call's region is fixed: by a `let` declaration that
+        // fixes it as the Origin it fixes for a region (Declaration, PublishRegionValue: fixed in the bodies nested in its own), or by its
+        // call's case limits (Call, RecordOpening: fixed in its own body too, its value known at the call in each case). Reset with the
+        // values (ResetLocalRegions); read by FormingCallRegion (not None) and FixedAtCall (Call), once no body is being bound, and by the
+        // bound recorders (Call) while it is.
+        internal RegionFixing FixedBy { get; set; }
 
         internal Koto? Body { get; set; }
 

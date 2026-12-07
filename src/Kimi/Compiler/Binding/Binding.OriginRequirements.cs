@@ -31,7 +31,7 @@ public sealed partial class Binding
     // the instance's for an inherited copy, which records the nested declaration's own uses (SPEC 6.1.3).
     private static DeclarationSchema ListingSchema(OriginParameter slot, BoundType? instance)
     {
-        var declaring = slot.Origin.Binder!.BoundSymbol!.Schema!;
+        var declaring = HirTables.Symbol(slot.Origin.Binder!)!.Schema!;
         return ReferenceEquals(declaring.Origins[slot.Slot], slot) || instance?.Symbol?.Schema is not { } listing ? declaring : listing;
     }
 
@@ -124,7 +124,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.nodes.Count; i++)
         {
             var node = this.nodes[i];
-            if (node is not (FunctionKoto or DeclarationContainerKoto or PropertyAccessorKoto) || node.BoundSymbol?.Schema is not { } schema)
+            if (node is not (FunctionKoto or DeclarationContainerKoto or PropertyAccessorKoto) || HirTables.Symbol(node)?.Schema is not { } schema)
             {
                 continue;
             }
@@ -146,7 +146,7 @@ public sealed partial class Binding
             }
 
             // SPEC 15.3.5: a Loan<T> Field is analyzed as storing its borrow Type T.
-            if (node.BoundSymbol?.LibraryDeclaration == KimiDeclarationId.Loan && schema.GenericSlots.Count == 1)
+            if (HirTables.Symbol(node)?.LibraryDeclaration == KimiDeclarationId.Loan && schema.GenericSlots.Count == 1)
             {
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
                 schema.GenericSlots[0].Position = StoragePosition.Stored;
@@ -235,13 +235,13 @@ public sealed partial class Binding
         {
             for (var i = 0; i < function.Parameters.Count; i++)
             {
-                if (function.Parameters[i].Type.BoundType is { } input)
+                if (this.ParameterOf(new FnSig(function), i) is { } input)
                 {
                     Visit(input, -1);
                 }
             }
 
-            if (function.ReturnType?.BoundType is { } result)
+            if (function.ReturnType is { } returnType && HirTables.TypeOf(returnType) is { } result)
             {
                 Visit(result, 1);
             }
@@ -268,7 +268,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < shape.Types.Count; i++)
             {
-                if (shape.Types[i].BoundType is { } type)
+                if (HirTables.TypeOf(shape.Types[i]) is { } type)
                 {
                     Visit(type, 1);
                 }
@@ -444,7 +444,7 @@ public sealed partial class Binding
             return;
         }
 
-        var declaration = ReferenceEquals(schema, slot.Origin.Binder!.BoundSymbol!.Schema) ? slot.Origin.Binder! : instance!.Symbol!.Declaration!;
+        var declaration = ReferenceEquals(schema, HirTables.Symbol(slot.Origin.Binder!)!.Schema) ? slot.Origin.Binder! : instance!.Symbol!.Declaration!;
         var (related, subject) = (this.FactSite(declaration), SourceRef.Of(node));
         var facts = this.slotCaseFacts;
         facts.Clear();

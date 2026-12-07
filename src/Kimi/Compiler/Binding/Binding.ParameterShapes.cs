@@ -537,7 +537,7 @@ public sealed partial class Binding
             var (function, i) = PartyParameter(type);
             var shown = Ground(function, i, parties[p].Value);
             ground ??= shown;
-            related[p] = ("declaration", type, $"{function.Name} takes {shown} as {DiagnosticTypeName(type.BoundType!)}");
+            related[p] = ("declaration", type, $"{function.Name} takes {shown} as {DiagnosticTypeName(HirTables.TypeOf(type)!)}");
         }
 
         var target = keyed ? DiagnosticTypeName(this.report.Value(facts[^1])) : null;

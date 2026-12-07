@@ -891,43 +891,9 @@ public class ForeignEmissionTest
         Assert.False(c.Generate(writer));
     }
 
-    [Fact]
-    public void PointerIncrementsPreservePrefixPostfixResultsAndSingleEvaluation()
-    {
-        var source = $$"""
-            {{Pages("raw/i32")}}
-            func target(p: raw/i32) -> raw/i32
-                Console.writeLine("target")
-                return p
-            func index() -> isize
-                Console.writeLine("index")
-                return 0
-            public func main()
-                var p: raw/i32 = null
-                unsafe => p = Native.allocate(null, 4096, 12288, 4)
-                unsafe => Raw.initialize(p, 5)
-                var a: i32 = 0
-                var b: i32 = 0
-                var c: i32 = 0
-                var d: i32 = 0
-                unsafe => a = (*target(p))++
-                unsafe => b = ++*target(p)
-                unsafe => c = p[index()]--
-                unsafe => d = --p[index()]
-                var value: i32 = 0
-                unsafe => value = *p
-                require a == 5 and b == 7 and c == 7 and d == 5 and value == 5 else => $abort("increment result")
-                var freed: i32 = 0
-                unsafe => freed = Native.free(p, 0, 32768)
-                require freed != 0 else => $abort("free")
-                Console.writeLine("increment ok")
-            """;
-        ScalarEmissionTest.EmitFixture("ForeignPointerIncrement", source, "target\ntarget\nindex\nindex\nincrement ok\n");
-    }
-
     [Theory]
-    [InlineData("Signed", "i8", "-128", "(*p)--")]
-    [InlineData("Unsigned", "u64", "18446744073709551615", "++p[0]")]
+    [InlineData("Signed", "i8", "-128", "(*p) -= 1")]
+    [InlineData("Unsigned", "u64", "18446744073709551615", "p[0] += 1")]
     public void PointerIncrementsCheckOverflow(string name, string type, string initial, string operation)
     {
         var source = $$"""
@@ -942,11 +908,9 @@ public class ForeignEmissionTest
         ScalarEmissionTest.EmitFixture("ForeignPointerIncrement" + name, source, string.Empty, 1, "Hello.kimi:13:15: abort KIMI_E_INT_OVERFLOW: Integer overflow\n");
     }
 
-    // SPEC 13.2, 13.3.1: a pointer itself has no increment; a float pointee needs an integer operand and a bool pointee a numeric one.
+    // SPEC 13.3.1: a bool pointee needs a numeric operand.
     [Theory]
-    [InlineData("i32", "p++", DiagnosticCode.NonIntegerOperand_Kd)]
-    [InlineData("f64", "(*p)++", DiagnosticCode.NonIntegerOperand_Kd)]
-    [InlineData("bool", "++p[0]", DiagnosticCode.NonNumericOperand_Kd)]
+    [InlineData("bool", "p[0] += 1", DiagnosticCode.NonNumericOperand_Kd)]
     public void PointerIncrementsRequireIntegerPointees(string type, string operation, DiagnosticCode code)
     {
         var c = MinimalEmissionTest.Analyze($"var p: raw/{type} = null\nunsafe => {operation}");
@@ -1044,7 +1008,7 @@ public class ForeignEmissionTest
                     pairs[1].first = 9
                     (*pick(pairs)).second += 5
                     pairs[1].second = (*pairs).second
-                    (*pairs).first++
+                    (*pairs).first += 1
                     let whole = *pairs
                     let next = pairs[1]
                     require whole.first == 8 and whole.second == 1234567890128 else => $abort("fields")
@@ -1131,7 +1095,7 @@ public class ForeignEmissionTest
                             grid[0][i][j] = (i * 2 + j)@u16
                             j += 1
                         i += 1
-                    grid[0][1][0]++
+                    grid[0][1][0] += 1
                     let tuple = *p
                     let square = *grid
                     require tuple.1[0] == 21 and tuple.1[1] == 5 and tuple.1[2] == 7 else => $abort("tuple")

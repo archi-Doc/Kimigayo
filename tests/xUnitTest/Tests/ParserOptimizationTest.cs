@@ -171,7 +171,6 @@ public class ParserOptimizationTest
     [InlineData("#Test(1) func f() => ()", AttributeKind.Test)]
     [InlineData("#LibraryImport(\"a\", \"b\") func f()", AttributeKind.LibraryImport)]
     [InlineData("#Other func f() => ()", AttributeKind.Unknown)]
-    [InlineData("#Layout(\"C\")(1) struct S", AttributeKind.Unknown)]
     // SPEC 6.7: the implementation Attributes are recognized only in the Kimi library's own sources (rows A1-A4).
     [InlineData("#Lang(\"Option\") func f() => ()", AttributeKind.Unknown)]
     [InlineData("#Intrinsic(\"Abort\") func f() => ()", AttributeKind.Unknown)]

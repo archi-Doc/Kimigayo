@@ -3,12 +3,16 @@ struct Meter
     public init() => ()
 func counters(meter: uniq/Meter, values: uniq/[3 of i32], i: isize) -> i32
     var count = 0
-    let before = count++
-    let after = ++count
+    let before = count
+    count += 1
+    count += 1
+    let after = count
     meter.level += before
     values[i] -= after
     values[1] = count
-    return meter.level--
+    let level = meter.level
+    meter.level -= 1
+    return level
 func divergentReplacement()
     var a: [1 of string] = ["old"]
     a[0] = label work: do

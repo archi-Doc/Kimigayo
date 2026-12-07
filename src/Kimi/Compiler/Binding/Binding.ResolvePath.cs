@@ -265,7 +265,7 @@ public sealed partial class Binding
 
         if (end == PathEnd.Selected)
         {
-            use.BoundSymbol = symbol;
+            HirTables.WriteSymbol(use, symbol);
         }
 
         ref var hir = ref HirTables.Of(use);
@@ -281,7 +281,7 @@ public sealed partial class Binding
 
     // A use's published lookup, read: equal to its evaluation (PublishUse), a failing end at the step it failed at.
     private ResolvedPath PublishedPath(Koto use, PathEnd published)
-        => new(published, published == PathEnd.Selected ? use.BoundSymbol : null, published == PathEnd.Selected ? use : this.PublishedStep(use), null);
+        => new(published, published == PathEnd.Selected ? HirTables.Symbol(use) : null, published == PathEnd.Selected ? use : this.PublishedStep(use), null);
 
     // The symbol a Type name selects, published. Its qualifiers' Types are bound once, in the role of the form the name selects, by
     // BindContainerReference for a nested Type and by BindAssociatedProjection for a projection base (SPEC 15.4.2).
@@ -384,24 +384,24 @@ public sealed partial class Binding
                 case NameStepKind.Member:
                     var member = (MemberAccessKoto)step.Use;
                     PublishQualifier(member.Left, step.Qualifier!);
-                    member.Right.BoundSymbol = step.Symbol;
-                    member.Right.BindingState = BindingState.Resolved;
+                    HirTables.WriteSymbol(member.Right, step.Symbol);
+                    HirTables.WriteState(member.Right, BindingState.Resolved);
                     break;
                 case NameStepKind.InheritedMember:
                     var inherited = (MemberAccessKoto)step.Use;
-                    inherited.Left.BoundSymbol = step.Qualifier;
-                    inherited.Right.BoundSymbol = step.Symbol;
-                    inherited.Right.BindingState = BindingState.Resolved;
+                    HirTables.WriteSymbol(inherited.Left, step.Qualifier);
+                    HirTables.WriteSymbol(inherited.Right, step.Symbol);
+                    HirTables.WriteState(inherited.Right, BindingState.Resolved);
                     break;
                 case NameStepKind.RootMember:
                     var rooted = (MemberAccessKoto)step.Use;
                     PublishQualifier(rooted.Left, step.Qualifier!);
-                    rooted.Right.BoundSymbol = step.Symbol;
-                    rooted.Right.BindingState = step.Symbol is null ? BindingState.Unresolved : BindingState.Resolved;
+                    HirTables.WriteSymbol(rooted.Right, step.Symbol);
+                    HirTables.WriteState(rooted.Right, step.Symbol is null ? BindingState.Unresolved : BindingState.Resolved);
                     if (step.Symbol is null)
                     {
-                        rooted.BoundSymbol = null;
-                        rooted.BindingState = BindingState.Unresolved;
+                        HirTables.WriteSymbol(rooted, null);
+                        HirTables.WriteState(rooted, BindingState.Unresolved);
                     }
                     else
                     {
@@ -410,8 +410,8 @@ public sealed partial class Binding
 
                     break;
                 case NameStepKind.RootOperand:
-                    step.Use.BoundSymbol = step.Symbol;
-                    step.Use.BindingState = BindingState.Resolved;
+                    HirTables.WriteSymbol(step.Use, step.Symbol);
+                    HirTables.WriteState(step.Use, BindingState.Resolved);
                     break;
                 case NameStepKind.AmbiguousRole:
                     this.RecordPending(step.Use, BindingFailure.Ambiguous, []);
@@ -420,12 +420,12 @@ public sealed partial class Binding
                     this.Fail(step.Use, BindingFailure.Unsupported, unresolved: true); // As the base's miss path fails the Name.
                     break;
                 case NameStepKind.HiddenMember:
-                    ((MemberAccessKoto)step.Use).BoundSymbol = step.Symbol;
+                    HirTables.WriteSymbol((MemberAccessKoto)step.Use, step.Symbol);
                     break;
                 case NameStepKind.ProjectionMember:
                     var projected = (MemberAccessKoto)step.Use;
-                    projected.BoundSymbol = step.Symbol;
-                    projected.Right.BoundSymbol = step.Symbol;
+                    HirTables.WriteSymbol(projected, step.Symbol);
+                    HirTables.WriteSymbol(projected.Right, step.Symbol);
                     break;
                 case NameStepKind.MemberAccess:
                     var access = (MemberAccessKoto)step.Use;
@@ -436,16 +436,16 @@ public sealed partial class Binding
 
                     // After the left's qualifier, so a synthetic access over a synthetic left keeps dev's id order.
                     this.memberSelections.Publish(access, step.Role == LookupRole.Value ? MemberSide.Value : MemberSide.Type, step.Selection);
-                    access.BoundSymbol = step.Symbol;
-                    access.Right.BoundSymbol = step.Symbol;
-                    access.Right.BindingState = BindingState.Resolved;
+                    HirTables.WriteSymbol(access, step.Symbol);
+                    HirTables.WriteSymbol(access.Right, step.Symbol);
+                    HirTables.WriteState(access.Right, BindingState.Resolved);
                     break;
                 case NameStepKind.AdaptationTarget:
                     // A target that already failed selects nothing (SPEC 13.5.1: fitting never reopens the search).
-                    targetFailed = step.Use.BindingState == BindingState.Invalid;
+                    targetFailed = HirTables.State(step.Use) == BindingState.Invalid;
                     if (!targetFailed)
                     {
-                        step.Use.BoundSymbol = step.Symbol;
+                        HirTables.WriteSymbol(step.Use, step.Symbol);
                     }
 
                     break;
@@ -745,7 +745,7 @@ public sealed partial class Binding
             }
             else
             {
-                qualifier = end == PathEnd.Selected ? prefix.BoundSymbol : null;
+                qualifier = end == PathEnd.Selected ? HirTables.Symbol(prefix) : null;
             }
 
             var type = qualifier is not null ? this.OwnType(qualifier)

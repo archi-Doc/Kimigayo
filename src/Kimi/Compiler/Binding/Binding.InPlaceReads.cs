@@ -81,7 +81,7 @@ public sealed partial class Binding
         // A Non-Copy element published by a user index (SPEC 4.7.1) is likewise read through one shared borrow of its Place.
         if (KotoHelper.UnwrapParentheses(left) is IndexKoto index &&
             (this.IsSharedElement(index) || this.IsUserIndex(index) ||
-                (index.Right is not RangeKoto && index.Left.BoundType?.Kind == BoundTypeKind.Array && element?.Semantics is not (null or SemanticsKind.Owner))) &&
+                (index.Right is not RangeKoto && HirTables.TypeOf(index.Left)?.Kind == BoundTypeKind.Array && element?.Semantics is not (null or SemanticsKind.Owner))) &&
             this.SharedElementRead(left, element) is { } shared)
         {
             this.adaptations[left] = new(ExpectedAdaptationKind.SharedBorrow, shared);
@@ -121,7 +121,7 @@ public sealed partial class Binding
     // path that is such a selection is recorded here, before the Place's own read is decided.
     private BoundType? InspectedRead(Koto node)
     {
-        if (this.IsUserIndex(node) && node.BoundType is { } published && this.ProveCopy(published, node) == ConstraintProof.Refuted &&
+        if (this.IsUserIndex(node) && HirTables.TypeOf(node) is { } published && this.ProveCopy(published, node) == ConstraintProof.Refuted &&
             this.SharedBorrowSemantics(published, node) is { } placeSemantics)
         {
             // SPEC 4.7.1, 13.4: a Non-Copy element of receiver[key] on a user Type is compared in place through the reference
@@ -142,14 +142,14 @@ public sealed partial class Binding
         }
 
         // PLAN G59: an owned fixed-array element at a runtime index is compared in place like an element of a borrowed receiver.
-        return this.IsBorrowedReceiver(selection.Left) || this.IsRuntimeFixedElement(selection) ? this.SharedElementRead(node, selection.BoundType) : null;
+        return this.IsBorrowedReceiver(selection.Left) || this.IsRuntimeFixedElement(selection) ? this.SharedElementRead(node, HirTables.TypeOf(selection)) : null;
     }
 
     // SPEC 4.8.1, 4.8.2: a range selection of a fixed-array element reached through a Slice or a borrowed array borrows
     // the element slot in place, whatever the element's Copy capability, so the view retains the backing source.
     private void SharedElementView(Koto receiver)
     {
-        if (KotoHelper.UnwrapParentheses(receiver) is IndexKoto element && element.BoundType is { Kind: BoundTypeKind.FixedArray, Semantics: SemanticsKind.Owner } array && this.IsSharedElement(element))
+        if (KotoHelper.UnwrapParentheses(receiver) is IndexKoto element && HirTables.TypeOf(element) is { Kind: BoundTypeKind.FixedArray, Semantics: SemanticsKind.Owner } array && this.IsSharedElement(element))
         {
             this.adaptations[element] = new(ExpectedAdaptationKind.SharedBorrow, this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [array], origin: this.PlaceOrigin(element)));
         }

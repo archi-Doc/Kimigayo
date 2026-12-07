@@ -191,7 +191,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < InputCount(binder) && i < inputs.Length; i++)
         {
-            if (InputType(binder, i)?.BoundType?.Origin is { BorrowCondition: { } selector } &&
+            if (InputType(binder, i) is { } inputType && HirTables.TypeOf(inputType)?.Origin is { BorrowCondition: { } selector } &&
                 ContainerSlot(CallSlotOwner(binder), selector) is var slot && slot >= 0 && slot < arguments.Length &&
                 arguments[slot] is { } binding && !this.HasOuterSlot(binding))
             {

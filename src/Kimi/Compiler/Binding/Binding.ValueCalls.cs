@@ -96,7 +96,7 @@ public sealed partial class Binding
             return this.InternConstraint(new(ConstraintKind.Error));
         }
 
-        generic.Identifier.BoundSymbol = target;
+        HirTables.WriteSymbol(generic.Identifier, target);
         Complete(generic.Identifier, BoundType.Unit);
         Complete(generic, BoundType.Boolean);
         return this.InternConstraint(new(ConstraintKind.Callable, subject, signature, mask: receiver));
@@ -156,7 +156,7 @@ public sealed partial class Binding
     private bool IndirectObjectCallee(Koto handle)
     {
         var node = KotoHelper.UnwrapParentheses(handle);
-        if (!ReferenceEquals(ComparisonReferent(handle.BoundType!), handle.BoundType))
+        if (!ReferenceEquals(ComparisonReferent(HirTables.TypeOf(handle)!), HirTables.TypeOf(handle)))
         {
             return true;
         }
@@ -172,7 +172,7 @@ public sealed partial class Binding
         while (node is MemberAccessKoto member)
         {
             node = KotoHelper.UnwrapParentheses(member.Left);
-            if (node.BoundType is not { } layer || (layer.Kind == BoundTypeKind.Semantics && layer.Semantics != SemanticsKind.Owner))
+            if (HirTables.TypeOf(node) is not { } layer || (layer.Kind == BoundTypeKind.Semantics && layer.Semantics != SemanticsKind.Owner))
             {
                 return true;
             }
@@ -349,7 +349,7 @@ public sealed partial class Binding
     private CalleeOutcome FormPayloadReceiver(Koto handle, SemanticsKind receiver, BindingScope scope, out BoundArgumentOperation operation)
     {
         operation = default;
-        var handleType = this.ContractType(handle.BoundType!, scope);
+        var handleType = this.ContractType(HirTables.TypeOf(handle)!, scope);
         // The handle's or view's cases (ObjectCases; a pair layer's too) and the authority of its own layer and path (PlaceAuthority).
         var objects = this.ObjectCases(handleType, scope, out var payload);
         var shared = this.SharesOwnLayer(handle) || this.ReachedThroughShared(handle);
@@ -429,7 +429,7 @@ public sealed partial class Binding
     // acquisition), with the Copy verdict a TransferRequired rests on (`copy`; Proven otherwise).
     private CalleeOutcome FormValueCallee(InvocationKoto call, BindingScope scope, SemanticsKind receiver, out BoundArgumentOperation receiverOperation, out ConstraintProof copy)
     {
-        var receiverType = call.Method!.BoundType!;
+        var receiverType = HirTables.TypeOf(call.Method!)!;
         receiverOperation = default;
         copy = ConstraintProof.Proven;
         var terminal = ComparisonReferent(receiverType, out var layers);
@@ -519,7 +519,7 @@ public sealed partial class Binding
         // beside the Exclusive one. That formation records nothing and cannot fail where the Exclusive one was formed (a shared lending
         // holds wherever an exclusive one does, SPEC 15.6.2; its static root is judged once, above), so its failure is a broken contract
         // (DECISIONS BU-102).
-        var closureType = this.CallableClosure(this.CalledThrough(call.Method!.BoundType!, scope), scope);
+        var closureType = this.CallableClosure(this.CalledThrough(HirTables.TypeOf(call.Method!)!, scope), scope);
         var decider = receiver == SemanticsKind.Uniq && closureType is not null && BoundClosure.Of(closureType)!.CaseFreeReceiver == SemanticsKind.Ref ? closureType : null;
         var sharedReceiver = default(BoundArgumentOperation);
         if (decider is not null && this.FormValueCallee(call, scope, SemanticsKind.Ref, out sharedReceiver, out _) is not (CalleeOutcome.Formed or CalleeOutcome.LendsCallee or CalleeOutcome.LendsHandle))
@@ -531,7 +531,7 @@ public sealed partial class Binding
         var count = ReferenceEquals(parameters, BoundType.Unit) ? 0 : parameters.Components.Count;
         // A per-call input is one bound by the callee's own binder; an input written over a fixed Origin of the calling body is fitted
         // as written.
-        var ownBinder = CalleeBinder(call.Method!.BoundType, signature);
+        var ownBinder = CalleeBinder(HirTables.TypeOf(call.Method!), signature);
         var operations = this.argumentOperationScratch.Rent(count + 1);
         operations[count] = default; // Common call-relation helpers reserve the last slot for a receiver.
         var instantiated = this.RentTypes(count);
@@ -742,7 +742,7 @@ public sealed partial class Binding
         operations[i] = default;
         var literal = IsUnfittedLiteral(source);
         var actual = this.CompleteValueCallPart(source, parameter, scope);
-        if (actual is null || source.BindingState != BindingState.Resolved)
+        if (actual is null || HirTables.State(source) != BindingState.Resolved)
         {
             formed = false;
             return;
@@ -768,7 +768,7 @@ public sealed partial class Binding
         // ArgumentType includes the already selected expected adaptation. Retain the original syntax
         // Type as the source identity, as ordinary calls do; ownership applies that adaptation once.
         operations[i] = new(
-            source, source.BoundType, parameter, kind, literal ? ArgumentAdaptation.ExpectedTypeFitting : quality, ParameterIndex: i, AdaptedType: adapted);
+            source, HirTables.TypeOf(source), parameter, kind, literal ? ArgumentAdaptation.ExpectedTypeFitting : quality, ParameterIndex: i, AdaptedType: adapted);
         instantiated[i] = adapted;
     }
 

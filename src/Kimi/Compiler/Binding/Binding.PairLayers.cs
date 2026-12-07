@@ -75,7 +75,7 @@ public sealed partial class Binding
     /// <param name="node">A pair Subject or receiver.</param>
     /// <returns>The Type the followed layers end in.</returns>
     internal BoundType? PairTerminalOf(Koto node)
-        => node.BoundType is { } type && this.ConstraintScope(node) is var scope && this.FollowablePair(type, scope, out var target) is { } admitted &&
+        => HirTables.TypeOf(node) is { } type && this.ConstraintScope(node) is var scope && this.FollowablePair(type, scope, out var target) is { } admitted &&
             admitted != SemanticsMask.None ? this.PairTerminal(target, scope) : null; // A published part admits a case.
 
     /// <summary>Gets the View Target an object layer designates through stored references (SPEC 3.4.3, 13.5.5): a concrete handle's or

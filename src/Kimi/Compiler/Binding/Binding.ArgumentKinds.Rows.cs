@@ -183,8 +183,8 @@ public sealed partial class Binding
 
     // J2 (PLAN G936, G1127 R2): whether the candidate has a position without evidence, of the rows CollectPositionNames reads: a
     // Signature root without child rows or a Signature leaf row (BU-104 R4: a root with child rows is read through them), so a join
-    // argument whose sources wait (an Evidence root over Signature leaves) has one. The one gate of SlotSolution.OpenWaited and
-    // RecordOpenings: a candidate without one opens and records nothing.
+    // argument whose sources wait (an Evidence root over Signature leaves) has one. SlotSolution.Waited's gate beside the solve's
+    // case-limited variables (OriginInference.CaseLimited): a candidate with neither opens nothing.
     private bool HasWaitingPosition(in SlotSolution solution)
     {
         for (var i = 0; i < solution.Rows.Length; i++)
@@ -214,8 +214,10 @@ public sealed partial class Binding
     // row, or a Signature root without child rows) names into `waiting`; an evidence position (an Evidence leaf row, an Evidence root
     // without child rows, the receiver: EvidenceNames' reading) at a covariant position into `covariant`; an evidence position at another
     // variance, and any position inside a Function Type (compared as a contract, its required Origins rigid), into `blocked`. A variable
-    // in `waiting` and `covariant` and not in `blocked` is one that the waiting part's check bounds as well as the evidence's fit, which
-    // the candidate opens as a region of the call (SlotSolution.OpenWaited).
+    // whose limits only some Semantics cases require the solve would fold into one value (OriginInference.CaseLimited; PLAN G1801 (13))
+    // names into `waiting` too: the solve does not hold that bound in every case, as it does not hold a waiting part's. A variable in
+    // `waiting` and `covariant` and not in `blocked` (WaitedNames.Opens, the one opening rule) is one that a bound the solve does not
+    // see in every case bounds as well as the evidence's fit, which the candidate opens as a region of the call (SlotSolution.OpenWaited).
     private void CollectPositionNames(in SlotSolution solution, ref SlotSet waiting, ref SlotSet covariant, ref SlotSet blocked)
     {
         for (var i = 0; i < solution.Rows.Length; i++)
@@ -241,6 +243,15 @@ public sealed partial class Binding
             this.AddPositionNames(receiverPattern, Contribution.Evidence, solution, ref waiting, ref covariant, ref blocked);
         }
 
+        // G1801 (13) (SPEC 8.15.2): each case-limited variable, as a position without evidence names it; the rule's other sets decide.
+        if (solution.OriginInference is { CaseLimited: { Count: > 0 } limited })
+        {
+            foreach (var variable in limited)
+            {
+                this.AddOriginNames(variable, 1, solution, ref waiting, ref waiting, ref blocked);
+            }
+        }
+
         // O-368 (a): a variable that a Constraint of the callee reads is judged by its proof from premises (SPEC 8.3, 10.1 step 5), which
         // reads no bound of a region, so it keeps the evidence's binding (`T is Owned`, `F is Callable<() -> T>`). The Constraints are
         // the lists step five proves for the candidate (CandidateClauses): its own and, at a constructor, its owner Type's.
@@ -257,7 +268,8 @@ public sealed partial class Binding
         }
     }
 
-    // The callee variables a Constraint's Types name (its subject, its required Type, its operands'), all into `blocked`.
+    // The callee variables a Constraint's Types name (its subject, its required Type, its operands'), all into `blocked`. Its Contract
+    // reference is not read (PLAN G1834, the Front's open issue; ConstraintReads reads it).
     private void AddConstraintNames(BoundConstraint? constraint, in SlotSolution solution, ref SlotSet blocked)
     {
         if (constraint is null)
@@ -275,6 +287,28 @@ public sealed partial class Binding
 
         this.AddConstraintNames(constraint.Left, solution, ref blocked);
         this.AddConstraintNames(constraint.Right, solution, ref blocked);
+    }
+
+    // O-368 (a)'s set read for one callee variable `origin` of `binder`: whether a Constraint of the candidate (CandidateClauses, the lists
+    // step five proves) reads it through any of its Types, the Contract reference included (ConditionNames, the Types SubstituteConstraint
+    // substitutes). The case test's input (CollectCaseLimits; R7-M256): such a variable keeps the fold, as J2 keeps it at the evidence's
+    // binding. One set, read at two completeness levels while PLAN G1834 is open (AddConstraintNames misses the Contract reference): this
+    // query goes once `blocked` holds every variable it names (WaitedNames.Opens then keeps each from opening; tw-m-cons-v2's rows).
+    private bool ConstraintReads(Koto binder, BoundOrigin origin)
+    {
+        for (var list = 0; list < 2; list++)
+        {
+            var clauses = CandidateClauses(binder, CallSlotOwner(binder), list);
+            for (var c = 0; clauses is not null && c < clauses.Count; c++)
+            {
+                if (clauses[c] is IsKoto clause && this.ConditionNames(HirTables.Constraint(clause), origin))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private void AddPositionNames(BoundType pattern, Contribution contribution, in SlotSolution solution, ref SlotSet waiting, ref SlotSet covariant, ref SlotSet blocked)
