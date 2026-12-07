@@ -243,14 +243,16 @@ public sealed partial class Binding
         return holds;
     }
 
-    // The first aggregate part of [start, end), which stands for the position's shape; null when there is none.
+    // The first aggregate part of [start, end), read through its grouping parentheses as AddPartsAt reads it (Core; SPEC 12.4.1), which
+    // stands for the position's shape; null when there is none.
     private Koto? PartsShape(int start, int end)
     {
         for (var i = start; i < end; i++)
         {
-            if (this.IsAggregatePart(this.positionParts[i]))
+            var part = Core(this.positionParts[i]);
+            if (this.IsAggregatePart(part))
             {
-                return this.positionParts[i].Node!;
+                return part.Node!;
             }
         }
 

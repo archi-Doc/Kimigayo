@@ -549,8 +549,9 @@ public sealed partial class Binding
             AddInputBound(this.BeginInference(), origin, place);
         }
 
-        // SPEC 10.8, 4.3.1, 4.6.2: a Tuple or array literal or a mixed range, part by part at their positions; at a bare slot the
-        // whole, recorded for WholeEvidence (BindWholes). A composite at `ref/T` borrows its temporary, whose Origin binds the input's.
+        // SPEC 10.8, 4.3.1, 4.6.2: a Tuple or array literal or a mixed range, part by part at their places (EvidencePlaces: an array's
+        // one element place; PLAN G1841, G978); at a bare slot the whole, recorded for WholeEvidence (BindWholes). A composite at
+        // `ref/T` borrows its temporary, whose Origin binds the input's.
         // A join its call classifies, and a join position of aggregates, go by their child positions likewise (SPEC 10.5.1, 14.9.2). A
         // position of several parts holds a join's sources: its value is the join's (PLAN G924 rule B, R8), so its temporary is the
         // join's, the outermost result target of its parts, never a source's.
@@ -605,10 +606,10 @@ public sealed partial class Binding
                 return false;
             }
 
-            for (var i = 0; i < binding.ChildPositions(start, end); i++)
+            for (var i = 0; i < binding.EvidencePlaces(start, end); i++)
             {
                 var child = binding.positionParts.Count;
-                var element = binding.AddChildPosition(start, end, i, pattern);
+                var element = binding.AddEvidencePlace(start, end, i, pattern);
                 var inferred = element is null || this.InferPosition(element, child, late);
                 binding.ClosePosition(child);
                 if (element is null || !inferred)

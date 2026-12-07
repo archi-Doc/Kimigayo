@@ -30,10 +30,11 @@ namespace Kimi.Compiler;
 // - Inputs: a part (its syntax and recorded kind), a child index and the position's Type pattern or Type; for the expected Type
 //   (SPEC 10.2's fixed expected Type, 12.3.1; PLAN G924 rule A) the part's form and the position's Type alone.
 // - Outputs: OpenPosition and ClosePosition, a walk's position of one part; ChildPositions and AddChildPosition, a position's (or a
-//   part's) child positions and the parameter Type at each; PositionKind. The expected Type (SPEC 10.2's fixed expected Type, PLAN
-//   G924): ExpectedChild, the one table of a part's child positions' Types (rows: a Tuple element, an array element, a Dictionary key
-//   and value, a join's results), read by every walk, the rows, the fit and the waiting callables; ExpectedTypeOf, a value part's at
-//   a position (`ref/U` gives U), read by the fit, the completion, the evidence walk and Materialization.
+//   part's) child positions and the parameter Type at each; EvidencePlaces and AddEvidencePlace, the places (SPEC 4.3.1) at which the
+//   evidence walk meets them (an array's one element place; PLAN G1841); PositionKind. The expected Type (SPEC 10.2's fixed expected
+//   Type, PLAN G924): ExpectedChild, the one table of a part's child positions' Types (rows: a Tuple element, an array element, a
+//   Dictionary key and value, a join's results), read by every walk, the rows, the fit and the waiting callables; ExpectedTypeOf, a
+//   value part's at a position (`ref/U` gives U), read by the fit, the completion, the evidence walk and Materialization.
 // - Invariants: a walk removes the parts it appended before it returns, so nested walks share the list; a position's parts end where
 //   the list ends when its walk begins.
 // - Prohibitions: no fit, evidence or record here; the walks decide what a position's parts are to their candidate. No second table of
@@ -176,6 +177,27 @@ public sealed partial class Binding
         }
 
         return ExpectedChild(part, index, pattern);
+    }
+
+    // SPEC 4.3.1 Places, 10.5.1 ¶2 (PLAN G1841, G978): the evidence's child places of [start, end), read by the evidence walk
+    // (SlotSolution.InferComposite): where it holds an aggregate part, that shape's places (ShapeChildren: a Tuple's components, an
+    // array's or fill's one element place, a Dictionary's key and value places), each holding the parts its Type is formed from
+    // (Places' AddPartsAt, the one walk of a whole's places), whose meet, not each part's own Type, is the evidence there; else its
+    // child positions: a join's results at the join's own place, and a literal already bound, whose elements are typed parts. The
+    // fit, the defaults, the rows and the shape evidence classify by index (ChildPositions).
+    private int EvidencePlaces(int start, int end)
+        => this.PartsShape(start, end) is { } shape ? ShapeChildren(shape) : this.ChildPositions(start, end);
+
+    // Appends the parts of evidence place `index` of [start, end) (EvidencePlaces) and gives the parameter Type there.
+    private BoundType? AddEvidencePlace(int start, int end, int index, BoundType? pattern)
+    {
+        if (this.PartsShape(start, end) is not { } shape)
+        {
+            return this.AddChildPosition(start, end, index, pattern);
+        }
+
+        this.AddPartsAt(start, end, index);
+        return ExpectedChild(shape, index, pattern);
     }
 
     // Appends a part's child `index` (IndexedChildren), formed by AddResultPart: its element there, none for a Tuple or array without
