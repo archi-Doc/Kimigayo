@@ -6,26 +6,53 @@ namespace Kimi.Compiler;
 
 // Places (SPEC 4.3.1 Places, 10.5.1, 14.9.2 step 2, 10.8 Solving): the Type a whole's places form.
 // - Responsibility: the one walk of a whole's places (its root; a Tuple component; an array's or fill's one element place; a
-//   Dictionary's key and value places): a place's Type (PlaceType), two bindings of one place met without adaptation (SameBinding),
-//   a hole's own Type in the late pass (PlaceOwnType) and the common Type of a position's typed parts (PositionType).
-// - Inputs: a range of positionParts (a slot's wholes; a position's parts); `standing`, the Type a part or the slot's binding at a
-//   place above stands at here, met without adaptation and never materialized (SPEC 4.3.1; no whole is recorded at a slot the
-//   expected result filled, SlotSolution.Filled); and `late`, whether a literal-only place reads its parts' own Types.
-// - Outputs: a place's Type (PlaceType): its typed parts' common Type where one stands (a literal beside a typed part forms no binding
-//   yet: PLAN G378); else, where no place below is a hole, the Type its literals form, in the skeleton of a Type standing there (SPEC
-//   4.3.1); else the standing Type; else, at a place with no aggregate part in the late pass, the common Type of its parts' own Types
+//   Dictionary's key and value places): the Type a root's places form part by part (FormPlaces: a join's root), a place's Type met
+//   with a Type standing above (PlaceType), two bindings of one place met without adaptation (SameBinding), a hole's own Type in the
+//   late pass (PlaceOwnType) and the common Type of a position's typed parts (PositionType).
+// - Inputs: a range of positionParts (a slot's wholes; a root's parts); `standing`, the Type a part or the slot's binding at a place
+//   above stands at here, met without adaptation and never materialized (SPEC 4.3.1; no whole is recorded at a slot the expected
+//   result filled, SlotSolution.Filled); and `late`, whether a literal-only place reads its parts' own Types.
+// - Outputs: the formed Type (FormPlaces), or none with what prevents it (the comparisons' ComparisonFailureKind, PartsConflict). A
+//   place's Type (PlaceType): its typed parts' common Type where one stands (a literal beside a typed part forms no binding yet: PLAN
+//   G378); else, where no place below is a hole, the Type its literals form, in the skeleton of a Type standing there (SPEC 4.3.1);
+//   else the standing Type; else, at a place with no aggregate part in the late pass, the common Type of its parts' own Types
 //   (PlaceOwnType, SPEC 10.2.1); null for a hole; with its ComparisonFailureKind (Shape where its Types or skeletons disagree in
 //   structure; Position or Limit where they differ only in Origins, R7-P7b-2 C1). A position's typed parts' common Type, literals
 //   beside it included (PositionType).
 // - Invariants: the typed parts and literals of a place meet as step 2 finds a common Type; a Type standing above agrees in structure
-//   and Semantics, never adapted (SameBinding); a failed part leaves the place no evidence; the walk closes each child place it opens.
-// - Readers: WholeEvidence (PlaceType: IsWholeEvidence, SlotSolution.BindWholes) and a join's typed place beside an aggregate
-//   (PlaceType: CommonTypeByParts, whose Standing its whole's root judges, or a decider where one judges the join's places:
-//   JudgedByDecider); a position's kind (PositionKind) and a join's formation part by part (CommonTypeByParts) (PositionType).
+//   and Semantics, never adapted (SameBinding); a failed part leaves the place no evidence; the walk binds nothing and closes each child
+//   place it opens.
+// - Readers: JudgeOwn (FormPlaces: a join's root and its held joins); WholeEvidence (PlaceType: IsWholeEvidence,
+//   SlotSolution.BindWholes) and a join's typed place beside an aggregate (PlaceType: FormPlaces, whose Standing its whole's root
+//   judges, or a decider where one judges the join's places: JudgedByDecider); a position's kind (PositionKind) and FormPlaces
+//   (PositionType).
 // - Prohibitions: no fit, materialization, relation, record or binding here.
 public sealed partial class Binding
 {
-    // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (CommonTypeByParts, which
+    // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
+    // among literal defaults; a standing Type's disagreement with a place below it (Standing: SPEC 4.3.1 Places, PlaceType's); or a failed
+    // part (PartFailed), over which the formation still runs (SPEC 23.1.2: an independent conflict among the others is found). Defaults
+    // and Standing are no conflict of the join's own parts: the parts an enclosing formation adds at the place may change them (14.9.2
+    // step 3; 4.3.1 P3), so the whole's root judges them (JudgeOwn's `rooted`).
+    [Flags]
+    private enum PartsConflict : byte
+    {
+        None = 0,
+        Defaults = 1,
+        Failed = 2,
+        Standing = 4,
+    }
+
+    private static bool SameShape(Koto part, Koto shape) => (part, shape) switch
+    {
+        (TupleLiteralKoto tuple, TupleLiteralKoto other) => tuple.Elements.Count == other.Elements.Count,
+        (ArrayLiteralKoto { FillLength: null }, ArrayLiteralKoto { FillLength: null }) => true,
+        (ArrayLiteralKoto array, ArrayLiteralKoto other) when HirTables.FillCount(array) is { } count && HirTables.FillCount(other) is { } length => ReferenceEquals(count, length),
+        (DictionaryLiteralKoto, DictionaryLiteralKoto) => true,
+        _ => false,
+    };
+
+    // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (FormPlaces, which
     // reads only `conflict`'s Shape) (the contract above); `standing` is the Type a part or the slot's binding at a place above stands
     // at here. It and the typed parts' common Type meet the place's Types without adaptation (SPEC 4.3.1, 10.8): no literal here is
     // materialized. Its Type is its typed parts' common Type where one stands, else the Type its literals form in the skeleton of
@@ -175,4 +202,198 @@ public sealed partial class Binding
         structure = structure is null || !literal ? structure : this.BesideLiterals(structure, scope, site);
         return literal ? this.BesideLiterals(common, scope, site) : common;
     }
+
+    // SPEC 14.9.2 step 2, 4.3.1 Places: the Type a root's places form part by part (a join's root, JudgeOwn), the common Type at the
+    // position [start, end): its typed parts' (PositionType); without one, its aggregate parts' formed by their child positions (Tuples
+    // by element, list literals by element as Array<T>, fills by element at their length, Dictionaries by key and value) where one holds a part (HoldsLiteralPart: an empty literal is no element evidence, but it is
+    // kind evidence, so SameShape judges it first); without one, its literals' defaults' (SPEC 10.2); with no part, Never. A failed part
+    // (PartFailed) is removed from the position, `cause` receiving the first, and the formation runs over the others, every position
+    // for its conflicts (SPEC 23.1.2), `failure` joining each typed conflict's kind and Shape for a shape that differs (JoinFailure).
+    // Where an aggregate part stands beside the typed parts, PlaceType's standing check is reported in `conflict` (Standing), not
+    // judged, and the typed Type is still returned. Null when a conflict or a failed part prevents it, or a part is still unbound without
+    // waiting.
+    private BoundType? FormPlaces(
+        int start, int end, BindingScope scope, QuerySite site, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause)
+    {
+        for (var i = start; i < end;)
+        {
+            if (this.PartFailed(this.positionParts[i]))
+            {
+                conflict |= PartsConflict.Failed;
+                cause ??= this.positionParts[i].Location;
+                this.positionParts.RemoveAt(i);
+                end--;
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        var common = this.PositionType(start, end, scope, site, out var typed, out var kind, out _);
+        if (typed)
+        {
+            // SPEC 4.3.1 Places (P1): the typed parts' Type stands at the places of an aggregate part beside them, met there without
+            // adaptation (PlaceType, the rule's one owner); a disagreement in structure or Semantics is reported (Standing), not judged.
+            failure = JoinFailure(failure, kind);
+            if (common is not null && this.PartsShape(start, end) is not null)
+            {
+                var places = ComparisonFailureKind.None;
+                _ = this.PlaceType(start, end, common, late: false, ref places);
+                conflict |= places == ComparisonFailureKind.Shape ? PartsConflict.Standing : PartsConflict.None;
+            }
+
+            return common;
+        }
+
+        if (this.PartsShape(start, end) is { } shape)
+        {
+            if (!this.SameShape(start, end, shape))
+            {
+                failure = JoinFailure(failure, ComparisonFailureKind.Shape);
+                return null;
+            }
+
+            if (this.HoldsLiteralPart(start, end))
+            {
+                var count = ShapeChildren(shape);
+                var children = this.RentTypes(count);
+                try
+                {
+                    var formed = true;
+                    for (var i = 0; i < count; i++)
+                    {
+                        var child = this.positionParts.Count;
+                        this.AddPartsAt(start, end, i);
+                        var part = this.FormPlaces(child, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
+                        this.ClosePosition(child);
+                        formed &= part is not null;
+                        children[i] = part!;
+                    }
+
+                    return formed ? this.ShapeType(shape, children.AsSpan(0, count)) : null;
+                }
+                finally
+                {
+                    this.typeScratch.Return(children, clearArray: true);
+                }
+            }
+        }
+
+        common = this.DefaultsType(start, end, scope, site, out var conflicts);
+        conflict |= conflicts ? PartsConflict.Defaults : PartsConflict.None;
+        return common;
+    }
+
+    // SPEC 14.9.2 step 3, 10.2, 10.5.1 (OwnTypeSteps' order; R7-M221): the common Type of the own Types of [start, end): its literals'
+    // defaults; with none, those of its waiting parts of the first row of JoinOwnTypeRows that holds one (its nested calls, else its
+    // anonymous functions), which only binding them alone gives, so the walk gathers them (ownTypeParts) and forms none now, their join
+    // taking them when it decides as a root (TakeOwnTypes). Never with no part; `conflicts` tells whether the defaults conflict. A literal
+    // without a default (`null`), an empty literal, a waiting Case and a reference that needs S have none: step 3 checks them.
+    private BoundType? DefaultsType(int start, int end, BindingScope scope, QuerySite site, out bool conflicts)
+    {
+        conflicts = false;
+        var types = this.partTypes;
+        types.Clear();
+        for (var i = start; i < end; i++)
+        {
+            if (IsUnfittedLiteral(this.positionParts[i].Node!) && this.LiteralDefault(this.positionParts[i].Node!) is { } literalDefault)
+            {
+                types.Add(literalDefault);
+            }
+        }
+
+        if (types.Count == 0)
+        {
+            var gathered = this.ownTypeParts.Count;
+            for (var row = 0; row < JoinOwnTypeRows.Length && this.ownTypeParts.Count == gathered; row++)
+            {
+                for (var i = start; i < end; i++)
+                {
+                    if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row])
+                    {
+                        this.ownTypeParts.Add(this.positionParts[i].Node!);
+                    }
+                }
+            }
+
+            return end == start ? BoundType.Never : null;
+        }
+
+        var common = this.SelectCommonType(types, scope, site, out _);
+        types.Clear();
+        conflicts = common is null;
+        return common;
+    }
+
+    // SPEC 4.3.1 (PLAN G1123 (a), R7-M221): whether a part of [start, end) holds a part (LiteralPart), through which a part reaches the
+    // position's child places. An empty literal holds none: it is no element evidence, and its element place takes its Type from its
+    // siblings or, at step 3, from the position's Type. At the shape row every literal part is an aggregate part (a typed one made the
+    // position typed; a failed one was removed).
+    private bool HoldsLiteralPart(int start, int end)
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (LiteralPartCount(this.positionParts[i].Node!) > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // SPEC 14.9.2 step 2, 12.4.1: appends the parts that child `index` of the aggregate parts in [start, end) forms its Type from: each
+    // part's child there (AddIndexedChild), but every element of an array, which has one element Type (ShapeChildren).
+    private void AddPartsAt(int start, int end, int index)
+    {
+        for (var i = start; i < end; i++)
+        {
+            var part = KotoHelper.UnwrapParentheses(this.positionParts[i].Node!);
+            if (part is ArrayLiteralKoto array && this.IsAggregatePart(array))
+            {
+                foreach (var element in array.Elements)
+                {
+                    this.AddResultPart(element);
+                }
+            }
+            else if (this.IsAggregatePart(part))
+            {
+                this.AddIndexedChild(part, index);
+            }
+        }
+    }
+
+    // Whether every aggregate part of [start, end) has the shape of `shape` and no literal sits beside them: Tuples of one length,
+    // list literals, fills of one length (SPEC 4.3.3), Dictionaries.
+    private bool SameShape(int start, int end, Koto shape)
+    {
+        for (var i = start; i < end; i++)
+        {
+            var part = this.positionParts[i].Node!;
+            if (IsUnfittedLiteral(part) || (this.IsAggregatePart(part) && !SameShape(part, shape)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // The fixed array of a fill's length (SPEC 4.3.3).
+    private BoundType FixedArrayType(BoundType element, BoundLength length)
+    {
+        var count = length.IsConstant ? length.Value : 0;
+        return this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], count, lengthExpression: length.IsConstant ? null : length);
+    }
+
+    // The Type an aggregate shape forms from its child positions' Types: a Tuple, Array<T> for a list literal (SPEC 4.3.1), the fixed
+    // array of a fill's length (4.3.3), a Dictionary.
+    private BoundType ShapeType(Koto shape, ReadOnlySpan<BoundType> children) => shape switch
+    {
+        TupleLiteralKoto => this.types.Tuple(children),
+        ArrayLiteralKoto fill when HirTables.FillCount(fill) is { } length => this.FixedArrayType(children[0], length),
+        ArrayLiteralKoto => this.types.Intern(BoundTypeKind.Array, this.Library.DynamicArray, SemanticsKind.Owner, [children[0]]),
+        _ => this.types.Intern(BoundTypeKind.Dictionary, this.Library.GetSymbol(KimiDeclarationId.Dictionary), SemanticsKind.Owner, [children[0], children[1]]),
+    };
 }
