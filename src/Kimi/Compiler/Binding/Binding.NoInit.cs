@@ -43,7 +43,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (expected is null && variable.TypeKoto is { BindingState: not BindingState.Resolved } unavailable)
+        if (expected is null && variable.TypeKoto is { } unavailable && HirTables.State(unavailable) != BindingState.Resolved)
         {
             return this.CompleteDependent(directive, unavailable);
         }

@@ -143,7 +143,7 @@ public sealed partial class Binding
     {
         var place = KotoHelper.UnwrapParentheses(node);
         if (node.Parent is ParenthesizedKoto || node.BindingFailure != BindingFailure.None || place.BindingFailure != BindingFailure.None ||
-            node.BindingState == BindingState.Invalid || place.BindingState == BindingState.Invalid)
+            HirTables.State(node) == BindingState.Invalid || HirTables.State(place) == BindingState.Invalid)
         {
             return false;
         }

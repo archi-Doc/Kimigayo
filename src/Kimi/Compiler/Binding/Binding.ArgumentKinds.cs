@@ -250,7 +250,7 @@ public sealed partial class Binding
     {
         ref var record = ref this.PartRecord(part);
         record = record with { Relation = record.Relation & ~CallRelation.Awaits };
-        if (KotoHelper.UnwrapParentheses(part) is { BoundType: null } failed && this.FailureReported(failed))
+        if (KotoHelper.UnwrapParentheses(part) is { } failed && HirTables.TypeOf(failed) is null && this.FailureReported(failed))
         {
             HirTables.WriteState(failed, BindingState.Invalid);
         }
@@ -506,7 +506,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (KotoHelper.UnwrapParentheses(part) is not { BindingState: BindingState.Resolved, BoundSymbol: { Kind: BindingSymbolKind.Function } item })
+        if (KotoHelper.UnwrapParentheses(part) is not { } argument || HirTables.State(argument) != BindingState.Resolved || HirTables.Symbol(argument) is not { Kind: BindingSymbolKind.Function } item)
         {
             return false;
         }
