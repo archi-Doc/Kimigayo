@@ -75,7 +75,7 @@ public sealed partial class Binding
         symbol.Resolving = true;
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is { } annotation && variable.InitializerKoto is { } arrayInitializer and not NoInitKoto)
         {
-            this.InferArrayAnnotation(annotation, arrayInitializer, scope);
+            this.ReadHoles(annotation, arrayInitializer, scope);
         }
 
         var originDeclaration = this.BeginOriginDeclaration(variable, scope);

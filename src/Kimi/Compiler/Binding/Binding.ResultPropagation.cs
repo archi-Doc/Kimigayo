@@ -313,14 +313,23 @@ public sealed partial class Binding
             context.Outcome is JoinOutcome.Waiting or JoinOutcome.Conflict or JoinOutcome.Dependent ? context : null;
 
     // Whether a waited source holds a join that waited (WaitedResult), through the held-part walk (AddHeldParts): binding the source
-    // binds that join at its outcome.
-    private bool HoldsWaitedResult(Koto part)
+    // binds that join at its outcome. Under a failed root (`failure`, its record or cause) each such join rests on it first (SPEC 23.1.2:
+    // the root judged its places; the join is never its whole's root), so binding it honours that outcome (DecideWaiting).
+    private bool HoldsWaitedResult(Koto part, Koto? failure)
     {
         var start = this.AddHeldParts(part);
         var holds = false;
         for (var i = start; i < this.heldParts.Count; i++)
         {
-            holds |= this.WaitedResult(this.heldParts[i]) is not null;
+            if (this.WaitedResult(this.heldParts[i]) is { } joined)
+            {
+                holds = true;
+                if (failure is not null)
+                {
+                    joined.RestOn(failure); // Keeps a cause of its own (RestOn's first) and leaves a Conflict its own record.
+                    joined.DecideRest();
+                }
+            }
         }
 
         this.CloseHeldParts(start);
@@ -638,7 +647,7 @@ public sealed partial class Binding
             }
 
             var bound = waited && HirTables.TypeOf(source) is not null && !this.Deferred(source); // Bound since it waited: fitted below, not rebound.
-            var held = waited && this.HoldsWaitedResult(source);
+            var held = waited && this.HoldsWaitedResult(source, null);
             if (waited && !bound && !held && this.RestOnFailedCore(source))
             {
                 context.RestOn(source); // SPEC 23.1.2: a waited source over a failed core rests on it (rule W).
@@ -733,29 +742,12 @@ public sealed partial class Binding
     // SPEC 14.9.2 step 3, 23.1.2 (DECISIONS BU-43): a waited part of a root that decided no Type, bound once: one that holds a join that
     // waited (HoldsWaitedResult) is bound so that the join honours its outcome (DecideWaiting), one holding a literal takes its defaults,
     // and every other part that still waits (Deferred) is bound with no Type where its root formed nothing (`failure` null), else rests on
-    // `failure`, its root's record or cause (CompleteDependent). A held join that still waits rests on `failure`, its failed root's record
-    // or cause, before it is bound (SPEC 23.1.2: the root judged its places; the join is never its whole's root), so binding it honours
-    // that outcome (DecideWaiting). Returns whether it was bound, with the Type it took; false for a part neither held nor waiting, or
-    // one that rests.
+    // `failure`, its root's record or cause (CompleteDependent) (HoldsWaitedResult rests a held join that still waits on `failure`
+    // first). Returns whether it was bound, with the Type it took; false for a part neither held nor waiting, or one that rests.
     private bool BindWithoutType(Koto part, Koto? failure, out BoundType? type)
     {
         type = null;
-        var held = false;
-        var start = this.AddHeldParts(part);
-        for (var i = start; i < this.heldParts.Count; i++)
-        {
-            if (this.WaitedResult(this.heldParts[i]) is { } joined)
-            {
-                held = true;
-                if (failure is not null)
-                {
-                    joined.RestOn(failure); // Keeps a cause of its own (RestOn's first) and leaves a Conflict its own record.
-                    joined.DecideRest();
-                }
-            }
-        }
-
-        this.CloseHeldParts(start);
+        var held = this.HoldsWaitedResult(part, failure);
         if (!held && !this.Deferred(part))
         {
             return false;

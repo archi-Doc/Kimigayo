@@ -11,7 +11,8 @@ namespace Kimi.Compiler;
 //   a hole's own Type in the late pass (PlaceOwnType) and the common Type of a position's typed parts (PositionType).
 // - Inputs: a range of positionParts (a slot's wholes; a root's parts); `standing`, the Type a part or the slot's binding at a place
 //   above stands at here, met without adaptation and never materialized (SPEC 4.3.1; no whole is recorded at a slot the expected
-//   result filled, SlotSolution.Filled); and `late`, whether a literal-only place reads its parts' own Types.
+//   result filled, SlotSolution.Filled); `late`, whether a literal-only place reads its parts' own Types; and `written`, the written
+//   skeleton standing at the place (R7-I2 e2).
 // - Outputs: the formed Type (FormPlaces), or none with what prevents it (the comparisons' ComparisonFailureKind, PartsConflict). A
 //   place's Type (PlaceType): its typed parts' common Type where one stands (a literal beside a typed part forms no binding yet: PLAN
 //   G378); else, where no place below is a hole, the Type its literals form, in the skeleton of a Type standing there (SPEC 4.3.1);
@@ -207,7 +208,7 @@ public sealed partial class Binding
     // (Standing), not judged, and the typed Type is still returned. Null when a conflict or a failed part prevents it, or a part is still
     // unbound without waiting.
     private BoundType? FormPlaces(
-        int start, int end, BindingScope scope, QuerySite site, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause)
+        int start, int end, BindingScope scope, QuerySite site, Koto? written, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause)
     {
         for (var i = start; i < end;)
         {
@@ -259,7 +260,7 @@ public sealed partial class Binding
                     {
                         var child = this.positionParts.Count;
                         this.AddPartsAt(start, end, i);
-                        var part = this.FormPlaces(child, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
+                        var part = this.FormPlaces(child, this.positionParts.Count, scope, site, null, ref conflict, ref failure, ref cause);
                         this.ClosePosition(child);
                         formed &= part is not null;
                         children[i] = part!;

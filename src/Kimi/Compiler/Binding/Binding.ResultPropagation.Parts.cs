@@ -107,7 +107,7 @@ public sealed partial class Binding
         var conflict = PartsConflict.None;
         var failure = ComparisonFailureKind.None;
         Koto? cause = null;
-        var common = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(join), join, ref conflict, ref failure, ref cause);
+        var common = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(join), join, null, ref conflict, ref failure, ref cause);
         shape = this.PartsShape(start, this.positionParts.Count);
         this.ClosePosition(start);
         var waits = (failure != ComparisonFailureKind.None || (conflict & PartsConflict.Standing) != 0) && this.ConflictWaits(join);

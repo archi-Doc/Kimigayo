@@ -182,7 +182,7 @@ public sealed partial class Binding
         return Complete(literal, complete ? this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length) : null);
     }
 
-    private void InferArrayAnnotation(Koto syntax, Koto initializer, BindingScope scope)
+    private void ReadHoles(Koto syntax, Koto initializer, BindingScope scope)
     {
         var hole = ArrayShapeSyntax(syntax);
         if (hole is not FixedArrayTypeKoto)
@@ -387,7 +387,7 @@ public sealed partial class Binding
         var conflict = PartsConflict.None;
         kind = ComparisonFailureKind.None;
         cause = null;
-        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(literal), literal, ref conflict, ref kind, ref cause);
+        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(literal), literal, null, ref conflict, ref kind, ref cause);
         this.ClosePosition(start);
         if ((conflict & (PartsConflict.Defaults | PartsConflict.Standing)) != 0)
         {
