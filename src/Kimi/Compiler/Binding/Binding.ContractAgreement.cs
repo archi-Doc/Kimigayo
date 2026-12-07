@@ -586,10 +586,11 @@ public sealed partial class Binding
     // SPEC 8.9.2 as revised (O-639 (e) A1a; DECISIONS R7-M<c>): two paths of one Type to one Contract declaration agree on their associated
     // Types where their heads may meet: each associated Type `a` binds agrees (AssociatedTypeAgrees, one associated Type at a time), and
     // where the counts differ a binding has no counterpart, which disagrees where the heads may meet (HeadsNeverMeet; SPEC 8.9.1 step 1 as
-    // revised). One direction suffices: the counts are equal and each path's keys are distinct requirements of its one reference. Answers:
-    // Proven, they agree; Refuted, a binding differs (the caller's record); Unknown, a reading reached the limit, whose refusal
-    // ReadIdentityLimit records at the Type and `use` rests on (SPEC 8.3.3 Limits, 23.1.1), never a disagreement. Callers:
-    // VerifyConformanceAgreement, ValidateBoundConformanceAgreement.
+    // revised). One direction suffices: the counts are equal and each path's keys are distinct requirements of its one reference. Every
+    // key is read, past one that differs too, so each key's limit refusal is recorded whatever the keys' order (SPEC 23.1.2), and the
+    // answers join as a conjunction (CombineProof). Answers: Proven, they agree; Refuted, a binding differs (the caller's record); Unknown,
+    // a reading reached the limit, whose refusal ReadIdentityLimit records at the Type and `use` rests on (SPEC 8.3.3 Limits, 23.1.1),
+    // never a disagreement. Callers: VerifyConformanceAgreement, ValidateBoundConformanceAgreement.
     private ConstraintProof AssociatedTypesAgree(BoundConformancePath a, BoundConformancePath b, BindingScope? overlap, BindingScope keys, Koto use)
     {
         if (a.AssociatedStorage.Count != b.AssociatedStorage.Count)
@@ -605,13 +606,7 @@ public sealed partial class Binding
         var proof = ConstraintProof.Proven;
         foreach (var key in a.AssociatedStorage.Keys)
         {
-            var agrees = this.AssociatedTypeAgrees(a, b, key, overlap, keys, use);
-            if (agrees == ConstraintProof.Refuted)
-            {
-                return ConstraintProof.Refuted;
-            }
-
-            proof = agrees == ConstraintProof.Unknown ? agrees : proof;
+            proof = CombineProof(proof, this.AssociatedTypeAgrees(a, b, key, overlap, keys, use), true);
         }
 
         return proof;
