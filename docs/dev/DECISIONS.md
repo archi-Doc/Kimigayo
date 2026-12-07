@@ -120,7 +120,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Reason: the caps, forecasts and per-unit allowances added owner gates without improving the code, and every
     non-local change paying two reviews slowed small units (R4-M33).
 - **Q6 Lighter review forms and short commit records** (2026-10-17, owner; AGENTS "Review weight", moved to WORKFLOW by Q10,
-  and "Verification and Delivery").
+  and "Verification and Delivery"; its (1) and (2) superseded by Q14's Minor and Major classes).
   - Adopted for all work: (1) a change whose contract an owner-approved design recorded here already fixes gets one design
     and one review, and a departure, including a new representation, component or vocabulary entry, takes the full
     process; (2) the units of one group such a design names may share one review in place of their own, merging into dev or main
@@ -272,7 +272,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     CPU polling and byte buffers add bounded verification work; completion may wait longer under load. Physical high load
     and CPU/kill/drain operational faults are not claimed reproduced.
 - **Q12 A one-hour working-time limit for design and implementation** (2026-10-30, owner; [WORKFLOW](WORKFLOW.md)
-  "Working-time limit", "Repeated reviews" and "Owner decisions"; its approval amended by Q14).
+  "Working-time limit", "Repeated reviews" and "Owner decisions"; its approval amended by Q14, its stops and records by Q27).
   - The owner's draft (verbatim):
     「・設計作業や実装作業において、エージェントの実働時間が1時間を超えたら、作業を中断する。
     ・作業内容、課題、今後の予定を記録する。
@@ -333,7 +333,8 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 
 - **Q14 Two change classes, documents by the Coordinator, a lighter working-time approval** (2026-11-06, owner;
   [WORKFLOW](WORKFLOW.md) "Sessions", "Documents", "Change classes", "Working-time limit" and "Repeated reviews"; AGENTS
-  Implementation Design and Documentation; supersedes Q11's Full flow; amends Q5, Q12 and plan R7 RQ10; arrangement R7-M4).
+  Implementation Design and Documentation; supersedes Q11's Full flow; amends Q5, Q12 and plan R7 RQ10; arrangement R7-M4; its
+  stop counting amended by Q27).
   - The owner (verbatim): 「Full change、Owner changeの削除 MinorとMajorの2つにします。複数の設計案が必要な場合や、特殊対応が必要な
     場合は、私が個別に指示を出します。」; 「AGENTS、SPECは非常に重要な文書なので、レビューが必須。他はレビュー不要。ただし、文書を
     扱うのはCoordinator（後述）に限る。」; on the planning session's review: IMPL 「レビュー必須にする」, the stop rule 「そのように
@@ -352,8 +353,9 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Units in flight: a unit that PLAN or the R7 plan calls Full or Owner runs as Major with a design review; written candidates
     stay evidence; the test-author units R7-I1, C1, P1 and R8-W2t stay Major units that write their tests first, followed by one
     prototype-first candidate.
-  - Next: verification inputs exclude `docs/**` and `AGENTS.md` but `docs/spec/**` and `docs/examples/**` (the files tests read),
-    the Coordinator's first unit (`scripts/verification-inputs.ps1`, VERIFICATION), so that documents land outside windows.
+  - Next (done by Q28's stage 1, which keeps `docs/dev/DIAGNOSTICS.md` too, a file tests read): verification inputs exclude
+    `docs/**` and `AGENTS.md` but `docs/spec/**` and `docs/examples/**` (the files tests read), the Coordinator's first unit
+    (`scripts/verification-inputs.ps1`, VERIFICATION), so that documents land outside windows.
   - Reason: a Full unit took two implementers and a test author (Q11's cost) while Q12 and the owner escalation already bound a
     looping unit; three sessions editing documents conflicted in windows and collided on numbers.
   - Rejected: keeping Full for shared representations (the mandatory design review and the owner's per-unit instruction cover
@@ -424,8 +426,8 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Superseded in part by the R7 plan's revisions 96 (the owner, 2026-11-19) and 124 (the owner's O-553 (b), 2026-11-28): the
     Division is the plan's §3.1 and §5.1, which name each R7 unit's session: the Back R7-T2, N5, T1, E2 and P2 (revision 96) and the
     P stream, P6, P3, P7 to P11, and T3 (revision 124); the Middle O1 and O2 (revision 96), its own R7 units and Y5 (the Front's ruling C3E-1), and after them C5, C7 and C9
-    (revision 124); the Front the rest, Y4 included, its reviewer reading each moved unit's design and implementation. Seats are
-    `artifacts/teamwork/teamwork.md` §1's.
+    (revision 124); the Front the rest, Y4 included, its reviewer reading each moved unit's design and implementation. Rule 3's
+    seat counts follow the owner's later orders.
 - **Q19 No line, character or size limits** (2026-11-14, the owner in K's dialog, verbatim
   「行数・文字数の上限は、全て撤廃します。各種文書を修正してください。PLAN、コミットメッセージの上限も撤廃します。」 and, for the 60-statement member limit, 「Remove it too」; AGENTS,
   WORKFLOW, COMPILER_ARCHITECTURE, STYLE, GUIDE).
@@ -477,7 +479,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q21 Units of one window may share a source file when their hunks are apart** (2026-11-19, the owner in K's dialog, verbatim
   「質問の回答は、全て推奨通りでお願いします。」 to the Coordinator's O-430, option (a); [WORKFLOW](WORKFLOW.md) "Windows").
   - Rule: units of one window may share a source file when `git merge-tree` merges them cleanly and no two units' hunks in it
-    overlap or lie within 3 lines of each other, measured in the pair's common base (`k-tools/plan_window.py`); textual conflicts
+    overlap or lie within 3 lines of each other, measured in the pair's common base; textual conflicts
     still wait for the next window; the area and mover limits (Q15, Q18) stay; the window's build and Session check the merged
     file, and a failure that names no unit splits the window in halves.
   - Reason: on 2026-11-19 the Ready Binding units (G949 U4 and S1-1c, G379, G778, G800, G881b, sa-*) shared `Binding.Constraints.cs`
@@ -547,8 +549,8 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   dialog: rules (B) and (F) adopted at 20:4x from the Coordinator's efficiency proposals A-G, 「ABCDFGを採用します。」; test-cli at
   22:3x, 「変更ファイルで自動判定」; [WORKFLOW](WORKFLOW.md) "Documents" and "Windows").
   - Rule 1 (B): a unit that changes runtime code (the runtime `.ll` templates, the embedded library's runtime) or code generation
-    runs the O2 kernel A/B (`rp8_window_o2.ps1`, a timing slot) against the newest dev before its Ready line, and the line states
-    the result. A unit that changes neither needs none.
+    runs the O2 kernel A/B (in a timing slot; its steps are VERIFICATION's) against the newest dev before its Ready line, and the
+    line states the result. A unit that changes neither needs none.
   - Rule 2 (F): a docs request is patch-ready: per document the anchor (entry or row ID, and the sentence or position) and the
     complete new text, quoting the old text where a sentence changes, so the Coordinator applies it without interpreting it.
   - Rule 3: a window runs `test-cli` only when its diff against the base changes `src/Kimi/Unit`, `src/Kimi/SolutionAndProject`,
@@ -581,6 +583,60 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     that day (R9 unit B on dev d3780815a, where R7-E5 b1-1 had renamed the pending recorder).
   - Rejected: (a) two windows with the sessions' refreshes (the round trip); (b) a looser limit alone (its breaks would surface inside
     windows); (c) the Coordinator's refresh with two windows (the owner chose (d)).
+
+- **Q27 Working time recorded in commits; design revisions stop a unit** (2026-12-07, owner; [WORKFLOW](WORKFLOW.md)
+  "Working-time limit", "Repeated reviews" and "Owner decisions"; amends Q12 and Q14's stop counting).
+  - The owner (verbatim, 2026-12-07): 「D1〜D8 は推奨どおりでお願いします」, to the Coordinator's D1 (a working-time trailer) and
+    D2 (a stop at a third design revision before an ACCEPT, counted with time stops).
+  - Rule, as WORKFLOW states: a `Working-time:` trailer on a unit's last commit and each `held/…` WIP commit, giving the values the
+    limit already uses and deciding nothing (Q5's removed overrun rule stays removed); a design stops when it needs a third
+    revision before an ACCEPT, counted over agents, rounds and design series; revision stops count with time stops; the design
+    after a revision stop starts from the required meaning. Q12's one hour stands. For units whose design starts after this
+    entry lands.
+  - Reason: after 2026-11-12 almost no stop is recorded and no working time is kept in the repository, so the limit's effect
+    cannot be measured; G1466 part 2 went through three design series and more than eight versions over five days without
+    converging, and no time stop fired: the limit bounds an attempt's cost, not its direction.
+  - Rejected: 30 minutes (each stop's record and split plan doubles); two hours (long units return); a review for every design
+    revision (its cost); records in state files only (outside Git, not found when the limit was evaluated).
+
+- **Q28 Workflow improvements of 2026-12-07** (2026-12-07, owner; AGENTS "Verification and Delivery" and "Documentation",
+  WORKFLOW "Documents" and "Review", VERIFICATION "Verification scope" and "Feedback and completion",
+  COMPILER_ARCHITECTURE "Closed vocabularies" and "Code rules", `scripts/verify.ps1`, `scripts/verification-inputs.ps1`;
+  completes Q14's "Next"; amends R5-M10's R6 deadline).
+  - The owner (verbatim, 2026-12-07): 「D1〜D8 は推奨どおりでお願いします」, and 「推奨どおりで」 to D9 (a) (the base run as a
+    tool whose table a defect fix's review request carries, not a Verify gate) and D10 (a) (PLAN's open issues compacted,
+    closed ones moved to PLAN_HISTORY).
+  - Rule, stage 1 (tooling): Unit Verify always runs the common class (except under `-TestPurpose Allocation`, whose selection has
+    no common class); verification inputs exclude `docs/**` and `AGENTS.md` except the documents tests read (`docs/spec/**`,
+    `docs/examples/**`, `docs/dev/DIAGNOSTICS.md`), which `VerificationInputsTest` checks against the tests' sources. The new policy
+    is `nonignored-and-tracked-except-docs-tests-do-not-read`; `scripts/verification-inputs.ps1` maps each policy name to its rule,
+    and a manifest is checked under the policy it records.
+  - Temporary structure: that table's row of the previous policy, `nonignored-and-tracked-except-draft-and-plan-bookkeeping`
+    (W-509's rule), removed once every unit branch not merged into dev contains the commit that added the policy table
+    (`git merge-base --is-ancestor`) or has been abandoned (PLAN G1867).
+  - Rule, stage 3 (documents): AGENTS's verification table selects checks and VERIFICATION gives its details; a non-blocking
+    finding applied only to comments, names or document wording gets no repeated review; comments cite only numbered DECISIONS
+    entries; feedback builds use `-warnaserror`; an open PLAN issue keeps its current facts within 100 words and a closed one
+    moves to PLAN_HISTORY; a closed vocabulary's limit counts its members as `Enum.GetValues` does, sentinels included, and the
+    new basis loosens no limit (D3: `BindingFailure` 90, its 89 approved members and `None`); Mir/Build's syntax-class decisions
+    go by R7's end, not R6's (D6, PLAN G1861).
+  - Kept: no issue identifiers in test comments; the existing ones, and a placeholder DECISIONS id in a comment, go when a unit
+    next touches the file (D8).
+  - To come, each in its own stage: stage 4, `scripts/base-run.ps1`, whose table a defect fix's review request carries, and the
+    commit-facts script, which computes net size, area sizes and Q13 counts and owns the areas; stage 5, ArchitectureRulesTest
+    split by owning area over one shared parse, and the code rules it checks (CR-R3; failure text through `out string` stays a
+    review obligation, D4); stage 6, PLAN's open issues and DECISIONS compacted.
+  - Reason (2026-11-06 to 12-07): 94 comment-only commits only inserted DECISIONS numbers, each re-verified; 61 commits fixed
+    warnings found only at completion; about 40% of review-fix commits answered non-blocking notes; test validity was about 30%
+    of blocking findings and was checked by hand; net size and Q13 counts were written by hand in thousands of commits; 46
+    document reverts followed window timing; PLAN's open issues reached 139,452 words over 806 rows; COMPILER_ARCHITECTURE's
+    vocabulary table listed two deleted enums and `BindingFailure` at 88 against its 90 members, and its MIR dispatch rule an R6
+    deadline that had passed.
+  - Rejected: `TreatWarningsAsErrors` in Directory.Build.props (it reaches every build, NuGet warnings included); per-session
+    DECISIONS number blocks or numbers reserved at design acceptance (a second numbering rule, or a wait on the Coordinator);
+    the Coordinator replacing placeholders in the window (its docs commit would change `src`, a verification input); the base
+    run as a Verify gate (base compilation, a defect-fix label and a rerun at every refresh merge); a pointer in place of
+    AGENTS's verification table (VERIFICATION is not loaded with every session).
 
 ## Code rules (2026-10-12)
 
@@ -13606,6 +13662,28 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `AdtDef.IsStruct || IsEnum` (a second copy of Holdings' dispatch, and UniqSlice is a struct Holdings reads as a view); a verdict flag
     on Holdings; lower `StoragePathLimit` or `MirTypes.Bound` (owner values; the waste only scales); scoped interning (TyCtxt's interning
     is never cleared by contract).
+- **BU-310 HirPlaceKind's publication contract: a Place other than a value sits only where `PlaceAdmitted` admits it** (Front,
+  2026-12-07; G668-R c5's Front unit; F's PK-1 on `artifacts/units/g668-rules/design-f-placekind.md`; the Middle's c5 ruling item 1, S1
+  option (a); amends R4-M61's publication contract).
+  - **Contract.** The HIR publisher alone publishes `HirPlaceKind` (`Binding/Binding.Hir.cs`): on an evaluated node, from its Op
+    (`KindOf`, at the node's own visit); on a Pattern binding its match or for plan borrows in place, a Field or a Downcast
+    (`Binding.Hir.Patterns`' `Bindings` through `RowUses.FixAdjust`, before the binding's visit). A kind other than Unset or Value sits
+    only on a Name, Field, Index or Deref (SPEC 3.4.3, 3.5, 15.1.3), on a Call (its CallResult, SPEC 4.7.1), on a Group of one (a
+    parenthesized Place, its operand's), or on that Pattern binding, published Syntax (SPEC 15.1.6). `HirPlaceKind`'s summary
+    (`HirVocabulary.cs`) states it.
+  - **Row.** `HirPublisher.Visit`'s Broken check (R4-M61, Z16) gains `PlaceAdmitted(op, kind)`, read after the node's own
+    Place write (`KindOf`'s) and after `DiscardRow`, so it reads the node's final kind; a plan's write on a Pattern binding precedes
+    the binding's visit; a node it refuses is in `HirTables.Broken`, which `MirBuilder.Module`
+    records as `InternalInvariant_Kd`. The existing check keeps its position and inputs; its one `Add` moved below the writes, so each
+    node is listed once and the list's order is unchanged. The Op set is exactly the one the two writers produce (dev f2135e84f): no
+    published value changes.
+  - **Reader.** The MIR builder's discarded-Place arm (`MirBuilder.Values`' `IntoAt`) is to read `HirTables.PlaceOf(node).Kind` alone
+    instead of five HIR Ops, in G668-R c5 (the Middle), which lands after this entry; until then the five-Op arm stays.
+  - **Rejected:** the Mir arm with its five Ops (the consumer decides by syntax what its owner publishes); two Mir labels (c5's (b));
+    a per-Op table of kinds (copies `KindOf`'s ranges; no reader needs it); a second `Add` site (lists a node twice when two rows fail);
+    moving the whole existing check below the writes (its plan-row Adjust read would see `DiscardRow`'s write, PLAN G1866); the row at
+    the existing check's position (the node's kind is not yet written there); a validator walk after the publish (R4-M61); the
+    predicate in `HirVocabulary.cs` (only the publisher reads it).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
