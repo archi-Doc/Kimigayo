@@ -23,25 +23,14 @@ public sealed partial class Binding
             : new(new(type.OriginArguments, Array.Empty<BoundOrigin>()), new(type.Components, Array.Empty<BoundType>()));
 
     // SPEC 15.3.5, 15:387, 15:393, 06:80 (R7-P7b-2, R7-P7b-3; DECISIONS R4-M159's Variance bullet): the occurrence of held slot `slot` of
-    // a Type-held definition's Type in its definition's signature (OccurrenceVariance), its declaring Type's slot in its own frame
+    // a Type-held definition's Type in its definition's signature (HeldSlotPosition's Every.At), its declaring Type's slot in its own frame
     // (SelfType), an Origin slot's atom or a Type slot's parameter; Unused where no Closure signature names it, so always for an Item's.
     // One numbering, InheritedArguments' over HeldInstance(type): the held Origin slots, then the held Type slots, so PartsOf's held
     // .Origins[i] is slot i - type.OriginArguments.Count and its held .Types[i] is (parts.Origins.Count - type.OriginArguments.Count) +
     // i - type.Components.Count; RequirementPart, Occurrences and Relate pass it so. Final while schema variances are pending: no
     // composition yields Unused (ComposeVariance). PartsOf's layout is the own parts, then the held row, and nothing after it: a part
     // appended after the held row (G1466p; B's ruling (z) 7) must bound these held loops and this numbering by HeldInstance's counts.
-    internal OriginVariance HeldSlotOccurrence(BoundType type, int slot)
-    {
-        if (BoundClosure.Of(type) is not { Signature: { } signature } || type.Symbol is not { } symbol ||
-            this.types.EnclosingDeclaration(symbol) is not { Kind: BindingSymbolKind.Type } declaration)
-        {
-            return OriginVariance.Unused;
-        }
-
-        var self = this.SelfType(declaration);
-        return slot < self.OriginArguments.Count ? this.OccurrenceVariance(signature, self.OriginArguments[slot], null, this)
-            : this.OccurrenceVariance(signature, null, self.Components[slot - self.OriginArguments.Count], this);
-    }
+    internal OriginVariance HeldSlotOccurrence(BoundType type, int slot) => this.HeldSlotPosition(type, slot).Position.At;
 
     // A held slot's variance (Relate, Occurrences, PartVariance, PlaceCommonType): its occurrence; one never named is invariant (15:393).
     internal OriginVariance HeldSlotVariance(BoundType type, int slot)
@@ -185,13 +174,96 @@ public sealed partial class Binding
         => this.OriginArgumentOccurrence(type, index, binding).Every.At;
 
     // OriginArgumentVariance as a RegionPosition, with the pair layers whose outer slot the occurrences through the argument are (Pairs):
-    // a Closure Type's from its signature's walk (ClosureArgumentOccurrence). A declared Type's argument and a held slot are not read
-    // through their storage, where a slot at a pair parameter's outer slot is a use only in the cases its arguments select (SPEC 15.3.5,
-    // 8.1.2), so their occurrences are Unread and the position keeps dev's reading (PLAN G1801).
+    // a Closure Type's from its signature's walk (ClosureArgumentOccurrence); a held slot's from its definition's signature
+    // (HeldOccurrence); a declared Type's from its slot's occurrences in its storage, the declaration's fixed point
+    // (OriginParameter.Occurrence, never by expanding the instance: SPEC 15.3.5), each at a pair slot of the declaration's binder read as
+    // the instance's argument selects it (SelectedOccurrences; a slot at a pair parameter's outer slot is a use only in the cases its
+    // arguments select, SPEC 15.3.5, 8.1.2). DECISIONS R7-M265 (PLAN G1801 (12)). A slot whose Variance is still Unused (no position
+    // reached yet: phase 0 of the requirement fixed point, before phase 1 closes it as Invariant) has no Occurrence. It is read as
+    // invariant and as existing in every case, as HeldOccurrence's unnamed slot, so the walk keeps it (Join's Add drops an Unused group
+    // with no pair layer) and HeldSlotOccurrence stays final while variances are pending.
     private RegionPosition OriginArgumentOccurrence(BoundType type, int index, Binding? binding)
-        => index >= type.OriginArguments.Count ? new RegionPosition(this.HeldSlotVariance(type, index - type.OriginArguments.Count), PairOccurrences.Unread)
+        => index >= type.OriginArguments.Count ? this.HeldOccurrence(type, index - type.OriginArguments.Count)
             : type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentOccurrence(type, index, binding)
-            : new RegionPosition(type.Symbol?.Schema?.Origins[index].Variance ?? OriginVariance.Invariant, PairOccurrences.Unread);
+            : type.Symbol?.Schema?.Origins[index] is { Variance: not OriginVariance.Unused } slot
+                ? new RegionPosition(slot.Variance, this.SelectedOccurrences(slot, type))
+            : new RegionPosition(OriginVariance.Invariant, new(true, null));
+
+    // HeldSlotOccurrence's walk (OccurrenceOf's groups joined, Every) and the declaring Type's schema; Unused with none where no Closure
+    // signature names the slot. HeldSlotOccurrence's readers (HeldSlotVariance, so PartVariance and its walks, and TypeOrigins' held loops)
+    // read its At alone, with no layer mapped. OriginArgumentVariance's held arm reads HeldOccurrence, which maps them (SelectedOccurrences'
+    // Cost).
+    private (RegionPosition Position, DeclarationSchema? Schema) HeldSlotPosition(BoundType type, int slot)
+    {
+        if (BoundClosure.Of(type) is not { Signature: { } signature } || type.Symbol is not { } symbol ||
+            this.types.EnclosingDeclaration(symbol) is not { Kind: BindingSymbolKind.Type } declaration)
+        {
+            return (new(OriginVariance.Unused, default), null);
+        }
+
+        var self = this.SelfType(declaration);
+        return ((slot < self.OriginArguments.Count ? this.OccurrenceOf(signature, self.OriginArguments[slot], null, this)
+            : this.OccurrenceOf(signature, null, self.Components[slot - self.OriginArguments.Count], this)).Every, declaration.Schema);
+    }
+
+    // A held slot's position (OriginArgumentOccurrence): HeldSlotPosition's, its pair layers of the declaring Type's binders read as the
+    // held instance's arguments select them (SelectedLayers; SPEC 15.3.5: a conditional slot is a use only in the cases its arguments
+    // select), so an occurrence through a held slot names its weakest cases (DECISIONS R7-M265; PLAN G1801 (12)); a slot no signature
+    // names is invariant (15:393) and, being no pair layer's slot, exists in every case (review C3). A named slot's schema is its
+    // declaring Type's, which SelfType has read, and its instance is PartsOf's held row's.
+    private RegionPosition HeldOccurrence(BoundType type, int slot)
+        => this.HeldSlotPosition(type, slot) is ({ At: not OriginVariance.Unused } held, var schema)
+            ? held with { Pairs = this.SelectedLayers(schema!, held.Pairs, this.types.HeldInstance(type)!) }
+            : new(OriginVariance.Invariant, new(true, null));
+
+    // A declared slot's occurrences (OriginParameter.Occurrence) in `instance`: its unconditional part, and each pair binder's as the
+    // instance's argument selects it (Selected). A slot without Occurrence binders returns at once, as RequirementAt reads Requirement.
+    // Cost: per read, ListingSchema and, per Occurrence binder, Selecting (O(GenericSlots)) and ClassRange or one PairLayer. For
+    // HeldOccurrence, one PairLayer per layer of the held walk (SelectedLayers). Paid by every reader of OriginArgumentOccurrence,
+    // including the variance readers that read only Every.At: OriginArgumentVariance's (Relate, TypeRelations.Walk; PlaceCandidate,
+    // TypeRelations.Origins; OriginInference; OpenOrigins; Retention.Atoms; LocalRegions.Types) and OccurrenceOf's (OccurrenceVariance:
+    // LocalOrigins, LocalRegions, OpenOrigins, OriginDeclarations; HeldSlotOccurrence). That walk also makes a PairLayer per pair binder
+    // per group, where the First/Second struct made none. RP8 measures time and allocations.
+    private PairOccurrences SelectedOccurrences(OriginParameter slot, BoundType instance)
+    {
+        if (slot.Occurrence.Binders.IsEmpty)
+        {
+            return new(slot.Occurrence.Unconditional != LoanRequirement.None, null);
+        }
+
+        var schema = ListingSchema(slot, instance);
+        var pairs = new PairOccurrences(slot.Occurrence.Unconditional != LoanRequirement.None, null);
+        for (var ordinal = slot.Occurrence.Binders.Next(0); ordinal >= 0; ordinal = slot.Occurrence.Binders.Next(ordinal + 1))
+        {
+            pairs = this.Selected(pairs, schema, ordinal, instance);
+        }
+
+        return pairs;
+    }
+
+    // `pairs`' layers read in `instance`: a layer of a pair binder of `schema` as the instance's argument selects it (Selected), any other
+    // (an enclosing declaration's binder) as it is.
+    private PairOccurrences SelectedLayers(DeclarationSchema schema, PairOccurrences pairs, BoundType instance)
+    {
+        var selected = pairs with { Layers = null };
+        for (var at = pairs.Layers; at is not null; at = at.Next)
+        {
+            selected = TryPairLayer(at.Layer, out var whole, out _) && PairOrdinal(schema, whole) is >= 0 and var ordinal
+                ? this.Selected(selected, schema, ordinal, instance) : selected.With(at.Layer);
+        }
+
+        return selected;
+    }
+
+    // `pairs` with an occurrence at the outer slot of `schema`'s pair binder `ordinal` in `instance` (SPEC 15.3.5, 8.15.2): at the slot of
+    // the argument's binder where the argument is a pair layer, in every case where it takes a borrow in some case (ClassRange), and
+    // nowhere where it takes none.
+    private PairOccurrences Selected(PairOccurrences pairs, DeclarationSchema schema, int ordinal, BoundType instance)
+    {
+        var argument = Selecting(schema, ordinal, instance);
+        return TryPairLayer(argument, out _, out _) ? pairs.With(argument)
+            : this.ClassRange(argument).Strongest == LoanRequirement.None ? pairs : pairs with { Unconditional = true };
+    }
 
     // The parts OccurrenceOf's walk visited in the latest pass: one per Occurrences call, its root or a part FirstVisit admits.
     private int occurrenceVisits;
@@ -311,29 +383,24 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M251): the weakest cases of a region's occurrences in a published Type (its
-    // position's Pairs), numbered by `body`, the Closure's body (BodyCaseMask): 0 for one that exists in every case (no pair layer's outer
-    // slot, or one whose binder admits only borrows), its binder's bit for a pair layer's slot (SPEC 8.1.1, 15.3.6), none for a slot that
-    // never exists. Each occurrence's requirement starts at its own weakest case, so the cases are read one by one, never merged: two
-    // distinct ones are First and Second (equal where there is one); a third, none at all, or an Unread occurrence is Many (dev's
-    // reading). Read by LocalRegions' PositionValue.
-    private (ulong First, ulong Second, bool Many) WeakestCases(PairOccurrences pairs, ExecutableBody body)
+    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M251, R7-M265): the weakest cases of a region's occurrences in a published Type
+    // (its position's Pairs), numbered by `body`, the Closure's body (BodyCaseMask): 0 for one that exists in every case (no pair layer's
+    // outer slot, or one whose binder admits only borrows: Zero), its binder's bit for a pair layer's slot (SPEC 8.1.1, 15.3.6; Bits), none
+    // for a slot that never exists. Each occurrence's requirement starts at its own weakest case, so the cases are read one by one, never
+    // merged; every one is returned (no Bits and no Zero: no occurrence exists in any case). Each layer's weakest case is 0 or one
+    // binder's bit (SlotCondition: one layer, one binder), so Bits and Zero name them all. Read by LocalRegions' PositionValue.
+    private (ulong Bits, bool Zero) WeakestCases(PairOccurrences pairs, ExecutableBody body)
     {
-        var (first, second, count) = (0UL, 0UL, 0);
-        Add(pairs.Unconditional ? 0 : null);
-        Add(pairs.First is null ? null : this.SlotCondition(pairs.First, body));
-        Add(pairs.Second is null ? null : this.SlotCondition(pairs.Second, body));
-        return count is 0 or > 2 || pairs.Many ? (0, 0, true) : (first, count == 1 ? first : second, false);
-
-        void Add(ulong? weakest)
+        var (bits, zero) = (0UL, pairs.Unconditional);
+        for (var at = pairs.Layers; at is not null; at = at.Next)
         {
-            if (weakest is not { } condition || (count > 0 && condition == first) || (count > 1 && condition == second))
+            if (this.SlotCondition(at.Layer, body) is { } condition)
             {
-                return;
+                (bits, zero) = (bits | condition, zero || condition == 0);
             }
-
-            (first, second, count) = count == 0 ? (condition, condition, 1) : count == 1 ? (first, condition, 2) : (first, second, 3);
         }
+
+        return (bits, zero);
     }
 
     // A pair occurrence's weakest case (WeakestCases): its layer's outer slot exists in its binder's borrow cases (PairSlotCondition,
@@ -951,31 +1018,46 @@ public sealed partial class Binding
         internal T this[int index] => index < this.own.Count ? this.own[index] : this.held[index - this.own.Count];
     }
 
-    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M249, R7-M251): a group of a target's occurrences in a Type (OccurrenceOf; RegionPosition's Pairs):
-    // whether one occurrence is no pair layer's outer slot (Unconditional), the first two pair layers of distinct binders whose outer slot
-    // names it, which WeakestCases numbers, and whether a third binder's does or an occurrence's storage is not read (Many; Unread).
-    internal readonly record struct PairOccurrences(bool Unconditional, BoundType? First, BoundType? Second, bool Many = false)
+    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M249, R7-M251, R7-M265): a group of a target's occurrences in a Type (OccurrenceOf; RegionPosition's
+    // Pairs): whether one occurrence is no pair layer's outer slot (Unconditional), and the pair layer of each distinct binder whose outer
+    // slot names it (Layers), which WeakestCases numbers. Every occurrence is read, through a declared Type's argument and a held slot too
+    // (OriginArgumentOccurrence), so a group names every weakest case of its occurrences (PLAN G1801 (5), (12)).
+    internal readonly record struct PairOccurrences(bool Unconditional, PairLayer? Layers)
     {
-        // An occurrence through a declared Type's argument, a held slot or a Closure Type without a signature: its storage is not read.
-        public static readonly PairOccurrences Unread = new(false, null, null, true);
-
         // The occurrence at `type`'s own Origin: its outer slot where `type` is a pair layer, else unconditional.
-        public static PairOccurrences Of(BoundType type) => TryPairLayer(type, out _, out _) ? new(false, type, null) : new(true, null, null);
+        public static PairOccurrences Of(BoundType type) => TryPairLayer(type, out _, out _) ? new(false, new(type, null)) : new(true, null);
 
-        public PairOccurrences With(BoundType layer)
-            => this.First is null ? this with { First = layer }
-                : SameBinder(this.First, layer) || (this.Second is not null && SameBinder(this.Second, layer)) ? this
-                : this.Second is null ? this with { Second = layer } : this with { Many = true };
+        public PairOccurrences With(BoundType layer) => PairLayer.Holds(this.Layers, layer) ? this : this with { Layers = new(layer, this.Layers) };
 
         public PairOccurrences Join(PairOccurrences other)
         {
-            var joined = this with { Unconditional = this.Unconditional || other.Unconditional, Many = this.Many || other.Many };
-            joined = other.First is null ? joined : joined.With(other.First);
-            return other.Second is null ? joined : joined.With(other.Second);
-        }
+            var joined = this with { Unconditional = this.Unconditional || other.Unconditional };
+            for (var at = other.Layers; at is not null; at = at.Next)
+            {
+                joined = joined.With(at.Layer);
+            }
 
-        // Two pair layers (TryPairLayer's) of one binder: one target symbol, the binder PairBinders lists (PairBinder.Target).
-        private static bool SameBinder(BoundType a, BoundType b) => ReferenceEquals(a.Symbol, b.Symbol);
+            return joined;
+        }
+    }
+
+    // A pair layer of a group of occurrences (PairOccurrences.Layers), one per binder, then the next: a short list, made only where a pair
+    // layer's outer slot names the target.
+    internal sealed record PairLayer(BoundType Layer, PairLayer? Next)
+    {
+        // Whether `layers` holds a layer of `layer`'s binder: one target symbol, the binder PairBinders lists (PairBinder.Target).
+        internal static bool Holds(PairLayer? layers, BoundType layer)
+        {
+            for (var at = layers; at is not null; at = at.Next)
+            {
+                if (ReferenceEquals(at.Layer.Symbol, layer.Symbol))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     // SPEC 15.3.6, 15.8.2 (DECISIONS R7-M254; PLAN G1801 (14)): a meet that names a target as an operand and its occurrences' group
