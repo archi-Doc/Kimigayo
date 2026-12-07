@@ -112,8 +112,8 @@ public sealed partial class Binding
     // computed or requirement Property's header is (HeaderGetter), and as the execution view each read calls (AccessorFunction).
     private static BoundType? AssumedResult(Koto definition) => !AssumesResult(definition) ? null : definition switch
     {
-        FunctionKoto { BoundSymbol.Type: { } result } => result,
-        PropertyAccessorKoto { Parent: PropertyKoto { BoundSymbol.Property.Getter.Result: { } result } } => result,
+        FunctionKoto function when HirTables.Symbol(function) is { Type: { } result } => result,
+        PropertyAccessorKoto { Parent: PropertyKoto property } when HirTables.Symbol(property) is { Property.Getter.Result: { } result } => result,
         _ => null,
     };
 
@@ -276,7 +276,7 @@ public sealed partial class Binding
             }
         }
 
-        return solution.Binder is FunctionKoto { BoundSymbol.ReceiverIndex: >= 0 and var receiver } &&
+        return solution.Binder is FunctionKoto binder && HirTables.Symbol(binder) is { ReceiverIndex: >= 0 and var receiver } &&
             this.ParameterOf(solution.Signature, receiver) is { } receiverPattern && this.MentionsOriginSlot(receiverPattern, solution.Binder, slot);
     }
 

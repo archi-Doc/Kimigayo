@@ -80,7 +80,7 @@ public sealed partial class Binding
     // The container whose slots follow a function's own in its frame (FrameSlot): a method's or a requirement's declaring container; null
     // for a constructor (its slots are its structure's, CallSlotOwner), a nested function and a binder that is none.
     private static DeclarationContainerKoto? DeclaringContainer(Koto binder)
-        => binder is FunctionKoto { IsConstructor: false, BoundSymbol.Scope.Owner: DeclarationContainerKoto container } ? container : null;
+        => binder is FunctionKoto { IsConstructor: false } function && HirTables.Symbol(function) is { Scope.Owner: DeclarationContainerKoto container } ? container : null;
 
     // The Origin slots a binder binds: a function's, or a declaration's.
     private static int CallOriginCount(Koto binder) => binder is FunctionKoto function ? function.Origins.Count : HirTables.Symbol(binder)!.Schema!.Origins.Count;
