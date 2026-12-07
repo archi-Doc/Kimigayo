@@ -174,16 +174,17 @@ public sealed partial class TyCtxtTest
         Assert.Equal("isize Loan Its", Shown(Entries(c, projection.Components[1], null, null)));
     }
 
-    // A growing Type is at Binding's Limit from its first level: the accessor answers false and its entries stay published, for a reader with
-    // a bound of its own (A5); a fold reads false first.
+    // A growing Type is at Binding's Limit from its first level: the accessor publishes its entries, for a reader with a bound of its own
+    // (A5), and storage preparation answers Limit.
     [Fact]
     public void AStorageLimitStillPublishesItsEntries()
     {
         var c = MinimalEmissionTest.Analyze("struct N<X>\n    public var next: raw/N<(X, X)>\nfunc probe(n: N<i32>) -> ()\n    return ()\npublic func main() => ()\n");
         var n = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[0].Type.TypeOf()!;
         var into = new List<Hold>();
-        Assert.False(c.Types.Holdings(n, null, null, [], into));
+        c.Types.Holdings(n, null, null, [], into);
         Assert.Equal("i32 Loan Its; raw/N<(i32, i32)> Inline Its written holder", Shown(into));
+        Assert.Equal(Binding.StorageOutcome.Limit, c.Binding.PrepareTypeStorage(n));
     }
 
     // Q2's condition 2 over the corpus: at every raw layer an instance of the library and the milestones stores, the accessor's step is the
@@ -208,7 +209,7 @@ public sealed partial class TyCtxtTest
             }
 
             into.Clear();
-            Assert.True(types.Holdings(type, null, null, [], into), type.Name);
+            types.Holdings(type, null, null, [], into);
             foreach (var entry in into)
             {
                 pending.Push(entry.Part!);
@@ -241,12 +242,27 @@ public sealed partial class TyCtxtTest
             foreach (var form in forms)
             {
                 into.Clear();
-                _ = types.Holdings(form, null, null, [], into);
+                types.Holdings(form, null, null, [], into);
             }
 
             into.Clear();
-            _ = types.Holdings(dictionary, null, null, [], into);
+            types.Holdings(dictionary, null, null, [], into);
         }));
+    }
+
+    // PLAN G1854 (DECISIONS BU-3xx): a Holdings read publishes entries alone, so a read of a growing instance interns no Type past its
+    // own level; the storage verdict, a walk of up to 256 Types, is asked only by a reader that stops at Binding's Limit.
+    [Fact]
+    [Trait("Purpose", "Allocation")]
+    public void AHoldingsReadOfAGrowingTypeInternsNothingPastItsLevel()
+    {
+        var c = CompilationTestHelper.Parse("struct N<X>\n    public var next: raw/N<(X, X)>\nfunc probe(n: N<i32>) -> ()\n    return ()\npublic func main() => ()\n");
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        var n = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[0].Type.TypeOf()!;
+        _ = c.Types.StoredParts(n, out _); // Its level: the instance and its parts (Binding.Instance, no storage walk).
+        var count = c.Types.TypeCount;
+        c.Types.Holdings(n, null, null, [], []);
+        Assert.Equal(count, c.Types.TypeCount);
     }
 
     // The Type an instance's declaration writes at a part and inline positions as Holdings publishes it (Hold.Written): the instance's
@@ -256,7 +272,7 @@ public sealed partial class TyCtxtTest
         var entries = new List<Hold>();
         var parts = types.StoredParts(instance, out _);
         var enumCase = AdtDef.IsEnum(instance);
-        Assert.True(types.Holdings(instance, null, null, [], entries));
+        types.Holdings(instance, null, null, [], entries);
         var at = enumCase ? positions[0] : part;
         for (var i = 0; enumCase && i < part; i++)
         {
@@ -268,7 +284,7 @@ public sealed partial class TyCtxtTest
         foreach (var position in positions[(enumCase ? 1 : 0)..])
         {
             entries.Clear();
-            Assert.True(types.Holdings(layer, written, instance, [], entries));
+            types.Holdings(layer, written, instance, [], entries);
             var inline = entries[layer!.Kind == BoundTypeKind.FixedArray ? 0 : position];
             (layer, written) = (inline.Part, inline.Written);
         }
@@ -298,7 +314,7 @@ public sealed partial class TyCtxtTest
         {
             var written = HeldWritten(types, instance, part, positions);
             into.Clear();
-            Assert.True(types.Holdings(type, written, instance, [], into));
+            types.Holdings(type, written, instance, [], into);
             Assert.NotEqual(HoldContent.Any, into[0].Holds);
             return 1;
         }
@@ -324,7 +340,7 @@ public sealed partial class TyCtxtTest
     private static List<Hold> Entries(Compilation c, BoundType? type, BoundType? written, BoundType? holder)
     {
         var into = new List<Hold>();
-        Assert.True(c.Types.Holdings(type, written, holder, [], into));
+        c.Types.Holdings(type, written, holder, [], into);
         return into;
     }
 
