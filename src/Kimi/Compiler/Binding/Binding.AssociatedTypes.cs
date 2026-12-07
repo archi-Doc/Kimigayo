@@ -663,9 +663,6 @@ public sealed partial class Binding
         return projection;
     }
 
-    // A Contract reference symbol's Type as a relation reads it: a bound reference's Type, or a Contract declaration's own reference.
-    private BoundType ReferenceOf(BindingSymbol contract) => IsBoundContractReference(contract) ? contract.Type! : this.SelfType(contract);
-
     // SPEC 8.5.1 Qualification, 8.6.1 (11), 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): the candidate a struct's or an enum's
     // specification clause names, its group's representative (the first by search order: the Type's conformances in registration order),
     // among its search's candidates [start, end) of associatedCandidates: with a qualifier, the candidates of the qualifier's declaration
@@ -679,10 +676,10 @@ public sealed partial class Binding
     private BoundRequirement? QualifiedSet(BindingSymbol owner, IsKoto clause, BindingScope scope, BindingSymbol? qualifier, int start)
     {
         var (end, first) = (this.associatedCandidates.Count, -1);
-        var named = qualifier is null ? null : this.ReferenceOf(qualifier);
+        var named = qualifier is null ? null : this.ReferenceOf(qualifier, owner);
         for (var i = start; i < end && first < 0; i++)
         {
-            first = named is null || ReferenceEquals(this.ReferenceOf(this.associatedCandidates[i].Contract).Symbol, named.Symbol) ? i : -1;
+            first = named is null || ReferenceEquals(this.ReferenceOf(this.associatedCandidates[i].Contract, owner).Symbol, named.Symbol) ? i : -1;
         }
 
         if (first < 0)
@@ -728,7 +725,7 @@ public sealed partial class Binding
         var (apart, meets, unsupported) = (false, false, false);
         for (var i = start; i < end; i++)
         {
-            var (candidate, reference) = (candidates[i], this.ReferenceOf(candidates[i].Contract));
+            var (candidate, reference) = (candidates[i], this.ReferenceOf(candidates[i].Contract, type));
             if (qualifier is not null && !ReferenceEquals(reference.Symbol, qualifier.Symbol))
             {
                 continue;
@@ -794,7 +791,7 @@ public sealed partial class Binding
 
         for (var i = start; i < end; i++)
         {
-            var (candidate, reference) = (this.associatedCandidates[i], this.ReferenceOf(this.associatedCandidates[i].Contract));
+            var (candidate, reference) = (this.associatedCandidates[i], this.ReferenceOf(this.associatedCandidates[i].Contract, owner));
             if (qualifier is null || ReferenceEquals(reference.Symbol, qualifier.Symbol))
             {
                 held.Candidates.Add(candidate);
@@ -850,7 +847,7 @@ public sealed partial class Binding
     {
         if (held.Qualifier is { } qualifier)
         {
-            var proof = this.HeldReference(type, qualifier, candidate.Contract.Type!, out waiting);
+            var proof = this.HeldReference(type, qualifier, this.ReferenceOf(candidate.Contract, type), out waiting);
             waiting &= proof == ConstraintProof.Unknown;
             return proof == ConstraintProof.Proven;
         }
@@ -1447,14 +1444,14 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6.1 (11), 8.9.2 (R7-C3 C3b-2; O-639 (e) A1b, OE-127 item 4 (a), recheck-a1b-anchors C4): the identities of a root path's Type
-    // whose references are One with `associated`'s in the head scope of the Type's Constraints (ReferencesRelate; no path scope, no
-    // condition: a block's reference is never the outside one through its condition, owner O-651 (a)) have one associated Type,
-    // `binding`, the set's binding: each member's identity of it is keyed on the path, its own binding joining the set's for the pass
-    // (AssociatedBinding.Set). Decided only where final: a pair whose relation is pending here (a ground read through a binding not yet
-    // stored) is not joined. Two members declared directly are two conformances (8.9.1, VerifyCollisions): they do not join. The keys
-    // are the one statement of membership for every reader: a lookup counts a set once (AssociatedInPath, ResolveAssociated), and a
-    // specification belongs to each root path whose keys name its identity (the Type-level collection, IsPathAssociated,
-    // SpecificationPart; 8.5.5 Completion: a root path's premises prove the clause's).
+    // whose references are One with `associated`'s (each read at the Type, ReferenceOf; R4-M253) in the head scope of the Type's
+    // Constraints (ReferencesRelate; no path scope, no condition: a block's reference is never the outside one through its condition,
+    // owner O-651 (a)) have one associated Type, `binding`, the set's binding: each member's identity of it is keyed on the path, its own
+    // binding joining the set's for the pass (AssociatedBinding.Set). Decided only where final: a pair whose relation is pending here (a
+    // ground read through a binding not yet stored) is not joined. Two members declared directly are two conformances (8.9.1,
+    // VerifyCollisions): they do not join. The keys are the one statement of membership for every reader: a lookup counts a set once
+    // (AssociatedInPath, ResolveAssociated), and a specification belongs to each root path whose keys name its identity (the Type-level
+    // collection, IsPathAssociated, SpecificationPart; 8.5.5 Completion: a root path's premises prove the clause's).
     private void JoinMembers(BoundConformancePath path, BoundRequirement associated, AssociatedBinding binding)
     {
         if (!IsBoundContractReference(associated.Contract) || this.ConformancesOf(path.Type) is not { } identities)
@@ -1468,10 +1465,11 @@ public sealed partial class Binding
             direct |= ReferenceEquals(identity.Contract, associated.Contract) && identity.DirectClause is not null;
         }
 
+        var reference = this.ReferenceOf(associated.Contract, path.Type);
         foreach (var member in identities)
         {
             if (ReferenceEquals(member.Contract, associated.Contract) || (direct && member.DirectClause is not null) ||
-                this.ReferencesRelate(path.Type, associated.Contract.Type!, this.ReferenceOf(member.Contract), out var pending, out _) != ReferenceRelation.One || pending)
+                this.ReferencesRelate(path.Type, reference, this.ReferenceOf(member.Contract, path.Type), out var pending, out _) != ReferenceRelation.One || pending)
             {
                 continue;
             }

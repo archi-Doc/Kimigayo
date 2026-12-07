@@ -43,7 +43,8 @@ namespace Kimi.Compiler;
 //   OverlapScopes' views' serials at each publication.
 // - Invariants: the order is every identity's agreement within its reference, in InPass registration order, then each Type's pairs of
 //   identities to one Contract declaration, in ByType order (a check's proofs read an earlier check's Invalid through ResolveConformance);
-//   a residual term never excludes; a path's specifications are compared, never an excuse for the overlap.
+//   a residual term never excludes; a path's specifications are compared, never an excuse for the overlap; every reference the relation
+//   reads is ReferenceOf's (DECISIONS R4-M253).
 // - Prohibitions: no path agreement before every path's verdict in the final run (ValidateAssociatedOverlapAgreement, a scope's
 //   premises, runs earlier, from ValidateContractDeclarations); no record of its own outside the sites above; no second entry for paths.
 // - Staged (R11): A1c makes the agreement per (pair, associated Type) a held state, after which the order above decides nothing; A2
@@ -93,6 +94,13 @@ public sealed partial class Binding
     private static ConstraintProof RelationProof(ReferenceRelation relation)
         => relation switch { ReferenceRelation.One => ConstraintProof.Proven, ReferenceRelation.Apart => ConstraintProof.Refuted, _ => ConstraintProof.Unknown };
 
+    // SPEC 8.4.3, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R4-M253, R7-M<c>): the reference a relation of `type`'s bound references reads for a
+    // Contract symbol, the one form of every reference ReferencesRelate, TypeHeadScope and a held reference entry read: a bound reference at
+    // the Type (ConformanceInstance: a refinement-implied identity's `Addable<Self>` of `contract MyNum: Addable<Self>` is V2's `Addable<V2>`;
+    // a reference written in the Type's terms is itself), or a Contract declaration's own reference. Keys stay in Contract terms.
+    private BoundType ReferenceOf(BindingSymbol contract, BindingSymbol type)
+        => IsBoundContractReference(contract) ? this.ConformanceInstance(contract.Type!, this.SelfType(type))! : this.SelfType(contract);
+
     // ContractAgreement's entry: every identity's agreement within its reference, then each Type's pairs across references (the contract's order).
     private void VerifyAgreements(BindingMode mode)
     {
@@ -130,7 +138,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6.1 (11), 8.9.1 (13a) as revised, 8.3.3 Limits (O-639 (e) A1b; DECISIONS R7-M<c>): two bound references of `type` to one
-    // Contract declaration (identities' references as written, or a specification clause's qualifier) in the head scope of its Constraints,
+    // Contract declaration (an identity's reference or a clause's qualifier, read at the Type: ReferenceOf) in the head scope of its Constraints,
     // per pair (TypeHeadScope(type, a, b)), read in its one table (HeadClasses over both): One when Same there (ClassesProven: D's identity
     // atoms, D's origin relations through the Owner, the bindings SelectedBindings selects); Apart when known heads differ (IdentityRead
     // gives no reading) or, at a reading that is not Limited, 8.9.1's unifier over the table (MayUnify with its identity) finds none; else
@@ -193,7 +201,7 @@ public sealed partial class Binding
                 {
                     var right = identities[j];
                     if (left.DirectClause is not { } later || right.DirectClause is not { } earlier ||
-                        this.ReferencesRelate(left.Type, left.Contract.Type!, right.Contract.Type!, out var pending, out var read) == ReferenceRelation.Apart)
+                        this.ReferencesRelate(left.Type, this.ReferenceOf(left.Contract, left.Type), this.ReferenceOf(right.Contract, left.Type), out var pending, out var read) == ReferenceRelation.Apart)
                     {
                         continue;
                     }
@@ -204,7 +212,7 @@ public sealed partial class Binding
                     }
 
                     right.Invalid = true;
-                    if (!this.ReadIdentityLimit(earlier, this.TypeHeadScope(left.Type, left.Contract.Type!, right.Contract.Type!), read))
+                    if (!this.ReadIdentityLimit(earlier, this.TypeHeadScope(left.Type, this.ReferenceOf(left.Contract, left.Type), this.ReferenceOf(right.Contract, left.Type)), read))
                     {
                         this.FailDuplicate(earlier, later);
                     }
@@ -689,7 +697,7 @@ public sealed partial class Binding
                     // (ReferencesRelate, once per pair); its overlap scopes read the relation's collision substitution, copied here.
                     var right = identities[j];
                     if (!ReferenceEquals(left.Contract.Declaration, right.Contract.Declaration) || ReferenceEquals(left.Contract, right.Contract) ||
-                        this.ReferencesRelate(left.Type, left.Contract.Type!, right.Contract.Type!, out _, out var read) == ReferenceRelation.Apart)
+                        this.ReferencesRelate(left.Type, this.ReferenceOf(left.Contract, left.Type), this.ReferenceOf(right.Contract, left.Type), out _, out var read) == ReferenceRelation.Apart)
                     {
                         continue;
                     }
@@ -730,7 +738,7 @@ public sealed partial class Binding
 
                                 // SPEC 8.3.3 Limits (O-639 (e) A1b; design-batch-align §2): whether the pair meets at all depends on the cut
                                 // where the relation's reading is Limited: the declaration's refusal replaces the record (`a.Use` rests on it).
-                                if (!this.ReadIdentityLimit(a.Use, this.TypeHeadScope(left.Type, left.Contract.Type!, right.Contract.Type!), read))
+                                if (!this.ReadIdentityLimit(a.Use, this.TypeHeadScope(left.Type, this.ReferenceOf(left.Contract, left.Type), this.ReferenceOf(right.Contract, left.Type)), read))
                                 {
                                     var (l, r) = (this.FactSite(left.Contract.Declaration), this.FactSite(right.Contract.Declaration));
                                     this.RecordNumbered(
