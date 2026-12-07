@@ -29584,6 +29584,29 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     write, the shared form for the status, the Never value as it is), so no prepared operand is given by node. EvaluatedKoto and
     FormattingKoto are deleted with their class tests (R7-M214's removal condition); the callee's-first-test clause above is
     withdrawn (both are members).
+- **R9-M39 A conversion operation's Type-argument count is Binding's Language rule; its target keeps F.9.4's TypeArguments, and
+  BindConversion's operation arm owns them (PLAN G1028)** (Front, 2026-12-06; Q-1138; Major: a responsibility moved from Parsing to Binding;
+  SPEC 13.5.1, 13.5.4, F.9.4, 19.4, 23.1.2, 23.2.2; design `artifacts\units\r9-front\design-g1028.md` with its review C1-C3; 656a5ac7d)
+  - The target of `E@wrap<U>` and `E@bits<U>` (TypeSemanticsKoto, ConversionOperation `wrap`/`bits`) holds the GenericsKoto the parser
+    reads as its `Type`: its Name is the operation word, a Type-shaped leaf that is never a Type use, and its TypeArguments are F.9.4's as
+    written. The parser judges no number; `SyntaxForm.ConversionTypeArgument` and its requirement row are removed, so excluded syntax
+    (19.4) accepts every number.
+  - BindConversion's operation arm owns the target's syntax: it resolves the word and the list whatever their number (`ResolvedState`:
+    the state a call's written callee and Generics take (R7-M210's publication), here with no symbol or Type), so Check's census and
+    SPEC 23.2.2's fallback read them.
+  - `WrittenTarget` (Binding.Conversions.cs) is the one statement of the Type syntax a conversion target writes: an operation target's one
+    argument U, no Type for another number, else the target itself. The arm binds and judges U as before; another number binds the operand
+    and every argument for their own records (23.1.2) and is the operation's own failure, InvalidWrapConversion_Kd or InvalidBitConversion_Kd
+    at the conversion (R9F-2, R9F-4), unless the list's closer failed (its last argument is the recovery; the conversion rests).
+  - The result survey's independent Type (`IndependentTargetType`, 14.9.2) reads `WrittenTarget` and binds U as the arm does; no binder binds
+    an operation's word, list or target node as a Type; HIR evaluates no conversion target.
+  - **Reason:** the number is 13.5.4's Language rule, not grammar (F.9.4 writes TypeArguments); the parser's check rejected derived excluded
+    syntax and dropped the other arguments' records (`x@wrap<u8, Missing>` never bound `Missing`).
+  - Rejected: a Language code from the parser (a Language rule is Binding's; the dropped arguments still lose their records); `Type` = the
+    first argument with a second list (two views of one list); a GenericsKoto only for another number (two representations steered by the
+    number); the indexer skipping the word and list (a row for one form, the target split between indexer and binder); a Type on the
+    GenericsKoto (a formed-looking `wrap<U>` to Type readers); no survey Type for an operation target (valid joins change Type against
+    dev); a dedicated operation-target Koto kind (a walker row everywhere for the same two facts).
 
 ## Tatara (adopted 2026-11-19)
 
