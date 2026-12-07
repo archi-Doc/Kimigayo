@@ -230,8 +230,8 @@ public sealed partial class Binding
         var facts = this.report.Facts(index);
         var clause = (IsKoto)this.compilation.SyntaxOf(facts[0].Site);
         var declaration = facts is [_, _, { Kind: ProblemFactKind.Related, Value: 1 } declared, ..] ? this.compilation.SyntaxOf(declared.Site) : null;
-        var member = declaration is not null ? declaration.BoundSymbol!.Name : use.BoundSymbol?.Name ?? "the referenced function";
-        var owner = ForeignClauseOwner(clause, declaration ?? use.BoundSymbol?.Declaration);
+        var member = declaration is not null ? HirTables.Symbol(declaration)!.Name : HirTables.Symbol(use)?.Name ?? "the referenced function";
+        var owner = ForeignClauseOwner(clause, declaration ?? HirTables.Symbol(use)?.Declaration);
         var subject = ClauseSubject(this.report.Constraint(facts[1])) is { } type ? DiagnosticTypeName(type) : null;
         var text = clause.ToString();
         var outcome = (BindingFailure)problem.Requirement.Kind == BindingFailure.UnsatisfiedConstraint ? "is refuted" : "cannot be proven";

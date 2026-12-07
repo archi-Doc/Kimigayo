@@ -174,7 +174,7 @@ public sealed partial class Binding
             this.platformWitnesses.Add(witness);
         }
 
-        var symbol = kind == StartupKind.Explicit ? main!.BoundSymbol : null;
+        var symbol = kind == StartupKind.Explicit ? HirTables.Symbol(main!) : null;
         return this.Startup = new(outputKind, complete ? kind : StartupKind.None, complete ? symbol : null, complete ? source : null, complete, platform?.Type);
     }
 
@@ -217,7 +217,7 @@ public sealed partial class Binding
             function.Origins.Count == 0 && function.TypeConstraints.Count == 0 &&
             !function.IsSpecialization && !function.IsAnonymous && !function.IsGenerated && !function.IsRequirement &&
             (function.Body is not null || function.ExpressionBody is not null) && function.FindAttribute(AttributeKind.LibraryImport) is null &&
-            ReferenceEquals(function.BoundSymbol?.Type, BoundType.Unit);
+            ReferenceEquals(HirTables.Symbol(function)?.Type, BoundType.Unit);
 
     // SPEC 22.4.5, 8.6 (the Tatara plan's decision 45): a platform candidate's witness of Platform's requirement at an index, in
     // Platform's declaration order, read through its stored path's requirement-to-member mapping, which the conformance fixes (never a
@@ -301,7 +301,7 @@ public sealed partial class Binding
             }
         }
 
-        if (structure.BoundSymbol is not { } symbol || this.impls.Find(symbol, this.Library.GetSymbol(KimiDeclarationId.Platform)!) is not { } identity)
+        if (HirTables.Symbol(structure) is not { } symbol || this.impls.Find(symbol, this.Library.GetSymbol(KimiDeclarationId.Platform)!) is not { } identity)
         {
             return;
         }

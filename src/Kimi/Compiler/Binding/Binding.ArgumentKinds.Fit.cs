@@ -34,7 +34,7 @@ public sealed partial class Binding
     // The component of `type` (an instance of the Case's enum) that payload `i` of Case `found` takes: its slot where the payload's
     // declared Type is the enum's slot, else -1 (the position no component path names: ComponentPath).
     private static int PayloadSlot(BoundType type, BoundEnumCase found, int i)
-        => i < found.Payload.Length && found.Payload[i].BoundType is { Kind: BoundTypeKind.Parameter, Symbol: { } slot }
+        => i < found.Payload.Length && HirTables.TypeOf(found.Payload[i]) is { Kind: BoundTypeKind.Parameter, Symbol: { } slot }
             ? ContainerSlot(type.Symbol!.Declaration, slot) : -1;
 
     // SPEC 10.4 step 1 (PLAN G924, G916): the class of a part checked against its expected Type, by its Materialization there: its one
@@ -99,7 +99,7 @@ public sealed partial class Binding
         var kind = this.KindOf(core);
         switch (kind)
         {
-            case var _ when this.PartFailed(core) && core.Node!.BindingState == BindingState.Invalid:
+            case var _ when this.PartFailed(core) && HirTables.State(core.Node!) == BindingState.Invalid:
                 // SPEC 23.1.2 (DECISIONS BU-43, U2.1 r2-3, BU-79): a failed argument whose failure is final (Invalid: one that kept its
                 // Type, or a nested call the defaults resolved alone whose failure is reported, its own record or one it rests on at any
                 // depth, EndAwait) fits every candidate the evidence walk keeps, with the operation its kept Type, if any, takes at the
@@ -125,7 +125,7 @@ public sealed partial class Binding
                 operation = new(part.Node, null, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
                 return CandidateApplicability.Applicable;
             case PartKind.Reference:
-                if (type.Kind != BoundTypeKind.Function || !this.FunctionGroupFits(core.Node!, core.Node!.BoundSymbol!, type, scope))
+                if (type.Kind != BoundTypeKind.Function || !this.FunctionGroupFits(core.Node!, HirTables.Symbol(core.Node!)!, type, scope))
                 {
                     return CandidateApplicability.Inapplicable;
                 }
@@ -243,7 +243,7 @@ public sealed partial class Binding
                 ? CandidateApplicability.Inapplicable : CandidateApplicability.Applicable;
         }
 
-        return syntax.BoundType is not { } actual ? CandidateApplicability.Pending :
+        return HirTables.TypeOf(syntax) is not { } actual ? CandidateApplicability.Pending :
             ReferenceEquals(this.ReadTypeReferent(actual, syntax) ?? actual, expected) ? CandidateApplicability.Applicable
             : CandidateApplicability.Inapplicable;
     }

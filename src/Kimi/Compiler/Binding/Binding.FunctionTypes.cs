@@ -374,7 +374,7 @@ public sealed partial class Binding
     private BoundType? ConvertFunctionValue(Koto node, BoundType actual, BoundType expected)
     {
         if (node.BindingFailure == BindingFailure.OriginContract || RestsOnErasure(node, actual, expected) ||
-            (node.BindingState == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned }))
+            (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned }))
         {
             return null;
         }
@@ -387,7 +387,8 @@ public sealed partial class Binding
 
         if (this.CheckTypeUse(actual, expected, node, OriginVariance.Covariant, out var failure))
         {
-            return node.BoundType = expected;
+            HirTables.WriteMeaning(node, expected);
+            return expected;
         }
 
         if (!failure.IsCondition)
@@ -627,7 +628,7 @@ public sealed partial class Binding
             // signature, any other's written Type.
             BoundType? Declared(int i)
                 => i < function.Parameters.Count
-                    ? (closure is not null ? closure.Components[0].Components[i] : function.Parameters[i].Type.BoundType)
+                    ? (closure is not null ? closure.Components[0].Components[i] : this.ParameterOf(new FnSig(function), i))
                     : closure is not null ? closure.Components[1] : symbol.Type;
 
             // A declared part (or a member of one) as the compared value reads it: a Closure's in the use's scope, any other's through the

@@ -105,7 +105,7 @@ public sealed partial class Binding
     {
         ProjectionRole.None or ProjectionRole.Place => atom.Body == body,
         ProjectionRole.Storage => body.Definition?.Declaration is PropertyAccessorKoto { Parent: var property } && ReferenceEquals(property, atom.Binder),
-        ProjectionRole.ClosureValue => body.IsBody && EvaluatingBody(new(atom.Binder!.BoundSymbol)) == body,
+        ProjectionRole.ClosureValue => body.IsBody && EvaluatingBody(new(HirTables.Symbol(atom.Binder!))) == body,
         ProjectionRole.Parameter or ProjectionRole.Receiver or ProjectionRole.Helper when atom.Binder is FunctionKoto
             => DeclaredBy(atom, body) && ParameterInScope(atom.Slot, body.Index),
         _ => DeclaredBy(atom, body),
@@ -232,12 +232,12 @@ public sealed partial class Binding
             return OriginAtomKind.Finite;
         }
 
-        if (atom.Binder!.BoundSymbol is { } symbol && IsStatic(symbol))
+        if (HirTables.Symbol(atom.Binder!) is { } symbol && IsStatic(symbol))
         {
             return IsMutableDeclaration(symbol.Declaration) ? OriginAtomKind.Finite : OriginAtomKind.Inferred;
         }
 
-        return role == ProjectionRole.Storage || this.ReadsReferent(atom.Binder) ? OriginAtomKind.Inferred : OriginAtomKind.Finite;
+        return role == ProjectionRole.Storage || this.ReadsReferent(atom.Binder!) ? OriginAtomKind.Inferred : OriginAtomKind.Finite;
     }
 
     // Rows 2 and 2': a meet is one Fixed node when every operand is Fixed, a Dependent node when an operand is Dependent (DECISIONS
@@ -270,7 +270,7 @@ public sealed partial class Binding
             return false;
         }
 
-        for (var scope = this.scopes.GetValueOrDefault(root) ?? root.BoundSymbol?.Scope; scope is not null; scope = scope.Parent)
+        for (var scope = this.scopes.GetValueOrDefault(root) ?? HirTables.Symbol(root)?.Scope; scope is not null; scope = scope.Parent)
         {
             if (ReferenceEquals(scope.Owner, binder))
             {

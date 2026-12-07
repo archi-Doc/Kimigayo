@@ -102,7 +102,7 @@ internal sealed class AdtDef
             var fields = Struct(layer)?.Fields;
             for (var i = 0; fields is not null && i < fields.Length; i++)
             {
-                if (ReferenceEquals(fields[i].BoundSymbol, symbol))
+                if (ReferenceEquals(HirTables.Symbol(fields[i]), symbol))
                 {
                     return (layer, depth, i);
                 }
@@ -137,7 +137,7 @@ internal sealed class AdtDef
     // BU-234: whether a stored Field's own slot failed, its symbol of no Type: the part every instance stores of no Type (a MIR Field step
     // of no Type, MirBody.SelectsPart, PLAN G1184). FieldType is null for it, and also for a part past IMPL A.4's height (R7-T1) or one
     // that does not substitute, which the instance does not store.
-    internal static bool FieldSlotFailed(BoundType type, int index) => Field(type, index).BoundSymbol is { Type: null };
+    internal static bool FieldSlotFailed(BoundType type, int index) => HirTables.Symbol(Field(type, index)) is { Type: null };
 
     // SPEC 11.7: whether a constructor may place a stored Field only once: a let Field, or a var with a custom set.
     internal static bool PlacedOnce(BoundType type, int index)
@@ -166,13 +166,13 @@ internal sealed class AdtDef
     internal static bool IsInlineStorage(BoundType type) => type.Symbol?.LibraryDeclaration == KimiDeclarationId.InlineStorage;
 
     // The destructor's symbol, by which MIR names its body.
-    internal static BindingSymbol? DestructorSymbol(BoundType type) => Destructor(type)?.BoundSymbol;
+    internal static BindingSymbol? DestructorSymbol(BoundType type) => Destructor(type) is { } destructor ? HirTables.Symbol(destructor) : null;
 
     // SPEC 6.3: whether a function is a constructor, whose body builds its object from fresh storage (the MIR analyses' fact).
     internal static bool IsConstructor(BindingSymbol? function) => function?.Declaration is FunctionKoto { IsConstructor: true };
 
     internal static BoundType? ReceiverType(Binding binding, FunctionKoto function)
-        => (function.IsConstructor || function.IsDestructor) && function.BoundSymbol?.Scope.Owner.BoundSymbol is { } owner
+        => (function.IsConstructor || function.IsDestructor) && HirTables.Symbol(function) is { } symbol && HirTables.Symbol(symbol.Scope.Owner) is { } owner
             ? binding.SelfType(owner) : null;
 
     internal static BoundEnumCase? Case(BoundType type, int ordinal)

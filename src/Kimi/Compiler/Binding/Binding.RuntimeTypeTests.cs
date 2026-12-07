@@ -78,7 +78,7 @@ public sealed partial class Binding
 
         // SPEC 13.6.4: a target that is itself a Type parameter or an associated Type is invalid; a struct Core whose Type
         // arguments depend on them is valid but not implemented.
-        var associated = test.Right.BoundSymbol?.Kind == BindingSymbolKind.AssociatedType;
+        var associated = HirTables.Symbol(test.Right)?.Kind == BindingSymbolKind.AssociatedType;
         if (!associated && !target.IsAbstractType && this.HasRuntimeTypeDependency(target))
         {
             return this.Fail(test, BindingFailure.Unsupported, true);

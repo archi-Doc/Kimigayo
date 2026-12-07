@@ -36,10 +36,10 @@ public sealed partial class Binding
         }
 
         arguments.CopyTo((Koto[])call.ArgumentNodes);
-        call.BindingState = BindingState.Unvisited;
+        HirTables.WriteState(call, BindingState.Unvisited);
         this.ClearFailure(call);
         HirTables.WriteMeaning(call, null);
-        call.BoundSymbol = null;
+        HirTables.WriteSymbol(call, null);
         plan.Pin = new(requirement, null, receiver, Unrestricted: false, [], group);
         this.BindSynthesizedCall(root, call, scope);
         if (this.CallOf(call) is not { } selected)

@@ -283,7 +283,7 @@ public sealed partial class Binding
     // target that designates neither (a Temporary Value: a call result, a literal, an element of a Never receiver) has no destination or
     // read Type, so a refused write's value fit and route over it rest on the destination's record.
     private bool DesignatesDestination(Koto target)
-        => this.IsBarePlace(target) || KotoHelper.UnwrapParentheses(target).BoundSymbol?.Property is not null;
+        => this.IsBarePlace(target) || HirTables.Symbol(KotoHelper.UnwrapParentheses(target))?.Property is not null;
 
     // SPEC 13.7.1, 3.4, 15.1.5: the one destination check of an assignment or compound assignment, run once the operands and route have
     // bound, whatever they gave: the target is located with write permission under the path, `let`/`var` and Property permissions. It
@@ -320,7 +320,7 @@ public sealed partial class Binding
     // undecided (Undecided; DECISIONS R5-M195, R7-M190).
     private BoundType? CompleteRoutedUpdate(BinaryKoto binary, BoundType? computed, BindingScope scope)
     {
-        if (binary.Left.BoundType is not { } target || !this.CheckDestination(binary, target, scope))
+        if (HirTables.TypeOf(binary.Left) is not { } target || !this.CheckDestination(binary, target, scope))
         {
             return Complete(binary, null);
         }

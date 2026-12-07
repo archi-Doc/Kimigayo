@@ -121,11 +121,11 @@ public sealed partial class Binding
                 {
                     if (own[g] is LengthParameterKoto)
                     {
-                        lengths[g] ??= binding.types.OpenSlotLength(own[g].BoundSymbol!, level);
+                        lengths[g] ??= binding.types.OpenSlotLength(HirTables.Symbol(own[g])!, level);
                     }
                     else
                     {
-                        types[g] ??= binding.types.OpenSlot(own[g].BoundSymbol!, level);
+                        types[g] ??= binding.types.OpenSlot(HirTables.Symbol(own[g])!, level);
                     }
                 }
 

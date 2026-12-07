@@ -169,7 +169,7 @@ public sealed partial class Binding
     // alike, neither an Error nor a recovery (DECISIONS R5-M186, amended by G47). A block is composed from its items, which only a
     // supplied one stands for (SuppliedCause); a typed node's Type is its evidence.
     private static bool IsUnresolvedGuess(Koto node)
-        => node.BindingState != BindingState.Resolved && node.BoundType is null && node is ExpressionKoto and not (ErrorKoto or CodeBlockKoto) &&
+        => HirTables.State(node) != BindingState.Resolved && HirTables.TypeOf(node) is null && node is ExpressionKoto and not (ErrorKoto or CodeBlockKoto) &&
             node.CodeContext.RecoveryCause(node) is null;
 
     // A node whose completion the composition cannot read, assumed not to complete: a supplied body or an unresolved expression.
@@ -188,7 +188,7 @@ public sealed partial class Binding
     // SPEC 17.3: `try` propagates a Result's error only to a function whose result is a Result of the same error Type.
     private static bool FailureTargetFits(Koto node)
     {
-        if (node.BoundType is not { Kind: BoundTypeKind.Constructed, Components.Count: 2 } result ||
+        if (HirTables.TypeOf(node) is not { Kind: BoundTypeKind.Constructed, Components.Count: 2 } result ||
             result.Symbol?.LibraryDeclaration != KimiDeclarationId.Result)
         {
             return false;
@@ -198,7 +198,7 @@ public sealed partial class Binding
         {
             if (parent is FunctionKoto function)
             {
-                return function.BoundSymbol?.Type is { Kind: BoundTypeKind.Constructed, Components.Count: 2 } target &&
+                return HirTables.Symbol(function)?.Type is { Kind: BoundTypeKind.Constructed, Components.Count: 2 } target &&
                     target.Symbol?.LibraryDeclaration == KimiDeclarationId.Result &&
                     (ReferenceEquals(target.Components[1], result.Components[1]) || Equals(target.Components[1], result.Components[1]));
             }
@@ -366,14 +366,14 @@ public sealed partial class Binding
     // selection); null while Binding has not resolved an expression, whose need is then unknown.
     private bool? RequiresUnsafe(Koto node)
     {
-        if (node.BindingState != BindingState.Resolved)
+        if (HirTables.State(node) != BindingState.Resolved)
         {
             return node is ExpressionKoto or NoInitKoto ? null : false;
         }
 
         if (node is NoInitKoto || IsRawRoot(node) || HirTables.HolderWrite(node) ||
             (node is BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.PlusEquals or KotoKind.MinusEquals } arithmetic &&
-            arithmetic.Left.BoundType is { IsPointer: true }))
+            HirTables.TypeOf(arithmetic.Left) is { IsPointer: true }))
         {
             return true;
         }
@@ -457,12 +457,12 @@ public sealed partial class Binding
     // SPEC 10.2: the Type a resolved expression supplies, its one adaptation's, else its own; null while Binding has not resolved it.
     private BoundType? SuppliedType(Koto node)
     {
-        if (node.BindingState != BindingState.Resolved)
+        if (HirTables.State(node) != BindingState.Resolved)
         {
             return null;
         }
 
-        return this.adaptations.TryGetValue(node, out var adaptation) ? adaptation.Type : HirTables.ErasedType(node) ?? node.BoundType;
+        return this.adaptations.TryGetValue(node, out var adaptation) ? adaptation.Type : HirTables.ErasedType(node) ?? HirTables.TypeOf(node);
     }
 
     // The rows judged at one evaluated node: while true (SPEC 14.9.3), an owning write argument (SPEC 17.5, 22.10.4), a transfer's

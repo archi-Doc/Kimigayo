@@ -180,7 +180,7 @@ public sealed partial class Binding
             return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
         }
 
-        var type = function.BoundSymbol!.Type!;
+        var type = HirTables.Symbol(function)!.Type!;
         this.RemoveResultBounds(function, inference, declaringType); // Left by an earlier pass.
         var count = inference.Bounds.Count;
         var variables = inference.Variables.Count;
@@ -208,7 +208,7 @@ public sealed partial class Binding
     // collected before it (CollectDeclaredRelations), added nothing (OriginInference.Add): that bound is the clause's and stays.
     private void RemoveResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType)
     {
-        var type = function.BoundSymbol!.Type!;
+        var type = HirTables.Symbol(function)!.Type!;
         foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.NamedResult, function, inference.Use, default))
         {
             var (longer, outer) = this.AtCall(premise, declaringType);
@@ -227,7 +227,7 @@ public sealed partial class Binding
     {
         if (CarriesResultPremises(function))
         {
-            foreach (var premise in new WellFormedPremises(this, function.BoundSymbol!.Type!, result, null, WellFormedSubject.CallResult, function, use, default))
+            foreach (var premise in new WellFormedPremises(this, HirTables.Symbol(function)!.Type!, result, null, WellFormedSubject.CallResult, function, use, default))
             {
                 if (premise.Clause is { } clause)
                 {
@@ -410,7 +410,7 @@ public sealed partial class Binding
         if (!function.IsAnonymous)
         {
             return !CarriesResultPremises(function) ||
-                this.ProvesPremises(new(this, function.BoundSymbol!.Type!, result, null, WellFormedSubject.NamedResult, function, use, comparison), use, comparison);
+                this.ProvesPremises(new(this, HirTables.Symbol(function)!.Type!, result, null, WellFormedSubject.NamedResult, function, use, comparison), use, comparison);
         }
 
         if (result.StoresOrigin && this.FailedWellFormedness(result, comparison, use) is { } failed)
@@ -459,7 +459,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var type = function.BoundSymbol!.Type!;
+        var type = HirTables.Symbol(function)!.Type!;
         var premises = new WellFormedPremises(this, type, type, null, WellFormedSubject.NamedResult, function, function, default);
         try
         {

@@ -76,14 +76,14 @@ public sealed partial class Binding
     // part (BU-9: a literal is bound once).
     private bool IsAggregatePart(Koto part)
         => LiteralPartCount(part) >= 0 && !this.PartFailed(part) &&
-            (part.BoundType is null || this.AwaitsPosition(part));
+            (HirTables.TypeOf(part) is null || this.AwaitsPosition(part));
 
     // Adds a part at a position: none for Never; the operand of the forms that deliver it; a result target that supplies no candidate
     // through its sources other than Never (nested results propagate the same way), unless it failed (PartFailed): a failed join is one
     // part, no waiting part (BU-9 r1), on whose record the join rests.
     private void AddResultPart(Koto part)
     {
-        if (ReferenceEquals(part.BoundType, BoundType.Never))
+        if (ReferenceEquals(HirTables.TypeOf(part), BoundType.Never))
         {
             return;
         }
@@ -176,7 +176,7 @@ public sealed partial class Binding
         for (var i = start; i < end; i++)
         {
             var held = this.heldParts[i];
-            if (!DeliversResult(held) || held.BoundType is not null || !this.resultContexts.TryGetValue(held, out var context) ||
+            if (!DeliversResult(held) || HirTables.TypeOf(held) is not null || !this.resultContexts.TryGetValue(held, out var context) ||
                 context.Outcome is not (JoinOutcome.Conflict or JoinOutcome.Waiting))
             {
                 continue;
