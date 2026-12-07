@@ -447,7 +447,8 @@ public sealed partial class Binding
         private bool InferParts(BoundType pattern, int start, int end, bool late)
         {
             var binding = this.Binding;
-            switch (binding.PositionKind(start, end, out var type, out var typed))
+            var typed = false;
+            switch (binding.PositionKind(start, end, out var type, ref typed))
             {
                 case PartKind.Aggregate:
                     return this.InferComposite(pattern, start, end, late);
@@ -762,7 +763,8 @@ public sealed partial class Binding
         {
             var binding = this.Binding;
             Koto? misfit = null;
-            var position = binding.PositionKind(start, end, out _, out _);
+            var typed = false;
+            var position = binding.PositionKind(start, end, out _, ref typed);
             switch (position)
             {
                 case PartKind.Literal or PartKind.Call when kind == PartKind.Literal:

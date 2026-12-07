@@ -235,7 +235,7 @@ public sealed partial class Binding
     // Type, so the position waits for its call. `typed` is PositionType's: whether the position holds a typed part, so a Call position
     // with it is one whose typed parts have no common Type, which the evidence walk still meets below a slot the candidate does not fix
     // (SlotSolution.InferParts; SPEC 10.5.1 ¶2; PLAN G1841); false at a failed part's position (rule W: no evidence).
-    private PartKind PositionKind(int start, int end, out BoundType? type, out bool typed)
+    private PartKind PositionKind(int start, int end, out BoundType? type, ref bool typed)
     {
         type = null;
         typed = false;

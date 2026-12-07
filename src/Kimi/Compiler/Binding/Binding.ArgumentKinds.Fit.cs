@@ -290,7 +290,8 @@ public sealed partial class Binding
     private bool FitsPosition(int start, BoundType type)
     {
         var end = this.positionParts.Count;
-        var kind = this.PositionKind(start, end, out var common, out _);
+        var typed = false;
+        var kind = this.PositionKind(start, end, out var common, ref typed);
         var shape = kind == PartKind.Aggregate ? this.PartsShape(start, end) : null;
         if (shape is not null && this.Materialization(shape, type, this.ConstraintScope(shape)) is { } value)
         {
