@@ -58,7 +58,7 @@ public sealed partial class Binding
         {
             if (this.ScopeStop(current, child) is { } scope)
             {
-                return this.NodeScope(node, scope);
+                return scope;
             }
         }
 

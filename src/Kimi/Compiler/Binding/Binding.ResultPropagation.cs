@@ -9,12 +9,12 @@ namespace Kimi.Compiler;
 //   of Type Never takes its position's element Type, every other element keeps its own Type) where the position is known when the
 //   literal is bound (BindTuple); (2) the literal deferral (SPEC 14.9.2 step 3: a literal result is not fixed before outer
 //   constraints): an unfitted literal reached without an expected Type while its position's Type is decided later (DecidedLater: the
-//   one walk through the forms that deliver it and the Tuple, array and dictionary literals it is a part of, to an array or dictionary
-//   literal collecting its element evidence, a join collecting its sources without a Target Result Type, or a call deciding a
-//   control-flow argument) waits unbound (WaitsForPosition), as does an aggregate holding it, an array or dictionary literal no part of
-//   which establishes its element Type there, and a join all of whose sources await, one unbound (AwaitsByParts); each is
-//   bound once, at the decided Type (BindWaiting from BindWaitedSources, RequireAtPosition, DecideWaiting) or, with nothing decided, at
-//   its defaults (AwaitsByParts, DefaultWaitingPart); (3) the late fit of a bound expression that awaits its position
+//   one walk through the forms that deliver it and the Tuple, array and dictionary literals it is a part of, to a collecting literal's
+//   root, a join collecting its sources without a Target Result Type, or a call deciding a control-flow argument) waits unbound
+//   (WaitsForPosition), as does an aggregate holding it, a Tuple, array or Dictionary literal at a classified position (WaitsAsWhole:
+//   SPEC 4.3.1 Places, its parts bound, its Type its places'), and a join all of whose sources await, one unbound (AwaitsByParts); each
+//   is bound once, at the decided Type (BindWaiting from BindWaitedSources, RequireAtPosition, DecideWaiting) or, with nothing decided,
+//   at its defaults (AwaitsByParts; a collecting literal's root, FormPlaces); (3) the late fit of a bound expression that awaits its position
 //   (AwaitsPosition: a Tuple, array or dictionary literal with a part of Type Never or a part that awaits; a result target every value
 //   source of which awaits or has Type Never; through parentheses, labels and expression bodies), which is no evidence
 //   beside one that is (SPEC 14.9.2 step 2, 4.3, 10.8) and takes the Type that a join, its literal's element evidence or its selected
@@ -44,7 +44,8 @@ namespace Kimi.Compiler;
 //   nested join bound there honours the outcome of the join it waited for (DecideWaiting); no join decides by itself while an enclosing
 //   join still decides, and one bound with no Type under no failed join is a root.
 // - Inputs: the bound expression, its parts' Types, the value sources a join recorded (ResultContext.SourceNodes) and whether it still
-//   collects them (ResultContext.Collecting), the literal collecting its element evidence (collectingElements), the target Type.
+//   collects them (ResultContext.Collecting), a collecting literal's root, which decides its parts' places (collectingElements), the
+//   target Type.
 // - Outputs: LateTypeOf, the Type the expression takes at the target, computed from its parts: an array or dictionary literal its
 //   target's element, key and value Types only when every part fits them, a bound part that does not await its own Type or the one
 //   adaptation a Tuple argument's part takes there (LateAdaptation); TryPropagate writes that Type into the expression and every
@@ -68,7 +69,7 @@ public sealed partial class Binding
     private readonly List<(Koto Node, BoundType Type)> lateWrites = new();
     private readonly List<(Koto Node, BoundType Type)> lateAdaptations = new();
 
-    // The array or dictionary literal whose element evidence is being collected, which decides its parts' Type (DecidedLater).
+    // The collecting literal whose places are being formed, the decider of its parts (DecidedLater, SPEC 4.3.1).
     private Koto? collectingElements;
 
     // SPEC 14.9.1: a result target whose value is its result, a selection, `do` or `loop`; a function's value is itself, not its result.
@@ -105,9 +106,14 @@ public sealed partial class Binding
     }
 
     // SPEC 3.8: a Tuple literal binds its elements at its position's element Types, a bound element that awaits taking its Type first,
-    // and takes α's Type (FittedTupleType).
+    // and takes α's Type (FittedTupleType); without an expected Type at a classified position it waits whole (WaitsAsWhole, 4.3.1).
     private BoundType? BindTuple(TupleLiteralKoto tuple, BindingScope scope, BoundType? expected)
     {
+        if (expected is null && this.WaitsAsWhole(tuple, scope))
+        {
+            return null;
+        }
+
         var buffer = this.RentTypes(tuple.Elements.Count);
         try
         {
@@ -231,9 +237,35 @@ public sealed partial class Binding
     private bool WaitsForPosition(Koto node, BoundType? expected)
         => expected is null && HirTables.State(node) == BindingState.Unvisited && IsUnfittedLiteral(node) && this.DecidedLater(node);
 
+    // SPEC 4.3.1 Places, 10.5.1, 14.9.2 steps 2-3 (R7-M221; PLAN G394/G443): a Tuple, array or Dictionary literal reached without an
+    // expected Type at a classified position (AtClassifiedPosition: its call's argument probe, a source position of a result target
+    // that collects without a Target Result Type, or a place of a collecting literal's root) is a whole its decider types by its places:
+    // its parts other than untyped literals are bound on their own (an untyped literal waits by WaitsForPosition), and it waits unbound,
+    // bound once at the Type its places form or, with none formed, at its parts' own Types once its decider no longer collects. False,
+    // binding nothing, elsewhere.
+    private bool WaitsAsWhole(Koto literal, BindingScope scope)
+    {
+        if (!this.AtClassifiedPosition(literal))
+        {
+            return false;
+        }
+
+        for (int i = 0, count = LiteralPartCount(literal); i < count; i++)
+        {
+            var part = LiteralPart(literal, i, out _);
+            if (!IsUnfittedLiteral(KotoHelper.UnwrapParentheses(part)))
+            {
+                _ = this.BindNode(part, scope);
+            }
+        }
+
+        Complete(literal, null);
+        return true;
+    }
+
     // The result target to which the position an expression supplies belongs, or null. The one walk (PartHolder) passes the forms that
-    // deliver it and the literals it is a part of (a fill's included, DECISIONS BU-43); `collecting` tells whether one of them collects
-    // its element evidence (collectingElements, SPEC 4.3).
+    // deliver it and the literals it is a part of (a fill's included, DECISIONS BU-43); `collecting` tells whether one of them is a
+    // collecting literal's root (collectingElements, SPEC 4.3.1).
     private Koto? PositionTarget(Koto node, out bool collecting)
     {
         collecting = false;
@@ -247,15 +279,10 @@ public sealed partial class Binding
         return ResultTarget(source);
     }
 
-    // Whether the Type of the position an expression supplies is decided after the expression is reached: by an array or dictionary
-    // literal that collects its element evidence (SPEC 4.3), or by the result target it supplies (DeciderReadsParts).
-    private bool DecidedLater(Koto node) => this.DeciderReadsParts(node, out var collecting) || collecting;
-
-    // R7-M221's decider (SPEC 14.9.2, 10.5.1): whether the result target the position an expression supplies belongs to decides its Type
-    // later from the parts it reads through it (DecidesLater: its call, or an enclosing join that collects without a Target Result Type);
-    // `collecting` tells whether a collecting array or Dictionary literal, which reads no waiting part, is on the walk (PositionTarget).
-    private bool DeciderReadsParts(Koto node, out bool collecting)
-        => this.PositionTarget(node, out collecting) is { } target && this.DecidesLater(target);
+    // R7-M221's decider (SPEC 14.9.2, 10.5.1, 4.3.1): whether the Type of the position an expression supplies is decided after the
+    // expression is reached, by a decider that reads its parts: a collecting literal's root, which forms its places (SPEC 4.3.1), or the
+    // result target it supplies (DecidesLater: its call, or an enclosing join that collects without a Target Result Type).
+    private bool DecidedLater(Koto node) => this.PositionTarget(node, out var collecting) is { } target ? collecting || this.DecidesLater(target) : collecting;
 
     // SPEC 14.9.2, 10.5.1: whether a result target decides the Type of the positions its sources supply after they are reached, from the
     // parts it reads through them (AddResultPart, a waiting nested join flattened): the call whose argument probe it is under
@@ -330,8 +357,19 @@ public sealed partial class Binding
     // it, a Dependent result target's cause, which it rests on itself (a typed one completed with its formed Type, BU-79, so it is no
     // unresolved input of a rest walk, IsUnresolvedPrerequisite); any other part itself (its own record or the record it rests on).
     private Koto RestInput(Koto part)
-        => this.resultContexts.TryGetValue(part, out var context) && context.Outcome == JoinOutcome.Dependent && part.BindingFailure == BindingFailure.None
-            ? context.Cause! : part;
+    {
+        if (part.BindingFailure != BindingFailure.None)
+        {
+            return part;
+        }
+
+        if (DeliveredOperand(part) is { } operand)
+        {
+            return this.RestInput(operand);
+        }
+
+        return this.resultContexts.TryGetValue(part, out var context) && context.Outcome == JoinOutcome.Dependent ? this.RestInput(context.Cause!) : part;
+    }
 
     // SPEC 10.5.1, 14.9.2 (DECISIONS BU-43, BU-74): whether a waited source's parts are bound since, by its call (TakeWaiting) or its
     // join's step 3, whoever bound them, through the forms that made its anonymous functions wait (CallableTarget): bound, a form that
@@ -365,20 +403,12 @@ public sealed partial class Binding
     // SPEC 14.9.2 (DECISIONS BU-43): a result target that waited for its position is decided when its position binds it, honouring
     // the outcome it has: judged by its root as a Conflict, it binds its waited sources at the Type its position decided (none without
     // one) and fails at itself, its own record; as Dependent, it binds them so and rests on its cause (SPEC 23.1.2: their own records
-    // are independent of it). Still Waiting, bound with no Type by the pass of the join it waited for (PositionTarget) once that join
-    // failed, it rests on that join's record or cause (SPEC 23.1.2: the root judged its parts).
+    // are independent of it).
     // Otherwise its sources take the Type the position supplies, as a Target Result Type fixed by an outer expectation, or, without
     // one, it decides as a root (DecideResult); a source bound meanwhile, whoever bound it, supplies the Type it took, and one holding
     // parts bound since is Deferred (BoundSince).
     private BoundType? DecideWaiting(Koto node, ResultContext context, BoundType? expected)
     {
-        if (context.Outcome == JoinOutcome.Waiting && expected is null && this.PositionTarget(node, out _) is { } position &&
-            this.resultContexts.TryGetValue(position, out var target) && target.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent)
-        {
-            context.RestOn(this.RestInput(position));
-            context.DecideRest();
-        }
-
         if (context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent)
         {
             this.BindWaitedSources(node, context, ResultExpectation(node, expected));
@@ -522,9 +552,9 @@ public sealed partial class Binding
 
     // SPEC 14.9.2 step 2: the candidates of a join, Never supplying none: a source that awaits its position supplies none and is checked
     // by its late Type (BindWaitedSources), with or without a fixed Target Result Type; a source that waited unbound supplies none either;
-    // a failed source (PartFailed), unbound or typed, is no candidate and is the join's cause, on which it rests at its verdict (SPEC
-    // 23.1.2; rule W, DECISIONS BU-79), and any other unbound source makes the join pending. Each candidate's source node is `values`'
-    // element at its index. Returns whether a source awaits.
+    // a failed source (PartFailed), unbound or typed, is no candidate and what it rests on (RestInput) is the join's cause, on which it
+    // rests at its verdict (SPEC 23.1.2; rule W, DECISIONS BU-79), and any other unbound source makes the join pending. Each candidate's
+    // source node is `values`' element at its index. Returns whether a source awaits.
     private bool ResultCandidates(ResultContext context, List<BoundType> types, List<Koto?> values)
     {
         var awaiting = false;
@@ -536,7 +566,7 @@ public sealed partial class Binding
                 awaiting |= deferred;
                 if (!deferred && context.SourceNodes[i] is { } failed && this.PartFailed(failed))
                 {
-                    context.RestOn(failed);
+                    context.RestOn(this.RestInput(failed));
                 }
                 else
                 {
@@ -549,7 +579,7 @@ public sealed partial class Binding
                 awaiting |= awaits;
                 if (!awaits && context.SourceNodes[i] is { } typed && this.PartFailed(typed))
                 {
-                    context.RestOn(typed);
+                    context.RestOn(this.RestInput(typed));
                 }
                 else if (!awaits)
                 {
@@ -686,7 +716,7 @@ public sealed partial class Binding
             context.Sources[i] = this.SuppliedType(source);
             if (context.Sources[i] is null && this.PartFailed(source))
             {
-                context.RestOn(source); // U1.6h site 6: a source, waited or bound, that fails when its join decides is its cause, not pending.
+                context.RestOn(this.RestInput(source)); // U1.6h site 6: a source, waited or bound, that fails when its join decides is its cause, not pending.
             }
             else
             {
@@ -702,12 +732,29 @@ public sealed partial class Binding
     // SPEC 14.9.2 step 3, 23.1.2 (DECISIONS BU-43): a waited part of a root that decided no Type, bound once: one that holds a join that
     // waited (HoldsWaitedResult) is bound so that the join honours its outcome (DecideWaiting), one holding a literal takes its defaults,
     // and every other part that still waits (Deferred) is bound with no Type where its root formed nothing (`failure` null), else rests on
-    // `failure`, its root's record or cause (CompleteDependent). Returns whether it was bound, with the Type it took; false for a part
-    // neither held nor waiting, or one that rests.
+    // `failure`, its root's record or cause (CompleteDependent). A held join that still waits rests on `failure`, its failed root's record
+    // or cause, before it is bound (SPEC 23.1.2: the root judged its places; the join is never its whole's root), so binding it honours
+    // that outcome (DecideWaiting). Returns whether it was bound, with the Type it took; false for a part neither held nor waiting, or
+    // one that rests.
     private bool BindWithoutType(Koto part, Koto? failure, out BoundType? type)
     {
         type = null;
-        var held = this.HoldsWaitedResult(part);
+        var held = false;
+        var start = this.AddHeldParts(part);
+        for (var i = start; i < this.heldParts.Count; i++)
+        {
+            if (this.WaitedResult(this.heldParts[i]) is { } joined)
+            {
+                held = true;
+                if (failure is not null)
+                {
+                    joined.RestOn(failure); // Keeps a cause of its own (RestOn's first) and leaves a Conflict its own record.
+                    joined.DecideRest();
+                }
+            }
+        }
+
+        this.CloseHeldParts(start);
         if (!held && !this.Deferred(part))
         {
             return false;
@@ -858,19 +905,6 @@ public sealed partial class Binding
 
         this.PropagateBound(part, type);
         return this.RequireType(part, scope, type);
-    }
-
-    // SPEC 4.3, 14.9.2 step 3, 10.2.1 (R7-M221): a part that waited for an element Type no element established takes its defaults
-    // when it holds a literal or a part checked against that Type (Awaiting.Call: a join of nested calls its join classified), which
-    // supply the default element Type as an awaiting element's own Type does (an unfitted literal part supplied its default already);
-    // one holding only Never parts or empty literals has none.
-    private void DefaultWaitingPart(Koto part, ref BoundType? literalDefault)
-    {
-        if (!IsUnfittedLiteral(part) && this.Deferred(part) && (this.AwaitsFor(part) & (Awaiting.Literal | Awaiting.Call)) != 0 &&
-            this.BindWaiting(part, null) is { } type && !ReferenceEquals(type, BoundType.Never))
-        {
-            literalDefault = literalDefault is null ? type : this.PlaceCommonType(literalDefault, type, part, out _) ?? literalDefault;
-        }
     }
 
     // The Type at `target` and the writes that give it; a part that does not await keeps its own Type and is not written.

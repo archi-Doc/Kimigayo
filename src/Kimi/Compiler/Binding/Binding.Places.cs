@@ -6,9 +6,9 @@ namespace Kimi.Compiler;
 
 // Places (SPEC 4.3.1 Places, 10.5.1, 14.9.2 step 2, 10.8 Solving): the Type a whole's places form.
 // - Responsibility: the one walk of a whole's places (its root; a Tuple component; an array's or fill's one element place; a
-//   Dictionary's key and value places): the Type a root's places form part by part (FormPlaces: a join's root), a place's Type met
-//   with a Type standing above (PlaceType), two bindings of one place met without adaptation (SameBinding), a hole's own Type in the
-//   late pass (PlaceOwnType) and the common Type of a position's typed parts (PositionType).
+//   Dictionary's key and value places): the Type a root's places form part by part (FormPlaces: a join's root, a collecting literal's
+//   root), a place's Type met with a Type standing above (PlaceType), two bindings of one place met without adaptation (SameBinding),
+//   a hole's own Type in the late pass (PlaceOwnType) and the common Type of a position's typed parts (PositionType).
 // - Inputs: a range of positionParts (a slot's wholes; a root's parts); `standing`, the Type a part or the slot's binding at a place
 //   above stands at here, met without adaptation and never materialized (SPEC 4.3.1; no whole is recorded at a slot the expected
 //   result filled, SlotSolution.Filled); and `late`, whether a literal-only place reads its parts' own Types.
@@ -22,10 +22,10 @@ namespace Kimi.Compiler;
 // - Invariants: the typed parts and literals of a place meet as step 2 finds a common Type; a Type standing above agrees in structure
 //   and Semantics, never adapted (SameBinding); a failed part leaves the place no evidence; the walk binds nothing and closes each child
 //   place it opens.
-// - Readers: JudgeOwn (FormPlaces: a join's root and its held joins); WholeEvidence (PlaceType: IsWholeEvidence,
-//   SlotSolution.BindWholes) and a join's typed place beside an aggregate (PlaceType: FormPlaces, whose Standing its whole's root
-//   judges, or a decider where one judges the join's places: JudgedByDecider); a position's kind (PositionKind) and FormPlaces
-//   (PositionType).
+// - Readers: JudgeOwn (FormPlaces: a join's root and its held joins) and FormRoot (FormPlaces: a collecting literal's root);
+//   WholeEvidence (PlaceType: IsWholeEvidence, SlotSolution.BindWholes) and a join's typed place beside an aggregate (PlaceType:
+//   FormPlaces, whose Standing its whole's root judges, or a decider where one judges the join's places: JudgedByDecider); a
+//   position's kind (PositionKind) and FormPlaces (PositionType).
 // - Prohibitions: no fit, materialization, relation, record or binding here.
 public sealed partial class Binding
 {
@@ -43,14 +43,10 @@ public sealed partial class Binding
         Standing = 4,
     }
 
-    private static bool SameShape(Koto part, Koto shape) => (part, shape) switch
-    {
-        (TupleLiteralKoto tuple, TupleLiteralKoto other) => tuple.Elements.Count == other.Elements.Count,
-        (ArrayLiteralKoto { FillLength: null }, ArrayLiteralKoto { FillLength: null }) => true,
-        (ArrayLiteralKoto array, ArrayLiteralKoto other) when HirTables.FillCount(array) is { } count && HirTables.FillCount(other) is { } length => ReferenceEquals(count, length),
-        (DictionaryLiteralKoto, DictionaryLiteralKoto) => true,
-        _ => false,
-    };
+    // SPEC 4.3.1 Places (F's I2D2-49 item 4): how many aggregate places enclose the place FormPlaces forms, published by the one walk that
+    // opens a child place (FormPlaces' shape row): 0 at a root's own position (a join's value), above 0 at a whole's place (a Tuple
+    // component, an array's or fill's element, a Dictionary's key or value), where no selection waits (DefaultsType).
+    private int wholePlaceDepth;
 
     // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (FormPlaces, which
     // reads only `conflict`'s Shape) (the contract above); `standing` is the Type a part or the slot's binding at a place above stands
@@ -203,15 +199,17 @@ public sealed partial class Binding
         return literal ? this.BesideLiterals(common, scope, site) : common;
     }
 
-    // SPEC 14.9.2 step 2, 4.3.1 Places: the Type a root's places form part by part (a join's root, JudgeOwn), the common Type at the
-    // position [start, end): its typed parts' (PositionType); without one, its aggregate parts' formed by their child positions (Tuples
-    // by element, list literals by element as Array<T>, fills by element at their length, Dictionaries by key and value) where one holds a part (HoldsLiteralPart: an empty literal is no element evidence, but it is
-    // kind evidence, so SameShape judges it first); without one, its literals' defaults' (SPEC 10.2); with no part, Never. A failed part
-    // (PartFailed) is removed from the position, `cause` receiving the first, and the formation runs over the others, every position
-    // for its conflicts (SPEC 23.1.2), `failure` joining each typed conflict's kind and Shape for a shape that differs (JoinFailure).
-    // Where an aggregate part stands beside the typed parts, PlaceType's standing check is reported in `conflict` (Standing), not
-    // judged, and the typed Type is still returned. Null when a conflict or a failed part prevents it, or a part is still unbound without
-    // waiting.
+    // SPEC 14.9.2 step 2, 4.3.1 Places: the Type a root's places form part by part (a join's root, JudgeOwn; a collecting literal's
+    // root, FormRoot), the common Type at the position [start, end): its typed parts' (PositionType); without one, its aggregate parts'
+    // formed by their child positions (Tuples by element, list literals by element as Array<T>, fills by element at their length,
+    // Dictionaries by key and value; the place's first fill fixes its list literals to its length, SPEC 4.3.1 bullet 2) where one holds
+    // a part (HoldsLiteralPart: an empty literal is no element evidence, but it is kind evidence, so the one skeleton rule judges it
+    // first, SkeletonsAgree, as PlaceType does); without one, its literals' defaults' (SPEC 10.2); with no part, Never. A failed part
+    // (PartFailed) is removed from the position, `cause` receiving what the first rests on (RestInput), and the formation runs over the
+    // others, every position for its conflicts (SPEC 23.1.2), `failure` joining each typed conflict's kind and Shape for a shape that
+    // differs (JoinFailure). Where an aggregate part stands beside the typed parts, PlaceType's standing check is reported in `conflict`
+    // (Standing), not judged, and the typed Type is still returned. Null when a conflict or a failed part prevents it, or a part is still
+    // unbound without waiting.
     private BoundType? FormPlaces(
         int start, int end, BindingScope scope, QuerySite site, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause)
     {
@@ -220,7 +218,7 @@ public sealed partial class Binding
             if (this.PartFailed(this.positionParts[i]))
             {
                 conflict |= PartsConflict.Failed;
-                cause ??= this.positionParts[i].Location;
+                cause ??= this.RestInput(this.positionParts[i].Node!);
                 this.positionParts.RemoveAt(i);
                 end--;
             }
@@ -248,7 +246,7 @@ public sealed partial class Binding
 
         if (this.PartsShape(start, end) is { } shape)
         {
-            if (!this.SameShape(start, end, shape))
+            if (!this.SkeletonsAgree(start, end, shape, null, out var fill))
             {
                 failure = JoinFailure(failure, ComparisonFailureKind.Shape);
                 return null;
@@ -258,6 +256,7 @@ public sealed partial class Binding
             {
                 var count = ShapeChildren(shape);
                 var children = this.RentTypes(count);
+                this.wholePlaceDepth++;
                 try
                 {
                     var formed = true;
@@ -271,10 +270,11 @@ public sealed partial class Binding
                         children[i] = part!;
                     }
 
-                    return formed ? this.ShapeType(shape, children.AsSpan(0, count)) : null;
+                    return formed ? this.ShapeType(fill ?? shape, children.AsSpan(0, count)) : null;
                 }
                 finally
                 {
+                    this.wholePlaceDepth--;
                     this.typeScratch.Return(children, clearArray: true);
                 }
             }
@@ -285,11 +285,14 @@ public sealed partial class Binding
         return common;
     }
 
-    // SPEC 14.9.2 step 3, 10.2, 10.5.1 (OwnTypeSteps' order; R7-M221): the common Type of the own Types of [start, end): its literals'
-    // defaults; with none, those of its waiting parts of the first row of JoinOwnTypeRows that holds one (its nested calls, else its
-    // anonymous functions), which only binding them alone gives, so the walk gathers them (ownTypeParts) and forms none now, their join
-    // taking them when it decides as a root (TakeOwnTypes). Never with no part; `conflicts` tells whether the defaults conflict. A literal
-    // without a default (`null`), an empty literal, a waiting Case and a reference that needs S have none: step 3 checks them.
+    // SPEC 14.9.2 step 3, 4.3.1 Places, 10.2, 10.5.1 (R7-M221; the owner's O-408 (a); F's I2D2-49 item 4): the common Type of the own
+    // Types of [start, end): its literals' defaults (14.9.2 step 3: at a join's own position they apply first and propagate to a nested
+    // call checkable against them); with none, those of its waiting parts of the first row of JoinOwnTypeRows that holds one (its nested
+    // calls, else its anonymous functions), which only binding them alone gives, so the walk gathers them (ownTypeParts) and forms none
+    // now, their root taking them (TakeOwnTypes). At a whole's place (wholePlaceDepth) no selection waits (4.3.1): its nested calls are
+    // gathered beside its literals too, and they then stand as typed parts (PositionType), a failed one the place's cause. Never with no
+    // part; `conflicts` tells whether the defaults conflict. A literal without a default (`null`), an empty literal, a waiting Case and a
+    // reference that needs S have none: step 3 checks them.
     private BoundType? DefaultsType(int start, int end, BindingScope scope, QuerySite site, out bool conflicts)
     {
         conflicts = false;
@@ -303,20 +306,21 @@ public sealed partial class Binding
             }
         }
 
-        if (types.Count == 0)
+        var gathered = this.ownTypeParts.Count;
+        for (var row = 0; row < JoinOwnTypeRows.Length && this.ownTypeParts.Count == gathered && (types.Count == 0 || (this.wholePlaceDepth > 0 && JoinOwnTypeRows[row] == PartKind.Call)); row++)
         {
-            var gathered = this.ownTypeParts.Count;
-            for (var row = 0; row < JoinOwnTypeRows.Length && this.ownTypeParts.Count == gathered; row++)
+            for (var i = start; i < end; i++)
             {
-                for (var i = start; i < end; i++)
+                if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row])
                 {
-                    if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row])
-                    {
-                        this.ownTypeParts.Add(this.positionParts[i].Node!);
-                    }
+                    this.ownTypeParts.Add(this.positionParts[i].Node!);
                 }
             }
+        }
 
+        if (types.Count == 0 || this.ownTypeParts.Count > gathered)
+        {
+            types.Clear();
             return end == start ? BoundType.Never : null;
         }
 
@@ -362,22 +366,6 @@ public sealed partial class Binding
                 this.AddIndexedChild(part, index);
             }
         }
-    }
-
-    // Whether every aggregate part of [start, end) has the shape of `shape` and no literal sits beside them: Tuples of one length,
-    // list literals, fills of one length (SPEC 4.3.3), Dictionaries.
-    private bool SameShape(int start, int end, Koto shape)
-    {
-        for (var i = start; i < end; i++)
-        {
-            var part = this.positionParts[i].Node!;
-            if (IsUnfittedLiteral(part) || (this.IsAggregatePart(part) && !SameShape(part, shape)))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     // The fixed array of a fill's length (SPEC 4.3.3).

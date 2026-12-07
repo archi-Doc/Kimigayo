@@ -29,8 +29,8 @@ public sealed partial class Binding
 
     // SPEC 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M221): the waiting parts of a row of JoinOwnTypeRows (nested calls, constructions
     // included, else anonymous functions) at the positions where a join's formation found no Type in its typed parts, shapes or literals'
-    // defaults (DefaultsType), appended by that walk, which binds nothing; the join that decides as a root takes their own Types
-    // (TakeOwnTypes), and each reader closes its own range (CloseOwnTypes).
+    // defaults (and nested calls at a whole's place; DefaultsType), appended by that walk, which binds nothing; the join that decides as
+    // a root takes their own Types (TakeOwnTypes), and each reader closes its own range (CloseOwnTypes).
     // They are not SlotSolution's `ownTypes` (PLAN G1266, DECISIONS BU-268): those calls have taken their own Types already and are
     // gathered with their positions' patterns and arguments as a candidate's late evidence (InferGathered); these still await, and their
     // join resolves them (OwnType).

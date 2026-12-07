@@ -27,10 +27,11 @@ namespace Kimi.Compiler;
 // - Inputs: the part's syntax and binding state; ControlFlow's survey of a control-flow part's result sources (SurveyResult); the
 //   classified positions (AtClassifiedPosition): the argument probe (BindIndependentArgument), which reaches the result sources of a
 //   control-flow part (UnderArgumentProbe), and the source positions of a result target that collects them without a Target Result
-//   Type (DecidesLater: a selection, `do` or `loop`, or an anonymous function inferring its result; SPEC 14.9.2); at them each part
-//   that is not an Aggregate or Join is bound: a nested call that only an outer expectation could type defers
-//   (DeferNestedCall) and its kind is recorded, and a function name stays unbound (AtArgumentPosition); arithmetic operands have their
-//   own probe (SPEC 13.3.4) and share the Literal control-flow predicate (ResultSurvey.AllLiteral).
+//   Type (DecidesLater: a selection, `do` or `loop`, or an anonymous function inferring its result; SPEC 14.9.2), and the places of a
+//   collecting literal's root, which reads its parts (SPEC 4.3.1); at them a whole literal waits (WaitsAsWhole, SPEC 4.3.1) and each
+//   part that is not an Aggregate or Join is bound: a nested call that only an outer expectation could type defers (DeferNestedCall)
+//   and its kind is recorded, and a function name stays unbound (AtArgumentPosition); arithmetic operands have their own probe (SPEC
+//   13.3.4) and share the Literal control-flow predicate (ResultSurvey.AllLiteral).
 // - Outputs: KindOf, ClassifyPart and AwaitsCall; the preparation of a call's arguments and of each part (PrepareArgument, PrepareComposite); the
 //   fit walk, a part's fit to the parameter Type at its position (FitArgument, Binding.ArgumentKinds.Fit.cs) for call arguments,
 //   elements, Case payloads and value calls, and the erasure of a callable completed there (ErasePart); SolveSelected, the selected
@@ -200,16 +201,17 @@ public sealed partial class Binding
     // evidence walk that re-runs the candidate after a step takes them in the same order (PLAN G1266): each literal's default where the
     // walk meets it, and every own Type of the call step at the walk's end (ownTypes, SlotSolution.InferGathered). A join's formation
     // takes the same order by structure, with no slot (R7-M221): its literals' defaults first (DefaultsType), then, where they form
-    // nothing, the rows of JoinOwnTypeRows, which its root takes (ownTypeParts, TakeOwnTypes).
+    // nothing, the rows of JoinOwnTypeRows, which its root takes (ownTypeParts, TakeOwnTypes); at a whole's place, where no selection
+    // waits (SPEC 4.3.1 Places), its nested calls take theirs beside its literals.
     private static readonly PartKind[] OwnTypeSteps = [PartKind.Literal, PartKind.Call];
 
-    // SPEC 10.5.1, 10.2.1, 7.7.1 (R7-M221): the kinds of the waiting parts that take their own Types (OwnType) at a join's position
-    // where its literals' defaults form none, in 10.5.1's order, each row only where the rows before it hold no part there: a nested call
-    // (constructions included), resolved alone, OwnTypeSteps' call row; then an anonymous function, bound with no expected Type (10.2.1:
-    // a typed one's fallback is its Concrete Closure Type; an untyped one has none and fails there, 14.9.2 step 4), a row no call has,
-    // since a body binds no slot (10.5.4). No other waiting part has an own Type (10.2.1, 6.5.2, 10.5.3): `null`, an empty literal, a Case
-    // and a reference that needs S are checked at the Type these rows fix (step 3) or bound at none, or resting on a failed join
-    // (BindWaitedSources).
+    // SPEC 10.5.1, 10.2.1, 7.7.1, 4.3.1 (R7-M221): the kinds of the waiting parts that take their own Types (OwnType) at a join's
+    // position where its literals' defaults form none (at a whole's place, the first row beside them too: DefaultsType), in 10.5.1's
+    // order, each row only where the rows before it hold no part there: a nested call (constructions included), resolved alone,
+    // OwnTypeSteps' call row; then an anonymous function, bound with no expected Type (10.2.1: a typed one's fallback is its Concrete
+    // Closure Type; an untyped one has none and fails there, 14.9.2 step 4), a row no call has, since a body binds no slot (10.5.4). No
+    // other waiting part has an own Type (10.2.1, 6.5.2, 10.5.3): `null`, an empty literal, a Case and a reference that needs S are
+    // checked at the Type these rows fix (step 3) or bound at none, or resting on a failed join (BindWaitedSources).
     private static readonly PartKind[] JoinOwnTypeRows = [PartKind.Call, PartKind.Function];
 
     // SPEC 10.2.1 (PLAN G924, the owner's O-341 (a)): the Type a part that no expected Type reaches takes for the selected candidate of
@@ -307,10 +309,10 @@ public sealed partial class Binding
     // SPEC 10.5.1, 14.9.2 steps 2-3 (R7-M221): whether a part is at a classified position, where each source is classified "as that
     // argument would be" (10.5.1) and a part checked against the expected Type is recorded by its producer and awaits the Type its decider
     // fixes: under a call's argument probe (UnderArgumentProbe) the call's, and at a source position of a result target that decides later
-    // (DecidesLater: it collects its sources without a Target Result Type) that target's step-2 Type, at which its step 3 binds the part
-    // (BindStepThree). Its result target is DeciderReadsParts'. Elsewhere, a collecting literal's own element included, no form is
-    // classified.
-    private bool AtClassifiedPosition(Koto part) => this.UnderArgumentProbe(part) || this.DeciderReadsParts(part, out _);
+    // (DecidesLater: it collects its sources without a Target Result Type) that target's step-2 Type, at which its step 3 binds the
+    // part (BindStepThree); and at an element, key or value place of a collecting literal's root, which reads its parts (SPEC 4.3.1),
+    // the Type its places form. A whole literal there waits whole (WaitsAsWhole). Its decider is DecidedLater's.
+    private bool AtClassifiedPosition(Koto part) => this.UnderArgumentProbe(part) || this.DecidedLater(part);
 
     // SPEC 10.5.1, 14.9.2: whether a join is a Literal or waiting control-flow part under the argument probe, or nested in one, so that
     // its call decides the Type its literal sources take (DecidedLater).

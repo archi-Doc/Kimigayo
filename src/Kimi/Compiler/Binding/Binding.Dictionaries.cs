@@ -10,10 +10,16 @@ public sealed partial class Binding
 
     private BoundType? BindDictionaryLiteral(DictionaryLiteralKoto literal, BindingScope scope, BoundType? expected)
     {
+        if (expected is null && this.WaitsAsWhole(literal, scope))
+        {
+            return null; // SPEC 4.3.1 Places: a whole at a classified position waits, its keys and values bound on their own.
+        }
+
         // SPEC 4.3.1, 15.3.6 (PLAN G1379, B's ruling 1): an expected Dictionary Type states the key and value places' fixed Origins
-        // (StatedPlaceType), as an array literal's expected element Type does; an independent literal's Types state none.
+        // (StatedPlaceType), as an array literal's expected element Type does; an independent literal's Types state none. Without a
+        // Dictionary expectation the literal is a whole's root, whose key and value places form its Dictionary Type (RootType, 12.4.3).
         var stated = expected is { Kind: BoundTypeKind.Dictionary, Components.Count: 2 } ? expected : null;
-        if ((stated ?? this.IndependentDictionaryType(literal, scope)) is not { } place)
+        if ((stated ?? this.RootType(literal, scope)) is not { } place)
         {
             return null;
         }
@@ -71,59 +77,6 @@ public sealed partial class Binding
         }
 
         return Complete(literal, complete ? this.types.Intern(BoundTypeKind.Dictionary, expected.Symbol, SemanticsKind.Owner, [key ?? expected.Components[0], value ?? expected.Components[1]]) : null);
-    }
-
-    // SPEC 4.3, 12.4.3: without a Dictionary expectation, the key and value Types its entries establish, as for an array literal's
-    // element Type (BindIndependentArrayLiteral); null when the literal waits for its position's Type or fails.
-    private BoundType? IndependentDictionaryType(DictionaryLiteralKoto literal, BindingScope scope)
-    {
-        BoundType? inferredKey = null;
-        BoundType? inferredValue = null;
-        BoundType? keyDefault = null;
-        BoundType? valueDefault = null;
-        var collecting = this.collectingElements;
-        this.collectingElements = literal;
-        var inferred = true;
-        for (var i = 0; i < literal.Entries.Count; i++)
-        {
-            inferred &= this.CollectLiteralElementEvidence(literal.Entries[i].Key, scope, ref inferredKey, ref keyDefault);
-            inferred &= this.CollectLiteralElementEvidence(literal.Entries[i].Value, scope, ref inferredValue, ref valueDefault);
-        }
-
-        this.collectingElements = collecting;
-        if (inferred && (inferredKey is null || inferredValue is null) && this.DecidedLater(literal))
-        {
-            return Complete(literal, null); // SPEC 14.9.2 step 3, 4.3: a key or value Type only literals supply waits for its position's.
-        }
-
-        // Without an established Type, or when a part failed (SPEC 23.1.2: the others are still bound), the waiting parts default.
-        for (var i = 0; i < literal.Entries.Count; i++)
-        {
-            if (!inferred || inferredKey is null)
-            {
-                this.DefaultWaitingPart(literal.Entries[i].Key, ref keyDefault);
-            }
-
-            if (!inferred || inferredValue is null)
-            {
-                this.DefaultWaitingPart(literal.Entries[i].Value, ref valueDefault);
-            }
-        }
-
-        if (!inferred)
-        {
-            return Complete(literal, null);
-        }
-
-        inferredKey ??= keyDefault;
-        inferredValue ??= valueDefault;
-        if (inferredKey is null || inferredValue is null)
-        {
-            return this.Fail(literal, BindingFailure.MissingType, true);
-        }
-
-        var dictionary = this.Library.GetSymbol(KimiDeclarationId.Dictionary);
-        return this.types.Intern(BoundTypeKind.Dictionary, dictionary, SemanticsKind.Owner, [inferredKey, inferredValue]);
     }
 
     private bool TryDictionaryLiteralKey(Koto syntax, BoundType type, BindingScope scope, out PatternLiteral literal)
