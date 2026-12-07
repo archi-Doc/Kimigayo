@@ -26,15 +26,18 @@ function Get-KimiTestAlternatives([string] $Pattern, [switch] $Method) {
 # The common compiler checks every Unit test selection includes (docs/dev/VERIFICATION.md, verification scope).
 $KimiCommonTestClasses = @('XunitTest.ArchitectureRulesTest')
 
-function Join-KimiCommonTestSelections([string[]] $Selection, [switch] $Method) {
-    # Class selections are ORed, method selections are ORed and the two groups intersect, so the common classes
-    # join each nonempty group (methods as Class.*) to remain a union with the caller's selection.
-    if ($Selection.Count -eq 0) { return }
-    $Selection
-    foreach ($common in $KimiCommonTestClasses) {
-        $pattern = if ($Method) { "$common.*" } else { $common }
-        if ($Selection -notcontains $pattern) { $pattern }
+function Join-KimiCommonTestSelections([string[]] $Class, [string[]] $Method, [string] $TestPurpose) {
+    # A Unit run's class and method groups. Class selections are ORed, method selections are ORed and the two groups intersect,
+    # so the common classes join each nonempty group (methods as Class.*) to remain a union with the caller's selection. A run
+    # selecting nothing, neither tests nor a purpose, runs the common classes alone: every Unit run executes tests.
+    if ($Class.Count + $Method.Count -eq 0 -and $TestPurpose -eq 'All') { $Class = $KimiCommonTestClasses }
+    $join = {
+        param([string[]] $Selection, [string] $Suffix)
+        if ($Selection.Count -eq 0) { return }
+        $Selection
+        foreach ($common in $KimiCommonTestClasses) { if ($Selection -notcontains "$common$Suffix") { "$common$Suffix" } }
     }
+    return [pscustomobject]@{ Class = @(& $join $Class ''); Method = @(& $join $Method '.*') }
 }
 
 # The cases a run recorded, the test nodes of its per-test results (-result-xml); a run without a result file recorded none.
