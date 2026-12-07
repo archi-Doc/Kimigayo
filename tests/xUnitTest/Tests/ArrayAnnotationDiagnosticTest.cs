@@ -11,6 +11,9 @@ namespace XunitTest;
 /// <summary>Written holes are inference requests, not unresolved identifier names.</summary>
 public class ArrayAnnotationDiagnosticTest(ITestOutputHelper output)
 {
+    private const string Twin = "c: bool, a: i64, b: i32, n: ref/i32";
+    private const string TypedJoin = "c: bool, p: [2 of i32], q: [3 of i32], d: Array<i32>, e: Array<i32>";
+
     [Theory]
     [InlineData("let values: [_ of _] = []", "_", "no element Type", "[]")]
     [InlineData("let values: [_ of [_ of i32]] = []", "_", "no fixed-array length", "[]")]
@@ -66,6 +69,31 @@ public class ArrayAnnotationDiagnosticTest(ITestOutputHelper output)
         Assert.DoesNotContain(TestDiagnostics.Of(c), static x => x.Severity == DiagnosticSeverity.Error);
     }
 
+    // R7-I2 e2 (design-e2.md r1.0 §4.1, r1.1-3, r1.1-4): the I twins (artifacts/units/r7-i2e/twins/e2-*), each with its records' codes
+    // and sites (line:column in the twin's function). A written skeleton's miss is recorded once by the root (RecordAgainst); a hole the
+    // initializer leaves without evidence is its own record, the parts resting on it (SPEC 4.3.1, 23.1.2).
+    [Theory]
+    [InlineData(Twin, "let r: [_ of _] = []", "ArrayAnnotationInference_Kd@2:18")] // e2-i1
+    [InlineData(Twin, "let r: [_ of [_ of _]] = [[1], [2, 3]]", "ArrayAnnotationInference_Kd@2:36")] // e2-i2
+    [InlineData(Twin, "let r: [_ of [_ of i32]] = []", "ArrayAnnotationInference_Kd@2:19")] // e2-i3
+    [InlineData(Twin, "let d = [1, 2]\n    let r: [_ of i32] = d@move", "ArrayAnnotationInference_Kd@3:25")] // e2-i4
+    [InlineData(Twin, "let r: [_ of _] = if c => [1] else => [2, 3]", "ArrayAnnotationInference_Kd@2:43")] // e2-j1
+    [InlineData(Twin, "let r: [_ of _] = if c => [] else => []", "ArrayAnnotationInference_Kd@2:18")] // e2-e1
+    [InlineData(Twin, "let r: [_ of [2 of i32]] = [[1], [2]]", "TypeMismatch_Kd@2:33 TypeMismatch_Kd@2:38")] // e2-f1
+    // I2D2-60 item 3 (S-WL option (2)): a written length's miss is SPEC 12.3.1's record at the part, dev's code and site.
+    [InlineData(Twin, "let row: [1 of _] = [1, 2]", "TypeMismatch_Kd@2:25")] // e2-wl1
+    [InlineData(Twin, "let matrix: [2 of [1 of _]] = [[2, 3], [1]]", "TypeMismatch_Kd@2:36")] // e2-wl2
+    // I2D2-49 item 8 (S-J option (1), class 2 counted): a join of typed sources holds no whole, so its Type is 14.9.2 step 2's and its
+    // failure its own record at the join (dev: LengthConflict at `q`; FixedArrayRequired at `d@move`).
+    [InlineData(TypedJoin, "let r: [_ of _] = if c => p else => q", "TypeMismatch_Kd@2:23")]
+    [InlineData(TypedJoin, "let r: [_ of _] = if c => d@move else => e@move", "ArrayAnnotationInference_Kd@2:23")]
+    public void HoleTwinsKeepTheirRecords(string parameters, string declaration, string records)
+    {
+        var source = $"func f({parameters}) -> i64\n    {declaration}\n    return 0\n";
+        var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
+        Assert.Equal(records, string.Join(' ', CompilationTestHelper.BindingErrors(c).Select(x => $"{x.Code}@{Position(source, x.Span.Start)}").Order(StringComparer.Ordinal)));
+    }
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmFailureRecordingAllocatesNothing()
@@ -74,4 +102,6 @@ public class ArrayAnnotationDiagnosticTest(ITestOutputHelper output)
         Assert.False(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
     }
+
+    private static string Position(string source, int start) => $"{source.AsSpan(0, start).Count('\n') + 1}:{start - source.LastIndexOf('\n', start - 1)}";
 }

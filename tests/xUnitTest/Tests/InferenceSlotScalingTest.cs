@@ -479,16 +479,32 @@ public class InferenceSlotScalingTest
         return $"{head}    return {argument}\n()";
     }
 
-    private static long[] ColdBytes(string workload, int[] calls)
+    private static long[] ColdBytes(string workload, int[] calls) => ColdBytes(n => CallWorkload(workload, n), calls);
+
+    // A first Bind's bytes for each size's program.
+    private static long[] ColdBytes(Func<int, string> source, int[] sizes)
     {
-        var compilations = new Compilation[calls.Length];
-        var bytes = AllocationMeasurement.MeasureSeries(calls.Length, i =>
+        var compilations = new Compilation[sizes.Length];
+        var bytes = AllocationMeasurement.MeasureSeries(sizes.Length, i =>
         {
-            var c = compilations[i] = CompilationTestHelper.Parse(CallWorkload(workload, calls[i]));
+            var c = compilations[i] = CompilationTestHelper.Parse(source(sizes[i]));
             return () => c.Bind();
         });
         Assert.All(compilations, static c => Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c)));
         return bytes;
+    }
+
+    // R7-I2 e2 (N4): a declaration's collecting root under a written skeleton: `width`, n elements that are joins holding wholes; `depth`,
+    // n nested levels around one join.
+    private static string CollectingRoot(string form, int n)
+    {
+        var declaration = form == "width"
+            ? "let r: [_ of _] = [" + string.Join(", ", Enumerable.Range(0, n).Select(static i => $"if c => (a, {i}) else => ({i}, a)")) + "]"
+            : "let r: " + string.Concat(Enumerable.Repeat("[_ of ", n)) + "_" + new string(']', n) + " = " + new string('[', n) + "if c => a else => 1" + new string(']', n);
+        return $"func k(c: bool, a: i32) -> i32
+    {declaration}
+    return 0
+";
     }
 
     private static Compilation Bound(string source)
@@ -549,6 +565,20 @@ public class InferenceSlotScalingTest
             Assert.True(doubling[0] < doubling[1] && MirBorrowsTest.Grows(doubling, 3), $"bytes {string.Join(", ", doubling)}");
             var span = ColdBytes(workload, [32, 128, 512]);
             Assert.True(span[0] < span[1] && MirBorrowsTest.Grows(span, 6), $"bytes {string.Join(", ", span)}");
+        }
+
+        // R7-I2 e2 (design-e2.md r1.1-2 N4; I2D2-53 item 6): a declaration's collecting root under a written skeleton, its first Bind's
+        // allocation linear as the rows above define it (three sizes, each double, within factor 3): `width` (128 to 512 joins holding
+        // wholes, each judged by FormRoot's JudgeHeld and met at the root's places, the written level read once) and `depth` (8 to 32
+        // nested levels: one FormPlaces and one written level row per level). No public counter reads the join walks (PLAN G335), so
+        // bytes are the pin; the rows also hold on e1's head before e2.
+        [Theory]
+        [InlineData("width")]
+        [InlineData("depth")]
+        public void AColdBindOfACollectingRootIsLinear(string form)
+        {
+            var doubling = ColdBytes(n => CollectingRoot(form, n), form == "width" ? [128, 256, 512] : [8, 16, 32]);
+            Assert.True(doubling[0] < doubling[1] && MirBorrowsTest.Grows(doubling, 3), $"bytes {string.Join(", ", doubling)}");
         }
     }
 }

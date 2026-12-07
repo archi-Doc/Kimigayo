@@ -90,6 +90,29 @@ public class ArrayAnnotationHoleTest
         Assert.Equal(source.Replace(" else", "\nelse", StringComparison.Ordinal), variable.ToString());
     }
 
+    // R7-I2 e2 (design-e2.md r1.0 §4.1, r1.1-3): the V twins (artifacts/units/r7-i2e/twins/e2-*): each hole reads its place in the
+    // initializer's Type (SPEC 4.3.1), so the program is accepted with the local's Type. e2-v2 and e2-nv are class 3 fixed by e2 (e2-v2:
+    // the walk's TypeMismatch_Kd at `[3, 4]` goes with the walk, the root reads e1's fill row; e2-nv: Element at `_` before).
+    [Theory]
+    [InlineData("let r: [_ of _] = [[1], [2, 3]]", "[2 of Array<i32>]")] // e2-v1
+    [InlineData("let r: [_ of _] = [[2 of 1], [3, 4]]", "[2 of [2 of i32]]")] // e2-v2
+    [InlineData("let r: [_ of [_ of f32]] = [[1.0, 2.0], [3.0, 4.0]]", "[2 of [2 of f32]]")] // e2-v3
+    [InlineData("let r: [_ of i64] = zeros()", "[3 of i64]")] // e2-v4 (S5: a written part reaches the callee)
+    [InlineData("let r: [_ of _] = [n, 1]", "[2 of i32]")] // e2-n1
+    [InlineData("let r: [_ of _] = [n, b]", "[2 of i32]")] // e2-n2
+    [InlineData("let r: [_ of _] = [n, n]", "[2 of ref/i32]")] // e2-n3
+    [InlineData("let r: [_ of _] = [(return 1)]", "[1 of Never]")] // e2-nv
+    [InlineData("let r: [_ of _] = if c => [1] else => [b]", "[1 of i32]")] // e2-j2
+    [InlineData("let r: [_ of _] = [a@ref, a@ref]", "[2 of ref/i64]")] // e2-r1
+    public void HoleTwinsTakeTheirPlacesTypes(string declaration, string type)
+    {
+        var source = "func zeros<T>() -> [3 of T]\n    T is PrimitiveInteger\n    return [3 of 0]\nfunc f(c: bool, a: i64, b: i32, n: ref/i32) -> i64\n    " + declaration + "\n    return 0\n";
+        var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
+        Assert.Empty(CompilationTestHelper.BindingErrors(c));
+        var variable = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "r");
+        Assert.Equal(type, variable.TypeKoto!.TypeOf()!.ToString());
+    }
+
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData("let value: u8 = 2\nlet values: [_ of [_ of _]] = [[1], [value]]")]
