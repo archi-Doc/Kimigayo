@@ -391,6 +391,17 @@ public sealed partial class Binding
                 // Role 0, "declaration": the base a sealed, inaccessible or uncovered base clause judged (ValidateBaseDeclaration, SPEC 6.2.2).
                 node.ReportIn(store, problem.Requirement, problem.Code, related: [("declaration", this.compilation.SyntaxOf(judged.Site), "base declaration")], condition: problem.Condition);
                 break;
+            case BindingFailure.InvalidTypeFormation when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 }] or [{ Kind: ProblemFactKind.Instance }]:
+                // A Loan<T> whose T is no borrow Type (UnformedLoan, SPEC 15.3.5): role 1, "argument", at a written occurrence (BindConstructedType),
+                // or the Instance an inferred construction formed (PublishSelected), read here and not shown: the record stays at the occurrence or
+                // the construction, with the formation condition as its note.
+                node.ReportIn(
+                    store,
+                    problem.Requirement,
+                    problem.Code,
+                    note: "Loan<T> keeps the dependency of a borrow value, so T must be a complete ref, uniq, objref or objuniq borrow Type",
+                    condition: problem.Condition);
+                break;
             case BindingFailure.Capture or BindingFailure.TransferRequired or BindingFailure.InvalidAssignment or BindingFailure.Duplicate
                 when this.FactOf(index, ProblemFactKind.Span) is not null && this.FactOf(index, ProblemFactKind.Reason) is not null:
                 // A capture record (RecordCapture), ahead of these requirements' other rows: no other recorder of the four records a Span,

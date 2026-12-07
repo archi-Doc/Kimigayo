@@ -52,6 +52,8 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string JoinPositions = "func pt(p: (i32, i32)) -> i32 => p.0\nfunc pn(p: ((i32, i32), i32)) -> i32 => p.1\nfunc pr(p: (ref/i32 during a, i32)) -> i32 => p.1\nfunc pu(p: (uniq/i32 during a, i32)) -> i32 => p.1\nfunc gr<T>(p: (ref/T during a, i32)) -> i32 => p.1\nfunc gu<T>(p: (uniq/T during a, i32)) -> i32 => p.1\nfunc p2<T>(x: (T, T)) -> i32 => 0\nfunc fdt(p: (Dictionary<i32, i32>, i32)) -> i32 => p.1\nfunc pick(p: (ref/i32 during a, i32)) -> ref/i32 during a => p.0\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32, r: ref/i64, s: ref/i64, u: uniq/i32, w: uniq/i32, o: Option<i32>) -> i32\n";
 
+    private const string SpecRecord = "func inspectRecord(record: ref/(i64, ref/[2 of i32] during a)) -> i32 => 0\nfunc k(ready: bool) -> i32\n";
+
     private const string HandleJoins = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\n    public func read(self: objref/Self) -> i32 => self.v\nfunc firstO(p: (objref/Box during a, i32)) -> objref/Box during a => p.0\nfunc lookO(p: (objref/Box during a, i32)) -> i32 => p.1\nfunc f(c: bool) -> i32\n";
 
     private const string CallbackJoins = "func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc mkAny<U>() -> U => $abort(\"any\")\nfunc run<T>(f: (T) -> i32, s: T) -> i32 => 0\nfunc k(a: ref/i32, w: ref/(ref/i32 during b), v: ref/(ref/i32 during a), c: bool, d: bool) -> i32\n";
@@ -506,6 +508,15 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G924p8", "j19n", JoinPositions + "    return pn(if c => ((n, m), 1) else => ((m, n), 2))\n", "", Explicit = true)] // V by the j20n sentences (label-p7a.md); owed to AF-2 phase 8: a typed Tuple literal part at a fixed parameter is still fitted whole (BU-43).
     [InlineData("G814-V", "j20", "func fw(p: ((ref/i32 during a, ref/i32 during a), i32)) -> bool => true\nfunc fw(p: (ref/(ref/i32 during a, ref/i32 during a) during b, i32)) -> i32 => 0\n" + JoinPositions + "    let q2 = (n, m)\n    let q = fw(if c => ((n, m), 1) else => (q2, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fw(if c => ((n, m), 1) else => (q2, 2))")]
     [InlineData("guard", "j20n", "func fta(p: (Array<i32>, i32)) -> i32 => p.1\n" + JoinPositions + "    return fta(if c => ([n], 1) else => ([m], 2))\n", "")] // SPEC 10.5.1 ¶2, 4.3.1 ¶1: each element is fitted at the candidate's element Type (supersedes BU-43's typed-whole part here; label-p7a.md).
+    // SPEC 10.2 row 2, 4.3.1, 3.6 (R7-I2 d2 H8): a waiting aggregate at a `ref/U` position inside a join's sources is the owner temporary
+    // of U, so the borrowed candidate applies too (j20d ties, as j20). A candidate only it makes applicable borrows a source's temporary,
+    // which ends with the source (SPEC 3.6's inspectRecord: s36j; s36a, one temporary through the call, is valid): A5's record after
+    // selection, or BU-156's located interim at a source that misfits by Origins alone (j20s-l, s36j's second source; PLAN G1838 moves
+    // them to A5's).
+    [InlineData("R7-I2 d2 H8", "j20d", "func fv(p: ((i32, i32), i32)) -> bool => true\nfunc fv(p: (ref/(i32, i32) during b, i32)) -> i32 => 0\n" + JoinPositions + "    let q2 = (v, v)\n    let q = fv(if c => ((v, 1), 1) else => (q2, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fv(if c => ((v, 1), 1) else => (q2, 2))")]
+    [InlineData("R7-I2 d2 H8", "j20s-l", "func fvs(p: (ref/(i32, i32) during b, i32)) -> i32 => p.1\n" + JoinPositions + "    let q2 = (v, v)\n    return fvs(if c => ((v, 1), 1) else => (q2, 2))\n", "Unsupported_Kd: return fvs(if c => ((v, 1), 1) else => (q2, 2))")]
+    [InlineData("R7-I2 d2 H8", "s36j", SpecRecord + "    return inspectRecord(if ready => (1, [2 of 1]) else => (2, [2 of 2]))\n", "ComparisonLoanConflict_Kd: return inspectRecord(if ready => (1, [2 of 1]) else => (2, [2 of 2])) | Unsupported_Kd: return inspectRecord(if ready => (1, [2 of 1]) else => (2, [2 of 2]))")]
+    [InlineData("R7-I2 d2 H8", "s36a", SpecRecord + "    return inspectRecord((1, if ready => [2 of 1] else => [2 of 2]))\n", "")]
     // SPEC 14.9.2 step 2 (PLAN G729, finding I1): a position holding literals beside safe reference layers over a read Type has that Type,
     // the references value-read, as a join's own sources do (BesideLiterals): no temporary, at a call (j21, j22 the overload it decides, j24
     // nested, j25 with no Loan after the call) and at a let (j23; j23n its twin, the position's i32 at bool).

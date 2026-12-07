@@ -44,7 +44,7 @@ public class UnreachableOwnershipTest
     [InlineData("func f(x: i32)\n    loop => return\n    let y = x\nf(1)")]
     [InlineData("func f()\n    var x = \"s\"\n    return\n    x = \"new\"\n    Console.writeLine(x)\nf()")]
     [InlineData("var x = 1\nloop\n    x = 2\nlet y = x")]
-    [InlineData("var x = 1\nloop\n    x++\nlet y = x")]
+    [InlineData("var x = 1\nloop\n    x += 1\nlet y = x")]
     [InlineData("func f() => ()\nvar x = 1\nloop\n    f()\nlet y = x")]
     [InlineData("var x = 1\nloop\n    defer => ()\nlet y = x")]
     public void DeadLocalUsesAreAccepted(string source)

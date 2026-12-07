@@ -321,12 +321,12 @@ public sealed partial class MirBuildTest
     }
 
     // SPEC 3.8, 14.10.3 (DECISIONS R4-M62): where only the checks continue, any acquisition takes the Never value as it is (a comparison's
-    // borrow, a tuple operator's leaves, R5-M75), an increment's one is of the old value's Type, and a rejected node of Type Never keeps
-    // its Opaque value: each body validates.
+    // borrow, a tuple operator's leaves, R5-M75), an update of an element whose index diverges is at the element's Type (R5-M159),
+    // and a rejected node of Type Never keeps its Opaque value: each body validates.
     [Theory]
     [InlineData("func f() -> bool\n    let s = \"a\"\n    return s == (return false)\n")]
     [InlineData("func f(b: (string, i32)) -> bool\n    return (return false) < b\n")]
-    [InlineData("func f() -> i32\n    var a: [1 of i32] = [0]\n    ++a[(return 42)]\n    return 0\n")]
+    [InlineData("func f() -> i32\n    var a: [1 of i32] = [0]\n    a[(return 42)] += 1\n    return 0\n")]
     [InlineData("func f() -> i32\n    return true\n")]
     public void TheNeverValueValidatesWhereOnlyTheChecksContinue(string source) => _ = Body(source, "f");
 

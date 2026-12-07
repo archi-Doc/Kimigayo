@@ -128,6 +128,11 @@ public sealed partial class Binding
         // each entry then judged under it. Null where the case has no value: the source itself is unproven (PLAN G1667).
         internal BoundOrigin? SplitValue(BoundOrigin source)
         {
+            if (this.OwnFixed(source))
+            {
+                return binding.RegionValue(source, ~this.condition & this.mask).Value; // R7-M256 (amended): its value in the Close's case.
+            }
+
             var start = this.entries.Count;
             var value = (this.Carried(source) ? this.CarriedReading(source, this.condition) : null) switch
             {
@@ -227,6 +232,11 @@ public sealed partial class Binding
 
         // Whether `source` is a region the body carries (CarriedWalk's set), read as its candidate (CarriedReading).
         private bool Carried(BoundOrigin source) => IsLocalRegion(source) && this.carried.Contains(source);
+
+        // R7-M256 (amended; SPEC 15.3.6, 15.4.4): whether `origin` is a call's region of this body fixed at its call (FixedAtCall), equated
+        // with its value in each case as a carried region is (Equate, ValueEdge: its upper bounds are its call's); in a nested body it keeps
+        // R7-M225's reading (its sources at a longer end, no premise at a shorter one).
+        private bool OwnFixed(BoundOrigin origin) => binding.FixedAtCall(origin) && !EnclosingAtom(origin, this.body);
 
         // A carried region's candidate in the case of the borrows `k` (SPEC 15.3.6, 15.6.5; t4d-j3 (s2)): its entries appended to `entries`
         // (CandidateEntries at `~k & mask`; the caller removes its range) and its reading, or null, appending none, where the gate fails
@@ -347,7 +357,7 @@ public sealed partial class Binding
         // G936's J2), so the value is not read here.
         private BoundOrigin? Value(BoundOrigin origin)
         {
-            if (!RegionVariable(origin) || binding.RegionValue(origin, 0).Value is not { } value || binding.FormingCallRegion(value))
+            if ((!RegionVariable(origin) && !this.OwnFixed(origin)) || binding.RegionValue(origin, 0).Value is not { } value || binding.FormingCallRegion(value))
             {
                 return null;
             }
@@ -367,7 +377,7 @@ public sealed partial class Binding
             work.Clear();
             for (var node = from; node < closure.NodeCount; node++)
             {
-                if (closure.Origin(node) is { } origin && this.carried.Contains(origin))
+                if (closure.Origin(node) is { } origin && (this.carried.Contains(origin) || this.OwnFixed(origin)))
                 {
                     work.Add(origin);
                 }

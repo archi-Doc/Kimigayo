@@ -881,11 +881,15 @@ public sealed partial class MirBorrowsTest
                 public var fns: Array<() -> i32> = [func [] () => 3]
                 public var oc: obj/((i32) -> i32) = Kimi.Intrinsics.makeObj<(i32) -> i32>(func [] (k: i32) => k)
                 public var rcf: rc/((i32) -> i32) = Kimi.Intrinsics.makeRc<(i32) -> i32>(func [] (k: i32) => k)
-                public var exs = [(func [] (k: i32) => func [var k] () -> i32 => ++k)(0)]
+                public var exs = [(func [] (k: i32) => func [var k] () -> i32 => take(k@uniq) + 1)(0)]
                 public func inspect<T>(value: ref/T) => ()
                 public func touch(value: uniq/i32) => ()
                 public func takes(value: ref/i32) => ()
                 public func keep(value: ref/i32 during a) -> ref/i32 during a => value
+                public func take(n: uniq/i32) -> i32
+                    let old = n@follow
+                    n@follow += 1
+                    return old
                 public func parenthesized()
                     let c = (counter).view()
                     inspect(c)

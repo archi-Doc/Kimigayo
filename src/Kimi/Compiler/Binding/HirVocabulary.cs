@@ -60,7 +60,7 @@ internal enum HirOp : byte
     Borrow, // @ref, @uniq, @objref, @objuniq, @raw.
     Convert, // A numeric, pointer, wrap, bits, object upcast or case-adaptation conversion, or one of a Never operand.
     Assign,
-    CompoundAssign, // op=, ++ and --.
+    CompoundAssign, // op=.
     Aggregate, // A tuple, an array or an enum Case value.
     Closure,
     RuntimeTypeTest,

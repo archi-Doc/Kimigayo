@@ -133,14 +133,6 @@ public class CopyPropertyEmissionTest
     }
 
     [Theory]
-    [InlineData("++m.level", 4, 4)]
-    [InlineData("m.level++", 3, 4)]
-    [InlineData("--m.level", 2, 2)]
-    [InlineData("m.level--", 3, 2)]
-    public void IncrementCallsIndependentOperations(string expression, int value, int final)
-        => ScalarEmissionTest.EmitFixture("CopyPropertyIncrement" + value + final, Meter + $"var m = Meter.init()\nlet result = {expression}\nrequire result == {value} and m.level == {final} else => $abort(\"increment\")", "get\nset\nget\n");
-
-    [Theory]
     [InlineData("let m = Meter.init()\nm.level = 2")]
     [InlineData("var m = Meter.init()\nlet edit = m.level@uniq")]
     [InlineData("let m = Meter.init()\nlet view = m.level@ref\n_ = view + 1")]
@@ -155,7 +147,6 @@ public class CopyPropertyEmissionTest
     [Theory]
     [InlineData("s.point.x = 9")]
     [InlineData("s.point.x += 9")]
-    [InlineData("++s.point.x")]
     [InlineData("let edit = s.point.x@uniq")]
     [InlineData("s.point.update()")]
     public void RejectsWritesIntoGetterOwnedDescendants(string operation)

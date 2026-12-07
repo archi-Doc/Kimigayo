@@ -510,6 +510,7 @@ public sealed partial class Binding
 
                 // The solver's own failure: the first bound, a member's position or a declared clause, that no solution satisfies.
                 inference.Source = default;
+                this.CollectDeclaredRelations(inference, null);
                 if (!this.SolveCallOriginInference(inference, origins, inputs, [], null))
                 {
                     this.contractFailure = inference.Failure;

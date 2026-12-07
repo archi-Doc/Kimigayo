@@ -125,17 +125,15 @@ internal sealed partial class MirBuilder
     // failure (rule W) and is not built, whether or not the failed target has a Type (an access-refused stored destination keeps its
     // Types, R7-M151): Binding decides no taking for a consumer with failure causes but a bare one (DECISIONS R4-M145 C2, BU-27), so a
     // Closure's receiver counts none of a capture's takes there; the write's own operation still counts, by its form (Binding.UseOf).
-    private void DerivedWrite(Koto node, MirPlace destination)
+    private void DerivedWrite(BinaryKoto node, MirPlace destination)
     {
-        if (node is BinaryKoto { Right: { } right })
+        var right = node.Right;
+        var place = HirTables.AdjustOf(right).Acquire == HirAcquire.Temporary ? this.Value(right) : this.Place(right);
+        this.ClearUses();
+        this.Part(right, place);
+        if (this.uses.Count > 0)
         {
-            var place = HirTables.AdjustOf(right).Acquire == HirAcquire.Temporary ? this.Value(right) : this.Place(right);
-            this.ClearUses();
-            this.Part(right, place);
-            if (this.uses.Count > 0)
-            {
-                this.Derived(right, this.OpaqueTemp(this.body.TypeOf(place), right), Completes(right));
-            }
+            this.Derived(right, this.OpaqueTemp(this.body.TypeOf(place), right), Completes(right));
         }
 
         this.TargetUses(node, Designated(Child(node)));

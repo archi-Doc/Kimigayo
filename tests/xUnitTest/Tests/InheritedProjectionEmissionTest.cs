@@ -21,7 +21,7 @@ public class InheritedProjectionEmissionTest
         """;
 
     [Theory]
-    [InlineData("Owned", "var x = Leaf.init()\nx.item += 2\nx.small++\nrequire x.item == 5 and x.small == 3 and x.extra == 7 else => $abort(\"owned\")")]
+    [InlineData("Owned", "var x = Leaf.init()\nx.item += 2\nx.small += 1\nrequire x.item == 5 and x.small == 3 and x.extra == 7 else => $abort(\"owned\")")]
     [InlineData("Borrowed", "func change(x: uniq/Leaf)\n    x.item += 2\n    x.extra = 9\nfunc read(x: ref/Leaf) -> i64 => x.item\nvar x = Leaf.init()\nchange(x@uniq)\nrequire read(x@ref) == 5 and x.extra == 9 else => $abort(\"borrowed\")")]
     [InlineData("Nested", "var x = (Leaf.init(), 12)\nx.0.item = 8\nrequire x.0.item == 8 and x.0.extra == 7 and x.1 == 12 else => $abort(\"nested\")")]
     [InlineData("Disjoint", "var x = Leaf.init()\nlet r = x.item@ref\nx.extra = 8\nrequire r == 3 and x.extra == 8 else => $abort(\"disjoint\")")]

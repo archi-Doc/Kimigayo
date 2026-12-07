@@ -81,7 +81,7 @@ public sealed partial class Binding
                 return CallPlan.Of(this, node) is { } call && Complete(call) && ByCase(call) && (call.TupleOperator
                     ? call is { ConformingType: not null, ArgumentOperations.Length: 2 } : ExpansionPlan.Of(this, node) is not null || call.Covers());
             case HirOp.Assign or HirOp.CompoundAssign:
-                var target = KotoHelper.UnwrapParentheses(node is BinaryKoto update ? update.Left : ((UnaryKoto)node).Operand);
+                var target = KotoHelper.UnwrapParentheses(((BinaryKoto)node).Left);
                 if (!Planned(this.PropertyCall(target, PropertyAccessorKind.Get), out var getter) ||
                     !Planned(this.PropertyCall(target, PropertyAccessorKind.Set), out var setter))
                 {
@@ -203,7 +203,7 @@ public sealed partial class Binding
     /// storage fact, not an Op decision (OpOf decides the Op): read by <see cref="HasFacts"/> (the operation test, the Name row) and by
     /// the publisher's keep rule. A read through a custom getter is the getter's call, a computed Property has no storage, and a name of
     /// another failed slot (a local, a parameter, a static) has no receiver: each stays an Error. So does, for now, an update's target (a
-    /// compound assignment's, an increment's or a decrement's, IsWriteTarget), a derived write as on dev: MirBuilder.Update builds an
+    /// compound assignment's, IsWriteTarget), a derived write as on dev: MirBuilder.Update builds an
     /// update only at its target's Type (a temporary limit; removed when MirBuilder.Update builds an update over a Field Place of no Type,
     /// its old value an undecided use at the Place; PLAN G1184's open issue).</summary>
     /// <param name="node">An evaluated node.</param>

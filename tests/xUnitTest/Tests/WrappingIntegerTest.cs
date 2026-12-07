@@ -168,7 +168,7 @@ public class WrappingIntegerTest
     {
         _ = width;
         var source = $"var a: Wrapping<{type}> = {maximum}\na += 1\nvar b: Wrapping<{type}> = {minimum}\nb -= 1\nvar c: Wrapping<{type}> = {maximum}\nc *= 2\n" +
-            $"let d: Wrapping<{type}> = {minimum}\nlet e = -d\nvar f: Wrapping<{type}> = {maximum}\nlet g = f++\nlet h = --f\nlet lowest: Wrapping<{type}> = {maximum}\nlet doubledMax = lowest + lowest\n" +
+            $"let d: Wrapping<{type}> = {minimum}\nlet e = -d\nvar f: Wrapping<{type}> = {maximum}\nlet g = f\nf += 1\nf -= 1\nlet h = f\nlet lowest: Wrapping<{type}> = {maximum}\nlet doubledMax = lowest + lowest\n" +
             $"if a == {minimum} and b == {maximum} and c == doubledMax and e == {(signed ? minimum : "0")} and g == {maximum} and f == {maximum} and h == {maximum} => Console.writeLine(\"ok\")\n" +
             $"let x: Wrapping<{type}> = 7\nvar y: Wrapping<{type}> = 2\n" +
             $"if x / y == 3 and x % y == 1 and (x << 1) == 14 and (x >> 1) == 3 and (x & y) == 2 and (x | y) == 7 and (x ^ y) == 5 and x > y and y < x and x >= x and y <= y and x != y and x@{type} == 7 and 7@{type}@Wrapping<{type}> == x => Console.writeLine(\"ok\")\n" +
@@ -222,7 +222,7 @@ public class WrappingIntegerTest
     {
         const string source = "struct Pair<T>\n    T is PrimitiveInteger\n    public let value: Wrapping<T>\n    public let tag: u8\n    public init(value: Wrapping<T>, tag: u8)\n        self.value = value\n        self.tag = tag\n" +
             "func twice(x: Wrapping<u16>) -> Wrapping<u16> => x * 2\n" +
-            "let p = Pair<u8>.init(250, 1)\nlet q = p.value + 10\nvar a: [2 of Wrapping<u8>] = [255, 1]\na[0] += 1\na[1]++\nlet x: Wrapping<u8> = 255\nlet y: Wrapping<i8> = -1\n" +
+            "let p = Pair<u8>.init(250, 1)\nlet q = p.value + 10\nvar a: [2 of Wrapping<u8>] = [255, 1]\na[0] += 1\na[1] += 1\nlet x: Wrapping<u8> = 255\nlet y: Wrapping<i8> = -1\n" +
             "if q == 4 and p.tag == 1 and a[0] == 0 and a[1] == 2 and twice(40000) == 14464 => Console.writeLine(\"\\(x) \\(y)\")";
         var ir = ScalarEmissionTest.EmitFixture("WrappingStorage", source, "255 -1\n");
         Assert.Contains("i16 @", ir); // twice passes and returns the i16 representation of u16.
@@ -277,7 +277,7 @@ public class WrappingIntegerTest
         const string source = "func scramble<T>(value: Wrapping<T>, key: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return -(value ^ key) * 31\n" +
             "func halve<T>(value: ref/Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return value >> 1\n" +
             "func same<T>(a: Wrapping<T>, b: Wrapping<T>) -> bool\n    T is PrimitiveInteger\n    return a == b and not (a < b) and a <= b\n" +
-            "func enter<T>(value: T) -> Wrapping<T>\n    T is PrimitiveInteger\n    var w = value@Wrapping<T>\n    w += 1\n    w++\n    return w - 1\n" +
+            "func enter<T>(value: T) -> Wrapping<T>\n    T is PrimitiveInteger\n    var w = value@Wrapping<T>\n    w += 1\n    w += 1\n    return w - 1\n" +
             "func leave<T>(value: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    let literal: Wrapping<T> = 127\n    let negated: Wrapping<T> = -(1)\n    if value == literal and negated == -(1) => return value@T\n    return (value / 1)@T\n" +
             "let a: Wrapping<u8> = 200\nlet b: Wrapping<i32> = -2147483648\n" +
             "if scramble(a, 3) == 107 and halve(a@ref) == 100 and same(a, a) and enter(255@u8) == 0 and leave(a) == 200 and scramble(b, 0) == -2147483648 and halve(b@ref) == -1073741824 and enter(2147483647) == -2147483648 => Console.writeLine(\"\\(scramble(a, 3)) \\(halve(b@ref))\")";
