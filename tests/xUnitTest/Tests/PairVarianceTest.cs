@@ -127,6 +127,21 @@ public sealed class PairVarianceTest
         Assert.Equal((LoanRequirement.None, binder, -1, (weakest, strongest)), (requirement.Unconditional, requirement.Binders.Next(0), requirement.Binders.Next(1), c.Binding.RequirementAt(slot, null)));
     }
 
+    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M<f>; PLAN G1801 (12)): a slot's Occurrence names where its declaration's storage names it, at
+    // every position Variance reads, a stored signature's included, where Requirement reads stored uses only: in every case where the
+    // position is at no pair slot (the first row), at the binder's slot where it is (the second).
+    [Theory]
+    [InlineData("struct H {a}\n    public let call: (ref/i32 during a) -> i32\n", true, -1)]
+    [InlineData("struct H<s/T> {a}\n    s is owner or ref\n    public let call: (s/T during a) -> i32\n", false, 0)]
+    public void ASlotsOccurrenceNamesTheCasesItsStorageNamesItIn(string declaration, bool everyCase, int binder)
+    {
+        var c = CompilationTestHelper.BindSuccess(declaration);
+        var slot = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.StructKoto>().Single().SymbolOf()!.Schema!.Origins[0];
+        Assert.Equal(
+            (LoanRequirement.None, everyCase, binder, -1),
+            (slot.Requirement.Unconditional, slot.Occurrence.Unconditional != LoanRequirement.None, slot.Occurrence.Binders.Next(0), slot.Occurrence.Binders.Next(binder + 1)));
+    }
+
     // SPEC 15.3.5 (DECISIONS BU-44): variance stays one per declaration, so every leaf and nested position counts toward it whatever
     // case an instance selects, and a Type's slot that is Phantom in every admitted case is invariant as Phantom: its covariant
     // shortening is unproven for a binder admitting no borrow (`s is owner`), a nested slot Phantom in its only case (`Inner<i32>`) or

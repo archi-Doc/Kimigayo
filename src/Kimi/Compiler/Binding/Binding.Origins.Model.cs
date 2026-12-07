@@ -307,6 +307,12 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
 
     public SlotRequirement Requirement { get; internal set; }
 
+    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M<f>; PLAN G1801 (12)): where the slot is named in its declaration's storage, at every position
+    // Variance reads (stored, in a stored signature, or unstored), as Requirement's representation: Unconditional above none where an
+    // occurrence exists in every case, and each pair binder whose slot an occurrence is. The fixed point's, reset with Requirement; read
+    // by OriginDeclarations' OriginArgumentOccurrence, so a published position reads the cases an instance's arguments select.
+    public SlotRequirement Occurrence { get; internal set; }
+
     // SPEC 15.3.5: a chain reaches the slot in a stored Function Type's signature, directly or through a nested Type's slot bound to it,
     // so a slot Phantom in every admitted case keeps its variance from storage (StoragePosition.Signature); the fixed point's, reset with
     // Variance.
@@ -316,19 +322,29 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
     // writer; whether it changed.
     internal bool Absorb(SlotRequirement use)
     {
-        var words = this.Requirement.Binders.Words;
-        var binders = this.Requirement.Binders.Union(use.Binders, ref words, out var added);
-        if (!added && use.Unconditional <= this.Requirement.Unconditional)
-        {
-            return false;
-        }
-
-        this.Requirement = new(use.Unconditional > this.Requirement.Unconditional ? use.Unconditional : this.Requirement.Unconditional, binders);
-        return true;
+        this.Requirement = Joined(this.Requirement, use, out var changed);
+        return changed;
     }
 
-    // Starts a pass of the requirement fixed point: no requirement, its binders' words cleared and kept (BinderSet.Cleared).
-    internal void ResetRequirement() => this.Requirement = new(LoanRequirement.None, this.Requirement.Binders.Cleared());
+    // Joins an occurrence into Occurrence as Absorb joins a use; whether it changed.
+    internal bool AbsorbOccurrence(SlotRequirement occurrence)
+    {
+        this.Occurrence = Joined(this.Occurrence, occurrence, out var changed);
+        return changed;
+    }
+
+    // Starts a pass of the requirement fixed point: no requirement and no occurrence, their binders' words cleared and kept
+    // (BinderSet.Cleared).
+    internal void ResetRequirement()
+        => (this.Requirement, this.Occurrence) = (new SlotRequirement(LoanRequirement.None, this.Requirement.Binders.Cleared()), new SlotRequirement(LoanRequirement.None, this.Occurrence.Binders.Cleared()));
+
+    private static SlotRequirement Joined(SlotRequirement into, SlotRequirement use, out bool changed)
+    {
+        var words = into.Binders.Words;
+        var binders = into.Binders.Union(use.Binders, ref words, out var added);
+        changed = added || use.Unconditional > into.Unconditional;
+        return changed ? new(use.Unconditional > into.Unconditional ? use.Unconditional : into.Unconditional, binders) : into;
+    }
 }
 
 /// <summary>Shared ordered generic and Origin binders for one declaration.</summary>
