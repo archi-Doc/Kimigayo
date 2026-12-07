@@ -350,7 +350,7 @@ public sealed partial class Binding
         var target = reference switch
         {
             SyntaxFormKoto { Akind: KotoKind.InferredCase } contextual when this.CaseAt(contextual, scope, result, out _) is { } member => new ConstructionTarget(member, result),
-            MemberAccessKoto { BoundSymbol.EnumCase: not null } qualified when HirTables.Symbol(qualified.Left) is { } enumeration =>
+            MemberAccessKoto qualified when HirTables.Symbol(qualified) is { EnumCase: not null } && HirTables.Symbol(qualified.Left) is { } enumeration =>
                 new ConstructionTarget(HirTables.Symbol(qualified)!, this.QualifiedEnumAt(qualified.Left, enumeration, result)),
             _ => default(ConstructionTarget?),
         };

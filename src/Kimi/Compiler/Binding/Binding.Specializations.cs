@@ -187,7 +187,7 @@ public sealed partial class Binding
     {
         foreach (var node in this.nodes)
         {
-            if (node is not FunctionKoto { IsSpecialization: true, BoundSymbol: { } symbol } function)
+            if (node is not FunctionKoto { IsSpecialization: true } function || HirTables.Symbol(function) is not { } symbol)
             {
                 continue;
             }
