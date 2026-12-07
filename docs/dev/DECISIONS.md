@@ -1107,6 +1107,9 @@ resumed by R4-M86 (2026-10-20).
     `wrap(identity)` reports the reference's `UnboundTypeArgument_Kd` even at `let o: Option<(i64) -> i64> = wrap(identity)`, while a
     payload's waits (`Option.Some(identity)` there is valid).
   - Amended by R7-M18 (R7-I2-core's store): U1/U7a's `SlotSolution` keeps its operations; the writer of its frames is `InferCtxt`.
+  - Amended by R7-M267 (its U7a bullet; design-g1840 §4; PLAN G1840 withdrawn, 34b691eb4): where other evidence binds F,
+    `SlotSolution.Take` completes the callable at its position's Type under the solution (SPEC 10.5.1, 10.5.2, 7.7.4); 10.5.4's concrete
+    binding is an unbound F's.
 - **BU-3** (2026-10-18; found by R4's E13 implementer; amends R4-M51's Kind rule and narrows its Open note) A pair-layer input in call
   retention (SPEC 15.6.4 step 4, 8.1.2): a pair layer whose binder admits only borrows (ref, uniq, objref, objuniq) is a borrowed input
   in every admitted case, so `BorrowReferent`, the one predicate for a borrowed input, returns its target: its slot (`OuterOrigin`)
@@ -6855,6 +6858,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Amended by R7-M191 (R7-P7b-2 commit 2): the row's record is FailJoin's (Position); a join's own conflict of Origins alone (Position
     or Limit) records the same located `Unsupported_Kd` (FailJoin); the arm keeps `FitsStructurallyAt` (N3 there); G443's unit
     removes both.
+  - Superseded in part by R7-M267 (R7-I2 e1: U3 and G443's Origins half): whole literals at a classified position are formed at their
+    places, and sources that differ in Origins alone form their common Type at a join's own position. The arm for a typed source supplying
+    J (FailJoin's Position arm there) and Limit stay R7-O2's.
 - **BU-166 A raw Place's root is a Place of Binding's Place classification: `ElementAccess.IsRawRoot` (PLAN G688)** (2026-11-11;
   Front, Binding; Major, an acceptance mover; design review 1 REVISE, revision 1, design review 2 ACCEPT, implementation review
   ACCEPT; the Middle's consent C-223 (RP17); supersedes BU-146's clause "The borrow, address and place-ness sites read a separate
@@ -10083,6 +10089,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Amended by R7-M261 (R7-I2 d2 U0, behavior-preserving): `PlaceType` and `SameBinding`, named above under `WholeEvidence`, are
     `Places`' (`Binding/Binding.Places.cs`), with `PlaceOwnType` and `PositionType`; `WholeEvidence` reads `PlaceType`. The rules
     are unchanged.
+  - Superseded in part by R7-M268 (R7-I2 d2 U34): its "Temporary path (F's ruling 48)" sentence goes (`AwaitingAggregateSource` is
+    deleted); its "Joins at a call" sentence holds at every classified position.
 - **BU-225 What an abstract part hides is writable wherever an input's walk meets it (PLAN G963)** (2026-11-18; Front, Binding; Q17
   class 1; Major, an acceptance mover; design review REVISE (B1), re-check ACCEPT (F's G963 ruling 6); implementation review ACCEPT;
   the Middle's RP17 consent C-386 after F2's fix; W-256) SPEC 15.6.4 (the abstract-Type sentence, route 2), 5.7 Calls. Supersedes
@@ -13127,6 +13135,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       `NoApplicableOverload_Kd` as its Tuple twin `ku((1, 2))` does (SPEC 10.2).
   - Rejected: a Dictionary row in `AwaitingAggregateSource` (G980's fix2; it loses djn's independent record, Q13); the names
     `CallablePartCount`/`CallablePart` (SPEC 10.5.1 calls them parts, G980-2 C4).
+  - Superseded in part by R7-M268 (R7-I2 d2 U34): its "Temporary path" bullet goes with the Dictionary exclusion
+    (`AwaitingAggregateSource` is deleted); djn's record concern went to G1566.
 - **BU-286 Parsing bounds its own recursion by the syntax depth it reads: `TokenReader.Depth`; a container at L is emptied in
   place; a lookup that fails in a recovery scope reads it** (2026-11-28; PLAN G444 U2b, G144, G348, landed with G144x U3; Major;
   design `artifacts/units/g144/design.md` Revision 1, F's rulings G144-1 to G144-8) IMPL A.4, 21.3.2; SPEC 23.1.1, 23.1.2.
@@ -14921,6 +14931,8 @@ R8-M* and R9-M* by the stage of the recording unit.
     environments too.
   - Closed in part by R7-M120 (R7-O1 f): the invalidation key stays `originStateVersion`; the per-request closure stays R7-O1 e's
     rest (PLAN G778's trigger).
+  - Amended by R7-M267 (I2D2-51 item 1): `ScopeStop` reads `ScopeOf(current)`, and `ConstraintScope` returns `scope`: one scope reader for
+    every caller, so a premise anchor below a top-level statement stops there.
 - **R7-M40 A candidate's trial owns its frame, and a solve's invariant marks are its frame's** (Front, 2026-11-18; R7-I2 c, plan
   §5.0's I2 part c, revision 95; design `front\notes\I2\design-c.md` phases 1-2: design review REVISE (B1-B3), the re-check REVISE
   (R1), the delta check ACCEPT; implementation review ACCEPT WITH CONDITIONS, C1 met; F's I2 ruling-c 1-9; Major: commit 1
@@ -21158,6 +21170,8 @@ Closure row of `MirCases.Branch`).
     `G.eat<ref/i32 during a>`) -> UOR 8:29; jn (a join of two `G.mk` instantiations) -> FailJoin's located `Unsupported_Kd` 4:13 (as
     G1529's j1rLocal, (z) 3). Unchanged: w-fi-eq, r2 (V), w08 and the Middle's other nine twins. Pinned by
     PropertyBindingTest.AStoredFunctionItemsInstantiationIsInvariant (5 rows; w-fi-i, w-fi-src, r1 fail on 3c-1).
+  - Amended by R7-M267 (its FailJoin bullet): DecideResult's Position kind no longer comes from two written Origins (SelectCommonType
+    meets Origins by PlaceCommonType); Position from a presence difference, BU-156's arm and Limit stay.
 - **R7-M193 A Closure body local's held pointers and lends** (2026-12-01; G1611, design r2 with F's rulings G1611-3 and G1611-4;
   G1615, design r2 with F's rulings G1615-1 to G1615-6; Major; amends R7-M13; the owner's O-583 (a), O-G1611 (a) and O-586 (a),
   verbatim 「O-583  a a」 (O-583 carries O-G1611 and its addendum) and 「O-586 a」) SPEC 3.3.4, 3.4.3, 5.2.1 condition 3, 5.3, 5.4,
@@ -21279,6 +21293,7 @@ Closure row of `MirCases.Branch`).
     slot's places whole (WholeEvidence) or fixed them (step 1). So a standing disagreement its formation reports is not its record
     (`JudgedByDecider`), while its typed and literal-defaults conflicts stay its own. The reason that no longer holds: "root" took the
     join's formation as the last judgement of its places, which was true only while no standing check existed (u2-ftw5, V).
+  - Amended by R7-M267: `JudgedByDecider`'s deciders include a collecting literal's root (AtClassifiedPosition reads DecidedLater).
 - **R7-M129** (2026-11-28; Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN G599 (b)'s per-entry tier, R4-M252) G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes: superseded by R7-M195 (A3a, 6782fe476b); full text: 715ff9007.
 - **R7-M194 One predicate for SPEC 10.2's structural part at a fixed expected Type (PLAN G356 it1, R7-P8b)** (2026-12-01; Back;
   Major; an acceptance move with the Middle's A5 consent; the owner's O-575 (a)) SPEC 10.1 steps 5-6, 10.2, 10.3, 7.7.4, 10.4.
@@ -22324,6 +22339,10 @@ Closure row of `MirCases.Branch`).
     `keep<2>`) beside an independently typable source at a join position under a call's probe was a waiting Reference, so the two parts
     never met (10.5.1): `apply<F>(if c => t@move else => idg<i64>)` (r5b-ca) and its overload and Tuple-place forms (rv5b-ol) were
     accepted on dev; now `NoApplicableOverload_Kd` 4:12, as their non-generic controls (r5b-can, rv5b-oln). Fixed by `NeedsCallSignature`.
+  - Superseded in part by R7-M267 (R7-I2 e1; SPEC 4.3.1, the owner's O-679 (B)): a collecting literal's root is a decider
+    (`DecidedLater`), its default step is deleted, and `AtClassifiedPosition` takes one argument. The literal-first order (DefaultsType)
+    holds at every place, a whole's included: a place's literal defaults reach its nested calls (`let a = [1, mkZero()]` is `Array<i32>`),
+    and its calls take their own Types only where no default exists.
 - **R7-M224 R7-C6 b c2b: Owned's option 2 reads the owner-unknown argument; an abstract Type's capability is a leaf answer (PLAN
   G369's c2a-limit part).** Decision: (1) The component summaries' option-2 test reads OuterSemanticsUnknown
   (Binding.ComponentSummaries): SPEC 8.2.3's abstract Type that no premise proves owner (IsAbstractBinding: ObjectPayload, Sealed,
@@ -23809,6 +23828,8 @@ Closure row of `MirCases.Branch`).
     WholeEvidence's; `partTypes` stays the parts' scratch. ArchitectureRulesTest's TypeComparisonSites row moves
     (`Binding.Places.cs:SameBinding=1 sufficient`). No vocabulary entry.
   - **Rejected:** cherry-picking d2's commit 1 (`9ebd370396`): its member texts predate G378 (rule B), R9 G1733 and R7-T3.
+  - Amended by R7-M267: Places owns `FormPlaces` (formerly `CommonTypeByParts`), the Type a root's places form part by part (a join's
+    root, a collecting literal's root).
 
 - **R7-M262 Loan's formation is one predicate read at both sites where a Loan Type is formed (PLAN G1831, G1830)** (Front, 2026-12-07;
   Q-1129, D-1741; Major: li1 A -> R (class 1), lp1 R -> A (class 3, the same cause); the owner's O-664 (b); design-g1831 r1.1 §2.1, F's

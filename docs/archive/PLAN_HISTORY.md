@@ -343,6 +343,13 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 <a id="g205"></a>
 - **G205 (R5):** the old analysis accepted a borrow of a match guard candidate stored through a call in the guard and used in the body arm after the candidate's storage ends (`.Some(let v) if stash(slot: holder@uniq, value: v@ref) => return holder@follow@follow@follow`); the MIR's `ComparisonLoanConflict_Kd` at `let v` is the verdict since H5, and the old acceptance went with the old ownership analysis at H10b, landed in W-22 (dev `77be9b1be`; DECISIONS R5-M189).
 
+<a id="g1737"></a>
+- **G1737 (Back):** a place that only Never parts reach is Never (SPEC 4.3.1): `let x = [(return 1)]` is `Array<Never>` and `[[(return 1)]]` is `Array<Array<Never>>`, where dev gave `UnresolvedBinding_Kd`; closed by R7-I2 e1 (DECISIONS R7-M267, `claude/b-r7-i2e1`@902c3d85e, Q-1145).
+<a id="g1858"></a>
+- **G1858 (Back):** a collecting literal whose element fails at the formed Type no longer gives `InternalInvariant_Kd`: u3f-o2 keeps its three `TypeMismatch_Kd`, and u3f-l2 gives one `TypeMismatch_Kd` at the literal (F1, E1-site (i)); closed by R7-I2 e1 (DECISIONS R7-M267, 902c3d85e, Q-1145).
+<a id="g1859"></a>
+- **G1859 (Back):** u3f-x1 is accepted as `Array<(Array<i64>, i64)>` (SPEC 4.3.1: a part of Type Never gives no Type); its I twin gives one `TypeMismatch_Kd` at the literal; closed by R7-I2 e1 (DECISIONS R7-M267, 902c3d85e, Q-1145).
+
 ## Retired audit records
 
 <a id="diagnostics-checkpoints"></a>
