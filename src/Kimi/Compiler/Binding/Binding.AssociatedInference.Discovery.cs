@@ -1149,8 +1149,13 @@ public sealed partial class Binding
     // Contracts declare is ambiguous here. None when the name is ambiguous or names none: the read then reads every binding (or entry) of
     // the Type (Reach over-approximates; it never misses).
     private BindingSymbol? ProjectedAssociated(BindingSymbol type, MemberAccessKoto projection, BindingScope scope)
-        => TypeSpelling(projection.Right) is { } name &&
+    {
+        var candidateStart = this.associatedCandidates.Count;
+        var associated = TypeSpelling(projection.Right) is { } name &&
             this.SearchAssociated(this.SelfType(type), scope, name, null, projection) is { Alternative: null, Found: { } found } ? found : null;
+        this.associatedCandidates.RemoveRange(candidateStart, this.associatedCandidates.Count - candidateStart);
+        return associated;
+    }
 
     // A batch's Heads are the structs and enums of the (row, part) set it reads (the value-dependent rule's input: AddHeadReads).
     private void AddHead(AssociatedInference batch, BindingSymbol symbol)

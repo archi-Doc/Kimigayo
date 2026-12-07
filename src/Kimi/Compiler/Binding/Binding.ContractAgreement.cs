@@ -323,14 +323,10 @@ public sealed partial class Binding
     }
 
     // SPEC 8.9.2: these equalities describe the intersection where two references coincide, not new declaration
-    // premises. The ordinary bounded prover must establish consistency there; a residual term is never disjointness.
-    private BindingScope? ContractOverlapScope(BindingScope parent, BindingSymbol left, BindingSymbol right)
+    // premises. The ordinary bounded prover must establish consistency there; a residual term is never disjointness. Its callers decide
+    // that the two references may meet (ContractBindingsMayCollide) right before it: it reads that unification's collision substitution.
+    private BindingScope ContractOverlapScope(BindingScope parent, BindingSymbol left, BindingSymbol right)
     {
-        if (ReferenceEquals(left, right) || !this.ContractBindingsMayCollide(left, right, parent))
-        {
-            return null;
-        }
-
         var key = (parent, left, right);
         if (!this.contractOverlapScopes.TryGetValue(key, out var scope))
         {
@@ -489,7 +485,13 @@ public sealed partial class Binding
             var (x, y) = (a.Subject!, b.Subject!);
             if (!((BoundOrigin[])x.OriginArguments).AsSpan().SequenceEqual((BoundOrigin[])y.OriginArguments) ||
                 this.AssociatedIdentity(x) is not { } left || this.AssociatedIdentity(y) is not { } right ||
-                this.ContractOverlapScope(scope, left.Contract, right.Contract) is not { } overlap || this.RefutedOverlapInputs(scope, overlap, scope.Owner))
+                ReferenceEquals(left.Contract, right.Contract) || !this.ContractBindingsMayCollide(left.Contract, right.Contract, scope))
+            {
+                continue;
+            }
+
+            var overlap = this.ContractOverlapScope(scope, left.Contract, right.Contract);
+            if (this.RefutedOverlapInputs(scope, overlap, scope.Owner))
             {
                 continue;
             }
@@ -533,10 +535,13 @@ public sealed partial class Binding
                     {
                         foreach (var b in this.impls.PathsOf(right))
                         {
-                            if (!a.IsVerified || !b.IsVerified || this.ContractOverlapScope(a.Scope, left.Contract, right.Contract) is not { } scope)
+                            if (!a.IsVerified || !b.IsVerified || ReferenceEquals(left.Contract, right.Contract) ||
+                                !this.ContractBindingsMayCollide(left.Contract, right.Contract, a.Scope))
                             {
                                 continue;
                             }
+
+                            var scope = this.ContractOverlapScope(a.Scope, left.Contract, right.Contract);
 
                             // SPEC 8.9.2 as revised (O-639 (e) A1a): the associated Types agree where the heads meet (AssociatedTypesAgree,
                             // its keys matched in `scope`, so an excluded pair's facts are added too); the mappings where the whole

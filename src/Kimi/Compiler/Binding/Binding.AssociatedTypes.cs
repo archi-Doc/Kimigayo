@@ -8,6 +8,15 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly HashSet<(BoundType Type, BindingScope Scope)> normalizingAssociated = new();
+
+    // SearchAssociated's candidates (SPEC 8.5.1; O-639 (e) A1b, DECISIONS R7-M<c>): every associated requirement whose name the search
+    // matched, distinct, in the search's order, appended at the list's end; each caller takes the count before the call and removes that
+    // range after its last read (the bindingScratch pattern), so a nested search leaves the list as it found it. Its reader is a Type's
+    // specification clause (A1b: its candidates grouped by the reference relation); a use reads the search's Found and Alternative.
+    private readonly List<BoundRequirement> associatedCandidates = new();
+
+    // An ambiguous use's record members (FindAssociated's count, RecordAssociatedAmbiguity): the search's match and each alternative,
+    // distinct; cleared at each search. Never the candidates (associatedCandidates).
     private HashSet<BoundRequirement>? ambiguousAssociatedMatches;
 
     // Whether the pass's declaration evidence of conformance bindings is incomplete: before PrepareAssociatedInference has collected it,
@@ -88,7 +97,9 @@ public sealed partial class Binding
     // `use` (SPEC 8.5.2). A miss records nothing: its writer reads the search's MissRead (ReadIdentityLimit, G1406-64).
     private BindingSymbol? FindAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, Koto use, out AssociatedSearch search)
     {
+        var candidateStart = this.associatedCandidates.Count;
         search = this.SearchAssociated(type, scope, name, qualifier, use);
+        this.associatedCandidates.RemoveRange(candidateStart, this.associatedCandidates.Count - candidateStart);
         if (search.Alternative is { } second)
         {
             this.RecordAssociatedAmbiguity(use, new(search.Found!, search.Reference!), second, this.ambiguousAssociatedMatches!.Count);
@@ -148,9 +159,11 @@ public sealed partial class Binding
 
     // The search alone, recording nothing (a walk's question, 9.7.3's evidence): the candidate Contracts are the qualifier's, else the
     // Type's own Contract, the scope's Contract facts on it and its conformances; Source is the conformance that supplied the match,
-    // Classes the premise rows' (PremiseRows), which a miss's writer reads (MissRead).
+    // Classes the premise rows' (PremiseRows), which a miss's writer reads (MissRead). Every candidate is appended to the caller's range
+    // of associatedCandidates.
     private AssociatedSearch SearchAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, QuerySite site)
     {
+        var candidateStart = this.associatedCandidates.Count;
         BindingSymbol? found = null;
         BindingSymbol? foundReference = null;
         BoundRequirement? alternative = null;
@@ -218,6 +231,11 @@ public sealed partial class Binding
             var associated = identity.Symbol;
             if (associated.Name == name)
             {
+                if (this.associatedCandidates.IndexOf(identity, candidateStart) < 0)
+                {
+                    this.associatedCandidates.Add(identity);
+                }
+
                 var candidate = identity.Contract;
                 if (found is null || (ReferenceEquals(found, associated) && ReferenceEquals(foundReference, candidate)))
                 {
@@ -257,7 +275,9 @@ public sealed partial class Binding
     // an early read, noted and judged again by VerifyEarlyProjections (G621's list; PLAN G728).
     private bool AlsoAssociated(BoundType qualifier, string name, MemberAccessKoto path, BindingScope scope)
     {
+        var candidateStart = this.associatedCandidates.Count;
         var search = this.SearchAssociated(qualifier, scope, name, null, path);
+        this.associatedCandidates.RemoveRange(candidateStart, this.associatedCandidates.Count - candidateStart);
         var both = search.Found is { } associated && (search.Alternative is not null || search.Source is not { } source || Unconditional(this.impls.PathsOf(source)) ||
             this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, qualifier, contract: search.Reference ?? associated.Scope.Owner.BoundSymbol!)), scope, path) == ConstraintProof.Proven);
         if (!both && !this.contractHeadersReady)
