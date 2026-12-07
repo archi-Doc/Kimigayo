@@ -185,7 +185,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.startupIssues.Count; i++)
         {
             var issue = this.startupIssues[i];
-            if (issue.Code == DiagnosticCode.InvalidStartupMain_Kd && issue.Node is FunctionKoto { BoundSymbol.Type: null, ReturnType: { BindingState: not BindingState.Resolved } result })
+            if (issue.Code == DiagnosticCode.InvalidStartupMain_Kd && issue.Node is FunctionKoto { ReturnType: { } result } main && HirTables.Symbol(main) is { Type: null } && HirTables.State(result) != BindingState.Resolved)
             {
                 // Whether main returns Unit cannot be decided when its written result Type failed.
                 issue.Node.ReportDerived(DiagnosticRequirement.Startup, this.CauseKeys(result));

@@ -85,7 +85,7 @@ public sealed partial class Binding
         this.sourceReader = null;
         foreach (var symbol in this.symbols.Values.In(this.pass))
         {
-            if (symbol.Declaration is DeclarationContainerKoto { BoundSymbol: { } own } && ReferenceEquals(own, symbol))
+            if (symbol.Declaration is DeclarationContainerKoto container && HirTables.Symbol(container) is { } own && ReferenceEquals(own, symbol))
             {
                 symbol.SourceState = ConstraintProof.Unknown;
                 symbol.SourceCause = null;

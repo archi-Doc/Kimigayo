@@ -45,9 +45,9 @@ public sealed partial class Binding
     // virtual-dispatch 3, 6.3); an accessor's body is a part of its Property.
     private bool HasBody(Koto declaration) => this.PartsPublished(declaration) && declaration switch
     {
-        FunctionKoto function => ((Koto?)function.Body ?? function.ExpressionBody) is { BindingState: not BindingState.Unvisited },
-        PropertyAccessorKoto accessor => this.PartsPublished(accessor.Parent!) && accessor.Body is { BindingState: not BindingState.Unvisited },
-        _ => ((PropertyKoto)declaration).InitializerKoto is { BindingState: not BindingState.Unvisited },
+        FunctionKoto function => ((Koto?)function.Body ?? function.ExpressionBody) is { } body && HirTables.State(body) != BindingState.Unvisited,
+        PropertyAccessorKoto accessor => this.PartsPublished(accessor.Parent!) && accessor.Body is { } body && HirTables.State(body) != BindingState.Unvisited,
+        _ => ((PropertyKoto)declaration).InitializerKoto is { } initializer && HirTables.State(initializer) != BindingState.Unvisited,
     };
 
     // Whether a parent covers a child, which it does not evaluate as a value: the callee of a selected call or construction (a value call's
@@ -66,7 +66,7 @@ public sealed partial class Binding
     // lookup PathEnd.Projection, SPEC 8.5.2, 9.6) names a Type whatever its symbol: a Type reading, which nothing evaluates.
     private HirOp NameOp(Koto node) => HirTables.LookupOf(node) == PathEnd.Projection ? HirOp.Syntax : HirTables.Symbol(node)?.Kind switch
     {
-        null => node is MemberAccessKoto { BindingState: BindingState.Resolved } ? HirOp.PrimitiveOp : HirOp.Name, // The metadata of a sequence.
+        null => node is MemberAccessKoto access && HirTables.State(access) == BindingState.Resolved ? HirOp.PrimitiveOp : HirOp.Name, // The metadata of a sequence.
         BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture or BindingSymbolKind.PatternCandidate or
             BindingSymbolKind.Storage or BindingSymbolKind.LengthParameter or BindingSymbolKind.Function => HirOp.Name,
         BindingSymbolKind.Property => CallPlan.Of(this, node) is not null ? HirOp.Call : IsStatic(HirTables.Symbol(node)) ? HirOp.Name : HirOp.Field,
