@@ -57,6 +57,9 @@ public sealed partial class Binding
 
     private int restWalkDepth;
 
+    // TypeHeadScope's scan steps so far (TypeHeadWork).
+    private long typeHeadScans;
+
     // Whether `fact` is an identity atom or a connective (and, or, not) over identity atoms only: HeadPremise's third arm and the operands
     // ContractAgreement's HeadReading reads.
     private static bool IdentityConnective(BoundConstraint fact)
@@ -443,14 +446,14 @@ public sealed partial class Binding
         return scope;
     }
 
-    // SPEC 8.6.1 (11), 8.9.1 (13) as revised (O-639 (e) A1b; DECISIONS R7-M<h>; OE-122 C3, OE-129 item 1): the head scope of `type`'s
-    // Constraints alone, read by the relation of two of its bound references `a` and `b` through a scope of its own per pair
-    // (BindingScope.TypeHeads on the Type's declaration scope), so another pair of the same Type, which Finality evaluates under a larger
-    // hold while this one's table is built (a held qualification or a merge a grounded projection reads), builds its own table (TI keeps
-    // one build per scope). Content: the Type head's premises (HeadScope of the declaration scope: no condition, no Contract atom) and the
-    // pair's two references as its Types (AddHeadType), never another reference of the Type (an unrelated projection never cuts the
-    // pair's table). Refilled in place at each read, kept across passes (warm 0 B). Reader: ContractAgreement's ReferencesRelate; its
-    // record writers pass it to ReadIdentityLimit (RefuseProof keys by the declaration).
+    // SPEC 8.6.1 (11), 8.9.1 (13) as revised (O-639 (e) A1b; DECISIONS R7-M<h>): the head scope of `type`'s Constraints alone, read by the
+    // relation of two of its bound references `a` and `b` through a scope of its own per pair (BindingScope.TypeHeads on the Type's
+    // declaration scope), so another pair of the same Type, which Finality evaluates under a larger hold while this one's table is built (a
+    // held qualification or a merge a grounded projection reads), builds its own table (TI keeps one build per scope). Content: the Type
+    // head's premises (HeadScope of the declaration scope: no condition, no Contract atom) and the pair's two references as its Types
+    // (AddHeadType), never another reference of the Type (an unrelated projection never cuts the pair's table). Refilled in place at each
+    // read, kept across passes (warm 0 B). Reader: ContractAgreement's ReferencesRelate. Found by a scan of the Type's heads (TypeHeadWork
+    // counts its steps).
     private BindingScope TypeHeadScope(BindingSymbol type, BoundType a, BoundType b)
     {
         var start = this.scopes[type.Declaration];
@@ -458,6 +461,7 @@ public sealed partial class Binding
         BindingScope? scope = null;
         for (var i = 0; i < heads.Count && scope is null; i++)
         {
+            this.typeHeadScans++;
             scope = ReferenceEquals(heads[i].A, a) && ReferenceEquals(heads[i].B, b) ? heads[i].Scope : null;
         }
 

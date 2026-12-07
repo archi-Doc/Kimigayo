@@ -837,9 +837,7 @@ public sealed partial class Binding
         }
 
         var environment = scope.EvaluatedPremises;
-        var candidateStart = this.associatedCandidates.Count;
-        var search = this.SearchAssociated(type, environment, name, contract, projection);
-        this.associatedCandidates.RemoveRange(candidateStart, this.associatedCandidates.Count - candidateStart);
+        var search = this.SearchAssociatedUse(type, environment, name, contract, projection);
         if (search is { Found: { } associated, Alternative: null })
         {
             if (this.UnappliedFamily(associated.Declaration, false))
@@ -1139,10 +1137,8 @@ public sealed partial class Binding
         // conformances (declarations, once registered) name no associated Type of it: then it stays the missing member Type it is. Before
         // they register every one may (G621's early read); a parameter's, a pair target's or `Self`'s candidates are premises, completed
         // later (an override's selection), so its Name stays a projection. The former decides with evidence.
-        var candidateStart = this.associatedCandidates.Count;
         var associable = IsCore(left) && (left.Declaration is not (StructKoto or EnumKoto) || left.Kind != BindingSymbolKind.Type || !this.impls.Reached(ImplTable.AdmissionPoint.SelfClauses) ||
-            (left.Named.Type is { } leftType && this.SearchAssociated(leftType, scope, name, null, member).Found is not null));
-        this.associatedCandidates.RemoveRange(candidateStart, this.associatedCandidates.Count - candidateStart);
+            (left.Named.Type is { } leftType && this.SearchAssociatedUse(leftType, scope, name, null, member).Found is not null));
         return new(associable ? PathEnd.Projection : PathEnd.Unresolved, null, member, associable ? null : left);
     }
 

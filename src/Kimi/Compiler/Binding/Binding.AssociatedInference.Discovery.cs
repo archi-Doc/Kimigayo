@@ -1234,18 +1234,13 @@ public sealed partial class Binding
     }
 
     // The associated Type a written projection on the Type `type` (an inferring definition, or a Type with agreement entries) names (SPEC
-    // 8.5.2), by the binder's one search (SearchAssociated, recording nothing, its site the projection as in the binder's own search of it)
-    // over the Type's conformances; a `.(C)` qualifier is not looked up (discovery's one lookup of a use is NamePath's), so a name two of its
-    // Contracts declare is ambiguous here. None when the name is ambiguous or names none: the read then reads every binding (or entry) of
-    // the Type (Reach over-approximates; it never misses).
+    // 8.5.2), by the binder's one use search (SearchAssociatedUse, recording nothing, its site the projection as in the binder's own search
+    // of it) over the Type's conformances; a `.(C)` qualifier is not looked up (discovery's one lookup of a use is NamePath's), so a name two
+    // of its Contracts declare is ambiguous here. None when the name is ambiguous or names none: the read then reads every binding (or
+    // entry) of the Type (Reach over-approximates; it never misses).
     private BindingSymbol? ProjectedAssociated(BindingSymbol type, MemberAccessKoto projection, BindingScope scope)
-    {
-        var candidateStart = this.associatedCandidates.Count;
-        var associated = TypeSpelling(projection.Right) is { } name &&
-            this.SearchAssociated(this.SelfType(type), scope, name, null, projection) is { Alternative: null, Found: { } found } ? found : null;
-        this.associatedCandidates.RemoveRange(candidateStart, this.associatedCandidates.Count - candidateStart);
-        return associated;
-    }
+        => TypeSpelling(projection.Right) is { } name &&
+            this.SearchAssociatedUse(this.SelfType(type), scope, name, null, projection) is { Alternative: null, Found: { } found } ? found : null;
 
     // A batch's Heads are the structs and enums of the (row, part) set it reads (the value-dependent rule's input: AddHeadReads).
     private void AddHead(AssociatedInference batch, BindingSymbol symbol)

@@ -56,7 +56,7 @@ public sealed partial class Binding
     private readonly List<(BoundConstraint A, BoundConstraint B)> associatedOverlapPairs = new();
 
     // ValidateBoundConformanceAgreement's copy of an identity pair's collision substitution (ReferencesRelate's), read by the pair's overlap
-    // scopes after other unifications ran (O-639 (e) A1b; recheck-a1b-anchors C3); cleared per pair, capacity kept.
+    // scopes after other unifications ran (O-639 (e) A1b); cleared per pair, capacity kept.
     private readonly Dictionary<CollisionTerm, CollisionTerm> relationSubstitution = new();
 
     // A pair's overlap scope, kept with its left path (BoundConformancePath.OverlapScopes); both paths share their Type, so their store.
@@ -89,8 +89,8 @@ public sealed partial class Binding
     private static bool ReadsTypeHead(BoundType a, BoundType b)
         => !ReferenceEquals(a, b) && ReferenceEquals(a.Symbol, b.Symbol) && (a.HasAbstractPart || b.HasAbstractPart);
 
-    // The relation as a held fact's proof (O-639 (e) A1b; OE-127 item 2 (a)): One Proven, Apart Refuted, MayMeet Unknown. Readers: the
-    // reference entry's judge (JudgeHeldFact) and a pair without an entry (HeldReference).
+    // The relation as a held fact's proof (O-639 (e) A1b): One Proven, Apart Refuted, MayMeet Unknown. Readers: the reference entry's judge
+    // (JudgeHeldFact) and a pair without an entry (HeldReference).
     private static ConstraintProof RelationProof(ReferenceRelation relation)
         => relation switch { ReferenceRelation.One => ConstraintProof.Proven, ReferenceRelation.Apart => ConstraintProof.Refuted, _ => ConstraintProof.Unknown };
 
@@ -212,7 +212,7 @@ public sealed partial class Binding
                     }
 
                     right.Invalid = true;
-                    if (!this.ReadIdentityLimit(earlier, this.TypeHeadScope(left.Type, this.ReferenceOf(left.Contract, left.Type), this.ReferenceOf(right.Contract, left.Type)), read))
+                    if (!this.ReadIdentityLimit(earlier, this.scopes[left.Type.Declaration], read))
                     {
                         this.FailDuplicate(earlier, later);
                     }
@@ -247,7 +247,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1, 8.9.1 on completed headers (8.6.3), 23.1.2 (O-639 (e) A1b; OE-127 item 1; DECISIONS R7-M<c>): the verdicts completion kept
+    // SPEC 8.6.1, 8.9.1 on completed headers (8.6.3), 23.1.2 (O-639 (e) A1b; DECISIONS R7-M<c>): the verdicts completion kept
     // on the paths CheckConformance's guard now refuses. Completion verified paths on demand before VerifyCollisions formed their Duplicate
     // groups (8.6.3: inference never reads these checks); once each group is whole, a path whose clause is a later member
     // (FirstDuplicateDeclaration, the guard's own test, G1141-B2) loses the Proven it kept: the clause's direct path, the ancestor paths it
@@ -489,9 +489,9 @@ public sealed partial class Binding
 
     // SPEC 8.9.2: these equalities describe the intersection where two references coincide, not new declaration
     // premises. The ordinary bounded prover must establish consistency there; a residual term is never disjointness. `substitution` is the
-    // collision substitution of the test that found the two references may meet, as its caller holds it (recheck-a1b-anchors C3: never the
-    // member another unification left): ValidateAssociatedOverlapAgreement's own MayUnify's, read at once; ValidateBoundConformanceAgreement's
-    // copy of the pair's relation (ReferencesRelate, relationSubstitution).
+    // collision substitution of the test that found the two references may meet, as its caller holds it (never the member another
+    // unification left): ValidateAssociatedOverlapAgreement's own MayUnify's, read at once; ValidateBoundConformanceAgreement's copy of the
+    // pair's relation (ReferencesRelate, relationSubstitution).
     private BindingScope ContractOverlapScope(BindingScope parent, BindingSymbol left, BindingSymbol right, Dictionary<CollisionTerm, CollisionTerm> substitution)
     {
         var key = (parent, left, right);
@@ -694,12 +694,18 @@ public sealed partial class Binding
                 for (var j = 0; j < i; j++)
                 {
                     // SPEC 8.9.1 (13a) as revised (O-639 (e) A1b): the pair overlaps where its references are not Apart in the Type head
-                    // (ReferencesRelate, once per pair); its overlap scopes read the relation's collision substitution, copied here.
+                    // (ReferencesRelate, once per pair, after completion: never pending, as VerifyCollisions'); its overlap scopes read the
+                    // relation's collision substitution, copied here.
                     var right = identities[j];
                     if (!ReferenceEquals(left.Contract.Declaration, right.Contract.Declaration) || ReferenceEquals(left.Contract, right.Contract) ||
-                        this.ReferencesRelate(left.Type, this.ReferenceOf(left.Contract, left.Type), this.ReferenceOf(right.Contract, left.Type), out _, out var read) == ReferenceRelation.Apart)
+                        this.ReferencesRelate(left.Type, this.ReferenceOf(left.Contract, left.Type), this.ReferenceOf(right.Contract, left.Type), out var pending, out var read) == ReferenceRelation.Apart)
                     {
                         continue;
+                    }
+
+                    if (pending)
+                    {
+                        throw new InvalidOperationException("A reference relation read after completion is not final (InternalInvariant; O-639 (e) A1b).");
                     }
 
                     this.relationSubstitution.Clear();
@@ -736,9 +742,9 @@ public sealed partial class Binding
                                 a.Overridden();
                                 b.Overridden();
 
-                                // SPEC 8.3.3 Limits (O-639 (e) A1b; design-batch-align §2): whether the pair meets at all depends on the cut
-                                // where the relation's reading is Limited: the declaration's refusal replaces the record (`a.Use` rests on it).
-                                if (!this.ReadIdentityLimit(a.Use, this.TypeHeadScope(left.Type, this.ReferenceOf(left.Contract, left.Type), this.ReferenceOf(right.Contract, left.Type)), read))
+                                // SPEC 8.3.3 Limits (O-639 (e) A1b): whether the pair meets at all depends on the cut where the relation's
+                                // reading is Limited: the declaration's refusal replaces the record (`a.Use` rests on it).
+                                if (!this.ReadIdentityLimit(a.Use, this.scopes[left.Type.Declaration], read))
                                 {
                                     var (l, r) = (this.FactSite(left.Contract.Declaration), this.FactSite(right.Contract.Declaration));
                                     this.RecordNumbered(
@@ -804,12 +810,12 @@ public sealed partial class Binding
 
     // SPEC 8.9.2 as revised (O-639 (e) A1a, A1c; DECISIONS R7-M<c>): one associated Type `key` that `a` binds, which `b` binds by the same
     // requirement (the keys one where the heads meet: one reference, or their references one in the joint head scope, HeadIdentityProven,
-    // which holds the collision substitution and the references' identity; O-639 (e) A1b, recheck-batch-align C1) to a Type
-    // that is one with it where the heads may meet: one object, or one Type of the joint head scope (HeadIdentityProven: the Types are
-    // compared without a judgment, no ProveConstraint, ContractType normalization or PathConditions). The joint head scope is formed only at
-    // the first counterpart that is not one object or where `b` has none, and the heads never meet where it is contradictory
-    // (HeadsNeverMeet). Answers as AssociatedTypesAgree's, for one associated Type; `limit`, its reading past the limit (KeyRefused),
-    // which a pair's caller reads and a held entry's judge (JudgeHeldFact) does not.
+    // which holds the collision substitution and the references' identity; O-639 (e) A1b) to a Type that is one with it where the heads may
+    // meet: one object, or one Type of the joint head scope (HeadIdentityProven: the Types are compared without a judgment, no
+    // ProveConstraint, ContractType normalization or PathConditions). The joint head scope is formed only at the first counterpart that is
+    // not one object or where `b` has none, and the heads never meet where it is contradictory (HeadsNeverMeet). Answers as
+    // AssociatedTypesAgree's, for one associated Type; `limit`, its reading past the limit (KeyRefused), which a pair's caller reads and a
+    // held entry's judge (JudgeHeldFact) does not.
     private ConstraintProof AssociatedTypeAgrees(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap, out (BindingScope Joint, IdentityClasses Read)? limit)
     {
         // The bindings as the joint head holds them (HeadBinding: stored, or read now inside the pass's requests, O-639 (e) A1c); a held

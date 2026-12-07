@@ -197,7 +197,7 @@ public class ArchitectureRulesTest
         "Binding.AssociatedTypes.cs:PrepareAssociatedBindings=1 declared",
         "Binding.AssociatedTypes.cs:SameFoundReference=1 sufficient",
         "Binding.AssociatedTypes.cs:TakeHeldClause=1 key", // O-639 (e) A1b: a held clause's references kept distinct (interned)
-        "Binding.AssociatedTypes.cs:ResolveAssociated=2 sufficient", // O-639 (e) A1b OE-225 B1: the waited atom as written (interned); another spelling stays Undecided
+        "Binding.AssociatedTypes.cs:ResolveAssociated=2 sufficient", // O-639 (e) A1b: the waited atom as written (interned); another spelling stays Undecided
         "Binding.Attributes.cs:HasNoCCounterpart=1 kind",
         "Binding.Attributes.cs:ImportAbi=1 kind",
         "Binding.BareAcquisition.cs:ReborrowedType=1 unchanged",
