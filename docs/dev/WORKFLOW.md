@@ -47,6 +47,18 @@ This document owns who plans, designs, reviews, implements and lands a change. P
   measurement first, or whose design depends on a measurement, measures before any prototype; its prototype starts once an option
   is adopted.
 - Two candidates or any other special flow run only on the owner's instruction for that unit.
+- **Small diff** (DECISIONS Q30). A change whose diff the planning session expects to add and delete at most 20 lines of code
+  under `src/` together (comments, blank lines and tests not counted) is designed, reviewed and implemented as that diff only,
+  whatever its class. This includes a fix after a review, a cure after a stop and a delta to an already reviewed unit.
+  - **Design:** the diff, the SPEC sentence that requires it, and the programs it moves as its coverage rows ([Design](#design)
+    step 4): usually one to three, each valid program with an invalid counterpart where the condition can fail, labelled from SPEC
+    before any output is read. It restates no earlier design, ruling, label set or program set of the unit.
+  - **Review:** one reviewer who wrote neither the diff nor its design reads the diff, the functions it changes and their direct
+    callers, and runs its programs. A design review is held only where [Design](#design) step 5 requires one, and reads the same.
+    [Review](#review)'s blocking findings and its diagnostics scope apply unchanged.
+  - **Implementation:** the diff and its test rows. The run is the net: the diff's programs, the unit's existing programs and
+    tests, and its test classes. A window's checks are unchanged.
+  - A diff that grows past 20 lines continues in its class's full flow from that point.
 
 ## Design
 

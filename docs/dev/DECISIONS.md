@@ -658,6 +658,16 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Rejected: O-671 (b), U-SPEC, A3, A1a, A1c, A1e and AD-D on dev now, before A1b (rank2 and own-z rejected on dev until A2, by a
     Language error or new interim `Unsupported_Kd` code, an owner exception either way); O-671 (c), the stack on A1b's branch as
     before (the rework goes on); O-672 (b), the Q12 exception only (the window gates stay); O-672 (c), neither.
+- **Q30 A small diff is designed, reviewed and implemented as that diff** (2026-12-08, the owner in F's dialog, verbatim
+  「設計・レビューに時間がかかりすぎているように感じる。変更箇所が少なければ（実コードで10行以内）、その差分だけ設計・レビュー・実装すれば良いと思う。もしかして、全体を評価している？」,
+  and in K's dialog, verbatim 「行の数え方は、削除行も数える方針にしましょう。ただ、それだと前回の変更は10行を超えるので、Small diffの閾値は20行にします。」;
+  [WORKFLOW](WORKFLOW.md) "Change classes").
+  - Rule: WORKFLOW's Small diff bullet. Added and deleted lines both count, so a changed line counts twice; the threshold is 20.
+  - Reason: each fresh agent re-read the unit's ruling history, its whole design, its labels and every program, even for a
+    three-line cure (A1b's dec-id, 2026-12-07), so a small fix took hours; the run of the diff's programs and the unit's programs
+    and classes catches what a reading of the whole design would. A deleted line can remove a decision, so it counts.
+  - Rejected: reading the whole design for every delta (the cost above); counting added and changed lines only, with deletions free
+    (a deletion can change behavior); 10 lines with deletions counted (dec-id's cure, +10 -4, would exceed it).
 
 ## Code rules (2026-10-12)
 
