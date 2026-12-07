@@ -1,11 +1,18 @@
+func take(n: uniq/isize) -> isize
+    let old = n@follow
+    n@follow += 1
+    return old
+
 var values: [2 of i32] = [40, 0]
 var index: isize = 0
-values[index++] += 2
+values[take(index@uniq)] += 2
 
 var pair = ("retained owner", 41)
-let before = pair.1++
-let after = --pair.1
-++pair.1
+let before = pair.1
+pair.1 += 1
+pair.1 -= 1
+let after = pair.1
+pair.1 += 1
 
 var matrix: [1 of [2 of i32]] = [[21, 2]]
 let factor = matrix[0][1]

@@ -37,7 +37,7 @@ Punctuator      := "(" | ")" | "[" | "]" | "{" | "}" | "," | ";" | "." | ":" | "
 - **Generic closers.** When the parser closes Type arguments or generic parameters at a token that begins with `>` (`>`, `>=`, `>>`, `>>=`), it takes the first `>` as the closer and lexes the remaining source again from that point. Expression shifts and comparisons are unaffected.
 - `$` and `#` are separate tokens: `$abort` is `$` followed by the operation name `abort`, and `#if` is `#` followed by the keyword `if`.
 - `;` occurs only in the task slot and task argument `task;` ([§F.6.3](#f63-functions-parameters-and-bindings)); `!` only as the parameter-list boundary; `{` and `}` only as Origin braces ([§F.8](#f8-origins)). Any other occurrence is an error.
-- `&&` and `||` are tokens only so that every use is reported as an error; the logical operators are `and` and `or`.
+- `&&`, `||`, `++` and `--` are tokens only so that every use is reported as an error; the logical operators are `and` and `or`, and an increment or decrement is written `x += 1` or `x -= 1`.
 
 ```kimi
 let a: Box<Box<i32>>= make()     // `>`, `>`, `=`
@@ -592,12 +592,12 @@ Additive         := Multiplicative (("+" | "-") Multiplicative)*
 Multiplicative   := Try (("*" | "/" | "%") Try)*
 Try              := "try" Try | Adapted
 Adapted          := Prefix ("@" (ClosedTarget PostfixSuffix* | OpenTarget))*
-Prefix           := ("+" | "-" | "not" | "*" | "^" | "++" | "--") Prefix | Postfix
+Prefix           := ("+" | "-" | "not" | "*" | "^") Prefix | Postfix
 Postfix          := Primary PostfixSuffix*
 PostfixSuffix    := "." (Name | TupleIndex)
                   | "." "(" ContractReference ")" "." Name
                   | "(" TaskSlot? TrailingList<Argument>? ")"
-                  | AdjacentTypeArguments | "[" Expression "]" | "++" | "--"
+                  | AdjacentTypeArguments | "[" Expression "]"
                   | "@" "follow"
 AdjacentTypeArguments := TypeArguments   // only as decided by [§F.9.3](#f93-type-arguments-or-less-than)
 Argument         := (Name ":")? Expression
@@ -650,8 +650,8 @@ Earlier rows bind more tightly. The grammar of [§F.9.1](#f91-productions) encod
 
 | Level | Operators or syntax | Association |
 | --- | --- | --- |
-| 1 | `.name`, `(...)`, `<Types>`, `[...]`, `@follow`, postfix `++` `--` | Postfix chain, left to right |
-| 2 | Prefix `+` `-` `not` `*` `^` `++` `--` | Right |
+| 1 | `.name`, `(...)`, `<Types>`, `[...]`, `@follow` | Postfix chain, left to right |
+| 2 | Prefix `+` `-` `not` `*` `^` | Right |
 | 3 | `@` operations other than `@follow` (including `@raw`, `@raw/U`, `@wrap<U>`, `@bits<U>`) | Left |
 | 4 | Prefix `try` | Right |
 | 5 | `*` `/` `%` | Left |
@@ -709,7 +709,7 @@ OpenTarget       := "wrap" TypeArguments | "bits" TypeArguments
 DelimitedTarget  := UnitType | "(" Type ")" | TupleType | "[" ArrayLength "of" Type "]"
 ```
 
-- Postfix suffixes (`.`, a call, an index, `++`, `--`, `@follow`) follow only a ClosedTarget. After an OpenTarget, `(` and `[` are syntax errors and `.` continues the qualified Type head; write `(x@T).name`, `(f@T)()` and `(a@T)[0]`.
+- Postfix suffixes (`.`, a call, an index, `@follow`) follow only a ClosedTarget. After an OpenTarget, `(` and `[` are syntax errors and `.` continues the qualified Type head; write `(x@T).name`, `(f@T)()` and `(a@T)[0]`.
 - After `@`, a Name or BuiltinSemantics word followed by `/` is a Semantics prefix, whatever the whitespace, so `a@T / b` names the target `T/b`. `move`, `copy` and `follow` are never names, and `follow` is never a target; a `/` after `move` or `copy` is a syntax error and after `follow` it is division. An ungrouped target takes no outer Function Type arrow, and an ungrouped Type head consumes no OriginApplication and no BorrowOrigin; group the target, as in `x@(Self.Item(a))`. A bare `raw` is the address operation ([§5.4](../05-raw-pointers-and-unsafe-memory.md#54-addresses-and-conversions)). The meaning of each form is defined in [§13.5.1](../13-operators-and-assignment.md#1351-forms-and-adaptation-targets).
 
 ```kimi

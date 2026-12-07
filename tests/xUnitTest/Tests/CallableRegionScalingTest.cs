@@ -202,10 +202,11 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     // Origin is `static`; g is unused; without the premise r is `static` or `o` by case, the located limit since R7-M251). Resolve reads
     // r's position once per root (PositionOf's memo: one OccurrenceOf walk of the root), so OccurrenceWork grows linearly in m, where a
     // walk per part is quadratic. PositionValue's memo of the weakest values and OneValueAbove's proofs has no counter, so this row does
-    // not guard it.
+    // not guard it. With `(r and o)` at every input, the m occurrences join one meet's group (MeetPosition.Join; R7-M254).
     [Theory]
     [InlineData("ref/[{0} of i32] during r")]
     [InlineData("uniq/(ref/[{0} of i32] during r)")]
+    [InlineData("ref/[{0} of i32] during (r and o)")]
     public void APublishedRegionsPositionIsWalkedOncePerRoot(string slot)
     {
         var work = new[] { 16, 32, 64 }.Select(Work).ToArray();
@@ -219,6 +220,32 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
             var c = MirBuildTest.Compile("func k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    origin o outlives static\n" +
                 "    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n" +
                 $"        r = p\n        let e = c(x2@move)\n        return ({closures})\n    let g = f(x@move)\n    return 0\n\npublic func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete && c.Binding.Issues.Count == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.OccurrenceWork;
+        }
+    }
+
+    // PLAN G1801 (14) (DECISIONS R7-M254): one callback input whose Origin is the meet of n `var` regions, at n = 16, 32, 64 (V: under
+    // `origin o outlives static` each region is `static` in every case, so the meet is one Origin; g is unused). Each region's position is
+    // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n. MeetAt's
+    // n reads of the meet share one memoized PositionValue (positionReads: the meet and its weakest cases), but each first checks the n
+    // regions for an answer (NoAnswer, before the memo): O(n^2), which has no counter, so this row does not guard it.
+    [Fact]
+    public void AMeetOfManyRegionsIsWalkedOncePerRegion()
+    {
+        var work = new[] { 16, 32, 64 }.Select(Work).ToArray();
+        var text = string.Join(' ', work);
+        output.WriteLine(text);
+        Assert.True(work[0] < work[1] && work[2] - work[1] <= 2.3 * (work[1] - work[0]), text);
+
+        int Work(int n)
+        {
+            var regions = string.Concat(Enumerable.Range(1, n).Select(k => $"        var r{k} = p\n        r{k} = p\n"));
+            var meet = string.Join(" and ", Enumerable.Range(1, n).Select(k => $"r{k}"));
+            var c = MirBuildTest.Compile("func k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    origin o outlives static\n" +
+                $"    let f = func [p] (x2: s/T during o)\n{regions}        let c = func [r1] (y: s/T during r1) -> i32 => 0\n        let e = c(x2@move)\n" +
+                $"        return func [] (z: ref/i32 during ({meet})) -> i32 => 0\n    let g = f(x@move)\n" +
+                "    return 0\n\npublic func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete && c.Binding.Issues.Count == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.OccurrenceWork;
         }
