@@ -11,7 +11,7 @@ public class ReferenceBindingAssignmentTest
 {
     [Theory]
     [InlineData("func f(x: Option<i32>) -> i32 => match x\n    .Some(var n)\n        n += 1\n        yield n\n    .None => 0\npublic func main() => ()", DiagnosticCode.SharedBindingAssignment_Kd)]
-    [InlineData("func f(x: Option<i32>) => match x\n    .Some(var n) => n++\n    .None => ()\npublic func main() => ()", DiagnosticCode.SharedBindingAssignment_Kd)]
+    [InlineData("func f(x: Option<i32>) => match x\n    .Some(var n) => n += 1\n    .None => ()\npublic func main() => ()", DiagnosticCode.SharedBindingAssignment_Kd)]
     [InlineData("var values: Array<i32> = [1]\nfor var v in values\n    v += 1", DiagnosticCode.SharedBindingAssignment_Kd)]
     [InlineData("var values: Array<i32> = [1]\nfor var v in values@uniq\n    v += 1", DiagnosticCode.ExclusiveBindingAssignment_Kd)]
     [InlineData("struct Num\n    Self is Addable<Num>\n    associate Addable<Num>.Output is Num\n    public init() => ()\n    public func added(self: ref/Self, right: ref/Num) -> Num => Num.init()\nvar items: Array<Num> = [Num.init()]\nfor v in items\n    v += Num.init()", DiagnosticCode.SharedBindingAssignment_Kd)]
@@ -89,11 +89,11 @@ public class ReferenceBindingAssignmentTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     // SPEC 15.1.6, 13.7.2 (E4a-2's delta read N5, a location move under Q13): the mode's record spans the write's destination, the binding
-    // CheckDestination names, not the whole write (dr-x1: dev spanned `item++`).
+    // CheckDestination names, not the whole write (dr-x1: dev spanned the whole write).
     [Fact]
     public void TheModeRecordSpansTheDestination()
     {
-        var c = MinimalEmissionTest.Analyze("func f(items: ref/Array<i32>, n: i32) -> ()\n    for var item in items\n        item++\npublic func main() => ()");
+        var c = MinimalEmissionTest.Analyze("func f(items: ref/Array<i32>, n: i32) -> ()\n    for var item in items\n        item += 1\npublic func main() => ()");
         Assert.Equal(["SharedBindingAssignment_Kd: item"], CompilationTestHelper.PublishedErrors(c).Select(static x => $"{x.Code}: {x.Text}"));
     }
 

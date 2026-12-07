@@ -394,6 +394,14 @@
     Description="logical disjunction is written 'or', not '||'"
     Phrase="'||'"
 
+  + Name="Syntax.PlusPlus"
+    Description="an increment is written '+= 1', not '++'"
+    Phrase="'++'"
+
+  + Name="Syntax.MinusMinus"
+    Description="a decrement is written '-= 1', not '--'"
+    Phrase="'--'"
+
   + Name="Syntax.MatchArms"
     Description="the match arm list follows its header"
     Phrase="match arm list"
@@ -654,11 +662,11 @@
     Inputs="Stated"
 
   + Name="Binding.NonNumericOperand"
-    Description="the operand of an arithmetic, bitwise, shift, sign, increment or decrement operator is numeric"
+    Description="the operand of an arithmetic, bitwise, shift or sign operator is numeric"
     Inputs="Node"
 
   + Name="Binding.NonIntegerOperand"
-    Description="the operand of %, a bitwise or shift operator, increment or decrement is an integer or wrapping integer"
+    Description="the operand of %, a bitwise or shift operator is an integer or wrapping integer"
     Inputs="Node"
 
   + Name="Binding.OperatorNotDefined"

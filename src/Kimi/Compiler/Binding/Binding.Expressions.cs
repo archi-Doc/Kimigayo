@@ -14,20 +14,20 @@ public sealed partial class Binding
     // the binding's Type (a borrow, or an owner temporary at `ref/U`, SPEC 10.2) or is the value's mismatch. A binding whose stored Type is
     // itself a reference, on an owned path, gets the ordinary mismatch. A guard candidate is a shared layer that grants Read only (SPEC
     // 14.8.3).
-    private static BindingFailure? ReferenceBindingAssignment(Koto target, BoundType? targetType, Koto operation)
+    private static BindingFailure? ReferenceBindingAssignment(BinaryKoto write, BoundType? targetType)
     {
         if (targetType?.SafeReferent is null)
         {
             return null;
         }
 
-        var (mode, symbol) = KotoHelper.UnwrapParentheses(target) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.PatternCandidate } candidate }
+        var (mode, symbol) = KotoHelper.UnwrapParentheses(write.Left) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.PatternCandidate } candidate }
             ? (BindingFailure.SharedPathAccess, candidate)
-            : KotoHelper.UnwrapParentheses(target) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Type: { SafeReferent: not null } type } local } &&
+            : KotoHelper.UnwrapParentheses(write.Left) is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Type: { SafeReferent: not null } type } local } &&
                 (local.BindsReference || (local.Declaration is IdentifierNameKoto { Parent: ForKoto loop } && HirTables.Mode(loop) != SubjectMode.ByValue))
             ? (type.Semantics == SemanticsKind.Uniq ? BindingFailure.ExclusiveBindingAssignment : BindingFailure.SharedBindingAssignment, local)
             : (BindingFailure.None, (BindingSymbol?)null);
-        return symbol is null || (operation is BinaryKoto { Akind: KotoKind.Equals } && Reassignable(symbol)) ? null : mode;
+        return symbol is null || (write.Akind == KotoKind.Equals && Reassignable(symbol)) ? null : mode;
     }
 
     // SPEC 7.6, 22.6: the functions that support direct calls only: an unsafe function and a #LibraryImport function, the latter by

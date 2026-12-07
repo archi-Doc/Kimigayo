@@ -9,7 +9,7 @@ public class DynamicArrayReplacementTest
 {
     [Theory]
     [InlineData("Scalar", "var values: Array<i32> = [10, 20]\nlet capacity = values.capacity\nvalues[0] = values[1] + 22\nrequire values[0] == 42 and values[1] == 20 and values.length == 2 and values.capacity == capacity else => $abort(\"replace\")", "")]
-    [InlineData("Updates", "var values: Array<i32> = [10, 20]\nlet amount = values[1]\nvalues[0] += amount\nlet old = values[0]++\nlet next = ++values[1]\nrequire old == 30 and values[0] == 31 and next == 21 and values[1] == 21 else => $abort(\"update\")", "")]
+    [InlineData("Updates", "var values: Array<i32> = [10, 20]\nlet amount = values[1]\nvalues[0] += amount\nlet old = values[0]\nvalues[0] += 1\nvalues[1] += 1\nlet next = values[1]\nrequire old == 30 and values[0] == 31 and next == 21 and values[1] == 21 else => $abort(\"update\")", "")]
     [InlineData("Strings", "var names: Array<string> = [\"first\", \"last\"]\nnames[0] = \"new\"\nlet first = names@uniq.remove(0)\nConsole.writeLine(first)\nnames[0] = \"tail\"\nlet last = names@uniq.remove(0)\nConsole.writeLine(last)", "new\ntail\n")]
     [InlineData("RhsRead", "var values: Array<i32> = [10, 20]\nvalues[0] += values[1]\nvalues[1] += values[1]\nrequire values[0] == 30 and values[1] == 40 else => $abort(\"rhs\")", "")]
     [InlineData("Order", "func value() -> i32\n    Console.writeLine(\"value\")\n    return 42\nfunc index() -> isize\n    Console.writeLine(\"index\")\n    return 0\nvar values: Array<i32> = [1]\nvalues[index()] = value()\nrequire values[0] == 42 else => $abort(\"replace\")", "value\nindex\n")]

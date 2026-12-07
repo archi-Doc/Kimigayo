@@ -13,19 +13,19 @@ public class ElementPathEmissionTest
         { "Tuple", "var a = (40, 2)\na.0 += a.1\nif a.0 == 42 => Console.writeLine(\"ok\")" },
         { "Nested", "var a: [2 of [2 of i32]] = [[40, 0], [0, 2]]\na[0][0] += a[1][1]\nif a[0][0] == 42 => Console.writeLine(\"ok\")" },
         { "SameOuter", "var a: [1 of [2 of i32]] = [[40, 2]]\na[0][0] += a[0][1]\nif a[0][0] == 42 => Console.writeLine(\"ok\")" },
-        { "NestedUpdate", "var a: [2 of i32] = [40, 2]\na[0] += a[1]++\nif a[0] == 42 and a[1] == 3 => Console.writeLine(\"ok\")" },
-        { "NestedPrefix", "var a: [2 of i32] = [40, 1]\na[0] += ++a[1]\nif a[0] == 42 and a[1] == 2 => Console.writeLine(\"ok\")" },
+        { "NestedUpdate", "func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar a: [2 of i32] = [40, 2]\na[0] += take(a[1]@uniq)\nif a[0] == 42 and a[1] == 3 => Console.writeLine(\"ok\")" },
+        { "NestedPrefix", "func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar a: [2 of i32] = [40, 1]\na[0] += take(a[1]@uniq) + 1\nif a[0] == 42 and a[1] == 2 => Console.writeLine(\"ok\")" },
         { "RhsStore", "var a: [2 of i32] = [40, 0]\na[0] += label work: do\n    a[1] = 2\n    exit to work a[1]\nif a[0] == 42 and a[1] == 2 => Console.writeLine(\"ok\")" },
-        { "RhsCleanup", "var a: [2 of i32] = [40, 2]\na[0] += label work: do\n    defer => a[1]++\n    exit to work a[1]\nif a[0] == 42 and a[1] == 3 => Console.writeLine(\"ok\")" },
+        { "RhsCleanup", "var a: [2 of i32] = [40, 2]\na[0] += label work: do\n    defer => a[1] += 1\n    exit to work a[1]\nif a[0] == 42 and a[1] == 3 => Console.writeLine(\"ok\")" },
         { "Selection", "var a: [2 of i32] = [40, 2]\na[0] += if true => a[1] else => 0\nif a[0] == 42 => Console.writeLine(\"ok\")" },
         { "Snapshot", "var a: [2 of i32] = [40, 2]\na[0] += a[1] + (label work: do\n    a[1] = 99\n    exit to work 0\n)\nif a[0] == 42 and a[1] == 99 => Console.writeLine(\"ok\")" },
-        { "DynamicPrefix", "var a: ([1 of i32], [1 of i32]) = ([40], [2])\nvar i: isize = 0\na.0[i] += a.1[i]++\nif a.0[0] == 42 and a.1[0] == 3 => Console.writeLine(\"ok\")" },
+        { "DynamicPrefix", "func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar a: ([1 of i32], [1 of i32]) = ([40], [2])\nvar i: isize = 0\na.0[i] += take(a.1[i]@uniq)\nif a.0[0] == 42 and a.1[0] == 3 => Console.writeLine(\"ok\")" },
         { "DynamicDescendant", "var a: [2 of [1 of i32]] = [[40], [2]]\nvar i: isize = 0\na[0][i] += a[1][i]\nif a[0][0] == 42 => Console.writeLine(\"ok\")" },
         { "Literals", "var a: [2 of i32] = [40, 2]\na[((0x0))] += a[(0b0_1)]\nif a[0] == 42 => Console.writeLine(\"ok\")" },
         { "CopyAggregate", "func get(a: [1 of i32]) -> i32 => a[0]\nvar a: (i32, [1 of i32]) = (40, [2])\na.0 += get(a.1)\nif a.0 == 42 => Console.writeLine(\"ok\")" },
         { "ZeroSizeSibling", "func amount(unit: ()) -> i32 => 2\nvar a = ((), 40)\na.1 += amount(a.0)\nif a.1 == 42 => Console.writeLine(\"ok\")" },
-        { "IndexRead", "var a: (i32, [1 of i32], isize) = (41, [1], 0)\na.0 += a.1[a.2]++\nif a.0 == 42 and a.1[0] == 2 => Console.writeLine(\"ok\")" },
-        { "Transfer", "func f() -> i32\n    var a = (40, 2)\n    defer\n        if a.0 == 40 and a.1 == 3 => Console.writeLine(\"ok\")\n    a.0 += (label work: do\n        a.1++\n        return 42\n    )\n    return 0\nf()" },
+        { "IndexRead", "func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar a: (i32, [1 of i32], isize) = (41, [1], 0)\na.0 += take(a.1[a.2]@uniq)\nif a.0 == 42 and a.1[0] == 2 => Console.writeLine(\"ok\")" },
+        { "Transfer", "func f() -> i32\n    var a = (40, 2)\n    defer\n        if a.0 == 40 and a.1 == 3 => Console.writeLine(\"ok\")\n    a.0 += (label work: do\n        a.1 += 1\n        return 42\n    )\n    return 0\nf()" },
         { "Deferred", "var a: [2 of i32] = [0, 14]\nvar i = 0\nloop\n    defer => a[0] += a[1]\n    i += 1\n    if i < 3 => continue\n    exit\nif a[0] == 42 => Console.writeLine(\"ok\")" },
     };
 
@@ -47,7 +47,7 @@ public class ElementPathEmissionTest
     [Fact]
     public void DisjointUpdatesPreserveParentDestruction()
     {
-        const string Source = "var a = (\"first\", (40, 2), \"last\")\na.1.0 += a.1.1++\nif a.1.0 == 42 and a.1.1 == 3 => Console.writeLine(\"ok\")";
+        const string Source = "func take(n: uniq/i32) -> i32\n    let old = n@follow\n    n@follow += 1\n    return old\nvar a = (\"first\", (40, 2), \"last\")\na.1.0 += take(a.1.1@uniq)\nif a.1.0 == 42 and a.1.1 == 3 => Console.writeLine(\"ok\")";
         var ir = ScalarEmissionTest.EmitFixture("ElementPathLifetime", Source, "ok\n");
         StringEmissionTest.WriteAuditedFixture("ElementPathLifetime", ir, "ok\n", "first=1;last=1;ok=1", order: [2, 1, 0]);
     }
@@ -67,7 +67,7 @@ public class ElementPathEmissionTest
     [InlineData("a[0] += get(a)")]
     [InlineData("a[0] += (label work: do\n    a = [1, 2]\n    exit to work 2\n)")]
     [InlineData("a[0] += (label work: do\n    defer => a[0]\n    exit to work 2\n)")]
-    [InlineData("a[0] += (label work: do\n    a[1]++\n    exit to work a[0]\n)")]
+    [InlineData("a[0] += (label work: do\n    a[1] += 1\n    exit to work a[0]\n)")]
     public void RightSideOperandsPrecedeTheElementAccess(string expression)
     {
         var c = MinimalEmissionTest.Analyze("func get(a: [2 of i32]) -> i32 => a[0]\nvar a: [2 of i32] = [40, 2]\nvar i: isize = 0\n" + expression);
@@ -93,7 +93,7 @@ public class ElementPathEmissionTest
     [InlineData("let r = a@ref\na[0] += r[1]\nlet n = r[0]")]
     [InlineData("let r = a@ref\na[i] += 1\nlet n = r[0]")]
     [InlineData("let r = a@uniq\na[0] += 1\nlet n = r[0]")]
-    [InlineData("a[(label work: do\n    a[1]++\n    exit to work 0\n)] += 2")]
+    [InlineData("a[(label work: do\n    a[1] += 1\n    exit to work 0\n)] += 2")]
     [InlineData("let n = a[(label work: do\n    a[1] = 1\n    exit to work 0\n)]")]
     public void LoansOutlivingTheRightSideProduceNoIr(string expression)
     {
@@ -109,7 +109,7 @@ public class ElementPathEmissionTest
     [Fact]
     public void WarmPathAnalysisAndEmissionAllocateNothing()
     {
-        const string Source = "var a: (string, [2 of i32]) = (\"held\", [0, 14])\nvar i = 0\nloop\n    defer => a.1[0] += a.1[1]\n    i += 1\n    if i < 3 => continue\n    exit\na.1[0] += a.1[1]++";
+        const string Source = "var a: (string, [2 of i32]) = (\"held\", [0, 14])\nvar i = 0\nloop\n    defer => a.1[0] += a.1[1]\n    i += 1\n    if i < 3 => continue\n    exit\na.1[0] += a.1[1]\na.1[1] += 1";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Bind().IsComplete);
         c.Binding.CheckStartup(OutputKind.Application);
