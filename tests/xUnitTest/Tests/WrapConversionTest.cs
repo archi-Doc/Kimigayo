@@ -160,7 +160,7 @@ public class WrapConversionTest
         Assert.Equal("f@wrap<u32>", error.Text);
     }
 
-    // SPEC 13.5.4, F.9.4, 14.9.2, 23.1.2 (R9-M<g1028>): `wrap<...>` and `bits<...>` write F.9.4's TypeArguments. Another number than one is
+    // SPEC 13.5.4, F.9.4, 14.9.2, 23.1.2 (R9-M39): `wrap<...>` and `bits<...>` write F.9.4's TypeArguments. Another number than one is
     // the operation's own record at the conversion, each argument keeps its own, a list whose closer failed rests on its syntax record, and a
     // join's survey reads only the one U (probes cw1i-cw9i).
     [Theory]

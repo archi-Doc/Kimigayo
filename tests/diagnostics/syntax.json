@@ -374,7 +374,7 @@
     "Records": [ { "Code": "MisplacedSyntax_Kd", "Form": "ChainedRange", "At": "..3", "Length": 2 } ] },
   { "Name": "dollar-operand", "Source": "func halt(x: i32) => ()\npublic func main()\n    $halt(1)\n", "Intended": "'$' before a call that is neither abort nor tryWrite; the marked call is a recovery and its operand is checked on its own",
     "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "DollarOperand", "At": "halt(1)", "Found": "halt(1)" } ] },
-  { "Name": "conversion-type-arguments-excluded", "Source": "func t(x: i32) -> i32\n    #if false\n        let y = x@wrap<u8, u16>\n    return x\npublic func main() => ()\n", "Intended": "F.9.4 derives any number of Type arguments after wrap or bits; their number is 13.5.4's Language rule, so excluded syntax (SPEC 19.4) accepts two (R9-M<g1028>)",
+  { "Name": "conversion-type-arguments-excluded", "Source": "func t(x: i32) -> i32\n    #if false\n        let y = x@wrap<u8, u16>\n    return x\npublic func main() => ()\n", "Intended": "F.9.4 derives any number of Type arguments after wrap or bits; their number is 13.5.4's Language rule, so excluded syntax (SPEC 19.4) accepts two (R9-M39)",
     "Records": [] },
   { "Name": "compound-array-length", "Source": "public func main()\n    let n = 2\n    let a = [n + 1 of 0]\n", "Intended": "a compound array length without parentheses",
     "Records": [ { "Code": "MisplacedSyntax_Kd", "Form": "CompoundArrayLength", "At": "n + 1" } ] },

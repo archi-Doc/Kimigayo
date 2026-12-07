@@ -476,7 +476,7 @@ Nest:
     /// <summary>
     /// Parses the conversion operation target <c>wrap&lt;U&gt;</c> or <c>bits&lt;U&gt;</c> (SPEC F.9.4, 13.5.4): the keyword and its Type
     /// arguments as written, where the target ends, so a PathSuffix, a binding set or a <c>?</c> after it is never read as the target's. Their
-    /// number is 13.5.4's Language rule, which Binding judges (R9-M&lt;g1028&gt;).
+    /// number is 13.5.4's Language rule, which Binding judges (R9-M39).
     /// </summary>
     private static Koto ParseConversionOperationTarget(ref TokenReader reader)
     {

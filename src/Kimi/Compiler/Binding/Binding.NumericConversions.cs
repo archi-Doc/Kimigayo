@@ -136,7 +136,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 13.5.4: E@wrap<U> and E@bits<U> take one Type argument; F.9.4's TypeArguments may write more (R9-M<g1028>). The operand and each
+    // SPEC 13.5.4: E@wrap<U> and E@bits<U> take one Type argument; F.9.4's TypeArguments may write more (R9-M39). The operand and each
     // written argument are bound for their own records (SPEC 23.1.2), and the count is the operation's own failure, unless the list's
     // closer failed: its last argument is then a recovery, the parser's guess, and the conversion rests on it.
     private BoundType? BindConversionArity(ConversionKoto conversion, BindingScope scope, IReadOnlyList<Koto> arguments, string operation)

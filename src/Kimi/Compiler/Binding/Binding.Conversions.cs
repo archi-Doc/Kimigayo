@@ -80,7 +80,7 @@ public sealed partial class Binding
         => syntax is TypeSemanticsKoto { Type: null, HasOrigin: false } bare && (bare.Identifier is Constants.MoveOperation or Constants.CopyOperation or
             Constants.FollowOperation || SemanticsMaskHelper.TryParse(bare.Identifier, out SemanticsKind _)) ? bare.Identifier : null;
 
-    // SPEC 13.5.1, 13.5.4, F.9.4 (R9-M<g1028>): the Type syntax a conversion's target writes. An operation target `wrap<...>` or `bits<...>`
+    // SPEC 13.5.1, 13.5.4, F.9.4 (R9-M39): the Type syntax a conversion's target writes. An operation target `wrap<...>` or `bits<...>`
     // holds its word and its Type arguments as written (a GenericsKoto, never a Type use): it writes its one argument U, or no Type for
     // another number, the operation's own failure. Any other target writes itself. BindConversion's operation arm and IndependentTargetType
     // read it, so no binder binds an operation's word or list as a Type.
@@ -686,7 +686,7 @@ public sealed partial class Binding
 
         if (syntax is TypeSemanticsKoto { ConversionOperation: { } operation, Type: GenericsKoto written })
         {
-            // SPEC 13.5.4, 23.2.2 (R9-M<g1028>): the operation's word and its list as written are its syntax, never a Type use: resolved here
+            // SPEC 13.5.4, 23.2.2 (R9-M39): the operation's word and its list as written are its syntax, never a Type use: resolved here
             // whatever their number, as a call's callee and its Generics are (R7-M210), so the census counts them; U alone is bound as a Type.
             written.Identifier.BindingState = ResolvedState(written.Identifier.BindingState);
             written.BindingState = ResolvedState(written.BindingState);
