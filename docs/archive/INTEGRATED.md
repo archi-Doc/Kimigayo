@@ -1637,6 +1637,10 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   or IMPL text. Nothing frozen.
 - Revision 163 (2026-12-07, plan §14; R7-E6 checked and closed, W-509): §5.1's E6 row: done; DIAGNOSTICS's one spelling of the
   ControlFlow partition aligned. No SPEC or IMPL text. Nothing frozen.
+- Revision 164 (2026-12-08, plan §14; R7-I2 e's order and holes, F's I2D2-43 items 1-2, I2D2-47 item 2 and I2D2-48 item 1):
+  §5.0's I2 row: part e is e1, the collecting literal as a whole's root with d2 U34 in one unit before G1841 r3, then e2, the holes
+  as places, each with a bp commit first. §5.1's I2 row: `_` holes read their SPEC 4.3.1 places, not `InferCtxt` variables
+  (R7-M189's reason). No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
