@@ -673,7 +673,7 @@ public class ClosureReceiverClassificationTest
     [InlineData("        let d = [missing: value]\n        _ = d@move\n", MissingAndExclusive, "UnresolvedBinding_Kd missing")]
     [InlineData("        let d = [1: value, 2: missing]\n        _ = d@move\n", MissingAndExclusive, "UnresolvedBinding_Kd missing")]
     [InlineData("        let d = [1: missing, 2: value]\n        _ = d@move\n", MissingAndExclusive, "UnresolvedBinding_Kd missing")]
-    [InlineData("        let d = [1: value, 2: true]\n        _ = d@move\n", "TypeMismatch_Kd true; InvalidAssignment_Kd h", "TypeMismatch_Kd true")]
+    [InlineData("        let d = [1: value, 2: true]\n        _ = d@move\n", "TypeMismatch_Kd [1: value, 2: true]; InvalidAssignment_Kd h", "TypeMismatch_Kd [1: value, 2: true]")] // R7-I2 e1 (I2D2-51 item 2, class 2 under E1-site (i)): a collecting root's conflict is the literal's own record.
     [InlineData("        let a = [[missing: value]]\n        _ = a@move\n", MissingAndExclusive, "UnresolvedBinding_Kd missing")]
     [InlineData("        let a = [missing, value]\n        _ = a@move\n", MissingAndExclusive, "UnresolvedBinding_Kd missing")]
     public void AFailedPartOfAnAggregateLiteralExplainsNoSiblingOnEitherTwin(string use, string letRecords, string varRecords)

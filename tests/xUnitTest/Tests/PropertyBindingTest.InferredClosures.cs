@@ -13,7 +13,8 @@ namespace XunitTest;
 // and R1 (BU-222) UnprovenConstraint_Kd, a per-call instance's Closure being no Owned value nor that narrower signature; m1, m2, v2,
 // f4m and f4m-mk UnprovenOriginRelation_Kd at the container's fit, the Closure's signature naming its slot as an input; h1
 // TransferRequired_Kd at `view.h`, a bare Place of the Non-Copy Holder (SPEC 15:120; h2 moves the view); and j1rLocal, a join of a
-// static and a per-call instance's Closures, the join's located Unsupported_Kd. The guards keep dev's verdicts:
+// static and a per-call instance's Closures, UnprovenOriginRelation_Kd at the join (14.9.2 step 2; `x outlives static` unproven).
+// The guards keep dev's verdicts:
 // a Closure naming no container Origin (O1a, O1c; O3, O4 and a generic holder's N4 and N4b are judged at their use, O-560 (a), below)
 // and an unresolved initializer (x1), whose Field has no stored Type (SPEC 23.1.2).
 public partial class PropertyBindingTest
@@ -91,7 +92,7 @@ public partial class PropertyBindingTest
     [InlineData("L2hr", RetView + Local + "    return 1", null)]
     [InlineData("R3r", RetView + Static + "    let c = view.cb\n    return 1", null)]
     [InlineData("j1r", JoinView + "t: ref/i32 during static) -> i32\n    let vs: View during static = View.init(s)\n    let vt: View during static = View.init(t)\n    let g = if c => vs.cb else => vt.cb\n    return 1", null)]
-    [InlineData("j1rLocal", JoinView + "x: ref/i32) -> i32\n    let vs: View during static = View.init(s)\n    let vx = View.init(x)\n    let g = if c => vs.cb else => vx.cb\n    return 1", "Unsupported_Kd: if c => vs.cb else => vx.cb")]
+    [InlineData("j1rLocal", JoinView + "x: ref/i32) -> i32\n    let vs: View during static = View.init(s)\n    let vx = View.init(x)\n    let g = if c => vs.cb else => vx.cb\n    return 1", "UnprovenOriginRelation_Kd: if c => vs.cb else => vx.cb")] // R7-I2 e1 (I2D2-51 item 2, class 2 under F3): one unproven direction.
     [InlineData("O1a", ViewHead + "t = (func () => 1, Option<ref/i32 during source>.None)" + ViewInit + Static + "    return need(view@move)", null)]
     [InlineData("O1c", ViewHead + "t = Option<ref/i32 during source>.None" + ViewInit + Static + "    return need(view@move)", null)]
     [InlineData("C16 s1bcloT", SFieldT + UseT + "        return N.need(S<T>.init())", "UnprovenConstraint_Kd: N.need(S<T>.init())")]

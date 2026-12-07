@@ -128,7 +128,7 @@ public sealed partial class InstanceCollectorTest
     // The form, the program and its records.
     public static TheoryData<string, string, string> OneInstanceCases => new()
     {
-        { "self joined", $"{SelfOwner}        let g = if c => self.n else => other.n\n        return g(){UseSelf}", "Unsupported_Kd if c => self.n else => other.n" },
+        { "self joined", $"{SelfOwner}        let g = if c => self.n else => other.n\n        return g(){UseSelf}", "UnprovenOriginRelation_Kd if c => self.n else => other.n; UnprovenOriginRelation_Kd if c => self.n else => other.n" }, // R7-I2 e1 (I2D2-51 item 2, class 2 under F3): neither direction proven, two.
         { "self assigned", $"{SelfOwner}        var g = self.n\n        g = other.n\n        return g(){UseSelf}", "UnprovenOriginRelation_Kd other.n" },
         { "holder in the owner's frame", HolderFrame, string.Empty },
         { "a place of result Origins, static first (vb1)", $"{ResultBox}{PickPlace}isize\n    let gs = [s.o, w.o]\n    return 4\n{Ok}", string.Empty },
@@ -266,10 +266,11 @@ public sealed partial class InstanceCollectorTest
     // SPEC 6.1.3, 15.3.5, 14.9.2 (the owner's O-560 (a); R7-P7b-2 commit 2): an owner instance with an Origin position, Box<ref/i32 during
     // static> or Box<ref/i32>, holds its Closure's instance with its Origins, so each read is judged (before: the EnclosingInstance gap at
     // the literal, PLAN G300, beside Binding's NoApplicableOverload_Kd at a call whose signature names T). `f` names T as a parameter and
-    // a result, so its held slot is invariant: the join of the two owners' reads is the located Unsupported_Kd until G443 (FailJoin), the
+    // a result, so its held slot is invariant: the join of the two owners' reads relates its Origins (14.9.2 step 2), `x outlives static`
+    // unproven (before: the located Unsupported_Kd at FailJoin), the
     // assignment needs x outlives static at `bs.f`, and a static owner's read called with a static argument is accepted.
     [Theory]
-    [InlineData("let g = if c => bs.f else => bx.f", "Unsupported_Kd if c => bs.f else => bx.f")]
+    [InlineData("let g = if c => bs.f else => bx.f", "UnprovenOriginRelation_Kd if c => bs.f else => bx.f")] // R7-I2 e1 (I2D2-51 item 2, class 2 under F3): one unproven direction.
     [InlineData("var g = bx.f\n    g = bs.f", "UnprovenOriginRelation_Kd bs.f")]
     [InlineData("let g = bs.f\n    _ = g(s)", "")]
     public void AnOwnerWithAnOriginPositionIsReadThroughItsInstance(string body, string records)
@@ -319,8 +320,9 @@ public sealed partial class InstanceCollectorTest
     // collector's gaps at the literal and at the call g() (1x: the old analysis's read-site gap at self.n and its UninitializedPlace_Kd at
     // the join went), and Box's program is accepted (1a, the owner's list of 2026-11-03), its one Closure item closed
     // (DefinitionsOutsideAFunctionBodyNeedTheirEnclosingInstance). An instance with an Origin position is no longer withheld (O-560 (a),
-    // R7-P7b-2 commit 2; before: the collector's gap at the literal, PLAN G300): GV's join, of held rows whose Origins alone differ, is
-    // the located Unsupported_Kd until G443 (FailJoin), and its assignment is UnprovenOriginRelation_Kd at `other.n`.
+    // R7-P7b-2 commit 2; before: the collector's gap at the literal, PLAN G300): GV's join, of held rows whose Origins alone differ,
+    // relates them (14.9.2 step 2), two UnprovenOriginRelation_Kd with neither direction proven (before: the located Unsupported_Kd at
+    // FailJoin), and its assignment is UnprovenOriginRelation_Kd at `other.n`.
     // Box<ref/i32> and Box<ref/i64> are two instances (SPEC 3's Concrete Closure Type): TypeMismatch_Kd at the assignment (before: none,
     // one shared Type). An erased read judges the Closure's inherited argument (the owner's O-249 Q4 (a); PLAN G856): `ref/i32` with a
     // per-call Origin is not Owned, UnprovenConstraint_Kd at each read, and `ref/i32 during static` is accepted (before: the located

@@ -202,8 +202,9 @@ public sealed class PairVarianceTest
     // A Type slot or Origin reached through a stored associated projection's base is held Invariant: the projection's base and Contract
     // reference pass at sign 0 (SPEC 15.3.5; the owner's O-594 (a), PLAN G1466p-V). fv (Item uses the Origin contravariantly), r65-twice
     // (twice) and r65-none (not at all) are invalid fits that dev accepts (Q17 class 1); fv-pair, the pair target's form, keeps dev's
-    // rejection. r65's branches differ only in an invariant Origin, so the selection's join fails in its Origins alone, which dev reports
-    // as FailJoin's located Unsupported_Kd (SPEC 14.9.2 step 2 relates Origins only; PLAN G1547). The rest are valid by SPEC 15.3.5 under
+    // rejection. r65's branches differ only in an invariant Origin, so the selection's join relates its Origins (SPEC 14.9.2 step 2):
+    // `q outlives p` is a premise and `p outlives q` is unproven, one UnprovenOriginRelation_Kd (dev: FailJoin's located Unsupported_Kd,
+    // PLAN G1547). The rest are valid by SPEC 15.3.5 under
     // O-580 (c); held Invariant by the owner's O-594 (a) until PLAN G1466p-V: the projection alone, beside its base, nested, in a stored
     // Function Type's signature, and beside a pair original.
     [Theory]
@@ -212,11 +213,11 @@ public sealed class PairVarianceTest
         "struct Cw {at}\n    Self is Iterator\n    associate Iterator.Item is (ref/i32 during at, (ref/i32 during at) -> i32)\n    let r: ref/i32 during at\n" +
         "    public func next(self: uniq/Self) -> Option<(ref/i32 during at, (ref/i32 during at) -> i32)> => .None\n" + KeepItem +
         "func pick(c: bool, x: Keep<Cw during p>, y: Keep<Cw during q>) -> Keep<Cw during p>\n    origin q outlives p\n    let k = if c => x@move else => y@move\n    return k@move",
-        "Unsupported_Kd")]
+        "UnprovenOriginRelation_Kd")] // R7-I2 e1 (I2D2-51 item 2, class 2 under F3): the Origins-only join relates its Origins, one unproven direction.
     [InlineData(
         "struct Cn2 {at}\n    Self is Iterator\n    associate Iterator.Item is i32\n    let r: ref/i32 during at\n    public func next(self: uniq/Self) -> Option<i32> => .None\n" + KeepItem +
         "func pick(c: bool, x: Keep<Cn2 during p>, y: Keep<Cn2 during q>) -> Keep<Cn2 during p>\n    origin q outlives p\n    let k = if c => x@move else => y@move\n    return k@move",
-        "Unsupported_Kd")]
+        "UnprovenOriginRelation_Kd")] // R7-I2 e1 (I2D2-51 item 2, class 2 under F3): as Cw, one unproven direction.
     [InlineData(
         ContraItem + "struct KeepP<s/T>\n    s is ref\n    T is Iterator\n    let item: Option<T.Item>\n" +
         "func fp(k: KeepP<ref/(Cv during long) during c>) -> KeepP<ref/(Cv during short) during c>\n    origin long outlives short\n    return k@move",
