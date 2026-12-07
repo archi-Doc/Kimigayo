@@ -802,7 +802,8 @@ public sealed partial class Binding
     // through its Owner, D's `origin` relations. No premise gate: a head's Types are not normalized, so a selected binding or an Origin
     // relation joins two Types in a head with no identity premise; the table is read only where the two are not one complete Type. `read`
     // is the answer's reading for the limit, which the caller's record writer passes to ReadIdentityLimit. Readers: ContractAgreement's
-    // AssociatedTypesAgree; its verdict over a caller's table, ClassesProven, also ContractAgreement's ReferencesRelate (O-639 (e) A1b).
+    // AssociatedTypesAgree and AssociatedInference's SameEvidence (O-639 (e) AD); its verdict over a caller's table, ClassesProven, also
+    // ContractAgreement's ReferencesRelate (O-639 (e) A1b).
     private bool HeadIdentityProven(BoundType a, BoundType b, BindingScope head, out IdentityClasses? read)
     {
         read = null;
@@ -814,7 +815,7 @@ public sealed partial class Binding
     // every reading of the view), so their projection nodes ground. A head scope has no validation step, so no declaration records a
     // class its table cuts at the closure limit and no reading rests on one (IdentityPremiseErrorRead): such a table (Cut) is read as the
     // head's Limited reading, ReadingOf's key with no closure and the Limited bit (SPEC 8.3.3 Limits; OE-114 item 2, OE-117 item 3 (5)): a
-    // table of its own, so the base reading the view's other readers share (ContractSolver's RowsRequest in AD's per-path head) is never
+    // table of its own, so the base reading the view's other readers share (ContractSolver's RowsRequest in AD's per-(path, key) heads) is never
     // marked. So an answer left unproven over it is the declaration's refusal
     // (ReadIdentityLimit: AssociatedTypesAgree's Unknown, the pair's Error), an atom reads Refuted there only where known heads differ
     // (ClassesRefuted), and Proven answers and Conflict classes stand: the pair is compared, or the limit recorded. A re-entered build is a

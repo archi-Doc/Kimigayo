@@ -391,6 +391,11 @@ public sealed class BoundConformancePath : ICheckCause
     // scope's (HeadScope(Scope)), so Reuse, which replaces Scope, replaces it too.
     internal List<(BoundConformancePath Right, BoundRequirement Key, BindingScope Scope)>? JointHeadScopes { get; set; }
 
+    // Binding.AssociatedTypes.Specification: the path heads read by the inference of one binding, one scope per associated requirement
+    // (HeadScope(path, key)), so a nested run of another binding builds its own table (O-639 (e) AD, OE-122 C4); each refilled at its
+    // first read in a pass (`Pass`, this path's Stamp then).
+    internal List<(BoundRequirement Key, BindingScope Scope, ulong Pass)>? KeyHeads { get; set; }
+
     // Binding.AssociatedInference: the pass's identification of each requirement in this path (IdentifyRequirement), and the paths
     // whose inferred bindings rest on this path's evidence (AddInferenceConsumer); the first is per-pass state of the path, the second
     // emptied at each pass start (ResetAssociatedInference).
@@ -503,6 +508,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.PropertyWitnessOrigins?.Clear();
         this.OverlapScopes?.Clear();
         this.JointHeadScopes?.Clear();
+        this.KeyHeads?.Clear();
         this.InferenceConsumers?.Clear();
         this.AssociatedBindings?.Clear();
         this.InheritedFrom = null;

@@ -41,7 +41,9 @@ namespace Kimi.Compiler;
 // enters a head: a Contract, capability or Callable atom is no head premise, and no derived supply is read. Reader: ContractAgreement's
 // AssociatedTypesAgree. TypeHeadScope (O-639 (e) A1b; DECISIONS R7-M<h>): the head scope of a Type's Constraints read by the relation of
 // two of its bound references through a scope of its own per pair (BindingScope.TypeHeads), its Types the pair's two references;
-// Reader: ContractAgreement's ReferencesRelate.
+// Reader: ContractAgreement's ReferencesRelate. HeadScope(path, key) (O-639 (e) AD; DECISIONS R7-M<h>): a path's head read by the
+// inference of one binding through a scope of its own per key (BoundConformancePath.KeyHeads); Reader: AssociatedInference's evidence
+// (RunHead, InferredEvidence, SameEvidence).
 public sealed partial class Binding
 {
     // SelectedBindings appends at the list's end; its caller takes the count before the call and removes that range after reading it,
@@ -476,6 +478,44 @@ public sealed partial class Binding
 
         environment.AddHeadType(a);
         environment.AddHeadType(b);
+        return scope;
+    }
+
+    // SPEC 8.2.3 (4), 8.5.5 (10b, 10c) (O-639 (e) AD; DECISIONS R7-M<h>; OE-122 C4): the path's head read by the runs of `key`'s binding
+    // (CollectRun's images, InferredEvidence, SameEvidence) through a scope of its own per key (BoundConformancePath.KeyHeads), so another
+    // binding's run, which a ground of this table's build evaluates nested (R7-M105: under P + {v} the definition's other values are not
+    // held), builds its own table (TI keeps one build per scope). Content: the path head's premises (HeadScope(path.Scope)), copied; no
+    // Types (a per-path head has none). Refilled in place at its first read in a pass (ResetPass resets the path head with the Stamp),
+    // kept across passes (warm 0 B).
+    private BindingScope HeadScope(BoundConformancePath path, BoundRequirement key)
+    {
+        var heads = path.KeyHeads ??= new();
+        var at = 0;
+        while (at < heads.Count && heads[at].Key != key)
+        {
+            at++;
+        }
+
+        if (at < heads.Count && heads[at].Pass == path.Stamp)
+        {
+            return heads[at].Scope;
+        }
+
+        var scope = at < heads.Count ? heads[at].Scope : new BindingScope(path.Scope.Owner, path.Scope.Owner); // the limit is the Type's (SPEC 8.3.3)
+        if (at == heads.Count)
+        {
+            heads.Add(default);
+        }
+
+        heads[at] = (key, scope, path.Stamp);
+        scope.Reset();
+        scope.Parent = null;
+        var environment = scope.Constraints ??= new();
+        foreach (var fact in this.HeadScope(path.Scope).Constraints!.DirectFacts)
+        {
+            this.AddConstraintFact(environment, fact);
+        }
+
         return scope;
     }
 

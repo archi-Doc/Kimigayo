@@ -13,7 +13,9 @@ namespace Kimi.Compiler;
 // - The rule (SPEC 8.5.5, 8.3.3 Finality): Value(v | P) is pending when v is held; else a source position supplies its Type when the
 //   collection with v held and the collection with v's definition's bindings held give it the same complete Type (HeldValue). A
 //   collection under a hold is a run (a batch's run object, InferenceRun): identification, extraction and the usable positions, every
-//   read of another binding of the component answered under the run's hold (ResolveAssociated), every answer Provisional.
+//   read of another binding of the component answered under the run's hold (ResolveAssociated), every answer Provisional; the
+//   implementation's written result and each usable source formed in the head the run's binding reads (RunHead: HeadScope(path,
+//   key), O-639 (e) AD) and compared there (SameEvidence); identification and the requirement's Type stay in the conformance scope.
 // - Held facts (O-639 (e) A1c, A1e; DECISIONS R7-M<c>): a component's held entries (agreements, eligibilities) are its hold space after
 //   its bindings; a held fact's state (entry, P n Reach(entry)) is its judge's answer with the entry held (HeldFact), Provisional in its
 //   request, with a Proven eligibility's witness set, which the state keeps until the request ends; an entry is published by a request
@@ -423,11 +425,17 @@ public sealed partial class Binding
         }
 
         this.inferenceValues[(binding, hold)] = new(null, HeldState.Open);
-        var entry = this.inferenceBindings[index];
+        var own = index;
+        while (!ReferenceEquals(this.inferenceBindings[own].Binding, binding))
+        {
+            own++; // the binding's own entry (its root path), at or after the hold index it shares (OE-128 For F 2)
+        }
+
+        var entry = this.inferenceBindings[own];
         var ownRun = this.InferenceRun(entry.Batch, this.HoldWith(hold, index, null), index);
         var frozenRun = ownRun.Frozen!;
         BoundType? found = null;
-        var conflict = false;
+        var (conflict, limited) = (false, false);
         if (ownRun.Usable.TryGetValue(binding, out var owned) && frozenRun.Usable.TryGetValue(binding, out var held))
         {
             for (var i = 0; i < owned.Count; i++)
@@ -442,11 +450,21 @@ public sealed partial class Binding
                 {
                     found = type;
                 }
-                else if (!this.SameCompleteType(found, type))
+                else if (this.SameEvidence(entry, ownRun, found, type, out _) is var same && same != ConstraintProof.Proven)
                 {
-                    conflict = true;
+                    (conflict, limited) = (conflict || same == ConstraintProof.Refuted, limited || same == ConstraintProof.Unknown);
                 }
             }
+        }
+
+        if (limited && !conflict)
+        {
+            // SPEC 8.3.3 Limits: a cut head left two supplying Types unproven (SameEvidence's Unknown), so the state is answered as past
+            // OQ2's items, which nothing keeps (the component is decided at the limit, DecideAtLimit).
+            this.inferenceValues.Remove((binding, hold));
+            entry.Batch.ReturnRun(ownRun);
+            this.inferenceLimited = true;
+            return new(null, HeldState.Pending);
         }
 
         var answer = conflict ? new HeldAnswer(null, HeldState.Conflict) : found is null ? new HeldAnswer(null, HeldState.Missing) : new HeldAnswer(found, HeldState.Type);
@@ -597,22 +615,85 @@ public sealed partial class Binding
             => ReferenceEquals(a.Path, b.Path) && ReferenceEquals(a.Source, b.Source) && ReferenceEquals(a.Required, b.Required);
     }
 
-    // A supplying position's Type written to its binding (SPEC 8.5.5): the first Type is the value, with its source; a later Type that is
-    // not the same complete Type is a conflict. One rule for both writers, PublishInferred and DecideAtLimit (O-639 (e) AD).
-    private void SupplyValue(AssociatedBinding binding, AssociatedEvidence source, BoundType type)
+    // A supplying position's Type written to its binding (SPEC 8.5.5 Completion (10c)): the first Type is the value, with its source; a
+    // later Type is compared with it in the head the run's binding reads (SameEvidence): one Type makes the value the pair's fixed
+    // representative (OE-29 item 2), never the first source's; two Types are a conflict. One rule for both writers, PublishInferred and
+    // DecideAtLimit (O-639 (e) AD). False where the head's Limited reading left the pair unproven (SPEC 8.3.3 Limits: the limit's
+    // Resource failure, never a conflict); nothing is written then.
+    private bool SupplyValue(InferenceEntry entry, AssociatedInference run, AssociatedEvidence source, BoundType type)
     {
-        if (binding.Inferred is not null && !this.SameCompleteType(binding.Inferred, type))
+        var binding = entry.Binding;
+        if (binding.Inferred is { } value)
         {
-            binding.InferenceConflict = true;
-            binding.Problem = InferenceProblem.Conflict;
-            binding.ProblemSource = source.Source;
-            binding.ProblemDetail = null;
+            var same = this.SameEvidence(entry, run, value, type, out var one);
+            if (same == ConstraintProof.Unknown)
+            {
+                return false;
+            }
+
+            if (same == ConstraintProof.Proven)
+            {
+                binding.Inferred = one;
+            }
+            else
+            {
+                binding.InferenceConflict = true;
+                binding.Problem = InferenceProblem.Conflict;
+                binding.ProblemSource = source.Source;
+                binding.ProblemDetail = null;
+            }
         }
 
         binding.Inferred ??= type;
         binding.InferenceSource ??= source.Source;
         binding.EvidenceSources.Add(source);
+        return true;
     }
+
+    // SPEC 8.5.5 Completion (10c), 8.3.3 Limits (O-639 (e) AD; DECISIONS R7-M<c>): whether two usable evidence Types of `entry`'s binding
+    // are one Type of the head its run reads (RunHead of the binding's own path, OE-128 For F 2): Proven (one; `one` the pair's fixed
+    // representative: their head form (HeadForm) where it is one object, else the least by Order, so no reader depends on the sources'
+    // order), Refuted (two) or Unknown (the head's Limited reading: the limit's Resource failure, never a conflict). Read under the run's
+    // Frozen hold, the hold of the run that formed both Types with the definition's bindings held (no value inferred for the current
+    // definition is a premise, 8.5.5 Frozen premises): the compared run has returned, so the open evaluation is set whole (its hold,
+    // node and entry), as CollectRun's frozen read sets it, and restored. The head's nodes are its premises' Types and its Types (a
+    // per-path head has none); the evidence Types are formed in the head by ContractType first, so they need no seed. ContractType's
+    // judgments in the head read its base reading, which no head read marks; SameEvidence reads the head's Limited reading where its
+    // table cut a class. The one comparison is HeadIdentityProven, with no domain test: an `origin` relation or a pair head the admitted
+    // set fixes joins two Types in a head with no identity premise; a re-entered build is InternalInvariant_Kd there (HeadClasses).
+    private ConstraintProof SameEvidence(InferenceEntry entry, AssociatedInference run, BoundType a, BoundType b, out BoundType one)
+    {
+        one = a;
+        if (ReferenceEquals(a, b))
+        {
+            return ConstraintProof.Proven;
+        }
+
+        var (previous, outer) = (this.collectingAssociated, this.inferenceOpen);
+        (this.collectingAssociated, this.inferenceOpen) = (run.Frozen, (run.Frozen!.Hold, entry.Batch, run.Owner));
+        try
+        {
+            var head = this.RunHead(run, entry.Path);
+            if (!this.HeadIdentityProven(a, b, head, out var read))
+            {
+                return read is { Limited: true } ? ConstraintProof.Unknown : ConstraintProof.Refuted;
+            }
+
+            var (x, y) = (this.HeadForm(head, a), this.HeadForm(head, b));
+            one = ReferenceEquals(x, y) ? x : Order(a, b) <= 0 ? a : b;
+            return ConstraintProof.Proven;
+        }
+        finally
+        {
+            (this.collectingAssociated, this.inferenceOpen) = (previous, outer);
+        }
+    }
+
+    // The head a run's images and comparisons read (SPEC 8.5.5 (10b, 10c); OE-122 C4, OE-128 For F 1): an own or frozen run's binding's
+    // head of `path` (HeadScope(path, key)); the definition's run (no binding, made at publication, its hold every binding of the
+    // definition, so no nested run of the definition reaches it) the path's head.
+    private BindingScope RunHead(AssociatedInference run, BoundConformancePath path)
+        => run.Owner >= 0 ? this.HeadScope(path, this.inferenceBindings[run.Owner].Identity) : this.HeadScope(path.Scope);
 
     // Design R4 (ruling 6 (ii)): before a component's request, with every earlier component published, the headers its runs read are bound
     // as dev's batch binds them (each path's function requirements and IdentifyRequirement's candidates): a header naming no value of the
@@ -747,11 +828,14 @@ public sealed partial class Binding
                 }
 
                 // The requirement's Type reads none of the definition's bindings (C4 ruling 11): the frozen run's hold, the same node and entry.
+                // It is formed in the conformance scope, where its holes are named (OwnIdentityOf; DECISIONS R4-M253's Self-carrying ancestor
+                // key is read there); the result in the head the run's binding reads (RunHead; SPEC 8.5.5 (10b)).
+                var head = this.RunHead(run, path);
                 (this.collectingAssociated, this.inferenceOpen.Hold) = (run.Frozen, run.Frozen!.Hold);
                 required = this.ContractType(required, path.Scope, self);
                 (this.collectingAssociated, this.inferenceOpen.Hold) = (run, run.Hold);
                 var written = this.MemberType(this.AsWritten(implementation.ReturnType, this.scopes[implementation], actual), match.Selection.DeclaringType)!;
-                actual = this.ContractType(this.MemberType(actual, match.Selection.DeclaringType)!, path.Scope);
+                actual = this.ContractType(written, head); // the result as written, formed in the head (not the header's Type formed in path.Scope)
                 run.Pairs.Clear();
                 run.Source = implementation;
                 run.Requirement = identity.Symbol;
@@ -818,7 +902,7 @@ public sealed partial class Binding
                     if (this.SameConformanceType(source.Identity.Contract.Type!, identity.Contract.Type!, path.Scope, path.Use) &&
                         this.ProveConformanceConditions(source.Path, this.SelfType(path.Type), path.Scope, path.Use) == ConstraintProof.Proven)
                     {
-                        usable.Add((source, this.ContractType(source.Type, path.Scope)));
+                        usable.Add((source, this.ContractType(source.Type, this.RunHead(run, path))));
                     }
                 }
             }
@@ -839,9 +923,11 @@ public sealed partial class Binding
             for (var i = 0; i < owned.Count; i++)
             {
                 var (source, type) = owned[i];
-                if (this.SuppliesInBoth(owned, i, usable))
+                if (this.SuppliesInBoth(owned, i, usable) && !this.SupplyValue(entry, own, source, type))
                 {
-                    this.SupplyValue(binding, source, type);
+                    // OE-128 For F 3: publication runs only where no state reached the limit, and its pairs are Value(v | {})'s, which
+                    // HeldValue compared under the same hold: a Limited pair there set inferenceLimited.
+                    throw new InvalidOperationException("A published binding's evidence is left unproven past the limit (InternalInvariant; O-639 (e) AD).");
                 }
             }
         }
@@ -893,10 +979,12 @@ public sealed partial class Binding
         string? leastName = null;
         for (var i = 0; i < this.inferenceBindings.Count; i++)
         {
-            var (binding, batch, path, _) = this.inferenceBindings[i];
+            var entry = this.inferenceBindings[i];
+            var (binding, batch, path, _) = entry;
             var index = this.inferenceBindingIndex[binding];
             var run = this.InferenceRun(batch, all, index);
             binding.Evidence = null; // Before its writes and its limit reset, as PublishInferred.
+            var unproven = false; // a pair the head's Limited reading left unproven (SameEvidence's Unknown): a Resource failure
             if (run.Usable.TryGetValue(binding, out var usable))
             {
                 for (var u = 0; u < usable.Count; u++)
@@ -904,13 +992,13 @@ public sealed partial class Binding
                     var (source, type) = usable[u];
                     if (this.SuppliesInBoth(usable, u, usable))
                     {
-                        this.SupplyValue(binding, source, type);
+                        unproven |= !this.SupplyValue(entry, run, source, type);
                     }
                 }
             }
 
             batch.ReturnRun(run);
-            if (!binding.InferenceConflict && this.ReachesAnotherEntry(index))
+            if (!binding.InferenceConflict && (unproven || this.ReachesAnotherEntry(index)))
             {
                 binding.Inferred = null;
                 binding.InferenceSource = null;

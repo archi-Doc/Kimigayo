@@ -554,6 +554,22 @@ public partial class AssociatedInferenceTest
         }));
     }
 
+    // O-639 (e) AD (design §2.1, §7, C7): an inferring definition whose head has an identity premise (inf-id) compares a's and b's evidence
+    // in its key head (HeadScope(path, key)), which the path keeps and resets in place (KeyHeads): a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AnInferenceComparedInItsHeadRebindsWithoutAllocation()
+    {
+        var c = Bound(AdInfId);
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The head lost its identity premise.");
+            }
+        }));
+    }
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
     // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
     [Theory]

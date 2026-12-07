@@ -33,6 +33,9 @@ public partial class TypeDagScalingTest
     // An heir naming a hole only through its Contract's parent's Type argument (d2) gets its entries: 7 states, 3 when the parent's
     // arguments are not walked. One naming it only in its Contract's formation Type (C2), or in the clauses of the struct enclosing its
     // group (C3), gets its entry: 2 states each, 1 when that part is not walked.
+    // O-639 (e) AD (design §7, OE-27 item 5): an identity-premise chain (inf-id's head on every definition; valid by SPEC 8.5.5 (10c),
+    // 8.2.3, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each, whose two evidence Types are
+    // one only in the definition's head: one head-table comparison per state, linear in N (no head image is pending, OE-254 item 2).
     [Theory]
     [InlineData("ring", 4, 364)]
     [InlineData("ring", 6, 4122)]
@@ -57,6 +60,8 @@ public partial class TypeDagScalingTest
     [InlineData("heir through a parent's argument", 1, 7)]
     [InlineData("heir through a formation Type", 1, 2)]
     [InlineData("heir in a group in a struct", 1, 2)]
+    [InlineData("identity-premise chain", 30, 31)]
+    [InlineData("identity-premise chain", 60, 61)]
     public void AComponentEvaluatesTheModelsHeldStates(string shape, int size, int states)
     {
         var c = MinimalEmissionTest.Analyze(Shape(shape, size));
@@ -188,6 +193,7 @@ public partial class TypeDagScalingTest
         "heir through a parent's argument" => Verification.AssociatedInferenceWorkloads.HeirThroughParentArgument(),
         "heir through a formation Type" => Verification.AssociatedInferenceWorkloads.HeirThroughFormationType(),
         "heir in a group in a struct" => Verification.AssociatedInferenceWorkloads.HeirInGroupInStruct(),
+        "identity-premise chain" => Verification.AssociatedInferenceWorkloads.IdentityPremiseChain(size),
         _ => Verification.AssociatedInferenceWorkloads.TwoValueChainBackEdge(size),
     };
 }
