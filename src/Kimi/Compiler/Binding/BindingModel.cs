@@ -1173,6 +1173,18 @@ internal sealed class BindingScope(Koto owner)
 
     internal bool HeadFilled { get; set; }
 
+    // On a Type's declaration scope (O-639 (e) A1b; DECISIONS R7-M<h>): the head scopes of the Type's Constraints read by the relation of
+    // two of its bound references, one per pair (Binding.AssociatedTypes.Specification's TypeHeadScope), refilled at each read and kept
+    // across passes: a warm pass allocates none.
+    internal List<(BoundType A, BoundType B, BindingScope Scope)>? TypeHeads { get; set; }
+
+    // On a Type's declaration scope (O-639 (e) A1b; DECISIONS R7-M<c>): the Type's specification clauses QualifiedSet could not decide where
+    // they stand (Binding.AssociatedTypes' HeldClause), a pool whose first HeldClauseCount are this pass's; the count is reset with the
+    // scope (Reset), the clauses and their lists kept: a warm pass allocates none.
+    internal List<Binding.HeldClause>? HeldClauses { get; set; }
+
+    internal int HeldClauseCount { get; set; }
+
     internal BoundConformancePath? ConformancePath
     {
         get => this.conformancePath;
@@ -1192,6 +1204,7 @@ internal sealed class BindingScope(Koto owner)
         this.Constraints?.Reset();
         this.evaluatedPremises?.Reset();
         this.HeadFilled = false;
+        this.HeldClauseCount = 0;
     }
 
     private void Link<T>(ref T? field, T? value)

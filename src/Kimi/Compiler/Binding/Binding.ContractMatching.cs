@@ -444,7 +444,10 @@ public sealed partial class Binding
 
             for (var i = 0; i < container.Members.Count; i++)
             {
-                if (container.Members[i] is IsKoto { IsAssociatedConstraint: true } clause && HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(clause.Left.BoundType) is { } identity && this.IsPathAssociated(conformance, identity))
+                // SPEC 8.5.1 (O-639 (e) A1b; recheck R2): a held clause is the specification, and the obligation, of the bindings its
+                // grouping names (HeldNames; ResolveAssociated's held arm), never of its bind-time projection's identity alone.
+                if (container.Members[i] is IsKoto { IsAssociatedConstraint: true } clause && HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(clause.Left.BoundType) is { } identity &&
+                    (this.HeldClauseOf(conformance.Type, clause) is { } heldClause ? this.HeldNames(heldClause, conformance) : this.IsPathAssociated(conformance, identity)))
                 {
                     if (clause.BindingState == BindingState.Invalid)
                     {

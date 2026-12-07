@@ -178,6 +178,11 @@ public sealed partial class Binding
     // inline cycle is reported there (SPEC 6.2, DECISIONS BU-128).
     private IsKoto? SpecificationPart(BoundConformancePath path, BoundRequirement identity)
     {
+        if (this.HeldClauseNaming(path.Type, identity) is { } held)
+        {
+            return held.Clause; // SPEC 8.5.1 (O-639 (e) A1b): a binding held clauses may name rests on the first holding clause
+        }
+
         var root = path.RootPath;
         if (root.Declaration.Parent is SyntaxFormKoto syntax && TryConditionalBlock(syntax, out var block))
         {

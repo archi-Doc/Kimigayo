@@ -361,16 +361,6 @@ public sealed partial class Binding
         return type;
     }
 
-    private bool ContractBindingsMayCollide(BindingSymbol a, BindingSymbol b, BindingScope scope)
-    {
-        if (!ReferenceEquals(a.Declaration, b.Declaration))
-        {
-            return false;
-        }
-
-        return this.MayUnify(this.ContractType(a.Type!, scope), this.ContractType(b.Type!, scope));
-    }
-
     // SPEC 8.9.1 steps 2-4, shared with the parameter acquisition shape (SPEC 7.4): Type parameters are variables with an
     // occurs check, residual terms unify, and only a fixed-structure mismatch proves two Types apart. Unification calls back into
     // nothing, so one scratch map serves every check (a warm bind allocates none).

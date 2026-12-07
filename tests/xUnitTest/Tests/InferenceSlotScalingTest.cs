@@ -223,6 +223,27 @@ public class InferenceSlotScalingTest
         }
     }
 
+    // O-639 (e) A1b (design-a1b-align §6, C4; SPEC 8.5.1, 8.5.5, 8.9.2): one Type conformed to Qv through n refinements Pk<Vk.(HasItem).Item>,
+    // each Vk's Item inferred `i32`, and one unqualified held clause over the n references: its pairs are at most n(n - 1)/2 reference entries
+    // and their states at most twice that, so the inference states (never zero: the clause is held) grow at most 4.5 times per doubling of n
+    // (8, 16, 32), and the program is accepted (one Qv<i32> through n merging paths, its X `bool`).
+    [Fact]
+    public void AHeldClauseOverManyReferencesHoldsStatesQuadraticInThem()
+    {
+        long[] states = [.. new[] { 8, 16, 32 }.Select(States)];
+        Assert.True(states[0] > 0 && MirBorrowsTest.Grows(states, 4.5), $"states {string.Join(", ", states)}");
+
+        static long States(int n)
+        {
+            var c = MinimalEmissionTest.Analyze("contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static k => $"contract P{k}<T>: Qv<T>\nstruct V{k}\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n")) +
+                "struct R\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is P{k}<V{k}.(HasItem).Item>\n")) + "    associate X is bool\n()");
+            Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
+            Assert.True(c.Binding.InferenceStates <= n * (n - 1), $"n {n}: {c.Binding.InferenceStates} states");
+            return c.Binding.InferenceStates;
+        }
+    }
+
     // R7-I1's cost rows (the plan's I2 row and exit item 3): BindingBenchmark's `Calls` workload and the argument forms I2 rewrites, each a valid
     // program (SPEC 10.5.1, 14.9.2). A warm rebind allocates nothing at 32 and at 512 calls: revision B's review B5 found 104 B per rebind on a
     // reference join at a call argument, which no regression saw. wholes (G378): a typed binding and a whole at one slot, differing in an Origin.

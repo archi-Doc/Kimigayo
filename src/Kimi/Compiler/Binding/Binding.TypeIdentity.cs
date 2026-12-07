@@ -704,7 +704,8 @@ public sealed partial class Binding
     // refinement instantiated at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is
     // O-639 (e) A3's. A seed reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the
     // validation step reads this table before it judges the facts) and no availability (a seed asserts nothing). Each environment then
-    // gives its head Types (ConstraintEnvironment.HeadTypes, O-639 (e) A1a r1.5: a joint head scope's, written by JointHeadScope alone).
+    // gives its head Types (ConstraintEnvironment.HeadTypes, O-639 (e) A1a r1.5: a joint head scope's or a Type head's, written by their builders,
+    // JointHeadScope and TypeHeadScope).
     // Appended to identitySeeds; the caller removes its range.
     private void AddViewSeeds(BindingScope scope)
     {
@@ -797,8 +798,8 @@ public sealed partial class Binding
     // connective atoms' Types), and whose grounds are its identity premises, the bindings SelectedBindings gives its projection nodes and,
     // through its Owner, D's `origin` relations. No premise gate: a head's Types are not normalized, so a selected binding or an Origin
     // relation joins two Types in a head with no identity premise; the table is read only where the two are not one complete Type. `read`
-    // is the answer's reading for the limit, which the caller's record writer passes to ReadIdentityLimit. Reader: ContractAgreement's
-    // AssociatedTypesAgree.
+    // is the answer's reading for the limit, which the caller's record writer passes to ReadIdentityLimit. Readers: ContractAgreement's
+    // AssociatedTypesAgree; its verdict over a caller's table, ClassesProven, also ContractAgreement's ReferencesRelate (O-639 (e) A1b).
     private bool HeadIdentityProven(BoundType a, BoundType b, BindingScope head, out IdentityClasses? read)
     {
         read = null;
@@ -815,7 +816,8 @@ public sealed partial class Binding
     // (ReadIdentityLimit: AssociatedTypesAgree's Unknown, the pair's Error), an atom reads Refuted there only where known heads differ
     // (ClassesRefuted), and Proven answers and Conflict classes stand: the pair is compared, or the limit recorded. A re-entered build is a
     // broken contract, never an answer: a build reaches no read of its own head scope: a nested evaluation reads another entry's (A1c's
-    // per-(pair, key) scopes; A1b's, AD's per C3, C4). Readers: HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet.
+    // per-(pair, key) scopes; A1b's, AD's per C3, C4). Readers: HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet
+    // and ReferencesRelate.
     private IdentityClasses HeadClasses(BindingScope head, ReadOnlySpan<BoundType?> asked)
     {
         var classes = this.ClassesOf(head, asked, out _);

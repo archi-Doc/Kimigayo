@@ -504,7 +504,8 @@ public sealed partial class Binding
     }
 
     // A held fact's judge, its kind's owner's (agreement: ContractAgreement's AssociatedTypeAgrees; eligibility: InheritedConformances'
-    // HeldInheritedVerdict, with the witness set a Proven evaluation filled; A1b adds reference identity), evaluated as the open
+    // HeldInheritedVerdict, with the witness set a Proven evaluation filled; reference: ContractAgreement's ReferencesRelate, its answer as a
+    // proof, RelationProof, O-639 (e) A1b), evaluated as the open
     // evaluation of the entry under `hold`: a formation (the bindings as stored, PrepareAssociatedInference's read, whatever evidence is
     // open where the state is first read), the open run's batch cache keyed by that hold (BatchedContractType).
     private HeldFactAnswer JudgeHeldFact(HeldEntry entry, int hold)
@@ -516,8 +517,9 @@ public sealed partial class Binding
         {
             return entry.Fact.Kind switch
             {
-                HeldKind.Agreement => new(this.AssociatedTypeAgrees(entry.Fact.Path!, entry.Fact.Other!, entry.Fact.Key, null, entry.Fact.Path!.Scope, entry.Fact.Path!.Use), null),
+                HeldKind.Agreement => new(this.AssociatedTypeAgrees(entry.Fact.Path!, entry.Fact.Other!, entry.Fact.Key, null, entry.Fact.Path!.Use), null),
                 HeldKind.Eligibility => this.HeldInheritedVerdict(entry.Fact.Path!),
+                HeldKind.Reference => new(RelationProof(this.ReferencesRelate(entry.Type, entry.Fact.A!, entry.Fact.B!, out _, out _)), null),
                 _ => throw new InvalidOperationException("A held fact of no listed kind (InternalInvariant; O-639 (e) A1e)."),
             };
         }
@@ -551,6 +553,22 @@ public sealed partial class Binding
         var one = OneObject(a, b, key);
         held = !one && (!this.associatedInferenceReady || !a.AssociatedStorage.ContainsKey(key) || !b.AssociatedStorage.ContainsKey(key));
         return one ? ConstraintProof.Proven : ConstraintProof.Refuted;
+    }
+
+    // SPEC 8.5.1 Qualification, 8.6.1 (11), 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): the relation of two bound references of
+    // `type`, as a held clause's grouping reads it (GroupNames): the pair's reference entry's held answer (HeldFact: Proven One, Refuted
+    // Apart, Unknown MayMeet). A pair with none is decided by its forms alone (ReadsTypeHead false), or belongs to a clause that specifies
+    // nothing, read only by its judgment after completion; before this pass's discovery made its entries such a pair is held (as
+    // HeldAgreement's), never a certain answer read from a previous pass's entries.
+    private ConstraintProof HeldReference(BindingSymbol type, BoundType a, BoundType b, out bool held)
+    {
+        if (this.associatedInferenceReady && this.HeldEntryOf(HeldFactKey.Reference(type, a, b)) is { } entry)
+        {
+            return this.HeldFact(entry, out held);
+        }
+
+        held = !this.associatedInferenceReady && ReadsTypeHead(a, b);
+        return held ? ConstraintProof.Unknown : RelationProof(this.ReferencesRelate(type, a, b, out _, out _));
     }
 
     // Whether `own[at]` supplies the same complete Type in the other run. A position's identity across runs is hold-free (design R4 (c)):
@@ -1088,33 +1106,40 @@ public sealed partial class Binding
 
     // The kinds of held fact beside an inferred value (SPEC 8.3.3 Finality; DECISIONS R7-M105's held relation, R7-M<c>): each kind's judge
     // is its owner's (JudgeHeldFact; agreement: ContractAgreement's AssociatedTypeAgrees; eligibility: InheritedConformances'
-    // HeldInheritedVerdict). A closed vocabulary (A1b adds Reference): a kind not listed has no state.
+    // HeldInheritedVerdict; reference: ContractAgreement's ReferencesRelate, O-639 (e) A1b). A closed vocabulary: a kind not listed has no
+    // state.
     internal enum HeldKind : byte
     {
         Agreement,
         Eligibility,
+        Reference,
     }
 
     // SPEC 8.3.3 Finality (DECISIONS R7-M105's held relation, R7-M<c>; O-639 (e) A1c, A1e, A1b): the held fact an entry answers, by value:
     // Discovery's index key (a lookup by value, OE-129 item 3), one form for every kind. Every row sets Kind and Type; its operands are its
     // own: Agreement, Path and Other two paths of Type that may meet (a pair of one identity's direct paths, Path the later in PathsOf,
     // ContractAgreement's left) and Key Path's associated requirement (A1c; A3 adds pairs of two identities); Eligibility, Path an
-    // inherited path, Other null, Key default (A1e). Only a row's own members read its operands (its judge arm, its Reads arm, its
-    // gate's lookup and its limit writer); every other member reads Kind, Type, Pair and Answers.
-    internal readonly record struct HeldFactKey(HeldKind Kind, BindingSymbol Type, BoundConformancePath? Path, BoundConformancePath? Other, BoundRequirement Key)
+    // inherited path, Other null, Key default (A1e); Reference, A and B two bound references of Type to one Contract declaration, read
+    // in the Type head (A1b). Only a row's own members read its operands (its judge arm, its Reads arm, its gate's lookup and its limit
+    // writer); every other member reads Kind, Type, Pair and Answers.
+    internal readonly record struct HeldFactKey(HeldKind Kind, BindingSymbol Type, BoundConformancePath? Path, BoundConformancePath? Other, BoundRequirement Key, BoundType? A, BoundType? B)
     {
         // The fact read in the other order: a pair is one entry in either order; a fact of one operand is its own.
-        internal HeldFactKey Reversed => this with { Path = this.Other ?? this.Path, Other = this.Other is null ? null : this.Path };
+        internal HeldFactKey Reversed => this with { Path = this.Other ?? this.Path, Other = this.Other is null ? null : this.Path, A = this.B, B = this.A };
 
         // The fact without its key: the keys of one pair share the pair's Reads (DiscoverEntryReads).
         internal HeldFactKey Pair => this with { Key = default };
 
-        internal static HeldFactKey Agreement(BoundConformancePath path, BoundConformancePath other, BoundRequirement key) => new(HeldKind.Agreement, path.Type, path, other, key);
+        internal static HeldFactKey Agreement(BoundConformancePath path, BoundConformancePath other, BoundRequirement key) => new(HeldKind.Agreement, path.Type, path, other, key, null, null);
 
-        internal static HeldFactKey Eligibility(BoundConformancePath path) => new(HeldKind.Eligibility, path.Type, path, null, default);
+        internal static HeldFactKey Eligibility(BoundConformancePath path) => new(HeldKind.Eligibility, path.Type, path, null, default, null, null);
 
-        // Whether a projection on Type naming `associated` (null: a name that finds none) reads this entry: an agreement on that key.
-        internal bool Answers(BindingSymbol? associated) => associated is null || ReferenceEquals(this.Key.Symbol, associated);
+        internal static HeldFactKey Reference(BindingSymbol type, BoundType a, BoundType b) => new(HeldKind.Reference, type, null, null, default, a, b);
+
+        // Whether a projection on Type naming `associated` (null: a name that finds none) reads this entry: an agreement on that key; a
+        // reference relation answers no one key, so every projection on its Type reads it (a held clause's bindings answer through it,
+        // ResolveAssociated).
+        internal bool Answers(BindingSymbol? associated) => associated is null || this.Kind == HeldKind.Reference || ReferenceEquals(this.Key.Symbol, associated);
     }
 
     // A held state's answer (design §3.1): a Type, or pending, missing or a conflict.

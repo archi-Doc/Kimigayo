@@ -21,8 +21,9 @@ namespace Kimi.Compiler;
 //   inferring definition among the Heads of the definition that subject reads and of what that definition reads, closed: SPEC 8.5.5
 //   Extraction reads the subject's value first; the agreement entries on a projected Type it names) and its projection reads by owning
 //   part (MemberReads: a member; the declaration for its and its enclosing declarations' clauses and the Contracts' clauses, which every
-//   run reads; a block's conditions, which usability reads for that path); the agreement entries (HeldEntry; DECISIONS R7-M<c>) with
-//   their Reads; the rows of the eligibility closure, their SCCs and hubs, the eligibility entries (one per inherited path whose heir's
+//   run reads; a block's conditions, which usability reads for that path); the held entries of each Type's range (HeldEntry; DECISIONS
+//   R7-M<c>: its agreement entries, then its reference entries, O-639 (e) A1b; "agreement entries" below means both) with their Reads;
+//   the rows of the eligibility closure, their SCCs and hubs, the eligibility entries (one per inherited path whose heir's
 //   name closure holds a hole or a Type with agreement entries) and their Reads, through one hub per SCC (O-639 (e) A1e); the components
 //   of the nodes, inferring definitions and entries, under Reads in Tarjan's emission order (each after every component it reads), and
 //   each node's component (InferenceNode.Component).
@@ -246,9 +247,38 @@ public sealed partial class Binding
                 }
             }
 
+            this.DiscoverReferences(identities[0].Type);
             if (this.heldEntryCount > start)
             {
                 this.heldEntriesOf[this.heldEntries[start].Type] = (start, this.heldEntryCount - start);
+            }
+        }
+    }
+
+    // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): a reference entry for each two references of a held
+    // clause of `type` that specifies (an identity atom), whose relation reads the Type head (ReadsTypeHead); one entry per pair, its use
+    // the first such clause; in the Type's range after its agreements, so a projection on the Type reads them (Answers).
+    private void DiscoverReferences(BindingSymbol type)
+    {
+        var scope = this.scopes[type.Declaration];
+        for (var c = 0; c < scope.HeldClauseCount; c++)
+        {
+            var held = scope.HeldClauses![c];
+            if (held.Atom is null)
+            {
+                continue; // a clause that specifies nothing has no entries: its judgment after completion reads the relation directly
+            }
+
+            for (var i = 0; i < held.References.Count; i++)
+            {
+                for (var j = 0; j < i; j++)
+                {
+                    var fact = HeldFactKey.Reference(type, held.References[i], held.References[j]);
+                    if (ReadsTypeHead(held.References[i], held.References[j]) && this.HeldEntryOf(fact) is null)
+                    {
+                        this.AddHeldEntry(fact, held.Clause);
+                    }
+                }
             }
         }
     }
@@ -279,10 +309,11 @@ public sealed partial class Binding
     private bool EligibilityUnpublished(BoundConformancePath path)
         => !this.associatedInferenceReady || this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { Published: false };
 
-    // An agreement entry's Reads (A1c §3.4, batch-align §3): what the Types its judge compares and its joint head holds name: every key's
-    // binding of both paths as a head Type (WrittenBinding; an inferred binding reads its definition) and both heads' premises. One walk
-    // per pair: a later key's entry of the same pair (adjacent) copies the first's Reads. The walk substitutes, never normalizes, and reads
-    // no inferred binding.
+    // A range entry's Reads (A1c §3.4, batch-align §3): what the Types its judge compares and its head holds name: an agreement's, every
+    // key's binding of both paths as a head Type (WrittenBinding; an inferred binding reads its definition) and both heads' premises; a
+    // reference's (O-639 (e) A1b), its two references and the Type head's premises. One walk per pair: a later key's entry of the same
+    // pair (adjacent) copies the first's Reads. The walk substitutes, never normalizes, and reads no inferred binding. An eligibility
+    // entry never reaches it (its Reads are DiscoverEligibility's, after the ranges).
     private void DiscoverEntryReads(int e)
     {
         var entry = this.heldEntries[e];
@@ -310,17 +341,32 @@ public sealed partial class Binding
                 }
 
                 break;
-            case HeldKind.Eligibility:
-                break; // its Reads are A1e's walk (DiscoverEligibility), after the Types' ranges
+            case HeldKind.Reference:
+                // SPEC 8.5.1 (O-639 (e) A1b; OE-129 item 1): its per-pair Type head, the two references and the Type head's premises (A1e's
+                // walk adds the Cover of its Type's declaration's SCC, as for an agreement: SccNodes reads the range).
+                this.AddNamedReads(entry, entry.Fact.A!);
+                this.AddNamedReads(entry, entry.Fact.B!);
+                foreach (var fact in this.HeadScope(this.scopes[entry.Type.Declaration]).Constraints!.DirectFacts)
+                {
+                    this.AddFactReads(entry, fact);
+                }
+
+                break;
         }
     }
 
-    // A path's binding of `key` as a head Type reads: as written, what it names; an inferred one, its definition.
+    // A path's binding of `key` as a head Type reads: as written, what it names; a held clause's (O-639 (e) A1b), its Type's reference
+    // entries (also its agreement entries on `key`, this entry included: a self-read and one merged component, an over-approximation Tarjan
+    // holds, costing states); an inferred one, its definition.
     private void AddBindingReads(HeldEntry entry, BoundConformancePath path, BoundRequirement key)
     {
         if (this.WrittenBinding(path, key) is { } written)
         {
             this.AddNamedReads(entry, written);
+        }
+        else if (this.HeldClauseNaming(path.Type, key) is not null)
+        {
+            this.AddEntriesOn(entry, path.Type, key.Symbol);
         }
         else if (this.InferenceHole(path, key) && this.InferringDefinition(path.Type) is { } hole)
         {
@@ -339,7 +385,6 @@ public sealed partial class Binding
                 AddOnce(entry.Reads, batch);
             }
 
-            // A projection with no Symbol reads no entry (Answers(null) would read the whole range).
             if (type.Symbol is { } associated)
             {
                 this.AddEntriesOn(entry, subject, associated);
@@ -353,7 +398,7 @@ public sealed partial class Binding
     }
 
     // The entries of `type`'s range a projection naming `associated` reads (HeldFactKey.Answers).
-    private void AddEntriesOn(HeldEntry entry, BindingSymbol type, BindingSymbol? associated)
+    private void AddEntriesOn(HeldEntry entry, BindingSymbol type, BindingSymbol associated)
     {
         if (this.heldEntriesOf.TryGetValue(type, out var range))
         {

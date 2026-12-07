@@ -740,7 +740,8 @@ public sealed partial class Binding
 
     // SPEC 8.6.1: a selection's members, the identities of `receiver`'s declaration (ConformancesOf, in declaration order) that
     // IsSelectionCandidate admits for `contract`'s declaration with `reference` (none: a query by declaration) in `scope`. The one
-    // enumeration of a selection's candidates: SelectConformance folds it.
+    // enumeration of a selection's candidates: SelectConformance folds it; a struct's or an enum's qualified specification clause searches
+    // each member of its qualifier's declaration (BindAssociatedName).
     private ref struct SelectionMembers(Binding binding, BoundType receiver, BindingSymbol contract, BoundType? reference, BindingScope scope, QuerySite site)
     {
         private readonly List<BoundConformance>? identities = receiver.Symbol is { } owner ? binding.ConformancesOf(owner) : null;
