@@ -9846,6 +9846,24 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (`OriginInference.CaseLimited`, written by `CollectCaseLimits` at the opening). G1127 R2's two gates no longer both read
     `HasWaitingPosition`: `SlotSolution.Waited()` (OpenWaited's and OpenWaitedSlots' gate) also admits a call with a case-limited
     variable, and `RecordOpenings` reads the selected candidate's openings (`Opened.Count > 0`); J2's waited variables do not move.
+  - Amended by PLAN G942 (Q-1140, D-1765, 2026-12-07; Front; F's rulings G942-1 to G942-4, `artifacts/units/g942/f-ruling.md`; design
+    `g942/design.md` r1.1, its review ACCEPT WITH CONDITIONS; K's (a) within O-656 (A) for the three narrowings, 12-07 14:58 and
+    17:01; c81e924ec) SPEC 3.8, 10.7, 10.8, 15.3.4, 15.3.6, 15.3.7, 15.6.1, 15.6.4 step 1. **Reading (b):** a Function value's fit
+    over a call's region gives relations of the caller's body, judged after selection, not a contract judged from premises. A call
+    creates fresh regions for the callee's abstract Origins (15.6.4 step 1), and a Function Type keeps per-call direct-input
+    quantification (15.3.4), so 15.3.7's "Required universal Origins are rigid" covers only the Function Type's own per-call Origins;
+    a callee Origin it names takes the polarity of the bound its position gives (15.3.6, 10.8), and a typed Function value's fit is
+    subtyping, whose Origin positions yield relations (3.8, 10.7, 15.6.1). Why-only-these's "a Function Type's Origins are compared
+    as a contract (15.3.7: the required Origins are rigid)" and D1's "blocked: evidence at another variance, any position inside a
+    Function Type" are superseded. **The walk** (`CollectPositionNames`): a position without evidence names every variable it holds
+    into `waiting` (`EveryPosition`, which replaces `ContractPolarity`), Function interiors included; evidence names into `covariant`
+    only a variable whose bound there is an upper bound (`SlotComponentPolarity` reads `ComponentPolarity` inside a Function Type,
+    the solve's composition), and evidence at another variance names nothing, since the bound-reading gates decide (`Openable` for
+    an Origin parameter or per-call input, `BindsCovariantly` for a Type slot); `blocked` is O-368 (a)'s Constraint set alone (PLAN
+    G1834 reads it). `OpenSlotOrigins` keeps a slot's Function Type solution as the evidence binds it (its own per-call
+    quantification, 15.3.4), so the stated limit G942 narrows to that slot form (rv-slot-fn). **Moves:** rv08, rv25, rv26 and h9h
+    (V) accepted; `MirOriginsTest`'s source-region limit row is hole9 (I), as no valid program reaches that path; rv09 (I) records
+    `p outlives q` at the result and again at the waiting part (PLAN G1873); fr2 (I) loses a record SPEC does not give.
 - **BU-224 The expected Type reaches every part of an argument, and a value at `ref/U` is one temporary borrowed once: principles A
   and B of argument flow (PLAN G924 AF-1, AF-2)** (2026-11-18; Front, Binding; Major, an acceptance mover (Q-477); the owner's
   direction of 2026-11-15 answering O-331, verbatim 「提案の方針（原則A：期待型を引数の式に下ろす、原則B：ref/U に渡す値の式は引数の位置で一時値にして1回借用する）でOKです。提案書を作成し、設計、実装を進めて下さい。SPECもそれに合わせて、修正して下さい。」, and its
@@ -23607,6 +23625,13 @@ Closure row of `MirCases.Branch`).
   - **Owners.** OI's publication, conditions 4 and 5 and the Constraint skip, AKR's ConstraintReads, AKS and CR are the Front's (F's
     consent); LR, OC, AT and OR the Middle's.
   - **Open.** PLAN G1801 (13)'s kept class-1 parts; PLAN G1834.
+  - Amended by PLAN G942 (BU-223 as amended): `CollectPositionNames` puts no Function Type into `blocked`, so a case-limited
+    variable named inside a Function Type opens where its positions give an upper bound or none, and the Rule's "Function Types'
+    and O-368 (a)'s `blocked` are read" reads "O-368 (a)'s `blocked` is read". PLAN G1801 (13)'s Function-Type part closes for
+    covariant case-limited variables: tw-call-fn, tw-call-fn-nest and tw-call-fn-opt (I) take the located `Unsupported_Kd`, and
+    tw-call-fn-v, tw-call-fn-opt-w and tw-call-fn-opt-w2 (V) take it within O-656 (A) (K's (a), 12-07 14:58 and 17:01; PLAN G1812).
+    A variable that a Function value's fit gives a lower bound is invariant and not `Openable`, before and after: tw-call-fn-hi2
+    (I where s is owner, accepted) is G1801 (13)'s kept non-covariant part.
 - **R7-M257 A comparison conjunct with a local region of its body or of an enclosing body at its shorter end, or a meet with one
   there, is its body's row (PLAN G1476; the owner's O-655 (a))** (Middle, 2026-12-06; Binding; Major, an acceptance mover (Q17 class
   3); Q-1118, D-1718; design `artifacts/units/g1476/design.md` r3.2, its reviews `review-design.md`, `recheck-r2.md`, `recheck-r3.md`
