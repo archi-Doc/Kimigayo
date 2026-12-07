@@ -34739,7 +34739,6 @@ Closure row of `MirCases.Branch`).
     cross-view sharing); a `Kind == Closure` arm (nested Items' inherited arguments are read the same way, and BU-222's summary
     covers both); for A5's stored raw layer, waiting for A3a (it delays plainEndOk's wrong-code fix by at least three windows plus
     B1b) and gating on WrittenAt (a symptom fix).
-```
 - **R7-M209 A receiver whose terminal below safe layers is an object kind takes the object-kind row there** (Back, 2026-12-02;
   PLAN G1137's object half, G179 (5); R7-P9 U10b; Major, an acceptance mover; design `artifacts/units/r7p9/design-u10b.md`) SPEC
   7.3.3, 3.4.3, 13.5.5, 15.6.3. Closes R7-M72's Left (C2).
@@ -34934,10 +34933,6 @@ Closure row of `MirCases.Branch`).
       regression 3). Select's verdict is the route's own.
   - Supersedes R7-M147's rejection "Mapping StaticStorage" and amends R7-M176's per-case rejection (lines below).
 
-## DECISIONS: R7-M147, superseding line
-
-Anchor (dev, once): `    - Mapping StaticStorage (s3 and s4c would move).`
-Replace with:
 - **R7-M212 Under a call's argument probe every part awaiting its call takes the step-1 Type (PLAN G356 gt3, G957; R7-P8)**
   (2026-12-03; Back; Major; design `r7p8/design-gt3.md` Revisions 1 and 2; F's ArgFlow ruling 190 and its ruling on Revision 2's
   H5; the Middle's A5 consent CONSENT 2026-12-03, `artifacts/units/r7p8/m-consent-gt3.md`)
