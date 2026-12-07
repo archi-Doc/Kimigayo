@@ -517,7 +517,7 @@ public sealed partial class Binding
         {
             return entry.Fact.Kind switch
             {
-                HeldKind.Agreement => new(this.AssociatedTypeAgrees(entry.Fact.Path!, entry.Fact.Other!, entry.Fact.Key, null, entry.Fact.Path!.Use), null),
+                HeldKind.Agreement => new(this.AssociatedTypeAgrees(entry.Fact.Path!, entry.Fact.Other!, entry.Fact.Key, null, out _), null),
                 HeldKind.Eligibility => this.HeldInheritedVerdict(entry.Fact.Path!),
                 HeldKind.Reference => new(RelationProof(this.ReferencesRelate(entry.Type, entry.Fact.A!, entry.Fact.B!, out _, out _)), null),
                 _ => throw new InvalidOperationException("A held fact of no listed kind (InternalInvariant; O-639 (e) A1e)."),

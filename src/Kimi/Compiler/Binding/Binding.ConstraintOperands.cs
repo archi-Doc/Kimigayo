@@ -63,11 +63,11 @@ public sealed partial class Binding
         => this.FailedDeclarationContext(declaration) is { } context ? this.ReadFailedDeclaration(context) : null;
 
     // SPEC 23.1.2, 8.3.3: the read by which a check consults a failed declaration (or conditional conformance) that its outcome rests
-    // on: the check rests on the node its failure is recorded at, whose record explains the check's outcome (IsDerived), a refused
-    // premise closure's limit included (Refusal: reported once, at the declaration's first refused site), so a check reading it
-    // keeps no record of its own. A check that names the failed node as its cause directly (CompleteDependent with the struct,
-    // FailDerived through InvalidOperandContext, VerifyConformance's failedCause, InvalidEnvironment) records it in that channel, and
-    // the raw-state readers of PLAN G1026 record no cause yet.
+    // on: the check rests on the node its failure is recorded at, whose record explains the check's outcome (IsDerived), so a check
+    // reading it keeps no record of its own. A limit's record at the declaration is no failed context (RefusedAt, KeepsPremiseErrorContext:
+    // a judgment reading the cut analysis refuses itself; O-639 (e) OE-200). A check that names the failed node as its cause directly
+    // (CompleteDependent with the struct, FailDerived through InvalidOperandContext, VerifyConformance's failedCause, InvalidEnvironment)
+    // records it in that channel, and the raw-state readers of PLAN G1026 record no cause yet.
     private Koto? ReadFailedDeclaration(Koto declaration)
     {
         var cause = this.InvalidDeclarationCause(declaration);
@@ -125,7 +125,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return this.UnresolvedPart(declaration) ?? (KeepsSignature(declaration) || this.KeepsPremiseErrorContext(declaration) ? null : declaration);
+        return this.UnresolvedPart(declaration) ?? (KeepsSignature(declaration) || this.KeepsPremiseErrorContext(declaration) || this.RefusedAt(declaration) ? null : declaration);
     }
 
     // The declaration contexts a Type's parts name: whether one is in a failed context and whether one is not yet resolved, each distinct

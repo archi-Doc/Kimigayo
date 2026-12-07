@@ -36,7 +36,9 @@ namespace Kimi.Compiler;
 //   (RequireConstraintInFrame) unless every path is inherited and the verdict is not Error; a direct path's clause failed where its record
 //   is (HirTables.WriteClauseFailed, G1141-B2 W2: both paths' within a reference, the left path's across references, the first path's
 //   where its use's verdict fails); VerifyCollisions' DuplicateBinding_Kd at both clauses (FailDuplicate) or the declaration's limit
-//   refusal (ReadIdentityLimit), the earlier identity's Invalid and the verdicts dropped on the groups' later members (DropRefusedVerdicts).
+//   refusal (ReadIdentityLimit), the earlier identity's Invalid and the verdicts dropped on the groups' later members (DropRefusedVerdicts);
+//   an associated Type's limit refusal as its own record at the declaration (KeyRefused, a requirement's own judge outside a proof), on
+//   which a pair's use rests where no requirement of the pair differs (O-639 (e) OE-189).
 //   The overlap scopes (OverlapScopes on the left path, contractOverlapScopes, collisionScopes) are its own; ContractSolver reads
 //   OverlapScopes' views' serials at each publication.
 // - Invariants: the order is every identity's agreement within its reference, in InPass registration order, then each Type's pairs of
@@ -373,13 +375,9 @@ public sealed partial class Binding
                 // mappings where the whole conditions do, compared in the overlap scope as before. A pair with an inherited path
                 // compares its associated Types there too until A2 (StoresWritten, SameResolvedAssociated).
                 var written = StoresWritten(a) && StoresWritten(b);
-                var agree = written ? this.AssociatedTypesAgree(a, b, null, a.Use) : ConstraintProof.Proven;
+                (BindingScope Joint, IdentityClasses Read)? limit = null;
+                var agree = written ? this.AssociatedTypesAgree(a, b, null, out limit) : ConstraintProof.Proven;
                 var same = agree != ConstraintProof.Refuted;
-                if (agree == ConstraintProof.Unknown)
-                {
-                    proof = ConstraintProof.Error; // the limit's refusal is the pair's record (ReadIdentityLimit), never a disagreement
-                }
-
                 if (ab != ConstraintProof.Refuted && ba != ConstraintProof.Refuted && !disjoint)
                 {
                     var scope = OverlapScope(a, b);
@@ -433,6 +431,17 @@ public sealed partial class Binding
                     }
 
                     proof = ConstraintProof.Error;
+                }
+                else if (agree == ConstraintProof.Unknown)
+                {
+                    // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) OE-189): no requirement of the pair differs, so its answer rests on a key's refusal
+                    // (or a held key), never a disagreement: its use rests on the refusal in the agreement's frame (ReadIdentityLimit, the
+                    // record writer's form).
+                    proof = ConstraintProof.Error;
+                    if (limit is { } at)
+                    {
+                        this.ReadIdentityLimit(a.Use, at.Joint, at.Read);
+                    }
                 }
             }
         }
@@ -709,7 +718,8 @@ public sealed partial class Binding
                             var excluded = this.DisjointConformanceFacts(a.Scope, b.Scope) || this.RefutedOverlapInputs(a.Scope, scope, a.Use) || this.RefutedOverlapInputs(b.Scope, scope, a.Use) ||
                                 this.ProveConformanceConditions(a, self, scope, a.Use) == ConstraintProof.Refuted || this.ProveConformanceConditions(b, self, scope, a.Use) == ConstraintProof.Refuted;
                             this.AddOverlapFacts(scope, b.Scope);
-                            var agree = StoresWritten(a) && StoresWritten(b) ? this.AssociatedTypesAgree(a, b, scope, a.Use) :
+                            (BindingScope Joint, IdentityClasses Read)? limit = null;
+                            var agree = StoresWritten(a) && StoresWritten(b) ? this.AssociatedTypesAgree(a, b, scope, out limit) :
                                 excluded || (this.SameResolvedAssociated(a, b, scope, a.Use) && this.SameResolvedAssociated(b, a, scope, a.Use)) ? ConstraintProof.Proven : ConstraintProof.Refuted; // until A2
                             if (agree == ConstraintProof.Refuted || (!excluded && (!this.SameNormalizedMappings(a, b, scope, a.Use) || !this.SameNormalizedMappings(b, a, scope, a.Use))))
                             {
@@ -741,6 +751,10 @@ public sealed partial class Binding
                                     }
                                 }
                             }
+                            else if (agree == ConstraintProof.Unknown && limit is { } at)
+                            {
+                                this.ReadIdentityLimit(a.Use, at.Joint, at.Read); // OE-189: no requirement differs; the pair's use rests on a key's refusal
+                            }
                         }
                     }
                 }
@@ -751,13 +765,15 @@ public sealed partial class Binding
     // SPEC 8.9.2 as revised (O-639 (e) A1a; DECISIONS R7-M<c>): two paths of one Type to one Contract declaration agree on their associated
     // Types where their heads may meet: each associated Type `a` binds agrees (AssociatedTypeAgrees, one associated Type at a time), and
     // where the counts differ a binding has no counterpart, which disagrees where the heads may meet (HeadsNeverMeet; SPEC 8.9.1 step 1 as
-    // revised). One direction suffices: the counts are equal and each path's keys are distinct requirements of its one reference. Every
-    // key is read, past one that differs too, so each key's limit refusal is recorded whatever the keys' order (SPEC 23.1.2), and the
-    // answers join as a conjunction (CombineProof). Answers: Proven, they agree; Refuted, a binding differs (the caller's record); Unknown,
-    // a reading reached the limit, whose refusal ReadIdentityLimit records at the Type and `use` rests on (SPEC 8.3.3 Limits, 23.1.1),
-    // never a disagreement. Callers: VerifyConformanceAgreement, ValidateBoundConformanceAgreement.
-    private ConstraintProof AssociatedTypesAgree(BoundConformancePath a, BoundConformancePath b, BindingScope? overlap, Koto use)
+    // revised). One direction suffices: the counts are equal and each path's keys are distinct requirements of its one reference. Each
+    // key is its own requirement (O-639 (e) OE-189): every key is read, past one that differs too, and its limit refusal is its own record
+    // (KeyRefused), whatever the keys' order (SPEC 23.1.2); the answers join as a conjunction (CombineProof). Answers: Proven, they agree;
+    // Refuted, a binding differs (the caller's record, beside any key's refusal); Unknown, no binding differs and a key's reading reached
+    // the limit (`limit`, the first such key's reading, which the caller rests its use on where no other requirement of the pair differs:
+    // SPEC 8.3.3 Limits, 23.1.1) or a key is held. Callers: VerifyConformanceAgreement, ValidateBoundConformanceAgreement.
+    private ConstraintProof AssociatedTypesAgree(BoundConformancePath a, BoundConformancePath b, BindingScope? overlap, out (BindingScope Joint, IdentityClasses Read)? limit)
     {
+        limit = null;
         if (a.AssociatedStorage.Count != b.AssociatedStorage.Count)
         {
             // A binding of the path with more keys has no counterpart, read in that path's first key's scope (every key reads the pair's
@@ -771,7 +787,8 @@ public sealed partial class Binding
         var proof = ConstraintProof.Proven;
         foreach (var key in a.AssociatedStorage.Keys)
         {
-            proof = CombineProof(proof, this.AssociatedTypeAgrees(a, b, key, overlap, use), true);
+            proof = CombineProof(proof, this.AssociatedTypeAgrees(a, b, key, overlap, out var refused), true);
+            limit ??= refused;
         }
 
         return proof;
@@ -783,11 +800,13 @@ public sealed partial class Binding
     // that is one with it where the heads may meet: one object, or one Type of the joint head scope (HeadIdentityProven: the Types are
     // compared without a judgment, no ProveConstraint, ContractType normalization or PathConditions). The joint head scope is formed only at
     // the first counterpart that is not one object or where `b` has none, and the heads never meet where it is contradictory
-    // (HeadsNeverMeet). Answers as AssociatedTypesAgree's, for one associated Type.
-    private ConstraintProof AssociatedTypeAgrees(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap, Koto use)
+    // (HeadsNeverMeet). Answers as AssociatedTypesAgree's, for one associated Type; `limit`, its reading past the limit (KeyRefused),
+    // which a pair's caller reads and a held entry's judge (JudgeHeldFact) does not.
+    private ConstraintProof AssociatedTypeAgrees(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap, out (BindingScope Joint, IdentityClasses Read)? limit)
     {
         // The bindings as the joint head holds them (HeadBinding: stored, or read now inside the pass's requests, O-639 (e) A1c); a held
         // one (no Type yet) is not decided.
+        limit = null;
         if (this.HeadBinding(a, key) is not { } x)
         {
             return ConstraintProof.Unknown;
@@ -807,9 +826,9 @@ public sealed partial class Binding
             IdentityClasses? keyRead = null;
             if (!ReferenceEquals(key.Contract, other.Contract) && (!Meets() || !this.HeadIdentityProven(key.Contract.Type!, other.Contract.Type!, joint!, out keyRead)))
             {
-                if (Meets() && this.ReadIdentityLimit(use, joint!, keyRead))
+                if (Meets() && this.KeyRefused(joint!, keyRead))
                 {
-                    (found, proof) = (true, ConstraintProof.Unknown); // the counterpart is unknown past the limit: never "no counterpart" (8.3.3)
+                    (found, proof, limit) = (true, ConstraintProof.Unknown, limit ?? (joint!, keyRead!)); // the counterpart is unknown past the limit: never "no counterpart" (8.3.3)
                 }
 
                 continue;
@@ -827,12 +846,12 @@ public sealed partial class Binding
                 continue; // one object needs no scope (the library's LentItem pairs)
             }
 
-            if (!this.ReadIdentityLimit(use, joint!, read))
+            if (!this.KeyRefused(joint!, read))
             {
                 return ConstraintProof.Refuted;
             }
 
-            proof = ConstraintProof.Unknown;
+            (limit, proof) = (limit ?? (joint!, read!), ConstraintProof.Unknown);
         }
 
         return !found && Meets() ? ConstraintProof.Refuted : proof;
@@ -847,6 +866,20 @@ public sealed partial class Binding
 
             return meets;
         }
+    }
+
+    // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) OE-189): a key's reading past the limit, refused as that key's own (ReadIdentityLimit's form
+    // for a requirement's own judge outside a proof: no node, and no frame open, SuspendConsultation), so the refusal settles at once at
+    // the declaration, which keeps its context (RefusedAt), no record of the pair rests on it and the agreement's frame does not read it;
+    // the pair's record writer rests its use on it where no requirement of the pair differs (VerifyConformanceAgreement,
+    // ValidateBoundConformanceAgreement). Its caller is AssociatedTypeAgrees (its two comparisons: the key match and the bindings), so a
+    // held agreement entry's judge refuses through it too.
+    private bool KeyRefused(BindingScope joint, IdentityClasses? read)
+    {
+        var frame = this.SuspendConsultation();
+        var refused = this.ReadIdentityLimit(null, joint, read);
+        this.ResumeConsultation(frame);
+        return refused;
     }
 
     // SPEC 8.9.1 step 1 and 8.9.2 (14b) as revised, 8.3.2 (O-639 (e) A1a): two paths' heads never meet where their joint head scope is

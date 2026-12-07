@@ -545,7 +545,10 @@ public sealed partial class Binding
     // SearchAssociated.Classes). Output: false, and nothing, unless the reading is Limited; then true, and the declaration's one refusal
     // reached at `node` (RefuseProof; `node` rests on it where the refusal's node is another, rule W). Callers: a judgment's record
     // writer, where its own answer is Refuted, Unknown or a miss (none, several), before its decided record, which it then omits
-    // (RecordTypeMismatch's form); in the proof channel the judge itself with no node, whose answer joins as L and settles as R7-M38 says.
+    // (RecordTypeMismatch's form); in the proof channel the judge itself with no node, whose answer joins as L and settles as R7-M38 says;
+    // a requirement's own judge outside a proof (ContractAgreement's KeyRefused, O-639 (e) OE-189) with no node and no frame open, so the
+    // refusal settles at once at the declaration as that requirement's record, which keeps its context (RefusedAt), and the requirement's
+    // record writers rest their nodes by the first form where their answer reads it.
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
     // Limited reading stands. Prohibited: a reader or search step refusing (FirstRows, PremiseRows, TryCallable, RequirementMember,
     // FindAssociated), except the retention verdict's one, HandedSignatures' in-pass refusal over a cut walk (G1406-65 11b; the
