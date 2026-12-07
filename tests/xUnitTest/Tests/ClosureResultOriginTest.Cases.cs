@@ -106,12 +106,12 @@ public partial class ClosureResultOriginTest
     // stays reported beside it (tw-inv-indep, tw-call-opt-indep). A region read in turn at two positions reads each (tw-memo-ba,
     // tw-memo-ab: the order of the slots does not matter). A call's Origin whose limits only some cases require is the call's region, read
     // per case (`pick`: tw-call-differ, tw-call-indep, tw-inv-call, tw-call-differ-v; R7-M256, PLAN G1801 (13)), and a callee variable
-    // bounded through it reads it in turn (`pick2`: tw-call-clause-differ, tw-call-clause-differ-v; R7-M<m>). Each group of a region's
+    // bounded through it reads it in turn (`pick2`: tw-call-clause-differ, tw-call-clause-differ-v; R7-M266). Each group of a region's
     // occurrences is judged at its own weakest cases (R7-M254; K's (a) within O-656 (A), PLAN G1801 (14)): its whole occurrences beside a
     // meet (tw-whole-meet; r5-case-c's tw-c-wholeop is the same program with renamed parameters), and each meet whose values differ by
     // case, at the region whose own values differ there (tw-rp-meet, tw-two-meets, tw-c-op2b; tw-rp-meet-v, the thirteenth STATUS row).
     // Before R7-M251 tw-inv-st and the -indep rows were rejected otherwise and every other row was accepted, before R7-M254 the meet rows
-    // were accepted, and before R7-M256 the `pick` rows and before R7-M<m> the `pick2` rows were accepted (fail-first). d1's RP17 twins:
+    // were accepted, and before R7-M256 the `pick` rows and before R7-M266 the `pick2` rows were accepted (fail-first). d1's RP17 twins:
     // tw-m-3g (a whole group and two meets, one differing by case; tw-m-3g-v in the thirteenth row) and tw-m-nest2b (a meet over two
     // binders in a nested Closure; tw-m-nest2b-v as tw-rp-nest-v).
     [Theory]

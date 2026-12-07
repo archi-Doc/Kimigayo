@@ -112,7 +112,7 @@ public partial class CallOriginRelationTest
     [InlineData("func f6(x: Option<ref/i32 during q>, y: ref/i32 during q, z: ref/i32 during c) -> i32\n    origin q == c\n    return 0\nfunc k(w: ref/i32, p: ref/i32, d: ref/i32) -> i32\n    return f6(.None, p, d)\n")]
     // eq2v
     [InlineData("func f6(x: Option<ref/i32 during q>, y: ref/i32 during q, z: ref/i32 during c) -> i32\n    origin q == c\n    return 0\nfunc k(w: ref/i32, p: ref/i32, d: ref/i32) -> i32\n    return f6(.Some(w), p, d)\n")]
-    // adv2-cyc-v (PLAN G1801 (13); R7-M<m>): two waited variables equal by a clause read each other in turn, written from one state
+    // adv2-cyc-v (PLAN G1801 (13); R7-M266): two waited variables equal by a clause read each other in turn, written from one state
     [InlineData("func f2e(x: Option<ref/i32 during q>, y: ref/i32 during q, x2: Option<ref/i32 during r>, y2: ref/i32 during r) -> ref/i32 during r\n    origin q == r\n    return $abort(\"no\")\nfunc k(w1: ref/i32, w2: ref/i32, p: ref/i32) -> i32\n    let t = f2e(.Some(w1), p, .Some(w2), p)\n    let u: ref/i32 during (w1 and w2 and p) = t\n    return 0\n\n")]
     // The region keeps its recorded bounds (D1c): Owned over the result of either half, through a local and in place.
     // cs2v
@@ -273,9 +273,9 @@ public partial class CallOriginRelationTest
     [InlineData("func f2(x: Option<ref/i32 during q>, y: ref/i32 during q, z: uniq/(ref/i32 during c)) -> i32\n    origin q outlives c\n    return 0\nfunc k(w: ref/i32, p: ref/i32, d: ref/i32, ud: uniq/(ref/i32 during d)) -> i32\n    origin p outlives d\n    return f2(.Some(w), p, ud)\n", "UnprovenOriginRelation_Kd@.Some(w), p, ud)|UnprovenOriginRelation_Kd@w), p, ud)")]
     // t7i
     [InlineData("func f7(x: Option<ref/i32 during q>, y: ref/i32 during q, z: ref/i32 during c) -> ref/i32 during c\n    origin q outlives c\n    $abort(\"no\")\nfunc k(w: ref/i32, p: ref/i32, d: ref/i32) -> ref/i32 during (d and p)\n    return f7(.Some(w), p, d)\n", "UnprovenOriginRelation_Kd@.Some(w), p, d)|UnprovenOriginRelation_Kd@f7(.Some(w), p, d)|UnprovenOriginRelation_Kd@w), p, d)")]
-    // Two waited variables on an `outlives` cycle through variables not opened (PLAN G1801 (13); R7-M<m>): each reads the other's
+    // Two waited variables on an `outlives` cycle through variables not opened (PLAN G1801 (13); R7-M266): each reads the other's
     // value in turn, and its own region, come back through the cycle, is read at its kept E (OriginInference.Open), so SPEC's record
-    // at `v` (`t` here) stands. Fewer call records at `.Some(w2)` than before R7-M<m> (adv3-cyc3 three, adv4-cyc3n two, adv4-share
+    // at `v` (`t` here) stands. Fewer call records at `.Some(w2)` than before R7-M266 (adv3-cyc3 three, adv4-cyc3n two, adv4-share
     // three: fail-first); the call records left are records SPEC does not give, counted under DECISIONS Q13.
     // adv3-cyc3
     [InlineData("func f3c(x: Option<ref/i32 during q>, y: ref/i32 during q, z: ref/i32 during c, x2: Option<ref/i32 during u>, y2: ref/i32 during u) -> ref/i32 during u\n    origin q outlives c\n    origin c outlives u\n    origin u outlives q\n    return $abort(\"no\")\nfunc k(w1: ref/i32, w2: ref/i32, p: ref/i32, d: ref/i32) -> i32\n    let t = f3c(.Some(w1), p, d, .Some(w2), p)\n    let v: ref/i32 during (p and d and w2) = t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t|UnprovenOriginRelation_Kd@w1), p, d, .Some(w2)")]
@@ -415,8 +415,8 @@ public partial class CallOriginRelationTest
     // inside a Function Type, which J2 does not open (jc1f): jc1s and jc1f one record each. jc1i and jc1w each still record SPEC's one
     // failure (jc1i: `b outlives p`, as `b` takes its equality partner p, SPEC 15.3.6; jc1w: `e outlives c` at the Case). Their further
     // records are relations SPEC does not give (PLAN G1422), counted under DECISIONS Q13:
-    // - jc1i: `r outlives (p and b)` and `r outlives p`, since R7-M<m> reads `u`, a reader of the opened `b`, at `b`'s opened value in
-    //   turn (before R7-M<m>: `r outlives b`, `b == p` and `p outlives b`; -3 +2);
+    // - jc1i: `r outlives (p and b)` and `r outlives p`, since R7-M266 reads `u`, a reader of the opened `b`, at `b`'s opened value in
+    //   turn (before R7-M266: `r outlives b`, `b == p` and `p outlives b`; -3 +2);
     // - jc1w: `e outlives (b and c)` at the waited element, which the written Origin parameter gives on dev too (PLAN G1379, B's
     //   ruling 11).
     // jc1s

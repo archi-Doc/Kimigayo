@@ -189,7 +189,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // whose value is `static` where s is owner and `o` where s is ref; `w` needs `o` (valid). Each call's opening reads its own bounds
     // once before its solve (CollectCaseLimits), so the proofs' closure insertions grow linearly with n = 16 to 128 (asserted; the
     // time is printed; these programs read no region in a proof and take no candidate step). With `pick2` the result's `r`, bounded
-    // through `q` (`origin q outlives r`), reads q's opened value in turn (R7-M<m>; before it q kept the fold): still linear.
+    // through `q` (`origin q outlives r`), reads q's opened value in turn (R7-M266; before it q kept the fold): still linear.
     [Theory]
     [InlineData("pick", "q", "")]
     [InlineData("pick2", "r", "    origin q outlives r\n")]
@@ -212,7 +212,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // and its own value names i regions: the stated bound is quadratic (the value is kept whole for the proofs that read its operands,
     // tw-chain-short-v). The proofs' closure insertions grow at most 4.5x per doubling, n = 16 to 128 (asserted; the time is printed;
     // no region is read in a proof and no candidate step taken). The independent calls above stay linear. A chain of `pick2` calls,
-    // whose `r` reads q's opened value in turn, joins this class (R7-M<m>; before it q kept the fold, linear): a guard on both heads.
+    // whose `r` reads q's opened value in turn, joins this class (R7-M266; before it q kept the fold, linear): a guard on both heads.
     [Theory]
     [InlineData("pick", "q", "")]
     [InlineData("pick2", "r", "    origin q outlives r\n")]
@@ -230,9 +230,9 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 4.5) && MirBorrowsTest.Grows(work[1..], 4.5), string.Join(' ', rows));
     }
 
-    // SPEC 15.3.6, 10.5.1 (PLAN G1801 (13); DECISIONS BU-223, R7-M<m>'s Cost): a chain of n J2 calls of a clause reader
+    // SPEC 15.3.6, 10.5.1 (PLAN G1801 (13); DECISIONS BU-223, R7-M266's Cost): a chain of n J2 calls of a clause reader
     // (`t_i = f7(.Some(w), t_{i-1}, d)`, `origin q outlives c`), so call i's `c` reads its waited `q`, `(E and region_i)`, in turn, and
-    // its value names i regions; `u` needs `d` (valid). The stated bound is quadratic on both heads (before R7-M<m> the last run read
+    // its value names i regions; `u` needs `d` (valid). The stated bound is quadratic on both heads (before R7-M266 the last run read
     // the region through the completed `.Some(w)`): the proofs' closure insertions grow at most 4.5x per doubling, n = 16 to 128
     // (asserted; the time is printed).
     [Fact]
@@ -250,7 +250,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 4.5) && MirBorrowsTest.Grows(work[1..], 4.5), string.Join(' ', rows));
     }
 
-    // SPEC 15.3.6 (PLAN G1801 (13); DECISIONS R7-M<m>'s Bound): one call opening m waited variables q_1 … q_m, `origin q_j outlives
+    // SPEC 15.3.6 (PLAN G1801 (13); DECISIONS R7-M266's Bound): one call opening m waited variables q_1 … q_m, `origin q_j outlives
     // q_{j+1}`, so q_{j+1}'s E reads q_j's `(E and region)` in turn and the chain settles in m + 1 stages, count + 1, the bound's edge
     // (a stage past it is InternalInvariant_Kd). Each stage reads m candidates of O(m) bounds, so the stated bound per solve is O(m³):
     // the proofs' closure insertions grow at most 9x per doubling, m = 4 to 32 (asserted; valid; the time is printed).

@@ -523,7 +523,7 @@ public sealed partial class Binding
 
         // The openings in stages after the first rounds: each stage writes every waited variable's solution from the state reached
         // (WriteOpenings) and runs the rounds over the other variables, until a stage writes no new value. They settle within count + 1
-        // stages (DECISIONS R7-M<m>): where every variable read between opened ones takes a meet, the fold, the well-formedness
+        // stages (DECISIONS R7-M266): where every variable read between opened ones takes a meet, the fold, the well-formedness
         // shortening, an invariant's equality or a representative that is no strongest lower bound, each value keeps every call region it
         // read, as no premise bounds those regions from below during the solve; so an Origin reaches an opened variable's E along a
         // simple chain of opened variables, one stage for each, and a chain back to the variable's own region joins E there (Open). So at
@@ -545,7 +545,7 @@ public sealed partial class Binding
                 }
             }
 
-            throw new InvalidOperationException("The call solve's openings wrote a new value past count + 1 stages (InternalInvariant; DECISIONS R7-M<m>).");
+            throw new InvalidOperationException("The call solve's openings wrote a new value past count + 1 stages (InternalInvariant; DECISIONS R7-M266).");
         }
 
         // J2 (SPEC 15.3.6, 10.5.1; the owner's O-362 (a)): a waited variable's solution is the covariant candidate written out, the meet
