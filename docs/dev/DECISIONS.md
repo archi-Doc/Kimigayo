@@ -463,6 +463,7 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
   - Rejected: RP8 over several windows (R7-M36's timed-unit rule suffices); refreshing only on overlapping files (the two clean-merge
     breaks above); a consent seat (close to the latency proposals the owner withdrew on 2026-11-18); emitting only the used Abort
     reasons (a design unit of the Back's, not a process rule).
+  - Amended by Q26 (2026-12-07): a base may be three windows old, and the Coordinator makes a clean refresh.
 
 - **Q21 Units of one window may share a source file when their hunks are apart** (2026-11-19, the owner in K's dialog, verbatim
   「質問の回答は、全て推奨通りでお願いします。」 to the Coordinator's O-430, option (a); [WORKFLOW](WORKFLOW.md) "Windows").
@@ -557,6 +558,20 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
     copied tables). G1466 part 2 parked after eleven drafts (G1466-38), and its root-design brief set its own count (O-600).
   - Rejected: a larger count (the same pressure at another size); removing it for G1466 part 2's design only (the owner chose
     all designs).
+
+- **Q26 A unit's base may be three windows old, and the Coordinator makes a clean refresh** (2026-12-07, the owner in K's dialog,
+  O-666, verbatim 「d」; [WORKFLOW](WORKFLOW.md) "Windows", Entry; amends Q20's base freshness).
+  - Rule: a queued unit's unit checks hold on a base at most three windows old. When the base is older, the Coordinator's kit merges
+    the newest dev into the unit's head on its own branch (`claude/k-refresh/<unit>-<dev>`), builds strictly, runs the unit's Unit
+    check classes and the ratchet, and that merge enters the window; the unit's branch is not touched. A conflict, a failed check or a
+    dev hunk within 3 lines of the unit's (which also voids a kept A5 oracle or RP17 result) returns the unit to its session, whose
+    refresh stays a merge, never a rebase. The Ready line names the Unit check classes the refresh runs.
+  - Reason: Q20 kept two windows when windows came two or three a day, about a day of drift. On 2026-12-07 they came about hourly
+    (W-503 to W-506 between 07:45 and 10:35), so two windows meant about two hours and nearly every unit needed a refresh, each a round
+    trip through its session (15 to 30 minutes of waiting and the sessions' wakes). The checks stay: a clean merge still broke a build
+    that day (R9 unit B on dev d3780815a, where R7-E5 b1-1 had renamed the pending recorder).
+  - Rejected: (a) two windows with the sessions' refreshes (the round trip); (b) a looser limit alone (its breaks would surface inside
+    windows); (c) the Coordinator's refresh with two windows (the owner chose (d)).
 
 ## Code rules (2026-10-12)
 
@@ -21456,6 +21471,9 @@ structure is recorded here by the unit that first implements it.
   - Progress (R7-Y4 s1, 2026-12-05, Front; bb5283e56, 23eddc678, 5b01ed15e, 131dfdb31 and ca444d9af): every read of a module's HIR store outside HirTables, MirBuilder's two included (the Middle's consent) and the tests', and every write through a held table (the publisher, a pass's emptying of a family, the freeze) take `HirTables.In(table)`, the read path of a table's store; `HirTables.Of(node)` stays a node's write path (EnsureId, EnsureWritable) and reaches the store through In. Only HirTables.cs and SyntaxTable.cs name `SyntaxTable.Hir`, so s2 moves the store with no reader edited outside them.
   - Progress (R7-Y4 s2, 2026-12-05, Front; `ebdf1af267`): a module's HIR store is its Kotonoha's and Syntax publishes each renumbering for HirTables to apply (R7-M244), so SyntaxTable names no Binding type; Parsing's remaining names of HirTables are Koto's four forwarders (deleted at Y4 z), pinned by ArchitectureRulesTest ("Parsing's names of HirTables").
   - Progress (R7-Y4 c2, 2026-12-05, Front; `e1c7bc9dd`): MirBuilder's Update and Replace designate a Property write target through the published `HirOp.Group` (`MirBuilder.Designated`, the Middle's consent) instead of `KotoHelper.UnwrapParentheses`, so no Mir code repeats the grouping rule and the compiler uses UnwrapParentheses only in Parsing and Binding.
+  - Progress (R7-Y4 k0-k2, 2026-12-06, Front; `e8909518f`): k0 reads two staged declared-parameter Types through `FnSig` (BindFunctionHeader's receiver check, PublishClosure's typed inputs: equal by local reading; the other staged reads go to k0b, stay node reads (Lengths; ShapeEvidence's two until z) or wait for O-639 (e) in its files); k1 and k2 move the member reads and writes of rows 1, 2 and 4 in the origin, place, result-propagation, call, argument, property and sequence components (70 `Binding.<name>.cs` files, Retention.Transfers.cs among them, and CallPlan.cs; 377 member lines) to `HirTables.State`, `TypeOf` and `Symbol` and their writers, and the tests' two slot writes to the writers (the test semantic-slot ratchet 2 -> 0). Pattern lines stay for k6-k11.
+  - Progress (R7-Y4 k0b, 2026-12-07, Front; `c15ac1717`): ten staged reads of a declared parameter Type in six Binding files read `ParameterOf(new FnSig(f), i)`; three stay node reads (R7-M37's amendment).
+  - Progress (R7-Y4 k3-k5, 2026-12-07, Front; `c03a970ce`): k3, k4 and k5 move the member reads and writes of rows 1, 2 and 4 in the name, path, expression and body components, the HIR publisher, lengths and diagnostics, and the type, declaration, constraint and TyCtxt components (67 files, 335 member lines) to HirTables.State, TypeOf and Symbol and their writers; left: ResolvePath :829 (O-639 (e) A1b), the member lines of (e)'s 36 files and of the Retention three (after O-639 (e)), and Transfers.cs :146 (G1566's, a later k batch or z). Pattern lines stay for k6-k11.
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
@@ -27787,6 +27805,8 @@ R8-M* and R9-M* by the stage of the recording unit.
   Binding reads; Y4's zero-reference row finds any left).
   - Superseded in part by R7-M77 (R7-V2e, Q-646): the clause "`SignatureEquals` stays the comparison until R7-V2e's
     `SignatureKey`": the key is SPEC 9.1's `SignatureHash`, with no key type; `SignatureEquals` stays the comparison.
+  - Amended by R7-C4 commit 3 (`636e7b641`, 2026-11-22; the amendment of R7-M37 that R7-M132 cites as R7-M105's): `Input` reads the parameter symbol's Type (BindFunctionHeader's: the Type `BindType` published on the parameter, or its partial value while a pending associated Type keeps the header open), so the rejected "parameter symbols' Types" is the reading since then. Staged reads moved by R7-Y4 k0 (Q-1133): BindFunctionHeader's receiver check and PublishClosure's typed inputs; the declaration-side checks follow in Y4 k0b (`ParameterOf`).
+  - Amended by R7-Y4 k0b (Q-1133, 2026-12-07): the staged declaration-side reads of a declared input (a default's expected Type, the signature verdict, a reference's fit, the Origin inheritance and requirements, the elision Note) read `ParameterOf` over `FnSig`, the published input (none while it holds a pending projection), which is what the parameter's node holds in every state of a named function's header; `FnSig.Input`'s partial value stays SPEC 9.1's and 8.6.3's comparisons'. ProveLength's read (Lengths.cs) and ShapeEvidence's two (an anonymous argument's written header, SPEC 10.5.1, 10.5.2) stay node reads: no `FnSig` member gives their reading.
 - **R7-M38 A projection's supply reaches the Types identical with it, through a cycle as the walk's least fixpoint, and an extension
   ends at 32 rounds (PLAN G881, G881b)** (Front, 2026-11-19; R7-C2; Major, an acceptance mover; the owner's O-309 (b), O-320 (a)
   (G881 and G881b land together), O-321 (b) (the bound and one closed-vocabulary entry, `BindingFailure.PremiseClosureLimit`, 89 of
@@ -36913,6 +36933,7 @@ Replace with:
     linearity (the quadratic term is the re-probe of recorded parts).
   - Builds on R7-M105's amendment of R7-M37 (`FnSig.Input` reads the parameter symbol's Type since R7-C4 commit 3, 636e7b641d);
     this entry keeps the trial's reading of an open header unchanged through `ParameterOf`.
+    `ParameterOf` is also the declaration-side reading of a declared input, and ShapeEvidence's two stay node reads (R7-M37's R7-Y4 k0b amendment).
   - **Arguments prepared once per pass (a2-2).** `PrepareArgument`, AP's one preparation, reads BU-2's per-pass record (`KindOf`)
     before it probes: a Join, on which the call rests when it failed, and a Call the probe deferred are prepared already. A deferred
     Call is bound again only at a Type (its call's completion, a value call's, the split's canonical case's, or a join's of a
