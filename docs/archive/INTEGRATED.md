@@ -2137,3 +2137,6 @@ folders live in `docs/archive`. No proposal changed status, and no frozen file o
 - Earlier entries keep their text, written for the old layout: a folder such as `Proposals/` or `Changes/` is a child of the
   old `draft/`, and a `draft/<folder>` path now reads `docs/proposals` for `Proposals` and `docs/archive/<folder>` for the
   others. Only their link targets were rewritten; links already broken before the move were left as they were.
+- B2 (the owner's answer 「b」, 2026-12-07): DECISIONS's completed stages moved, unchanged but for their link targets
+  (D1), to `docs/dev/decisions/` (`R2b-R3.md`, `R4.md`, `R5-R6.md`); DECISIONS.md's "Where an entry lives" table maps
+  each ID prefix to its file.

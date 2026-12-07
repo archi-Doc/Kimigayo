@@ -20,7 +20,7 @@ edits files under `docs/`, except `examples/`, which belongs to the implementing
 | Navigation | [dev/CODEMAP](dev/CODEMAP.md) | Owners, entry points and representative tests |
 | Process | [dev/WORKFLOW](dev/WORKFLOW.md), [dev/VERIFICATION](dev/VERIFICATION.md), [dev/DIAGNOSTIC_WORKFLOW](dev/DIAGNOSTIC_WORKFLOW.md) | Who does what; checks and evidence |
 | Current plan | [dev/PLAN](dev/PLAN.md) | Position, next actions and open issues; live holds are on the board (`artifacts/board/BOARD.md`, not in Git) |
-| Decisions | [dev/DECISIONS](dev/DECISIONS.md) | Compiler decisions and rejected options |
+| Decisions | [dev/DECISIONS](dev/DECISIONS.md), [dev/decisions/](dev/decisions/) (completed stages) | Compiler decisions and rejected options |
 | Open proposals | [proposals/](proposals/) | Edited only on explicit instruction |
 
 ## Archive (not read in ordinary work; frozen but for INTEGRATED and PLAN_HISTORY)
