@@ -33,8 +33,8 @@ public sealed partial class Binding
     private readonly List<PremiseRow> premiseRows = new(); // FirstRows' and PremiseRows' readers' rows, a stack of ranges
     private readonly List<IdentityRow> enumerateIdentities = new(); // c2-2: the outermost walk's identity rows, each with its source
     private readonly HashSet<(BoundType, BoundType, BindingSymbol)> enumerateIdentityKeys = new(); // their (pair, source), emptied with them
-    private readonly Dictionary<BoundType, int> enumerateJoinKeys = new(ReferenceEqualityComparer.Instance); // O-533 (a): RowJoins' numbers of the round's class keys
-    private readonly List<int> enumerateJoins = new(); // their union-find (each number's parent), emptied each round
+    private readonly Dictionary<BoundType, int> enumerateJoinKeys = new(ReferenceEqualityComparer.Instance); // O-533 (a): RowJoins' numbers of a walk's class keys
+    private readonly List<int> enumerateJoins = new(); // their union-find (each number's parent); both emptied at a round's start and by the outermost request's return (LeaveRows)
     private readonly List<BoundType> enumerateDeferred = new(); // PLAN G881b: the round's mates row (5) did not walk (a cycle)
     private readonly List<BoundType> extendRoots = new(); // c2-4b: a closure's roots (CloseRoot, ExtendRound), a request table (LeaveRows)
     private Dictionary<(EvidenceView, BindingSymbol?), ViewIndex> enumerateIndex; // The running pass's Closure(view) entries.
@@ -688,8 +688,8 @@ public sealed partial class Binding
     }
 
     // A request returns: its walk has ended, its enclosing request's classes are back, and the outermost one empties the request
-    // tables, the pooled link lists it lent and the extension's roots among them (capacity kept: no row outlives its request), and
-    // drops the entries it formed unless Kept.
+    // tables, the pooled link lists it lent, the extension's roots and RowJoins' keys among them (capacity kept: no row outlives its
+    // request), and drops the entries it formed unless Kept.
     private void LeaveRows(IdentityClasses? enclosing)
     {
         this.enumerateWalking--;
@@ -699,6 +699,8 @@ public sealed partial class Binding
             this.enumerateMemo.Clear();
             this.enumerateSeed.Clear();
             this.extendRoots.Clear();
+            this.enumerateJoinKeys.Clear();
+            this.enumerateJoins.Clear();
             this.DropOwnedEntries();
             for (var i = 0; i < this.enumeratePoolNext; i++)
             {

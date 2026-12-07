@@ -989,6 +989,7 @@ public sealed partial class Binding
     // through RecordErasure) and the Callable Origin-only record of FailUnprovenConstraint's Callable branch and FailCallableSelection
     // (RecordCallableConstraint; R7-E4 E4e). A record of the two Stated rows names its judgment frame's inputs (ConstraintInputs).
     // FailClauseRecord records always (E2-5b) but at a use that already holds its judged proposition (G1782).
+    // CheckConformance's RecordRefuted records always beside the check's own record (S1 C1).
     // `state` is the record's (Invalid, or Unresolved where a later pass may resolve it), passed unchanged to the adder.
     private BoundType? RecordConstraint(Koto use, ConstraintProof proof, ReadOnlySpan<ProblemFact> facts, BindingState state)
         => this.RecordConstraint(use, ConstraintFailureOf(proof), facts, state);
