@@ -380,16 +380,23 @@ public sealed partial class Binding
         // uses exactly the meet of the bounds (SPEC 15.2.2). Such a Type slot, bound without an invariant binding and fixed by no
         // explicit or declaring Type, takes its solution with the Origins at its covariant positions opened (OpenSlotOrigins); its
         // structure and Semantics stay the evidence's, so applicability and ranking are unchanged and no candidate is solved twice. Such
-        // an Origin parameter or per-call input (SPEC 15.3.4) is published to the solve (OriginInference.WaitingNamed, by its CallRegion
+        // an Origin parameter or per-call input (SPEC 15.3.4) is published to the solve (OriginInference.OpensRegion, by its CallRegion
         // index: a parameter k at k, an input i at -1 - i, as OpenUnsolvedOrigins keys them), which writes a covariant one as its evidence
         // candidate met with the call's region (CallRegion). Either way the solution is `(E and region)`, SPEC 15.3.6's candidate
         // with the region for the bounds not known yet, and E is kept in the candidate's openings (OriginInference.Opened), which
-        // start empty at its first solve. A candidate without a position without evidence (HasWaitingPosition, the rows
-        // CollectPositionNames reads) reads nothing more. The Origin parameters' half runs before the solve (OpenWaited), the Type slots'
-        // half after it, over the slots' values once the solve's values replaced their variables (OpenWaitedSlots; G1128 R1.3 (f)): a slot
-        // opens only when every binding is covariant (SlotFrame.BindsCovariantly).
+        // start empty at its first solve. The same rule opens an Origin parameter or per-call input whose limits only some Semantics
+        // cases require the solve would fold into one value for every case (OriginInference.CaseLimited, collected here first; SPEC
+        // 8.15.2; PLAN G1801 (13)): it names into `waiting` as a position without evidence does. A candidate with neither
+        // (HasWaitingPosition, the rows CollectPositionNames reads; CaseLimited) reads nothing more. The Origin parameters' half runs
+        // before the solve (OpenWaited), the Type slots' half after it, over the slots' values once the solve's values replaced their
+        // variables (OpenWaitedSlots; G1128 R1.3 (f)): a slot opens only when every binding is covariant (SlotFrame.BindsCovariantly).
         internal readonly void OpenWaited()
         {
+            if (this.OriginInference is { } inference)
+            {
+                this.Binding.CollectCaseLimits(inference, this.DeclaringType);
+            }
+
             if (this.Waited() is not { } waited)
             {
                 return;
@@ -406,7 +413,7 @@ public sealed partial class Binding
             {
                 if (waited.Opens(CallSlotCount(this.Binder) + k))
                 {
-                    this.OriginInference.WaitingNamed.Add(k < this.OriginCount ? k : this.OriginCount - 1 - k);
+                    this.OriginInference.OpensRegion.Add(k < this.OriginCount ? k : this.OriginCount - 1 - k);
                 }
             }
 
@@ -433,11 +440,12 @@ public sealed partial class Binding
             waited.Return(this.Binding);
         }
 
-        // J2: the positions CollectPositionNames finds waited, rented for one half of the opening; none without a waiting position.
+        // J2: the positions CollectPositionNames finds waited, rented for one half of the opening; none without a waiting position or a
+        // case-limited variable.
         internal readonly WaitedNames? Waited()
         {
             var binding = this.Binding;
-            if (!binding.HasWaitingPosition(this))
+            if (!binding.HasWaitingPosition(this) && this.OriginInference is not { CaseLimited.Count: > 0 })
             {
                 return null;
             }
