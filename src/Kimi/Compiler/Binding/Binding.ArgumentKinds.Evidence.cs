@@ -439,9 +439,11 @@ public sealed partial class Binding
         // parts have no common Type (U1.6g (a): `typed`) where the pattern names a slot the candidate does not fix (NamesOpenSlot):
         // their meet, not each part's Type, is the evidence there, so parts that do not meet make the candidate inapplicable and parts
         // that meet by structure alone give OriginsAlone (SPEC 10.5.1 ¶2, 4.3.1; PLAN G1841), while at a pattern the candidate fixes
-        // the fit fits each part; a Literal one by its first literal's default in the late pass, as a Call one whose literals took their
-        // defaults (they bind first, DefaultParts); an Aggregate one by its child positions; any other Call one and one Never in every
-        // source none.
+        // the fit fits each part. Either one also evidences the places of the aggregate parts beside its typed parts, walked at the
+        // value's expected Type as an Aggregate position's (4.3.1 Places): a whole at a bare slot (WholeEvidence), else evidence at each
+        // child place, which meets the typed parts' binding of its slots without adaptation (10.8), a fixed one fitted after the solve.
+        // A Literal one by its first literal's default in the late pass, as a Call one whose literals took their defaults (they bind
+        // first, DefaultParts); an Aggregate one by its child positions; any other Call one and one Never in every source none.
         private bool InferParts(BoundType pattern, int start, int end, bool late)
         {
             var binding = this.Binding;
@@ -453,7 +455,8 @@ public sealed partial class Binding
                     return this.InferLiteral(pattern, binding.FirstLiteral(start, end) ?? throw new InvalidOperationException("A Literal position holds a literal (InternalInvariant)."), late);
                 case PartKind.Typed when type is not null && !late:
                 case PartKind.Call when typed && !late && binding.NamesOpenSlot(pattern, this.Fixed, default):
-                    return this.InferAdaptedParts(pattern, start, end);
+                    return this.InferAdaptedParts(pattern, start, end) &&
+                        (binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late));
                 case PartKind.Call when binding.FirstLiteral(start, end) is { } literal && binding.DefaultOf(literal) is not null:
                     return this.InferLiteral(pattern, literal, late);
                 default:
