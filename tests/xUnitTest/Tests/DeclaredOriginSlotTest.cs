@@ -258,18 +258,20 @@ public class DeclaredOriginSlotTest
         Assert.Equal(reasons, facts[2..].Select(static x => x.Value));
     }
 
-    // SPEC 15.2.3, 23.1.2 (R7-E4 E4c): static storage completing a Type's uniq slots from static fails at each of them, and dev records
-    // the first slot in the Type's order only: TypeOrigins' first-failure read, PLAN's second independent failure at an occupied Origin
-    // key, until RecordNumbered per failure (F6; F's T3 with an initializer, so no MissingSyntax_Kd; T3b, whose slot index is 1).
+    // SPEC 15.2.3, 23.1.2 (R7-E4 E4c; R7-E5 c2-org): static storage completing a Type's uniq slots from static fails at each of them,
+    // one record per failing slot at the Type, in the Type's slot order (RecordFailingCase, numbered; PLAN G1442's first-failure read
+    // is gone) (F6; F's T3 with an initializer, so no MissingSyntax_Kd; T3b, whose `ref` slot a holds).
     [Theory]
-    [InlineData("struct Two {a, b}\n    public let x: uniq/i32 during a\n    public let y: uniq/i32 during b\ngroup Values\n    public var two: Two = $abort(\"u\")", "Two", "a")]
-    [InlineData("struct Three {a, b, c}\n    public let x: uniq/i32 during a\n    public let y: uniq/i32 during b\n    public let z: uniq/i32 during c\ngroup Values\n    public var three: Three = $abort(\"u\")", "Three", "a")]
-    [InlineData("struct Three {a, b, c}\n    public let x: ref/i32 during a\n    public let y: uniq/i32 during b\n    public let z: uniq/i32 during c\ngroup Values\n    public var three: Three = $abort(\"u\")", "Three", "b")]
-    public void StaticStorageRecordsItsFirstUniqSlot(string declarations, string type, string slot)
+    [InlineData("struct Two {a, b}\n    public let x: uniq/i32 during a\n    public let y: uniq/i32 during b\ngroup Values\n    public var two: Two = $abort(\"u\")", "Two", "a b")]
+    [InlineData("struct Three {a, b, c}\n    public let x: uniq/i32 during a\n    public let y: uniq/i32 during b\n    public let z: uniq/i32 during c\ngroup Values\n    public var three: Three = $abort(\"u\")", "Three", "a b c")]
+    [InlineData("struct Three {a, b, c}\n    public let x: ref/i32 during a\n    public let y: uniq/i32 during b\n    public let z: uniq/i32 during c\ngroup Values\n    public var three: Three = $abort(\"u\")", "Three", "b c")]
+    public void StaticStorageRecordsEachUniqSlot(string declarations, string type, string slots)
     {
         var source = declarations + "\n" + Main;
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.InvalidOriginBinding_Kd), type, $"static cannot supply uniq for Origin slot {slot}"), (error.Code, Text(source, error.Span), error.Label));
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal(
+            slots.Split(' ').Select(slot => (nameof(DiagnosticCode.InvalidOriginBinding_Kd), type, (string?)$"static cannot supply uniq for Origin slot {slot}")),
+            errors.Select(error => (error.Code, Text(source, error.Span), error.Label)));
     }
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;

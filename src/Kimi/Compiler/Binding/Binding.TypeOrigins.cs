@@ -633,7 +633,7 @@ public sealed partial class Binding
                 this.Record(expression, BindingFailure.InvalidOrigin, []);
             }
 
-            var invalid = false;
+            Koto? site = null;
             if (type.Symbol?.Schema is { } schema)
             {
                 for (var i = 0; i < type.OriginArguments.Count && i < schema.Origins.Count; i++)
@@ -644,24 +644,20 @@ public sealed partial class Binding
                         // A late storage summary may establish uniq after this Type was completed. The written
                         // annotation owns formation; its declaration and names only repeat the already invalid Type.
                         // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
-                        var site = OriginFormationSite(node, type);
+                        // Each failing slot is its own record at the site, numbered (RecordFailingCase; SPEC 23.1.2, R7-E5 c2-org).
+                        site ??= OriginFormationSite(node, type);
                         this.RecordFailingCase(site, schema.Origins[i], type);
-                        if (!ReferenceEquals(site, node))
-                        {
-                            this.CompleteDependent(node, site);
-                        }
-
-                        // Transitional, R7-E5 (E4c, N1; PLAN's second independent failure at an occupied Origin key): a site's first
-                        // failing uniq slot only. A further slot reads the same Type at the same site, not a failed input, but its
-                        // record would be a second InvalidOrigin under the site's key (a Defect), until RecordNumbered per failure.
-                        invalid = true;
-                        break;
                     }
                 }
             }
 
-            if (invalid)
+            if (site is not null)
             {
+                if (!ReferenceEquals(site, node))
+                {
+                    this.CompleteDependent(node, site);
+                }
+
                 continue;
             }
 

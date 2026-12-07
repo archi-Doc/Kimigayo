@@ -428,7 +428,8 @@ public sealed partial class Binding
     // (ListingSchema; Related, role 0) with the instance (Instance) when there is one; Reason 1 the failing row (`uniq`), the slot's index
     // in that schema above bit 8; then one Reason per binder of the slot's requirement, in its order, always present: that binder's `uniq`
     // cases where the instance leaves them open (SelectedCases: a pair layer's or a family's, or the declaring binder with no instance) and
-    // they are some but not all of its cases, else 0, as the concrete twin's record names none.
+    // they are some but not all of its cases, else 0, as the concrete twin's record names none. Numbered: a site's further failing slot
+    // takes its own key (R7-E5 c2-org).
     private void RecordFailingCase(Koto node, OriginParameter slot, BoundType? instance)
     {
         var schema = ListingSchema(slot, instance);
@@ -474,7 +475,7 @@ public sealed partial class Binding
             facts.Add(new(ProblemFactKind.Reason, subject, (long)(named == modes ? SemanticsMask.None : named))); // Every case fails: none named.
         }
 
-        this.Record(node, BindingFailure.InvalidOrigin, CollectionsMarshal.AsSpan(facts));
+        this.RecordNumbered(node, BindingFailure.InvalidOrigin, CollectionsMarshal.AsSpan(facts));
     }
 
     internal sealed class OriginRequirementWork(Koto owner, DeclarationSchema schema)

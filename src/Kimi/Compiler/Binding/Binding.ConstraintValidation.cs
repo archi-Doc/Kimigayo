@@ -885,8 +885,9 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2: an unproven Definition obligation records its Language cause, a missing slot before a static exclusive one, with
-    // the causes and the binder's admitted set as its Reason (TypeRoleCause bits, the SemanticsMask above bit 8), judged here, and
-    // keeps an unproven target role of the same occurrence as a separate record; every final check recomputes the causes. The role is
+    // the causes and the binder's admitted set as its Reason (TypeRoleCause bits, the SemanticsMask above bit 8), judged here and
+    // numbered beside an earlier record at the use (a recheck's equal record adds none; R7-E5 c2-org), and keeps an unproven target
+    // role of the same occurrence as a separate record; every final check recomputes the causes. The role is
     // a proof in the use's declaration context, so in a failed one (ReadFailedDeclaration) it rests on that declaration's record and
     // keeps none of its own; a Language cause stays the occurrence's own.
     private void FailTypeRole(BindingObligation obligation)
@@ -912,18 +913,7 @@ public sealed partial class Binding
         }
 
         this.formationCauses[obligation.Use] = causes;
-        if (this.RecordedFailure(obligation.Use) == BindingFailure.None)
-        {
-            this.Record(obligation.Use, failure, [new(ProblemFactKind.Reason, SourceRef.Of(obligation.Use), (long)causes | ((long)admitted << 8))]);
-        }
-        else
-        {
-            // Transitional, R7-E5 (E4c, N1; PLAN's second independent failure at an occupied Origin key): the use already holds a
-            // record, so the formation cause is not recorded (a Record would add a record under the other code and be a Defect under
-            // the same one), until RecordNumbered per failure. The guard takes every earlier failure at the use: L11's meet (the
-            // occurrence's own Origin row recorded first), CheckBound's recheck (F14: the first check's record stands) and any other.
-            this.Fail(obligation.Use, failure);
-        }
+        this.RecordNumbered(obligation.Use, failure, [new(ProblemFactKind.Reason, SourceRef.Of(obligation.Use), (long)causes | ((long)admitted << 8))]);
 
         if ((causes & TypeRoleCause.Role) != 0)
         {
