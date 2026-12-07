@@ -234,7 +234,6 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "q3b", Sources + SourcesBody + "    r = g(if c => [x] else => identity([x]))\n    return r\n", "")]
     [InlineData("guard", "p3f", LengthSources + "    return g(if c => [1@i64, 2@i64] else => zeros())\n", "*: return g(if c => [1@i64, 2@i64] else => zeros()) | ...")]
     [InlineData("guard", "q2a", Sources + SourcesBody + "    let j = if c => [u@ref] else => [y]\n    return r\n", "")] // V (O-352 (a)): the element place [u@ref, y] meets at i32 once the literals wait whole (R7-I2 d2 U3).
-    [InlineData("let", "r02", Sources + SourcesBody + "    let j = [u@ref, y]\n    return r\n", "", Explicit = true)] // V (O-352 (a)); owed to the let unit (ruling 23): the independent literal's place rule.
     [InlineData("open issue", "r01", Sources + SourcesBody + "    r = ha([u@ref, y])\n    return r\n", "", Explicit = true)] // V (SPEC 10.5.1 paragraph 2, the owner's O-352 (a), as p43, q2e, r09); an under-acceptance, PLAN open issue (K's N10, F's ruling 97).
     [InlineData("guard", "p43", Sources + SourcesBody + "    let t = identity([u@ref, y])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted.
     [InlineData("guard", "q2d", Sources + SourcesBody + "    r = ha(if c => [u@ref, y] else => [y, u])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place (O-352 (a)); label-w5joins.md, label-p7a.md.
@@ -534,7 +533,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G729", "j21", JoinPositions + "    return pt(if c => (n, 1) else => (1, 2))\n", "")]
     [InlineData("G729", "j22", "func fo2(p: (i64, i32)) -> i32 => 0\nfunc fo2(p: (bool, i32)) -> i32 => 1\n" + JoinPositions + "    return fo2(if c => (r, 1) else => (1, 2))\n", "")]
     [InlineData("G729", "j23", JoinPositions + "    let q = if c => (n, 1) else => (1, 2)\n    return q.0\n", "")]
-    [InlineData("let", "t-tupt", JoinPositions + "    let t = if c => (n, v) else => (v, v)\n    return t.1\n", "", Explicit = true)] // design-letunit P1; V by SPEC 14.9.2 step 2 at every place (O-352 (a)); owed to the let unit (ruling 23).
+    [InlineData("guard", "t-tupt", JoinPositions + "    let t = if c => (n, v) else => (v, v)\n    return t.1\n", "")] // design-letunit P1; V by SPEC 14.9.2 step 2 at every place (O-352 (a)): accepted (R7-I2 e1).
     [InlineData("guard", "j23n", JoinPositions + "    let q = if c => (n, 1) else => (1, 2)\n    let z: bool = q.0\n    return 0\n", "TypeMismatch_Kd: let z: bool = q.0")]
     [InlineData("G729", "j24", JoinPositions + "    return pn(if c => ((n, 1), 2) else => ((1, 2), 3))\n", "")]
     [InlineData("G729", "j25", JoinPositions + "    var x: i32 = 1\n    let q = pt(if c => (x@ref, 1) else => (1, 2))\n    x = 3\n    return q\n", "")]
