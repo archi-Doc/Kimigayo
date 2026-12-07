@@ -463,6 +463,7 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
   - Rejected: RP8 over several windows (R7-M36's timed-unit rule suffices); refreshing only on overlapping files (the two clean-merge
     breaks above); a consent seat (close to the latency proposals the owner withdrew on 2026-11-18); emitting only the used Abort
     reasons (a design unit of the Back's, not a process rule).
+  - Amended by Q26 (2026-12-07): a base may be three windows old, and the Coordinator makes a clean refresh.
 
 - **Q21 Units of one window may share a source file when their hunks are apart** (2026-11-19, the owner in K's dialog, verbatim
   「質問の回答は、全て推奨通りでお願いします。」 to the Coordinator's O-430, option (a); [WORKFLOW](WORKFLOW.md) "Windows").
@@ -557,6 +558,20 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
     copied tables). G1466 part 2 parked after eleven drafts (G1466-38), and its root-design brief set its own count (O-600).
   - Rejected: a larger count (the same pressure at another size); removing it for G1466 part 2's design only (the owner chose
     all designs).
+
+- **Q26 A unit's base may be three windows old, and the Coordinator makes a clean refresh** (2026-12-07, the owner in K's dialog,
+  O-666, verbatim 「d」; [WORKFLOW](WORKFLOW.md) "Windows", Entry; amends Q20's base freshness).
+  - Rule: a queued unit's unit checks hold on a base at most three windows old. When the base is older, the Coordinator's kit merges
+    the newest dev into the unit's head on its own branch (`claude/k-refresh/<unit>-<dev>`), builds strictly, runs the unit's Unit
+    check classes and the ratchet, and that merge enters the window; the unit's branch is not touched. A conflict, a failed check or a
+    dev hunk within 3 lines of the unit's (which also voids a kept A5 oracle or RP17 result) returns the unit to its session, whose
+    refresh stays a merge, never a rebase. The Ready line names the Unit check classes the refresh runs.
+  - Reason: Q20 kept two windows when windows came two or three a day, about a day of drift. On 2026-12-07 they came about hourly
+    (W-503 to W-506 between 07:45 and 10:35), so two windows meant about two hours and nearly every unit needed a refresh, each a round
+    trip through its session (15 to 30 minutes of waiting and the sessions' wakes). The checks stay: a clean merge still broke a build
+    that day (R9 unit B on dev d3780815a, where R7-E5 b1-1 had renamed the pending recorder).
+  - Rejected: (a) two windows with the sessions' refreshes (the round trip); (b) a looser limit alone (its breaks would surface inside
+    windows); (c) the Coordinator's refresh with two windows (the owner chose (d)).
 
 ## Code rules (2026-10-12)
 
