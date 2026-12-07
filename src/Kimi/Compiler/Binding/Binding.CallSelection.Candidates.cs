@@ -1079,6 +1079,6 @@ public sealed partial class Binding
     // the candidate, applicable, defers the call unranked (EvaluatedCandidate.Deferred); each part is checked at every outer
     // candidate's expected Type, once per distinct Type.
     private bool ClassifiedResultOpen(BoundType? expected, InvocationKoto call, FunctionKoto function, SlotSet unbound)
-        => expected is null && this.AtClassifiedPosition(call, CallableTarget(call)) &&
+        => expected is null && this.AtClassifiedPosition(call) &&
             (function.IsConstructor || (HirTables.Symbol(function)?.Type is { } result && this.MentionsSlots(result, CallSlotOwner(function), unbound)));
 }

@@ -5,11 +5,11 @@ using Xunit;
 namespace XunitTest;
 
 /// <summary>O-560 (a) (design-b2a §5 note 6): a Closure Type's held row is a part of the Type (PartsOf), so N Boxes over N distinct
-/// borrows, each Box's `f` joined with the next one's, intern Types linear in N, and each join records once. Each join is invalid
-/// (SPEC 15.3.5, 15.6.5): `f`'s signature names no `T`, so its held slot is invariant and the join needs `x(i) == x(i + 1)`, two fixed
-/// Origins that no premise relates. Until G443 forms the common Type's Origins over every source, a join whose sources differ in
-/// Origins alone is the located Unsupported_Kd (FailJoin, R7-P7b-2 commit 2, design-b23-stop7 §2), N - 1 in all; G443's unit makes
-/// each the UnprovenOriginRelation_Kd it is. The time is printed, never asserted.</summary>
+/// borrows, each Box's `f` joined with the next one's, intern Types linear in N, and each join records its own relations. Each join is
+/// invalid (SPEC 15.3.5, 15.6.5): `f`'s signature names no `T`, so its held slot is invariant and the join needs `x(i) == x(i + 1)`,
+/// two fixed Origins that no premise relates. A join whose sources differ in Origins alone leaves BU-156's Position arm (R7-I2 e1 F3;
+/// F's I2D2-49 item 3, I2D2-50 item 5), so each join is UnprovenOriginRelation_Kd for each unproven direction of that equality, as
+/// g2j's join is, 2 (N - 1) in all. The time is printed, never asserted.</summary>
 public partial class TypeDagScalingTest
 {
     [Fact]
@@ -32,7 +32,7 @@ public partial class TypeDagScalingTest
                     var c = MinimalEmissionTest.Analyze(source);
                     var ms = watch.ElapsedMilliseconds;
                     var codes = c.Binding.Issues.Select(static x => x.Code.ToString()).Concat(c.Problems.Select(static x => x.Code.ToString()));
-                    Assert.Equal(Enumerable.Repeat("Unsupported_Kd", n - 1), codes);
+                    Assert.Equal(Enumerable.Repeat("UnprovenOriginRelation_Kd", 2 * (n - 1)), codes);
                     return (n, c.Types.TypeCount - c.Library.Layer.TypeCount, ms);
                 },
                 cancel);
