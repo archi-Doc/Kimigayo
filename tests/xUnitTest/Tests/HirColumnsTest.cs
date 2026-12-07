@@ -85,6 +85,34 @@ public sealed class HirColumnsTest
         Assert.Empty((HirTables.In(c.Kotonoha.Syntax).Broken ?? []).Select(static x => $"{x.Span} {x.Akind}"));
     }
 
+    // HirPlaceKind's contract (DECISIONS BU-<n>; the publisher's PlaceAdmitted): a Place other than a value sits only on a Name, Field, Index,
+    // Deref or Call, on a group of one, or on a Pattern binding its plan borrows, which is published Syntax. `p.x` designates its Field (the
+    // MIR builder's discarded Place, MirBuilder.IntoAt) and `let inner` its payload's Downcast. A plan whose binding names a declaration
+    // (published Body) puts a Downcast where no Place sits, and the publisher lists that node as broken (InternalInvariant_Kd at MIR build).
+    [Fact]
+    public void APlaceSitsOnlyOnAnOpThatAdmitsIt()
+    {
+        const string Source = "struct Point\n    public var x: i32\n    public init(x: i32) => self.x = x\n" +
+            "func pick(value: Option<Point>) -> i32\n    match value\n        .Some(let inner) => return inner.x\n        .None => return 0\n" +
+            "func f(p: ref/Point) -> ()\n    p.x\npublic func main() => ()\n";
+        var c = MinimalEmissionTest.Analyze(Source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        HirTables.Publish(c);
+        var nodes = Reachable(c.Kotonoha);
+        var read = nodes.OfType<MemberAccessKoto>().Single(x => Source.Substring(x.Span.Start, x.Span.Length) == "p.x");
+        var plan = BoundMatch.Of(c.Binding, nodes.OfType<MatchKoto>().Single())!;
+        var index = plan.PositionStorage.FindIndex(static x => x is { Kind: BoundPatternKind.Binding, Parent: >= 0 });
+        var bound = plan.Positions[index].Source;
+        Assert.Equal((HirOp.Field, HirPlaceKind.Field), (HirTables.Op(read), HirTables.PlaceOf(read).Kind));
+        Assert.Equal((HirOp.Syntax, HirPlaceKind.Downcast), (HirTables.Op(bound), HirTables.PlaceOf(bound).Kind));
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
+        var f = nodes.OfType<FunctionKoto>().Single(static x => x.Name == "f"); // Visited after the match, so the plan's write stands.
+        plan.PositionStorage[index] = plan.Positions[index] with { Source = f };
+        typeof(Binding).GetMethod("PublishPass", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(c.Binding, null);
+        Assert.Equal((HirOp.Body, HirPlaceKind.Downcast), (HirTables.Op(f), HirTables.PlaceOf(f).Kind));
+        Assert.Same(f, Assert.Single(HirTables.In(c.Kotonoha.Syntax).Broken!));
+    }
+
     // DECISIONS BU-81 (R6-check H1a): a Final pass publishes between its failure producers and its counting. Publishing before the
     // ownership analysis is then no longer a choice, and the comparison this test made, the semantic snapshot with and without it
     // (PublishIsInvisible), compared two equal runs. It now checks what replaced the choice: the pass's own columns are there before

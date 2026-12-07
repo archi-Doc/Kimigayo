@@ -213,7 +213,13 @@ internal enum HirAcquire : byte
 /// count is exact: a Type has at most H = 8,192 layers (IMPL A.4's Type height), so it fits.</param>
 internal readonly record struct HirPlace(HirPlaceKind Kind, ushort Layers);
 
-/// <summary>The form of a node's Place (SPEC 3.4, 3.5); the closed projection kinds the MIR builder starts from.</summary>
+/// <summary>The form of a node's Place (SPEC 3.4, 3.5); the closed projection kinds the MIR builder starts from. The HIR publisher alone
+/// publishes it (Binding.Hir): on an evaluated node, from its Op (KindOf); on a Pattern binding its match or for plan borrows
+/// (Binding.Hir.Patterns). A kind other than <see cref="Unset"/> or <see cref="Value"/> sits only on a <see cref="HirOp.Name"/>,
+/// <see cref="HirOp.Field"/>, <see cref="HirOp.Index"/> or <see cref="HirOp.Deref"/>, on a <see cref="HirOp.Call"/> (its
+/// <see cref="CallResult"/>), on a <see cref="HirOp.Group"/> of one (a parenthesized Place, its operand's), or on that Pattern binding,
+/// published <see cref="HirOp.Syntax"/> (a <see cref="Downcast"/> or <see cref="Field"/>). The publisher lists any other node as broken
+/// (<see cref="HirTables.Broken"/>; DECISIONS BU-&lt;n&gt;).</summary>
 internal enum HirPlaceKind : byte
 {
     Unset,
