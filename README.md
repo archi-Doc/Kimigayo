@@ -26,7 +26,7 @@ Native builds target Windows x64 and Linux x64 (static ELF, built on Windows); `
 | `tests/` | Regression tests and milestone acceptance programs. |
 | `tests/xUnitTest/` | Managed regression tests and test data. |
 | [`tests/milestones/`](tests/milestones/README.md) | 44 independent acceptance programs numbered in compiler implementation order; catalog, status and expected output. |
-| `docs/` | Specifications, guides, library reference and development records. |
+| [`docs/`](docs/README.md) | Specifications, guides, library reference and development documents; the map lists every document. |
 | `docs/spec/` | Language specification chapters, indexed by [SPEC.md](docs/SPEC.md). |
 | `docs/impl/` | Implementation contracts, indexed by [IMPL.md](docs/IMPL.md). |
 | `docs/examples/` | Runnable examples and their instructions. |
