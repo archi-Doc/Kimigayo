@@ -400,7 +400,8 @@ public partial class CallOriginRelationTest
     [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    var x = p\n    var w = x\n    x = w\n    let h = func [x] () -> ref/i32 during q => x\n    return 0\n", "UnprovenOriginRelation_Kd@x")]
     // jc1's invalid twins (PLAN G1379; the Front's C-567 C1): a fixed `static` (jc1s), the input at an invariant position (jc1i), a written
     // clause on the input that the Case's payload breaks (jc1w, h's `c` the enclosing fixed `c`, SPEC 15.3.4), and an input named only
-    // inside a Function Type, which J2 does not open (jc1f): jc1s and jc1f one record each. jc1i and jc1w each still record SPEC's failure
+    // inside a Function Type (jc1f: opened since PLAN G942, where the Closure's fixed input still needs `b outlives c`): jc1s and jc1f
+    // one record each. jc1i and jc1w each still record SPEC's failure
     // (the equality; `e outlives c` at the Case); the further records (jc1i: the equality's two halves; jc1w: `e outlives (b and c)` at
     // the waited element) are J2's record selection, which the written Origin parameter gives on dev too (PLAN G1379, B's ruling 11;
     // DECISIONS Q13).

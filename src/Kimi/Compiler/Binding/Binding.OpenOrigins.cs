@@ -29,8 +29,9 @@ public sealed partial class Binding
     // G1128 (C1): the count of a call's slot variables its key range holds (IsSlotVariable); past it the call is the located limit.
     private const int MaxSlotVariables = 1 << 26;
 
-    // J2: the polarity of a position inside a Function Type (SlotComponentPolarity), beside 1, -1 and 0.
-    private const int ContractPolarity = 2;
+    // J2: the polarity of a walk that names every callee variable a Type holds, whatever its position's polarity: a position without
+    // evidence's and a Constraint's (CollectPositionNames), beside 1, -1 and 0.
+    private const int EveryPosition = 2;
 
     // One open region per argument and per Origin the argument's known call signature quantifies (Input slot, or -1 - Parameter slot).
     private readonly OpenOriginRows openOrigins;
@@ -188,7 +189,7 @@ public sealed partial class Binding
 
     // J2: the polarity of Origin argument `index` of `type` at `polarity` (SlotComponentPolarity's), by its variance.
     private static int OriginArgumentPolarity(BoundType type, int index, int polarity, Binding binding)
-        => polarity == ContractPolarity ? ContractPolarity : ComposePolarity(polarity, binding.OriginArgumentVariance(type, index, binding));
+        => polarity == EveryPosition ? EveryPosition : ComposePolarity(polarity, binding.OriginArgumentVariance(type, index, binding));
 
     // The polarity of a position of `variance` at `polarity` (1, -1 or 0), the one composition of an Origin solve's walks.
     private static int ComposePolarity(int polarity, OriginVariance variance)
@@ -356,10 +357,11 @@ public sealed partial class Binding
     // kept, as every meet holding an open region. A contravariant Origin's candidate is a lower bound and an invariant one's the
     // equality, which keep the evidence's binding. Kept also: an open region (already a region the body's solve decides: a call's,
     // an argument's per-call stand-in), an Origin that no substitution replaces (a raw anchor, a Constraint set's slot) and a meet
-    // holding one, and a raw layer's Origin.
+    // holding one, a raw layer's Origin, and a Function Type as the evidence binds it: its Origins include its own per-call
+    // quantification (SPEC 15.3.4), which this walk does not track (PLAN G942's slot form).
     private BoundType OpenSlotOrigins(BoundType type, Koto call, int slot, int polarity, ref int ordinal, OriginInference opened)
     {
-        if (!type.CarriesOrigin || polarity != 1)
+        if (!type.CarriesOrigin || polarity != 1 || type.Kind == BoundTypeKind.Function)
         {
             return type;
         }
@@ -398,11 +400,11 @@ public sealed partial class Binding
     private BoundOrigin OpenSlotOrigin(BoundOrigin bound, BoundOrigin region, OriginInference opened) => this.Meet(opened.Open(region, bound), region);
 
     // J2: the polarity of component `index` of `type` at `polarity` (1 covariant, -1 contravariant, 0 invariant), as an Origin solve
-    // collects it (ComponentPolarity), except that inside a Function Type it is ContractPolarity: a fit compares its Origins as a
-    // contract (SPEC 15.3.7: the required Origins are rigid), never by 15.3.6's rows. Shared by the solution's walk (OpenSlotOrigins)
-    // and the positions' (CollectPositionNames).
+    // collects it (ComponentPolarity), a Function Type's interior included: there a callee variable's polarity is the direction of the
+    // bound its position gives (SPEC 15.3.6, 10.8), the composition the solve's walk reads (CollectOriginInference); EveryPosition stays.
+    // Shared by the solution's walk (OpenSlotOrigins) and the positions' (CollectPositionNames).
     private int SlotComponentPolarity(BoundType type, int index, int polarity)
-        => polarity == ContractPolarity || type.Kind == BoundTypeKind.Function ? ContractPolarity : this.ComponentPolarity(type, index, polarity, default);
+        => polarity == EveryPosition ? EveryPosition : this.ComponentPolarity(type, index, polarity, default);
 
     // G1128: the call's `index`-th slot variable (IsSlotVariable).
     private BoundOrigin SlotVariable(Koto call, int index) => this.OpenOrigin(call, SlotVariableKey - index);
