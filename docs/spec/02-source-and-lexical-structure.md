@@ -98,13 +98,14 @@ func platformName() -> string => "windows"
 
 ## 2.4. Tokens and punctuation
 
-A token's spelling is contiguous. Adjacent tokens must be separated when their concatenation would form a different token. Recognizing a token does not make it valid in a given position. Outside comments and literals, a character that begins no token is an error. The punctuation tokens, longest match, generic-closer splitting, the separate tokens `$` and `#`, and the restricted tokens `;`, `!`, `{`, `}`, `&&` and `||` are defined in [§F.2.1](appendices/F-syntax-summary.md#f21-tokens-comments-and-punctuation).
+A token's spelling is contiguous. Adjacent tokens must be separated when their concatenation would form a different token. Recognizing a token does not make it valid in a given position. Outside comments and literals, a character that begins no token is an error. The punctuation tokens, longest match, generic-closer splitting, the separate tokens `$` and `#`, and the restricted tokens `;`, `!`, `{`, `}`, `&&`, `||`, `++` and `--` are defined in [§F.2.1](appendices/F-syntax-summary.md#f21-tokens-comments-and-punctuation).
 
 ```kimi
 let r = 0..=9          // ..= is one token
 let ne = p != q
 let ok = p and q
 let no = p && q        // Error: misplaced &&; write `and`
+count++                // Error: misplaced ++; write `count += 1`
 ```
 
 ## 2.5. Names

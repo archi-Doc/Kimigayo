@@ -49,7 +49,7 @@ public class ElementAssignmentEmissionTest
     [InlineData("var a: [1 of i32]\na[0] = 42")]
     [InlineData("var a = (\"held\", 0)\nlet b = a@move\na.1 = 42")]
     [InlineData("var a: [1 of i32] = [0]\na[0] += true")]
-    [InlineData("let a: [1 of i32] = [0]\na[0]++")]
+    [InlineData("let a: [1 of i32] = [0]\na[0] += 1")]
     [InlineData("func f(a: [1 of i32])\n    a[0] = 42")]
     [InlineData("var a: [1 of i32] = [0]\na[0] = true")]
     [InlineData("func f()\n    return\n    var a: [1 of i32]\n    a[0] = 42")]

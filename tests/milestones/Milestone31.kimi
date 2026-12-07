@@ -36,7 +36,7 @@ public func main()
     var counter: Wrapping<u8> = 250
     counter += 10
     var signed: Wrapping<i8> = 127
-    signed++
+    signed += 1
     let product = 0x1_0000@Wrapping<u32> * 0x1_0000
     Console.writeLine("Wrapped \(counter), \(signed), \(product), \(-signed), \(signed / -1).")
 

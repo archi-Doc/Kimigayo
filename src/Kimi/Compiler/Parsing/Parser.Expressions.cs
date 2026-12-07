@@ -604,20 +604,6 @@ Nest:
 
                     return true;
                 }
-
-            case TokenKind.PlusPlus:
-                {
-                    var token = reader.Read();
-                    left = new UnaryKoto(ref reader, SourceSpan.FromBounds(left.Span.Start, token.Span.End), KotoKind.PostfixIncrement, left);
-                    return true;
-                }
-
-            case TokenKind.MinusMinus:
-                {
-                    var token = reader.Read();
-                    left = new UnaryKoto(ref reader, SourceSpan.FromBounds(left.Span.Start, token.Span.End), KotoKind.PostfixDecrement, left);
-                    return true;
-                }
         }
 
         return false;

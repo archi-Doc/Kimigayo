@@ -106,15 +106,15 @@ internal sealed partial class MirBuilder
     // through that reservation, which the write activates; a setter's receiver is reserved once located, as the setter takes it (its
     // TwoPhaseUniq), and taken by the setter, whose call activates it, while the getter and the standard get read the receiver beside it, a
     // shared access whose Loans must end before that activation (a getter result's dependency is met there, SPEC 13.7.2). A compound
-    // assignment gives Unit; an increment or decrement its old value (postfix) or its result (prefix), SPEC 13.2, the Property not read again.
-    private void Update(MirPlace destination, Koto node)
+    // assignment gives Unit.
+    private void Update(MirPlace destination, BinaryKoto node)
     {
-        var (target, right) = node is BinaryKoto update ? (update.Left, update.Right) : (((UnaryKoto)node).Operand, null);
+        var (target, right) = (node.Left, node.Right);
         var plan = ExpansionPlan.Of(compilation.Binding, node)!.Value;
         var arithmetic = CallPlan.Of(compilation.Binding, node);
         var derived = HirTables.UndecidedPlacement(node);
         var mark = this.located.Count;
-        var value = right is null ? default : this.Secure(this.Operand(right, expected: null), right);
+        var value = this.Secure(this.Operand(right, expected: null), right);
         // A Property's accessors take its receiver, located once; a static Property's have none. Binding designates the Property through
         // the target's parentheses (a parenthesized Place is its operand's, SPEC 3.4).
         var accessor = plan.First ?? plan.Second;
@@ -140,11 +140,6 @@ internal sealed partial class MirBuilder
         }
 
         var read = plan.First is null ? storage : this.Hold(plan.First.ReturnType, target);
-        if (right is null)
-        {
-            value = MirOperand.Const(this.body.Const(new(MirConstKind.Integer, this.body.TypeOf(read)!, 1))); // One of the old value's Type.
-        }
-
         if (plan.First is { } getter)
         {
             // A receiver both accessors take is taken by each as the HIR publishes: the setter by the column's Adjust, the getter by the
@@ -152,12 +147,6 @@ internal sealed partial class MirBuilder
             var given = plan.Second is null ? null : receiver;
             this.Call(read, getter, target, null, null, (given, given is null ? default : this.Taken(getter, given)));
             this.Made(read);
-        }
-
-        var postfix = node.Akind is KotoKind.PostfixIncrement or KotoKind.PostfixDecrement;
-        if (postfix)
-        {
-            this.Use(destination, MirOperand.Copy(read), node);
         }
 
         // The result is held apart from the storage where a call computes it, a setter takes it or it is derived: where derived, at the
@@ -187,17 +176,7 @@ internal sealed partial class MirBuilder
         }
         else
         {
-            KotoKind kind;
-            if (right is null)
-            {
-                kind = node.Akind is KotoKind.PrefixPlusPlus or KotoKind.PostfixIncrement ? KotoKind.Plus : KotoKind.Minus;
-            }
-            else
-            {
-                kind = KotoHelper.CompoundOperation(node.Akind);
-            }
-
-            var op = BinaryOp(kind)!.Value;
+            var op = BinaryOp(KotoHelper.CompoundOperation(node.Akind))!.Value;
             var operands = this.body.AddOperand(MirOperand.Copy(read));
             this.body.AddOperand(value);
             this.Set(result, MirRvalue.Binary(op, operands, this.Proven(op, this.body.TypeOf(read)!, value)), node);
@@ -208,27 +187,17 @@ internal sealed partial class MirBuilder
             this.Made(result);
         }
 
-        if (right is null && !postfix)
-        {
-            this.Use(destination, MirOperand.Copy(result), node);
-        }
-
         if (plan.Second is { } setter)
         {
-            var unit = right is null ? this.Hold(BoundType.Unit, node) : destination;
-            this.Call(unit, setter, node, null, MirOperand.Move(result), (receiver, reservation));
-            if (unit != destination)
+            this.Call(destination, setter, node, null, MirOperand.Move(result), (receiver, reservation));
+        }
+        else
+        {
+            if (result != storage)
             {
-                this.Made(unit);
+                this.Overwrite(storage, result, node);
             }
-        }
-        else if (result != storage)
-        {
-            this.Overwrite(storage, result, node);
-        }
 
-        if (right is not null && plan.Second is null)
-        {
             this.Unit(destination, node);
         }
 

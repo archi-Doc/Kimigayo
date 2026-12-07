@@ -98,20 +98,8 @@ public enum KotoKind : byte
     /// <summary>A unary plus expression.</summary>
     PrefixPlus,
 
-    /// <summary>A prefix increment expression.</summary>
-    PrefixPlusPlus,
-
     /// <summary>A unary minus expression.</summary>
     PrefixMinus,
-
-    /// <summary>A prefix decrement expression.</summary>
-    PrefixMinusMinus,
-
-    /// <summary>A postfix increment expression.</summary>
-    PostfixIncrement,
-
-    /// <summary>A postfix decrement expression.</summary>
-    PostfixDecrement,
 
     /// <summary>A logical negation expression.</summary>
     Not,
