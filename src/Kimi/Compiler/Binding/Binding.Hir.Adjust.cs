@@ -171,9 +171,9 @@ public sealed partial class Binding
                 uses.Use(index.Left, kind: UseKind.InPlace);
                 uses.Use(index.Right);
                 break;
-            case BinaryKoto or UnaryKoto when op is HirOp.Assign or HirOp.CompoundAssign:
-                uses.FixAdjust(node is BinaryKoto target ? target.Left : ((UnaryKoto)node).Operand, new(HirAcquire.None, HirAdaptation.None));
-                uses.Use((node as BinaryKoto)?.Right);
+            case BinaryKoto write when op is HirOp.Assign or HirOp.CompoundAssign:
+                uses.FixAdjust(write.Left, new(HirAcquire.None, HirAdaptation.None));
+                uses.Use(write.Right);
                 break;
             case BinaryKoto or UnaryKoto or RangeKoto when op is HirOp.PrimitiveOp or HirOp.Logical or HirOp.Range:
                 var use = op == HirOp.PrimitiveOp ? UseKind.Inspection : UseKind.Acquisition;

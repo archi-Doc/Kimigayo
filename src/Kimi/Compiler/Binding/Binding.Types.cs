@@ -466,15 +466,22 @@ public sealed partial class Binding
             return this.PublishType(generic, own);
         }
 
-        // SPEC 15.3.5: Loan<T> is formed only over a complete ref, uniq, objref or objuniq borrow Type.
-        if (definition.LibraryDeclaration == KimiDeclarationId.Loan && own is { Components: [var borrowed] } &&
-            borrowed is not { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq, Components.Count: 1 })
+        // SPEC 15.3.5: Loan<T> is formed only over a borrow Type (UnformedLoan): the occurrence's own failure, naming the argument it judged
+        // (Related role 1, read by its adapter row; R7-E5 b2).
+        if (own is not null && this.UnformedLoan(definition, own.Components))
         {
-            return this.Fail(generic, BindingFailure.InvalidTypeFormation);
+            return this.Record(generic, BindingFailure.InvalidTypeFormation, [new(ProblemFactKind.Related, this.FactSite(generic.TypeArguments[0]), 1)]);
         }
 
         return own is null ? null : this.PublishType(generic, this.BindContainerReference(generic, definition, scope, context, (BoundType[])own.Components));
     }
+
+    // SPEC 15.3.5 (PLAN G1831, G1830): whether `arguments` fail to form Loan<T> when `declaration` is Loan's: T has no borrow value's outer
+    // Semantics (HasBorrowSemantics: ref, uniq, objref or objuniq, or a pair layer whose binder's admitted set lies within borrow, 8.3.4).
+    // Read where a Loan Type is formed: a written occurrence (BindConstructedType) and an inferred construction's solved Type
+    // (PublishSelected); its requirement is no clause of Loan<T> (SPEC 3.3), so no clause judge reads it.
+    private bool UnformedLoan(BindingSymbol? declaration, IReadOnlyList<BoundType> arguments)
+        => declaration?.LibraryDeclaration == KimiDeclarationId.Loan && arguments is [var borrowed] && !this.HasBorrowSemantics(borrowed);
 
     // SPEC 9.7, 23.1.2: explicit Type arguments resolve in the use-site context, whatever their head, so a head or arity that forms no
     // application (a Type's or a Contract reference's) never hides their own failures; only a formed application interns them.

@@ -11,15 +11,15 @@ public sealed partial class Binding
     private readonly StorageProjectionRows storageProjections;
     private readonly PropertyUpdateInputRows propertyUpdateInputs;
 
-    // SPEC 13.7.1: whether a node, taken as its outermost group (Grouped), is the target of `=` (write) or of a compound assignment,
-    // `++` or `--` (an update): a Property use's write role, read by its binding and IsGetterResult, and a target's own operation, read
-    // by UseOf whatever the write's verdict (SPEC 7.7.3; R7-M151).
+    // SPEC 13.7.1: whether a node, taken as its outermost group (Grouped), is the target of `=` (write) or of a compound assignment (an
+    // update): a Property use's write role, read by its binding and IsGetterResult, and a target's own operation, read by UseOf whatever
+    // the write's verdict (SPEC 7.7.3; R7-M151).
     internal static bool IsWriteTarget(Koto node, out bool write)
     {
         var target = Grouped(node);
         var assignment = target.Parent is BinaryKoto binary && ReferenceEquals(binary.Left, target) && binary.Akind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals;
         write = assignment && target.Parent!.Akind == KotoKind.Equals;
-        return assignment || target.Parent?.Akind is KotoKind.PrefixPlusPlus or KotoKind.PrefixMinusMinus or KotoKind.PostfixIncrement or KotoKind.PostfixDecrement;
+        return assignment;
     }
 
     // SPEC 15.6.4, DECISIONS R4-M154 r2.1: the declaration whose syntax binds a function's Origins and its inputs' Origins, an erased

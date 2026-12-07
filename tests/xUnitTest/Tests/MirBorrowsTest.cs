@@ -489,7 +489,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // SPEC 15.6.2, 15.1.3 (D-910): paths compare step by step and stop at the first pair proven neither disjoint nor the same: an index
     // other than a constant one (15.1.3's literal on a fixed-array element, however the array is reached) is Unproven, so no later Field
     // or Tuple element proves them disjoint; an Array's element has no constant index. With r = ps[0].a@ref live, a write, update,
-    // increment, exclusive borrow, `replace` or `swap` of another part of an Array element conflicts (a1-a9, a13, a17, r16, r38; a18
+    // exclusive borrow, `replace` or `swap` of another part of an Array element conflicts (a1-a3, a5-a9, a13, a17, r16, r38; a18
     // through a stored reference), and so does a fixed array's at a runtime index (a10-a12, a16, r18 with one variable); a second exclusive
     // borrow meets the first at the selection's guard and at its own borrow (a14, a15). Equal constant indices with distinct Fields and
     // distinct constants stay disjoint (v1, v2, v6), also through a reference (r26, r27) and of a length parameter (r28, r29, r39, r40),
@@ -500,7 +500,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         => Assert.Equal(
             [
                 "a1: ps[0].b += 1 PlacementActivationConflict_Kd", "a2: ps[0].b = 5", "a3: ps[1].b += 1 PlacementActivationConflict_Kd",
-                "a4: ps[0].b++ PlacementActivationConflict_Kd", "a5: ps[0].b@uniq",
+                "a5: ps[0].b@uniq",
                 "a6: Kimi.Intrinsics.replace(ps[0].b@uniq, with: 3) CallActivationConflict_Kd",
                 "a7: ts[0].1 += 1 PlacementActivationConflict_Kd", "a8: ps[0].b += 1 PlacementActivationConflict_Kd",
                 "a9: vs[0][1] += 1 PlacementActivationConflict_Kd", "a10: fs[j].b += 1 PlacementActivationConflict_Kd",
@@ -527,11 +527,6 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var ps: Array<Pair> = [Pair.init(), Pair.init()]
                     let r = ps[0].a@ref
                     ps[1].b += 1
-                    inspect(r)
-                func a4()
-                    var ps: Array<Pair> = [Pair.init(), Pair.init()]
-                    let r = ps[0].a@ref
-                    ps[0].b++
                     inspect(r)
                 func a5()
                     var ps: Array<Pair> = [Pair.init(), Pair.init()]
@@ -2538,7 +2533,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // standard get read the receiver beside the reservation, and the setter's call activates it. Shared reads coexist with it (the getter's
     // Borrow, a user operator's operand Borrows, SPEC 13.7.2's `holder.item += delta`, a shared Borrow ended before the update, a written
     // `@uniq` receiver); a shared Borrow of the receiver live across the write conflicts at the activation, for every receiver: a local, a
-    // parameter's referent, a Field path and an element, in a compound assignment, an increment and with a standard get; a simple assignment
+    // parameter's referent, a Field path and an element, in a compound assignment and with a standard get; a simple assignment
     // starts no writeback (SPEC 13.7.1). A live `uniq` Loan of the receiver, or of a Field of it, across the update conflicts where the
     // update first reads the receiver (SPEC 15.6.2), and with a standard get also at its read of the storage; a written `@uniq` receiver
     // meets a live shared Loan where it is formed.
@@ -2548,9 +2543,9 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             [
                 "iLocal: g.level += 1 CallActivationConflict_Kd", "iParam: g.level += 1 CallActivationConflict_Kd",
                 "iField: h.gauge.level += 1 CallActivationConflict_Kd", "iElement: gs[1].level += 1 CallActivationConflict_Kd",
-                "iPostfix: g.level++ CallActivationConflict_Kd", "iStoredSetter: g.mark += 1 CallActivationConflict_Kd",
+                "iStoredSetter: g.mark += 1 CallActivationConflict_Kd",
                 "iAssign: g.level = 5 CallActivationConflict_Kd", "iUniq: g", "iUniqStoredSetter: g", "iUniqStoredSetter: g.mark += 1",
-                "iUniqField: g", "iUniqIncrement: g", "iWrittenUniq: g@uniq",
+                "iUniqField: g", "iWrittenUniq: g@uniq",
             ],
             Problems("""
                 struct WGauge
@@ -2582,11 +2577,13 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     g.level += 2
                     g.mark *= 3
                     g.level = 5
-                    _ = ++g.level
-                    return g.level--
+                    g.level += 1
+                    let old = g.level
+                    g.level -= 1
+                    return old
                 func vParam(g: uniq/WGauge)
                     g.level += 1
-                    g.level--
+                    g.level -= 1
                 func vField()
                     var h = WRack.init()
                     h.gauge.level += 1
@@ -2623,12 +2620,6 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     let r = gs[1]@ref
                     gs[1].level += 1
                     inspect(r)
-                func iPostfix() -> i32
-                    var g = WGauge.init()
-                    let r = g@ref
-                    let old = g.level++
-                    inspect(r)
-                    return old
                 func iStoredSetter()
                     var g = WGauge.init()
                     let r = g@ref
@@ -2659,11 +2650,6 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     let u = g.count@uniq
                     g.level += 1
                     inspectI(u)
-                func iUniqIncrement()
-                    var g = WGauge.init()
-                    let u = g@uniq
-                    ++g.level
-                    inspectU(u)
                 func iWrittenUniq()
                     var g = WGauge.init()
                     let r = g@ref

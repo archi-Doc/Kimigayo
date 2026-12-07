@@ -149,8 +149,7 @@ public sealed partial class Binding
         InvocationKoto invocation => CallPlan.Of(this, node) is null && ConstructsCase(invocation, invocation.Method is { } method ? HirTables.Symbol(method) : null) ? HirOp.Aggregate : HirOp.Call,
         MemberAccessKoto { Right: NumberLiteralKoto } => HirOp.Field,
         MemberAccessKoto or IdentifierNameKoto or GenericsKoto or SyntaxFormKoto => this.NameOp(node),
-        UnaryKoto { Akind: KotoKind.PrefixPlusPlus or KotoKind.PrefixMinusMinus or KotoKind.PostfixIncrement or KotoKind.PostfixDecrement } or
-            BinaryKoto { Akind: > KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } => HirOp.CompoundAssign,
+        BinaryKoto { Akind: > KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } => HirOp.CompoundAssign,
         BinaryKoto { Akind: KotoKind.Equals } => HirOp.Assign,
         BinaryKoto { Akind: KotoKind.And or KotoKind.Or } => HirOp.Logical,
         UnaryKoto or BinaryKoto { Akind: not (KotoKind.OriginRelation or KotoKind.Is) } => CallPlan.Of(this, node) is null ? HirOp.PrimitiveOp : HirOp.Call,
@@ -161,13 +160,12 @@ public sealed partial class Binding
     {
         // SPEC 12, 13.7, 14: whether a form evaluates a child as a value, where it is evaluated, on every path through it: the paths are
         // structural completion's (StructuralCompletion.OnEveryPath, the one table of them); and of those parts, not a block's items,
-        // statements its block builds (a rejected block is one the parser supplied), nor a write's, an update's or an increment's target,
+        // statements its block builds (a rejected block is one the parser supplied), nor a write's or an update's target,
         // which the write locates once after securing its value (SPEC 13.7.1, 13.7.2), not a value: a derived write's target is the MIR
         // builder's (DECISIONS G1022's DerivedWrite; G147 ruling 5).
         private static bool Unconditional(Koto parent, Koto child) => StructuralCompletion.OnEveryPath(parent, child) && parent switch
         {
             BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } write => ReferenceEquals(child, write.Right),
-            UnaryKoto { Akind: KotoKind.PrefixPlusPlus or KotoKind.PrefixMinusMinus or KotoKind.PostfixIncrement or KotoKind.PostfixDecrement } => false,
             CodeBlockKoto => false,
             _ => true,
         };
