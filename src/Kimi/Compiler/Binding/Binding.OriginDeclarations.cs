@@ -178,7 +178,7 @@ public sealed partial class Binding
     // (HeldOccurrence); a declared Type's from its slot's occurrences in its storage, the declaration's fixed point
     // (OriginParameter.Occurrence, never by expanding the instance: SPEC 15.3.5), each at a pair slot of the declaration's binder read as
     // the instance's argument selects it (SelectedOccurrences; a slot at a pair parameter's outer slot is a use only in the cases its
-    // arguments select, SPEC 15.3.5, 8.1.2). DECISIONS R7-M<f> (PLAN G1801 (12)). A slot whose Variance is still Unused (no position
+    // arguments select, SPEC 15.3.5, 8.1.2). DECISIONS R7-M265 (PLAN G1801 (12)). A slot whose Variance is still Unused (no position
     // reached yet: phase 0 of the requirement fixed point, before phase 1 closes it as Invariant) has no Occurrence. It is read as
     // invariant and as existing in every case, as HeldOccurrence's unnamed slot, so the walk keeps it (Join's Add drops an Unused group
     // with no pair layer) and HeldSlotOccurrence stays final while variances are pending.
@@ -208,7 +208,7 @@ public sealed partial class Binding
 
     // A held slot's position (OriginArgumentOccurrence): HeldSlotPosition's, its pair layers of the declaring Type's binders read as the
     // held instance's arguments select them (SelectedLayers; SPEC 15.3.5: a conditional slot is a use only in the cases its arguments
-    // select), so an occurrence through a held slot names its weakest cases (DECISIONS R7-M<f>; PLAN G1801 (12)); a slot no signature
+    // select), so an occurrence through a held slot names its weakest cases (DECISIONS R7-M265; PLAN G1801 (12)); a slot no signature
     // names is invariant (15:393) and, being no pair layer's slot, exists in every case (review C3). A named slot's schema is its
     // declaring Type's, which SelfType has read, and its instance is PartsOf's held row's.
     private RegionPosition HeldOccurrence(BoundType type, int slot)
@@ -383,7 +383,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M251, R7-M<f>): the weakest cases of a region's occurrences in a published Type
+    // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M251, R7-M265): the weakest cases of a region's occurrences in a published Type
     // (its position's Pairs), numbered by `body`, the Closure's body (BodyCaseMask): 0 for one that exists in every case (no pair layer's
     // outer slot, or one whose binder admits only borrows: Zero), its binder's bit for a pair layer's slot (SPEC 8.1.1, 15.3.6; Bits), none
     // for a slot that never exists. Each occurrence's requirement starts at its own weakest case, so the cases are read one by one, never
@@ -1018,7 +1018,7 @@ public sealed partial class Binding
         internal T this[int index] => index < this.own.Count ? this.own[index] : this.held[index - this.own.Count];
     }
 
-    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M249, R7-M251, R7-M<f>): a group of a target's occurrences in a Type (OccurrenceOf; RegionPosition's
+    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M249, R7-M251, R7-M265): a group of a target's occurrences in a Type (OccurrenceOf; RegionPosition's
     // Pairs): whether one occurrence is no pair layer's outer slot (Unconditional), and the pair layer of each distinct binder whose outer
     // slot names it (Layers), which WeakestCases numbers. Every occurrence is read, through a declared Type's argument and a held slot too
     // (OriginArgumentOccurrence), so a group names every weakest case of its occurrences (PLAN G1801 (5), (12)).

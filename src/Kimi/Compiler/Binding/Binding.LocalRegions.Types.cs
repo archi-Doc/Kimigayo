@@ -469,7 +469,7 @@ public sealed partial class Binding
         // argument), that meet's value where it is one Origin at the place's every occurrence (PositionValue's Exact, the proof ResolveAt
         // publishes, read in turn there to the body's fixed Origins: a meet the part's Type images through a `let` region holds that
         // region, whose value names the body's, tw-meet-arg; a per-call input of the literal the meet names reads as no bound, since each
-        // slot meets it again per call, tw-c3-leak; DECISIONS R7-M<f>): each key holds `named` and the meet, so each slot reads that value
+        // slot meets it again per call, tw-c3-leak; DECISIONS R7-M265): each key holds `named` and the meet, so each slot reads that value
         // in every case that has it, whatever `named`'s values at other places of `root`.
         BoundOrigin At(BoundType part, int? argument, BoundOrigin named)
         {
@@ -564,7 +564,7 @@ public sealed partial class Binding
 
         // `origin`, a region of the body that is a slot's whole Origin, read at `position`: its value there, or the located limit where its
         // values provably differ (PositionValue's Differs, RegionLimit; DECISIONS R7-M251), so the limit is at the region whose own read
-        // differs; an Exact value as it is (read in turn already, PositionValue's ValueAt; DECISIONS R7-M<f>), a region variable's dev
+        // differs; an Exact value as it is (read in turn already, PositionValue's ValueAt; DECISIONS R7-M265), a region variable's dev
         // reading as operands (OperandAt: dev's case-free value can name a region whose values the slot never reads, recheck-r4 C1), and
         // a call's open region's sources' meet as it is (dev's in-turn reading).
         BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)

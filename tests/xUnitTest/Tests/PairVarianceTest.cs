@@ -127,7 +127,7 @@ public sealed class PairVarianceTest
         Assert.Equal((LoanRequirement.None, binder, -1, (weakest, strongest)), (requirement.Unconditional, requirement.Binders.Next(0), requirement.Binders.Next(1), c.Binding.RequirementAt(slot, null)));
     }
 
-    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M<f>; PLAN G1801 (12)): a slot's Occurrence names where its declaration's storage names it, at
+    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (12)): a slot's Occurrence names where its declaration's storage names it, at
     // every position Variance reads, a stored signature's included, where Requirement reads stored uses only: in every case where the
     // position is at no pair slot (the first row), at the binder's slot where it is (the second).
     [Theory]

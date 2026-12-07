@@ -37,10 +37,10 @@ namespace XunitTest;
 // tw-pa-twice-v is accepted: each place is its own position. tw-meet-prem-w-v and tw-meet-2case-v, whose argument has no one meet every key
 // holds, keep R7-M254's reading (their I twins are G1801 (14)'s kept parts).
 // Every weakest case of a position is read, each value read in turn to the body's fixed Origins, and a declared Type's slot exists in
-// the cases its arguments select (DECISIONS R7-M<f>; PLAN G1801 (5), (11), (12); `artifacts/units/r5-case-f/labels.md`, `expect-r11.tsv`):
-// tw-decl0 (Cb0's slot in every case) is accepted before R7-M<f> (fail-first), and tw-f-many-v reads three weakest cases. A meet operand
+// the cases its arguments select (DECISIONS R7-M265; PLAN G1801 (5), (11), (12); `artifacts/units/r5-case-f/labels.md`, `expect-r11.tsv`):
+// tw-decl0 (Cb0's slot in every case) is accepted before R7-M265 (fail-first), and tw-f-many-v reads three weakest cases. A meet operand
 // the body's view does not class (a returned literal's own input) reads as `static`, which every key holding the meet meets again:
-// tw-c3-leak and tw-c3-leak-v were InternalInvariant_Kd before R7-M<f> (fail-first), and tw-c3x-keyed-v (the meet at a covariant result)
+// tw-c3-leak and tw-c3-leak-v were InternalInvariant_Kd before R7-M265 (fail-first), and tw-c3x-keyed-v (the meet at a covariant result)
 // keeps dev's reading.
 public partial class ClosureResultOriginTest
 {
@@ -125,7 +125,7 @@ public partial class ClosureResultOriginTest
     // Before R7-M251 tw-inv-st and the -indep rows were rejected otherwise and every other row was accepted, before R7-M254 the meet rows
     // were accepted, and before R7-M256 the `pick` rows were accepted (fail-first). d1's RP17 twins: tw-m-3g (a whole group and two meets,
     // one differing by case; tw-m-3g-v in the thirteenth row) and tw-m-nest2b (a meet over two binders in a nested Closure; tw-m-nest2b-v as
-    // tw-rp-nest-v). R7-M<f> reads every weakest case, each in turn: tw-inv-var (a region read in turn), tw-mix-many (a third weakest
+    // tw-rp-nest-v). R7-M265 reads every weakest case, each in turn: tw-inv-var (a region read in turn), tw-mix-many (a third weakest
     // case) and tw-rp-ind (a declared Type's slot in every case) were accepted before it (fail-first), as were the V narrowings tw-rv-ind-v,
     // tw-rv-many-v, tw-rv-var-u, tw-rv-atom-v and tw-rp-ind-v (K's (a) within O-656 (A)); the limit is at the region whose own read differs,
     // never read through another region's value (tw-memo-ba, tw-memo-ab and tw-rv-loc were limited at `var z` before; r5-case-f's B3).

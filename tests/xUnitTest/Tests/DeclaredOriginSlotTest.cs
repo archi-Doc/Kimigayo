@@ -207,7 +207,7 @@ public class DeclaredOriginSlotTest
     // an input both name invariant (bxn). A held part (the instance a Closure or Item holds) that no signature names is an invariant
     // position and no use (bu, bo; mix through Box's Closure; pkn through pk's Item), so those narrowings fail; gr's T stays covariant.
     // Reader is declared after the Box that names it, so Box's requirement fixed point reaches Reader's variance through an edge. A slot
-    // only an input names through another declaration's slot is contravariant whichever is visited first (kq, kqr; DECISIONS R7-M<f>: a
+    // only an input names through another declaration's slot is contravariant whichever is visited first (kq, kqr; DECISIONS R7-M265: a
     // slot whose variance is still pending is read as invariant and in every case, so the held slot stays named).
     [Theory]
     [InlineData("kd", "struct Keep {a}\n    public var g = func [] (y: ref/i32 during a) -> isize => 4\n    public init() => ()\n", "Keep during q", "Keep during p", null)]

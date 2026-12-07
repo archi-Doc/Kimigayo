@@ -499,7 +499,7 @@ public sealed partial class Binding
         }
 
         // SPEC 15:393, 03:102 (R7-P7b-3): a held part (PartsOf's entries past the own ones) that its definition's signature never names
-        // (HeldSlotOccurrence, Unused) is an invariant position and no use, an occurrence in every case (Occurrence, DECISIONS R7-M<f>; no
+        // (HeldSlotOccurrence, Unused) is an invariant position and no use, an occurrence in every case (Occurrence, DECISIONS R7-M265; no
         // pair layer's slot); one it names is read through that signature (below).
         var parts = this.PartsOf(type);
         var heldOrigins = parts.Origins.Count - type.OriginArguments.Count;
@@ -583,7 +583,7 @@ public sealed partial class Binding
     }
 
     // Joins an Origin's occurrence into each slot it names: its variance, a stored signature's reach, its stored use (Requirement) and the
-    // occurrence itself (Occurrence, every position; DECISIONS R7-M<f>).
+    // occurrence itself (Occurrence, every position; DECISIONS R7-M265).
     private void AccumulateOrigin(
         BoundOrigin origin, DeclarationSchema schema, int polarity, SlotRequirement use, SlotRequirement occurrence, StoragePosition position, ref bool changed)
     {

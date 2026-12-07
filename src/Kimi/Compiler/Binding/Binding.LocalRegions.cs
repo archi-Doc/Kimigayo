@@ -476,7 +476,7 @@ public sealed partial class Binding
     // of `body` or a meet a published slot names regions inside (LocalRegions.Types' MeetAt; K's (a) within O-656 (A), PLAN G1801 (14)),
     // read the same way over its parts: its value in a case is its operands' meet there (SPEC 15.3.6), a fixed operand as itself, and it
     // is one above a weakest case where each region operand is (`(a and b) outlives c` exactly when each operand does). Every weakest case
-    // is read (DECISIONS R7-M<f>: a third binder's too), each value with the regions of the body it names read in turn at that case to
+    // is read (DECISIONS R7-M265: a third binder's too), each value with the regions of the body it names read in turn at that case to
     // the body's fixed Origins (ValueAt; OneValueAbove reads their entries), so a compared value, and an Exact one, names no region of the
     // body and no per-call Origin of a definition the body encloses; Exact is the value that each other weakest value equals in that
     // one's case (SameIn), and where values differ the limit is at the region whose read Differs (ResolveAt), never read through another
@@ -585,7 +585,7 @@ public sealed partial class Binding
         // source's meet), else in the case whose borrows are `borrows` and no other binder's, a region part read in turn there (ValueAt).
         // There a part the body's view does not class (ClassedIn: another declaration's per-call atom, row 1, or another body's root,
         // row 9; a returned literal's own input in a meet of its signature) is no Origin of the body (SPEC 15.3.4: inner per-call
-        // Origins never escape their binder) and reads as `static`, the meet's unit (DECISIONS R7-M<f>; recheck C1: only a meet operand
+        // Origins never escape their binder) and reads as `static`, the meet's unit (DECISIONS R7-M265; recheck C1: only a meet operand
         // of `origin`, never a region's value read in turn). The read is exact: every key of a place holding the meet holds its
         // operands (OriginPosition.CommonMeet) and meets that one again at each call, so the meet's value over the body's Origins
         // gives each slot SPEC's value (At; tw-c3-leak); no premise of the body names it, so SameIn and OneValueAbove read alike with
@@ -965,7 +965,7 @@ public sealed partial class Binding
     // comparison keeps dev's reading, so the limit fires only where values over fixed atoms are not shown one Origin.
     private bool Unresolved(BoundOrigin value) => HasLocalRegion(value) || this.Rests(value);
 
-    // SPEC 15.3.6, 8.15.2 (DECISIONS R7-M<f>; PLAN G1801 (11)): `origin` in the case whose borrows are `borrows` and no other binder's
+    // SPEC 15.3.6, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (11)): `origin` in the case whose borrows are `borrows` and no other binder's
     // (PositionValue's weakest case), each region of `body` it names read in turn there (SPEC 15.3.6: a bound that is another variable
     // is that variable, whose own candidate is read in turn; 8.15.2: in that case's analysis): a region variable as its RegionValue
     // there where it is one Origin at both of the request's ends, a call's open region as its sources present there (SourcesValue), each
@@ -1005,7 +1005,7 @@ public sealed partial class Binding
     // one, each judged from its own premises: every source of a call's open region (LocalRegionSources) or upper entry of a region
     // variable's row (CandidateEntries) absent there is proven, in the case where it appears, to outlive `value`, so the meet there is
     // `value` (`(a and b) outlives c` exactly when each operand does). An entry naming a region of `body` is read in turn (DECISIONS
-    // R7-M<f>; PLAN G1801 (11)): its operands, and each such region's own entries under the entry's Condition joined to theirs, since
+    // R7-M265; PLAN G1801 (11)): its operands, and each such region's own entries under the entry's Condition joined to theirs, since
     // the region's value in a case is the meet of its entries present there (SPEC 15.3.6, 8.15.2), as ValueAt reads `value`; each region
     // is read once per joined Condition (`read`: two paths to one region append its entries once, so a ladder of diamonds costs its
     // regions, not its paths; UpperEntries keeps a cycle inside one variable). Null where
