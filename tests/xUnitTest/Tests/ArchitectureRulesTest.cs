@@ -118,6 +118,21 @@ public class ArchitectureRulesTest
         @"pendingRelation[s]|(?:Add|Leave|Judge|Route)PendingRelatio[n]s?|HasCallRelatio[n]|JudgeCallPositio[n]|" +
         @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n]|SuppliedB[y]|JudgeCallClause[s]|JudgeLocalClaus[e]|FormCallRelatio[n])\b";
 
+    // The R7-R9 plan's §10.1 item 2 (R7-X1a; the Front's X1-1): the names R7 deleted that were already at 0 when X1 began, so nothing regrows
+    // before the rest of R7's rows join. They are the synthetic Koto classes (R5-M9, R7-M203, R7-M210, R7-M214, R9-M37), the requirement
+    // callee materializer (R5-M22, R7-M127), the closure context's second substitution (R5-M36), the root helpers R7-T2 moved into TyCtxt,
+    // BoundType, Binding and Abi or deleted (R4-M192, BU-130, R7-M56, R7-M132, R8-M20, R8-M21, BU-177; the commits of R7-T2 U1 and U2) and the
+    // storage-nesting capability row (R7-M54's c4 part, R7-T1 c4). The capability row counts only qualified, its bare name being a test name.
+    // A letter in brackets keeps the pattern from matching its source. The root helper names are ordinary words a test or comment may use, so
+    // they are in DeletedByR7InSources and only the sources and the project file must not name them.
+    private const string DeletedByR7 =
+        @"\b(?:StorageSubs[t]|InstantiateRequirementCal[l]|(?:Synthetic|RequirementCallee|Evaluated|Formatting)Kot[o])\b|" +
+        @"\bCapabilityGap\.StorageNestin[g]\b";
+
+    // The root helper names R7-T2 moved or deleted (R7-X1a, the Front's X1-2).
+    private const string DeletedByR7InSources =
+        @"\b(?:Reference|Scalar|Comparison|Formatting|Slot|SharedRead)Type[s]\b|\bDefaultParameter[s]\b|\bStrictBestCandidat[e]\b";
+
     // PLAN G609 (InterfaceEnumerationsStayAtTheirSites): the compiler's cold interface enumerations, by top-level type and method.
     private const string InterfaceEnumerationSites = "DeclarationContainerKoto.TryParsePropertyOrFunction=1;DeclarationContainerKoto.WriteAsBlockItem=2;" +
         "FunctionKoto.WriteDeclarationTo=2;Koto.CopyDocumentation=1;Kotonoha.AddSources=2;Kotonoha.CheckNames=1;Kotonoha.ReplaceDocumentation=1;" +
@@ -506,6 +521,10 @@ public class ArchitectureRulesTest
     [InlineData("Source references to R8's deleted components", "src", "*.cs", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Project references to R8's deleted components", "src/Kimi", "*.csproj", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Test references to R8's deleted components", "tests", "*.cs", DeletedByR8, 0)]
+    // The same for R7's deleted names already at 0 (R7-X1a), over the sources, the project file and the tests as R8's rows.
+    [InlineData("Source references to R7's deleted components", "src", "*.cs", DeletedByR7 + "|" + DeletedByR7InSources, 0)]
+    [InlineData("Project references to R7's deleted components", "src/Kimi", "*.csproj", DeletedByR7 + "|" + DeletedByR7InSources, 0)]
+    [InlineData("Test references to R7's deleted components", "tests", "*.cs", DeletedByR7, 0)]
     // R7-O1 c (RP6): the same for R7-O1's deleted body judge and the names c replaced, over every source as R8's rows (Benchmark sees
     // Kimi's internals).
     [InlineData("Source references to R7-O1's deleted body judge", "src", "*.cs", DeletedByO1, 0)]
