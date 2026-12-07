@@ -345,10 +345,12 @@ public sealed partial class Binding
 
         this.collectingElements = collecting;
         var own = this.ownTypeParts.Count;
-        var type = this.FormRoot(literal, out var kind, out var cause);
+        var kind = ComparisonFailureKind.None;
+        Koto? cause = null;
+        var type = this.FormRoot(literal, ref kind, ref cause);
         if (this.TakeOwnTypes(own))
         {
-            type = this.FormRoot(literal, out kind, out cause);
+            type = this.FormRoot(literal, ref kind, ref cause);
         }
 
         this.CloseOwnTypes(own);
@@ -373,7 +375,7 @@ public sealed partial class Binding
     // (JudgeHeld, post-order, as a join's root's JudgeNested), then the literal's places form its Type (FormPlaces over the literal).
     // `kind` is its own conflict's (its typed parts' or shapes', Shape for a conflict among literal defaults or of a standing Type,
     // which no outer constraint changes at a root), `cause` its first failed part; the Type is null with either.
-    private BoundType? FormRoot(Koto literal, out ComparisonFailureKind kind, out Koto? cause)
+    private BoundType? FormRoot(Koto literal, ref ComparisonFailureKind kind, ref Koto? cause)
     {
         for (int i = 0, count = LiteralPartCount(literal); i < count; i++)
         {
