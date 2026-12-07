@@ -100,7 +100,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (operand is IdentifierNameKoto { BoundSymbol: { } value } && this.ImmutableObjectAlias(value) is { InitializerKoto: { } initializer } alias &&
+            if (operand is IdentifierNameKoto aliased && HirTables.Symbol(aliased) is { } value && this.ImmutableObjectAlias(value) is { InitializerKoto: { } initializer } alias &&
                 HirTables.TypeOf(initializer) is { IsObjectBorrow: true })
             {
                 if (this.TryGetObjectErasure(alias, out var cached) && ReferenceEquals(source, cached.Target))
@@ -123,7 +123,7 @@ public sealed partial class Binding
             }
         }
 
-        if (operand is not IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Parameter or BindingSymbolKind.Capture } receiver } ||
+        if (operand is not IdentifierNameKoto identifier || HirTables.Symbol(identifier) is not { Kind: BindingSymbolKind.Parameter or BindingSymbolKind.Capture } receiver ||
             receiver.MutableCapture)
         {
             return false;

@@ -49,7 +49,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < literal.Parameters.Count; i++)
         {
-            if (literal.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType, BindingState: BindingState.Unvisited })
+            if (literal.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred && HirTables.State(inferred) == BindingState.Unvisited)
             {
                 return true;
             }
@@ -706,7 +706,7 @@ public sealed partial class Binding
     private void CheckUnselectedClosure(FunctionKoto closure, InvocationKoto call, BindingScope scope)
     {
         var body = closure.Body ?? closure.ExpressionBody;
-        if (body is { BindingState: not BindingState.Unvisited })
+        if (body is not null && HirTables.State(body) != BindingState.Unvisited)
         {
             return; // SPEC 10.5.4: a body is never retried; this pass checked it.
         }
