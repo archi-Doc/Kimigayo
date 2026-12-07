@@ -13606,6 +13606,28 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `AdtDef.IsStruct || IsEnum` (a second copy of Holdings' dispatch, and UniqSlice is a struct Holdings reads as a view); a verdict flag
     on Holdings; lower `StoragePathLimit` or `MirTypes.Bound` (owner values; the waste only scales); scoped interning (TyCtxt's interning
     is never cleared by contract).
+- **BU-310 HirPlaceKind's publication contract: a Place other than a value sits only where `PlaceAdmitted` admits it** (Front,
+  2026-12-07; G668-R c5's Front unit; F's PK-1 on `artifacts/units/g668-rules/design-f-placekind.md`; the Middle's c5 ruling item 1, S1
+  option (a); amends R4-M61's publication contract).
+  - **Contract.** The HIR publisher alone publishes `HirPlaceKind` (`Binding/Binding.Hir.cs`): on an evaluated node, from its Op
+    (`KindOf`, at the node's own visit); on a Pattern binding its match or for plan borrows in place, a Field or a Downcast
+    (`Binding.Hir.Patterns`' `Bindings` through `RowUses.FixAdjust`, before the binding's visit). A kind other than Unset or Value sits
+    only on a Name, Field, Index or Deref (SPEC 3.4.3, 3.5, 15.1.3), on a Call (its CallResult, SPEC 4.7.1), on a Group of one (a
+    parenthesized Place, its operand's), or on that Pattern binding, published Syntax (SPEC 15.1.6). `HirPlaceKind`'s summary
+    (`HirVocabulary.cs`) states it.
+  - **Row.** `HirPublisher.Visit`'s Broken check (R4-M61, Z16) gains `PlaceAdmitted(op, kind)`, read after the node's own
+    Place write (`KindOf`'s) and after `DiscardRow`, so it reads the node's final kind; a plan's write on a Pattern binding precedes
+    the binding's visit; a node it refuses is in `HirTables.Broken`, which `MirBuilder.Module`
+    records as `InternalInvariant_Kd`. The existing check keeps its position and inputs; its one `Add` moved below the writes, so each
+    node is listed once and the list's order is unchanged. The Op set is exactly the one the two writers produce (dev f2135e84f): no
+    published value changes.
+  - **Reader.** The MIR builder's discarded-Place arm (`MirBuilder.Values`' `IntoAt`) is to read `HirTables.PlaceOf(node).Kind` alone
+    instead of five HIR Ops, in G668-R c5 (the Middle), which lands after this entry; until then the five-Op arm stays.
+  - **Rejected:** the Mir arm with its five Ops (the consumer decides by syntax what its owner publishes); two Mir labels (c5's (b));
+    a per-Op table of kinds (copies `KindOf`'s ranges; no reader needs it); a second `Add` site (lists a node twice when two rows fail);
+    moving the whole existing check below the writes (its plan-row Adjust read would see `DiscardRow`'s write, PLAN G1866); the row at
+    the existing check's position (the node's kind is not yet written there); a validator walk after the publish (R4-M61); the
+    predicate in `HirVocabulary.cs` (only the publisher reads it).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
