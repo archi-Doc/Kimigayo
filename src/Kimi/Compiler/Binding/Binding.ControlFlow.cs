@@ -81,11 +81,13 @@ public sealed partial class Binding
             return scalar;
         }
 
-        // SPEC 14.9.2 step 2 (PLAN G758, G443's part for sources that differ in Origins alone): their common Type meets the Origins at
-        // covariant positions, a pair layer's slot included, and joins differing raw Origins unstated (CommonOriginType). This does not
-        // search common bases or change variance. The failure (R7-P7b-2 STOP 8 §1) is Shape exactly where a source's structural part
-        // differs from the first source's (SPEC 15.6.1, SameStructuralPart, symmetric, so independent of order), judged from the first failing
-        // pair on; otherwise the first failing pair's kind, a CommonOriginType Shape on a pair SameStructuralPart holds being Position.
+        // SPEC 14.9.2 step 2, 4.3.1 Places (PLAN G758, G443's Origins half for sources that differ in Origins alone): their common Type
+        // meets the Origins as a place's variables (PlaceCommonType, PLAN G1379), a pair layer's slot included, and joins differing raw
+        // Origins unstated: each source's fit to it forms its relations with that source's premises; a contravariant difference is Limit,
+        // the located Unsupported_Kd. This does not search common bases or change variance. The failure (R7-P7b-2 STOP 8 §1) is Shape
+        // exactly where a source's structural part differs from the first source's (SPEC 15.6.1, SameStructuralPart, symmetric, so
+        // independent of order), judged from the first failing pair on; otherwise the first failing pair's kind, a PlaceCommonType Shape on
+        // a pair SameStructuralPart holds being Position.
         BoundType? first = null, common = null;
         for (var i = 0; i < types.Count; i++)
         {
@@ -103,7 +105,7 @@ public sealed partial class Binding
 
             if (failure == ComparisonFailureKind.None)
             {
-                if ((common = this.CommonOriginType(common!, type, site, out var pair)) is not null)
+                if ((common = this.PlaceCommonType(common!, type, site, out var pair)) is not null)
                 {
                     continue;
                 }
