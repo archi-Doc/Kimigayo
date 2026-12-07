@@ -250,7 +250,7 @@ public sealed partial class TyCtxtTest
         }));
     }
 
-    // PLAN G1854 (DECISIONS BU-3xx): a Holdings read publishes entries alone, so a read of a growing instance interns no Type past its
+    // PLAN G1854 (DECISIONS BU-309): a Holdings read publishes entries alone, so a read of a growing instance interns no Type past its
     // own level; the storage verdict, a walk of up to 256 Types, is asked only by a reader that stops at Binding's Limit.
     [Fact]
     [Trait("Purpose", "Allocation")]
