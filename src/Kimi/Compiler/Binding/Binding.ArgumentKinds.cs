@@ -201,17 +201,16 @@ public sealed partial class Binding
     // evidence walk that re-runs the candidate after a step takes them in the same order (PLAN G1266): each literal's default where the
     // walk meets it, and every own Type of the call step at the walk's end (ownTypes, SlotSolution.InferGathered). A join's formation
     // takes the same order by structure, with no slot (R7-M221): its literals' defaults first (DefaultsType), then, where they form
-    // nothing, the rows of JoinOwnTypeRows, which its root takes (ownTypeParts, TakeOwnTypes); at a whole's place, where no selection
-    // waits (SPEC 4.3.1 Places), its nested calls take theirs beside its literals.
+    // nothing, the rows of JoinOwnTypeRows, which its root takes (ownTypeParts, TakeOwnTypes).
     private static readonly PartKind[] OwnTypeSteps = [PartKind.Literal, PartKind.Call];
 
     // SPEC 10.5.1, 10.2.1, 7.7.1, 4.3.1 (R7-M221): the kinds of the waiting parts that take their own Types (OwnType) at a join's
-    // position where its literals' defaults form none (at a whole's place, the first row beside them too: DefaultsType), in 10.5.1's
-    // order, each row only where the rows before it hold no part there: a nested call (constructions included), resolved alone,
-    // OwnTypeSteps' call row; then an anonymous function, bound with no expected Type (10.2.1: a typed one's fallback is its Concrete
-    // Closure Type; an untyped one has none and fails there, 14.9.2 step 4), a row no call has, since a body binds no slot (10.5.4). No
-    // other waiting part has an own Type (10.2.1, 6.5.2, 10.5.3): `null`, an empty literal, a Case and a reference that needs S are
-    // checked at the Type these rows fix (step 3) or bound at none, or resting on a failed join (BindWaitedSources).
+    // position where its literals' defaults form none, in 10.5.1's order, each row only where the rows before it hold no part there: a
+    // nested call (constructions included), resolved alone, OwnTypeSteps' call row; then an anonymous function, bound with no expected
+    // Type (10.2.1: a typed one's fallback is its Concrete Closure Type; an untyped one has none and fails there, 14.9.2 step 4), a row no
+    // call has, since a body binds no slot (10.5.4). No other waiting part has an own Type (10.2.1, 6.5.2, 10.5.3): `null`, an empty
+    // literal, a Case and a reference that needs S are checked at the Type these rows fix (step 3) or bound at none, or resting on a
+    // failed join (BindWaitedSources).
     private static readonly PartKind[] JoinOwnTypeRows = [PartKind.Call, PartKind.Function];
 
     // SPEC 10.2.1 (PLAN G924, the owner's O-341 (a)): the Type a part that no expected Type reaches takes for the selected candidate of

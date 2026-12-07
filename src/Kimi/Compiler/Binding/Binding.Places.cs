@@ -43,11 +43,6 @@ public sealed partial class Binding
         Standing = 4,
     }
 
-    // SPEC 4.3.1 Places (F's I2D2-49 item 4): how many aggregate places enclose the place FormPlaces forms, published by the one walk that
-    // opens a child place (FormPlaces' shape row): 0 at a root's own position (a join's value), above 0 at a whole's place (a Tuple
-    // component, an array's or fill's element, a Dictionary's key or value), where no selection waits (DefaultsType).
-    private int wholePlaceDepth;
-
     // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (FormPlaces, which
     // reads only `conflict`'s Shape) (the contract above); `standing` is the Type a part or the slot's binding at a place above stands
     // at here. It and the typed parts' common Type meet the place's Types without adaptation (SPEC 4.3.1, 10.8): no literal here is
@@ -256,7 +251,6 @@ public sealed partial class Binding
             {
                 var count = ShapeChildren(shape);
                 var children = this.RentTypes(count);
-                this.wholePlaceDepth++;
                 try
                 {
                     var formed = true;
@@ -274,7 +268,6 @@ public sealed partial class Binding
                 }
                 finally
                 {
-                    this.wholePlaceDepth--;
                     this.typeScratch.Return(children, clearArray: true);
                 }
             }
@@ -285,14 +278,13 @@ public sealed partial class Binding
         return common;
     }
 
-    // SPEC 14.9.2 step 3, 4.3.1 Places, 10.2, 10.5.1 (R7-M221; the owner's O-408 (a); F's I2D2-49 item 4): the common Type of the own
-    // Types of [start, end): its literals' defaults (14.9.2 step 3: at a join's own position they apply first and propagate to a nested
-    // call checkable against them); with none, those of its waiting parts of the first row of JoinOwnTypeRows that holds one (its nested
-    // calls, else its anonymous functions), which only binding them alone gives, so the walk gathers them (ownTypeParts) and forms none
-    // now, their root taking them (TakeOwnTypes). At a whole's place (wholePlaceDepth) no selection waits (4.3.1): its nested calls are
-    // gathered beside its literals too, and they then stand as typed parts (PositionType), a failed one the place's cause. Never with no
-    // part; `conflicts` tells whether the defaults conflict. A literal without a default (`null`), an empty literal, a waiting Case and a
-    // reference that needs S have none: step 3 checks them.
+    // SPEC 14.9.2 step 3, 4.3.1 Places, 10.2, 10.5.1 (R7-M221; the owner's O-408 (a); the owner's O-679 (B)): the common Type of the own
+    // Types of [start, end): its literals' defaults (at every place, a whole's included, they apply first and reach a nested call
+    // checkable against them: SPEC 4.3.1 bullet 3, 14.9.2 step 3); with none, those of its waiting parts of the first row of
+    // JoinOwnTypeRows that holds one (its nested calls, else its anonymous functions), which only binding them alone gives, so the walk
+    // gathers them (ownTypeParts) and forms none now, their root taking them (TakeOwnTypes). Never with no part; `conflicts` tells
+    // whether the defaults conflict. A literal without a default (`null`), an empty literal, a waiting Case and a reference that needs S
+    // have none: step 3 checks them.
     private BoundType? DefaultsType(int start, int end, BindingScope scope, QuerySite site, out bool conflicts)
     {
         conflicts = false;
@@ -306,21 +298,20 @@ public sealed partial class Binding
             }
         }
 
-        var gathered = this.ownTypeParts.Count;
-        for (var row = 0; row < JoinOwnTypeRows.Length && this.ownTypeParts.Count == gathered && (types.Count == 0 || (this.wholePlaceDepth > 0 && JoinOwnTypeRows[row] == PartKind.Call)); row++)
+        if (types.Count == 0)
         {
-            for (var i = start; i < end; i++)
+            var gathered = this.ownTypeParts.Count;
+            for (var row = 0; row < JoinOwnTypeRows.Length && this.ownTypeParts.Count == gathered; row++)
             {
-                if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row])
+                for (var i = start; i < end; i++)
                 {
-                    this.ownTypeParts.Add(this.positionParts[i].Node!);
+                    if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row])
+                    {
+                        this.ownTypeParts.Add(this.positionParts[i].Node!);
+                    }
                 }
             }
-        }
 
-        if (types.Count == 0 || this.ownTypeParts.Count > gathered)
-        {
-            types.Clear();
             return end == start ? BoundType.Never : null;
         }
 

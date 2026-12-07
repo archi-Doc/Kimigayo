@@ -136,13 +136,15 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("func make<T>() -> Option<T>\n    T is PrimitiveInteger\n    return .None\nfunc keep(o: Option<string>, tag: i32) => ()\nfunc keep(o: Option<i32>, tag: i64) => ()\nkeep(make(), 1@i32)", nameof(DiagnosticCode.NoApplicableOverload_Kd), "keep(make(), 1@i32)")]
     [InlineData("func make<T>(value: i32) -> Option<T> => .None\nfunc keep(o: Option<i32>) => ()\nkeep(make(missing))", nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing")]
 
-    // SPEC 10.5.1, 4.3.1, 10.8 (PLAN G924, the owner's O-408 (a); K's G924 SPEC revision 11): the invalid twins of
+    // SPEC 10.5.1, 4.3.1, 10.8 (PLAN G924, the owner's O-408 (a) and O-679 (B); K's G924 SPEC revision 11): the invalid twins of
     // LiteralDefaultsBindBeforeANestedCallTakesItsOwnType. A whole a slot takes holds its parts' own Types (`mkZero()` alone fails; the
-    // slot rests on it, SPEC 23.1.2), so does a literal with no selection waiting; conflicting evidence; a Never part and an anonymous
-    // function's body are no evidence (10.5.2's own example).
+    // slot rests on it, SPEC 23.1.2; PLAN G1874: V under O-679 (B), the slot's late pass still needing every part's own Type); a nested
+    // call at a place no literal reaches takes its own Type (`[1: mkZero()]`), and one a literal's default reaches is checked against it
+    // (`[1, id(2.0)]`, as at a join); conflicting evidence; a Never part and an anonymous function's body are no evidence (10.5.2's own
+    // example).
     [InlineData(OwnTypeDeclarations + "let a = identity([1, mkZero()])", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkZero()")]
-    [InlineData(OwnTypeDeclarations + "let a = [1, mkZero()]", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkZero()")]
     [InlineData(OwnTypeDeclarations + "let a = [1: mkZero()]", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkZero()")]
+    [InlineData(OwnTypeDeclarations + "func id<T>(v: T) -> T => v@move\nlet a = [1, id(2.0)]", nameof(DiagnosticCode.NoApplicableOverload_Kd), "id(2.0)")]
     [InlineData(OwnTypeDeclarations + "let r = mkT(1@i32, mkNone<i64>())", nameof(DiagnosticCode.NoApplicableOverload_Kd), "mkT(1@i32, mkNone<i64>())")]
     [InlineData(OwnTypeDeclarations + "let s = identity(stop())", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "identity(stop())")]
     [InlineData(OwnTypeDeclarations + "let o = make(func () => 2)", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "make(func () => 2)")]
@@ -190,7 +192,10 @@ public partial class ApplicabilityChainRegressionTest
     // leading-dot Case, an empty literal) is checked at the Type now fixed. `mkT(1, .None)` and `mkT(n, mkNone())` are controls; the
     // five rows `h(1, func (p) => 0)`, `h(identity(1), func (p) => 0)`, `h(identity(1), show)`, `mkT(identity(1), .None)` and
     // `f(identity(1), [])` held before O-408 (a) too: coverage of "every other part is checked at the Type now fixed", not failing rows.
-    // The invalid twins are NestedInferenceHasOneBoundary's O-408 rows.
+    // With no slot, the same order holds at every place, a whole's included (SPEC 4.3.1 bullet 3, 14.9.2 step 3; the owner's O-679 (B)):
+    // the place's literals' defaults apply first and reach its nested calls, so `[1, mkZero()]` takes i32 at its element place as at the
+    // join, and so do a join's Tuple place, a join inside a literal and a Dictionary's value and key places.
+    // The invalid twins are NestedInferenceHasOneBoundary's O-408 and O-679 rows.
     [Theory]
     [InlineData(OwnTypeDeclarations + "let r = mkT(1, mkNone())")]
     [InlineData(OwnTypeDeclarations + "let r = mkT(1, Option.None)")]
@@ -205,6 +210,12 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData(OwnTypeDeclarations + "let r = h(identity(1), show)")]
     [InlineData(OwnTypeDeclarations + "let r = mkT(identity(1), .None)")]
     [InlineData(OwnTypeDeclarations + "let r = f(identity(1), [])")]
+    [InlineData(OwnTypeDeclarations + "let a = [1, mkZero()]")]
+    [InlineData(OwnTypeDeclarations + "let c = true\nlet j = if c => (1, 0) else => (mkZero(), 0)")]
+    [InlineData(OwnTypeDeclarations + "let a = [(1, 0), (mkZero(), 0)]")]
+    [InlineData(OwnTypeDeclarations + "let c = true\nlet a = [if c => 1 else => mkZero()]")]
+    [InlineData(OwnTypeDeclarations + "let a = [2: 1, 3: mkZero()]")]
+    [InlineData(OwnTypeDeclarations + "let a = [mkZero(): 1, 2: 3]")]
     public void LiteralDefaultsBindBeforeANestedCallTakesItsOwnType(string source)
         => Assert.True(DiagnosticCorpus.Check(source).Accepted);
 
