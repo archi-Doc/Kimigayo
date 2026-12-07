@@ -326,6 +326,13 @@ public sealed partial class Binding
         return HirTables.TypeOf(part) is null ? !this.IsCheckedCall(part) && this.HasFailureCauses(part) : HirTables.State(part) == BindingState.Invalid;
     }
 
+    // SPEC 23.1.2 (rule W; DECISIONS BU-79): the input a consumer of a failed part (PartFailed) rests on: through the forms that deliver
+    // it, a Dependent result target's cause, which it rests on itself (a typed one completed with its formed Type, BU-79, so it is no
+    // unresolved input of a rest walk, IsUnresolvedPrerequisite); any other part itself (its own record or the record it rests on).
+    private Koto RestInput(Koto part)
+        => this.resultContexts.TryGetValue(part, out var context) && context.Outcome == JoinOutcome.Dependent && part.BindingFailure == BindingFailure.None
+            ? context.Cause! : part;
+
     // SPEC 10.5.1, 14.9.2 (DECISIONS BU-43, BU-74): whether a waited source's parts are bound since, by its call (TakeWaiting) or its
     // join's step 3, whoever bound them, through the forms that made its anonymous functions wait (CallableTarget): bound, a form that
     // delivers one, an aggregate each of whose parts at least one (LiteralPart) was; a Waiting result target is bound since by its
@@ -368,7 +375,7 @@ public sealed partial class Binding
         if (context.Outcome == JoinOutcome.Waiting && expected is null && this.PositionTarget(node, out _) is { } position &&
             this.resultContexts.TryGetValue(position, out var target) && target.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent)
         {
-            context.RestOn(target.Outcome == JoinOutcome.Conflict ? position : target.Cause!);
+            context.RestOn(this.RestInput(position));
             context.DecideRest();
         }
 
@@ -658,7 +665,7 @@ public sealed partial class Binding
                 late = bound ? this.SuppliedType(source) : this.BindWaiting(source, type);
                 fits = late is not null && (type is null || this.FitsTypeAt(late, type, node, out _));
             }
-            else if (this.BindWithoutType(source, rests ? (context.Outcome == JoinOutcome.Conflict ? node : context.Cause!) : null, out var own))
+            else if (this.BindWithoutType(source, rests ? this.RestInput(node) : null, out var own))
             {
                 fits = own is not null;
             }
