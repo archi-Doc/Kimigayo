@@ -34,8 +34,8 @@ namespace Kimi.Compiler;
 //   conditions), whoever walked the part first, and its SCC's reader, whose closure holds what its row's other parts name. A node's
 //   Reach holds the row closure of its operands' declarations; a hole's, its Type's; an eligibility entry's, its heir's (an entry-less
 //   verification reads only published facts; a path's stored bindings are published when the pass's requests end, so inside a request
-//   CheckConformance reads a missing one as undecided). The walks keep their work on the batches' lists and this owner's stack (no host recursion per definition: a
-//   chain of 10,000 definitions is 10,000 steps).
+//   CheckConformance reads a missing one as undecided). The walks keep their work on the batches' lists and this owner's stack (no host
+//   recursion per definition: a chain of 10,000 definitions is 10,000 steps).
 // - Prohibitions: no read of an inferred value (an entry's walk substitutes, never normalizes); no state but the nodes' discovery fields
 //   and the lists below, reset here each pass.
 // Every batch present after PrepareAssociatedInference drops the inactive ones has paths (an active batch's paths include the one
@@ -434,9 +434,9 @@ public sealed partial class Binding
         this.OperandRows(node);
         for (var k = start; k < this.declarationRowEdges.Count; k++)
         {
-            if (this.declarationSccs[this.inferenceValueScc[this.declarationRowEdges[k]]] is { Hole: true, Reader: { } reader })
+            if (this.declarationSccs[this.inferenceValueScc[this.declarationRowEdges[k]]] is { Hole: true } named)
             {
-                this.AddOnce(node.Reads, reader);
+                this.AddOnce(node.Reads, named.Reader!);
             }
         }
 
@@ -610,7 +610,7 @@ public sealed partial class Binding
             {
                 var reader = this.declarationSccs[scc[this.declarationRows[batch.Type]]].Reader!;
                 batch.Reads.Add(reader); // never a by-name read (a stateless node or an eligibility entry)
-                batch.MemberReads.Add(new(batch.Type.Declaration, reader, null, false));
+                batch.MemberReads.Add(new(batch.Type.Declaration, reader, null, Dependent: false));
             }
         }
 
@@ -666,7 +666,8 @@ public sealed partial class Binding
     // each named reader reads its own (Reaches and Tarjan are transitive), so the work is the SCC's nodes and its rows' edges.
     private void ReadClosure(int s)
     {
-        var (x, scc) = (this.declarationSccs[s], this.inferenceValueScc);
+        var x = this.declarationSccs[s];
+        var scc = this.inferenceValueScc;
         var reader = x.Reader!;
         this.inferenceReadVisit = ++this.inferenceVisit;
         var nodes = this.SccNodes(x);
@@ -680,9 +681,9 @@ public sealed partial class Binding
             var (edges, count) = this.declarationRowRanges[this.declarationSccRows[i]];
             for (var k = edges; k < edges + count; k++)
             {
-                if (scc[this.declarationRowEdges[k]] is var t && t != s && this.declarationSccs[t] is { Hole: true, Reader: { } named })
+                if (scc[this.declarationRowEdges[k]] is var t && t != s && this.declarationSccs[t] is { Hole: true } named)
                 {
-                    this.AddOnce(reader.Reads, named);
+                    this.AddOnce(reader.Reads, named.Reader!);
                 }
             }
         }
@@ -1457,7 +1458,8 @@ public sealed partial class Binding
         }
     }
 
-    // An edge to the hold-space entry `x`, once per reading entry (inferenceReadVisit on inferenceValueVisit).
+    // An edge to the request vertex `x` (a hold-space entry, or a stateless node after the hold space), once per reading vertex
+    // (inferenceReadVisit on inferenceValueVisit).
     private void AddEdge(int x)
     {
         this.inferenceReadChecks++;

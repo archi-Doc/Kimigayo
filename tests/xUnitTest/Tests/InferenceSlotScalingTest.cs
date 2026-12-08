@@ -237,7 +237,7 @@ public class InferenceSlotScalingTest
     // O-639 (e) A1b (SPEC 8.5.1, 8.5.5, 8.9.2): one Type conformed to Qv through n refinements Pk<Vk.(HasItem).Item>,
     // each Vk's Item inferred `i32`, and one unqualified held clause over the n references: its pairs are n(n - 1)/2 reference entries, each
     // reading its two Vk's closure nodes and so its own component at the empty hold, one state each (O-639 (e) Reach r2.0: R is no row, since
-    // a conformance clause is no head premise), and the Vk's n, so the inference states (never zero: the clause is held) are at most
+    // a conformance clause is no head premise), and the Vk's n, so the inference states (never zero: the clause is held) are exactly
     // n + n(n - 1)/2, growing at most 4.5 times per doubling of n (8, 16, 32), and the program is accepted (one Qv<i32> through n merging
     // paths, its X `bool`).
     [Fact]
@@ -250,7 +250,7 @@ public class InferenceSlotScalingTest
         {
             var c = MinimalEmissionTest.Analyze(HeldClauseOverReferences(n));
             Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
-            Assert.Equal(n + (n * (n - 1) / 2), c.Binding.InferenceStates);
+            Assert.Equal((n, n + (n * (n - 1) / 2)), (n, c.Binding.InferenceStates));
             return c.Binding.InferenceStates;
         }
     }
@@ -258,7 +258,7 @@ public class InferenceSlotScalingTest
     // O-639 (e) A1b (SPEC 8.5.1, 8.5.2, 8.5.5; DECISIONS R7-M<c>): the row above with R's Y of K inferred from `y`'s declared result
     // `Self.(Qv<i32>).X` (a direct P0<i32> is the reference the qualifier names). R's batch reads its closure node, which reads R's batch,
     // its reference entries and each Vk's closure node; the references read only the Vk's (O-639 (e) Reach r2.0), so they are components
-    // before the batch's, read published: Y's one state, the n(n + 1)/2 entries' and the Vk's n, at most 1 + n + n(n + 1)/2, growing at
+    // before the batch's, read published: Y's one state, the n(n + 1)/2 entries' and the Vk's n, exactly 1 + n + n(n + 1)/2, growing at
     // most 4.5 times per doubling of n (8, 16, 32); the program is accepted (X and Y `bool`).
     [Fact]
     public void AHeldClauseReadByItsTypesBatchHoldsOneStatePerEntryPerHold()
@@ -270,7 +270,7 @@ public class InferenceSlotScalingTest
         {
             var c = MinimalEmissionTest.Analyze(HeldClauseReadByItsTypesBatch(n));
             Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
-            Assert.Equal(1 + n + (n * (n + 1) / 2), c.Binding.InferenceStates);
+            Assert.Equal((n, 1 + n + (n * (n + 1) / 2)), (n, c.Binding.InferenceStates));
             return c.Binding.InferenceStates;
         }
     }

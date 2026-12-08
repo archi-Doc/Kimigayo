@@ -720,7 +720,7 @@ public sealed partial class Binding
         {
             if (this.inferenceComponents[b] is not AssociatedInference { Published: false } batch)
             {
-                continue; // a held entry, or a published batch (a request of entries alone)
+                continue; // a held entry, a stateless node, or a published batch (a request of entries alone)
             }
 
             foreach (var path in batch.Paths)

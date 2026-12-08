@@ -736,7 +736,9 @@ public sealed partial class Binding
 
     // A projection a written Type makes on an inferring definition (Discovery), by its owning part (Member: a member, the definition's
     // declaration for its premises, a conditional block's conditions): the definition, the associated Type it names (none: every binding
-    // of the definition), and whether it is the subject of another projection (value-dependent: `E.(EC).W.(FC).U`).
+    // of the definition), and whether it is the subject of another projection (value-dependent: `E.(EC).W.(FC).U`); or, keyed by the
+    // declaration, the batch's SCC's reader (a stateless node or an eligibility entry, Associated null, not value-dependent; O-639 (e)
+    // Reach r2.0 F1).
     internal readonly record struct WrittenRead(Koto Member, InferenceNode Read, BindingSymbol? Associated, bool Dependent);
 
     internal readonly record struct RequirementMatch(RequirementMatchState State, BindingSymbol? Member, MemberSelection Selection);
@@ -844,8 +846,8 @@ public sealed partial class Binding
         internal HashSet<BoundType> ProblemTypes { get; } = new(ReferenceEqualityComparer.Instance);
 
         // Each projection on an inferring definition its members' written Types and its premises make, per owning part (Discovery: a
-        // binding's reads are its sources' candidates' and the premises its runs read), and, while its component's request is open, its
-        // bindings' range in the request's entries.
+        // binding's reads are its sources' candidates' and the premises its runs read), and its SCC's reader keyed by its declaration (O-639
+        // (e) Reach r2.0 F1), and, while its component's request is open, its bindings' range in the request's entries.
         internal List<WrittenRead> MemberReads { get; } = new();
 
         internal int FirstEntry { get; set; }

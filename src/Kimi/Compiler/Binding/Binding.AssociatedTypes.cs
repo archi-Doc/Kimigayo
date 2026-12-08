@@ -844,22 +844,14 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.5.1, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): some held clause holds `identity` of `type`: the first live held clause
-    // with an identity atom whose candidates hold it (the binding's rest site, SpecificationPart, and the clause that writes the located
-    // Unsupported_Kd, JudgeHeldClauses); which clause names the binding is ResolveAssociated's held arm. A Type without held clauses reads
-    // none at once.
+    // SPEC 8.5.1, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): some held clause holds `identity` of `type`: the first of HoldingClauses
+    // (the live held clauses with an identity atom whose candidates hold it, the one filter) (the binding's rest site, SpecificationPart, and
+    // the clause that writes the located Unsupported_Kd, JudgeHeldClauses); which clause names the binding is ResolveAssociated's held arm. A
+    // Type without held clauses reads none at once.
     private HeldClause? HeldClauseNaming(BindingSymbol type, BoundRequirement identity)
     {
-        var scope = this.scopes[type.Declaration];
-        for (var c = 0; c < scope.HeldClauseCount; c++)
-        {
-            if (scope.HeldClauses![c] is { Atom: not null } held && held.Candidates.Contains(identity))
-            {
-                return held;
-            }
-        }
-
-        return null;
+        var at = 0;
+        return this.HoldingClauses(type, identity, ref at);
     }
 
     // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) Reach r2.0; DECISIONS R7-M<c>): the live held clauses of `type` holding the binding
