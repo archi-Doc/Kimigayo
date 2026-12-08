@@ -471,6 +471,32 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // O-639 (e) A2 c2r (OE-302 item 3): the selection grounds a written binding as formed (FormedBinding; SPEC 8.6.3, 8.6.1 Finality).
+    // Each D_k's binding D_(k-1)<D_(k-1)<T>.Item>.Item names two projections, so a ground read as written (HeadBinding) is formed again
+    // by ContractTypeCore at every level, each projection through the Member arm's gate with a new spelling of its subject. On
+    // TypeHeightLimitTest's r2-in form (`struct E<T>`, `T is Dn<i32>.Item`; valid), as written: 1151 gate calls at n = 4 (518 of them the
+    // Member arm's; r3-in's form 19.7M, nearly all the Member arm's), past 60 s at n = 6; as formed: 27 at n = 4 to 10 (none the Member
+    // arm's; r3-in's 55, 39 of them). Fail-first: with HeadBinding as the selection's ground (c2 before the cure) this row read 1151 at
+    // 4 and failed in 2.2 s. At most 16n gate calls, checked at 4 before 8 runs; at least one at 4, since a program no gate reaches would
+    // pass 0 <= 64.
+    [Fact]
+    public void GateCallsOnADoublingProgramGrowAtMostLinearlyInItsDepth()
+    {
+        var four = GateCalls(4);
+        Assert.True(four is >= 1 and <= 16 * 4, $"{four} at 4");
+        var eight = GateCalls(8);
+        Assert.True(eight <= 16 * 8, $"{four} at 4, {eight} at 8");
+
+        static int GateCalls(int n)
+        {
+            var source = TypeHeightLimitTest.Doubling(n) + $"struct E<T>\n    T is D{n}<i32>.Item\n    D{n}<D{n}<i32>.Item>.Item is Sealed\n" +
+                "    var v: i32\n    public func get(self: ref/Self) -> i32\n        return self.v\npublic func main() => ()\n";
+            var c = MinimalEmissionTest.Analyze(source);
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.GateCalls;
+        }
+    }
+
     // G1406-18 N1 (e2-7 R3.1): ReadingOf's key scan over the pass's readings, k scopes with one reading each (k = 8, 32, 128): each
     // function asks the closure of `T.(K).A`, whose Contract clause makes it `T.(K).B` (SPEC 8.2.3's grounds; `U is i32` is a written
     // identity), so its return reads R(A) with A not empty. The programs are valid (SPEC 8.2.3). Predicted before any run on 5c-3:

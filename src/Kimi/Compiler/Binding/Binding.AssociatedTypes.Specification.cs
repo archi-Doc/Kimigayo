@@ -104,6 +104,9 @@ public sealed partial class Binding
     // made (OuterSelection): read by TypeDagScalingTest's per-gate-call row.
     internal (int Reads, int Entries) OwnSelectionPeak { get; private set; }
 
+    // The gate calls outside any read (OuterSelection's) in this compilation: read by TypeDagScalingTest's Doubling row.
+    internal int GateCalls { get; private set; }
+
     // Whether `fact` is an identity atom or a connective (and, or, not) over identity atoms only: HeadPremise's third arm and the operands
     // ContractAgreement's HeadReading reads.
     private static bool IdentityConnective(BoundConstraint fact)
@@ -263,6 +266,7 @@ public sealed partial class Binding
     // and its instances stay in bindingScratch for the caller, who takes the count before the call and removes that range after reading it.
     private OwnRead OuterSelection(BoundType member, BoundType projection, IdentityClasses classes, int asker)
     {
+        this.GateCalls++;
         var (reads, mark, fresh) = (this.projectionReads.Count, this.readInstances.Count, this.OwnSelectionReads);
         var selection = this.SelectedBindings(new OwnRead(this.readFrame, this.walkReads, classes, asker, projection, member, mark, mark, -1, Rests: false, Pending: false, Cut: false, Limited: false, Error: null));
         var peak = this.OwnSelectionPeak;
