@@ -1641,6 +1641,9 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   §5.0's I2 row: part e is e1, the collecting literal as a whole's root with d2 U34 in one unit before G1841 r3, then e2, the holes
   as places, each with a bp commit first. §5.1's I2 row: `_` holes read their SPEC 4.3.1 places, not `InferCtxt` variables
   (R7-M189's reason). No SPEC or IMPL text. Nothing frozen.
+- Revision 165 (2026-12-08, plan §14; R7-I2 h closed empty, K's Q-h1 on B's 05:07, `artifacts/units/r7-i2f/step0.md` §3): §5.0's
+  I2 row: h is closed empty with no seat (its re-judges went in 5162d66be, 5230ca579 and df40cb50f). §5.1's I2 row: Diagnostics'
+  unifier leaves the deletion list. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
