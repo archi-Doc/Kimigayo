@@ -37,6 +37,15 @@ public sealed partial class Binding
 
     private IdentityClasses? collisionIdentity;
 
+    // SPEC 8.9.1, 8.2.3 Compared attributes (O-639 (e) A2): the last MayUnify found an exact unifier: it bound no node-side term (a
+    // binder's slot bound by the other side's parts is the head's own variable), took no residual or occurs-check exit, and met only
+    // compared attributes that are one object (UnifyConstructors). Set per MayUnify; read by MatchHead only. Under `identity` the residual
+    // exit is unreached (UnifyTypes binds every projection and Semantics term as a variable).
+    private bool collisionExact;
+
+    // MayUnify's top (O-639 (e) A2): a Distinct member pair met (MarksTop); read by MatchHead only. Reset per MayUnify.
+    private bool collisionTop;
+
     // The running pass's bound Contract references (PassPart.BoundContracts, EnterPass); a lookup finds the layer's part first.
     private Dictionary<BoundType, BindingSymbol> boundContracts;
 
@@ -88,6 +97,39 @@ public sealed partial class Binding
     // interned Type.
     private static bool IsVariableTerm(BoundType type)
         => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
+
+    // A binder's own variable (NormalizeCollisionTerm keeps a parameter's side only for its binder's slots; MayUnify's header): an overload
+    // pair function's slot, or a conformance head's parameter, which the view's member binds.
+    private static bool IsBinderSlot(CollisionTerm term)
+        => term.Side != CollisionSide.None && term.Type.Kind == BoundTypeKind.Parameter;
+
+    // SPEC 8.2.3 Structure, the compared attributes a BoundType carries: the layer Origin, the Origin arguments, a fixed array's length and
+    // the length arguments, each one object on both sides (interned: equal constants are one object). UnifyConstructors' exactness.
+    private static bool SameComparedAttributes(BoundType a, BoundType b)
+    {
+        if (!ReferenceEquals(a.Origin, b.Origin) || !ReferenceEquals(a.LengthExpression, b.LengthExpression) || a.OriginArguments.Count != b.OriginArguments.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < a.OriginArguments.Count; i++)
+        {
+            if (!ReferenceEquals(a.OriginArguments[i], b.OriginArguments[i]))
+            {
+                return false;
+            }
+        }
+
+        for (var i = 0; i < a.LengthArguments.Length; i++)
+        {
+            if (!ReferenceEquals(a.LengthArguments[i], b.LengthArguments[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     // The bound Contract reference a Contract use names: the one its Type is (BindContractReference, CompleteQualifier), else its selection.
     private BindingSymbol? ContractReferenceOf(Koto use)
@@ -382,6 +424,8 @@ public sealed partial class Binding
         this.collisionClassParent.Clear();
         this.collisionClassValue.Clear();
         this.collisionIdentity = identity;
+        this.collisionExact = true;
+        this.collisionTop = false;
         this.collisionLeft = leftBinder;
         this.collisionRight = rightBinder;
         this.collisionShared = shared;
@@ -543,26 +587,31 @@ public sealed partial class Binding
         var b = right.Type;
         if (a.Kind == BoundTypeKind.Parameter || b.Kind == BoundTypeKind.Parameter || (this.collisionIdentity is not null && (IsVariableTerm(a) || IsVariableTerm(b))))
         {
-            var variable = a.Kind == BoundTypeKind.Parameter || (b.Kind != BoundTypeKind.Parameter && IsVariableTerm(a)) ? left : right;
+            // Where exactly one side is a binder's slot, the slot is bound (the head's own variable, collisionExact kept).
+            var slot = IsBinderSlot(right) && !IsBinderSlot(left);
+            var variable = !slot && (a.Kind == BoundTypeKind.Parameter || (b.Kind != BoundTypeKind.Parameter && IsVariableTerm(a))) ? left : right;
             return this.BindVariable(variable, variable == left ? right : left);
         }
 
         if (IsVariableTerm(a) || IsVariableTerm(b))
         {
+            this.collisionExact = false;
             return true; // Residual terms are not injective constructors.
         }
 
         return this.UnifyConstructors(left, right);
     }
 
-    // Binds `variable` to `value`, with the occurs check (Occurs).
+    // Binds `variable` to `value`, with the occurs check (Occurs). Only a binder's slot bound keeps collisionExact.
     private bool BindVariable(CollisionTerm variable, CollisionTerm value)
     {
         if (this.Occurs(value, variable) is { } meets)
         {
+            this.collisionExact = false;
             return meets;
         }
 
+        this.collisionExact = this.collisionExact && IsBinderSlot(variable);
         this.collisionSubstitutions.Add(variable, value);
         return true;
     }
@@ -629,6 +678,7 @@ public sealed partial class Binding
             return false;
         }
 
+        this.collisionExact = false; // two of the view's classes joined: a node-side equation
         this.collisionClassParent[y] = x;
         var (first, second) = (this.collisionClassValue[x], this.collisionClassValue[y]);
         this.collisionClassValue[x] = first ?? second;
@@ -653,6 +703,7 @@ public sealed partial class Binding
                 return false;
             }
 
+            this.collisionExact = false; // a class of the view bound: a node-side binding
             this.collisionClassValue[root] = value;
             return true;
         }
@@ -680,6 +731,9 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 8.2.3 Compared attributes: equal heads whose compared attributes agree only by a premise (an Origin a == b, a length
+        // relation) are never Apart, and never one Type by the walk alone: not exact.
+        this.collisionExact = this.collisionExact && SameComparedAttributes(a, b);
         for (var i = 0; i < a.Components.Count; i++)
         {
             if (!this.UnifyTypes(new(a.Components[i], left.Side), new(b.Components[i], right.Side)))

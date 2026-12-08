@@ -57,7 +57,7 @@ namespace Kimi.Compiler;
 //   in the uses); warm 0 B (pooled tables).
 // - Prohibitions: no premise is withheld, ranked or chosen by order, and no mode parameter; no judgment inside the closure but the
 //   attribute domains', which read no identity, and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
-//   the reader's hold, another scope's table; R7-M<c>), and an inherited rival's eligibility (Excluded's VerifyConformance: its held
+//   the reader's hold, another scope's table; R7-M<c>), and an inherited rival's eligibility (HeadMatch's VerifyConformance: its held
 //   entry, or its verification, whose tables are other scopes' and a re-entered build of which answers nothing, ClassesOf; O-639 (e)
 //   A1e); an erroneous class proves nothing and makes its declaration's context no failed one.
 public sealed partial class Binding
@@ -1208,17 +1208,23 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: OriginDeclaration's `==` (one Origin substituted by the other) and the
-    // outlives judgment both ways (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's premises). A "no" is final once the
-    // declarations it read are complete and the premise environment can be rented; a "yes" only grows with the premises.
+    // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: the outlives judgment both ways (OriginOutlivesAt), so agreement is
+    // defined by the one-way rule, never a second copy of it.
     private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, Koto owner, ref bool provisional)
+        => this.OriginOutlivesAt(a, b, owner, ref provisional) && this.OriginOutlivesAt(b, a, owner, ref provisional);
+
+    // One way of OriginsAgree (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): OriginDeclaration's `==` (one
+    // Origin substituted by the other), then the outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's
+    // premises) at `owner`. A "no" is final once the declarations it read are complete and the premise environment can be rented; a
+    // "yes" only grows with the premises.
+    private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
     {
-        if (ReferenceEquals(a, b))
+        if (ReferenceEquals(longer, shorter))
         {
             return true;
         }
 
-        if (a is null || b is null)
+        if (longer is null || shorter is null)
         {
             return false;
         }
@@ -1234,11 +1240,11 @@ public sealed partial class Binding
             incomplete |= !declaration.Completed;
             if (declaration.Resolves)
             {
-                (a, b) = (declaration.Substitution(a) ?? a, declaration.Substitution(b) ?? b);
+                (longer, shorter) = (declaration.Substitution(longer) ?? longer, declaration.Substitution(shorter) ?? shorter);
             }
         }
 
-        if (ReferenceEquals(a, b))
+        if (ReferenceEquals(longer, shorter))
         {
             return true;
         }
@@ -1249,8 +1255,8 @@ public sealed partial class Binding
             return false;
         }
 
-        var agree = this.EntailsOrigin(a, b, owner, this.formingBody, default, 0) && this.EntailsOrigin(b, a, owner, this.formingBody, default, 0);
-        provisional |= !agree && incomplete;
-        return agree;
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, 0);
+        provisional |= !holds && incomplete;
+        return holds;
     }
 }

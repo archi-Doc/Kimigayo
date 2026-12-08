@@ -15,8 +15,8 @@ namespace Kimi.Compiler;
 // - Responsibility: the member declaration's conformance selected by the projection's Contract declaration, each path's associated
 //   identity (AssociatedInPath, the one pattern test) and binding (ResolveAssociated(path, identity)), instanced at the member's
 //   arguments and the projection's Origin arguments, of every selected path no other path of the conformance blocks. A path blocks
-//   unless it is excluded at the node (Excluded: an inherited path found ineligible (Refuted), or 8.9.1's unification of the member with
-//   its head in the view's identity, MayUnify), proven to agree with the selected path on the projected associated Type (HeldAgreement, the held agreement state under the reader's
+//   unless it is excluded at the node (HeadMatch: an inherited path found ineligible (Refuted), or 8.9.1's unification of the member with
+//   its head in the view's identity, MatchHead), proven to agree with the selected path on the projected associated Type (HeldAgreement, the held agreement state under the reader's
 //   hold), or resting in an inference's view (Rests). The selected path's own resting is never read: every condition only grows with the
 //   view, so a table's rounds reach one least fixed point in any order.
 // - Inputs: the member, the projection, the view's table (its classes and RS) and the declarations as published.
@@ -30,7 +30,7 @@ namespace Kimi.Compiler;
 //   Semantics or origin atom; until A3
 //   the rivals are one identity's paths; PathsAgree stays until A4.
 // - Prohibitions: no judgment (ProveConformance, ProveConstraint, PathConditions, RequestCapability, SameConformanceType,
-//   NormalizeProof*, IsGenericInteger) but the held agreement's (HeldAgreement) and an inherited path's eligibility (Excluded:
+//   NormalizeProof*, IsGenericInteger) but the held agreement's (HeldAgreement) and an inherited path's eligibility (HeadMatch:
 //   VerifyConformance, its held eligibility entry in the open request, else its verification; O-639 (e) A1e), no class form, no collision
 //   verdict, no mode parameter, no second copy of the pattern test, no read of the selected path's own resting.
 // Head scopes (SPEC 8.2.3 Projections as revised (4), 8.9.2 (14b); O-639 (e) A1a, DECISIONS R7-M<h>): HeadScope, the head premises of a
@@ -160,7 +160,7 @@ public sealed partial class Binding
         // Outside a request nothing rests.
         for (var i = 0; this.InferenceRequestOpen && i < paths.Count; i++)
         {
-            var excluded = this.Excluded(paths[i], member, classes, ref pending);
+            var excluded = (this.HeadMatch(paths[i], member, classes, ref pending) & HeadMatchKind.Excluded) != 0;
             var resting = this.Rests(paths[i], member, classes); // read on an excluded path too: (b) counts it
             restingPaths += resting ? 1 : 0;
             open += excluded || resting ? 0 : 1;
@@ -200,7 +200,7 @@ public sealed partial class Binding
     {
         for (var j = 0; j < paths.Count; j++)
         {
-            if (j == at || this.Excluded(paths[j], member, classes, ref pending) || this.Rests(paths[j], member, classes))
+            if (j == at || (this.HeadMatch(paths[j], member, classes, ref pending) & HeadMatchKind.Excluded) != 0 || this.Rests(paths[j], member, classes))
             {
                 continue;
             }
@@ -216,46 +216,59 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 8.2.3 Projections (revised (4) and (a)), 8.9.1 steps 2-4: `path` is excluded at the projection when unification of the node's
-    // member with the path's conforming Type, the head's identity atoms as further equations, has no unifier in the view's identity
-    // (MayUnify with `classes`: a class one variable unified against each of its constructed members, a Type of no class read by its
-    // parts, a projection among them one variable keyed by the interned Type), the path's parameters bound by the member's parts: the
-    // path's Type declaration is the head's binder side, so its parameters are the head's own variables, never the view's Types that
-    // spell them alike inside that declaration (`S<Option<A>>` is an instance of `S<A>`). Under the gate's restriction (until A3) the
-    // rivals are one identity's paths, so the references are one argument-free reference and add no equation; a head Semantics or origin
-    // atom is read with A2's head checks (until A2 none excludes). No instancing: no growth. First (SPEC 8.2.3 Projections revised (4),
-    // 8.6.2; O-639 (e) A1e): an inherited path is excluded once found ineligible (Refuted); Proven, Unknown and Error count (an Invalid
-    // path is never evidence that a conformance does not apply, 8.3.2). The answer is not final while the path's eligibility entry is
-    // unpublished (held in its request, or before its component ran; EligibilityUnpublished): `pending`, the reader's table Provisional
-    // (W7). A verification reached here that re-enters the reading table's build reads it as answering nothing (ClassesOf, Provisional):
-    // the eligibility is Unknown and counts; other scopes' tables build. Before the unification, whose substitution is shared scratch.
-    private bool Excluded(BoundConformancePath path, BoundType member, IdentityClasses classes, ref bool pending)
+    // SPEC 8.2.3 Projections (revised (4) and (a)), 8.2.3 Conflict and Compared attributes, 8.9.1 steps 2-4 (O-639 (e) A1c, A2; DECISIONS R7-M<c>): how
+    // a head meets the projection on `member`, one walk of 8.9.1's unifier in the view's identity. First the member against the head's conforming Type
+    // `headSelf`: the slots of the head scope's Owner (the Type declaration: HeadScope's), own and inherited, are its variables, bound by the member's parts
+    // (A1c's binder side); a builtin row's head is the member, with no head scope. Then, in the same substitution, each identity atom of the head
+    // scope's facts. Excluded: no unifier. Selected: an exact unifier (BoundContracts' collisionExact). A top class matches every term, so both bits are
+    // set. Open: neither bit. Each bit only grows with the view. No judgment: Contract, capability and Callable atoms are the projection's obligations (8.5.2).
+    [Flags]
+    private enum HeadMatchKind : byte
     {
+        Open = 0,
+        Selected = 1,
+        Excluded = 2,
+    }
+
+    private HeadMatchKind MatchHead(BoundType headSelf, BindingScope? head, BoundType member, IdentityClasses classes)
+    {
+        var unifies = this.MayUnify(member, headSelf, rightBinder: head?.Owner, identity: classes);
+        if (unifies && head?.Constraints is { } atoms)
+        {
+            foreach (var fact in atoms.DirectFacts)
+            {
+                if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required } &&
+                    !this.UnifyTypes(new(subject, CollisionSide.Right), new(required, CollisionSide.Right)))
+                {
+                    unifies = false; // in MayUnify's substitution: the member's parts bound to the path's parameters (the head's side)
+                    break;
+                }
+            }
+        }
+
+        return ((unifies && this.collisionExact) || this.collisionTop ? HeadMatchKind.Selected : 0) | (!unifies ? HeadMatchKind.Excluded : 0);
+    }
+
+    // The path's head (SPEC 8.2.3 Projections revised (4), 8.6.2, 8.8.2): MatchHead with the path's conforming Type (its Origins under the
+    // member's) and its head scope (HeadScope(path.Scope): its Owner, the Type declaration, is the binder; its facts). An inherited path's
+    // scope holds its declared path's conditions at its declared Self. First (O-639 (e) A1e) an inherited path's eligibility:
+    // - Refuted excludes. Proven, Unknown and Error count: an Invalid path is never evidence that a conformance does not apply (8.3.2).
+    // - Unpublished (EligibilityUnpublished) sets `pending`, the reader's table Provisional (W7).
+    // - A verification that re-enters the reading table's build reads it as answering nothing (Unknown, which counts).
+    // - The head scope is filled before the walk, because MayUnify's substitution is shared scratch.
+    private HeadMatchKind HeadMatch(BoundConformancePath path, BoundType member, IdentityClasses classes, ref bool pending)
+    {
+        var refuted = false;
         if (path.InheritedFrom is not null)
         {
             pending |= this.EligibilityUnpublished(path);
-            if (this.VerifyConformance(path) == ConstraintProof.Refuted)
-            {
-                return true;
-            }
+            refuted = this.VerifyConformance(path) == ConstraintProof.Refuted;
         }
 
-        var head = this.HeadScope(path.Scope).Constraints!; // filled before the unification: MayUnify's substitution is shared scratch
-        if (!this.MayUnify(member, this.SelfType(path.Type), rightBinder: path.Type.Declaration, identity: classes))
-        {
-            return true;
-        }
-
-        foreach (var fact in head.DirectFacts)
-        {
-            if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required } &&
-                !this.UnifyTypes(new(subject, CollisionSide.Right), new(required, CollisionSide.Right)))
-            {
-                return true; // in MayUnify's substitution: the member's parts bound to the path's parameters (the head's side)
-            }
-        }
-
-        return false;
+        var head = this.HeadScope(path.Scope); // filled before the walk: MayUnify's substitution is shared scratch
+        var self = this.SubstituteStoredOrigins(this.SelfType(path.Type), member.Symbol!.Declaration, (BoundOrigin[])member.OriginArguments);
+        var kind = this.MatchHead(self, head, member, classes);
+        return refuted ? kind | HeadMatchKind.Excluded : kind;
     }
 
     // SPEC 8.2.3 Projections (revised (4) (c)): in an inference's view, `path` rests when a Type on either side of the exclusion test (the
@@ -301,7 +314,7 @@ public sealed partial class Binding
 
     // Rests' walk of the view's term `type` against the aligned head term `head` (null: `type` read alone). A head parameter met first
     // binds the aligned term (neither read there); met again, it reads the term it bound and the aligned term. A view's term is never
-    // substituted: inside the path's Type declaration it may spell the head's parameters alike (Excluded's binder side).
+    // substituted: inside the path's Type declaration it may spell the head's parameters alike (MatchHead's binder side).
     private bool RestsAligned(BoundType type, BoundType? head, IdentityClasses classes, (HashSet<int> Seen, Dictionary<BoundType, BoundType> Bound) walk)
     {
         if (head is { Kind: BoundTypeKind.Parameter })

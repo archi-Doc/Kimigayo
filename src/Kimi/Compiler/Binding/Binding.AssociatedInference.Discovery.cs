@@ -306,7 +306,7 @@ public sealed partial class Binding
     // ProvenWitnesses, EligibilityUnpublished and HoldsInferenceLimit; its entry in the open request has RequestIndex >= 0).
     private HeldEntry? HeldEntryOf(in HeldFactKey fact) => this.heldEntryIndex.TryGetValue(fact, out var entry) ? entry : null;
 
-    // Whether an inherited path's eligibility is not final (O-639 (e) A1e; Excluded's `pending`): before this pass's discovery made its
+    // Whether an inherited path's eligibility is not final (O-639 (e) A1e; HeadMatch's `pending`): before this pass's discovery made its
     // entries (as HeldAgreement's readiness), or its entry unpublished (held in its request, or before its component ran). An entry-less
     // path's verification reads only published facts, so its answer is final.
     private bool EligibilityUnpublished(BoundConformancePath path)
