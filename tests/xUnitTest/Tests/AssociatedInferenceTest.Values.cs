@@ -286,6 +286,25 @@ public partial class AssociatedInferenceTest
 
     private const string AdLimT2 = "struct T2<G>\n    G is Source\n    G.(Source).Element is i32\n    Self is K\n    public func y(self: ref/Self) -> Qi<G>.(Two).Z => $abort(\"unused\")\n    public func v(self: ref/Self) -> i64 => 0\n";
 
+    // O-639 (e) Reach r2.0 (the (e) batch's gate list; twins `twins\a1b`, `m-consent-reach`, labelled from SPEC before any run): R5's
+    // K.Out is inferred from `out`'s result A.(C).X, which the identity premise `A is L` makes L's inferred X, i32 (8.5.5 (10c), 8.2.3).
+    // The batch reads L's batch through R5's premise, a read Reach's closure node gives (before Reach, a CheckFaulted_Kd).
+    private const string ReachBatK = "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\nstruct L\n    Self is C\n    public func get(self: ref/Self) -> i32 => $abort(\"unused\")\ncontract K\n    associate Out\n    func out(self: ref/Self) -> Self.Out\n";
+
+    private const string ReachBatR5 = "struct R5<A>\n    A is C\n    A is L\n    Self is K\n    public func out(self: ref/Self) -> A.(C).X => $abort(\"unused\")\n";
+
+    // O-639 (e) Reach r2.2 (dr-aef-y, labelled from SPEC before any run): C4DrAef whose E also reads A's second value Y, so E.W is
+    // undetermined when A's header is first bound, in E's, A's and F's one component on every tree. Valid: A.Y and E.V are i32, E.W is F,
+    // F.U is i64 (u1; u2 reads A.X), and A.X is E.W's U, read once E.W is determined (8.5.5 Extraction): i64.
+    private const string ReachDrY = "contract HA\n    associate X\n    associate Y\n    func x(self: ref/Self) -> Self.X\n    func y(self: ref/Self) -> Self.Y\ncontract FC\n    associate U\n    func u1(self: ref/Self) -> Self.U\n    func u2(self: ref/Self) -> Self.U\ncontract EC\n    associate W is FC\n    associate V\n    func w(self: ref/Self) -> Self.W\n    func v(self: ref/Self) -> Self.V\nstruct A\n    Self is HA\n    public func x(self: ref/Self) -> E.(EC).W.(FC).U => $abort(\"x\")\n    public func y(self: ref/Self) -> i32 => 0\nstruct E\n    Self is EC\n    public func w(self: ref/Self) -> F => $abort(\"w\")\n    public func v(self: ref/Self) -> A.(HA).Y => $abort(\"v\")\nstruct F\n    Self is FC\n    public func u1(self: ref/Self) -> i64 => 0\n    public func u2(self: ref/Self) -> A.(HA).X => $abort(\"u2\")\n()\n";
+
+    // O-639 (e) Reach r2.0 (the gate list's agreement witnesses; twins `twins\a1b`, `m-consent-reach`, labelled from SPEC before any run):
+    // S's D1 and D2 reach K with K.Y `A.(C).X` and `i32`, two paths that may meet (L is Marker and Describe), so their Y must agree there
+    // (8.9.2); `A is L` makes `A.(C).X` L's X, inferred from L's `get` (8.2.3, 8.5.5). ReachAgrL + the result of L's `get` + ReachAgrS.
+    private const string ReachAgrL = "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract Marker\ncontract Describe\nstruct L\n    Self is C\n    Self is Marker\n    Self is Describe\n    public func get(self: ref/Self) -> ";
+
+    private const string ReachAgrS = " => $abort(\"unused\")\ncontract K\n    associate Y\ncontract D1: K\ncontract D2: K\nstruct S<A>\n    A is C\n    A is L\n    Self is D1 when A is Marker\n        associate K.Y is A.(C).X\n    Self is D2 when A is Describe\n        associate K.Y is i32\npublic func main() => ()\n";
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records).
     [Theory]
     [InlineData("guard", "n1-d", C4N1D, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
@@ -358,6 +377,16 @@ public partial class AssociatedInferenceTest
     [InlineData("AD", "ad-ord-gxw", AdOrdGxw, "")]
     [InlineData("AD", "ad-lim", AdLimHead + AdLimQi + AdLimT2 + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two")]
     [InlineData("AD", "ad-lim-ord", AdLimHead + AdLimT2 + AdLimQi + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two")]
+    // O-639 (e) Reach r2.0 (the gate list's batch witnesses, each a CheckFaulted_Kd before Reach): valid, a1b-dec-id-bat and
+    // tw-bat-two-v (out2's i32 is the same Type as A.(C).X, 8.5.5 (10c)), and p1-alias-bat and p1w-gen-bat (M's X through the member Type
+    // Token's D.Y = T.(C).X with T = L, by the alias or written in full: i32); invalid, tw-bat-two (out2's u8 differs from i32: K.Out's
+    // evidence conflicts, 8.5.5).
+    [InlineData("Reach", "a1b-dec-id-bat", ReachBatK + ReachBatR5 + "public func main() => ()\n", "")]
+    [InlineData("Reach", "tw-bat-two-v", ReachBatK + "    func out2(self: ref/Self) -> Self.Out\n" + ReachBatR5 + "    public func out2(self: ref/Self) -> i32 => 0\npublic func main() => ()\n", "")]
+    [InlineData("Reach", "tw-bat-two", ReachBatK + "    func out2(self: ref/Self) -> Self.Out\n" + ReachBatR5 + "    public func out2(self: ref/Self) -> u8 => 0\npublic func main() => ()\n", "AssociatedTypeInferenceFailed_Kd: Self is K")]
+    [InlineData("Reach", "p1-alias-bat", "alias Family<L>\ncontract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract D\n    associate Y\nstruct L\n    Self is C\n    public func get(self: ref/Self) -> i32 => $abort(\"unused\")\nstruct Family<T>\n    T is C\n    public struct Token\n        Self is D\n        associate D.Y is T.(C).X\nstruct M\n    Self is C\n    public func get(self: ref/Self) -> Token.(D).Y => $abort(\"unused\")\npublic func main() => ()\n", "")]
+    [InlineData("Reach", "p1w-gen-bat", "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract D\n    associate Y\nstruct L\n    Self is C\n    public func get(self: ref/Self) -> i32 => $abort(\"unused\")\nstruct Family<T>\n    T is C\n    public struct Token<V>\n        Self is D\n        associate D.Y is T.(C).X\nstruct M\n    Self is C\n    public func get(self: ref/Self) -> Family<L>.Token<i32>.(D).Y => $abort(\"unused\")\npublic func main() => ()\n", "")]
+    [InlineData("Reach", "dr-aef-y", ReachDrY, "")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
 
@@ -369,6 +398,16 @@ public partial class AssociatedInferenceTest
     [InlineData("A1c", "a1c-sib", A1cSib, "")]
     [InlineData("A2", "agree-cond", AgreeCondQ + AgreeCondE + "()\n", "", Explicit = true)]
     [InlineData("A2", "agree-cond-r", AgreeCondE + AgreeCondQ + "()\n", "", Explicit = true)]
+    // O-639 (e) Reach r2.0, r2.1 (the gate list's witnesses, each a CheckFaulted_Kd before Reach): valid, a1b-dec-id-agr (L's X `i32`, so
+    // both Y are i32). Invalid: tw-agr-u8 (L's X `u8`: the Y are refuted to agree where the paths meet, 8.9.2); tw-agr-self (L's X is
+    // S<L>.(K).Y, the projection the agreement decides, so no fact proves it without assuming it, 8.3.3 Recursion: L's inference fails and
+    // what reads it is invalid); reach-b1-miss (`Missing` names nothing, 23.1.2: one record at the name, the agreement over D1's unbound
+    // specification derived); reach-b1-fam (D1 omits K.Y, which declares an Origin parameter, 8.5.4: one record at that conformance).
+    [InlineData("Reach", "a1b-dec-id-agr", ReachAgrL + "i32" + ReachAgrS, "")]
+    [InlineData("Reach", "tw-agr-u8", ReachAgrL + "u8" + ReachAgrS, "IncompatibleContractImplementation_Kd: Self is D1 when A is Marker | IncompatibleContractImplementation_Kd: Self is D2 when A is Describe")]
+    [InlineData("Reach", "tw-agr-self", ReachAgrL + "S<L>.(K).Y" + ReachAgrS, "AssociatedTypeInferenceFailed_Kd: Self is C | InvalidConstraint_Kd: public func get(self: ref/Self) -> S<L>.(K).Y => $abort(\"unused\") | InvalidConstraint_Kd: struct S<A> | InvalidConstraint_Kd: Self is D1 when A is Marker | InvalidConstraint_Kd: associate K.Y is A.(C).X | InvalidConstraint_Kd: Self is D2 when A is Describe")]
+    [InlineData("Reach", "reach-b1-miss", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract K\n    associate Y\ncontract D1: K\ncontract D2: K\ncontract Marker\ncontract Describe\nstruct S<A>\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n    Self is D1 when A is Marker\n        associate K.Y is Missing\n    Self is D2 when A is Describe\n        associate K.Y is i32\npublic func main() => ()\n", "UnresolvedBinding_Kd: associate K.Y is Missing")]
+    [InlineData("Reach", "reach-b1-fam", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract K\n    associate Y(a)\ncontract D1: K\ncontract D2: K\ncontract Marker\ncontract Describe\nstruct S<A>\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n    Self is D1 when A is Marker\n    Self is D2 when A is Describe\n        associate K.Y(a) is i32\npublic func main() => ()\n", "InvalidAssociatedType_Kd: Self is D1 when A is Marker")]
     public void AHeldAgreementGroundsOnlyOnceProven(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
 

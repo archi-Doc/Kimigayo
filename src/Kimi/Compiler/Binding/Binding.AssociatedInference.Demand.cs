@@ -315,7 +315,7 @@ public sealed partial class Binding
         }
 
         this.BindBeforeRequest(start, end);
-        this.DiscoverValues(component);
+        this.DiscoverValues(component, start, end);
         this.inferenceRequest = component;
         for (var i = 0; i < this.InferenceEntryCount; i++)
         {
@@ -383,6 +383,12 @@ public sealed partial class Binding
             foreach (var entry in this.inferenceHeld)
             {
                 entry.RequestIndex = -1;
+            }
+
+            // The stateless vertices' (DiscoverValues), reset with the entries'.
+            foreach (var node in this.inferenceStateless)
+            {
+                node.RequestIndex = -1;
             }
 
             foreach (var answer in this.heldFacts.Values)
@@ -1213,8 +1219,8 @@ public sealed partial class Binding
     // own: Agreement, Path and Other two paths of Type that may meet (a pair of one identity's direct paths, Path the later in PathsOf,
     // ContractAgreement's left) and Key Path's associated requirement (A1c; A3 adds pairs of two identities); Eligibility, Path an
     // inherited path, Other null, Key default (A1e); Reference, A and B two bound references of Type to one Contract declaration, read
-    // in the Type head (A1b). Only a row's own members read its operands (its judge arm, its Reads arm, its gate's lookup and its limit
-    // writer); every other member reads Kind, Type, Pair and Answers.
+    // in the Type head (A1b) and read by its held clause's node (O-639 (e) Reach r2.0). Only a row's own members read its operands (its
+    // judge arm, its Reads arm, its gate's lookup and its limit writer); every other member reads Kind, Type and Pair.
     internal readonly record struct HeldFactKey(HeldKind Kind, BindingSymbol Type, BoundConformancePath? Path, BoundConformancePath? Other, BoundRequirement Key, BoundType? A, BoundType? B)
     {
         // The fact read in the other order: a pair is one entry in either order; a fact of one operand is its own.
@@ -1228,11 +1234,6 @@ public sealed partial class Binding
         internal static HeldFactKey Eligibility(BoundConformancePath path) => new(HeldKind.Eligibility, path.Type, path, null, default, null, null);
 
         internal static HeldFactKey Reference(BindingSymbol type, BoundType a, BoundType b) => new(HeldKind.Reference, type, null, null, default, a, b);
-
-        // Whether a projection on Type naming `associated` (null: a name that finds none) reads this entry: an agreement on that key; a
-        // reference relation answers no one key, so every projection on its Type reads it (a held clause's bindings answer through it,
-        // ResolveAssociated).
-        internal bool Answers(BindingSymbol? associated) => associated is null || this.Kind == HeldKind.Reference || ReferenceEquals(this.Key.Symbol, associated);
     }
 
     // A held state's answer (design §3.1): a Type, or pending, missing or a conflict.
@@ -1260,8 +1261,6 @@ public sealed partial class Binding
         // Where its judge reads and its component's one limit record sits (DecideHeldAtLimit): an agreement's later path's use, an
         // eligibility's path's use.
         internal Koto Use { get; set; } = null!;
-
-        internal int RequestIndex { get; set; } = -1;
 
         internal bool Published { get; set; }
 
