@@ -656,10 +656,10 @@ public sealed partial class Binding
 
     // SPEC 8.5.5 Completion (10c), 8.3.3 Limits (O-639 (e) AD; DECISIONS R7-M<c>): whether two usable evidence Types of `entry`'s binding
     // are one Type of the head its run reads (RunHead of the binding's own path, OE-128 For F 2): Proven (one; `one` the pair's fixed
-    // representative, the least of their head forms (HeadForm) by Order: HeadForm is idempotent on its outputs, so the stored
-    // representative is the least of the sources' head forms, whatever their order; it is design §2.5's class form where a source's head
-    // form is that form),
-    // Refuted (two) or Unknown (the head's Limited reading: the limit's Resource failure, never a conflict). Read under the run's
+    // representative: `a` where the two are one object, else the least of their head forms (HeadForm) by Order; HeadForm is idempotent
+    // on its outputs, so a binding whose sources are not one object stores the least of their head forms whatever their order, which is
+    // design §2.5's class form only where that form is the least of them), Refuted (two) or Unknown (the head's Limited reading: the
+    // limit's Resource failure, never a conflict). Read under the run's
     // Frozen hold, the hold of the run that formed both Types with the definition's bindings held (no value inferred for the current
     // definition is a premise, 8.5.5 Frozen premises): the compared run has returned, so the open evaluation is set whole (its hold,
     // node and entry), as CollectRun's frozen read sets it, and restored. The head's nodes are its premises' Types and its Types (a

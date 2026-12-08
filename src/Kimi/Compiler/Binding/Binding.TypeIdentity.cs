@@ -802,7 +802,7 @@ public sealed partial class Binding
     // through its Owner, D's `origin` relations. No premise gate: a head's Types are not normalized, so a selected binding or an Origin
     // relation joins two Types in a head with no identity premise; the table is read only where the two are not one complete Type. `read`
     // is the answer's reading for the limit: AssociatedTypesAgree's record writer passes it to ReadIdentityLimit; SameEvidence answers
-    // Unknown over a Limited one, which DecideAtLimit records as the component's InferenceStates limit (PLAN G1887). Readers:
+    // Unknown over a Limited one, which DecideAtLimit decides as the component's InferenceStates record (PLAN G1887). Readers:
     // ContractAgreement's AssociatedTypesAgree and AssociatedInference's SameEvidence (O-639 (e) AD); its verdict over a caller's table,
     // ClassesProven, also ContractAgreement's ReferencesRelate (O-639 (e) A1b).
     private bool HeadIdentityProven(BoundType a, BoundType b, BindingScope head, out IdentityClasses? read)
