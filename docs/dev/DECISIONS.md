@@ -545,6 +545,8 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     delta's readers are added); proposal 4, fewer waits (held by the owner).
   - Views: F, M, B and T agreed (11-24 14:47-14:59), with the points above folded in.
   - Amends R7-M3's RP13 and the plan's RP17 consent (§3.3).
+  - Amended by Q31 (2026-12-08): rule 3's prototype commits are the unit's commits, not a `proto/` branch kept beside it; rule 2's
+    consent runs once, on the unit's head, beside its implementation review.
 
 - **Q24 The O2 kernel A/B before Ready, patch-ready docs requests and test-cli by changed paths** (2026-11-24, the owner in K's
   dialog: rules (B) and (F) adopted at 20:4x from the Coordinator's efficiency proposals A-G, 「ABCDFGを採用します。」; test-cli at
@@ -668,6 +670,21 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     and classes catches what a reading of the whole design would. A deleted line can remove a decision, so it counts.
   - Rejected: reading the whole design for every delta (the cost above); counting added and changed lines only, with deletions free
     (a deletion can change behavior); 10 lines with deletions counted (dec-id's cure, +10 -4, would exceed it).
+- **Q31 The prototype is the implementation; a unit's code is reviewed and consented once; its checks run in parallel** (2026-12-08,
+  the owner in K's dialog, verbatim 「案1〜4を加えてください。」 for O-639 (e), then 「また、一般的なWORKFLOW.mdにも、同じ改善を適用することが
+  可能ですか？ 可能ならお願いします。」; [WORKFLOW](WORKFLOW.md) "Change classes", "Review" and "Completion and landing").
+  - Rules: (1) a prototype is built as commits on the unit's branch from the newest base and, once its design is accepted, is the
+    implementation; a fix is a new commit. (2) A unit's code is reviewed once: a design review that WORKFLOW's Design step 5 requires
+    reads the design with the prototype's diff so far, and the same reviewer's later rounds read the diff since; the Middle's consent
+    runs once, on the unit's head. (3) The completion checks, the consent run and the O2 kernel A/B start on the head together with
+    the implementation review. (4) A fix to comments, names or wording re-runs only the test classes it touches; the head's other
+    results stand.
+  - Reason: O-639 (e)'s Reach unit (2026-12-08) was prototyped as patches on three older trees and then re-implemented on its trunk,
+    where a pre-existing defect first showed; one change had about six reviews and two consents, and its review, fix, final run and
+    measurement ran one after another.
+  - Amends Q23 rules 2 (the consent's timing) and 3 (the prototype's commit kept on a `proto/` branch until the unit lands).
+  - Not generalized: O-639 (e)'s rule that a prototype runs the whole suite and the corpus before its acceptance; the owner limited it to
+    (e) (「(e)計画の作業のみを対象にしてください。」).
 
 ## Code rules (2026-10-12)
 
