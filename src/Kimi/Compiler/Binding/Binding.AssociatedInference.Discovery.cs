@@ -827,8 +827,8 @@ public sealed partial class Binding
 
     // A member's parts: a function's header (Part) and leading Constraint clauses; a Field's or Property's written Type (an un-annotated
     // stored Property's Initializer is no part: no request reads the Type it gives, PLAN G1849); an enum case's payload Types; an
-    // associated Type's formation Type; a specification (with its formation Type); a conditional block's conformance clause and
-    // conditions (Part) and its items (a directive's selected items are its owner's items, SPEC 19.4).
+    // associated Type's formation Type; a specification (with its formation Type); a conditional conformance's clause and conditions
+    // (Part), and its block's items (a directive's selected items are its owner's items, SPEC 19.4).
     private void WalkRowMember(DeclarationContainerKoto declaration, Koto member, BindingScope scope)
     {
         var heads = this.declarationHeads.Count;
@@ -868,14 +868,14 @@ public sealed partial class Binding
                 }
 
                 break;
-            case SyntaxFormKoto conditional when TryConditionalBlock(conditional, out var block):
+            case SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } conditional:
                 if (conditional.Operands[1] is SyntaxFormKoto premises)
                 {
                     var conditions = this.Part(premises, this.scopes[conditional]);
                     this.AddRowEdges(conditions.Heads, conditions.HeadCount);
                 }
 
-                for (var i = 0; i < block.Items.Count; i++)
+                for (var i = 0; TryConditionalBlock(conditional, out var block) && i < block.Items.Count; i++)
                 {
                     this.WalkRowMember(declaration, block.Items[i], this.scopes[conditional]);
                 }
