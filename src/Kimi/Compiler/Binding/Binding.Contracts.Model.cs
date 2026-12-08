@@ -358,6 +358,11 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal bool Active { get; set; }
 
+    // SPEC 8.6.1: the path's clause declared it again in this pass (a conjunction naming one bound reference twice, `Self is C and C`: its
+    // conjuncts share the path, ImplTable.Named keeping one per clause). Written by the registrar at each direct registration
+    // (RegisterConformanceDeclaration); read on a direct root path only (ContractAgreement's DuplicateClauses).
+    internal bool Repeated { get; set; }
+
     // Rule (a) (ImplTable): the registrar step's point at the path's registration.
     internal ImplTable.AdmissionPoint Point { get; set; }
 
@@ -459,13 +464,15 @@ public sealed class BoundConformancePath : ICheckCause
     // The base store's freeze (ImplTable.Freeze): the path's state is current in every later pass.
     internal void Freeze() => this.Stamp = Binding.Frozen;
 
-    // The path's state at the start of a pass, made current for it: the verification flags, witnesses and their maps, associated and
-    // inference storage, the per-pass satellites (requirement matches, published inference, the associated bindings' state) and the
-    // scope; what the registration writes and the kept satellites stay.
+    // The path's state at the start of a pass, made current for it: the registration's per-pass flags (Active, Repeated), the
+    // verification flags, witnesses and their maps, associated and inference storage, the per-pass satellites (requirement matches,
+    // published inference, the associated bindings' state) and the scope; the rest of what the registration writes and the kept
+    // satellites stay.
     internal void ResetPass(ulong pass)
     {
         this.Stamp = pass;
         this.Active = false;
+        this.Repeated = false;
         this.IsVerified = false;
         this.RejectedSelfSignature = null;
         this.Invalid = false;

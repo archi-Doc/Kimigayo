@@ -7,11 +7,13 @@ namespace Kimi.Compiler;
 // Conformance registration (SPEC 8.6.1, 8.6.2, 8.8): the Self-clause and conditional-block registrar of ImplTable. Self clauses register
 // their direct and refinement paths here; conditional blocks (BindConditionalDeclarations) add theirs through
 // RegisterConformanceDeclaration, inherited paths (RegisterInheritedConformances) through ImplTable.Register.
-// Input: bound Self clauses, conditional blocks. Output: their paths in ImplTable; each Type's ObjectPayload opt-out, its own or inherited
-// (SPEC 8.7.3), and the object forms formed before it (VerifyEarlyObjectForms); the Self-clause failures: a closed or intrinsic
-// Contract's grant, an invalid negated clause and a colliding direct conformance (SPEC 8.7, 8.7.1, 8.9.1).
+// Input: bound Self clauses, conditional blocks. Output: their paths in ImplTable (a direct path Repeated where its clause declares it
+// again); each Type's ObjectPayload opt-out, its own or inherited (SPEC 8.7.3), and the object forms formed before it
+// (VerifyEarlyObjectForms); the Self-clause failures: a closed or intrinsic Contract's grant and an invalid negated clause (SPEC 8.7,
+// 8.7.1).
 // Invariants: a clause registers its direct path before its ancestors' paths, in the Contract's ancestor order.
-// Must not: verify a path (ContractMatching, InheritedConformances) or decide availability at a use (ResolveConformance).
+// Must not: verify a path (ContractMatching, InheritedConformances), decide availability at a use (ResolveConformance) or decide a
+// duplicate or a collision (ContractAgreement's VerifyCollisions, SPEC 8.6.1, 8.9.1).
 public sealed partial class Binding
 {
     // The compilation's overlay over the library's base (LibraryLayer.Impls), made with the Binding.
@@ -197,27 +199,9 @@ public sealed partial class Binding
 
     private void RegisterConformanceDeclaration(BindingSymbol type, BindingSymbol contract, IsKoto use, BindingScope scope, SyntaxFormKoto? premises)
     {
-        if (this.ConformancesOf(type) is { } previousBindings)
-        {
-            foreach (var identity in previousBindings)
-            {
-                if (!ReferenceEquals(identity.Contract, contract) && identity.DirectClause is { } clause &&
-                    this.ContractBindingsMayCollide(identity.Contract, contract, scope))
-                {
-                    identity.Invalid = true;
-                    this.FailDuplicate(clause, use);
-                }
-            }
-        }
-
         var direct = this.impls.Register(type, contract, contract, use, scope, premises);
-        if (direct.Identity.DirectClause is { } previous)
-        {
-            direct.Identity.Invalid = true;
-            this.FailDuplicate(use, previous);
-        }
-
-        direct.Identity.DirectClause = use;
+        direct.Repeated = ReferenceEquals(direct.Identity.DirectClause, use); // a registration fact, not a duplicate decision (DuplicateClauses)
+        direct.Identity.DirectClause = use; // the last direct clause. Duplicates and collisions are ContractAgreement's (VerifyCollisions).
         var shape = contract.Contract!;
         for (var i = 0; i < shape.Ancestors.Count; i++)
         {

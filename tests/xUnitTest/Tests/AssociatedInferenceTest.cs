@@ -534,6 +534,26 @@ public partial class AssociatedInferenceTest
         }));
     }
 
+    // O-639 (e) A1b (design-a1b-align §6, C2): another inferring definition reads a held clause's binding through a projection (a1b-alg-rd:
+    // Uu's Item through R2.(Qv<i32>).X), so R2's held clause, its reference entry and the pair's Type head are rebuilt each pass in pooled
+    // storage (HeldClauses by HeldClauseCount, TypeHeads): a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AHeldClauseReadThroughAProjectionRebindsWithoutAllocation()
+    {
+        var c = Bound("contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n    func x(self: ref/Self) -> Self.X\n" +
+            "contract P1v<T>: Qv<T>\ncontract P2v<T>: Qv<T>\nstruct Vv\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n" +
+            "struct R2\n    Self is P1v<Vv.(HasItem).Item>\n    Self is P2v<i32>\n    associate X is i32\n    public func x(self: ref/Self) -> i32 => 0\n" +
+            "struct Uu\n    Self is HasItem\n    public func item(self: ref/Self) -> R2.(Qv<i32>).X => 0\n()\n");
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The held clause lost its answer.");
+            }
+        }));
+    }
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
     // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
     [Theory]

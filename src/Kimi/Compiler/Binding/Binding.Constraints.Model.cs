@@ -239,7 +239,7 @@ internal sealed class ConstraintEnvironment
 
     // SPEC 8.2.3 as revised (4) ("its bindings are Types of it"), 8.9.2 (14b) (O-639 (e) A1a r1.5; DECISIONS R7-M<h>): a head scope's
     // Types that its premises need not name, seeded as nodes of every reading of its view (Binding.AddViewSeeds; R7-M248's seeds), so a
-    // projection among them grounds through SelectedBindings. Written only by the head builders (AddHeadType: JointHeadScope); null in
+    // projection among them grounds through SelectedBindings. Written only by the head builders (AddHeadType: JointHeadScope, TypeHeadScope); null in
     // every other environment; Reset clears it, and each write or clear counts in Version, so the view's serial (ContractSolver) names
     // them. Kept across passes (warm 0 B).
     internal List<BoundType>? HeadTypes { get; private set; }

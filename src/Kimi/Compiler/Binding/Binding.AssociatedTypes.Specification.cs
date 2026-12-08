@@ -39,7 +39,9 @@ namespace Kimi.Compiler;
 // and, where two references meet, their collision substitution, kept on the pair's left path, with the joint head scope's Types (both
 // paths' bindings, its connectives' atoms' Types) seeded in its tables (ConstraintEnvironment.HeadTypes, its one writer). No judgment
 // enters a head: a Contract, capability or Callable atom is no head premise, and no derived supply is read. Reader: ContractAgreement's
-// AssociatedTypesAgree.
+// AssociatedTypesAgree. TypeHeadScope (O-639 (e) A1b; DECISIONS R7-M<h>): the head scope of a Type's Constraints read by the relation of
+// two of its bound references through a scope of its own per pair (BindingScope.TypeHeads), its Types the pair's two references;
+// Reader: ContractAgreement's ReferencesRelate.
 public sealed partial class Binding
 {
     // SelectedBindings appends at the list's end; its caller takes the count before the call and removes that range after reading it,
@@ -54,6 +56,9 @@ public sealed partial class Binding
     private readonly HashSet<(IdentityClasses Classes, BoundType Projection)> restProjections = new();
 
     private int restWalkDepth;
+
+    // TypeHeadScope's scan steps so far (TypeHeadWork).
+    private long typeHeadScans;
 
     // Whether `fact` is an identity atom or a connective (and, or, not) over identity atoms only: HeadPremise's third arm and the operands
     // ContractAgreement's HeadReading reads.
@@ -441,6 +446,43 @@ public sealed partial class Binding
         return scope;
     }
 
+    // SPEC 8.6.1 (11), 8.9.1 (13) as revised (O-639 (e) A1b; DECISIONS R7-M<h>): the head scope of `type`'s Constraints alone, read by the
+    // relation of two of its bound references `a` and `b` through a scope of its own per pair (BindingScope.TypeHeads on the Type's
+    // declaration scope), so another pair of the same Type, which Finality evaluates under a larger hold while this one's table is built (a
+    // held qualification or a merge a grounded projection reads), builds its own table (TI keeps one build per scope). Content: the Type
+    // head's premises (HeadScope of the declaration scope: no condition, no Contract atom) and the pair's two references as its Types
+    // (AddHeadType), never another reference of the Type (an unrelated projection never cuts the pair's table). Refilled in place at each
+    // read, kept across passes (warm 0 B). Reader: ContractAgreement's ReferencesRelate. Found by a scan of the Type's heads (TypeHeadWork
+    // counts its steps).
+    private BindingScope TypeHeadScope(BindingSymbol type, BoundType a, BoundType b)
+    {
+        var start = this.scopes[type.Declaration];
+        var heads = start.TypeHeads ??= new();
+        BindingScope? scope = null;
+        for (var i = 0; i < heads.Count && scope is null; i++)
+        {
+            this.typeHeadScans++;
+            scope = ReferenceEquals(heads[i].A, a) && ReferenceEquals(heads[i].B, b) ? heads[i].Scope : null;
+        }
+
+        if (scope is null)
+        {
+            heads.Add((a, b, scope = new BindingScope(start.Owner, start.Owner))); // the limit is the Type's (SPEC 8.3.3)
+        }
+
+        scope.Reset();
+        scope.Parent = null;
+        var environment = scope.Constraints ??= new();
+        foreach (var fact in this.HeadScope(start).Constraints!.DirectFacts)
+        {
+            this.AddConstraintFact(environment, fact);
+        }
+
+        environment.AddHeadType(a);
+        environment.AddHeadType(b);
+        return scope;
+    }
+
     // The head premises among `scope`'s direct facts, added to `environment` (HeadScope's chain, JointHeadScope's overlap).
     private void AddHeadPremises(ConstraintEnvironment environment, BindingScope? scope)
     {
@@ -493,14 +535,12 @@ public sealed partial class Binding
         scope.Reset();
         scope.Parent = null;
         var environment = scope.Constraints ??= new();
-        foreach (var fact in this.HeadScope(a.Scope).Constraints!.DirectFacts)
+        foreach (var start in (ReadOnlySpan<BindingScope>)[a.Scope, b.Scope])
         {
-            this.AddConstraintFact(environment, fact);
-        }
-
-        foreach (var fact in this.HeadScope(b.Scope).Constraints!.DirectFacts)
-        {
-            this.AddConstraintFact(environment, fact);
+            foreach (var fact in this.HeadScope(start).Constraints!.DirectFacts)
+            {
+                this.AddConstraintFact(environment, fact);
+            }
         }
 
         this.AddHeadPremises(environment, overlap);

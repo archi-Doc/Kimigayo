@@ -436,7 +436,7 @@ public sealed partial class Binding
     // (VerifyInheritedConformance) and the ancestor copy (CopyRequirementWitness).
     private WitnessStores? ProvenWitnesses(BoundConformancePath path)
         => path.IsVerified ? path.Stores
-            : this.HeldEntryOf(HeldKind.Eligibility, path, null, default) is { RequestIndex: >= 0 } entry &&
+            : this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { RequestIndex: >= 0 } entry &&
                 this.HeldAnswerAt(entry) is { Proof: ConstraintProof.Proven, Witnesses: { } held } ? held : null;
 
     // A held evaluation's witness set back to the pool, emptied (capacity kept across requests).

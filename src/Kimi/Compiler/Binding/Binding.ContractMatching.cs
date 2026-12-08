@@ -167,7 +167,7 @@ public sealed partial class Binding
         // component inside it a broken contract.
         if (conformance.InheritedFrom is not null)
         {
-            if (this.HeldEntryOf(HeldKind.Eligibility, conformance, null, default) is { RequestIndex: >= 0 } entry)
+            if (this.HeldEntryOf(HeldFactKey.Eligibility(conformance)) is { RequestIndex: >= 0 } entry)
             {
                 return this.HeldFact(entry, out _);
             }
@@ -446,7 +446,12 @@ public sealed partial class Binding
 
             for (var i = 0; i < container.Members.Count; i++)
             {
-                if (container.Members[i] is IsKoto { IsAssociatedConstraint: true } clause && HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(clause.Left.BoundType) is { } identity && this.IsPathAssociated(conformance, identity))
+                // SPEC 8.5.1, 8.3.3 Finality (O-639 (e) A1b): a held clause is the specification, and the obligation, of the bindings its
+                // grouping names (HeldNames; ResolveAssociated's held arm), never of its bind-time projection's identity alone; while its
+                // grouping waits the check is Unknown, verified again at its next read.
+                var waiting = false;
+                if (container.Members[i] is IsKoto { IsAssociatedConstraint: true } clause && HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(clause.Left.BoundType) is { } identity &&
+                    (this.HeldClauseOf(conformance.Type, clause) is { } heldClause ? this.HeldNames(heldClause, conformance, out waiting) : this.IsPathAssociated(conformance, identity)))
                 {
                     if (clause.BindingState == BindingState.Invalid)
                     {
@@ -456,6 +461,10 @@ public sealed partial class Binding
 
                     var clauseScope = this.AssociatedFormationScope(conformance, identity, scope);
                     proof = Part(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
+                }
+                else if (waiting)
+                {
+                    proof = CombineProof(proof, ConstraintProof.Unknown, true);
                 }
             }
 
@@ -649,7 +658,7 @@ public sealed partial class Binding
         }
 
         if (conformance.InheritedFrom is not null && this.associatedInferenceReady &&
-            this.HeldEntryOf(HeldKind.Eligibility, conformance, null, default) is { LimitUse: { } use } && ReferenceEquals(use, conformance.Use))
+            this.HeldEntryOf(HeldFactKey.Eligibility(conformance)) is { LimitUse: { } use } && ReferenceEquals(use, conformance.Use))
         {
             return true;
         }

@@ -215,6 +215,22 @@ public partial class AssociatedInferenceTest
     // `W is Two` does not hold for x: the call's one candidate does not apply (the record a written `associate K.Y is i32` gives too).
     private const string G1795R4n = "contract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract Q<T>\n    func get(self: ref/Self) -> T\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> i32 => 0\nstruct Qc<A>\n    Self is Two when A is Q<T2.(K).Y>\n        public func a(self: ref/Self) -> i32 => 0\n        public func b(self: ref/Self) -> i32 => 0\nstruct P64\n    Self is Q<i64>\n    public func get(self: ref/Self) -> i64 => 0\nfunc needTwo<W>(w: ref/W)\n    W is Two\n    ()\nfunc callTwo(x: ref/Qc<P64>)\n    needTwo(x)\n()\n";
 
+    // valid: SPEC 8.2.3 Projections, 8.6.3, 8.9.1 (O-639 (e) OE-258; A1c's twins rest-order and rest-order-p, `twins\a1c`, labelled from SPEC
+    // before any run): with m = `Q<G.(Kind).Tag>.(HasItem).Item`, E's Tag is bool through S's `It2<i32, m>` conformance, so m is i32 and S's
+    // two references are apart, in either order. Q's conformances are conditional with no block (SPEC F.6.2: the block is optional); their
+    // clauses and conditions are parts of Q's row as a block's are, so the reference judge's read of E's batch through H1's condition lies in
+    // its Reach.
+    private const string RestOrderContracts = "contract HasItem\n    associate Item\ncontract It2<T, U>\n    associate X\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract H1: HasItem\n    Self.(HasItem).Item is i32\ncontract H2: HasItem\n    Self.(HasItem).Item is i32\n";
+
+    private const string RestOrder = RestOrderContracts + "struct Q<V>\n    Self is H1 when V is E.(Kind).Tag\n    Self is H2 when V is u8\nstruct G\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<bool> => $abort(\"unused\")\nstruct S\n    Self is It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>\n    associate It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>.X is Option<bool>\n    Self is It2<u8, i32>\n    associate It2<u8, i32>.X is Option<string>\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>).X => $abort(\"unused\")\n()\n";
+
+    private const string RestOrderP = RestOrderContracts + "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>).X => $abort(\"unused\")\nstruct S\n    Self is It2<u8, i32>\n    associate It2<u8, i32>.X is Option<string>\n    Self is It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>\n    associate It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>.X is Option<bool>\nstruct Q<V>\n    Self is H2 when V is u8\n    Self is H1 when V is E.(Kind).Tag\nstruct G\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<bool> => $abort(\"unused\")\n()\n";
+
+    // invalid: SPEC 8.8.1 (a conditional block declares no conformances; O-639 (e) OE-274, twin `twins\reach\rest-order-nested-i`): rest-order
+    // with H2's conformance written inside H1's block. The row walk takes only a member conditional conformance, as Indexing keeps its scope,
+    // so the nested one is not walked and the records are the checks' own.
+    private const string RestOrderNested = RestOrderContracts + "struct Q<V>\n    Self is H1 when V is E.(Kind).Tag\n        public func one(self: ref/Self) -> i32 => 0\n        Self is H2 when V is u8\nstruct G\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<bool> => $abort(\"unused\")\nstruct S\n    Self is It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>\n    associate It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>.X is Option<bool>\n    Self is It2<u8, i32>\n    associate It2<u8, i32>.X is Option<string>\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>).X => $abort(\"unused\")\n()\n";
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records).
     [Theory]
     [InlineData("guard", "n1-d", C4N1D, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
@@ -270,6 +286,9 @@ public partial class AssociatedInferenceTest
     [InlineData("G1795", "ad-r3n", G1795R3n, "AssociatedTypeInferenceFailed_Kd: Self is Two | AssociatedTypeInferenceFailed_Kd: Self is K | ...")]
     [InlineData("G1795", "ad-r4", G1795R4, "")]
     [InlineData("G1795", "ad-r4n", G1795R4n, "NoApplicableOverload_Kd: needTwo(x)")]
+    [InlineData("A1b", "rest-order", RestOrder, "")]
+    [InlineData("A1b", "rest-order-p", RestOrderP, "")]
+    [InlineData("A1b", "rest-order-nested-i", RestOrderNested, "InvalidConstraint_Kd: Self is H1 when V is E.(Kind).Tag | InvalidConstraint_Kd: Self is H2 when V is u8 | InvalidConstraint_Kd: Self is It2<i32, Q<G.(Kind).Tag>.(HasItem).Item> | InvalidConstraint_Kd: associate It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>.X is Option<bool> | IncompatibleContractImplementation_Kd: Self is Kind | InvalidConstraint_Kd: public func tag(self: ref/Self) -> S.(It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>).X => $abort(\"unused\")")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
 

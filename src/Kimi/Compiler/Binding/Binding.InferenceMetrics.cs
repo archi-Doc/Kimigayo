@@ -29,6 +29,10 @@ public sealed partial class Binding
     /// scaling check reads.</summary>
     internal long OpenMarkedWork => this.openMarkedFormations;
 
+    /// <summary>Gets the Type heads compared so far by the scan that finds a reference pair's head (TypeHeadScope), which a scaling check
+    /// reads.</summary>
+    internal long TypeHeadWork => this.typeHeadScans;
+
     internal CallInferenceMetrics InferenceMetrics => new(this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks, this.inferenceCorrelations, this.inferenceFixedChecks, this.inferenceFixedReuses, this.shapeContracts.Count, this.shapeContracts.Capacity, this.shapeDependencies.Capacity, this.slotWordScratch.RetainedCapacity, this.inferenceQueries);
 
     private void ResetInferenceMetrics()

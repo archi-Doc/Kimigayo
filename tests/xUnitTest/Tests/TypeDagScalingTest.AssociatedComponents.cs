@@ -129,6 +129,29 @@ public partial class TypeDagScalingTest
     [Fact]
     public void ARingPastTheBoundIsOneResourceRecordAtItsLeastDefinition() => AssertOneLimitRecord(9);
 
+    // O-639 (e) A1b (design-a1b-align §4, §6, B2, recheck C-b; SPEC 8.3.3 Limits; OE-197 item 7): the ring past the bound with held clauses
+    // on two of its Types (R0, the least, unqualified; R4 qualified, its `Qv<u8>` apart from the qualifier) keeps one Resource record, at
+    // R0's `Self is RC`, and no Unsupported_Kd. Each clause's pair reads R1's or R5's X, a Limit binding (DecideAtLimit) the Type head leaves
+    // ungrounded (no Limited reading: RecordClauseLimit reads only the clause's own held entries), so R0's Ambiguous and R4's
+    // InvalidAssociatedType read the limit's failure (within the bound neither is written): records SPEC does not give, asserted under rule
+    // W (2) until PLAN G<ring-held> (Front, class 4) rests them on the limit's record.
+    [Fact]
+    public void ARingPastTheBoundWithHeldClausesOnTwoTypesHasOneResourceRecord()
+    {
+        var program = Verification.AssociatedInferenceWorkloads.TwoValueRing(9)
+            .Replace("contract RC\n", "contract Qv<T>\n    associate Z\n    func z(self: ref/Self) -> Self.Z\ncontract P1v<T>: Qv<T>\ncontract P2v<T>: Qv<T>\ncontract RC\n", StringComparison.Ordinal)
+            .Replace("struct R0\n    Self is RC\n", "struct R0\n    Self is RC\n    Self is P1v<R1.(RC).X>\n    Self is P2v<i32>\n    associate Z is bool\n    public func z(self: ref/Self) -> bool => false\n", StringComparison.Ordinal)
+            .Replace("struct R4\n    Self is RC\n", "struct R4\n    Self is RC\n    Self is P1v<R5.(RC).X>\n    Self is P2v<u8>\n    associate Qv<i32>.Z is bool\n    public func z(self: ref/Self) -> bool => false\n", StringComparison.Ordinal);
+        var (r0, r4) = (program.IndexOf("struct R0\n", StringComparison.Ordinal), program.IndexOf("struct R4\n", StringComparison.Ordinal));
+        (string, int)[] expected =
+        [
+            (nameof(Kimi.DiagnosticCode.AmbiguousBinding_Kd), program.IndexOf("associate Z is bool", r0, StringComparison.Ordinal) + "associate ".Length),
+            (nameof(Kimi.DiagnosticCode.AnalysisLimit_Kd), r0 + "struct R0\n    ".Length),
+            (nameof(Kimi.DiagnosticCode.InvalidAssociatedType_Kd), program.IndexOf("associate Qv<i32>.Z", r4, StringComparison.Ordinal) + "associate ".Length),
+        ];
+        Assert.Equal(expected, CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(program)).Select(static x => (x.Code, x.Span.Start)).Order());
+    }
+
     // O-639 (e) A1e (S5; SPEC 8.3.3 Limits): a cyclic chain of 362 heirs passes OQ2's items in its entries' request (361 stay within, the
     // row above): one Resource record, at D0's inherited path (its base clause), the least limited entry by full name.
     [Fact]

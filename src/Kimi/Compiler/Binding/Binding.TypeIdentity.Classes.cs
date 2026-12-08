@@ -221,14 +221,9 @@ public sealed partial class Binding
         }
 
         // R7-M248: a seed Type holding an abstract part becomes a node with its parts (Add): it joins nothing and records no ground origin
-        // (a chain root, as a premise's node), so BindingGrounds grounds its projections and a request meets the fact by class.
-        internal void Seed(BoundType type)
-        {
-            if (type.HasAbstractPart)
-            {
-                this.Add(type);
-            }
-        }
+        // (a chain root, as a premise's node), so BindingGrounds grounds its projections and a request meets the fact by class. Its
+        // producers keep no other seed (SeedTypes, ConstraintEnvironment.AddHeadType).
+        internal void Seed(BoundType type) => this.Add(type);
 
         // The one finality rule (W7): a class is final unless one of its meets rests on an Origin "no" from incomplete declarations or an
         // unrentable premise environment.

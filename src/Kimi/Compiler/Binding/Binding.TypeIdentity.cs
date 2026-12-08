@@ -545,7 +545,10 @@ public sealed partial class Binding
     // SearchAssociated.Classes). Output: false, and nothing, unless the reading is Limited; then true, and the declaration's one refusal
     // reached at `node` (RefuseProof; `node` rests on it where the refusal's node is another, rule W). Callers: a judgment's record
     // writer, where its own answer is Refuted, Unknown or a miss (none, several), before its decided record, which it then omits
-    // (RecordTypeMismatch's form); in the proof channel the judge itself with no node, whose answer joins as L and settles as R7-M38 says.
+    // (RecordTypeMismatch's form); in the proof channel the judge itself with no node, whose answer joins as L and settles as R7-M38 says;
+    // a requirement's own judge outside a proof (ContractAgreement's KeyRefused, O-639 (e) OE-189) with no node and no frame open, so the
+    // refusal settles at once at the declaration as that requirement's record, which keeps its context (RefusedAt), and the requirement's
+    // record writers rest their nodes by the first form where their answer reads it.
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
     // Limited reading stands. Prohibited: a reader or search step refusing (FirstRows, PremiseRows, TryCallable, RequirementMember,
     // FindAssociated), except the retention verdict's one, HandedSignatures' in-pass refusal over a cut walk (G1406-65 11b; the
@@ -704,7 +707,8 @@ public sealed partial class Binding
     // refinement instantiated at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is
     // O-639 (e) A3's. A seed reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the
     // validation step reads this table before it judges the facts) and no availability (a seed asserts nothing). Each environment then
-    // gives its head Types (ConstraintEnvironment.HeadTypes, O-639 (e) A1a r1.5: a joint head scope's, written by JointHeadScope alone).
+    // gives its head Types (ConstraintEnvironment.HeadTypes, O-639 (e) A1a r1.5: a joint head scope's or a Type head's, written by their builders,
+    // JointHeadScope and TypeHeadScope).
     // Appended to identitySeeds; the caller removes its range.
     private void AddViewSeeds(BindingScope scope)
     {
@@ -797,8 +801,8 @@ public sealed partial class Binding
     // connective atoms' Types), and whose grounds are its identity premises, the bindings SelectedBindings gives its projection nodes and,
     // through its Owner, D's `origin` relations. No premise gate: a head's Types are not normalized, so a selected binding or an Origin
     // relation joins two Types in a head with no identity premise; the table is read only where the two are not one complete Type. `read`
-    // is the answer's reading for the limit, which the caller's record writer passes to ReadIdentityLimit. Reader: ContractAgreement's
-    // AssociatedTypesAgree.
+    // is the answer's reading for the limit, which the caller's record writer passes to ReadIdentityLimit. Readers: ContractAgreement's
+    // AssociatedTypesAgree; its verdict over a caller's table, ClassesProven, also ContractAgreement's ReferencesRelate (O-639 (e) A1b).
     private bool HeadIdentityProven(BoundType a, BoundType b, BindingScope head, out IdentityClasses? read)
     {
         read = null;
@@ -815,7 +819,8 @@ public sealed partial class Binding
     // (ReadIdentityLimit: AssociatedTypesAgree's Unknown, the pair's Error), an atom reads Refuted there only where known heads differ
     // (ClassesRefuted), and Proven answers and Conflict classes stand: the pair is compared, or the limit recorded. A re-entered build is a
     // broken contract, never an answer: a build reaches no read of its own head scope: a nested evaluation reads another entry's (A1c's
-    // per-(pair, key) scopes; A1b's, AD's per C3, C4). Readers: HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet.
+    // per-(pair, key) scopes; A1b's, AD's per C3, C4). Readers: HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet
+    // and ReferencesRelate.
     private IdentityClasses HeadClasses(BindingScope head, ReadOnlySpan<BoundType?> asked)
     {
         var classes = this.ClassesOf(head, asked, out _);
@@ -829,8 +834,9 @@ public sealed partial class Binding
 
     // SPEC 8.3.2 (Concrete judgment, Exact assumption), 8.2.3 (O-639 (e) A1a): the identity atom `x is u` of a head premise read in
     // `head`: Proven where the two are one (one complete Type, or Same in the table over both, HeadClasses), Refuted where that table
-    // holds a class in Conflict or refutes them (ClassesRefuted, IdentityRefuted's rule), else Unknown. Reader: ContractAgreement's
-    // HeadReading, which combines the connectives over such atoms.
+    // refutes them (ClassesRefuted, IdentityRefuted's rule), else Unknown. No head in Conflict reaches it: HeadsNeverMeet exits on that
+    // base table first, and asking makes no node in a head. Reader: ContractAgreement's HeadReading, which combines the connectives over
+    // such atoms.
     private ConstraintProof HeadIdentityReading(BoundType x, BoundType u, BindingScope head)
     {
         if (this.SameCompleteType(x, u))
@@ -839,8 +845,7 @@ public sealed partial class Binding
         }
 
         var classes = this.HeadClasses(head, [x, u]);
-        return classes.Same(x, u) ? ConstraintProof.Proven :
-            classes.Worst == IdentityClasses.Conflict || this.ClassesRefuted(classes, x, u) ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+        return classes.Same(x, u) ? ConstraintProof.Proven : this.ClassesRefuted(classes, x, u) ? ConstraintProof.Refuted : ConstraintProof.Unknown;
     }
 
     // SPEC 8.2.3 (Refuted), 8.3.2 ("absence of proof is not enough"; "Unbound Types ... are never negative results"): whether two

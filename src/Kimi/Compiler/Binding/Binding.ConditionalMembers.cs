@@ -27,7 +27,7 @@ public sealed partial class Binding
         => (evaluation.RequirementContractOf(index) is { } requirementContract ? this.ContractReferenceType(requirementContract)
             : evaluation.Target.DeclaringType is { } pinnedType ? pinnedType
             : evaluation.Callee is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType
-            : evaluation.Callee is { } written && this.ImportedEnvironment(written) is { } environment ? environment
+            : evaluation.Callee is { } written && this.ImportedContainer(written).Environment is { } environment ? environment
             : this.HoldingType(member) is { } holder && (holder.Declaration is StructKoto or EnumKoto || holder.Schema is { GenericSlots.Count: > 0 }) ? this.SelfType(holder) : null)
             is { } declaringType ? this.ContractType(declaringType, evaluation.Scope) : null;
 
