@@ -136,15 +136,23 @@ public sealed partial class Binding
 
     private int inferenceVisit;
 
+    // The stamp of the walk that fills one reader's reads (a batch's sink, an entry's pair walk: its Reads; DiscoverValues: an entry's
+    // edges): a read is taken once by its mark (a node's Visit; an entry's inferenceValueVisit slot), WalkFromHub's form, never a scan. Each
+    // such walk starts on an empty list and runs no other stamp user. InferenceReadWork counts the checks.
+    private int inferenceReadVisit;
+
+    private long inferenceReadChecks;
+
     // The component's canonical entries (ConnectValues), so a Reach of that many covers it.
     private int inferenceCanonicalCount;
 
-    private static void AddOnce<T>(List<T> list, T item)
-        where T : InferenceNode
+    private void AddOnce(List<InferenceNode> reads, InferenceNode read)
     {
-        if (!list.Contains(item))
+        this.inferenceReadChecks++;
+        if (read.Visit != this.inferenceReadVisit)
         {
-            list.Add(item);
+            read.Visit = this.inferenceReadVisit;
+            reads.Add(read);
         }
     }
 
@@ -163,6 +171,7 @@ public sealed partial class Binding
             {
                 batch.Heads.Clear();
                 batch.Reads.Clear();
+                this.inferenceReadVisit = ++this.inferenceVisit;
                 batch.Dependent.Clear();
                 batch.MemberReads.Clear();
                 batch.Index = -1;
@@ -325,6 +334,7 @@ public sealed partial class Binding
             return;
         }
 
+        this.inferenceReadVisit = ++this.inferenceVisit;
         if (entry.Fact.Kind == HeldKind.Agreement)
         {
             for (var side = 0; side < 2; side++)
@@ -358,7 +368,7 @@ public sealed partial class Binding
         }
         else if (this.InferenceHole(path, key) && this.InferringDefinition(path.Type) is { } hole)
         {
-            AddOnce(entry.Reads, hole);
+            this.AddOnce(entry.Reads, hole);
         }
     }
 
@@ -370,7 +380,7 @@ public sealed partial class Binding
         {
             if (this.InferringDefinition(subject) is { } batch)
             {
-                AddOnce(entry.Reads, batch);
+                this.AddOnce(entry.Reads, batch);
             }
 
             if (type.Symbol is { } associated)
@@ -394,7 +404,7 @@ public sealed partial class Binding
             {
                 if (this.heldEntries[e].Fact.Answers(associated))
                 {
-                    AddOnce(entry.Reads, this.heldEntries[e]);
+                    this.AddOnce(entry.Reads, this.heldEntries[e]);
                 }
             }
         }
@@ -611,8 +621,9 @@ public sealed partial class Binding
             var (entry, hub) = (this.heldEntries[e], this.declarationSccs[scc[this.declarationRows[this.heldEntries[e].Type]]].Hub!);
             if (!ReferenceEquals(entry, hub))
             {
-                AddOnce(entry.Reads, hub);
-                AddOnce(hub.Reads, entry);
+                // An eligibility entry's Reads are empty here; its hub's hold no eligibility entry of its own SCC.
+                entry.Reads.Add(hub);
+                hub.Reads.Add(entry);
             }
         }
     }
@@ -719,7 +730,7 @@ public sealed partial class Binding
                     visit[t] = stamp;
                     if (named.Hub is { } other)
                     {
-                        AddOnce(hub.Reads, other);
+                        hub.Reads.Add(other); // each named SCC once, each its own hub
                         continue;
                     }
 
@@ -978,10 +989,12 @@ public sealed partial class Binding
             batch.MemberReads.Add(read with { Member = key });
             if (!ReferenceEquals(read.Read, batch))
             {
-                AddOnce(batch.Reads, read.Read);
-                if (read.Dependent)
+                this.AddOnce(batch.Reads, read.Read);
+
+                // Dependent shares Reads' items, so it keeps its scan; it holds value-dependent reads only.
+                if (read.Dependent && !batch.Dependent.Contains((AssociatedInference)read.Read))
                 {
-                    AddOnce(batch.Dependent, (AssociatedInference)read.Read);
+                    batch.Dependent.Add((AssociatedInference)read.Read);
                 }
             }
         }
@@ -1362,16 +1375,22 @@ public sealed partial class Binding
         this.inferenceValueEdgeRanges.Clear();
         this.inferenceReachArena.Clear();
         this.inferenceReachOf.Clear();
+        while (this.inferenceValueVisit.Count < this.InferenceEntryCount)
+        {
+            this.inferenceValueVisit.Add(0);
+        }
+
         for (var e = 0; e < this.InferenceEntryCount; e++)
         {
+            this.inferenceReadVisit = ++this.inferenceVisit;
             var (sources, edges) = (this.inferenceValueSources.Count, this.inferenceEdges.Count);
             if (e >= entries.Count)
             {
-                this.AddReadEdges(this.inferenceHeld[e - entries.Count], edges, component);
+                this.AddReadEdges(this.inferenceHeld[e - entries.Count], component);
             }
             else if (this.inferenceBindingIndex[entries[e].Binding] == e)
             {
-                this.DiscoverSources(entries[e], edges, component);
+                this.DiscoverSources(entries[e], component);
             }
 
             this.inferenceValueSourceRanges.Add((sources, this.inferenceValueSources.Count - sources));
@@ -1381,11 +1400,11 @@ public sealed partial class Binding
         this.ConnectValues();
     }
 
-    private void DiscoverSources(InferenceEntry entry, int edges, int component)
+    private void DiscoverSources(InferenceEntry entry, int component)
     {
         var batch = entry.Batch;
-        this.AddPartReads(batch, batch.Type.Declaration, edges, component);
-        this.AddPartReads(batch, entry.Path.Premises, edges, component);
+        this.AddPartReads(batch, batch.Type.Declaration, component);
+        this.AddPartReads(batch, entry.Path.Premises, component);
         for (var p = 0; p < batch.Paths.Count; p++)
         {
             var path = batch.Paths[p];
@@ -1406,14 +1425,14 @@ public sealed partial class Binding
                 if (requirement.BoundSymbol?.Type is not { } required || this.NamesIdentity(path.RootPath, required, entry.Identity.Symbol))
                 {
                     this.inferenceValueSources.Add((path, identity));
-                    this.AddCandidateReads(batch, path, identity, edges, component);
+                    this.AddCandidateReads(batch, path, identity, component);
                     source = true;
                 }
             }
 
             if (source)
             {
-                this.AddPartReads(batch, path.Premises, edges, component);
+                this.AddPartReads(batch, path.Premises, component);
             }
         }
     }
@@ -1473,91 +1492,102 @@ public sealed partial class Binding
     }
 
     // The reads of a source's candidates: the members of `batch` identification looks up for the requirement (RequirementCandidates).
-    private void AddCandidateReads(AssociatedInference batch, BoundConformancePath path, BoundRequirement requirement, int edges, int component)
+    private void AddCandidateReads(AssociatedInference batch, BoundConformancePath path, BoundRequirement requirement, int component)
     {
         var self = this.ConformanceSelf(path);
         for (var candidate = this.RequirementCandidates(path, requirement, self).Member; candidate is not null; candidate = candidate.Next)
         {
-            this.AddPartReads(batch, candidate.Declaration, edges, component);
+            this.AddPartReads(batch, candidate.Declaration, component);
         }
     }
 
     // The reads `batch`'s written Types make in the owning part `part` (MemberReads: a member, the declaration, a block's conditions).
-    private void AddPartReads(AssociatedInference batch, Koto? part, int edges, int component)
+    private void AddPartReads(AssociatedInference batch, Koto? part, int component)
     {
         for (var r = 0; r < batch.MemberReads.Count; r++)
         {
             if (ReferenceEquals(batch.MemberReads[r].Member, part))
             {
-                this.AddValueReads(batch.MemberReads[r], edges, component);
+                this.AddValueReads(batch.MemberReads[r], component);
             }
         }
     }
 
-    private void AddValueReads(WrittenRead read, int edges, int component)
+    private void AddValueReads(WrittenRead read, int component)
     {
         if (read.Read is HeldEntry held)
         {
-            this.AddHeldEdge(held, edges); // never value-dependent
+            this.AddHeldEdge(held); // never value-dependent
             return;
         }
 
         var batch = (AssociatedInference)read.Read;
         if (!read.Dependent)
         {
-            this.AddValueEdges(batch, read.Associated, edges, component);
+            this.AddValueEdges(batch, read.Associated, component);
             return;
         }
 
-        this.AddValueEdges(batch, null, edges, component);
+        this.AddValueEdges(batch, null, component);
         for (var i = 0; i < batch.Heads.Count; i++)
         {
             if (this.associatedInference.TryGetValue(batch.Heads[i], out var head))
             {
-                this.AddValueEdges(head, null, edges, component);
+                this.AddValueEdges(head, null, component);
             }
         }
 
-        this.AddReadEdges(batch, edges, component);
+        this.AddReadEdges(batch, component);
     }
 
     // A node's direct reads in the request (O-639 (e) A1c; a value-dependent read's batch and a held entry alike): every binding of each
     // batch it reads (Reach over-approximates), each entry of the request it reads.
-    private void AddReadEdges(InferenceNode node, int edges, int component)
+    private void AddReadEdges(InferenceNode node, int component)
     {
         foreach (var read in node.Reads)
         {
             if (read is AssociatedInference batch)
             {
-                this.AddValueEdges(batch, null, edges, component);
+                this.AddValueEdges(batch, null, component);
             }
             else
             {
-                this.AddHeldEdge((HeldEntry)read, edges);
+                this.AddHeldEdge((HeldEntry)read);
             }
         }
     }
 
-    private void AddHeldEdge(HeldEntry entry, int edges)
+    private void AddHeldEdge(HeldEntry entry)
     {
-        if (entry.RequestIndex >= 0 && this.inferenceEdges.IndexOf(entry.RequestIndex, edges) < 0)
+        if (entry.RequestIndex >= 0)
         {
-            this.inferenceEdges.Add(entry.RequestIndex);
+            this.AddEdge(entry.RequestIndex);
+        }
+    }
+
+    // An edge to the hold-space entry `x`, once per reading entry (inferenceReadVisit on inferenceValueVisit).
+    private void AddEdge(int x)
+    {
+        this.inferenceReadChecks++;
+        if (this.inferenceValueVisit[x] != this.inferenceReadVisit)
+        {
+            this.inferenceValueVisit[x] = this.inferenceReadVisit;
+            this.inferenceEdges.Add(x);
         }
     }
 
     // The bindings of `batch` the associated Type `associated` names (NamesBinding; every one for none) in the component under request,
     // as canonical entries, once each.
-    private void AddValueEdges(AssociatedInference batch, BindingSymbol? associated, int edges, int component)
+    private void AddValueEdges(AssociatedInference batch, BindingSymbol? associated, int component)
     {
         for (var x = batch.FirstEntry; batch.Component == component && x < batch.EntryEnd; x++)
         {
             var entry = this.inferenceBindings[x];
             var canonical = this.inferenceBindingIndex[entry.Binding];
             this.inferenceEqualities.Clear();
-            if ((associated is null || this.NamesBinding(entry.Path, associated, entry.Identity.Symbol)) && this.inferenceEdges.IndexOf(canonical, edges) < 0)
+            if (associated is null || this.NamesBinding(entry.Path, associated, entry.Identity.Symbol))
             {
-                this.inferenceEdges.Add(canonical);
+                this.AddEdge(canonical);
             }
         }
     }
