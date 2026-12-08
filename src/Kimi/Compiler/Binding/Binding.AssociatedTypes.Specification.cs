@@ -31,10 +31,10 @@ namespace Kimi.Compiler;
 //   Limited: a head's Open verdict resting on an own-selection read past PremiseClosureLimit, the caller's limit fact; its Error: the
 //   clause of a head's premise error an Open verdict rests on (HeadError, SPEC 8.8.2), the record the caller's judgment rests on; the own-selection
 //   reads the call made, which OuterSelection removes (ForgetReads) and a read's recursion copies.
-// - Invariants: a function of the declarations and the view; a path is selected only when its head selects it, not inherited and named by
-//   a reference without Type arguments until A3 (references with Type arguments); until A2b an inherited path is not selected and an
-//   inherited rival agrees only as one object (HeldAgreement's no-entry arm) and is excluded once Refuted (A1e); until A3 the rivals are
-//   one identity's paths; PathsAgree stays until A4. Each (projection, member) is read once per read in progress (its frame), and a
+// - Invariants: a function of the declarations and the view; a path is selected only when its head selects it (an inherited one only
+//   once its eligibility is Proven, HeadMatch) and named by a reference without Type arguments until A3 (references with Type
+//   arguments); an inherited rival is excluded once Refuted (A1e) and agrees as any pair (HeldAgreement); until A3 the rivals are one
+//   identity's paths; PathsAgree stays until A4. Each (projection, member) is read once per read in progress (its frame), and a
 //   record answers only in that frame; MatchHead's walk and Rests read only the records of their path's own head's pass (Walk); a rival
 //   path's or a nested gate's same-frame record reaches them as a walk copy, so they read the same records whichever reads were reused
 //   and whichever paths came first.
@@ -234,7 +234,7 @@ public sealed partial class Binding
         for (var i = 0; i < paths.Count; i++)
         {
             var path = paths[i];
-            if (path.InheritedFrom is not null || (this.pathReads[kinds + i].Kind & HeadMatchKind.Selected) == 0 ||
+            if ((this.pathReads[kinds + i].Kind & HeadMatchKind.Selected) == 0 ||
                 this.AssociatedInPath(path, member, associated, qualifier, path.Scope, QuerySite.Nested) is not { } selected)
             {
                 continue; // not selected (its head does not match the node)
@@ -390,18 +390,20 @@ public sealed partial class Binding
     // member's), its bound reference at the member's instance (ConformanceInstance) and its head scope (HeadScope(path.Scope): its Owner, the
     // Type declaration, is the binder; its facts), then the head's own conditions (HeadConditions), then its premise error (HeadError: a
     // failed premise is Error, 8.8.2, 8.3.2, so the head is never Selected, nor Excluded by it; Error, read as Limited is, OpenOn). An
-    // inherited path's scope holds its declared path's conditions at its declared Self. First (O-639 (e) A1e) an inherited path's eligibility:
-    // - Refuted excludes. Proven, Unknown and Error count: an Invalid path is never evidence that a conformance does not apply (8.3.2).
+    // inherited path's scope holds its declared path's conditions at its declared Self. First (O-639 (e) A1e, A2) an inherited path's
+    // eligibility, read once per (node, path):
+    // - Proven is a condition of Selected (8.6.2: the base's conformance applies to the heir). Refuted excludes. Unknown and Error count
+    //   and never select: an Invalid path is never evidence that a conformance does not apply (8.3.2).
     // - Unpublished (EligibilityUnpublished) sets `pending`, the reader's table Provisional (W7).
     // - A verification that re-enters the reading table's build reads it as answering nothing (Unknown, which counts).
     // - The head scope is filled before the walk, because MayUnify's substitution is shared scratch.
     private HeadMatchKind HeadMatch(BoundConformancePath path, in OwnRead read, ref bool pending)
     {
-        var refuted = false;
+        var eligibility = ConstraintProof.Proven; // a declared path's: its head alone
         if (path.InheritedFrom is not null)
         {
             pending |= this.EligibilityUnpublished(path);
-            refuted = this.VerifyConformance(path) == ConstraintProof.Refuted;
+            eligibility = this.VerifyConformance(path);
         }
 
         var head = this.HeadScope(path.Scope); // filled before the walk: MayUnify's substitution is shared scratch
@@ -409,8 +411,9 @@ public sealed partial class Binding
         var self = this.SubstituteStoredOrigins(this.SelfType(path.Type), member.Symbol!.Declaration, (BoundOrigin[])member.OriginArguments);
         var kind = this.MatchHead(self, head, this.ConformanceInstance(this.ContractReferenceType(path.Contract), member), in read, ref pending);
         kind = this.HeadConditions(head, member, read.Classes, kind, ref pending);
+        kind = eligibility == ConstraintProof.Proven ? kind : kind & ~HeadMatchKind.Selected;
         kind = head.Constraints!.HeadError is null ? kind : (kind & ~HeadMatchKind.Selected) | HeadMatchKind.Error;
-        return refuted ? kind | HeadMatchKind.Excluded : kind;
+        return eligibility == ConstraintProof.Refuted ? kind | HeadMatchKind.Excluded : kind;
     }
 
     // SPEC 8.2.3 Projections (revised (4)), 8.3.4, 15.6.5 (O-639 (e) A2): a head's own conditions applied to its match `kind`, each in the

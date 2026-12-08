@@ -253,7 +253,11 @@ public sealed partial class Binding
                     return ConstraintProof.Unknown; // An early Unknown: every later part reads the path's bindings.
                 }
 
-                path.AssociatedStorage[associated] = this.StoredBinding(path, associated, binding);
+                if (this.StoredBinding(path, associated, binding) is { } stored)
+                {
+                    path.AssociatedStorage[associated] = stored;
+                }
+
                 if (!this.TypeAccessCovers(binding, path.Type, path.Contract))
                 {
                     return ConstraintProof.Refuted;

@@ -48,11 +48,6 @@ public sealed partial class Binding
     private static BindingSymbol ProjectionEvidence(BindingSymbol associated, BindingSymbol? reference, BindingSymbol? qualifier)
         => qualifier ?? reference ?? associated.Scope.Owner.BoundSymbol!;
 
-    // SPEC 8.5.1, 8.5.5 (O-639 (e) U3, A1a): the one test of whether a path stores its specified bindings as written, Types of its head
-    // scope (StoredBinding); an inherited path stores them as resolved until A2, which removes this member with StoredBinding's exception.
-    // Readers: StoredBinding and ContractAgreement's agreement checks (a written pair compares in its joint head scope).
-    private static bool StoresWritten(BoundConformancePath path) => path.InheritedFrom is null;
-
     // SPEC 8.5.1 Qualification, 8.4.3: the Contract a Contract's selector names is a proper ancestor (a Contract's conformances are itself
     // and its ancestors, and it is not its own ancestor). A struct's or an enum's selector names the conformances it declares and their
     // ancestors One with it in the Type head (8.6.2; QualifiedSet, O-639 (e) A1b).
@@ -1097,9 +1092,10 @@ public sealed partial class Binding
                 // The conformance is the site of a Type its associated binding would form past the height limit (Binding.TypeHeight.cs), the
                 // stored written Type's included (O-639 (e) U3).
                 var frame = this.BeginConsultation(path.Declaration);
-                if (this.ResolveAssociated(path, associated).Type is { } result && !this.PendingAssociatedType(result))
+                if (this.ResolveAssociated(path, associated).Type is { } result && !this.PendingAssociatedType(result) &&
+                    this.StoredBinding(path, associated, result) is { } stored)
                 {
-                    path.AssociatedStorage[associated] = this.StoredBinding(path, associated, result);
+                    path.AssociatedStorage[associated] = stored;
                 }
 
                 this.EndConsultation(path.Declaration, frame);
@@ -1313,7 +1309,8 @@ public sealed partial class Binding
     // with that binding on the base clause's instance. Each source's identity the base clause substitutes to `identity` is read
     // (ResolveAssociated): agreeing sources give the first source (the Type as last read), no such identity gives none, and a source with
     // no Type, one the base clause substitutes none for, or one that disagrees gives none, its outcome with no Type in `refusal`. The one
-    // owner of which source and which original identity: the path-level ResolveAssociated reads it, and so does the inline walk's heir node.
+    // owner of which source and which original identity: the path-level ResolveAssociated reads it, and so do WrittenBinding (the first
+    // source's binding as stored, O-639 (e) A2) and the inline walk's heir node.
     private (BoundConformancePath Source, BoundRequirement Original, BoundType Type)? InheritedBindingSource(BoundConformancePath path, BoundRequirement identity, out ProjectionOutcome? refusal)
     {
         (BoundConformancePath Source, BoundRequirement Original, BoundType Type)? agreed = null;
@@ -1369,7 +1366,7 @@ public sealed partial class Binding
     }
 
     // The first candidate of a conformance's binding of `associated` (the identity atom it is formed from), or null.
-    // Not AssociatedBinding.Specification: possibly a Contract's identity Constraint, a conformance-scope read until O-639 (e) A2 and A4.
+    // Not AssociatedBinding.Specification: possibly a Contract's identity Constraint, a conformance-scope read until O-639 (e) A4.
     private BoundType? SpecifiedBinding(BoundConformancePath path, BoundRequirement associated)
         => this.AssociatedBindingOf(path.RootPath, associated) is { Candidates.Count: > 0 } binding ? binding.Candidates[0] : null;
 
@@ -1378,33 +1375,54 @@ public sealed partial class Binding
     // path's head scope: its specification, else its first candidate, an identity Constraint of the Contract or an ancestor, with the
     // Contract's Self and bound reference substituted and nothing normalized. An inferred binding (an inference hole, InferenceHole's
     // answer) is stored as its published value, the fixed head-scope representative (binding.Inferred; O-639 (e) AD); a binding held
-    // clauses name, the held arm's atom as written, and an inherited path's (until A2) are stored as resolved. Its callers hold the
-    // conformance's frame (a consultation frame or a query site), the site of a height refusal of the written image (Binding.TypeHeight.cs).
-    // The agreement checks compare written stored Types in the pair's joint head scope (AssociatedTypesAgree) and a pair with an inherited
-    // path's in their overlap scope (SameResolvedAssociated, until A2); the selection reads FormedBinding, and CheckConformance's access test
-    // reads the binding in the conformance scope. Precondition (the inferred arm's `Inferred!`): the callers
+    // clauses name, the held arm's atom as written, is stored as resolved. An inherited path's is WrittenBinding's alone, its source's
+    // binding at the base clause's instance, and none where that has no Type: a refused instance is no ground, never the resolved Type
+    // (O-639 (e) A2; DECISIONS R7-M253). Its callers hold the conformance's frame (a consultation frame or a query site), the site of a
+    // height refusal of the written image (Binding.TypeHeight.cs), and store only a Type. The agreement checks compare the stored Types in
+    // the pair's joint head scope (AssociatedTypesAgree); the selection reads FormedBinding, and CheckConformance's access test reads the
+    // binding in the conformance scope. Precondition (the inferred arm's `Inferred!`): the callers
     // store only a Type answer of ResolveAssociated (`resolved`), and an inference hole's binding is stored only after its component's
     // request (PrepareAssociatedInference; PrepareAssociatedBindings runs before readiness, where a hole answers none, and an inherited
     // path is no hole), where ResolveAssociated answers a Type for it only from its published arm, so an inference hole's binding has
     // Inferred here.
-    private BoundType StoredBinding(BoundConformancePath path, BoundRequirement associated, BoundType resolved)
-        => this.WrittenBinding(path, associated) ?? (this.InferenceHole(path, associated) ? this.AssociatedBindingOf(path.RootPath, associated)!.Inferred! : resolved);
+    private BoundType? StoredBinding(BoundConformancePath path, BoundRequirement associated, BoundType resolved)
+    {
+        var written = this.WrittenBinding(path, associated);
+        if (written is not null || path.InheritedFrom is not null)
+        {
+            return written;
+        }
 
-    // StoredBinding's written arm: the binding as written for a path that stores it so, else null (an inferred binding, a binding held
-    // clauses name and an inherited path's until A2). Discovery's agreement entries walk it (no binding read: it substitutes, never normalizes).
+        return this.InferenceHole(path, associated) ? this.AssociatedBindingOf(path.RootPath, associated)!.Inferred! : resolved;
+    }
+
+    // StoredBinding's written arm, the one inherited arm of its readers (StoredBinding, HeadBinding): a declared path's binding as written
+    // where it has candidates, else null (an inferred binding, a binding held clauses name); an inherited path's, its source's binding
+    // (HeadBinding; the source and original identity InheritedBindingSource's walk gives) at the base clause's instance (SPEC 8.6.2: the
+    // base's binding), null where it gives none or the instance is refused (StoredType, at its caller's frame: a writer's for storage).
+    // Discovery's agreement entries walk a declared path's (no binding read: it substitutes, never normalizes) and read an inherited path's
+    // sources by name (BindingSources).
     private BoundType? WrittenBinding(BoundConformancePath path, BoundRequirement associated)
     {
+        if (path.InheritedFrom is not null)
+        {
+            return this.InheritedBindingSource(path, associated, out _) is { } source && this.HeadBinding(source.Source, source.Original) is { } binding
+                ? this.StoredType(binding, path.InheritedBase!)
+                : null;
+        }
+
         var root = path.RootPath;
-        return StoresWritten(path) && this.AssociatedBindingOf(root, associated) is { Candidates.Count: > 0 } binding
-            ? this.ContractType(binding.Specification ?? binding.Candidates[0], root.Scope, this.ConformanceSelf(root), normalize: false)
+        return this.AssociatedBindingOf(root, associated) is { Candidates.Count: > 0 } written
+            ? this.ContractType(written.Specification ?? written.Candidates[0], root.Scope, this.ConformanceSelf(root), normalize: false)
             : null;
     }
 
     // SPEC 8.9.2 (14b), 8.2.3 Projections as revised (4), 8.3.3 Finality (O-639 (e) A1c, A2; DECISIONS R7-M<c>): `path`'s binding of
     // `associated` as a Type of its head scope in the open view: what StoredBinding stores, read now. Readers: the pair's joint head and its
-    // agreement (JointHeadScope, AssociatedTypesAgree). Its arms: the stored Type; else WrittenBinding's, whose own test (`Candidates.Count >
-    // 0` on a path that stores as written) is the Written basis (BindingBasisOf); else the binding as formed (FormedBinding), what
-    // StoredBinding stores for every other basis. A binding naming an inferred value is stored only when the pass's requests end
+    // agreement (JointHeadScope, AssociatedTypesAgree), and WrittenBinding for an heir's source. Its arms: the stored Type; else
+    // WrittenBinding's, whose own test (`Candidates.Count > 0`) is a declared path's Written basis (BindingBasisOf), and an inherited path's
+    // only arm (null: held, or a refused instance; never the formed Type); else the binding as formed (FormedBinding), what StoredBinding
+    // stores for every other basis. A binding naming an inferred value is stored only when the pass's requests end
     // (PrepareAssociatedInference; a pending result is not stored), so the stored Type, interned, is the same object as the read, and
     // storage only saves it. It reads a written binding whose formation fails (its path is unverified). Null while the read has no Type (an
     // inferred binding held or not inferred): not decided.
@@ -1415,7 +1433,13 @@ public sealed partial class Binding
             return stored;
         }
 
-        return this.WrittenBinding(path, associated) ?? this.FormedBinding(path, associated);
+        var written = this.WrittenBinding(path, associated);
+        if (written is not null || path.InheritedFrom is not null)
+        {
+            return written;
+        }
+
+        return this.FormedBinding(path, associated);
     }
 
     // SPEC 8.6.3, 8.6.1 Finality (O-639 (e) A2; DECISIONS R7-M<c>): `path`'s binding of `associated` as formed where written, whatever reads
