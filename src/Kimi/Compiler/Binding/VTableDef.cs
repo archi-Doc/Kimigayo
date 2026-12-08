@@ -41,7 +41,7 @@ internal sealed class VTableDef
     internal static VTableDef? Of(BindingSymbol structure) => structure.Adt?.VTable is { Resolved: true, Originals.Length: > 0 } table ? table : null;
 
     // The struct that declares a function (F 4.2's consumer rule): the owner of the table its slot is in.
-    internal static BindingSymbol? Owner(BindingSymbol function) => function.Scope.Owner.BoundSymbol;
+    internal static BindingSymbol? Owner(BindingSymbol function) => HirTables.Symbol(function.Scope.Owner);
 
     // The slot of an original, or -1 when its owner has no table.
     internal static int Slot(BindingSymbol original)

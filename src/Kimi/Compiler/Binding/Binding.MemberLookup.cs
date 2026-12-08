@@ -70,7 +70,7 @@ public sealed partial class Binding
     // against it, read that failure (G1141-13).
     private bool ValidateBaseDeclaration(StructKoto structure)
     {
-        var symbol = structure.BoundSymbol!;
+        var symbol = HirTables.Symbol(structure)!;
         if (this.inheritanceStates.TryGetValue(symbol, out var state))
         {
             return state == 2;
@@ -83,8 +83,8 @@ public sealed partial class Binding
         {
             var type = this.BindType(syntax, scope);
             var parent = type is { Kind: BoundTypeKind.Nominal or BoundTypeKind.Constructed, Symbol.Declaration: StructKoto declaration } ? declaration : null;
-            valid = type is not null && syntax.BindingState != BindingState.Invalid && this.RecordedFailure(syntax) == BindingFailure.None;
-            if (valid && (parent is null || (parent.Modifier & ModifierKind.Open) == 0 || !this.Accessible(parent.BoundSymbol!, scope) || !this.TypeAccessCovers(type!, symbol, symbol)))
+            valid = type is not null && HirTables.State(syntax) != BindingState.Invalid && this.RecordedFailure(syntax) == BindingFailure.None;
+            if (valid && (parent is null || (parent.Modifier & ModifierKind.Open) == 0 || !this.Accessible(HirTables.Symbol(parent)!, scope) || !this.TypeAccessCovers(type!, symbol, symbol)))
             {
                 this.Record(syntax, BindingFailure.InvalidTypeFormation, parent is null ? [] : [new(ProblemFactKind.Related, this.FactSite(parent), 0)]);
                 valid = false;
@@ -92,7 +92,7 @@ public sealed partial class Binding
 
             if (parent is not null && !this.ValidateBaseDeclaration(parent))
             {
-                if (this.inheritanceStates[parent.BoundSymbol!] == 1)
+                if (this.inheritanceStates[HirTables.Symbol(parent)!] == 1)
                 {
                     this.RecordNumbered(syntax, BindingFailure.InvalidTypeFormation, []);
                 }
@@ -110,14 +110,14 @@ public sealed partial class Binding
                 this.ReadForFailure(structure, syntax); // The struct's read, which its readers' Node-row walks follow (R7-E5 c2-rw).
                 this.Record(structure, BindingFailure.InvalidTypeFormation, this.FailedInput(syntax) is { } input ? [input] : []);
             }
-            else if (structure.BindingState != BindingState.Invalid && !this.ValidateInheritedNames(structure, type!, scope))
+            else if (HirTables.State(structure) != BindingState.Invalid && !this.ValidateInheritedNames(structure, type!, scope))
             {
                 valid = false;
             }
         }
 
         // An earlier rejection prevents use of the declaration; it does not fail a base rule.
-        var available = valid && structure.BindingState != BindingState.Invalid;
+        var available = valid && HirTables.State(structure) != BindingState.Invalid;
         this.inheritanceStates[symbol] = available ? (byte)2 : (byte)3;
         return available;
     }
@@ -127,7 +127,7 @@ public sealed partial class Binding
     // Decided at the projection from its subject's declaration chain, which stops at the struct, so never from the clause's progress.
     private bool ProjectsThroughItsOwnClause(Koto projection, BoundType subject, BindingScope scope)
     {
-        if (scope.Owner is not StructKoto { BaseClause: { } clause, BoundSymbol: { } own } || !IsWithin(projection, clause) || subject.Symbol is not { } start)
+        if (scope.Owner is not StructKoto { BaseClause: { } clause } structure || HirTables.Symbol(structure) is not { } own || !IsWithin(projection, clause) || subject.Symbol is not { } start)
         {
             return false;
         }
@@ -181,7 +181,7 @@ public sealed partial class Binding
             // Names reserve the declaration layer regardless of signatures or conditions.
             // The original derived receiver supplies protected access, including Properties.
             // SPEC 6.2.2: the later is the member, related to the inherited one; the struct's failure as above.
-            if (this.LookupMember(baseType, entry.Key, scope, LookupRole.Value, this.SelfType(structure.BoundSymbol!)).Member is { } inherited)
+            if (this.LookupMember(baseType, entry.Key, scope, LookupRole.Value, this.SelfType(HirTables.Symbol(structure)!)).Member is { } inherited)
             {
                 this.RecordNumbered(member.Declaration, BindingFailure.Duplicate, [new(ProblemFactKind.Related, this.FactSite(inherited.Declaration), 0)]);
                 this.Fail(structure, BindingFailure.Duplicate);
@@ -454,7 +454,7 @@ public sealed partial class Binding
         }
 
         // Each side's verdict is its path's (TypePathFailure, ValuePathFailure), which PickReading reads too.
-        var failure = typeMember is not null ? this.TypePathFailure(typeSide, scope, out _) : this.ValuePathFailure(valueSide, member, member.Left.BoundType, scope);
+        var failure = typeMember is not null ? this.TypePathFailure(typeSide, scope, out _) : this.ValuePathFailure(valueSide, member, HirTables.TypeOf(member.Left), scope);
         if (failure == BindingFailure.QualificationRequired)
         {
             // SPEC 9.6 ¶2 (F's N1c rulings 38, 41, 44; O-569 (a)): a member its path cannot use, an instance member a Type path reaches (no
@@ -535,13 +535,13 @@ public sealed partial class Binding
             return false;
         }
 
-        var qualifier = written.Declaration.BoundSymbol ?? written;
+        var qualifier = HirTables.Symbol(written.Declaration) ?? written;
         var bounds = declaring.ConstraintNodes;
         for (var i = 0; i < bounds.Count; i++)
         {
             this.unreadIdentityWork++;
             if (HirTables.Constraint(bounds[i]) is { Kind: ConstraintKind.Contract, Subject.Symbol: { } boundSubject, Contract: { Contract: { } shape } refined } &&
-                ReferenceEquals(boundSubject, subject) && refined.Declaration.BoundSymbol is { } child && !ReferenceEquals(child, qualifier) &&
+                ReferenceEquals(boundSubject, subject) && HirTables.Symbol(refined.Declaration) is { } child && !ReferenceEquals(child, qualifier) &&
                 IsRefinement(child, qualifier) && this.SuppliesIdentity(shape, self, associated, scope, ref restsOn))
             {
                 restsOn = null;
@@ -631,10 +631,10 @@ public sealed partial class Binding
 
             // A clause not ready is not bound here; the walk reaching a clause under binding is the cycle BindType reports (SPEC 9.5).
             var next = this.DirectBase(structure);
-            var baseType = syntax.BoundType ?? (next is not null ? this.knownBases.GetValueOrDefault(structure) ?? this.BindType(syntax, scope) : this.resolvingTypes.Contains(syntax) ? this.BindType(syntax, scope) : null);
+            var baseType = HirTables.TypeOf(syntax) ?? (next is not null ? this.knownBases.GetValueOrDefault(structure) ?? this.BindType(syntax, scope) : this.resolvingTypes.Contains(syntax) ? this.BindType(syntax, scope) : null);
             if (baseType is null || this.KeptType(baseType, layer) is not { } substituted)
             {
-                if (syntax.BindingState != BindingState.Unvisited)
+                if (HirTables.State(syntax) != BindingState.Unvisited)
                 {
                     this.Consulted(syntax); // A clause not read yet has no failure to rest on.
                 }

@@ -237,6 +237,7 @@ public sealed partial class Binding
         conformance.PropertyWitnessMap.Clear();
         var completed = false;
         var recorded = false; // an ancestor path of the clause recorded in this check (FailClause)
+        var refuted = false; // a part judged here answered Refuted, a failed requirement with no record of its own (Part, RecordRefuted)
         try
         {
             var shape = conformance.Contract.Contract!;
@@ -272,10 +273,11 @@ public sealed partial class Binding
             if (IntrinsicContract.Of(conformance.Contract.Intrinsic).Judged)
             {
                 // SPEC 8.7.1: the judgment of `Self is K`, as a Contract clause is proven; a declared Copy is validated where it opts in.
-                var intrinsicProof = CombineProof(proof, this.RequestCapability(self, conformance.Contract, scope, conformance.Use), true);
+                var intrinsicProof = Part(proof, this.RequestCapability(self, conformance.Contract, scope, conformance.Use));
                 conformance.Completed(intrinsicProof, null);
                 if (conformance.Invalid)
                 {
+                    RecordRefuted();
                     FailClause(conformance);
                 }
 
@@ -396,7 +398,7 @@ public sealed partial class Binding
                         ancestorProofs[i] = this.VerifyConformance(ancestorPath, prerequisites);
                         this.FailAncestorLimit(ancestor, ancestorProofs[i], this.TakeOwnLimit(outer));
                         recorded |= ancestorPath.Invalid;
-                        proof = CombineProof(proof, ancestorProofs[i], true);
+                        proof = Part(proof, ancestorProofs[i]);
                     }
                 }
                 finally
@@ -417,7 +419,7 @@ public sealed partial class Binding
 
                 var associated = this.AssociatedIdentity(shape.ClauseStorage[i].Left.BoundType, shape.Symbol);
                 var clauseScope = this.AssociatedFormationScope(conformance, associated, scope);
-                proof = CombineProof(proof, this.ProveRequirement(constraint, clauseScope, self, conformance.Use), true);
+                proof = Part(proof, this.ProveRequirement(constraint, clauseScope, self, conformance.Use));
             }
 
             var container = (DeclarationContainerKoto)conformance.Type.Declaration;
@@ -436,7 +438,7 @@ public sealed partial class Binding
                         if (HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(clause.Left.BoundType) is { } identity && this.IsPathAssociated(conformance, identity))
                         {
                             var clauseScope = this.AssociatedFormationScope(conformance, identity, scope);
-                            proof = CombineProof(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use), true);
+                            proof = Part(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
                         }
                     }
                 }
@@ -444,10 +446,12 @@ public sealed partial class Binding
 
             for (var i = 0; i < container.Members.Count; i++)
             {
-                // SPEC 8.5.1 (O-639 (e) A1b; recheck R2): a held clause is the specification, and the obligation, of the bindings its
-                // grouping names (HeldNames; ResolveAssociated's held arm), never of its bind-time projection's identity alone.
+                // SPEC 8.5.1, 8.3.3 Finality (O-639 (e) A1b): a held clause is the specification, and the obligation, of the bindings its
+                // grouping names (HeldNames; ResolveAssociated's held arm), never of its bind-time projection's identity alone; while its
+                // grouping waits the check is Unknown, verified again at its next read.
+                var waiting = false;
                 if (container.Members[i] is IsKoto { IsAssociatedConstraint: true } clause && HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(clause.Left.BoundType) is { } identity &&
-                    (this.HeldClauseOf(conformance.Type, clause) is { } heldClause ? this.HeldNames(heldClause, conformance) : this.IsPathAssociated(conformance, identity)))
+                    (this.HeldClauseOf(conformance.Type, clause) is { } heldClause ? this.HeldNames(heldClause, conformance, out waiting) : this.IsPathAssociated(conformance, identity)))
                 {
                     if (clause.BindingState == BindingState.Invalid)
                     {
@@ -456,7 +460,11 @@ public sealed partial class Binding
                     }
 
                     var clauseScope = this.AssociatedFormationScope(conformance, identity, scope);
-                    proof = CombineProof(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use), true);
+                    proof = Part(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
+                }
+                else if (waiting)
+                {
+                    proof = CombineProof(proof, ConstraintProof.Unknown, true);
                 }
             }
 
@@ -573,6 +581,7 @@ public sealed partial class Binding
             conformance.Completed(proof, kept);
             if (conformance.Invalid || recorded)
             {
+                RecordRefuted();
                 FailClause(conformance);
             }
 
@@ -595,6 +604,29 @@ public sealed partial class Binding
             conformance.Invalid = true;
             this.RecordNumbered(conformance.Use, failure, facts);
             return ConstraintProof.Error;
+        }
+
+        // A part's verdict folded into the check's (CombineProof); a Refuted one is noted for RecordRefuted.
+        ConstraintProof Part(ConstraintProof verdict, ConstraintProof part)
+        {
+            refuted |= part == ConstraintProof.Refuted;
+            return CombineProof(verdict, part, true);
+        }
+
+        // SPEC 8.6.1, 23.1.2 (O-639 (e) S1 C1): a check that recorded a part of its clause records, beside it, the parts that answered Refuted (an
+        // intrinsic ancestor such as Copy, SPEC 8.7.1; a Contract clause or a specification, 8.5.1), each an independent failed requirement: the
+        // clause's verdict record they would have had (RequireConstraint's Refuted arm: the one mapping and the constraint record's inputs), since the
+        // Error of the check's records absorbs them (CombineProof, E > R) and the final run's guard reads the failed clause. Fact-less, so they are one
+        // record at the use, as that verdict record grouped them. A check that recorded nothing leaves them to its verdict, as before. The gate is a
+        // local patch (AGENTS), kept until R7-E5 rw-id's later step (rule W improvement (1)): the check records every failed part with its
+        // proposition, ungated, and the clause's verdict record is retired for conformance clauses.
+        void RecordRefuted()
+        {
+            if (refuted)
+            {
+                var failure = ConstraintFailureOf(ConstraintProof.Refuted);
+                this.RecordNumbered(conformance.Use, failure, this.ConstraintInputs(conformance.Use, failure, []));
+            }
         }
 
         // SPEC 23.1.2: the conformance rests on a specification that did not bind or failed. It may fail only later, as its formation

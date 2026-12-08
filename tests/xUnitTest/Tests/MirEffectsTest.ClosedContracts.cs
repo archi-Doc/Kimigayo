@@ -56,7 +56,7 @@ public sealed partial class MirEffectsTest
             for (var view = 0L; view < MirCases.Count(body); view++)
             {
                 var atoms = effects.Items(body, view, out var classes).ToArray();
-                if (classes != 0 || !atoms.All(x => x.Kind == MirEffects.Drop && c.Types.Copies(implementation).Copy(x.Type)))
+                if (classes != 0 || !atoms.All(x => x.Kind == MirEffects.Drop && c.Types.Copies(implementation).Copy(x.Type!)))
                 {
                     effectful.Add($"{Self(implementation)} view {view}: classes {classes}, atoms {atoms.Length}");
                 }

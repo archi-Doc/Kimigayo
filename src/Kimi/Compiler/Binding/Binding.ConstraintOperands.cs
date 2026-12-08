@@ -25,8 +25,8 @@ public sealed partial class Binding
     {
         for (Koto? node = declaration; node is not null; node = node.Parent)
         {
-            if ((node is StructKoto or EnumKoto or ContractKoto && node.BindingState == BindingState.Unresolved) ||
-                node is ContractKoto { BoundSymbol.Contract.HasUnresolvedParents: true })
+            if ((node is StructKoto or EnumKoto or ContractKoto && HirTables.State(node) == BindingState.Unresolved) ||
+                (node is ContractKoto contract && HirTables.Symbol(contract) is { Contract.HasUnresolvedParents: true }))
             {
                 return true;
             }
@@ -99,7 +99,7 @@ public sealed partial class Binding
     {
         for (var i = 0; CallPlan.Called(this, node, i) is { } called; i++)
         {
-            if ((this.InvalidDeclarationContextCause(called) ?? (called.BindingState == BindingState.Unresolved && this.HasFailureCauses(called) ? called : null)) is { } cause)
+            if ((this.InvalidDeclarationContextCause(called) ?? (HirTables.State(called) == BindingState.Unresolved && this.HasFailureCauses(called) ? called : null)) is { } cause)
             {
                 return cause;
             }
@@ -116,7 +116,7 @@ public sealed partial class Binding
     // a conformance's Contract (ResolveConformance's three arms; uses of a failed Contract rest on its record, RecursiveContractTest's
     // `Missing is Copy` rows) and a called implementation or accessor (ProjectedReceiverProof; uses of a failed declaration rest).
     private bool DeclarationFailed(Koto declaration)
-        => declaration.BindingState == BindingState.Invalid && !ReferenceEquals(declaration, this.validationStep);
+        => HirTables.State(declaration) == BindingState.Invalid && !ReferenceEquals(declaration, this.validationStep);
 
     private Koto? InvalidDeclarationCause(Koto declaration)
     {
@@ -279,7 +279,7 @@ public sealed partial class Binding
     {
         if (type.Symbol is { } symbol && this.FailedDeclarationContext(symbol.Declaration) is { } context)
         {
-            return this.InvalidDeclarationCause(context) is { BindingState: BindingState.Invalid } cause ? cause : context;
+            return this.InvalidDeclarationCause(context) is { } cause && HirTables.State(cause) == BindingState.Invalid ? cause : context;
         }
 
         for (var i = 0; i < type.Components.Count; i++)

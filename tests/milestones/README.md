@@ -9,7 +9,7 @@ The numbering is not a claim that every feature first appears at its own milesto
 This README owns the program catalog, expected output and source/native status.
 [PLAN](../../docs/dev/PLAN.md) owns active scope, completion conditions and next actions;
 [STATUS](../../docs/STATUS.md) owns compiler support boundaries;
-[PLAN_HISTORY](../../docs/dev/PLAN_HISTORY.md) and verification artifacts retain run history.
+[PLAN_HISTORY](../../docs/archive/PLAN_HISTORY.md) and verification artifacts retain run history.
 
 ## Implementation order
 
@@ -116,7 +116,7 @@ any explicitly recorded owner decision. The pending diagnostic baselines remain 
 | 34 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Owner completion with recorded gaps; G10/G65/G75/G78 and STATUS retain the remaining boundaries. |
 | 35 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Integrated workload; `WorkloadCostTest` retains allocation and scaling checks. |
 | 36 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Non-Copy setter, borrowed getter, standard witness and consuming function; SPEC §11.3. |
-| 37 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Arithmetic completion is recorded in [PLAN_HISTORY](../../docs/dev/PLAN_HISTORY.md#arithmetic-completion); G10/G83 and native 128-bit division remain separate limits. |
+| 37 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Arithmetic completion is recorded in [PLAN_HISTORY](../../docs/archive/PLAN_HISTORY.md#arithmetic-completion); G10/G83 and native 128-bit division remain separate limits. |
 | 38 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | IN_PROGRESS | O0/O2 target passes; exclusive receiver projections belong to OCC-X. Completion review remains with the owner. |
 | 39 | YES | FAIL | FAIL (prior native probe) | NOT_RUN | IN_PROGRESS | Binding: `UnresolvedBinding_Kd` at `view.extra`; flow refinement remains incomplete. |
 | 40 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | IN_PROGRESS | Original-source O0/O2 passes; U7 defects and completion audit remain in PLAN's [U7 row](../../docs/dev/PLAN.md#shared-object-track-alternating-sessions). |

@@ -436,17 +436,20 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.CheckVirtualOverrideSignature(function, slot);
+            var resultHeld = this.CheckVirtualOverrideSignature(function, slot);
 
-            // Transitional, R7-E5 (D-924; B's B2 ruling): the Origin completion compares the slot's Types as formed for the derived instance
-            // through the override's inherited premises (BindContractType: MemberType, then ContractType in the override's scope), which a
-            // refuted or Error premise above may have formed, so it runs at an override with no earlier failure, as the slot's first
-            // failure keeps it, until R7-E5's per-problem inputs (probes s3, s6).
-            if (function.BindingFailure == BindingFailure.None && !this.CompleteImplementationOrigins(function, slot.Original, [], [], out var incompatible, slot.DeclaringType, self))
+            // SPEC 6.4.2 (3), 23.1.2 (rule W; R7-E5 c2-decl): the completion reads the slot's Types formed through the override's inherited
+            // premises (s4's form) and the two results the signature check compared, whose Origins it pairs by position. Over a failed
+            // premise or a failed result comparison (resultHeld) it records nothing, a same-node input (s4, x2t, x2o). Kept limits: Origin
+            // binders it compared without reading that premise (s3, s6) stay unrecorded, as the declared result the signature check compares
+            // (s1, x2), until c4-node's named reads; beside the override's own result mismatch its other comparisons (binders, inputs,
+            // clauses) stay unrecorded, as on dev, until it pairs Origins only within equal layers. Any other failure of the override is no
+            // input of it (s3o).
+            if (resultHeld && !this.HoldsFailedPremise(function) && !this.CompleteImplementationOrigins(function, slot.Original, [], [], out var incompatible, slot.DeclaringType, self))
             {
                 if (incompatible is { } contract)
                 {
-                    this.RecordOrigin(function, new(null, contract));
+                    this.RecordOrigin(function, new(null, contract)); // A located Origin difference: its own requirement.
                 }
                 else
                 {
@@ -457,6 +460,12 @@ public sealed partial class Binding
 
         this.FillVTables();
     }
+
+    // SPEC 6.4.3, 8.2.3, 23.1.2 (R7-E5 c2-decl): whether the override's body environment, its inherited premises, holds a failed premise:
+    // any FailPremise writer's (FailRefuted's Refuted or Error premise, a contradiction's, an expansion's), each the override's own
+    // declaration error, which the two checks reading the slot's Types formed through those premises read as a same-node input.
+    private bool HoldsFailedPremise(FunctionKoto function)
+        => this.scopes[function].ImplementationPremises?.Constraints is { FailedPremises.Count: > 0 };
 
     private void PrepareVirtualOverridePremises(FunctionKoto function, VirtualSlot slot)
     {
@@ -601,9 +610,9 @@ public sealed partial class Binding
     private bool SameOverrideType(BoundType slot, BoundType actual, Koto slotBinder, Koto actualBinder, FunctionKoto implementation)
         => SignatureEquals(this.CallableContractType(slot, this.scopes[implementation]), this.CallableContractType(actual, this.scopes[implementation]), slotBinder, actualBinder);
 
-    // SPEC 6.4.2 (3), 6.4.4: the override's external names and result against its slot's. The names are the two declarations' own, so a
-    // name record stands beside any earlier failure of the override (probes x1, s2, s5n).
-    private void CheckVirtualOverrideSignature(FunctionKoto implementation, VirtualSlot slot)
+    // SPEC 6.4.1's table, 6.4.2 (3): the override's external names and result against its slot's, two requirements, each recorded beside
+    // the other. True unless the result comparison failed, the verdict the Origin completion reads (SettleVirtualOverridePremises).
+    private bool CheckVirtualOverrideSignature(FunctionKoto implementation, VirtualSlot slot)
     {
         var original = slot.Original;
         for (var i = 0; i < original.Parameters.Count; i++)
@@ -613,7 +622,7 @@ public sealed partial class Binding
                 var facts = this.OverrideFacts(implementation, OverrideFailureCause.ExternalName, original);
                 facts.Add(LocatedFact(implementation, implementation.Parameters[i].ExternalNameSpan));
                 this.RecordOverride(implementation, BindingFailure.OverrideContractMismatch, facts);
-                return;
+                break;
             }
         }
 
@@ -622,23 +631,25 @@ public sealed partial class Binding
         if (overridden.Result is { } required && declared.Result is { } actual && this.MemberType(required, slot.DeclaringType) is { } bound &&
             !this.SameOverrideType(bound, actual, overridden.Binder, declared.Binder, implementation))
         {
-            // Transitional, R7-E5 (D-924; B's B2 ruling): the slot's result is formed for the derived instance through the override's
-            // inherited premises (`T.(First).Element` under a refuted `Plain is First`, probe s4), so the mismatch keeps the override's
-            // first failure, as a Fail does, until R7-E5's per-problem inputs; a declared result beside a refuted premise (s1, x2) is lost
-            // until then.
-            if (this.RecordedFailure(implementation) != BindingFailure.None)
+            // SPEC 6.4.2 (3), 23.1.2 (rule W; R7-E5 c2-decl): the slot's result is formed through the override's inherited premises
+            // (`T.(First).Element` under a refuted `Plain is First`, probe s4): over a failed premise the mismatch records nothing, a
+            // same-node input; kept limit: a declared result the comparison compared without reading that premise (s1, x2) stays
+            // unrecorded, as the Origin binders at the completion (s3, s6), until c4-node's named reads. Any other failure of the override
+            // is no input of this comparison (s5n's rule for the names, above).
+            if (!this.HoldsFailedPremise(implementation))
             {
-                this.Fail(implementation, BindingFailure.OverrideContractMismatch);
-                return;
+                var facts = this.OverrideFacts(implementation, OverrideFailureCause.ResultType, original);
+                var site = this.FactSite(implementation.ReturnType!);
+                facts.Add(new(ProblemFactKind.Related, site, 0));
+                facts.Add(new(ProblemFactKind.Expected, site, this.report.Keep(bound)));
+                facts.Add(new(ProblemFactKind.Actual, site, this.report.Keep(actual)));
+                this.RecordOverride(implementation, BindingFailure.OverrideContractMismatch, facts);
             }
 
-            var facts = this.OverrideFacts(implementation, OverrideFailureCause.ResultType, original);
-            var site = this.FactSite(implementation.ReturnType!);
-            facts.Add(new(ProblemFactKind.Related, site, 0));
-            facts.Add(new(ProblemFactKind.Expected, site, this.report.Keep(bound)));
-            facts.Add(new(ProblemFactKind.Actual, site, this.report.Keep(actual)));
-            this.RecordOverride(implementation, BindingFailure.OverrideContractMismatch, facts);
+            return false;
         }
+
+        return true;
     }
 
     // SPEC 6.4.2-6.4.4: an override problem's facts (ReportOverrideFailure renders them): the closed cause and a condition's proof (its

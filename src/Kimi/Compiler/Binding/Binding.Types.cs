@@ -71,7 +71,7 @@ public sealed partial class Binding
             return this.BindType(syntax, scope);
         }
 
-        syntax.BoundSymbol = symbol;
+        HirTables.WriteSymbol(syntax, symbol);
         return this.PublishType(syntax, symbol.Type);
     }
 
@@ -94,12 +94,12 @@ public sealed partial class Binding
     // parameter.
     private BoundType? BindType(Koto syntax, BindingScope scope, TypeBindingContext context)
     {
-        if (syntax.BoundType is { } known && !(this.closureHeader?.ReturnType is { } result && IsWithin(syntax, result)))
+        if (HirTables.TypeOf(syntax) is { } known && !(this.closureHeader?.ReturnType is { } result && IsWithin(syntax, result)))
         {
             return known;
         }
 
-        if (IsArrayHole(syntax) && syntax.BindingState != BindingState.Unvisited)
+        if (IsArrayHole(syntax) && HirTables.State(syntax) != BindingState.Unvisited)
         {
             this.Consulted(syntax);
             return null; // A failed local inference request is not a Type name to look up again.
@@ -112,7 +112,7 @@ public sealed partial class Binding
         // syntax.BoundType is null: the first test above returned a known Type, and its closure-header exception's syntax has an
         // anonymous Origin owner, which this test excludes.
         if (syntax is TypeSemanticsKoto { BindingSetName: not null } &&
-            OriginOwner(syntax) is FunctionKoto { IsAnonymous: false, BoundSymbol: { } function })
+            OriginOwner(syntax) is FunctionKoto { IsAnonymous: false } named && HirTables.Symbol(named) is { } function)
         {
             var consultation = this.SuspendConsultation();
             try
@@ -124,7 +124,7 @@ public sealed partial class Binding
                 this.ResumeConsultation(consultation);
             }
 
-            if (syntax.BoundType is { } bound)
+            if (HirTables.TypeOf(syntax) is { } bound)
             {
                 return bound;
             }
@@ -155,9 +155,9 @@ public sealed partial class Binding
             if (type is null)
             {
                 RestPendingOn(originDeclaration, syntax);
-                if (syntax.BindingState == BindingState.Resolved)
+                if (HirTables.State(syntax) == BindingState.Resolved)
                 {
-                    syntax.BindingState = BindingState.Unresolved; // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
+                    HirTables.WriteState(syntax, BindingState.Unresolved); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
                 }
 
                 return null;
@@ -179,7 +179,7 @@ public sealed partial class Binding
             FormedTypeRows.Add(syntax, this.formingBody);
             this.PublishType(syntax, type);
             this.CompleteOriginDeclaration(originDeclaration);
-            return syntax.BoundType;
+            return HirTables.TypeOf(syntax);
         }
         finally
         {
@@ -195,20 +195,20 @@ public sealed partial class Binding
         switch (syntax)
         {
             case SyntaxFormKoto { Akind: KotoKind.InferredType } when
-                scope.Owner is FunctionKoto { IsAnonymous: false, IsConstructor: false, BoundSymbol: { ReceiverIndex: >= 0 } functionSymbol } function &&
+                scope.Owner is FunctionKoto { IsAnonymous: false, IsConstructor: false } function && HirTables.Symbol(function) is { ReceiverIndex: >= 0 } functionSymbol &&
                 ReferenceEquals(function.Parameters[functionSymbol.ReceiverIndex].Type, syntax):
                 // Bare self has a fixed shared receiver Type; the body supplies no inference.
-                return this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [this.DeclarationSelf(functionSymbol.Scope.Owner.BoundSymbol!)]);
+                return this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [this.DeclarationSelf(HirTables.Symbol(functionSymbol.Scope.Owner)!)]);
             case SyntaxFormKoto { Akind: KotoKind.RootName } root when root.Operands.Length == 1 && UnwrapTypeSyntax(root.Operands[0]) is GenericsKoto rootedGeneric:
                 var rootDefinition = this.TypeName(root, scope);
                 var rootType = this.BindConstructedType(rootedGeneric, rootDefinition, scope, context);
-                root.BoundSymbol = rootDefinition;
-                root.Operands[0].BoundSymbol = rootDefinition;
+                HirTables.WriteSymbol(root, rootDefinition);
+                HirTables.WriteSymbol(root.Operands[0], rootDefinition);
                 FormedTypeRows.Add(root.Operands[0], this.formingBody);
                 this.PublishType(root.Operands[0], rootType);
                 return rootType;
             case GenericParameterKoto:
-                return syntax.BoundSymbol?.WholeType;
+                return HirTables.Symbol(syntax)?.WholeType;
             case LengthParameterKoto:
                 return BoundType.ISize;
             case OptionalTypeKoto optional:
@@ -241,7 +241,7 @@ public sealed partial class Binding
                             var groupedTarget = semantics.Type;
                             while (true)
                             {
-                                groupedTarget.BoundSymbol = target;
+                                HirTables.WriteSymbol(groupedTarget, target);
                                 this.PublishType(groupedTarget, inner);
                                 if (groupedTarget is not ParenthesizedTypeKoto targetParentheses)
                                 {
@@ -263,7 +263,7 @@ public sealed partial class Binding
                             return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
                         }
 
-                        syntax.BoundSymbol = parameter;
+                        HirTables.WriteSymbol(syntax, parameter);
                         if (inner is null)
                         {
                             return null;
@@ -336,7 +336,7 @@ public sealed partial class Binding
                 var length = this.BindLength(array.Length, scope);
                 if (length is null)
                 {
-                    return array.Length.BindingState != BindingState.Resolved
+                    return HirTables.State(array.Length) != BindingState.Resolved
                         ? this.CompleteDependent(array, array.Length) : this.Fail(array, BindingFailure.InvalidTypeFormation);
                 }
 
@@ -392,7 +392,7 @@ public sealed partial class Binding
             return this.FailMissing(this.UnselectedTypeSite(syntax, out var recorded), scope, BindingFailure.MissingType, search.MissRead, recorded);
         }
 
-        syntax.BoundSymbol = symbol;
+        HirTables.WriteSymbol(syntax, symbol);
         if (symbol.Kind is BindingSymbolKind.Container or BindingSymbolKind.SemanticsParameter || symbol.IsContract)
         {
             return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
@@ -418,7 +418,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            syntax.BoundSymbol = symbol;
+            HirTables.WriteSymbol(syntax, symbol);
 
             return this.NormalizedProjection(this.ProjectionIdentity(self, symbol, search.Reference, null), scope, applyingOrigins);
         }
@@ -455,9 +455,9 @@ public sealed partial class Binding
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }
 
-        generic.Identifier.BoundSymbol = definition;
-        generic.Identifier.BindingState = BindingState.Resolved;
-        generic.BoundSymbol = definition;
+        HirTables.WriteSymbol(generic.Identifier, definition);
+        HirTables.WriteState(generic.Identifier, BindingState.Resolved);
+        HirTables.WriteSymbol(generic, definition);
         var own = this.BindTypeList(generic.TypeArguments, scope, context.Nested, BoundTypeKind.Constructed, definition);
         if (own is { IsWrappingInteger: true })
         {

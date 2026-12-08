@@ -579,9 +579,10 @@ public sealed partial class Binding
 
     // SPEC 8.5.1 Qualification, 8.6.1 (11), 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): the relation of two bound references of
     // `type`, as a held clause's grouping reads it (GroupNames): the pair's reference entry's held answer (HeldFact: Proven One, Refuted
-    // Apart, Unknown MayMeet). A pair with none is decided by its forms alone (ReadsTypeHead false), or belongs to a clause that specifies
-    // nothing, read only by its judgment after completion; before this pass's discovery made its entries such a pair is held (as
-    // HeldAgreement's), never a certain answer read from a previous pass's entries.
+    // Apart, Unknown MayMeet). A pair with none is decided by its forms alone (ReadsTypeHead false), or belongs to a clause with no
+    // identity atom (Discovery makes no entry), held while its table is not final (ReferencesRelate's `pending`: CheckConformance reads it
+    // during completion too); before this pass's discovery made its entries every head-reading pair is held (as HeldAgreement's), never a
+    // certain answer read from a previous pass's entries.
     private ConstraintProof HeldReference(BindingSymbol type, BoundType a, BoundType b, out bool held)
     {
         if (this.associatedInferenceReady && this.HeldEntryOf(HeldFactKey.Reference(type, a, b)) is { } entry)
@@ -590,7 +591,8 @@ public sealed partial class Binding
         }
 
         held = !this.associatedInferenceReady && ReadsTypeHead(a, b);
-        return held ? ConstraintProof.Unknown : RelationProof(this.ReferencesRelate(type, a, b, out _, out _));
+        var relation = held ? ReferenceRelation.MayMeet : this.ReferencesRelate(type, a, b, out held, out _);
+        return held ? ConstraintProof.Unknown : RelationProof(relation);
     }
 
     // Whether `own[at]` supplies the same complete Type in the other run. A position's identity across runs is hold-free (design R4 (c)):

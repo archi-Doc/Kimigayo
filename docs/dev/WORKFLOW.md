@@ -12,29 +12,25 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 | **Back** | P11–P13: Backend, runtime and Build (`src/Kimi/Build` and its native part Tatara, `src/Tatara`) | Layout and ABI, code generation, O2 performance, the object runtime, the Kimi library's generated code; the build chain (in-process LLVM / LLD), `kimi tatara` and link material; the Middle reviews the P13 units |
 | **Coordinator** | Cross-cutting | Landing on dev (windows), PLAN and DECISIONS numbering, project documents, verification scripts and the benchmark infrastructure |
 
-- Other areas: the Kimi library source (`src/Kimi/Library`) is the Back's; the diagnostics adapter (`src/Kimi/Diagnostics`) and the
-  VS Code extension (`src/kimi-ext`) the Front's; `Compiler/Documentation` and the `tests/mir` goldens the Middle's. `Core`,
-  `SolutionAndProject` and `Unit` are edited by any session under a board hold and reviewed by the Middle. A `src/Benchmark` series
-  follows the component it measures, its infrastructure the Coordinator's.
+- Other areas: the Kimi library source (`src/Kimi/Library`) and `src/Kimi/Testing` are the Back's; the diagnostics adapter
+  (`src/Kimi/Diagnostics`) and the VS Code extension (`src/kimi-ext`) the Front's; `src/Kimi/Documentation` and the `tests/mir`
+  goldens the Middle's. `Core`, `SolutionAndProject` and `Unit` are edited by any session under a board hold and reviewed by the
+  Middle. A `src/Benchmark` series follows the component it measures, its infrastructure the Coordinator's.
 - **Planning session.** The Front, Middle and Back each plan their area's units: classification, design, delegation, splitting and
   owner reports. A unit across areas is planned by the session owning the component where the cause lies; the others consent to and
-  review their hunks; a disagreement goes to the owner. The Coordinator decides no design and plans only its own script and
-  benchmark-infrastructure units.
+  review their hunks. The Coordinator decides no design and plans only its own script and benchmark-infrastructure units.
 
 ## Documents
 
-- Only the Coordinator edits `AGENTS.md`, `docs/**` and `draft/**`. `docs/examples/**` are test inputs and belong to the
-  implementing unit. Where a rule says a unit records something in a document, the Coordinator edits it on the session's request.
-- AGENTS, SPEC and IMPL changes get an independent review by an agent who did not write them; no other document needs review.
-  Policy documents still change only on the owner's explicit instruction (AGENTS Documentation).
-- A session that needs a document change adds a row with the proposed text to the board's document requests, patch-ready: per
-  document the anchor and the complete new text, quoting the old text where a sentence changes (DECISIONS Q24). The Coordinator handles
-  the requests when a window opens or closes and every 30 minutes. A message only points at a row that needs an answer.
+- Who edits and reviews documents is AGENTS's (Documentation, Editor). A session that needs a document change adds a row with the
+  proposed text to the board's document requests, patch-ready: per document the anchor and the complete new text, quoting the old
+  text where a sentence changes (DECISIONS Q24). The Coordinator handles the requests when a window opens or closes and every 30
+  minutes. A message only points at a row that needs an answer.
 - A DECISIONS entry is drafted by the implementer (state file or request row) and landed by the Coordinator in the window that lands
-  the unit.
+  the unit. Code and test comments cite only numbered entries: until its entry is numbered, a unit's comments cite the SPEC section
+  or the owning contract, and the entry names the code sites. No commit only inserts a number.
 - The Coordinator pushes documents outside the verification inputs
-  ([VERIFICATION](VERIFICATION.md#source-identity-and-commit-association)) directly to dev; documents that are inputs land in a
-  window.
+  ([VERIFICATION](VERIFICATION.md#source-identity-and-commit-association)) directly to dev.
 
 ## Change classes
 
@@ -51,6 +47,18 @@ This document owns who plans, designs, reviews, implements and lands a change. P
   measurement first, or whose design depends on a measurement, measures before any prototype; its prototype starts once an option
   is adopted.
 - Two candidates or any other special flow run only on the owner's instruction for that unit.
+- **Small diff** (DECISIONS Q30). A change whose diff the planning session expects to add and delete at most 20 lines of code
+  under `src/` together (comments, blank lines and tests not counted) is designed, reviewed and implemented as that diff only,
+  whatever its class. This includes a fix after a review, a cure after a stop and a delta to an already reviewed unit.
+  - **Design:** the diff, the SPEC sentence that requires it, and the programs it moves as its coverage rows ([Design](#design)
+    step 4): usually one to three, each valid program with an invalid counterpart where the condition can fail, labelled from SPEC
+    before any output is read. It restates no earlier design, ruling, label set or program set of the unit.
+  - **Review:** one reviewer who wrote neither the diff nor its design reads the diff, the functions it changes and their direct
+    callers, and runs its programs. A design review is held only where [Design](#design) step 5 requires one, and reads the same.
+    [Review](#review)'s blocking findings and its diagnostics scope apply unchanged.
+  - **Implementation:** the diff and its test rows. The run is the net: the diff's programs, the unit's existing programs and
+    tests, and its test classes. A window's checks are unchanged.
+  - A diff that grows past 20 lines continues in its class's full flow from that point.
 
 ## Design
 
@@ -98,14 +106,15 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 
 ## Implementation
 
-- Implement the design, or for a Minor change the fix its cause requires, with focused tests. While fixing, use incremental builds
-  and selected tests only.
+- Implement the design, or for a Minor change the fix its cause requires, with focused tests.
 - An implementer who finds the design wrong stops and reports to the planning session.
 
 ## Working-time limit
 
 A unit's design phase and its implementation phase each stop when the agents' working time on that phase passes one hour
-(DECISIONS Q12).
+(DECISIONS Q12). A design also stops when it needs a third revision before an ACCEPT (DECISIONS Q27). Until O-639 (e)'s batch
+lands, its implementation phases are exempt from the hour: one implementer works to the commit and writes its state file at least
+each hour (DECISIONS Q29).
 
 - **Who.** Every agent given design or implementation work, and the planning session's own design work. Reviews follow
   [Repeated reviews](#repeated-reviews).
@@ -113,11 +122,21 @@ A unit's design phase and its implementation phase each stop when the agents' wo
   before each step, sums the phase's logged time, earlier agents' and rounds' included; it stops at the limit. The planning session
   checks the sums. Not counted: heavy runs (DECISIONS R4-M119) and waiting for one, waiting for a window, waiting for the owner,
   usage-limit stops.
+- **Record.** The unit's last commit and each `held/…` WIP commit end with a trailer giving each phase's sum and the planning
+  session's sizing in minutes, `Working-time: design 40 (est 45), implementation 55 (est 60)`, with `, stopped` on a stop; a phase
+  the unit has not had is left out.
+- **Design revisions.** A revision is a new version of the design that changes its cause analysis, its chosen option, an owner, a
+  representation or the forms a rule covers (a route, a row or a whitelist entry added); an editorial change is not one. The
+  planning session logs each revision in its notes with the programs that forced it. Revisions count per unit over agents, rounds
+  and design series, reviewed or not; the design stops when it needs a third revision before an ACCEPT.
 - **Stopping.** The agent finishes the running command and starts no new build or test; keeps its work on a `held/…` branch, as a
   WIP commit if the tree builds; removes its heavy-run registration; records in its state file what is done, the findings (causes,
   counterexamples, probes), why the work grew, the open issues and the next steps; and reports to the planning session. Unfinished
-  design text and code may be discarded; the findings carry over, and PLAN records the stop as an open issue.
+  design text and code may be discarded; the findings carry over, and PLAN records the stop as an open issue. A revision stop's
+  record lists each version and the programs that broke it.
 - **Split plan.** From the record, the planning session writes a plan of small, verifiable units.
+  - After a revision stop, the first unit writes the design anew from the required meaning ([Design](#design) step 3), not from the
+    last version; the programs that broke earlier versions become coverage rows.
   - Each unit is classified anew and sized so that each of its phases fits within one hour.
   - Each unit has one owning component and stated completion conditions. A behavior change has tests that fail before it and pass
     after it. A behavior-preserving restructuring shows unchanged results
@@ -125,9 +144,10 @@ A unit's design phase and its implementation phase each stop when the agents' wo
   - If a unit would make an invalid program valid until a later unit lands, the two merge into dev together.
   - The plan names the earlier blocking findings and coverage rows each unit inherits; a later blocking finding that repeats an
     inherited finding's cause shares a cause with it.
-- **Approval.** Stops count over a unit and every unit split from it. After the first stop, the planning session reports the stop
-  and the split plan to the owner ([Owner decisions](#owner-decisions)) and starts the split units at once; the owner may stop them.
-  After the second stop, it starts them only on the owner's GO. A third stop means the unit does not converge.
+- **Approval.** Stops, by working time or by design revisions, count together over a unit and every unit split from it. After the
+  first stop, the planning session reports the stop and the split plan to the owner ([Owner decisions](#owner-decisions)) and starts
+  the split units at once; the owner may stop them. After the second stop, it starts them only on the owner's GO. A third stop means
+  the unit does not converge.
 - **Sizing first.** Before a unit starts, the planning session sizes it and splits it if it is not expected to fit. Such a split is
   an ordinary planning decision and is not counted as a stop.
 
@@ -137,6 +157,10 @@ The reviewer starts from the problem, names the general rule and tries a shorter
 was followed and that no symptom fix (AGENTS) remains. Blocking: a SPEC or contract violation, unsound acceptance, wrong result,
 internal fault, regression, departure from the design, symptom fix or wrong class; other findings become open issues. The reviewer
 states what is wrong and which rule it breaks, and writes no fix, so it never becomes an author of the design or the implementation.
+
+- A finding that is not blocking (a note or a condition) gets no repeated review when the implementer applies it only to
+  comments, names or document wording, in the unit's last commit, and lists it there. Any other note becomes an open issue
+  or, if it would change behavior, a blocking finding.
 
 **Diagnostics scope** (DECISIONS Q13). Of the differences in the records a program reports, only these are regressions; the other
 blocking findings above stand:
@@ -148,9 +172,10 @@ blocking findings above stand:
 - **Rule W** suppresses a record only where its check reads a failed or resting input directly and that input's record, or the
   record it rests on, is still reported (SPEC 23.1.2, "caused only by another reported failure"). Such a removal, and any other
   record added on a program the base already rejects (other than `InternalInvariant_Kd`), is dependent: counted by diagnostic code in
-  the commit, never argued and never blocking. An added record is classified in the commit and the Ready post either as SPEC's own
+  the commit, never argued and never blocking. An added record is classified in the commit and the queue row either as SPEC's own
   independent record or as a record SPEC does not give (the owner's O-665 (2)); both are counted and neither blocks, and a record SPEC
-  does not give has one PLAN open-issue row per cause (class 4) unless the unit removes it. RP17 consents report the split.
+  does not give has one PLAN open-issue row per cause (class 4, [Open issues](#open-issues)) unless the unit removes it. The Middle's
+  consent to a unit that moves A5's verdicts or acceptance (DECISIONS Q23) reports the split.
 - The commit names DECISIONS Q13 for each expectation it changes under rule W. Q13 never moves an expectation of acceptance or of an
   independent record.
 - A form found outside the unit's rows that is none of 1-3 becomes an open issue, and a pre-existing defect stays one (one row per
@@ -159,11 +184,11 @@ blocking findings above stand:
   - Where the program is rejected anyway, its record is reported.
   - Where the program may be valid, a located `Unsupported_Kd` marks the analysis limit. On a program the base accepts, that is
     regression 1. Replacing an independent Language record with `Unsupported_Kd` is regression 3.
-- A unit has one review, by one reviewer; a fix after REVISE or after ACCEPT is that reviewer's repeated review. A unit across areas
-  adds each other area session's reviewer on its own hunks (DECISIONS R7-M2). Another session reads a unit's delta (a fix after a
-  review) only where it touches files that session's area owns, as that reviewer on its own hunks, or where it adds a return, a rest
-  point or a skipped binding on a path MIR reads: then the Middle runs the delta's rows and adversarial twins on a CLI of the head
-  (DECISIONS Q23).
+- A unit has one reviewer; a fix after REVISE or after ACCEPT is that reviewer's repeated review, counted as [Repeated
+  reviews](#repeated-reviews) states. A unit across areas adds each other area session's reviewer on its own hunks (DECISIONS
+  R7-M2). Another session reads a unit's delta (a fix after a review) only where it touches files that session's area owns, as that
+  reviewer on its own hunks, or where it adds a return, a rest point or a skipped binding on a path MIR reads: then the Middle runs
+  the delta's rows and adversarial twins on a CLI of the head (DECISIONS Q23).
 
 | Verdict | Design review | Implementation review | Next |
 | --- | --- | --- | --- |
@@ -193,10 +218,11 @@ blocking findings above stand:
 - Reviews count per unit, separately for design reviews and implementation reviews, and accumulate: revising the design or returning
   to a design review resets neither count. The diff review after a failed completion check is an implementation review.
 - A unit does not converge when two reviews' blocking findings share a cause, when its third design review or third implementation
-  review does not ACCEPT, or at its third stop under the [working-time limit](#working-time-limit). The planning session then
-  suspends the unit and asks the owner how to proceed ([Owner decisions](#owner-decisions)), unless the cause is record selection
-  only, which it decides itself (DECISIONS Q13). The change stays on a `held/…` branch with its evidence and merges into neither dev
-  nor main; the unit resumes only on the owner's answer or, for record selection, the planning session's decision.
+  review does not ACCEPT, or at its third stop under the [working-time limit](#working-time-limit), by time or by design revisions.
+  The planning session then suspends the unit and asks the owner how to proceed ([Owner decisions](#owner-decisions)), unless the
+  cause is record selection only, which it decides itself (DECISIONS Q13). The change stays on a `held/…` branch with its evidence
+  and merges into neither dev nor main; the unit resumes only on the owner's answer or, for record selection, the planning session's
+  decision.
 - A review count is never a reason to ACCEPT a change with a blocking defect.
 
 ## Owner decisions
@@ -208,7 +234,7 @@ At any point, suspend the unit and ask the owner on finding:
 - a way to make the specification simpler and cleaner by unifying concepts;
 - a unit that does not converge, except on record selection: about diagnostics the owner is asked only acceptance, soundness and SPEC
   questions, and the planning session decides which records a rejected program reports (DECISIONS Q13);
-- a unit's second stop under the working-time limit (the first is only reported);
+- a unit's second stop under the working-time limit, by time or by design revisions (the first is only reported);
 - a disagreement between sessions on a unit across areas.
 
 The report names the SPEC sections, the evidence (for a unit that does not converge, each review's findings and the cause analysis
@@ -224,15 +250,14 @@ PLAN's open issues hold one row per cause (DECISIONS Q17).
   the document request. A row names its owning area and, where one is planned, the unit that removes it. Optional items and candidates
   are not open issues: they stay in the unit's commit or design notes.
 - **Closing.** Each area session keeps one implementer lane on its area's open issues, in this order: wrong code or unsound
-  acceptance, `InternalInvariant_Kd`, a valid program rejected, then the rest. Per milestone an area closes at least as many rows as it
-  opens; the Coordinator reports the counts with the milestone's area sizes.
+  acceptance, `InternalInvariant_Kd`, a valid program rejected, then the rest (classes 1 to 4). Per milestone an area closes at
+  least as many rows as it opens; the Coordinator reports the counts with the milestone's area sizes.
 - **Rows.** The Coordinator merges PLAN rows of one cause and removes a row when its landing closes it.
 
 ## Completion and landing
 
 1. After ACCEPT, run the completion checks that [VERIFICATION](VERIFICATION.md#verification-scope) requires on the final inputs.
-   Reuse successful evidence for the same inputs, configuration and coverage instead of repeating it. After a failed check, the fix
-   gets a diff review and the checks it invalidated run again.
+   After a failed check, the fix gets a diff review and the checks it invalidated run again.
 2. Commit, associate the evidence with `scripts/verify-commit.ps1`, push the unit's branch (AGENTS Verification and Delivery) and add
    a queue row on the board.
 3. The commit states the root cause, the concept changed, the sites sharing the cause, the deletions, the rejected options and what
@@ -245,9 +270,14 @@ PLAN's open issues hold one row per cause (DECISIONS Q17).
 
 A window merges queued units onto dev, verifies them once and lands them together (DECISIONS Q15).
 
-- **Entry.** A unit enters when its review is ACCEPT, its unit checks (Unit verification, no Session of its own: DECISIONS Q20) passed on a base at most two windows old, and its queue row
-  names its branch head (the Coordinator's docs commit included) and its expected record and acceptance moves. A unit that changes
-  runtime code or code generation also names its O2 kernel A/B against the newest dev (DECISIONS Q24).
+- **Entry.** A unit enters when its review is ACCEPT, its unit checks ([VERIFICATION](VERIFICATION.md#verification-scope), no
+  Session of its own: DECISIONS Q20) passed on a base at most three windows old (DECISIONS Q26), and its queue row names its branch
+  head (the Coordinator's docs commit included), its Unit check classes and its expected record and acceptance moves. When the base
+  is older, the Coordinator's kit merges the newest dev into the head; a clean merge whose hunks are none within 3 lines of dev's,
+  built strictly and passing the unit's Unit check classes and the ratchet, enters as that merge, and a conflict, a failed check or
+  a near hunk returns the unit to its session. A unit that changes runtime code or code generation also names its O2 kernel A/B, and
+  a unit that moves A5's verdicts or acceptance its A5 oracle, each against the newest dev
+  ([VERIFICATION](VERIFICATION.md#verification-scope); DECISIONS Q23, Q24).
 - **Moves.** A unit moves acceptance when a program it changes goes from rejected to accepted or back; it moves records when only
   the records of programs that stay rejected change.
 - **Size.** At most five units that move records or acceptance, and at most one unit that moves acceptance per area (Front, Middle,

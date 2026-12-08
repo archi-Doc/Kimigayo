@@ -57,7 +57,7 @@ public sealed partial class Binding
             function = function.Parent;
         }
 
-        if (function is not FunctionKoto owner || occurrence.BoundType?.Symbol?.Schema?.Origins is not { } slots || (uint)slot >= (uint)slots.Count)
+        if (function is not FunctionKoto owner || HirTables.TypeOf(occurrence)?.Symbol?.Schema?.Origins is not { } slots || (uint)slot >= (uint)slots.Count)
         {
             return null;
         }
@@ -94,7 +94,8 @@ public sealed partial class Binding
                 var parts = new string[origin.Operands.Count];
                 for (var i = 0; i < parts.Length; i++)
                 {
-                    var supplied = value is not null && KotoHelper.UnwrapParentheses(value) is ConversionKoto { BoundType.Origin: { } borrowed } borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow &&
+                    var borrow = value is not null ? KotoHelper.UnwrapParentheses(value) as ConversionKoto : null;
+                    var supplied = borrow is not null && HirTables.TypeOf(borrow) is { Origin: { } borrowed } && HirTables.Conversion(borrow) == ConversionBinding.Borrow &&
                         OriginIncludes(borrowed, origin.Operands[i]) ? value : null;
                     parts[i] = OriginDisplay(origin.Operands[i], supplied, typeLevel).Text;
                 }
@@ -117,7 +118,7 @@ public sealed partial class Binding
                 // A local's region (LocalRegionSlot) by the local's name, as a Closure body names it. A VariableKoto's name is its
                 // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
                 // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
-                return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : local.BoundSymbol!.Name);
+                return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name);
             case OriginKind.Inference when origin is { IsOpenStandIn: true, Binder: { } node }:
                 // PLAN G239: an Open stand-in (a call's region, an argument's per-call stand-in) is an unnamed Origin that occurs at its
                 // Binder node, shown by that node's text as a local's region is by its local.
@@ -144,7 +145,7 @@ public sealed partial class Binding
     // SPEC 15.3.4: an unrelated Constraint set's atom by its set and slot names (`m.at`), or by the set occurrence's text while its Type
     // has no schema.
     private static string SetSlotName(BoundOrigin origin)
-        => origin.Binder is TypeSemanticsKoto { BindingSetName: { } set, BoundType.Symbol.Schema.Origins: { } slots } && (uint)origin.Slot < (uint)slots.Count
+        => origin.Binder is TypeSemanticsKoto { BindingSetName: { } set } binder && HirTables.TypeOf(binder) is { Symbol.Schema.Origins: { } slots } && (uint)origin.Slot < (uint)slots.Count
             ? set + "." + slots[origin.Slot].Name : origin.Binder!.ToString();
 
     // Whether `atom` is `whole` or one of the operands of its meet, at any depth.
@@ -219,7 +220,7 @@ public sealed partial class Binding
     private static void ReportAbsentSlot(Koto node, DiagnosticCollection? store, in BindingProblem problem, Koto typeDeclaration)
     {
         var (requirement, code) = (problem.Requirement, problem.Code);
-        if (node is not MemberAccessKoto { Right: IdentifierNameKoto slot } || typeDeclaration.BoundSymbol is not { Schema: { } schema } symbol)
+        if (node is not MemberAccessKoto { Right: IdentifierNameKoto slot } || HirTables.Symbol(typeDeclaration) is not { Schema: { } schema } symbol)
         {
             node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
             return;
@@ -261,7 +262,7 @@ public sealed partial class Binding
     private Koto? BorrowSource(Koto value, BoundOrigin supplier)
     {
         var unwrapped = KotoHelper.UnwrapParentheses(value);
-        if (unwrapped.BoundType?.Origin is { } written && this.RegionValueAtUse(written, unwrapped) is var region && IsLocalRegion(region) &&
+        if (HirTables.TypeOf(unwrapped)?.Origin is { } written && this.RegionValueAtUse(written, unwrapped) is var region && IsLocalRegion(region) &&
             this.LocalRegionSourceUse(region, supplier) is { } bound && !ReferenceEquals(bound.Value, value))
         {
             return this.BorrowSource(bound.Value, bound.Parent);
@@ -271,7 +272,7 @@ public sealed partial class Binding
         {
             // SPEC 23.1: at an inner position of a Borrow, such as the stored `local@ref` of `y@uniq` after `var y = local@ref`, the
             // failing Origin is not the Borrow's own: it is found through the borrowed Place.
-            if (borrowValue.BoundType?.Origin is not { } own || this.Supplies(borrowValue, own, supplier))
+            if (HirTables.TypeOf(borrowValue)?.Origin is not { } own || this.Supplies(borrowValue, own, supplier))
             {
                 return unwrapped;
             }
@@ -291,9 +292,9 @@ public sealed partial class Binding
         }
 
         var assigned = supplier.Kind == OriginKind.Projection &&
-            unwrapped is IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Declaration: VariableKoto { InitializerKoto: { } initializer } } }
+            unwrapped is IdentifierNameKoto identifier && HirTables.Symbol(identifier) is { Kind: BindingSymbolKind.Local, Declaration: VariableKoto { InitializerKoto: { } initializer } }
             ? KotoHelper.UnwrapParentheses(initializer) : null;
-        if (assigned is ConversionKoto { BoundType.Origin: { } held } source && HirTables.Conversion(source) == ConversionBinding.Borrow && this.Supplies(source, held, supplier))
+        if (assigned is ConversionKoto source && HirTables.TypeOf(source) is { Origin: { } held } && HirTables.Conversion(source) == ConversionBinding.Borrow && this.Supplies(source, held, supplier))
         {
             return source;
         }
@@ -319,7 +320,7 @@ public sealed partial class Binding
                     case MemberAccessKoto access:
                         value = KotoHelper.UnwrapParentheses(access.Left);
                         continue;
-                    case IdentifierNameKoto { BoundSymbol: { Kind: BindingSymbolKind.Local, Declaration: VariableKoto local } }:
+                    case IdentifierNameKoto name when HirTables.Symbol(name) is { Kind: BindingSymbolKind.Local, Declaration: VariableKoto local }:
                         return local;
                     default:
                         return null;
@@ -358,13 +359,13 @@ public sealed partial class Binding
             syntax = group.Type;
         }
 
-        if (syntax is not TypeSemanticsKoto { HasOrigin: false } || function?.BoundSymbol?.Type is not
+        if (syntax is not TypeSemanticsKoto { HasOrigin: false } || function is null || HirTables.Symbol(function)?.Type is not
             { Origin.Kind: OriginKind.Static, Components.Count: 1 } expected)
         {
             return null;
         }
 
-        var excluded = this.IsExcludedInputOrigin(returned?.Expression?.BoundType ?? node.BoundType, expected, function);
+        var excluded = this.IsExcludedInputOrigin((returned?.Expression is { } returnedValue ? HirTables.TypeOf(returnedValue) : null) ?? HirTables.TypeOf(node), expected, function);
         if (!excluded && this.resultContexts.TryGetValue(node, out var context))
         {
             foreach (var source in context.Sources)
@@ -391,8 +392,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            var parameter = function.Parameters[i];
-            if (parameter.Type.BoundType is { } input && input.Symbol == this.Library.Option && this.MentionsOrigin(input, actual.Origin))
+            if (this.ParameterOf(new FnSig(function), i) is { } input && input.Symbol == this.Library.Option && this.MentionsOrigin(input, actual.Origin))
             {
                 return true;
             }
@@ -492,7 +492,7 @@ public sealed partial class Binding
         var facts = this.report.Facts(index);
         var instance = facts is [_, { Kind: ProblemFactKind.Instance } kept, ..] ? this.report.Value(kept) : null;
         var at = instance is null ? 1 : 2;
-        var schema = this.compilation.SyntaxOf(facts[0].Site).BoundSymbol?.Schema;
+        var schema = HirTables.Symbol(this.compilation.SyntaxOf(facts[0].Site))?.Schema;
         var slotIndex = at < facts.Length && facts[at].Kind == ProblemFactKind.Reason ? (int)(facts[at].Value >> 8) : -1;
         if (schema is null || (uint)slotIndex >= (uint)schema.Origins.Count)
         {
@@ -552,7 +552,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node is ConversionKoto { BoundType.Origin: { } borrowed } borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow && binding.Supplies(node, borrowed, supplier))
+            if (node is ConversionKoto borrow && HirTables.TypeOf(borrow) is { Origin: { } borrowed } && HirTables.Conversion(borrow) == ConversionBinding.Borrow && binding.Supplies(node, borrowed, supplier))
             {
                 this.Found = node;
                 return;

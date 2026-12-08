@@ -23,7 +23,7 @@ public sealed partial class Binding
 
         for (var node = annotation.OriginExpression; node is not null; node = (node as ParenthesizedKoto)?.Operand)
         {
-            node.BindingState = BindingState.Resolved;
+            HirTables.WriteState(node, BindingState.Resolved);
             HirTables.WriteMeaning(node, BoundOrigin.Holder);
         }
 

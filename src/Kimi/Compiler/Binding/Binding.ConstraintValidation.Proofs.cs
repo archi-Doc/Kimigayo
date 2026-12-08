@@ -490,7 +490,7 @@ public sealed partial class Binding
     // proof scope newly read) is derived: it decides the list only when every independent obligation is Proven (DerivedVerdict), so an
     // independent Unknown or Refuted keeps its own record. One rule for every clause list (CheckConstraints, the conditions).
     private bool DerivedObligation(ConstraintProof outcome, ICheckCause? before)
-        => outcome == ConstraintProof.Error && this.ScopeReads.Error is { Use.BindingState: BindingState.Invalid } read && !ReferenceEquals(read, before);
+        => outcome == ConstraintProof.Error && this.ScopeReads.Error is { Use: { } use } read && HirTables.State(use) == BindingState.Invalid && !ReferenceEquals(read, before);
 
     private ConstraintProof DerivedVerdict(ConstraintProof independent, bool derived)
         => derived && independent == ConstraintProof.Proven ? ConstraintProof.Error : independent;

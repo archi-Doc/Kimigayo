@@ -108,6 +108,13 @@ public partial class AssociatedInferenceTest
     public void AnAncestorInsideItsRootsCheckReportsItsOwnRequirements(string form, string program, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {DiagnosticCorpus.RecordProfile(program + "\npublic func main() => ()\n", "Application")}");
 
+    // SPEC 8.5.5, 23.1.2 (rule W; R7-E5 c2-decl, twin ic2 labelled from SPEC first): P's Item is inferred from C's requirement `read`, so the
+    // P conformance reads the C path's evidence; C's path fails (`other` is not implemented) and invalidates it, and the consumer's use rests
+    // on the source's use (RestOnPart): only the source's record (before: the consumer's own UnprovenConstraint_Kd, a dependent record).
+    [Fact]
+    public void AnInvalidatedInferenceConsumerRestsOnItsSource()
+        => Assert.Equal("1*MissingContractImplementation_Kd", DiagnosticCorpus.RecordProfile("contract P\n    associate Item\ncontract C: P\n    func read() -> Self.Item\n    func other() -> i32\nstruct S\n    Self is C\n    Self is P\n    public func read() -> i32 => 1\npublic func main() => ()\n"));
+
     // SPEC 8.4.3, 8.5.1, 8.5.5 (G1554): V2 is MyNum entails Addable<V2>, the identity MyNum's `Addable<Self>` names at V2
     // (ConformanceInstance), so its Output is inferred from `added` (t1) or specified unqualified (t2), and a qualifier naming no
     // conformance of V2 is the qualifier's one record while Output is still inferred (t6; t6b's `mis` keeps its own record at its

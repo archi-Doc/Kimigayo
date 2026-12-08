@@ -56,8 +56,8 @@ internal sealed partial class MirBorrows
                 return (this.Indirect(value), 0); // Rule W: an aggregate holding a borrow is not the borrow.
             case MirRvalueKind.Opaque:
                 return (this.escapedSet, 0);
-            case MirRvalueKind.Use or MirRvalueKind.Adapt or MirRvalueKind.Cast or MirRvalueKind.BinaryOp or MirRvalueKind.UnaryOp or
-                MirRvalueKind.Discriminant or MirRvalueKind.Len or MirRvalueKind.Storage:
+            case MirRvalueKind.Use or MirRvalueKind.Adapt or MirRvalueKind.Cast or MirRvalueKind.BinaryOp: // Keeps decides.
+            case MirRvalueKind.UnaryOp or MirRvalueKind.Discriminant or MirRvalueKind.Len or MirRvalueKind.Storage: // None kept.
                 return (value, 0); // Its kept operands' (ValueOperands).
             default:
                 throw new InvalidOperationException($"A5's val has no row for the rvalue kind {rvalue.Kind} (InternalInvariant).");
@@ -85,14 +85,15 @@ internal sealed partial class MirBorrows
         {
             MirCastKind.Erasure or MirCastKind.Upcast => true,
             MirCastKind.Pointer => rvalue.Type is { IsPointer: true },
-            MirCastKind.Integer or MirCastKind.Floating or MirCastKind.Numeric or MirCastKind.Wrap or MirCastKind.Bits or
-                MirCastKind.IntToPointer => false,
+            MirCastKind.Integer or MirCastKind.Floating or MirCastKind.Numeric or MirCastKind.Wrap => false, // Numeric.
+            MirCastKind.Bits or MirCastKind.IntToPointer => false, // A bit pattern.
             _ => throw new InvalidOperationException($"A5's val has no row for the cast kind {rvalue.Op} (InternalInvariant)."),
         },
         MirRvalueKind.BinaryOp => (MirBinaryOp)rvalue.Op is MirBinaryOp.Add or MirBinaryOp.Sub &&
             cases.KnownTypeOf(this.body.Operands[rvalue.Start]) is { IsPointer: true },
-        MirRvalueKind.Ref or MirRvalueKind.UnaryOp or MirRvalueKind.Aggregate or MirRvalueKind.Discriminant or MirRvalueKind.Len or
-            MirRvalueKind.Opaque or MirRvalueKind.Storage => false,
+        MirRvalueKind.Ref or MirRvalueKind.Storage => false, // An issue or an address.
+        MirRvalueKind.UnaryOp or MirRvalueKind.Discriminant or MirRvalueKind.Len => false, // A scalar of its operand.
+        MirRvalueKind.Aggregate or MirRvalueKind.Opaque => false, // All operands (ValueOperands); Φ_E.
         _ => throw new InvalidOperationException($"A5's val has no row for the rvalue kind {rvalue.Kind} (InternalInvariant)."),
     };
 

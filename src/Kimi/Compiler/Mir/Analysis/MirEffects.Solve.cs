@@ -199,7 +199,7 @@ internal sealed partial class MirEffects
         cases.Select(body, node - this.Base(facts.Owner));
         (this.definition, this.reader, this.found, this.scratchCount) = (body.Key.Decl, node, facts.Classes, 0);
         this.glued.Clear();
-        this.Inputs(store, start.Items, facts.Items, start.Edges, facts.Edges, start.Inits, facts.Inits);
+        this.Inputs(store.Items[start.Items..facts.Items], store.Edges[start.Edges..facts.Edges], store.Inits[start.Inits..facts.Inits]);
         var found = this.Found;
         if (found == this.classes[node] && this.scratchCount == this.atomCounts[node])
         {
@@ -213,26 +213,23 @@ internal sealed partial class MirEffects
         return true;
     }
 
-    // A node's or a site's local inputs, a store's items [item, itemEnd), edges [edge, edgeEnd) and initialization entries [init,
-    // initEnd), into the current evaluation: an entry's initializer is demanded as an edge's callee is (Compose: the round misses where
-    // A2's table does not hold one without a finding) and, once Spread has solved the rows, composed unless the query excludes it; a
-    // static with several slots' entry is its slot bit (its edge composes the initializer).
-    private void Inputs(Locals store, int item, int itemEnd, int edge, int edgeEnd, int init, int initEnd)
+    // A node's or a site's local inputs, three runs of a store (its items, edges and initialization entries), into the current
+    // evaluation: an entry's initializer is demanded as an edge's callee is (Compose: the round misses where A2's table does not hold one
+    // without a finding) and, once Spread has solved the rows, composed unless the query excludes it; a static with several slots' entry
+    // is its slot bit (its edge composes the initializer).
+    private void Inputs(ReadOnlySpan<Atom> items, ReadOnlySpan<Edge> edges, ReadOnlySpan<int> inits)
     {
-        var items = store.Items;
-        var edges = store.Edges;
-        for (var i = item; i < itemEnd; i++)
+        foreach (var local in items)
         {
-            var local = items[i];
-            this.Process(local.Type, local.Kind, local.Requirement, local.Contract, local.Call, local.Signature);
+            this.Process(local);
         }
 
-        for (var e = edge; e < edgeEnd; e++)
+        foreach (var edge in edges)
         {
-            this.Compose(edges[e].Body, edges[e].Views, edges[e].Subst);
+            this.Compose(edge.Body, edge.Views, edge.Subst);
         }
 
-        foreach (var entry in store.Inits[init..initEnd])
+        foreach (var entry in inits)
         {
             if (entry < 0)
             {
@@ -295,10 +292,10 @@ internal sealed partial class MirEffects
                 // instance, whose rejected parts destroy nothing (MirTypes.Destruction); null, past Binding's storage bound: Deep (Process),
                 // the call's selected signature as its Type (the signature stays in the premises' terms, no case Type: SPEC 8.11.4 matches
                 // it with the premises).
-                var type = subst is null ? atom.Type : types.ReadableInstance(atom.Type, subst);
+                var type = subst is null ? atom.Type : types.ReadableInstance(atom.Type!, subst);
                 var signature = subst is null || atom.Signature is null ? atom.Signature : types.ReadableInstance(atom.Signature, subst);
                 var formed = type is not null && (signature is not null || atom.Signature is null);
-                this.Process(formed ? cases.Type(type!) : null, atom.Kind, atom.Requirement, atom.Contract, atom.Call, signature);
+                this.Process(atom with { Type = formed ? cases.Type(type!) : null, Signature = signature });
             }
         }
     }
@@ -308,8 +305,9 @@ internal sealed partial class MirEffects
     // its substitution (a requirement Item on a Self that is not abstract is Required, as its call is), a common Function Type unknown
     // (erasure keeps no bound), an abstract input by the definition's premises with the call's signature. Binding proves no other Type
     // Callable (SPEC 8.10) and acquires a value call's callee to one of these (TryCallable, AcquireValueCallee): any other is Unsited.
-    private void Process(BoundType? type, byte kind, BindingSymbol? requirement = null, BindingSymbol? contract = null, Subst? call = null, BoundType? signature = null)
+    private void Process(in Atom atom)
     {
+        var (type, kind, requirement, contract, call, signature) = atom;
         if (type is not null && kind == Requires)
         {
             this.Require(type, requirement!, contract, call);
@@ -343,7 +341,7 @@ internal sealed partial class MirEffects
             }
             else
             {
-                this.AddAtom(type, kind, signature: signature);
+                this.AddAtom(new(type, kind, null, Signature: signature));
             }
 
             return;
@@ -390,18 +388,18 @@ internal sealed partial class MirEffects
         {
             if (row.Runs is { } requirement)
             {
-                this.Process(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement));
+                this.Process(new(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement)));
             }
 
             for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
             {
-                this.Process(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop);
+                this.Process(new(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop, null));
             }
 
             if (row.Calls >= 0)
             {
                 var signature = this.CallsSignature(symbol, subst, row.Calls); // SPEC 4.9.6, 8.11.4: its Callable input's calls.
-                this.Process(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, signature: signature);
+                this.Process(new(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, null, Signature: signature));
             }
 
             return;
@@ -449,7 +447,7 @@ internal sealed partial class MirEffects
             }
             else
             {
-                this.AddAtom(type, Requires, requirement, contract);
+                this.AddAtom(new(type, Requires, requirement, contract));
             }
 
             return;
@@ -476,7 +474,7 @@ internal sealed partial class MirEffects
             case RequirementTargetKind.Storage:
                 if (AdtDef.FindField(types, type, runs.Target, out var field, out _))
                 {
-                    this.Process(field, Drop);
+                    this.Process(new(field, Drop, null));
                 }
                 else
                 {
@@ -548,7 +546,7 @@ internal sealed partial class MirEffects
     {
         if (type.IsAbstract)
         {
-            this.AddAtom(type, Drop);
+            this.AddAtom(new(type, Drop, null));
         }
         else if (type.Kind == BoundTypeKind.Function)
         {
@@ -571,15 +569,15 @@ internal sealed partial class MirEffects
     // Type is a projection with a recursive base, which a summary never keeps (SPEC 15.6.4; TyCtxt.RecursiveBase): a destroyed abstract part
     // proven Copy does nothing (SPEC 16.3.3 "unless the Type is Copy", 8.11.2 "not proven Copy"), any other is unknown (a call through an
     // input reaches here only without confined).
-    private void AddAtom(BoundType type, byte kind, BindingSymbol? requirement = null, BindingSymbol? contract = null, BoundType? signature = null)
+    private void AddAtom(in Atom atom)
     {
+        var type = atom.Type!;
         if (this.reader < 0 || types.RecursiveBase(this.definition, type))
         {
-            this.found |= kind == Drop && types.Copies(this.definition).Copy(type) ? (byte)0 : Unknown;
+            this.found |= atom.Kind == Drop && types.Copies(this.definition).Copy(type) ? (byte)0 : Unknown;
             return;
         }
 
-        var atom = new Atom(type, kind, requirement, contract, Signature: signature);
         for (var i = 0; i < this.scratchCount; i++)
         {
             if (ReferenceEquals(this.scratch[i].Type, type) && this.scratch[i] == atom)
@@ -644,10 +642,10 @@ internal sealed partial class MirEffects
         if (row.Callable is { } callable)
         {
             this.Begin(default);
-            this.Process(callable, (byte)(1 + (int)row.Receiver));
+            this.Process(new(callable, (byte)(1 + (int)row.Receiver), null));
             if (row.Owner)
             {
-                this.Process(callable, Drop);
+                this.Process(new(callable, Drop, null));
             }
 
             this.Verdict(row, this.Found); // SPEC 15.6.4: its first-access initializations among them (Compose).

@@ -221,7 +221,7 @@ public sealed class CompilationEntryTest
         var program = c.BuildMir();
         foreach (var arm in HirTables.Iteration(loop)!.Match.Arms)
         {
-            program.Report(SourceRef.Of(arm.Pattern));
+            program.Report(SourceRef.Of(arm.Pattern), DiagnosticCode.Unsupported_Kd);
         }
 
         Assert.Equal(2, c.Problems.Count);

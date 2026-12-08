@@ -77,7 +77,7 @@ public sealed partial class Binding
             }
         }
 
-        return expected is null || left.IsConstructor || Reached(left.BoundSymbol!.Type, right.BoundSymbol!.Type, expected) ? hits > 0 : null;
+        return expected is null || left.IsConstructor || Reached(HirTables.Symbol(left)!.Type, HirTables.Symbol(right)!.Type, expected) ? hits > 0 : null;
 
         bool Position(int start, BoundType? a, BoundType? b)
         {
@@ -152,13 +152,13 @@ public sealed partial class Binding
             var sb = b is null ? null : this.ExpectedCallSignature(right, b);
             for (var p = 0; p < closure.Parameters.Count; p++)
             {
-                if (closure.Parameters[p].Type.BoundType is not null && !Paths(SignaturePart(sa, p), SignaturePart(sb, p)))
+                if (HirTables.TypeOf(closure.Parameters[p].Type) is not null && !Paths(SignaturePart(sa, p), SignaturePart(sb, p)))
                 {
                     return false;
                 }
             }
 
-            return closure.ReturnType?.BoundType is null || Paths(SignaturePart(sa, -1), SignaturePart(sb, -1));
+            return closure.ReturnType is null || HirTables.TypeOf(closure.ReturnType) is null || Paths(SignaturePart(sa, -1), SignaturePart(sb, -1));
         }
 
         BoundType? Signature(BoundType? pattern, FunctionKoto function)
@@ -331,7 +331,7 @@ public sealed partial class Binding
                 var function = (FunctionKoto)candidates[c].Symbol!.Declaration;
                 var owner = CallSlotOwner(function);
                 var count = CallSlotCount(function);
-                var declaring = function.IsConstructor && call.Method is MemberAccessKoto member ? member.Left.BoundType : candidates[c].DeclaringType;
+                var declaring = function.IsConstructor && call.Method is MemberAccessKoto member ? HirTables.TypeOf(member.Left) : candidates[c].DeclaringType;
                 var candidateSlots = this.FixCallSlots(this.Solution(evaluation, c, function, declaring) with { Frame = bindings });
                 fixedSlots.AsSpan(c * slotStride, slotStride).Clear();
                 for (var g = 0; g < count; g++)
@@ -353,7 +353,7 @@ public sealed partial class Binding
                     }
                 }
 
-                var result = function.IsConstructor ? declaring : function.BoundSymbol!.Type;
+                var result = function.IsConstructor ? declaring : HirTables.Symbol(function)!.Type;
                 if (expected is not null && result is not null && (!function.IsConstructor || this.MatchingConstructionExpectation(result, expected, CallOwnSlots(function).Count)))
                 {
                     CollectTypes(result, expected, fillOnly: true);
@@ -375,13 +375,13 @@ public sealed partial class Binding
                         {
                             for (var p = 0; p < literal.Parameters.Count && p < parameters.Components.Count; p++)
                             {
-                                if (literal.Parameters[p].Type.BoundType is { } written)
+                                if (HirTables.TypeOf(literal.Parameters[p].Type) is { } written)
                                 {
                                     CollectTypes(parameters.Components[p], written, false);
                                 }
                             }
 
-                            if (literal.ReturnType?.BoundType is { } writtenResult)
+                            if (literal.ReturnType is not null && HirTables.TypeOf(literal.ReturnType) is { } writtenResult)
                             {
                                 CollectTypes(returns, writtenResult, false);
                             }

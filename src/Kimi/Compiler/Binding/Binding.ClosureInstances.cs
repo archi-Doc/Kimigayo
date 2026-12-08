@@ -79,7 +79,7 @@ public sealed partial class Binding
     {
         if (BoundClosure.Of(type) is not { Signature: { } signature, EnvironmentType: { } definition } || index >= definition.OriginArguments.Count)
         {
-            return new(OriginVariance.Invariant, PairOccurrences.Unread);
+            return new(OriginVariance.Invariant, new(true, null)); // a failed slot (BoundClosure.Of): judged in every case
         }
 
         var position = this.OccurrenceOf(signature, definition.OriginArguments[index], null, binding);

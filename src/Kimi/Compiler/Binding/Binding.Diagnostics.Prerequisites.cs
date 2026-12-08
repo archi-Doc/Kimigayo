@@ -271,7 +271,7 @@ public sealed partial class Binding
     // The recorder's two readers: a node the running pass has an entry for (ForeignEntry) reads the entry, any other node its columns, so
     // a node of another module that the pass never wrote reads the state its own pass left (for a library node, the library's final state).
     private BindingState RecordedState(Koto node)
-        => this.IndexOfForeign(node) is var i and >= 0 ? this.foreignFailures[i].State : node.BindingState;
+        => this.IndexOfForeign(node) is var i and >= 0 ? this.foreignFailures[i].State : HirTables.State(node);
 
     private BindingFailure RecordedFailure(Koto node)
         => this.IndexOfForeign(node) is var i and >= 0 ? this.foreignFailures[i].Failure : node.BindingFailure;
@@ -282,7 +282,7 @@ public sealed partial class Binding
     {
         if (this.pass.Binds(node.SyntaxOwner))
         {
-            node.BindingState = state;
+            HirTables.WriteState(node, state);
         }
         else
         {
@@ -344,7 +344,7 @@ public sealed partial class Binding
         if (i < 0)
         {
             i = this.foreignFailures.Count;
-            this.foreignFailures.Add((node, node.BindingState, node.BindingState, node.BindingFailure));
+            this.foreignFailures.Add((node, HirTables.State(node), HirTables.State(node), node.BindingFailure));
         }
 
         return ref CollectionsMarshal.AsSpan(this.foreignFailures)[i];
@@ -489,7 +489,7 @@ public sealed partial class Binding
         if (this.pass.Binds(node.SyntaxOwner))
         {
             var top = node;
-            while (top.Parent is { BindingState: BindingState.Resolved } parent && this.BuiltOn(parent, top))
+            while (top.Parent is { } parent && HirTables.State(parent) == BindingState.Resolved && this.BuiltOn(parent, top))
             {
                 top = parent;
             }
@@ -595,7 +595,7 @@ public sealed partial class Binding
     {
         var from = this.consultationStart;
         var reads = this.consulted.Count - from;
-        if (reads != 0 && !this.consultationHeld && node.BindingState != BindingState.Resolved)
+        if (reads != 0 && !this.consultationHeld && HirTables.State(node) != BindingState.Resolved)
         {
             this.Rest(node, RestRole.Read, CollectionsMarshal.AsSpan(this.consulted).Slice(from, reads));
         }
@@ -777,9 +777,11 @@ public sealed partial class Binding
     // on its split Field (ValidateLayoutFragments, G1141-in B1), whose SplitCLayoutStorage record publishes direct where the Field rests
     // on nothing else (q1a, q1e), a declaration row with an Unbound end on the failed part that left its atom unbound (UnboundCause,
     // JudgeDeclarationRows; R7-E5 c2-con-3), on whose record, or the record it rests on (a failed Field Type's component's), the use
-    // rests, and a specialization's header verdict over its placement Error, a failed Type argument or a failed restated input (RestsOn,
+    // rests, a specialization's header verdict over its placement Error, a failed Type argument or a failed restated input (RestsOn,
     // PrepareSpecializations; R7-E5 c2-con-3b), whose part's record publishes (the parser's placement record, or the part's own or the
-    // record it rests on). The state change is a change signal (Invalidated; before the pass's first environment walk it moves none).
+    // record it rests on), and an invalidated inference consumer's use on its source's use (InvalidateAssociatedEvidence; R7-E5
+    // c2-decl), whose UnprovenConstraint or inference record publishes. The state change is a change signal (Invalidated; before the
+    // pass's first environment walk it moves none).
     private void RestOnPart(Koto owner, Koto part)
     {
         this.Invalidated();

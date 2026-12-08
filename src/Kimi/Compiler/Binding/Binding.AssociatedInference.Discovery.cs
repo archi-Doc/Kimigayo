@@ -827,8 +827,8 @@ public sealed partial class Binding
 
     // A member's parts: a function's header (Part) and leading Constraint clauses; a Field's or Property's written Type (an un-annotated
     // stored Property's Initializer is no part: no request reads the Type it gives, PLAN G1849); an enum case's payload Types; an
-    // associated Type's formation Type; a specification (with its formation Type); a conditional block's conformance clause and
-    // conditions (Part) and its items (a directive's selected items are its owner's items, SPEC 19.4).
+    // associated Type's formation Type; a specification (with its formation Type); a conditional conformance's clause and conditions
+    // (Part), and its block's items (a directive's selected items are its owner's items, SPEC 19.4).
     private void WalkRowMember(DeclarationContainerKoto declaration, Koto member, BindingScope scope)
     {
         var heads = this.declarationHeads.Count;
@@ -868,14 +868,14 @@ public sealed partial class Binding
                 }
 
                 break;
-            case SyntaxFormKoto conditional when TryConditionalBlock(conditional, out var block):
+            case SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto } conditional:
                 if (conditional.Operands[1] is SyntaxFormKoto premises)
                 {
                     var conditions = this.Part(premises, this.scopes[conditional]);
                     this.AddRowEdges(conditions.Heads, conditions.HeadCount);
                 }
 
-                for (var i = 0; i < block.Items.Count; i++)
+                for (var i = 0; TryConditionalBlock(conditional, out var block) && i < block.Items.Count; i++)
                 {
                     this.WalkRowMember(declaration, block.Items[i], this.scopes[conditional]);
                 }
@@ -1006,10 +1006,10 @@ public sealed partial class Binding
     }
 
     // A part of a declaration's row (Names by declaration), walked into one range of each arena, in `scope` (the part's own: a
-    // function's, a declaration's, a conditional block's): a function member's header, its result and parameters (SPEC 8.5.5: the
-    // declared results; the identification keys are a source's reads); a block's conformance clause and conditions, as
-    // BindConditionalDeclarations binds them (the clause in the container's scope, the conditions in the block's); a declaration's or a
-    // Contract's Constraint clauses.
+    // function's, a declaration's, a conditional conformance's): a function member's header, its result and parameters (SPEC 8.5.5: the
+    // declared results; the identification keys are a source's reads); a member conditional conformance's clause and conditions, as
+    // BindConditionalDeclarations binds them (the clause in the container's scope, the conditions in the conformance's); a declaration's or
+    // a Contract's Constraint clauses.
     private DeclarationPart DiscoverPart(Koto part, BindingScope scope)
     {
         var (heads, reads, contracts) = (this.declarationHeads.Count, this.declarationReads.Count, this.declarationContracts.Count);
@@ -1234,18 +1234,13 @@ public sealed partial class Binding
     }
 
     // The associated Type a written projection on the Type `type` (an inferring definition, or a Type with agreement entries) names (SPEC
-    // 8.5.2), by the binder's one search (SearchAssociated, recording nothing, its site the projection as in the binder's own search of it)
-    // over the Type's conformances; a `.(C)` qualifier is not looked up (discovery's one lookup of a use is NamePath's), so a name two of its
-    // Contracts declare is ambiguous here. None when the name is ambiguous or names none: the read then reads every binding (or entry) of
-    // the Type (Reach over-approximates; it never misses).
+    // 8.5.2), by the binder's one use search (SearchAssociatedUse, recording nothing, its site the projection as in the binder's own search
+    // of it) over the Type's conformances; a `.(C)` qualifier is not looked up (discovery's one lookup of a use is NamePath's), so a name two
+    // of its Contracts declare is ambiguous here. None when the name is ambiguous or names none: the read then reads every binding (or
+    // entry) of the Type (Reach over-approximates; it never misses).
     private BindingSymbol? ProjectedAssociated(BindingSymbol type, MemberAccessKoto projection, BindingScope scope)
-    {
-        var candidateStart = this.associatedCandidates.Count;
-        var associated = TypeSpelling(projection.Right) is { } name &&
-            this.SearchAssociated(this.SelfType(type), scope, name, null, projection) is { Alternative: null, Found: { } found } ? found : null;
-        this.associatedCandidates.RemoveRange(candidateStart, this.associatedCandidates.Count - candidateStart);
-        return associated;
-    }
+        => TypeSpelling(projection.Right) is { } name &&
+            this.SearchAssociatedUse(this.SelfType(type), scope, name, null, projection) is { Alternative: null, Found: { } found } ? found : null;
 
     // A batch's Heads are the structs and enums of the (row, part) set it reads (the value-dependent rule's input: AddHeadReads).
     private void AddHead(AssociatedInference batch, BindingSymbol symbol)

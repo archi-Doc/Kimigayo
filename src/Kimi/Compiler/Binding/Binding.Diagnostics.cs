@@ -285,7 +285,7 @@ public sealed partial class Binding
     // SPEC 23.1.2: whether a position's expected Type is missing because the written syntax that supplies it failed, so a check that needs
     // it rests on that failure: BindExpected's operand and a try's failure return (Binding.Try) alike.
     private static bool RestsOnSupplier(BoundType? expected, [NotNullWhen(true)] Koto? supplier)
-        => expected is null && supplier is not null && supplier.BindingState != BindingState.Resolved;
+        => expected is null && supplier is not null && HirTables.State(supplier) != BindingState.Resolved;
 
     // SPEC 9.7.1: a Type or container named with the wrong number of its own Type arguments, or without the Type arguments of the generic
     // container that declares it: that declaration (Related) and its declared and written counts (Count, in that order), then the
@@ -579,11 +579,11 @@ public sealed partial class Binding
     private void ReportWrite(Koto node, DiagnosticCollection? store, Koto target, DiagnosticRequirement requirement, DiagnosticCode code, ushort condition)
     {
         var call = node is InvocationKoto invocation && ReferenceEquals(invocation.Method, target);
-        var callee = target.BoundType is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } reference ? reference.Components[0] : target.BoundType;
-        var objectCallee = call && ((target.BoundType is { Kind: BoundTypeKind.Semantics } layer && IsObjectSemantics(layer.Semantics)) ||
+        var callee = HirTables.TypeOf(target) is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } reference ? reference.Components[0] : HirTables.TypeOf(target);
+        var objectCallee = call && ((HirTables.TypeOf(target) is { Kind: BoundTypeKind.Semantics } layer && IsObjectSemantics(layer.Semantics)) ||
             (KotoHelper.UnwrapParentheses(target) is ConversionKoto payload && HirTables.Conversion(payload) == ConversionBinding.PayloadFollow));
         var plan = BoundClosure.Of(callee);
-        var consuming = call && target.BoundType is { } calleeType && this.TryCallable(calleeType, this.ConstraintScope(node), out _, out var calleeReceiver) && calleeReceiver == SemanticsKind.Owner;
+        var consuming = call && HirTables.TypeOf(target) is { } calleeType && this.TryCallable(calleeType, this.ConstraintScope(node), out _, out var calleeReceiver) && calleeReceiver == SemanticsKind.Owner;
         var callNote = !call ? null : consuming ? objectCallee
             ? "The call is Consuming (SPEC 7.7.3): it may move values out of the callee's environment, and an object payload offers no Take (SPEC 13.5.5)"
             : "The call is Consuming (SPEC 7.7.3): it may move values out of the callee's environment, which a reference cannot supply, since a callable value is no read Type (SPEC 3.5.3, 7.3)"
@@ -592,7 +592,7 @@ public sealed partial class Binding
             : "The call is Exclusive (SPEC 7.7.3): it borrows the callee exclusively, because a call of the callee may change its environment, or use it or what it reaches with exclusive access";
         if (code != DiagnosticCode.InvalidAssignment_Kd)
         {
-            var handle = KotoHelper.UnwrapParentheses(target) is ConversionKoto followed && HirTables.Conversion(followed) == ConversionBinding.PayloadFollow ? followed.Left.BoundType : target.BoundType;
+            var handle = KotoHelper.UnwrapParentheses(target) is ConversionKoto followed && HirTables.Conversion(followed) == ConversionBinding.PayloadFollow ? HirTables.TypeOf(followed.Left) : HirTables.TypeOf(target);
             var authority = handle?.HandleMode is { PayloadAuthority: LoanRequirement.Ref } ? SharedObjectAuthorityNote : null;
             var note = code != DiagnosticCode.SharedPathAccess_Kd ? null : objectCallee ? authority is null ? callNote : $"{callNote}. {authority}" : authority ?? this.SharedIndexNote(target);
             node.ReportIn(store, requirement, code, note: note, at: target, evidence: code == DiagnosticCode.SharedPathAccess_Kd ? [target.ToString()] : null, condition: condition);
@@ -632,7 +632,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var core = index.Left.BoundType;
+        var core = HirTables.TypeOf(index.Left);
         while (core?.SafeReferent is { } referent)
         {
             core = referent;
@@ -760,9 +760,9 @@ public sealed partial class Binding
         // BindContainerReference binds it for an accessible member, its own failures included (SPEC 9.7.1, 23.1.2; PLAN G250, G481).
         // Only a group or a struct declares nested Containers (SPEC 6.1's table; an enum has none by 6.5.1, a Contract only
         // requirements, associated Types and parents), so no other qualifier has that role.
-        if (member.Left.BindingState == BindingState.Unvisited && qualifier.Declaration is GroupKoto { IsRoot: false } or StructKoto)
+        if (HirTables.State(member.Left) == BindingState.Unvisited && qualifier.Declaration is GroupKoto { IsRoot: false } or StructKoto)
         {
-            member.Left.BoundSymbol = qualifier;
+            HirTables.WriteSymbol(member.Left, qualifier);
             this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope));
         }
 
@@ -885,7 +885,7 @@ public sealed partial class Binding
             for (var i = 0; i < function.TypeConstraints.Count; i++)
             {
                 if (function.TypeConstraints[i] is IsKoto { Left: { } subject, Right: { } requirement } clause && HirTables.Constraint(clause)?.Kind == ConstraintKind.Error &&
-                    ReferenceEquals(subject.BoundType, owner) && this.ConstraintCause(KotoHelper.UnwrapParentheses(requirement)) is not null)
+                    ReferenceEquals(HirTables.TypeOf(subject), owner) && this.ConstraintCause(KotoHelper.UnwrapParentheses(requirement)) is not null)
                 {
                     return KotoHelper.UnwrapParentheses(requirement);
                 }
@@ -921,7 +921,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (this.invalidState ? node.BindingState == BindingState.Invalid : node.BindingFailure is BindingFailure.Unsupported or BindingFailure.MissingName or BindingFailure.MissingType)
+            if (this.invalidState ? HirTables.State(node) == BindingState.Invalid : node.BindingFailure is BindingFailure.Unsupported or BindingFailure.MissingName or BindingFailure.MissingType)
             {
                 this.part = node;
                 return;
@@ -952,7 +952,7 @@ public sealed partial class Binding
             }
 
             // A name the requirement could not resolve: missing, or a projection before registration (G621's limit, Unsupported).
-            if (node.BoundSymbol is null && node.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported)
+            if (HirTables.Symbol(node) is null && node.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported)
             {
                 this.Cause = node;
                 return;

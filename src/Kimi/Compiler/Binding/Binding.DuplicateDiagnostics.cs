@@ -54,7 +54,7 @@ public sealed partial class Binding
         {
             AliasKoto alias => alias.Name!,
             IsKoto conformance => conformance.Right.ToString(),
-            _ => node.BoundSymbol?.Name ?? (node as FunctionKoto)?.Name ?? "declaration",
+            _ => HirTables.Symbol(node)?.Name ?? (node as FunctionKoto)?.Name ?? "declaration",
         };
         node.ReportIn(store, problem.Requirement, problem.Code, evidence: [name], condition: problem.Condition, span: DuplicateSpan(node), relatedSpans: [("declaration", first, DuplicateSpan(first), "first declaration")]);
     }

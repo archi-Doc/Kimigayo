@@ -346,7 +346,7 @@ public sealed partial class Binding
             using var guard = budget?.Enter();
             budget?.Charge(symbol.Name.Length);
             // Equal call signatures and short names do not identify equal Item Types. Keep the declaring containers.
-            if (symbol.Scope.Owner.BoundSymbol is { Name.Length: > 0 } owner && !ReferenceEquals(owner, symbol) &&
+            if (HirTables.Symbol(symbol.Scope.Owner) is { Name.Length: > 0 } owner && !ReferenceEquals(owner, symbol) &&
                 owner.Kind is BindingSymbolKind.Container or BindingSymbolKind.Type or BindingSymbolKind.Function)
             {
                 AppendDeclaration(owner);

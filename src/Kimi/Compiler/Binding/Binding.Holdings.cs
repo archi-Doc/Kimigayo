@@ -8,8 +8,10 @@ namespace Kimi.Compiler;
 // BU-41, BU-58, BU-91).
 // Responsibility: the one reading of a held part's step, flags and stater, each row a value of Hold.
 // Inputs: the Type and, for a stored part, the Type its declaration writes there and the holding instance (the keys a reader's memo holds).
-// Outputs: a run appended to the caller's list, in stack order; false at Binding's Limit (a struct's or enum's storage past its limits),
-// whose entries stay published: a reader with a bound of its own reads them, a fold reads false first.
+// Outputs: a run appended to the caller's list, in stack order; true where the run is a struct's or enum's stored parts, whose storage
+// verdict (PrepareTypeStorage, DECISIONS BU-12, BU-36) a reader that stops at Binding's Limit asks itself (Binding.Retention.Storage.cs,
+// HeldRun): Holdings computes no verdict, so a reader with a bound of its own (A5, R4-M153) reads entries past the Limit without one
+// (PLAN G1854: each verdict walk interns up to 256 Types).
 // Invariants: total over the Types Binding forms (SPEC 3, 8.1.1, 8.2.3): every form has a row, and a Type with none breaks Binding's
 // formation contract and throws (NoRow, InternalInvariant), never an entry, so Holdings never gives HoldStep.Unsupported (PLAN G147
 // D-940); a function of (type, written, holder) only, so each reader's memo stays sound (R4-M151); O(entries); allocates nothing when
@@ -148,38 +150,39 @@ public sealed partial class Binding
     }
 
     // SPEC 3.3.4: what a value of a Type holds, one level: its entries appended to `into`, stated by the Type or, for a stored part, by the
-    // declaration writing it there. False at Binding's Limit.
+    // declaration writing it there. True where they are a struct's or enum's stored parts (StoredHoldings), the Types a storage verdict
+    // concerns.
     internal bool Holdings(BoundType? type, BoundType? written, BoundType? holder, List<Hold> into)
     {
         if (type is null)
         {
             into.Add(new(null, HoldStep.Inline, HoldContent.Any, HoldFlags.None, written, holder)); // A part Binding did not bind (BU-36).
-            return true;
+            return false;
         }
 
         if (TryPairLayer(type, out _, out var target))
         {
             this.PairHoldings(type, target, into);
-            return true;
+            return false;
         }
 
         if (type.IsAbstract)
         {
             into.Add(new(type, HoldStep.Abstract, HoldContent.Premised, HoldFlags.None, written, holder));
-            return true;
+            return false;
         }
 
         switch (type.Kind)
         {
             case BoundTypeKind.Semantics when type is { IsPointer: true, Components: [var pointee] }:
                 this.RawHoldings(type, pointee, holder, into);
-                return true;
+                return false;
             case BoundTypeKind.Semantics when type.Components is [var referent]:
                 Layer(type.Semantics, referent, HoldFlags.None, holder, into);
-                return true;
+                return false;
             case BoundTypeKind.Tuple:
                 InlineParts(type, written, holder, HoldFlags.None, into);
-                return true;
+                return false;
             case BoundTypeKind.FixedArray:
                 var count = type switch
                 {
@@ -188,27 +191,27 @@ public sealed partial class Binding
                     _ => HoldFlags.Repeated,
                 };
                 InlineParts(type, written, holder, count, into);
-                return true;
+                return false;
             case BoundTypeKind.Closure:
                 InlineParts(type, null, null, HoldFlags.None, into); // A function of the given Type; a fold asks with the body's environment.
-                return true;
+                return false;
             case BoundTypeKind.Function:
                 into.Add(new(null, HoldStep.Erased, HoldContent.Nothing, HoldFlags.None, null, null)); // Owned at U5 (G416 D6).
-                return true;
+                return false;
             case BoundTypeKind.Slice when type.Components is [var elements]:
                 Layer(SemanticsKind.Ref, elements, HoldFlags.Repeated, null, into);
-                return true;
+                return false;
             case BoundTypeKind.Array when type.Components is [var element]:
                 into.Add(new(element, HoldStep.Own, HoldContent.Its, HoldFlags.Repeated, null, holder));
-                return true;
+                return false;
             case BoundTypeKind.Dictionary when type.Components is [var key, var value]:
                 into.Add(new(this.types.Tuple([key, value]), HoldStep.Own, HoldContent.Its, HoldFlags.Repeated, null, holder));
-                return true;
+                return false;
             case BoundTypeKind.Primitive when TyCtxt.CoreContent(type) is { } content:
                 into.Add(new(content, HoldStep.Own, HoldContent.Its, HoldFlags.Repeated, null, holder));
-                return true;
+                return false;
             case BoundTypeKind.Primitive or BoundTypeKind.Range or BoundTypeKind.FunctionItem:
-                return true;
+                return false;
             case BoundTypeKind.Nominal or BoundTypeKind.Constructed:
                 return this.NominalHoldings(type, holder, into);
             default:
@@ -307,18 +310,19 @@ public sealed partial class Binding
         if (type is { Symbol.LibraryDeclaration: KimiDeclarationId.UniqSlice, Components: [var elements], OriginArguments: [_] })
         {
             Layer(SemanticsKind.Uniq, elements, HoldFlags.Repeated, null, into);
-            return true;
+            return false;
         }
 
         if (AdtDef.IsStruct(type) || AdtDef.IsEnum(type))
         {
-            return this.StoredHoldings(type, holder, into);
+            this.StoredHoldings(type, holder, into);
+            return true;
         }
 
         if (type.Symbol?.Declaration is ContractKoto)
         {
             TypeArguments(type, holder, into);
-            return true;
+            return false;
         }
 
         throw NoRow(type);
@@ -326,9 +330,8 @@ public sealed partial class Binding
 
     // A struct's or enum's Type arguments, base, Fields and every substituted Case's payloads, in the instance's kept parts, each holding
     // through the Type its declaration writes there.
-    private bool StoredHoldings(BoundType type, BoundType? holder, List<Hold> into)
+    private void StoredHoldings(BoundType type, BoundType? holder, List<Hold> into)
     {
-        var readable = this.Readable(type, this.PrepareTypeStorage(type));
         TypeArguments(type, holder, into);
         var stored = this.Instance(type);
         var adt = type.Symbol!.Adt!;
@@ -349,8 +352,6 @@ public sealed partial class Binding
                 Stored(payloads.Components[j], WrittenType(selected.Payload[j]), type, into);
             }
         }
-
-        return readable;
 
         static void Stored(BoundType? part, BoundType? written, BoundType holder, List<Hold> into)
             => into.Add(new(part, HoldStep.Inline, part is null ? HoldContent.Any : HoldContent.Its, HoldFlags.None, written, holder));

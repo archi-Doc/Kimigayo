@@ -32,15 +32,15 @@ public sealed partial class Binding
     internal InvocationKoto? RangeValueCall(Koto node)
     {
         var syntax = KotoHelper.UnwrapParentheses(node);
-        return syntax is RangeKoto or FromEndIndexKoto && syntax.BindingState == BindingState.Resolved &&
-            this.rangeCalls.TryGetValue(syntax, out var call) && call.BindingState == BindingState.Resolved ? call : null;
+        return syntax is RangeKoto or FromEndIndexKoto && HirTables.State(syntax) == BindingState.Resolved &&
+            this.rangeCalls.TryGetValue(syntax, out var call) && HirTables.State(call) == BindingState.Resolved ? call : null;
     }
 
     /// <summary>Gets the synthesized resolution call of a position or range key that is not applied directly, or null.</summary>
     /// <param name="node">The selection expression.</param>
     /// <returns>The bound call, or null.</returns>
     internal InvocationKoto? ResolvedKeyCall(Koto node)
-        => node is IndexKoto index && index.BindingState == BindingState.Resolved && this.resolvedKeys.TryGetValue(index, out var call) && call.BindingState == BindingState.Resolved ? call : null;
+        => node is IndexKoto index && HirTables.State(index) == BindingState.Resolved && this.resolvedKeys.TryGetValue(index, out var call) && HirTables.State(call) == BindingState.Resolved ? call : null;
 
     /// <summary>Gets a value indicating whether the selection applies one ResolvedRange value, written or resolved from a range key.</summary>
     /// <param name="node">The selection expression.</param>
@@ -48,7 +48,7 @@ public sealed partial class Binding
     internal bool IsResolvedSlice(Koto node)
     {
         EnsurePassNode(node, nameof(this.IsResolvedSlice));
-        return node is IndexKoto index && index.BindingState == BindingState.Resolved && this.resolvedSlices.Contains(index);
+        return node is IndexKoto index && HirTables.State(index) == BindingState.Resolved && this.resolvedSlices.Contains(index);
     }
 
     // SPEC 4.6.1: `^a` whose operand is literal-only (SPEC 12.3).
@@ -99,9 +99,9 @@ public sealed partial class Binding
 
     private void ResetSynthetic(Koto node)
     {
-        node.BindingState = BindingState.Unvisited;
-        node.BoundType = null;
-        node.BoundSymbol = null;
+        HirTables.WriteState(node, BindingState.Unvisited);
+        HirTables.WriteMeaning(node, null);
+        HirTables.WriteSymbol(node, null);
         this.ClearFailure(node);
     }
 

@@ -40,7 +40,7 @@ public sealed partial class Binding
     {
         if ((originSlots | inputSlots) != 0 && (function.Origins.Count > originSlots || InputOriginCount(function) > inputSlots))
         {
-            throw new InvalidOperationException($"`{function.BoundSymbol?.Name}` has more Origin slots than its call measured (InternalInvariant; R7-P2 A9).");
+            throw new InvalidOperationException($"`{HirTables.Symbol(function)?.Name}` has more Origin slots than its call measured (InternalInvariant; R7-P2 A9).");
         }
     }
 
@@ -199,7 +199,7 @@ public sealed partial class Binding
         else
         {
             callee = CheckedCallee(call, out generic);
-            if (callee.BoundSymbol is not { Kind: BindingSymbolKind.Function } group)
+            if (HirTables.Symbol(callee) is not { Kind: BindingSymbolKind.Function } group)
             {
                 return new(CallSelection.Selected, -1, 0, false);
             }
@@ -298,7 +298,7 @@ public sealed partial class Binding
         {
             if (candidate.Declaration is FunctionKoto function)
             {
-                var accessible = target.Unrestricted || this.Accessible(candidate, scope, receiverType: target.Receiver?.BoundType);
+                var accessible = target.Unrestricted || this.Accessible(candidate, scope, receiverType: target.Receiver is null ? null : HirTables.TypeOf(target.Receiver));
                 ref var row = ref rows[index++]; // A returned row is cleared; the evaluation writes its other fields.
                 row.Symbol = candidate;
                 row.Signature = new(function);
@@ -313,9 +313,11 @@ public sealed partial class Binding
         return rows;
     }
 
-    // SPEC 10.1, DECISIONS BU-79 (rule W): a candidate's input as a trial reads it: its signature's, or no evidence (null, which fits
-    // every argument), as a failed input is (BU-79, G206), while it holds a pending projection (the probe is memoized). No parameter
-    // Type is published before the probe's gate opens: BindDeclarations' header loop runs after PrepareCases (Binding.cs).
+    // SPEC 8.5.5 (Completion: the ordinary checks read a complete Type), 10.1; DECISIONS BU-79 (rule W), R7-M37: a declared input as it is published: its
+    // signature's (FnSig.Parameter; a function view's Input at the same position), or null while it holds a pending projection (the probe is memoized), which is
+    // what BindType publishes on the parameter's node (PublishType). A trial reads null as no evidence (it fits every argument, as a failed input does: BU-79,
+    // G206), a declaration-side check (a default, a signature's formation, a reference's fit, the Origin inheritance and requirements, the elision Note) as no
+    // fact. No parameter Type is published before the probe's gate opens: BindDeclarations' header loop runs after PrepareCases (Binding.cs).
     private BoundType? ParameterOf(in FnSig signature, int index)
         => signature.Parameter(index) is { } input && !this.HoldsPendingProjection(input) ? input : null;
 
@@ -425,7 +427,7 @@ public sealed partial class Binding
     {
         ref readonly var row = ref evaluation.Evaluated[index];
         var function = (FunctionKoto)row.Symbol!.Declaration;
-        var pattern = function.IsConstructor && row.DeclaringType is not null ? this.SelfType(row.DeclaringType.Symbol!) : function.BoundSymbol!.Type;
+        var pattern = function.IsConstructor && row.DeclaringType is not null ? this.SelfType(row.DeclaringType.Symbol!) : HirTables.Symbol(function)!.Type;
         return pattern is null || OwnerResult(this.Solution(evaluation, index, function, row.DeclaringType).Type(pattern) ?? pattern);
     }
 

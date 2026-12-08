@@ -223,7 +223,18 @@ public class InferenceSlotScalingTest
         }
     }
 
-    // O-639 (e) A1b (design-a1b-align §6, C4; SPEC 8.5.1, 8.5.5, 8.9.2): one Type conformed to Qv through n refinements Pk<Vk.(HasItem).Item>,
+    // O-639 (e) A1b (SPEC 8.6.1 (11), 8.9.1): the row below's Type, whose relation reads find each pair's Type head by a scan of its heads
+    // (TypeHeadScope, one head per ordered pair read): at most n(n - 1) heads, scanned by each of the pass's O(n(n - 1)) relation reads (the
+    // n(n - 1)/2 pairs of its Qv identities, the clause's and its entries'), so O(n^4) steps: n(n - 1) heads scanned by O(n(n - 1)) reads,
+    // growing at most 4.5^2 = 20.25 times per doubling of n (the row below's 4.5 for n(n - 1), squared).
+    [Fact]
+    public void ATypesReferencePairsFindTheirHeadsInWorkQuarticInThem()
+    {
+        long[] work = [.. new[] { 8, 16, 32 }.Select(static n => MinimalEmissionTest.Analyze(HeldClauseOverReferences(n)).Binding.TypeHeadWork)];
+        Assert.True(work[0] > 0 && MirBorrowsTest.Grows(work, 20.25), $"work {string.Join(", ", work)}");
+    }
+
+    // O-639 (e) A1b (SPEC 8.5.1, 8.5.5, 8.9.2): one Type conformed to Qv through n refinements Pk<Vk.(HasItem).Item>,
     // each Vk's Item inferred `i32`, and one unqualified held clause over the n references: its pairs are at most n(n - 1)/2 reference entries
     // and their states at most twice that, so the inference states (never zero: the clause is held) grow at most 4.5 times per doubling of n
     // (8, 16, 32), and the program is accepted (one Qv<i32> through n merging paths, its X `bool`).
@@ -235,9 +246,7 @@ public class InferenceSlotScalingTest
 
         static long States(int n)
         {
-            var c = MinimalEmissionTest.Analyze("contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n" +
-                string.Concat(Enumerable.Range(1, n).Select(static k => $"contract P{k}<T>: Qv<T>\nstruct V{k}\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n")) +
-                "struct R\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is P{k}<V{k}.(HasItem).Item>\n")) + "    associate X is bool\n()");
+            var c = MinimalEmissionTest.Analyze(HeldClauseOverReferences(n));
             Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
             Assert.True(c.Binding.InferenceStates <= n * (n - 1), $"n {n}: {c.Binding.InferenceStates} states");
             return c.Binding.InferenceStates;
@@ -473,6 +482,12 @@ public class InferenceSlotScalingTest
             "func use(p: ref/i32, rr: ref/(ref/i32 during p)) -> i32\n" +
             $"    let q = w({string.Join(", ", all.Select(_ => "rr"))}, (1, 2))\n    return 0\n";
     }
+
+    // One Type conformed to Qv through n refinements Pk<Vk.(HasItem).Item> (each Vk's Item inferred `i32`) with one unqualified clause.
+    private static string HeldClauseOverReferences(int n)
+        => "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static k => $"contract P{k}<T>: Qv<T>\nstruct V{k}\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n")) +
+            "struct R\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is P{k}<V{k}.(HasItem).Item>\n")) + "    associate X is bool\n()";
 
     private static string NestedArgument(string form, int depth)
     {

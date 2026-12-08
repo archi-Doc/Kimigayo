@@ -79,9 +79,9 @@ public sealed partial class Binding
         var candidates = default(TypeCandidates);
         var documentAliases = use.CodeContext.SourceDocument is { } document ? this.aliasesByDocument.GetValueOrDefault(document) : null;
         if (use.CodeContext.SourceDocument is { } source &&
-            this.namedAliases.TryGetValue((source, name), out var named) && named.Declaration!.BindingState == BindingState.Resolved)
+            this.namedAliases.TryGetValue((source, name), out var named) && HirTables.State(named.Declaration!) == BindingState.Resolved)
         {
-            this.AddTypeCandidates(ref candidates, named.Declaration!.BoundSymbol, scope, role, arity, use, named);
+            this.AddTypeCandidates(ref candidates, HirTables.Symbol(named.Declaration!), scope, role, arity, use, named);
         }
 
         Koto? failed = null;

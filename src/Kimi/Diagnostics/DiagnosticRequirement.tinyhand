@@ -92,7 +92,7 @@
 
   + Name="Syntax.AttributeSuffix"
     Description="the attribute Name is followed only by its arguments"
-    Phrase="member access, Type arguments or index after an attribute Name"
+    Phrase="suffix after an attribute's Name or argument list"
 
   + Name="Syntax.StaticModifier"
     Description="no static modifier is written"
@@ -317,10 +317,6 @@
   + Name="Syntax.DollarOperand"
     Description="the '$' prefix marks abort or tryWrite"
     Phrase="'abort(expression)' or 'tryWrite(writer, literal)' after '$'"
-
-  + Name="Syntax.ConversionTypeArgument"
-    Description="a conversion operation takes one Type argument"
-    Phrase="one Type argument on the conversion operation"
 
   + Name="Syntax.CompoundArrayLength"
     Description="a compound array length is parenthesized"
