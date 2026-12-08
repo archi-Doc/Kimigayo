@@ -39,8 +39,10 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 | **Minor** | A local change: it stays in one owning component, keeps its contract and invariants, adds no branch, parameter, state or code table, and a search finds no other site with the same cause. Its commit states the rule and the search. | Implementation → review |
 | **Major** | Every other change. | Design → design review where [Design](#design) step 5 requires one → implementation → review |
 
-- Work prototype first (DECISIONS R7-M3 RP13, Q23): iterate an implementation against the tests, then write the design from its
-  diff. The design cites the prototype's commit, kept on a pushed `proto/…` branch until the unit lands, and states its measured
+- Work prototype first (DECISIONS R7-M3 RP13, Q23, Q31): iterate an implementation against the tests, then write the design from its
+  diff. **The prototype is the implementation** (Q31): it is built as commits on the unit's pushed branch, cut from the newest base
+  the unit lands on, and once its design is accepted those commits are the unit's commits; a fix is a new commit on top, never a
+  re-implementation, a rewrite or a force-push. The design cites the prototype's commits and states its measured
   facts (its size, the sites it touched, the test rows' results); reviews read the diff with the design as its explanation. Being
   first decides no structure: the design still compares the options ([Design](#design) step 3), a required design review (step 5)
   judges the design before the prototype is completed, and a prototype settles no owner question. A unit whose plan row puts a
@@ -159,8 +161,9 @@ internal fault, regression, departure from the design, symptom fix or wrong clas
 states what is wrong and which rule it breaks, and writes no fix, so it never becomes an author of the design or the implementation.
 
 - A finding that is not blocking (a note or a condition) gets no repeated review when the implementer applies it only to
-  comments, names or document wording, in the unit's last commit, and lists it there. Any other note becomes an open issue
-  or, if it would change behavior, a blocking finding.
+  comments, names or document wording, in the unit's last commit, and lists it there. Such a fix re-runs only the test classes
+  whose files it touches; the unit's other results on its head (the whole suite, the A5 oracle, the Middle's consent run, the O2
+  kernel A/B) stand (DECISIONS Q31). Any other note becomes an open issue or, if it would change behavior, a blocking finding.
 
 **Diagnostics scope** (DECISIONS Q13). Of the differences in the records a program reports, only these are regressions; the other
 blocking findings above stand:
@@ -189,6 +192,10 @@ blocking findings above stand:
   R7-M2). Another session reads a unit's delta (a fix after a review) only where it touches files that session's area owns, as that
   reviewer on its own hunks, or where it adds a return, a rest point or a skipped binding on a path MIR reads: then the Middle runs
   the delta's rows and adversarial twins on a CLI of the head (DECISIONS Q23).
+- A unit's code is reviewed once (DECISIONS Q31). Because the prototype is the implementation, a design review that [Design](#design)
+  step 5 requires reads the design with the prototype's diff so far, and the same reviewer's later rounds read only the diff since
+  ([Repeated reviews](#repeated-reviews)); no review or consent of a prototype stage is repeated for an implementation. The Middle's
+  consent (DECISIONS Q23) runs once, on the unit's head, beside its implementation review.
 
 | Verdict | Design review | Implementation review | Next |
 | --- | --- | --- | --- |
@@ -256,7 +263,9 @@ PLAN's open issues hold one row per cause (DECISIONS Q17).
 
 ## Completion and landing
 
-1. After ACCEPT, run the completion checks that [VERIFICATION](VERIFICATION.md#verification-scope) requires on the final inputs.
+1. The completion checks that [VERIFICATION](VERIFICATION.md#verification-scope) requires, the Middle's consent run and the O2
+   kernel A/B where required start on the unit's head together with its implementation review, not after its ACCEPT (DECISIONS
+   Q31). A fix after the review re-runs the checks it invalidates; a fix to comments, names or wording only follows [Review](#review).
    After a failed check, the fix gets a diff review and the checks it invalidated run again.
 2. Commit, associate the evidence with `scripts/verify-commit.ps1`, push the unit's branch (AGENTS Verification and Delivery) and add
    a queue row on the board.
