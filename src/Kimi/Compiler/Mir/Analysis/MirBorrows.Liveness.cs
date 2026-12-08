@@ -190,7 +190,8 @@ internal sealed partial class MirBorrows
             else if ((access & (MirAccess.Reads | MirAccess.Moves | MirAccess.Borrows)) != 0)
             {
                 var rawPart = (access & MirAccess.Borrows) == 0 && owner.RawAt(place); // A read or move of a raw part, not its borrow.
-                owner.Mark(place.Root, (access & MirAccess.Moves) != 0 && whole ? (byte)(Uses | Kills) : rawPart ? (byte)0 : Uses);
+                var unmoved = rawPart ? (byte)0 : Uses;
+                owner.Mark(place.Root, (access & MirAccess.Moves) != 0 && whole ? (byte)(Uses | Kills) : unmoved);
             }
         }
 

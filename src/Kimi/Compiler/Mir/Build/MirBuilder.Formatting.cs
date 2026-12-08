@@ -401,8 +401,12 @@ internal sealed partial class MirBuilder
     {
         ref readonly var operation = ref call.ArgumentOperations[call.Prepared];
         var expected = operation.AdaptedType ?? operation.ParameterType;
-        return this.IsNeverValue(secured) ? MirOperand.Move(secured)
-            : expected is { Semantics: SemanticsKind.Ref } ? this.Temporary(expected, this.Ref(secured, expected, input: true), node)
+        if (this.IsNeverValue(secured))
+        {
+            return MirOperand.Move(secured);
+        }
+
+        return expected is { Semantics: SemanticsKind.Ref } ? this.Temporary(expected, this.Ref(secured, expected, input: true), node)
             : this.Reborrowed(secured, this.body.TypeOf(secured), expected, input: true, node, into: null);
     }
 }

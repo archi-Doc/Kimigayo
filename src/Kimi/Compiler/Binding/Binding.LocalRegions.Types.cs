@@ -467,9 +467,10 @@ public sealed partial class Binding
         // same Origin is its own position), and the place's keys all hold one meet (CommonMeet: `named` itself where it is a meet, else
         // the meet naming the region that every key holds; a meet in a returned literal's signature is such a key of the literal's
         // argument), that meet's value where it is one Origin at the place's every occurrence (PositionValue's Exact, the proof ResolveAt
-        // publishes), read in turn there (ExactAt: a meet the part's Type images through a `let` region holds that region, whose value
-        // names the body's, tw-meet-arg): each key holds `named` and the meet, so each slot reads that value in every case that has it,
-        // whatever `named`'s values at other places of `root`.
+        // publishes, read in turn there to the body's fixed Origins: a meet the part's Type images through a `let` region holds that
+        // region, whose value names the body's, tw-meet-arg; a per-call input of the literal the meet names reads as no bound, since each
+        // slot meets it again per call, tw-c3-leak; DECISIONS R7-M265): each key holds `named` and the meet, so each slot reads that value
+        // in every case that has it, whatever `named`'s values at other places of `root`.
         BoundOrigin At(BoundType part, int? argument, BoundOrigin named)
         {
             var resolved = Resolve(named);
@@ -479,8 +480,7 @@ public sealed partial class Binding
                 return resolved;
             }
 
-            var every = position.Position.Every;
-            return this.PositionValue(common, every, body) is ({ } exact, true, _) ? ExactAt(exact, every) : resolved;
+            return this.PositionValue(common, position.Position.Every, body) is ({ } exact, true, _) ? exact : resolved;
         }
 
         // The first region of the body `origin` names, itself or a meet's first such operand (whose walk holds the meet's positions,
@@ -502,17 +502,6 @@ public sealed partial class Binding
 
             return null;
         }
-
-        // `value`, one Origin in every case containing each weakest case of `position` (PositionValue's Exact: a region variable's exact
-        // value that is a meet, ResolveAt; a place's common meet's, At), read in turn there while it names a region of the body and its
-        // read there is Exact (each such read is the last value in those cases, so the reads compose: SPEC 15.3.6, 15.8.2; DECISIONS
-        // R7-M259), then as operands (OperandAt: one still naming a region of the body reads it as R7-M254's dev reading). It records
-        // nothing: a meet's limit is MeetAt's, and a region's whole Origin is ResolveAt's. The reads end: each replaces the regions it
-        // names by their values, and a value names no region whose value names it back (RegionValue), a call's open region's sources
-        // being finite or fixed in its body (LocalRegionSources), so the chain is at most as long as the body's longest chain of values.
-        BoundOrigin ExactAt(BoundOrigin value, RegionPosition position)
-            => FirstRegion(value) is not null && this.PositionValue(value, position, body) is ({ } exact, true, _) ? ExactAt(exact, position)
-                : OperandAt(value, position);
 
         // A part's Origin: each region of the body read at its own position in `root`, each group of its occurrences judged at its own
         // weakest cases (PLAN G1801 (14)): each meet that names it (MeetAt), then its whole occurrences, where it is the slot's whole Origin
@@ -573,32 +562,20 @@ public sealed partial class Binding
             return (differs && this.PositionValue(origin, meet.Position, body).Differs ? this.RegionLimit(origin) : null, exact || differs);
         }
 
-        // `origin`, a slot's whole Origin or the one atom a region's exact value is, read for a region at `position`: a region of the body
-        // as its value there, or the located limit where its values provably differ (PositionValue's Differs, RegionLimit; DECISIONS
-        // R7-M251); a region variable's exact value's regions in turn there, a meet as its value there in turn (ExactAt), a dev reading's
-        // as operands (OperandAt: dev's case-free value can name a region whose values the slot never reads, recheck-r4 C1), and a call's
-        // open region's sources' meet as it is (dev's in-turn reading).
+        // `origin`, a region of the body that is a slot's whole Origin, read at `position`: its value there, or the located limit where its
+        // values provably differ (PositionValue's Differs, RegionLimit; DECISIONS R7-M251), so the limit is at the region whose own read
+        // differs; an Exact value as it is (read in turn already, PositionValue's ValueAt; DECISIONS R7-M265), a region variable's dev
+        // reading as operands (OperandAt: dev's case-free value can name a region whose values the slot never reads, recheck-r4 C1), and
+        // a call's open region's sources' meet as it is (dev's in-turn reading).
         BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)
         {
-            if (origin.Kind == OriginKind.Intersection)
-            {
-                return ExactAt(origin, position);
-            }
-
-            if (!RegionIn(origin, body))
-            {
-                return origin;
-            }
-
             var (value, exact, differs) = this.PositionValue(origin, position, body);
-            return differs ? this.RegionLimit(origin) : value is null ? origin : !RegionVariable(origin) ? value
-                : exact ? ResolveAt(value, position) : OperandAt(value, position);
+            return differs ? this.RegionLimit(origin) : value is null ? origin : exact || !RegionVariable(origin) ? value : OperandAt(value, position);
         }
 
         // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at
         // `position` as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ, never the limit at its own
-        // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M254; PLAN G1801). The same region is still
-        // the limit where it is another region's exact single-atom value, read whole at that region's position (ResolveAt).
+        // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M254; PLAN G1801).
         BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
         {
             if (origin.Kind == OriginKind.Intersection)

@@ -206,7 +206,9 @@ public class DeclaredOriginSlotTest
     // gr2's T through Reader's input is covariant, so gr2i's widening fails), one only a result names covariant (kc), and one a Field and
     // an input both name invariant (bxn). A held part (the instance a Closure or Item holds) that no signature names is an invariant
     // position and no use (bu, bo; mix through Box's Closure; pkn through pk's Item), so those narrowings fail; gr's T stays covariant.
-    // Reader is declared after the Box that names it, so Box's requirement fixed point reaches Reader's variance through an edge.
+    // Reader is declared after the Box that names it, so Box's requirement fixed point reaches Reader's variance through an edge. A slot
+    // only an input names through another declaration's slot is contravariant whichever is visited first (kq, kqr; DECISIONS R7-M265: a
+    // slot whose variance is still pending is read as invariant and in every case, so the held slot stays named).
     [Theory]
     [InlineData("kd", "struct Keep {a}\n    public var g = func [] (y: ref/i32 during a) -> isize => 4\n    public init() => ()\n", "Keep during q", "Keep during p", null)]
     [InlineData("kdt", "struct Keep {a}\n    public var g = (func [] (y: ref/i32 during a) -> isize => 4, 1)\n    public init() => ()\n", "Keep during q", "Keep during p", null)]
@@ -220,6 +222,8 @@ public class DeclaredOriginSlotTest
     [InlineData("bo", "struct GV {o}\n    let r: ref/i32 during o\n    public var n = func [] () -> isize => 4\n    public init(r: ref/i32 during o) => self.r = r\n", "GV during p", "GV during q", "UnprovenOriginRelation_Kd: v@move")]
     [InlineData("mix", "struct Box<T>\n    public var k = func [] () -> isize => 4\n    public init() => ()\nstruct S {a}\n    let r: ref/i32 during a\n    public var g = Box<ref/i32 during a>.init().k\n    public init(r: ref/i32 during a) => self.r = r\n", "S during p", "S during q", "UnprovenOriginRelation_Kd: v@move")]
     [InlineData("pkn", "struct View {source}\n    public let data: ref/i32 during source\n    public let p = func [] ()\n        func pk(x: ref/i32 during source) -> i32 => 0\n        return pk\n    public init(data: ref/i32 during source) => self.data = data\n", "View during p", "View during q", "UnprovenOriginRelation_Kd: v@move")]
+    [InlineData("kq", "struct Keep {a}\n    public var g = func [] (y: Q during a) -> isize => 4\n    public init() => ()\nstruct Q {b}\n    public let x: ref/i32 during b\n    public init(x: ref/i32 during b) => self.x = x\n", "Keep during q", "Keep during p", null)]
+    [InlineData("kqr", "struct Q {b}\n    public let x: ref/i32 during b\n    public init(x: ref/i32 during b) => self.x = x\nstruct Keep {a}\n    public var g = func [] (y: Q during a) -> isize => 4\n    public init() => ()\n", "Keep during q", "Keep during p", null)]
     public void AFieldClosuresSignatureSetsItsContainersSlotVariance(string id, string declarations, string from, string to, string? record)
         => Assert.Equal(
             [id, .. new[] { record }.OfType<string>()],

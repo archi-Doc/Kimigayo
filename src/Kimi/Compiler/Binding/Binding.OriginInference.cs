@@ -299,17 +299,9 @@ public sealed partial class Binding
         try
         {
             Array.Clear(held, 0, count);
-            for (var round = 0; round <= count; round++)
+            if (!Rounds(held, true, origins, inputs, slotValues) || !Openings(held, origins, inputs, slotValues))
             {
-                if (!Converge(held, origins, inputs, slotValues) && !select)
-                {
-                    return false;
-                }
-
-                if (!Hold(held, round == 0, origins, inputs, slotValues))
-                {
-                    break;
-                }
+                return false;
             }
         }
         finally
@@ -332,30 +324,17 @@ public sealed partial class Binding
             }
         }
 
-        // J2 (SPEC 15.3.6, 10.5.1; the owner's O-362 (a)): a waited variable's solution is the covariant candidate written out, the meet
-        // of its evidence candidate E, solved above as any covariant variable's (so a variable its clauses bound through it is solved
-        // as without the waiting part), and the call's region (CallRegion), which stands for the bounds the waiting part gives after
-        // selection. E is kept beside the region at its opening (OriginInference.Open); a later run of the candidate, where the
-        // completed waiting part is evidence and the solved value holds the region, writes the kept E's meet again, so the variable
-        // has one spelling in every run (SPEC 10.5.4). Without an evidence candidate it is the region alone. A variable opened for its
-        // case limits (CaseOpened) is written so too: E is the meet of its every-case limits, and each case limit is its region's,
-        // which the call's fit at that limit's source bounds under its Condition, so the region is the variable's value in each case
-        // (SPEC 8.15.2; PLAN G1801 (13)).
+        // R7-M256 (amended): each case limit of a variable opened for its case limits (CaseOpened) is its region's, which the call's fit at
+        // that limit's source bounds under its Condition, published beside E (WriteOpenings), so the region is fixed at its call
+        // (RecordOpening) and is the variable's value in each case (SPEC 8.15.2; PLAN G1801 (13)).
         foreach (var variable in inference.Variables)
         {
-            if (Waited(variable))
+            for (var i = 0; CaseOpened(variable.Origin) && i < inference.Bounds.Count; i++)
             {
-                var region = this.CallRegion(use, RegionKey(variable.Origin));
-                Set(variable.Origin, Get(variable.Origin, origins, inputs, slotValues) is { } solved ? this.Meet(inference.Open(region, solved), region) : region, origins, inputs, slotValues);
-                for (var i = 0; CaseOpened(variable.Origin) && i < inference.Bounds.Count; i++)
+                if (inference.Bounds[i] is { Condition: not 0, ShorterVariable: true } bound && ReferenceEquals(bound.Shorter, variable.Origin) &&
+                    Resolve(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit)
                 {
-                    // R7-M256 (amended): the case limits of a case-opened variable are its region's, published with E, so the region is fixed
-                    // at its call (RecordOpening).
-                    if (inference.Bounds[i] is { Condition: not 0, ShorterVariable: true } bound && ReferenceEquals(bound.Shorter, variable.Origin) &&
-                        Resolve(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit)
-                    {
-                        inference.Limit(region, limit, bound.Condition);
-                    }
+                    inference.Limit(this.CallRegion(use, RegionKey(variable.Origin)), limit, bound.Condition);
                 }
             }
         }
@@ -497,8 +476,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    var (upper, lower, _) = Limits(variable.Origin, variable.Polarity != 3, origins, inputs, slotValues);
-                    var candidate = this.RowCandidate(SolveRow(variable.Polarity), upper, lower, use, inference.Comparison);
+                    var candidate = Candidate(variable, origins, inputs, slotValues);
                     if (!ReferenceEquals(Get(variable.Origin, origins, inputs, slotValues), candidate))
                     {
                         Set(variable.Origin, candidate, origins, inputs, slotValues);
@@ -513,6 +491,112 @@ public sealed partial class Binding
             }
 
             return false;
+        }
+
+        // A variable's candidate from the solution reached (Limits, RowCandidate): the one reading of the fixed point (Converge) and of
+        // an opened variable's E (WriteOpenings).
+        BoundOrigin? Candidate((BoundOrigin Origin, int Polarity) variable, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            var (upper, lower, _) = Limits(variable.Origin, variable.Polarity != 3, origins, inputs, slotValues);
+            return this.RowCandidate(SolveRow(variable.Polarity), upper, lower, use, inference.Comparison);
+        }
+
+        // The rounds of the fixed point (Converge) and the representatives (Hold) until a round takes none; false when a fixed point does
+        // not converge outside a selection. `first`: the solve's first rounds, whose first round marks (Hold).
+        bool Rounds(bool[] isHeld, bool first, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            for (var round = 0; round <= count; round++)
+            {
+                if (!Converge(isHeld, origins, inputs, slotValues) && !select)
+                {
+                    return false;
+                }
+
+                if (!Hold(isHeld, first && round == 0, origins, inputs, slotValues))
+                {
+                    break;
+                }
+            }
+
+            return true;
+        }
+
+        // The openings in stages after the first rounds: each stage writes every waited variable's solution from the state reached
+        // (WriteOpenings) and runs the rounds over the other variables, until a stage writes no new value. They settle within count + 1
+        // stages (DECISIONS R7-M266): where every variable read between opened ones takes a meet, the fold, the well-formedness
+        // shortening, an invariant's equality or a representative that is no strongest lower bound, each value keeps every call region it
+        // read, as no premise bounds those regions from below during the solve; so an Origin reaches an opened variable's E along a
+        // simple chain of opened variables, one stage for each, and a chain back to the variable's own region joins E there (Open). So at
+        // most K stages, K the opened variables, write a new value, and an invariant one's switch to its fixed equality partner, proven
+        // equal to its meet, adds one, that variable being counted. A strongest lower bound can drop a region it read and is outside that
+        // proof. A stage past them is a broken contract, in a selection too.
+        bool Openings(bool[] isHeld, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            for (var stage = 0; stage <= count; stage++)
+            {
+                if (!WriteOpenings(isHeld, origins, inputs, slotValues))
+                {
+                    return true;
+                }
+
+                if (!Rounds(isHeld, false, origins, inputs, slotValues))
+                {
+                    return false;
+                }
+            }
+
+            throw new InvalidOperationException("The call solve's openings wrote a new value past count + 1 stages (InternalInvariant; DECISIONS R7-M266).");
+        }
+
+        // J2 (SPEC 15.3.6, 10.5.1; the owner's O-362 (a)): a waited variable's solution is the covariant candidate written out, the meet
+        // of its evidence candidate E and the call's region (CallRegion), which stands for the bounds the waiting part gives after
+        // selection; without an evidence candidate the region alone. E is the variable's candidate without its own waiting part: read
+        // from the state reached (Limits), where every other variable is read in turn at its solution, an opened one at its
+        // `(E and region)` (SPEC 15.3.6: a bound that is another variable stays that variable, whose candidate is read in turn; PLAN
+        // G1801 (13)); in the first stage E alone, as the first rounds solve every variable without the waiting parts. E is kept beside
+        // the region (OriginInference.Open): where the candidate holds the variable's own region, reading in turn came back to the
+        // variable (a reading cycle, one variable by SPEC 15.3.6) or a later run's completed waiting part entered it, and the region is
+        // read there at the kept E, so an Origin that reached the variable in the same stage as its region joins E, and every later run
+        // writes the first run's spelling (SPEC 10.5.4). A variable opened for its case limits (CaseOpened) is written so too: its case
+        // limits are its region's, not E's (Conditional). Every solution is read from the one state before any is written, so no order
+        // of the variables decides one (as Hold's representatives). Each waited variable is held at its solution and every other
+        // variable released, so the rounds that follow read the solutions in turn (a clause, an input's premise, a result premise). True
+        // when a written value changed; false when the solve opens none.
+        bool WriteOpenings(bool[] isHeld, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            var changed = false;
+            var solutions = this.originScratch.Rent(count);
+            try
+            {
+                for (var v = 0; v < count; v++)
+                {
+                    var variable = inference.Variables[v];
+                    if (!Waited(variable))
+                    {
+                        solutions[v] = null!;
+                        continue;
+                    }
+
+                    var region = this.CallRegion(use, RegionKey(variable.Origin));
+                    solutions[v] = Candidate(variable, origins, inputs, slotValues) is { } candidate ? this.Meet(inference.Open(this, region, candidate), region) : region;
+                }
+
+                for (var v = 0; v < count; v++)
+                {
+                    isHeld[v] = solutions[v] is not null;
+                    if (isHeld[v] && !ReferenceEquals(Get(inference.Variables[v].Origin, origins, inputs, slotValues), solutions[v]))
+                    {
+                        Set(inference.Variables[v].Origin, solutions[v], origins, inputs, slotValues);
+                        changed = true;
+                    }
+                }
+            }
+            finally
+            {
+                this.originScratch.Return(solutions, clearArray: true);
+            }
+
+            return changed;
         }
 
         // The representatives of the variables still without a solution, taken at once from the solution reached and held; in the
@@ -621,7 +705,7 @@ public sealed partial class Binding
 
         // G1801 (13): a variable the call opens (OpensRegion) for limits only some cases require (CaseLimited): the fold and the judge
         // leave those limits to its region. Both facts are written before the solve, so no pass decides it. CaseLimited holds only
-        // Openable variables (its writer's one test), so a case-opened variable is Waited: the step above writes it `(E and region)`.
+        // Openable variables (its writer's one test), so a case-opened variable is Waited: WriteOpenings writes it `(E and region)`.
         bool CaseOpened(BoundOrigin variable)
             => inference.CaseLimited.Contains(variable) && inference.OpensRegion.Contains(RegionKey(variable));
 
@@ -775,16 +859,12 @@ public sealed partial class Binding
     // no variable (a case limit's longer end is the argument's Origin as collected, CollectOriginInference; an every-case limit whose
     // end is a variable expression (LongerVariable; an argument's Origin never is, the callee's own in a recursive call included) and
     // names a variable is read in the fixpoint, outside this meet, so the test may only open more, where the region's value is that
-    // limit's meet in every case). A variable another variable of the solve is bounded through keeps the fold (ReadThrough): that
-    // variable would read E alone (J2: "as without the waiting part"), and its relation to the region would be unproven where the case
-    // limit is the shorter (tw-call-clause-v). This exclusion is the opening's input, not CollectPositionNames' `blocked`, so J2's waited
-    // variables do not move. A bound added after the opening in the run is not read: a fitted literal's is an input bound, whose longer
-    // end is no variable, and a result premise through an opened variable fails the attempt that judges it (SolveCallOriginInference
-    // then solves without it). Written each run, as the bounds it reads are the run's (BeginOriginInference clears both); an opened
-    // variable keeps one spelling across runs through its kept E (OriginInference.Open). The opening rule reads it (CollectPositionNames).
-    // ReadThrough reads every bound the run's solve holds through a variable, the callee's result premises included (SPEC 15.6.4
-    // step 3): the solve's attempt adds them only after the opening (SolveCallOriginInference), and a result-only variable bounded
-    // through an opened one would read its E, fail the attempt and keep that value in the fallback (tw-m-rp-v; d2-fix).
+    // limit's meet in every case). A variable another variable of the solve is bounded through (a clause, an input's premise, a result
+    // premise) opens too: that variable reads its solution `(E and region)` in turn (the solve's Openings), a reader that is itself
+    // opened and J2's waited variables' included (PLAN G1801 (13)). A bound added after the opening in the run is not read: a fitted
+    // literal's is an input bound, whose longer end is no variable. Written each run, as the bounds it reads are the run's
+    // (BeginOriginInference clears both); an opened variable keeps one spelling across runs through its kept E (OriginInference.Open).
+    // The opening rule reads it (CollectPositionNames).
     // A variable a Constraint of the candidate reads, through any of its Types (ConstraintReads), keeps the fold (O-368 (a): a Constraint
     // is proven from premises, which name no call region; tw-m-cons-v2), whether or not J2's `blocked` holds it. The region of an opened
     // variable is fixed at its call (RecordOpening; R7-M256 as amended), a fixed Origin equal to its value in each case, so a variable
@@ -792,7 +872,7 @@ public sealed partial class Binding
     // finite Origin or a free region keeps the fold (tw-m-fin-v). An every-case limit that names a variable is read in the fixpoint, so
     // E may be that variable's value, which this test does not see (tw-m-fin2-i: one more record, counted under Q13; closing it here
     // would fold tw-r5-r13z, valid).
-    private void CollectCaseLimits(OriginInference inference, BoundType? declaringType)
+    private void CollectCaseLimits(OriginInference inference)
     {
         // Invariant: Comparison is unset here (only OpenWaited calls this; only CallableContracts and FunctionTypes set it, on their own states).
         if (!inference.Conditional || InComparison(inference.Comparison))
@@ -802,7 +882,7 @@ public sealed partial class Binding
 
         foreach (var variable in inference.Variables)
         {
-            if (!inference.Openable(variable) || this.ConstraintReads(inference.Binder, variable.Origin) || ReadThrough(variable.Origin))
+            if (!inference.Openable(variable) || this.ConstraintReads(inference.Binder, variable.Origin))
             {
                 continue;
             }
@@ -845,43 +925,6 @@ public sealed partial class Binding
             }
 
             return true;
-        }
-
-        // Whether a bound (a declared relation's included) or an input's premise names `variable` at its longer end and another variable
-        // at its shorter end.
-        bool ReadThrough(BoundOrigin variable)
-        {
-            foreach (var bound in inference.Bounds)
-            {
-                if (bound is { LongerVariable: true, ShorterVariable: true } && !ReferenceEquals(bound.Shorter, variable) && HoldsOrigin(bound.Longer, variable) &&
-                    inference.NamesVariable(bound.Shorter))
-                {
-                    return true;
-                }
-            }
-
-            foreach (var premise in inference.WellFormed)
-            {
-                if (!ReferenceEquals(premise.Shorter, variable) && HoldsOrigin(premise.Longer, variable) && inference.NamesVariable(premise.Shorter))
-                {
-                    return true;
-                }
-            }
-
-            if (inference.Binder is FunctionKoto function && CarriesResultPremises(function))
-            {
-                var type = function.BoundSymbol!.Type!;
-                foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.NamedResult, function, inference.Use, default))
-                {
-                    var (longer, outer) = this.AtCall(premise, declaringType);
-                    if (!ReferenceEquals(outer, variable) && HoldsOrigin(longer, variable) && inference.NamesVariable(outer))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
         }
     }
 
@@ -956,10 +999,10 @@ public sealed partial class Binding
 
         // J2 (SPEC 15.3.6; PLAN G936): the candidate's openings: each region its late solve opened (a Type slot's SlotRegion,
         // OpenSlotOrigins; a waited Origin's CallRegion, the solve) with the evidence candidate E it stands beside, so the variable's
-        // solution is `(E and region)`. Written at the opening (Open), cleared at the first solve of a candidate that opens anything
-        // (OpenWaited) and kept for its later runs in the same evaluation (SlotSolution.Kept); any other candidate's stays empty, as
-        // its state is rented clean (ReturnInference). The selected candidate's are the region graph's records (RecordOpenings). E is
-        // never read back from a meet. An entry with a Condition is a case limit of a variable opened for its case limits (the solve's
+        // solution is `(E and region)`. Written at the opening (Open; each stage of the solve's Openings), cleared at the first solve of
+        // a candidate that opens anything (OpenWaited) and kept for its later runs in the same evaluation (SlotSolution.Kept); any other
+        // candidate's stays empty, as its state is rented clean (ReturnInference). The selected candidate's are the region graph's
+        // records (RecordOpenings). E is never read back from a meet. An entry with a Condition is a case limit of a variable opened for its case limits (the solve's
         // CaseOpened; Limit): such a region's value is known at its call in each case, E with the limits present there (R7-M256).
         internal List<(BoundOrigin Region, BoundOrigin Bound, ulong Condition)> Opened { get; } = new();
 
@@ -982,29 +1025,46 @@ public sealed partial class Binding
         // Whether a bound was added with a condition, so a solve folds conditional limits (SolveOriginInference).
         internal bool Conditional { get; set; }
 
-        // The evidence candidate of `region`'s variable: `solved`, kept at its opening; the kept one where `solved` already holds the
-        // region, a later run's value that the completed waiting part has entered. Where such a value has no kept candidate, the
-        // variable had none at its opening (the first run wrote the region alone), so there is no E to read back: `solved` is that
-        // run's own solve over the region and is returned as it is.
-        internal BoundOrigin Open(BoundOrigin region, BoundOrigin solved)
+        // The evidence candidate of `region`'s variable from `solved`, its candidate, kept beside the region. Where `solved` holds the
+        // region, reading in turn came back to the variable (a reading cycle, one variable by SPEC 15.3.6: the solve's Openings) or a
+        // later run's completed waiting part entered it; there the region is read at the kept candidate, the variable without its own
+        // waiting part, so E is the kept one met with the other operands of `solved` (a meet, which Meet keeps flat; `binding` forms
+        // it). An Origin that reached the variable in the same stage as its region thus joins E (PLAN G1801 (13): through a variable
+        // not opened, nothing else reads it), and a later run, whose other operands its first run's E already holds, writes that E
+        // again (SPEC 10.5.4). E never holds the region and is never read back from the variable's solution. Where such a value has no
+        // kept candidate, the variable had none at its opening (the first run wrote the region alone), so there is no E to read the
+        // region at: `solved` is that run's own solve over the region and is returned as it is.
+        internal BoundOrigin Open(Binding binding, BoundOrigin region, BoundOrigin solved)
         {
-            var later = HoldsOrigin(solved, region);
-            for (var i = 0; i < this.Opened.Count; i++)
+            var kept = this.Opened.Count - 1;
+            while (kept >= 0 && !(ReferenceEquals(this.Opened[kept].Region, region) && this.Opened[kept].Condition == 0))
             {
-                if (ReferenceEquals(this.Opened[i].Region, region) && this.Opened[i].Condition == 0)
-                {
-                    if (!later)
-                    {
-                        this.Opened[i] = (region, solved, 0);
-                    }
-
-                    return this.Opened[i].Bound;
-                }
+                kept--;
             }
 
-            if (!later)
+            if (HoldsOrigin(solved, region))
+            {
+                if (kept < 0)
+                {
+                    return solved;
+                }
+
+                var read = this.Opened[kept].Bound;
+                for (var i = 0; i < solved.Operands.Count; i++)
+                {
+                    read = ReferenceEquals(solved.Operands[i], region) ? read : binding.Meet(read, solved.Operands[i]);
+                }
+
+                solved = read;
+            }
+
+            if (kept < 0)
             {
                 this.Opened.Add((region, solved, 0));
+            }
+            else
+            {
+                this.Opened[kept] = (region, solved, 0);
             }
 
             return solved;
