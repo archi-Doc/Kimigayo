@@ -723,16 +723,18 @@ public sealed partial class Binding
     // completion, JudgeHeldClauses, it is a broken contract)): with a qualifier, the first candidate One with it; without, the first
     // candidate, where every candidate is One with it. Otherwise it records at `clause` and answers null: the limit's refusal where only a
     // Limited reading leaves the set open (a qualified clause: any candidate's; an unqualified one: no pair left apart or meeting without
-    // the limit); Ambiguous where the candidates are not one group; InvalidAssociatedType where a qualifier names none (a candidate that
-    // may meet it is not named: 8.9.1 and 8.9.2 judge that pair); the located Unsupported_Kd where `held` is the first holder of a
-    // candidate Apart from its qualifier that no held clause names (PLAN open issue: clause-sourced batch holes).
+    // the limit); where the candidates are not one group, the associated Type ambiguity's one record (RecordAssociatedAmbiguity, as a
+    // use's: the first candidate, the first not One with it, and the count of those not One plus one); InvalidAssociatedType where a
+    // qualifier names none (a candidate that may meet it is not named: 8.9.1 and 8.9.2 judge that pair); the located Unsupported_Kd where
+    // `held` is the first holder of a candidate Apart from its qualifier that no held clause names (PLAN open issue: clause-sourced batch
+    // holes).
     private BoundRequirement? Grouping(BindingSymbol type, BoundType? qualifier, List<BoundRequirement> candidates, int start, int end, IsKoto clause, BindingScope scope, HeldClause? held, out bool pending)
     {
         pending = false;
         BoundRequirement? named = null;
         var anchor = qualifier;
         IdentityClasses? limit = null;
-        var (apart, meets, unsupported) = (false, false, false);
+        var (apart, meets, unsupported, other, count) = (false, false, false, -1, 1);
         for (var i = start; i < end; i++)
         {
             var (candidate, reference) = (candidates[i], this.ReferenceOf(candidates[i].Contract, type));
@@ -754,6 +756,7 @@ public sealed partial class Binding
                 continue;
             }
 
+            (other, count) = (other < 0 ? i : other, count + 1);
             limit = read is { Limited: true } ? limit ?? read : limit;
             (apart, meets) = read is { Limited: true } ? (apart, meets) : (apart || relation == ReferenceRelation.Apart, meets || relation == ReferenceRelation.MayMeet);
             unsupported |= qualifier is not null && held is not null && relation == ReferenceRelation.Apart && ReferenceEquals(this.HeldClauseNaming(type, candidate), held) &&
@@ -775,7 +778,13 @@ public sealed partial class Binding
             return named;
         }
 
-        this.Fail(clause, qualifier is null ? BindingFailure.Ambiguous : named is null ? BindingFailure.InvalidAssociatedType : BindingFailure.Unsupported);
+        if (qualifier is null)
+        {
+            this.RecordAssociatedAmbiguity(clause, candidates[start], candidates[other], count); // SPEC 8.5.1, 8.5.2: FindAssociated's record
+            return null;
+        }
+
+        this.Fail(clause, named is null ? BindingFailure.InvalidAssociatedType : BindingFailure.Unsupported);
         return null;
     }
 

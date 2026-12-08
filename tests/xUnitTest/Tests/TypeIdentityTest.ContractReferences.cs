@@ -475,16 +475,20 @@ public partial class TypeIdentityTest
     // SPEC 8.5.1, 8.6.1 (11), 8.6.3, 8.9.1 (13a) as revised (O-639 (e) A1b; DECISIONS R7-M<c>, R7-M<h>): a Type's two references to one
     // Contract declaration are compared in the head scope of its Constraints (per pair), reading another definition's written or inferred
     // binding once final: duplicates and collisions after completion (a1b-dupv-ok, a1b-dupi-ok and the limit's inside, a1b-lim-in; their
-    // invalid counterparts a1b-dupv, a1b-dupi, a1b-cond-r: a block's condition never exempts), and qualification by that relation,
-    // decided in completion where it reads a value not yet final (ref-v, a1b-refvi, a1b-refh through a head premise, a1b-refvi-m as the
-    // specification; a1b-ambi, a1b-refh-i: two groups; a1b-refvi-mi: `x`'s u8 implements neither conformance's X, `i32`). a1b-pairh
-    // (an unrelated reference's projection never cuts a pair's table) is a guard. a1b-nest is valid (8.5.1), and its A is A3's: a binding
-    // through a Contract reference with Type arguments (`R.(Hq<i32>).Item`) is selected by no Type head until A3, so X's pair reads it
-    // ungrounded, its table is final and may meet, and X's clause is decided. Its three records here: the decided clause's
-    // AmbiguousBinding_Kd and, under rule W (2) until PLAN G<not-gnd-h> rests them on that clause, the two conformances'
-    // AssociatedTypeInferenceFailed_Kd; a counted move (Q13) from the base's seven.
+    // invalid counterparts a1b-dupv, a1b-dupi, a1b-cond-r: a block's condition never exempts), the occurs check through a merged class
+    // (a1b-occ-cyc; its invalid counterpart a1b-occ-ab, SPEC 8.9.1 step 2; an occurrence under a residual merges and compares heads,
+    // a1b-occ-res), and qualification by that relation, decided in completion where it reads a value not yet final (ref-v, a1b-refvi,
+    // a1b-refh through a head premise, a1b-refvi-m as the specification; a1b-ambi, a1b-refh-i: two groups; a1b-refvi-mi: `x`'s u8
+    // implements neither conformance's X, `i32`). a1b-pairh (an unrelated reference's projection never cuts a pair's table) is a guard.
+    // a1b-nest is valid (8.5.1), and its A is A3's: a binding through a Contract reference with Type arguments (`R.(Hq<i32>).Item`) is
+    // selected by no Type head until A3, so X's pair reads it ungrounded, its table is final and may meet, and X's clause is decided. Its
+    // three records here: the decided clause's AmbiguousBinding_Kd and, under rule W (2) until PLAN G<not-gnd-h> rests them on that clause,
+    // the two conformances' AssociatedTypeInferenceFailed_Kd; a counted move (Q13) from the base's seven.
     [InlineData("A1b", "a1b-dupv-ok", "contract HasItem\n    associate Item\ncontract Iter<T>\n    associate Tag\nstruct Vi\n    Self is HasItem\n    associate HasItem.Item is u8\nstruct D2\n    Self is Iter<Vi.(HasItem).Item>\n    associate Iter<Vi.(HasItem).Item>.Tag is bool\n    Self is Iter<i32>\n    associate Iter<i32>.Tag is string\n", "")]
     [InlineData("A1b", "a1b-dupi-ok", "contract It<T>\n    associate X\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct S\n    Self is It<i32>\n    associate It<i32>.X is bool\n    Self is It<E2.(Kind).Tag>\n    associate It<E2.(Kind).Tag>.X is string\nstruct E2\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<u8> => $abort(\"unused\")\n", "")]
+    [InlineData("A1b", "a1b-occ-cyc", "contract Pair<K, L>\n    associate Item\nstruct G<A, B>\n    Self is Pair<A, B>\n    Self is Pair<Option<B>, Option<A>>\n    associate Pair<A, B>.Item is u8\n    associate Pair<Option<B>, Option<A>>.Item is u8\n", "")]
+    [InlineData("A1b", "a1b-occ-ab", "contract Box<K>\n    associate Item\nstruct G<A, B>\n    Self is Box<A>\n    Self is Box<Option<B>>\n    associate Box<A>.Item is u8\n    associate Box<Option<B>>.Item is u8\n", "DuplicateBinding_Kd: Self is Box<Option<B>>")]
+    [InlineData("A1b", "a1b-occ-res", "contract K\n    associate X\ncontract P<L, M>\nstruct G<A>\n    A is K\n    Self is P<A, A>\n    Self is P<Option<i32>, Option<Option<A.(K).X>>>\n", "")]
     [InlineData("A1b", "a1b-refvi", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\ncontract P1v<T>: Qv<T>\ncontract P2v<T>: Qv<T>\nstruct Vv\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\nstruct R2\n    Self is P1v<Vv.(HasItem).Item>\n    Self is P2v<i32>\n    associate X is bool\n", "")]
     [InlineData("A1b", "a1b-refh", "contract Qv<T>\n    associate X\ncontract P1v<T>: Qv<T>\ncontract P2v<T>: Qv<T>\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct E2\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<i32> => $abort(\"unused\")\nstruct R5<A>\n    A is E2.(Kind).Tag\n    Self is P1v<A>\n    Self is P2v<i32>\n    associate X is bool\n", "")]
     // a1b-dec-id, -qd3 (`A is B<L>`), -inf, -vb, -vi (SPEC 8.2.3, 8.5.1): a projection on a parameter the Type head identifies with a Type

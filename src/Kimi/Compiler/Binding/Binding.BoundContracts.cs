@@ -33,6 +33,8 @@ public sealed partial class Binding
 
     private readonly Dictionary<int, CollisionTerm?> collisionClassValue = new();
 
+    private readonly HashSet<int> collisionClassesRead = new(); // the occurs check's walk (Occurs): each class's constructor read once
+
     private IdentityClasses? collisionIdentity;
 
     // The running pass's bound Contract references (PassPart.BoundContracts, EnterPass); a lookup finds the layer's part first.
@@ -366,7 +368,8 @@ public sealed partial class Binding
     // nothing, so one scratch map serves every check (a warm bind allocates none).
     // `identity` (O-639 (e) A1c; SPEC 8.2.3 Projections as revised (a)): the view the test compares in (SelectedBindings' exclusion). A
     // Type of a class (IdentityClasses.ClassOf) is that class's variable, which unifies against each constructed member of the class in
-    // the same substitution (a Conflict class has no unifier, whatever member is the root's); a projection of no class is one variable
+    // the same substitution (a Conflict class has no unifier, whatever member is the root's), with the parameters' occurs check (Occurs,
+    // step 2: a class bound or merged with a constructor holding a term of it has no unifier); a projection of no class is one variable
     // keyed by the interned Type, as a parameter is. Without it nothing changes: a projection is step 4's residual (8.9.1's verdict on
     // completed headers). A binder names its side's variables: an overload pair function's own slots (its container's are fixed), or
     // every slot, own and inherited, of a conformance head's Type declaration (ContainerSlot; SPEC 6.1), whose parameters are the
@@ -442,17 +445,50 @@ public sealed partial class Binding
         return term;
     }
 
-    private bool ContainsVariable(CollisionTerm value, CollisionTerm variable)
+    // SPEC 8.9.1 step 2's occurs check, the one rule for a Type parameter and (MayUnify's identity, O-639 (e) A1c) a class variable: null
+    // where `variable` does not occur in `value`, so its caller binds it; else whether the two may still meet, false where `value` is free
+    // (only free constructors prove inequality). `variable` occurs as itself or as a term of its class; both walks read a term as ReadTerm
+    // does, so each is linear in the terms it reads.
+    private bool? Occurs(CollisionTerm value, CollisionTerm variable)
     {
-        value = this.ResolveSubstitution(value);
-        if (value == variable)
+        var root = this.collisionIdentity is { } identity ? this.ClassVariable(identity, variable) : -1;
+        this.collisionClassesRead.Clear();
+        if (!this.ContainsVariable(value, variable, root))
+        {
+            return null;
+        }
+
+        this.collisionClassesRead.Clear();
+        return !this.IsFreeTerm(value);
+    }
+
+    // A term as the occurs check reads it: through the substitution, then (MayUnify's identity) a term of a class the unifier met with a
+    // constructor as that constructor, as UnifyTypes reads it; any other term as itself. `root`: the term's class, else -1. False where the
+    // walk read that class's constructor before, whose first read answers for it (so a class cyclic in the view's identity ends).
+    private bool ReadTerm(ref CollisionTerm term, out int root)
+    {
+        term = this.ResolveSubstitution(term);
+        root = this.collisionIdentity is { } identity ? this.ClassVariable(identity, term) : -1;
+        if (root < 0 || !this.collisionClassValue.TryGetValue(root, out var constructor) || constructor is not { } read)
         {
             return true;
         }
 
-        for (var i = 0; i < value.Type.Components.Count; i++)
+        term = read;
+        return this.collisionClassesRead.Add(root);
+    }
+
+    private bool ContainsVariable(CollisionTerm value, CollisionTerm variable, int root)
+    {
+        var first = this.ReadTerm(ref value, out var at);
+        if (value == variable || (at >= 0 && at == root))
         {
-            if (this.ContainsVariable(new(value.Type.Components[i], value.Side), variable))
+            return true;
+        }
+
+        for (var i = 0; first && i < value.Type.Components.Count; i++)
+        {
+            if (this.ContainsVariable(new(value.Type.Components[i], value.Side), variable, root))
             {
                 return true;
             }
@@ -463,7 +499,11 @@ public sealed partial class Binding
 
     private bool IsFreeTerm(CollisionTerm value)
     {
-        value = this.ResolveSubstitution(value);
+        if (!this.ReadTerm(ref value, out _))
+        {
+            return true; // read before in this walk
+        }
+
         if (value.Type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation)
         {
             return false;
@@ -495,8 +535,8 @@ public sealed partial class Binding
             // binding the variable, anything else by its constructor; every class met is met once (a Conflict class has no unifier).
             var (term, other) = x >= 0 ? (left, right) : (right, left);
             var root = x >= 0 ? x : y;
-            return x == y ? this.MeetClass(identity, x) : x >= 0 && y >= 0 ? this.MergeClasses(identity, x, y) :
-                IsVariableTerm(other.Type) ? this.MeetClass(identity, root) && this.BindVariable(other, term) : this.BindClass(identity, root, other);
+            return x == y ? this.MeetClass(identity, x) : x >= 0 && y >= 0 ? this.MergeClasses(identity, left, right) :
+                IsVariableTerm(other.Type) ? this.MeetClass(identity, root) && this.BindVariable(other, term) : this.BindClass(identity, term, other);
         }
 
         var a = left.Type;
@@ -515,12 +555,12 @@ public sealed partial class Binding
         return this.UnifyConstructors(left, right);
     }
 
-    // Binds `variable` to `value`, with the occurs check (it proves inequality only for free constructors).
+    // Binds `variable` to `value`, with the occurs check (Occurs).
     private bool BindVariable(CollisionTerm variable, CollisionTerm value)
     {
-        if (this.ContainsVariable(value, variable))
+        if (this.Occurs(value, variable) is { } meets)
         {
-            return !this.IsFreeTerm(value);
+            return meets;
         }
 
         this.collisionSubstitutions.Add(variable, value);
@@ -567,10 +607,12 @@ public sealed partial class Binding
         return true;
     }
 
-    // Two classes merged before their constructors unify (so a cycle through them ends at the merged class). A first meeting may merge
+    // Two classes merged before their constructors unify (so a cycle through them ends at the merged class), unless either's constructor
+    // holds a term of the other's class through free constructors (8.9.1 step 2: Occurs proves them apart). A first meeting may merge
     // either into another, so both are found again after it.
-    private bool MergeClasses(IdentityClasses identity, int x, int y)
+    private bool MergeClasses(IdentityClasses identity, CollisionTerm left, CollisionTerm right)
     {
+        var (x, y) = (this.ClassVariable(identity, left), this.ClassVariable(identity, right));
         if (!this.MeetClass(identity, x) || !this.MeetClass(identity, y))
         {
             return false;
@@ -582,15 +624,22 @@ public sealed partial class Binding
             return true;
         }
 
+        if (this.Occurs(left, right) is false || this.Occurs(right, left) is false)
+        {
+            return false;
+        }
+
         this.collisionClassParent[y] = x;
         var (first, second) = (this.collisionClassValue[x], this.collisionClassValue[y]);
         this.collisionClassValue[x] = first ?? second;
         return first is not { } one || second is not { } two || this.UnifyConstructors(one, two);
     }
 
-    // A class against a constructor term: the class's constructor unifies with it, or it becomes the constructor.
-    private bool BindClass(IdentityClasses identity, int root, CollisionTerm value)
+    // A class against a constructor term: the class's constructor unifies with it, or it becomes the constructor unless it holds a term of
+    // the class through free constructors (8.9.1 step 2: Occurs).
+    private bool BindClass(IdentityClasses identity, CollisionTerm term, CollisionTerm value)
     {
+        var root = this.ClassVariable(identity, term);
         if (!this.MeetClass(identity, root))
         {
             return false;
@@ -599,6 +648,11 @@ public sealed partial class Binding
         root = this.MergedClass(root);
         if (this.collisionClassValue[root] is not { } constructor)
         {
+            if (this.Occurs(value, term) is false)
+            {
+                return false;
+            }
+
             this.collisionClassValue[root] = value;
             return true;
         }
