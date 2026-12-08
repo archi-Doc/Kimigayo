@@ -464,9 +464,10 @@ public sealed class BoundConformancePath : ICheckCause
     // The base store's freeze (ImplTable.Freeze): the path's state is current in every later pass.
     internal void Freeze() => this.Stamp = Binding.Frozen;
 
-    // The path's state at the start of a pass, made current for it: the verification flags, witnesses and their maps, associated and
-    // inference storage, the per-pass satellites (requirement matches, published inference, the associated bindings' state) and the
-    // scope; what the registration writes and the kept satellites stay.
+    // The path's state at the start of a pass, made current for it: the registration's per-pass flags (Active, Repeated), the
+    // verification flags, witnesses and their maps, associated and inference storage, the per-pass satellites (requirement matches,
+    // published inference, the associated bindings' state) and the scope; the rest of what the registration writes and the kept
+    // satellites stay.
     internal void ResetPass(ulong pass)
     {
         this.Stamp = pass;

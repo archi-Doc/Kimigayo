@@ -369,12 +369,12 @@ public sealed partial class Binding
     // `identity` (O-639 (e) A1c; SPEC 8.2.3 Projections as revised (a)): the view the test compares in (SelectedBindings' exclusion). A
     // Type of a class (IdentityClasses.ClassOf) is that class's variable, which unifies against each constructed member of the class in
     // the same substitution (a Conflict class has no unifier, whatever member is the root's), with the parameters' occurs check (Occurs,
-    // step 2: a class bound or merged with a constructor holding a term of it has no unifier); a projection of no class is one variable
-    // keyed by the interned Type, as a parameter is. Without it nothing changes: a projection is step 4's residual (8.9.1's verdict on
-    // completed headers). A binder names its side's variables: an overload pair function's own slots (its container's are fixed), or
-    // every slot, own and inherited, of a conformance head's Type declaration (ContainerSlot; SPEC 6.1), whose parameters are the
-    // head's own, never the view's Types (only a view term, side None, reads the identity), however the view's own Types spell them
-    // inside that declaration.
+    // step 2: a class bound or merged with a constructor holding a term of it through free constructors has no unifier); a projection
+    // of no class is one variable keyed by the interned Type, as a parameter is. Without it nothing changes: a projection is step 4's
+    // residual (8.9.1's verdict on completed headers). A binder names its side's variables: an overload pair function's own slots (its
+    // container's are fixed), or every slot, own and inherited, of a conformance head's Type declaration (ContainerSlot; SPEC 6.1),
+    // whose parameters are the head's own, never the view's Types (only a view term, side None, reads the identity), however the view's
+    // own Types spell them inside that declaration.
     private bool MayUnify(BoundType left, BoundType right, Koto? leftBinder = null, Koto? rightBinder = null, bool shared = false, IdentityClasses? identity = null)
     {
         Debug.Assert(leftBinder is null || !ReferenceEquals(leftBinder, rightBinder), "MayUnify's two binders differ when both are set: a side names one declaration.");

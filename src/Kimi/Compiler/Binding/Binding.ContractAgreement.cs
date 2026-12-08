@@ -23,13 +23,13 @@ namespace Kimi.Compiler;
 //   headers (ReferencesRelate in the head scope of the Type's Constraints), then DropRefusedVerdicts.
 // - Read outside: SameNormalizedRequirement, also RequirementMember's candidate dedup (Binding.ContractCalls);
 //   ReportDisagreement, the diagnostics adapter's renderer of this component's records (Binding.Problems).
-// - Inputs: ImplTable's InPass identities and ByType lists, PathsOf; each path's verification and verdict (VerifyConformance,
-//   ContractMatching; IsVerified), scope, conditions and mappings (WitnessStorage, AssociatedStorage, PropertyWitnessStorage); the judge
-//   (SameConformanceType, ProveConformanceConditions, ProveConstraint); a pair's joint head scope (JointHeadScope,
-//   Binding.AssociatedTypes.Specification) and its readings (HeadIdentityProven, HeadIdentityReading, HeadClasses: Binding.TypeIdentity);
-//   Closure(view)'s TypeIdentity and Semantics rows, read only (ContractSolver's Readers); MayUnify's collision substitution (the
-//   relation's, ReferencesRelate in the head scope of the Type's Constraints, TypeHeadScope; a scope's premises' ContractType forms,
-//   ValidateAssociatedOverlapAgreement); the run's BindingMode.
+// - Inputs: ImplTable's InPass identities and ByType lists, PathsOf (a direct path's Repeated, the registrar's); each path's
+//   verification and verdict (VerifyConformance, ContractMatching; IsVerified), scope, conditions and mappings (WitnessStorage,
+//   AssociatedStorage, PropertyWitnessStorage); the judge (SameConformanceType, ProveConformanceConditions, ProveConstraint); a pair's
+//   joint head scope (JointHeadScope, Binding.AssociatedTypes.Specification) and its readings (HeadIdentityProven, HeadIdentityReading,
+//   HeadClasses: Binding.TypeIdentity); Closure(view)'s TypeIdentity and Semantics rows, read only (ContractSolver's Readers);
+//   MayUnify's collision substitution (the relation's, ReferencesRelate in the head scope of the Type's Constraints, TypeHeadScope; a
+//   scope's premises' ContractType forms, ValidateAssociatedOverlapAgreement); the run's BindingMode.
 // - Outputs: an identity's Invalid and IsVerified; Overridden on a disagreeing pair's paths; IncompatibleContractImplementation_Kd at both
 //   paths' declarations within a reference and at the left path's use across references (ReportDisagreement), InvalidAssociatedType and
 //   the premises' failure for a scope's premises; the agreement's verdict required at the identity's first path's use
@@ -227,8 +227,8 @@ public sealed partial class Binding
 
     // SPEC 8.6.1 (O-639 (e) A1b): one identity declared twice directly, after completion: the identity's direct root paths
     // (RegisterConformanceDeclaration's, a block's included: a path that is its own root, inherits nothing and roots at the identity's
-    // Contract), in registration order, each later one failing with the one before it, and one its own clause declared again (Repeated,
-    // `Self is C and C`) failing with itself, as two colliding conjuncts of one clause do; the identity is Invalid.
+    // Contract), in registration order, each later one failing with the one before it, and a first one its own clause declared again
+    // (Repeated, `Self is C and C`) failing with itself, as two colliding conjuncts of one clause do; the identity is Invalid.
     private void DuplicateClauses(BoundConformance identity)
     {
         Koto? earlier = null;
