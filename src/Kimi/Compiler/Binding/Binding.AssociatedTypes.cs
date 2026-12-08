@@ -1330,17 +1330,22 @@ public sealed partial class Binding
     // SPEC 8.5.1, 8.5.5 (O-639 (e) U3; DECISIONS R7-M253): what a path stores for `associated` (AssociatedStorage) once `resolved`, its
     // binding read in the conformance scope (ResolveAssociated), is complete. A binding with candidates is stored as written, a Type of the
     // path's head scope: its specification, else its first candidate, an identity Constraint of the Contract or an ancestor, with the
-    // Contract's Self and bound reference substituted and nothing normalized. An inferred binding (inference, extraction and decomposition
-    // stay in the conformance scope until O-639 (e) AD) and an inherited path's (until A2) are stored as resolved. Its callers hold the
+    // Contract's Self and bound reference substituted and nothing normalized. An inferred binding (an inference hole, InferenceHole's
+    // answer) is stored as its published value, the fixed head-scope representative (binding.Inferred; O-639 (e) AD); a binding held
+    // clauses name, the held arm's atom as written, and an inherited path's (until A2) are stored as resolved. Its callers hold the
     // conformance's frame (a consultation frame or a query site), the site of a height refusal of the written image (Binding.TypeHeight.cs).
     // The agreement checks compare written stored Types in the pair's joint head scope (AssociatedTypesAgree) and a pair with an inherited
     // path's in their overlap scope (SameResolvedAssociated, until A2); the selection (ResolveAssociated, SelectedBindings) and
-    // CheckConformance's access test read the binding in the conformance scope.
+    // CheckConformance's access test read the binding in the conformance scope. Precondition (the inferred arm's `Inferred!`): the callers
+    // store only a Type answer of ResolveAssociated (`resolved`), and an inference hole's binding is stored only after its component's
+    // request (PrepareAssociatedInference; PrepareAssociatedBindings runs before readiness, where a hole answers none, and an inherited
+    // path is no hole), where ResolveAssociated answers a Type for it only from its published arm, so an inference hole's binding has
+    // Inferred here.
     private BoundType StoredBinding(BoundConformancePath path, BoundRequirement associated, BoundType resolved)
-        => this.WrittenBinding(path, associated) ?? resolved;
+        => this.WrittenBinding(path, associated) ?? (this.InferenceHole(path, associated) ? this.AssociatedBindingOf(path.RootPath, associated)!.Inferred! : resolved);
 
-    // StoredBinding's written arm: the binding as written for a path that stores it so, else null (an inferred binding, and an inherited
-    // path's until A2, stored as resolved). Discovery's agreement entries walk it (no binding read: it substitutes, never normalizes).
+    // StoredBinding's written arm: the binding as written for a path that stores it so, else null (an inferred binding, a binding held
+    // clauses name and an inherited path's until A2). Discovery's agreement entries walk it (no binding read: it substitutes, never normalizes).
     private BoundType? WrittenBinding(BoundConformancePath path, BoundRequirement associated)
     {
         var root = path.RootPath;
@@ -1350,7 +1355,9 @@ public sealed partial class Binding
     }
 
     // SPEC 8.9.2 (14b), 8.3.3 Finality (O-639 (e) A1c; DECISIONS R7-M<c>): `path`'s binding of `associated` as a Type of the pair's joint head
-    // in the open view: what StoredBinding stores, read now (its two arms; AD, which moves inferred bindings' storage, changes both). A
+    // in the open view: what StoredBinding stores, read now: its written arm, else ResolveAssociated, which under JudgeHeldFact's
+    // formation answers a published inferred binding as binding.Inferred, the representative StoredBinding stores (O-639 (e) AD), and a
+    // binding held clauses name as the held arm's atom, which StoredBinding stores as resolved. A
     // binding naming an inferred value is stored only when the pass's requests end (PrepareAssociatedInference; a pending result is not
     // stored), while the held agreement compares it inside them; the stored Type, interned, is the same object once stored. It compares a
     // pending inferred value where storage would leave the path unverified, and a written binding whose formation fails (its path is

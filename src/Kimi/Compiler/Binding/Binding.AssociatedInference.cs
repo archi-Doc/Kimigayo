@@ -277,6 +277,7 @@ public sealed partial class Binding
             return;
         }
 
+        actual = this.HeadForm(this.RunHead(batch, path), actual);
         if (!ExtractionFollows(required, actual))
         {
             this.RecordInferenceProblem(path, required, InferenceProblem.Shape, source);
@@ -289,6 +290,13 @@ public sealed partial class Binding
             this.ExtractAssociatedEvidence(batch, path, required.Components[i], actual.Components[i], aligned ? written.Components[i] : written, aligned ? null : anchor ?? required);
         }
     }
+
+    // SPEC 8.5.5 (10b) (O-639 (e) AD): an evidence part in its path's head-scope identity: a projection part is its class's constructed
+    // form there (ClassForm), the part itself where the head gives none. Both extraction walks read it (ExtractAssociatedEvidence in the
+    // run's head, InferredEvidence's Read in the source's), so an inferred binding's image follows the walk that found it, and SameEvidence
+    // reads it for the stored representative.
+    private BoundType HeadForm(BindingScope head, BoundType part)
+        => part.Kind == BoundTypeKind.AssociatedProjection ? this.ClassForm(part, head, out _) : part;
 
     // SPEC 8.5.5, 8.6.3, 8.3.3 (PLAN G1001): an inferred binding read by a requirement's evidence is the same contract as the equal explicit
     // specification: every extraction position of every source (EvidenceSources) gives the binding's part as that source wrote it, formed in
@@ -306,7 +314,7 @@ public sealed partial class Binding
         {
             foreach (var source in binding.EvidenceSources)
             {
-                Read(source.Path, source.Identity, source.Required, this.ContractType(source.Written, source.Path.Scope));
+                Read(source.Path, source.Identity, source.Required, this.ContractType(source.Written, this.HeadScope(source.Path, source.Identity)));
             }
         }
         finally
@@ -337,6 +345,7 @@ public sealed partial class Binding
                 return;
             }
 
+            formed = this.HeadForm(this.HeadScope(path, identity), formed);
             if (ExtractionFollows(required, formed))
             {
                 for (var i = 0; i < required.Components.Count; i++)

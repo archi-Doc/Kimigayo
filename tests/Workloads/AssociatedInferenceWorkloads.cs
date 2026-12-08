@@ -24,6 +24,16 @@ internal static class AssociatedInferenceWorkloads
             string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct C{i}<A>\n    A is Source\n" + (i < n ? $"    A.(Source).Element is C{i + 1}<A>.(CC).X\n" : string.Empty) +
                 "    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n")) + "()";
 
+    // O-639 (e) AD (design §7, OE-27 item 5): a chain of n + 1 definitions under inf-id's identity premise `A.(Source).Element is i32`
+    // (valid by SPEC 8.5.5 (10c), 8.2.3: every X is i32): C_i's a gives `A.(Source).Element` and its b C_(i+1)'s X (C_n's b i32), two
+    // Types one only in C_i's head, so each definition's held state compares them in its head's table.
+    internal static string IdentityPremiseChain(int n)
+        => "contract Source\n    associate Element\n    func read(self: ref/Self) -> Self.Element\n" +
+            "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n" +
+            string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct C{i}<A>\n    A is Source\n    A.(Source).Element is i32\n    Self is CC\n" +
+                "    public func a(self: ref/Self) -> A.(Source).Element => $abort(\"a\")\n" +
+                $"    public func b(self: ref/Self) -> {(i < n ? $"C{i + 1}<A>.(CC).X => $abort(\"b\")" : "i32 => 0")}\n")) + "()";
+
     // O-639 (e) A1e (design §5, C4): inherited paths whose heirs' closures hold E's hole (valid by SPEC 8.6.2, 8.5.5: every X is
     // Option<bool>, E's Tag bool). A chain of n heirs D0 : D1 : ... : B, B's `get` naming the hole; with `cyclic` E's `tag` reads D0.(C).X
     // (elig-held's shape, n heirs long: one SCC of rows), else Option<bool> (n entries, each an SCC of its own).
