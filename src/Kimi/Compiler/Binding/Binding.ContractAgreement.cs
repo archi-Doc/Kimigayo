@@ -182,12 +182,11 @@ public sealed partial class Binding
 
     // ContractAgreement's second entry. SPEC 8.6.1 and 8.9.1 as revised, on completed headers (8.6.3) (O-639 (e) A1b; DECISIONS R7-M<c>):
     // once per pass at completion's end (Binding.Bind after PrepareAssociatedInference published every value: every relation is read at
-    // hold ∅, so none is pending). For each Type: one identity declared by two direct clauses (DuplicateClauses), and each pair of
-    // identities to one Contract declaration whose references are not Apart (One: 8.6.1's duplicate; MayMeet: 8.9.1's possible collision),
-    // compared at their last direct clauses (DirectClause): the earlier identity is Invalid and FailDuplicate fails both clauses, as the
-    // registrar's writers did; at a Limited reading the declaration's refusal replaces the record (ReadIdentityLimit; the earlier clause
-    // rests on it). Then the verdicts completion kept on the groups' later members go (DropRefusedVerdicts). Reads no other verdict and
-    // no condition.
+    // hold ∅, so none is pending). For each Type: one identity declared twice directly (DuplicateClauses), and each pair of identities to
+    // one Contract declaration whose references are not Apart (One: 8.6.1's duplicate; MayMeet: 8.9.1's possible collision), compared at
+    // their last direct clauses (DirectClause): the earlier identity is Invalid and FailDuplicate fails both clauses, as the registrar's
+    // writers did; at a Limited reading the declaration's refusal replaces the record (ReadIdentityLimit; the earlier clause rests on it).
+    // Then the verdicts completion kept on the groups' later members go (DropRefusedVerdicts). Reads no other verdict and no condition.
     private void VerifyCollisions()
     {
         var joined = this.duplicateOrder.Count;
@@ -226,9 +225,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1 (O-639 (e) A1b): one identity declared by two direct clauses, after completion: the identity's direct root paths
+    // SPEC 8.6.1 (O-639 (e) A1b): one identity declared twice directly, after completion: the identity's direct root paths
     // (RegisterConformanceDeclaration's, a block's included: a path that is its own root, inherits nothing and roots at the identity's
-    // Contract), in registration order, each later one failing with the one before it; the identity is Invalid.
+    // Contract), in registration order, each later one failing with the one before it, and one its own clause declared again (Repeated,
+    // `Self is C and C`) failing with itself, as two colliding conjuncts of one clause do; the identity is Invalid.
     private void DuplicateClauses(BoundConformance identity)
     {
         Koto? earlier = null;
@@ -236,10 +236,10 @@ public sealed partial class Binding
         {
             if (ReferenceEquals(path.RootPath, path) && path.InheritedFrom is null && ReferenceEquals(path.RootContract, identity.Contract))
             {
-                if (earlier is not null)
+                if (earlier is not null || path.Repeated)
                 {
                     identity.Invalid = true;
-                    this.FailDuplicate(path.Use, earlier);
+                    this.FailDuplicate(path.Use, earlier ?? path.Use);
                 }
 
                 earlier = path.Use;
