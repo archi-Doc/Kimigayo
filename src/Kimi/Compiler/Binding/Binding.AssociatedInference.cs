@@ -736,7 +736,9 @@ public sealed partial class Binding
 
     // A projection a written Type makes on an inferring definition (Discovery), by its owning part (Member: a member, the definition's
     // declaration for its premises, a conditional block's conditions): the definition, the associated Type it names (none: every binding
-    // of the definition), and whether it is the subject of another projection (value-dependent: `E.(EC).W.(FC).U`).
+    // of the definition), and whether it is the subject of another projection (value-dependent: `E.(EC).W.(FC).U`); or, keyed by the
+    // declaration, the batch's SCC's reader (a stateless node or an eligibility entry, Associated null, not value-dependent; O-639 (e)
+    // Reach r2.0 F1).
     internal readonly record struct WrittenRead(Koto Member, InferenceNode Read, BindingSymbol? Associated, bool Dependent);
 
     internal readonly record struct RequirementMatch(RequirementMatchState State, BindingSymbol? Member, MemberSelection Selection);
@@ -788,8 +790,9 @@ public sealed partial class Binding
                 : throw new InvalidOperationException($"`{type.Name}` reads the inference batch of `{batch.Type.Name}` (InternalInvariant; DECISIONS BU-220).");
     }
 
-    // Discovery's graph (Binding.AssociatedInference.Discovery; O-639 (e) A1c): a node is an inferring definition (AssociatedInference) or
-    // a held fact (HeldEntry); the nodes it can read, its Tarjan state and its component, set again each pass.
+    // Discovery's graph (Binding.AssociatedInference.Discovery; O-639 (e) A1c): a node is an inferring definition (AssociatedInference), a
+    // held fact (HeldEntry) or a stateless node (ClosureNode, HeldClause: Reads only, no state; O-639 (e) Reach r2.0); the nodes it can
+    // read, its Tarjan state and its component, set again each pass.
     internal abstract class InferenceNode
     {
         internal abstract BindingSymbol Type { get; }
@@ -807,6 +810,10 @@ public sealed partial class Binding
         internal bool OnStack { get; set; }
 
         internal int Component { get; set; } = -1;
+
+        // Its vertex in the open request's value graph (DiscoverValues): a held entry's hold-space index (RunComponent), a stateless node's
+        // index after the hold space; else -1. A batch's vertices are its bindings' (FirstEntry..EntryEnd).
+        internal int RequestIndex { get; set; } = -1;
     }
 
     internal sealed class AssociatedInference(BindingSymbol type) : InferenceNode
@@ -838,15 +845,9 @@ public sealed partial class Binding
 
         internal HashSet<BoundType> ProblemTypes { get; } = new(ReferenceEqualityComparer.Instance);
 
-        // Discovery (Binding.AssociatedInference.Discovery): the definitions the batch's written Types and premises name and the definitions
-        // whose value its value-dependent projections read (its Reads, Tarjan state and component are the node's).
-        internal List<BindingSymbol> Heads { get; } = new();
-
-        internal List<AssociatedInference> Dependent { get; } = new();
-
         // Each projection on an inferring definition its members' written Types and its premises make, per owning part (Discovery: a
-        // binding's reads are its sources' candidates' and the premises its runs read), and, while its component's request is open, its
-        // bindings' range in the request's entries.
+        // binding's reads are its sources' candidates' and the premises its runs read), and its SCC's reader keyed by its declaration (O-639
+        // (e) Reach r2.0 F1), and, while its component's request is open, its bindings' range in the request's entries.
         internal List<WrittenRead> MemberReads { get; } = new();
 
         internal int FirstEntry { get; set; }

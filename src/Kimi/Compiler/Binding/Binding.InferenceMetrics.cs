@@ -33,6 +33,10 @@ public sealed partial class Binding
     /// reads.</summary>
     internal long TypeHeadWork => this.typeHeadScans;
 
+    /// <summary>Gets the reads discovery's walks checked so far (a node's Reads, an entry's request edges: one check each), which a scaling
+    /// check reads.</summary>
+    internal long InferenceReadWork => this.inferenceReadChecks;
+
     internal CallInferenceMetrics InferenceMetrics => new(this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks, this.inferenceCorrelations, this.inferenceFixedChecks, this.inferenceFixedReuses, this.shapeContracts.Count, this.shapeContracts.Capacity, this.shapeDependencies.Capacity, this.slotWordScratch.RetainedCapacity, this.inferenceQueries);
 
     private void ResetInferenceMetrics()

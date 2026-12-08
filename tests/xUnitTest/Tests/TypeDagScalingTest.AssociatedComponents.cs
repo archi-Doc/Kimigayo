@@ -20,7 +20,9 @@ public partial class TypeDagScalingTest
     // C4 ruling 17 C2 (design §6's scaling rows, the counts the model's `value_model_r2.py shapes`, labelled before any run; each valid,
     // every value i32): `over` at 30 and 40 (acyclic in its real reads; the model's 64 and 84 plus Z.Y, a binding the program's Z declares,
     // since CC has two values, and the model's `over` leaves out), the diamond ladder (3n + 1 one-binding components), the ladder and the
-    // two-value chain with a back edge (one component each).
+    // two-value chain with a back edge (one component each). O-639 (e) Reach r2.0 F1 (r2.2): every binding reads its row SCC's closure node,
+    // which reads every binding of the SCC, so the chain's C0.Y and Cn.X, outside the model's value SCC, join every Reach: its states are
+    // the model's times about 1.86 to 1.87 (352 and 21,594 become 654 and 40,374), the same growth.
     // O-639 (e) AD-D (PLAN G1795): a premise-read chain (each definition naming the next one's binding in an identity premise of its
     // Constraints; valid by SPEC 8.5.5, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each:
     // discovery reads the premises, so each definition follows the one its runs read (dev: a read outside Reach, InternalInvariant_Kd).
@@ -46,8 +48,8 @@ public partial class TypeDagScalingTest
     [InlineData("diamond ladder", 30, 91)]
     [InlineData("ladder, back edge", 4, 590)]
     [InlineData("ladder, back edge", 8, 18114)]
-    [InlineData("two-value chain, back edge", 4, 352)]
-    [InlineData("two-value chain, back edge", 8, 21594)]
+    [InlineData("two-value chain, back edge", 4, 654)]
+    [InlineData("two-value chain, back edge", 8, 40374)]
     [InlineData("premise-read chain", 30, 31)]
     [InlineData("premise-read chain", 60, 61)]
     [InlineData("heir chain", 30, 31)]

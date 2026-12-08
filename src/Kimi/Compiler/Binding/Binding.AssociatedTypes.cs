@@ -426,7 +426,13 @@ public sealed partial class Binding
         }
 
         var evidence = ProjectionEvidence(associated, search.Reference, qualifier);
-        this.projectionUses.Add((syntax, type, evidence));
+        if (!this.HoldsPendingProjection(type))
+        {
+            // SPEC 8.5.5 (C4 rulings 8-9; O-639 (e) Reach r2.2): a receiver holding a value inference has not determined is published by
+            // no Type (PublishType), so no use either: the binding after the requests forms the projection again and registers it.
+            this.projectionUses.Add((syntax, type, evidence));
+        }
+
         if (this.SuppliesPremises(type, evidence, scope, syntax))
         {
             // Expand only a referenced receiver's proved contract. This avoids eagerly generating
@@ -838,22 +844,61 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.5.1, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): some held clause holds `identity` of `type`: the first live held clause
-    // with an identity atom whose candidates hold it (the binding's rest site, SpecificationPart, and the clause that writes the located
-    // Unsupported_Kd, JudgeHeldClauses); which clause names the binding is ResolveAssociated's held arm. A Type without held clauses reads
-    // none at once.
+    // SPEC 8.5.1, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): some held clause holds `identity` of `type`: the first of HoldingClauses
+    // (the live held clauses with an identity atom whose candidates hold it, the one filter) (the binding's rest site, SpecificationPart, and
+    // the clause that writes the located Unsupported_Kd, JudgeHeldClauses); which clause names the binding is ResolveAssociated's held arm. A
+    // Type without held clauses reads none at once.
     private HeldClause? HeldClauseNaming(BindingSymbol type, BoundRequirement identity)
     {
+        var at = 0;
+        return this.HoldingClauses(type, identity, ref at);
+    }
+
+    // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) Reach r2.0; DECISIONS R7-M<c>): the live held clauses of `type` holding the binding
+    // `key` (an identity atom, `key` among its candidates), one per call from position `at` in clause order, `at` past it; null after the
+    // last. The one list of the clauses a held binding reads: ResolveAssociated's held arm judges them in this order, and Discovery's held
+    // binding reads their nodes (DiscoverEntryReads).
+    private HeldClause? HoldingClauses(BindingSymbol type, BoundRequirement key, ref int at)
+    {
         var scope = this.scopes[type.Declaration];
-        for (var c = 0; c < scope.HeldClauseCount; c++)
+        while (at < scope.HeldClauseCount)
         {
-            if (scope.HeldClauses![c] is { Atom: not null } held && held.Candidates.Contains(identity))
+            if (scope.HeldClauses![at++] is { Atom: not null } held && held.Candidates.Contains(key))
             {
                 return held;
             }
         }
 
         return null;
+    }
+
+    // SPEC 8.5.1, 8.5.5 (O-639 (e) Reach r2.1; DECISIONS R7-M<c>): what a direct path's binding of `associated` rests on (`root` the path's
+    // root, `binding` its binding there): the choice among ResolveAssociated's arms for a direct path's binding, after its refusal, inherited
+    // and no-binding returns (HeadBinding's written arm is WrittenBinding, whose own test, `Candidates.Count > 0` on a path that stores as
+    // written, is the Written basis), and what Discovery's agreement entries read (DiscoverEntryReads): Written, its candidates; Held, the
+    // held clauses holding it (HoldingClauses); Inferred, its Type's inferring definition (`batch`, null for every other basis), for every
+    // other binding with no candidates, an inference hole or not (a specification that did not bind, an Origin family left unbound: the
+    // batch reads no value for it); None, no binding, or none of these. Not an inherited path's: its sources' (InheritedBindingSource).
+    private BindingBasis BindingBasisOf(BoundConformancePath root, AssociatedBinding? binding, BoundRequirement associated, out AssociatedInference? batch)
+    {
+        batch = null;
+        if (binding is null)
+        {
+            return BindingBasis.None;
+        }
+
+        if (binding.Candidates.Count > 0)
+        {
+            return BindingBasis.Written;
+        }
+
+        if (this.HeldClauseNaming(root.Type, associated) is not null)
+        {
+            return BindingBasis.Held;
+        }
+
+        batch = this.InferringDefinition(root.Type);
+        return batch is null ? BindingBasis.None : BindingBasis.Inferred;
     }
 
     // SPEC 8.5.1 Qualification, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R7-M<c>): whether `held`'s grouping names `candidate`, each pair read
@@ -1126,6 +1171,9 @@ public sealed partial class Binding
             return Answer(null, pending, false);
         }
 
+        // Its arm is the binding's basis (BindingBasisOf), the one choice Discovery's agreement entries read.
+        var basis = this.BindingBasisOf(path, binding, associated, out var inferring);
+
         // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): a binding held clauses may name is theirs: each held
         // clause of the Type holding it is read in order (GroupNames, through HeldReference); Undecided while an earlier holding clause waits
         // with another atom (before readiness included); the identity atom as written (WrittenBinding's form) of the first clause whose
@@ -1137,24 +1185,16 @@ public sealed partial class Binding
         // where a read is Unknown there; a Proven or Refuted read is so at ∅ too (GroupNames), so a Refuted earlier clause lets a later one
         // name, and where none names and none waits the answer is Failed, as at ∅, Provisional as every answer there (`pending &&
         // InferenceRequestOpen`: in a run); before readiness and outside a request Failed rests on final reads alone.
-        if (binding.Candidates.Count == 0 && this.HeldClauseNaming(path.Type, associated) is not null)
+        if (basis == BindingBasis.Held)
         {
-            var scope = this.scopes[path.Type.Declaration];
-
             // SPEC 8.5.1, 8.5.5: `waited` is the one atom every earlier waiting or naming clause would give.
             var (waiting, waited) = (false, (BoundType?)null);
-            for (var c = 0; c < scope.HeldClauseCount; c++)
+            for (var at = 0; this.HoldingClauses(path.Type, associated, ref at) is { } held;)
             {
-                var held = scope.HeldClauses![c];
-                if (held.Atom is null || !held.Candidates.Contains(associated))
-                {
-                    continue;
-                }
-
                 var names = this.GroupNames(held, path.Type, associated, out var wait);
                 if (names && (!waiting || ReferenceEquals(waited, held.Atom)))
                 {
-                    return Answer(this.ContractType(held.Atom, path.Scope, this.ConformanceSelf(path), normalize: false), pending, false);
+                    return Answer(this.ContractType(held.Atom!, path.Scope, this.ConformanceSelf(path), normalize: false), pending, false);
                 }
 
                 waited = !wait && !names ? waited : waiting && !ReferenceEquals(waited, held.Atom) ? null : held.Atom;
@@ -1164,9 +1204,10 @@ public sealed partial class Binding
             return waiting ? Answer(null, pending, true) : Answer(null, pending && this.InferenceRequestOpen, false) with { Failed = true };
         }
 
-        if (binding.Candidates.Count == 0)
+        if (basis is BindingBasis.Inferred or BindingBasis.None)
         {
-            if (this.associatedInferenceReady && this.associatedInference.TryGetValue(path.Type, out var batch))
+            // Inferred: the Type's inferring definition, read for every binding of this basis, an inference hole or not.
+            if (this.associatedInferenceReady && inferring is { } batch)
             {
                 this.ValidateInferenceRead(batch, this.inferenceRequest >= 0 && this.inferenceBindingIndex.TryGetValue(binding, out var readEntry) ? readEntry : -1);
 
@@ -1222,6 +1263,11 @@ public sealed partial class Binding
             // Pending declaration evidence is not a cached negative result (`pending`); once complete, nothing specifies it. Before the
             // pass's inference is ready no batch is read, so a hole (InferenceHole, the binding's own fact) is undecided (CC-64).
             return Answer(null, pending, !this.associatedInferenceReady && this.InferenceHole(path, associated));
+        }
+
+        if (basis != BindingBasis.Written)
+        {
+            throw new InvalidOperationException("A binding basis of no listed kind (InternalInvariant; O-639 (e) Reach r2.1).");
         }
 
         var formed = binding.State == 0;
@@ -1355,9 +1401,11 @@ public sealed partial class Binding
     }
 
     // SPEC 8.9.2 (14b), 8.3.3 Finality (O-639 (e) A1c; DECISIONS R7-M<c>): `path`'s binding of `associated` as a Type of the pair's joint head
-    // in the open view: what StoredBinding stores, read now: its written arm, else ResolveAssociated, which under JudgeHeldFact's
-    // formation answers a published inferred binding as binding.Inferred, the representative StoredBinding stores (O-639 (e) AD), and a
-    // binding held clauses name as the held arm's atom, which StoredBinding stores as resolved. A
+    // in the open view: what StoredBinding stores, read now. Its arms: the stored Type; else WrittenBinding's, whose own test
+    // (`Candidates.Count > 0` on a path that stores as written) is the Written basis (BindingBasisOf); else ResolveAssociated's, the choice
+    // among its arms for a direct path's binding after its refusal, inherited and no-binding returns (BindingBasisOf; O-639 (e) Reach
+    // r2.1), which under JudgeHeldFact's formation answers a published inferred binding as binding.Inferred, the representative
+    // StoredBinding stores (O-639 (e) AD), and a binding held clauses name as the held arm's atom, which StoredBinding stores as resolved. A
     // binding naming an inferred value is stored only when the pass's requests end (PrepareAssociatedInference; a pending result is not
     // stored), while the held agreement compares it inside them; the stored Type, interned, is the same object once stored. It compares a
     // pending inferred value where storage would leave the path unverified, and a written binding whose formation fails (its path is
@@ -1565,13 +1613,29 @@ public sealed partial class Binding
         return null;
     }
 
+    // What a direct path's binding rests on (BindingBasisOf; O-639 (e) Reach r2.1): a closed set; each reader handles every value and throws on
+    // any other.
+    private enum BindingBasis : byte
+    {
+        None,
+        Written,
+        Held,
+        Inferred,
+    }
+
     // A Type's specification clause QualifiedSet could not decide where it stands (SPEC 8.5.1 Qualification, 8.3.3 Finality; O-639 (e) A1b;
     // DECISIONS R7-M<c>): the clause, its identity atom (null: it specifies nothing; read from the clause's constraint, bound after its
     // name), its qualifier (null: unqualified), its candidates (the associated requirements its name finds) and its references (its
     // qualifier first, if any, then the candidates' bound references, distinct). Pooled on the Type's declaration scope
     // (BindingScope.HeldClauses, its first HeldClauseCount live), refilled in place each pass: a warm pass allocates none.
-    internal sealed class HeldClause
+    internal sealed class HeldClause : InferenceNode
     {
+        internal override BindingSymbol Type => this.Owner;
+
+        // The Type whose clause it is (TakeHeldClause): a node of discovery's graph (O-639 (e) Reach r2.0; DECISIONS R7-M<c>), whose Reads are
+        // what the held arm reads of it (DiscoverClauseReads); no state.
+        internal BindingSymbol Owner { get; set; } = null!;
+
         internal IsKoto Clause { get; set; } = null!;
 
         internal BoundType? Atom => AssociatedIdentityType(HirTables.Constraint(this.Clause));

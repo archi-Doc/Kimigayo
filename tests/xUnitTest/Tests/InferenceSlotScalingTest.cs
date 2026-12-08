@@ -235,9 +235,11 @@ public class InferenceSlotScalingTest
     }
 
     // O-639 (e) A1b (SPEC 8.5.1, 8.5.5, 8.9.2): one Type conformed to Qv through n refinements Pk<Vk.(HasItem).Item>,
-    // each Vk's Item inferred `i32`, and one unqualified held clause over the n references: its pairs are at most n(n - 1)/2 reference entries
-    // and their states at most twice that, so the inference states (never zero: the clause is held) grow at most 4.5 times per doubling of n
-    // (8, 16, 32), and the program is accepted (one Qv<i32> through n merging paths, its X `bool`).
+    // each Vk's Item inferred `i32`, and one unqualified held clause over the n references: its pairs are n(n - 1)/2 reference entries, each
+    // reading its two Vk's closure nodes and so its own component at the empty hold, one state each (O-639 (e) Reach r2.0: R is no row, since
+    // a conformance clause is no head premise), and the Vk's n, so the inference states (never zero: the clause is held) are exactly
+    // n + n(n - 1)/2, growing at most 4.5 times per doubling of n (8, 16, 32), and the program is accepted (one Qv<i32> through n merging
+    // paths, its X `bool`).
     [Fact]
     public void AHeldClauseOverManyReferencesHoldsStatesQuadraticInThem()
     {
@@ -248,16 +250,16 @@ public class InferenceSlotScalingTest
         {
             var c = MinimalEmissionTest.Analyze(HeldClauseOverReferences(n));
             Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
-            Assert.True(c.Binding.InferenceStates <= n * (n - 1), $"n {n}: {c.Binding.InferenceStates} states");
+            Assert.Equal((n, n + (n * (n - 1) / 2)), (n, c.Binding.InferenceStates));
             return c.Binding.InferenceStates;
         }
     }
 
     // O-639 (e) A1b (SPEC 8.5.1, 8.5.2, 8.5.5; DECISIONS R7-M<c>): the row above with R's Y of K inferred from `y`'s declared result
-    // `Self.(Qv<i32>).X` (a direct P0<i32> is the reference the qualifier names): R's batch reads its held clause, so the batch and the
-    // reference entries, whose hub reads R's name closure, are one component, and the batch's runs read the entries nested under its holds.
-    // At most one state per entry per hold: the n(n + 1)/2 entries at the empty hold and the n pairs the held arm reads under each of the
-    // batch's holds, so at most n(n + 1), growing at most 4.5 times per doubling of n (8, 16, 32); the program is accepted (X and Y `bool`).
+    // `Self.(Qv<i32>).X` (a direct P0<i32> is the reference the qualifier names). R's batch reads its closure node, which reads R's batch,
+    // its reference entries and each Vk's closure node; the references read only the Vk's (O-639 (e) Reach r2.0), so they are components
+    // before the batch's, read published: Y's one state, the n(n + 1)/2 entries' and the Vk's n, exactly 1 + n + n(n + 1)/2, growing at
+    // most 4.5 times per doubling of n (8, 16, 32); the program is accepted (X and Y `bool`).
     [Fact]
     public void AHeldClauseReadByItsTypesBatchHoldsOneStatePerEntryPerHold()
     {
@@ -266,14 +268,29 @@ public class InferenceSlotScalingTest
 
         static long States(int n)
         {
-            var c = MinimalEmissionTest.Analyze("contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n" +
-                "contract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract P0<T>: Qv<T>\n" +
-                string.Concat(Enumerable.Range(1, n).Select(static k => $"contract P{k}<T>: Qv<T>\nstruct V{k}\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n")) +
-                "struct R\n    Self is P0<i32>\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is P{k}<V{k}.(HasItem).Item>\n")) +
-                "    Self is K\n    associate X is bool\n    public func y(self: ref/Self) -> Self.(Qv<i32>).X => $abort(\"unused\")\n()");
+            var c = MinimalEmissionTest.Analyze(HeldClauseReadByItsTypesBatch(n));
             Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
-            Assert.True(c.Binding.InferenceStates <= n * (n + 1), $"n {n}: {c.Binding.InferenceStates} states");
+            Assert.Equal((n, 1 + n + (n * (n + 1) / 2)), (n, c.Binding.InferenceStates));
             return c.Binding.InferenceStates;
+        }
+    }
+
+    // O-639 (e) Reach r2.0 (design-reach §4.3; OE-284 item 2): discovery's reads of the row above's program take one check each (the walks'
+    // visit stamp, InferenceReadWork): R's sink reads its n Vk by name; each Vk's closure node reads one node, and R's reads R's batch, its
+    // n(n + 1)/2 reference entries and the n Vk's; the reference entries' table rows are n² reads; the held clause's n pairs; and the
+    // requests' value-graph edges, 2 per Vk and 3 in R's (its `y` header reads every binding of R, since discovery cannot tell the n + 1 Qv
+    // identities apart: a conservative edge Y -> Y). That is (3n² + 13n + 8)/2, growing at most 4.5 times per doubling of n (8, 16, 32).
+    [Fact]
+    public void DiscoveryReadsOfAHeldClauseReadByItsTypesBatchTakeWorkQuadraticInThem()
+    {
+        long[] work = [.. new[] { 8, 16, 32 }.Select(Work)];
+        Assert.True(work[0] > 0 && MirBorrowsTest.Grows(work, 4.5), $"work {string.Join(", ", work)}");
+
+        static long Work(int n)
+        {
+            var checks = MinimalEmissionTest.Analyze(HeldClauseReadByItsTypesBatch(n)).Binding.InferenceReadWork;
+            Assert.Equal((long)(((3 * n * n) + (13 * n) + 8) / 2), checks);
+            return checks;
         }
     }
 
@@ -488,6 +505,14 @@ public class InferenceSlotScalingTest
         => "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n" +
             string.Concat(Enumerable.Range(1, n).Select(static k => $"contract P{k}<T>: Qv<T>\nstruct V{k}\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n")) +
             "struct R\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is P{k}<V{k}.(HasItem).Item>\n")) + "    associate X is bool\n()";
+
+    // The program above with R's Y of K inferred from `y`'s declared result `Self.(Qv<i32>).X`, a direct P0<i32> the reference it names.
+    private static string HeldClauseReadByItsTypesBatch(int n)
+        => "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n" +
+            "contract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract P0<T>: Qv<T>\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static k => $"contract P{k}<T>: Qv<T>\nstruct V{k}\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n")) +
+            "struct R\n    Self is P0<i32>\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is P{k}<V{k}.(HasItem).Item>\n")) +
+            "    Self is K\n    associate X is bool\n    public func y(self: ref/Self) -> Self.(Qv<i32>).X => $abort(\"unused\")\n()";
 
     private static string NestedArgument(string form, int depth)
     {
