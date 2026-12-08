@@ -200,7 +200,7 @@ public class ArchitectureRulesTest
         "Binding.AssociatedOrigins.cs:AssociatedIdentityMatches=3 key",
         "Binding.AssociatedOrigins.cs:CanonicalAssociatedOrigins=1 unchanged",
         "Binding.AssociatedOrigins.cs:FactStates=1 key",
-        "Binding.AssociatedTypes.Specification.cs:Asks=1 key", // O-639 (e) A2: an own-selection read's record found by its member (ReusableRead)
+        "Binding.AssociatedTypes.Specification.cs:Asks=1 key", // O-639 (e) A2: an own-selection read's record found by its member (ReusableRead, WalkHolds)
         "Binding.AssociatedTypes.Specification.cs:InWalk=1 key", // O-639 (e) A2: a walk's read record found by its projection
         "Binding.AssociatedTypes.Specification.cs:PathsAgree=1 declared",
         "Binding.AssociatedTypes.Specification.cs:Reads=1 key", // O-639 (e) A2: a read record found by its projection (re-entry, read once)

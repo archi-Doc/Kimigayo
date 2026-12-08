@@ -29,7 +29,8 @@ namespace Kimi.Compiler;
 //   read (ClassOf, ConstructedMember, TypeOf, RestingClass; O-639 (e) A1c, R7-M<c>).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
 //   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248) and a head scope's Types; the Origin declarations'
-//   relations and completion; the pairs' admitted sets.
+//   relations and completion; the pairs' admitted sets; the images ContractTypes' Member arm answered unresolved on a head's premise
+//   error (contractRests), which IdentityPremiseErrorRead reads as a failed input (O-639 (e) A2; DECISIONS R7-M<c>).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
 //   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though

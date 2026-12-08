@@ -134,7 +134,7 @@ public sealed partial class Binding
     // SPEC 8.3.3 Limits, 8.8.2 (Error): a head's answer rests on `fact` (its Limited bit: own-selection reads past the limit; its Error bit:
     // the head's premise error) only where the head's final answer is Open, the one answer a projection left unread can still change; an
     // Excluded or Selected answer needs no limited analysis, and an Excluded one no premise. Read on a head's final answer: the gate's
-    // first loop (HeadMatch's) and a builtin row's arm (MatchHead's).
+    // first loop (HeadMatch's) and, from A3, a builtin row's arm (MatchHead's).
     private static bool OpenOn(HeadMatchKind kind, HeadMatchKind fact) => (kind & (HeadMatchKind.Selected | HeadMatchKind.Excluded | fact)) == fact;
 
     // SPEC 8.6.1 (DECISIONS BU-50): what a projection names before its subject substitutes it, asked in the owner declaration's scope, one
@@ -319,7 +319,7 @@ public sealed partial class Binding
         Error = 8,
     }
 
-    // MatchHead (the enum's comment), at c2:
+    // MatchHead (the enum's comment):
     // - `read`: the gate's record (its member, projection, table and asker).
     // - The reference and the atoms are read at the member's instance (StoredType), Types of the view that name no head parameter, appended
     //   to headTerms in pairs (the projection's reference and `headReference`, then each atom's sides); the caller reads them (Rests) and
@@ -773,7 +773,7 @@ public sealed partial class Binding
         return -1;
     }
 
-    // "Once per walk" (O-639 (e) A2 c2b): whether the open walk (Walk == walkReads) holds a complete, cut-free record of (`type`, `member`) in
+    // "Once per walk" (O-639 (e) A2): whether the open walk (Walk == walkReads) holds a complete, cut-free record of (`type`, `member`) in
     // `classes` for `asker` that holds here (NoFurtherUse). It answers as a fresh read here would, so another adds nothing to the walk's
     // records per projection (MeetRead, ReadRests), its Pending (the walk's, already read) or its Limited (a cut-free read has none):
     // ReadMember makes no entry and ReadInFrame no walk copy, and neither reads its instances again. Cut records stay one per frame.
@@ -795,7 +795,8 @@ public sealed partial class Binding
     {
         for (var f = this.readFrame; f >= 0; f = this.projectionReads[f].Parent)
         {
-            var (owner, associated) = (this.projectionReads[f].Member.Symbol!, this.projectionReads[f].Projection.Symbol!);
+            var owner = this.projectionReads[f].Member.Symbol!;
+            var associated = this.projectionReads[f].Projection.Symbol!;
             if (ReferenceEquals(this.projectionReads[f].Classes, classes) && this.Uses(this.readFrame, classes, owner, associated) > this.Uses(frame, classes, owner, associated))
             {
                 return false;
@@ -1280,7 +1281,7 @@ public sealed partial class Binding
         // Whether this reads `projection` in `classes` under the read in progress `frame` ("read once").
         public bool InFrame(int frame, BoundType projection, IdentityClasses classes) => this.Parent == frame && this.Reads(projection, classes);
 
-        // Whether this asks the question (`projection`, `member`, `classes`, `asker`) (ReusableRead's candidate).
+        // Whether this asks the question (`projection`, `member`, `classes`, `asker`) (ReusableRead's and WalkHolds' candidate).
         public bool Asks(BoundType projection, BoundType member, IdentityClasses classes, int asker)
             => this.Asker == asker && ReferenceEquals(this.Member, member) && this.Reads(projection, classes);
     }

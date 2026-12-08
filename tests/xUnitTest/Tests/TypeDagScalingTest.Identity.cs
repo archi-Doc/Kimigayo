@@ -409,7 +409,7 @@ public partial class TypeDagScalingTest
     // `T.(C).X` at `T is B^n<L>` is i32 by n nested reads (SPEC 8.2.3 Projections, 8.8.2; valid, n below PremiseClosureLimit). The program
     // writes no projection fact, so BindingGrounds grounds nothing: the reads come from ContractTypeCore's arm on the signature's `T.(C).X`
     // and from the premises' formation judgments (each level's `… is C` proves its condition). Each (projection, member) is read once per
-    // read in progress, so a gate call reads the chain below it once: about n (n + 1) / 2 reads by reading, under 4 times per doubling.
+    // read in progress, so the program reads each level once: n reads in all (8 at n = 8, 16 at n = 16), under 4 times per doubling.
     // Reads repeated at every level (each read's instances read again in its caller's range) cost about 2^(n + 1). w8 >= 8: a program no
     // gate reaches would pass 0 <= 0.
     [Fact]

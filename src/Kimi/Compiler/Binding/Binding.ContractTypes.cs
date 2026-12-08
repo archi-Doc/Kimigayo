@@ -375,9 +375,9 @@ public sealed partial class Binding
                     }
                 }
 
-                if (error is not null && !this.contractRests.ContainsKey((result, q.Scope)))
+                if (error is not null)
                 {
-                    this.contractRests.Add((result, q.Scope), new PremiseFailure(error, null)); // the unresolved image's rest, published
+                    this.contractRests.TryAdd((result, q.Scope), new PremiseFailure(error, null)); // the unresolved image's rest, published
                 }
 
                 return (result, completion, deferred);

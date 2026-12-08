@@ -387,17 +387,22 @@ public partial class AssociatedInferenceTest
     [InlineData("Reach", "p1-alias-bat", "alias Family<L>\ncontract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract D\n    associate Y\nstruct L\n    Self is C\n    public func get(self: ref/Self) -> i32 => $abort(\"unused\")\nstruct Family<T>\n    T is C\n    public struct Token\n        Self is D\n        associate D.Y is T.(C).X\nstruct M\n    Self is C\n    public func get(self: ref/Self) -> Token.(D).Y => $abort(\"unused\")\npublic func main() => ()\n", "")]
     [InlineData("Reach", "p1w-gen-bat", "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract D\n    associate Y\nstruct L\n    Self is C\n    public func get(self: ref/Self) -> i32 => $abort(\"unused\")\nstruct Family<T>\n    T is C\n    public struct Token<V>\n        Self is D\n        associate D.Y is T.(C).X\nstruct M\n    Self is C\n    public func get(self: ref/Self) -> Family<L>.Token<i32>.(D).Y => $abort(\"unused\")\npublic func main() => ()\n", "")]
     [InlineData("Reach", "dr-aef-y", ReachDrY, "")]
+    // O-639 (e) A2 (OE-246 (7); twin a2s2-inf, V, labelled from SPEC before any run): Pick's Item is M2 by item alone while E's Tag is held
+    // (8.5.5), and Pick's head has no identity atom (V is Marker2 is an obligation), so its conditional path grounds It<M2>: Apart from
+    // It<i32>, and E's Tag is S.(It<i32>).X's Option<M2> (accepted; rejected before A2).
+    [InlineData("A2", "a2s2-inf", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\n    func peer(self: ref/Self) -> Self.Item\ncontract Marker2\ncontract It<T>\n    associate X\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct M2\n    Self is Marker2\nstruct Pick<V>\n    Self is HasItem when V is Marker2\n        public func item(self: ref/Self) -> M2 => $abort(\"unused\")\n        public func peer(self: ref/Self) -> E.(Kind).Tag => $abort(\"unused\")\nstruct S\n    Self is It<i32>\n    associate It<i32>.X is Option<M2>\n    Self is It<Pick<E.(Kind).Tag>.(HasItem).Item>\n    associate It<Pick<E.(Kind).Tag>.(HasItem).Item>.X is Option<string>\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It<i32>).X => $abort(\"unused\")\npublic func main() => ()\n", "")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
 
-    // O-639 (e) A1c's rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records). A2's rows (conditional paths
-    // selected) are Explicit until A2 lands and removes the marker.
+    // O-639 (e) A1c's rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records). agree-cond and
+    // agree-cond-r stay Explicit until G1897 (OE-306): A2 selects the conditional paths, but the pair's first answer is still read
+    // inside E's request.
     [Theory]
     [InlineData("A1c", "agree-held", AgreeHeld, "AssociatedTypeInferenceFailed_Kd: Self is Kind | ...")]
     [InlineData("A1c", "agree-held-w", AgreeHeldW, "")]
     [InlineData("A1c", "a1c-sib", A1cSib, "")]
-    [InlineData("A2", "agree-cond", AgreeCondQ + AgreeCondE + "()\n", "", Explicit = true)]
-    [InlineData("A2", "agree-cond-r", AgreeCondE + AgreeCondQ + "()\n", "", Explicit = true)]
+    [InlineData("G1897", "agree-cond", AgreeCondQ + AgreeCondE + "()\n", "", Explicit = true)]
+    [InlineData("G1897", "agree-cond-r", AgreeCondE + AgreeCondQ + "()\n", "", Explicit = true)]
     // O-639 (e) Reach r2.0, r2.1 (the gate list's witnesses, each a CheckFaulted_Kd before Reach): valid, a1b-dec-id-agr (L's X `i32`, so
     // both Y are i32). Invalid: tw-agr-u8 (L's X `u8`: the Y are refuted to agree where the paths meet, 8.9.2); tw-agr-self (L's X is
     // S<L>.(K).Y, the projection the agreement decides, so no fact proves it without assuming it, 8.3.3 Recursion: L's inference fails and
