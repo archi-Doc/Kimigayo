@@ -801,9 +801,10 @@ public sealed partial class Binding
     // connective atoms' Types), and whose grounds are its identity premises, the bindings SelectedBindings gives its projection nodes and,
     // through its Owner, D's `origin` relations. No premise gate: a head's Types are not normalized, so a selected binding or an Origin
     // relation joins two Types in a head with no identity premise; the table is read only where the two are not one complete Type. `read`
-    // is the answer's reading for the limit, which the caller's record writer passes to ReadIdentityLimit. Readers: ContractAgreement's
-    // AssociatedTypesAgree and AssociatedInference's SameEvidence (O-639 (e) AD); its verdict over a caller's table, ClassesProven, also
-    // ContractAgreement's ReferencesRelate (O-639 (e) A1b).
+    // is the answer's reading for the limit: AssociatedTypesAgree's record writer passes it to ReadIdentityLimit; SameEvidence answers
+    // Unknown over a Limited one, which DecideAtLimit records as the component's InferenceStates limit (PLAN G1887). Readers:
+    // ContractAgreement's AssociatedTypesAgree and AssociatedInference's SameEvidence (O-639 (e) AD); its verdict over a caller's table,
+    // ClassesProven, also ContractAgreement's ReferencesRelate (O-639 (e) A1b).
     private bool HeadIdentityProven(BoundType a, BoundType b, BindingScope head, out IdentityClasses? read)
     {
         read = null;
@@ -817,7 +818,8 @@ public sealed partial class Binding
     // head's Limited reading, ReadingOf's key with no closure and the Limited bit (SPEC 8.3.3 Limits; OE-114 item 2, OE-117 item 3 (5)): a
     // table of its own, so the base reading the view's other readers share (ContractSolver's RowsRequest in AD's per-(path, key) heads) is never
     // marked. So an answer left unproven over it is the declaration's refusal
-    // (ReadIdentityLimit: AssociatedTypesAgree's Unknown, the pair's Error), an atom reads Refuted there only where known heads differ
+    // (ReadIdentityLimit: AssociatedTypesAgree's Unknown, the pair's Error) or SameEvidence's Unknown (DecideAtLimit's InferenceStates
+    // record at the component's least use, PLAN G1887), an atom reads Refuted there only where known heads differ
     // (ClassesRefuted), and Proven answers and Conflict classes stand: the pair is compared, or the limit recorded. A re-entered build is a
     // broken contract, never an answer: a build reaches no read of its own head scope: a nested evaluation reads another entry's (A1c's
     // per-(pair, key) scopes; A1b's, AD's per C3, C4). Readers: HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet

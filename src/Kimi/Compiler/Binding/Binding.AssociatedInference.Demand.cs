@@ -398,8 +398,10 @@ public sealed partial class Binding
     }
 
     // Value(v | P) (design §3.1): pending when v is held; else a source position supplies its Type when the run with v held and the run
-    // with v's definition's bindings held give it the same complete Type; none: missing; two Types: conflict; else the Type. The state is
-    // (v, P n Reach(v)) (design §3.3; C4 ruling 11): v's answer reads nothing outside its Reach, so the rest of the hold is not its key.
+    // with v's definition's bindings held give it the same complete Type; none: missing; two Types: conflict; else the Type. Two Types the
+    // head's Limited reading leaves unproven (SameEvidence's Unknown), with no conflict, answer the state as past OQ2's items (SPEC 8.3.3
+    // Limits). The state is (v, P n Reach(v)) (design §3.3; C4 ruling 11): v's answer reads nothing outside its Reach, so the rest of the
+    // hold is not its key.
     private HeldAnswer HeldValue(AssociatedBinding binding, int hold)
     {
         var index = this.inferenceBindingIndex[binding];
@@ -460,7 +462,9 @@ public sealed partial class Binding
         if (limited && !conflict)
         {
             // SPEC 8.3.3 Limits: a cut head left two supplying Types unproven (SameEvidence's Unknown), so the state is answered as past
-            // OQ2's items, which nothing keeps (the component is decided at the limit, DecideAtLimit).
+            // OQ2's items, which nothing keeps (the component is decided at the limit, DecideAtLimit). DecideAtLimit's InferenceStates
+            // record at the component's least use is then the cut's dependent record, reported until the use rests on the declaration's
+            // refusal (PLAN G1887, not AD's).
             this.inferenceValues.Remove((binding, hold));
             entry.Batch.ReturnRun(ownRun);
             this.inferenceLimited = true;
@@ -652,8 +656,10 @@ public sealed partial class Binding
 
     // SPEC 8.5.5 Completion (10c), 8.3.3 Limits (O-639 (e) AD; DECISIONS R7-M<c>): whether two usable evidence Types of `entry`'s binding
     // are one Type of the head its run reads (RunHead of the binding's own path, OE-128 For F 2): Proven (one; `one` the pair's fixed
-    // representative: their head form (HeadForm) where it is one object, else the least by Order, so no reader depends on the sources'
-    // order), Refuted (two) or Unknown (the head's Limited reading: the limit's Resource failure, never a conflict). Read under the run's
+    // representative, the least of their head forms (HeadForm) by Order: HeadForm is idempotent on its outputs, so the stored
+    // representative is the least of the sources' head forms, whatever their order; it is design §2.5's class form where a source's head
+    // form is that form),
+    // Refuted (two) or Unknown (the head's Limited reading: the limit's Resource failure, never a conflict). Read under the run's
     // Frozen hold, the hold of the run that formed both Types with the definition's bindings held (no value inferred for the current
     // definition is a premise, 8.5.5 Frozen premises): the compared run has returned, so the open evaluation is set whole (its hold,
     // node and entry), as CollectRun's frozen read sets it, and restored. The head's nodes are its premises' Types and its Types (a
@@ -680,7 +686,7 @@ public sealed partial class Binding
             }
 
             var (x, y) = (this.HeadForm(head, a), this.HeadForm(head, b));
-            one = ReferenceEquals(x, y) ? x : Order(a, b) <= 0 ? a : b;
+            one = Order(x, y) <= 0 ? x : y;
             return ConstraintProof.Proven;
         }
         finally
@@ -925,8 +931,11 @@ public sealed partial class Binding
                 var (source, type) = owned[i];
                 if (this.SuppliesInBoth(owned, i, usable) && !this.SupplyValue(entry, own, source, type))
                 {
-                    // OE-128 For F 3: publication runs only where no state reached the limit, and its pairs are Value(v | {})'s, which
-                    // HeldValue compared under the same hold: a Limited pair there set inferenceLimited.
+                    // OE-128 For F 3, unreachable: (1) a head has no Contract premise, so its Limited reading is its base table's cut,
+                    // one for every pair of that key head; (2) publication runs only where no state reached the limit, and its pairs are
+                    // Value(v | {})'s, which HeldValue compared in the same key head under the same hold: a Limited pair there set
+                    // inferenceLimited; (3) the value compared here is a source or the representative (a source's head form), all of
+                    // one class in that table (Keys' invariant (3)).
                     throw new InvalidOperationException("A published binding's evidence is left unproven past the limit (InternalInvariant; O-639 (e) AD).");
                 }
             }
@@ -941,9 +950,10 @@ public sealed partial class Binding
 
     // SPEC 8.3.3 Limits ("the Proven and Error results it gave stand"; design §3.4; the owner's O-484 (2 x)): past OQ2's items the
     // component is decided without its held states, each binding by its own run under the hold of every binding of the component, where
-    // a source reading the component is pending and supplies nothing. A binding whose Reach holds no other binding of the component is its
-    // value there (a Type, missing or a conflict, as Value(v | {}) gives it); another is a conflict when two supplying sources differ (an
-    // Error that stands), else a Resource failure (InferenceProblem.Limit). The component's one Resource record is decided here, where
+    // a source reading the component is pending and supplies nothing. A binding whose Reach holds no other binding of the component, and
+    // none of whose pairs the head's Limited reading leaves unproven (SameEvidence's Unknown), is its value there (a Type, missing or a
+    // conflict, as Value(v | {}) gives it); another is a conflict when two supplying sources differ (an Error that stands), else a Resource
+    // failure (InferenceProblem.Limit). The component's one Resource record is decided here, where
     // the limit is reached (C4 ruling 17 B2): at the conformance use of its least definition by full name (SPEC 8.3.3: "may depend on
     // declaration names"), every Resource binding's ProblemDetail; VerifyConformance writes it at its single exit, on every path of that
     // conformance's check (C4 ruling 19; the use is the conformance's declaration: a record written here would fail it before its

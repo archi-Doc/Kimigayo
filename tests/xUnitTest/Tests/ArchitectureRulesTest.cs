@@ -179,7 +179,6 @@ public class ArchitectureRulesTest
         "Binding.AsWritten.cs:WrittenProjection=1 kind",
         "Binding.AsWritten.cs:WrittenProjection=2 unchanged",
         "Binding.AssociatedFormation.cs:StoresTypeArgument=2 declared",
-        "Binding.AssociatedInference.Demand.cs:SameEvidence=1 formed", // O-639 (e) AD: the pair's head forms (HeadForm, ClassForm's (vii)) one object
         "Binding.AssociatedInference.Demand.cs:SameEvidence=1 sufficient", // O-639 (e) AD: one object, else the head's HeadIdentityProven
         "Binding.AssociatedInference.Demand.cs:SuppliesInBoth=1 declared",
         "Binding.AssociatedInference.Demand.cs:SuppliesInBoth=1 key",

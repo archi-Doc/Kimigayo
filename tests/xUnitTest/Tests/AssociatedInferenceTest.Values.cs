@@ -252,6 +252,24 @@ public partial class AssociatedInferenceTest
     // rests on E.Z held, supplies none (PLAN G1886, as ad-r3n), X and Y are conflicting and E.Z rests on them.
     private const string AdC4 = "contract K\n    associate Z\n    func z(self: ref/Self) -> Self.Z\ncontract C\n    associate X\n    associate Y\n    func x1(self: ref/Self) -> Self.X\n    func x2(self: ref/Self) -> Self.X\n    func y1(self: ref/Self) -> Self.Y\n    func y2(self: ref/Self) -> Self.Y\nstruct E\n    Self is K\n    public func z(self: ref/Self) -> S<i32>.(C).Y => $abort(\"unused\")\nstruct S<T>\n    T is E.(K).Z\n    Self is C\n    public func x1(self: ref/Self) -> Option<T> => $abort(\"unused\")\n    public func x2(self: ref/Self) -> Option<i32> => .None\n    public func y1(self: ref/Self) -> i32 => 0\n    public func y2(self: ref/Self) -> T => $abort(\"unused\")\npublic func main() => ()\n";
 
+    // valid: SPEC 8.5.5 (10c), 8.2.3, 8.3.3 Finality (ad-ord-xwg, ad-ord-gxw; review-impl-ad-c2 N1, labelled before any run): Q's premises
+    // make x's `B.(T).X`, w's `B.(T).W` and g's `Option<A.(S).E>` one Type of Q's head, so Z = Option<i32> in either source order. The
+    // stored value is the least of the sources' head forms, `Option<i32>`, whatever their order; no record shows it, so the pair is a guard.
+    private const string AdOrdXwg = "contract S\n    associate E\ncontract T\n    associate X\n    associate W\ncontract Three\n    associate Z\n    func x(self: ref/Self) -> Z\n    func w(self: ref/Self) -> Z\n    func g(self: ref/Self) -> Z\nstruct Q<A, B>\n    A is S\n    B is T\n    A.(S).E is i32\n    B.(T).X is Option<i32>\n    B.(T).W is Option<i32>\n    Self is Three\n    public func x(self: ref/Self) -> B.(T).X => $abort(\"unused\")\n    public func w(self: ref/Self) -> B.(T).W => $abort(\"unused\")\n    public func g(self: ref/Self) -> Option<A.(S).E> => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // valid: the same, the sources (Three's requirements and Q's implementations) in the order g, x, w.
+    private const string AdOrdGxw = "contract S\n    associate E\ncontract T\n    associate X\n    associate W\ncontract Three\n    associate Z\n    func g(self: ref/Self) -> Z\n    func x(self: ref/Self) -> Z\n    func w(self: ref/Self) -> Z\nstruct Q<A, B>\n    A is S\n    B is T\n    A.(S).E is i32\n    B.(T).X is Option<i32>\n    B.(T).W is Option<i32>\n    Self is Three\n    public func g(self: ref/Self) -> Option<A.(S).E> => $abort(\"unused\")\n    public func x(self: ref/Self) -> B.(T).X => $abort(\"unused\")\n    public func w(self: ref/Self) -> B.(T).W => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // valid, a resource failure expected: SPEC 8.3.3 Limits, 8.5.5 (ad-lim, ad-lim-ord; labelled before any run): Qi's identity atom names
+    // a Type deeper than the premises' closure limit, so Qi's head table is cut (AnalysisLimit_Kd at Qi). T2.Y's run reads Qi.Z held, and
+    // SameEvidence's Unknown over the cut head decides the component at the limit: its record at Qi's `Self is Two`, the component's least
+    // use, is the cut's dependent record (PLAN G1887), which G1887's cure drops. With T2 declared first, the same two records.
+    private const string AdLimHead = "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\n    public var v: i32\nstruct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\n    public var a: A\ncontract Source\n    associate Element\n    func read(self: ref/Self) -> Element\ncontract K\n    associate Y\n    associate V\n    func y(self: ref/Self) -> Self.Y\n    func v(self: ref/Self) -> Self.V\ncontract Two\n    associate Z\n    associate W\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\n    func w(self: ref/Self) -> W\n";
+
+    private const string AdLimQi = "struct Qi<P>\n    P is Source\n    P.(Source).Element is B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<L>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>.(C).X\n    Self is Two\n    public func a(self: ref/Self) -> P.(Source).Element => $abort(\"unused\")\n    public func b(self: ref/Self) -> i32 => 0\n    public func w(self: ref/Self) -> T2<P>.(K).V => $abort(\"unused\")\n";
+
+    private const string AdLimT2 = "struct T2<G>\n    G is Source\n    G.(Source).Element is i32\n    Self is K\n    public func y(self: ref/Self) -> Qi<G>.(Two).Z => $abort(\"unused\")\n    public func v(self: ref/Self) -> i64 => 0\n";
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records).
     [Theory]
     [InlineData("guard", "n1-d", C4N1D, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
@@ -317,6 +335,10 @@ public partial class AssociatedInferenceTest
     [InlineData("AD", "ad-s1n", AdS1n, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
     [InlineData("AD", "inf-d", AdInfD, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
     [InlineData("AD", "ad-c4", AdC4, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is K | ...")]
+    [InlineData("AD", "ad-ord-xwg", AdOrdXwg, "")]
+    [InlineData("AD", "ad-ord-gxw", AdOrdGxw, "")]
+    [InlineData("AD", "ad-lim", AdLimHead + AdLimQi + AdLimT2 + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two")]
+    [InlineData("AD", "ad-lim-ord", AdLimHead + AdLimT2 + AdLimQi + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
 

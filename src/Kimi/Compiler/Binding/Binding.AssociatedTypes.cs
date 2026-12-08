@@ -1315,7 +1315,9 @@ public sealed partial class Binding
     // conformance's frame (a consultation frame or a query site), the site of a height refusal of the written image (Binding.TypeHeight.cs).
     // The agreement checks compare written stored Types in the pair's joint head scope (AssociatedTypesAgree) and a pair with an inherited
     // path's in their overlap scope (SameResolvedAssociated, until A2); the selection (ResolveAssociated, SelectedBindings) and
-    // CheckConformance's access test read the binding in the conformance scope.
+    // CheckConformance's access test read the binding in the conformance scope. Precondition (the inferred arm's `Inferred!`): the callers
+    // store only a Type answer of ResolveAssociated (`resolved`), and an inference hole answers a Type only when its batch is published with
+    // Inferred set (ResolveAssociated's published arm), so an inference hole's binding has Inferred here.
     private BoundType StoredBinding(BoundConformancePath path, BoundRequirement associated, BoundType resolved)
         => this.WrittenBinding(path, associated) ?? (this.InferenceHole(path, associated) ? this.AssociatedBindingOf(path.RootPath, associated)!.Inferred! : resolved);
 
