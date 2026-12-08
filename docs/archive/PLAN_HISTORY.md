@@ -349,6 +349,10 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1858 (Back):** a collecting literal whose element fails at the formed Type no longer gives `InternalInvariant_Kd`: u3f-o2 keeps its three `TypeMismatch_Kd`, and u3f-l2 gives one `TypeMismatch_Kd` at the literal (F1, E1-site (i)); closed by R7-I2 e1 (DECISIONS R7-M267, 902c3d85e, Q-1145).
 <a id="g1859"></a>
 - **G1859 (Back):** u3f-x1 is accepted as `Array<(Array<i64>, i64)>` (SPEC 4.3.1: a part of Type Never gives no Type); its I twin gives one `TypeMismatch_Kd` at the literal; closed by R7-I2 e1 (DECISIONS R7-M267, 902c3d85e, Q-1145).
+<a id="g1879"></a>
+- **G1879 (Front):** withdrawn as a mislabel. `let a = [(y, u@ref), (2, identity(1))]` is V: at place .1's `ref/i32`, `identity(1)` is
+  the owner temporary of `i32` (SPEC 12.3.1, 10.2.2 item 2), ending with the statement (3.6). dev and R7-I2 e1 accept it, and its misfitting
+  twin `identity(1.5)` is rejected at the call (`artifacts\units\r7-i2e\g1879`). Closed by D-1773 (W-515).
 
 ## Retired audit records
 

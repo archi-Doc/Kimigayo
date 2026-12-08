@@ -29936,7 +29936,6 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - A top-level clause in `ScopeStop` for row 18: the cure is at the scope owner.
   - **Open:**
     - A root's conflict record that carries its first failing pair (F's PLAN row, class 4, both roots).
-    - s1-t2's pre-existing class 1 (F's PLAN row).
     - s1-i's SPEC-less `PrerequisiteUnavailable_Kd` at a `let` (G1877, class 2).
   - **Staged for R7-I2 e2 (I2D2-53 item 6; the review's N1-N4):** BindWithoutType's held loop and HoldsWaitedResult become one walk that
     returns `held` while resting; ArrayInference.cs's contract header;
