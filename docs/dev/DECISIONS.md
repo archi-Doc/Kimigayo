@@ -29940,6 +29940,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Staged for R7-I2 e2 (I2D2-53 item 6; the review's N1-N4):** BindWithoutType's held loop and HoldsWaitedResult become one walk that
     returns `held` while resting; ArrayInference.cs's contract header;
     the doubling scaling row (n elements that are joins; nesting depth n).
+  - Measured cost, accepted by the owner under RQ8 (a) (W-514, dev 08400d994; O-680 「O-680 a」; T-W514 and T-W514b,
+    artifacts\benchmarks\rp8w-W-514-08400d994-timing-*): with Q-1144 (R7-E5 c2-decl-a) in the window, cold Bind on Hello read 1.036
+    and then 1.033 times A (36.1-36.2 us to 37.4 us, about +1.2 us; null bounds 1.021 and 1.026); warm Bind on Hello 1.015 and 1.000;
+    Interpolation cold and warm within (1.002-1.007); allocation equal (cold 207,776 B, warm 0); O2 PASS, code differs in 0. Not
+    attributed per unit.
 - **R7-M268 R7-I2 d2 U34: a join that holds a whole forms once at its root, over its flattened parts (PLAN G394/G443)** (2026-12-08;
   Back seat for Front (d2); Q-1145 with R7-M267; Major; designs `artifacts/units/r7-i2d2/` design-r8b, design-u34-r12,
   design-u34-r14; F's I2D2-16, -21, -26, -31, -34 C3, -36, -49 items 2 and 6, -50 item 2) SPEC 4.3.1 Places, 10.5.1, 14.9.2 steps 1-3, 23.1.2.
