@@ -1381,8 +1381,8 @@ public sealed partial class Binding
     // clauses name, the held arm's atom as written, and an inherited path's (until A2) are stored as resolved. Its callers hold the
     // conformance's frame (a consultation frame or a query site), the site of a height refusal of the written image (Binding.TypeHeight.cs).
     // The agreement checks compare written stored Types in the pair's joint head scope (AssociatedTypesAgree) and a pair with an inherited
-    // path's in their overlap scope (SameResolvedAssociated, until A2); the selection (ResolveAssociated, SelectedBindings) and
-    // CheckConformance's access test read the binding in the conformance scope. Precondition (the inferred arm's `Inferred!`): the callers
+    // path's in their overlap scope (SameResolvedAssociated, until A2); the selection reads FormedBinding, and CheckConformance's access test
+    // reads the binding in the conformance scope. Precondition (the inferred arm's `Inferred!`): the callers
     // store only a Type answer of ResolveAssociated (`resolved`), and an inference hole's binding is stored only after its component's
     // request (PrepareAssociatedInference; PrepareAssociatedBindings runs before readiness, where a hole answers none, and an inherited
     // path is no hole), where ResolveAssociated answers a Type for it only from its published arm, so an inference hole's binding has
@@ -1400,19 +1400,44 @@ public sealed partial class Binding
             : null;
     }
 
-    // SPEC 8.9.2 (14b), 8.3.3 Finality (O-639 (e) A1c; DECISIONS R7-M<c>): `path`'s binding of `associated` as a Type of the pair's joint head
-    // in the open view: what StoredBinding stores, read now. Its arms: the stored Type; else WrittenBinding's, whose own test
-    // (`Candidates.Count > 0` on a path that stores as written) is the Written basis (BindingBasisOf); else ResolveAssociated's, the choice
-    // among its arms for a direct path's binding after its refusal, inherited and no-binding returns (BindingBasisOf; O-639 (e) Reach
-    // r2.1), which under JudgeHeldFact's formation answers a published inferred binding as binding.Inferred, the representative
-    // StoredBinding stores (O-639 (e) AD), and a binding held clauses name as the held arm's atom, which StoredBinding stores as resolved. A
-    // binding naming an inferred value is stored only when the pass's requests end (PrepareAssociatedInference; a pending result is not
-    // stored), while the held agreement compares it inside them; the stored Type, interned, is the same object once stored. It compares a
-    // pending inferred value where storage would leave the path unverified, and a written binding whose formation fails (its path is
-    // unverified, so only the gate reads it). Null while the read has no Type (an inferred binding held or not inferred): the agreement is
-    // then not decided.
+    // SPEC 8.9.2 (14b), 8.2.3 Projections as revised (4), 8.3.3 Finality (O-639 (e) A1c, A2; DECISIONS R7-M<c>): `path`'s binding of
+    // `associated` as a Type of its head scope in the open view: what StoredBinding stores, read now. Readers: the pair's joint head and its
+    // agreement (JointHeadScope, AssociatedTypesAgree). Its arms: the stored Type; else WrittenBinding's, whose own test (`Candidates.Count >
+    // 0` on a path that stores as written) is the Written basis (BindingBasisOf); else the binding as formed (FormedBinding), what
+    // StoredBinding stores for every other basis. A binding naming an inferred value is stored only when the pass's requests end
+    // (PrepareAssociatedInference; a pending result is not stored), so the stored Type, interned, is the same object as the read, and
+    // storage only saves it. It reads a written binding whose formation fails (its path is unverified). Null while the read has no Type (an
+    // inferred binding held or not inferred): not decided.
     private BoundType? HeadBinding(BoundConformancePath path, BoundRequirement associated)
-        => path.AssociatedStorage.TryGetValue(associated, out var stored) ? stored : this.WrittenBinding(path, associated) ?? this.ResolveAssociated(path, associated).Type;
+    {
+        if (path.AssociatedStorage.TryGetValue(associated, out var stored))
+        {
+            return stored;
+        }
+
+        return this.WrittenBinding(path, associated) ?? this.FormedBinding(path, associated);
+    }
+
+    // SPEC 8.6.3, 8.6.1 Finality (O-639 (e) A2; DECISIONS R7-M<c>): `path`'s binding of `associated` as formed where written, whatever reads
+    // it: ResolveAssociated's formation read, the choice among its arms for a direct path's binding after its refusal, inherited and
+    // no-binding returns (BindingBasisOf; O-639 (e) Reach r2.1). A written binding is its formed Type (FormBinding's, normalized in the
+    // conformance scope once per pass: a Type found there is the answer in every view); inside its entries' request an inferred binding is
+    // the held value (ResolveAssociated's HeldValue), once published its representative (binding.Inferred); a binding held clauses name is
+    // the held arm's atom as written; never a requirement's evidence image (InferredEvidence). Null while it has no Type. Readers: the
+    // selection's grounds (SelectedBindings: a ground is formed once per binding, so an instance never forms again a projection its binding
+    // names, which a doubling binding would at every level) and HeadBinding's last arm.
+    private BoundType? FormedBinding(BoundConformancePath path, BoundRequirement associated)
+    {
+        var formation = this.BeginFormation();
+        try
+        {
+            return this.ResolveAssociated(path, associated).Type;
+        }
+        finally
+        {
+            this.EndFormation(formation);
+        }
+    }
 
     // SPEC 23.1.2 (R7-N6, F's N6-7): an inference hole of `path` with no Type that a candidate of its binding of `associated` names,
     // formed as FormBinding forms it, else null: the binding forms no Type over that failed part (`associate Outer is Option<Inner>` with

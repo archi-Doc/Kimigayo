@@ -552,7 +552,8 @@ public sealed partial class Binding
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
     // Limited reading stands. Prohibited: a reader or search step refusing (FirstRows, PremiseRows, TryCallable, RequirementMember,
     // FindAssociated), except the retention verdict's one, HandedSignatures' in-pass refusal over a cut walk (G1406-65 11b; the
-    // contract carries the cut as a part past the bound, G1406-70); a choice between valid alternatives
+    // contract carries the cut as a part past the bound, G1406-70), and ContractTypeCore's Member arm over a closed table whose own-selection
+    // read passed PremiseClosureLimit (RefuseProof at the query's scope; the owner's O-652 (a)); a choice between valid alternatives
     // refusing (its later verdict refuses); a Language record beside the refusal for the same answer. ArchitectureRulesTest's "Callers
     // of the identity limit" lists every caller.
     private bool ReadIdentityLimit(Koto? node, BindingScope scope, IdentityClasses? classes)
@@ -1196,13 +1197,36 @@ public sealed partial class Binding
             }
         }
 
-        return producer?.Constraints!.Cause(producer.Owner);
+        return producer?.Constraints!.Cause(producer.Owner) ?? this.ContractRestRead(scope, a, b);
     }
 
-    // A judgment's read of an erroneous class (IdentityPremiseErrorRead) is its proof's limit.
+    // SPEC 8.8.2, 8.3.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M<c>): the failed input a judgment over `a` and `b` reads where a part of
+    // either is an image ContractTypes answered unresolved resting on a head's premise error (contractRests): the first such part's
+    // cause, whose record the judgment rests on; none where no part is one.
+    private PremiseFailure? ContractRestRead(BindingScope scope, BoundType? a, BoundType? b)
+    {
+        if (this.contractRests.Count == 0)
+        {
+            return null;
+        }
+
+        var parts = this.identityParts.Count;
+        this.AddAbstractParts(a, parts);
+        this.AddAbstractParts(b, parts);
+        PremiseFailure? cause = null;
+        for (var p = parts; cause is null && p < this.identityParts.Count; p++)
+        {
+            cause = this.contractRests.GetValueOrDefault((this.identityParts[p], scope));
+        }
+
+        this.identityParts.RemoveRange(parts, this.identityParts.Count - parts);
+        return cause;
+    }
+
+    // A judgment's read of an erroneous class or failed input (IdentityPremiseErrorRead) is its proof's limit.
     private void ReadIdentityPremiseError(BindingScope scope, BoundType a, BoundType? b = null)
     {
-        if (this.identityRecorded.Count != 0 && this.IdentityPremiseErrorRead(scope, a, b) is { } failure)
+        if ((this.identityRecorded.Count != 0 || this.contractRests.Count != 0) && this.IdentityPremiseErrorRead(scope, a, b) is { } failure)
         {
             this.ScopeReads.Limit ??= failure;
         }
