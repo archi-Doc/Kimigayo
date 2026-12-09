@@ -561,7 +561,7 @@ public partial class AssociatedInferenceTest
         }));
     }
 
-    // O-639 (e) A3 (design-a3-xref §4): two identities whose references may meet as written (a3-xref-o: It<A> and It<i32>) have agreement
+    // O-639 (e) A3: two identities whose references may meet as written (a3-xref-o: It<A> and It<i32>) have agreement
     // entries each pass, read with their overlap (WrittenOverlap's scope, its memo and the pass list reused in place), and the verdict reads
     // the same overlap: a warm rebind allocates nothing.
     [Trait("Purpose", "Allocation")]

@@ -11,22 +11,23 @@ public sealed partial class Binding
     // `T.(Iterable).IteratorType(a)` with `T = [N of E]`: the binding the Type's built-in Library row of the projection's Contract gives
     // (ImplTable.Builtin, BuiltinBinding). Null for any other projection. No closure: this runs on every associated-projection
     // normalization. W5 (ContractSolver's Completion): Complete at the static gate (no Library row, or no binding the row gives),
-    // Provisional past it (the witness is read and substituted, or not read yet: `unready`).
+    // Provisional past it (the witness is read and substituted, or not read yet: `pending`).
     private BoundType? FixedArrayIteratorType(BoundType projection, out Completion completion)
     {
-        var (self, unready) = (projection.Components[0], false);
+        var self = projection.Components[0];
+        var pending = false;
         var binding = projection.Symbol is { } associated && associated.Scope.Owner.BoundSymbol is { } contract &&
-            ImplTable.Builtin(self, contract) is { Kind: ImplTable.BuiltinKind.Library } row ? this.BuiltinBinding(row, self, associated, projection.OriginArguments, out unready) : null;
-        completion = binding is null && !unready ? Completion.Complete : Completion.Provisional;
+            ImplTable.Builtin(self, contract) is { Kind: ImplTable.BuiltinKind.Library } row ? this.BuiltinBinding(row, self, associated, projection.OriginArguments, out pending) : null;
+        completion = binding is null && !pending ? Completion.Complete : Completion.Provisional;
         return binding;
     }
 
     // SPEC 22.1, 22.2.1: a Library row's `associated` (its IteratorType) at `self`: the group's witness's result Type at the row's
-    // arguments (`E` and `N`), its one Origin parameter replaced by the projection's argument (`origins`). Null with `unready` where the
+    // arguments (`E` and `N`), its one Origin parameter replaced by the projection's argument (`origins`). Null with `pending` where the
     // witness, its result or its substitution is not read yet. Read only by BuiltinBinding.
-    private BoundType? WitnessResult(in LibraryWitnessGroup group, BindingSymbol associated, BoundType self, IReadOnlyList<BoundOrigin> origins, out bool unready)
+    private BoundType? WitnessResult(in LibraryWitnessGroup group, BindingSymbol associated, BoundType self, IReadOnlyList<BoundOrigin> origins, out bool pending)
     {
-        unready = true;
+        pending = true;
         if (associated.Scope.Owner.BoundSymbol is not { } contract || this.ContractWitness(group, contract) is not { Declaration: FunctionKoto witness } target)
         {
             return null;
@@ -45,7 +46,7 @@ public sealed partial class Binding
         try
         {
             var binding = this.SubstituteType(result, witness, types.AsSpan(0, count), lengths.AsSpan(0, count), (BoundOrigin[])origins);
-            unready = binding is null;
+            pending = binding is null;
             return binding;
         }
         finally

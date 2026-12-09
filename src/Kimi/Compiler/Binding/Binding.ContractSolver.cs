@@ -138,8 +138,8 @@
 //   Origins), SelectConformance for a query by declaration (final after the InheritedConformances query, Binding.cs's
 //   RegisterInheritedConformances), and the PrepareTypeStorage memo (per storageVersion); R7-C2c2 c2-4's MemberOf (ContractTypeCore meets its Completion, the
 //   table's), SelectedBindings (declarations, the table and the held agreements, O-639 (e) A1c, and the built-in head rows, static,
-//   O-639 (e) A3; an unfinished or refused instance, a held agreement or a row's unread witness, BuiltinBinding's `unready`, is its
-//   `pending`, met as Provisional),
+//   O-639 (e) A3; an unfinished or refused instance, a held agreement or a row's unread witness is its `pending`, the row's through
+//   BuiltinBinding's `pending`, met as Provisional),
 //   AssociatedInPath and OperandContexts (pure reads).
 // - PremiseRefines' answer, and the judges' MemberOf reads (ProveConformance, RequestCapability, JudgeConstraintAtom; a read may rest
 //   on a Provisional identity table, W6, W7), reach their callers unthreaded, as Complete; PremiseRefines' walk's Completion decides

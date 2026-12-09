@@ -283,7 +283,7 @@ public class InferenceSlotScalingTest
     // requests' value-graph edges, 2 per Vk and 3 in R's (its `y` header reads every binding of R, since discovery cannot tell the n + 1 Qv
     // identities apart: a conservative edge Y -> Y): (3n² + 13n + 8)/2. Since O-639 (e) A3, the (n + 1)n agreement entries across the Qv
     // references add 3n² + 3n + 1: their pairs' walks, each key read through its held binding's node (one per Qv reference's X, reading
-    // the one clause: design-a3-f2 §2.4), and their request edges. That is (9n² + 19n + 10)/2, growing at most 4.5 times per doubling of n
+    // the one clause), and their request edges. That is (9n² + 19n + 10)/2, growing at most 4.5 times per doubling of n
     // (8, 16, 32).
     [Fact]
     public void DiscoveryReadsOfAHeldClauseReadByItsTypesBatchTakeWorkQuadraticInThem()
@@ -299,7 +299,7 @@ public class InferenceSlotScalingTest
         }
     }
 
-    // O-639 (e) A3 (design-a3-xref §4 Scaling; SPEC 8.9.1 steps 2-4, 8.9.2): a Type S<A1..An> with n identities of It<T> through
+    // O-639 (e) A3 (SPEC 8.9.1 steps 2-4, 8.9.2): a Type S<A1..An> with n identities of It<T> through
     // Jk<Ak> (contract Jk<T>: It<T>), each binding X to Ak: every two references It<Ak> may meet as written, so discovery makes an agreement
     // entry per ordered pair of their paths (X is each path's own key: n(n - 1) entries), each read with the pair's overlap, growing at most
     // 4.5 times per doubling of n (8, 16, 32), the verdict's quadratic order. Their keys are written over S's parameters, which name no

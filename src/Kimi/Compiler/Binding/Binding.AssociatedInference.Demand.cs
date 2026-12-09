@@ -572,7 +572,7 @@ public sealed partial class Binding
     // exactly when it stores one object (OneObject; discovery makes no entry for such a pair); a pair whose references never meet as
     // written has none either, and no gate reads it with one path selected and the other not excluded (its exclusion meets the
     // references' mismatch); `held` while a binding is not stored yet (a pair of two identities: the other path never stores the first's
-    // key; also an identity registered after discovery, OE-155 item 3), or before this pass's discovery made its entries (as an
+    // key; also an identity registered after discovery), or before this pass's discovery made its entries (as an
     // inference hole is held before readiness, CC-64), never a certain answer read from a previous pass's entries.
     private ConstraintProof HeldAgreement(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, out bool held)
     {
@@ -1275,7 +1275,7 @@ public sealed partial class Binding
 
         internal Koto? LimitUse { get; set; }
 
-        // An agreement entry's value bindings (O-639 (e) A3 F2; DiscoverEntryReads): the inferred bindings its judge reads by value, whose
+        // An agreement entry's value bindings (O-639 (e) A3; DiscoverEntryReads): the inferred bindings its judge reads by value, whose
         // batches stay in Reads; its request vertex reads these alone of them (AddReadEdges). Empty for every other entry.
         internal List<AssociatedBinding> ValueBindings { get; } = new();
     }

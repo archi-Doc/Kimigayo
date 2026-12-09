@@ -190,13 +190,17 @@ public sealed partial class Binding
 
     // SPEC 13.3.3, 22.1 (DECISIONS R7-M74): the binding a built-in row gives `associated` at `self`, the one statement of each row kind's
     // binding and the one `IteratorType` test: an arithmetic row's (Target or Entailed) Output is Self; a Library row's IteratorType is its
-    // witness's result (WitnessResult, `unready` where the witness is not read yet); none otherwise. Read by ProjectionSpecification's
+    // witness's result (WitnessResult, `pending` where the witness is not read yet); none otherwise. Read by ProjectionSpecification's
     // builtin routes (BuiltinArithmeticOutput, FixedArrayIteratorType) and SelectedBindings' builtin row.
-    private BoundType? BuiltinBinding(in ImplTable.BuiltinRow row, BoundType self, BindingSymbol associated, IReadOnlyList<BoundOrigin> origins, out bool unready)
+    private BoundType? BuiltinBinding(in ImplTable.BuiltinRow row, BoundType self, BindingSymbol associated, IReadOnlyList<BoundOrigin> origins, out bool pending)
     {
-        unready = false;
-        return row.Kind is ImplTable.BuiltinKind.Target or ImplTable.BuiltinKind.Entailed && KimiLibraryCatalog.IsArithmeticContract(row.Contract) ? self
-            : row.Kind == ImplTable.BuiltinKind.Library && associated.Name == "IteratorType" ? this.WitnessResult(row.Group, associated, self, origins, out unready) : null;
+        pending = false;
+        if (row.Kind is ImplTable.BuiltinKind.Target or ImplTable.BuiltinKind.Entailed && KimiLibraryCatalog.IsArithmeticContract(row.Contract))
+        {
+            return self;
+        }
+
+        return row.Kind == ImplTable.BuiltinKind.Library && associated.Name == "IteratorType" ? this.WitnessResult(row.Group, associated, self, origins, out pending) : null;
     }
 
     // SPEC 13.3.3, 22.1 (DECISIONS R7-M74 as amended by O-639 (e) A3): a built-in row's Contract reference at `self`, its head's reference:
@@ -237,8 +241,8 @@ public sealed partial class Binding
         if (ImplTable.Builtin(member, contract) is { Kind: not ImplTable.BuiltinKind.None } row)
         {
             // A head row: its head is the member with its reference (BuiltinReference) and no head scope, matched by the one head test in
-            // this gate's own reads (gateReads, so its records carry this gate's walk; OE-192 item 4); its binding needs no proof of the
-            // reference's argument (Wrapping<T>'s T is its formation, SPEC 3.1.1). `unready`: a witness header with no Type yet (W7).
+            // this gate's own reads (gateReads, so its records carry this gate's walk); its binding needs no proof of the
+            // reference's argument (Wrapping<T>'s T is its formation, SPEC 3.1.1). `pending`: a witness header with no Type yet (W7).
             if (this.BuiltinBinding(row, member, associated, projection.OriginArguments, out pending) is not { } bound)
             {
                 return read with { Pending = pending };
@@ -269,7 +273,8 @@ public sealed partial class Binding
             paths.AddRange(this.impls.PathsOf(identity)); // every candidate's paths are rivals
         }
 
-        var (end, kinds) = (paths.Count, this.pathReads.Count - first);
+        var end = paths.Count;
+        var kinds = this.pathReads.Count - first;
         IsKoto? error = null;
         this.gateReads = this.projectionReads.Count; // this call's reads; they outlive it (OuterSelection removes them: ForgetReads)
         for (var i = first; i < end; i++)
