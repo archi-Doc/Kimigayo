@@ -140,7 +140,7 @@ Selection is static. Operand Types come from syntax, explicit context and publis
 | Raw-pointer forms of [§5.3](05-raw-pointers-and-unsafe-memory.md#53-pointer-arithmetic-and-indexing) | The raw-pointer rules |
 | Otherwise | Error: no provider |
 
-When both terminal Types are built-in numeric, the built-in route applies even if an arithmetic Contract premise for the operation is stated. For other pairs, directly applicable evidence such as `L is Addable<R>` fixes the ordinary route without classifying `L`; one numeric operand is not enough, so under `S is PrimitiveInteger, V is LeftMultipliable<S>`, `s * v` uses the right provider. Premises `L is Addable<R>` and `R is LeftAddable<L>` for one operand pair are a contradiction and an error.
+When both terminal Types are built-in numeric, the built-in route applies even if an arithmetic Contract premise for the operation is stated. For other pairs, directly applicable evidence such as `L is Addable<R>` fixes the ordinary route without classifying `L`; one numeric operand is not enough, so under `S is PrimitiveInteger, V is LeftMultipliable<S>`, `s * v` uses the right provider. A right operand that is a nested call or function expression that is not independently typable ([§10.5.1](10-overload-resolution-and-inference.md#1051-argument-kinds)), such as a generic call that only its expected Type completes, has no terminal Type when the route is chosen. Beside a left operand whose terminal Type is built-in numeric, evidence such as `L is Addable<X>` whose counterpart `X` is not built-in numeric fixes the ordinary route before that right operand is typed, and the right operand is then guided as Literals (below) states; evidence whose counterpart is built-in numeric would make both operands built-in numeric, so it fixes no route and is no candidate, and where no evidence fixes the ordinary route, the built-in route applies and checks the right operand against the left's terminal Type. Premises `L is Addable<R>` and `R is LeftAddable<L>` for one operand pair are a contradiction and an error.
 
 On the fixed provider, the applicable conformances are checked for eligibility and structurally fitted against `ref/Rhs` or `ref/Lhs`, without acquiring operands or retyping a typed operand. Paths to one conformance merge ([§8.9.2](08-generics-constraints-and-contracts.md#892-merging-paths-and-cycles)); an undecided conditional candidate is not discarded. More than one candidate is ambiguous: candidates are never ranked, and free functions, extensions, conversions and the opposite provider are never searched. An invalid conformance is an error, not a reason to choose another route. After selection, acquisition, Origins, Loans and effects are checked and the result is fitted; a failure never reselects, and an expected result Type never selects anything.
 
@@ -149,10 +149,15 @@ On the fixed provider, the applicable conformances are checked for eligibility a
 **Generic stability.** Definition checking fixes the route, Contract, requirement, Output, followed layers and acquisition; instances never switch route. Following a reference grants the reference no conformance: for `value: ref/T`, require `T is Multipliable<f64>`, not `ref/T is Multipliable<f64>`.
 
 ```kimi
-// Vec2 as in the previous example (Addable<Vec2>, LeftMultipliable<f64>); func make<T>() -> T.
+// Vec2 as in the previous example (Addable<Vec2>, LeftMultipliable<f64>); func make<T>() -> T; func none<U>() -> Option<U>.
 func sum<T>(a: T, b: T) -> T
     T is PrimitiveInteger and Addable<T>
     return a + b          // Built-in route: operands are read as values.
+
+func addNone<T>(a: T) -> T
+    T is PrimitiveInteger and Addable<Option<i32>>
+    T.(Addable<Option<i32>>).Output is T
+    return a + none()     // Contract route: the premise fixes it first, and Option<i32> guides none (U = i32).
 
 let v = Vec2.init(1.0, 2.0)
 let w = v + make()        // The unique counterpart Vec2 guides make.
