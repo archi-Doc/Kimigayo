@@ -1654,6 +1654,23 @@ public sealed class MirInitTest
     public void ARejectedWriteKeepsItsWrite(string source, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
 
+    // SPEC 8.3.3, 13.7.1, 15.1.1, 15.1.2, 23.1.1 (PLAN G1895; the owner's O-684 (A); M's condition 6): a write whose value's fit rests on
+    // Pq's limit (an Error keeping its target and Right) writes its target as its decided twin above does, so the write initializes an
+    // uninitialized local whole and reinitializes a moved element; a part write into a never-constructed local is still reported at
+    // the write, and the Right's move at the later use (fail-before: the target was named as a read, so UninitializedPlace_Kd at the
+    // write and at `return w`, MovedPlace_Kd at the write and at `w@move`; the last three rows pass before and after, the last guarding
+    // a Right the HIR replaces, a function's name, whose write keeps no target: built as before, no InternalInvariant_Kd).
+    [Theory]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8\n    w = x@move\n    return w\n", "")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: (S, u8) = (S.init(), 0)\n    let t = w.0@move\n    w.0 = x@move\n    let all = w@move\n    return 0\n", "")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var s: S\n    s.a = x@move\n    return 0\n", "UninitializedPlace_Kd s.a = x@move 1")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    let v = x@move\n    return v\n", "MovedPlace_Kd x 1")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: T.(Pq).Up = x@move\n    w = g\n    return 0\n", "")] // A Right Keeps replaces: no target kept.
+    public void ARestedWriteWritesItsTarget(string source, string expected)
+        => Assert.Equal(
+            expected.Length == 0 ? [] : expected.Split(" | "),
+            Problems(HirFormsTest.Pq + source + "struct S\n    public var a: u8 = 0\n    public init() => ()\nfunc g() -> u8 => 0\n"));
+
     // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target keeps its write (steps 1, 2 and
     // 4), only its computed value derived: its target's operands are evaluated, so a move there is a later use's MovedPlace_Kd, as the
     // `=` row above has, and an uninitialized index is reported at its own node. Guards: each passes before and after (an update made one

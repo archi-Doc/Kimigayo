@@ -19,6 +19,8 @@ namespace Kimi.Compiler.Mir;
 //     HirAcquire.Failed at the acquired node (DECISIONS Z16), Opaque;
 //   - a write whose target designates an Error (DerivedWrite): HirOp.Error at the Place the target designates (Z16), Derived over its
 //     target's parts (TargetUses), and its right side's undecided take, a site at its node (DECISIONS Z27), Derived;
+//   - the value a rested write places (DerivedWrite): HirOp.Error at the write with its target kept (Binding's Keeps; the owner's
+//     O-684 (A)), Derived over its right side's take, placed into the target as its decided twin's undecided placement is;
 //   - an update's computed value whose route rests over a typed target (Update): the write's undecided placement, a failure fact
 //     (HirTables.UndecidedPlacement, its plan row's Mode; DECISIONS R5-M195, R7-M190), Derived over the old value and the secured
 //     operand, the write kept (SPEC 13.7.2 steps 1, 2 and 4); Update's `derived` stays the one entry to that step, so a typeless stored
@@ -125,12 +127,23 @@ internal sealed partial class MirBuilder
     // failure (rule W) and is not built, whether or not the failed target has a Type (an access-refused stored destination keeps its
     // Types, R7-M151): Binding decides no taking for a consumer with failure causes but a bare one (DECISIONS R4-M145 C2, BU-27), so a
     // Closure's receiver counts none of a capture's takes there; the write's own operation still counts, by its form (Binding.UseOf).
+    // A rested write (an Error keeping its admitted target; the owner's O-684 (A)) does steps 2-4 as Replace does its decided twin's
+    // undecided placement: the target located, its old value destroyed and step 1's derived value placed, so the target is written.
     private void DerivedWrite(BinaryKoto node, MirPlace destination)
     {
         var right = node.Right;
         var place = HirTables.AdjustOf(right).Acquire == HirAcquire.Temporary ? this.Value(right) : this.Place(right);
         this.ClearUses();
         this.Part(right, place);
+        if (HirTables.Op(Designated(Child(node))) != HirOp.Error)
+        {
+            var value = this.Hold(KnownType(Child(node)), node, MirLocalRole.Assigned);
+            this.Derived(node, value, Completes(node));
+            this.Overwrite(this.Place(Child(node)), this.Made(value), node);
+            this.Unit(destination, node);
+            return;
+        }
+
         if (this.uses.Count > 0)
         {
             this.Derived(right, this.OpaqueTemp(this.body.TypeOf(place), right), Completes(right));

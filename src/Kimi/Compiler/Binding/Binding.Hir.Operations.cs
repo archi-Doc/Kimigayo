@@ -172,9 +172,11 @@ public sealed partial class Binding
         // statements its block builds (a rejected block is one the parser supplied), nor a write's or an update's target,
         // which the write locates once after securing its value (SPEC 13.7.1, 13.7.2), not a value: a derived write's target is the MIR
         // builder's (DECISIONS G1022's DerivedWrite; G147 ruling 5).
-        private static bool Unconditional(Koto parent, Koto child) => StructuralCompletion.OnEveryPath(parent, child) && parent switch
+        // A write that rests (rule W: Invalid, no failure of its own) keeps the target Binding admitted with its kept Right, for DerivedWrite.
+        private bool Unconditional(Koto parent, Koto child) => StructuralCompletion.OnEveryPath(parent, child) && parent switch
         {
-            BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } write => ReferenceEquals(child, write.Right),
+            BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } write => ReferenceEquals(child, write.Right) ||
+                (write.BindingFailure == BindingFailure.None && HirTables.State(write) == BindingState.Invalid && this.Keeps(write.Right, write)),
             CodeBlockKoto => false,
             _ => true,
         };
@@ -255,7 +257,7 @@ public sealed partial class Binding
         private bool Keeps(Koto child, Koto parent)
         {
             var op = binding.OpOf(child);
-            if (op is HirOp.Unset or HirOp.Syntax || !Unconditional(parent, child))
+            if (op is HirOp.Unset or HirOp.Syntax || !this.Unconditional(parent, child))
             {
                 return false;
             }
