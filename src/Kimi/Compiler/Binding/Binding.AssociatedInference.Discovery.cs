@@ -349,6 +349,12 @@ public sealed partial class Binding
     private bool EligibilityUnpublished(BoundConformancePath path)
         => !this.associatedInferenceReady || this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { Published: false };
 
+    // Whether an inherited path's eligibility answer holds for its call only (O-639 (e) A4-2; HeadMatch's, the kept outer selections' rule):
+    // Unknown with no entry (a verification re-entered or still open in this frame), which a read in another frame may decide. A decided
+    // answer, or an entry's, is the pass's.
+    private bool EligibilityForCall(BoundConformancePath path, ConstraintProof eligibility)
+        => eligibility == ConstraintProof.Unknown && this.HeldEntryOf(HeldFactKey.Eligibility(path)) is null;
+
     // A range entry's Reads (O-639 (e) A1c, A1b, A2; Reach r2.0, r2.1, A3; DECISIONS R7-M271): one way, the closure of its judge's table:
     // the reader of each Hole SCC its table's rows lie in (OperandRows), and per key of an agreement's paths, an inherited one's through its
     // sources (BindingSources), what its judge reads of each declared path's binding, its basis (BindingBasisOf): a held binding's node

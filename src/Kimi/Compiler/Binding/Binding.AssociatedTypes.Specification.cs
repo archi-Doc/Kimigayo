@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -16,7 +17,8 @@ namespace Kimi.Compiler;
 // by-declaration route its reader; until then a binding it chooses inside an inference request is dropped where the gate blocks a rival
 // (RivalSelection, Transitional; A4-1m). Readers: the identity table's binding grounds (BindingGrounds, each binding a ground of the
 // projection node, and its RS pass, RestingPass), ContractTypeCore's Member specification (the first instance) and, until A4-2,
-// RivalSelection's veto (Blocked), each through OuterSelection.
+// RivalSelection's veto (Blocked), each through OuterSelection, which keeps an asker -1 answer for the epoch where every fact it read is
+// final, and a later read of the same question reads it there (keptSelections; O-639 (e) A4-2).
 // - Responsibility: the rows of one selection by the projection's Contract declaration: a built-in row of the member, a head with no
 //   path and no rival (ImplTable.Builtin; its reference at the member, BuiltinReference; its binding, BuiltinBinding), else every path of
 //   every identity of the member's Type to that declaration (SelectionMembers by declaration: no judgment; O-639 (e) A3), each path's
@@ -95,6 +97,21 @@ public sealed partial class Binding
 
     private readonly List<BoundType> readInstances = new();
 
+    // The kept outer selections (O-639 (e) A4-2; TypeDagScalingTest's OwnSelectionReads and GateCalls rows): each answer OuterSelection's
+    // gate gave for asker -1 outside an inference request on a Final table, neither Pending, Rests nor Limited and with no Undecided row,
+    // whose gate call cut nothing, read every inherited path's eligibility decided or from its entry (callEligibilities: an Unknown one with
+    // no entry holds for its call only, EligibilityForCall), raised neither unkeyedReads nor evidenceReads (the stores' rule, as
+    // contractParts' base entries and AssociatedBinding.Evidence) and left its table's build and the registration version unchanged;
+    // keyed by its question (projection, member, table), the table's build (IdentityClasses.Builds: ReadingOf rebuilds a table object in
+    // place) and the registration version (ImplTable.Registrations: a path registered later, such as an heir's inherited one, is a
+    // candidate the answer did not read), with its Error, Candidates, Blocked and rows (keptRows' range). Such an answer is a fresh read's
+    // in any frame whose reads in progress use no pair of its table (NoFurtherUse from no frame), so OuterSelection and ReadMember read it
+    // there instead of calling the gate (KeptKey, KeptSelection, Keep). Ended with the tables (ResetIdentityClasses): no table outlives its
+    // epoch. Capacity kept.
+    private readonly Dictionary<(BoundType Projection, BoundType Member, IdentityClasses Classes, int Build, int Registrations), (IsKoto? Error, bool Candidates, bool Blocked, int Start, int End)> keptSelections = new();
+
+    private readonly List<SelectedBinding> keptRows = new();
+
     private int restWalkDepth;
 
     private int gateReads = int.MaxValue;
@@ -106,6 +123,8 @@ public sealed partial class Binding
     private int readFrame = -1; // the read in progress (its entry), -1 for none
 
     private int readCuts; // the skips so far (re-entered or past the limit): a fresh read's Cut is a change across its gate
+
+    private int callEligibilities; // the eligibility answers HeadMatch read that hold for their call only (EligibilityForCall), keptSelections' test
 
     // TypeHeadScope's scan steps so far (TypeHeadWork).
     private long typeHeadScans;
@@ -341,15 +360,59 @@ public sealed partial class Binding
     // arm (asker -1, a closed table's reader). Its record is a read's (OwnRead), made in the current frame and never added: no read is in progress
     // for it, so no frame, reuse or walk sees it. The gate answers into it; the own-selection reads the call left are removed here (ForgetReads),
     // and its instances stay in bindingScratch for the caller, who takes the count before the call and removes that range after reading it.
+    // For asker -1 a kept answer (KeptSelection) is read instead of the gate, and the gate's answer is kept where it may be (Keep).
     private OwnRead OuterSelection(BoundType member, BoundType projection, IdentityClasses classes, int asker)
     {
+        var (reads, mark, fresh, rows) = (this.projectionReads.Count, this.readInstances.Count, this.OwnSelectionReads, this.bindingScratch.Count);
+        var record = new OwnRead(this.readFrame, this.walkReads, classes, asker, projection, member, mark, mark, -1, Rests: false, Pending: false, Cut: false, Limited: false, Error: null);
+        if (this.KeptSelection(in record) is { } kept)
+        {
+            return kept;
+        }
+
         this.GateCalls++;
-        var (reads, mark, fresh) = (this.projectionReads.Count, this.readInstances.Count, this.OwnSelectionReads);
-        var selection = this.SelectedBindings(new OwnRead(this.readFrame, this.walkReads, classes, asker, projection, member, mark, mark, -1, Rests: false, Pending: false, Cut: false, Limited: false, Error: null));
+        var facts = (this.readCuts, this.callEligibilities, this.unkeyedReads, this.evidenceReads, classes.Builds, this.impls.Registrations);
+        var selection = this.SelectedBindings(record);
         var peak = this.OwnSelectionPeak;
         this.OwnSelectionPeak = (Math.Max(peak.Reads, this.OwnSelectionReads - fresh), Math.Max(peak.Entries, this.projectionReads.Count - reads));
         this.ForgetReads(reads);
+        if (facts == (this.readCuts, this.callEligibilities, this.unkeyedReads, this.evidenceReads, classes.Builds, this.impls.Registrations))
+        {
+            this.Keep(in selection, rows); // the gate call cut nothing, read no answer or store entry held for its call, and left its key's facts (KeptKey)
+        }
+
         return selection;
+    }
+
+    // The kept outer selections' key of `read`'s question (keptSelections): its projection, member and table, the table's build and the
+    // registration version.
+    private (BoundType Projection, BoundType Member, IdentityClasses Classes, int Build, int Registrations) KeptKey(in OwnRead read)
+        => (read.Projection, read.Member, read.Classes, read.Classes.Builds, this.impls.Registrations);
+
+    // The kept answer to `read`'s question (keptSelections) where it holds in the current frame: asker -1, outside an inference request, no
+    // read in progress using its table (NoFurtherUse from no frame); its rows appended to bindingScratch, `read` with its Error, Candidates
+    // and Blocked. Else null.
+    private OwnRead? KeptSelection(in OwnRead read)
+    {
+        if (read.Asker >= 0 || this.InferenceRequestOpen || !this.keptSelections.TryGetValue(this.KeptKey(in read), out var kept) || !this.NoFurtherUse(-1, read.Classes))
+        {
+            return null;
+        }
+
+        this.bindingScratch.AddRange(CollectionsMarshal.AsSpan(this.keptRows)[kept.Start..kept.End]);
+        return read with { Error = kept.Error, Candidates = kept.Candidates, Blocked = kept.Blocked };
+    }
+
+    // Keeps an outer selection's answer whose gate call cut nothing, read no eligibility held for its call, raised no store's read and left
+    // its key's facts unchanged (OuterSelection tests those), where keptSelections' rule allows it, with its rows from `rows` of
+    // bindingScratch.
+    private void Keep(in OwnRead selection, int rows)
+    {
+        if (selection is { Asker: < 0, Pending: false, Rests: false, Limited: false, Classes.Final: true } && !this.InferenceRequestOpen && !this.UndecidedRow(rows) &&
+            this.keptSelections.TryAdd(this.KeptKey(in selection), (selection.Error, selection.Candidates, selection.Blocked, this.keptRows.Count, this.keptRows.Count + this.bindingScratch.Count - rows)))
+        {
+            this.keptRows.AddRange(CollectionsMarshal.AsSpan(this.bindingScratch)[rows..]);
+        }
     }
 
     // Whether a candidate path of the gate's range [first, end) of selectionPaths other than its `at` blocks it (SPEC 8.2.3 Projections as
@@ -408,8 +471,8 @@ public sealed partial class Binding
         return -1;
     }
 
-    // Whether a row from `start` of bindingScratch is Undecided (its path's binding answer is undecided, SelectedBinding.Undecided): for
-    // ProjectionSpecification's route, O-639 (e) A4-2.
+    // Whether a row from `start` of bindingScratch is Undecided (its path's binding answer is undecided, SelectedBinding.Undecided): an
+    // answer with one is not kept (Keep), since the binding may still be decided in the pass.
     private bool UndecidedRow(int start)
     {
         for (var k = start; k < this.bindingScratch.Count; k++)
@@ -558,7 +621,8 @@ public sealed partial class Binding
     //   excludes. Error counts and never selects: an Invalid path is never evidence that a conformance does not apply (8.3.2).
     // - An Unknown selection is pending (a held entry, below) or confined to its call (a record answers only in its frame), so a later
     //   Refuted never meets a kept Selected.
-    // - Unpublished (EligibilityUnpublished) sets `pending`, the reader's table Provisional (W7).
+    // - Unpublished (EligibilityUnpublished) sets `pending`, the reader's table Provisional (W7). Unknown with no entry holds for its call
+    //   only (EligibilityForCall, counted in callEligibilities): no outer selection over it is kept (keptSelections).
     // - A verification that re-enters the reading table's build reads it as answering nothing (Unknown).
     // - The head scope is filled before the walk, because MayUnify's substitution is shared scratch.
     private HeadMatchKind HeadMatch(BoundConformancePath path, in OwnRead read, ref bool pending)
@@ -568,6 +632,7 @@ public sealed partial class Binding
         {
             pending |= this.EligibilityUnpublished(path);
             eligibility = this.VerifyConformance(path);
+            this.callEligibilities += this.EligibilityForCall(path, eligibility) ? 1 : 0;
         }
 
         var head = this.HeadScope(path.Scope); // filled before the walk: MayUnify's substitution is shared scratch
@@ -762,6 +827,7 @@ public sealed partial class Binding
     //   another frame of the same table and asker it answers only when its gate cut nothing and that frame's reads in progress use no pair more
     //   often than its own (NoFurtherUse): then a fresh read there gives the same answer, so it is appended there as a read without a gate
     //   call. A cut-free answer is read once per walk (WalkHolds): where the open walk already holds one that holds here, no entry is made.
+    //   An outer selection's kept answer (KeptSelection) is such an answer, made in no frame.
     //   No read's answer, and no walk's set of records or its Limit, depends on the order of the head's terms, on which reads were reused or
     //   on the order of the paths; per gate call the reads are linear in a chain and in a crossing head.
     // - The records outlive the nested gate (this recursion copies them into its caller's pass); OuterSelection removes them (ForgetReads).
@@ -812,8 +878,9 @@ public sealed partial class Binding
         return reentered || past;
     }
 
-    // One own-selection read of (`type`, `member`) in the current frame (ReadProjections'): a reused answer (ReusableRead) or its gate
-    // (SelectedBindings, counted), recorded with its instances, then its instances' own projections read under it.
+    // One own-selection read of (`type`, `member`) in the current frame (ReadProjections'): a reused answer (ReusableRead), a kept outer
+    // selection's (KeptSelection, asked in the caller's frame) or its gate (SelectedBindings, counted), recorded with its instances, then
+    // its instances' own projections read under it.
     private void ReadMember(BoundType type, BoundType member, IdentityClasses classes, int asker, ref bool pending, ref bool limited)
     {
         if (this.WalkHolds(type, member, classes, asker))
@@ -824,15 +891,16 @@ public sealed partial class Binding
         var entry = this.projectionReads.Count;
         var mark = this.readInstances.Count;
         var reused = this.ReusableRead(type, member, classes, asker);
+        var (start, cuts) = (this.bindingScratch.Count, this.readCuts);
         this.projectionReads.Add(reused >= 0
             ? this.projectionReads[reused] with { Parent = this.readFrame, Walk = this.walkReads, Mark = mark }
             : new(this.readFrame, this.walkReads, classes, asker, type, member, mark, mark, -1, Rests: false, Pending: false, Cut: false, Limited: false, Error: null));
+        var kept = reused < 0 ? this.KeptSelection(this.projectionReads[entry]) : null;
         this.readFrame = entry;
         if (reused < 0)
         {
-            var (start, cuts) = (this.bindingScratch.Count, this.readCuts);
-            this.OwnSelectionReads++;
-            var read = this.SelectedBindings(this.projectionReads[entry]); // the entry's member, projection, table and asker; its answer
+            this.OwnSelectionReads += kept is null ? 1 : 0;
+            var read = kept ?? this.SelectedBindings(this.projectionReads[entry]); // the entry's member, projection, table and asker; its answer
             var first = this.readInstances.Count; // after its gate's own reads' instances
             for (var i = start; i < this.bindingScratch.Count; i++)
             {

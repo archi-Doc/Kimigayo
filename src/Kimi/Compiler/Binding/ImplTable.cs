@@ -21,8 +21,9 @@ using Kimi.Compiler.Parsing;
 // - Outputs: Paths, Identities and ByType (LayerList: the overlay's part, then the base's), InPass (the same lists of the running
 //   pass's stores only, PLAN G949 S1-r2), OfType(type), Find(type, contract) and TryPath(key), each only what the running pass
 //   registered, as it reads it (an identity with a path, an Active path; R7-V2a2), Path(key), a path a registration names;
-//   PathsOf(identity), the one read of an identity's paths inside a pass; Builtin(type, contract), a built-in row (static: no store,
-//   pass or scope); FixedArgument(contract, self), the reference argument a row fixes (static).
+//   PathsOf(identity), the one read of an identity's paths inside a pass; Registrations, the version each Register and Advance raises;
+//   Builtin(type, contract), a built-in row (static: no store, pass or scope); FixedArgument(contract, self), the reference argument a
+//   row fixes (static).
 // - Invariants: the overlay never holds a library Type, by construction: StoreOf routes each key by its Type's module; from the library's
 //   freeze (Freeze, PLAN G949 S1-1) the base is never begun or registered into again: its Begin and a Register routed to it throw the
 //   internal-invariant form (EnsureWritable, InternalInvariant_Kd); an identity or path carries the pass of its last reset (Stamp) and
@@ -171,6 +172,11 @@ internal sealed class ImplTable
     /// a lookup in the base counts in the table that asks (never a write to the frozen base).</summary>
     internal long PathScans { get; private set; }
 
+    /// <summary>Gets the registration version: raised by each Register and Advance through this table, the writes that change what
+    /// PathsOf and OfType read in the pass. A fact kept over those reads keys by it (Binding's kept outer selections, O-639 (e)
+    /// A4-2).</summary>
+    internal int Registrations { get; private set; }
+
     /// <summary>Gets the paths registered in this pass, the overlay's then the base's, each in registration order.</summary>
     internal LayerList<BoundConformancePath> Paths => new(this.Fresh().active, this.library!.Fresh().active, this.Admitted(this.library.activeAt));
 
@@ -269,6 +275,7 @@ internal sealed class ImplTable
     internal void Advance(AdmissionPoint point)
     {
         this.step = point;
+        this.Registrations++;
         if (this.holdsBase)
         {
             var store = this.library!.Fresh();
@@ -356,6 +363,7 @@ internal sealed class ImplTable
     {
         var store = this.StoreOf(type);
         store.EnsureWritable(nameof(this.Register));
+        this.Registrations++;
         var result = store.Fresh().Named(type, contract, use, root);
         if (!result.Active)
         {
