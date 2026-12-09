@@ -41,8 +41,8 @@ namespace Kimi.Compiler;
 //   clause of a head's premise error an Open verdict rests on (HeadError, SPEC 8.8.2), the record the caller's judgment rests on; its
 //   Blocked: a selected path with an instance dropped by a rival, read by RivalSelection only (Transitional, A4-2); the own-selection
 //   reads the call made, which OuterSelection removes (ForgetReads) and a read's recursion copies.
-// - Invariants: a function of the declarations and the view; a path is selected only when its head selects it (an inherited one only
-//   once its eligibility is Proven, HeadMatch), and a built-in row only when its head does (MatchHead: the member, its reference); an
+// - Invariants: a function of the declarations and the view; a path is selected only when its head selects it (an inherited one unless
+//   its eligibility is Refuted or Error, HeadMatch), and a built-in row only when its head does (MatchHead: the member, its reference); an
 //   inherited rival is excluded once Refuted (A1e) and agrees as any pair (HeldAgreement); the rivals are every candidate path, of any
 //   identity; PathsAgree stays until A4. Each (projection, member) is read once per read in progress (its frame), and a
 //   record answers only in that frame; MatchHead's walk and Rests read only the records of their path's own head's pass (Walk); a rival
@@ -552,12 +552,14 @@ public sealed partial class Binding
     // member's), its bound reference at the member's instance (ConformanceInstance) and its head scope (HeadScope(path.Scope): its Owner, the
     // Type declaration, is the binder; its facts), then the head's own conditions (HeadConditions), then its premise error (HeadError: a
     // failed premise is Error, 8.8.2, 8.3.2, so the head is never Selected, nor Excluded by it; Error, read as Limited is, OpenOn). An
-    // inherited path's scope holds its declared path's conditions at its declared Self. First (O-639 (e) A1e, A2) an inherited path's
-    // eligibility, read once per (node, path):
-    // - Proven is a condition of Selected (8.6.2: the base's conformance applies to the heir). Refuted excludes. Unknown and Error count
-    //   and never select: an Invalid path is never evidence that a conformance does not apply (8.3.2).
+    // inherited path's scope holds its declared path's conditions at its declared Self. First (O-639 (e) A1e, A2, A4-2) an inherited
+    // path's eligibility, read once per (node, path):
+    // - Proven or Unknown leaves the head's verdict (U-SPEC (4): an inherited path is excluded once found ineligible). Refuted
+    //   excludes. Error counts and never selects: an Invalid path is never evidence that a conformance does not apply (8.3.2).
+    // - An Unknown selection is pending (a held entry, below) or confined to its call (a record answers only in its frame), so a later
+    //   Refuted never meets a kept Selected.
     // - Unpublished (EligibilityUnpublished) sets `pending`, the reader's table Provisional (W7).
-    // - A verification that re-enters the reading table's build reads it as answering nothing (Unknown, which counts).
+    // - A verification that re-enters the reading table's build reads it as answering nothing (Unknown).
     // - The head scope is filled before the walk, because MayUnify's substitution is shared scratch.
     private HeadMatchKind HeadMatch(BoundConformancePath path, in OwnRead read, ref bool pending)
     {
@@ -573,7 +575,7 @@ public sealed partial class Binding
         var self = this.SubstituteStoredOrigins(this.SelfType(path.Type), member.Symbol!.Declaration, (BoundOrigin[])member.OriginArguments);
         var kind = this.MatchHead(self, head, this.ConformanceInstance(this.ContractReferenceType(path.Contract), member), in read, ref pending);
         kind = this.HeadConditions(head, member, read.Classes, kind, ref pending);
-        kind = eligibility == ConstraintProof.Proven ? kind : kind & ~HeadMatchKind.Selected;
+        kind = eligibility is ConstraintProof.Proven or ConstraintProof.Unknown ? kind : kind & ~HeadMatchKind.Selected; // Refuted (found ineligible, 8.6.2) and Error (a failed input, 8.3.2) never select; an undecided eligibility selects by its head ((4))
         kind = head.Constraints!.HeadError is null ? kind : (kind & ~HeadMatchKind.Selected) | HeadMatchKind.Error;
         return eligibility == ConstraintProof.Refuted ? kind | HeadMatchKind.Excluded : kind;
     }
