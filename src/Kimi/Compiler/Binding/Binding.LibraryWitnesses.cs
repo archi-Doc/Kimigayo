@@ -88,7 +88,7 @@ public sealed partial class Binding
     };
 
     // Rents a group function's generic arguments at the Self, at their slots and null elsewhere (TyCtxt.LibraryInstance and
-    // FixedArrayIteratorType).
+    // WitnessResult).
     internal bool RentWitnessArguments(
         in LibraryWitnessGroup group, BindingSymbol witness, BoundType self, out BoundType?[] types, out BoundLength?[] lengths, out int count)
     {

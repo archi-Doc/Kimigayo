@@ -22,7 +22,7 @@ using Kimi.Compiler.Parsing;
 //   pass's stores only, PLAN G949 S1-r2), OfType(type), Find(type, contract) and TryPath(key), each only what the running pass
 //   registered, as it reads it (an identity with a path, an Active path; R7-V2a2), Path(key), a path a registration names;
 //   PathsOf(identity), the one read of an identity's paths inside a pass; Builtin(type, contract), a built-in row (static: no store,
-//   pass or scope).
+//   pass or scope); FixedArgument(contract, self), the reference argument a row fixes (static).
 // - Invariants: the overlay never holds a library Type, by construction: StoreOf routes each key by its Type's module; from the library's
 //   freeze (Freeze, PLAN G949 S1-1) the base is never begun or registered into again: its Begin and a Register routed to it throw the
 //   internal-invariant form (EnsureWritable, InternalInvariant_Kd); an identity or path carries the pass of its last reset (Stamp) and
@@ -38,9 +38,10 @@ using Kimi.Compiler.Parsing;
 //   overlay drops every identity and path the pass did not register into its pool (Sweep), from which Named takes, emptied, before
 //   allocating. The lists are the table's own: no reader adds to or removes from them. A built-in row is a function of the Type and the
 //   Contract declaration's identity (its `#Lang` id), never of a bound reference's arguments, so the solver (a bound reference) and the
-//   witness core (the requirement's own Contract) read one row; where SPEC fixes the reference's argument (13.3.3's `C<Self>` today),
-//   Binding.BuiltinConformance judges it before the row is read, once; a row whose Contract fixes another argument (PLAN G715 (b), the
-//   fixed array's `Indexable<isize>`) adds that argument there as a row column, not a second arm.
+//   witness core (the requirement's own Contract) read one row; the reference's argument SPEC fixes (13.3.3's `C<Self>` today) is the
+//   row's column FixedArgument, which Binding.BuiltinConformance judges before the row is read, once (until O-639 (e) A4); a row whose
+//   Contract fixes another argument (PLAN G715 (b), the fixed array's `Indexable<isize>`) adds that argument to the column, not a
+//   second arm.
 // - Rule (a) (PLAN G949 S1-r1b; DECISIONS BU-220 as amended by BU-219): a pass that does not bind the library reads a base row as
 //   registered only from its own registrar step that registers it: a path and its identity from the Self-clause registrar
 //   (AdmissionPoint.SelfClauses) or the conditional registrar (ConditionalClauses), a path's associated bindings from
@@ -222,6 +223,13 @@ internal sealed class ImplTable
 
         return Binding.WitnessGroup(self, id) is { } group ? new(BuiltinKind.Library, id, group) : default;
     }
+
+    // SPEC 13.3.3 (DECISIONS R7-M74's keying: where SPEC fixes the reference's argument, a row column, not a second arm): the reference
+    // argument a built-in row fixes for `self`: an arithmetic Contract's counterpart, Self (`C<Self>`), except Negatable's (no argument)
+    // and the Left Contracts' (no row); else none. Read by Binding.BuiltinConformance, which judges it before the row is read (until
+    // O-639 (e) A4).
+    internal static BoundType? FixedArgument(KimiDeclarationId contract, BoundType self)
+        => KimiLibraryCatalog.IsArithmeticContract(contract) && !KimiLibraryCatalog.IsLeftContract(contract) && contract != KimiDeclarationId.Negatable ? self : null;
 
     /// <summary>Starts a pass: every identity, path and list of both stores becomes stale, and the pass view holds the stores of the
     /// pass's modules by the store rule (StoreOf: the base for the library module, the overlay for a source module).</summary>
@@ -631,7 +639,8 @@ internal sealed class ImplTable
         internal LayerList<List<BoundConformance>> ByType => new(overlay.typeLists, layer.typeLists);
     }
 
-    /// <summary>A built-in row (<see cref="Builtin"/>): its kind, its Contract's identity, a Library row's group and an Entailed row's
-    /// PrimitiveInteger subject.</summary>
+    /// <summary>A built-in row (<see cref="Builtin"/>): its kind, its Contract's identity, a Library row's group and its Subject, the Type
+    /// the row holds by once proven PrimitiveInteger (an Entailed row's argument; Binding.BuiltinConformance reads it), none where the
+    /// row holds as stated.</summary>
     internal readonly record struct BuiltinRow(BuiltinKind Kind, KimiDeclarationId Contract, Binding.LibraryWitnessGroup Group = default, BoundType? Subject = null);
 }

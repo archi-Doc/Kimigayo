@@ -260,20 +260,21 @@ public sealed partial class Binding
     }
 
     // SPEC 13.3.3, 8.7.4, 8.2.3 (R7-V2c): the built-in row (ImplTable.Builtin, keyed on the reference's Contract declaration) of a Type
-    // in `scope` and a bound Contract reference, None where none applies: the reference's argument SPEC fixes is judged first, once: an
-    // arithmetic reference's is Self (`C<Self>`), one Type with it in `scope` (SameConformanceType), as a projection naming it is
-    // (`i32 is Addable<U.(HasItem).Item>` with SrcI for U); a `Wrapping<T>`'s Entailed row applies when its argument T is proven
-    // PrimitiveInteger (an abstract T's arithmetic is PrimitiveInteger's refinement, SPEC 8.7.4, no row).
+    // in `scope` and a bound Contract reference, None where none applies: the reference's argument SPEC fixes (the row's column,
+    // ImplTable.FixedArgument: an arithmetic reference's is Self, `C<Self>`) is judged first, once: one Type with it in `scope`
+    // (SameConformanceType), as a projection naming it is (`i32 is Addable<U.(HasItem).Item>` with SrcI for U); a row with a Subject
+    // (`Wrapping<T>`'s Entailed row, its argument T) applies when its Subject is proven PrimitiveInteger (an abstract T's arithmetic is
+    // PrimitiveInteger's refinement, SPEC 8.7.4, no row).
     private ImplTable.BuiltinRow BuiltinConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
-        if (ArithmeticContractSyntax.Identity(contract) is { } id && !KimiLibraryCatalog.IsLeftContract(id) && id != KimiDeclarationId.Negatable &&
-            (contract.Type is not { Components: [var counterpart] } || !this.SameConformanceType(counterpart, type, scope, site)))
+        if (ArithmeticContractSyntax.Identity(contract) is { } id && ImplTable.FixedArgument(id, type) is { } fixedArgument &&
+            (contract.Type is not { Components: [var counterpart] } || !this.SameConformanceType(counterpart, fixedArgument, scope, site)))
         {
             return default;
         }
 
         var row = ImplTable.Builtin(type, contract);
-        return row.Kind != ImplTable.BuiltinKind.Entailed || this.IsGenericInteger(row.Subject, scope, site) ? row : default;
+        return row.Subject is null || this.IsGenericInteger(row.Subject, scope, site) ? row : default;
     }
 
     // The start of an answer whose dependence a reader asks: the depth now and the dependence of the answers enclosing it.

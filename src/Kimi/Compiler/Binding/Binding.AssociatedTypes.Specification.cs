@@ -5,7 +5,8 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Owns a projection's specification (SPEC 8.5.2, 8.6.1, 8.9.2): the one outcome of what Type an associated projection names on its
-// receiver, through the builtin routes, a chain scope's conformance path naming the receiver, or the receiver's conformances registered
+// receiver, through the builtin routes (a built-in row's binding, BuiltinBinding: the one statement of each row kind's binding), a
+// chain scope's conformance path naming the receiver, or the receiver's conformances registered
 // by declaration or selected by a bound reference, whose paths must agree (PathsAgree). ProjectionReading is a storage walk's reading of
 // a projection: the identity judge (ClassForm), then the specification. Reads the associated bindings (ResolveAssociated(path),
 // FormedBinding, HeadBinding, AssociatedInPath: Binding.AssociatedTypes) and the conformance tables.
@@ -178,6 +179,17 @@ public sealed partial class Binding
         }
 
         return resolved with { Type = this.SubstituteStoredOrigins(binding, projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments) };
+    }
+
+    // SPEC 13.3.3, 22.1 (DECISIONS R7-M74): the binding a built-in row gives `associated` at `self`, the one statement of each row kind's
+    // binding and the one `IteratorType` test: an arithmetic row's (Target or Entailed) Output is Self; a Library row's IteratorType is its
+    // witness's result (WitnessResult, `unready` where the witness is not read yet); none otherwise. Read by ProjectionSpecification's
+    // builtin routes (BuiltinArithmeticOutput, FixedArrayIteratorType).
+    private BoundType? BuiltinBinding(in ImplTable.BuiltinRow row, BoundType self, BindingSymbol associated, IReadOnlyList<BoundOrigin> origins, out bool unready)
+    {
+        unready = false;
+        return row.Kind is ImplTable.BuiltinKind.Target or ImplTable.BuiltinKind.Entailed && KimiLibraryCatalog.IsArithmeticContract(row.Contract) ? self
+            : row.Kind == ImplTable.BuiltinKind.Library && associated.Name == "IteratorType" ? this.WitnessResult(row.Group, associated, self, origins, out unready) : null;
     }
 
     // A projection a storage walk meets at a by-value position, read in the walking node's scope (SPEC 6.2, 8.2.3, 8.6.1; DECISIONS
