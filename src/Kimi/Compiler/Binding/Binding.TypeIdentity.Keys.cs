@@ -90,9 +90,12 @@ public sealed partial class Binding
     // yet: the Type itself is judged, Unknown as before (UnresolvedCapabilityProofBindingTest's pending `Target`). ContractTypeCore's
     // (E) arm meets the Completion (W4); the judges (ProveConformance, RequestCapability, JudgeConstraintAtom's other arms) read it
     // unthreaded, as PremiseRefines' (ContractSolver's header), until R7-C2e2 carries Completion through the judgments' answers.
-    private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion)
+    // `table`: the table the Member was read in (O-639 (e) A1c), so non-null wherever the Member differs from `type`: ContractTypeCore's
+    // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity.
+    private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? table)
     {
         completion = Completion.Complete;
+        table = null;
         if (!HasTypeIdentity(scope))
         {
             return type;
@@ -105,6 +108,7 @@ public sealed partial class Binding
 
         if (classes.Member(type) is { } member && !this.OperandContexts(member).Unresolved)
         {
+            table = classes;
             return member;
         }
 
@@ -137,7 +141,9 @@ public sealed partial class Binding
     //   Contract's parameters and each reference its supply makes, in the Contract's view, through J1's NormalizedForm ("normalized
     //   under K's premises", G563C-3). (vi), SPEC 15.6.4's handed callables (Binding.Retention: HandedSignatures; O-639 (e) S1-R):
     //   which reached Type the walk walks, one per form in the callee's view; the form is the walk's set key only, so the walk skips
-    //   same-form duplicates and the signatures Recurs leaves out for an identical Type. J2, the
+    //   same-form duplicates and the signatures Recurs leaves out for an identical Type. (vii), SPEC 8.5.5's evidence in a path's head
+    //   (Binding.AssociatedInference's HeadForm, in the head the evidence is formed in; O-639 (e) AD): the extraction walk, InferredEvidence's
+    //   pairing and an inferred binding's stored representative (SameEvidence). J2, the
     //   identity proposition, reads the classes (IdentityProven, among
     //   others ResolveAssociated's candidate agreement), no form. Every comparison of identical Types whose inputs are formed is one of
     //   J1-J4; one input is not formed: an anonymous function's written header Types, which the unifier's decomposition, Infer's
@@ -156,7 +162,9 @@ public sealed partial class Binding
     //   one published form: F's C2 ruling 268). Once J4 has formed both bindings, a twice-bound slot stores the form and a once-bound
     //   slot keeps the written Type; 8.2.3 allows it (every reader forms, J3), but a record naming the instantiated signature can show
     //   either. Published columns (associated-Type bindings, declared signatures, requirement instances, conformance tables) hold Types
-    //   as ContractType gives them; records name the Types as written (8.2.3: "which Type is shown has no meaning").
+    //   as ContractType gives them, but an inferred binding, its head-scope representative, which may be its class form there (O-639 (e)
+    //   AD; OE-29 item 2: the head scope is the binding's own view, revised 8.2.3 (4) making its bindings Types of it, so the form is the
+    //   binding as SPEC states it); records name the Types as written (8.2.3: "which Type is shown has no meaning").
     // - Invariants: (1) a form is taken in the view of the judgment that reads it and kept only where that view alone reads it; the table
     //   keeps its forms and clears them at its Open, so none outlives it; (2) in one view the form is idempotent and equal for identical
     //   Types, so two sides meet exactly when the view identifies them; (3) a form identifies nothing the view's classes do not: forming
@@ -165,7 +173,8 @@ public sealed partial class Binding
     //   ProveConformance, the walk's root, J4, CallableContractType and (ii) discard it, as MemberOf's readers do, until R7-C2e2
     //   carries Completion through the judgments' answers.
     // - Prohibitions: no form in a producer whose result another view reads (ContractTypeCore and ContractType*, StoredType and
-    //   SelectedBindings, ResolveAssociated's stored binding, BindFunctionParts' declared signature, requirement instances); no form
+    //   SelectedBindings, ResolveAssociated's stored binding but Exposure's inferred one, BindFunctionParts' declared signature,
+    //   requirement instances); no form
     //   at FixCallSlots, at a first binding or in a pattern; no reader outside the list (a missing comparison is found by its judgment,
     //   never added as a site); no second comparison after a failed one, no mode or bool parameter, no per-form clause, no first-premise
     //   or premise-order choice. ClassForm does not read MemberOf's unresolved-operand gate: a fit compares Types, not closed worlds (N1).

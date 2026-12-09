@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 
 // Signatures: a declaration's header, its declared signature (FnSig) and the signature rules of a member group.
 // - Responsibility: BindHeader, the owner of Binding.DeclQuery's Signature kind, binds a function's, property's or annotated variable's
-//   header when first demanded (BindDeclarations' header loop forces the rest), once per pass, except while a pending associated Type
+//   header when first demanded (BindDeclarations' header loop forces the rest), once per pass, except while a withheld node (Withheld)
 //   keeps a function's header open: BindFunctionHeader then leaves it unbound (AbandonQuery), and a later BindHeader binds it again
 //   (never while an associated-inference request is open: its runs read the header bound before it, Binding.AssociatedInference.Demand). A
 //   demand while the header is being bound returns, and an anonymous function's header belongs to its expression context.
@@ -24,7 +24,7 @@ namespace Kimi.Compiler;
 //   and the ReceiverShapeMismatch and Duplicate failures; the parameter-shape checks are Binding.ParameterShapes.cs's.
 // - Invariants: a header is its declaration's, never the body that demands it (BindHeader binds it outside any body). FnSig copies
 //   nothing: a function's parameter Types are its parameter symbols' (BindFunctionHeader's: the Types BindType published on its
-//   parameters, BindType's partial value while a pending associated Type keeps the header open), its result the symbol's Type (likewise),
+//   parameters, BindType's formed value while a withheld node (Withheld) keeps the header open), its result the symbol's Type (likewise),
 //   its receiver index the declaration's `self` parameter (Binding.Indexing); an accessor's are its BoundAccessor's (BindPropertyHeader);
 //   a Case construction's are its Case's payload Types (BoundEnumCase.Payload).
 // - Prohibitions: no call is selected and no overload ranked here; ValidateSignatures only fails declarations; no signature
@@ -436,8 +436,8 @@ public sealed partial class Binding
         // SPEC 6.5.2, 9.7: a construction's result is its owner's Type over all its slots (a constructor's, a Case's).
         internal bool ResultHoldsEverySlot => this.function is { IsConstructor: true } || this.enumCase is not null;
 
-        // A function's input is its parameter symbol's Type (BindFunctionHeader's): the Type published on the parameter, or while a pending
-        // associated Type keeps the header open its partial value, as Result reads the symbol's (R7-C4 design R4: a run reads the header
+        // A function's input is its parameter symbol's Type (BindFunctionHeader's): the Type published on the parameter, or while a withheld node
+        // (Withheld) keeps the header open its formed value, as Result reads the symbol's (R7-C4 design R4: a run reads the header
         // bound before its request).
         internal BoundType? Input(int index) => this.enumCase is { } c ? c.Payload[index].BoundType : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
 

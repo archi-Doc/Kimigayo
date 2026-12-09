@@ -15,7 +15,9 @@ namespace Kimi.Compiler;
 // Reads the conformance tables and the scope's facts; publishes with each answer whether the image rests on a Deferred route at any part
 // (ProjectionOutcome.Deferred, met as Completion is, since a route's condition reads every argument), written by the run that made the
 // image and carried by the memo and the associated collection's batch, so a hit never resolves again. No answer names the conformance
-// paths it resolved through: a component summary reads a binding's node (DECISIONS R7-M233).
+// paths it resolved through: a component summary reads a binding's node (DECISIONS R7-M233). Publishes the images its Member arm
+// answered unresolved because its closed table's own selection rested (contractRests: past PremiseClosureLimit, or on a head's premise
+// error), read by TypeIdentity's readings (O-639 (e) A2; DECISIONS R7-M271).
 public sealed partial class Binding
 {
     // The images of ContractType's queries (DECISIONS BU-64): one outermost call is a query, its scope, Self, normalize flag,
@@ -31,6 +33,14 @@ public sealed partial class Binding
     // counts as an unkeyed read, as its formation did, so an image formed over it is kept for its call too (CC-53 B1); the batch's
     // entries likewise (BatchedContractType). A hit on one it kept for itself is that evidence's read (evidenceReads).
     private readonly TypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract), (BoundType Image, Completion Completion, bool Deferred)> contractParts = new();
+
+    // SPEC 8.3.3 Limits, 8.8.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M271; the owner's O-652 (a)): the images ContractTypeCore's Member arm
+    // answered unresolved in its query's scope because its closed table's own selection rested, kept with the image for the pass, so a
+    // reading of the image reads that rest with no second selection: past PremiseClosureLimit (null; the arm's refusal is the declaration's
+    // one, RefuseProof), read by TypeIdentity's reading as Limited (CloseAsked), or on a head's premise error (the cause at its clause,
+    // HeadError), read by a judgment over the image as a failed input (IdentityPremiseErrorRead). Written only by the Member arm, the first
+    // rest of an image kept; cleared by ResetPass (rejected programs only: an entry is a record's).
+    private readonly Dictionary<(BoundType Image, BindingScope Scope), PremiseFailure?> contractRests = new();
 
     // SPEC 8.6.3 (R7-C2e2 e2-5b, design R3.1.1): the query of contractParts the innermost requirement's evidence began (BeginEvidence),
     // spanning every ContractType call until EndEvidence; 0 where none is open, a formation read (BeginFormation) included. Written only
@@ -218,14 +228,15 @@ public sealed partial class Binding
     // its key does not carry (FormationRead; R7-C2e2 e2-3b Revision 4).
     private bool Batched => this.collectingAssociated is not null && this.FormationRead;
 
-    // The associated collection's answer, by every input including the active requirement (Binding.AssociatedInference's batch);
+    // The associated collection's answer, by every input including the active requirement and the open hold (Binding.AssociatedInference's
+    // batch; a held fact evaluated inside the run reads under its own hold, O-639 (e) A1c);
     // Provisional (W4) whatever the batch stored, as the batch is open. An entry whose formation made an unkeyed read (unkeyedReads)
     // keeps its call's query and answers that call only (design R3.1.1), a hit on it counting as that read (CC-53 B1); any other (Query 0)
     // answers the batch.
     private (BoundType Image, Completion Completion, bool Deferred) BatchedContractType(BoundType type, in ContractQuery q)
     {
         var batch = this.collectingAssociated!;
-        var key = (type, q.Scope, q.Self, q.Normalize, this.activeRequirementContract);
+        var key = (type, q.Scope, q.Self, q.Normalize, this.activeRequirementContract, this.inferenceOpen.Hold);
         if (!batch.Normalized.TryGetValue(key, out var known) || (known.Query != 0 && known.Query != q.Parts))
         {
             var reads = this.unkeyedReads;
@@ -306,6 +317,8 @@ public sealed partial class Binding
                 return (result, completion, deferred);
             }
 
+            var rested = false; // the Member arm's closed read rested (contractRests): its rest at `error`, else the limit
+            IsKoto? error = null;
             try
             {
                 // R7-C2c2 c2-4 (design (E), S3): a projection whose subject has a constructed Member is specified on it, through the one
@@ -316,19 +329,29 @@ public sealed partial class Binding
                 // frame), as a specification's does.
                 if (result.Kind == BoundTypeKind.AssociatedProjection)
                 {
-                    var member = this.MemberOf(result.Components[0], q.Scope, out var table);
+                    var member = this.MemberOf(result.Components[0], q.Scope, out var table, out var classes);
                     completion = Meet(completion, table);
                     if (!ReferenceEquals(member, result.Components[0]) && this.ContractTypeAnswer(member, in q) is var formed)
                     {
+                        // The gate reads the table MemberOf read (non-null: the Member differs). Two instances are two selected paths
+                        // proven to agree, one Type wherever both heads hold: the first, by declaration order (O-639 (e) A1c).
                         var start = this.bindingScratch.Count;
-                        this.SelectedBindings(formed.Image, result, this.bindingScratch, out var unfinished);
-                        if (this.bindingScratch.Count != start)
+                        var selection = this.OuterSelection(formed.Image, result, classes!, -1);
+                        if (selection.Limited)
                         {
-                            var grounded = this.bindingScratch[start]; // one Type while the unequal-instance test stands
+                            this.RefuseProof(q.Scope, BindingFailure.AnalysisLimit); // a closed table's own-selection read past the limit (SPEC 8.3.3 Limits)
+                        }
+
+                        (rested, error) = (selection.Limited || selection.Error is not null, selection.Error);
+                        if (this.FirstInstanceRow(start) is var k && k >= 0)
+                        {
+                            var grounded = this.bindingScratch[k].Instance!;
                             this.bindingScratch.RemoveRange(start, this.bindingScratch.Count - start);
                             var instance = this.ContractTypeAnswer(grounded, in q);
-                            return (instance.Image, Meet(Meet(completion, formed.Completion), unfinished ? Completion.Provisional : instance.Completion), deferred || formed.Deferred || instance.Deferred);
+                            return (instance.Image, Meet(Meet(completion, formed.Completion), selection.Pending ? Completion.Provisional : instance.Completion), deferred || formed.Deferred || instance.Deferred);
                         }
+
+                        this.bindingScratch.RemoveRange(start, this.bindingScratch.Count - start);
                     }
                 }
 
@@ -354,6 +377,11 @@ public sealed partial class Binding
                         var instance = this.ContractTypeAnswer(stored, in q);
                         return (instance.Image, Meet(completion, instance.Completion), deferred || instance.Deferred);
                     }
+                }
+
+                if (rested)
+                {
+                    this.contractRests.TryAdd((result, q.Scope), error is null ? null : new PremiseFailure(error, null)); // the unresolved image's rest, published
                 }
 
                 return (result, completion, deferred);

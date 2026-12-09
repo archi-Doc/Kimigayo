@@ -502,8 +502,9 @@ public sealed partial class Binding
     // conditional conformance's or else its Type's; for a Type's height inside a capability work, the refused formation's site's scope,
     // RefuseHeight), and is reported once (SPEC 8.3.3): its record
     // is at the first refused request's site in the run, the open consultation frame's node (the use; the owner's O-321 (b)), else
-    // the declaration, and a later request of the run, in any of the declaration's bodies, rests on that record (Refusal.Reach),
-    // so no refusal is without a node. Inside a proof the answer joins it
+    // the declaration; a record at the declaration itself (no frame open, or the declaration's own) keeps its context (RefusedAt, either
+    // limit), and a later request of the run, in any of the declaration's bodies, rests on that record (Refusal.Reach), so no refusal is
+    // without a node. Inside a proof the answer joins it
     // as a limit whose Use is that node: an Unknown resting on it is Error wherever it is read again (a capability result, a
     // memo, a source state), and the node is failed where such an answer is no longer combined (EndProof) or where an ancestor
     // conformance's own judgment fails on it inside its refinement's verdict scope (FailOnLimit, OwnVerdictScope), so the record exists
@@ -515,8 +516,8 @@ public sealed partial class Binding
     // its request answers Unknown, as without the analysis (PLAN G651 U2 gives the after-run queries their outcome). Returns the
     // record's node (Refusal.Use) once the run has recorded it (settled here or earlier: Refusal.Recorded), which a check failing on
     // the refused reading rests on (rule W, RecordTypeMismatch); null while it is held (a candidate trial's, a proof's limit: no node
-    // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit and
-    // TypeHeightLimit alone (ArchitectureRulesTest).
+    // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit, TypeHeightLimit
+    // and ContractTypeCore's closed read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
     private Koto? RefuseProof(BindingScope scope, BindingFailure limit)
     {
         if (!this.producing)
@@ -551,6 +552,15 @@ public sealed partial class Binding
     // after-pass answer resting on a refusal read in the pass requires (CallableUseAnswer). The library holds no row.
     private bool RefusalRecorded(BindingScope scope, BindingFailure limit)
         => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit).Recorded == true;
+
+    // SPEC 8.3.3 Limits, 23.1.1, 23.1.2 (O-639 (e) OE-200, OE-203): whether a declaration's failure is its own limit refusal's record
+    // (its row, read here too; AnalysisLimit or TypeHeightLimit), recorded at the declaration itself (RefuseProof with no frame open, or
+    // the declaration's own: a requirement's own judge, KeyRefused, a check outside every use, the declaration's own judgment). That
+    // record is the limit's one report, never the declaration's failure: the declaration keeps its context (InvalidDeclarationCause), a
+    // judgment reading the cut analysis refuses on its own reading and rests on the record (ReadIdentityLimit, Reach), and the
+    // declaration's other judgments stand (as its premise closure's limit, KeepsPremiseErrorContext). The library holds no row.
+    private bool RefusedAt(Koto declaration)
+        => HirTables.Of(declaration).Families.Refusals.Get(declaration.SyntaxId)?.RecordedAt(declaration, this.RecordedFailure(declaration)) == true;
 
     private void ClearProofScopes()
     {
@@ -684,6 +694,10 @@ public sealed partial class Binding
         // `other` slot covers exactly the two limits RefuseProof serves (AnalysisLimit, TypeHeightLimit); a third limit needs a
         // slot of its own (F's C8 ruling 29, note).
         internal Refusal Of(BindingFailure reached) => reached == limit ? this : (this.other ??= new(binding, reached));
+
+        // Whether the run recorded the refusal of `reached` at `node` itself (RefusedAt's read; Of's slot is not made).
+        internal bool RecordedAt(Koto node, BindingFailure reached)
+            => reached == limit ? this.Recorded && ReferenceEquals(this.Use, node) : this.other?.RecordedAt(node, reached) == true;
 
         // A request of the declaration refused at `site` (RefuseProof).
         internal void Reach(Koto site)

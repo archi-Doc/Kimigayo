@@ -405,6 +405,98 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // O-639 (e) A2: own-selection reads along a conditional chain. B conforms to C when its argument's binding is i32 and binds it, so
+    // `T.(C).X` at `T is B^n<L>` is i32 by n nested reads (SPEC 8.2.3 Projections, 8.8.2; valid, n below PremiseClosureLimit). The program
+    // writes no projection fact, so BindingGrounds grounds nothing: the reads come from ContractTypeCore's arm on the signature's `T.(C).X`
+    // and from the premises' formation judgments (each level's `… is C` proves its condition). Each (projection, member) is read once per
+    // read in progress, so the program reads each level once: n reads in all (8 at n = 8, 16 at n = 16), under 4 times per doubling.
+    // Reads repeated at every level (each read's instances read again in its caller's range) cost about 2^(n + 1). w8 >= 8: a program no
+    // gate reaches would pass 0 <= 0.
+    [Fact]
+    public void OwnSelectionReadsAlongAConditionalChainAreQuadratic()
+    {
+        var (w8, w16) = (Work(8), Work(16));
+        Assert.True(w8 >= 8, $"{w8} at 8: no gate read the chain");
+        Assert.True(w16 <= 4 * w8, $"{w8} at 8, {w16} at 16");
+
+        static int Work(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(ConditionalChainSource(n));
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.OwnSelectionReads;
+        }
+    }
+
+    // O-639 (e) A2: own-selection reads along a crossing chain. B2 conforms to C when both arguments' bindings are i32 and binds its first,
+    // and each level crosses the two chains (`Ui is B2<Ui+1, Vi+1>`, `Vi is B2<Vi+1, Ui+1>`), so every level's two projections are read
+    // under two sibling frames (SPEC 8.2.3 Projections, 8.8.2: each level's conditions hold down to L's i32; valid, n below
+    // PremiseClosureLimit). w sums the reads of every gate call. A gate call reads 4n - 2 (a read that cut nothing answers in a frame whose
+    // reads in progress use no pair more often), but the gate calls grow about 2^n: 298 at n = 4 and 7218 at n = 8, so w is 680 and 25416.
+    // They come from ContractTypeCore's Member arm under the conformance-condition proofs (each premise's `… is B2<…>` proves its
+    // conditions), not from A2's reads. Explicit until PLAN G1896 cures those gate calls, its bound unchanged; then a default test:
+    // w8 <= 5 * w4 (a quadratic count, 40 and 144 by 2n (n + 1)), and w4 >= 4, since a program no gate reaches would pass 0 <= 0. The chain
+    // is measured at n = 4 and 8, not 16: the program's compile time grows past this class's budget on the trunk itself (cross16 past 60 s).
+    [Fact(Explicit = true)]
+    public void OwnSelectionReadsAlongACrossingChainAreQuadratic()
+    {
+        var (w4, w8) = (Work(4), Work(8));
+        Assert.True(w4 >= 4, $"{w4} at 4: no gate read the chains");
+        Assert.True(w8 <= 5 * w4, $"{w4} at 4, {w8} at 8");
+
+        static int Work(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(CrossingChainSource(n));
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.OwnSelectionReads;
+        }
+    }
+
+    // O-639 (e) A2 c2b: one gate call's own-selection reads and records along the crossing chain (the row above sums every gate call). A
+    // gate call reads 4n - 2: 14 at n = 4, 30 at n = 8. Uk and Vk are one class with two constructed members, so records made once per
+    // frame rebuilt a binary tree of frames under each reuse (164 records at n = 4, 3700 at n = 8); a cut-free answer is read once per
+    // walk. Reads under 5 times and records at most 8 times per doubling (OE-192 (a)); four reads at n = 4, since a program no gate
+    // reaches would pass 0 < 0.
+    [Fact]
+    public void OneGateCallReadsACrossingChainOncePerWalk()
+    {
+        var (four, eight) = (Peak(4), Peak(8));
+        Assert.True(four.Reads >= 4, $"{four} at 4: no gate read the chains");
+        Assert.True(eight.Reads < 5 * four.Reads && eight.Entries <= 8 * four.Entries, $"{four} at 4, {eight} at 8");
+
+        static (int Reads, int Entries) Peak(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(CrossingChainSource(n));
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.OwnSelectionPeak;
+        }
+    }
+
+    // O-639 (e) A2 c2r (OE-302 item 3): the selection grounds a written binding as formed (FormedBinding; SPEC 8.6.3, 8.6.1 Finality).
+    // Each D_k's binding D_(k-1)<D_(k-1)<T>.Item>.Item names two projections, so a ground read as written (HeadBinding) is formed again
+    // by ContractTypeCore at every level, each projection through the Member arm's gate with a new spelling of its subject. On
+    // TypeHeightLimitTest's r2-in form (`struct E<T>`, `T is Dn<i32>.Item`; valid), as written: 1151 gate calls at n = 4 (518 of them the
+    // Member arm's; r3-in's form 19.7M, nearly all the Member arm's), past 60 s at n = 6; as formed: 27 at n = 4 to 10 (none the Member
+    // arm's; r3-in's 55, 39 of them). Fail-first: with HeadBinding as the selection's ground (c2 before the cure) this row read 1151 at
+    // 4 and failed in 2.2 s. At most 16n gate calls, checked at 4 before 8 runs; at least one at 4, since a program no gate reaches would
+    // pass 0 <= 64.
+    [Fact]
+    public void GateCallsOnADoublingProgramGrowAtMostLinearlyInItsDepth()
+    {
+        var four = GateCalls(4);
+        Assert.True(four is >= 1 and <= 16 * 4, $"{four} at 4");
+        var eight = GateCalls(8);
+        Assert.True(eight <= 16 * 8, $"{four} at 4, {eight} at 8");
+
+        static int GateCalls(int n)
+        {
+            var source = TypeHeightLimitTest.Doubling(n) + $"struct E<T>\n    T is D{n}<i32>.Item\n    D{n}<D{n}<i32>.Item>.Item is Sealed\n" +
+                "    var v: i32\n    public func get(self: ref/Self) -> i32\n        return self.v\npublic func main() => ()\n";
+            var c = MinimalEmissionTest.Analyze(source);
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.GateCalls;
+        }
+    }
+
     // G1406-18 N1 (e2-7 R3.1): ReadingOf's key scan over the pass's readings, k scopes with one reading each (k = 8, 32, 128): each
     // function asks the closure of `T.(K).A`, whose Contract clause makes it `T.(K).B` (SPEC 8.2.3's grounds; `U is i32` is a written
     // identity), so its return reads R(A) with A not empty. The programs are valid (SPEC 8.2.3). Predicted before any run on 5c-3:
@@ -557,5 +649,20 @@ public partial class TypeDagScalingTest
             "struct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\n    public var a: A\n" +
             $"func f<T, {parameters}, V>(x: ref/V) -> i32\n    T is B<U1>\n{links}    U{n} is L\n    V is T.(C).X\n    return 0\n" +
             "public func main() -> ()\n    return\n";
+    }
+
+    private static string ConditionalChainSource(int n)
+        => "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A>\n    A is C\n    Self is C when A.(C).X is i32\n" +
+            $"        associate C.X is A.(C).X\nfunc use<T>(x: T.(C).X) -> i32\n    T is C\n    T is {string.Concat(Enumerable.Repeat("B<", n))}L{new string('>', n)}\n" +
+            "    return x@move\npublic func main() => ()\n";
+
+    private static string CrossingChainSource(int n)
+    {
+        var parameters = string.Concat(Enumerable.Range(1, n).Select(static i => $", U{i}, V{i}"));
+        var links = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"    U{i} is B2<U{i + 1}, V{i + 1}>\n    V{i} is B2<V{i + 1}, U{i + 1}>\n"));
+        return "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\n" +
+            "struct B2<A1, A2>\n    A1 is C\n    A2 is C\n    Self is C when A1.(C).X is i32, A2.(C).X is i32\n        associate C.X is A1.(C).X\n" +
+            $"func use<T, W{parameters}>(x: T.(C).X, y: W.(C).X) -> i32\n    T is C\n    W is C\n    T is B2<U1, V1>\n    W is B2<V1, U1>\n{links}" +
+            $"    U{n} is L\n    V{n} is L\n    return x@move\npublic func main() => ()\n";
     }
 }

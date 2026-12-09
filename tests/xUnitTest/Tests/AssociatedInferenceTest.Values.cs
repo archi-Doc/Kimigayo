@@ -166,6 +166,155 @@ public partial class AssociatedInferenceTest
     // then bool, not result-compatible with i32: b's implementation at S's conformance.
     private const string G1792N1 = "contract HasItem\n    associate Item\nstruct Gate<T>\n    Self is HasItem when T is i32\n        associate HasItem.Item is bool\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> S.(C).X => $abort(\"y\")\nstruct S\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n    public func b(self: ref/Self) -> Gate<T2.(K).Y>.(HasItem).Item => $abort(\"b\")\n()\n";
 
+    // O-639 (e) A4-1 cG' (PLAN G1794; twins `artifacts\units\o639-e\twins\ad0\`, labelled from SPEC before any run): Gate3's Item is Never
+    // whenever B is i32, so `Gate3<T2.(K).Y, i32>.(HasItem).Item` is Never with T2.Y held (8.3.3 Finality); T2's Y is inferred from S's X.
+    private const string G1794Gate3 = "contract HasItem\n    associate Item\nstruct Gate3<A, B>\n    Self is HasItem when B is i32\n        associate HasItem.Item is Never\n";
+
+    private const string G1794T2 = "contract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> S.(C).X => $abort(\"unused\")\n";
+
+    private const string G1794C = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n";
+
+    private const string G1794B = "    public func b(self: ref/Self) -> Gate3<T2.(K).Y, i32>.(HasItem).Item => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // O-639 (e) A1c (SPEC 8.2.3 Projections as revised (4), 8.9.2, 8.3.3 Finality; DECISIONS R7-M271; twins `artifacts\units\o639-e\twins\a1c\`,
+    // labelled from SPEC before any run): W's two paths to C (D1, Option<bool>; D2<E's Tag>, Option<E.(Kind).Tag>) are a held agreement on X.
+    private const string HeldPair = "contract C\n    associate X\ncontract D1: C\n    Self.(C).X is Option<bool>\ncontract D2<U>: C\n    Self.(C).X is Option<U>\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct W\n    Self is D1\n    Self is D2<E.(Kind).Tag>\n";
+
+    // invalid under reading 1: E's Tag is inferred from `W.(C).X`, whose two paths agree only once Tag is known (8.3.3 Finality: the
+    // agreement reads E's held Tag), so W.X grounds nothing in E's view and Tag has no evidence; after completion the pair disagrees.
+    private const string AgreeHeld = HeldPair + "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> W.(C).X => $abort(\"unused\")\n()\n";
+
+    // valid: the same with E's Tag written: the agreement holds with nothing held (Option<bool> both).
+    private const string AgreeHeldW = HeldPair + "struct E\n    Self is Kind\n    associate Kind.Tag is bool\n    public func tag(self: ref/Self) -> W.(C).X => $abort(\"unused\")\n()\n";
+
+    // valid: 8.9.2: Q's Box path (when V is E's Tag) and Plain path meet where V is E's Tag, bool, and agree there; Plain gives E's Tag
+    // bool (8.5.5), in either declaration order (the pair's first read inside E's request, or a certain read first).
+    private const string AgreeCondQ = "contract HasItem\n    associate Item\ncontract Box<T>: HasItem\n    Self.(HasItem).Item is T\ncontract Plain: HasItem\n    Self.(HasItem).Item is bool\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct Q<V>\n    Self is Box<V> when V is E.(Kind).Tag\n    Self is Plain\n";
+
+    private const string AgreeCondE = "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<Q<E.(Kind).Tag>.(HasItem).Item> => $abort(\"unused\")\n";
+
+    // valid: 8.9.2 under S's `A is i32`: the D1 and D2<A> paths agree on Y (i32, A), so on X (Option<Y>, Option<A>) and Z (X); sibling
+    // keys of one pair are agreements of their own that read each other (A1a alone rejects it: one table per pair).
+    private const string A1cSib = "contract C\n    associate X\n    associate Y\n    associate Z\ncontract D1: C\n    Self.(C).Y is i32\n    Self.(C).X is Option<Self.(C).Y>\n    Self.(C).Z is Self.(C).X\ncontract D2<T>: C\n    Self.(C).Y is T\n    Self.(C).X is Option<T>\n    Self.(C).Z is Self.(C).X\nstruct S<A>\n    A is i32\n    Self is D1\n    Self is D2<A>\n()\n";
+
+    // invalid: 8.9.2: S's D1 and D2<A> paths meet where A is Option<i32> and give Option<bool> and Option<Option<i32>>. In get's view V is
+    // S<Option<A>>: the D2<A> path, D1's rival at `V.(C).X`, is not excluded (its head's A is its own variable, SPEC 6.1, bound to
+    // Option<A>, so its condition unifies) and does not agree, so it blocks D1 (8.2.3 Projections as revised (4)): the premise forms no Conflict.
+    private const string A1cC1 = "contract C\n    associate X\ncontract D1: C\n    Self.(C).X is Option<bool>\ncontract D2<U>: C\n    Self.(C).X is Option<U>\nstruct S<A>\n    Self is D1\n    Self is D2<A> when A is Option<i32>\n    public func get<V>(self: ref/Self, v: ref/V) -> i32\n        V is S<Option<A>>\n        V.(C).X is Option<i64>\n        return 0\npublic func main() => ()\n";
+
+    // valid: SPEC 8.5.5, 8.2.3 (O-639 (e) AD-D, PLAN G1795; `twins\ad` ad-r1, labelled before any run): Qr's premise
+    // `A.(Source).Element is T2.(K).Y` names T2's binding (T2.Y = i32), which Qr's runs read; a's and b's evidence are one Type only through
+    // that premise, one Type of Qr's head (O-639 (e) AD: compared in the head scope), so Z = i32 (dev: a read outside Qr's Reach,
+    // InternalInvariant_Kd).
+    private const string G1795R1 = "contract Source\n    associate Element\n    func read(self: ref/Self) -> Element\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> i32 => 0\nstruct Qr<A>\n    A is Source\n    A.(Source).Element is T2.(K).Y\n    Self is Two\n    public func a(self: ref/Self) -> A.(Source).Element => $abort(\"unused\")\n    public func b(self: ref/Self) -> i32 => 0\n()\n";
+
+    // valid: the same through the enclosing declaration's premise (ad-r5; SPEC 6.1: a nested Container's premises include its enclosing
+    // declaration's): Inner's head reaches Outer's premise, so Z = i32.
+    private const string G1795R5 = "contract Source\n    associate Element\n    func read(self: ref/Self) -> Element\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> i32 => 0\nstruct Outer<A>\n    A is Source\n    A.(Source).Element is T2.(K).Y\n    struct Inner\n        Self is Two\n        public func a(self: ref/Self) -> A.(Source).Element => $abort(\"unused\")\n        public func b(self: ref/Self) -> i32 => 0\n()\n";
+
+    // invalid: SPEC 8.5.5, 8.6.3 (ad-r3n): T2.Y is inferred from `Qr<Src>.(Two).Z` and Qr's premise names T2.Y (one component {Qr, T2});
+    // Src's Element is i64, so `Qr<Src>`'s obligation `i64 is T2.(K).Y` fails for T2.Y = i32. Until a's image, which rests on T2.Y held,
+    // supplies none (PLAN G1886, not AD's), the records are Qr's conflicting evidence and T2's inference reading it (dev: a read
+    // outside Qr's Reach, InternalInvariant_Kd).
+    private const string G1795R3n = "contract Source\n    associate Element\n    func read(self: ref/Self) -> Element\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct Src\n    Self is Source\n    public func read(self: ref/Self) -> i64 => 0\nstruct Qr<A>\n    A is Source\n    A.(Source).Element is T2.(K).Y\n    Self is Two\n    public func a(self: ref/Self) -> A.(Source).Element => $abort(\"unused\")\n    public func b(self: ref/Self) -> i32 => 0\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> Qr<Src>.(Two).Z => $abort(\"unused\")\n()\n";
+
+    // valid: SPEC 8.5.5, 8.8.2 (ad-r4): the conformance's condition `A is Q<T2.(K).Y>` names T2's binding (a Contract atom's argument),
+    // which Qc's runs read; a and b give i32 (dev: a read outside Qc's Reach, InternalInvariant_Kd).
+    private const string G1795R4 = "contract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract Q<T>\n    func get(self: ref/Self) -> T\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> i32 => 0\nstruct Qc<A>\n    Self is Two when A is Q<T2.(K).Y>\n        public func a(self: ref/Self) -> i32 => 0\n        public func b(self: ref/Self) -> i32 => 0\n()\n";
+
+    // invalid: SPEC 8.6.3, 8.8.2 (ad-r4n): ad-r4 used: `Qc<P64>`'s condition is `P64 is Q<i32>` (T2.Y = i32), Refuted, so needTwo's
+    // `W is Two` does not hold for x: the call's one candidate does not apply (the record a written `associate K.Y is i32` gives too).
+    private const string G1795R4n = "contract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\ncontract Q<T>\n    func get(self: ref/Self) -> T\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> i32 => 0\nstruct Qc<A>\n    Self is Two when A is Q<T2.(K).Y>\n        public func a(self: ref/Self) -> i32 => 0\n        public func b(self: ref/Self) -> i32 => 0\nstruct P64\n    Self is Q<i64>\n    public func get(self: ref/Self) -> i64 => 0\nfunc needTwo<W>(w: ref/W)\n    W is Two\n    ()\nfunc callTwo(x: ref/Qc<P64>)\n    needTwo(x)\n()\n";
+
+    // valid: SPEC 8.2.3 Projections, 8.6.3, 8.9.1 (O-639 (e) OE-258; A1c's twins rest-order and rest-order-p, `twins\a1c`, labelled from SPEC
+    // before any run): with m = `Q<G.(Kind).Tag>.(HasItem).Item`, E's Tag is bool through S's `It2<i32, m>` conformance, so m is i32 and S's
+    // two references are apart, in either order. Q's conformances are conditional with no block (SPEC F.6.2: the block is optional); their
+    // clauses and conditions are parts of Q's row as a block's are, so the reference judge's read of E's batch through H1's condition lies in
+    // its Reach.
+    private const string RestOrderContracts = "contract HasItem\n    associate Item\ncontract It2<T, U>\n    associate X\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract H1: HasItem\n    Self.(HasItem).Item is i32\ncontract H2: HasItem\n    Self.(HasItem).Item is i32\n";
+
+    private const string RestOrder = RestOrderContracts + "struct Q<V>\n    Self is H1 when V is E.(Kind).Tag\n    Self is H2 when V is u8\nstruct G\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<bool> => $abort(\"unused\")\nstruct S\n    Self is It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>\n    associate It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>.X is Option<bool>\n    Self is It2<u8, i32>\n    associate It2<u8, i32>.X is Option<string>\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>).X => $abort(\"unused\")\n()\n";
+
+    private const string RestOrderP = RestOrderContracts + "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>).X => $abort(\"unused\")\nstruct S\n    Self is It2<u8, i32>\n    associate It2<u8, i32>.X is Option<string>\n    Self is It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>\n    associate It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>.X is Option<bool>\nstruct Q<V>\n    Self is H2 when V is u8\n    Self is H1 when V is E.(Kind).Tag\nstruct G\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<bool> => $abort(\"unused\")\n()\n";
+
+    // invalid: SPEC 8.8.1 (a conditional block declares no conformances; O-639 (e) OE-274, twin `twins\reach\rest-order-nested-i`): rest-order
+    // with H2's conformance written inside H1's block. The row walk takes only a member conditional conformance, as Indexing keeps its scope,
+    // so the nested one is not walked and the records are the checks' own.
+    private const string RestOrderNested = RestOrderContracts + "struct Q<V>\n    Self is H1 when V is E.(Kind).Tag\n        public func one(self: ref/Self) -> i32 => 0\n        Self is H2 when V is u8\nstruct G\n    Self is Kind\n    public func tag(self: ref/Self) -> Option<bool> => $abort(\"unused\")\nstruct S\n    Self is It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>\n    associate It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>.X is Option<bool>\n    Self is It2<u8, i32>\n    associate It2<u8, i32>.X is Option<string>\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>).X => $abort(\"unused\")\n()\n";
+
+    // valid: SPEC 8.5.5 (10c), 8.2.3 (O-639 (e) AD; `twins\ad` inf-id, labelled before any run): D's identity atom
+    // `A.(Source).Element is i32` makes a's and b's evidence one Type of Qi's head, so Z = i32.
+    private const string AdInfId = "contract Source\n    associate Element\n    func read(self: ref/Self) -> Element\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct Qi<A>\n    A is Source\n    A.(Source).Element is i32\n    Self is Two\n    public func a(self: ref/Self) -> A.(Source).Element => $abort(\"unused\")\n    public func b(self: ref/Self) -> i32 => 0\npublic func main() => ()\n";
+
+    // valid: the same through P's identity atom (ad-v1; the conformance's condition is a head premise of its path).
+    private const string AdV1 = "contract Source\n    associate Element\n    func read(self: ref/Self) -> Element\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct Qv<A>\n    A is Source\n    Self is Two when A.(Source).Element is i32\n        public func a(self: ref/Self) -> A.(Source).Element => $abort(\"unused\")\n        public func b(self: ref/Self) -> i32 => 0\npublic func main() => ()\n";
+
+    // valid: SPEC 8.5.5 (10b) (ext-id): extraction follows the head's form of `A.(OptI).Out`, `Option<i32>` (D's atom), so Inner = i32.
+    private const string AdExtId = "contract OptI\n    associate Out\ncontract OneOpt\n    associate Inner\n    func get(self: ref/Self) -> Option<Inner>\nstruct ExtI<A>\n    A is OptI\n    A.(OptI).Out is Option<i32>\n    Self is OneOpt\n    public func get(self: ref/Self) -> A.(OptI).Out => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // invalid: ext-id plus get2 -> `Option<i64>` (ad-n2): Inner is i32 by get's head form and i64 by get2's: conflicting evidence.
+    private const string AdN2 = "contract OptI\n    associate Out\ncontract TwoOpt\n    associate Inner\n    func get(self: ref/Self) -> Option<Inner>\n    func get2(self: ref/Self) -> Option<Inner>\nstruct ExtN<A>\n    A is OptI\n    A.(OptI).Out is Option<i32>\n    Self is TwoOpt\n    public func get(self: ref/Self) -> A.(OptI).Out => $abort(\"unused\")\n    public func get2(self: ref/Self) -> Option<i64> => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // valid: SPEC 8.5.5, 8.2.3 (ad-o1): D's `origin p == q` makes f's and g's results one Type of Ro's head (no domain test, OE-25 item 2).
+    private const string AdO1 = "contract Two\n    associate Z\n    func f(self: ref/Self) -> Z\n    func g(self: ref/Self) -> Z\nstruct Ro {p, q}\n    origin p == q\n    Self is Two\n    let x: ref/i32 during p\n    let y: ref/i32 during q\n    public func f(self: ref/Self) -> ref/i32 during p => $abort(\"unused\")\n    public func g(self: ref/Self) -> ref/i32 during q => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // invalid: ad-o1 without the relation (ad-o1n): two Types, conflicting evidence.
+    private const string AdO1n = "contract Two\n    associate Z\n    func f(self: ref/Self) -> Z\n    func g(self: ref/Self) -> Z\nstruct Ro {p, q}\n    Self is Two\n    let x: ref/i32 during p\n    let y: ref/i32 during q\n    public func f(self: ref/Self) -> ref/i32 during p => $abort(\"unused\")\n    public func g(self: ref/Self) -> ref/i32 during q => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // valid: SPEC 8.5.5, 8.2.3 (ad-s1): D's `s is rc` makes a's `s/V` and b's `rc/V` one Type of Sp's head (the pair head the admitted set
+    // fixes), so Z is inferred (`s/V`, the least by Order). Until the result compatibility reads that pair head (PLAN G302's row, e04;
+    // a written `associate Two.Z is s/V` gets the same record), b's `rc/V` is rejected there.
+    private const string AdS1 = "contract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct Sp<s/V>\n    s is rc\n    Self is Two\n    public func a(self: ref/Self) -> s/V => $abort(\"unused\")\n    public func b(self: ref/Self) -> rc/V => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // invalid: ad-s1 with `s is rc or arc` (ad-s1n): s is not fixed, two Types, conflicting evidence.
+    private const string AdS1n = "contract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct Sp<s/V>\n    s is rc or arc\n    Self is Two\n    public func a(self: ref/Self) -> s/V => $abort(\"unused\")\n    public func b(self: ref/Self) -> rc/V => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // invalid (U-SPEC as revised): SPEC 8.2.3 (4), 8.5.5 (inf-d): a's and b's evidence are one Type only through IntSource's identity
+    // Constraint, which a Contract atom supplies: no head premise, so conflicting evidence.
+    private const string AdInfD = "contract Source\n    associate Element\n    func read(self: ref/Self) -> Element\ncontract IntSource: Source\n    Self.(Source).Element is i32\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\nstruct Qd<A>\n    A is IntSource\n    Self is Two\n    public func a(self: ref/Self) -> A.(Source).Element => $abort(\"unused\")\n    public func b(self: ref/Self) -> i32 => 0\npublic func main() => ()\n";
+
+    // valid: SPEC 8.5.5, 8.3.3 (ad-c4; OE-122 C4): S.X's run forms x1's image in S's head, whose build grounds `T is E.(K).Z`; E.Z
+    // (`S<i32>.(C).Y`) reads S.Y, whose run is evaluated nested and builds its own key head (no InternalInvariant_Kd). Until y2's `T`, which
+    // rests on E.Z held, supplies none (PLAN G1886, as ad-r3n), X and Y are conflicting and E.Z rests on them.
+    private const string AdC4 = "contract K\n    associate Z\n    func z(self: ref/Self) -> Self.Z\ncontract C\n    associate X\n    associate Y\n    func x1(self: ref/Self) -> Self.X\n    func x2(self: ref/Self) -> Self.X\n    func y1(self: ref/Self) -> Self.Y\n    func y2(self: ref/Self) -> Self.Y\nstruct E\n    Self is K\n    public func z(self: ref/Self) -> S<i32>.(C).Y => $abort(\"unused\")\nstruct S<T>\n    T is E.(K).Z\n    Self is C\n    public func x1(self: ref/Self) -> Option<T> => $abort(\"unused\")\n    public func x2(self: ref/Self) -> Option<i32> => .None\n    public func y1(self: ref/Self) -> i32 => 0\n    public func y2(self: ref/Self) -> T => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // valid: SPEC 8.5.5 (10c), 8.2.3, 8.3.3 Finality (ad-ord-xwg, ad-ord-gxw; review-impl-ad-c2 N1, labelled before any run): Q's premises
+    // make x's `B.(T).X`, w's `B.(T).W` and g's `Option<A.(S).E>` one Type of Q's head, so Z = Option<i32> in either source order. The
+    // stored value is the least of the sources' head forms, `Option<i32>`, whatever their order; no record shows it, so the pair is a guard.
+    private const string AdOrdXwg = "contract S\n    associate E\ncontract T\n    associate X\n    associate W\ncontract Three\n    associate Z\n    func x(self: ref/Self) -> Z\n    func w(self: ref/Self) -> Z\n    func g(self: ref/Self) -> Z\nstruct Q<A, B>\n    A is S\n    B is T\n    A.(S).E is i32\n    B.(T).X is Option<i32>\n    B.(T).W is Option<i32>\n    Self is Three\n    public func x(self: ref/Self) -> B.(T).X => $abort(\"unused\")\n    public func w(self: ref/Self) -> B.(T).W => $abort(\"unused\")\n    public func g(self: ref/Self) -> Option<A.(S).E> => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // valid: the same, the sources (Three's requirements and Q's implementations) in the order g, x, w.
+    private const string AdOrdGxw = "contract S\n    associate E\ncontract T\n    associate X\n    associate W\ncontract Three\n    associate Z\n    func g(self: ref/Self) -> Z\n    func x(self: ref/Self) -> Z\n    func w(self: ref/Self) -> Z\nstruct Q<A, B>\n    A is S\n    B is T\n    A.(S).E is i32\n    B.(T).X is Option<i32>\n    B.(T).W is Option<i32>\n    Self is Three\n    public func g(self: ref/Self) -> Option<A.(S).E> => $abort(\"unused\")\n    public func x(self: ref/Self) -> B.(T).X => $abort(\"unused\")\n    public func w(self: ref/Self) -> B.(T).W => $abort(\"unused\")\npublic func main() => ()\n";
+
+    // valid, a resource failure expected: SPEC 8.3.3 Limits, 8.5.5 (ad-lim, ad-lim-ord; labelled before any run): Qi's identity atom names
+    // a Type deeper than the premises' closure limit, so Qi's head table is cut (AnalysisLimit_Kd at Qi). T2.Y's run reads Qi.Z held, and
+    // SameEvidence's Unknown over the cut head decides the component at the limit: its record at Qi's `Self is Two`, the component's least
+    // use, is the cut's dependent record (PLAN G1887), which G1887's cure drops. With T2 declared first, the same two records.
+    private const string AdLimHead = "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\n    public var v: i32\nstruct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\n    public var a: A\ncontract Source\n    associate Element\n    func read(self: ref/Self) -> Element\ncontract K\n    associate Y\n    associate V\n    func y(self: ref/Self) -> Self.Y\n    func v(self: ref/Self) -> Self.V\ncontract Two\n    associate Z\n    associate W\n    func a(self: ref/Self) -> Z\n    func b(self: ref/Self) -> Z\n    func w(self: ref/Self) -> W\n";
+
+    private const string AdLimQi = "struct Qi<P>\n    P is Source\n    P.(Source).Element is B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<L>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>.(C).X\n    Self is Two\n    public func a(self: ref/Self) -> P.(Source).Element => $abort(\"unused\")\n    public func b(self: ref/Self) -> i32 => 0\n    public func w(self: ref/Self) -> T2<P>.(K).V => $abort(\"unused\")\n";
+
+    private const string AdLimT2 = "struct T2<G>\n    G is Source\n    G.(Source).Element is i32\n    Self is K\n    public func y(self: ref/Self) -> Qi<G>.(Two).Z => $abort(\"unused\")\n    public func v(self: ref/Self) -> i64 => 0\n";
+
+    // O-639 (e) Reach r2.0 (the (e) batch's gate list; twins `twins\a1b`, `m-consent-reach`, labelled from SPEC before any run): R5's
+    // K.Out is inferred from `out`'s result A.(C).X, which the identity premise `A is L` makes L's inferred X, i32 (8.5.5 (10c), 8.2.3).
+    // The batch reads L's batch through R5's premise, a read Reach's closure node gives (before Reach, a CheckFaulted_Kd).
+    private const string ReachBatK = "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\nstruct L\n    Self is C\n    public func get(self: ref/Self) -> i32 => $abort(\"unused\")\ncontract K\n    associate Out\n    func out(self: ref/Self) -> Self.Out\n";
+
+    private const string ReachBatR5 = "struct R5<A>\n    A is C\n    A is L\n    Self is K\n    public func out(self: ref/Self) -> A.(C).X => $abort(\"unused\")\n";
+
+    // O-639 (e) Reach r2.2 (dr-aef-y, labelled from SPEC before any run): C4DrAef whose E also reads A's second value Y, so E.W is
+    // undetermined when A's header is first bound, in E's, A's and F's one component on every tree. Valid: A.Y and E.V are i32, E.W is F,
+    // F.U is i64 (u1; u2 reads A.X), and A.X is E.W's U, read once E.W is determined (8.5.5 Extraction): i64.
+    private const string ReachDrY = "contract HA\n    associate X\n    associate Y\n    func x(self: ref/Self) -> Self.X\n    func y(self: ref/Self) -> Self.Y\ncontract FC\n    associate U\n    func u1(self: ref/Self) -> Self.U\n    func u2(self: ref/Self) -> Self.U\ncontract EC\n    associate W is FC\n    associate V\n    func w(self: ref/Self) -> Self.W\n    func v(self: ref/Self) -> Self.V\nstruct A\n    Self is HA\n    public func x(self: ref/Self) -> E.(EC).W.(FC).U => $abort(\"x\")\n    public func y(self: ref/Self) -> i32 => 0\nstruct E\n    Self is EC\n    public func w(self: ref/Self) -> F => $abort(\"w\")\n    public func v(self: ref/Self) -> A.(HA).Y => $abort(\"v\")\nstruct F\n    Self is FC\n    public func u1(self: ref/Self) -> i64 => 0\n    public func u2(self: ref/Self) -> A.(HA).X => $abort(\"u2\")\n()\n";
+
+    // O-639 (e) Reach r2.0 (the gate list's agreement witnesses; twins `twins\a1b`, `m-consent-reach`, labelled from SPEC before any run):
+    // S's D1 and D2 reach K with K.Y `A.(C).X` and `i32`, two paths that may meet (L is Marker and Describe), so their Y must agree there
+    // (8.9.2); `A is L` makes `A.(C).X` L's X, inferred from L's `get` (8.2.3, 8.5.5). ReachAgrL + the result of L's `get` + ReachAgrS.
+    private const string ReachAgrL = "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract Marker\ncontract Describe\nstruct L\n    Self is C\n    Self is Marker\n    Self is Describe\n    public func get(self: ref/Self) -> ";
+
+    private const string ReachAgrS = " => $abort(\"unused\")\ncontract K\n    associate Y\ncontract D1: K\ncontract D2: K\nstruct S<A>\n    A is C\n    A is L\n    Self is D1 when A is Marker\n        associate K.Y is A.(C).X\n    Self is D2 when A is Describe\n        associate K.Y is i32\npublic func main() => ()\n";
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records).
     [Theory]
     [InlineData("guard", "n1-d", C4N1D, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
@@ -216,6 +365,87 @@ public partial class AssociatedInferenceTest
     [InlineData("G1792", "ln-u", G1792LnU, "")]
     [InlineData("guard", "late-never-c", G1792LateNeverC, "AssociatedTypeInferenceFailed_Kd: Self is C | ...")]
     [InlineData("G1792", "ad0-n1", G1792N1, "IncompatibleContractImplementation_Kd: Self is C | ...")]
+    // O-639 (e) A4-1 cG' (G1794, G1798; each a CheckFaulted_Kd before it): a node formed over a withheld part is withheld, and the header
+    // reads the node (Withheld), so it is formed again after the requests. Valid: ad0-nv (b's Never and a's Never agree: X = Y = Never),
+    // ad0-nv-p (b's Never in a parameter, which supplies nothing: X = Never from a), box-pair (b's `Box<Never>` inside a Pair gives
+    // X = Never, a withheld argument under a published `Box`), a4-qual-v (S's path answers its own projection: Option<bool>, Tag = bool,
+    // 8.2.3). Invalid: ad0-n3 (a's i32 and b's Never are both usable evidence for X and differ, 8.5.5 Completion; only that record is
+    // pinned), r22-param (c's parameter, a node withheld for a part, is formed again with X = Y = u8: Need<u8> needs `u8 is Marker`,
+    // Refuted, so its formation fails, 8.6.3).
+    [InlineData("G1794", "ad0-nv", G1794Gate3 + G1794C + G1794T2 + "struct S\n    Self is C\n    public func a(self: ref/Self) -> Never => $abort(\"unused\")\n" + G1794B, "")]
+    [InlineData("G1794", "ad0-nv-p", G1794Gate3 + "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self, x: Self.X) -> i32\n" + G1794T2 + "struct S\n    Self is C\n    public func a(self: ref/Self) -> Never => $abort(\"unused\")\n    public func b(self: ref/Self, x: Gate3<T2.(K).Y, i32>.(HasItem).Item) -> i32 => 0\npublic func main() => ()\n", "")]
+    [InlineData("G1794", "box-pair", G1794Gate3 + "struct Pair<A, B>\nstruct Box<T>\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Pair<Box<Self.X>, Self.X>\n" + G1794T2 + "struct S\n    Self is C\n    public func a(self: ref/Self) -> Never => $abort(\"unused\")\n    public func b(self: ref/Self) -> Pair<Box<Gate3<T2.(K).Y, i32>.(HasItem).Item>, T2.(K).Y> => $abort(\"unused\")\npublic func main() => ()\n", "")]
+    [InlineData("G1798", "a4-qual-v", "contract It<T>\n    associate X\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct S\n    Self is It<E.(Kind).Tag>\n    associate It<E.(Kind).Tag>.X is Option<bool>\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It<E.(Kind).Tag>).X => $abort(\"unused\")\npublic func main() => ()\n", "")]
+    [InlineData("G1794", "ad0-n3", G1794Gate3 + G1794C + G1794T2 + "struct S\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n" + G1794B, "AssociatedTypeInferenceFailed_Kd: Self is C | ...")]
+    [InlineData("G1794", "r22-param", "contract HasItem\n    associate Item\ncontract Marker\nstruct Mk\n    Self is Marker\nstruct Need<T>\n    T is Marker\n    Self is HasItem\n    associate HasItem.Item is bool\nstruct Box<T>\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func c(self: ref/Self, x: bool) -> i32\n" + G1794T2 + "\nstruct S\n    Self is C\n    public func a(self: ref/Self) -> u8 => $abort(\"unused\")\n    public func c(self: ref/Self, x: Need<T2.(K).Y>.(HasItem).Item) -> i32 => 0\npublic func main() => ()\n", "UnsatisfiedConstraint_Kd: public func c(self: ref/Self, x: Need<T2.(K).Y>.(HasItem).Item) -> i32 => 0 | ...")]
+    [InlineData("G1795", "ad-r1", G1795R1, "")]
+    [InlineData("G1795", "ad-r5", G1795R5, "")]
+    [InlineData("G1795", "ad-r3n", G1795R3n, "AssociatedTypeInferenceFailed_Kd: Self is Two | AssociatedTypeInferenceFailed_Kd: Self is K | ...")]
+    [InlineData("G1795", "ad-r4", G1795R4, "")]
+    [InlineData("G1795", "ad-r4n", G1795R4n, "NoApplicableOverload_Kd: needTwo(x)")]
+    [InlineData("A1b", "rest-order", RestOrder, "")]
+    [InlineData("A1b", "rest-order-p", RestOrderP, "")]
+    [InlineData("A1b", "rest-order-nested-i", RestOrderNested, "InvalidConstraint_Kd: Self is H1 when V is E.(Kind).Tag | InvalidConstraint_Kd: Self is H2 when V is u8 | InvalidConstraint_Kd: Self is It2<i32, Q<G.(Kind).Tag>.(HasItem).Item> | InvalidConstraint_Kd: associate It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>.X is Option<bool> | IncompatibleContractImplementation_Kd: Self is Kind | InvalidConstraint_Kd: public func tag(self: ref/Self) -> S.(It2<i32, Q<G.(Kind).Tag>.(HasItem).Item>).X => $abort(\"unused\")")]
+    [InlineData("AD", "inf-id", AdInfId, "")]
+    [InlineData("AD", "ad-v1", AdV1, "")]
+    [InlineData("AD", "ext-id", AdExtId, "")]
+    [InlineData("AD", "ad-n2", AdN2, "AssociatedTypeInferenceFailed_Kd: Self is TwoOpt")]
+    [InlineData("AD", "ad-o1", AdO1, "")]
+    [InlineData("AD", "ad-o1n", AdO1n, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
+    [InlineData("AD", "ad-s1", AdS1, "IncompatibleContractImplementation_Kd: Self is Two")]
+    [InlineData("AD", "ad-s1n", AdS1n, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
+    [InlineData("AD", "inf-d", AdInfD, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
+    [InlineData("AD", "ad-c4", AdC4, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is K | ...")]
+    [InlineData("AD", "ad-ord-xwg", AdOrdXwg, "")]
+    [InlineData("AD", "ad-ord-gxw", AdOrdGxw, "")]
+    [InlineData("AD", "ad-lim", AdLimHead + AdLimQi + AdLimT2 + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two")]
+    [InlineData("AD", "ad-lim-ord", AdLimHead + AdLimT2 + AdLimQi + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two")]
+    // O-639 (e) Reach r2.0 (the gate list's batch witnesses, each a CheckFaulted_Kd before Reach): valid, a1b-dec-id-bat and
+    // tw-bat-two-v (out2's i32 is the same Type as A.(C).X, 8.5.5 (10c)), and p1-alias-bat and p1w-gen-bat (M's X through the member Type
+    // Token's D.Y = T.(C).X with T = L, by the alias or written in full: i32); invalid, tw-bat-two (out2's u8 differs from i32: K.Out's
+    // evidence conflicts, 8.5.5).
+    [InlineData("Reach", "a1b-dec-id-bat", ReachBatK + ReachBatR5 + "public func main() => ()\n", "")]
+    [InlineData("Reach", "tw-bat-two-v", ReachBatK + "    func out2(self: ref/Self) -> Self.Out\n" + ReachBatR5 + "    public func out2(self: ref/Self) -> i32 => 0\npublic func main() => ()\n", "")]
+    [InlineData("Reach", "tw-bat-two", ReachBatK + "    func out2(self: ref/Self) -> Self.Out\n" + ReachBatR5 + "    public func out2(self: ref/Self) -> u8 => 0\npublic func main() => ()\n", "AssociatedTypeInferenceFailed_Kd: Self is K")]
+    [InlineData("Reach", "p1-alias-bat", "alias Family<L>\ncontract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract D\n    associate Y\nstruct L\n    Self is C\n    public func get(self: ref/Self) -> i32 => $abort(\"unused\")\nstruct Family<T>\n    T is C\n    public struct Token\n        Self is D\n        associate D.Y is T.(C).X\nstruct M\n    Self is C\n    public func get(self: ref/Self) -> Token.(D).Y => $abort(\"unused\")\npublic func main() => ()\n", "")]
+    [InlineData("Reach", "p1w-gen-bat", "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract D\n    associate Y\nstruct L\n    Self is C\n    public func get(self: ref/Self) -> i32 => $abort(\"unused\")\nstruct Family<T>\n    T is C\n    public struct Token<V>\n        Self is D\n        associate D.Y is T.(C).X\nstruct M\n    Self is C\n    public func get(self: ref/Self) -> Family<L>.Token<i32>.(D).Y => $abort(\"unused\")\npublic func main() => ()\n", "")]
+    [InlineData("Reach", "dr-aef-y", ReachDrY, "")]
+    // O-639 (e) A2 (OE-246 (7); twin a2s2-inf, V, labelled from SPEC before any run): Pick's Item is M2 by item alone while E's Tag is held
+    // (8.5.5), and Pick's head has no identity atom (V is Marker2 is an obligation), so its conditional path grounds It<M2>: Apart from
+    // It<i32>, and E's Tag is S.(It<i32>).X's Option<M2> (accepted; rejected before A2).
+    [InlineData("A2", "a2s2-inf", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\n    func peer(self: ref/Self) -> Self.Item\ncontract Marker2\ncontract It<T>\n    associate X\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct M2\n    Self is Marker2\nstruct Pick<V>\n    Self is HasItem when V is Marker2\n        public func item(self: ref/Self) -> M2 => $abort(\"unused\")\n        public func peer(self: ref/Self) -> E.(Kind).Tag => $abort(\"unused\")\nstruct S\n    Self is It<i32>\n    associate It<i32>.X is Option<M2>\n    Self is It<Pick<E.(Kind).Tag>.(HasItem).Item>\n    associate It<Pick<E.(Kind).Tag>.(HasItem).Item>.X is Option<string>\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It<i32>).X => $abort(\"unused\")\npublic func main() => ()\n", "")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
+
+    // O-639 (e) A1c's rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records). agree-cond and
+    // agree-cond-r stay Explicit until G1897 (OE-306): A2 selects the conditional paths, but the pair's first answer is still read
+    // inside E's request.
+    [Theory]
+    [InlineData("A1c", "agree-held", AgreeHeld, "AssociatedTypeInferenceFailed_Kd: Self is Kind | ...")]
+    [InlineData("A1c", "agree-held-w", AgreeHeldW, "")]
+    [InlineData("A1c", "a1c-sib", A1cSib, "")]
+    [InlineData("G1897", "agree-cond", AgreeCondQ + AgreeCondE + "()\n", "", Explicit = true)]
+    [InlineData("G1897", "agree-cond-r", AgreeCondE + AgreeCondQ + "()\n", "", Explicit = true)]
+    // O-639 (e) Reach r2.0, r2.1 (the gate list's witnesses, each a CheckFaulted_Kd before Reach): valid, a1b-dec-id-agr (L's X `i32`, so
+    // both Y are i32). Invalid: tw-agr-u8 (L's X `u8`: the Y are refuted to agree where the paths meet, 8.9.2); tw-agr-self (L's X is
+    // S<L>.(K).Y, the projection the agreement decides, so no fact proves it without assuming it, 8.3.3 Recursion: L's inference fails and
+    // what reads it is invalid); reach-b1-miss (`Missing` names nothing, 23.1.2: one record at the name, the agreement over D1's unbound
+    // specification derived); reach-b1-fam (D1 omits K.Y, which declares an Origin parameter, 8.5.4: one record at that conformance).
+    [InlineData("Reach", "a1b-dec-id-agr", ReachAgrL + "i32" + ReachAgrS, "")]
+    [InlineData("Reach", "tw-agr-u8", ReachAgrL + "u8" + ReachAgrS, "IncompatibleContractImplementation_Kd: Self is D1 when A is Marker | IncompatibleContractImplementation_Kd: Self is D2 when A is Describe")]
+    [InlineData("Reach", "tw-agr-self", ReachAgrL + "S<L>.(K).Y" + ReachAgrS, "AssociatedTypeInferenceFailed_Kd: Self is C | InvalidConstraint_Kd: public func get(self: ref/Self) -> S<L>.(K).Y => $abort(\"unused\") | InvalidConstraint_Kd: struct S<A> | InvalidConstraint_Kd: Self is D1 when A is Marker | InvalidConstraint_Kd: associate K.Y is A.(C).X | InvalidConstraint_Kd: Self is D2 when A is Describe")]
+    [InlineData("Reach", "reach-b1-miss", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract K\n    associate Y\ncontract D1: K\ncontract D2: K\ncontract Marker\ncontract Describe\nstruct S<A>\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n    Self is D1 when A is Marker\n        associate K.Y is Missing\n    Self is D2 when A is Describe\n        associate K.Y is i32\npublic func main() => ()\n", "UnresolvedBinding_Kd: associate K.Y is Missing")]
+    [InlineData("Reach", "reach-b1-fam", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract K\n    associate Y(a)\ncontract D1: K\ncontract D2: K\ncontract Marker\ncontract Describe\nstruct S<A>\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n    Self is D1 when A is Marker\n    Self is D2 when A is Describe\n        associate K.Y(a) is i32\npublic func main() => ()\n", "InvalidAssociatedType_Kd: Self is D1 when A is Marker")]
+    public void AHeldAgreementGroundsOnlyOnceProven(string unit, string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
+
+    // O-639 (e) A1c (twin a1c-c1, labelled from SPEC before any run): exactly S's two records and get's two resting on S's failed
+    // conformance, one per line. An exclusion reading the rival head's A as get's view's A fails the occurs check and lets D1 ground
+    // Option<bool>: a second InvalidConstraint_Kd on the premise's line, the clause-wide Conflict (a false record, DECISIONS Q13).
+    [Fact]
+    public void ARivalsHeadParametersAreItsOwnAtExclusion()
+    {
+        CompilationTestHelper.AssertRecordsAtLines("a1c-c1 [A1c]", A1cC1, "IncompatibleContractImplementation_Kd: Self is D1 | IncompatibleContractImplementation_Kd: Self is D2<A> when A is Option<i32> | InvalidConstraint_Kd: public func get<V>(self: ref/Self, v: ref/V) -> i32 <- V.(C).X is Option<i64> | InvalidConstraint_Kd: V.(C).X is Option<i64>");
+        Assert.Equal("2*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(A1cC1, "Application"));
+    }
 }

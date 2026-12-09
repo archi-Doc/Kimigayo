@@ -177,7 +177,10 @@ public sealed class MirInitTest
         const string Pair = "func see(p: (string, i32)) => ()\nfunc f()\n    var pair: (string, i32) = (\"Alice\", 30)\n    let name = pair.0@move\n" +
             "    let age = pair.1\n";
         Assert.Empty(Problems(Pair + "    pair.0 = \"Bob\"\n    see(pair)\n"));
-        Assert.Equal(["MovedPlace_Kd see(pair) 1"], Problems(Pair + "    see(pair)\n"));
+
+        // At the Place `pair`, which the call's absent `@move` names (TransferRequired_Kd at it): it rests on the failed call, an Error
+        // under it (PLAN G1895; O-683 (a), the owner's decision (OE-313); before it, at the call `see(pair)`).
+        Assert.Equal(["MovedPlace_Kd pair 1"], Problems(Pair + "    see(pair)\n"));
     }
 
     // SPEC 13.5.3, 15.1.1-15.1.3 (PLAN G228): `@move` marks a Copy-typed part Moved like any part: a read, a second Move or a whole use
@@ -1651,6 +1654,29 @@ public sealed class MirInitTest
     public void ARejectedWriteKeepsItsWrite(string source, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
 
+    // SPEC 8.3.3, 13.7.1, 15.1.1, 15.1.2, 23.1.1 (DECISIONS R5-M195, R7-M269): a write whose value's fit rests on Pq's limit is the
+    // undecided placement its decided twin above is, its Right the Error, so its target is located and written whatever its form or its
+    // Right: the write initializes an uninitialized local whole, a function's name as its Right too, reinitializes a moved element and
+    // calls a Property's setter; a part write into a never-constructed local is still reported at the write; and, as for the decided twin,
+    // the Right's move is not built, so a later Move of it is not reported (fail-before, the write an Error statement: the uninitialized
+    // local named as a read, UninitializedPlace_Kd at the write and the later use; InternalInvariant_Kd at the setter; the later Move
+    // reported; the other rows pass before and after, the last a function's name as the Right).
+    [Theory]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8\n    w = x@move\n    return w\n", "")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: T.(Pq).Up\n    w = g\n    let v = w@move\n    return 0\n", "")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: (S, u8) = (S.init(), 0)\n    let t = w.0@move\n    w.0 = x@move\n    let all = w@move\n    return 0\n", "")]
+    [InlineData(
+        "u8\n    T is Pq\n    let z: u8 = y@move\n    var s = G.init()\n    s.level = x@move\n    return s.level\nstruct G\n    public var level: u8 = 0\n" +
+        "        get() -> u8\n            return storage\n        set(value: u8) -> ()\n            storage = value\n    public init() => ()\n",
+        "")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var s: S\n    s.a = x@move\n    return 0\n", "UninitializedPlace_Kd s.a = x@move 1")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    let v = x@move\n    return v\n", "")]
+    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: T.(Pq).Up = x@move\n    w = g\n    return 0\n", "")]
+    public void ARestedWriteWritesItsTarget(string source, string expected)
+        => Assert.Equal(
+            expected.Length == 0 ? [] : expected.Split(" | "),
+            Problems(HirFormsTest.Pq + source + "struct S\n    public var a: u8 = 0\n    public init() => ()\nfunc g() -> u8 => 0\n"));
+
     // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target keeps its write (steps 1, 2 and
     // 4), only its computed value derived: its target's operands are evaluated, so a move there is a later use's MovedPlace_Kd, as the
     // `=` row above has, and an uninitialized index is reported at its own node. Guards: each passes before and after (an update made one
@@ -1702,7 +1728,9 @@ public sealed class MirInitTest
     [InlineData("func f() -> i32\n    var x: i32\n    if x == missing => return 1\n    return 0\n", "UninitializedPlace_Kd x 1")]
     [InlineData("func f() -> i32\n    var x: i32\n    if x == 1 => return 1\n    return 0\n", "UninitializedPlace_Kd x == 1 1")]
     [InlineData("func use(s: string) -> i32 => 0\nfunc f() -> i32\n    var s = \"a\"\n    let t = use(s@move)\n    return missing(s)\n", "MovedPlace_Kd missing(s) 1")]
-    [InlineData("func use(s: string) -> i32 => 0\nfunc f() -> i32\n    var s = \"a\"\n    let t = use(s@move)\n    return use(s)\n", "MovedPlace_Kd use(s) 1")]
+    [InlineData(
+        "func use(s: string) -> i32 => 0\nfunc f() -> i32\n    var s = \"a\"\n    let t = use(s@move)\n    return use(s)\n",
+        "MovedPlace_Kd s 1")] // At the Place the failed call's absent `@move` names (PLAN G1895; O-683 (a), the owner's decision (OE-313); before it, at `use(s)`).
     [InlineData(
         "func f(c: bool) -> i32\n    var x: i32\n    let v = if c => missing else => x\n    return 0\n",
         "UninitializedPlace_Kd x 1")] // At x: the join is typed by x (G103 C; fail-before: the site, the let, G121's record selection; DECISIONS Q13).

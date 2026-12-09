@@ -284,7 +284,7 @@ public sealed partial class Binding
     private (BoundConstraint Proposition, BindingScope Scope, bool Derivation) JudgedCapabilityKey(BoundConstraint asked, BindingScope scope)
     {
         var judged = this.NormalizeProofConstraint(asked, scope, out _);
-        return this.CapabilityKey(this.MemberOf(judged.Subject!, scope, out _), judged.Contract!, scope, derivation: false);
+        return this.CapabilityKey(this.MemberOf(judged.Subject!, scope, out _, out _), judged.Contract!, scope, derivation: false);
     }
 
     // The one key of capability works: the judged subject (its class's Member) and the intrinsic Contract in the view.
@@ -302,7 +302,7 @@ public sealed partial class Binding
             return contexts.Invalid ? ConstraintProof.Error : ConstraintProof.Unknown;
         }
 
-        type = this.MemberOf(type, scope, out _); // R7-C2c2 c2-4 (design R1.1): the capability judge's subject is its class's Member
+        type = this.MemberOf(type, scope, out _, out _); // R7-C2c2 c2-4 (design R1.1): the capability judge's subject is its class's Member
 
         if (!this.capabilitiesReady)
         {

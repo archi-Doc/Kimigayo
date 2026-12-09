@@ -75,13 +75,17 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     // SPEC 8.6.1, 8.6.3, 23.1.2 (G1141-B2): a duplicated conformance's first declaration is verified and reports its own failed
     // requirements; its later declarations are the group's (DuplicateBinding_Kd). The first is the group's earliest, so a conditional
     // declaration before the unconditional pair is it (dfirst-a) as well as an unconditional one (dfirst-b); `Self is C and C` declares
-    // (S, C) twice in one clause, verified once (conj-self); and with `contract C: A`, the first `Self is A` and C's own path of A at
-    // `Self is C` each report the missing `a`, which replaces InvalidConstraint_Kd at `Self is C`, a record resting on the duplicate
-    // (f1b). Each missing requirement was lost (Q13 class 4: independent records regained).
+    // (S, C) twice in one clause, verified once (conj-self); `Self is K<i32> and K<i32>` is that duplicate for a generic reference
+    // (conj-gen); with `contract D: C0`, `Self is D and C0` is one conformance, a redundant explicit one (conj-refine, valid); and with
+    // `contract C: A`, the first `Self is A` and C's own path of A at `Self is C` each report the missing `a`, which replaces
+    // InvalidConstraint_Kd at `Self is C`, a record resting on the duplicate (f1b). Each missing requirement was lost (Q13 class 4:
+    // independent records regained).
     [Theory]
     [InlineData("dfirst-a", ContractC + "contract P\n    func p(self: ref/Self) -> i32\nstruct W<T>\n    Self is C when T is P\n    Self is C\n    Self is C\n", "MissingContractImplementation_Kd 6:5 Self is C,  | DuplicateBinding_Kd 7:5 Self is C, first declaration | DuplicateBinding_Kd 8:5 Self is C, first declaration")]
     [InlineData("dfirst-b", ContractC + "contract P\n    func p(self: ref/Self) -> i32\nstruct W<T>\n    Self is C\n    Self is C when T is P\n    Self is C\n", "MissingContractImplementation_Kd 6:5 Self is C,  | DuplicateBinding_Kd 7:5 Self is C, first declaration | DuplicateBinding_Kd 8:5 Self is C, first declaration")]
     [InlineData("conj-self", ContractC + "struct S\n    Self is C and C\n", "DuplicateBinding_Kd 4:5 Self is C and C | MissingContractImplementation_Kd 4:5 Self is C and C, ")]
+    [InlineData("conj-gen", "contract K<E>\nstruct S\n    Self is K<i32> and K<i32>\n", "DuplicateBinding_Kd 3:5 Self is K<i32> and K<i32>")]
+    [InlineData("conj-refine", "contract C0\ncontract D: C0\nstruct S\n    Self is D and C0\n", "")]
     [InlineData("f1b", "contract A\n    func a(self: ref/Self) -> i32\ncontract C: A\nstruct S\n    Self is A\n    Self is A\n    Self is C\n", "MissingContractImplementation_Kd 5:5 Self is A,  | DuplicateBinding_Kd 6:5 Self is A, first declaration | MissingContractImplementation_Kd 7:5 Self is C, ")]
     public void ADuplicatedConformancesFirstDeclarationReportsItsOwnRequirements(string form, string program, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "public func main() => ()\n"))}");

@@ -7,7 +7,8 @@ namespace Kimi.Compiler;
 
 // Binding.TypeIdentity: SPEC 8.2.3's Type identity of a scope's view, the one identity judge (R7-C3a).
 // - Responsibility: a view's identity classes (Binding.TypeIdentity.Classes): every available identity premise applied and the Types
-//   of the chain's written projection facts seeded as nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
+//   of the chain's written projection facts and a head scope's Types (ConstraintEnvironment.HeadTypes; O-639 (e) A1a r1.5) seeded as
+//   nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
 //   under decomposition and congruence (a node keyed by its head, compared attributes and components' class ids); a class's state One,
 //   Unsupported, Unproven, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
 //   rule (Origins: OriginDeclaration's `==`, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
@@ -19,13 +20,18 @@ namespace Kimi.Compiler;
 //   record per error group at its last own premise clause and a supplied group at its supplier (R7-C3 C3d), by one recorder, the
 //   validation step over its own reading (RecordIdentityPremiseError, e2-7 R3.2);
 //   the identity proposition's Proven (IdentityProven; two complete Types by SameCompleteType, Binding.TypeIdentity.Complete, R7-C3
-//   C3c); the class domain, where a view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in
+//   C3c), and in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading (HeadIdentityReading), both
+//   over the head's one table read (HeadClasses; O-639 (e) A1a); the class domain, where a view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in
 //   the chain, R7-M248); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
-//   readers closed to the intakes of the judgments over identical Types).
+//   readers closed to the intakes of the judgments over identical Types); the binding grounds per (node, instance) and, in an
+//   inference's view, RS (the resting projection nodes, RestingPass), with the internal readers 8.9.1's unifier and the gate's Rests
+//   read (ClassOf, ConstructedMember, TypeOf, RestingClass; O-639 (e) A1c, R7-M271).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
-//   Completion), and its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248); the Origin declarations'
-//   relations and completion; the pairs' admitted sets.
+//   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248) and a head scope's Types; the Origin declarations'
+//   relations and completion; the pairs' admitted sets; the images ContractTypes' Member arm answered unresolved on a head's premise
+//   error (contractRests), which IdentityPremiseErrorRead reads as a failed input, or past PremiseClosureLimit, which CloseAsked reads as
+//   Limited (O-639 (e) A2; DECISIONS R7-M271).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
 //   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though
@@ -42,7 +48,8 @@ namespace Kimi.Compiler;
 //   Refuted, SPEC 8.2.3's Refuted read by the one table their premise meets read, Meet; an abstract Type by proper parts, up to
 //   structure; a conformance's instance in the conforming Type's terms, the required side in the scope's), which the Contract
 //   judge's paths and the Callable judge's signature read before they refute (PLAN G866).
-// - Invariants: the classes are a function of the premise set and the seeds (union by the smaller index, states from the round that
+// - Invariants: the classes are a function of the premise set and the seeds and, in an inference's view, RS and the held agreements
+//   read under the request's hold (union by the smaller index, states from the round that
 //   joins nothing; a node a binding ground adds records its least derivation, Derive, so the closure limit reads no premise or round
 //   order, R7-M248); one finality rule per class (final unless a meet rests on an Origin "no" while a declaration it read is not complete or the
 //   premise environment cannot be rented); a reading reads one table, R(A) over its asked closures (e2-7 R3.1), and only a Final
@@ -51,7 +58,10 @@ namespace Kimi.Compiler;
 //   reads times the view's premise nodes (the reads include the premise clauses' own, so it is quadratic in the premises and linear
 //   in the uses); warm 0 B (pooled tables).
 // - Prohibitions: no premise is withheld, ranked or chosen by order, and no mode parameter; no judgment inside the closure but the
-//   attribute domains', which read no identity; an erroneous class proves nothing and makes its declaration's context no failed one.
+//   attribute domains', which read no identity, and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
+//   the reader's hold, another scope's table; R7-M271), and an inherited rival's eligibility (HeadMatch's VerifyConformance: its held
+//   entry, or its verification, whose tables are other scopes' and a re-entered build of which answers nothing, ClassesOf; O-639 (e)
+//   A1e); an erroneous class proves nothing and makes its declaration's context no failed one.
 public sealed partial class Binding
 {
     // e2-7 (R3.1, R3.4): per view scope, the base table T(G ∪ U) (a reading with no closure, ReadingOf) and T(G) (a closure's first
@@ -71,6 +81,7 @@ public sealed partial class Binding
     private readonly Stack<IdentityClasses> identityPool = new();
     private readonly List<IdentityClasses> identityLent = new();
     private readonly List<IdentityRow> identityRows = new(); // the readings' rows while their tables are built, a stack of ranges
+    private readonly List<BoundType> identitySeeds = new(); // a reading's seeds while its table is built (AddViewSeeds), a stack of ranges
 
     // e2-7 (SPEC 8.2.3, 8.3.3 Limits; G1406-11 C2, G1406-16 B1, C2): the publication's closed roots (ContractSolver's CloseRoot), each
     // closed part filed by FileClosure under its view scope and the part as asked: its closure (IdentityClosure), a Limited one as a
@@ -199,8 +210,9 @@ public sealed partial class Binding
     // e2-7 (SPEC 8.2.3, 8.3.3 Limits; R3.1, G1406-16 C1): the table a reading of the Types `asked` (its X) reads in the view `scope`,
     // and its Completion: R(A) (ReadingOf), A the closures of X's dependent abstract parts, closed at the request boundary (no request
     // open, no walk, no table build: CloseAsked, ContractSolver's CloseRoot). Inside a request, a walk or a build A is empty, so the
-    // reading is the base table T(G ∪ U): it reads no closure another reader filed. Its Limited bit is the reading's own limit, read by
-    // its judge alone (ReadIdentityLimit). A re-entered build answers nothing (Provisional).
+    // reading is the base table T(G ∪ U): it reads no closure another reader filed. Its Limited bit is the reading's own limit (a closure
+    // of A past the bound, or an asked part ContractTypes answered past the limit, CloseAsked), read by its judge alone (ReadIdentityLimit).
+    // A re-entered build answers nothing (Provisional).
     private IdentityClasses? ClassesOf(BindingScope scope, ReadOnlySpan<BoundType?> asked, out Completion completion)
     {
         var (start, serial) = (this.identityAsked.Count, SerialOf(scope));
@@ -220,7 +232,9 @@ public sealed partial class Binding
     // class in G, so it reads the key's closure, closed under `serial` if the key has none (ContractSolver's CloseRoot, which files it),
     // and is filed under it with no pair row (`part is key` is G's own identity, which every reading's table joins). Appended to
     // identityAsked from `start`, each once, are those holding rows of a reading (a later round's pair row or E, G1406-16 B1); a closure
-    // with neither (a prefix closure) gives the reading its Limited bit alone. Returns whether one is Limited.
+    // with neither (a prefix closure) gives the reading its Limited bit alone. Returns whether one is Limited, or a part is an image
+    // ContractTypes answered unresolved past PremiseClosureLimit in the view (contractRests' limit arm; SPEC 8.3.3: a judgment over it depends
+    // on the analysis that reached the limit; O-639 (e) A2, DECISIONS R7-M271).
     private bool CloseAsked(BindingScope scope, int serial, ReadOnlySpan<BoundType?> asked, int start)
     {
         var parts = this.identityParts.Count;
@@ -238,6 +252,7 @@ public sealed partial class Binding
                 continue; // a composite the walk met (AddAbstractParts), no part of A(X)
             }
 
+            limited |= this.contractRests.Count != 0 && this.contractRests.TryGetValue((part, scope), out var rest) && rest is null;
             if (!this.identityRoots.TryGetValue((scope, part), out var closure))
             {
                 var key = this.ClassKey(part, this.GroundsOf(scope, serial) ?? throw new InvalidOperationException("T(G) re-entered at the request boundary (InternalInvariant; e2-7)."));
@@ -420,8 +435,9 @@ public sealed partial class Binding
 
     // e2-7 (R3.1; G1406-16 B1), the one keep step of a reading's table: R(A) = ClassesOver(G ∪ U ∪ the rows of A's closures, each pair
     // row and E), A the closures appended to identityAsked from `start` (CloseAsked), marked Limited when `limited` (a closure of A is).
-    // It is keyed by (`serial`, A, the Limited bit), a function of (G, A, U), so the order of readers changes no reading; the key with
-    // no closure and the bit clear is the base table T(G ∪ U), one per view scope. The key is scanned among the scope's readings alone
+    // A head's cut table is read with the Limited bit (HeadClasses). It is keyed by (`serial`, A, the Limited bit), a function of (G, A,
+    // U), so the order of readers changes no reading; the key with no closure and the bit clear is the base table T(G ∪ U), one per view
+    // scope. The key is scanned among the scope's readings alone
     // (identityReadingHeads' chain; G1406-18 N1). Each key's table is rebuilt in place at its next read unless a build is nested in
     // another (a reader may hold it), and memoized only when Final and the serial is unchanged across its build (Keeps). A re-entered
     // build answers nothing (Provisional).
@@ -454,7 +470,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var rows = this.identityRows.Count;
+        var (rows, seeds) = (this.identityRows.Count, this.identitySeeds.Count);
         try
         {
             var classes = kept.Classes is { } reused && this.identityBuilding.Count == 1 ? reused : this.RentClasses();
@@ -472,7 +488,7 @@ public sealed partial class Binding
             }
 
             this.AddViewSeeds(scope);
-            this.ClassesOver(classes, scope, this.identityRows, rows);
+            this.ClassesOver(classes, scope, this.identityRows, rows, seeds);
             if (limited)
             {
                 classes.MarkLimited();
@@ -502,6 +518,7 @@ public sealed partial class Binding
         finally
         {
             this.identityRows.RemoveRange(rows, this.identityRows.Count - rows);
+            this.identitySeeds.RemoveRange(seeds, this.identitySeeds.Count - seeds);
             this.identityBuilding.Remove(scope);
         }
     }
@@ -531,14 +548,19 @@ public sealed partial class Binding
 
     // The identity limit (SPEC 8.3.3, 23.1.1; DECISIONS R7-M38, BU-22; G1406-64). Owner: Binding.TypeIdentity, over Proofs' RefuseProof.
     // Input: the reading a judgment's own answer read (the IdentityClasses of IdentityRead, FirstRows, PremiseRows or
-    // SearchAssociated.Classes). Output: false, and nothing, unless the reading is Limited; then true, and the declaration's one refusal
-    // reached at `node` (RefuseProof; `node` rests on it where the refusal's node is another, rule W). Callers: a judgment's record
-    // writer, where its own answer is Refuted, Unknown or a miss (none, several), before its decided record, which it then omits
-    // (RecordTypeMismatch's form); in the proof channel the judge itself with no node, whose answer joins as L and settles as R7-M38 says.
+    // SearchAssociated.Classes), Limited also where an asked part is an image ContractTypes' closed read left unresolved past
+    // PremiseClosureLimit (CloseAsked; its refusal the same one). Output: false, and nothing, unless the reading is Limited; then true,
+    // and the declaration's one refusal reached at `node` (RefuseProof; `node` rests on it where the refusal's node is another, rule W).
+    // Callers: a judgment's record writer, where its own answer is Refuted, Unknown or a miss (none, several), before its decided record,
+    // which it then omits (RecordTypeMismatch's form); in the proof channel the judge itself with no node, whose answer joins as L and
+    // settles as R7-M38 says; a requirement's own judge outside a proof (ContractAgreement's KeyRefused, O-639 (e) OE-189) with no node and
+    // no frame open, so the refusal settles at once at the declaration as that requirement's record, which keeps its context (RefusedAt),
+    // and the requirement's record writers rest their nodes by the first form where their answer reads it.
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
     // Limited reading stands. Prohibited: a reader or search step refusing (FirstRows, PremiseRows, TryCallable, RequirementMember,
     // FindAssociated), except the retention verdict's one, HandedSignatures' in-pass refusal over a cut walk (G1406-65 11b; the
-    // contract carries the cut as a part past the bound, G1406-70); a choice between valid alternatives
+    // contract carries the cut as a part past the bound, G1406-70), and ContractTypeCore's Member arm over a closed table whose own-selection
+    // read passed PremiseClosureLimit (RefuseProof at the query's scope; the owner's O-652 (a)); a choice between valid alternatives
     // refusing (its later verdict refuses); a Language record beside the refusal for the same answer. ArchitectureRulesTest's "Callers
     // of the identity limit" lists every caller.
     private bool ReadIdentityLimit(Koto? node, BindingScope scope, IdentityClasses? classes)
@@ -577,7 +599,7 @@ public sealed partial class Binding
 
         try
         {
-            return this.ClassesOver(this.identityExtended ??= new IdentityClasses(this), scope, rows, 0);
+            return this.ClassesOver(this.identityExtended ??= new IdentityClasses(this), scope, rows, 0, this.identitySeeds.Count);
         }
         finally
         {
@@ -605,7 +627,7 @@ public sealed partial class Binding
         try
         {
             var outer = this.SetAsideLimit();
-            var classes = this.ClassesOver(kept.Classes is { } reused && this.identityBuilding.Count == 1 ? reused : this.RentClasses(), scope, this.identityRows, this.identityRows.Count);
+            var classes = this.ClassesOver(kept.Classes is { } reused && this.identityBuilding.Count == 1 ? reused : this.RentClasses(), scope, this.identityRows, this.identityRows.Count, this.identitySeeds.Count);
             var limit = this.TakeOwnLimit(outer);
             this.identityGrounds[scope] = (classes.Final && Keeps(scope, serial) ? serial : -1, classes, limit);
             return classes;
@@ -618,14 +640,14 @@ public sealed partial class Binding
 
     // The one identity table builder (SPEC 8.2.3; e2-7's T(G ∪ rows)): `classes` opened for `scope`, its premises the declaration's
     // grounds (each declared identity fact of the chain, ConstraintEnvironment.DeclaredIdentityFacts; no other fact is walked: C-e) and
-    // `rows` from `start`, each read by its Source (IdentityRow), then closed; its nodes are counted in IdentityClassWork. Input
-    // invariant: rows that are identity facts of the chain come first and are all of them, in the chain's order (innermost scope first,
-    // each environment in its order), as AddViewRows gives them (a view's seeds, AddViewSeeds, follow every premise row: R7-M248); then
-    // the grounds are among those rows, and are not walked again. So a ground
+    // `rows` from `start`, each read by its Source (IdentityRow), then the reading's seeds (identitySeeds from `seeds`), then closed; its
+    // nodes are counted in IdentityClassWork. Input invariant: rows that are identity facts of the chain come first and are all of them,
+    // in the chain's order (innermost scope first, each environment in its order), as AddViewRows gives them (a view's seeds,
+    // AddViewSeeds, follow every premise row: R7-M248); then the grounds are among those rows, and are not walked again. So a ground
     // is applied once, and a table is built in its premises' order, which Members' index order and the premise error's groups read.
     // The caller holds the re-entry guard (identityBuilding) and owns the table; no mode: what a table holds beyond the grounds is its
-    // rows.
-    private IdentityClasses ClassesOver(IdentityClasses classes, BindingScope scope, List<IdentityRow> rows, int start)
+    // rows and its seeds.
+    private IdentityClasses ClassesOver(IdentityClasses classes, BindingScope scope, List<IdentityRow> rows, int start, int seeds)
     {
         classes.Open(scope);
         var grounds = start == rows.Count || rows[start].Environment is null ? scope : null; // the chain's facts as rows hold the grounds
@@ -655,6 +677,13 @@ public sealed partial class Binding
             }
         }
 
+        // R7-M248: the reading's seeds (AddViewSeeds) after every premise row, nodes that join nothing; a nested build reads and removes
+        // its own range past these before it returns, as with rows.
+        for (var s = seeds; s < this.identitySeeds.Count; s++)
+        {
+            classes.Seed(this.identitySeeds[s]);
+        }
+
         classes.Close();
         this.IdentityClassWork += classes.Work;
         return classes;
@@ -681,40 +710,44 @@ public sealed partial class Binding
     }
 
     // R7-M248 (SPEC 8.2.3: identity holds "inside any Type (a projection's subject and Contract arguments included)"): each written fact
-    // of the view's chain (DirectFacts) with an associated projection that is no identity premise, a row whose Types its table seeds
-    // (ApplyIdentityPremise), after every premise row. A supplied fact is no seed: a Contract's clause, bound or refinement instantiated
-    // at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is O-639 (e) A3's. A seed
-    // reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the validation step reads
-    // this table before it judges the facts). Appended to identityRows; the caller removes its range.
+    // of the view's chain (DirectFacts) with an associated projection that is no identity premise gives the Types its table seeds
+    // (IdentityClasses.SeedTypes), after every premise row (ClassesOver). A supplied fact is no seed: a Contract's clause, bound or
+    // refinement instantiated at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is
+    // O-639 (e) U5's. A seed reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the
+    // validation step reads this table before it judges the facts) and no availability (a seed asserts nothing). Each environment then
+    // gives its head Types (ConstraintEnvironment.HeadTypes, O-639 (e) A1a r1.5: a joint head scope's or a Type head's, written by their builders,
+    // JointHeadScope and TypeHeadScope).
+    // Appended to identitySeeds; the caller removes its range.
     private void AddViewSeeds(BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
         {
-            if (current.Constraints is not { HasAssociatedProjection: true } environment)
+            if (current.Constraints is not { } environment)
             {
                 continue;
             }
 
-            foreach (var fact in environment.DirectFacts)
+            if (environment.HasAssociatedProjection)
             {
-                if (fact is { HasAssociatedProjection: true, Kind: not ConstraintKind.TypeIdentity })
+                foreach (var fact in environment.DirectFacts)
                 {
-                    this.identityRows.Add(new(fact, environment, null, null, default));
+                    if (fact is { HasAssociatedProjection: true, Kind: not ConstraintKind.TypeIdentity })
+                    {
+                        IdentityClasses.SeedTypes(fact, this.identitySeeds);
+                    }
                 }
+            }
+
+            if (environment.HeadTypes is { } types)
+            {
+                this.identitySeeds.AddRange(types);
             }
         }
     }
 
-    // One fact of an environment into a table: an available identity premise joins its sides; R7-M248: a row that is no identity premise
-    // seeds its Types (IdentityClasses.Seed); it reads no availability (a seed asserts nothing).
+    // One identity premise of an environment into a table: an available one joins its sides.
     private void ApplyIdentityPremise(IdentityClasses classes, ConstraintEnvironment environment, BoundConstraint fact)
     {
-        if (fact.Kind != ConstraintKind.TypeIdentity)
-        {
-            classes.Seed(fact);
-            return;
-        }
-
         if (fact is not { Subject: { } subject, RequiredType: { } required })
         {
             return;
@@ -751,16 +784,15 @@ public sealed partial class Binding
     private bool IdentityProven(BoundType a, BoundType b, BindingScope scope, out IdentityClasses? read)
     {
         read = null;
-        if (this.SameCompleteType(a, b))
-        {
-            return true;
-        }
+        return this.SameCompleteType(a, b) || (HasTypeIdentity(scope) && this.ClassesOf(scope, [a, b], out _) is { } classes && this.ClassesProven(a, b, scope, classes, out read));
+    }
 
-        if (!HasTypeIdentity(scope) || this.ClassesOf(scope, [a, b], out _) is not { } classes)
-        {
-            return false;
-        }
-
+    // The verdict of `classes`, its caller's table over `a` and `b` in `scope` (ClassesOf), on `a is b`: Same (a class in state One);
+    // where they leave it unproven, the premise error's read and the reading for the limit (IdentityRead). Each caller answers a
+    // re-entered build itself (IdentityProven: nothing; HeadIdentityProven: InternalInvariant, HeadClasses).
+    private bool ClassesProven(BoundType a, BoundType b, BindingScope scope, IdentityClasses classes, out IdentityClasses? read)
+    {
+        read = null;
         if (classes.Same(a, b))
         {
             return true;
@@ -769,6 +801,62 @@ public sealed partial class Binding
         this.ReadIdentityPremiseError(scope, a, b);
         read = this.IdentityRead(scope, a, b, classes);
         return false;
+    }
+
+    // SPEC 8.2.3 (revised (4): a head scope's Types; grounds), 8.5.5, 8.9.2 (14b) (O-639 (e) A1a; DECISIONS R7-M272): `a is b` in a head
+    // scope (HeadScope, JointHeadScope), the Types as stored (written): one complete Type, or one class of the head scope's classes, whose
+    // nodes are its premises' Types and its Types (r1.5: ConstraintEnvironment.HeadTypes; a joint head's are the pair's bindings and its
+    // connective atoms' Types), and whose grounds are its identity premises, the bindings SelectedBindings gives its projection nodes and,
+    // through its Owner, D's `origin` relations. No premise gate: a head's Types are not normalized, so a selected binding or an Origin
+    // relation joins two Types in a head with no identity premise; the table is read only where the two are not one complete Type. `read`
+    // is the answer's reading for the limit: AssociatedTypesAgree's record writer passes it to ReadIdentityLimit; SameEvidence answers
+    // Unknown over a Limited one, which DecideAtLimit decides as the component's InferenceStates record (PLAN G1887). Readers:
+    // ContractAgreement's AssociatedTypesAgree and AssociatedInference's SameEvidence (O-639 (e) AD); its verdict over a caller's table,
+    // ClassesProven, also ContractAgreement's ReferencesRelate (O-639 (e) A1b).
+    private bool HeadIdentityProven(BoundType a, BoundType b, BindingScope head, out IdentityClasses? read)
+    {
+        read = null;
+        return this.SameCompleteType(a, b) || this.ClassesProven(a, b, head, this.HeadClasses(head, [a, b]), out read);
+    }
+
+    // The table a head scope's reading reads: ClassesOf over `asked` (a comparison's two Types, an identity atom's two Types, or none for
+    // the base table); asking makes no node (r1.5): the asked Types are nodes because they are the head's Types (HeadTypes, seeded in
+    // every reading of the view), so their projection nodes ground. A head scope has no validation step, so no declaration records a
+    // class its table cuts at the closure limit and no reading rests on one (IdentityPremiseErrorRead): such a table (Cut) is read as the
+    // head's Limited reading, ReadingOf's key with no closure and the Limited bit (SPEC 8.3.3 Limits; OE-114 item 2, OE-117 item 3 (5)): a
+    // table of its own, so the base reading the view's other readers share (ContractSolver's RowsRequest in AD's per-(path, key) heads) is never
+    // marked. So an answer left unproven over it is the declaration's refusal
+    // (ReadIdentityLimit: AssociatedTypesAgree's Unknown, the pair's Error) or SameEvidence's Unknown (DecideAtLimit's InferenceStates
+    // record at the component's least use, PLAN G1887), an atom reads Refuted there only where known heads differ
+    // (ClassesRefuted), and Proven answers and Conflict classes stand: the pair is compared, or the limit recorded. A re-entered build is a
+    // broken contract, never an answer: a build reaches no read of its own head scope: a nested evaluation reads another entry's (A1c's
+    // per-(pair, key) scopes; A1b's, AD's per C3, C4). Readers: HeadIdentityProven, HeadIdentityReading, ContractAgreement's HeadsNeverMeet
+    // and ReferencesRelate.
+    private IdentityClasses HeadClasses(BindingScope head, ReadOnlySpan<BoundType?> asked)
+    {
+        var classes = this.ClassesOf(head, asked, out _);
+        if (classes is { Cut: true, Limited: false })
+        {
+            classes = this.ReadingOf(head, SerialOf(head), this.identityAsked.Count, limited: true, out _); // A = ∅ in a head (no Contract premise)
+        }
+
+        return classes ?? throw new InvalidOperationException("A head scope's table re-entered its own build (InternalInvariant; O-639 (e)).");
+    }
+
+    // SPEC 8.3.2 (Concrete judgment, Exact assumption), 8.2.3 (O-639 (e) A1a): the identity atom `x is u` of a head premise read in
+    // `head`: Proven where the two are one (one complete Type, or Same in the table over both, HeadClasses), Refuted where that table
+    // refutes them (ClassesRefuted, IdentityRefuted's rule), else Unknown. No head in Conflict reaches it: HeadsNeverMeet exits on that
+    // base table first, and asking makes no node in a head. Reader: ContractAgreement's HeadReading, which combines the connectives over
+    // such atoms.
+    private ConstraintProof HeadIdentityReading(BoundType x, BoundType u, BindingScope head)
+    {
+        if (this.SameCompleteType(x, u))
+        {
+            return ConstraintProof.Proven;
+        }
+
+        var classes = this.HeadClasses(head, [x, u]);
+        return classes.Same(x, u) ? ConstraintProof.Proven : this.ClassesRefuted(classes, x, u) ? ConstraintProof.Refuted : ConstraintProof.Unknown;
     }
 
     // SPEC 8.2.3 (Refuted), 8.3.2 ("absence of proof is not enough"; "Unbound Types ... are never negative results"): whether two
@@ -785,8 +873,14 @@ public sealed partial class Binding
         var (left, right) = (this.ContractType(a, scope), this.ContractType(b, scope));
         var classes = this.ClassesOf(scope, [left, right], out _);
         read = this.IdentityRead(scope, left, right, classes);
-        return classes is not null && (!classes.Limited || IdentityClasses.Distinct(this.types, left, right)) && classes.Refuted(left, right);
+        return classes is not null && this.ClassesRefuted(classes, left, right);
     }
+
+    // The verdict of `classes`, a table over `a` and `b`, that the two are known to differ (IdentityClasses.Refuted), at a Limited reading
+    // only where known heads differ (IdentityClasses.Distinct: the answer reads no closure; SPEC 8.3.3, G1406-26 D1). The one copy of
+    // that rule; its readers are IdentityRefuted and HeadIdentityReading.
+    private bool ClassesRefuted(IdentityClasses classes, BoundType a, BoundType b)
+        => (!classes.Limited || IdentityClasses.Distinct(this.types, a, b)) && classes.Refuted(a, b);
 
     // SPEC 8.2.3 ("an abstract Type ... takes the form its binding, a completed projection or its admitted set fixes"): the members of a
     // Type's identity class in the view, appended to `into`; none without a premise or where the class is erroneous or provisional. The
@@ -1110,29 +1204,58 @@ public sealed partial class Binding
             }
         }
 
-        return producer?.Constraints!.Cause(producer.Owner);
+        return producer?.Constraints!.Cause(producer.Owner) ?? this.ContractRestRead(scope, a, b);
     }
 
-    // A judgment's read of an erroneous class (IdentityPremiseErrorRead) is its proof's limit.
+    // SPEC 8.8.2, 8.3.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M271): the failed input a judgment over `a` and `b` reads where a part of
+    // either is an image ContractTypes answered unresolved resting on a head's premise error (contractRests' clause arm): the first such
+    // part's cause, whose record the judgment rests on; none for a rest past the limit (CloseAsked's) or no such part.
+    private PremiseFailure? ContractRestRead(BindingScope scope, BoundType? a, BoundType? b)
+    {
+        if (this.contractRests.Count == 0)
+        {
+            return null;
+        }
+
+        var parts = this.identityParts.Count;
+        this.AddAbstractParts(a, parts);
+        this.AddAbstractParts(b, parts);
+        PremiseFailure? cause = null;
+        for (var p = parts; cause is null && p < this.identityParts.Count; p++)
+        {
+            cause = this.contractRests.GetValueOrDefault((this.identityParts[p], scope));
+        }
+
+        this.identityParts.RemoveRange(parts, this.identityParts.Count - parts);
+        return cause;
+    }
+
+    // A judgment's read of an erroneous class or failed input (IdentityPremiseErrorRead) is its proof's limit.
     private void ReadIdentityPremiseError(BindingScope scope, BoundType a, BoundType? b = null)
     {
-        if (this.identityRecorded.Count != 0 && this.IdentityPremiseErrorRead(scope, a, b) is { } failure)
+        if ((this.identityRecorded.Count != 0 || this.contractRests.Count != 0) && this.IdentityPremiseErrorRead(scope, a, b) is { } failure)
         {
             this.ScopeReads.Limit ??= failure;
         }
     }
 
-    // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: OriginDeclaration's `==` (one Origin substituted by the other) and the
-    // outlives judgment both ways (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's premises). A "no" is final once the
-    // declarations it read are complete and the premise environment can be rented; a "yes" only grows with the premises.
+    // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: the outlives judgment both ways (OriginOutlivesAt), so agreement is
+    // defined by the one-way rule, never a second copy of it.
     private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, Koto owner, ref bool provisional)
+        => this.OriginOutlivesAt(a, b, owner, ref provisional) && this.OriginOutlivesAt(b, a, owner, ref provisional);
+
+    // One way of OriginsAgree (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): OriginDeclaration's `==` (one
+    // Origin substituted by the other), then the outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's
+    // premises) at `owner`. A "no" is final once the declarations it read are complete and the premise environment can be rented; a
+    // "yes" only grows with the premises.
+    private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
     {
-        if (ReferenceEquals(a, b))
+        if (ReferenceEquals(longer, shorter))
         {
             return true;
         }
 
-        if (a is null || b is null)
+        if (longer is null || shorter is null)
         {
             return false;
         }
@@ -1148,11 +1271,11 @@ public sealed partial class Binding
             incomplete |= !declaration.Completed;
             if (declaration.Resolves)
             {
-                (a, b) = (declaration.Substitution(a) ?? a, declaration.Substitution(b) ?? b);
+                (longer, shorter) = (declaration.Substitution(longer) ?? longer, declaration.Substitution(shorter) ?? shorter);
             }
         }
 
-        if (ReferenceEquals(a, b))
+        if (ReferenceEquals(longer, shorter))
         {
             return true;
         }
@@ -1163,8 +1286,8 @@ public sealed partial class Binding
             return false;
         }
 
-        var agree = this.EntailsOrigin(a, b, owner, this.formingBody, default, 0) && this.EntailsOrigin(b, a, owner, this.formingBody, default, 0);
-        provisional |= !agree && incomplete;
-        return agree;
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, 0);
+        provisional |= !holds && incomplete;
+        return holds;
     }
 }
