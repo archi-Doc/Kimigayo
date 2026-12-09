@@ -175,7 +175,7 @@ public sealed partial class Binding
 
         var subject = projection.Components[0];
         var qualifier = projection.Components.Count == 2 ? projection.Components[1] : null;
-        var resolved = this.ResolveAssociated(subject, projection.Symbol!, scope, site, qualifier);
+        var resolved = this.ResolveAssociated(projection, scope, site);
         completion = Meet(completion, resolved.Completion);
         if (resolved.Type is not { } binding)
         {
@@ -294,6 +294,7 @@ public sealed partial class Binding
         (this.gateReads, this.walkReads) = outer; // each path's MatchHead set its own walk
         var rests = restingPaths > 0 && open == 0;
         var start = this.bindingScratch.Count;
+        var blocked = false;
         for (var i = first; i < end; i++)
         {
             // The path's identity of `associated` named by the path's own reference (ReferenceEquals decides; the head already matched the
@@ -316,15 +317,23 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.InstanceRow(start, instance) < 0 && !this.Blocked(first, end, i, kinds, selected, ref pending))
+            if (this.InstanceRow(start, instance) >= 0)
             {
-                this.bindingScratch.Add(new(path, selected, formed, instance)); // the distinct instances (interned: equal instances are one object)
+                continue;
             }
+
+            if (this.Blocked(first, end, i, kinds, selected, ref pending))
+            {
+                blocked = true;
+                continue;
+            }
+
+            this.bindingScratch.Add(new(path, selected, formed, instance)); // the distinct instances (interned: equal instances are one object)
         }
 
         this.pathReads.RemoveRange(kinds + first, end - first);
         paths.RemoveRange(first, end - first);
-        return read with { Rests = rests, Pending = pending, Limited = limited, Error = error };
+        return read with { Rests = rests, Pending = pending, Limited = limited, Error = error, Blocked = blocked };
     }
 
     // An own selection outside any read (O-639 (e) A2): BindingGrounds' and TestRests' gate for their node (asker n), and ContractTypeCore's Member
@@ -1165,8 +1174,10 @@ public sealed partial class Binding
     // deferred binding, whose retained obligation the written site's formation proves after the conformance holds. A binding chosen
     // without a Proven route is Deferred, except at a receiver holding a value inference has not determined (PendingReceiver; PLAN
     // G1792, until O-639 (e) A4): there an unproven route gives no Type and the outcome is Undecided.
-    private ProjectionOutcome ResolveAssociated(BoundType receiver, BindingSymbol associated, BindingScope scope, QuerySite site, BoundType? qualifier)
+    private ProjectionOutcome ResolveAssociated(BoundType projection, BindingScope scope, QuerySite site)
     {
+        var (receiver, associated) = (projection.Components[0], projection.Symbol!);
+        var qualifier = projection.Components.Count == 2 ? projection.Components[1] : null;
         var pending = this.AssociatedEvidencePending;
         var named = false;
         for (var current = scope; current is not null; current = current.Parent)
@@ -1244,8 +1255,40 @@ public sealed partial class Binding
             unproven = (binding, path, selected);
         }
 
-        return (available ?? (conflicting ? null : unproven)) is { } chosen ? new(chosen.Binding, receiver, false, chosen.Path, chosen.Identity, Completion.Provisional) { Deferred = available is null }
+        var chosen = available ?? (conflicting ? null : unproven);
+        if (chosen is not null && this.InferenceRequestOpen && this.RivalSelection(projection, scope) is { Blocked: true } rival)
+        {
+            return new(null, null, pending || rival.Pending, null, default, Completion.Provisional) { Undecided = undecided || rival.Rests };
+        }
+
+        return chosen is { } chosenRoute ? new(chosenRoute.Binding, receiver, false, chosenRoute.Path, chosenRoute.Identity, Completion.Provisional) { Deferred = available is null }
             : new(null, null, pending, failed?.Path, failed?.Identity ?? default, Completion.Provisional) { Held = heldRoute, Undecided = undecided, Failed = failed is not null };
+    }
+
+    // SPEC 8.2.3 Projections (revised (4)), 8.9.1 (O-639 (e) A4-1m): the gate's selection of `projection` in the reading scope's own table
+    // (ClassesOf: with an identity premise the table MemberOf reads; with none the view's base table), read by the route above only where
+    // the receiver's declaration has another identity of the projection's Contract declaration than the one SelectConformance's member
+    // names, a rival the route's paths do not read; else none. A selected row the gate blocks (a rival not proven to agree) leaves the
+    // route's binding unnamed.
+    [Transitional("R7", Reason = "The old route's rival read through the gate, until O-639 (e) A4-2 replaces the route by the gate's rows.")]
+    private OwnRead? RivalSelection(BoundType projection, BindingScope scope)
+    {
+        var receiver = projection.Components[0];
+        var identities = 0;
+        foreach (var identity in new SelectionMembers(this, receiver, projection.Symbol!.Scope.Owner.BoundSymbol!, null, receiver.Symbol!.Scope, QuerySite.Nested))
+        {
+            identities++;
+        }
+
+        if (identities < 2 || (HasTypeIdentity(scope) ? this.ClassesOf(scope, [receiver], out _) : this.ClassesOf(scope, [], out _)) is not { } classes)
+        {
+            return null;
+        }
+
+        var start = this.bindingScratch.Count;
+        var selection = this.OuterSelection(receiver, projection, classes, -1);
+        this.bindingScratch.RemoveRange(start, this.bindingScratch.Count - start);
+        return selection;
     }
 
     // SPEC 8.2.3, 8.6.1, 8.6.3, 8.3.3 Finality (R7-C2e2 e2-5b, e2-3b Revision 4): a path's conditions at a receiver, and whether the
@@ -1372,6 +1415,10 @@ public sealed partial class Binding
     // the reader's limit fact. Error: the clause of a head's premise error an Open verdict rests on (OpenOn), the reader's record to rest on.
     private readonly record struct OwnRead(int Parent, int Walk, IdentityClasses Classes, int Asker, BoundType Projection, BoundType Member, int Mark, int Start, int End, bool Rests, bool Pending, bool Cut, bool Limited, IsKoto? Error)
     {
+        // A selected path with an instance was blocked by a rival not proven to agree (Blocked), read by the route's RivalSelection only
+        // (O-639 (e) A4-1m).
+        internal bool Blocked { get; init; }
+
         // Whether this is a record of `projection` that the pass of the walk starting at `walk` made (walk copies included): the one test of
         // what that walk (BoundContracts' MeetRead, ReadInstance) and its path's Rests (ReadRests) read, so they read the same records whichever
         // reads were reused and whichever paths came first.
