@@ -361,6 +361,8 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1885 (O-639 (e) A1b's G<ovl-terms>):** closed by A3 cX ebec7f450 (the trunk's merge 728cbed25; D-1778), a1b-q-ovl R -> A.
 <a id="g1050"></a>
 - **G1050 (Front):** a binding selected by a Contract reference with Type arguments is an identity ground: references with Type arguments are selected by their heads (`SelectionMembers`, `MatchHead`), so a projection completed only through such a binding no longer stays as written; closed by O-639 (e) A3 c2 (c53b156dc; the trunk's merge 728cbed25; DECISIONS R7-M271; D-1778).
+<a id="g1895"></a>
+- **G1895 (Front):** a node resting on its declaration's limit refusal at another node is published as its decided twin is, so MIR no longer builds the misfit as valid (InternalInvariant_Kd): Binding.Rejected reads Binding's Invalid verdict; a rested let, return, if or match is an Error (the owner's O-684 (A)), a rested = its decided twin's undecided placement (O-686 (U), c5 44a8a8909), and a failed call's absent-spelling Place an Error under it (O-683 (a)); closed by O-639 (e) A2-L c1 (DECISIONS R7-M269, bb9bb30a3).
 
 ## Retired audit records
 
