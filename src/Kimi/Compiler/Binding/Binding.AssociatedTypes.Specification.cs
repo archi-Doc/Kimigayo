@@ -12,9 +12,11 @@ namespace Kimi.Compiler;
 // FormedBinding, HeadBinding, AssociatedInPath: Binding.AssociatedTypes) and the conformance tables.
 // Binding selection (SPEC 8.2.3 Projections as revised (4), 8.5.1, 8.6.1, 8.9.1, 8.9.2, 8.3.3 Finality, 13.3.3, 22.1; DECISIONS R7-M245,
 // R7-M<c>, R7-M74): SelectedBindings, the per-node gate: the bindings a projection on a constructed member denotes; ResolveAssociated's
-// by-declaration loop, which also proves path conditions, stays a second selection until O-639 (e) A4 makes ProjectionSpecification's
-// by-declaration route its reader. Readers: the identity table's binding grounds (BindingGrounds, each binding a ground of the projection
-// node, and its RS pass, RestingPass) and ContractTypeCore's Member specification (the first instance), each through OuterSelection.
+// by-declaration loop, which also proves path conditions, stays a second selection until O-639 (e) A4-2 makes ProjectionSpecification's
+// by-declaration route its reader; until then a binding it chooses inside an inference request is dropped where the gate blocks a rival
+// (RivalSelection, Transitional; A4-1m). Readers: the identity table's binding grounds (BindingGrounds, each binding a ground of the
+// projection node, and its RS pass, RestingPass), ContractTypeCore's Member specification (the first instance) and, until A4-2,
+// RivalSelection's veto (Blocked), each through OuterSelection.
 // - Responsibility: the rows of one selection by the projection's Contract declaration: a built-in row of the member, a head with no
 //   path and no rival (ImplTable.Builtin; its reference at the member, BuiltinReference; its binding, BuiltinBinding), else every path of
 //   every identity of the member's Type to that declaration (SelectionMembers by declaration: no judgment; O-639 (e) A3), each path's
@@ -34,7 +36,8 @@ namespace Kimi.Compiler;
 //   earlier row holds appends none), else why its binding has no Type; the record's Pending while a binding, its instance or an agreement read is incomplete or held, or an inherited
 //   rival's eligibility unpublished, and Rests when the projection itself rests (a selected binding held pending, or U-SPEC (4) (b)); its
 //   Limited: a head's Open verdict resting on an own-selection read past PremiseClosureLimit, the caller's limit fact; its Error: the
-//   clause of a head's premise error an Open verdict rests on (HeadError, SPEC 8.8.2), the record the caller's judgment rests on; the own-selection
+//   clause of a head's premise error an Open verdict rests on (HeadError, SPEC 8.8.2), the record the caller's judgment rests on; its
+//   Blocked: a selected path with an instance dropped by a rival, read by RivalSelection only (Transitional, A4-2); the own-selection
 //   reads the call made, which OuterSelection removes (ForgetReads) and a read's recursion copies.
 // - Invariants: a function of the declarations and the view; a path is selected only when its head selects it (an inherited one only
 //   once its eligibility is Proven, HeadMatch), and a built-in row only when its head does (MatchHead: the member, its reference); an
@@ -220,7 +223,7 @@ public sealed partial class Binding
             : this.ProjectionSpecification(projection, scope, site);
 
     // Binding selection (the file's header): the gate, answering into the selection's record (OwnRead: its member, projection, table and asker
-    // in; Rests, Pending and Limited out). `read.Classes`: the view's table (BindingGrounds' own, in its rounds; ContractTypeCore's, the one MemberOf
+    // in; Rests, Pending, Limited and Blocked out). `read.Classes`: the view's table (BindingGrounds' own, in its rounds; ContractTypeCore's, the one MemberOf
     // read), so exclusion always reads the view's identity. Pending: a fact read is not final (a binding or an agreement held or unpublished; a
     // refused instance): the caller's table is Provisional (W7). Rests: the projection itself rests (RS's base, a selected binding held pending in
     // this view, and U-SPEC (4) (b): a path rests and each path not excluded rests), read by the table's RS pass (TestRests) and by Rests
@@ -294,7 +297,7 @@ public sealed partial class Binding
         (this.gateReads, this.walkReads) = outer; // each path's MatchHead set its own walk
         var rests = restingPaths > 0 && open == 0;
         var start = this.bindingScratch.Count;
-        var blocked = false;
+        var blocked = false; // RivalSelection's veto input (Transitional, O-639 (e) A4-2)
         for (var i = first; i < end; i++)
         {
             // The path's identity of `associated` named by the path's own reference (ReferenceEquals decides; the head already matched the
@@ -1165,7 +1168,10 @@ public sealed partial class Binding
     // `qualifier` is the declaring Contract reference of the projection (SPEC 8.6.1); a bound reference of a Contract with Type
     // arguments selects that conformance, and a Contract without them has one conformance per Type. `pending`: a null result is not final
     // (as the path's ResolveAssociated); once the pass's evidence is complete, a Type without the conformance gives none. The paths whose
-    // conditions the receiver meets must agree (PathsAgree), else none. The path the binding comes from is returned with it, its Scope the
+    // conditions the receiver meets must agree (PathsAgree), else none. Inside an inference request, on a receiver whose declaration has two
+    // or more identities of the projection's Contract declaration, a chosen binding is dropped where the gate's selection in the reading
+    // scope's table blocks a rival (RivalSelection; O-639 (e) A4-1m, Transitional until A4-2): Pending, Undecided where the gate rests.
+    // The path the binding comes from is returned with it, its Scope the
     // conformance scope (SPEC 8.8.2, D + P) the binding was formed in, and the path's associated identity it binds, as the outcome's
     // Type (the binding in the subject declaration's terms), Path and Identity. W5: Complete when no chain path names the receiver and no
     // conformance is registered for it by declaration. SPEC 8.3.3 Finality, 8.6.3 (R7-C2e2 e2-3b Revision 4): in a requirement's
@@ -1256,6 +1262,7 @@ public sealed partial class Binding
         }
 
         var chosen = available ?? (conflicting ? null : unproven);
+        // A4-1m's veto (RivalSelection, Transitional until O-639 (e) A4-2): a chosen binding the gate blocks is no Type in a request.
         if (chosen is not null && this.InferenceRequestOpen && this.RivalSelection(projection, scope) is { Blocked: true } rival)
         {
             return new(null, null, pending || rival.Pending, null, default, Completion.Provisional) { Undecided = undecided || rival.Rests };
@@ -1274,12 +1281,7 @@ public sealed partial class Binding
     private OwnRead? RivalSelection(BoundType projection, BindingScope scope)
     {
         var receiver = projection.Components[0];
-        var identities = 0;
-        foreach (var identity in new SelectionMembers(this, receiver, projection.Symbol!.Scope.Owner.BoundSymbol!, null, receiver.Symbol!.Scope, QuerySite.Nested))
-        {
-            identities++;
-        }
-
+        _ = this.SelectConformance(receiver, projection.Symbol!.Scope.Owner.BoundSymbol!, null, receiver.Symbol!.Scope, QuerySite.Nested, out var identities);
         if (identities < 2 || (HasTypeIdentity(scope) ? this.ClassesOf(scope, [receiver], out _) : this.ClassesOf(scope, [], out _)) is not { } classes)
         {
             return null;
@@ -1417,7 +1419,8 @@ public sealed partial class Binding
     private readonly record struct OwnRead(int Parent, int Walk, IdentityClasses Classes, int Asker, BoundType Projection, BoundType Member, int Mark, int Start, int End, bool Rests, bool Pending, bool Cut, bool Limited, IsKoto? Error)
     {
         // A selected path with an instance was blocked by a rival not proven to agree (Blocked), read by the route's RivalSelection only
-        // (O-639 (e) A4-1m).
+        // (O-639 (e) A4-1m; removed with RivalSelection by A4-2).
+        [Transitional("R7", Reason = "RivalSelection's veto input, until O-639 (e) A4-2 replaces the route by the gate's rows.")]
         internal bool Blocked { get; init; }
 
         // Whether this is a record of `projection` that the pass of the walk starting at `walk` made (walk copies included): the one test of
