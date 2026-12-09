@@ -713,7 +713,7 @@ public sealed partial class Binding
     // of the view's chain (DirectFacts) with an associated projection that is no identity premise gives the Types its table seeds
     // (IdentityClasses.SeedTypes), after every premise row (ClassesOver). A supplied fact is no seed: a Contract's clause, bound or
     // refinement instantiated at a premise, whose Types the rows walk reaches from that premise (row (2)); a Type only a supply forms is
-    // O-639 (e) A3's. A seed reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the
+    // O-639 (e) U5's. A seed reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the
     // validation step reads this table before it judges the facts) and no availability (a seed asserts nothing). Each environment then
     // gives its head Types (ConstraintEnvironment.HeadTypes, O-639 (e) A1a r1.5: a joint head scope's or a Type head's, written by their builders,
     // JointHeadScope and TypeHeadScope).

@@ -561,6 +561,24 @@ public partial class AssociatedInferenceTest
         }));
     }
 
+    // O-639 (e) A3: two identities whose references may meet as written (a3-xref-o: It<A> and It<i32>) have agreement
+    // entries each pass, read with their overlap (WrittenOverlap's scope, its memo and the pass list reused in place), and the verdict reads
+    // the same overlap: a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void ACrossReferenceAgreementRebindsWithoutAllocation()
+    {
+        var c = Bound("contract It<T>\n    associate X\ncontract J1<T>: It<T>\ncontract J2<T>: It<T>\nstruct S<A>\n    Self is J1<A> when A is Copy\n        associate It<A>.X is A\n" +
+            "    Self is J2<i32> when A is Copy\n        associate It<i32>.X is i32\nfunc f<B>(y: B) -> S<B>.(It<i32>).X\n    B is i32\n    return y\n()\n");
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The cross agreement lost its proof.");
+            }
+        }));
+    }
+
     // O-639 (e) AD (design §2.1, §7, C7): an inferring definition whose head has an identity premise (inf-id) compares a's and b's evidence
     // in its key head (HeadScope(path, key)), which the path keeps and resets in place (KeyHeads): a warm rebind allocates nothing.
     [Trait("Purpose", "Allocation")]

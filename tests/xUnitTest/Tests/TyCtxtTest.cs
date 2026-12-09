@@ -435,8 +435,9 @@ public sealed partial class TyCtxtTest
     // closed binding is itself (W<Src>'s i32). A declared part's own projections are completed: DerQ's `BaseI<Src2<raw/u8>.Item>` and
     // DerF's `BaseF<Src2<raw/u8>.Item>` are `raw/u8` layers. A Case payload completes too (EH<Src>). AdtDef's view is the completed part
     // WithoutRawOrigins and a body's read (StoredType) the same part, neither with an abstract part left.
-    // A projection whose subject is a parameter (`unbound`'s HA<T>) or has an abstract part (`wrapped`'s HAd<Wrapping<T>>, whose
-    // builtin Output the use's premise `T is PrimitiveInteger` decides) stays a projection; its closed instance HAd<Wrapping<i32>> completes it.
+    // A projection whose subject is a parameter (`unbound`'s HA<T>) stays a projection. `wrapped`'s HAd<Wrapping<T>> completes to
+    // Wrapping<T> in the declaration's view as well: Wrapping<T>'s arithmetic rows hold by its head (SPEC 13.3.3, Output Self; 3.1.1:
+    // `T is PrimitiveInteger` is its formation, proven where it is written; O-639 (e) A3), as its closed instance HAd<Wrapping<i32>>'s do.
     [Fact]
     public void AKeptPartCompletesAnAssociatedProjection()
     {
@@ -472,7 +473,7 @@ public sealed partial class TyCtxtTest
         var payload = types.StoredParts(u[1], out _)[Array.FindIndex(u[1].Symbol!.Adt!.Cases, static x => x is { Payload.Length: 1 })]!;
         Assert.Equal("(raw/u8)", TyCtxt.Name(payload));
         Assert.Equal(BoundTypeKind.AssociatedProjection, Kept(u[0]).Kind);
-        Assert.Equal("Wrapping<T>.Output", TyCtxt.Name(Kept(w[0])));
+        Assert.Equal("Wrapping<T>", TyCtxt.Name(Kept(w[0])));
 
         // The first kept part of a struct instance.
         BoundType Kept(BoundType x) => types.StoredParts(x, out _)[0]!;

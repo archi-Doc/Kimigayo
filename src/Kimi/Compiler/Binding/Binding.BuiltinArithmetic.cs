@@ -18,20 +18,20 @@ public sealed partial class Binding
             : this.BoundContractReference(this.types.Intern(BoundTypeKind.Constructed, declaration, SemanticsKind.Owner, [counterpart]));
     }
 
-    // SPEC 13.3.3: an arithmetic built-in row's (a numeric Type's Target row or `Wrapping<T>`'s Entailed row, BuiltinConformance) Output
-    // is Self; an abstract `T`'s Output is its PrimitiveInteger premise's supplied Constraint (SPEC 8.7.4), no row. W5 (ContractSolver's
-    // Completion): Complete at the static gate, Provisional past it (the conformance proves).
+    // SPEC 13.3.3: the Output an arithmetic built-in row gives (a numeric Type's Target row or `Wrapping<T>`'s Entailed row, the row
+    // BuiltinConformance gives the reference; its binding is BuiltinBinding's: Self); an abstract `T`'s Output is its PrimitiveInteger
+    // premise's supplied Constraint (SPEC 8.7.4), no row. W5 (ContractSolver's Completion): Complete at the static gate, Provisional past
+    // it (the conformance proves).
     private BoundType? BuiltinArithmeticOutput(BoundType projection, BindingScope scope, QuerySite site, out Completion completion)
     {
         completion = Completion.Complete;
-        if (projection is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var self, var reference], Symbol.Scope.Owner.BoundSymbol: { } declaration } ||
+        if (projection is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var self, var reference], Symbol: { Scope.Owner.BoundSymbol: { } declaration } associated } ||
             !KimiLibraryCatalog.IsArithmeticContract(declaration.LibraryDeclaration))
         {
             return null;
         }
 
         completion = Completion.Provisional;
-        return this.BuiltinConformance(self, this.BoundContractReference(reference), scope, site).Kind is ImplTable.BuiltinKind.Target or ImplTable.BuiltinKind.Entailed
-            ? self : null;
+        return this.BuiltinBinding(this.BuiltinConformance(self, this.BoundContractReference(reference), scope, site), self, associated, projection.OriginArguments, out _);
     }
 }
