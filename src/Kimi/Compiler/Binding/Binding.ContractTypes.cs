@@ -341,13 +341,15 @@ public sealed partial class Binding
                         }
 
                         error = selection.Error;
-                        if (this.bindingScratch.Count != start)
+                        if (this.FirstInstanceRow(start) is var k && k >= 0)
                         {
-                            var grounded = this.bindingScratch[start];
+                            var grounded = this.bindingScratch[k].Instance!;
                             this.bindingScratch.RemoveRange(start, this.bindingScratch.Count - start);
                             var instance = this.ContractTypeAnswer(grounded, in q);
                             return (instance.Image, Meet(Meet(completion, formed.Completion), selection.Pending ? Completion.Provisional : instance.Completion), deferred || formed.Deferred || instance.Deferred);
                         }
+
+                        this.bindingScratch.RemoveRange(start, this.bindingScratch.Count - start);
                     }
                 }
 
