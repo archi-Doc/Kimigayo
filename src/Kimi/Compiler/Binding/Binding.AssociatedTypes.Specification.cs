@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // a projection: the identity judge (ClassForm), then the specification. Reads the associated bindings (ResolveAssociated(path),
 // FormedBinding, HeadBinding, AssociatedInPath: Binding.AssociatedTypes) and the conformance tables.
 // Binding selection (SPEC 8.2.3 Projections as revised (4), 8.5.1, 8.6.1, 8.9.1, 8.9.2, 8.3.3 Finality, 13.3.3, 22.1; DECISIONS R7-M245,
-// R7-M<c>, R7-M74): SelectedBindings, the per-node gate: the bindings a projection on a constructed member denotes; ResolveAssociated's
+// R7-M271, R7-M74): SelectedBindings, the per-node gate: the bindings a projection on a constructed member denotes; ResolveAssociated's
 // by-declaration loop, which also proves path conditions, stays a second selection until O-639 (e) A4-2 makes ProjectionSpecification's
 // by-declaration route its reader; until then a binding it chooses inside an inference request is dropped where the gate blocks a rival
 // (RivalSelection, Transitional; A4-1m). Readers: the identity table's binding grounds (BindingGrounds, each binding a ground of the
@@ -51,15 +51,15 @@ namespace Kimi.Compiler;
 //   VerifyConformance, its held eligibility entry in the open request, else its verification; O-639 (e) A1e), no class form, no collision
 //   verdict, no mode parameter, no second copy of the pattern test, no read of the selected path's own resting, no read inside the walk:
 //   the own-selection reads precede it (BoundContracts calls back into nothing).
-// Head scopes (SPEC 8.2.3 Projections as revised (4), 8.9.2 (14b); O-639 (e) A1a, DECISIONS R7-M<h>): HeadScope, the head premises of a
+// Head scopes (SPEC 8.2.3 Projections as revised (4), 8.9.2 (14b); O-639 (e) A1a, DECISIONS R7-M272): HeadScope, the head premises of a
 // scope chain (a path's conditions and the Type's Constraints: identity and Semantics atoms, and connectives over identity atoms) in a
 // parentless view owned by the Type's declaration, kept on the chain's start (BindingScope.Head); JointHeadScope, a pair's two heads
 // and, where two references meet, their collision substitution, kept on the pair's left path, with the joint head scope's Types (both
 // paths' bindings, its connectives' atoms' Types) seeded in its tables (ConstraintEnvironment.HeadTypes, its one writer). No judgment
 // enters a head: a Contract, capability or Callable atom is no head premise, and no derived supply is read. Reader: ContractAgreement's
-// AssociatedTypesAgree. TypeHeadScope (O-639 (e) A1b; DECISIONS R7-M<h>): the head scope of a Type's Constraints read by the relation of
+// AssociatedTypesAgree. TypeHeadScope (O-639 (e) A1b; DECISIONS R7-M272): the head scope of a Type's Constraints read by the relation of
 // two of its bound references through a scope of its own per pair (BindingScope.TypeHeads), its Types the pair's two references;
-// Reader: ContractAgreement's ReferencesRelate. HeadScope(path, key) (O-639 (e) AD; DECISIONS R7-M<h>): a path's head read by the
+// Reader: ContractAgreement's ReferencesRelate. HeadScope(path, key) (O-639 (e) AD; DECISIONS R7-M272): a path's head read by the
 // inference of one binding through a scope of its own per key (BoundConformancePath.KeyHeads); Reader: AssociatedInference's evidence
 // (RunHead, InferredEvidence, SameEvidence).
 public sealed partial class Binding
@@ -310,7 +310,7 @@ public sealed partial class Binding
             }
 
             var answer = this.ResolveAssociated(path, selected); // the binding's state: pending, held, failed (unchanged)
-            var formed = answer.Type is null ? null : this.FormedBinding(path, selected); // the binding as formed (FormedBinding; R7-M<c>)
+            var formed = answer.Type is null ? null : this.FormedBinding(path, selected); // the binding as formed (FormedBinding; R7-M271)
             var instance = formed is not null ? this.StoredType(this.SubstituteStoredOrigins(formed, associated.Declaration, (BoundOrigin[])projection.OriginArguments), member) : null;
             if (instance is null)
             {
@@ -409,7 +409,7 @@ public sealed partial class Binding
         return -1;
     }
 
-    // SPEC 8.2.3 Projections (revised (4) and (a)), 8.2.3 Conflict and Compared attributes, 8.9.1 steps 2-4 (O-639 (e) A1c, A2; DECISIONS R7-M<c>): how
+    // SPEC 8.2.3 Projections (revised (4) and (a)), 8.2.3 Conflict and Compared attributes, 8.9.1 steps 2-4 (O-639 (e) A1c, A2; DECISIONS R7-M271): how
     // a head meets the projection on `member`, one walk of 8.9.1's unifier in the view's identity. First the member against the head's conforming Type
     // `headSelf`: the slots of the head scope's Owner (the Type declaration: HeadScope's), own and inherited, are its variables, bound by the member's parts
     // (A1c's binder side); a builtin row's head is the member, with no head scope. Then, in the same substitution, the projection's Contract
@@ -996,7 +996,7 @@ public sealed partial class Binding
         return scope;
     }
 
-    // SPEC 8.6.1 (11), 8.9.1 (13) as revised (O-639 (e) A1b; DECISIONS R7-M<h>): the head scope of `type`'s Constraints alone, read by the
+    // SPEC 8.6.1 (11), 8.9.1 (13) as revised (O-639 (e) A1b; DECISIONS R7-M272): the head scope of `type`'s Constraints alone, read by the
     // relation of two of its bound references `a` and `b` through a scope of its own per pair (BindingScope.TypeHeads on the Type's
     // declaration scope), so another pair of the same Type, which Finality evaluates under a larger hold while this one's table is built (a
     // held qualification or a merge a grounded projection reads), builds its own table (TI keeps one build per scope). Content: the Type
@@ -1033,7 +1033,7 @@ public sealed partial class Binding
         return scope;
     }
 
-    // SPEC 8.2.3 (4), 8.5.5 (10b, 10c) (O-639 (e) AD; DECISIONS R7-M<h>; OE-122 C4): the path's head read by the runs of `key`'s binding
+    // SPEC 8.2.3 (4), 8.5.5 (10b, 10c) (O-639 (e) AD; DECISIONS R7-M272; OE-122 C4): the path's head read by the runs of `key`'s binding
     // (CollectRun's images, InferredEvidence, SameEvidence) through a scope of its own per key (BoundConformancePath.KeyHeads), so another
     // binding's run, which a ground of this table's build evaluates nested (R7-M105: under P + {v} the definition's other values are not
     // held), builds its own table (TI keeps one build per scope). Content: the path head's premises (HeadScope(path.Scope)), copied; no
@@ -1073,7 +1073,7 @@ public sealed partial class Binding
 
     // The head premises among `scope`'s direct facts, added to `environment` (HeadScope's chain, JointHeadScope's overlap); a premise whose
     // binding failed (an Error fact) is no atom but the head's premise error (FailHead, its clause: SPEC 8.8.2 "their premise errors are
-    // errors of the conformance all the same"; O-639 (e) A2, DECISIONS R7-M<c>).
+    // errors of the conformance all the same"; O-639 (e) A2, DECISIONS R7-M271).
     private void AddHeadPremises(ConstraintEnvironment environment, BindingScope? scope)
     {
         if (scope?.Constraints is not { } facts)

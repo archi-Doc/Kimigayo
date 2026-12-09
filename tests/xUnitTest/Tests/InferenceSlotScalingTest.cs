@@ -256,7 +256,7 @@ public class InferenceSlotScalingTest
         }
     }
 
-    // O-639 (e) A1b (SPEC 8.5.1, 8.5.2, 8.5.5; DECISIONS R7-M<c>): the row above with R's Y of K inferred from `y`'s declared result
+    // O-639 (e) A1b (SPEC 8.5.1, 8.5.2, 8.5.5; DECISIONS R7-M271): the row above with R's Y of K inferred from `y`'s declared result
     // `Self.(Qv<i32>).X` (a direct P0<i32> is the reference the qualifier names). R's batch reads its closure node, which reads R's batch,
     // its reference entries and each Vk's closure node; the references read only the Vk's (O-639 (e) Reach r2.0), so they are components
     // before the batch's, read published: Y's one state, the n(n + 1)/2 entries' and the Vk's n; since O-639 (e) A3, the agreement entries

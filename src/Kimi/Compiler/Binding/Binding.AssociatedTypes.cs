@@ -9,7 +9,7 @@ public sealed partial class Binding
 {
     private readonly HashSet<(BoundType Type, BindingScope Scope)> normalizingAssociated = new();
 
-    // SearchAssociated's candidates (SPEC 8.5.1; O-639 (e) A1b, DECISIONS R7-M<c>): every associated requirement whose name the search
+    // SearchAssociated's candidates (SPEC 8.5.1; O-639 (e) A1b, DECISIONS R7-M271): every associated requirement whose name the search
     // matched, distinct, in the search's order, appended at the list's end; each caller takes the count before the call and removes that
     // range after its last read (the bindingScratch pattern), so a nested search leaves the list as it found it. Its readers: a Type's
     // specification clause (its candidates grouped by the reference relation) and a use's search (SearchAssociatedUse's sameness test).
@@ -674,7 +674,7 @@ public sealed partial class Binding
         return projection;
     }
 
-    // SPEC 8.5.1 Qualification, 8.6.1 (11), 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): the candidate a struct's or an enum's
+    // SPEC 8.5.1 Qualification, 8.6.1 (11), 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M271): the candidate a struct's or an enum's
     // specification clause names, its group's representative (the first by search order: the Type's conformances in registration order),
     // among its search's candidates [start, end) of associatedCandidates: with a qualifier, the candidates of the qualifier's declaration
     // One with it; without, the candidates, which must form one group of One. Decided at the clause where each pair's relation is final
@@ -718,7 +718,7 @@ public sealed partial class Binding
         return qualifier is null ? this.associatedCandidates[first] : new(this.associatedCandidates[first].Symbol, qualifier);
     }
 
-    // SPEC 8.5.1 Qualification, 8.3.3 Limits (O-639 (e) A1b; DECISIONS R7-M<c>): the one grouping rule of a specification clause of `type`
+    // SPEC 8.5.1 Qualification, 8.3.3 Limits (O-639 (e) A1b; DECISIONS R7-M271): the one grouping rule of a specification clause of `type`
     // over its candidates [start, end) of `candidates` (those of the qualifier's declaration, if qualified), each relation read directly
     // (`pending` where a read is not final: Grouping then answers null and records nothing (QualifiedSet holds the clause; after
     // completion, JudgeHeldClauses, it is a broken contract)): with a qualifier, the first candidate One with it; without, the first
@@ -823,7 +823,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): `type`'s live held clause `clause`, or none
+    // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M271): `type`'s live held clause `clause`, or none
     // (BindingScope.HeldClauses on the Type's declaration scope, its first HeldClauseCount).
     private HeldClause? HeldClauseOf(BindingSymbol type, IsKoto clause)
     {
@@ -839,7 +839,7 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.5.1, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): some held clause holds `identity` of `type`: the first of HoldingClauses
+    // SPEC 8.5.1, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M271): some held clause holds `identity` of `type`: the first of HoldingClauses
     // (the live held clauses with an identity atom whose candidates hold it, the one filter) (the binding's rest site, SpecificationPart, and
     // the clause that writes the located Unsupported_Kd, JudgeHeldClauses); which clause names the binding is ResolveAssociated's held arm. A
     // Type without held clauses reads none at once.
@@ -849,7 +849,7 @@ public sealed partial class Binding
         return this.HoldingClauses(type, identity, ref at);
     }
 
-    // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) Reach r2.0; DECISIONS R7-M<c>): the live held clauses of `type` holding the binding
+    // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) Reach r2.0; DECISIONS R7-M271): the live held clauses of `type` holding the binding
     // `key` (an identity atom, `key` among its candidates), one per call from position `at` in clause order, `at` past it; null after the
     // last. The one list of the clauses a held binding reads: ResolveAssociated's held arm judges them in this order, and Discovery's held
     // binding reads their nodes (DiscoverEntryReads).
@@ -867,7 +867,7 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.5.1, 8.5.5 (O-639 (e) Reach r2.1; DECISIONS R7-M<c>): what a direct path's binding of `associated` rests on (`root` the path's
+    // SPEC 8.5.1, 8.5.5 (O-639 (e) Reach r2.1; DECISIONS R7-M271): what a direct path's binding of `associated` rests on (`root` the path's
     // root, `binding` its binding there): the choice among ResolveAssociated's arms for a direct path's binding, after its refusal, inherited
     // and no-binding returns (HeadBinding's written arm is WrittenBinding, whose own test, `Candidates.Count > 0` on a path that stores as
     // written, is the Written basis), and what Discovery's agreement entries read (DiscoverEntryReads): Written, its candidates; Held, the
@@ -896,7 +896,7 @@ public sealed partial class Binding
         return batch is null ? BindingBasis.None : BindingBasis.Inferred;
     }
 
-    // SPEC 8.5.1 Qualification, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R7-M<c>): whether `held`'s grouping names `candidate`, each pair read
+    // SPEC 8.5.1 Qualification, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R7-M271): whether `held`'s grouping names `candidate`, each pair read
     // through HeldReference (`waiting` where a read is held and Unknown): with a qualifier, `candidate`'s reference One with it (one read);
     // without, every reference of the clause One with the first (One is an equivalence in the Type head: r - 1 reads decide "every two One").
     // SPEC 8.5.5, 8.3.3 Finality: a read Proven or Refuted under the open hold holds with its held values pending, so it is the
@@ -983,7 +983,7 @@ public sealed partial class Binding
         return rest is not null;
     }
 
-    // SPEC 8.5.1 Qualification after completion (O-639 (e) A1b; DECISIONS R7-M<c>): each held clause's records at hold ∅ (every value
+    // SPEC 8.5.1 Qualification after completion (O-639 (e) A1b; DECISIONS R7-M271): each held clause's records at hold ∅ (every value
     // published), by the clause's one grouping rule (Grouping), unless one of its pairs read past the limit, where it records or rests
     // there only (RecordClauseLimit). Once per pass, after VerifyCollisions (Binding.Bind).
     private void JudgeHeldClauses()
@@ -1170,7 +1170,7 @@ public sealed partial class Binding
         // Its arm is the binding's basis (BindingBasisOf), the one choice Discovery's agreement entries read.
         var basis = this.BindingBasisOf(path, binding, associated, out var inferring);
 
-        // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): a binding held clauses may name is theirs: each held
+        // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M271): a binding held clauses may name is theirs: each held
         // clause of the Type holding it is read in order (GroupNames, through HeldReference); Undecided while an earlier holding clause waits
         // with another atom (before readiness included); the identity atom as written (WrittenBinding's form) of the first clause whose
         // grouping names it, past earlier waiting clauses only where each would give its atom; a later naming clause's atom is that
@@ -1417,7 +1417,7 @@ public sealed partial class Binding
             : null;
     }
 
-    // SPEC 8.9.2 (14b), 8.2.3 Projections as revised (4), 8.3.3 Finality (O-639 (e) A1c, A2; DECISIONS R7-M<c>): `path`'s binding of
+    // SPEC 8.9.2 (14b), 8.2.3 Projections as revised (4), 8.3.3 Finality (O-639 (e) A1c, A2; DECISIONS R7-M271): `path`'s binding of
     // `associated` as a Type of its head scope in the open view: what StoredBinding stores, read now. Readers: the pair's joint head and its
     // agreement (JointHeadScope, AssociatedTypesAgree), and WrittenBinding for an heir's source. Its arms: the stored Type; else
     // WrittenBinding's, whose own test (`Candidates.Count > 0`) is a declared path's Written basis (BindingBasisOf), and an inherited path's
@@ -1442,7 +1442,7 @@ public sealed partial class Binding
         return this.FormedBinding(path, associated);
     }
 
-    // SPEC 8.6.3, 8.6.1 Finality (O-639 (e) A2; DECISIONS R7-M<c>): `path`'s binding of `associated` as formed where written, whatever reads
+    // SPEC 8.6.3, 8.6.1 Finality (O-639 (e) A2; DECISIONS R7-M271): `path`'s binding of `associated` as formed where written, whatever reads
     // it: ResolveAssociated's formation read, the choice among its arms for a direct path's binding after its refusal, inherited and
     // no-binding returns (BindingBasisOf; O-639 (e) Reach r2.1). A written binding is its formed Type (FormBinding's, normalized in the
     // conformance scope once per pass: a Type found there is the answer in every view); inside its entries' request an inferred binding is
@@ -1673,7 +1673,7 @@ public sealed partial class Binding
     }
 
     // A Type's specification clause QualifiedSet could not decide where it stands (SPEC 8.5.1 Qualification, 8.3.3 Finality; O-639 (e) A1b;
-    // DECISIONS R7-M<c>): the clause, its identity atom (null: it specifies nothing; read from the clause's constraint, bound after its
+    // DECISIONS R7-M271): the clause, its identity atom (null: it specifies nothing; read from the clause's constraint, bound after its
     // name), its qualifier (null: unqualified), its candidates (the associated requirements its name finds) and its references (its
     // qualifier first, if any, then the candidates' bound references, distinct). Pooled on the Type's declaration scope
     // (BindingScope.HeldClauses, its first HeldClauseCount live), refilled in place each pass: a warm pass allocates none.
@@ -1681,7 +1681,7 @@ public sealed partial class Binding
     {
         internal override BindingSymbol Type => this.Owner;
 
-        // The Type whose clause it is (TakeHeldClause): a node of discovery's graph (O-639 (e) Reach r2.0; DECISIONS R7-M<c>), whose Reads are
+        // The Type whose clause it is (TakeHeldClause): a node of discovery's graph (O-639 (e) Reach r2.0; DECISIONS R7-M271), whose Reads are
         // what the held arm reads of it (DiscoverClauseReads); no state.
         internal BindingSymbol Owner { get; set; } = null!;
 

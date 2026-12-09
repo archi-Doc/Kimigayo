@@ -16,7 +16,7 @@ namespace Kimi.Compiler;
 //   read of another binding of the component answered under the run's hold (ResolveAssociated), every answer Provisional; the
 //   implementation's written result and each usable source formed in the head the run's binding reads (RunHead: HeadScope(path,
 //   key), O-639 (e) AD) and compared there (SameEvidence); identification and the requirement's Type stay in the conformance scope.
-// - Held facts (O-639 (e) A1c, A1e; DECISIONS R7-M<c>): a component's held entries (agreements, eligibilities) are its hold space after
+// - Held facts (O-639 (e) A1c, A1e; DECISIONS R7-M271): a component's held entries (agreements, eligibilities) are its hold space after
 //   its bindings; a held fact's state (entry, P n Reach(entry)) is its judge's answer with the entry held (HeldFact), Provisional in its
 //   request, with a Proven eligibility's witness set, which the state keeps until the request ends; an entry is published by a request
 //   holding no binding, at the empty hold (Final).
@@ -489,7 +489,7 @@ public sealed partial class Binding
         return answer;
     }
 
-    // SPEC 8.9.2 as revised, 8.3.3 Finality (R7-M105's held relation; O-639 (e) A1c §3.4; DECISIONS R7-M<c>): a held fact's answer under
+    // SPEC 8.9.2 as revised, 8.3.3 Finality (R7-M105's held relation; O-639 (e) A1c §3.4; DECISIONS R7-M271): a held fact's answer under
     // the open hold. An entry outside the open request, or read before the request's tables exist (BindBeforeRequest), is its published
     // answer, or `held` (Unknown) before its component's request of entries ended (the reader's table Provisional, W7). In the open
     // request every answer is Provisional (`held`): Unknown while the open hold holds the entry; else its state (entry, hold n
@@ -559,7 +559,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M<c>): the state of `entry` the open evaluation's own reads answered from,
+    // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M271): the state of `entry` the open evaluation's own reads answered from,
     // without evaluating: its answer at (entry, open hold n Reach(entry)), or null outside the entry's request or before its tables exist
     // (HeldFact's first arm); a held key or a state not read at that hold misses, and an open one has no proof. Its one reader is
     // ProvenWitnesses.
@@ -567,7 +567,7 @@ public sealed partial class Binding
         => entry.RequestIndex < 0 || this.inferenceRequest < 0 ? null
             : this.heldFacts.TryGetValue((entry.RequestIndex, this.HoldMeet(this.inferenceOpen.Hold, entry.RequestIndex)), out var answer) ? answer : null;
 
-    // SPEC 8.9.2 as revised, 8.2.3 Projections revised (4) (O-639 (e) A1c; DECISIONS R7-M<c>): whether two paths of one Type to one Contract
+    // SPEC 8.9.2 as revised, 8.2.3 Projections revised (4) (O-639 (e) A1c; DECISIONS R7-M271): whether two paths of one Type to one Contract
     // declaration agree on `key`, as the gate reads it: the pair's agreement entry's held answer (HeldFact). A pair with none agrees
     // exactly when it stores one object (OneObject; discovery makes no entry for such a pair); a pair whose references never meet as
     // written has none either, and no gate reads it with one path selected and the other not excluded (its exclusion meets the
@@ -586,7 +586,7 @@ public sealed partial class Binding
         return one ? ConstraintProof.Proven : ConstraintProof.Refuted;
     }
 
-    // SPEC 8.5.1 Qualification, 8.6.1 (11), 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): the relation of two bound references of
+    // SPEC 8.5.1 Qualification, 8.6.1 (11), 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M271): the relation of two bound references of
     // `type`, as a held clause's grouping reads it (GroupNames): the pair's reference entry's held answer (HeldFact: Proven One, Refuted
     // Apart, Unknown MayMeet). A pair with none is decided by its forms alone (ReadsTypeHead false), or belongs to a clause with no
     // identity atom (Discovery makes no entry), held while its table is not final (ReferencesRelate's `pending`: CheckConformance reads it
@@ -665,7 +665,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 8.5.5 Completion (10c), 8.3.3 Limits (O-639 (e) AD; DECISIONS R7-M<c>): whether two usable evidence Types of `entry`'s binding
+    // SPEC 8.5.5 Completion (10c), 8.3.3 Limits (O-639 (e) AD; DECISIONS R7-M271): whether two usable evidence Types of `entry`'s binding
     // are one Type of the head its run reads (RunHead of the binding's own path, OE-128 For F 2): Proven (one; `one` the pair's fixed
     // representative: `a` where the two are one object, else the least of their head forms (HeadForm) by Order; HeadForm is idempotent
     // on its outputs, so a binding whose sources are not one object stores the least of their head forms whatever their order, which is
@@ -1206,7 +1206,7 @@ public sealed partial class Binding
         Open,
     }
 
-    // The kinds of held fact beside an inferred value (SPEC 8.3.3 Finality; DECISIONS R7-M105's held relation, R7-M<c>): each kind's judge
+    // The kinds of held fact beside an inferred value (SPEC 8.3.3 Finality; DECISIONS R7-M105's held relation, R7-M271): each kind's judge
     // is its owner's (JudgeHeldFact; agreement: ContractAgreement's AssociatedTypeAgrees; eligibility: InheritedConformances'
     // HeldInheritedVerdict; reference: ContractAgreement's ReferencesRelate, O-639 (e) A1b). A closed vocabulary: a kind not listed has no
     // state.
@@ -1217,7 +1217,7 @@ public sealed partial class Binding
         Reference,
     }
 
-    // SPEC 8.3.3 Finality (DECISIONS R7-M105's held relation, R7-M<c>; O-639 (e) A1c, A1e, A1b): the held fact an entry answers, by value:
+    // SPEC 8.3.3 Finality (DECISIONS R7-M105's held relation, R7-M271; O-639 (e) A1c, A1e, A1b): the held fact an entry answers, by value:
     // Discovery's index key (a lookup by value, OE-129 item 3), one form for every kind. Every row sets Kind and Type; its operands are its
     // own: Agreement, Path and Other two paths of Type to one Contract declaration that may meet (ContractAgreement's left and right) and
     // Key Path's associated requirement (one identity's, A1c, or two identities' read with the entry's Overlap, A3); Eligibility, Path an
@@ -1249,7 +1249,7 @@ public sealed partial class Binding
     // A binding of the component under request, numbered for holds: its batch, root path and identity.
     internal readonly record struct InferenceEntry(AssociatedBinding Binding, AssociatedInference Batch, BoundConformancePath Path, BoundRequirement Identity);
 
-    // A held fact (O-639 (e) A1c; DECISIONS R7-M<c>): a node of discovery's graph (Reads: the inferring definitions and held facts its
+    // A held fact (O-639 (e) A1c; DECISIONS R7-M271): a node of discovery's graph (Reads: the inferring definitions and held facts its
     // judge can read); while its component's request is open, its index in the request's hold space (after the bindings), else -1; its
     // answer once published (by a request holding no binding, at the empty hold: Final), and, past the limit, the use holding its
     // component's one Resource record (DecideHeldAtLimit). Its kind and operands: HeldFactKey. Discovery's pass list keeps them, reused

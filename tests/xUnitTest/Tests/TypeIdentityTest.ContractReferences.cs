@@ -281,7 +281,7 @@ public partial class TypeIdentityTest
     // its obligation is the block's (mg4m); a binding the member outside gives differently is 8.9.2's disagreement across two references
     // that may meet (mg4n). mg4n's InvalidConstraint_Kd at the outside clause is derived from that record (SPEC 23.1.2: its constraint use
     // reads the identity the disagreement Invalidated, whose cause-less Error records it), pre-existing on dev and exposed by the move:
-    // asserted as a named added record (Q13) until PLAN G<mg4n> (Front, class 4) rests it on the disagreement's record (OE-196 item 3).
+    // asserted as a named added record (Q13) until PLAN G1864 (Front, class 4) rests it on the disagreement's record (OE-196 item 3).
     [InlineData("guard", "mg4", HasItem + Tagged + Direct + MergedWhen + "        associate Iter<R.(HasItem).Item>.Tag is bool\n", "")]
     [InlineData("guard", "mg4c", HasItem + Tagged + Direct + MergedWhen + "        associate Iter<R.(HasItem).Item>.Tag is bool and Copy\n", "")]
     [InlineData("guard", "mg4o", HasItem + Tagged + Direct + MergedWhen + "        associate Iter<S.(HasItem).Item>.Tag is bool\n", "AssociatedTypeInferenceFailed_Kd: Self is Q2<R.(HasItem).Item> when R.(HasItem).Item is S.(HasItem).Item | InvalidAssociatedType_Kd: associate Iter<S.(HasItem).Item>.Tag is bool")]
@@ -423,7 +423,7 @@ public partial class TypeIdentityTest
     [InlineData("A1a", "sem-w-m", PathC + "struct H<s/T>\n    s is ref or uniq\n    Self is D1 when s is ref\n        associate C.X is i32\n    Self is D2 when s is ref\n        associate C.X is string\n", "IncompatibleContractImplementation_Kd: Self is D1 when s is ref | IncompatibleContractImplementation_Kd: Self is D2 when s is ref")]
     [InlineData("A1a", "mix-c", PathC + "struct S<A, B>\n    A is not i32 and Copy\n    Self is D1 when B is i32 and Copy\n        associate C.X is string\n    Self is D2 when A is B\n        associate C.X is u8\n", "IncompatibleContractImplementation_Kd: Self is D1 when B is i32 and Copy | IncompatibleContractImplementation_Kd: Self is D2 when A is B")]
     [InlineData("A1a", "mut-ok", "contract It<T>\n    associate X\ncontract J1<T>: It<T>\n    Self.(It<T>).X is Option<bool>\ncontract J3<T, U>: It<T>\n    Self.(It<T>).X is U\nstruct S\n    Self is J1<i32>\n    Self is J3<i32, Tb.(It<i32>).X>\nstruct Tb\n    Self is J1<i32>\n    Self is J3<i32, S.(It<i32>).X>\n", "IncompatibleContractImplementation_Kd: Self is J1<i32> | IncompatibleContractImplementation_Kd: Self is J3<i32, Tb.(It<i32>).X> | InvalidConstraint_Kd: Self is J3<i32, Tb.(It<i32>).X> | IncompatibleContractImplementation_Kd: Self is J3<i32, S.(It<i32>).X> | InvalidConstraint_Kd: Self is J3<i32, S.(It<i32>).X>")]
-    // SPEC 8.6.2, 8.3.3 Finality, 8.5.5 (O-639 (e) A1e; DECISIONS R7-M<c>): an inherited path's eligibility is a held fact of its
+    // SPEC 8.6.2, 8.3.3 Finality, 8.5.5 (O-639 (e) A1e; DECISIONS R7-M271): an inherited path's eligibility is a held fact of its
     // heir's name closure, so a read of it inside an inference request is the held state of its entry, never a certain verification of the
     // open component. elig-req-dec's runs of E read B's and D's bindings through D's entry (a fault before A1e); B's and D's Inner, which
     // only 8.5.1 decomposition fixes, stay undetermined (PLAN G1248). elig-excl-o's inherited path is excluded once Refuted. Inside a
@@ -475,7 +475,7 @@ public partial class TypeIdentityTest
     [InlineData("A1b", "a1b-q-tw-two-mid", "contract MyNum: Addable<Self>\ncontract MyReal: MyNum\nstruct V3\n    Self is MyReal\n    associate MyNum.Output is V3\n    public let x: i32\n    public init(x: i32)\n        self.x = x\n    public func added(self: ref/Self, right: ref/V3) -> V3\n        return V3.init(self.x + right.x)\n", "InvalidAssociatedType_Kd: associate MyNum.Output is V3")]
     // SPEC 8.6.1, 23.1.2 (O-639 (e) A1b; PLAN G1798's regression row): self-dup declares `It<i32>` twice once E's Tag is inferred `i32`,
     // judged after completion: its DuplicateBinding_Kd is SPEC's own; the InvalidConstraint_Kd at S's later clauses and E's member and the
-    // AssociatedTypeInferenceFailed_Kd at `Self is Kind` are records SPEC does not give (an Invalid identity's cause-less Error, PLAN G<mg4n>),
+    // AssociatedTypeInferenceFailed_Kd at `Self is Kind` are records SPEC does not give (an Invalid identity's cause-less Error, PLAN G1864),
     // asserted until that row's fix. SPEC 8.5.1, 8.8.1: a qualified held clause names the candidate One with its qualifier once the values
     // it reads are published (a1b-alg-q2: each clause its own; a1b-alg-q2-d: each atom proven on the conformance it names; a1b-alg-q2-i: a
     // third clause re-specifying one is that conformance's one failed obligation); a candidate Apart from it that no held clause names
@@ -492,7 +492,7 @@ public partial class TypeIdentityTest
     // asserted until their row's fix.
     [InlineData("A1b", "a1b-c1-atom", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n    func x(self: ref/Self) -> Self.X\ncontract P1v<T>: Qv<T>\ncontract P2v<T>: Qv<T>\nstruct Vv\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\nstruct R2\n    Self is P1v<Vv.(HasItem).Item>\n    Self is P2v<i32>\n    associate X is i32 and Marker\n    public func x(self: ref/Self) -> i32 => 0\nstruct Uu\n    Self is HasItem\n    public func item(self: ref/Self) -> R2.(Qv<i32>).X => 0\ncontract Marker\n", "UnsatisfiedConstraint_Kd: Self is P1v<Vv.(HasItem).Item> | UnsatisfiedConstraint_Kd: Self is P2v<i32> | IncompatibleContractImplementation_Kd: Self is HasItem | InvalidConstraint_Kd: public func item(self: ref/Self) -> R2.(Qv<i32>).X => 0")]
     [InlineData("A1b", "a1b-c1-noatom", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n    func x(self: ref/Self) -> Self.X\ncontract P1v<T>: Qv<T>\ncontract P2v<T>: Qv<T>\nstruct Vv\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\nstruct R2\n    Self is P1v<Vv.(HasItem).Item>\n    Self is P2v<i32>\n    associate X is Marker\n    public func x(self: ref/Self) -> i32 => 0\nstruct Uu\n    Self is HasItem\n    public func item(self: ref/Self) -> R2.(Qv<i32>).X => 0\ncontract Marker\n", "UnsatisfiedConstraint_Kd: Self is P1v<Vv.(HasItem).Item> | UnsatisfiedConstraint_Kd: Self is P2v<i32> | IncompatibleContractImplementation_Kd: Self is HasItem | InvalidConstraint_Kd: public func item(self: ref/Self) -> R2.(Qv<i32>).X => 0")]
-    // SPEC 8.5.1, 8.6.1 (11), 8.6.3, 8.9.1 (13a) as revised (O-639 (e) A1b; DECISIONS R7-M<c>, R7-M<h>): a Type's two references to one
+    // SPEC 8.5.1, 8.6.1 (11), 8.6.3, 8.9.1 (13a) as revised (O-639 (e) A1b; DECISIONS R7-M271, R7-M272): a Type's two references to one
     // Contract declaration are compared in the head scope of its Constraints (per pair), reading another definition's written or inferred
     // binding once final: duplicates and collisions after completion (a1b-dupv-ok, a1b-dupi-ok and the limit's inside, a1b-lim-in; their
     // invalid counterparts a1b-dupv, a1b-dupi, a1b-cond-r: a block's condition never exempts), the occurs check through a merged class
@@ -602,7 +602,7 @@ public partial class TypeIdentityTest
     [InlineData("A2-L", "a2s-po-p", "contract C\n    associate X\ncontract HasItem\n    associate Item\ncontract D1: HasItem\ncontract D2: HasItem\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\nstruct Pz<D, E>\n    D is C\n    E is C\n    Self is D2 when E.(C).X is u8\n        associate HasItem.Item is u8\n    Self is D1 when D.(C).X is i32\n        associate HasItem.Item is u8\nfunc use<T>(x: T.(HasItem).Item) -> u8\n    T is HasItem\n    T is Pz<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<L>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>, B<B<L>>>\n    return x@move\n", "AnalysisLimit_Kd: func use<T>(x: T.(HasItem).Item) -> u8")]
     [InlineData("A3", "mut-ref", PathK + PathIt + "struct W<A>\n    A is K\n    Self is It<string>\n    associate It<string>.X is A.(K).Y\n    Self is J1<u8> when A is Marker\n        associate It<u8>.X is A.(K).Y\n    Self is J2<u8> when A is Describe\n        associate It<u8>.X is V<A>.(It<string>).X\nstruct V<A>\n    A is K\n    Self is It<string>\n    associate It<string>.X is A.(K).Y\n    Self is J1<u8> when A is Marker\n        associate It<u8>.X is A.(K).Y\n    Self is J2<u8> when A is Describe\n        associate It<u8>.X is W<A>.(It<string>).X\n", "")]
     [InlineData("A3", "own-ref", PathK + PathIt + "struct W<A>\n    A is K\n    Self is It<string>\n    associate It<string>.X is A.(K).Y\n    Self is J1<u8> when A is Marker\n        associate It<u8>.X is A.(K).Y\n    Self is J2<u8> when A is Describe\n        associate It<u8>.X is W<A>.(It<string>).X\n", "")]
-    // O-639 (e) A3 (SPEC 8.9.1 steps 2-4, 8.9.2 (14b); DECISIONS R7-M<c>): two identities' paths whose
+    // O-639 (e) A3 (SPEC 8.9.1 steps 2-4, 8.9.2 (14b); DECISIONS R7-M271): two identities' paths whose
     // references may meet as written have agreement entries, read with their overlap (the collision substitution and the references made
     // one), which the verdict reads too. a3-xref and a3-xref-o are V (X is A on both paths, once as `Bx<A>.(HasItem).Item`; or A and `i32`
     // where A is `i32`: one Type in the joint head), a3-xref-n is I (X is A and `bool` where they meet: S's pair and f's use fail); all
@@ -613,7 +613,7 @@ public partial class TypeIdentityTest
     [InlineData("A3", "a3-xref-o", PathIt + "struct S<A>\n    Self is J1<A> when A is Copy\n        associate It<A>.X is A\n    Self is J2<i32> when A is Copy\n        associate It<i32>.X is i32\nfunc f<B>(y: B) -> S<B>.(It<i32>).X\n    B is i32\n    return y\n", "")]
     [InlineData("A3", "a3-xref-n", PathIt + "struct S<A>\n    Self is J1<A> when A is Copy\n        associate It<A>.X is A\n    Self is J2<i32> when A is Copy\n        associate It<i32>.X is bool\nfunc f<B>(y: bool) -> S<B>.(It<i32>).X\n    B is i32\n    return y\n", "IncompatibleContractImplementation_Kd: Self is J2<i32> when A is Copy | InvalidConstraint_Kd: func f<B>(y: bool) -> S<B>.(It<i32>).X | TypeMismatch_Kd: return y")]
     [InlineData("A3", "a3-xref-c", "contract HasItem\n    associate Item\n" + PathIt + "struct Bx<A>\n    Self is HasItem\n    associate HasItem.Item is A\nstruct S<A>\n    Self is J1<A>\n    Self is J2<Bx<Option<A>>.(HasItem).Item>\n    associate It<A>.X is A\n    associate It<Bx<Option<A>>.(HasItem).Item>.X is bool\nfunc g<B>(y: B) -> S<B>.(It<B>).X\n    return y@move\n", "")]
-    // O-639 (e) A3 (SPEC 8.2.3 Projections as revised (4), 8.6.1, 8.9.1, 13.3.3, 22.1; DECISIONS R7-M<c>, R7-M74; labels from SPEC before
+    // O-639 (e) A3 (SPEC 8.2.3 Projections as revised (4), 8.6.1, 8.9.1, 13.3.3, 22.1; DECISIONS R7-M271, R7-M74; labels from SPEC before
     // any run, `artifacts\units\o639-e\twins\`): a selection's candidates are every path of every identity of the member's Type to the
     // projection's Contract declaration, each head matched with the projection's reference in the view's classes, or a built-in row of the
     // member as a head. So a binding through a Contract reference with Type arguments is selected (ref-sel-e, a3-may-v, a3-layer-v,
@@ -650,7 +650,7 @@ public partial class TypeIdentityTest
     public void ContractReferencesAreIdentifiedByTheirNormalizedForm(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
-    // SPEC 8.9.2 as revised (14b) (O-639 (e) A1a r1.5; DECISIONS R7-M<h>): a warm rebind of pairs whose joint head scopes hold Types
+    // SPEC 8.9.2 as revised (14b) (O-639 (e) A1a r1.5; DECISIONS R7-M272): a warm rebind of pairs whose joint head scopes hold Types
     // (a1a-gnd's S9, `count` copies over one Bx) allocates nothing: the head scopes, their Types and their tables are kept.
     [Trait("Purpose", "Allocation")]
     [Theory]
@@ -669,7 +669,7 @@ public partial class TypeIdentityTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
     }
 
-    // SPEC 8.5.1, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R7-M<c>, R7-M<h>): a warm rebind of Types whose two references to one Contract
+    // SPEC 8.5.1, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R7-M271, R7-M272): a warm rebind of Types whose two references to one Contract
     // declaration hold an abstract part (a1b-refvi's R2, `count` copies over one Vv: each a held clause, its reference entry and the
     // per-pair Type heads) allocates nothing: the Type heads (BindingScope.TypeHeads), the held clauses (HeldClauses) and their tables are
     // kept.

@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 // image and carried by the memo and the associated collection's batch, so a hit never resolves again. No answer names the conformance
 // paths it resolved through: a component summary reads a binding's node (DECISIONS R7-M233). Publishes the images its Member arm
 // answered unresolved because its closed table's own selection rested (contractRests: past PremiseClosureLimit, or on a head's premise
-// error), read by TypeIdentity's readings (O-639 (e) A2; DECISIONS R7-M<c>).
+// error), read by TypeIdentity's readings (O-639 (e) A2; DECISIONS R7-M271).
 public sealed partial class Binding
 {
     // The images of ContractType's queries (DECISIONS BU-64): one outermost call is a query, its scope, Self, normalize flag,
@@ -34,7 +34,7 @@ public sealed partial class Binding
     // entries likewise (BatchedContractType). A hit on one it kept for itself is that evidence's read (evidenceReads).
     private readonly TypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract), (BoundType Image, Completion Completion, bool Deferred)> contractParts = new();
 
-    // SPEC 8.3.3 Limits, 8.8.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M<c>; the owner's O-652 (a)): the images ContractTypeCore's Member arm
+    // SPEC 8.3.3 Limits, 8.8.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M271; the owner's O-652 (a)): the images ContractTypeCore's Member arm
     // answered unresolved in its query's scope because its closed table's own selection rested, kept with the image for the pass, so a
     // reading of the image reads that rest with no second selection: past PremiseClosureLimit (null; the arm's refusal is the declaration's
     // one, RefuseProof), read by TypeIdentity's reading as Limited (CloseAsked), or on a head's premise error (the cause at its clause,

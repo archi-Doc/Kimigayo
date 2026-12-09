@@ -176,7 +176,7 @@ public partial class AssociatedInferenceTest
 
     private const string G1794B = "    public func b(self: ref/Self) -> Gate3<T2.(K).Y, i32>.(HasItem).Item => $abort(\"unused\")\npublic func main() => ()\n";
 
-    // O-639 (e) A1c (SPEC 8.2.3 Projections as revised (4), 8.9.2, 8.3.3 Finality; DECISIONS R7-M<c>; twins `artifacts\units\o639-e\twins\a1c\`,
+    // O-639 (e) A1c (SPEC 8.2.3 Projections as revised (4), 8.9.2, 8.3.3 Finality; DECISIONS R7-M271; twins `artifacts\units\o639-e\twins\a1c\`,
     // labelled from SPEC before any run): W's two paths to C (D1, Option<bool>; D2<E's Tag>, Option<E.(Kind).Tag>) are a held agreement on X.
     private const string HeldPair = "contract C\n    associate X\ncontract D1: C\n    Self.(C).X is Option<bool>\ncontract D2<U>: C\n    Self.(C).X is Option<U>\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct W\n    Self is D1\n    Self is D2<E.(Kind).Tag>\n";
 

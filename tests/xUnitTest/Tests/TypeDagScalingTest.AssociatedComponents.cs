@@ -31,7 +31,7 @@ public partial class TypeDagScalingTest
     // (each Cover its one hub: N + 2) are linear. A cyclic chain of N heirs (elig-held's shape: one SCC, its Reads through its hub, 2N
     // edges) is one Reach, so a held state is keyed by its whole hold (R7-C4): its entries' request reads each entry at the empty hold,
     // and each evaluation holds the heirs above it in the chain of sources, N(N + 1)/2 states, plus E's one. InferenceStateLimit bounds
-    // them (SPEC 8.3.3 Limits; 362 heirs reach it (the Fact below); DECISIONS R7-M<c>, PLAN G<s5>).
+    // them (SPEC 8.3.3 Limits; 362 heirs reach it (the Fact below); DECISIONS R7-M271, PLAN G1908).
     // An heir naming a hole only through its Contract's parent's Type argument (d2) gets its entries: 7 states, 3 when the parent's
     // arguments are not walked. One naming it only in its Contract's formation Type (C2), or in the clauses of the struct enclosing its
     // group (C3), gets its entry: 2 states each, 1 when that part is not walked.
@@ -141,7 +141,7 @@ public partial class TypeDagScalingTest
     // R0's `Self is RC`, and no Unsupported_Kd. Each clause's pair reads R1's or R5's X, a Limit binding (DecideAtLimit) the Type head leaves
     // ungrounded (no Limited reading: RecordClauseLimit reads only the clause's own held entries), so R0's Ambiguous and R4's
     // InvalidAssociatedType read the limit's failure (within the bound neither is written): records SPEC does not give, asserted under rule
-    // W (2) until PLAN G<ring-held> (Front, class 4) rests them on the limit's record.
+    // W (2) until PLAN G1909 (Front, class 4) rests them on the limit's record.
     [Fact]
     public void ARingPastTheBoundWithHeldClausesOnTwoTypesHasOneResourceRecord()
     {
