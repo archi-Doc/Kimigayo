@@ -30,7 +30,8 @@ namespace Kimi.Compiler;
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
 //   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248) and a head scope's Types; the Origin declarations'
 //   relations and completion; the pairs' admitted sets; the images ContractTypes' Member arm answered unresolved on a head's premise
-//   error (contractRests), which IdentityPremiseErrorRead reads as a failed input (O-639 (e) A2; DECISIONS R7-M<c>).
+//   error (contractRests), which IdentityPremiseErrorRead reads as a failed input, or past PremiseClosureLimit, which CloseAsked reads as
+//   Limited (O-639 (e) A2; DECISIONS R7-M<c>).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
 //   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though
@@ -209,8 +210,9 @@ public sealed partial class Binding
     // e2-7 (SPEC 8.2.3, 8.3.3 Limits; R3.1, G1406-16 C1): the table a reading of the Types `asked` (its X) reads in the view `scope`,
     // and its Completion: R(A) (ReadingOf), A the closures of X's dependent abstract parts, closed at the request boundary (no request
     // open, no walk, no table build: CloseAsked, ContractSolver's CloseRoot). Inside a request, a walk or a build A is empty, so the
-    // reading is the base table T(G ∪ U): it reads no closure another reader filed. Its Limited bit is the reading's own limit, read by
-    // its judge alone (ReadIdentityLimit). A re-entered build answers nothing (Provisional).
+    // reading is the base table T(G ∪ U): it reads no closure another reader filed. Its Limited bit is the reading's own limit (a closure
+    // of A past the bound, or an asked part ContractTypes answered past the limit, CloseAsked), read by its judge alone (ReadIdentityLimit).
+    // A re-entered build answers nothing (Provisional).
     private IdentityClasses? ClassesOf(BindingScope scope, ReadOnlySpan<BoundType?> asked, out Completion completion)
     {
         var (start, serial) = (this.identityAsked.Count, SerialOf(scope));
@@ -230,7 +232,9 @@ public sealed partial class Binding
     // class in G, so it reads the key's closure, closed under `serial` if the key has none (ContractSolver's CloseRoot, which files it),
     // and is filed under it with no pair row (`part is key` is G's own identity, which every reading's table joins). Appended to
     // identityAsked from `start`, each once, are those holding rows of a reading (a later round's pair row or E, G1406-16 B1); a closure
-    // with neither (a prefix closure) gives the reading its Limited bit alone. Returns whether one is Limited.
+    // with neither (a prefix closure) gives the reading its Limited bit alone. Returns whether one is Limited, or a part is an image
+    // ContractTypes answered unresolved past PremiseClosureLimit in the view (contractRests' limit arm; SPEC 8.3.3: a judgment over it depends
+    // on the analysis that reached the limit; O-639 (e) A2, DECISIONS R7-M<c>).
     private bool CloseAsked(BindingScope scope, int serial, ReadOnlySpan<BoundType?> asked, int start)
     {
         var parts = this.identityParts.Count;
@@ -248,6 +252,7 @@ public sealed partial class Binding
                 continue; // a composite the walk met (AddAbstractParts), no part of A(X)
             }
 
+            limited |= this.contractRests.Count != 0 && this.contractRests.TryGetValue((part, scope), out var rest) && rest is null;
             if (!this.identityRoots.TryGetValue((scope, part), out var closure))
             {
                 var key = this.ClassKey(part, this.GroundsOf(scope, serial) ?? throw new InvalidOperationException("T(G) re-entered at the request boundary (InternalInvariant; e2-7)."));
@@ -543,13 +548,14 @@ public sealed partial class Binding
 
     // The identity limit (SPEC 8.3.3, 23.1.1; DECISIONS R7-M38, BU-22; G1406-64). Owner: Binding.TypeIdentity, over Proofs' RefuseProof.
     // Input: the reading a judgment's own answer read (the IdentityClasses of IdentityRead, FirstRows, PremiseRows or
-    // SearchAssociated.Classes). Output: false, and nothing, unless the reading is Limited; then true, and the declaration's one refusal
-    // reached at `node` (RefuseProof; `node` rests on it where the refusal's node is another, rule W). Callers: a judgment's record
-    // writer, where its own answer is Refuted, Unknown or a miss (none, several), before its decided record, which it then omits
-    // (RecordTypeMismatch's form); in the proof channel the judge itself with no node, whose answer joins as L and settles as R7-M38 says;
-    // a requirement's own judge outside a proof (ContractAgreement's KeyRefused, O-639 (e) OE-189) with no node and no frame open, so the
-    // refusal settles at once at the declaration as that requirement's record, which keeps its context (RefusedAt), and the requirement's
-    // record writers rest their nodes by the first form where their answer reads it.
+    // SearchAssociated.Classes), Limited also where an asked part is an image ContractTypes' closed read left unresolved past
+    // PremiseClosureLimit (CloseAsked; its refusal the same one). Output: false, and nothing, unless the reading is Limited; then true,
+    // and the declaration's one refusal reached at `node` (RefuseProof; `node` rests on it where the refusal's node is another, rule W).
+    // Callers: a judgment's record writer, where its own answer is Refuted, Unknown or a miss (none, several), before its decided record,
+    // which it then omits (RecordTypeMismatch's form); in the proof channel the judge itself with no node, whose answer joins as L and
+    // settles as R7-M38 says; a requirement's own judge outside a proof (ContractAgreement's KeyRefused, O-639 (e) OE-189) with no node and
+    // no frame open, so the refusal settles at once at the declaration as that requirement's record, which keeps its context (RefusedAt),
+    // and the requirement's record writers rest their nodes by the first form where their answer reads it.
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
     // Limited reading stands. Prohibited: a reader or search step refusing (FirstRows, PremiseRows, TryCallable, RequirementMember,
     // FindAssociated), except the retention verdict's one, HandedSignatures' in-pass refusal over a cut walk (G1406-65 11b; the
@@ -1202,8 +1208,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.8.2, 8.3.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M<c>): the failed input a judgment over `a` and `b` reads where a part of
-    // either is an image ContractTypes answered unresolved resting on a head's premise error (contractRests): the first such part's
-    // cause, whose record the judgment rests on; none where no part is one.
+    // either is an image ContractTypes answered unresolved resting on a head's premise error (contractRests' clause arm): the first such
+    // part's cause, whose record the judgment rests on; none for a rest past the limit (CloseAsked's) or no such part.
     private PremiseFailure? ContractRestRead(BindingScope scope, BoundType? a, BoundType? b)
     {
         if (this.contractRests.Count == 0)

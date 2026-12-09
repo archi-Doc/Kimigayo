@@ -285,9 +285,9 @@ public sealed partial class Binding
         private ref Facts FactsOf(Koto node) => ref CollectionsMarshal.GetValueRefOrAddDefault(this.met, SourceRef.Of(node), out _);
 
         // SPEC 3.5, 8.14, 14.2.2, 23.1.2 (DECISIONS R4-M145): whether a Place is taken by case (Take's ByCase, a pair-case acquisition that
-        // Reborrows in some admitted case) as the Adjust rule takes it (TakesOf), its groups taken through: false where its own failure
-        // explains it; null, a broken contract, where an evaluated consumer takes no such child or a user index's two selections take it
-        // differently, which SPEC 4.7.1 excludes (both take the key by `ref/Key` and the receiver by a borrow).
+        // Reborrows in some admitted case) as the Adjust rule takes it (TakesOf), its groups taken through: false where its rejection
+        // (Rejected) explains it; null, a broken contract, where an evaluated consumer takes no such child or a user index's two selections
+        // take it differently, which SPEC 4.7.1 excludes (both take the key by `ref/Key` and the receiver by a borrow).
         private bool? TakenByCase(Koto place)
         {
             if (Rejected(place))
