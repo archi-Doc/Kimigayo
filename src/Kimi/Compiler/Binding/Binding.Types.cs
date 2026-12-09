@@ -12,7 +12,8 @@ public sealed partial class Binding
     private int withheldTypes;
 
     // withheldTypes at the entry of the innermost running BindType, -1 outside any: the frame whose parts Withholds reads. BindType saves
-    // and restores it, so a sibling's or a nested frame's count never reaches another frame.
+    // and restores it, so each frame compares against its own entry: a nested frame's withholding moves its enclosing frames' difference,
+    // never a sibling's; a declaration demanded inside a frame (a header, a request's headers) runs in it.
     private int formingParts = -1;
 
     /// <summary>Tests whether a Type name is written directly as the target of an object form such as <c>objref/T</c>.</summary>
@@ -91,9 +92,12 @@ public sealed partial class Binding
 
     // SPEC 8.5.5 (C4 rulings 8-9): a Type-expression node's Type value is published here, once, and only Complete: after the gate a Type
     // holding a pending projection (HoldsPendingProjection) stays unpublished and is returned for a partial header to inspect, so the
-    // binding after the requests forms the node and its parts again. A node formed while one of its parts was withheld is withheld too
-    // (Withholds; O-639 (e) A4-1), whichever publisher in the frame publishes it: publication is bottom-up, so a published node's parts are
-    // published (AsWritten's precondition), and that re-formation reaches every withheld part. A projection's name node and a
+    // binding after the requests forms the node and its parts again. A node formed while a node was withheld in its formation (its parts
+    // and what its frame demands: withheldTypes moved since the frame's entry) is withheld too (Withholds; O-639 (e) A4-1), whichever
+    // publisher in the frame publishes it: publication is bottom-up, so a node BindType's frame publishes has its parts published
+    // (AsWritten's precondition), and that re-formation reaches every withheld part. A Contract reference's node is published outside this
+    // rule (BindContractReference, CompleteQualifier) and may be published over a withheld argument: every AsWritten walk enters through a
+    // node BindType publishes, and a projection's qualifier is bound again with it (ProjectionQualifier). A projection's name node and a
     // specification's head keep their own write, the projection the name denotes as written (BindAssociatedProjection,
     // BindAssociatedName; AsWritten's input, SPEC 8.6.1).
     private BoundType? PublishType(Koto syntax, BoundType? type)
@@ -107,8 +111,9 @@ public sealed partial class Binding
         return type;
     }
 
-    // Whether a node formed with `type` is withheld (PublishType, BindType): its Type holds a pending projection, or a part of the node the
-    // running BindType frame forms was withheld (withheldTypes moved since formingParts). Withheld is the node's test for other readers.
+    // Whether a node formed with `type` is withheld (PublishType, BindType): its Type holds a pending projection, or a node was withheld while
+    // the running BindType frame formed it (its parts or what it demands: withheldTypes moved since formingParts). Withheld is the node's test
+    // for other readers.
     private bool Withholds(BoundType type) => this.HoldsPendingProjection(type) || (this.formingParts >= 0 && this.withheldTypes != this.formingParts);
 
     // The one predicate of a Type value not yet publishable: after the gate, a pending projection (PendingAssociatedType) is a value

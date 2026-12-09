@@ -219,7 +219,7 @@ public sealed partial class Binding
     }
 
     // A function's header (BindHeader's function part): its parameter and result Types under its Origin declaration, then its receiver's
-    // shape. False while a pending associated Type keeps the header open, so that a later BindHeader binds it again.
+    // shape. False while a withheld node (Withheld) keeps the header open, so that a later BindHeader binds it again.
     private bool BindFunctionHeader(BindingSymbol symbol, FunctionKoto function)
     {
         var scope = this.scopes[function];
