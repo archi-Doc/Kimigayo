@@ -1359,7 +1359,8 @@ public sealed partial class Binding
         => type.Kind == BoundTypeKind.AssociatedProjection && this.ProjectionSpecification(type, scope, site).Undecided;
 
     // SPEC 8.5.5, 8.3.3 Finality (PLAN G1792; DECISIONS R7-M246): whether ResolveAssociated's fallback skips an unproven route at
-    // `receiver` because the receiver holds a value inference has not determined (HoldsPendingProjection, BindType's publication predicate):
+    // `receiver` because the receiver holds a value inference has not determined (HoldsPendingProjection, the Type's predicate; a receiver
+    // withheld only for a part holds a determined value, 8.3.3 Finality):
     // before its component's request (an Undecided binding) or inside it (a binding the run's hold leaves without a Type). The route's
     // condition reads that value, so it gives no Type and the outcome is Undecided; the projection stays pending, withheld with its receiver
     // (C4 rulings 8-9), and each run normalizes it under its hold. Receiver-wide: while the value is undetermined, a route whose condition

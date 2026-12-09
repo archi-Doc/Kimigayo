@@ -421,10 +421,10 @@ public sealed partial class Binding
         }
 
         var evidence = ProjectionEvidence(associated, search.Reference, qualifier);
-        if (!this.HoldsPendingProjection(type))
+        if (!Withheld(receiver, type))
         {
-            // SPEC 8.5.5 (C4 rulings 8-9; O-639 (e) Reach r2.2): a receiver holding a value inference has not determined is published by
-            // no Type (PublishType), so no use either: the binding after the requests forms the projection again and registers it.
+            // SPEC 8.5.5 (C4 rulings 8-9; O-639 (e) Reach r2.2): a withheld receiver (Withheld) is published by no Type (PublishType), so
+            // no use either: the binding after the requests forms the projection again and registers it.
             this.projectionUses.Add((syntax, type, evidence));
         }
 
