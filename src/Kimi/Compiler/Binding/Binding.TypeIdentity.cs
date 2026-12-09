@@ -191,7 +191,7 @@ public sealed partial class Binding
         this.identityReadingClosures.Clear();
     }
 
-    // The pass's tables go back to the pool (ResetCapabilities); each keeps its capacity.
+    // The pass's tables go back to the pool (ResetCapabilities), with the outer selections kept on them; each keeps its capacity.
     private void ResetIdentityClasses()
     {
         foreach (var classes in this.identityLent)
@@ -199,6 +199,8 @@ public sealed partial class Binding
             this.identityPool.Push(classes);
         }
 
+        this.keptSelections.Clear();
+        this.keptRows.Clear();
         this.identityLent.Clear();
         this.identityClasses.Clear();
         this.identityGrounds.Clear();

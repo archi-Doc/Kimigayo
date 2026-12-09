@@ -81,6 +81,10 @@ public sealed partial class Binding
 
         internal int Work { get; private set; }
 
+        // The table's builds so far (Open): ReadingOf rebuilds a kept table object in place (a new serial, or a non-Final table read again),
+        // so a fact kept on the table keys by its build too (Binding's kept outer selections, O-639 (e) A4-2).
+        internal int Builds { get; private set; }
+
         // G1406-11 C-a: whether this is a Limited reading's table (R(A), Binding.ReadingOf, its one writer by MarkLimited: a closure past
         // the bound, an asked part ContractTypes' closed read left unresolved past the limit (Binding.CloseAsked; O-639 (e) A2), or a head's
         // cut table, Binding.HeadClasses); its judgment's writer refuses an answer left Unknown over it
@@ -187,6 +191,7 @@ public sealed partial class Binding
             this.provisional = false;
             this.Limited = false;
             this.Work = 0;
+            this.Builds++;
             this.Worst = One;
             this.node.Clear();
             this.signatures.Clear();

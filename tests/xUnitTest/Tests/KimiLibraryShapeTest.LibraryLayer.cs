@@ -430,6 +430,8 @@ public partial class KimiLibraryShapeTest
             ["Binding.readings"] = Rule.Epoch, // A view's readings (ResetCapabilities; G949 S1-1, w1 (ii)).
             ["Binding.identityClasses"] = Rule.Epoch, // A view's identity tables (ResetIdentityClasses, from ResetCapabilities).
             ["Binding.identityLent"] = Rule.Epoch, // The tables lent to them, returned to identityPool at the epoch's end.
+            ["Binding.keptSelections"] = Rule.Epoch, // The outer selections kept on those tables (O-639 (e) A4-2), ended with them (ResetIdentityClasses).
+            ["Binding.keptRows"] = Rule.Epoch, // their rows
 
             // e2-7's closure stores, which ResetIdentityClasses empties with them: program-pass memos over library keys (BU-220).
             ["Binding.identityGrounds"] = Rule.Epoch, // A view's T(G), a closure's first round (ExtendedClassesOf).
