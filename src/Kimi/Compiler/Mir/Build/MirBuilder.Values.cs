@@ -130,7 +130,6 @@ internal sealed partial class MirBuilder
                 this.Aggregate(destination, node, TypeOf(node));
                 break;
             case HirOp.Assign or HirOp.CompoundAssign when HirTables.Op(Designated(Child(node))) == HirOp.Error: // Its target Place's error.
-            case HirOp.Error when node is BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } && HirTables.Op(Child(node)) != HirOp.Syntax: // A rested write.
                 this.DerivedWrite((BinaryKoto)node, destination);
                 break;
             case HirOp.Assign:

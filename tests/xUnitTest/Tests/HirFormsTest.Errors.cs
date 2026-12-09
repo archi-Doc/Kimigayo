@@ -122,21 +122,22 @@ public sealed partial class HirFormsTest
     // SPEC 23.1.1, 23.1.2 (PLAN G1895; DECISIONS R4-M88 as amended by O-639 (e) A2-L): a node Binding rejected by rule W, Invalid with no
     // failure of its own and resting on a failed input, is an Error as one with a failure of its own is, keeping what Keeps keeps, and its
     // causes stand (nothing Broken). A judgment that reads Pq's limit rests the node its decided mismatch would fail (ReadIdentityLimit):
-    // the let, the `=` to a local or a Field, the return of a moved, copied or Tuple operand, the if or match itself, each an Error as its
-    // decided twin is, a let keeping its value, a write its target, which MIR writes (M's condition 6; fail-before: replaced, a read),
-    // and its Right, a return its operand, an if or match its condition or scrutinee only (the owner's O-684 (A); fail-before: Let,
-    // Assign, Jump, If and Match, which MIR built as valid: MirValidator's InternalInvariant_Kd). The bare Place a failed call's absent
-    // `@move` names rests on that call and is an Error under it (the owner's O-683 (a); fail-before: Name). The verdict test reads
-    // Invalid only (R4-M88 rule 1): a call Binding left Unresolved without a complete plan is an Error by its facts (HasFacts), on the
-    // trunk too. Each row: the node's state, failure and Op, its parent's Op.
+    // the let, the return of a moved, copied or Tuple operand, the if or match itself, each an Error as its decided twin is, a let keeping
+    // its value, a return its operand, an if or match its condition or scrutinee only (the owner's O-684 (A); fail-before: Let, Jump, If
+    // and Match, which MIR built as valid: MirValidator's InternalInvariant_Kd); the `=` to a local or a Field, the undecided placement
+    // its decided twin is, its Assign kept and its Right the Error, the node its rows name (DECISIONS R5-M195; fail-before: a Group under
+    // an Error `=`, and on the trunk under an Assign MIR built as valid). The bare Place a failed call's absent `@move` names rests on that
+    // call and is an Error under it (the owner's O-683 (a); fail-before: Name). The verdict test reads Invalid only (R4-M88 rule 1): a call
+    // Binding left Unresolved without a complete plan is an Error by its facts (HasFacts), on the trunk too. Each row: the node's state,
+    // failure and Op, its parent's Op.
     [Theory]
     [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    let w: u8 = x@move\n    return 0\n", "let w: u8 = x@move", "Invalid None Error in Block", "x@move")]
-    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    return w\n", "w = x@move", "Invalid None Error in Block", "w x@move")]
+    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    return w\n", "x@move", "Resolved None Error in Assign", "x")]
     [InlineData(
         Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    var s = S.init()\n    s.a = x@move\n    return s.a\nstruct S\n    public var a: u8 = 0\n    public init() => ()\n",
-        "s.a = x@move",
-        "Invalid None Error in Block",
-        "s.a x@move")]
+        "x@move",
+        "Resolved None Error in Assign",
+        "x")]
     [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    return x@move\n", "return x@move", "Invalid None Error in Block", "x@move")]
     [InlineData(Pq + "u8\n    T is Pq\n    T.(Pq).Up is Copy\n    let z: u8 = y\n    return x\n", "return x", "Invalid None Error in Block", "x")]
     [InlineData(Pq + "(u8, u8)\n    T is Pq\n    let z: u8 = y@move\n    return (x@move, 0)\n", "return (x@move, 0)", "Invalid None Error in Block", "(x@move, 0)")]

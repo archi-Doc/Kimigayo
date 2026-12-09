@@ -12,15 +12,15 @@ public sealed partial class Binding
 {
     // SPEC 13.7.1, 13.7.2, 23.1.2 (DECISIONS R5-M195): whether a write's placed value is one Binding did not decide, by the write's own
     // facts: `=`'s value, whose fit failed (a Type mismatch, an Origin or Owned fit, the limit's refusal reached at the write: the write's
-    // failure), or an update's computed value, whose route rests (no Type and no failure: a built-in operator over an operand of no Type, or
-    // an arithmetic route that gave no result, DECISIONS R7-M190). `=` has no rest arm: a `=` whose fit reads a limit refused at another
-    // node rests on it (rule W, ReadIdentityLimit), Invalid with no failure of its own, so it is no undecided placement but an Error that
-    // keeps its Right (Binding.Rejected; PLAN G1895, the owner's O-684 (A)). The
-    // update arm's "no failure" is R5-M195's staged exclusion (O-241 (a)): a rejected update's computed value is undecided too, but the
-    // update stays an Error until rejected updates are covered, which removes the condition. The writer reads it where BindBinary admits
-    // the write and where an admitted routed update's route gave no result (CompleteRoutedUpdate), the accessor on the write's final
-    // facts (HirTables.UndecidedPlacement).
-    internal static bool Undecided(BinaryKoto write) => write.Akind == KotoKind.Equals ? HirTables.Failure(write) != BindingFailure.None
+    // failure) or rests (rule W: Invalid with no failure of its own, as a fit that reads a limit refused at another node leaves it,
+    // ReadIdentityLimit), so a rested `=` is the undecided placement a failed one is, its Assign kept and its Right the Error, not an Error
+    // statement (DECISIONS R7-M269); or an update's computed value, whose route rests (no Type and no failure: a built-in operator over an
+    // operand of no Type, or an arithmetic route that gave no result, DECISIONS R7-M190). The update arm's "no failure" is R5-M195's staged
+    // exclusion (O-241 (a)): a rejected update's computed value is undecided too, but the update stays an Error until rejected updates are
+    // covered, which removes the condition. The writer reads it where BindBinary admits the write and where an admitted routed update's
+    // route gave no result (CompleteRoutedUpdate), the accessor on the write's final facts (HirTables.UndecidedPlacement).
+    internal static bool Undecided(BinaryKoto write) => write.Akind == KotoKind.Equals
+        ? HirTables.Failure(write) != BindingFailure.None || HirTables.State(write) == BindingState.Invalid
         : HirTables.Failure(write) == BindingFailure.None && HirTables.TypeOf(write) is null;
 
     // SPEC 13.3.1: a primitive without arithmetic (bool, Unit, char, string) or safe reference layers ending in string.

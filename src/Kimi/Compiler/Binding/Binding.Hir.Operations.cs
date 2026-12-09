@@ -35,11 +35,11 @@ public sealed partial class Binding
         BindingRejected(node);
 
     // Whether Binding rejected a node: a failure of its own; its Invalid verdict with no failure of its own (rule W: an owner resting on a
-    // failed input, Binding.RestOnPart, EndAwait; O-639 (e) A2-L, PLAN G1895, DECISIONS R4-M88 as amended; never a node Binding left
-    // Unresolved); or the value of a misfit write (MisfitWrite), whose fit Binding rejected: the write places a value derived from that
-    // failure. It reads the verdict alone, never a rest's role or a form: a statement or construct a limit rests is an Error as its decided
-    // twin is (the owner's O-684 (A)), and the bare Place a failed call's absent spelling names an Error under that call (the owner's
-    // O-683 (a)).
+    // failed input, Binding.RestOnPart, EndAwait; DECISIONS R4-M88 as amended by R7-M269; never a node Binding left Unresolved); or the
+    // value of a misfit write (MisfitWrite), whose fit Binding rejected: the write places a value derived from that failure. It reads the
+    // verdict alone, never a rest's role or a form: a statement or construct a limit rests is published as its decided twin is, an Error
+    // or, for `=`, the undecided placement (Undecided), and the bare Place a failed call's absent spelling names an Error under that call
+    // (DECISIONS R7-M269).
     private static bool BindingRejected(Koto node)
         => node.BindingFailure != BindingFailure.None || HirTables.State(node) == BindingState.Invalid || MisfitWrite(node) is not null;
 
@@ -172,11 +172,9 @@ public sealed partial class Binding
         // statements its block builds (a rejected block is one the parser supplied), nor a write's or an update's target,
         // which the write locates once after securing its value (SPEC 13.7.1, 13.7.2), not a value: a derived write's target is the MIR
         // builder's (DECISIONS G1022's DerivedWrite; G147 ruling 5).
-        // A write that rests (rule W: Invalid, no failure of its own) keeps the target Binding admitted with its kept Right, for DerivedWrite.
-        private bool Unconditional(Koto parent, Koto child) => StructuralCompletion.OnEveryPath(parent, child) && parent switch
+        private static bool Unconditional(Koto parent, Koto child) => StructuralCompletion.OnEveryPath(parent, child) && parent switch
         {
-            BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } write => ReferenceEquals(child, write.Right) ||
-                (write.BindingFailure == BindingFailure.None && HirTables.State(write) == BindingState.Invalid && this.Keeps(write.Right, write)),
+            BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } write => ReferenceEquals(child, write.Right),
             CodeBlockKoto => false,
             _ => true,
         };
@@ -257,7 +255,7 @@ public sealed partial class Binding
         private bool Keeps(Koto child, Koto parent)
         {
             var op = binding.OpOf(child);
-            if (op is HirOp.Unset or HirOp.Syntax || !this.Unconditional(parent, child))
+            if (op is HirOp.Unset or HirOp.Syntax || !Unconditional(parent, child))
             {
                 return false;
             }
