@@ -37,6 +37,10 @@ public sealed partial class Binding
     /// check reads.</summary>
     internal long InferenceReadWork => this.inferenceReadChecks;
 
+    /// <summary>Gets the held entries the latest discovery made (agreement, reference and eligibility entries), which a scaling check
+    /// reads.</summary>
+    internal int HeldEntryCount => this.heldEntryCount;
+
     internal CallInferenceMetrics InferenceMetrics => new(this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks, this.inferenceCorrelations, this.inferenceFixedChecks, this.inferenceFixedReuses, this.shapeContracts.Count, this.shapeContracts.Capacity, this.shapeDependencies.Capacity, this.slotWordScratch.RetainedCapacity, this.inferenceQueries);
 
     private void ResetInferenceMetrics()

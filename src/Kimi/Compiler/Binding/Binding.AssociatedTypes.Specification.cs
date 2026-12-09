@@ -993,8 +993,8 @@ public sealed partial class Binding
                 ? this.InternConstraint(new(ConstraintKind.Semantics, whole, mask: SemanticsSet(fact))) : IdentityConnective(fact) ? fact : null;
 
     // SPEC 8.9.2 (14b): a pair's joint head scope, no parent: both paths' head premises and, where two references meet, the overlap's
-    // head premises (its collision substitution and the references' identity, ContractOverlapScope); the facts AddOverlapFacts adds there
-    // from b's chain pass HeadPremise only as b's head premises again, which add nothing. Kept with the pair's left path (JointHeadScopes,
+    // head premises (its collision substitution and the references' identity as written: WrittenOverlap, the agreement entries' and the
+    // verdict's one overlap, O-639 (e) A3). Kept with the pair's left path (JointHeadScopes,
     // as OverlapScopes) and refilled in place at each read. The pair's joint head, read by the agreement on `key` through a scope of its
     // own (O-639 (e) A1c; batch-align §3), so a sibling key's agreement, which Finality evaluates under a larger hold while this one's table
     // is built, builds its own table (TI keeps one build per scope).

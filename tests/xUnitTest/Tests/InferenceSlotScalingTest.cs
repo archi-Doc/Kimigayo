@@ -237,9 +237,10 @@ public class InferenceSlotScalingTest
     // O-639 (e) A1b (SPEC 8.5.1, 8.5.5, 8.9.2): one Type conformed to Qv through n refinements Pk<Vk.(HasItem).Item>,
     // each Vk's Item inferred `i32`, and one unqualified held clause over the n references: its pairs are n(n - 1)/2 reference entries, each
     // reading its two Vk's closure nodes and so its own component at the empty hold, one state each (O-639 (e) Reach r2.0: R is no row, since
-    // a conformance clause is no head premise), and the Vk's n, so the inference states (never zero: the clause is held) are exactly
-    // n + n(n - 1)/2, growing at most 4.5 times per doubling of n (8, 16, 32), and the program is accepted (one Qv<i32> through n merging
-    // paths, its X `bool`).
+    // a conformance clause is no head premise), and the Vk's n; since O-639 (e) A3, the n Qv identities' references may meet as written,
+    // so each ordered pair of their paths is an agreement entry (n(n - 1), each read with its overlap, which names the two Vk), one state
+    // each. So the inference states (never zero: the clause is held) are exactly n + 3n(n - 1)/2, growing at most 4.5 times per doubling of
+    // n (8, 16, 32), and the program is accepted (one Qv<i32> through n merging paths, its X `bool`).
     [Fact]
     public void AHeldClauseOverManyReferencesHoldsStatesQuadraticInThem()
     {
@@ -250,7 +251,7 @@ public class InferenceSlotScalingTest
         {
             var c = MinimalEmissionTest.Analyze(HeldClauseOverReferences(n));
             Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
-            Assert.Equal((n, n + (n * (n - 1) / 2)), (n, c.Binding.InferenceStates));
+            Assert.Equal((n, n + (3 * n * (n - 1) / 2)), (n, c.Binding.InferenceStates));
             return c.Binding.InferenceStates;
         }
     }
@@ -258,8 +259,9 @@ public class InferenceSlotScalingTest
     // O-639 (e) A1b (SPEC 8.5.1, 8.5.2, 8.5.5; DECISIONS R7-M<c>): the row above with R's Y of K inferred from `y`'s declared result
     // `Self.(Qv<i32>).X` (a direct P0<i32> is the reference the qualifier names). R's batch reads its closure node, which reads R's batch,
     // its reference entries and each Vk's closure node; the references read only the Vk's (O-639 (e) Reach r2.0), so they are components
-    // before the batch's, read published: Y's one state, the n(n + 1)/2 entries' and the Vk's n, exactly 1 + n + n(n + 1)/2, growing at
-    // most 4.5 times per doubling of n (8, 16, 32); the program is accepted (X and Y `bool`).
+    // before the batch's, read published: Y's one state, the n(n + 1)/2 entries' and the Vk's n; since O-639 (e) A3, the agreement entries
+    // of the n + 1 Qv identities' ordered path pairs (their references may meet as written), (n + 1)n, one state each. Exactly
+    // 1 + n + 3n(n + 1)/2, growing at most 4.5 times per doubling of n (8, 16, 32); the program is accepted (X and Y `bool`).
     [Fact]
     public void AHeldClauseReadByItsTypesBatchHoldsOneStatePerEntryPerHold()
     {
@@ -270,7 +272,7 @@ public class InferenceSlotScalingTest
         {
             var c = MinimalEmissionTest.Analyze(HeldClauseReadByItsTypesBatch(n));
             Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
-            Assert.Equal((n, 1 + n + (n * (n + 1) / 2)), (n, c.Binding.InferenceStates));
+            Assert.Equal((n, 1 + n + (3 * n * (n + 1) / 2)), (n, c.Binding.InferenceStates));
             return c.Binding.InferenceStates;
         }
     }
@@ -279,7 +281,10 @@ public class InferenceSlotScalingTest
     // visit stamp, InferenceReadWork): R's sink reads its n Vk by name; each Vk's closure node reads one node, and R's reads R's batch, its
     // n(n + 1)/2 reference entries and the n Vk's; the reference entries' table rows are n² reads; the held clause's n pairs; and the
     // requests' value-graph edges, 2 per Vk and 3 in R's (its `y` header reads every binding of R, since discovery cannot tell the n + 1 Qv
-    // identities apart: a conservative edge Y -> Y). That is (3n² + 13n + 8)/2, growing at most 4.5 times per doubling of n (8, 16, 32).
+    // identities apart: a conservative edge Y -> Y): (3n² + 13n + 8)/2. Since O-639 (e) A3, the (n + 1)n agreement entries across the Qv
+    // references add 3n² + 3n + 1: their pairs' walks, each key read through its held binding's node (one per Qv reference's X, reading
+    // the one clause: design-a3-f2 §2.4), and their request edges. That is (9n² + 19n + 10)/2, growing at most 4.5 times per doubling of n
+    // (8, 16, 32).
     [Fact]
     public void DiscoveryReadsOfAHeldClauseReadByItsTypesBatchTakeWorkQuadraticInThem()
     {
@@ -289,8 +294,30 @@ public class InferenceSlotScalingTest
         static long Work(int n)
         {
             var checks = MinimalEmissionTest.Analyze(HeldClauseReadByItsTypesBatch(n)).Binding.InferenceReadWork;
-            Assert.Equal((long)(((3 * n * n) + (13 * n) + 8) / 2), checks);
+            Assert.Equal((long)(((9 * n * n) + (19 * n) + 10) / 2), checks);
             return checks;
+        }
+    }
+
+    // O-639 (e) A3 (design-a3-xref §4 Scaling; SPEC 8.9.1 steps 2-4, 8.9.2): a Type S<A1..An> with n identities of It<T> through
+    // Jk<Ak> (contract Jk<T>: It<T>), each binding X to Ak: every two references It<Ak> may meet as written, so discovery makes an agreement
+    // entry per ordered pair of their paths (X is each path's own key: n(n - 1) entries), each read with the pair's overlap, growing at most
+    // 4.5 times per doubling of n (8, 16, 32), the verdict's quadratic order. Their keys are written over S's parameters, which name no
+    // inferring definition, so no entry reads a row or a binding: discovery takes no read for them (InferenceReadWork 0), and each is
+    // evaluated once, at the empty hold (n(n - 1) states, one per entry). The program is accepted (where Ak is Aj, X is one Type on both
+    // paths).
+    [Fact]
+    public void CrossReferenceAgreementEntriesStayQuadraticInTheIdentities()
+    {
+        long[] entries = [.. new[] { 8, 16, 32 }.Select(Entries)];
+        Assert.True(MirBorrowsTest.Grows(entries, 4.5), $"entries {string.Join(", ", entries)}");
+
+        static long Entries(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(CrossReferences(n));
+            Assert.Equal((n, 0), (n, CompilationTestHelper.BindingErrors(c).Length));
+            Assert.Equal((n, n * (n - 1), 0L, n * (n - 1)), (n, c.Binding.HeldEntryCount, c.Binding.InferenceReadWork, c.Binding.InferenceStates));
+            return c.Binding.HeldEntryCount;
         }
     }
 
@@ -513,6 +540,12 @@ public class InferenceSlotScalingTest
             string.Concat(Enumerable.Range(1, n).Select(static k => $"contract P{k}<T>: Qv<T>\nstruct V{k}\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n")) +
             "struct R\n    Self is P0<i32>\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is P{k}<V{k}.(HasItem).Item>\n")) +
             "    Self is K\n    associate X is bool\n    public func y(self: ref/Self) -> Self.(Qv<i32>).X => $abort(\"unused\")\n()";
+
+    // S<A1..An> conformed to It through J1<A1> .. Jn<An>, each binding X to its own Ak (the cross-reference entries' scaling row).
+    private static string CrossReferences(int n)
+        => "contract It<T>\n    associate X\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"contract J{k}<T>: It<T>\n")) +
+            "struct S<" + string.Join(", ", Enumerable.Range(1, n).Select(static k => $"A{k}")) + ">\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is J{k}<A{k}>\n    associate It<A{k}>.X is A{k}\n")) + "()";
 
     private static string NestedArgument(string form, int depth)
     {

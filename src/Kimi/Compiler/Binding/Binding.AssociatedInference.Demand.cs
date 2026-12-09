@@ -546,7 +546,7 @@ public sealed partial class Binding
         {
             return entry.Fact.Kind switch
             {
-                HeldKind.Agreement => new(this.AssociatedTypeAgrees(entry.Fact.Path!, entry.Fact.Other!, entry.Fact.Key, null, out _), null),
+                HeldKind.Agreement => new(this.AssociatedTypeAgrees(entry.Fact.Path!, entry.Fact.Other!, entry.Fact.Key, entry.Overlap, out _), null),
                 HeldKind.Eligibility => this.HeldInheritedVerdict(entry.Fact.Path!),
                 HeldKind.Reference => new(RelationProof(this.ReferencesRelate(entry.Type, entry.Fact.A!, entry.Fact.B!, out _, out _)), null),
                 _ => throw new InvalidOperationException("A held fact of no listed kind (InternalInvariant; O-639 (e) A1e)."),
@@ -569,9 +569,11 @@ public sealed partial class Binding
 
     // SPEC 8.9.2 as revised, 8.2.3 Projections revised (4) (O-639 (e) A1c; DECISIONS R7-M<c>): whether two paths of one Type to one Contract
     // declaration agree on `key`, as the gate reads it: the pair's agreement entry's held answer (HeldFact). A pair with none agrees
-    // exactly when it stores one object (OneObject; discovery makes no entry for such a pair), `held` while a binding is not stored
-    // yet, or before this pass's discovery made its entries (as an inference hole is held before readiness, CC-64), never a certain
-    // answer read from a previous pass's entries.
+    // exactly when it stores one object (OneObject; discovery makes no entry for such a pair); a pair whose references never meet as
+    // written has none either, and no gate reads it with one path selected and the other not excluded (its exclusion meets the
+    // references' mismatch); `held` while a binding is not stored yet (a pair of two identities: the other path never stores the first's
+    // key; also an identity registered after discovery, OE-155 item 3), or before this pass's discovery made its entries (as an
+    // inference hole is held before readiness, CC-64), never a certain answer read from a previous pass's entries.
     private ConstraintProof HeldAgreement(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, out bool held)
     {
         if (this.associatedInferenceReady && this.HeldEntryOf(HeldFactKey.Agreement(a, b, key)) is { } entry)
@@ -1217,8 +1219,8 @@ public sealed partial class Binding
 
     // SPEC 8.3.3 Finality (DECISIONS R7-M105's held relation, R7-M<c>; O-639 (e) A1c, A1e, A1b): the held fact an entry answers, by value:
     // Discovery's index key (a lookup by value, OE-129 item 3), one form for every kind. Every row sets Kind and Type; its operands are its
-    // own: Agreement, Path and Other two paths of Type that may meet (a pair of one identity's direct paths, Path the later in PathsOf,
-    // ContractAgreement's left) and Key Path's associated requirement (A1c; A3 adds pairs of two identities); Eligibility, Path an
+    // own: Agreement, Path and Other two paths of Type to one Contract declaration that may meet (ContractAgreement's left and right) and
+    // Key Path's associated requirement (one identity's, A1c, or two identities' read with the entry's Overlap, A3); Eligibility, Path an
     // inherited path, Other null, Key default (A1e); Reference, A and B two bound references of Type to one Contract declaration, read
     // in the Type head (A1b) and read by its held clause's node (O-639 (e) Reach r2.0). Only a row's own members read its operands (its
     // judge arm, its Reads arm, its gate's lookup and its limit writer); every other member reads Kind, Type and Pair.
@@ -1259,9 +1261,13 @@ public sealed partial class Binding
         // Its fact, by value (the index key).
         internal HeldFactKey Fact { get; set; }
 
-        // Where its judge reads and its component's one limit record sits (DecideHeldAtLimit): an agreement's later path's use, an
-        // eligibility's path's use.
+        // Where its judge reads and its component's one limit record sits (DecideHeldAtLimit): an agreement's Path's use (one identity's
+        // later path), an eligibility's path's use.
         internal Koto Use { get; set; } = null!;
+
+        // An agreement's two identities' collision conditions (Discovery's overlap, O-639 (e) A3: the collision substitution and the two
+        // references made one, read by its judge's joint head); null within one identity and for every other kind.
+        internal BindingScope? Overlap { get; set; }
 
         internal bool Published { get; set; }
 
