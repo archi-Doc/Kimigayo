@@ -1268,5 +1268,9 @@ public sealed partial class Binding
         internal ConstraintProof Answer { get; set; }
 
         internal Koto? LimitUse { get; set; }
+
+        // An agreement entry's value bindings (O-639 (e) A3 F2; DiscoverEntryReads): the inferred bindings its judge reads by value, whose
+        // batches stay in Reads; its request vertex reads these alone of them (AddReadEdges). Empty for every other entry.
+        internal List<AssociatedBinding> ValueBindings { get; } = new();
     }
 }

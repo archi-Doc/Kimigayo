@@ -22,7 +22,8 @@ namespace Kimi.Compiler;
 //   value first) and its projection reads by owning part (MemberReads: a member; the declaration for its and its enclosing
 //   declarations' clauses and the Contracts' clauses, which every run reads, and its SCC's reader; a block's conditions, which usability
 //   reads for that path); the held entries of each Type's range (HeldEntry; DECISIONS R7-M<c>: its agreement entries, then its reference
-//   entries, O-639 (e) A1b; "agreement entries" below means both); the held clauses' nodes; the rows of the eligibility closure, their
+//   entries, O-639 (e) A1b; "agreement entries" below means both), with an agreement entry's value bindings (HeldEntry.ValueBindings);
+//   the held clauses' nodes and the held bindings' nodes the agreement entries read (O-639 (e) A3 F2); the rows of the eligibility closure, their
 //   SCCs and readers (an eligibility hub, else a closure node), the eligibility entries (one per inherited path whose heir's name closure
 //   holds a hole or a Type with agreement entries) and every node's Reads, the one-way closure of its operands (O-639 (e) A1e, Reach
 //   r2.0; DECISIONS R7-M<c>); the components of the nodes, inferring definitions, entries and stateless nodes, under Reads in Tarjan's
@@ -133,12 +134,15 @@ public sealed partial class Binding
     private readonly Dictionary<BindingSymbol, (int Start, int Count)> heldEntriesOf = new(ReferenceEqualityComparer.Instance);
 
     // O-639 (e) Reach r2.0 (DECISIONS R7-M<c>): the pass's held clauses with an identity atom, each a node (HeldClause; DiscoverReferences);
-    // the pass's closure nodes, one per Hole SCC without an eligibility hub (TakeClosureNode), pooled and refilled in place
-    // (closureNodeCount in use); and the open request's stateless members, each a vertex of its value graph after the hold space
-    // (inferenceValueCount: the graph's count). Cleared each pass or request, capacities kept.
+    // the pass's closure nodes, one per Hole SCC without an eligibility hub (TakeClosureNode) and one per held binding an agreement entry
+    // reads (HeldBindingNode, by (Type, key) in heldBindingNodes; A3 F2), pooled and refilled in place (closureNodeCount in use); and the
+    // open request's stateless members, each a vertex of its value graph after the hold space (inferenceValueCount: the graph's count).
+    // Cleared each pass or request, capacities kept.
     private readonly List<HeldClause> heldClauseNodes = new();
 
     private readonly List<ClosureNode> closureNodes = new();
+
+    private readonly Dictionary<(BindingSymbol Type, BoundRequirement Key), ClosureNode> heldBindingNodes = new();
 
     private readonly List<InferenceNode> inferenceStateless = new();
 
@@ -152,8 +156,8 @@ public sealed partial class Binding
 
     // The stamp of the walk that fills one reader's reads (a batch's sink, an entry's pair walk, a reader's closure, a held clause's
     // reads: its Reads; DiscoverValues: a vertex's edges): a read is taken once by its mark (a node's Visit; a vertex's inferenceValueVisit
-    // slot), ReachOf's form, never a scan. Each such walk starts on an empty list and runs no other stamp user. InferenceReadWork counts
-    // the checks.
+    // slot), ReachOf's form, never a scan. Each such walk starts on an empty list and runs no other stamp user (a held binding's node, made
+    // inside an entry's walk, saves and restores the walk's stamp: HeldBindingNode). InferenceReadWork counts the checks.
     private int inferenceReadVisit;
 
     private long inferenceReadChecks;
@@ -301,6 +305,7 @@ public sealed partial class Binding
         (entry.Index, entry.Component, entry.RequestIndex, entry.Published, entry.Answer) = (-1, -1, -1, false, ConstraintProof.Unknown);
         entry.LimitUse = null;
         entry.Reads.Clear();
+        entry.ValueBindings.Clear();
         this.heldEntryIndex[fact] = entry;
         this.heldEntryIndex[fact.Reversed] = entry; // a pair is one entry in either order
     }
@@ -315,18 +320,19 @@ public sealed partial class Binding
     private bool EligibilityUnpublished(BoundConformancePath path)
         => !this.associatedInferenceReady || this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { Published: false };
 
-    // A range entry's Reads (O-639 (e) A1c, A1b, A2; Reach r2.0, r2.1; DECISIONS R7-M<c>): one way, the closure of its judge's table: the
-    // reader of each Hole SCC its table's rows lie in (OperandRows), and per key of an agreement's paths, an inherited one's through its
-    // sources (BindingSources), what its judge reads of each declared path's binding, its basis (BindingBasisOf): a held binding's clause
-    // nodes (HoldingClauses), an inferred one's definition, an inference hole or not (a written one's rows are OperandRows'). One walk per
-    // pair: a later key's entry of the same pair (adjacent) copies the first's Reads. The walk substitutes, never normalizes, and reads no
-    // inferred binding.
+    // A range entry's Reads (O-639 (e) A1c, A1b, A2; Reach r2.0, r2.1, A3 F2; DECISIONS R7-M<c>): one way, the closure of its judge's table:
+    // the reader of each Hole SCC its table's rows lie in (OperandRows), and per key of an agreement's paths, an inherited one's through its
+    // sources (BindingSources), what its judge reads of each declared path's binding, its basis (BindingBasisOf): a held binding's node
+    // (HeldBindingNode), an inferred one's definition, an inference hole or not, with the binding in ValueBindings (a written one's rows
+    // are OperandRows'). One walk per pair: a later key's entry of the same pair (adjacent) copies the first's Reads and ValueBindings. The
+    // walk substitutes, never normalizes, and reads no inferred binding.
     private void DiscoverEntryReads(int e)
     {
         var entry = this.heldEntries[e];
         if (e > 0 && this.heldEntries[e - 1].Fact.Pair == entry.Fact.Pair)
         {
             entry.Reads.AddRange(this.heldEntries[e - 1].Reads);
+            entry.ValueBindings.AddRange(this.heldEntries[e - 1].ValueBindings);
             return;
         }
 
@@ -350,8 +356,9 @@ public sealed partial class Binding
     }
 
     // The basis an agreement entry's judge reads of a declared path's binding of `key` (BindingBasisOf), added to the entry's Reads: a held
-    // binding's clause nodes (HoldingClauses), an inferred one's definition; a written one's rows are OperandRows', None reads nothing, and
-    // an inherited path's basis is its sources' (BindingSources).
+    // binding's node, shared by every entry over it (HeldBindingNode); an inferred one's definition (the component order and the
+    // out-of-request validator read the batch), the binding in ValueBindings (the request's value graph reads it alone: AddReadEdges); a
+    // written one's rows are OperandRows', None reads nothing, and an inherited path's basis is its sources' (BindingSources).
     private void AddBasisReads(HeldEntry entry, BoundConformancePath path, BoundRequirement key)
     {
         if (path.InheritedFrom is not null)
@@ -359,17 +366,16 @@ public sealed partial class Binding
             return;
         }
 
-        var basis = this.BindingBasisOf(path.RootPath, this.AssociatedBindingOf(path.RootPath, key), key, out var batch);
+        var binding = this.AssociatedBindingOf(path.RootPath, key);
+        var basis = this.BindingBasisOf(path.RootPath, binding, key, out var batch);
         if (basis == BindingBasis.Held)
         {
-            for (var at = 0; this.HoldingClauses(path.Type, key, ref at) is { } held;)
-            {
-                this.AddOnce(entry.Reads, held);
-            }
+            this.AddOnce(entry.Reads, this.HeldBindingNode(path.Type, key));
         }
         else if (basis == BindingBasis.Inferred)
         {
             this.AddOnce(entry.Reads, batch!);
+            entry.ValueBindings.Add(binding!);
         }
         else if (basis is not (BindingBasis.Written or BindingBasis.None))
         {
@@ -528,6 +534,7 @@ public sealed partial class Binding
         this.declarationSccRows.Clear();
         this.declarationSccs.Clear();
         this.closureNodeCount = 0;
+        this.heldBindingNodes.Clear();
         var (paths, holes) = (this.impls.InPass.Paths, agreements > 0);
         for (var p = 0; p < paths.Count; p++)
         {
@@ -742,7 +749,7 @@ public sealed partial class Binding
         }
     }
 
-    // The next pooled closure node, for the Hole SCC whose first row is `owner`'s.
+    // The next pooled closure node: a Hole SCC's whose first row is `owner`'s, or a held binding's of `owner` (HeldBindingNode).
     private ClosureNode TakeClosureNode(BindingSymbol owner)
     {
         if (this.closureNodeCount == this.closureNodes.Count)
@@ -753,6 +760,29 @@ public sealed partial class Binding
         var node = this.closureNodes[this.closureNodeCount++];
         (node.Owner, node.Index, node.Component, node.RequestIndex) = (owner, -1, -1, -1);
         node.Reads.Clear();
+        return node;
+    }
+
+    // The pass's node of `type`'s held binding of `key` (O-639 (e) A3 F2; DECISIONS R7-M<c>), made at its first need (an agreement entry's
+    // walk, DiscoverEntryReads) and shared by every entry over the binding: a closure node reading the clauses holding the key
+    // (HoldingClauses, the one list, which ResolveAssociated's held arm judges in that order). Its Reads take their own stamp; the caller's
+    // walk resumes its stamp after the call.
+    private ClosureNode HeldBindingNode(BindingSymbol type, BoundRequirement key)
+    {
+        if (!this.heldBindingNodes.TryGetValue((type, key), out var node))
+        {
+            node = this.TakeClosureNode(type);
+            var walk = this.inferenceReadVisit;
+            this.inferenceReadVisit = ++this.inferenceVisit;
+            for (var at = 0; this.HoldingClauses(type, key, ref at) is { } held;)
+            {
+                this.AddOnce(node.Reads, held);
+            }
+
+            this.inferenceReadVisit = walk;
+            this.heldBindingNodes.Add((type, key), node);
+        }
+
         return node;
     }
 
@@ -1485,19 +1515,30 @@ public sealed partial class Binding
         this.AddReadEdges(batch, component); // its Reads: by name and its SCC's reader, whose closure holds its row closure's nodes
     }
 
-    // A node's direct reads in the request (O-639 (e) A1c; a value-dependent read's batch, a held entry, a stateless node alike): every
-    // binding of each batch it reads (Reach over-approximates), each entry or stateless node of the request it reads.
+    // A node's direct reads in the request (O-639 (e) A1c; a value-dependent read's batch, a held entry, a stateless node alike): each entry
+    // or stateless node of the request it reads; of the batches it reads, the bindings a held entry names (ValueBindings: the inferred
+    // bindings its judge reads by value; O-639 (e) A3 F2), else every binding (a reader's hole, a value-dependent read: Reach
+    // over-approximates).
     private void AddReadEdges(InferenceNode node, int component)
     {
+        var valueBindings = (node as HeldEntry)?.ValueBindings;
         foreach (var read in node.Reads)
         {
-            if (read is AssociatedInference batch)
+            if (read is not AssociatedInference batch)
+            {
+                this.AddNodeEdge(read);
+            }
+            else if (valueBindings is not { Count: > 0 })
             {
                 this.AddValueEdges(batch, null, component);
             }
-            else
+        }
+
+        for (var b = 0; valueBindings is not null && b < valueBindings.Count; b++)
+        {
+            if (this.inferenceBindingIndex.TryGetValue(valueBindings[b], out var x))
             {
-                this.AddNodeEdge(read);
+                this.AddEdge(x); // a binding of the request, as canonical (a published batch's has no entry: no edge, as AddValueEdges)
             }
         }
     }
@@ -1817,14 +1858,16 @@ public sealed partial class Binding
     // names holds a hole or a range entry (Hole) and its reader (its first eligibility entry, else a closure node; Reach r2.0).
     internal readonly record struct DeclarationScc(int Rows, int RowCount, bool Hole, InferenceNode? Reader);
 
-    // A Hole SCC's closure node (O-639 (e) Reach r2.0; DECISIONS R7-M<c>): the SCC's reader where it has no eligibility hub. Reads only, no
-    // state (RunComponent skips it): the SCC's holes and range entries and each named Hole SCC's reader (ReadClosure). Read one way, by the
-    // nodes whose operands name a row of the SCC (its holes, a range entry's or a held clause's operand rows), never by membership.
+    // A closure node (O-639 (e) Reach r2.0, A3 F2; DECISIONS R7-M<c>): a stateless shared reader of one set, read one way, never by
+    // membership. Reads only, no state (RunComponent skips it). Either a Hole SCC's closure, the SCC's reader where it has no eligibility
+    // hub: the SCC's holes and range entries and each named Hole SCC's reader (ReadClosure), read by the nodes whose operands name a row of
+    // the SCC (its holes, a range entry's or a held clause's operand rows); or a held binding's clauses, the clauses holding it
+    // (HeldBindingNode), read by each agreement entry over the binding.
     internal sealed class ClosureNode : InferenceNode
     {
         internal override BindingSymbol Type => this.Owner;
 
-        // The SCC's first row's declaration (a name for a message; no reader reads it).
+        // The SCC's first row's declaration, or the held binding's Type (a name for a message; no reader reads it).
         internal BindingSymbol Owner { get; set; } = null!;
     }
 }
