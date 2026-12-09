@@ -90,6 +90,10 @@ public sealed partial class Binding
 
     private readonly List<DeclarationScc> declarationSccs = new();
 
+    // BindingSources' paths and keys, each caller's range at the end (it takes the count before the call and removes the range after
+    // reading it); capacity kept.
+    private readonly List<(BoundConformancePath Path, BoundRequirement Key)> bindingSources = new();
+
     // Per binding of the component under request, by its entry (DiscoverValues; C4 ruling 11): its sources and its direct reads (canonical
     // entries) in two arenas, the strongly connected components of the bindings under those reads (Tarjan's state per entry), and each such
     // component's Reach as sorted entries in an arena, made at its first need. Request-local, capacity kept.
@@ -215,10 +219,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.9.2 as revised, 8.3.3 Finality (O-639 (e) A1c §3.4; DECISIONS R7-M<c>): an agreement entry for each pair of one identity's direct
-    // paths and associated requirement not stored as one object (OneObject; a binding not stored yet is not), also in a pass with no
-    // inferring definition. Until A2 a pair with an inherited path has none (it agrees only as one object: HeldAgreement), until A3 none
-    // across references.
+    // SPEC 8.9.2 as revised, 8.3.3 Finality (O-639 (e) A1c §3.4, A2; DECISIONS R7-M<c>): an agreement entry for each pair of one identity's
+    // paths, an inherited one included, and associated requirement not stored as one object (OneObject; a binding not stored yet is not),
+    // also in a pass with no inferring definition. Until A3 none across references.
     private void DiscoverAgreements()
     {
         this.heldEntryCount = 0;
@@ -233,11 +236,11 @@ public sealed partial class Binding
                 var paths = this.impls.PathsOf(identity);
                 for (var i = 0; i < paths.Count; i++)
                 {
-                    for (var j = 0; j < i && paths[i].InheritedFrom is null; j++)
+                    for (var j = 0; j < i; j++)
                     {
                         foreach (var key in paths[i].Contract.Contract!.AssociatedStorage)
                         {
-                            if (paths[j].InheritedFrom is null && !OneObject(paths[i], paths[j], key))
+                            if (!OneObject(paths[i], paths[j], key))
                             {
                                 this.AddHeldEntry(HeldFactKey.Agreement(paths[i], paths[j], key), paths[i].Use);
                             }
@@ -306,17 +309,18 @@ public sealed partial class Binding
     // ProvenWitnesses, EligibilityUnpublished and HoldsInferenceLimit; its entry in the open request has RequestIndex >= 0).
     private HeldEntry? HeldEntryOf(in HeldFactKey fact) => this.heldEntryIndex.TryGetValue(fact, out var entry) ? entry : null;
 
-    // Whether an inherited path's eligibility is not final (O-639 (e) A1e; Excluded's `pending`): before this pass's discovery made its
+    // Whether an inherited path's eligibility is not final (O-639 (e) A1e; HeadMatch's `pending`): before this pass's discovery made its
     // entries (as HeldAgreement's readiness), or its entry unpublished (held in its request, or before its component ran). An entry-less
     // path's verification reads only published facts, so its answer is final.
     private bool EligibilityUnpublished(BoundConformancePath path)
         => !this.associatedInferenceReady || this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { Published: false };
 
-    // A range entry's Reads (O-639 (e) A1c, A1b; Reach r2.0, r2.1; DECISIONS R7-M<c>): one way, the closure of its judge's table: the reader
-    // of each Hole SCC its table's rows lie in (OperandRows), and per key of an agreement's paths what its judge reads of the binding, its
-    // basis (BindingBasisOf): a held binding's clause nodes (HoldingClauses), an inferred one's definition, an inference hole or not (a
-    // written one's rows are OperandRows'). One walk per pair: a later key's entry of the same pair (adjacent) copies the first's Reads.
-    // The walk substitutes, never normalizes, and reads no inferred binding.
+    // A range entry's Reads (O-639 (e) A1c, A1b, A2; Reach r2.0, r2.1; DECISIONS R7-M<c>): one way, the closure of its judge's table: the
+    // reader of each Hole SCC its table's rows lie in (OperandRows), and per key of an agreement's paths, an inherited one's through its
+    // sources (BindingSources), what its judge reads of each declared path's binding, its basis (BindingBasisOf): a held binding's clause
+    // nodes (HoldingClauses), an inferred one's definition, an inference hole or not (a written one's rows are OperandRows'). One walk per
+    // pair: a later key's entry of the same pair (adjacent) copies the first's Reads. The walk substitutes, never normalizes, and reads no
+    // inferred binding.
     private void DiscoverEntryReads(int e)
     {
         var entry = this.heldEntries[e];
@@ -333,29 +337,70 @@ public sealed partial class Binding
             var path = side == 0 ? entry.Fact.Path! : entry.Fact.Other!;
             foreach (var key in path.Contract.Contract!.AssociatedStorage)
             {
-                // The basis its judge reads (BindingBasisOf): a written binding's rows are OperandRows'; None reads nothing.
-                var basis = this.BindingBasisOf(path.RootPath, this.AssociatedBindingOf(path.RootPath, key), key, out var batch);
-                if (basis == BindingBasis.Held)
+                var sources = this.bindingSources.Count;
+                this.BindingSources(path, key);
+                for (var s = sources; s < this.bindingSources.Count; s++)
                 {
-                    for (var at = 0; this.HoldingClauses(path.Type, key, ref at) is { } held;)
-                    {
-                        this.AddOnce(entry.Reads, held);
-                    }
+                    this.AddBasisReads(entry, this.bindingSources[s].Path, this.bindingSources[s].Key);
                 }
-                else if (basis == BindingBasis.Inferred)
+
+                this.bindingSources.RemoveRange(sources, this.bindingSources.Count - sources);
+            }
+        }
+    }
+
+    // The basis an agreement entry's judge reads of a declared path's binding of `key` (BindingBasisOf), added to the entry's Reads: a held
+    // binding's clause nodes (HoldingClauses), an inferred one's definition; a written one's rows are OperandRows', None reads nothing, and
+    // an inherited path's basis is its sources' (BindingSources).
+    private void AddBasisReads(HeldEntry entry, BoundConformancePath path, BoundRequirement key)
+    {
+        if (path.InheritedFrom is not null)
+        {
+            return;
+        }
+
+        var basis = this.BindingBasisOf(path.RootPath, this.AssociatedBindingOf(path.RootPath, key), key, out var batch);
+        if (basis == BindingBasis.Held)
+        {
+            for (var at = 0; this.HoldingClauses(path.Type, key, ref at) is { } held;)
+            {
+                this.AddOnce(entry.Reads, held);
+            }
+        }
+        else if (basis == BindingBasis.Inferred)
+        {
+            this.AddOnce(entry.Reads, batch!);
+        }
+        else if (basis is not (BindingBasis.Written or BindingBasis.None))
+        {
+            throw new InvalidOperationException("A binding basis of no listed kind (InternalInvariant; O-639 (e) Reach r2.1).");
+        }
+    }
+
+    // SPEC 8.6.2 (O-639 (e) A2; DECISIONS R7-M<c>): the paths `path`'s binding of `key` is read through, appended to bindingSources with their
+    // keys: `path`, and for an inherited path each source's identity of `key`'s name, each read so in turn (its judge reads WrittenBinding's
+    // arm: the first agreeing source's binding at the base clause's instance). By name, a superset of the sources the judge reads:
+    // discovery reads no binding (never InheritedBindingSource). Readers: OperandRows (a declared path's written binding, an heir's base
+    // clause) and DiscoverEntryReads (a declared path's basis).
+    private void BindingSources(BoundConformancePath path, BoundRequirement key)
+    {
+        this.bindingSources.Add((path, key));
+        for (var s = 0; s < path.InheritedSourceCount; s++)
+        {
+            var source = path.InheritedSource(s);
+            foreach (var original in source.Contract.Contract!.AssociatedStorage)
+            {
+                if (ReferenceEquals(original.Symbol, key.Symbol))
                 {
-                    this.AddOnce(entry.Reads, batch!);
-                }
-                else if (basis is not (BindingBasis.Written or BindingBasis.None))
-                {
-                    throw new InvalidOperationException("A binding basis of no listed kind (InternalInvariant; O-639 (e) Reach r2.1).");
+                    this.BindingSources(source, original);
                 }
             }
         }
     }
 
-    // The rows a node's judge's table names, as bound (O-639 (e) Reach r2.0; DECISIONS R7-M<c>), appended to the row edges' arena (its caller
-    // reads and removes the range): an agreement's joint head (JointHeadScope: both paths' head premises and each key's written binding), a
+    // The rows a node's judge's table names, as bound (O-639 (e) Reach r2.0, A2; DECISIONS R7-M<c>), appended to the row edges' arena (its
+    // caller reads and removes the range): an agreement's joint head (JointHeadScope: both paths' head premises and each key's written
+    // binding, an inherited path's through its sources, BindingSources: each declared source's written binding and each heir's base clause), a
     // reference's Type head (TypeHeadScope: its Type's head premises and its two references), a held clause's atom (its readers normalize
     // it). Each kind's own arm (HeldFactKey: only a row's own members read its operands).
     private void OperandRows(InferenceNode node)
@@ -386,10 +431,18 @@ public sealed partial class Binding
             this.AddPremiseRows(path.Scope);
             foreach (var key in path.Contract.Contract!.AssociatedStorage)
             {
-                if (this.WrittenBinding(path, key) is { } written)
+                var sources = this.bindingSources.Count;
+                this.BindingSources(path, key);
+                for (var s = sources; s < this.bindingSources.Count; s++)
                 {
-                    this.AddTypeRows(written);
+                    var (source, original) = this.bindingSources[s];
+                    if ((source.InheritedBase ?? this.WrittenBinding(source, original)) is { } rows)
+                    {
+                        this.AddTypeRows(rows); // an heir's base clause, or a declared path's written binding (it substitutes, reads no binding)
+                    }
                 }
+
+                this.bindingSources.RemoveRange(sources, this.bindingSources.Count - sources);
             }
         }
     }

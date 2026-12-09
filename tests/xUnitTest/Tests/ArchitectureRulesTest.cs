@@ -200,7 +200,10 @@ public class ArchitectureRulesTest
         "Binding.AssociatedOrigins.cs:AssociatedIdentityMatches=3 key",
         "Binding.AssociatedOrigins.cs:CanonicalAssociatedOrigins=1 unchanged",
         "Binding.AssociatedOrigins.cs:FactStates=1 key",
+        "Binding.AssociatedTypes.Specification.cs:Asks=1 key", // O-639 (e) A2: an own-selection read's record found by its member (ReusableRead, WalkHolds)
+        "Binding.AssociatedTypes.Specification.cs:InWalk=1 key", // O-639 (e) A2: a walk's read record found by its projection
         "Binding.AssociatedTypes.Specification.cs:PathsAgree=1 declared",
+        "Binding.AssociatedTypes.Specification.cs:Reads=1 key", // O-639 (e) A2: a read record found by its projection (re-entry, read once)
         "Binding.AssociatedTypes.Specification.cs:SelectedBindings=1 key",
         "Binding.AssociatedTypes.Specification.cs:TypeHeadScope=2 key", // O-639 (e) A1b: a pair's Type head found by its two references
         "Binding.AssociatedTypes.cs:AssociatedIdentity=1 declared",
@@ -771,14 +774,17 @@ public class ArchitectureRulesTest
     // record writer refuses, over the reading its own answer read, a judge in the proof channel, and a requirement's own judge outside a
     // proof (ContractAgreement's KeyRefused: no node, no frame open, so the refusal settles at once at the declaration as that requirement's
     // record); no reader or search step does, except HandedSignatures' in-pass verdict over a cut walk (Retention, G1406-65 11b).
-    // RefuseProof's callers are ReadIdentityLimit and TypeHeightLimit alone. A further caller fails here until its row is reviewed.
+    // RefuseProof's callers are ReadIdentityLimit, TypeHeightLimit and ContractTypeCore's closed read past PremiseClosureLimit alone. A further
+    // caller fails here until its row is reviewed.
+    // O-639 (e) A2 (the owner's O-652 (a)): ContractTypes 0 -> 1, ContractTypeCore's Member arm refuses through RefuseProof at the query's scope
+    // where its closed table's own-selection read passed PremiseClosureLimit (no table to record the limit; ReadIdentityLimit's third exception).
     // O-639 (e) A1b (F's review, OE-193 item 4): ContractAgreement 1 -> 4 (VerifyCollisions, ValidateBoundConformanceAgreement's pair
     // record and AssociatedTypeAgrees' key match, record writers over the relation's or the joint head's reading, design-batch-align §2,
     // recheck C1) and AssociatedTypes 2 -> 3 (Grouping, a specification clause's grouping refused).
     // O-639 (e) OE-189 (F's review of the row, OE-193 item 4, OE-199 item 1): ContractAgreement 4 -> 5, KeyRefused in place of the two per-key
     // sites and the pair's two record writers (VerifyConformanceAgreement, ValidateBoundConformanceAgreement) resting its use on a key's refusal
     // where no requirement of the pair differs.
-    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=3;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
+    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=3;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=1;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
     // R9-M37 (R9 G1733 (S)-op-1, op-2; R7-M214): the argument binder reads a call's positions only through PartAt and PartCount
     // (Binding.ArgumentParts.cs), so a prepared position is a part on every binder path; ArgumentNodes is read elsewhere in Binding only
     // by a call's creators and by readers that see written calls (design-op1.md P2.2.1, group C).

@@ -37,6 +37,22 @@ public sealed partial class Binding
 
     private IdentityClasses? collisionIdentity;
 
+    // SPEC 8.9.1, 8.2.3 Compared attributes (O-639 (e) A2): the last MayUnify found an exact unifier: it bound no node-side term (a
+    // binder's slot bound by the other side's parts is the head's own variable), took no residual or occurs-check exit, and met only
+    // compared attributes that are one object (UnifyConstructors). Set per MayUnify; read by MatchHead only. Under `identity` the residual
+    // exit is unreached (UnifyTypes binds every projection and Semantics term as a variable).
+    private bool collisionExact;
+
+    // MayUnify's top (O-639 (e) A2): a Distinct member pair met (MarksTop); read by MatchHead only. Reset per MayUnify.
+    private bool collisionTop;
+
+    // MayUnify's second identity input (O-639 (e) A2): the open walk's own-selection reads, the Binding.projectionReads its head's pass made
+    // (OwnRead.InWalk: one path's head, every frame of that pass, a rival's or a nested gate's same-frame records as walk copies; their
+    // instances in Binding.readInstances). Binding.ReadProjections makes them before the walk, so unification still calls back into nothing.
+    // MatchHead sets it for its walk alone and restores int.MaxValue (no read) after it, so no other MayUnify reads a read and MayUnify's
+    // parameters do not grow.
+    private int collisionReads = int.MaxValue;
+
     // The running pass's bound Contract references (PassPart.BoundContracts, EnterPass); a lookup finds the layer's part first.
     private Dictionary<BoundType, BindingSymbol> boundContracts;
 
@@ -88,6 +104,39 @@ public sealed partial class Binding
     // interned Type.
     private static bool IsVariableTerm(BoundType type)
         => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
+
+    // A binder's own variable (NormalizeCollisionTerm keeps a parameter's side only for its binder's slots; MayUnify's header): an overload
+    // pair function's slot, or a conformance head's parameter, which the view's member binds.
+    private static bool IsBinderSlot(CollisionTerm term)
+        => term.Side != CollisionSide.None && term.Type.Kind == BoundTypeKind.Parameter;
+
+    // SPEC 8.2.3 Structure, the compared attributes a BoundType carries: the layer Origin, the Origin arguments, a fixed array's length and
+    // the length arguments, each one object on both sides (interned: equal constants are one object). UnifyConstructors' exactness.
+    private static bool SameComparedAttributes(BoundType a, BoundType b)
+    {
+        if (!ReferenceEquals(a.Origin, b.Origin) || !ReferenceEquals(a.LengthExpression, b.LengthExpression) || a.OriginArguments.Count != b.OriginArguments.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < a.OriginArguments.Count; i++)
+        {
+            if (!ReferenceEquals(a.OriginArguments[i], b.OriginArguments[i]))
+            {
+                return false;
+            }
+        }
+
+        for (var i = 0; i < a.LengthArguments.Length; i++)
+        {
+            if (!ReferenceEquals(a.LengthArguments[i], b.LengthArguments[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     // The bound Contract reference a Contract use names: the one its Type is (BindContractReference, CompleteQualifier), else its selection.
     private BindingSymbol? ContractReferenceOf(Koto use)
@@ -374,7 +423,11 @@ public sealed partial class Binding
     // residual (8.9.1's verdict on completed headers). A binder names its side's variables: an overload pair function's own slots (its
     // container's are fixed), or every slot, own and inherited, of a conformance head's Type declaration (ContainerSlot; SPEC 6.1),
     // whose parameters are the head's own, never the view's Types (only a view term, side None, reads the identity), however the view's
-    // own Types spell them inside that declaration.
+    // own Types spell them inside that declaration. The open walk's reads (collisionReads, O-639 (e) A2): a projection of no class that the
+    // gate read (Binding's own-selection read) is the class of its instances (MeetRead); an unread one stays the variable above. A read
+    // differs from a class only in its members: instances, which may be abstract, so they meet by UnifyTypes and the projection is bound to
+    // the first (a class's constructed members meet by UnifyConstructors); its occurs check is Occurs. A failed pair has no unifier, and a
+    // Distinct one also marks the walk top (MarksTop), which MatchHead alone reads.
     private bool MayUnify(BoundType left, BoundType right, Koto? leftBinder = null, Koto? rightBinder = null, bool shared = false, IdentityClasses? identity = null)
     {
         Debug.Assert(leftBinder is null || !ReferenceEquals(leftBinder, rightBinder), "MayUnify's two binders differ when both are set: a side names one declaration.");
@@ -382,6 +435,8 @@ public sealed partial class Binding
         this.collisionClassParent.Clear();
         this.collisionClassValue.Clear();
         this.collisionIdentity = identity;
+        this.collisionExact = true;
+        this.collisionTop = false;
         this.collisionLeft = leftBinder;
         this.collisionRight = rightBinder;
         this.collisionShared = shared;
@@ -445,10 +500,10 @@ public sealed partial class Binding
         return term;
     }
 
-    // SPEC 8.9.1 step 2's occurs check, the one rule for a Type parameter and (MayUnify's identity, O-639 (e) A1c) a class variable: null
-    // where `variable` does not occur in `value`, so its caller binds it; else whether the two may still meet, false where `value` is free
-    // (only free constructors prove inequality). `variable` occurs as itself or as a term of its class; both walks read a term as ReadTerm
-    // does, so each is linear in the terms it reads.
+    // SPEC 8.9.1 step 2's occurs check, the one rule for a Type parameter, (MayUnify's identity, O-639 (e) A1c) a class variable and
+    // (O-639 (e) A2) a projection the gate read (MeetRead): null where `variable` does not occur in `value`, so its caller binds it; else
+    // whether the two may still meet, false where `value` is free (only free constructors prove inequality; a projection never is).
+    // `variable` occurs as itself or as a term of its class; both walks read a term as ReadTerm does, so each is linear in the terms it reads.
     private bool? Occurs(CollisionTerm value, CollisionTerm variable)
     {
         var root = this.collisionIdentity is { } identity ? this.ClassVariable(identity, variable) : -1;
@@ -462,8 +517,9 @@ public sealed partial class Binding
         return !this.IsFreeTerm(value);
     }
 
-    // A term as the occurs check reads it: through the substitution, then (MayUnify's identity) a term of a class the unifier met with a
-    // constructor as that constructor, as UnifyTypes reads it; any other term as itself. `root`: the term's class, else -1. False where the
+    // A term as the occurs check reads it: through the substitution (where a projection the gate read is its first instance once the
+    // unifier met it, MeetRead), then (MayUnify's identity) a term of a class the unifier met with a constructor as that constructor, as
+    // UnifyTypes reads it; any other term, an unmet read projection included, as itself. `root`: the term's class, else -1. False where the
     // walk read that class's constructor before, whose first read answers for it (so a class cyclic in the view's identity ends).
     private bool ReadTerm(ref CollisionTerm term, out int root)
     {
@@ -529,6 +585,11 @@ public sealed partial class Binding
             return true;
         }
 
+        if (this.collisionIdentity is not null && this.MeetRead(left, right) is { } read)
+        {
+            return read; // a projection the gate read met (MeetRead)
+        }
+
         if (this.collisionIdentity is { } identity && (this.ClassVariable(identity, left), this.ClassVariable(identity, right)) is var (x, y) && (x >= 0 || y >= 0))
         {
             // A1c's identity input (MayUnify's header): a class meets a class by merging (both constructors then unify), a variable by
@@ -543,29 +604,107 @@ public sealed partial class Binding
         var b = right.Type;
         if (a.Kind == BoundTypeKind.Parameter || b.Kind == BoundTypeKind.Parameter || (this.collisionIdentity is not null && (IsVariableTerm(a) || IsVariableTerm(b))))
         {
-            var variable = a.Kind == BoundTypeKind.Parameter || (b.Kind != BoundTypeKind.Parameter && IsVariableTerm(a)) ? left : right;
+            // Where exactly one side is a binder's slot, the slot is bound (the head's own variable, collisionExact kept).
+            var slot = IsBinderSlot(right) && !IsBinderSlot(left);
+            var variable = !slot && (a.Kind == BoundTypeKind.Parameter || (b.Kind != BoundTypeKind.Parameter && IsVariableTerm(a))) ? left : right;
             return this.BindVariable(variable, variable == left ? right : left);
         }
 
         if (IsVariableTerm(a) || IsVariableTerm(b))
         {
+            this.collisionExact = false;
             return true; // Residual terms are not injective constructors.
         }
 
         return this.UnifyConstructors(left, right);
     }
 
-    // Binds `variable` to `value`, with the occurs check (Occurs).
+    // Binds `variable` to `value`, with the occurs check (Occurs). Only a binder's slot bound keeps collisionExact.
     private bool BindVariable(CollisionTerm variable, CollisionTerm value)
     {
         if (this.Occurs(value, variable) is { } meets)
         {
+            this.collisionExact = false;
             return meets;
         }
 
+        this.collisionExact = this.collisionExact && IsBinderSlot(variable);
         this.collisionSubstitutions.Add(variable, value);
         return true;
     }
+
+    // SPEC 8.2.3 grounds (revised (4); O-639 (e) A2): a projection of no class the gate read, met on either side, is the class of its instances,
+    // of every record of it the walk's own pass made (one path's head; OwnRead.InWalk: whichever reads were reused or paths came first, the same
+    // records). It is bound to its first instance, a fact of the view and not a node-side binding, so exactness holds, and every other instance
+    // is unified with that one (a failed pair: no unifier, MarksTop), then the other side. An instance holding it (8.2.3 Cycles; Occurs, the one
+    // occurs rule) leaves it unresolved, so the walk is not exact. Null: neither side is a read projection with an instance.
+    private bool? MeetRead(CollisionTerm left, CollisionTerm right)
+    {
+        var term = left;
+        var other = right;
+        var at = this.ReadInstance(left);
+        if (at < 0)
+        {
+            term = right;
+            other = left;
+            at = this.ReadInstance(right);
+        }
+
+        if (at < 0)
+        {
+            return null;
+        }
+
+        var first = new CollisionTerm(this.readInstances[at], CollisionSide.None);
+        if (this.Occurs(first, term) is { } meets)
+        {
+            this.collisionExact = false;
+            return meets; // an instance holding it (8.2.3 Cycles): unresolved, a residual (8.9.1 step 4); no projection is free, so true
+        }
+
+        this.collisionSubstitutions.Add(term, first);
+        for (var k = this.collisionReads; k < this.projectionReads.Count; k++)
+        {
+            var read = this.projectionReads[k];
+            for (var i = read.Start; read.InWalk(this.collisionReads, term.Type) && i < read.End; i++)
+            {
+                if (!this.UnifyTypes(first, new(this.readInstances[i], CollisionSide.None)))
+                {
+                    this.MarksTop(first.Type, this.readInstances[i]);
+                    return false; // no unifier; a Distinct pair also marks the walk top
+                }
+            }
+        }
+
+        return this.UnifyTypes(first, other);
+    }
+
+    // The first instance of a side-None projection the open walk's own pass read (one path's head; OwnRead.InWalk), else -1.
+    private int ReadInstance(CollisionTerm term)
+    {
+        if (term.Side != CollisionSide.None || term.Type.Kind != BoundTypeKind.AssociatedProjection)
+        {
+            return -1;
+        }
+
+        for (var k = this.collisionReads; k < this.projectionReads.Count; k++)
+        {
+            if (this.projectionReads[k] is var read && read.InWalk(this.collisionReads, term.Type) && read.End > read.Start)
+            {
+                return read.Start;
+            }
+        }
+
+        return -1;
+    }
+
+    // SPEC 8.2.3 Conflict, 8.9.1 step 3 (O-639 (e) A2): a member pair that failed to unify, of a class (MeetClass) or of a read projection's
+    // instances (MeetRead), each member compared with the first only (a Conflict this misses is counted), has no unifier, as A1c's: the walk
+    // answers false for every caller (ContractAgreement's ReferencesRelate reads a contradictory Type head as Apart, as HeadsNeverMeet keeps a
+    // contradictory joint head apart). A Distinct pair, which no premise changes, also marks the walk top (collisionTop, reset in MayUnify),
+    // which only the head's match reads (MatchHead: Selected and Excluded both).
+    private void MarksTop(BoundType first, BoundType member)
+        => this.collisionTop |= IdentityClasses.Distinct(this.types, first, member);
 
     // The class variable of a view term in the identity (its class root, merged as MayUnify's classes merged), else -1: a binder side's
     // term names its declaration's variables, never a Type of the view.
@@ -600,7 +739,8 @@ public sealed partial class Binding
             }
             else if (!this.UnifyConstructors(first, new(identity.TypeOf(m), CollisionSide.None)))
             {
-                return false;
+                this.MarksTop(first.Type, identity.TypeOf(m));
+                return false; // a Conflict class has no unifier (the header), for every caller
             }
         }
 
@@ -629,6 +769,7 @@ public sealed partial class Binding
             return false;
         }
 
+        this.collisionExact = false; // two of the view's classes joined: a node-side equation
         this.collisionClassParent[y] = x;
         var (first, second) = (this.collisionClassValue[x], this.collisionClassValue[y]);
         this.collisionClassValue[x] = first ?? second;
@@ -653,6 +794,7 @@ public sealed partial class Binding
                 return false;
             }
 
+            this.collisionExact = false; // a class of the view bound: a node-side binding
             this.collisionClassValue[root] = value;
             return true;
         }
@@ -680,6 +822,9 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 8.2.3 Compared attributes: equal heads whose compared attributes agree only by a premise (an Origin a == b, a length
+        // relation) are never Apart, and never one Type by the walk alone: not exact.
+        this.collisionExact = this.collisionExact && SameComparedAttributes(a, b);
         for (var i = 0; i < a.Components.Count; i++)
         {
             if (!this.UnifyTypes(new(a.Components[i], left.Side), new(b.Components[i], right.Side)))

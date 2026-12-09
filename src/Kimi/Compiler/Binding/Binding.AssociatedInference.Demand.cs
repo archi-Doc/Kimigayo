@@ -159,9 +159,10 @@ public sealed partial class Binding
             var site = this.OpenQuerySite(path.Declaration);
             foreach (var identity in path.Contract.Contract!.AssociatedStorage)
             {
-                if (this.ResolveAssociated(path, identity).Type is { } result && !this.PendingAssociatedType(result))
+                if (this.ResolveAssociated(path, identity).Type is { } result && !this.PendingAssociatedType(result) &&
+                    this.StoredBinding(path, identity, result) is { } stored)
                 {
-                    path.AssociatedStorage[identity] = this.StoredBinding(path, identity, result);
+                    path.AssociatedStorage[identity] = stored;
                     if (this.AssociatedBindingOf(path.RootPath, identity) is { } binding)
                     {
                         foreach (var evidence in binding.EvidenceSources)
@@ -568,9 +569,9 @@ public sealed partial class Binding
 
     // SPEC 8.9.2 as revised, 8.2.3 Projections revised (4) (O-639 (e) A1c; DECISIONS R7-M<c>): whether two paths of one Type to one Contract
     // declaration agree on `key`, as the gate reads it: the pair's agreement entry's held answer (HeldFact). A pair with none agrees
-    // exactly when it stores one object (OneObject; discovery makes no entry for such a pair, and until A2 none for a pair with an
-    // inherited path), `held` while a binding is not stored yet, or before this pass's discovery made its entries (as an inference hole is
-    // held before readiness, CC-64), never a certain answer read from a previous pass's entries.
+    // exactly when it stores one object (OneObject; discovery makes no entry for such a pair), `held` while a binding is not stored
+    // yet, or before this pass's discovery made its entries (as an inference hole is held before readiness, CC-64), never a certain
+    // answer read from a previous pass's entries.
     private ConstraintProof HeldAgreement(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, out bool held)
     {
         if (this.associatedInferenceReady && this.HeldEntryOf(HeldFactKey.Agreement(a, b, key)) is { } entry)

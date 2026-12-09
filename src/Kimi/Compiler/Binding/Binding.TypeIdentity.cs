@@ -29,7 +29,8 @@ namespace Kimi.Compiler;
 //   read (ClassOf, ConstructedMember, TypeOf, RestingClass; O-639 (e) A1c, R7-M<c>).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
 //   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248) and a head scope's Types; the Origin declarations'
-//   relations and completion; the pairs' admitted sets.
+//   relations and completion; the pairs' admitted sets; the images ContractTypes' Member arm answered unresolved on a head's premise
+//   error (contractRests), which IdentityPremiseErrorRead reads as a failed input (O-639 (e) A2; DECISIONS R7-M<c>).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
 //   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though
@@ -57,7 +58,7 @@ namespace Kimi.Compiler;
 //   in the uses); warm 0 B (pooled tables).
 // - Prohibitions: no premise is withheld, ranked or chosen by order, and no mode parameter; no judgment inside the closure but the
 //   attribute domains', which read no identity, and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
-//   the reader's hold, another scope's table; R7-M<c>), and an inherited rival's eligibility (Excluded's VerifyConformance: its held
+//   the reader's hold, another scope's table; R7-M<c>), and an inherited rival's eligibility (HeadMatch's VerifyConformance: its held
 //   entry, or its verification, whose tables are other scopes' and a re-entered build of which answers nothing, ClassesOf; O-639 (e)
 //   A1e); an erroneous class proves nothing and makes its declaration's context no failed one.
 public sealed partial class Binding
@@ -552,7 +553,8 @@ public sealed partial class Binding
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
     // Limited reading stands. Prohibited: a reader or search step refusing (FirstRows, PremiseRows, TryCallable, RequirementMember,
     // FindAssociated), except the retention verdict's one, HandedSignatures' in-pass refusal over a cut walk (G1406-65 11b; the
-    // contract carries the cut as a part past the bound, G1406-70); a choice between valid alternatives
+    // contract carries the cut as a part past the bound, G1406-70), and ContractTypeCore's Member arm over a closed table whose own-selection
+    // read passed PremiseClosureLimit (RefuseProof at the query's scope; the owner's O-652 (a)); a choice between valid alternatives
     // refusing (its later verdict refuses); a Language record beside the refusal for the same answer. ArchitectureRulesTest's "Callers
     // of the identity limit" lists every caller.
     private bool ReadIdentityLimit(Koto? node, BindingScope scope, IdentityClasses? classes)
@@ -1196,29 +1198,58 @@ public sealed partial class Binding
             }
         }
 
-        return producer?.Constraints!.Cause(producer.Owner);
+        return producer?.Constraints!.Cause(producer.Owner) ?? this.ContractRestRead(scope, a, b);
     }
 
-    // A judgment's read of an erroneous class (IdentityPremiseErrorRead) is its proof's limit.
+    // SPEC 8.8.2, 8.3.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M<c>): the failed input a judgment over `a` and `b` reads where a part of
+    // either is an image ContractTypes answered unresolved resting on a head's premise error (contractRests): the first such part's
+    // cause, whose record the judgment rests on; none where no part is one.
+    private PremiseFailure? ContractRestRead(BindingScope scope, BoundType? a, BoundType? b)
+    {
+        if (this.contractRests.Count == 0)
+        {
+            return null;
+        }
+
+        var parts = this.identityParts.Count;
+        this.AddAbstractParts(a, parts);
+        this.AddAbstractParts(b, parts);
+        PremiseFailure? cause = null;
+        for (var p = parts; cause is null && p < this.identityParts.Count; p++)
+        {
+            cause = this.contractRests.GetValueOrDefault((this.identityParts[p], scope));
+        }
+
+        this.identityParts.RemoveRange(parts, this.identityParts.Count - parts);
+        return cause;
+    }
+
+    // A judgment's read of an erroneous class or failed input (IdentityPremiseErrorRead) is its proof's limit.
     private void ReadIdentityPremiseError(BindingScope scope, BoundType a, BoundType? b = null)
     {
-        if (this.identityRecorded.Count != 0 && this.IdentityPremiseErrorRead(scope, a, b) is { } failure)
+        if ((this.identityRecorded.Count != 0 || this.contractRests.Count != 0) && this.IdentityPremiseErrorRead(scope, a, b) is { } failure)
         {
             this.ScopeReads.Limit ??= failure;
         }
     }
 
-    // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: OriginDeclaration's `==` (one Origin substituted by the other) and the
-    // outlives judgment both ways (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's premises). A "no" is final once the
-    // declarations it read are complete and the premise environment can be rented; a "yes" only grows with the premises.
+    // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: the outlives judgment both ways (OriginOutlivesAt), so agreement is
+    // defined by the one-way rule, never a second copy of it.
     private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, Koto owner, ref bool provisional)
+        => this.OriginOutlivesAt(a, b, owner, ref provisional) && this.OriginOutlivesAt(b, a, owner, ref provisional);
+
+    // One way of OriginsAgree (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): OriginDeclaration's `==` (one
+    // Origin substituted by the other), then the outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's
+    // premises) at `owner`. A "no" is final once the declarations it read are complete and the premise environment can be rented; a
+    // "yes" only grows with the premises.
+    private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
     {
-        if (ReferenceEquals(a, b))
+        if (ReferenceEquals(longer, shorter))
         {
             return true;
         }
 
-        if (a is null || b is null)
+        if (longer is null || shorter is null)
         {
             return false;
         }
@@ -1234,11 +1265,11 @@ public sealed partial class Binding
             incomplete |= !declaration.Completed;
             if (declaration.Resolves)
             {
-                (a, b) = (declaration.Substitution(a) ?? a, declaration.Substitution(b) ?? b);
+                (longer, shorter) = (declaration.Substitution(longer) ?? longer, declaration.Substitution(shorter) ?? shorter);
             }
         }
 
-        if (ReferenceEquals(a, b))
+        if (ReferenceEquals(longer, shorter))
         {
             return true;
         }
@@ -1249,8 +1280,8 @@ public sealed partial class Binding
             return false;
         }
 
-        var agree = this.EntailsOrigin(a, b, owner, this.formingBody, default, 0) && this.EntailsOrigin(b, a, owner, this.formingBody, default, 0);
-        provisional |= !agree && incomplete;
-        return agree;
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, 0);
+        provisional |= !holds && incomplete;
+        return holds;
     }
 }

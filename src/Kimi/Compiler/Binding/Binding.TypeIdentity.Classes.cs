@@ -87,8 +87,12 @@ public sealed partial class Binding
         internal bool Limited { get; private set; }
 
         // SPEC 8.3.3 Limits (O-639 (e) A1a; OE-114 item 2): whether a binding ground past PremiseClosureLimit was left untaken
-        // (BindingGrounds), so a class is in state Limit, which a worse state may hide from Worst. Read by Binding.HeadClasses.
+        // (BindingGrounds), or an own-selection read past it (the asker's), so a class is in state Limit, which a worse state may hide from
+        // Worst. Read by Binding.HeadClasses.
         internal bool Cut => this.unbounded.Count != 0;
+
+        // The view the table was opened for (Open): a head's conditions read their Semantics and origin relations in it (Binding.HeadConditions).
+        internal BindingScope? Scope => this.scope;
 
         // G563 (SPEC 8.2.3 Decomposition, 8.3.3): the part pairs that the last round's agreeing constructor meets left (MeetMembers): the
         // final classes' pairs at depth one, a nested pair being its own meet's. Binding.Contracts' pass graph reads T(G)'s.
@@ -155,6 +159,19 @@ public sealed partial class Binding
         }
 
         internal void Read(Completion availability) => this.provisional |= availability == Completion.Provisional;
+
+        // The uses of `owner`'s binding for `associated` on node n's chain (the grounds that added it, back to a premise's node; none for -1, a
+        // closed table's reader): PastClosureLimit's count and the own-selection read's (Binding.ReadProjections, with its reads in progress).
+        internal int ChainUses(int n, BindingSymbol owner, BindingSymbol associated)
+        {
+            var uses = 0;
+            for (var at = n; this.groundOrigin.TryGetValue(at, out var origin); at = origin.From)
+            {
+                uses += ReferenceEquals(origin.Owner, owner) && ReferenceEquals(origin.Associated, associated) ? 1 : 0;
+            }
+
+            return uses;
+        }
 
         internal void MarkLimited() => this.Limited = true;
 
@@ -1053,7 +1070,7 @@ public sealed partial class Binding
             }
         }
 
-        // R7-C2c2 c2-4 (design RB3): a projection node whose subject's class has a constructor member with an unconditional binding
+        // R7-C2c2 c2-4 (design RB3): a projection node whose subject's class has a constructor member with a binding its head selects
         // for it (SelectedBindings' gate: declarations, this table's classes and RS and the held agreements, no proof but the held agreement's, within this
         // table's prohibition; O-639 (e) A1c) is joined with that binding's instance, as a premise is; once per (node, instance), so its
         // pending union starts the next round as decomposition's do, and the rounds end when one joins nothing. A binding not yet complete makes the table Provisional (W7). The bound (SPEC 8.3.3
@@ -1160,8 +1177,13 @@ public sealed partial class Binding
 
                     var bindings = binding.bindingScratch;
                     var start = bindings.Count;
-                    binding.SelectedBindings(this.types[m], type, this, bindings, out var unfinished, out _);
-                    this.provisional |= unfinished;
+                    var selection = binding.OuterSelection(this.types[m], type, this, n); // its reads removed; its instances in `bindings` stay until below
+                    this.provisional |= selection.Pending;
+                    if (selection.Limited && !this.unbounded.Contains(n))
+                    {
+                        this.unbounded.Add(n); // the asker's ground left untaken (Cut's contract, SPEC 8.3.3 Limits)
+                    }
+
                     if (bindings.Count == start)
                     {
                         continue;
@@ -1240,15 +1262,24 @@ public sealed partial class Binding
             }
         }
 
-        // Whether the projection node `n` rests (ProjectionRests: SelectedBindings' `rests` on a constructed member of its subject's class; a
-        // node's subject is a node), `n` recorded as the reader of each class its walks read (RestingClass).
+        // Whether the projection node `n` rests (SelectedBindings' `rests` on each member it is selected on, ProjectionMember; the node's own
+        // gate, asker n; its instances, reads, `pending` and limit are the grounding pass's), `n` recorded as the reader of each class its walks
+        // read (RestingClass).
         private bool TestRests(int n)
         {
             var outer = this.restTest;
             this.restTest = n;
             try
             {
-                return binding.ProjectionRests(this.types[n], this);
+                var rests = false;
+                for (var at = -1; !rests && binding.ProjectionMember(this.types[n], this, ref at) is { } member;)
+                {
+                    var start = binding.bindingScratch.Count;
+                    rests = binding.OuterSelection(member, this.types[n], this, n).Rests;
+                    binding.bindingScratch.RemoveRange(start, binding.bindingScratch.Count - start);
+                }
+
+                return rests;
             }
             finally
             {
@@ -1325,18 +1356,9 @@ public sealed partial class Binding
                 => SymbolOrder(x.Owner, y.Owner) is var c && c != 0 ? c : SymbolOrder(x.Associated, y.Associated);
         }
 
-        // Whether grounding node n through `owner`'s binding for `associated` passes the closure limit: n's chain (the grounds that
-        // added it, back to a premise's node) already used that binding PremiseClosureLimit times.
-        private bool PastClosureLimit(int n, BindingSymbol owner, BindingSymbol associated)
-        {
-            var uses = 0;
-            for (var at = n; this.groundOrigin.TryGetValue(at, out var origin); at = origin.From)
-            {
-                uses += ReferenceEquals(origin.Owner, owner) && ReferenceEquals(origin.Associated, associated) ? 1 : 0;
-            }
-
-            return uses >= PremiseClosureLimit;
-        }
+        // Whether grounding node n through `owner`'s binding for `associated` passes the closure limit: n's chain already used that binding
+        // PremiseClosureLimit times (ChainUses).
+        private bool PastClosureLimit(int n, BindingSymbol owner, BindingSymbol associated) => this.ChainUses(n, owner, associated) >= PremiseClosureLimit;
 
         private void Members()
         {
