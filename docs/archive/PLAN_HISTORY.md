@@ -357,6 +357,10 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1795 (Front):** valid programs no longer fault internally (InternalInvariant_Kd: "A run of `Qr` reads `T2`'s binding outside its Reach", R7-C4's validator) where a Type's Constraints or a conditional block's condition names another inferring definition's associated binding: associated-inference discovery reads the premises its runs read (O-639 (e) AD-D, 8fdef4428; DECISIONS R7-M105), and an inferred binding reached through another definition's specification by decomposition (elig-req-dec) through O-639 (e) A1e's discovery rows; closed by the (e) trunk's merges 480e7f3f3 (AD-D) and e3fbe8a56 (A1e) (D-1778).
 <a id="g1049"></a>
 - **G1049 (Front):** a projection completed only through a conditional conformance's associated-Type binding no longer ends in `TypeMismatch_Kd` at the use: a conditional path grounds once its head selects it (SPEC 8.2.3 as revised), so cyc-6c (V) is accepted and leaves RecursiveContractTest's ARowAwaitsItsUnit; closed by O-639 (e) A2 c2 (6e82c3ff8; the trunk's merge 2847a0d54; DECISIONS R7-M271; D-1778).
+<a id="g1885"></a>
+- **G1885 (O-639 (e) A1b's G<ovl-terms>):** closed by A3 cX ebec7f450 (the trunk's merge 728cbed25; D-1778), a1b-q-ovl R -> A.
+<a id="g1050"></a>
+- **G1050 (Front):** a binding selected by a Contract reference with Type arguments is an identity ground: references with Type arguments are selected by their heads (`SelectionMembers`, `MatchHead`), so a projection completed only through such a binding no longer stays as written; closed by O-639 (e) A3 c2 (c53b156dc; the trunk's merge 728cbed25; DECISIONS R7-M271; D-1778).
 
 ## Retired audit records
 
