@@ -487,7 +487,7 @@ public sealed partial class Binding
         var unifies = this.MayUnify(member, headSelf, rightBinder: head?.Owner, identity: read.Classes);
         for (var i = first; unifies && i < this.headTerms.Count; i += 2)
         {
-            unifies = this.UnifyTypes(new(this.headTerms[i], CollisionSide.None), new(this.headTerms[i + 1], CollisionSide.None));
+            unifies = this.UnifyTypes(new(this.ReadParts(this.headTerms[i]), CollisionSide.None), new(this.ReadParts(this.headTerms[i + 1]), CollisionSide.None));
         }
 
         this.collisionReads = int.MaxValue;
@@ -496,6 +496,43 @@ public sealed partial class Binding
         return ((unifies && formed && this.collisionExact) || this.collisionTop ? HeadMatchKind.Selected : 0) | (!unifies ? HeadMatchKind.Excluded : 0) |
             (readLimited ? HeadMatchKind.Limited : 0);
     }
+
+    // SPEC 8.2.3 Projections (revised (4): "an unresolved projection included, taking part as one variable that every Type identical
+    // with it shares"), 8.2.3 grounds (O-639 (e) A4-2 (b)): a head term as MatchHead's walk unifies it, its parts in their read forms
+    // (ReadForm), the Type rebuilt (interned) only where one changed, so two terms identical in the view are one Type. The partition with
+    // MeetRead (BoundContracts), which meets a projection the walk read as the class of its instances: a nested part read with one distinct
+    // instance is that instance before the walk; a top-level projection read with an instance, and a part read with several, stay for
+    // MeetRead (its occurs check, 8.2.3 Cycles, and its several instances). A Type with no abstract part, or of the view's classes, is
+    // itself, as ReadProjections leaves it, so the walk is bounded by ReadProjections'; an instance is never walked into.
+    private BoundType ReadParts(BoundType type)
+    {
+        if (type.Components.Count == 0 || !type.HasAbstractPart || this.collisionIdentity!.ClassOf(type) >= 0 ||
+            (type.Kind == BoundTypeKind.AssociatedProjection && this.ReadPartForm(type) is not null))
+        {
+            return type;
+        }
+
+        var components = this.RentTypes(type.Components.Count);
+        try
+        {
+            var changed = false;
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                components[i] = this.ReadForm(type.Components[i]);
+                changed |= !ReferenceEquals(components[i], type.Components[i]);
+            }
+
+            return changed ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), type.Origin, (BoundOrigin[])type.OriginArguments) : type;
+        }
+        finally
+        {
+            this.typeScratch.Return(components, clearArray: true);
+        }
+    }
+
+    // A nested part's read form (ReadParts): a projection the walk read with an instance as ReadPartForm gives it (its one instance, or
+    // itself where it has several), else the part with its own parts read.
+    private BoundType ReadForm(BoundType part) => part.Kind == BoundTypeKind.AssociatedProjection && this.ReadPartForm(part) is { } read ? read : this.ReadParts(part);
 
     // A head identity atom's two sides at the member's instance (StoredType), appended to headTerms; false where the substitution refuses
     // either (that atom adds no equation).

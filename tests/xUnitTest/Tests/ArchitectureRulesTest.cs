@@ -205,6 +205,7 @@ public class ArchitectureRulesTest
         "Binding.AssociatedTypes.Specification.cs:InstanceRow=1 key", // O-639 (e) A4: a repeated instance (interned), SelectedBindings' rival test once per instance
         "Binding.AssociatedTypes.Specification.cs:PathsAgree=1 declared",
         "Binding.AssociatedTypes.Specification.cs:ReadMember=1 key", // O-639 (e) A4-2: a read's instances, a repeated one once (interned)
+        "Binding.AssociatedTypes.Specification.cs:ReadParts=1 unchanged", // O-639 (e) A4-2 (b): a head term rebuilt only where a part's read form changed
         "Binding.AssociatedTypes.Specification.cs:Reads=1 key", // O-639 (e) A2: a read record found by its projection (re-entry, read once)
         "Binding.AssociatedTypes.Specification.cs:TypeHeadScope=2 key", // O-639 (e) A1b: a pair's Type head found by its two references
         "Binding.AssociatedTypes.cs:AssociatedIdentity=1 declared",
@@ -218,6 +219,7 @@ public class ArchitectureRulesTest
         "Binding.Attributes.cs:ImportAbi=1 kind",
         "Binding.BareAcquisition.cs:ReborrowedType=1 unchanged",
         "Binding.BoundContracts.cs:BoundContractReference=2 declared",
+        "Binding.BoundContracts.cs:ReadPartForm=1 key", // O-639 (e) A4-2 (b): a walk's read instances counted distinct (interned)
         "Binding.BoundContracts.cs:SubstituteRequirementContract=1 unchanged",
         "Binding.CallSelection.Candidates.cs:InferExpectedResult=1 unchanged",
         "Binding.CallSlots.cs:FittedPattern=1 unchanged",
