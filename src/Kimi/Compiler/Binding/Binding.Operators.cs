@@ -11,9 +11,11 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 13.7.1, 13.7.2, 23.1.2 (DECISIONS R5-M195): whether a write's placed value is one Binding did not decide, by the write's own
-    // facts: `=`'s value, whose fit failed (a Type mismatch, an Origin or Owned fit, a fit's limit: the write's failure), or an update's
-    // computed value, whose route rests (no Type and no failure: a built-in operator over an operand of no Type, or an arithmetic route
-    // that gave no result, DECISIONS R7-M190). `=` has no rest arm: a resting `=` places its Right, which publishes its own Error. The
+    // facts: `=`'s value, whose fit failed (a Type mismatch, an Origin or Owned fit, the limit's refusal reached at the write: the write's
+    // failure), or an update's computed value, whose route rests (no Type and no failure: a built-in operator over an operand of no Type, or
+    // an arithmetic route that gave no result, DECISIONS R7-M190). `=` has no rest arm: a `=` whose fit reads a limit refused at another
+    // node rests on it (rule W, ReadIdentityLimit), Invalid with no failure of its own, so it is no undecided placement but an Error that
+    // keeps its Right (Binding.Rejected; PLAN G1895, the owner's O-684 (A)). The
     // update arm's "no failure" is R5-M195's staged exclusion (O-241 (a)): a rejected update's computed value is undecided too, but the
     // update stays an Error until rejected updates are covered, which removes the condition. The writer reads it where BindBinary admits
     // the write and where an admitted routed update's route gave no result (CompleteRoutedUpdate), the accessor on the write's final

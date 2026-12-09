@@ -177,7 +177,10 @@ public sealed class MirInitTest
         const string Pair = "func see(p: (string, i32)) => ()\nfunc f()\n    var pair: (string, i32) = (\"Alice\", 30)\n    let name = pair.0@move\n" +
             "    let age = pair.1\n";
         Assert.Empty(Problems(Pair + "    pair.0 = \"Bob\"\n    see(pair)\n"));
-        Assert.Equal(["MovedPlace_Kd see(pair) 1"], Problems(Pair + "    see(pair)\n"));
+
+        // At the Place `pair`, which the call's absent `@move` names (TransferRequired_Kd at it): it rests on the failed call, an Error
+        // under it (PLAN G1895; O-683 (a), the owner's decision (OE-313); before it, at the call `see(pair)`).
+        Assert.Equal(["MovedPlace_Kd pair 1"], Problems(Pair + "    see(pair)\n"));
     }
 
     // SPEC 13.5.3, 15.1.1-15.1.3 (PLAN G228): `@move` marks a Copy-typed part Moved like any part: a read, a second Move or a whole use
@@ -1702,7 +1705,9 @@ public sealed class MirInitTest
     [InlineData("func f() -> i32\n    var x: i32\n    if x == missing => return 1\n    return 0\n", "UninitializedPlace_Kd x 1")]
     [InlineData("func f() -> i32\n    var x: i32\n    if x == 1 => return 1\n    return 0\n", "UninitializedPlace_Kd x == 1 1")]
     [InlineData("func use(s: string) -> i32 => 0\nfunc f() -> i32\n    var s = \"a\"\n    let t = use(s@move)\n    return missing(s)\n", "MovedPlace_Kd missing(s) 1")]
-    [InlineData("func use(s: string) -> i32 => 0\nfunc f() -> i32\n    var s = \"a\"\n    let t = use(s@move)\n    return use(s)\n", "MovedPlace_Kd use(s) 1")]
+    [InlineData(
+        "func use(s: string) -> i32 => 0\nfunc f() -> i32\n    var s = \"a\"\n    let t = use(s@move)\n    return use(s)\n",
+        "MovedPlace_Kd s 1")] // At the Place the failed call's absent `@move` names (PLAN G1895; O-683 (a), the owner's decision (OE-313); before it, at `use(s)`).
     [InlineData(
         "func f(c: bool) -> i32\n    var x: i32\n    let v = if c => missing else => x\n    return 0\n",
         "UninitializedPlace_Kd x 1")] // At x: the join is typed by x (G103 C; fail-before: the site, the let, G121's record selection; DECISIONS Q13).
