@@ -1196,7 +1196,7 @@ public sealed partial class Binding
                     {
                         if (bindings[k].Instance is not { } instance || !this.grounded.Add((n, instance)))
                         {
-                            continue; // no instance, or joined in an earlier round
+                            continue; // no instance, or joined already (an earlier round, or a repeated instance)
                         }
 
                         if (this.PastClosureLimit(n, use.Item1, use.Item2))

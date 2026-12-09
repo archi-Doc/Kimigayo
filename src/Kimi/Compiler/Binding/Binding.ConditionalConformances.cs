@@ -38,6 +38,13 @@ public sealed partial class Binding
     // An open obligation's key: an instance's (Type, Contract), or a declaration path being verified.
     private readonly record struct Obligation(BoundType? Type, BindingSymbol? Contract, BoundConformancePath? Path);
 
+    // R7-C3 C3-1b (F's C2 rulings 289-290, 302; SPEC 8.3.2, 23.1.2): the failed input a path is where evidence or a binding is taken
+    // from it: the path when Invalid, else the declared path an inherited path's binding is (DeclaredPath, SPEC 8.6.2) when Invalid (the
+    // joint code review's B1); none otherwise. Read by PathEvidence (ResolveConformance's witnesses and the projection specification's
+    // PathConditions), which joins Error resting on it.
+    private static BoundConformancePath? FailedPath(BoundConformancePath path)
+        => path.Invalid ? path : path.DeclaredPath is { Invalid: true } declared ? declared : null;
+
     private bool SameConformanceType(BoundType? a, BoundType? b, BindingScope scope, QuerySite site)
         => ReferenceEquals(a, b) || (a is not null && b is not null && this.ProveConstraint(this.InternConstraint(new(ConstraintKind.TypeIdentity, this.ContractType(a, scope), this.ContractType(b, scope))), scope, site) == ConstraintProof.Proven);
 
@@ -452,14 +459,11 @@ public sealed partial class Binding
     }
 
     // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.3.2, 23.1.2): where evidence is taken from a path (ResolveConformance and the projection
-    // specification's PathConditions), an Invalid path is a failed input resting on the path (its Use failed, derived where linked), so
-    // no binding or witness of it is read; otherwise the path's conditions. An inherited path's binding is its declared path's
-    // (DeclaredPath, SPEC 8.6.2), so that path's Failed state is read the same way (the joint code review's B1, F's C2 ruling 302). A
-    // test of whether a path can apply reads the conditions alone (ProveConformanceConditions): an Invalid path is never evidence that
-    // the conformance does not apply (8.3.2 closed world).
+    // specification's PathConditions), a failed input (FailedPath) rests on the path (its Use failed, derived where linked), so no binding
+    // or witness of it is read; otherwise the path's conditions. A test of whether a path can apply reads the conditions alone
+    // (ProveConformanceConditions): an Invalid path is never evidence that the conformance does not apply (8.3.2 closed world).
     private ConstraintProof PathEvidence(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
-        => (path.Invalid ? path : path.DeclaredPath is { Invalid: true } declared ? declared : null) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null)
-            : this.ProveConformanceConditions(path, type, scope, site);
+        => FailedPath(path) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConformanceConditions(path, type, scope, site);
 
     private ConstraintProof ProveConformanceConditions(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
     {

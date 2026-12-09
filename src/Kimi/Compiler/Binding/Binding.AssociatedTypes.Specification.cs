@@ -32,8 +32,10 @@ namespace Kimi.Compiler;
 // - Inputs: the selection's record (OwnRead: the member, the projection, the view's table, with its classes and RS, and the asker), the
 //   built-in head rows (ImplTable.Builtin, FixedArgument, BuiltinBinding) and the declarations as published.
 // - Outputs: one row per selected path (SelectedBinding), in declaration order, appended to bindingScratch (the caller takes the count
-//   before the call and removes its range after reading it): its binding and instance where it passes the gate (a path whose instance an
-//   earlier row holds appends none), else why its binding has no Type; the record's Pending while a binding, its instance or an agreement read is incomplete or held, or an inherited
+//   before the call and removes its range after reading it): its binding and instance where it passes the gate (equal instances of two
+//   paths are two rows; each reader keeps a repeated instance once), else why its binding has no Type; the record's Candidates (a
+//   built-in row or a path of the projection's Contract declaration: W5's static gate, for the route, O-639 (e) A4-2); its Pending while
+//   a binding, its instance or an agreement read is incomplete or held, or an inherited
 //   rival's eligibility unpublished, and Rests when the projection itself rests (a selected binding held pending, or U-SPEC (4) (b)); its
 //   Limited: a head's Open verdict resting on an own-selection read past PremiseClosureLimit, the caller's limit fact; its Error: the
 //   clause of a head's premise error an Open verdict rests on (HeadError, SPEC 8.8.2), the record the caller's judgment rests on; its
@@ -229,8 +231,9 @@ public sealed partial class Binding
     // this view, and U-SPEC (4) (b): a path rests and each path not excluded rests), read by the table's RS pass (TestRests) and by Rests
     // (ReadRests). Limited: a head's Open verdict rests on an own-selection read past PremiseClosureLimit (OpenOn), the caller's limit fact.
     // Error: the clause of the first head whose Open verdict rests on its premise error (OpenOn; HeadScope's HeadError), whose record the
-    // caller's judgment over the unresolved projection rests on (rule W). The rows are appended to bindingScratch. The own-selection reads the call made outlive it: OuterSelection removes them, and a read's
-    // recursion copies them (ReadProjections).
+    // caller's judgment over the unresolved projection rests on (rule W). Candidates: the member has a built-in row or a path of the
+    // projection's Contract declaration (W5's static gate, for the route, O-639 (e) A4-2). The rows are appended to bindingScratch. The
+    // own-selection reads the call made outlive it: OuterSelection removes them, and a read's recursion copies them (ReadProjections).
     // The candidates (O-639 (e) A3): a built-in row of the member (ImplTable.Builtin; disjoint from the declared conformances by its keying
     // invariant, so it has no rival), else every path of every identity of the member's Type to the projection's Contract declaration
     // (SelectionMembers by declaration: no judgment), in selectionPaths' range [first, end); pathReads[kinds + i] is paths[i]'s.
@@ -249,7 +252,7 @@ public sealed partial class Binding
             // reference's argument (Wrapping<T>'s T is its formation, SPEC 3.1.1). `pending`: a witness header with no Type yet (W7).
             if (this.BuiltinBinding(row, member, associated, projection.OriginArguments, out pending) is not { } bound)
             {
-                return read with { Pending = pending };
+                return read with { Pending = pending, Candidates = true };
             }
 
             var terms = this.headTerms.Count;
@@ -262,7 +265,7 @@ public sealed partial class Binding
                 this.bindingScratch.Add(new(null, default, bound, bound));
             }
 
-            return read with { Pending = pending, Limited = OpenOn(kind, HeadMatchKind.Limited) };
+            return read with { Pending = pending, Limited = OpenOn(kind, HeadMatchKind.Limited), Candidates = true };
         }
 
         if (member.Symbol is null)
@@ -320,23 +323,18 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.InstanceRow(start, instance) >= 0)
-            {
-                continue;
-            }
-
-            if (this.Blocked(first, end, i, kinds, selected, ref pending))
+            if (this.InstanceRow(start, instance) < 0 && this.Blocked(first, end, i, kinds, selected, ref pending))
             {
                 blocked = true;
                 continue;
             }
 
-            this.bindingScratch.Add(new(path, selected, formed, instance)); // the distinct instances (interned: equal instances are one object)
+            this.bindingScratch.Add(new(path, selected, formed, instance)); // one row per selected path: equal instances are two rows
         }
 
         this.pathReads.RemoveRange(kinds + first, end - first);
         paths.RemoveRange(first, end - first);
-        return read with { Rests = rests, Pending = pending, Limited = limited, Error = error, Blocked = blocked };
+        return read with { Rests = rests, Pending = pending, Limited = limited, Error = error, Blocked = blocked, Candidates = end > first };
     }
 
     // An own selection outside any read (O-639 (e) A2): BindingGrounds' and TestRests' gate for their node (asker n), and ContractTypeCore's Member
@@ -380,7 +378,8 @@ public sealed partial class Binding
         return false;
     }
 
-    // The row from `start` of bindingScratch holding `instance` (interned: one object), else -1: SelectedBindings' distinct instances.
+    // The row from `start` of bindingScratch holding `instance` (interned: one object), else -1: SelectedBindings appends a repeated
+    // instance's row without a Blocked call, since the row holding it passed that test.
     private int InstanceRow(int start, BoundType instance)
     {
         for (var k = start; k < this.bindingScratch.Count; k++)
@@ -407,6 +406,21 @@ public sealed partial class Binding
         }
 
         return -1;
+    }
+
+    // Whether a row from `start` of bindingScratch is Undecided (its path's binding answer is undecided, SelectedBinding.Undecided): for
+    // ProjectionSpecification's route, O-639 (e) A4-2.
+    private bool UndecidedRow(int start)
+    {
+        for (var k = start; k < this.bindingScratch.Count; k++)
+        {
+            if (this.bindingScratch[k].Undecided)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 8.2.3 Projections (revised (4) and (a)), 8.2.3 Conflict and Compared attributes, 8.9.1 steps 2-4 (O-639 (e) A1c, A2; DECISIONS R7-M271): how
@@ -783,9 +797,9 @@ public sealed partial class Binding
             var first = this.readInstances.Count; // after its gate's own reads' instances
             for (var i = start; i < this.bindingScratch.Count; i++)
             {
-                if (this.bindingScratch[i].Instance is { } instance)
+                if (this.bindingScratch[i].Instance is { } instance && this.readInstances.IndexOf(instance, first) < 0)
                 {
-                    this.readInstances.Add(instance); // the gate's selected instances
+                    this.readInstances.Add(instance); // the gate's selected instances, a repeated one once (interned: one object)
                 }
             }
 
@@ -1418,6 +1432,10 @@ public sealed partial class Binding
     // the reader's limit fact. Error: the clause of a head's premise error an Open verdict rests on (OpenOn), the reader's record to rest on.
     private readonly record struct OwnRead(int Parent, int Walk, IdentityClasses Classes, int Asker, BoundType Projection, BoundType Member, int Mark, int Start, int End, bool Rests, bool Pending, bool Cut, bool Limited, IsKoto? Error)
     {
+        // The member has a candidate: a built-in row or a path of the projection's Contract declaration (W5's static gate, for
+        // ProjectionSpecification's route, O-639 (e) A4-2).
+        internal bool Candidates { get; init; }
+
         // A selected path with an instance was blocked by a rival not proven to agree (Blocked), read by the route's RivalSelection only
         // (O-639 (e) A4-1m; removed with RivalSelection by A4-2).
         [Transitional("R7", Reason = "RivalSelection's veto input, until O-639 (e) A4-2 replaces the route by the gate's rows.")]
@@ -1446,7 +1464,8 @@ public sealed partial class Binding
     // interned), the Type the grounds and ContractTypeCore's Member arm read. Both are present exactly when the path passed the gate; a row
     // without them is a selected path whose binding answer has no Type (ResolveAssociated(path)), with that answer's Failed (DECISIONS
     // R7-M233) and Undecided (R7-C2e2 e2-5b CC-63). Rows are in declaration order (SelectionMembers' identities as registered, each
-    // identity's paths as registered).
+    // identity's paths as registered), one per selected path: equal instances of two paths are two rows (each reader reads the first
+    // with one; ReadMember and BindingGrounds keep a repeated instance once).
     private readonly record struct SelectedBinding(BoundConformancePath? Path, BoundRequirement Identity, BoundType? Binding, BoundType? Instance)
     {
         // The path's binding answer was rejected (ResolveAssociated(path).Failed, DECISIONS R7-M233).
