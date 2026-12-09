@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 
 // Signatures: a declaration's header, its declared signature (FnSig) and the signature rules of a member group.
 // - Responsibility: BindHeader, the owner of Binding.DeclQuery's Signature kind, binds a function's, property's or annotated variable's
-//   header when first demanded (BindDeclarations' header loop forces the rest), once per pass, except while a pending associated Type
+//   header when first demanded (BindDeclarations' header loop forces the rest), once per pass, except while a withheld node (Withheld)
 //   keeps a function's header open: BindFunctionHeader then leaves it unbound (AbandonQuery), and a later BindHeader binds it again
 //   (never while an associated-inference request is open: its runs read the header bound before it, Binding.AssociatedInference.Demand). A
 //   demand while the header is being bound returns, and an anonymous function's header belongs to its expression context.

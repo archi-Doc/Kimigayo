@@ -8,6 +8,13 @@ public sealed partial class Binding
 {
     private readonly ResolvingTypeRows resolvingTypes;
 
+    // The count of Type-expression nodes withheld so far (PublishType, BindType); never reset, read only as a difference (Withholds).
+    private int withheldTypes;
+
+    // withheldTypes at the entry of the innermost running BindType, -1 outside any: the frame whose parts Withholds reads. BindType saves
+    // and restores it, so a sibling's or a nested frame's count never reaches another frame.
+    private int formingParts = -1;
+
     /// <summary>Tests whether a Type name is written directly as the target of an object form such as <c>objref/T</c>.</summary>
     private static bool IsDirectObjectTarget(Koto syntax)
         => syntax.Parent is TypeSemanticsKoto { SemanticsKind: SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc or SemanticsKind.ObjRef or SemanticsKind.ObjUniq } application &&
@@ -61,6 +68,10 @@ public sealed partial class Binding
     // parameters, which only the scope walk finds at their declaring position (9.5; BindingScope.Parameters).
     private static BindingSymbol? MemberTypes(BindingScope container, string name) => container.Types.GetValueOrDefault(name);
 
+    // Whether BindType formed `formed` for the written node `syntax` and published nothing (PublishType's held arm, BindType's held return:
+    // a pending projection in its Type or a part withheld while it was formed): the one test of a withheld node for readers outside Types.
+    private static bool Withheld(Koto? syntax, BoundType? formed) => syntax is not null && formed is not null && HirTables.TypeOf(syntax) is null;
+
     // SPEC 8.2.1, 8.2.3 (PLAN G202, G327): a subject, a Constraint's or a projection's receiver, names its Type. A pair target's bare name
     // there is the abstract Type itself, no standalone value-Type use (SPEC 8.1.1), so it adds no role obligation; any other subject, a
     // pair target written with Type arguments included (SPEC 8.1.3; C6B-F7), is bound as written.
@@ -80,13 +91,29 @@ public sealed partial class Binding
 
     // SPEC 8.5.5 (C4 rulings 8-9): a Type-expression node's Type value is published here, once, and only Complete: after the gate a Type
     // holding a pending projection (HoldsPendingProjection) stays unpublished and is returned for a partial header to inspect, so the
-    // binding after the requests forms the node and its parts again. A projection's name node and a specification's head keep their own
-    // write, the projection the name denotes as written (BindAssociatedProjection, BindAssociatedName; AsWritten's input, SPEC 8.6.1).
+    // binding after the requests forms the node and its parts again. A node formed while one of its parts was withheld is withheld too
+    // (Withholds; O-639 (e) A4-1), whichever publisher in the frame publishes it: publication is bottom-up, so a published node's parts are
+    // published (AsWritten's precondition), and that re-formation reaches every withheld part. A projection's name node and a
+    // specification's head keep their own write, the projection the name denotes as written (BindAssociatedProjection,
+    // BindAssociatedName; AsWritten's input, SPEC 8.6.1).
     private BoundType? PublishType(Koto syntax, BoundType? type)
-        => type is not null && this.HoldsPendingProjection(type) ? type : Complete(syntax, type);
+    {
+        if (type is null || !this.Withholds(type))
+        {
+            return Complete(syntax, type);
+        }
+
+        this.withheldTypes++;
+        return type;
+    }
+
+    // Whether a node formed with `type` is withheld (PublishType, BindType): its Type holds a pending projection, or a part of the node the
+    // running BindType frame forms was withheld (withheldTypes moved since formingParts). Withheld is the node's test for other readers.
+    private bool Withholds(BoundType type) => this.HoldsPendingProjection(type) || (this.formingParts >= 0 && this.withheldTypes != this.formingParts);
 
     // The one predicate of a Type value not yet publishable: after the gate, a pending projection (PendingAssociatedType) is a value
-    // inference has not determined (formed Types hold a determined projection's value, never the projection).
+    // inference has not determined (formed Types hold a determined projection's value, never the projection). It tests a Type; Withheld
+    // tests a node, whose parts may be withheld under a Type that holds none.
     private bool HoldsPendingProjection(BoundType type) => this.associatedInferenceReady && this.PendingAssociatedType(type);
 
     // The Type binding of a written Type occurrence: the one producer of its Type, which it completes on `syntax` and publishes as formed
@@ -139,6 +166,8 @@ public sealed partial class Binding
         // formed in the local's declaring body whoever demands it, a nested header bound with no body included (FormingBodyOf; SPEC
         // 15.3.4, DECISIONS R8-M56; PLAN G1369): the atoms, rows and regions of its Origin declaration are that body's.
         var frame = this.BeginConsultation(syntax);
+        var parts = this.formingParts;
+        this.formingParts = this.withheldTypes;
         var owner = OriginOwner(syntax);
         var saved = this.EnterBody(this.FormingBodyOf(owner));
         try
@@ -163,8 +192,9 @@ public sealed partial class Binding
                 return null;
             }
 
-            if (this.HoldsPendingProjection(type))
+            if (this.Withholds(type))
             {
+                this.withheldTypes++;
                 return type; // A partial header may inspect structure; syntax is not a completed Type yet.
             }
 
@@ -183,6 +213,7 @@ public sealed partial class Binding
         }
         finally
         {
+            this.formingParts = parts;
             this.formingBody = saved;
             this.resolvingTypes.Remove(syntax);
             this.EndConsultation(syntax, frame);

@@ -166,6 +166,16 @@ public partial class AssociatedInferenceTest
     // then bool, not result-compatible with i32: b's implementation at S's conformance.
     private const string G1792N1 = "contract HasItem\n    associate Item\nstruct Gate<T>\n    Self is HasItem when T is i32\n        associate HasItem.Item is bool\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\ncontract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> S.(C).X => $abort(\"y\")\nstruct S\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n    public func b(self: ref/Self) -> Gate<T2.(K).Y>.(HasItem).Item => $abort(\"b\")\n()\n";
 
+    // O-639 (e) A4-1 cG' (PLAN G1794; twins `artifacts\units\o639-e\twins\ad0\`, labelled from SPEC before any run): Gate3's Item is Never
+    // whenever B is i32, so `Gate3<T2.(K).Y, i32>.(HasItem).Item` is Never with T2.Y held (8.3.3 Finality); T2's Y is inferred from S's X.
+    private const string G1794Gate3 = "contract HasItem\n    associate Item\nstruct Gate3<A, B>\n    Self is HasItem when B is i32\n        associate HasItem.Item is Never\n";
+
+    private const string G1794T2 = "contract K\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct T2\n    Self is K\n    public func y(self: ref/Self) -> S.(C).X => $abort(\"unused\")\n";
+
+    private const string G1794C = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n";
+
+    private const string G1794B = "    public func b(self: ref/Self) -> Gate3<T2.(K).Y, i32>.(HasItem).Item => $abort(\"unused\")\npublic func main() => ()\n";
+
     // O-639 (e) A1c (SPEC 8.2.3 Projections as revised (4), 8.9.2, 8.3.3 Finality; DECISIONS R7-M<c>; twins `artifacts\units\o639-e\twins\a1c\`,
     // labelled from SPEC before any run): W's two paths to C (D1, Option<bool>; D2<E's Tag>, Option<E.(Kind).Tag>) are a held agreement on X.
     private const string HeldPair = "contract C\n    associate X\ncontract D1: C\n    Self.(C).X is Option<bool>\ncontract D2<U>: C\n    Self.(C).X is Option<U>\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct W\n    Self is D1\n    Self is D2<E.(Kind).Tag>\n";
@@ -355,6 +365,16 @@ public partial class AssociatedInferenceTest
     [InlineData("G1792", "ln-u", G1792LnU, "")]
     [InlineData("guard", "late-never-c", G1792LateNeverC, "AssociatedTypeInferenceFailed_Kd: Self is C | ...")]
     [InlineData("G1792", "ad0-n1", G1792N1, "IncompatibleContractImplementation_Kd: Self is C | ...")]
+    // O-639 (e) A4-1 cG' (G1794, G1798; each a CheckFaulted_Kd before it): a node formed over a withheld part is withheld, and the header
+    // reads the node (Withheld), so it is formed again after the requests. Valid: ad0-nv (b's Never and a's Never agree: X = Y = Never),
+    // ad0-nv-p (b's Never in a parameter, which supplies nothing: X = Never from a), box-pair (b's `Box<Never>` inside a Pair gives
+    // X = Never, a withheld argument under a published `Box`), a4-qual-v (S's path answers its own projection: Option<bool>, Tag = bool,
+    // 8.2.3). Invalid: ad0-n3 (a's i32 and b's Never are both usable evidence for X and differ, 8.5.5 Completion).
+    [InlineData("G1794", "ad0-nv", G1794Gate3 + G1794C + G1794T2 + "struct S\n    Self is C\n    public func a(self: ref/Self) -> Never => $abort(\"unused\")\n" + G1794B, "")]
+    [InlineData("G1794", "ad0-nv-p", G1794Gate3 + "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self, x: Self.X) -> i32\n" + G1794T2 + "struct S\n    Self is C\n    public func a(self: ref/Self) -> Never => $abort(\"unused\")\n    public func b(self: ref/Self, x: Gate3<T2.(K).Y, i32>.(HasItem).Item) -> i32 => 0\npublic func main() => ()\n", "")]
+    [InlineData("G1794", "box-pair", G1794Gate3 + "struct Pair<A, B>\nstruct Box<T>\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Pair<Box<Self.X>, Self.X>\n" + G1794T2 + "struct S\n    Self is C\n    public func a(self: ref/Self) -> Never => $abort(\"unused\")\n    public func b(self: ref/Self) -> Pair<Box<Gate3<T2.(K).Y, i32>.(HasItem).Item>, T2.(K).Y> => $abort(\"unused\")\npublic func main() => ()\n", "")]
+    [InlineData("G1798", "a4-qual-v", "contract It<T>\n    associate X\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct S\n    Self is It<E.(Kind).Tag>\n    associate It<E.(Kind).Tag>.X is Option<bool>\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It<E.(Kind).Tag>).X => $abort(\"unused\")\npublic func main() => ()\n", "")]
+    [InlineData("G1794", "ad0-n3", G1794Gate3 + G1794C + G1794T2 + "struct S\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n" + G1794B, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is K | ...")]
     [InlineData("G1795", "ad-r1", G1795R1, "")]
     [InlineData("G1795", "ad-r5", G1795R5, "")]
     [InlineData("G1795", "ad-r3n", G1795R3n, "AssociatedTypeInferenceFailed_Kd: Self is Two | AssociatedTypeInferenceFailed_Kd: Self is K | ...")]
