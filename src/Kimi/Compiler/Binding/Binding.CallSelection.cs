@@ -314,10 +314,11 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.5 (Completion: the ordinary checks read a complete Type), 10.1; DECISIONS BU-79 (rule W), R7-M37: a declared input as it is published: its
-    // signature's (FnSig.Parameter; a function view's Input at the same position), or null while it holds a pending projection (the probe is memoized), which is
-    // what BindType publishes on the parameter's node (PublishType). A trial reads null as no evidence (it fits every argument, as a failed input does: BU-79,
-    // G206), a declaration-side check (a default, a signature's formation, a reference's fit, the Origin inheritance and requirements, the elision Note) as no
-    // fact. No parameter Type is published before the probe's gate opens: BindDeclarations' header loop runs after PrepareCases (Binding.cs).
+    // signature's (FnSig.Parameter; a function view's Input at the same position), or null while it holds a pending projection (the probe is memoized), a Type
+    // BindType never publishes on the parameter's node (PublishType); a node withheld only for a part (Withheld) keeps its formed value here. A trial reads null
+    // as no evidence (it fits every argument, as a failed input does: BU-79, G206), a declaration-side check (a default, a signature's formation, a reference's
+    // fit, the Origin inheritance and requirements, the elision Note) as no fact. No parameter Type is published before the probe's gate opens:
+    // BindDeclarations' header loop runs after PrepareCases (Binding.cs).
     private BoundType? ParameterOf(in FnSig signature, int index)
         => signature.Parameter(index) is { } input && !this.HoldsPendingProjection(input) ? input : null;
 

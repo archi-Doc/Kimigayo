@@ -441,7 +441,7 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal BoundConformancePath InheritedSource(int index) => index == 0 ? this.InheritedFrom! : this.AdditionalInheritedSources![index - 1];
 
-    // SPEC 8.6.2 (O-639 (e) A1e; DECISIONS R7-M<c>): the set the path's verification fills from now on, returning the one it held (the
+    // SPEC 8.6.2 (O-639 (e) A1e; DECISIONS R7-M271): the set the path's verification fills from now on, returning the one it held (the
     // one writer: Binding.HeldInheritedVerdict, which gives the path its own set back before it returns).
     internal WitnessStores ExchangeStores(WitnessStores stores)
     {
@@ -532,7 +532,7 @@ public sealed class BoundConformancePath : ICheckCause
     }
 }
 
-// SPEC 8.6.1 (the mapping fixed by the conformance), 8.6.2 (O-639 (e) A1e; DECISIONS R7-M<c>): one verification's witnesses, the
+// SPEC 8.6.1 (the mapping fixed by the conformance), 8.6.2 (O-639 (e) A1e; DECISIONS R7-M271): one verification's witnesses, the
 // requirement-to-member mapping it proved with its Property operations. The path holds the certain view's set (read behind IsVerified);
 // a Proven held eligibility state holds the set its evaluation filled (Binding's ProvenWitnesses), pooled by the request. Cleared in place.
 internal sealed class WitnessStores

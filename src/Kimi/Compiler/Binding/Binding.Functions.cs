@@ -219,7 +219,7 @@ public sealed partial class Binding
     }
 
     // A function's header (BindHeader's function part): its parameter and result Types under its Origin declaration, then its receiver's
-    // shape. False while a pending associated Type keeps the header open, so that a later BindHeader binds it again.
+    // shape. False while a withheld node (Withheld) keeps the header open, so that a later BindHeader binds it again.
     private bool BindFunctionHeader(BindingSymbol symbol, FunctionKoto function)
     {
         var scope = this.scopes[function];
@@ -244,14 +244,14 @@ public sealed partial class Binding
         var pendingInputs = false;
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            // BindType retains a partial value on the parameter symbol without publishing it on
-            // syntax. A failed Type (null) is already an error, not an inference dependency.
-            pendingInputs |= this.ParameterSymbol(function, i).Type is { } parameterType && this.HoldsPendingProjection(parameterType);
+            // BindType retains a withheld node's formed value on the parameter symbol without publishing it on syntax (Withheld). A failed
+            // Type (null) is already an error, not an inference dependency.
+            pendingInputs |= Withheld(function.Parameters[i].Type, this.ParameterSymbol(function, i).Type);
         }
 
         // A pending input leaves the Origin declaration open; a pending result alone completes it once its clauses are ready, and the
         // parameter symbols then take the completed Types, as on the header's completion (DECISIONS R7-M132).
-        var pendingResult = !pendingInputs && symbol.Type is { } resultType && this.HoldsPendingProjection(resultType);
+        var pendingResult = !pendingInputs && Withheld(function.ReturnType, symbol.Type);
         if (pendingInputs || (pendingResult && !this.PartialOriginContractReady(function)))
         {
             return false;

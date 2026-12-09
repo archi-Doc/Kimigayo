@@ -11,10 +11,12 @@ namespace Kimi.Compiler;
 // a projection: the identity judge (ClassForm), then the specification. Reads the associated bindings (ResolveAssociated(path),
 // FormedBinding, HeadBinding, AssociatedInPath: Binding.AssociatedTypes) and the conformance tables.
 // Binding selection (SPEC 8.2.3 Projections as revised (4), 8.5.1, 8.6.1, 8.9.1, 8.9.2, 8.3.3 Finality, 13.3.3, 22.1; DECISIONS R7-M245,
-// R7-M<c>, R7-M74): SelectedBindings, the per-node gate: the bindings a projection on a constructed member denotes; ResolveAssociated's
-// by-declaration loop, which also proves path conditions, stays a second selection until O-639 (e) A4 makes ProjectionSpecification's
-// by-declaration route its reader. Readers: the identity table's binding grounds (BindingGrounds, each binding a ground of the projection
-// node, and its RS pass, RestingPass) and ContractTypeCore's Member specification (the first instance), each through OuterSelection.
+// R7-M271, R7-M74): SelectedBindings, the per-node gate: the bindings a projection on a constructed member denotes; ResolveAssociated's
+// by-declaration loop, which also proves path conditions, stays a second selection until O-639 (e) A4-2 makes ProjectionSpecification's
+// by-declaration route its reader; until then a binding it chooses inside an inference request is dropped where the gate blocks a rival
+// (RivalSelection, Transitional; A4-1m). Readers: the identity table's binding grounds (BindingGrounds, each binding a ground of the
+// projection node, and its RS pass, RestingPass), ContractTypeCore's Member specification (the first instance) and, until A4-2,
+// RivalSelection's veto (Blocked), each through OuterSelection.
 // - Responsibility: the rows of one selection by the projection's Contract declaration: a built-in row of the member, a head with no
 //   path and no rival (ImplTable.Builtin; its reference at the member, BuiltinReference; its binding, BuiltinBinding), else every path of
 //   every identity of the member's Type to that declaration (SelectionMembers by declaration: no judgment; O-639 (e) A3), each path's
@@ -29,11 +31,13 @@ namespace Kimi.Compiler;
 //   point in any order.
 // - Inputs: the selection's record (OwnRead: the member, the projection, the view's table, with its classes and RS, and the asker), the
 //   built-in head rows (ImplTable.Builtin, FixedArgument, BuiltinBinding) and the declarations as published.
-// - Outputs: the distinct binding instances, appended to bindingScratch (the caller takes the count before the call and removes its range
-//   after reading it); the record's Pending while a binding, its instance or an agreement read is incomplete or held, or an inherited
+// - Outputs: one row per selected path (SelectedBinding), in declaration order, appended to bindingScratch (the caller takes the count
+//   before the call and removes its range after reading it): its binding and instance where it passes the gate (a path whose instance an
+//   earlier row holds appends none), else why its binding has no Type; the record's Pending while a binding, its instance or an agreement read is incomplete or held, or an inherited
 //   rival's eligibility unpublished, and Rests when the projection itself rests (a selected binding held pending, or U-SPEC (4) (b)); its
 //   Limited: a head's Open verdict resting on an own-selection read past PremiseClosureLimit, the caller's limit fact; its Error: the
-//   clause of a head's premise error an Open verdict rests on (HeadError, SPEC 8.8.2), the record the caller's judgment rests on; the own-selection
+//   clause of a head's premise error an Open verdict rests on (HeadError, SPEC 8.8.2), the record the caller's judgment rests on; its
+//   Blocked: a selected path with an instance dropped by a rival, read by RivalSelection only (Transitional, A4-2); the own-selection
 //   reads the call made, which OuterSelection removes (ForgetReads) and a read's recursion copies.
 // - Invariants: a function of the declarations and the view; a path is selected only when its head selects it (an inherited one only
 //   once its eligibility is Proven, HeadMatch), and a built-in row only when its head does (MatchHead: the member, its reference); an
@@ -47,22 +51,22 @@ namespace Kimi.Compiler;
 //   VerifyConformance, its held eligibility entry in the open request, else its verification; O-639 (e) A1e), no class form, no collision
 //   verdict, no mode parameter, no second copy of the pattern test, no read of the selected path's own resting, no read inside the walk:
 //   the own-selection reads precede it (BoundContracts calls back into nothing).
-// Head scopes (SPEC 8.2.3 Projections as revised (4), 8.9.2 (14b); O-639 (e) A1a, DECISIONS R7-M<h>): HeadScope, the head premises of a
+// Head scopes (SPEC 8.2.3 Projections as revised (4), 8.9.2 (14b); O-639 (e) A1a, DECISIONS R7-M272): HeadScope, the head premises of a
 // scope chain (a path's conditions and the Type's Constraints: identity and Semantics atoms, and connectives over identity atoms) in a
 // parentless view owned by the Type's declaration, kept on the chain's start (BindingScope.Head); JointHeadScope, a pair's two heads
 // and, where two references meet, their collision substitution, kept on the pair's left path, with the joint head scope's Types (both
 // paths' bindings, its connectives' atoms' Types) seeded in its tables (ConstraintEnvironment.HeadTypes, its one writer). No judgment
 // enters a head: a Contract, capability or Callable atom is no head premise, and no derived supply is read. Reader: ContractAgreement's
-// AssociatedTypesAgree. TypeHeadScope (O-639 (e) A1b; DECISIONS R7-M<h>): the head scope of a Type's Constraints read by the relation of
+// AssociatedTypesAgree. TypeHeadScope (O-639 (e) A1b; DECISIONS R7-M272): the head scope of a Type's Constraints read by the relation of
 // two of its bound references through a scope of its own per pair (BindingScope.TypeHeads), its Types the pair's two references;
-// Reader: ContractAgreement's ReferencesRelate. HeadScope(path, key) (O-639 (e) AD; DECISIONS R7-M<h>): a path's head read by the
+// Reader: ContractAgreement's ReferencesRelate. HeadScope(path, key) (O-639 (e) AD; DECISIONS R7-M272): a path's head read by the
 // inference of one binding through a scope of its own per key (BoundConformancePath.KeyHeads); Reader: AssociatedInference's evidence
 // (RunHead, InferredEvidence, SameEvidence).
 public sealed partial class Binding
 {
-    // SelectedBindings appends at the list's end; its caller takes the count before the call and removes that range after reading it,
+    // SelectedBindings appends its rows at the list's end; its caller takes the count before the call and removes that range after reading it,
     // so a nested call (through ResolveAssociated, or BindingGrounds' Add) leaves the list as it found it.
-    private readonly List<BoundType> bindingScratch = new();
+    private readonly List<SelectedBinding> bindingScratch = new();
 
     // Rests' walks (O-639 (e) A1c), one per nesting depth (a gate's Rests runs inside another's own-selection read, ReadProjections): the
     // classes a walk read and the head parameters it bound. Capacity kept.
@@ -174,7 +178,7 @@ public sealed partial class Binding
 
         var subject = projection.Components[0];
         var qualifier = projection.Components.Count == 2 ? projection.Components[1] : null;
-        var resolved = this.ResolveAssociated(subject, projection.Symbol!, scope, site, qualifier);
+        var resolved = this.ResolveAssociated(projection, scope, site);
         completion = Meet(completion, resolved.Completion);
         if (resolved.Type is not { } binding)
         {
@@ -219,13 +223,13 @@ public sealed partial class Binding
             : this.ProjectionSpecification(projection, scope, site);
 
     // Binding selection (the file's header): the gate, answering into the selection's record (OwnRead: its member, projection, table and asker
-    // in; Rests, Pending and Limited out). `read.Classes`: the view's table (BindingGrounds' own, in its rounds; ContractTypeCore's, the one MemberOf
+    // in; Rests, Pending, Limited and Blocked out). `read.Classes`: the view's table (BindingGrounds' own, in its rounds; ContractTypeCore's, the one MemberOf
     // read), so exclusion always reads the view's identity. Pending: a fact read is not final (a binding or an agreement held or unpublished; a
     // refused instance): the caller's table is Provisional (W7). Rests: the projection itself rests (RS's base, a selected binding held pending in
     // this view, and U-SPEC (4) (b): a path rests and each path not excluded rests), read by the table's RS pass (TestRests) and by Rests
     // (ReadRests). Limited: a head's Open verdict rests on an own-selection read past PremiseClosureLimit (OpenOn), the caller's limit fact.
     // Error: the clause of the first head whose Open verdict rests on its premise error (OpenOn; HeadScope's HeadError), whose record the
-    // caller's judgment over the unresolved projection rests on (rule W). The instances are appended to bindingScratch. The own-selection reads the call made outlive it: OuterSelection removes them, and a read's
+    // caller's judgment over the unresolved projection rests on (rule W). The rows are appended to bindingScratch. The own-selection reads the call made outlive it: OuterSelection removes them, and a read's
     // recursion copies them (ReadProjections).
     // The candidates (O-639 (e) A3): a built-in row of the member (ImplTable.Builtin; disjoint from the declared conformances by its keying
     // invariant, so it has no rival), else every path of every identity of the member's Type to the projection's Contract declaration
@@ -255,7 +259,7 @@ public sealed partial class Binding
             (this.gateReads, this.walkReads) = outer;
             if ((kind & HeadMatchKind.Selected) != 0)
             {
-                this.bindingScratch.Add(bound);
+                this.bindingScratch.Add(new(null, default, bound, bound));
             }
 
             return read with { Pending = pending, Limited = OpenOn(kind, HeadMatchKind.Limited) };
@@ -293,6 +297,7 @@ public sealed partial class Binding
         (this.gateReads, this.walkReads) = outer; // each path's MatchHead set its own walk
         var rests = restingPaths > 0 && open == 0;
         var start = this.bindingScratch.Count;
+        var blocked = false; // RivalSelection's veto input (Transitional, O-639 (e) A4-2)
         for (var i = first; i < end; i++)
         {
             // The path's identity of `associated` named by the path's own reference (ReferenceEquals decides; the head already matched the
@@ -305,24 +310,33 @@ public sealed partial class Binding
             }
 
             var answer = this.ResolveAssociated(path, selected); // the binding's state: pending, held, failed (unchanged)
-            var formed = answer.Type is null ? null : this.FormedBinding(path, selected); // the binding as formed (FormedBinding; R7-M<c>)
+            var formed = answer.Type is null ? null : this.FormedBinding(path, selected); // the binding as formed (FormedBinding; R7-M271)
             var instance = formed is not null ? this.StoredType(this.SubstituteStoredOrigins(formed, associated.Declaration, (BoundOrigin[])projection.OriginArguments), member) : null;
             if (instance is null)
             {
                 pending |= answer.Type is not null || answer.Pending; // a refused instance is pending, as ContractTypeCore's route
                 rests |= answer.Pending && this.InferenceRequestOpen; // RS's base: a value held pending in this view (8.5.5)
+                this.bindingScratch.Add(new(path, selected, null, null) { Failed = answer.Failed, Undecided = answer.Undecided }); // why it has no Type
                 continue;
             }
 
-            if (this.bindingScratch.IndexOf(instance, start) < 0 && !this.Blocked(first, end, i, kinds, selected, ref pending))
+            if (this.InstanceRow(start, instance) >= 0)
             {
-                this.bindingScratch.Add(instance); // the distinct instances (interned: equal instances are one object)
+                continue;
             }
+
+            if (this.Blocked(first, end, i, kinds, selected, ref pending))
+            {
+                blocked = true;
+                continue;
+            }
+
+            this.bindingScratch.Add(new(path, selected, formed, instance)); // the distinct instances (interned: equal instances are one object)
         }
 
         this.pathReads.RemoveRange(kinds + first, end - first);
         paths.RemoveRange(first, end - first);
-        return read with { Rests = rests, Pending = pending, Limited = limited, Error = error };
+        return read with { Rests = rests, Pending = pending, Limited = limited, Error = error, Blocked = blocked };
     }
 
     // An own selection outside any read (O-639 (e) A2): BindingGrounds' and TestRests' gate for their node (asker n), and ContractTypeCore's Member
@@ -366,7 +380,36 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 8.2.3 Projections (revised (4) and (a)), 8.2.3 Conflict and Compared attributes, 8.9.1 steps 2-4 (O-639 (e) A1c, A2; DECISIONS R7-M<c>): how
+    // The row from `start` of bindingScratch holding `instance` (interned: one object), else -1: SelectedBindings' distinct instances.
+    private int InstanceRow(int start, BoundType instance)
+    {
+        for (var k = start; k < this.bindingScratch.Count; k++)
+        {
+            if (ReferenceEquals(this.bindingScratch[k].Instance, instance))
+            {
+                return k;
+            }
+        }
+
+        return -1;
+    }
+
+    // The first row from `start` of bindingScratch with an Instance, else -1: the first by declaration order (O-639 (e) A1c), read by
+    // ContractTypeCore's Member arm and BindingGrounds.
+    private int FirstInstanceRow(int start)
+    {
+        for (var k = start; k < this.bindingScratch.Count; k++)
+        {
+            if (this.bindingScratch[k].Instance is not null)
+            {
+                return k;
+            }
+        }
+
+        return -1;
+    }
+
+    // SPEC 8.2.3 Projections (revised (4) and (a)), 8.2.3 Conflict and Compared attributes, 8.9.1 steps 2-4 (O-639 (e) A1c, A2; DECISIONS R7-M271): how
     // a head meets the projection on `member`, one walk of 8.9.1's unifier in the view's identity. First the member against the head's conforming Type
     // `headSelf`: the slots of the head scope's Owner (the Type declaration: HeadScope's), own and inherited, are its variables, bound by the member's parts
     // (A1c's binder side); a builtin row's head is the member, with no head scope. Then, in the same substitution, the projection's Contract
@@ -434,6 +477,7 @@ public sealed partial class Binding
         }
 
         this.collisionReads = int.MaxValue;
+        this.collisionIdentity = null; // the walk's end (BoundContracts' collisionIdentity)
         pending |= !formed; // a refused instance (StoredType's frame): as a refused binding's (SelectedBindings)
         return ((unifies && formed && this.collisionExact) || this.collisionTop ? HeadMatchKind.Selected : 0) | (!unifies ? HeadMatchKind.Excluded : 0) |
             (readLimited ? HeadMatchKind.Limited : 0);
@@ -739,7 +783,10 @@ public sealed partial class Binding
             var first = this.readInstances.Count; // after its gate's own reads' instances
             for (var i = start; i < this.bindingScratch.Count; i++)
             {
-                this.readInstances.Add(this.bindingScratch[i]); // the gate's selected instances
+                if (this.bindingScratch[i].Instance is { } instance)
+                {
+                    this.readInstances.Add(instance); // the gate's selected instances
+                }
             }
 
             this.bindingScratch.RemoveRange(start, this.bindingScratch.Count - start);
@@ -949,7 +996,7 @@ public sealed partial class Binding
         return scope;
     }
 
-    // SPEC 8.6.1 (11), 8.9.1 (13) as revised (O-639 (e) A1b; DECISIONS R7-M<h>): the head scope of `type`'s Constraints alone, read by the
+    // SPEC 8.6.1 (11), 8.9.1 (13) as revised (O-639 (e) A1b; DECISIONS R7-M272): the head scope of `type`'s Constraints alone, read by the
     // relation of two of its bound references `a` and `b` through a scope of its own per pair (BindingScope.TypeHeads on the Type's
     // declaration scope), so another pair of the same Type, which Finality evaluates under a larger hold while this one's table is built (a
     // held qualification or a merge a grounded projection reads), builds its own table (TI keeps one build per scope). Content: the Type
@@ -986,7 +1033,7 @@ public sealed partial class Binding
         return scope;
     }
 
-    // SPEC 8.2.3 (4), 8.5.5 (10b, 10c) (O-639 (e) AD; DECISIONS R7-M<h>; OE-122 C4): the path's head read by the runs of `key`'s binding
+    // SPEC 8.2.3 (4), 8.5.5 (10b, 10c) (O-639 (e) AD; DECISIONS R7-M272; OE-122 C4): the path's head read by the runs of `key`'s binding
     // (CollectRun's images, InferredEvidence, SameEvidence) through a scope of its own per key (BoundConformancePath.KeyHeads), so another
     // binding's run, which a ground of this table's build evaluates nested (R7-M105: under P + {v} the definition's other values are not
     // held), builds its own table (TI keeps one build per scope). Content: the path head's premises (HeadScope(path.Scope)), copied; no
@@ -1026,7 +1073,7 @@ public sealed partial class Binding
 
     // The head premises among `scope`'s direct facts, added to `environment` (HeadScope's chain, JointHeadScope's overlap); a premise whose
     // binding failed (an Error fact) is no atom but the head's premise error (FailHead, its clause: SPEC 8.8.2 "their premise errors are
-    // errors of the conformance all the same"; O-639 (e) A2, DECISIONS R7-M<c>).
+    // errors of the conformance all the same"; O-639 (e) A2, DECISIONS R7-M271).
     private void AddHeadPremises(ConstraintEnvironment environment, BindingScope? scope)
     {
         if (scope?.Constraints is not { } facts)
@@ -1121,7 +1168,10 @@ public sealed partial class Binding
     // `qualifier` is the declaring Contract reference of the projection (SPEC 8.6.1); a bound reference of a Contract with Type
     // arguments selects that conformance, and a Contract without them has one conformance per Type. `pending`: a null result is not final
     // (as the path's ResolveAssociated); once the pass's evidence is complete, a Type without the conformance gives none. The paths whose
-    // conditions the receiver meets must agree (PathsAgree), else none. The path the binding comes from is returned with it, its Scope the
+    // conditions the receiver meets must agree (PathsAgree), else none. Inside an inference request, on a receiver whose declaration has two
+    // or more identities of the projection's Contract declaration, a chosen binding is dropped where the gate's selection in the reading
+    // scope's table blocks a rival (RivalSelection; O-639 (e) A4-1m, Transitional until A4-2): Pending, Undecided where the gate rests.
+    // The path the binding comes from is returned with it, its Scope the
     // conformance scope (SPEC 8.8.2, D + P) the binding was formed in, and the path's associated identity it binds, as the outcome's
     // Type (the binding in the subject declaration's terms), Path and Identity. W5: Complete when no chain path names the receiver and no
     // conformance is registered for it by declaration. SPEC 8.3.3 Finality, 8.6.3 (R7-C2e2 e2-3b Revision 4): in a requirement's
@@ -1130,8 +1180,10 @@ public sealed partial class Binding
     // deferred binding, whose retained obligation the written site's formation proves after the conformance holds. A binding chosen
     // without a Proven route is Deferred, except at a receiver holding a value inference has not determined (PendingReceiver; PLAN
     // G1792, until O-639 (e) A4): there an unproven route gives no Type and the outcome is Undecided.
-    private ProjectionOutcome ResolveAssociated(BoundType receiver, BindingSymbol associated, BindingScope scope, QuerySite site, BoundType? qualifier)
+    private ProjectionOutcome ResolveAssociated(BoundType projection, BindingScope scope, QuerySite site)
     {
+        var (receiver, associated) = (projection.Components[0], projection.Symbol!);
+        var qualifier = projection.Components.Count == 2 ? projection.Components[1] : null;
         var pending = this.AssociatedEvidencePending;
         var named = false;
         for (var current = scope; current is not null; current = current.Parent)
@@ -1209,8 +1261,36 @@ public sealed partial class Binding
             unproven = (binding, path, selected);
         }
 
-        return (available ?? (conflicting ? null : unproven)) is { } chosen ? new(chosen.Binding, receiver, false, chosen.Path, chosen.Identity, Completion.Provisional) { Deferred = available is null }
+        var chosen = available ?? (conflicting ? null : unproven);
+        // A4-1m's veto (RivalSelection, Transitional until O-639 (e) A4-2): a chosen binding the gate blocks is no Type in a request.
+        if (chosen is not null && this.InferenceRequestOpen && this.RivalSelection(projection, scope) is { Blocked: true } rival)
+        {
+            return new(null, null, pending || rival.Pending, null, default, Completion.Provisional) { Undecided = undecided || rival.Rests };
+        }
+
+        return chosen is { } chosenRoute ? new(chosenRoute.Binding, receiver, false, chosenRoute.Path, chosenRoute.Identity, Completion.Provisional) { Deferred = available is null }
             : new(null, null, pending, failed?.Path, failed?.Identity ?? default, Completion.Provisional) { Held = heldRoute, Undecided = undecided, Failed = failed is not null };
+    }
+
+    // SPEC 8.2.3 Projections (revised (4)), 8.9.1 (O-639 (e) A4-1m): the gate's selection of `projection` in the reading scope's own table
+    // (ClassesOf: with an identity premise the table MemberOf reads; with none the view's base table), read by the route above only where
+    // the receiver's declaration has another identity of the projection's Contract declaration than the one SelectConformance's member
+    // names, a rival the route's paths do not read; else none. A selected row the gate blocks (a rival not proven to agree) leaves the
+    // route's binding unnamed.
+    [Transitional("R7", Reason = "The old route's rival read through the gate, until O-639 (e) A4-2 replaces the route by the gate's rows.")]
+    private OwnRead? RivalSelection(BoundType projection, BindingScope scope)
+    {
+        var receiver = projection.Components[0];
+        _ = this.SelectConformance(receiver, projection.Symbol!.Scope.Owner.BoundSymbol!, null, receiver.Symbol!.Scope, QuerySite.Nested, out var identities);
+        if (identities < 2 || (HasTypeIdentity(scope) ? this.ClassesOf(scope, [receiver], out _) : this.ClassesOf(scope, [], out _)) is not { } classes)
+        {
+            return null;
+        }
+
+        var start = this.bindingScratch.Count;
+        var selection = this.OuterSelection(receiver, projection, classes, -1);
+        this.bindingScratch.RemoveRange(start, this.bindingScratch.Count - start);
+        return selection;
     }
 
     // SPEC 8.2.3, 8.6.1, 8.6.3, 8.3.3 Finality (R7-C2e2 e2-5b, e2-3b Revision 4): a path's conditions at a receiver, and whether the
@@ -1281,7 +1361,8 @@ public sealed partial class Binding
         => type.Kind == BoundTypeKind.AssociatedProjection && this.ProjectionSpecification(type, scope, site).Undecided;
 
     // SPEC 8.5.5, 8.3.3 Finality (PLAN G1792; DECISIONS R7-M246): whether ResolveAssociated's fallback skips an unproven route at
-    // `receiver` because the receiver holds a value inference has not determined (HoldsPendingProjection, BindType's publication predicate):
+    // `receiver` because the receiver holds a value inference has not determined (HoldsPendingProjection, the Type's predicate; a receiver
+    // withheld only for a part holds a determined value, 8.3.3 Finality):
     // before its component's request (an Undecided binding) or inside it (a binding the run's hold leaves without a Type). The route's
     // condition reads that value, so it gives no Type and the outcome is Undecided; the projection stays pending, withheld with its receiver
     // (C4 rulings 8-9), and each run normalizes it under its hold. Receiver-wide: while the value is undetermined, a route whose condition
@@ -1337,6 +1418,11 @@ public sealed partial class Binding
     // the reader's limit fact. Error: the clause of a head's premise error an Open verdict rests on (OpenOn), the reader's record to rest on.
     private readonly record struct OwnRead(int Parent, int Walk, IdentityClasses Classes, int Asker, BoundType Projection, BoundType Member, int Mark, int Start, int End, bool Rests, bool Pending, bool Cut, bool Limited, IsKoto? Error)
     {
+        // A selected path with an instance was blocked by a rival not proven to agree (Blocked), read by the route's RivalSelection only
+        // (O-639 (e) A4-1m; removed with RivalSelection by A4-2).
+        [Transitional("R7", Reason = "RivalSelection's veto input, until O-639 (e) A4-2 replaces the route by the gate's rows.")]
+        internal bool Blocked { get; init; }
+
         // Whether this is a record of `projection` that the pass of the walk starting at `walk` made (walk copies included): the one test of
         // what that walk (BoundContracts' MeetRead, ReadInstance) and its path's Rests (ReadRests) read, so they read the same records whichever
         // reads were reused and whichever paths came first.
@@ -1351,5 +1437,22 @@ public sealed partial class Binding
         // Whether this asks the question (`projection`, `member`, `classes`, `asker`) (ReusableRead's and WalkHolds' candidate).
         public bool Asks(BoundType projection, BoundType member, IdentityClasses classes, int asker)
             => this.Asker == asker && ReferenceEquals(this.Member, member) && this.Reads(projection, classes);
+    }
+
+    // SPEC 8.2.3 Projections (revised (4)), 8.6.1, 13.3.3 (O-639 (e) A4; DECISIONS R7-M245 as amended by A4): one row of SelectedBindings,
+    // a path the projection's head selects on the member (MatchHead Selected, AssociatedInPath naming its identity), or a built-in head row
+    // (Path null: its binding complete, no Subject). Binding: the path's binding as formed (FormedBinding), in its declaration's terms,
+    // before the projection's Origin arguments; Instance: that binding instanced at the member (SubstituteStoredOrigins, then StoredType:
+    // interned), the Type the grounds and ContractTypeCore's Member arm read. Both are present exactly when the path passed the gate; a row
+    // without them is a selected path whose binding answer has no Type (ResolveAssociated(path)), with that answer's Failed (DECISIONS
+    // R7-M233) and Undecided (R7-C2e2 e2-5b CC-63). Rows are in declaration order (SelectionMembers' identities as registered, each
+    // identity's paths as registered).
+    private readonly record struct SelectedBinding(BoundConformancePath? Path, BoundRequirement Identity, BoundType? Binding, BoundType? Instance)
+    {
+        // The path's binding answer was rejected (ResolveAssociated(path).Failed, DECISIONS R7-M233).
+        internal bool Failed { get; init; }
+
+        // The path's binding answer is undecided (R7-C2e2 e2-5b, CC-63).
+        internal bool Undecided { get; init; }
     }
 }

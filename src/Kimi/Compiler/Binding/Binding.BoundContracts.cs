@@ -33,8 +33,9 @@ public sealed partial class Binding
 
     private readonly Dictionary<int, CollisionTerm?> collisionClassValue = new();
 
-    private readonly HashSet<int> collisionClassesRead = new(); // the occurs check's walk (Occurs): each class's constructor read once
+    private readonly HashSet<CollisionTerm> collisionTermsRead = new(); // the occurs check's walk (Occurs): each term (a class's constructor) read once
 
+    // Set by MayUnify; its walk's last reader clears it (MatchHead after its head terms, ReferencesRelate after MayUnify), so no table outlives its walk.
     private IdentityClasses? collisionIdentity;
 
     // SPEC 8.9.1, 8.2.3 Compared attributes (O-639 (e) A2): the last MayUnify found an exact unifier: it bound no node-side term (a
@@ -507,31 +508,31 @@ public sealed partial class Binding
     private bool? Occurs(CollisionTerm value, CollisionTerm variable)
     {
         var root = this.collisionIdentity is { } identity ? this.ClassVariable(identity, variable) : -1;
-        this.collisionClassesRead.Clear();
+        this.collisionTermsRead.Clear();
         if (!this.ContainsVariable(value, variable, root))
         {
             return null;
         }
 
-        this.collisionClassesRead.Clear();
+        this.collisionTermsRead.Clear();
         return !this.IsFreeTerm(value);
     }
 
     // A term as the occurs check reads it: through the substitution (where a projection the gate read is its first instance once the
     // unifier met it, MeetRead), then (MayUnify's identity) a term of a class the unifier met with a constructor as that constructor, as
     // UnifyTypes reads it; any other term, an unmet read projection included, as itself. `root`: the term's class, else -1. False where the
-    // walk read that class's constructor before, whose first read answers for it (so a class cyclic in the view's identity ends).
+    // walk read that term before, whose first read answers for it: a shared part is walked once, not once per path to it, and a class
+    // cyclic in the view's identity ends.
     private bool ReadTerm(ref CollisionTerm term, out int root)
     {
         term = this.ResolveSubstitution(term);
         root = this.collisionIdentity is { } identity ? this.ClassVariable(identity, term) : -1;
-        if (root < 0 || !this.collisionClassValue.TryGetValue(root, out var constructor) || constructor is not { } read)
+        if (root >= 0 && this.collisionClassValue.TryGetValue(root, out var constructor) && constructor is { } read)
         {
-            return true;
+            term = read;
         }
 
-        term = read;
-        return this.collisionClassesRead.Add(root);
+        return this.collisionTermsRead.Add(term);
     }
 
     private bool ContainsVariable(CollisionTerm value, CollisionTerm variable, int root)

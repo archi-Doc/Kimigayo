@@ -380,7 +380,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M<c>): an inherited path's eligibility in a held view (JudgeHeldFact, inside
+    // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M271): an inherited path's eligibility in a held view (JudgeHeldFact, inside
     // the request of its entry): VerifyInheritedConformance's verdict, keeping nothing on the path. The path's verification state is
     // IsVerified, Unsupported, RejectedSelfSignature, the Contract's AssociatedStorage entries and its witness set: the scalars and entries
     // are restored, and the judge fills a pooled set in place of the path's, which the state keeps when it answers Proven (its reader:
@@ -433,7 +433,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.2 ("its mapping"), 8.6.1, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M<c>): the witnesses of `path`'s Proven verdict in the
+    // SPEC 8.6.2 ("its mapping"), 8.6.1, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M271): the witnesses of `path`'s Proven verdict in the
     // reader's view: the certain verification's set (IsVerified), or, inside the request of the path's eligibility entry, the set its held
     // state at the reader's hold proved (the state the reader's own VerifyConformance(path) answered from: the hold has not changed in the
     // reader's frame). Null when the path is Proven in neither: the reader has no evidence. Readers: the heir's source walk

@@ -238,14 +238,14 @@ internal sealed class ConstraintEnvironment
 
     internal bool HasAssociatedProjection { get; private set; }
 
-    // SPEC 8.2.3 as revised (4) ("its bindings are Types of it"), 8.9.2 (14b) (O-639 (e) A1a r1.5; DECISIONS R7-M<h>): a head scope's
+    // SPEC 8.2.3 as revised (4) ("its bindings are Types of it"), 8.9.2 (14b) (O-639 (e) A1a r1.5; DECISIONS R7-M272): a head scope's
     // Types that its premises need not name, seeded as nodes of every reading of its view (Binding.AddViewSeeds; R7-M248's seeds), so a
     // projection among them grounds through SelectedBindings. Written only by the head builders (AddHeadType: JointHeadScope, TypeHeadScope); null in
     // every other environment; Reset clears it, and each write or clear counts in Version, so the view's serial (ContractSolver) names
     // them. Kept across passes (warm 0 B).
     internal List<BoundType>? HeadTypes { get; private set; }
 
-    // SPEC 8.8.2, 8.3.2 (O-639 (e) A2; DECISIONS R7-M<c>): a head scope's premise error, its state Error: the first clause of the head's
+    // SPEC 8.8.2, 8.3.2 (O-639 (e) A2; DECISIONS R7-M271): a head scope's premise error, its state Error: the first clause of the head's
     // chain whose binding failed (an Error fact's origin, ClauseOf), which no atom carries. Written only by the head builders (FailHead,
     // Binding.AddHeadPremises: HeadScope's chain, JointHeadScope's overlap); null in every other environment; Reset clears it. No Version
     // change: no view-keyed table reads it (HeadMatch reads it on the head scope, refilled at its first read in a pass).

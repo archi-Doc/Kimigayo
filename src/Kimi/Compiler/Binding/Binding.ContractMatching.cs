@@ -161,7 +161,7 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M<c>): an inherited path's eligibility. A path with an eligibility entry
+        // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M271): an inherited path's eligibility. A path with an eligibility entry
         // in the open request is its held state's answer under the open hold; any other path is its verification, which reads only
         // published facts (Discovery's contract): certainEligibility marks it open, and ValidateInferenceRead makes a read of the open
         // component inside it a broken contract.

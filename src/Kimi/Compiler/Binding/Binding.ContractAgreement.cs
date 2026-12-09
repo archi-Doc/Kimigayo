@@ -87,13 +87,13 @@ public sealed partial class Binding
         return scope;
     }
 
-    // SPEC 8.9.2 as revised (O-639 (e) A1a's screen, A1c; DECISIONS R7-M<c>): whether `a` and `b` store one object for `key` (equal stored
+    // SPEC 8.9.2 as revised (O-639 (e) A1a's screen, A1c; DECISIONS R7-M271): whether `a` and `b` store one object for `key` (equal stored
     // Types are interned, so one object agrees and reads nothing). Readers: discovery's agreement entries (none for such a pair) and
     // HeldAgreement's pair without one.
     private static bool OneObject(BoundConformancePath a, BoundConformancePath b, BoundRequirement key)
         => a.AssociatedStorage.TryGetValue(key, out var x) && b.AssociatedStorage.TryGetValue(key, out var y) && ReferenceEquals(x, y);
 
-    // SPEC 8.9.1 step 1 (O-639 (e) A1b; DECISIONS R7-M<c>): whether the relation of two bound references `a` and `b` reads the Type head:
+    // SPEC 8.9.1 step 1 (O-639 (e) A1b; DECISIONS R7-M271): whether the relation of two bound references `a` and `b` reads the Type head:
     // two references of one Contract declaration, not one object, one of them with an abstract part. Any other pair is One (one object)
     // or Apart (other declarations never collide; two closed interned Types differ) by its forms alone. Readers: ReferencesRelate,
     // Discovery's reference entries (DiscoverReferences).
@@ -105,7 +105,7 @@ public sealed partial class Binding
     private static ConstraintProof RelationProof(ReferenceRelation relation)
         => relation switch { ReferenceRelation.One => ConstraintProof.Proven, ReferenceRelation.Apart => ConstraintProof.Refuted, _ => ConstraintProof.Unknown };
 
-    // SPEC 8.4.3, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R4-M253, R7-M<c>): the reference a relation of `type`'s bound references reads for a
+    // SPEC 8.4.3, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R4-M253, R7-M271): the reference a relation of `type`'s bound references reads for a
     // Contract symbol, the one form of every reference ReferencesRelate, TypeHeadScope and a held reference entry read: a bound reference at
     // the Type (ConformanceInstance: a refinement-implied identity's `Addable<Self>` of `contract MyNum: Addable<Self>` is V2's `Addable<V2>`;
     // a reference written in the Type's terms is itself), or a Contract declaration's own reference. Keys stay in Contract terms.
@@ -148,7 +148,7 @@ public sealed partial class Binding
         this.ValidateBoundConformanceAgreement();
     }
 
-    // SPEC 8.6.1 (11), 8.9.1 (13a) as revised, 8.3.3 Limits (O-639 (e) A1b; DECISIONS R7-M<c>): two bound references of `type` to one
+    // SPEC 8.6.1 (11), 8.9.1 (13a) as revised, 8.3.3 Limits (O-639 (e) A1b; DECISIONS R7-M271): two bound references of `type` to one
     // Contract declaration (an identity's reference or a clause's qualifier, read at the Type: ReferenceOf) in the head scope of its Constraints,
     // per pair (TypeHeadScope(type, a, b)), read in its one table (HeadClasses over both): One when Same there (ClassesProven: D's identity
     // atoms, D's origin relations through the Owner, the bindings SelectedBindings selects); Apart when known heads differ (IdentityRead
@@ -177,13 +177,15 @@ public sealed partial class Binding
             return ReferenceRelation.One;
         }
 
-        if (read is null || (!read.Limited && !this.MayUnify(a, b, identity: classes)))
+        var apart = read is null || (!read.Limited && !this.MayUnify(a, b, identity: classes));
+        this.collisionIdentity = null; // the walk's end (BoundContracts' collisionIdentity)
+        if (apart)
         {
             read = null;
             return ReferenceRelation.Apart;
         }
 
-        if (read.Limited)
+        if (read is { Limited: true })
         {
             this.collisionSubstitutions.Clear();
         }
@@ -191,7 +193,7 @@ public sealed partial class Binding
         return ReferenceRelation.MayMeet;
     }
 
-    // ContractAgreement's second entry. SPEC 8.6.1 and 8.9.1 as revised, on completed headers (8.6.3) (O-639 (e) A1b; DECISIONS R7-M<c>):
+    // ContractAgreement's second entry. SPEC 8.6.1 and 8.9.1 as revised, on completed headers (8.6.3) (O-639 (e) A1b; DECISIONS R7-M271):
     // once per pass at completion's end (Binding.Bind after PrepareAssociatedInference published every value: every relation is read at
     // hold ∅, so none is pending). For each Type: one identity declared twice directly (DuplicateClauses), and each pair of identities to
     // one Contract declaration whose references are not Apart (One: 8.6.1's duplicate; MayMeet: 8.9.1's possible collision), compared at
@@ -258,7 +260,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1, 8.9.1 on completed headers (8.6.3), 23.1.2 (O-639 (e) A1b; DECISIONS R7-M<c>): the verdicts completion kept
+    // SPEC 8.6.1, 8.9.1 on completed headers (8.6.3), 23.1.2 (O-639 (e) A1b; DECISIONS R7-M271): the verdicts completion kept
     // on the paths CheckConformance's guard now refuses. Completion verified paths on demand before VerifyCollisions formed their Duplicate
     // groups (8.6.3: inference never reads these checks); once each group is whole, a path whose clause is a later member
     // (FirstDuplicateDeclaration, the guard's own test, G1141-B2) loses the Proven it kept: the clause's direct path, the ancestor paths it
@@ -826,7 +828,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.9.2 as revised (O-639 (e) A1a; DECISIONS R7-M<c>): two paths of one Type to one Contract declaration agree on their associated
+    // SPEC 8.9.2 as revised (O-639 (e) A1a; DECISIONS R7-M271): two paths of one Type to one Contract declaration agree on their associated
     // Types where their heads may meet: each associated Type `a` binds agrees (AssociatedTypeAgrees, one associated Type at a time), and
     // where the counts differ a binding has no counterpart, which disagrees where the heads may meet (HeadsNeverMeet; SPEC 8.9.1 step 1 as
     // revised). One direction suffices: the counts are equal and each path's keys are distinct requirements of its one reference. Each
@@ -860,7 +862,7 @@ public sealed partial class Binding
         return proof;
     }
 
-    // SPEC 8.9.2 as revised (O-639 (e) A1a, A1c; DECISIONS R7-M<c>): one associated Type `key` that `a` binds, which `b` binds by the same
+    // SPEC 8.9.2 as revised (O-639 (e) A1a, A1c; DECISIONS R7-M271): one associated Type `key` that `a` binds, which `b` binds by the same
     // requirement (the keys one where the heads meet: one reference, or their references one in the joint head scope, HeadIdentityProven,
     // which holds the collision substitution and the references' identity; O-639 (e) A1b) to a Type that is one with it where the heads may
     // meet: one object, or one Type of the joint head scope (HeadIdentityProven: the Types are compared without a judgment, no

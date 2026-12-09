@@ -22,13 +22,13 @@ namespace Kimi.Compiler;
 //   SCC's reader, whose closure holds what a value-dependent projection's subject can name: SPEC 8.5.5 Extraction reads the subject's
 //   value first) and its projection reads by owning part (MemberReads: a member; the declaration for its and its enclosing
 //   declarations' clauses and the Contracts' clauses, which every run reads, and its SCC's reader; a block's conditions, which usability
-//   reads for that path); the held entries of each Type's range (HeldEntry; DECISIONS R7-M<c>: its agreement entries, then its reference
+//   reads for that path); the held entries of each Type's range (HeldEntry; DECISIONS R7-M271: its agreement entries, then its reference
 //   entries, O-639 (e) A1b; "agreement entries" below means both), with an agreement entry's value bindings (HeldEntry.ValueBindings)
 //   and two identities' overlap (O-639 (e) A3); the held clauses' nodes and the held bindings' nodes the agreement entries read (O-639
 //   (e) A3); the rows of the eligibility closure, their
 //   SCCs and readers (an eligibility hub, else a closure node), the eligibility entries (one per inherited path whose heir's name closure
 //   holds a hole or a Type with agreement entries) and every node's Reads, the one-way closure of its operands (O-639 (e) A1e, Reach
-//   r2.0; DECISIONS R7-M<c>); the components of the nodes, inferring definitions, entries and stateless nodes, under Reads in Tarjan's
+//   r2.0; DECISIONS R7-M271); the components of the nodes, inferring definitions, entries and stateless nodes, under Reads in Tarjan's
 //   emission order (each after every component it reads), and each node's component (InferenceNode.Component).
 // - Invariants: a function of the declarations, whichever order Tarjan visits; no inferred binding, normalization, identification or
 //   proof is read; a premise read that no run takes only merges components and enlarges Reach (more state keys, the same answers). A
@@ -135,7 +135,7 @@ public sealed partial class Binding
 
     private readonly Dictionary<BindingSymbol, (int Start, int Count)> heldEntriesOf = new(ReferenceEqualityComparer.Instance);
 
-    // O-639 (e) Reach r2.0 (DECISIONS R7-M<c>): the pass's held clauses with an identity atom, each a node (HeldClause; DiscoverReferences);
+    // O-639 (e) Reach r2.0 (DECISIONS R7-M271): the pass's held clauses with an identity atom, each a node (HeldClause; DiscoverReferences);
     // the pass's closure nodes, one per Hole SCC without an eligibility hub (TakeClosureNode) and one per held binding an agreement entry
     // reads (HeldBindingNode, by (Type, key) in heldBindingNodes; A3), pooled and refilled in place (closureNodeCount in use); and the
     // open request's stateless members, each a vertex of its value graph after the hold space (inferenceValueCount: the graph's count).
@@ -225,7 +225,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.9.2 as revised, 8.2.3 Projections revised (4), 8.3.3 Finality (O-639 (e) A1c §3.4, A2, A3; DECISIONS R7-M<c>): an agreement
+    // SPEC 8.9.2 as revised, 8.2.3 Projections revised (4), 8.3.3 Finality (O-639 (e) A1c §3.4, A2, A3; DECISIONS R7-M271): an agreement
     // entry for each two paths of a Type to one Contract declaration that may meet (the gate's rivals: the Type's identities of the
     // declaration, ByType's list, ConformancesOf's), an inherited one included: two paths of one identity, or a path of each of two
     // identities whose references may collide (WrittenOverlap; one bound reference of two identities is skipped, as the verdict skips it),
@@ -286,7 +286,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M<c>): a reference entry for each two references of a held
+    // SPEC 8.5.1 Qualification, 8.3.3 Finality (O-639 (e) A1b; DECISIONS R7-M271): a reference entry for each two references of a held
     // clause of `type` that specifies (an identity atom), whose relation reads the Type head (ReadsTypeHead); one entry per pair, its use
     // the first such clause; in the Type's range after its agreements, read through its SCC's reader; each such clause is a node
     // (HeldClause), registered here.
@@ -349,7 +349,7 @@ public sealed partial class Binding
     private bool EligibilityUnpublished(BoundConformancePath path)
         => !this.associatedInferenceReady || this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { Published: false };
 
-    // A range entry's Reads (O-639 (e) A1c, A1b, A2; Reach r2.0, r2.1, A3; DECISIONS R7-M<c>): one way, the closure of its judge's table:
+    // A range entry's Reads (O-639 (e) A1c, A1b, A2; Reach r2.0, r2.1, A3; DECISIONS R7-M271): one way, the closure of its judge's table:
     // the reader of each Hole SCC its table's rows lie in (OperandRows), and per key of an agreement's paths, an inherited one's through its
     // sources (BindingSources), what its judge reads of each declared path's binding, its basis (BindingBasisOf): a held binding's node
     // (HeldBindingNode), an inferred one's definition, an inference hole or not, with the binding in ValueBindings (a written one's rows
@@ -413,7 +413,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.2 (O-639 (e) A2; DECISIONS R7-M<c>): the paths `path`'s binding of `key` is read through, appended to bindingSources with their
+    // SPEC 8.6.2 (O-639 (e) A2; DECISIONS R7-M271): the paths `path`'s binding of `key` is read through, appended to bindingSources with their
     // keys: `path`, and for an inherited path each source's identity of `key`'s name, each read so in turn (its judge reads WrittenBinding's
     // arm: the first agreeing source's binding at the base clause's instance). By name, a superset of the sources the judge reads:
     // discovery reads no binding (never InheritedBindingSource). Readers: OperandRows (a declared path's written binding, an heir's base
@@ -434,7 +434,7 @@ public sealed partial class Binding
         }
     }
 
-    // The rows a node's judge's table names, as bound (O-639 (e) Reach r2.0, A2; DECISIONS R7-M<c>), appended to the row edges' arena (its
+    // The rows a node's judge's table names, as bound (O-639 (e) Reach r2.0, A2; DECISIONS R7-M271), appended to the row edges' arena (its
     // caller reads and removes the range): an agreement's joint head (JointHeadScope: both paths' head premises, each key's written
     // binding, an inherited path's through its sources, BindingSources: each declared source's written binding and each heir's base clause,
     // and two identities' overlap, A3), a reference's Type head (TypeHeadScope: its Type's head premises and its two references), a held
@@ -542,7 +542,7 @@ public sealed partial class Binding
         this.declarationRowEdges.RemoveRange(start, this.declarationRowEdges.Count - start);
     }
 
-    // A held clause's node's Reads (O-639 (e) Reach r2.0; DECISIONS R7-M<c>): what the held arm reads of it, its grouping's pairs (GroupNames:
+    // A held clause's node's Reads (O-639 (e) Reach r2.0; DECISIONS R7-M271): what the held arm reads of it, its grouping's pairs (GroupNames:
     // the first reference with each other one, through HeldReference: their reference entries) and its atom's closure (ReadOperandRows).
     private void DiscoverClauseReads(HeldClause held)
     {
@@ -558,7 +558,7 @@ public sealed partial class Binding
         this.ReadOperandRows(held);
     }
 
-    // SPEC 8.6.1, 8.2.3, 8.5.5 (O-639 (e) A1e, A1b, Reach r2.0; DECISIONS R7-C4's discovery line, R7-M<c>): the rows, the eligibility
+    // SPEC 8.6.1, 8.2.3, 8.5.5 (O-639 (e) A1e, A1b, Reach r2.0; DECISIONS R7-C4's discovery line, R7-M271): the rows, the eligibility
     // entries, each Hole SCC's reader and every node's Reads. A judge reads only Types built from the declarations in the row closure of
     // its operands (design-a1e §2.5's lemma), so each node reads that closure one way through one reader per Hole SCC (an SCC whose rows or
     // named SCCs hold a hole or a range entry): its first eligibility entry (the hub, which its other entries read and which reads them),
@@ -761,7 +761,7 @@ public sealed partial class Binding
         return nodes;
     }
 
-    // A Hole SCC's reader (its eligibility hub, else its closure node; O-639 (e) A1e, Reach r2.0; DECISIONS R7-M<c>) reads, one level, the SCC's
+    // A Hole SCC's reader (its eligibility hub, else its closure node; O-639 (e) A1e, Reach r2.0; DECISIONS R7-M271) reads, one level, the SCC's
     // holes and range entries and the reader of each other Hole SCC its rows name, each once (AddOnce on the reader's Reads, empty here):
     // each named reader reads its own (Reaches and Tarjan are transitive), so the work is the SCC's nodes and its rows' edges.
     private void ReadClosure(int s)
@@ -803,7 +803,7 @@ public sealed partial class Binding
         return node;
     }
 
-    // The pass's node of `type`'s held binding of `key` (O-639 (e) A3; DECISIONS R7-M<c>), made at its first need (an agreement entry's
+    // The pass's node of `type`'s held binding of `key` (O-639 (e) A3; DECISIONS R7-M271), made at its first need (an agreement entry's
     // walk, DiscoverEntryReads) and shared by every entry over the binding: a closure node reading the clauses holding the key
     // (HoldingClauses, the one list, which ResolveAssociated's held arm judges in that order). Its Reads take their own stamp; the caller's
     // walk resumes its stamp after the call.
@@ -1898,7 +1898,7 @@ public sealed partial class Binding
     // names holds a hole or a range entry (Hole) and its reader (its first eligibility entry, else a closure node; Reach r2.0).
     internal readonly record struct DeclarationScc(int Rows, int RowCount, bool Hole, InferenceNode? Reader);
 
-    // A closure node (O-639 (e) Reach r2.0, A3; DECISIONS R7-M<c>): a stateless shared reader of one set, read one way, never by
+    // A closure node (O-639 (e) Reach r2.0, A3; DECISIONS R7-M271): a stateless shared reader of one set, read one way, never by
     // membership. Reads only, no state (RunComponent skips it). Either a Hole SCC's closure, the SCC's reader where it has no eligibility
     // hub: the SCC's holes and range entries and each named Hole SCC's reader (ReadClosure), read by the nodes whose operands name a row of
     // the SCC (its holes, a range entry's or a held clause's operand rows); or a held binding's clauses, the clauses holding it

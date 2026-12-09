@@ -26,12 +26,12 @@ namespace Kimi.Compiler;
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
 //   readers closed to the intakes of the judgments over identical Types); the binding grounds per (node, instance) and, in an
 //   inference's view, RS (the resting projection nodes, RestingPass), with the internal readers 8.9.1's unifier and the gate's Rests
-//   read (ClassOf, ConstructedMember, TypeOf, RestingClass; O-639 (e) A1c, R7-M<c>).
+//   read (ClassOf, ConstructedMember, TypeOf, RestingClass; O-639 (e) A1c, R7-M271).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
 //   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248) and a head scope's Types; the Origin declarations'
 //   relations and completion; the pairs' admitted sets; the images ContractTypes' Member arm answered unresolved on a head's premise
 //   error (contractRests), which IdentityPremiseErrorRead reads as a failed input, or past PremiseClosureLimit, which CloseAsked reads as
-//   Limited (O-639 (e) A2; DECISIONS R7-M<c>).
+//   Limited (O-639 (e) A2; DECISIONS R7-M271).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
 //   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though
@@ -59,7 +59,7 @@ namespace Kimi.Compiler;
 //   in the uses); warm 0 B (pooled tables).
 // - Prohibitions: no premise is withheld, ranked or chosen by order, and no mode parameter; no judgment inside the closure but the
 //   attribute domains', which read no identity, and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
-//   the reader's hold, another scope's table; R7-M<c>), and an inherited rival's eligibility (HeadMatch's VerifyConformance: its held
+//   the reader's hold, another scope's table; R7-M271), and an inherited rival's eligibility (HeadMatch's VerifyConformance: its held
 //   entry, or its verification, whose tables are other scopes' and a re-entered build of which answers nothing, ClassesOf; O-639 (e)
 //   A1e); an erroneous class proves nothing and makes its declaration's context no failed one.
 public sealed partial class Binding
@@ -234,7 +234,7 @@ public sealed partial class Binding
     // identityAsked from `start`, each once, are those holding rows of a reading (a later round's pair row or E, G1406-16 B1); a closure
     // with neither (a prefix closure) gives the reading its Limited bit alone. Returns whether one is Limited, or a part is an image
     // ContractTypes answered unresolved past PremiseClosureLimit in the view (contractRests' limit arm; SPEC 8.3.3: a judgment over it depends
-    // on the analysis that reached the limit; O-639 (e) A2, DECISIONS R7-M<c>).
+    // on the analysis that reached the limit; O-639 (e) A2, DECISIONS R7-M271).
     private bool CloseAsked(BindingScope scope, int serial, ReadOnlySpan<BoundType?> asked, int start)
     {
         var parts = this.identityParts.Count;
@@ -803,7 +803,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 8.2.3 (revised (4): a head scope's Types; grounds), 8.5.5, 8.9.2 (14b) (O-639 (e) A1a; DECISIONS R7-M<h>): `a is b` in a head
+    // SPEC 8.2.3 (revised (4): a head scope's Types; grounds), 8.5.5, 8.9.2 (14b) (O-639 (e) A1a; DECISIONS R7-M272): `a is b` in a head
     // scope (HeadScope, JointHeadScope), the Types as stored (written): one complete Type, or one class of the head scope's classes, whose
     // nodes are its premises' Types and its Types (r1.5: ConstraintEnvironment.HeadTypes; a joint head's are the pair's bindings and its
     // connective atoms' Types), and whose grounds are its identity premises, the bindings SelectedBindings gives its projection nodes and,
@@ -1207,7 +1207,7 @@ public sealed partial class Binding
         return producer?.Constraints!.Cause(producer.Owner) ?? this.ContractRestRead(scope, a, b);
     }
 
-    // SPEC 8.8.2, 8.3.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M<c>): the failed input a judgment over `a` and `b` reads where a part of
+    // SPEC 8.8.2, 8.3.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M271): the failed input a judgment over `a` and `b` reads where a part of
     // either is an image ContractTypes answered unresolved resting on a head's premise error (contractRests' clause arm): the first such
     // part's cause, whose record the judgment rests on; none for a rest past the limit (CloseAsked's) or no such part.
     private PremiseFailure? ContractRestRead(BindingScope scope, BoundType? a, BoundType? b)

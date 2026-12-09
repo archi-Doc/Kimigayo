@@ -1178,24 +1178,25 @@ public sealed partial class Binding
 
                     var bindings = binding.bindingScratch;
                     var start = bindings.Count;
-                    var selection = binding.OuterSelection(this.types[m], type, this, n); // its reads removed; its instances in `bindings` stay until below
+                    var selection = binding.OuterSelection(this.types[m], type, this, n); // its reads removed; its rows in `bindings` stay until below
                     this.provisional |= selection.Pending;
                     if (selection.Limited && !this.unbounded.Contains(n))
                     {
                         this.unbounded.Add(n); // the asker's ground left untaken (Cut's contract, SPEC 8.3.3 Limits)
                     }
 
-                    if (bindings.Count == start)
+                    if (binding.FirstInstanceRow(start) < 0)
                     {
+                        bindings.RemoveRange(start, bindings.Count - start); // no row with an instance
                         continue;
                     }
 
                     var use = (this.types[m].Symbol!, type.Symbol!, n);
                     for (var k = start; k < bindings.Count; k++)
                     {
-                        if (!this.grounded.Add((n, bindings[k])))
+                        if (bindings[k].Instance is not { } instance || !this.grounded.Add((n, instance)))
                         {
-                            continue; // joined in an earlier round
+                            continue; // no instance, or joined in an earlier round
                         }
 
                         if (this.PastClosureLimit(n, use.Item1, use.Item2))
@@ -1208,7 +1209,7 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        var at = this.Add(bindings[k]);
+                        var at = this.Add(instance);
                         this.pending.Add((n, at)); // each binding a ground of the node
                         this.Derive(at, count, use);
                     }
