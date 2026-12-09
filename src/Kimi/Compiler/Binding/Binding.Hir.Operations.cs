@@ -28,15 +28,20 @@ public sealed partial class Binding
         Replaced = 8,
     }
 
-    // Whether the lexer, the parser or Binding rejected a node: a recovery, a #switch that selected no arm (SPEC 19.3), a failure, Binding's
-    // Invalid verdict with no failure of its own (rule W: an owner resting on a failed input, Binding.RestOnPart, EndAwait; O-639 (e) A2-L,
-    // PLAN G1895, DECISIONS R4-M88 as amended; never a node Binding left Unresolved), a literal the lexer could not read, which keeps its
-    // Type and lacks only its value (its published absence, CharLiteralKoto.Value), or the value of a misfit write (MisfitWrite), whose fit
-    // Binding rejected: the write places a value derived from that failure. It reads the verdict alone, never a rest's role or a form: a
-    // statement or construct a limit rests is an Error as its decided twin is (the owner's O-684 (A)), and the bare Place a failed call's
-    // absent spelling names an Error under that call (the owner's O-683 (a)).
+    // Whether the lexer, the parser or Binding rejected a node: a recovery, a #switch that selected no arm (SPEC 19.3), a literal the lexer
+    // could not read, which keeps its Type and lacks only its value (its published absence, CharLiteralKoto.Value), or Binding's rejection
+    // (BindingRejected).
     private static bool Rejected(Koto node) => IsRecovery(node, out _) || node is CompileTimeSwitchKoto or CharLiteralKoto { Value: null } ||
-        node.BindingFailure != BindingFailure.None || HirTables.State(node) == BindingState.Invalid || MisfitWrite(node) is not null;
+        BindingRejected(node);
+
+    // Whether Binding rejected a node: a failure of its own; its Invalid verdict with no failure of its own (rule W: an owner resting on a
+    // failed input, Binding.RestOnPart, EndAwait; O-639 (e) A2-L, PLAN G1895, DECISIONS R4-M88 as amended; never a node Binding left
+    // Unresolved); or the value of a misfit write (MisfitWrite), whose fit Binding rejected: the write places a value derived from that
+    // failure. It reads the verdict alone, never a rest's role or a form: a statement or construct a limit rests is an Error as its decided
+    // twin is (the owner's O-684 (A)), and the bare Place a failed call's absent spelling names an Error under that call (the owner's
+    // O-683 (a)).
+    private static bool BindingRejected(Koto node)
+        => node.BindingFailure != BindingFailure.None || HirTables.State(node) == BindingState.Invalid || MisfitWrite(node) is not null;
 
     // SPEC 23.1.2: a definition's parts (body, defaults, base initializer, initializer, accessor bodies) are published when Binding bound
     // them, whatever the definition's own failure, so their independent records stay visible; a check in them rests only where it reads
