@@ -18412,6 +18412,17 @@ Closure row of `MirCases.Branch`).
     artifacts\benchmarks\rp8w-W-362c-*): this entry's per-binding inference makes cold Bind on Hello 1.028 times A's alone (A'/A
     1.001) with cold bytes +1,104 (warm +0); with Q-773 and Q-774 the window read 1.047-1.051 (about +3 us of 60 us). Every other
     Bind row is within; O2 PASS, code differs in 0.
+  - **Discovery reads the premises** (O-639 (e) AD-D, PLAN G1795, Q-<id>, W-<n>, 8fdef4428; design `artifacts/units/o639-e/design-ad.md` §10,
+    F's OE-25, OE-27, OE-29, OE-56, OE-58): the written Types of every Constraint clause of a definition's declaration and its enclosing
+    declarations, of each path's conditional block (its conformance clause and conditions) and of each Contract their Contract atoms name
+    that holds an identity clause, with its ancestors'; each named definition is a Head, each projection on an inferring definition a read
+    keyed by its owning part (`WrittenRead.Member`, now a Koto: a member, the declaration, a block's conditions); each binding reads the
+    declaration's and the conditions of its own path and of each source path. Over-approximation merges components only. Not walked: a
+    Contract's associated-Type specifications (no reproducer; one found is an open issue). The Contract-clause walk is covered by reading
+    only: its row ad-r6 faults first at G1796 (CheckExpandingRecursion). Moves (labels from SPEC): ad-r1, ad-r2, ad-r3, ad-r5 (valid) fault
+    -> R AssociatedTypeInferenceFailed_Kd until AD; ad-r3n fault -> R; ad-r4 and a1b-refvi-m1 fault -> A; ad-r4n fault -> R
+    NoApplicableOverload_Kd at the call (design §10 predicted UnprovenConstraint_Kd; F's OE-112); a1b-refvi-mi fault -> R and a1b-refvi-m
+    (valid) fault -> R AmbiguousBinding_Kd until A1b; corpus 0 differences.
 - **R7-M106 The recorder's range rule: a failure a node held when a frame's check began never takes that check's reads (PLAN G172,
   R7-C4 hunk (d))** (Middle, 2026-11-25; R7-C4 12c-13e; Major; C-545 (d), F's consent 11-25 02:18 with conditions 1-5, the Middle's
   criterion alpha, F's independent review ACCEPT WITH CONDITIONS (`artifacts\units\r7-c4\review-hunk-f.md`), F's rulings of

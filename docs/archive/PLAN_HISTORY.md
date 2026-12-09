@@ -353,6 +353,8 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1879 (Front):** withdrawn as a mislabel. `let a = [(y, u@ref), (2, identity(1))]` is V: at place .1's `ref/i32`, `identity(1)` is
   the owner temporary of `i32` (SPEC 12.3.1, 10.2.2 item 2), ending with the statement (3.6). dev and R7-I2 e1 accept it, and its misfitting
   twin `identity(1.5)` is rejected at the call (`artifacts\units\r7-i2e\g1879`). Closed by D-1773 (W-515).
+<a id="g1795"></a>
+- **G1795 (Front):** valid programs no longer fault internally (InternalInvariant_Kd: "A run of `Qr` reads `T2`'s binding outside its Reach", R7-C4's validator) where a Type's Constraints or a conditional block's condition names another inferring definition's associated binding: associated-inference discovery reads the premises its runs read (O-639 (e) AD-D, 8fdef4428; DECISIONS R7-M105), and an inferred binding reached through another definition's specification by decomposition (elig-req-dec) through O-639 (e) A1e's discovery rows; closed by the (e) trunk's merges 480e7f3f3 (AD-D) and e3fbe8a56 (A1e) (D-1778).
 
 ## Retired audit records
 
