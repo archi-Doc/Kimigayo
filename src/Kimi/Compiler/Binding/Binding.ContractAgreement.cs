@@ -177,13 +177,15 @@ public sealed partial class Binding
             return ReferenceRelation.One;
         }
 
-        if (read is null || (!read.Limited && !this.MayUnify(a, b, identity: classes)))
+        var apart = read is null || (!read.Limited && !this.MayUnify(a, b, identity: classes));
+        this.collisionIdentity = null; // the walk's end (BoundContracts' collisionIdentity)
+        if (apart)
         {
             read = null;
             return ReferenceRelation.Apart;
         }
 
-        if (read.Limited)
+        if (read is { Limited: true })
         {
             this.collisionSubstitutions.Clear();
         }

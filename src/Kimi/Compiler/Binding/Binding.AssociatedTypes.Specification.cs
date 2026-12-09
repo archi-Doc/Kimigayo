@@ -465,6 +465,7 @@ public sealed partial class Binding
         }
 
         this.collisionReads = int.MaxValue;
+        this.collisionIdentity = null; // the walk's end (BoundContracts' collisionIdentity)
         pending |= !formed; // a refused instance (StoredType's frame): as a refused binding's (SelectedBindings)
         return ((unifies && formed && this.collisionExact) || this.collisionTop ? HeadMatchKind.Selected : 0) | (!unifies ? HeadMatchKind.Excluded : 0) |
             (readLimited ? HeadMatchKind.Limited : 0);
