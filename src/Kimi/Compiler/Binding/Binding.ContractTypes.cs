@@ -16,8 +16,8 @@ namespace Kimi.Compiler;
 // (ProjectionOutcome.Deferred, met as Completion is, since a route's condition reads every argument), written by the run that made the
 // image and carried by the memo and the associated collection's batch, so a hit never resolves again. No answer names the conformance
 // paths it resolved through: a component summary reads a binding's node (DECISIONS R7-M233). Publishes the images its Member arm
-// answered unresolved because its closed table's own selection rested on a head's premise error (contractRests), read by TypeIdentity's
-// judgments as a failed input (O-639 (e) A2; DECISIONS R7-M<c>).
+// answered unresolved because its closed table's own selection rested (contractRests: past PremiseClosureLimit, or on a head's premise
+// error), read by TypeIdentity's readings (O-639 (e) A2; DECISIONS R7-M<c>).
 public sealed partial class Binding
 {
     // The images of ContractType's queries (DECISIONS BU-64): one outermost call is a query, its scope, Self, normalize flag,
@@ -34,12 +34,13 @@ public sealed partial class Binding
     // entries likewise (BatchedContractType). A hit on one it kept for itself is that evidence's read (evidenceReads).
     private readonly TypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract), (BoundType Image, Completion Completion, bool Deferred)> contractParts = new();
 
-    // SPEC 8.8.2, 8.3.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M<c>): the images ContractTypeCore's Member arm answered unresolved in its
-    // query's scope because its closed table's own selection rested on a head's premise error, each with the cause at that head's failed
-    // clause (HeadError), kept for the pass, so a judgment over the image reads it as a failed input (IdentityPremiseErrorRead) with no
-    // second selection. Written only by the Member arm, the first rest of an image kept; cleared by ResetPass (rejected programs only: an
-    // entry is a record's).
-    private readonly Dictionary<(BoundType Image, BindingScope Scope), PremiseFailure> contractRests = new();
+    // SPEC 8.3.3 Limits, 8.8.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M<c>; the owner's O-652 (a)): the images ContractTypeCore's Member arm
+    // answered unresolved in its query's scope because its closed table's own selection rested, kept with the image for the pass, so a
+    // reading of the image reads that rest with no second selection: past PremiseClosureLimit (null; the arm's refusal is the declaration's
+    // one, RefuseProof), read by TypeIdentity's reading as Limited (CloseAsked), or on a head's premise error (the cause at its clause,
+    // HeadError), read by a judgment over the image as a failed input (IdentityPremiseErrorRead). Written only by the Member arm, the first
+    // rest of an image kept; cleared by ResetPass (rejected programs only: an entry is a record's).
+    private readonly Dictionary<(BoundType Image, BindingScope Scope), PremiseFailure?> contractRests = new();
 
     // SPEC 8.6.3 (R7-C2e2 e2-5b, design R3.1.1): the query of contractParts the innermost requirement's evidence began (BeginEvidence),
     // spanning every ContractType call until EndEvidence; 0 where none is open, a formation read (BeginFormation) included. Written only
@@ -316,7 +317,8 @@ public sealed partial class Binding
                 return (result, completion, deferred);
             }
 
-            IsKoto? error = null; // the clause of a head's premise error the Member arm's closed read rested on (contractRests)
+            var rested = false; // the Member arm's closed read rested (contractRests): its rest at `error`, else the limit
+            IsKoto? error = null;
             try
             {
                 // R7-C2c2 c2-4 (design (E), S3): a projection whose subject has a constructed Member is specified on it, through the one
@@ -340,7 +342,7 @@ public sealed partial class Binding
                             this.RefuseProof(q.Scope, BindingFailure.AnalysisLimit); // a closed table's own-selection read past the limit (SPEC 8.3.3 Limits)
                         }
 
-                        error = selection.Error;
+                        (rested, error) = (selection.Limited || selection.Error is not null, selection.Error);
                         if (this.FirstInstanceRow(start) is var k && k >= 0)
                         {
                             var grounded = this.bindingScratch[k].Instance!;
@@ -377,9 +379,9 @@ public sealed partial class Binding
                     }
                 }
 
-                if (error is not null)
+                if (rested)
                 {
-                    this.contractRests.TryAdd((result, q.Scope), new PremiseFailure(error, null)); // the unresolved image's rest, published
+                    this.contractRests.TryAdd((result, q.Scope), error is null ? null : new PremiseFailure(error, null)); // the unresolved image's rest, published
                 }
 
                 return (result, completion, deferred);

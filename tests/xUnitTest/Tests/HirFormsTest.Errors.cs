@@ -23,6 +23,12 @@ public sealed partial class HirFormsTest
     internal const string CustomGet = "struct N\n    public var w: Weak<rc/N>\n        get() -> Weak<rc/N>\n            return Kimi.Intrinsics.clone(storage)\n" +
         "    public var s: string\n    public init(w: Weak<rc/N>, s: string)\n        self.w = w@move\n        self.s = s@move\n";
 
+    // PLAN G1895's functions (SPEC 8.3.3, 23.1.1): Pq's path equation makes the class of `T.(Pq).Up` infinite under `T is Pq`, so f's bounded
+    // premise closure reaches its limit at its first judgment of that Type against `u8`, `let z: u8 = y@move` (AnalysisLimit_Kd), and each
+    // later judgment rests on that one refusal (ReadIdentityLimit).
+    internal const string Pq = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
+        "func f<T>(x: T.(Pq).Up, y: T.(Pq).Up, c: bool) -> ";
+
     // The callees of the Keeps rows (ARejectedNodeKeepsWhatItsFormEvaluatesOnEveryPath).
     private const string K = "func k(a: i32) -> i32 => a\nfunc k2(a: i32, b: i32) -> i32 => a\n";
 
@@ -111,6 +117,57 @@ public sealed partial class HirFormsTest
         Assert.Equal(op, HirTables.Op(node).ToString());
         var keeps = node.Children().Where(static x => HirTables.AdjustOf(x) == new HirAdjust(HirAcquire.None, HirAdaptation.None) && HirTables.Op(x) != HirOp.Syntax);
         Assert.True(kept is null || kept == string.Join(" ", keeps.Select(static x => x.ToString())), string.Join(" ", keeps.Select(static x => x.ToString())));
+    }
+
+    // SPEC 23.1.1, 23.1.2 (PLAN G1895; DECISIONS R4-M88 as amended by O-639 (e) A2-L): a node Binding rejected by rule W, Invalid with no
+    // failure of its own and resting on a failed input, is an Error as one with a failure of its own is, keeping what Keeps keeps, and its
+    // causes stand (nothing Broken). A judgment that reads Pq's limit rests the node its decided mismatch would fail (ReadIdentityLimit):
+    // the let, the return of a moved, copied or Tuple operand, the if or match itself, each an Error as its decided twin is, a let keeping
+    // its value, a return its operand, an if or match its condition or scrutinee only (the owner's O-684 (A); fail-before: Let, Jump, If
+    // and Match, which MIR built as valid: MirValidator's InternalInvariant_Kd); the `=` to a local or a Field, the undecided placement
+    // its decided twin is, its Assign kept and its Right the Error, the node its rows name (DECISIONS R5-M195; fail-before: a Group under
+    // an Error `=`, and on the trunk under an Assign MIR built as valid). The bare Place a failed call's absent `@move` names rests on that
+    // call and is an Error under it (the owner's O-683 (a); fail-before: Name). The verdict test reads Invalid only (R4-M88 rule 1): a call
+    // Binding left Unresolved without a complete plan is an Error by its facts (HasFacts), on the trunk too. Each row: the node's state,
+    // failure and Op, its parent's Op.
+    [Theory]
+    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    let w: u8 = x@move\n    return 0\n", "let w: u8 = x@move", "Invalid None Error in Block", "x@move")]
+    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    return w\n", "x@move", "Resolved None Error in Assign", "x")]
+    [InlineData(
+        Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    var s = S.init()\n    s.a = x@move\n    return s.a\nstruct S\n    public var a: u8 = 0\n    public init() => ()\n",
+        "x@move",
+        "Resolved None Error in Assign",
+        "x")]
+    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    return x@move\n", "return x@move", "Invalid None Error in Block", "x@move")]
+    [InlineData(Pq + "u8\n    T is Pq\n    T.(Pq).Up is Copy\n    let z: u8 = y\n    return x\n", "return x", "Invalid None Error in Block", "x")]
+    [InlineData(Pq + "(u8, u8)\n    T is Pq\n    let z: u8 = y@move\n    return (x@move, 0)\n", "return (x@move, 0)", "Invalid None Error in Block", "(x@move, 0)")]
+    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    return if c => x@move else => 0\n", "if c => x@move else => 0", "Invalid None Error in Jump", "c")]
+    [InlineData(
+        Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    return match c\n        true => x@move\n        false => 0\n",
+        "match c\n        true => x@move\n        false => 0",
+        "Invalid None Error in Jump",
+        "c")]
+    [InlineData(
+        "struct S\n    public var a: i32 = 0\n    public init() => ()\nfunc take(v: S) -> i32 => v.a\nfunc f() -> i32\n    var s = S.init()\n" +
+        "    let t = s@move\n    return take(s)\n",
+        "s",
+        "Invalid None Error in Error",
+        "")]
+    [InlineData(
+        "struct S\n    public var a: i32 = 0\n    public init() => ()\nfunc pair(v: S, w: u8) -> u8 => w\nfunc f() -> u8\n    var s = S.init()\n" +
+        "    let r = pair(s@move, missing)\n    let t = s@move\n    return r\n",
+        "pair(s@move, missing)",
+        "Unresolved None Error in Error",
+        "s@move missing")]
+    public void ANodeBindingRejectedByRuleWIsAnError(string source, string text, string row, string kept)
+    {
+        var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
+        HirTables.Publish(c);
+        var node = Reachable(c.Kotonoha).Last(x => source.Substring(x.Span.Start, x.Span.Length) == text);
+        Assert.Equal(row, $"{node.StateOf()} {node.FailureOf()} {HirTables.Op(node)} in {HirTables.Op(node.Parent!)}");
+        var keeps = node.Children().Where(static x => HirTables.AdjustOf(x) == new HirAdjust(HirAcquire.None, HirAdaptation.None) && HirTables.Op(x) != HirOp.Syntax);
+        Assert.Equal(kept, string.Join(" ", keeps.Select(static x => x.ToString())));
+        Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
     }
 
     // SPEC 23.1.2 (DECISIONS BU-106, Z16): a rejected do keeps its body Evaluated, written in place (None, None), with its parts' own Ops; a
