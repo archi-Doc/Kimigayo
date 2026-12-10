@@ -30173,8 +30173,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     wrong acceptance, and a CheckFaulted_Kd).
   - **SPEC 8.3.2's conjunction at every combining site (OE-417 to OE-419).** A fit's outcome as a part is three-valued (FitProof, beside
     RestsOnHeld, its scoped twin): Proven, Unknown (its walk held a rested side and failed nowhere else; failure none) or Refuted (a part
-    failed on its own). Every decision that combines parts outside one walk joins them by CombineProof's conjunction: an independent
-    failure decides and is the decision's failure, a held part makes it Unknown and never ends the parts, and only then a fit. The sites:
+    failed on its own). At the ten sites listed, every decision that combines parts outside one walk joins them by CombineProof's conjunction
+    (G1919's comparisons are open): an independent failure decides and is the decision's failure, a held part makes it Unknown and never ends the parts, and only then a fit. The sites:
     ContractFits' parameters and result (a held part continues as a wildcard does; the solve's and the clause check's failure after a held
     pair is held, RestsOnHeld against a mark at its start); DecideErasure (the signature's independent misfit before Owned; a held
     signature after Owned's own outcome, the Shape part, published held); the PLAN G515 reference record (the trial's structural failure,
