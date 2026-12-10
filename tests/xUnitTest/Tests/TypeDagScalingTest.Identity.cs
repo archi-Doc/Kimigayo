@@ -415,7 +415,7 @@ public partial class TypeDagScalingTest
     // Reads repeated at every level (each read's instances read again in its caller's range) cost about 2^(n + 1). w8 >= 8: a program no
     // gate reaches would pass 0 <= 0.
     [Fact]
-    public void OwnSelectionReadsAlongAConditionalChainAreQuadratic()
+    public void OwnSelectionReadsAlongAConditionalChainGrowAtMostSixteenfoldPerDoubling()
     {
         var (w8, w16) = (Work(8), Work(16));
         Assert.True(w8 >= 8, $"{w8} at 8: no gate read the chain");
