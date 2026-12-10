@@ -107,6 +107,8 @@ public sealed partial class Binding
 
     // SPEC 3.8: a Tuple literal binds its elements at its position's element Types, a bound element that awaits taking its Type first,
     // and takes α's Type (FittedTupleType); without an expected Type at a classified position it waits whole (WaitsAsWhole, 4.3.1).
+    // SPEC 8.3.2 Conjunction, 23.1.2 (OE-420): an element resting on a reached limit's record (RestsOnLimit) is a held part of the
+    // literal's own fit: it takes its position's element Type there, so the node publisher judges the other parts (BindAndAdaptNode).
     private BoundType? BindTuple(TupleLiteralKoto tuple, BindingScope scope, BoundType? expected)
     {
         if (expected is null && this.WaitsAsWhole(tuple, scope))
@@ -124,6 +126,7 @@ public sealed partial class Binding
                 var element = shaped ? expected!.Components[i] : null;
                 this.PropagateBound(tuple.Elements[i], element);
                 var type = this.BindNode(tuple.Elements[i], scope, element);
+                type ??= element is not null && this.RestsOnLimit(tuple.Elements[i]) ? element : null;
                 buffer[i] = type!;
                 complete &= type is not null;
             }

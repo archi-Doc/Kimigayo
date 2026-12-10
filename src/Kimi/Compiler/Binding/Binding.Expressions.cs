@@ -330,9 +330,12 @@ public sealed partial class Binding
         // SPEC 8.3.3 Limits, 23.1.2 (the owner's O-690 (a), DECISIONS R7-M275): the node publisher's reading of a rested projection. A
         // use in a body whose Type, formed in the body's view (BodyForm), holds a projection rested on a reached limit's record (RestOf) is
         // that record's dependent before its form and its adaptation are judged: it has no Type and rests on the record (rule W), so its
-        // readers rest by their own binding.
+        // readers rest by their own binding. SPEC 8.3.2 Conjunction (OE-420): its fit at an expected Type is its own verdict over its parts,
+        // the rested ones held; a part that fails there on its own decides (FitProof Refuted), so the node is published and its reader
+        // records the misfit, as it would without the limit.
         actual = actual is null ? null : this.BodyForm(actual, scope);
-        if (this.formingBody.IsBody && actual is { ContainsRested: true } && node.BindingFailure == BindingFailure.None && RestOf(actual) is { } rest)
+        if (this.formingBody.IsBody && actual is { ContainsRested: true } && node.BindingFailure == BindingFailure.None && RestOf(actual) is { } rest &&
+            (expected is null || this.FitsStructuralPartAt(actual, expected, node, out var failure, out _) || FitProof(false, failure) != ConstraintProof.Refuted))
         {
             return this.CompleteDependent(node, rest);
         }
