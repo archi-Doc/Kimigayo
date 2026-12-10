@@ -148,7 +148,7 @@ uses the main checkout's directories by absolute path.
 
 A heavy run is a full Session (on any pipeline or code generator), a full `-TestPurpose Functional` run, or a native
 fixture or milestone sweep; a Unit run of selected classes is not. At most three heavy
-runs execute at once across the sessions. Before starting one, list `artifacts/heavy-runs/*.run` and delete those older
+runs execute at once across the sessions. Before starting one, list `temp/heavy-runs/*.run` and delete those older
 than four hours (stale); if three or more remain, do targeted work and check again later. Otherwise create
 `<R4|BU|R5>-<unit>-<yyyyMMdd-HHmmss>.run` there, one line naming the worktree and the command, start the run, and delete
 the file when the run ends, passed or failed. A script running several heavy runs in sequence keeps one file.

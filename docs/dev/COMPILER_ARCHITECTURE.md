@@ -344,7 +344,7 @@ is restricted to Parsing/Binding.
   the Coordinator and their areas are [WORKFLOW](WORKFLOW.md#sessions)'s. The hold protocol above keeps its meaning and its record moves to the
   board `artifacts/board/BOARD.md`: a hold is a board row taken before the first edit of a shared file and released in the window that
   lands the unit. The board's tables are the windows, the queue, holds, heavy runs (the registry
-  `artifacts/heavy-runs/` stays the lock), quiet time, consents and questions, the owner outbox and the append-only log; every row has an
+  `temp/heavy-runs/` stays the lock), quiet time, consents and questions, the owner outbox and the append-only log; every row has an
   id and a stamp, a session edits its own rows, the file is re-read before every atomic rewrite, and a row older than 24 hours without a
   state change is stale. Units land only through the windows ([WORKFLOW](WORKFLOW.md#windows), DECISIONS Q15): R6-check's through the flip group's were the
   back's (DECISIONS R5-M182), later ones the middle's through W-45, and the Coordinator's from W-46 (R7-M4). A unit implemented outside its files' owner holds the files and is reviewed by the owner (RP17).
