@@ -65,10 +65,12 @@ public sealed partial class Binding
         // stays the header's and it is not completed, while its parts are still bound (the initializer, the literal bodies its header left
         // and the accessor bodies), so their independent records stay visible.
         var rests = false;
+        var signaturesWait = false;
         if (symbol.Property is not null)
         {
             this.BindHeader(symbol);
             rests = this.QueryRecord(symbol, DeclQueryKind.Signature) is not null;
+            signaturesWait = SignaturesWaitForType(symbol.Property); // The header left them to the publication below.
             this.CheckCaseBound(variable);
         }
 
@@ -180,6 +182,11 @@ public sealed partial class Binding
             var consultation = this.SuspendConsultation();
             try
             {
+                if (signaturesWait)
+                {
+                    this.BindAccessorSignatures(symbol.Property!);
+                }
+
                 this.BindLeftBodies(symbol.Property!);
                 for (var i = 0; i < property.Accessors.Count; i++)
                 {

@@ -39,11 +39,6 @@ public sealed partial class Binding
         return ReferenceEquals(this.ResultEvidence(source, scope), BoundType.Never);
     }
 
-    // A Kimi position or range Type other than an integer (SPEC 4.6.1, 4.6.2).
-    private static bool IsPositionOrRangeType(BoundType type)
-        => type.Symbol?.LibraryDeclaration is KimiDeclarationId.FromEnd or KimiDeclarationId.Start or KimiDeclarationId.End or KimiDeclarationId.Range or
-            KimiDeclarationId.ClosedRange or KimiDeclarationId.ResolvedRange;
-
     // SPEC 13.5: a bare Semantics name or operation directly after @ completes the operation. A grouped target is a Type,
     // so a grouped bare name such as (ref) is bound, and rejected, as a Type; grouping stays transparent for complete targets.
     // Bare @owner remains invalid; object shorthands select their payload target from the input (SPEC 13.6.2).
@@ -273,7 +268,7 @@ public sealed partial class Binding
         foreach (var assignment in this.Cases(conversion))
         {
             var complete = this.CaseType(target, assignment);
-            if (ExplicitAdaptationPlan.Select(this, this.CaseType(source, assignment), complete) == ConversionBinding.None)
+            if (ExplicitAdaptationPlan.Select(this, this.CaseType(source, assignment), complete, out _) == ConversionBinding.None)
             {
                 return false;
             }
@@ -524,7 +519,7 @@ public sealed partial class Binding
             // undecided pair (PLAN G203 (4)).
             if (names != true && named is not null)
             {
-                return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.RecordTypeMismatch(conversion, conversion, actual, named);
+                return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.FailMismatch(conversion, conversion, actual, named, ComparisonFailure.Shape);
             }
 
             if (pattern.SafeReferent is not null && pattern.Origin is null && this.IsRawRooted(conversion.Left))
@@ -874,20 +869,19 @@ public sealed partial class Binding
         // Semantics (the target is no object handle here) with its verified path. Every other pair is the located Unsupported_Kd: a borrow or
         // object-borrow target a Type names (13.5.6's typed Borrow is the borrow arm's, by syntax), an object-borrow operand, a Semantics
         // parameter that selects no case. A newly verified pair adds a row.
+        var identity = ComparisonFailure.Shape; // The identity walk's failure where it ran (OE-417); a safe reference's differs in Shape.
         switch (source, target)
         {
             // Identity Acquisition of an owning operand's own Type: a Copy Place, a Temporary Value, or the value read of a reference to a
             // read Type (13.5.2, taken above).
-            case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null }, _) when this.SameStructuralPart(source, target):
+            case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null }, _) when this.SameStructuralPart(source, target, out identity):
                 return this.CompleteIdentity(conversion, source, target);
 
             // No defined operation reaches an owned target, a Type error, not an unimplemented form: from another owned Core (only a numeric
             // conversion changes one, so a Core primitive on one side only, or another position or range Type, differs in Shape), from an
             // object handle (its payload only by @follow, 13.5.5) or from a safe reference (a Non-Copy referent is never extracted).
             case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null } or { SafeReferent: not null }, { Semantics: SemanticsKind.Owner }):
-                return source.Semantics == SemanticsKind.Owner && ((source.Kind == BoundTypeKind.Primitive) != (target.Kind == BoundTypeKind.Primitive) ||
-                    (IsPositionOrRangeType(source) && IsPositionOrRangeType(target)))
-                    ? this.FailMismatch(conversion, conversion, source, target, ComparisonFailure.Shape) : this.RecordTypeMismatch(conversion, conversion, source, target);
+                return this.FailMismatch(conversion, conversion, source, target, identity);
 
             default:
                 return this.Fail(conversion, BindingFailure.Unsupported, true);

@@ -131,17 +131,21 @@ public sealed partial class Binding
                 return ConstraintProof.Refuted;
             }
 
+            // SPEC 11.9.2, 8.6.3, 8.2.3 Refuted, 8.3.3 Limits (O-639 (e) A4-2; the owner's O-690 (a)): the Field's Type and the required
+            // Type are one Type by the identification's relation (SignatureRelation), so a side no evidence decides (R9's HeldSide: a
+            // Field typed by a projection rested on a reached limit's record) is held, its record the proof's limit, never Refuted for
+            // looking different; the fit that read it is Unknown (RestsOnHeld).
             if (!getter)
             {
                 kind = PropertyWitnessKind.StorageSet;
                 // SPEC 11.9.2, 5.7 Writing a Field: the bridge writes its input where no unsafe context can enclose it, so a write that
                 // needs one (WritesHolder, the unsafe-context write rule's judgment) refutes it.
                 proof = input is not null && implementation.Property.Declaration.DeclarationKind == PropertyDeclarationKind.Var &&
-                    !this.WritesHolder(stored, null) && SignatureEquals(input, field, requirement.Binder, implementation.Binder) &&
+                    !this.WritesHolder(stored, null) && this.SignatureRelation(input, field, requirement.Binder, implementation.Binder, scope, conformance.Use) != ConstraintProof.Refuted &&
                     this.IsSubtypeAt(input, field, requirement.Binder, Bridge()) && ReferenceEquals(result, BoundType.Unit) ?
                     this.RestsOnHeld(held, ConstraintProof.Proven) : ConstraintProof.Refuted;
             }
-            else if (SignatureEquals(field, result, implementation.Binder, requirement.Binder))
+            else if (this.SignatureRelation(field, result, implementation.Binder, requirement.Binder, scope, conformance.Use) != ConstraintProof.Refuted)
             {
                 kind = PropertyWitnessKind.StorageCopy;
                 proof = this.IsSubtypeAt(field, result, requirement.Binder, Bridge())

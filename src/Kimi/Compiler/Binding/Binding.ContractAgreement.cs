@@ -866,10 +866,10 @@ public sealed partial class Binding
     // requirement (the keys one where the heads meet: one reference, or their references one in the joint head scope, HeadIdentityProven,
     // which holds the collision substitution and the references' identity; O-639 (e) A1b) to a Type that is one with it where the heads may
     // meet: one object, or one Type of the joint head scope (HeadIdentityProven: the Types are compared without a judgment, no
-    // ProveConstraint, ContractType normalization or PathConditions). The joint head scope is formed only at the first counterpart that is
+    // ProveConstraint or ContractType normalization). The joint head scope is formed only at the first counterpart that is
     // not one object or where `b` has none, and the heads never meet where it is contradictory (HeadsNeverMeet). Answers as
     // AssociatedTypesAgree's, for one associated Type; `limit`, its reading past the limit (KeyRefused), which a pair's caller reads and a
-    // held entry's judge (JudgeHeldFact) does not.
+    // held entry's judge reads through HeldAgreementAnswer.
     private ConstraintProof AssociatedTypeAgrees(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap, out (BindingScope Joint, IdentityClasses Read)? limit)
     {
         // The bindings as the joint head holds them (HeadBinding: stored, or read now inside the pass's requests, O-639 (e) A1c); a held
@@ -934,6 +934,16 @@ public sealed partial class Binding
 
             return meets;
         }
+    }
+
+    // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) A4-2; DECISIONS R7-M275): a held agreement entry's answer (JudgeHeldFact's agreement arm):
+    // AssociatedTypeAgrees' answer, and where it is Unknown past the limit, the record it rests on, the node of the Type declaration's
+    // refusal its key reading reached (KeyRefused, recorded at once: RecordedRefusal), as VerifyConformanceAgreement rests a pair's use on
+    // it. The entry publishes it (LimitUse), so a selection a blocking rival decides rests on it (Blocked).
+    private HeldFactAnswer HeldAgreementAnswer(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap)
+    {
+        var proof = this.AssociatedTypeAgrees(a, b, key, overlap, out var limit);
+        return new(proof, null, proof == ConstraintProof.Unknown && limit is { } at ? this.RecordedRefusal(at.Joint, BindingFailure.AnalysisLimit) : null);
     }
 
     // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) OE-189): a key's reading past the limit, refused as that key's own (ReadIdentityLimit's form

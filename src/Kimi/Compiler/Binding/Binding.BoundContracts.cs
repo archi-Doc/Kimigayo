@@ -699,6 +699,24 @@ public sealed partial class Binding
         return -1;
     }
 
+    // A part's read form (Binding's ReadForm and ReadParts, MeetRead's partition), beside ReadInstance, the other reader of the walk's
+    // records: over every record of `projection` the open walk's own pass read (OwnRead.InWalk: every member's and walk copies, the set
+    // MeetRead unifies), its one distinct instance; `projection` itself where they give several (MeetRead reads it with them); null where
+    // they give none (its parts are read).
+    private BoundType? ReadPartForm(BoundType projection)
+    {
+        BoundType? one = null;
+        for (var k = this.collisionReads; k < this.projectionReads.Count; k++)
+        {
+            for (var i = this.projectionReads[k].Start; this.projectionReads[k].InWalk(this.collisionReads, projection) && i < this.projectionReads[k].End; i++)
+            {
+                one = one is null || ReferenceEquals(one, this.readInstances[i]) ? this.readInstances[i] : projection;
+            }
+        }
+
+        return one;
+    }
+
     // SPEC 8.2.3 Conflict, 8.9.1 step 3 (O-639 (e) A2): a member pair that failed to unify, of a class (MeetClass) or of a read projection's
     // instances (MeetRead), each member compared with the first only (a Conflict this misses is counted), has no unifier, as A1c's: the walk
     // answers false for every caller (ContractAgreement's ReferencesRelate reads a contradictory Type head as Apart, as HeadsNeverMeet keeps a

@@ -548,10 +548,11 @@ public sealed partial class Binding
         return refusal.Recorded ? refusal.Use : null;
     }
 
-    // Whether the run recorded the refusal of `limit` that RefuseProof reaches for `scope` (its row, read here too): the record an
-    // after-pass answer resting on a refusal read in the pass requires (CallableUseAnswer). The library holds no row.
-    private bool RefusalRecorded(BindingScope scope, BindingFailure limit)
-        => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit).Recorded == true;
+    // The node of the run's recorded refusal of `limit` that RefuseProof reaches for `scope` (its row, read here too), else null: the record
+    // an after-pass answer resting on a refusal read in the pass requires (CallableUseAnswer), and the record a held agreement's limited
+    // answer rests on (HeldAgreementAnswer; O-639 (e) A4-2, DECISIONS R7-M275). The library holds no row.
+    private Koto? RecordedRefusal(BindingScope scope, BindingFailure limit)
+        => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit) is { Recorded: true } refusal ? refusal.Use : null;
 
     // SPEC 8.3.3 Limits, 23.1.1, 23.1.2 (O-639 (e) OE-200, OE-203): whether a declaration's failure is its own limit refusal's record
     // (its row, read here too; AnalysisLimit or TypeHeightLimit), recorded at the declaration itself (RefuseProof with no frame open, or
@@ -654,7 +655,9 @@ public sealed partial class Binding
     }
 
     // What a proof scope read, of which it keeps what its own answer rests on (EndProof): the first limit (L, an Unknown resting on a
-    // located Unsupported_Kd, on a refusal's Resource record or on a consulted failed premise's record: R7-C3, F's C2 ruling 276's
+    // located Unsupported_Kd, on a refusal's Resource record, on a consulted failed premise's record or on a part's failed input
+    // (a rested projection or a Language rest's entry: ProveProposition, IdentityPremiseErrorRead, HeldSide, the capability judge's
+    // abstract arm): R7-C3, F's C2 ruling 276's
     // exit order, so valid facts that prove or refute decide first) and the first Error cause (DECISIONS BU-22, N3-1); the U fact, the first Callable comparison failure an
     // Unknown rests on (design-r2 Amendment 4); the clause fact, the clause a clause list's combined verdict rests on, handed one step
     // outward (G351a); the first Origin not proven `static` an Owned answer rests on, kept only when the answer is not Proven

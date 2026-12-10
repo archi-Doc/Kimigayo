@@ -24,7 +24,9 @@ public partial class TypeDagScalingTest
     // which reads every binding of the SCC, so the chain's C0.Y and Cn.X, outside the model's value SCC, join every Reach: its states are
     // the model's times about 1.86 to 1.87 (352 and 21,594 become 654 and 40,374), the same growth.
     // O-639 (e) AD-D (PLAN G1795): a premise-read chain (each definition naming the next one's binding in an identity premise of its
-    // Constraints; valid by SPEC 8.5.5, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each:
+    // Constraints; valid by SPEC 8.5.5, every X i32, in prc-min-v's form since O-639 (e) A4-2: each definition also states
+    // `A.(Source).Element is i32`, without which it is invalid by the SPEC revision, U-SPEC r2.1, R7-M271) of 30 and 60 is 31 and 61
+    // one-binding components in order, one held state each:
     // discovery reads the premises, so each definition follows the one its runs read (dev: a read outside Reach, InternalInvariant_Kd).
     // O-639 (e) A1e (design §5, C4; valid by SPEC 8.6.2, 8.5.5): eligibility entries by the heirs' name closures. A chain of N heirs
     // whose last base names a hole (N entries, each an SCC of its own: N + 1 states) and AD-D's chain of N holes in a pass with one entry
@@ -35,6 +37,9 @@ public partial class TypeDagScalingTest
     // An heir naming a hole only through its Contract's parent's Type argument (d2) gets its entries: 7 states, 3 when the parent's
     // arguments are not walked. One naming it only in its Contract's formation Type (C2), or in the clauses of the struct enclosing its
     // group (C3), gets its entry: 2 states each, 1 when that part is not walked.
+    // O-639 (e) A4-2 (U-SPEC r2.1's heir model; DECISIONS R7-M275; OE-376 item 3): a design consequence: the route reads the gate's
+    // eligibility (SPEC 8.2.3 (4)) under the binding's hold (R7-M271 HeldFact), one more held state per heir whose eligibility it reads:
+    // the cyclic chain is N(N + 1)/2 + 1 + N (the limit still first reached at 362 heirs), d2's row 9, C2's and C3's rows 3 each.
     // O-639 (e) AD (design §7, OE-27 item 5): an identity-premise chain (inf-id's head on every definition; valid by SPEC 8.5.5 (10c),
     // 8.2.3, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each, whose two evidence Types are
     // one only in the definition's head: the row asserts the states, linear in N, and no record (no head image is pending, OE-254 item 2).
@@ -54,14 +59,14 @@ public partial class TypeDagScalingTest
     [InlineData("premise-read chain", 60, 61)]
     [InlineData("heir chain", 30, 31)]
     [InlineData("heir chain", 60, 61)]
-    [InlineData("cyclic heir chain", 30, 466)]
-    [InlineData("cyclic heir chain", 60, 1831)]
-    [InlineData("cyclic heir chain", 361, 65342)]
+    [InlineData("cyclic heir chain", 30, 496)]
+    [InlineData("cyclic heir chain", 60, 1891)]
+    [InlineData("cyclic heir chain", 361, 65703)]
     [InlineData("hole chain over one heir", 30, 32)]
     [InlineData("hole chain over one heir", 60, 62)]
-    [InlineData("heir through a parent's argument", 1, 7)]
-    [InlineData("heir through a formation Type", 1, 2)]
-    [InlineData("heir in a group in a struct", 1, 2)]
+    [InlineData("heir through a parent's argument", 1, 9)]
+    [InlineData("heir through a formation Type", 1, 3)]
+    [InlineData("heir in a group in a struct", 1, 3)]
     [InlineData("identity-premise chain", 30, 31)]
     [InlineData("identity-premise chain", 60, 61)]
     public void AComponentEvaluatesTheModelsHeldStates(string shape, int size, int states)

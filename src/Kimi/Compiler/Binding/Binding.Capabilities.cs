@@ -329,9 +329,16 @@ public sealed partial class Binding
         // the judgment graph (BU-199), so its request forms no work and a reader inside an evaluation (a component summary) reads its final
         // verdict. It answers in the request's own frame, which settles a limit the premises rest on as a work's request does, and keeps
         // the Error of a failed operand context, as CapabilityByStructure does for a work. A pair layer keeps its work (SymbolicCapability).
+        // A rested projection (its record a reached limit's) is read in that frame as its limit, so its Unknown settles on the record
+        // (SPEC 8.3.3 Limits, 23.1.2; the owner's O-690 (a)).
         if (!derivation && type.IsAbstractType)
         {
             this.BeginProof(site);
+            if (type.Kind == BoundTypeKind.RestedProjection)
+            {
+                this.ScopeReads.Limit ??= new PremiseFailure(type.Rest!, null);
+            }
+
             return this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error
                 : this.PremiseRefines(type, intrinsic, scope) ? ConstraintProof.Proven : ConstraintProof.Unknown);
         }

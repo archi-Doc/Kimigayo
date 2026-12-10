@@ -29,9 +29,9 @@ namespace Kimi.Compiler;
 //   read (ClassOf, ConstructedMember, TypeOf, RestingClass; O-639 (e) A1c, R7-M271).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
 //   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248) and a head scope's Types; the Origin declarations'
-//   relations and completion; the pairs' admitted sets; the images ContractTypes' Member arm answered unresolved on a head's premise
-//   error (contractRests), which IdentityPremiseErrorRead reads as a failed input, or past PremiseClosureLimit, which CloseAsked reads as
-//   Limited (O-639 (e) A2; DECISIONS R7-M271).
+//   relations and completion; the pairs' admitted sets; the images ContractTypes left unresolved on a record, a reached limit's as its
+//   rested projection (BoundTypeKind.RestedProjection), a Language record's in its column (contractRests), which IdentityPremiseErrorRead
+//   reads as a failed input (ContractRestRead; O-639 (e) A2, A4-2; the owner's O-690 (a) and O-691 (a); DECISIONS R7-M271, R7-M275).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
 //   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though
@@ -163,6 +163,33 @@ public sealed partial class Binding
     // filing, by the serial it is kept for (IdentityClosure, ForgetUnkeptClosures).
     private static bool Keeps(BindingScope scope, int serial) => SerialOf(scope) == serial;
 
+    // SPEC 8.2.3, 8.3.3 Limits, 23.1.2 (the owner's O-690 (a); DECISIONS R7-M275): the record of the first rested projection in `type`
+    // (BoundTypeKind.RestedProjection, its Rest: a reached limit's record), components in order; none where it holds none
+    // (BoundType.ContainsRested, read first). The form's reading per Type: the node publisher (BindAndAdaptNode) and the any-rest reading
+    // (ContractRestRead); its reading per part is the part's own kind (R9's HeldSide, the request's extraction, the capability judge).
+    private static Koto? RestOf(BoundType? type)
+    {
+        if (type is not { ContainsRested: true })
+        {
+            return null;
+        }
+
+        if (type.Kind == BoundTypeKind.RestedProjection)
+        {
+            return type.Rest;
+        }
+
+        foreach (var component in (BoundType[])type.Components)
+        {
+            if (RestOf(component) is { } rest)
+            {
+                return rest;
+            }
+        }
+
+        return null;
+    }
+
     // A publication starts (ContractSolver's ForgetKeptTables): every memoized table is rebuilt in place at its view's next read.
     private void ForgetIdentityClasses()
     {
@@ -232,9 +259,9 @@ public sealed partial class Binding
     // class in G, so it reads the key's closure, closed under `serial` if the key has none (ContractSolver's CloseRoot, which files it),
     // and is filed under it with no pair row (`part is key` is G's own identity, which every reading's table joins). Appended to
     // identityAsked from `start`, each once, are those holding rows of a reading (a later round's pair row or E, G1406-16 B1); a closure
-    // with neither (a prefix closure) gives the reading its Limited bit alone. Returns whether one is Limited, or a part is an image
-    // ContractTypes answered unresolved past PremiseClosureLimit in the view (contractRests' limit arm; SPEC 8.3.3: a judgment over it depends
-    // on the analysis that reached the limit; O-639 (e) A2, DECISIONS R7-M271).
+    // with neither (a prefix closure) gives the reading its Limited bit alone. Returns whether one is Limited. An image answered unresolved
+    // past PremiseClosureLimit is a failed input resting on the limit's refusal instead (its rested form, IdentityPremiseErrorRead; O-639
+    // (e) A4-2, DECISIONS R7-M275).
     private bool CloseAsked(BindingScope scope, int serial, ReadOnlySpan<BoundType?> asked, int start)
     {
         var parts = this.identityParts.Count;
@@ -252,7 +279,6 @@ public sealed partial class Binding
                 continue; // a composite the walk met (AddAbstractParts), no part of A(X)
             }
 
-            limited |= this.contractRests.Count != 0 && this.contractRests.TryGetValue((part, scope), out var rest) && rest is null;
             if (!this.identityRoots.TryGetValue((scope, part), out var closure))
             {
                 var key = this.ClassKey(part, this.GroundsOf(scope, serial) ?? throw new InvalidOperationException("T(G) re-entered at the request boundary (InternalInvariant; e2-7)."));
@@ -559,8 +585,9 @@ public sealed partial class Binding
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
     // Limited reading stands. Prohibited: a reader or search step refusing (FirstRows, PremiseRows, TryCallable, RequirementMember,
     // FindAssociated), except the retention verdict's one, HandedSignatures' in-pass refusal over a cut walk (G1406-65 11b; the
-    // contract carries the cut as a part past the bound, G1406-70), and ContractTypeCore's Member arm over a closed table whose own-selection
-    // read passed PremiseClosureLimit (RefuseProof at the query's scope; the owner's O-652 (a)); a choice between valid alternatives
+    // contract carries the cut as a part past the bound, G1406-70), and ContractTypeCore's Member arm and ProjectionSpecification's route
+    // over a closed table whose own-selection read passed PremiseClosureLimit (RefuseProof at the query's or reading scope; the owner's
+    // O-652 (a); the route since O-639 (e) A4-2); a choice between valid alternatives
     // refusing (its later verdict refuses); a Language record beside the refusal for the same answer. ArchitectureRulesTest's "Callers
     // of the identity limit" lists every caller.
     private bool ReadIdentityLimit(Koto? node, BindingScope scope, IdentityClasses? classes)
@@ -1207,11 +1234,18 @@ public sealed partial class Binding
         return producer?.Constraints!.Cause(producer.Owner) ?? this.ContractRestRead(scope, a, b);
     }
 
-    // SPEC 8.8.2, 8.3.2, 23.1.2 (O-639 (e) A2; DECISIONS R7-M271): the failed input a judgment over `a` and `b` reads where a part of
-    // either is an image ContractTypes answered unresolved resting on a head's premise error (contractRests' clause arm): the first such
-    // part's cause, whose record the judgment rests on; none for a rest past the limit (CloseAsked's) or no such part.
+    // SPEC 8.8.2, 8.3.2, 8.3.3 Limits, 23.1.2 (O-639 (e) A2, A4-2; the owner's O-690 (a) and O-691 (a); DECISIONS R7-M271, R7-M275):
+    // the failed input a judgment over `a` and `b` reads where a part of either rests on a record ContractTypes left it
+    // unresolved on: the first rested projection's record (RestOf: a reached limit's), else the first part's entry in `scope`
+    // (contractRests: a Language record); its cause, whose record the judgment rests on; none for none. Its readers:
+    // IdentityPremiseErrorRead and J1's judgment (ProveProposition, its proof's limit).
     private PremiseFailure? ContractRestRead(BindingScope scope, BoundType? a, BoundType? b)
     {
+        if ((RestOf(a) ?? RestOf(b)) is { } rest)
+        {
+            return new PremiseFailure(rest, null);
+        }
+
         if (this.contractRests.Count == 0)
         {
             return null;
@@ -1233,7 +1267,7 @@ public sealed partial class Binding
     // A judgment's read of an erroneous class or failed input (IdentityPremiseErrorRead) is its proof's limit.
     private void ReadIdentityPremiseError(BindingScope scope, BoundType a, BoundType? b = null)
     {
-        if ((this.identityRecorded.Count != 0 || this.contractRests.Count != 0) && this.IdentityPremiseErrorRead(scope, a, b) is { } failure)
+        if ((this.identityRecorded.Count != 0 || this.contractRests.Count != 0 || a.ContainsRested || b is { ContainsRested: true }) && this.IdentityPremiseErrorRead(scope, a, b) is { } failure)
         {
             this.ScopeReads.Limit ??= failure;
         }

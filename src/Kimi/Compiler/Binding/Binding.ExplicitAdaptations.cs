@@ -243,10 +243,10 @@ public sealed partial class Binding
             return unsupported ? null : true;
         }
 
-        var operation = ExplicitAdaptationPlan.Select(this, source, target, shorthand);
+        var operation = ExplicitAdaptationPlan.Select(this, source, target, out var failure, shorthand);
         if (operation == ConversionBinding.None)
         {
-            this.FailMismatch(conversion, conversion, writtenSource, writtenTarget, ComparisonFailure.Shape);
+            this.FailMismatch(conversion, conversion, writtenSource, writtenTarget, failure);
             return false;
         }
 
@@ -268,16 +268,11 @@ public sealed partial class Binding
 
     // Judges one case: true when it holds, null when it holds but for a Borrow SPEC lends and Binding cannot form yet (BorrowFailure:
     // Unsupported, not recorded, so that another case's Language error is reported instead, SPEC 23.1.1), false once its failure (an
-    // Origin relation the result does not rest on excepted) is recorded or it depends on one.
+    // Origin relation the result does not rest on excepted) is recorded or it depends on one. `operation` is never None: each caller
+    // records a None with the failure of the walk that selected it (ExplicitAdaptationPlan.Select; OE-417).
     private bool? CheckAdaptationCase(
         ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target, ConversionBinding operation, ReadOnlySpan<PairCase> cases)
     {
-        if (operation == ConversionBinding.None)
-        {
-            this.FailMismatch(conversion, conversion, source, target, ComparisonFailure.Shape);
-            return false;
-        }
-
         if (operation == ConversionBinding.Identity && !this.CanSelectIdentity(source, scope, conversion, cases))
         {
             this.Fail(conversion, BindingFailure.UnprovenConstraint);

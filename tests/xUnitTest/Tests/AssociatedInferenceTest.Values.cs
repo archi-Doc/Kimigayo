@@ -333,8 +333,10 @@ public partial class AssociatedInferenceTest
     [InlineData("guard", "k1-e", C4K1E, "")]
     [InlineData("guard", "k2-s", C4K2S, "MissingContractImplementation_Kd: Self is C | ...")]
     [InlineData("guard", "k2-e", C4K2E, "MissingContractImplementation_Kd: Self is C | ...")]
-    [InlineData("guard", "k3-s", C4K3S, "MissingContractImplementation_Kd: Self is C | ...")]
-    [InlineData("guard", "k3-e", C4K3E, "MissingContractImplementation_Kd: Self is C | ...")]
+    // O-639 (e) A4-2 (design-a4-2 §2; SPEC 8.5.5; DECISIONS Q13): S's inference fails at its conformance (ATIF), where the head recorded
+    // a missing implementation (MCI); both stay rejected.
+    [InlineData("guard", "k3-s", C4K3S, "AssociatedTypeInferenceFailed_Kd: Self is C | ...")]
+    [InlineData("guard", "k3-e", C4K3E, "AssociatedTypeInferenceFailed_Kd: Self is C | ...")]
     [InlineData("guard", "k3-x", C4K3X, "")]
     [InlineData("guard", "dr-aef", C4DrAef, "")]
     [InlineData("C4", "dr-fea", C4DrFea, "")]
@@ -398,8 +400,9 @@ public partial class AssociatedInferenceTest
     [InlineData("AD", "ad-c4", AdC4, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is K | ...")]
     [InlineData("AD", "ad-ord-xwg", AdOrdXwg, "")]
     [InlineData("AD", "ad-ord-gxw", AdOrdGxw, "")]
-    [InlineData("AD", "ad-lim", AdLimHead + AdLimQi + AdLimT2 + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two")]
-    [InlineData("AD", "ad-lim-ord", AdLimHead + AdLimT2 + AdLimQi + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two")]
+    // O-639 (e) A4-2 (O-652 (a), M's consent): the route's own limit records at T2 and its `y` beside Qi's and Two's (AL x4).
+    [InlineData("AD", "ad-lim", AdLimHead + AdLimQi + AdLimT2 + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two | AnalysisLimit_Kd: struct T2<G> | AnalysisLimit_Kd: public func y(self: ref/Self) -> Qi<G>.(Two).Z => $abort(\"unused\")")]
+    [InlineData("AD", "ad-lim-ord", AdLimHead + AdLimT2 + AdLimQi + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two | AnalysisLimit_Kd: struct T2<G> | AnalysisLimit_Kd: public func y(self: ref/Self) -> Qi<G>.(Two).Z => $abort(\"unused\")")]
     // O-639 (e) Reach r2.0 (the gate list's batch witnesses, each a CheckFaulted_Kd before Reach): valid, a1b-dec-id-bat and
     // tw-bat-two-v (out2's i32 is the same Type as A.(C).X, 8.5.5 (10c)), and p1-alias-bat and p1w-gen-bat (M's X through the member Type
     // Token's D.Y = T.(C).X with T = L, by the alias or written in full: i32); invalid, tw-bat-two (out2's u8 differs from i32: K.Out's

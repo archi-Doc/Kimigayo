@@ -6,10 +6,6 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // The depth of open inherited verifications with no eligibility entry in the open request (CheckConformance's arm; O-639 (e) A1e):
-    // ValidateInferenceRead's input, read by no member's answer.
-    private int certainEligibility;
-
     // SPEC 8.4.2, 8.6.3: the bound Schemas' generic slot kinds, position by position, of two declarations whose generic counts
     // (FnSig.GenericCount) the caller found equal.
     private static bool SameGenericShape(FunctionKoto requirement, FunctionKoto implementation)
@@ -161,26 +157,20 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M271): an inherited path's eligibility. A path with an eligibility entry
-        // in the open request is its held state's answer under the open hold; any other path is its verification, which reads only
-        // published facts (Discovery's contract): certainEligibility marks it open, and ValidateInferenceRead makes a read of the open
-        // component inside it a broken contract.
+        // SPEC 8.6.2, 8.5.5, 8.3.3 Finality (O-639 (e) A1e, A4-2; DECISIONS R7-M271): an inherited path's eligibility, decided in its phase
+        // by this arm, its owner. Until the pass's inferred bindings are stored (inferredBindingsStored, PrepareAssociatedInference's fact),
+        // a source's verification would read a binding not yet stored and keep its verdict and record, so the read is its eligibility
+        // entry's state (HeldFact: the held state in the open request, else the published answer, else held) or, with no entry, Unknown
+        // (EligibilityUnpublished: pending); never a certain verification of its sources. After it, the verification, which reads stored
+        // bindings only (no request opens after the store).
         if (conformance.InheritedFrom is not null)
         {
-            if (this.HeldEntryOf(HeldFactKey.Eligibility(conformance)) is { RequestIndex: >= 0 } entry)
+            if (!this.inferredBindingsStored)
             {
-                return this.HeldFact(entry, out _);
+                return this.associatedInferenceReady && this.HeldEntryOf(HeldFactKey.Eligibility(conformance)) is { } entry ? this.HeldFact(entry, out _) : ConstraintProof.Unknown;
             }
 
-            this.certainEligibility++;
-            try
-            {
-                return this.VerifyInheritedConformance(conformance);
-            }
-            finally
-            {
-                this.certainEligibility--;
-            }
+            return this.VerifyInheritedConformance(conformance);
         }
 
         // SPEC 23.1.2 (G1141-B2): the guard reads the check's own verdicts and its owners' facts, never another check's state of the

@@ -85,7 +85,7 @@ public sealed partial class Binding
             {
                 if (!number.IsInteger)
                 {
-                    return this.RecordDecidedMismatch(unary, unary, new(null, MismatchForm.FloatingPointLiteral), expected!); // SPEC 12.3.1, 8.7.4.
+                    return this.RecordDecidedMismatch(unary, unary, new(null, MismatchForm.FloatingPointLiteral), expected!, ComparisonFailure.Shape); // SPEC 12.3.1, 8.7.4.
                 }
 
                 if (!FitsGenericInteger(number, unary.Akind == KotoKind.PrefixMinus))
@@ -97,11 +97,11 @@ public sealed partial class Binding
                 return Complete(unary, expected);
             }
 
-            // A directly signed literal is fitted as a signed value (SPEC 12.3).
+            // A directly signed literal is fitted as a signed value (SPEC 12.3), its misfit by the fit's one writer (FailMismatch).
             var type = DefaultLiteralType(number, expected);
             if (!LiteralCategoryMatches(number, type) && !(ReferenceEquals(number, this.floatingIntegerLiteral) && type.IsFloatingPoint))
             {
-                return this.RecordTypeMismatch(unary, unary, new(null, number.IsInteger ? MismatchForm.IntegerLiteral : MismatchForm.FloatingPointLiteral), type);
+                return this.FailMismatch(unary, unary, new(null, number.IsInteger ? MismatchForm.IntegerLiteral : MismatchForm.FloatingPointLiteral), type, ComparisonFailure.Shape);
             }
 
             if (!FitsLiteral(number, type, unary.Akind == KotoKind.PrefixMinus))
@@ -128,7 +128,7 @@ public sealed partial class Binding
         switch (unary.Akind)
         {
             case KotoKind.Not:
-                return this.FitsType(operand, BoundType.Boolean) ? Complete(unary, BoundType.Boolean) : this.RecordTypeMismatch(unary, unary, operand, BoundType.Boolean);
+                return this.FitsType(operand, BoundType.Boolean) ? Complete(unary, BoundType.Boolean) : this.RecordTypeMismatch(unary, unary, operand, BoundType.Boolean, ComparisonFailure.Shape);
             case KotoKind.PrefixPlus or KotoKind.PrefixMinus:
                 var decision = this.OperatorApplicabilityOf(unary, operand, null, scope);
                 return decision.Failure == BindingFailure.None ? Complete(unary, operand) : this.FailOperator(unary, unary, decision);

@@ -28,15 +28,23 @@ public sealed partial class Binding
     // SPEC 8.6.3, 8.3.3 Finality (R7-C2e2 e2-3b Revision 4, e2-5b): how many of the open obligations the innermost evidence holds pending:
     // those open when it began (BeginEvidence: a requirement's evidence, and an implementation's identification and compatibility, 8.6.3's
     // table); 0 in a formation read (a verification's body, the binding cache's formation, the inferred bindings' collection outside
-    // identification: what it forms is judged where written, after the conformance holds). A projection whose route's
-    // evidence depends on a held obligation names no Type in that evidence (EndHeldAnswer): its part stays the projection, so exactly the
-    // judgments that read the part read the obligation pending; PathConditions publishes that part as the held mark (ProjectionOutcome.Held,
-    // EvidenceProjection, R7-C2e2 e2-5b), which answers inside an evidence bracket only. Written only by this file's brackets (BeginEvidence,
-    // BeginVerification, BeginFormation and their ends) and ResetContracts; read only through HeldPending.
+    // identification: what it forms is judged where written, after the conformance holds). No projection route reads it since O-639 (e)
+    // A4-2 (the route reads the gate's rows, SelectedBindings, with no proof); its remaining readers (FormationRead's and the open
+    // obligations' reads) go in A4c. Written only by this file's brackets (BeginEvidence, BeginVerification, BeginFormation and their ends)
+    // and ResetContracts; read only through HeldPending.
     private int heldObligations;
 
     // An open obligation's key: an instance's (Type, Contract), or a declaration path being verified.
     private readonly record struct Obligation(BoundType? Type, BindingSymbol? Contract, BoundConformancePath? Path);
+
+    // R7-C3 C3-1b (F's C2 rulings 289-290, 302; SPEC 8.3.2, 8.9.1, 23.1.2): the failed input a path is where evidence or a binding is
+    // taken from it: the path when it or its conformance is Invalid (a failed verification, a duplicate or colliding clause, a
+    // disagreement: the identity's Invalid, which ResolveConformance, VerifyConformanceAgreement and VerifyInheritedConformance read as
+    // Error), else the declared path an inherited path's binding is (DeclaredPath, SPEC 8.6.2) when Invalid; none otherwise. Read by
+    // PathEvidence (ResolveConformance's witnesses, after its own identity test) and ProjectionSpecification's route (every selected row,
+    // O-639 (e) A4-2), each joining Error resting on it.
+    private static BoundConformancePath? FailedPath(BoundConformancePath path)
+        => path.Invalid || path.Identity.Invalid ? path : path.DeclaredPath is { Invalid: true } declared ? declared : null;
 
     private bool SameConformanceType(BoundType? a, BoundType? b, BindingScope scope, QuerySite site)
         => ReferenceEquals(a, b) || (a is not null && b is not null && this.ProveConstraint(this.InternConstraint(new(ConstraintKind.TypeIdentity, this.ContractType(a, scope), this.ContractType(b, scope))), scope, site) == ConstraintProof.Proven);
@@ -320,14 +328,6 @@ public sealed partial class Binding
     // Whether no evidence in progress holds an obligation pending: a formation read (the outermost obligation not held).
     private bool FormationRead => !this.HeldPending(0);
 
-    // Whether the answer begun at `mark`, with `verdict`, depends (EndAnswer) on an obligation the evidence in progress holds pending: an
-    // answer, such as a path's evidence, that supplies none to that evidence.
-    private bool EndHeldAnswer((int Depth, int Enclosing) mark, ConstraintProof verdict)
-    {
-        var read = this.dependence;
-        return this.EndAnswer(mark, verdict) && this.HeldPending(read);
-    }
-
     // Opens an obligation at the next depth; when it is open already, the request reads no evidence there: false, and the answers in
     // progress read it.
     private bool OpenObligation(Obligation key)
@@ -451,15 +451,12 @@ public sealed partial class Binding
         }
     }
 
-    // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.3.2, 23.1.2): where evidence is taken from a path (ResolveConformance and the projection
-    // specification's PathConditions), an Invalid path is a failed input resting on the path (its Use failed, derived where linked), so
-    // no binding or witness of it is read; otherwise the path's conditions. An inherited path's binding is its declared path's
-    // (DeclaredPath, SPEC 8.6.2), so that path's Failed state is read the same way (the joint code review's B1, F's C2 ruling 302). A
-    // test of whether a path can apply reads the conditions alone (ProveConformanceConditions): an Invalid path is never evidence that
-    // the conformance does not apply (8.3.2 closed world).
+    // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.3.2, 23.1.2): where evidence is taken from a path (ResolveConformance), a failed input
+    // (FailedPath) rests on the path (its Use failed, derived where linked), so no witness of it is read; otherwise the path's conditions.
+    // A test of whether a path can apply reads the conditions alone
+    // (ProveConformanceConditions): an Invalid path is never evidence that the conformance does not apply (8.3.2 closed world).
     private ConstraintProof PathEvidence(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
-        => (path.Invalid ? path : path.DeclaredPath is { Invalid: true } declared ? declared : null) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null)
-            : this.ProveConformanceConditions(path, type, scope, site);
+        => FailedPath(path) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConformanceConditions(path, type, scope, site);
 
     private ConstraintProof ProveConformanceConditions(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
     {

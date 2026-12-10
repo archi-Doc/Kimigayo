@@ -162,7 +162,7 @@ public sealed partial class Binding
         BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication when IsInvariantLayer(type, binding, use, comparison) => OriginVariance.Invariant,
         BoundTypeKind.Function when type.Components.Count == 2 && component == 0 => OriginVariance.Contravariant,
         BoundTypeKind.Constructed when type.Symbol?.Schema is { } schema && component < schema.GenericSlots.Count => schema.GenericSlots[component].OriginVariance,
-        BoundTypeKind.FunctionItem or BoundTypeKind.AssociatedProjection => OriginVariance.Invariant,
+        BoundTypeKind.FunctionItem or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection => OriginVariance.Invariant,
         _ => OriginVariance.Covariant,
     };
 

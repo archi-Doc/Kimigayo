@@ -17,11 +17,13 @@ internal static class AssociatedInferenceWorkloads
             string.Concat(Enumerable.Range(0, n).Select(static i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> C{i + 1}.(CC).X => $abort(\"a\")\n")) +
             $"struct C{n}\n    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n()";
 
-    // O-639 (e) AD-D (PLAN G1795): a chain of n definitions, each naming the next one's binding in an identity premise of its Constraints
-    // (valid by SPEC 8.5.5: every X is i32, a's result), so each definition's runs read the next one's binding.
+    // O-639 (e) AD-D (PLAN G1795): a chain of n definitions, each naming the next one's binding in an identity premise of its Constraints,
+    // so each definition's runs read the next one's binding. Valid in prc-min-v's form (SPEC 8.5.5, 8.2.3: every X is i32, a's result):
+    // each definition also states `A.(Source).Element is i32`, the premise that forms the next one in its context; without it the chain is
+    // prc3's, invalid by the SPEC revision (U-SPEC r2.1, DECISIONS R7-M271: no chapter selects C(i+1)'s path before it is formed; OE-373).
     internal static string PremiseReadChain(int n)
         => "contract Source\n    associate Element\n    func read(self: ref/Self) -> Self.Element\ncontract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\n" +
-            string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct C{i}<A>\n    A is Source\n" + (i < n ? $"    A.(Source).Element is C{i + 1}<A>.(CC).X\n" : string.Empty) +
+            string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct C{i}<A>\n    A is Source\n    A.(Source).Element is i32\n" + (i < n ? $"    A.(Source).Element is C{i + 1}<A>.(CC).X\n" : string.Empty) +
                 "    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n")) + "()";
 
     // O-639 (e) AD (design §7, OE-27 item 5): a chain of n + 1 definitions under inf-id's identity premise `A.(Source).Element is i32`

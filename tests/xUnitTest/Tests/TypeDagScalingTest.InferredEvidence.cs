@@ -14,6 +14,9 @@ public partial class TypeDagScalingTest
     // (InferredEvidence); the two positions' images, distinct diamonds, join (JoinEvidence). Invalid by SPEC 8.6.3's example (the result
     // compatibility normalizes `Box<S>.(K).X` through `T is C`, which rests on `S is C`) and accepted as dev, G629's: the row reads only the
     // work, never the verdict. The relation's walks (RelationVisitWork) relate each distinct pair once (DECISIONS BU-19, fittingParts).
+    // O-639 (e) A4-2 (DECISIONS R7-M275; design-a4-2 §2.2): the route reaches no relation walk in that program (its walks came through
+    // PathConditions' InstanceFormation and HeldPair's held arm, which A4-2 deletes), so the relation's witness is a result fit through
+    // inferred bindings (Inferred: each G(k)'s `D.Y` inferred from its `y`, a diamond of 2^N paths; valid, every leaf i32): 6N + 8 steps.
     [Fact]
     public void AnInferredBindingsWalksTakeEachDistinctPartOnce()
     {
@@ -23,9 +26,17 @@ public partial class TypeDagScalingTest
 
         static (int Evidence, long Relation) Work(int n)
         {
-            var binding = MinimalEmissionTest.Analyze(HeldHalves(n) + "public func main() -> ()\n    return\n").Binding;
-            return (binding.InferredEvidenceWork, binding.RelationVisitWork);
+            var evidence = MinimalEmissionTest.Analyze(HeldHalves(n) + "public func main() -> ()\n    return\n").Binding.InferredEvidenceWork;
+            var c = MinimalEmissionTest.Analyze(Inferred(n));
+            Assert.Empty(CompilationTestHelper.BindingErrors(c));
+            return (evidence, c.Binding.RelationVisitWork);
         }
+
+        static string Inferred(int n)
+            => "contract D\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct P<A, B>\n    var a: A\n    var b: B\n" +
+                "struct G0<T>\n    Self is D\n    public func y(self: ref/Self) -> T => $abort(\"y\")\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static k => $"struct G{k}<T>\n    Self is D\n    public func y(self: ref/Self) -> P<G{k - 1}<T>.(D).Y, G{k - 1}<T>.(D).Y> => $abort(\"y\")\n")) +
+                $"func u(p: G{n}<i32>.(D).Y) -> G{n}<i32>.(D).Y => p@move\npublic func main() => ()\n";
 
         static string HeldHalves(int n)
             => "contract M\ncontract K\n    associate X\ncontract D\n    associate Y\ncontract C\n    associate Item is M\n" +
@@ -38,6 +49,26 @@ public partial class TypeDagScalingTest
         static string Chain(string name, int n, string box)
             => $"struct {name}0\n    Self is D\n    associate D.Y is P<{box}<S>.(K).X, {box}<S>.(K).X>\n" +
                 string.Concat(Enumerable.Range(1, n).Select(k => $"struct {name}{k}\n    Self is D\n    associate D.Y is P<{name}{k - 1}.(D).Y, {name}{k - 1}.(D).Y>\n"));
+    }
+
+    // O-639 (e) A4-2 (DECISIONS R7-M275; the head review's C2, VERIFICATION Q20): a written `GN<S.(K).Y>.(DD).Y` forms a diamond of 2^N
+    // paths whose every leaf is the rested `S.(K).Y` (S's two candidates, one past the analysis limit: AL x2 as dev, the row reads only
+    // the work). Unrested rebuilds each distinct part once (TyCtxt.UnrestedWork), and BindType's PendingOutsideRest walks each once, where
+    // either without its memo walks the diamond as a tree (2^N: 177 s at N 30 on the head e0d4ff033).
+    [Fact]
+    public void ARestedLeafUnderADiamondIsUnrestedOncePerPart()
+    {
+        var (w30, w60, w120) = (Work(30), Work(60), Work(120));
+        Assert.True(w30 < w60 && w120 - w60 <= 2 * (w60 - w30), $"{w30} at 30, {w60} at 60, {w120} at 120");
+
+        static int Work(int n)
+            => MinimalEmissionTest.Analyze("contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A>\n    A is C\n" +
+                "    Self is C\n    associate C.X is A.(C).X\ncontract K\n    associate Y\ncontract D1: K\n    Self.(K).Y is " +
+                string.Concat(Enumerable.Repeat("B<", 34)) + "L" + new string('>', 34) + ".(C).X\ncontract D2: K\n    Self.(K).Y is i32\n" +
+                "struct S\n    Self is D1\n    Self is D2\ncontract DD\n    associate Y\nstruct Q<U, V>\n    var u: U\n    var v: V\n" +
+                "struct G0<T>\n    Self is DD\n    associate DD.Y is T\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static k => $"struct G{k}<T>\n    Self is DD\n    associate DD.Y is Q<G{k - 1}<T>.(DD).Y, G{k - 1}<T>.(DD).Y>\n")) +
+                $"func h(p: G{n}<S.(K).Y>.(DD).Y) -> ()\n    let z: G{n}<S.(K).Y>.(DD).Y = p@move\n    return\npublic func main() => ()\n").Types.UnrestedWork;
     }
 
     // R7-C2e2 e2-5b 3a (design-e25b-p0.md R3.1.1's cyclic row; DECISIONS BU-64): a diamond of depth N over c1-g's cycle, `C.Item` the

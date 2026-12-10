@@ -67,7 +67,10 @@ public sealed partial class Binding
     // clause (rule C: one record per cycle, no input, numbered beside the clause's own, at the clause that closes the walk in logical
     // declaration order); a failed parent is this clause's input (Cause), where the clause's own requirements held. A struct whose clause
     // failed keeps its own failure, which names the clause as its input (Cause), so it is derived; its other readers, such as a use judged
-    // against it, read that failure (G1141-13).
+    // against it, read that failure (G1141-13). A clause whose recorded failure is a reached limit's record (ResourceFailed: an inherited
+    // conformance path's AnalysisLimit at its use, the clause) fails no base rule: the base rule holds with the limited judgment pending
+    // (SPEC 8.3.3 Finality), and a limit's record at a declaration is no failed context (8.3.3 Limits, 23.1.2; OE-200, as RefusedAt), so
+    // the struct keeps its context and its heirs, and the clause keeps the limit's one record (O-639 (e) A4-2, DECISIONS R7-M275).
     private bool ValidateBaseDeclaration(StructKoto structure)
     {
         var symbol = HirTables.Symbol(structure)!;
@@ -83,7 +86,7 @@ public sealed partial class Binding
         {
             var type = this.BindType(syntax, scope);
             var parent = type is { Kind: BoundTypeKind.Nominal or BoundTypeKind.Constructed, Symbol.Declaration: StructKoto declaration } ? declaration : null;
-            valid = type is not null && HirTables.State(syntax) != BindingState.Invalid && this.RecordedFailure(syntax) == BindingFailure.None;
+            valid = type is not null && ((HirTables.State(syntax) != BindingState.Invalid && this.RecordedFailure(syntax) == BindingFailure.None) || this.ResourceFailed(syntax));
             if (valid && (parent is null || (parent.Modifier & ModifierKind.Open) == 0 || !this.Accessible(HirTables.Symbol(parent)!, scope) || !this.TypeAccessCovers(type!, symbol, symbol)))
             {
                 this.Record(syntax, BindingFailure.InvalidTypeFormation, parent is null ? [] : [new(ProblemFactKind.Related, this.FactSite(parent), 0)]);

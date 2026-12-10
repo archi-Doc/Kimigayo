@@ -185,7 +185,7 @@ public sealed partial class Binding
                 return this.Fail(function, BindingFailure.TypeMismatch);
             }
 
-            return this.RecordMismatch(function, function, new(null, MismatchForm.AnonymousFunction), expected, ComparisonFailure.Shape);
+            return this.FailMismatch(function, function, new(null, MismatchForm.AnonymousFunction), expected, ComparisonFailure.Shape);
         }
 
         var restated = this.ClosureExpectation(function, expected);
@@ -194,7 +194,7 @@ public sealed partial class Binding
         if (function.Parameters.Count != count)
         {
             var found = new MismatchSide(null, MismatchForm.AnonymousFunction, function.Parameters.Count);
-            return this.RecordMismatch(function, function, found, expected, ComparisonFailure.Shape);
+            return this.FailMismatch(function, function, found, expected, ComparisonFailure.Shape);
         }
 
         var scope = this.ClosureHeaderScope(function);

@@ -9,7 +9,8 @@ namespace Kimi.Compiler;
 // - Inputs: discovery's components in emission order (Binding.AssociatedInference.Discovery), each inferring definition's paths.
 // - Outputs: each hole's binding (AssociatedBinding.Inferred, InferenceConflict, Problem, EvidenceSources), published when its component's
 //   request ends; then the paths' AssociatedStorage (StoredBinding) and InferenceStorage, each path's resolved and stored in a site
-//   frame at its conformance where none is open (OpenQuerySite; PLAN G651 a2, F2), and the inherited paths' inference.
+//   frame at its conformance where none is open (OpenQuerySite; PLAN G651 a2, F2), then the fact that they are stored
+//   (inferredBindingsStored, O-639 (e) A4-2), and the inherited paths' inference.
 // - The rule (SPEC 8.5.5, 8.3.3 Finality): Value(v | P) is pending when v is held; else a source position supplies its Type when the
 //   collection with v held and the collection with v's definition's bindings held give it the same complete Type (HeldValue). A
 //   collection under a hold is a run (a batch's run object, InferenceRun): identification, extraction and the usable positions, every
@@ -177,6 +178,7 @@ public sealed partial class Binding
             this.CloseQuerySite(site);
         }
 
+        this.inferredBindingsStored = true; // from here an inherited path's eligibility is verified (CheckConformance's inherited arm)
         foreach (var path in this.impls.InPass.Paths)
         {
             this.PublishInheritedInference(path);
@@ -363,7 +365,8 @@ public sealed partial class Binding
                 for (var i = 0; entries && i < this.inferenceHeld.Count; i++)
                 {
                     var entry = this.inferenceHeld[i];
-                    (entry.Answer, entry.Published) = (this.heldFacts[(entry.RequestIndex, empty)].Proof!.Value, true);
+                    var answer = this.heldFacts[(entry.RequestIndex, empty)];
+                    (entry.Answer, entry.Published, entry.LimitUse) = (answer.Proof!.Value, true, answer.Limit);
                 }
             }
         }
@@ -532,7 +535,8 @@ public sealed partial class Binding
         return answer.Proof!.Value;
     }
 
-    // A held fact's judge, its kind's owner's (agreement: ContractAgreement's AssociatedTypeAgrees; eligibility: InheritedConformances'
+    // A held fact's judge, its kind's owner's (agreement: ContractAgreement's AssociatedTypeAgrees, with the record a limited answer rests
+    // on, HeldAgreementAnswer; eligibility: InheritedConformances'
     // HeldInheritedVerdict, with the witness set a Proven evaluation filled; reference: ContractAgreement's ReferencesRelate, its answer as a
     // proof, RelationProof, O-639 (e) A1b), evaluated as the open
     // evaluation of the entry under `hold`: a formation (the bindings as stored, PrepareAssociatedInference's read, whatever evidence is
@@ -546,7 +550,7 @@ public sealed partial class Binding
         {
             return entry.Fact.Kind switch
             {
-                HeldKind.Agreement => new(this.AssociatedTypeAgrees(entry.Fact.Path!, entry.Fact.Other!, entry.Fact.Key, entry.Overlap, out _), null),
+                HeldKind.Agreement => this.HeldAgreementAnswer(entry.Fact.Path!, entry.Fact.Other!, entry.Fact.Key, entry.Overlap),
                 HeldKind.Eligibility => this.HeldInheritedVerdict(entry.Fact.Path!),
                 HeldKind.Reference => new(RelationProof(this.ReferencesRelate(entry.Type, entry.Fact.A!, entry.Fact.B!, out _, out _)), null),
                 _ => throw new InvalidOperationException("A held fact of no listed kind (InternalInvariant; O-639 (e) A1e)."),
@@ -573,12 +577,16 @@ public sealed partial class Binding
     // written has none either, and no gate reads it with one path selected and the other not excluded (its exclusion meets the
     // references' mismatch); `held` while a binding is not stored yet (a pair of two identities: the other path never stores the first's
     // key; also an identity registered after discovery), or before this pass's discovery made its entries (as an
-    // inference hole is held before readiness, CC-64), never a certain answer read from a previous pass's entries.
-    private ConstraintProof HeldAgreement(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, out bool held)
+    // inference hole is held before readiness, CC-64), never a certain answer read from a previous pass's entries. `rest`: the record a
+    // published answer rests on (the entry's LimitUse: SPEC 8.3.3 Limits, 23.1.2; O-639 (e) A4-2, DECISIONS R7-M275), else null.
+    private ConstraintProof HeldAgreement(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, out bool held, out Koto? rest)
     {
+        rest = null;
         if (this.associatedInferenceReady && this.HeldEntryOf(HeldFactKey.Agreement(a, b, key)) is { } entry)
         {
-            return this.HeldFact(entry, out held);
+            var proof = this.HeldFact(entry, out held);
+            rest = held ? null : entry.LimitUse;
+            return proof;
         }
 
         var one = OneObject(a, b, key);
@@ -1061,7 +1069,7 @@ public sealed partial class Binding
         HeldEntry? least = null;
         foreach (var entry in this.inferenceHeld)
         {
-            var (proof, witnesses) = this.JudgeHeldFact(entry, all);
+            var (proof, witnesses, _) = this.JudgeHeldFact(entry, all);
             if (witnesses is not null)
             {
                 this.ReturnWitnessStores(witnesses); // a published entry keeps its answer only
@@ -1243,17 +1251,18 @@ public sealed partial class Binding
     internal readonly record struct HeldAnswer(BoundType? Type, HeldState State);
 
     // A held fact's state answer (HeldFact): its proof, null while it is evaluated, and a Proven eligibility's witness set (the set its
-    // evaluation filled; ProvenWitnesses), else null; the set goes back to InheritedConformances' pool when the request ends.
-    internal readonly record struct HeldFactAnswer(ConstraintProof? Proof, WitnessStores? Witnesses);
+    // evaluation filled; ProvenWitnesses), else null; the set goes back to InheritedConformances' pool when the request ends. Limit: the
+    // record an agreement's limited answer rests on (HeldAgreementAnswer: the Type declaration's refusal its key reading reached), which
+    // the entry publishes (LimitUse); else null.
+    internal readonly record struct HeldFactAnswer(ConstraintProof? Proof, WitnessStores? Witnesses, Koto? Limit = null);
 
     // A binding of the component under request, numbered for holds: its batch, root path and identity.
     internal readonly record struct InferenceEntry(AssociatedBinding Binding, AssociatedInference Batch, BoundConformancePath Path, BoundRequirement Identity);
 
     // A held fact (O-639 (e) A1c; DECISIONS R7-M271): a node of discovery's graph (Reads: the inferring definitions and held facts its
     // judge can read); while its component's request is open, its index in the request's hold space (after the bindings), else -1; its
-    // answer once published (by a request holding no binding, at the empty hold: Final), and, past the limit, the use holding its
-    // component's one Resource record (DecideHeldAtLimit). Its kind and operands: HeldFactKey. Discovery's pass list keeps them, reused
-    // in place.
+    // answer once published (by a request holding no binding, at the empty hold: Final), and, past a limit, the record its answer rests
+    // on (LimitUse). Its kind and operands: HeldFactKey. Discovery's pass list keeps them, reused in place.
     internal sealed class HeldEntry : InferenceNode
     {
         internal override BindingSymbol Type => this.Fact.Type;
@@ -1273,6 +1282,10 @@ public sealed partial class Binding
 
         internal ConstraintProof Answer { get; set; }
 
+        // The record a published answer other than Proven rests on (SPEC 8.3.3 Limits, 23.1.2), its two writers: past InferenceStateLimit,
+        // the use holding its component's one Resource record (DecideHeldAtLimit); an agreement whose key reading passed PremiseClosureLimit,
+        // the node of the Type declaration's refusal (the publication, from HeldAgreementAnswer; O-639 (e) A4-2, DECISIONS R7-M275). Read
+        // by the limit records' writers (RecordAgreementLimit, HoldsInferenceLimit, RecordClauseLimit) and the gate's rival (Blocked).
         internal Koto? LimitUse { get; set; }
 
         // An agreement entry's value bindings (O-639 (e) A3; DiscoverEntryReads): the inferred bindings its judge reads by value, whose

@@ -412,12 +412,35 @@ public sealed partial class Binding
         {
             if (ProjectionDeclarationOwner(use.Use) is { } declaration)
             {
+                this.failedCause = null; // the input's own check (InputRestsOnLimit)
                 var frame = this.BeginJudgment(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).
-                changed |= this.RecordDeclarationInput(use, declaration, this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), declaration), mode, frame);
+                var proof = this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), declaration);
+                if (!this.InputRestsOnLimit(proof, frame))
+                {
+                    changed |= this.RecordDeclarationInput(use, declaration, proof, mode, frame);
+                }
             }
         }
 
         return changed;
+    }
+
+    // SPEC 8.3.3 Limits and Finality, 23.1.2 (O-639 (e) A4-2; ICheckCause's contract): a declaration's projection input is its own check:
+    // its writers clear the cause channel before its proof (as JudgeFacts does) and take the cause after it. An input whose proof is Error
+    // resting on a reached limit's record, directly or through rests (RestsOnLimit), is that limit's dependent with no record of its own,
+    // and the declaration keeps its context (its facts hold with the limited judgment pending, as a declaration whose own failure is its
+    // limit refusal, RefusedAt): true, the cause taken and the frame dropped. Read by the input's two writers
+    // (ValidateDeclarationProjectionInputs, FailPremiseInputs).
+    private bool InputRestsOnLimit(ConstraintProof proof, (int Start, Koto? Node, bool Held, Koto? Judged) frame)
+    {
+        if (proof != ConstraintProof.Error || this.failedCause is not { Use: { } cause } || !this.RestsOnLimit(cause))
+        {
+            return false;
+        }
+
+        this.TakeFailedCause();
+        this.DropConsultation(frame);
+        return true;
     }
 
     // The fixpoint's input writer (SettlePremiseFailures, Final): only a premise clause's projection input that answers Error (a failed
@@ -433,8 +456,14 @@ public sealed partial class Binding
                 continue;
             }
 
+            this.failedCause = null; // the input's own check (InputRestsOnLimit)
             var frame = this.BeginJudgment(declaration);
             var proof = this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), declaration);
+            if (this.InputRestsOnLimit(proof, frame))
+            {
+                continue;
+            }
+
             if (proof != ConstraintProof.Error)
             {
                 this.DropConsultation(frame);
