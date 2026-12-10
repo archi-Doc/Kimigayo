@@ -14,8 +14,10 @@ namespace Kimi.Compiler;
 //   fails it. Never fitting (SPEC 3.8) is decided here, at the root: a value of Type Never fits every position (NeverFits); below the
 //   root the Type relation decides.
 // - Inputs: the two Types, the use, and the Type relation (RelationWalk, Binding.TypeRelations.Walk.cs), which relates Never only to itself.
-// - Outputs: the verdict and, for FitsTypeAt and CheckTypeUse, the walk's first failure (ComparisonFailure), which a caller
-//   that records the failure passes on (FailMismatch, RecordMismatch); CheckTypeUse records the obligations of a fit whose structure
+// - Outputs: the verdict and, for every entry a recording reader reads (FitsTypeAt, CheckTypeUse, FitsStructurallyAt,
+//   FitsStructuralPartAt's and SameStructuralPart's out forms), the walk's first failure (ComparisonFailure; none where the walk held a
+//   rested side and failed nowhere else, RelationWalk.Held), which a caller that records the failure passes on (FailMismatch,
+//   RecordMismatch, RestedFit; OE-417); CheckTypeUse records the obligations of a fit whose structure
 //   holds, among them the region conjuncts its comparisons that held left in the row sink (FormComparisonRows).
 // - Invariants: a fit adds no Constraint, reopens no inference and publishes nothing but CheckTypeUse's obligations; nothing below the root fits by Never (a Type holding Never is an ordinary Type). CheckTypeUse walks the relation
 //   once, at its root, and forms its rows from that walk's parts and positions (RelationPart, RelationPosition) in one pass. A relation
@@ -48,8 +50,13 @@ public sealed partial class Binding
 
     // SPEC 15.6.1: the structural part of a fit at the use, with all Origin bindings treated as equal; only its failure is a Type
     // mismatch. The Origin part of a Function Type, a comparison of whole contracts, is still judged here (SPEC 10.7).
-    internal bool FitsStructurallyAt(BoundType actual, BoundType expected, Koto use)
-        => NeverFits(actual) || new RelationWalk(this, this, use, OriginPart.Structural).Fits(actual, expected);
+    internal bool FitsStructurallyAt(BoundType actual, BoundType expected, Koto use, out ComparisonFailure failure)
+    {
+        var walk = new RelationWalk(this, this, use, OriginPart.Structural);
+        var fits = NeverFits(actual) || walk.Fits(actual, expected);
+        failure = fits ? default : walk.Failure;
+        return fits;
+    }
 
     // SPEC 10.1, 10.3, 10.4 step 2, 15.6.1: the one entry of every pre-selection fit (a candidate's result, argument, receiver, its
     // acquisition and adaptation): the structural part alone, every Origin binding equal inside Function Types too, so no Origin relation
@@ -60,12 +67,12 @@ public sealed partial class Binding
     internal bool FitsStructuralPartAt(BoundType actual, BoundType expected, Koto use)
         => NeverFits(actual) || new RelationWalk(this, this, use, OriginPart.Everywhere).Fits(actual, expected);
 
-    // The same fit, with the components down to its failure where it does not hold (ComponentPath; none where it holds).
-    internal bool FitsStructuralPartAt(BoundType actual, BoundType expected, Koto use, out ComponentPath failed)
+    // The same fit, with the walk's failure and the components down to it where it does not hold (ComponentPath; none where it holds).
+    internal bool FitsStructuralPartAt(BoundType actual, BoundType expected, Koto use, out ComparisonFailure failure, out ComponentPath failed)
     {
         var walk = new RelationWalk(this, this, use, OriginPart.Everywhere);
         var fits = NeverFits(actual) || walk.Fits(actual, expected);
-        failed = fits ? default : walk.FailedComponents;
+        (failure, failed) = fits ? default : (walk.Failure, walk.FailedComponents);
         return fits;
     }
 
@@ -73,7 +80,16 @@ public sealed partial class Binding
     // root rule, so it is symmetric. It reads no premise; with no use scope the walk reads `use` only in InactiveOuterOrigin, which then
     // reads an adaptation selector's own scope: a use scope only narrows what it admits, so its absence can only turn "same" into
     // "different" (review N2). A reference-equal pair is Discharged by the walk itself.
-    internal bool SameStructuralPart(BoundType a, BoundType b) => new RelationWalk(this, this, null, OriginPart.Everywhere).Fits(a, b);
+    internal bool SameStructuralPart(BoundType a, BoundType b) => this.SameStructuralPart(a, b, out _);
+
+    // The same identity with the walk's failure where it does not hold, which a reader that records the difference passes on.
+    internal bool SameStructuralPart(BoundType a, BoundType b, out ComparisonFailure failure)
+    {
+        var walk = new RelationWalk(this, this, null, OriginPart.Everywhere);
+        var fits = walk.Fits(a, b);
+        failure = fits ? default : walk.Failure;
+        return fits;
+    }
 
     // SPEC 3.8: an expression of Type Never fits any expected value Type, at the root of a value position only.
     private static bool NeverFits(BoundType actual) => ReferenceEquals(actual, BoundType.Never);

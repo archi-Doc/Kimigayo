@@ -21,12 +21,14 @@ internal sealed class ExplicitAdaptationPlan
 
     // SPEC 13.5.2: the operation is selected by the written target and the operand's Type structure, every Origin set aside
     // (SameStructuralPart); the result's Origins are fitted after selection (Binding.FitsResult). A raw pointer conversion keeps SPEC 5.4's
-    // exact reading (PointerOperation).
-    internal static ConversionBinding Select(Binding binding, BoundType source, BoundType target, bool shorthand = false)
+    // exact reading (PointerOperation). `failure` is the failure of the identity walk that left no operation (OE-417; none where it held a
+    // rested side and failed nowhere else), a Shape where no walk decided it, for the record a None takes (FailMismatch).
+    internal static ConversionBinding Select(Binding binding, BoundType source, BoundType target, out Binding.ComparisonFailure failure, bool shorthand = false)
     {
+        failure = Binding.ComparisonFailure.Shape;
         if (target.IsPointer && shorthand && !ReferenceEquals(source, target))
         {
-            return binding.SameStructuralPart(source, target.Components[0]) ? ConversionBinding.Address : ConversionBinding.None;
+            return binding.SameStructuralPart(source, target.Components[0], out failure) ? ConversionBinding.Address : ConversionBinding.None;
         }
 
         if (target.HandleMode is not null)
@@ -37,13 +39,13 @@ internal sealed class ExplicitAdaptationPlan
                     : binding.SameStructuralPart(source, target) ? ConversionBinding.Identity : ConversionBinding.ObjectUpcast;
             }
 
-            return source.Semantics == SemanticsKind.Owner && binding.SameStructuralPart(source, target.Components[0])
+            return source.Semantics == SemanticsKind.Owner && binding.SameStructuralPart(source, target.Components[0], out failure)
                 ? ConversionBinding.ObjectCreation : ConversionBinding.None;
         }
 
         if (target.SafeReferent is { } referent)
         {
-            return binding.SameStructuralPart(source, referent) ? ConversionBinding.Borrow : ConversionBinding.None;
+            return binding.SameStructuralPart(source, referent, out failure) ? ConversionBinding.Borrow : ConversionBinding.None;
         }
 
         if (target.IsObjectBorrow)
@@ -62,12 +64,7 @@ internal sealed class ExplicitAdaptationPlan
             return PointerOperation(source, target);
         }
 
-        if (binding.SameStructuralPart(source, target))
-        {
-            return ConversionBinding.Identity;
-        }
-
-        return ConversionBinding.None;
+        return binding.SameStructuralPart(source, target, out failure) ? ConversionBinding.Identity : ConversionBinding.None;
     }
 
     // SPEC 13.5.1's raw pointer forms, PointerOperation's domain: a conversion whose operand or target is a raw pointer.

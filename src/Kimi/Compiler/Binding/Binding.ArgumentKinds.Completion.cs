@@ -127,7 +127,7 @@ public sealed partial class Binding
     // not Owned the Constraint record and a receiver that is not Shared a Type mismatch (SPEC 23.1.2).
     private bool ErasePart(Koto part, BoundType actual, BoundType erased)
     {
-        if (!this.ErasesToFunction(part, actual, erased))
+        if (!this.ErasesToFunction(part, actual, erased, out _))
         {
             // Transitional, R7-E5 (D-924; B's E3a-2 ruling): the erasure recorded its failed Origin condition, Owned part or limit at the
             // part (ErasesToFunction), so a mismatch here is that conversion's second record; the part keeps its first failure, as a Fail
@@ -174,7 +174,7 @@ public sealed partial class Binding
         // it, as after a named call's selection (ErasePart). Its erasure is decided once, here, by ErasesToFunction under the use's
         // premises; a failed one keeps its own Type and its published outcome, from which the call's fit records it (RecordMismatch).
         if (typed.Kind is not (BoundTypeKind.Closure or BoundTypeKind.FunctionItem) || parameter.Kind != BoundTypeKind.Function ||
-            !this.ErasesToFunction(part, typed, parameter))
+            !this.ErasesToFunction(part, typed, parameter, out _))
         {
             return typed;
         }

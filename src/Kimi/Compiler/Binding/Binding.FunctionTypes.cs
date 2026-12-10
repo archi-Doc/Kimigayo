@@ -209,11 +209,12 @@ public sealed partial class Binding
     // comparison's region conjuncts: it forms them as the body's rows when the signature fits (FormComparisonRows). An Owned part whose
     // proof read a region with no answer yet (ValueIn's deferral fact, while a body is bound) is no verdict: the erasure's obligation
     // (BindingObligationKind.Owned), judged once the body is bound (JudgeErasedOwned; the owner's O-471 (a)), its other parts judged here.
-    private bool ErasesToFunction(Koto node, BoundType actual, BoundType expected)
+    // `failure` is the failed erasure's for its consumer's record (DecideErasure; OE-417).
+    private bool ErasesToFunction(Koto node, BoundType actual, BoundType expected, out ComparisonFailure failure)
     {
         var unformedMark = this.unformedWrites;
         var rows = this.comparisonRows.Count;
-        var fits = this.ErasureFits(actual, expected, node, this.comparisonRows, out var failure);
+        var fits = this.ErasureFits(actual, expected, node, this.comparisonRows, out var signature);
         if (this.UnformedSince(unformedMark))
         {
             // DECISIONS BU-240 (temporary, PLAN G886): the Item's signature rests on a Type no binding represents (ItemSignatureFits), so the
@@ -225,6 +226,7 @@ public sealed partial class Binding
                 _ = this.RecordErasure(node, BindingFailure.Unsupported, [], unresolved: true);
             }
 
+            failure = ComparisonFailure.Shape;
             return false;
         }
 
@@ -237,15 +239,18 @@ public sealed partial class Binding
             this.DropComparisonRows(rows); // A Function Item's contract (ContractFits) fails after the rows its earlier conditions left.
         }
 
-        return this.DecideErasure(node, actual, expected, fits, failure);
+        return this.DecideErasure(node, actual, expected, fits, signature, out failure);
     }
 
     // SPEC 7.7.4: an erasure's decision from the verdict of its receiver and signature part (`fits`, with the `failure` of a
     // signature that does not fit), and its published outcome. The verdict is ErasesToFunction's own (ErasureFits), or a Function
     // reference's, whose candidate search decided that its bound Item's signature meets the required Type in no case of its split
-    // (BindFunctionReference; DECISIONS BU-240, temporary, PLAN G886), so that decision is not searched a second time.
-    private bool DecideErasure(Koto node, BoundType actual, BoundType expected, bool fits, in ComparisonFailure failure)
+    // (BindFunctionReference; DECISIONS BU-240, temporary, PLAN G886), so that decision is not searched a second time. `published` is
+    // the failure a consumer's record passes on (FailMismatch, RestedFit; OE-417): the signature walk's where the erasure failed at its
+    // signature (the Condition part; none where that walk held a rested side and failed nowhere else), a Shape at every other part.
+    private bool DecideErasure(Koto node, BoundType actual, BoundType expected, bool fits, in ComparisonFailure failure, out ComparisonFailure published)
     {
+        published = default;
         var unformedMark = this.unformedWrites;
         var signature = this.ClosureSignature(actual) ?? this.FunctionItemSignature(actual);
         this.unformedWrites = unformedMark; // An Item that no case of its split fits fails by itself (ItemSignatureFits).
@@ -282,6 +287,7 @@ public sealed partial class Binding
         }
 
         (this.erasureOutcomes ??= new())[(actual, expected)] = new(part, owned);
+        published = part == ErasurePart.Condition && !fits ? failure : ComparisonFailure.Shape;
         if (part == ErasurePart.Condition)
         {
             this.RecordCondition(node, failure);

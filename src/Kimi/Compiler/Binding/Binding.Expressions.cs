@@ -371,7 +371,7 @@ public sealed partial class Binding
             actual = this.BindFunctionItem(node, item, scope);
         }
 
-        if (expected is not null && actual is not null && this.ErasesToFunction(node, actual, expected))
+        if (expected is not null && actual is not null && this.ErasesToFunction(node, actual, expected, out _))
         {
             HirTables.WriteErasedType(node, expected);
             return expected;

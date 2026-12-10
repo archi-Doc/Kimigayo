@@ -268,7 +268,7 @@ public sealed partial class Binding
         foreach (var assignment in this.Cases(conversion))
         {
             var complete = this.CaseType(target, assignment);
-            if (ExplicitAdaptationPlan.Select(this, this.CaseType(source, assignment), complete) == ConversionBinding.None)
+            if (ExplicitAdaptationPlan.Select(this, this.CaseType(source, assignment), complete, out _) == ConversionBinding.None)
             {
                 return false;
             }
@@ -869,18 +869,19 @@ public sealed partial class Binding
         // Semantics (the target is no object handle here) with its verified path. Every other pair is the located Unsupported_Kd: a borrow or
         // object-borrow target a Type names (13.5.6's typed Borrow is the borrow arm's, by syntax), an object-borrow operand, a Semantics
         // parameter that selects no case. A newly verified pair adds a row.
+        var identity = ComparisonFailure.Shape; // The identity walk's failure where it ran (OE-417); a safe reference's differs in Shape.
         switch (source, target)
         {
             // Identity Acquisition of an owning operand's own Type: a Copy Place, a Temporary Value, or the value read of a reference to a
             // read Type (13.5.2, taken above).
-            case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null }, _) when this.SameStructuralPart(source, target):
+            case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null }, _) when this.SameStructuralPart(source, target, out identity):
                 return this.CompleteIdentity(conversion, source, target);
 
             // No defined operation reaches an owned target, a Type error, not an unimplemented form: from another owned Core (only a numeric
             // conversion changes one, so a Core primitive on one side only, or another position or range Type, differs in Shape), from an
             // object handle (its payload only by @follow, 13.5.5) or from a safe reference (a Non-Copy referent is never extracted).
             case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null } or { SafeReferent: not null }, { Semantics: SemanticsKind.Owner }):
-                return this.FailMismatch(conversion, conversion, source, target, ComparisonFailure.Shape);
+                return this.FailMismatch(conversion, conversion, source, target, identity);
 
             default:
                 return this.Fail(conversion, BindingFailure.Unsupported, true);

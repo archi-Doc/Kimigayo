@@ -244,8 +244,8 @@ public sealed partial class Binding
                         // cases meets S (SplitState): the record names the Item, its Note the erasure's part, decided from that
                         // search's verdict (DecideErasure; no second search).
                         this.unformedWrites = signatureMark;
-                        _ = this.DecideErasure(use, candidateItem, required, fits: false, default);
-                        return this.FailMismatch(use, use, candidateItem, required, default);
+                        _ = this.DecideErasure(use, candidateItem, required, fits: false, default, out var erasure);
+                        return this.FailMismatch(use, use, candidateItem, required, erasure);
                     }
 
                     if (candidateSignature is { } actual)
@@ -304,9 +304,9 @@ public sealed partial class Binding
                     return item;
                 }
 
-                if (!this.ErasesToFunction(use, item, required))
+                if (!this.ErasesToFunction(use, item, required, out var erasure))
                 {
-                    return this.FailMismatch(use, use, item, required, default);
+                    return this.FailMismatch(use, use, item, required, erasure);
                 }
 
                 HirTables.WriteErasedType(use, required);
@@ -320,9 +320,9 @@ public sealed partial class Binding
                 return concrete;
             }
 
-            if (!this.ErasesToFunction(use, concrete, required))
+            if (!this.ErasesToFunction(use, concrete, required, out var erased))
             {
-                return this.FailMismatch(use, use, concrete, required, default);
+                return this.FailMismatch(use, use, concrete, required, erased);
             }
 
             HirTables.WriteErasedType(use, required);

@@ -391,7 +391,7 @@ public sealed partial class Binding
             }
 
             var formed = this.FormConstruction(enumeration.Owner, frame, origins);
-            if (!this.FitsType(formed, result) && !this.FitsStructurallyAt(formed, result, use))
+            if (!this.FitsType(formed, result) && !this.FitsStructurallyAt(formed, result, use, out _))
             {
                 return false;
             }
@@ -563,12 +563,11 @@ public sealed partial class Binding
             {
                 // SPEC 15.6.1, 10.8: a construction that fits only structurally fails in its Origin relations, never as a Type mismatch, its
                 // pair layers read at the use's scope; a Function component's failed contract is the construction's contract record, whose
-                // fact its walk gives. Both are the fit's one writer's (FailMismatch: a fit whose walk held a rested side and failed nowhere
-                // else, its failure none, rests, 8.3.3 Limits).
-                if (!this.FitsStructurallyAt(result, expected, use))
+                // fact its walk gives, else the structural walk's failure. Both are the fit's one writer's (FailMismatch: a fit whose walk
+                // held a rested side and failed nowhere else, its failure none, rests, 8.3.3 Limits).
+                if (!this.FitsStructurallyAt(result, expected, use, out var structural))
                 {
-                    var decided = !this.FitsTypeAt(result, expected, use, out var contract) && (contract.IsCondition || contract.Kind == ComparisonFailureKind.None)
-                        ? contract : ComparisonFailure.Shape;
+                    var decided = !this.FitsTypeAt(result, expected, use, out var contract) && contract.IsCondition ? contract : structural;
                     return this.FailMismatch(use, use, result, expected, decided);
                 }
 
@@ -893,7 +892,7 @@ public sealed partial class Binding
                 this.FailAcquisition(use, failed.Kind, source, failed.Object);
             }
 
-            if (!fits && (failure.IsCondition || this.FitsStructurallyAt(adaptedType, type, source)))
+            if (!fits && (failure.IsCondition || this.FitsStructurallyAt(adaptedType, type, source, out _)))
             {
                 this.RecordMismatch(source, source, adaptedType, type, failure);
                 Complete(use, null);
