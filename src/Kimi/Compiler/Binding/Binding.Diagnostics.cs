@@ -421,7 +421,7 @@ public sealed partial class Binding
     private Koto? RestedFit(Koto node, BoundType expected, in ComparisonFailure failure)
     {
         var formed = this.formingBody.IsBody ? this.BodyForm(expected, this.ConstraintScope(node)) : null;
-        return formed is not null && (failure.Kind == ComparisonFailureKind.None || formed.Kind == BoundTypeKind.RestedProjection) ? RestOf(formed) : null;
+        return formed is not null && (FitProof(false, failure) == ConstraintProof.Unknown || formed.Kind == BoundTypeKind.RestedProjection) ? RestOf(formed) : null;
     }
 
     // Keep semantic identities even when their short names agree. Format only at publication, never during Binding. A fit whose
@@ -453,7 +453,7 @@ public sealed partial class Binding
                 : this.RecordComparisonFacts(node, at, walkedActual!, walkedExpected!, failure);
         }
 
-        return this.RecordTypeMismatch(node, at, actual, expected);
+        return this.RecordTypeMismatch(node, at, actual, expected, failure);
     }
 
     // SPEC 15.6.1, 23.1.2 (design-r2 Amendment 1): every fact of a failed comparison whose structure holds, each an Origin record of the

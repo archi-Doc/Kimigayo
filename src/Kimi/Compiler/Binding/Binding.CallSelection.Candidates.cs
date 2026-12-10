@@ -202,6 +202,26 @@ public sealed partial class Binding
     private bool TypedPartFails(ref SlotSolution solution, BoundType type, in ArgumentPart part)
         => this.LeafDisagrees(ref solution, type, part) || !this.FitsOpenLayer(ref solution, type, part);
 
+    // SPEC 8.3.2 Conjunction, 8.3.3 Limits, 23.1.2 (OE-419): a typed part at a parameter that holds a pending projection, which the
+    // passes leave without a walk (ParameterOf: a wildcard), is walked once where the body reads the frame's formation of that
+    // parameter with a rested part (BodyForm, C2's one re-forming), as the part adapts to it (AdaptsAtLayer's form): a part that misfits
+    // on its own (FitProof Refuted) fails case-independently, so the candidate is not applicable; a held one stays a wildcard, which the
+    // selected call rests on (CompleteSelected). The formation writes no unformed mark.
+    private bool RestedPartFails(ref SlotSolution solution, BoundType parameter, in ArgumentPart part)
+    {
+        if (!this.formingBody.IsBody || BoundTypeOf(part) is not { } actual || !this.HoldsPendingProjection(parameter))
+        {
+            return false;
+        }
+
+        var mark = this.unformedWrites;
+        var formed = solution.FrameType(parameter) is { } frameType ? this.BodyForm(frameType, this.ConstraintScope(part.Location)) : null;
+        this.unformedWrites = mark;
+        return formed is { ContainsRested: true } &&
+            this.AdaptInput(part, FixedPattern.Open(formed), actual, solution.Scope, null, solution.DeclaringType, out var adapted, out _, out _, deferAcquisition: true) &&
+            !this.FitsStructuralPartAt(adapted, formed, part.Location, out var failure, out _) && FitProof(false, failure) == ConstraintProof.Refuted;
+    }
+
     // SPEC 7.7.4, 10.5 (C-359 C1): whether a Function Item part whose own signature forms no Type (DECISIONS BU-240) fits no case of its
     // split at the Function Type the frame completes (ErasureSignatureFits); one that some case fits, or whose parameter is still open,
     // rests on the split. Read once every part's evidence is in (TryCandidateCore), so the argument order decides nothing.
@@ -782,6 +802,12 @@ public sealed partial class Binding
             {
                 // DECISIONS BU-240 (C-359 C1): a Function Item part left unknown through its own signature fails where no case fits it.
                 if (solution.Unknown.Contains(i) && this.UnformedItemFails(ref solution, this.ParameterOf(solution.Signature, mapping[i])!, PartAt(call, i)))
+                {
+                    return CandidateApplicability.Inapplicable;
+                }
+
+                // OE-419: a part at a parameter the passes left unwalked fails where it misfits on its own beside a rested part.
+                if (mapping[i] >= 0 && solution.Signature.Parameter(mapping[i]) is { } parameter && this.RestedPartFails(ref solution, parameter, PartAt(call, i)))
                 {
                     return CandidateApplicability.Inapplicable;
                 }

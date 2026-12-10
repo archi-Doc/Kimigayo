@@ -98,6 +98,13 @@ public sealed partial class Binding
         // For Clause, the clause's syntax.
         internal Koto? Clause { get; init; }
 
+        // SPEC 8.3.2 Conjunction, 23.1.2 (OE-418, OE-419): the failing pair, as walked, whose own comparison failed (a part's own shape,
+        // its outer Origin, a Function part's arity); none for a description (Shape) or a position. A record's dependence is read at it
+        // (RecordTypeMismatch), not over parts that did not fail; Same ignores it.
+        internal BoundType? Actual { get; init; }
+
+        internal BoundType? Expected { get; init; }
+
         // Whether it fails a condition of a whole-contract comparison (SPEC 15.6.1): Proof class, one UnprovenOriginContract_Kd at the value.
         internal bool IsCondition => this.Kind is ComparisonFailureKind.Origin or ComparisonFailureKind.WellFormedness or ComparisonFailureKind.Clause or
             ComparisonFailureKind.ResultPremise;
@@ -491,7 +498,7 @@ public sealed partial class Binding
 
             if (sub.Kind == BoundTypeKind.Primitive || sup.Kind == BoundTypeKind.Primitive || !this.SameShape(sub, sup))
             {
-                _ = this.End(instance);
+                _ = this.End(instance, actual, expected);
                 this.components = ComponentPath.AtShape; // The failure is this part's own shape.
                 return false;
             }
@@ -505,7 +512,7 @@ public sealed partial class Binding
 
             if (outer == OuterOriginFit.Mismatch)
             {
-                return this.End(instance);
+                return this.End(instance, actual, expected);
             }
 
             // A parts-keeping walk records the part's own differing Origin positions outside every Callable comparison, as it relates
@@ -690,10 +697,10 @@ public sealed partial class Binding
         }
 
         // A structural failure: the walk's last fact, and it ends the walk at the last part entered (inside a Callable comparison, the
-        // comparison's part), whose failure it is.
-        private bool End(in CallableInstance instance)
+        // comparison's part), whose failure it is, at its failing pair.
+        private bool End(in CallableInstance instance, BoundType actual, BoundType expected)
         {
-            _ = this.Keep(ComparisonFailure.Shape, instance);
+            _ = this.Keep(ComparisonFailure.Shape with { Actual = actual, Expected = expected }, instance);
             this.ended = true;
             return false;
         }
@@ -716,7 +723,7 @@ public sealed partial class Binding
             if (!ReferenceEquals(actualInputs, expectedInputs) &&
                 (actualInputs.Kind != expectedInputs.Kind || actualInputs.Components.Count != expectedInputs.Components.Count))
             {
-                return this.Fail(ComparisonFailure.Shape);
+                return this.Fail(ComparisonFailure.Shape with { Actual = actual, Expected = expected });
             }
 
             var outer = this.part;

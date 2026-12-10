@@ -244,14 +244,16 @@ public sealed partial class Binding
                         // cases meets S (SplitState): the record names the Item, its Note the erasure's part, decided from that
                         // search's verdict (DecideErasure; no second search).
                         this.unformedWrites = signatureMark;
-                        _ = this.DecideErasure(use, candidateItem, required, fits: false, default, out var erasure);
+                        _ = this.DecideErasure(use, candidateItem, required, fits: false, ComparisonFailure.Shape, out var erasure); // Independent.
                         return this.FailMismatch(use, use, candidateItem, required, erasure);
                     }
 
                     if (candidateSignature is { } actual)
                     {
-                        // PLAN G515: the trial's own comparison failure (its row's); no proof runs again to explain it (AGENTS Diagnostics).
-                        var contract = bound && TyCtxt.StorageMatches(required, actual) ? evaluated[0].ReferenceFailure.Contract : ComparisonFailure.Shape;
+                        // PLAN G515: the trial's own comparison failure (its row's); no proof runs again to explain it (AGENTS Diagnostics). A
+                        // structural one keeps its failing pair, at which the record's dependence is read (OE-419).
+                        var trial = evaluated[0].ReferenceFailure.Contract;
+                        var contract = bound && (TyCtxt.StorageMatches(required, actual) || trial.Kind == ComparisonFailureKind.Shape) ? trial : ComparisonFailure.Shape;
                         return contract.IsCondition
                             ? this.RecordOrigin(use, new(null, this.ContractFact(use, contract, use)))
                             : this.FailMismatch(use, use, actual, required, contract);

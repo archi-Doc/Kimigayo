@@ -389,7 +389,7 @@ public sealed partial class Binding
 
         if (!accessor.IsStandard && this.AccessorTypeMismatch(accessor))
         {
-            this.RecordTypeMismatch(syntax!, syntax!, UsedType(accessor)!, accessor.Property.Type!);
+            this.RecordTypeMismatch(syntax!, syntax!, UsedType(accessor)!, accessor.Property.Type!, ComparisonFailure.Shape);
             return ConstraintProof.Error;
         }
 
@@ -450,7 +450,7 @@ public sealed partial class Binding
 
         if (accessor.Kind == PropertyAccessorKind.Set && !ReferenceEquals(accessor.Result, BoundType.Unit))
         {
-            this.RecordTypeMismatch(syntax!, syntax!, accessor.Result!, BoundType.Unit);
+            this.RecordTypeMismatch(syntax!, syntax!, accessor.Result!, BoundType.Unit, ComparisonFailure.Shape);
             return ConstraintProof.Error;
         }
 

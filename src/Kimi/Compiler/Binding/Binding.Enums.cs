@@ -892,16 +892,19 @@ public sealed partial class Binding
                 this.FailAcquisition(use, failed.Kind, source, failed.Object);
             }
 
-            if (!fits && (failure.IsCondition || this.FitsStructurallyAt(adaptedType, type, source, out _)))
+            var structural = default(ComparisonFailure);
+            if (!fits && (failure.IsCondition || this.FitsStructurallyAt(adaptedType, type, source, out structural)))
             {
                 this.RecordMismatch(source, source, adaptedType, type, failure);
                 Complete(use, null);
             }
             else if (!fits)
             {
-                // A Case construction reports its own failure, with its sides (ruling 14). B1 none: a kept acquisition beside a misfit
-                // takes the condition arm above, never this one (the Front's C-439 c3a-c3c), so no record joins TransferRequired_Kd here.
-                this.RecordTypeMismatch(use, use, adaptedType, type);
+                // A Case construction reports its own failure, with its sides (ruling 14), by the fit's one writer at the structural walk's
+                // failure (FailMismatch; OE-419: held where that walk held a rested side and failed nowhere else). B1 none: a kept
+                // acquisition beside a misfit takes the condition arm above, never this one (the Front's C-439 c3a-c3c), so no record
+                // joins TransferRequired_Kd here.
+                this.FailMismatch(use, use, adaptedType, type, structural);
             }
 
             if (!fits || acquisition is not null)
