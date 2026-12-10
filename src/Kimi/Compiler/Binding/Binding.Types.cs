@@ -127,12 +127,13 @@ public sealed partial class Binding
     // rest's form, and BindType publishes it, each reader forming it again in its own query.
     private bool RestedForm(BoundType type, BindingScope scope)
         => this.withheldTypes == this.formingParts && !this.bindingConstraintTypes &&
-            this.ContractType(type, scope) is { ContainsRested: true } formed && !this.PendingOutsideRest(formed);
+            this.ContractType(type, scope) is { ContainsRested: true } formed && !this.PendingOutsideRest(formed, new(ReferenceEqualityComparer.Instance));
 
     // A part of a formed Type pending outside its rested projections (a rested projection's parts are the rest's form, never pending).
-    private bool PendingOutsideRest(BoundType type)
+    // `cleared` holds the parts already walked, each found none: a DAG is walked once per distinct part.
+    private bool PendingOutsideRest(BoundType type, HashSet<BoundType> cleared)
     {
-        if (type.Kind == BoundTypeKind.RestedProjection || !this.PendingAssociatedType(type))
+        if (type.Kind == BoundTypeKind.RestedProjection || !this.PendingAssociatedType(type) || !cleared.Add(type))
         {
             return false;
         }
@@ -144,7 +145,7 @@ public sealed partial class Binding
 
         foreach (var component in (BoundType[])type.Components)
         {
-            if (this.PendingOutsideRest(component))
+            if (this.PendingOutsideRest(component, cleared))
             {
                 return true;
             }

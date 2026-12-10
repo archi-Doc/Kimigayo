@@ -34,12 +34,18 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // CasesOf's interned lists by content: one array per distinct restricted list for this TyCtxt's lifetime.
     private readonly Dictionary<PairCase[], PairCase[]> caseLists = new(CaseListComparer.Instance);
 
+    // Unrested's answers by a Type holding a rested part: a function of interned Types, kept as long as the interning.
+    private readonly Dictionary<BoundType, BoundType> unrested = new(ReferenceEqualityComparer.Instance);
+
     // DECISIONS BU-220: the last id this compilation gave a Type (Intern, Parameter), numbering on from the library's L once its layer is
     // sealed (U4), so every Type of the compilation's level has an id above L.
     private int typeCount = Math.Max(BoundType.StaticCount, library.Layer.TypeCount);
 
     /// <summary>Gets the last id this compilation gave a Type (Binding's freeze reads it as the library's L).</summary>
     internal int TypeCount => this.typeCount;
+
+    /// <summary>Gets the Types Unrested rebuilt past its memo (TypeDagScalingTest).</summary>
+    internal int UnrestedWork { get; private set; }
 
     // CasesOf's scratch, before interning (caseLists).
     private PairCase[] caseScratch = [];
@@ -456,6 +462,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // A rested projection lives only between ContractType's answer and that query's consumer: its four publishers read it through here
     // (Binding's NormalizedProjection, the node publisher BindNode, ResolveAssociated's kept evidence and InstantiatedContract), and the HIR
     // publisher's Broken check is the one validator that no published Type holds one.
+    // Each Type holding a rested part is rebuilt once (unrested, counted by UnrestedWork), so a DAG is walked once per distinct part.
     internal BoundType Unrested(BoundType type)
     {
         if (!type.ContainsRested)
@@ -468,13 +475,21 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             return type.Components[0];
         }
 
+        if (this.unrested.TryGetValue(type, out var bare))
+        {
+            return bare;
+        }
+
+        this.UnrestedWork++;
         var components = new BoundType[type.Components.Count];
         for (var i = 0; i < components.Length; i++)
         {
             components[i] = this.Unrested(type.Components[i]);
         }
 
-        return this.Rebuild(type, components, type.Origin, (BoundOrigin[])type.OriginArguments);
+        bare = this.Rebuild(type, components, type.Origin, (BoundOrigin[])type.OriginArguments);
+        this.unrested[type] = bare;
+        return bare;
     }
 
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): the length atom of length slot `slot` of the candidate at owner level `level`.
