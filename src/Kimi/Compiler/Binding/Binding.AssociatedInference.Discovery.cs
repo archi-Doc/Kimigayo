@@ -35,9 +35,10 @@ namespace Kimi.Compiler;
 //   generic definition's parameter names no definition: its argument's definitions are in the subject's row closure (D2-B1). A batch's
 //   reads are those of the (row, part) set it reads (its members, its scope chain's and the named Contracts' clauses, its root paths'
 //   conditions), whoever walked the part first, and its SCC's reader, whose closure holds what its row's other parts name. A node's
-//   Reach holds the row closure of its operands' declarations; a hole's, its Type's; an eligibility entry's, its heir's (an entry-less
-//   verification reads only published facts; a path's stored bindings are published when the pass's requests end, so inside a request
-//   CheckConformance reads a missing one as undecided). The walks keep their work on the batches' lists and this owner's stack (no host
+//   Reach holds the row closure of its operands' declarations; a hole's, its Type's; an eligibility entry's, its heir's (before the pass's
+//   inferred bindings are stored, an entry-less eligibility is Unknown and pending, never verified: CheckConformance's inherited arm; a
+//   path's stored bindings are published when the pass's requests end, so inside a request CheckConformance reads a missing one as
+//   undecided). The walks keep their work on the batches' lists and this owner's stack (no host
 //   recursion per definition: a chain of 10,000 definitions is 10,000 steps).
 // - Prohibitions: no read of an inferred value (an entry's walk substitutes, never normalizes); no state but the nodes' discovery fields
 //   and the lists below, reset here each pass.
@@ -343,17 +344,12 @@ public sealed partial class Binding
     // ProvenWitnesses, EligibilityUnpublished and HoldsInferenceLimit; its entry in the open request has RequestIndex >= 0).
     private HeldEntry? HeldEntryOf(in HeldFactKey fact) => this.heldEntryIndex.TryGetValue(fact, out var entry) ? entry : null;
 
-    // Whether an inherited path's eligibility is not final (O-639 (e) A1e; HeadMatch's `pending`): before this pass's discovery made its
-    // entries (as HeldAgreement's readiness), or its entry unpublished (held in its request, or before its component ran). An entry-less
-    // path's verification reads only published facts, so its answer is final.
+    // Whether an inherited path's eligibility is not final (O-639 (e) A1e, A4-2; HeadMatch's `pending`): before the pass's inferred bindings
+    // are stored (inferredBindingsStored, the fact CheckConformance's inherited arm reads: until it an eligibility is its entry's state or,
+    // with no entry, Unknown and pending, never verified), or its entry unpublished (held in its request, or before its component ran).
+    // After the store an entry-less path's verification reads stored bindings, so its answer is final.
     private bool EligibilityUnpublished(BoundConformancePath path)
-        => !this.associatedInferenceReady || this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { Published: false };
-
-    // Whether an inherited path's eligibility answer holds for its call only (O-639 (e) A4-2; HeadMatch's, the kept outer selections' rule):
-    // Unknown with no entry (a verification re-entered or still open in this frame), which a read in another frame may decide. A decided
-    // answer, or an entry's, is the pass's.
-    private bool EligibilityForCall(BoundConformancePath path, ConstraintProof eligibility)
-        => eligibility == ConstraintProof.Unknown && this.HeldEntryOf(HeldFactKey.Eligibility(path)) is null;
+        => !this.inferredBindingsStored || this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { Published: false };
 
     // A range entry's Reads (O-639 (e) A1c, A1b, A2; Reach r2.0, r2.1, A3; DECISIONS R7-M271): one way, the closure of its judge's table:
     // the reader of each Hole SCC its table's rows lie in (OperandRows), and per key of an agreement's paths, an inherited one's through its
@@ -1840,19 +1836,13 @@ public sealed partial class Binding
     // being the run itself, a binding of its definition; such a read answers pending whatever the outer hold, so the state's key keeps it
     // out); a definition's run (publication) reads under the definition's hold. Elsewhere the read is a node the reader's Reads reach (an
     // earlier component, published). Outside every evaluation nothing is checked (a certain read: published, or held, W7). A read outside
-    // is a broken contract of the key or of the components' order: InternalInvariant_Kd, never a count. O-639 (e) A1e: inside an
-    // inherited verification with no eligibility entry in the open request (certainEligibility), a read of the open component (a binding
-    // or a held entry) is a missed entry (the name closure failed): loud in every evaluation, the reader's own included.
+    // is a broken contract of the key or of the components' order: InternalInvariant_Kd, never a count. (An inherited path is verified in
+    // the certain view only after the pass's inferred bindings are stored, when no request is open: CheckConformance's inherited arm.)
     private void ValidateInferenceRead(InferenceNode read, int index)
     {
         if (this.inferenceOpen.Node is not { } reader)
         {
             return;
-        }
-
-        if (this.certainEligibility > 0 && this.inferenceRequest >= 0 && read.Component == this.inferenceRequest)
-        {
-            throw new InvalidOperationException($"An inherited path verified without an eligibility entry reads `{read.Type.Name}` in its request (InternalInvariant; O-639 (e) A1e).");
         }
 
         var owner = this.inferenceOpen.Owner;

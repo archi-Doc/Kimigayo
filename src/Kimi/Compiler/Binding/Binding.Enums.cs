@@ -563,16 +563,16 @@ public sealed partial class Binding
             {
                 // SPEC 15.6.1, 10.8: a construction that fits only structurally fails in its Origin relations, never as a Type mismatch, its
                 // pair layers read at the use's scope; a Function component's failed contract is the construction's contract record, whose
-                // fact its walk gives (RecordMismatch).
+                // fact its walk gives. Both are the fit's one writer's (FailMismatch: a fit over a rested expected Type rests, 8.3.3 Limits).
                 if (!this.FitsStructurallyAt(result, expected, use))
                 {
-                    return !this.FitsTypeAt(result, expected, use, out var contract) && contract.IsCondition
-                        ? this.RecordMismatch(use, use, result, expected, contract) : this.RecordTypeMismatch(use, use, result, expected);
+                    var decided = !this.FitsTypeAt(result, expected, use, out var contract) && contract.IsCondition ? contract : ComparisonFailure.Shape;
+                    return this.FailMismatch(use, use, result, expected, decided);
                 }
 
                 if (!this.FitsValueAt(result, expected, use, use, out var failure))
                 {
-                    return this.RecordMismatch(use, use, result, expected, failure);
+                    return this.FailMismatch(use, use, result, expected, failure);
                 }
             }
 

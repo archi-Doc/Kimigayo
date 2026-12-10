@@ -599,14 +599,15 @@ public sealed partial class Binding
                 // Shortened Reborrow is recorded beside it, its fit judged.
                 if (!this.JudgeSelectedInput(at, operations[i].Kind, parameter.Semantics, operations[i].SourceType, operations[i].AdaptedType) && !this.CheckTypeUse(instantiated[i], parameter, at, OriginVariance.Covariant, out var failure))
                 {
+                    // A misfit over a rested parameter is the one rule's (FailMismatch: RestedFit, its rest at the argument).
                     var erasure = instantiated[i] is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } && parameter.Kind == BoundTypeKind.Function;
-                    if (failure.Kind == ComparisonFailureKind.Shape && !erasure)
+                    if (failure.Kind == ComparisonFailureKind.Shape && !erasure && this.RestedFit(at, parameter) is null)
                     {
                         this.Fail(call, BindingFailure.NoApplicableCandidate); // Fail, not Record: the method's Transitional (R7-E5).
                     }
                     else
                     {
-                        this.RecordMismatch(at, at, instantiated[i], parameter, failure);
+                        this.FailMismatch(at, at, instantiated[i], parameter, failure);
                         failedFit ??= at;
                     }
 

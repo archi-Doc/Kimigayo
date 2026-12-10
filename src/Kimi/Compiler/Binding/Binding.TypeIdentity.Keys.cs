@@ -42,7 +42,12 @@ public sealed partial class Binding
         c = c != 0 ? c : x.Length.CompareTo(y.Length);
         return c != 0 ? c : string.CompareOrdinal(x.Name, y.Name);
 
-        static int Depth(BoundType type) => type.Kind == BoundTypeKind.AssociatedProjection ? 1 + Depth(type.Components[0]) : 0;
+        static int Depth(BoundType type) => type.Kind switch
+        {
+            BoundTypeKind.AssociatedProjection => 1 + Depth(type.Components[0]),
+            BoundTypeKind.RestedProjection => Depth(type.Components[0]), // ranks where its projection ranks (O-690 (a))
+            _ => 0,
+        };
         static int OriginOrder(BoundOrigin? a, BoundOrigin? b) => a is null || b is null ? (b is null).CompareTo(a is null) : CompareOrigins(a, b);
     }
 

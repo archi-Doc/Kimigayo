@@ -215,7 +215,7 @@ public sealed partial class Binding
                 return new(own && !sameGenerics ? AcquisitionModes.ByValue : AcquisitionModes.All, ParameterKey.Any, type);
             case BoundTypeKind.TargetProjection:
                 return new(AcquisitionModes.ByValue, ParameterKey.Any, type);
-            case BoundTypeKind.AssociatedProjection:
+            case BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection: // a rested form stands for its projection (O-690 (a))
                 return new(AcquisitionModes.All, ParameterKey.Any, type);
             case BoundTypeKind.SemanticsApplication:
                 return new(ModesOf(type.Symbol?.WholeType is { } whole ? this.PairSlotAdmitted(whole, function) : SemanticsMask.All), ParameterKey.Either, type.Components[0]);

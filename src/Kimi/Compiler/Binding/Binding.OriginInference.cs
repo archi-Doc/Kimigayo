@@ -126,12 +126,12 @@ public sealed partial class Binding
             return;
         }
 
-        // SPEC 15.3.6, 8.6.3 (R7-C2e2 e2-5b): in a comparison, a held pair (HeldPair; the pattern is the implementation's side) gives no
-        // bound, since no evidence decides that part's Type yet: it is skipped and counted in the held sink (heldPairs), whose reader reads a
-        // failed solve as Unknown; a side the evidence determines gives its image's bounds.
-        if (this.HeldPair(pattern, actual, inference.Comparison, site, out var patternImage, out var actualImage))
+        // SPEC 15.3.6, 8.6.3 (R7-C2e2 e2-5b): in a comparison, a side the evidence determines (HeldPair's images; the pattern is the
+        // implementation's side) gives its image's bounds; a held pair (HeldPair: a side no evidence decides) gives none and is counted in
+        // the held sink (heldPairs), whose reader reads a failed solve as Unknown.
+        this.HeldPair(pattern, actual, inference.Comparison, site, out var patternImage, out var actualImage, out var held);
+        if (held)
         {
-            this.heldPairs++;
             return;
         }
 

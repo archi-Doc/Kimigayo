@@ -409,7 +409,9 @@ public partial class TypeDagScalingTest
     // `T.(C).X` at `T is B^n<L>` is i32 by n nested reads (SPEC 8.2.3 Projections, 8.8.2; valid, n below PremiseClosureLimit). The program
     // writes no projection fact, so BindingGrounds grounds nothing: the reads come from ContractTypeCore's arm on the signature's `T.(C).X`
     // and from the premises' formation judgments (each level's `… is C` proves its condition). Each (projection, member) is read once per
-    // read in progress, so the program reads each level once: n reads in all (8 at n = 8, 16 at n = 16), under 4 times per doubling.
+    // read in progress. ProjectionSpecification's route (O-639 (e) A4-2) asks each level again from every reader, and no gate answer is
+    // kept across gate calls, so the reads are quartic: 45 at n = 4, 414 at n = 8, 4,556 at n = 16, under 16 times per doubling (the
+    // owner's O-689 (12-10): the keep store is deleted and this bound restated from 4 times).
     // Reads repeated at every level (each read's instances read again in its caller's range) cost about 2^(n + 1). w8 >= 8: a program no
     // gate reaches would pass 0 <= 0.
     [Fact]
@@ -417,7 +419,7 @@ public partial class TypeDagScalingTest
     {
         var (w8, w16) = (Work(8), Work(16));
         Assert.True(w8 >= 8, $"{w8} at 8: no gate read the chain");
-        Assert.True(w16 <= 4 * w8, $"{w8} at 8, {w16} at 16");
+        Assert.True(w16 <= 16 * w8, $"{w8} at 8, {w16} at 16");
 
         static int Work(int n)
         {
@@ -477,15 +479,16 @@ public partial class TypeDagScalingTest
     // TypeHeightLimitTest's r2-in form (`struct E<T>`, `T is Dn<i32>.Item`; valid), as written: 1151 gate calls at n = 4 (518 of them the
     // Member arm's; r3-in's form 19.7M, nearly all the Member arm's), past 60 s at n = 6; as formed: 27 at n = 4 to 10 (none the Member
     // arm's; r3-in's 55, 39 of them). Fail-first: with HeadBinding as the selection's ground (c2 before the cure) this row read 1151 at
-    // 4 and failed in 2.2 s. At most 16n gate calls, checked at 4 before 8 runs; at least one at 4, since a program no gate reaches would
-    // pass 0 <= 64.
+    // 4 and failed in 2.2 s. At most 16n + 16 gate calls (the owner's O-689 (12-10): with ProjectionSpecification's route, O-639 (e) A4-2,
+    // and no gate answer kept across gate calls, 80 at n = 4 and 112 at n = 8; restated from 16n), checked at 4 before 8 runs; at least
+    // one at 4, since a program no gate reaches would pass 0 <= 80.
     [Fact]
     public void GateCallsOnADoublingProgramGrowAtMostLinearlyInItsDepth()
     {
         var four = GateCalls(4);
-        Assert.True(four is >= 1 and <= 16 * 4, $"{four} at 4");
+        Assert.True(four is >= 1 and <= (16 * 4) + 16, $"{four} at 4");
         var eight = GateCalls(8);
-        Assert.True(eight <= 16 * 8, $"{four} at 4, {eight} at 8");
+        Assert.True(eight <= (16 * 8) + 16, $"{four} at 4, {eight} at 8");
 
         static int GateCalls(int n)
         {

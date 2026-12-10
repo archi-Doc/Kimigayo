@@ -459,9 +459,10 @@ public sealed partial class Binding
     private bool UnappliedFamily(Koto declaration, bool applyingOrigins) => !applyingOrigins && this.AssociatedParameters(declaration).Length != 0;
 
     // A projection is normalized through the available Constraints, except while Constraint Types are bound or before the
-    // Origin arguments that the caller applies.
+    // Origin arguments that the caller applies. The written Type it publishes holds no rested projection (TyCtxt.Unrested; the owner's
+    // O-690 (a)): a declaration keeps the projection as written, and each reader forms it again in its own query.
     private BoundType NormalizedProjection(BoundType projection, BindingScope scope, bool applyingOrigins)
-        => this.bindingConstraintTypes || applyingOrigins ? projection : this.ContractType(projection, scope);
+        => this.bindingConstraintTypes || applyingOrigins ? projection : this.types.Unrested(this.ContractType(projection, scope));
 
     // One associated search (SearchAssociated): the match, its declaring reference, a second distinct match (a use's search's,
     // SearchAssociatedUse), the match's conformance and the classes its premise rows were read in.
@@ -1215,7 +1216,7 @@ public sealed partial class Binding
                 {
                     // R7-C4 (SPEC 8.5.5, 8.3.3): a binding of the component under request is its answer under the reading run's hold, a
                     // Type only when determined there; inside a run every answer is Provisional (AssociatedEvidencePending). Undecided
-                    // never reads the hold (CC-57 item 3, CC-64: Held is HeldPair's).
+                    // never reads the hold here (CC-57 item 3, CC-64); the route reads the projection's resting (O-639 (e) A4).
                     return Answer(this.HeldValue(binding, this.inferenceOpen.Hold) is { State: HeldState.Type } held ? held.Type : null, pending, false);
                 }
 
@@ -1250,7 +1251,8 @@ public sealed partial class Binding
                 var evidence = this.InferredEvidence(binding, batch, out var noImage);
                 if (unkeyed == this.unkeyedReads)
                 {
-                    binding.Evidence = (evidence, scoped == this.evidenceReads ? 0 : this.evidenceQuery, this.capabilityEpoch);
+                    // Kept for other scopes and views, so published with no rested projection (TyCtxt.Unrested; the owner's O-690 (a)).
+                    binding.Evidence = (evidence is null ? null : this.types.Unrested(evidence), scoped == this.evidenceReads ? 0 : this.evidenceQuery, this.capabilityEpoch);
                 }
 
                 return Answer(evidence, noImage, noImage);

@@ -552,7 +552,7 @@ public sealed partial class Binding
         {
             var substituted = met;
             var bound = reference is null ? type : this.SubstituteContractReference(type, reference, out substituted);
-            var (image, formed, _) = this.ContractTypeAnswer(bound, scope, self, normalize);
+            var (image, formed) = this.ContractTypeAnswer(bound, scope, self, normalize);
             met = Meet(met, Meet(substituted, formed));
             return image;
         }

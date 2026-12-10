@@ -828,6 +828,47 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) A4-2; DECISIONS R7-M275): whether `node` holds a reached implementation limit (HoldsLimit) or
+    // rests on one through failures resting on it: the limit half of RestsOnRecoveryOrLimit's walk (a recovery is no limit), over the same
+    // prerequisite storage, which it leaves empty. Read where a verdict that is a limit's dependent is no failure of its own: an inherited
+    // path's limited eligibility (LimitedEligibility) and a declaration's projection input (DeclarationInputProof).
+    private bool RestsOnLimit(Koto node)
+    {
+        if (this.HoldsLimit(node))
+        {
+            return true;
+        }
+
+        var pending = this.prerequisitePending;
+        if (!this.PushPrerequisites(node, this.UnresolvedPart(node), pending))
+        {
+            return false;
+        }
+
+        var visits = this.prerequisiteVisits;
+        visits.Add(node);
+        var found = false;
+        while (pending.TryPop(out var cause))
+        {
+            if (!visits.Add(cause))
+            {
+                continue;
+            }
+
+            if (this.HoldsLimit(cause))
+            {
+                found = true;
+                pending.Clear();
+                break;
+            }
+
+            this.PushPrerequisites(cause, this.UnresolvedPart(cause), pending);
+        }
+
+        visits.Clear();
+        return found;
+    }
+
     // A consulted operand can resolve after it was consulted, such as a callee completed by overload selection; only
     // operands still unresolved when Binding ends are prerequisites. The part is read as FirstRest, the other rests by IsUnresolvedRest.
     private bool HasUnresolvedPrerequisite(Koto node)

@@ -426,6 +426,22 @@ public sealed partial class Binding
             return false;
         }
 
+        // SPEC 8.3.3 Limits, 23.1.2 (RestValue): a part the selection left without an operation (Unknown, UnformedPart) at a parameter
+        // whose body form rests on a reached limit failed its fit only over that rested side: it rests on the limit's record, and the
+        // call, which reads it, rests on it.
+        var operations = evaluation.OperationsOf(winner);
+        var parameters = evaluation.MappingOf(winner);
+        for (var i = 0; i < PartCount(call); i++)
+        {
+            if (operations[i].Source is null && parameters[i] >= 0 && PartAt(call, i).Node is { } part &&
+                evaluation.Evaluated[winner].Signature.Parameter(parameters[i]) is { } parameter && this.RestedFit(call, parameter) is { } rest)
+            {
+                this.RestValue(part, rest);
+                this.CompleteDependent(call, part);
+                return false;
+            }
+        }
+
         if (evaluation.Evaluated[winner].State != CandidateApplicability.Waiting)
         {
             return true;

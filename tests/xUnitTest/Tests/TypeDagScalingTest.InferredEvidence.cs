@@ -14,6 +14,9 @@ public partial class TypeDagScalingTest
     // (InferredEvidence); the two positions' images, distinct diamonds, join (JoinEvidence). Invalid by SPEC 8.6.3's example (the result
     // compatibility normalizes `Box<S>.(K).X` through `T is C`, which rests on `S is C`) and accepted as dev, G629's: the row reads only the
     // work, never the verdict. The relation's walks (RelationVisitWork) relate each distinct pair once (DECISIONS BU-19, fittingParts).
+    // O-639 (e) A4-2 (DECISIONS R7-M275; design-a4-2 §2.2): the route reaches no relation walk in that program (its walks came through
+    // PathConditions' InstanceFormation and HeldPair's held arm, which A4-2 deletes), so the relation's witness is a result fit through
+    // inferred bindings (Inferred: each G(k)'s `D.Y` inferred from its `y`, a diamond of 2^N paths; valid, every leaf i32): 6N + 8 steps.
     [Fact]
     public void AnInferredBindingsWalksTakeEachDistinctPartOnce()
     {
@@ -23,9 +26,17 @@ public partial class TypeDagScalingTest
 
         static (int Evidence, long Relation) Work(int n)
         {
-            var binding = MinimalEmissionTest.Analyze(HeldHalves(n) + "public func main() -> ()\n    return\n").Binding;
-            return (binding.InferredEvidenceWork, binding.RelationVisitWork);
+            var evidence = MinimalEmissionTest.Analyze(HeldHalves(n) + "public func main() -> ()\n    return\n").Binding.InferredEvidenceWork;
+            var c = MinimalEmissionTest.Analyze(Inferred(n));
+            Assert.Empty(CompilationTestHelper.BindingErrors(c));
+            return (evidence, c.Binding.RelationVisitWork);
         }
+
+        static string Inferred(int n)
+            => "contract D\n    associate Y\n    func y(self: ref/Self) -> Self.Y\nstruct P<A, B>\n    var a: A\n    var b: B\n" +
+                "struct G0<T>\n    Self is D\n    public func y(self: ref/Self) -> T => $abort(\"y\")\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static k => $"struct G{k}<T>\n    Self is D\n    public func y(self: ref/Self) -> P<G{k - 1}<T>.(D).Y, G{k - 1}<T>.(D).Y> => $abort(\"y\")\n")) +
+                $"func u(p: G{n}<i32>.(D).Y) -> G{n}<i32>.(D).Y => p@move\npublic func main() => ()\n";
 
         static string HeldHalves(int n)
             => "contract M\ncontract K\n    associate X\ncontract D\n    associate Y\ncontract C\n    associate Item is M\n" +

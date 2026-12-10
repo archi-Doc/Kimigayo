@@ -327,12 +327,15 @@ public sealed partial class Binding
         }
     }
 
+    // A projection with no Type stays itself while it is Pending, and where its outcome rests on a reached limit's record (SPEC 8.3.3
+    // Limits, 23.1.2; O-639 (e) A4-2, the owner's O-690 (a)): the storage is not Rejected by a resource failure, so a reader of the part
+    // (a capability's derivation, a bridge) forms it in its own query, where it rests on that record and its judgment with it.
     private BoundType? CompletedProjection(BoundType projection, Koto declaration)
     {
         var outcome = this.ProjectionSpecification(projection, this.scopes[declaration], declaration);
         if (outcome.Type is not { } specified)
         {
-            return outcome.Pending ? projection : null;
+            return outcome.Pending || (outcome.Rest is { } rest && this.ResourceFailed(rest)) ? projection : null;
         }
 
         if (outcome.Subject is not { } subject)

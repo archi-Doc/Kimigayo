@@ -21,9 +21,11 @@ namespace Kimi.Compiler;
 //   from which its reader forms its rows without walking again (DECISIONS R7-M234). A walk with a row sink appends to it each region
 //   conjunct its comparisons left as rows (LeavesBodyRows); the reader that set the sink forms or drops them, so "holds" there is
 //   conditional on them.
-//   Under a comparison's scope (CallableInstance.Scope) a pair with a held side (EvidenceProjection) holds, binds nothing and is counted
-//   in the held sink (heldPairs), so "holds" there is Unknown for the comparison's readers, which read the sink against their mark; a side
-//   the evidence determines is related as its image.
+//   Under a comparison's scope (CallableInstance.Scope) a side the evidence determines (EvidenceProjection) is related as its image, and
+//   a pair with a side no evidence decides (HeldPair's held side: an Undecided projection, or a projection rested on a reached limit's
+//   record, whose record joins the proof's limit) holds and binds nothing, never Refuted (SPEC 8.2.3 Refuted, 8.3.3 Limits, 23.1.2;
+//   O-639 (e) A4-2), and is counted in the held sink (heldPairs), so "holds" there is Unknown for the comparison's readers, which read
+//   the sink against their mark; every other pair is judged on its own.
 // - Invariants: one order of the parts: the outer Origin, the Origin arguments, then the components; within a Callable comparison its
 //   inputs, its result, then the implementation's own well-formedness. A Callable comparison stops at its first failure, which is its
 //   one fact (SPEC 15.6.1); outside every comparison a recording root's walk goes on past an Origin position's or a Function
@@ -200,13 +202,14 @@ public sealed partial class Binding
     // Origin-free Types the current root walk found holding, by the relation's pair and invariance (as enteredParts), with the Callable
     // comparison it related them under
     // (the visit's further input, TypeMemo's contract), one query per root walk (Intake). A repeat under the same comparison holds as the
-    // first did and adds nothing: without an Origin it fits no Origin and appends no fact or row; a held pair's count already grew
+    // first did and adds nothing: without an Origin it fits no Origin and appends no fact or row; a held side's count already grew
     // (heldPairs, read only against an earlier mark) and an open slot's mark is already set (MetOpenSlot); a failing pair is not kept.
     private readonly TypeMemo<(BoundType Sub, BoundType Sup, bool Invariant), CallableInstance> fittingParts = new();
 
-    // SPEC 8.6.3, 8.3.1, 15.3.6 (R7-C2e2 e2-5b, design R2.2 and R2.10 N1): the held sink, the count of pairs a comparison's relations held
-    // because a side is a held projection (Relate's and CollectOriginInference's arms): such a pair neither holds nor fails, so a reader
-    // marks the count before its judgments and reads a verdict that may rest on one (`heldPairs != mark`) as Unknown. Only grows.
+    // SPEC 8.6.3, 8.3.1, 15.3.6 (R7-C2e2 e2-5b, design R2.2 and R2.10 N1; O-639 (e) A4-2): the held sink, the count of sides R9 held
+    // (HeldSide, its one writer: an Undecided projection, or a rested projection, in a comparison's relations or identification): such a
+    // pair neither holds nor fails, so a comparison's reader marks the count before its judgments and reads a verdict that may rest on
+    // one (`heldPairs != mark`, RestsOnHeld) as Unknown. Only grows.
     private int heldPairs;
 
     // The pairs the relation's walks related in the latest pass: one per Relate entry, none for a repeat its tables answer (fittingParts,
@@ -448,10 +451,10 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (this.owner.HeldPair(sub, sup, instance, this.Site, out var subImage, out var supImage))
+            this.owner.HeldPair(sub, sup, instance, this.Site, out var subImage, out var supImage, out var held);
+            if (held)
             {
-                this.owner.heldPairs++; // A held part holds and binds nothing; the comparison's reader reads the held sink (heldPairs).
-                return true;
+                return true; // A side no evidence decides (HeldSide): the pair holds and binds nothing; a limit's record joins the proof's limit.
             }
 
             if (subImage is not null || supImage is not null)

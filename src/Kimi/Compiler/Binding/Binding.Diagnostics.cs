@@ -370,12 +370,47 @@ public sealed partial class Binding
     /// <summary>Fails a node whose value does not have the Type its use expects, recording both Types as evidence.</summary>
     /// <param name="node">The node whose check failed.</param>
     /// <param name="at">The smallest syntax that shows the mismatch, such as the value.</param>
-    /// <param name="actual">The value's Type.</param>
+    /// <param name="actual">The value's Type, or a literal's form.</param>
     /// <param name="expected">The expected Type.</param>
     /// <param name="failure">The failure of the comparison that decided, or <see cref="ComparisonFailure.Shape"/> for a description.</param>
     /// <returns><see langword="null"/>.</returns>
-    private BoundType? FailMismatch(Koto node, Koto at, BoundType actual, BoundType expected, in ComparisonFailure failure)
-        => this.RecordMismatch(node, at, actual, expected, failure);
+    /// <remarks>A fit that rests (<see cref="RestedFit"/>) records nothing: the value <paramref name="at"/>, the record's place, is that
+    /// record's dependent with the sources it delivers (<see cref="RestValue"/>; a late rest, rule W). The one writer of a value's fit at
+    /// its expected Type, the literals' and a Case construction's included.</remarks>
+    private BoundType? FailMismatch(Koto node, Koto at, MismatchSide actual, BoundType expected, in ComparisonFailure failure)
+        => this.RestedFit(node, expected) is { } rest ? this.RestValue(at, rest) : this.RecordMismatch(node, at, actual, expected, failure);
+
+    // SPEC 8.3.3 Limits, 23.1.2: where a fit over a rested side lands, read by every route that judges one (FailMismatch, the selected
+    // call's part, CompleteSelected): the value that failed rests on the limit's record, and so does every value it delivers (the
+    // operand of a delivering form, DeliveredOperand; a join's result-context sources), which MIR's delivery reads; the outer first, so
+    // an inner value's rest stops below it.
+    private BoundType? RestValue(Koto value, Koto rest)
+    {
+        this.CompleteDependent(value, rest);
+        if (DeliveredOperand(value) is { } operand)
+        {
+            this.RestValue(operand, rest);
+        }
+        else if (DeliversResult(value) && this.resultContexts.TryGetValue(value, out var context))
+        {
+            for (var i = 0; i < context.Sources.Count; i++)
+            {
+                if (!ReferenceEquals(context.Sources[i], BoundType.Never) && context.SourceNodes[i] is { } source)
+                {
+                    this.RestValue(source, rest);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // SPEC 8.3.3 Limits, 23.1.2 (R1 at the value; the owner's O-690 (a)): the one rule of a failed fit over a limited input. In a body, a
+    // failed fit whose expected Type, formed in the body's view (BodyForm), holds a projection rested on a reached limit's record (RestOf)
+    // read that record, so it rests on it and records nothing. Read by every fit's record writer: FailMismatch and a try's error fit
+    // (CheckErrorFit, whose rest is beside the try, as its record would be).
+    private Koto? RestedFit(Koto node, BoundType expected)
+        => this.formingBody.IsBody ? RestOf(this.BodyForm(expected, this.ConstraintScope(node))) : null;
 
     // Keep semantic identities even when their short names agree. Format only at publication, never during Binding. A fit whose
     // structural part holds failed only in its Origin part, which is an Origin relation, never a Type mismatch (SPEC 15.6.1).

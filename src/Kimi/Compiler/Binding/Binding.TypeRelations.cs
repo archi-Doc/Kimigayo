@@ -165,7 +165,7 @@ public sealed partial class Binding
     }
 
     // R7-C2e2 e2-5b (SPEC 8.6.3, 8.3.1): a judgment's verdict as its reader reads it against the held sink: Unknown when a relation the
-    // judgment read held a pair since `mark` (heldPairs grew: the verdict may rest on a part no evidence decides yet), else `verdict`.
+    // judgment read held a side since `mark` (heldPairs grew: the verdict may rest on a part no evidence decides yet), else `verdict`.
     private ConstraintProof RestsOnHeld(int mark, ConstraintProof verdict) => this.heldPairs != mark ? ConstraintProof.Unknown : verdict;
 
     // The required signature an implementation's is compared against (CompatibleResult): the required one, its result replaced.

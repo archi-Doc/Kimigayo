@@ -259,7 +259,11 @@ public sealed partial class Binding
         // The caller consulted this node: its failure becomes the caller's prerequisite (SPEC 23.1.2), its rest below an open position
         // none (RestsBelowOpenPosition).
         var parent = this.BeginConsultation(node);
-        var type = this.HeightChecked(node, this.BindAndAdaptNode(node, scope, expected));
+        var adapted = this.BindAndAdaptNode(node, scope, expected);
+
+        // The node publisher: a node's Type, and every declaration Type inferred from it, holds no rested projection (TyCtxt.Unrested;
+        // the owner's O-690 (a)). In a body every node whose Type holds one has already rested on its record (BindAndAdaptNode).
+        var type = this.HeightChecked(node, adapted is null ? null : this.types.Unrested(adapted));
 
         // SPEC 23.1.2 (E3e Revision 2): a decision that read a written Type whose occurrence's judgment fails rests on it where it
         // is made, so its readers, bound after it, rest by their own binding; a decision deferred without a Type too (ruling 18 P1: a
@@ -285,9 +289,15 @@ public sealed partial class Binding
         // DECISIONS BU-240 (temporary with BoundTypeKind.Open): an anonymous function reads the marks of its expected signature (BindClosure)
         // and is then adapted at the unmarked one, the erasure's signature having been judged case by case.
         var closure = KotoHelper.UnwrapParentheses(node) is FunctionKoto { IsAnonymous: true };
+        var formed = expected;
         if (expected is not null)
         {
-            expected = this.ClassForm(expected, scope, out _); // SPEC 8.2.3: the binding input's form (a literal at T under `T is i32` is i32)
+            formed = this.ClassForm(this.BodyForm(expected, scope), scope, out _); // SPEC 8.2.3: the binding input's form (a literal at T under `T is i32` is i32)
+
+            // C2 (the owner's O-690 (a)): the body form is the node publisher's own reading (R1, the fit, the adaptation, the mismatch's rest).
+            // The binders below are given it as published (TyCtxt.Unrested: images kept, a rested form its bare projection), so a part's Type
+            // a binder writes from it (a Case's reference, a temporary, a waited result) is published as written, as every written Type is.
+            expected = this.types.Unrested(formed);
         }
 
         // SPEC 14.9.2: a result target that waited for its position takes the Type that position supplies, or the outcome its root gave it.
@@ -313,6 +323,18 @@ public sealed partial class Binding
         else
         {
             actual = this.BindNodeCore(node, scope, expected);
+        }
+
+        expected = formed;
+
+        // SPEC 8.3.3 Limits, 23.1.2 (the owner's O-690 (a), DECISIONS R7-M275): the node publisher's reading of a rested projection. A
+        // use in a body whose Type, formed in the body's view (BodyForm), holds a projection rested on a reached limit's record (RestOf) is
+        // that record's dependent before its form and its adaptation are judged: it has no Type and rests on the record (rule W), so its
+        // readers rest by their own binding.
+        actual = actual is null ? null : this.BodyForm(actual, scope);
+        if (this.formingBody.IsBody && actual is { ContainsRested: true } && node.BindingFailure == BindingFailure.None && RestOf(actual) is { } rest)
+        {
+            return this.CompleteDependent(node, rest);
         }
 
         if (closure && expected is { ContainsOpen: true })
@@ -375,6 +397,12 @@ public sealed partial class Binding
         // SPEC 3.5: without a fixed expected Type, the bare acquisition of a Place storing an exclusive reference Reborrows it.
         return expected is null ? this.StoredReborrow(node, actual) : HirTables.ErasedType(node) ?? actual;
     }
+
+    // SPEC 8.2.3 (ClassForm's Readings: a reader of a published Type forms what it reads in its own view; the owner's O-690 (a)): C2's one
+    // re-forming. In a body, a Type holding an abstract part is read as ContractType forms it in the node's view, since a published Type
+    // keeps a projection as written (TyCtxt.Unrested): so a projection resting on a reached limit's record reaches the node publisher's
+    // reading (BindAndAdaptNode's expected and bound Types, RestOf) and a transfer's fit (ResultTypeOf) as its rested form.
+    private BoundType BodyForm(BoundType type, BindingScope scope) => this.formingBody.IsBody && type.HasAbstractPart ? this.ContractType(type, scope) : type;
 
     private BoundType? BindNodeCore(Koto node, BindingScope scope, BoundType? expected)
     {
@@ -528,9 +556,9 @@ public sealed partial class Binding
                 var numberType = DefaultLiteralType(number, expected);
                 if (!LiteralCategoryMatches(number, numberType) && !(ReferenceEquals(number, this.floatingIntegerLiteral) && numberType.IsFloatingPoint))
                 {
-                    // The Type keeps a generic default's parameter (SPEC 7.2.3).
+                    // The Type keeps a generic default's parameter (SPEC 7.2.3); the fit's one writer (FailMismatch) rests one at a rested Type.
                     var found = number.IsInteger ? MismatchForm.IntegerLiteral : MismatchForm.FloatingPointLiteral;
-                    return this.RecordMismatch(node, node, new(null, found), numberType, ComparisonFailure.Shape);
+                    return this.FailMismatch(node, node, new(null, found), numberType, ComparisonFailure.Shape);
                 }
 
                 return FitsLiteral(number, numberType, false) ? Complete(node, numberType) : this.Record(node, BindingFailure.InvalidLiteral, []);
@@ -617,7 +645,7 @@ public sealed partial class Binding
             case JumpKoto jump:
                 var target = BindTransferTarget(jump);
                 this.resultContexts.TryGetValue(target ?? jump, out var targetResult);
-                var resultType = this.ResultTypeOf(target, targetResult);
+                var resultType = this.ResultTypeOf(target, targetResult, scope);
 
                 var actual = jump.Expression is { } operand ? this.BindExpected(operand, scope, resultType, (target as FunctionKoto)?.ReturnType) : BoundType.Unit;
                 if (jump is not ContinueKoto)
@@ -626,7 +654,7 @@ public sealed partial class Binding
                     if (actual is not null && resultType is not null &&
                         !this.FitsValueAt(actual, resultType, node, jump.Expression ?? jump, out var failure))
                     {
-                        this.FailMismatch(jump, jump.Expression ?? jump, actual, resultType, failure);
+                        this.FailMismatch(jump, jump.Expression ?? jump, actual, resultType, failure); // A rested result rests the operand.
                     }
                 }
 

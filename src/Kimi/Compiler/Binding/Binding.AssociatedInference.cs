@@ -27,6 +27,11 @@ public sealed partial class Binding
     private AssociatedInference? collectingAssociated;
     private bool associatedInferenceReady;
 
+    // The published fact "the pass's inferred bindings are stored" (PrepareAssociatedInference's, after its requests and its paths'
+    // storage; ResetAssociatedInference clears it): before it, an inherited path's eligibility is never verified in the certain view
+    // (CheckConformance's inherited arm; O-639 (e) A4-2).
+    private bool inferredBindingsStored;
+
     // The scaling rows' measure: the steps 8.5.5's walks of an inferred binding took past their memos in this compilation: the
     // extraction's positions (ExtractAssociatedEvidence), an evidence's pairs (InferredEvidence) and its joins (JoinEvidence).
     internal int InferredEvidenceWork { get; private set; }
@@ -139,6 +144,7 @@ public sealed partial class Binding
     private void ResetAssociatedInference()
     {
         this.associatedInferenceReady = false;
+        this.inferredBindingsStored = false;
         this.collectingAssociated = null;
         this.completeTypeIdentities.Clear();
         this.inferenceInvalidation.Clear();
@@ -237,6 +243,10 @@ public sealed partial class Binding
     // below a written part of another shape (a written projection normalized here to a structure) `written` stays that part and `anchor` the
     // requirement's part there. Each hole position reached is one evidence: the hole's normal part, with what the source wrote at the
     // position the evidence reads it from (Written) and the requirement's part there (Required: the hole itself, or the anchor's).
+    // A position whose actual part is itself a projection ContractTypes rested on a reached limit's record (its rested form, read per
+    // part, so a hole's independent evidence at another position stands; the owner's O-690 (a)) supplies no evidence: the hole's binding depends on the limited analysis, so its problem is the limit's (InferenceProblem.Limit,
+    // that record its ProblemDetail: CheckConformance's limited arm rests the conformance's hole on it; SPEC 8.3.3 Limits, 8.5.5
+    // "exhausting a limit is a resource failure", 23.1.2; O-639 (e) A4-2, DECISIONS R7-M275), never Missing or Shape.
     private void ExtractAssociatedEvidence(AssociatedInference batch, BoundConformancePath path, BoundType required, BoundType actual, BoundType written, BoundType? anchor)
     {
         if (!this.ContainsInferenceHole(batch, path, required) || !batch.Pairs.Add((required, actual, written, anchor)))
@@ -246,6 +256,12 @@ public sealed partial class Binding
 
         this.InferredEvidenceWork++;
         var source = batch.Source!;
+        if (actual.Kind == BoundTypeKind.RestedProjection)
+        {
+            this.RecordInferenceProblem(path, required, InferenceProblem.Limit, source, actual.Rest!);
+            return;
+        }
+
         if (this.InferenceHoleOf(path, required) is { } identity)
         {
             if (this.PendingAssociatedType(actual))
@@ -725,7 +741,9 @@ public sealed partial class Binding
         Missing,
         Ambiguous,
 
-        // Past OQ2's items (SPEC 8.3.3 Limits; DecideAtLimit): ProblemDetail is the conformance use holding the component's one record.
+        // Past OQ2's items (SPEC 8.3.3 Limits): ProblemDetail is the node holding the record the binding rests on: the conformance use
+        // holding the component's one record (DecideAtLimit), or a reached limit's record an extraction position's actual part rests on
+        // (ExtractAssociatedEvidence; O-639 (e) A4-2).
         Limit,
     }
 
@@ -830,7 +848,7 @@ public sealed partial class Binding
 
         internal Dictionary<BindingSymbol, List<AssociatedEvidence>> Evidence { get; } = new(ReferenceEqualityComparer.Instance);
 
-        internal Dictionary<(BoundType Type, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract, int Hold), (BoundType Image, bool Deferred, uint Query)> Normalized { get; } = new();
+        internal Dictionary<(BoundType Type, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract, int Hold), (BoundType Image, uint Query)> Normalized { get; } = new();
 
         internal Dictionary<(BoundConformancePath Path, BoundType Type), bool> Holes { get; } = new();
 

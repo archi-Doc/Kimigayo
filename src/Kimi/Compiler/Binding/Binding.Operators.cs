@@ -97,11 +97,11 @@ public sealed partial class Binding
                 return Complete(unary, expected);
             }
 
-            // A directly signed literal is fitted as a signed value (SPEC 12.3).
+            // A directly signed literal is fitted as a signed value (SPEC 12.3), its misfit by the fit's one writer (FailMismatch).
             var type = DefaultLiteralType(number, expected);
             if (!LiteralCategoryMatches(number, type) && !(ReferenceEquals(number, this.floatingIntegerLiteral) && type.IsFloatingPoint))
             {
-                return this.RecordTypeMismatch(unary, unary, new(null, number.IsInteger ? MismatchForm.IntegerLiteral : MismatchForm.FloatingPointLiteral), type);
+                return this.FailMismatch(unary, unary, new(null, number.IsInteger ? MismatchForm.IntegerLiteral : MismatchForm.FloatingPointLiteral), type, ComparisonFailure.Shape);
             }
 
             if (!FitsLiteral(number, type, unary.Akind == KotoKind.PrefixMinus))

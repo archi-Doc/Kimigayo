@@ -137,9 +137,11 @@ public sealed partial class Binding
 
         void ShowForm(BoundType current, bool underBorrow)
         {
-            if (current is { Kind: BoundTypeKind.Open, Components: [var formed] })
+            if (current is { Kind: BoundTypeKind.Open or BoundTypeKind.RestedProjection, Components: [var formed] })
             {
-                Show(formed, underBorrow); // DECISIONS BU-240: a position a split binding decides shows the canonical case's Type.
+                // DECISIONS BU-240: a position a split binding decides shows the canonical case's Type; a rested projection shows its
+                // projection as written (SPEC 8.2.3; the owner's O-690 (a)).
+                Show(formed, underBorrow);
                 return;
             }
 

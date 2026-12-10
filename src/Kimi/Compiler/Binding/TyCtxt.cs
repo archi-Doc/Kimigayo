@@ -258,7 +258,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // A Type by its parts, one instance per parts. `origin` is the layer's stated Origin, whose role the Semantics decides: a raw layer's raw
     // Origin (BoundType.RawOrigin; Pointer and Rebuild write it), any other layer's Origin (DECISIONS BU-24).
-    internal BoundType Intern(BoundTypeKind kind, BindingSymbol? symbol, SemanticsKind semantics, ReadOnlySpan<BoundType> components, long length = 0, BoundOrigin? origin = null, ReadOnlySpan<BoundOrigin> originArguments = default, BoundLength? lengthExpression = null, Subst? instanceContext = null, ReadOnlySpan<BoundLength?> lengthArguments = default, Koto? binder = null)
+    internal BoundType Intern(BoundTypeKind kind, BindingSymbol? symbol, SemanticsKind semantics, ReadOnlySpan<BoundType> components, long length = 0, BoundOrigin? origin = null, ReadOnlySpan<BoundOrigin> originArguments = default, BoundLength? lengthExpression = null, Subst? instanceContext = null, ReadOnlySpan<BoundLength?> lengthArguments = default, Koto? binder = null, Koto? rest = null)
     {
         // SPEC 8.10: a Function Type keeps its per-call binder only while it quantifies one of its direct inputs, so equal Types
         // intern to one instance whichever path formed them.
@@ -323,6 +323,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         hash.Add(kind);
         hash.Add(instanceContext is null ? 0 : RuntimeHelpers.GetHashCode(instanceContext));
         hash.Add(binder is null ? 0 : RuntimeHelpers.GetHashCode(binder));
+        hash.Add(rest is null ? 0 : RuntimeHelpers.GetHashCode(rest));
         hash.Add(symbol is null ? 0 : RuntimeHelpers.GetHashCode(symbol));
         hash.Add(semantics);
         hash.Add(length);
@@ -357,7 +358,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             for (var i = 0; i < bucket.Count; i++)
             {
                 var type = bucket[i];
-                if (type.Kind != kind || type.Symbol != symbol || !ReferenceEquals(type.InstanceContext, instanceContext) || !ReferenceEquals(type.Binder, binder) || type.Semantics != semantics || type.Length != length || !ReferenceEquals(type.LengthExpression, lengthExpression) || !lengthArguments.SequenceEqual(type.LengthArguments) || type.Components.Count != components.Length || !ReferenceEquals(type.Origin ?? type.RawOrigin, origin) || type.OriginArguments.Count != originArguments.Length)
+                if (type.Kind != kind || type.Symbol != symbol || !ReferenceEquals(type.InstanceContext, instanceContext) || !ReferenceEquals(type.Binder, binder) || !ReferenceEquals(type.Rest, rest) || type.Semantics != semantics || type.Length != length || !ReferenceEquals(type.LengthExpression, lengthExpression) || !lengthArguments.SequenceEqual(type.LengthArguments) || type.Components.Count != components.Length || !ReferenceEquals(type.Origin ?? type.RawOrigin, origin) || type.OriginArguments.Count != originArguments.Length)
                 {
                     continue;
                 }
@@ -388,7 +389,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             open.Add(key, into = new(1));
         }
 
-        var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder, frame);
+        var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder, frame, rest);
         into.Add(created);
         return created;
 
@@ -433,7 +434,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             type.LengthExpression,
             type.InstanceContext,
             type.LengthArguments,
-            type.Binder);
+            type.Binder,
+            type.Rest);
 
     internal BoundType Tuple(ReadOnlySpan<BoundType> elements) => this.Intern(BoundTypeKind.Tuple, null, SemanticsKind.Owner, elements);
 
@@ -443,6 +445,37 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): the open atom of Type slot `slot` of the candidate at owner level `level`, one per pair.
     internal BoundType OpenSlot(BindingSymbol slot, int level) => this.Intern(BoundTypeKind.OpenSlot, slot, SemanticsKind.Owner, [], level);
+
+    // SPEC 8.2.3, 8.3.3 Limits (the owner's O-690 (a); DECISIONS R7-M275): the rested form of `projection`, unresolved on the record
+    // `rest` (BoundTypeKind.RestedProjection), one per pair. Its one caller is Binding.ContractTypeCore, at the point its query leaves the
+    // projection resting; never formed from source.
+    internal BoundType Rested(BoundType projection, Koto rest) => this.Intern(BoundTypeKind.RestedProjection, projection.Symbol, SemanticsKind.Owner, [projection], rest: rest);
+
+    // SPEC 8.2.3, 23.1.2 (the owner's O-690 (a); DECISIONS R7-M275): `type` as it is published, each rested projection in it replaced by
+    // the projection it stands for (its one component, which is never a form), `type` itself where it holds none (ContainsRested, O(1)).
+    // A rested projection lives only between ContractType's answer and that query's consumer: its four publishers read it through here
+    // (Binding's NormalizedProjection, the node publisher BindNode, ResolveAssociated's kept evidence and InstantiatedContract), and the HIR
+    // publisher's Broken check is the one validator that no published Type holds one.
+    internal BoundType Unrested(BoundType type)
+    {
+        if (!type.ContainsRested)
+        {
+            return type;
+        }
+
+        if (type.Kind == BoundTypeKind.RestedProjection)
+        {
+            return type.Components[0];
+        }
+
+        var components = new BoundType[type.Components.Count];
+        for (var i = 0; i < components.Length; i++)
+        {
+            components[i] = this.Unrested(type.Components[i]);
+        }
+
+        return this.Rebuild(type, components, type.Origin, (BoundOrigin[])type.OriginArguments);
+    }
 
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): the length atom of length slot `slot` of the candidate at owner level `level`.
     internal BoundLength OpenSlotLength(BindingSymbol slot, int level) => binding.InternLength(LengthOperation.OpenSlot, level, openSlot: slot);

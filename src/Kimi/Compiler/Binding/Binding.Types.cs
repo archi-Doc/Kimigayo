@@ -121,6 +121,38 @@ public sealed partial class Binding
     // tests a node, whose parts may be withheld under a Type that holds none.
     private bool HoldsPendingProjection(BoundType type) => this.associatedInferenceReady && this.PendingAssociatedType(type);
 
+    // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) A4-2; the owner's O-690 (a)): a written Type held back only for a concrete projection (no part
+    // withheld in its frame) is final where that projection, formed in its scope (ContractType), rests on a reached limit's record and no
+    // pending part is left outside its rested projections: the bare projection a declaration keeps (TyCtxt.Unrested) is then the Resource
+    // rest's form, and BindType publishes it, each reader forming it again in its own query.
+    private bool RestedForm(BoundType type, BindingScope scope)
+        => this.withheldTypes == this.formingParts && !this.bindingConstraintTypes &&
+            this.ContractType(type, scope) is { ContainsRested: true } formed && !this.PendingOutsideRest(formed);
+
+    // A part of a formed Type pending outside its rested projections (a rested projection's parts are the rest's form, never pending).
+    private bool PendingOutsideRest(BoundType type)
+    {
+        if (type.Kind == BoundTypeKind.RestedProjection || !this.PendingAssociatedType(type))
+        {
+            return false;
+        }
+
+        if (type.Kind == BoundTypeKind.AssociatedProjection)
+        {
+            return true;
+        }
+
+        foreach (var component in (BoundType[])type.Components)
+        {
+            if (this.PendingOutsideRest(component))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // The Type binding of a written Type occurrence: the one producer of its Type, which it completes on `syntax` and publishes as formed
     // there in the frame it forms it in (FormedTypeRows; PLAN G1278), whatever names it: a declaration, a `Self`, an alias, a Type
     // parameter.
@@ -197,7 +229,8 @@ public sealed partial class Binding
                 return null;
             }
 
-            if (this.Withholds(type))
+            var withheld = this.Withholds(type);
+            if (withheld && !this.RestedForm(type, scope))
             {
                 this.withheldTypes++;
                 return type; // A partial header may inspect structure; syntax is not a completed Type yet.
@@ -212,7 +245,7 @@ public sealed partial class Binding
             }
 
             FormedTypeRows.Add(syntax, this.formingBody);
-            this.PublishType(syntax, type);
+            _ = withheld ? Complete(syntax, type) : this.PublishType(syntax, type); // A held Type here is a rested form, final (RestedForm).
             this.CompleteOriginDeclaration(originDeclaration);
             return HirTables.TypeOf(syntax);
         }

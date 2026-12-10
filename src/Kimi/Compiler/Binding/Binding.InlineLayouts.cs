@@ -286,7 +286,8 @@ public sealed partial class Binding
 
     // A projection at a by-value position, read in the walking node's scope (ProjectionReading; SPEC 8.6.1): a binding adds the edge to
     // its node and walks that node's summary under the Subject; a Type with no Subject (one the scope identifies the projection with by a
-    // premise, or a builtin output) is walked; a pending projection is a summary part (AddInlinePart). R7-C3 (F's C2 ruling 304, the
+    // premise, or a builtin output) is walked; a pending projection is a summary part (AddInlinePart); a Failed one is Error resting on its
+    // record (ProjectionOutcome.Rest) and stores nothing, as one with no Type (O-639 (e) A4-2). R7-C3 (F's C2 ruling 304, the
     // Middle's RP17 B1; SPEC 6.2, 8.2.3): so `struct S2<V>` with `V.(Has2).Out is S2<V>` storing `V.(Has2).Out` reaches S2 again.
     private void VisitInlineProjection(InlineSummary summary, BoundType part, uint query)
     {
