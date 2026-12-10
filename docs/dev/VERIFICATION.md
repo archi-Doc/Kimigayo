@@ -143,7 +143,7 @@ The metrics are information, not part of the result.
 ## Shared heavy runs and bases
 
 Sessions working in parallel on one machine share its load and their full-suite baselines (DECISIONS R4-M119). Both live in
-the main checkout's `artifacts/`, which is ignored and therefore separate in every worktree: a unit in `bin/worktrees/<name>`
+the main checkout's `artifacts/`, which is ignored and therefore separate in every worktree: a unit in `temp/worktrees/<name>`
 uses the main checkout's directories by absolute path.
 
 A heavy run is a full Session (on any pipeline or code generator), a full `-TestPurpose Functional` run, or a native
