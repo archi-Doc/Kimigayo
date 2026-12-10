@@ -30101,7 +30101,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
 - **R7-M274 A4-1m: a Transitional local patch for class-1 wrong code**: superseded by R7-M275 (`RivalSelection` and `OwnRead.Blocked`'s veto
   are deleted with the old route, as its Removal clause named); full text in <landing commit>.
 - **R7-M275 A4-2: a projection unresolved on a reached limit's record is one rested Type form, and the route is replaced by the gate's
-  rows** (Front, 2026-12-10; O-639 (e) A4-2 redo 4 and the iterative way; Major, an acceptance mover within O-692's classes; the owner's
+  rows** (Front, 2026-12-10; O-639 (e) A4-2 redo 4 and the iterative way (O-693; OE-400
+  to OE-410; checkpoints squashed before Ready); Major, an acceptance mover within O-692's classes; the owner's
   O-690 (a), verbatim 「a」, and O-691 (a), verbatim 「O-691 a」; OE-390, OE-391, OE-394 to OE-397, OE-401; `rescope-a4-2-type.md`,
   `design-a4-2-form.md`, `design-a4-2-form-r2.md`) SPEC 8.2.3 Projections and premise errors, 8.3.2, 8.3.3 Limits and Finality, 8.5.5,
   11.9.2 (the access witness's Copy), 23.1.2.
@@ -30137,8 +30138,38 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **The base-clause rule** (ValidateBaseDeclaration, OE-393, seat t11): a base clause whose failure is only a reached limit's record
     fails no base rule. The struct keeps its context and its heirs, and the clause keeps the limit's one record (8.3.3 Finality; OE-200's
     principle, as RefusedAt). It moves lt-prop to AL@12:18 (dev's IC pair goes, a counted move toward SPEC).
+  - **The held sink (cp1).** R9's HeldSide counts a rested (limit) side only; an Undecided side holds the pair and binds nothing,
+    uncounted, as dev's sink counts only `Held` (identification reads Undecided as Unknown on its own, SignatureRelation). So cyc1 and
+    the lt-\*-3 V rows stay accepted and c3y-n stays rejected. Rejected: counting an Undecided side (it rejected the 17 cycle rows, V),
+    counting it once the inferred bindings are stored (no change: the counted read is after the store).
+  - **The body's view of a target result (cp2).** ResultTypeOf, the one reader of a transfer's target result (a jump's fit, a try's
+    failure return), gives that result through BodyForm, C2's one re-forming (one Binding member, also read by BindAndAdaptNode). A jump
+    never rests: it completes as Never, and its operand is the value that rests.
+  - **A written Type's publication (cp3).** BindType publishes a written Type held back only for a concrete projection whose form in its
+    scope rests on a reached limit's record, with no pending part outside the rest (RestedForm, PendingOutsideRest): the bare projection
+    is the Resource rest's final form, every reader forming it again in its own query (the Copy rule's CompletedProjection included).
+  - **The node publisher's two readings (cp4).** BindAndAdaptNode keeps the formed expected Type for its own judgments (R1, the fit, the
+    adaptation) and gives the binders below it (Materialization, DecideWaiting, BindNodeCore) `Unrested` of it, so a part's Type a binder
+    writes from it (a Case's reference, a temporary, a waited result) holds no rested projection.
+  - **One test and one landing for a fit over a rested side (cp5-cp8, cp10).** RestedFit is the one test: in a body, a failed fit whose
+    expected Type, formed in the body's view, holds a projection rested on a reached limit's record read that record. RestValue is its one
+    landing: the value that failed rests on the record (CompleteDependent, a late rest) with every value it delivers (DeliveredOperand:
+    parentheses, a label, an expression-bodied block; a join's result-context sources, recursively), so MIR never delivers them, and the
+    node reading that failure rests on it. Readers: FailMismatch, the one writer of a value's fit at its expected Type (the let, a jump,
+    a join's conflict exit, the call arguments the selection fits; since cp10 also a Case construction's result fit and the number and
+    signed literals, FailMismatch taking the actual side as a MismatchSide); CheckErrorFit (a try's error fit, resting beside the try
+    instead of RecordTry's record); CompleteSelected (a part the selection left without an operation at a parameter whose body form is
+    rested: the call rests on the part); the value call's argument misfit (through FailMismatch; NoApplicable only where no rest applies).
+    Every other direct mismatch writer takes a literal, bool, Unit, Function or Shape target, or is a declaration check (`state-a4-2-land.md`
+    step 1b; twins lgu-case, -cnv, -cnvt, -acr, -lit, -neg, -alit, -key and round 3-4's family).
+  - **Rejected (the ledger):** a rest in RecordTypeMismatch per writer (s4: no change); the jump resting itself (s5: InternalInvariant);
+    CompletedProjection's HoldsLimit (s6: no change); a written occurrence that rests instead of being published (s13: lgu-cp's UC back);
+    a rest on the join alone (cp6, replaced by RestValue at cp7); a clause per form (OE-408: six forms failed one by one).
+  - **Known limit (O-692, O-695 (a)):** the accessor's Type check (ValidateAccessor) is a declaration check, outside RestedFit's body
+    rule, so lgu-acr records `TypeMismatch_Kd` beside the limit (PLAN G1916; the cure, a declaration-check rule through R9's HeldSide
+    (SignatureRelation), is a later unit's).
   - **Citations.** O-689 (the store and TDST's bounds), O-690 and O-691 (the form and its scope), O-692 (the known limits: each allowed miss
-    is a PLAN open issue and a STATUS limit, in the second pass) and O-693 (the iterative way: checkpoints local, squashed before Ready).
+    is a PLAN open issue and a STATUS limit: G1916 and G1917) and O-693 (the iterative way: checkpoints local, squashed before Ready).
   - **Rejected:** the form for Language rests (the kind tests inside a consumer's query; cli-f1's moves); publishing the form on declaration
     Types (the 112 non-switch kind tests); counting an Undecided side in the held sink (rejected the cycle rows, V); the keep store (four
     failed redos, O-689); O-690 (B), the route to a later unit; a written occurrence that forms no Type; a census of the 42 projection readers

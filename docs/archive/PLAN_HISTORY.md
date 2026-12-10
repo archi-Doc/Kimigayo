@@ -365,6 +365,8 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1050 (Front):** a binding selected by a Contract reference with Type arguments is an identity ground: references with Type arguments are selected by their heads (`SelectionMembers`, `MatchHead`), so a projection completed only through such a binding no longer stays as written; closed by O-639 (e) A3 c2 (c53b156dc; the trunk's merge 728cbed25; DECISIONS R7-M271; D-1778).
 <a id="g1895"></a>
 - **G1895 (Front):** a node resting on its declaration's limit refusal at another node is published as its decided twin is, so MIR no longer builds the misfit as valid (InternalInvariant_Kd): Binding.Rejected reads Binding's Invalid verdict; a rested let, return, if or match is an Error (the owner's O-684 (A)), a rested = its decided twin's undecided placement (O-686 (U), c5 44a8a8909), and a failed call's absent-spelling Place an Error under it (O-683 (a)); closed by O-639 (e) A2-L c1 (DECISIONS R7-M269, bb9bb30a3).
+- **G1912 (Front):** d2-form (`twins/a1e-s5/d2-form`), valid by SPEC 6.1.4, 8.2.3, 8.5.5 and 8.6.2, is accepted (O-639 (e) A4-2's §5.1 row 13); closed by <landing commit>.
+- **G1901 (Front):** an inherited path's eligibility no longer reads the heir's conditional conformance whole: elig-gen-cond (`twins/a1e/elig-gen-cond`, V) is accepted (R -> A, O-639 (e) A4-2's §5.1 row 14) and its guard a4-egc-n (`twins/a4/a4-egc-n`, I) stays rejected with dev's four records; closed by <landing commit>.
 
 ## Retired audit records
 

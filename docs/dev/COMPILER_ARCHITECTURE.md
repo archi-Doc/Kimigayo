@@ -99,7 +99,7 @@ temporary: `BoundTypeKind.OpenSlot`, an open atom (with `BoundType.ContainsOpenS
 2026-12-10; DECISIONS R7-M275), SPEC 8.3.3's projection unresolved on a reached limit's record, with `BoundType.Rest`,
 `BoundType.ContainsRested` and the per-part test: it covers Resource (limit) rests only; a Language rest stays R7-M271's column entry.
 Formed only by ContractTypeCore (`TyCtxt.Rested`), which decides by the record's category; read by the node publisher (BindAndAdaptNode,
-after C2's re-forming of `expected` and `actual`), the conformance verdict, R9's held side, the extraction and the Copy rule's owners.
+after C2's re-forming of `expected` and `actual`), the conformance verdict, R9's held side, the extraction and the Copy rule's owners, and the fit's one test (RestedFit, in a body).
 Published by no owner: `TyCtxt.Unrested` rebuilds the Type at NormalizedProjection, the node publisher, ResolveAssociated's kept
 evidence and InstantiatedContract, and the HIR's Broken check (`ContainsRested`, `InternalInvariant_Kd`) is its one validator. Never a
 published Type and never lowered.
