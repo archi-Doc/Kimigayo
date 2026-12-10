@@ -23386,18 +23386,9 @@ Closure row of `MirCases.Branch`).
     member when it passed the gate, else why its binding has no Type: its answer's Failed and Undecided), in declaration order, equal
     instances of two paths being two rows; its record (OwnRead.Candidates) says whether the member has a candidate (a built-in row or a path of
     the projection's Contract declaration: W5's gate). The grounds read each row's instance, ContractTypeCore's Member specification the first
-    (FirstInstanceRow). ProjectionSpecification's route does not read the rows until A4-2: it reads only the gate's `Blocked` (R7-M274).
-- **R7-M246 An unproven route at a receiver holding an undetermined value gives no Type (PLAN G1792; transitional until O-639 (e) A4)**
-  (Front, 2026-12-05; O-639 (e) AD0, Q-1093, W-486, 28559d291; Minor, an acceptance mover; design `artifacts/units/o639-e/design-ad0.md`
-  r1.1, its review ACCEPT WITH CONDITIONS, F's OE-20, OE-23 and OE-24) SPEC 8.5.5, 8.3.3 Finality. Amends R7-M216.
-  - **Decision.** ResolveAssociated's Deferred fallback skips such a route (`PendingReceiver`: BindType's publication predicate on the
-    receiver) and the outcome is Undecided, so the projection stays pending with its receiver and each run reads it under its hold.
-    `[Transitional("R7")]`; A4 deletes it with the fallback. A4 keeps late-never, late-never-s and ln-u A without it (r8 §7.2 guards).
-  - **Departure.** Supersedes in part the e2-5b contract that no receiver test decides Undecided (UndecidedProjection, SignatureRelation;
-    design R3.3.5, CC-57 item 3): the held arm never publishes Undecided (CC-64), so a run's undetermined value shows only on the receiver.
-  - **Rejected:** the operand's Undecided as the test (the held arm never publishes it, CC-64: R in the runs), an AsWritten-only or
-    publication-only fix (b's `Never` counted: R), a per-route operand test (a fact threaded out of the premise proof).
-  - Superseded in part by R7-M273 (O-639 (e) A4-1 cG', c09ed228a; OE-332, OE-341): its rejection of a publication-only fix (b's `Never` counted: R) no longer holds under U-SPEC (4); the AsWritten-only fix stays rejected (cli-g: ad0-nv R PrerequisiteUnavailable_Kd@19:38, the publication half).
+    (FirstInstanceRow). ProjectionSpecification's route does not read the rows until A4-2: it reads only the gate's `Blocked` (R7-M274). Since R7-M275 (O-639 (e) A4-2) the route reads the rows.
+- **R7-M246 An unproven route at a receiver holding an undetermined value gives no Type (PLAN G1792; transitional until O-639 (e) A4)**:
+  superseded by R7-M275 (`PendingReceiver` and the Deferred fallback it skips are deleted with the old route); full text in <landing commit>.
 - **R7-M247 A region bound is a comparison premise only in its cases; every premise edge states its case (PLAN G1801)** (Middle with the Front; 2026-12-05; Major, an acceptance mover (class 1); Q-1095, D-1684; design `artifacts/units/r5-case/design.md`, its review ACCEPT WITH CONDITIONS and M's rulings 1 and 2; c1 d0419e39c7 behaviour-preserving, c2 8de12a7afe the fix) SPEC 8.15.2, 15.3.4, 15.6.1, 15.6.5. Amends R7-M185 and R4-M222's J1 sentence.
   - **Rule.** LocalRegionBound returns the bound as a `RegionEntry` (Origin and Condition) and has no case-free form; R5 and J1 add
     `bound outlives region` under the entry's Condition, so the closure follows it only for a request whose condition contains it
@@ -30080,6 +30071,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Reference selection and builtin head rows (O-639 (e) A3): references with Type arguments are selected (their candidates, heads and gate: A2's amendment above) and compared in the classes, and `SelectedBindings`' last restriction goes; the fixed-array witness, the numeric Target and `Wrapping<T>`'s rows are head rows of the same selection. Supersedes in part R7-M74's Entailed row for `Wrapping<T>` (it holds by its head).
     - Cost (RP8 T-357, A A2's c4 5a98f241d (the trunk 2847a0d54's tree), B A3's head e7d691a47; accepted as is under (e) rule 11, the owner 12-09 00:45): Bind within and O2 PASS; Analyze 1.003, Generate 1.014 at most.
   - Cost of the batch (RP8 T-W517 and T-W517b, W-517, A dev 0f70206df, B the window head 19430aab4; landed as it is under the owner's O-687 (a), 2026-12-09 21:38): cold Bind over 1.03 twice, on the smallest programs only: Hello 1.058 then 1.035 (36.4 -> 37.7 us), Interpolation 1.024 then 1.031 (1,062.7 -> 1,083.5 us); warm Bind and Milestone26 within; Analyze at most 1.054 (Hello cold); O2 PASS, code differs in 0; cold bytes +2.2 KB (Hello) to +6.3 KB (Interpolation), warm 0.
+  - Superseded in part by R7-M275 (O-639 (e) A4-2, O-691): the contractRests column keeps Language rests only (read by ContractRestRead at its two
+    sites); a Resource (limit) rest is the RestedProjection form.
 - **R7-M272 Head scopes: a path's head premises in a view of their own, and one comparison there** (Front, 2026-12-09; O-639 (e) A1a; OE-18 item 3, OE-19 item 4, OE-22 item 3, OE-29, OE-47; SPEC 8.2.3 Projections (revised (4)), 8.5.5 (10b, 10c), 8.9.2 (14b), 8.6.1 (11))
   - Rule: `HeadScope(start)` (Binding.AssociatedTypes.Specification) is the head scope of the scope chain from `start`, a conformance path's scope or a Type's declaration scope: a parentless scope owned by the Type's declaration holding the head premises (`HeadPremise`: identity and Semantics atoms as written; a Semantics premise over one subject as its one admitted set; a connective over identity atoms only as written, `IdentityConnective`, no ground and no seed) among the direct facts of the chain to its root, `P` and `D` with the enclosing declarations' Constraints; never a derived supply, a Contract, capability or Callable atom, or a connective with one. `D`'s `origin` relations reach it through its Owner (the classes' Origin attribute). It is kept on `start` (`BindingScope.Head`) and refilled at its first read after `start`'s Reset (one freshness rule). `JointHeadScope(a, b, overlap)` joins two paths' heads and, where two references meet, the overlap's collision substitution and reference identity; it is kept with the pair's left path (`JointHeadScopes`). `HeadIdentityProven` (Binding.TypeIdentity) is the one comparison in a head scope: one complete Type, or one class of its classes, with no premise gate; `HeadClasses` is the one read of a head's table (a re-entered build is InternalInvariant) and `HeadIdentityReading` an identity atom's three-valued reading there (Refuted by `ClassesRefuted`, IdentityRefuted's one rule). ContractAgreement's `HeadsNeverMeet` excludes a pair whose joint head scope is contradictory: a Conflict class, disjoint atoms (`DisjointConformanceFacts`), or an `or`/`not` premise over identity atoms read Refuted by 8.3.2's rules (`HeadReading`), with no case splitting.
   - Types (r1.5; OE-113 item 1, OE-114 item 1, OE-115): a head scope's Types are seeds of its view. `ConstraintEnvironment.HeadTypes` (Binding.Constraints.Model) holds the Types a joint head's readings compare that its premises need not name: both paths' bindings as stored and its connective premises' identity atoms' Types; written only by `AddHeadType` from `JointHeadScope` (Types with an abstract part; each write and Reset's clear count in Version, so the view's serial names them), null in every other environment (a per-path `HeadScope` holds none), kept across passes; read only by TypeIdentity's one seed step (`AddViewSeeds`, R7-M248's seeds, extended, not superseded), so `BindingGrounds` grounds their projection nodes through `SelectedBindings`. Every seed is one form, a Type (`identitySeeds`, `IdentityClasses.Seed(BoundType)`, `SeedTypes`); `ApplyIdentityPremise` applies identity premises only. A head's table holding a class cut at `PremiseClosureLimit` (`IdentityClasses.Cut`) is the head's Limited reading (`HeadClasses` reads it through `ReadingOf`'s key with the Limited bit, a table of its own, never marking the base reading the view's other readers share (commit (vi), batch-align §1, OE-119 item 2); a head has no validation step to record the cut): an answer left unproven over it is the declaration's refusal (`ReadIdentityLimit`), never a disagreement.
@@ -30105,17 +30098,53 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   formed outside their header); keying the body pass's result rebind on publication (it runs after ValidateConformances read the header);
   keeping PendingReceiver as a condition proof in the route (a proof in the reviewed no-proof route, and G1794's family stays faulting;
   rescope §2).
-- **R7-M274 A4-1m: a Transitional local patch for class-1 wrong code** (O-639 (e) A4-1 c2 `02febaa7b`, its review's conditions c3
-  `048cb54b2`; OE-347, OE-350, rescope-a4-route §2 and §4, the review `review-a4-1m.md` ACCEPT WITH CONDITIONS). The gate
-  publishes `Blocked` (`OwnRead`); inside an inference request, on a receiver whose declaration has two or more identities of the projection's
-  Contract, the Transitional `RivalSelection` reads the gate in the reading scope's own table and, where it is Blocked, drops the old route's
-  binding (Pending, or Undecided if the gate rests). Reason: the five invalid programs accepted (co-late, co-late-g, co-self, co-depth,
-  co-depth-p) cannot wait for the batch; the trunk's route reads one identity's paths and never meets the second identity's rival. Two narrowing
-  tests keep the trunk's cells elsewhere: (1) two or more identities (with one the route already reads every path the gate reads); (2) inside an
-  inference request (outside it the gate cannot tell a decided disagreement from a held one: cv6n, a1b-xref-k2, tw-xpath-n, co-self-apart on
-  M2). **Removal: O-639 (e) A4-2**, which replaces the route by the gate's rows and deletes `RivalSelection`, `Blocked`'s veto, both tests
-  and the old route together. Rejected: M1 (the route reads every member SelectConformance admits; moves three rows only), M2 (the veto in every
-  read; fails cv6n), M3 (no veto over an Invalid path; the flags are not set in time). Adds no store and no library-layer row.
+- **R7-M274 A4-1m: a Transitional local patch for class-1 wrong code**: superseded by R7-M275 (`RivalSelection` and `OwnRead.Blocked`'s veto
+  are deleted with the old route, as its Removal clause named); full text in <landing commit>.
+- **R7-M275 A4-2: a projection unresolved on a reached limit's record is one rested Type form, and the route is replaced by the gate's
+  rows** (Front, 2026-12-10; O-639 (e) A4-2 redo 4 and the iterative way; Major, an acceptance mover within O-692's classes; the owner's
+  O-690 (a), verbatim 「a」, and O-691 (a), verbatim 「O-691 a」; OE-390, OE-391, OE-394 to OE-397, OE-401; `rescope-a4-2-type.md`,
+  `design-a4-2-form.md`, `design-a4-2-form-r2.md`) SPEC 8.2.3 Projections and premise errors, 8.3.2, 8.3.3 Limits and Finality, 8.5.5,
+  11.9.2 (the access witness's Copy), 23.1.2.
+  - **Representation and scope.** A selection a reached limit decides is Failed with its rest (never Pending), and its projection stays
+    unresolved on the limit's record: one interned Type `BoundTypeKind.RestedProjection` (the projection as met; `BoundType.Rest` the
+    record's node; `ContainsRested`; abstract, so Capabilities, identity and J1 stay silent by kind). The form covers Resource rests
+    only (SPEC 8.3.3 Limits). A Language rest stays R7-M271's column entry keyed by (image, scope), read by ContractRestRead. ContractTypeCore's
+    one rest point decides by the record's category, so no rest has two representations.
+  - **Never a published Type.** Four owners publish `TyCtxt.Unrested`: NormalizedProjection, the node publisher (BindAndAdaptNode's
+    return), ResolveAssociated's kept evidence and InstantiatedContract. The HIR's Broken check (`ContainsRested`) is the one validator; a
+    breach is `InternalInvariant_Kd`. A Type kept on a declaration holds the projection as written and a reader re-forms it through
+    ContractType in its own query.
+  - **Readers.**
+    - R1, the node publisher: BindAndAdaptNode's intake re-forms `expected` and `actual` through ContractType (C2's one intake), and a
+      body node over a limit-rested form rests on its record. ResultTypeOf gives the body's formed result through the same re-forming
+      (BodyForm, one member), and a jump's failed fit over a rested result rests its operand; the jump completes as Never (cp2).
+    - R2, the verdict: a judgment's intake joins the rest as its proof's limit (IdentityPremiseErrorRead, ProveProposition), so an
+      independent Refuted or Error still decides (8.3.2).
+    - R9's HeldSide, the one writer of dev's held count: the per-part test ("the part is itself a form"), read by the comparison's readers
+      through `RestsOnHeld`; a comparison over a held side is Unknown, never Proven. The held sink counts a rested (limit) side only; an
+      Undecided side is not counted, as dev's sink counts only `Held` (cp1; the cycle rows cyc1, lt-*-3 stay accepted).
+    - The extraction reads per part (InferenceProblem.Limit).
+    - The Copy rule (OE-397, plan B's items 1-3 at their owners, Resource rests only): CompletedProjection keeps the bare projection where
+      the outcome rests on a Resource record; MatchPropertyOperation's storage arms (getter and setter) relate field and result through
+      SignatureRelation (R9's HeldSide), not SignatureEquals; RequestCapability's abstract arm reads the rest in its own proof (after its
+      BeginProof) and MemberOf's entry read goes.
+    - The Hover row goes (HOVER's sentence with it): hover reads only published Types.
+  - **The gate's keep store is deleted** (the owner's O-689, (B) by OE-389): c3's store with its Keep/KeptSelection paths,
+    `ImplTable.Registrations`, `IdentityClasses.Content`, t6's `unsettledGateReads` and `ProjectionOutcome.Settled`, and KLL's two Epoch rows.
+    `CompleteHeads` (G1) stays. Reason: the store failed in four redos. TypeDagScalingTest's two dev bounds are restated: OwnSelectionReads
+    `w16 <= 4 * w8` becomes `w16 <= 16 * w8` (measured 45/414/4,556), GateCalls `<= 16n` becomes `<= 16n + 16` (measured 80 at n = 4, margin 0,
+    and 112 at n = 8). The crossing row stays Explicit (G1896).
+  - **The base-clause rule** (ValidateBaseDeclaration, OE-393, seat t11): a base clause whose failure is only a reached limit's record
+    fails no base rule. The struct keeps its context and its heirs, and the clause keeps the limit's one record (8.3.3 Finality; OE-200's
+    principle, as RefusedAt). It moves lt-prop to AL@12:18 (dev's IC pair goes, a counted move toward SPEC).
+  - **Citations.** O-689 (the store and TDST's bounds), O-690 and O-691 (the form and its scope), O-692 (the known limits: each allowed miss
+    is a PLAN open issue and a STATUS limit, in the second pass) and O-693 (the iterative way: checkpoints local, squashed before Ready).
+  - **Rejected:** the form for Language rests (the kind tests inside a consumer's query; cli-f1's moves); publishing the form on declaration
+    Types (the 112 non-switch kind tests); counting an Undecided side in the held sink (rejected the cycle rows, V); the keep store (four
+    failed redos, O-689); O-690 (B), the route to a later unit; a written occurrence that forms no Type; a census of the 42 projection readers
+    with a whitelist; a column each reader must remember (the limrest review's C1); one form for both Resource and Language rests (O-691;
+    reopened only with a prototype showing the 21 Language kind-test rows silent, OE-397 item 5).
+  - Cost: one reference per BoundType (`Rest`), measured with the unit's allocation and retained-memory rows.
 
 ## Tatara (adopted 2026-11-19)
 
