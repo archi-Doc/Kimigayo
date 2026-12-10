@@ -25,7 +25,8 @@ namespace Kimi.Compiler;
 //   a pair with a side no evidence decides (HeldPair's held side: an Undecided projection, or a projection rested on a reached limit's
 //   record, whose record joins the proof's limit) holds and binds nothing, never Refuted (SPEC 8.2.3 Refuted, 8.3.3 Limits, 23.1.2;
 //   O-639 (e) A4-2), and is counted in the held sink (heldPairs), so "holds" there is Unknown for the comparison's readers, which read
-//   the sink against their mark; every other pair is judged on its own.
+//   the sink against their mark; every other pair is judged on its own. Outside every comparison's scope a rested side holds the same
+//   way (OE-414), and the root that held one is Unknown: it does not hold, its failure a part's that failed on its own (Held).
 // - Invariants: one order of the parts: the outer Origin, the Origin arguments, then the components; within a Callable comparison its
 //   inputs, its result, then the implementation's own well-formedness. A Callable comparison stops at its first failure, which is its
 //   one fact (SPEC 15.6.1); outside every comparison a recording root's walk goes on past an Origin position's or a Function
@@ -250,6 +251,9 @@ public sealed partial class Binding
         private ComponentPath components;
         private bool formed; // whether the root's pair was formed (J3: only the root forms; its parts are parts of formed Types)
         private bool metOpenSlot;
+        private bool scoped; // whether the root is a comparison's (CallableInstance.Scope)
+        private int heldMark; // the held sink at the intake (Held)
+        private BindingScope? view; // the use's view, read once by BodySide
         private (BoundType Actual, BoundType Expected) root; // the pair formed at the intake, which the walk walked
 
         internal RelationWalk(Binding owner, Binding? binding, Koto? use, OriginPart part)
@@ -292,6 +296,11 @@ public sealed partial class Binding
         // pair is discharged before the atom arm, so one atom met by itself never sets it.
         internal readonly bool MetOpenSlot => this.metOpenSlot;
 
+        // SPEC 8.3.3 Limits, 23.1.2 (R9 for every walk, OE-414; DECISIONS R7-M275): whether a root walk outside a comparison's scope held a
+        // rested side (HeldPair, the held sink against the intake's mark): its answer is Unknown, so the walk does not hold, and its failure
+        // is a part's that failed on its own, or none (RestedFit reads it). Under a scope the comparison's readers read the sink themselves.
+        internal readonly bool Held => !this.scoped && this.owner.heldPairs != this.heldMark;
+
         // The query's row sink, set by the reader that walks (the file contract's Inputs; CallableInstance.Rows); none: not proven.
         internal List<BindingObligation>? Rows { get; init; }
 
@@ -309,9 +318,10 @@ public sealed partial class Binding
             {
                 // The root's call: the walk's queries (Intake) end with it; a walk is fitted once.
                 (actual, expected) = this.Intake(actual, expected);
+                (this.scoped, this.heldMark) = (instance.Scope is not null, this.owner.heldPairs);
                 try
                 {
-                    return this.Fits(actual, expected, variance, skipOrigin, instance);
+                    return this.Fits(actual, expected, variance, skipOrigin, instance) && !this.Held;
                 }
                 finally
                 {
@@ -368,6 +378,20 @@ public sealed partial class Binding
         // contravariant position reverses it, and reversing again restores the fit's orientation.
         private static (T Sub, T Sup) Oriented<T>(T actual, T expected, OriginVariance variance)
             => variance == OriginVariance.Contravariant ? (expected, actual) : (actual, expected);
+
+        // SPEC 8.2.3, 8.3.3 Limits (C2's one re-forming, BodyForm; OE-414): a side outside every comparison's scope as the use's body reads
+        // it, for HeldPair alone: no evidence query forms a projection there, so a projection the body's view rests on a reached limit's
+        // record is its rested form, which HeldPair holds; any other side is related as it is.
+        private BoundType BodySide(BoundType side)
+        {
+            if (side.Kind != BoundTypeKind.AssociatedProjection || this.binding is not { } judge || this.use is not { } at)
+            {
+                return side;
+            }
+
+            this.view ??= judge.ConstraintScope(at);
+            return judge.BodyForm(side, this.view);
+        }
 
         // DECISIONS BU-19 (fittingParts): a composite pair of two distinct Origin-free Types this walk found holding under `instance`
         // holds again without a visit; any other pair is related.
@@ -451,7 +475,8 @@ public sealed partial class Binding
                 return true;
             }
 
-            this.owner.HeldPair(sub, sup, instance, this.Site, out var subImage, out var supImage, out var held);
+            var (heldSub, heldSup) = instance.Scope is null ? (this.BodySide(sub), this.BodySide(sup)) : (sub, sup);
+            this.owner.HeldPair(heldSub, heldSup, instance, this.Site, out var subImage, out var supImage, out var held);
             if (held)
             {
                 return true; // A side no evidence decides (HeldSide): the pair holds and binds nothing; a limit's record joins the proof's limit.

@@ -434,7 +434,7 @@ public sealed partial class Binding
         for (var i = 0; i < PartCount(call); i++)
         {
             if (operations[i].Source is null && parameters[i] >= 0 && PartAt(call, i).Node is { } part &&
-                evaluation.Evaluated[winner].Signature.Parameter(parameters[i]) is { } parameter && this.RestedFit(call, parameter) is { } rest)
+                evaluation.Evaluated[winner].Signature.Parameter(parameters[i]) is { } parameter && this.RestedFit(call, parameter, default) is { } rest)
             {
                 this.RestValue(part, rest);
                 this.CompleteDependent(call, part);

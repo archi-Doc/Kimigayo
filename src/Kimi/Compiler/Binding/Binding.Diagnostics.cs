@@ -378,7 +378,7 @@ public sealed partial class Binding
     /// record's dependent with the sources it delivers (<see cref="RestValue"/>; a late rest, rule W). The one writer of a value's fit at
     /// its expected Type, the literals' and a Case construction's included.</remarks>
     private BoundType? FailMismatch(Koto node, Koto at, MismatchSide actual, BoundType expected, in ComparisonFailure failure)
-        => this.RestedFit(node, expected) is { } rest ? this.RestValue(at, rest) : this.RecordMismatch(node, at, actual, expected, failure);
+        => this.RestedFit(node, expected, failure) is { } rest ? this.RestValue(at, rest) : this.RecordMismatch(node, at, actual, expected, failure);
 
     // SPEC 8.3.3 Limits, 23.1.2: where a fit over a rested side lands, read by every route that judges one (FailMismatch, the selected
     // call's part, CompleteSelected): the value that failed rests on the limit's record, and so does every value it delivers (the
@@ -405,12 +405,18 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.3.3 Limits, 23.1.2 (R1 at the value; the owner's O-690 (a)): the one rule of a failed fit over a limited input. In a body, a
-    // failed fit whose expected Type, formed in the body's view (BodyForm), holds a projection rested on a reached limit's record (RestOf)
-    // read that record, so it rests on it and records nothing. Read by every fit's record writer: FailMismatch and a try's error fit
+    // SPEC 8.3.3 Limits, 23.1.2 (R1 at the value; the owner's O-690 (a); R9 per part, OE-414): the one rule of a failed fit over a limited
+    // input. In a body, a failed fit whose failing part is a rested side read that side's record, so it rests on it and records nothing:
+    // its walk held a rested side and failed nowhere else (`failure` none, RelationWalk.Held; also a fit no part of which failed on its
+    // own, the selection's Unknown part), or the part a description fails at, the expected Type itself, is rested in the body's view
+    // (BodyForm). A walk never fails at a rested side (HeldPair holds it), so a part that failed on its own keeps its record. The record is
+    // the expected's rest (RestOf). Read by every fit's record writer: FailMismatch, the selected call's Unknown part and a try's error fit
     // (CheckErrorFit, whose rest is beside the try, as its record would be).
-    private Koto? RestedFit(Koto node, BoundType expected)
-        => this.formingBody.IsBody ? RestOf(this.BodyForm(expected, this.ConstraintScope(node))) : null;
+    private Koto? RestedFit(Koto node, BoundType expected, in ComparisonFailure failure)
+    {
+        var formed = this.formingBody.IsBody ? this.BodyForm(expected, this.ConstraintScope(node)) : null;
+        return formed is not null && (failure.Kind == ComparisonFailureKind.None || formed.Kind == BoundTypeKind.RestedProjection) ? RestOf(formed) : null;
+    }
 
     // Keep semantic identities even when their short names agree. Format only at publication, never during Binding. A fit whose
     // structural part holds failed only in its Origin part, which is an Origin relation, never a Type mismatch (SPEC 15.6.1).

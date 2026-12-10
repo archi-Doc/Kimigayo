@@ -119,7 +119,7 @@ public sealed partial class Binding
         else if (plan.ErrorFit.Adaptation == HirAdaptation.Erasure)
         {
             plan.ErrorFit = default;
-            if (this.RestedFit(attempt, expected) is { } rest)
+            if (this.RestedFit(attempt, expected, default) is { } rest)
             {
                 this.RecordRead(attempt, rest); // The fit read a limited input: the failure path rests on its record, beside the try.
             }

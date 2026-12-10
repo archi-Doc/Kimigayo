@@ -145,13 +145,13 @@ public sealed partial class Binding
             i++;
         }
 
-        failure = failed >= 0 ? parts[failed].Failure : parts.Count > start ? parts[start].Failure : default;
+        failure = failed >= 0 ? parts[failed].Failure : parts.Count > start && !walk.Held ? parts[start].Failure : default;
         var (from, to) = failed >= 0 ? (parts[failed].FactStart, parts[failed].FactEnd) : (0, 0);
         facts.RemoveRange(to, facts.Count - to);
         facts.RemoveRange(0, from);
         parts.RemoveRange(start, parts.Count - start);
         positions.RemoveRange(positionStart, positions.Count - positionStart);
-        return failed < 0;
+        return failed < 0 && !walk.Held; // A held rested side: Unknown, the fit's failure a part's own or none (RelationWalk.Held).
     }
 
     // A part's own Origin positions as the body's rows (RelationPosition: `Longer` outlives `Shorter`, `==` where Equality), each with the

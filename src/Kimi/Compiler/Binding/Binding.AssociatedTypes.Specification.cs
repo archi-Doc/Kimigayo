@@ -1404,11 +1404,18 @@ public sealed partial class Binding
     // `held` (SPEC 8.2.3 Refuted, 8.3.2, 8.3.3 Limits and Finality, 23.1.2; O-639 (e) A4-2, DECISIONS R7-M275): a side
     // with no image that no evidence decides (HeldSide, which counts it in the held sink) holds the pair: its reader holds it and binds
     // nothing (rule W's failed part, as the relation walk's arm for a split binding), never Refuted for looking different. Per pair: another pair of the comparison that
-    // fails on its own keeps its record (23.1.2).
+    // fails on its own keeps its record (23.1.2). Every relation walk's pair, a comparison's or not (OE-414): outside a comparison's scope
+    // no evidence is in progress, so only a rested side holds (its walk's root reads the count, RelationWalk.Held).
     private void HeldPair(BoundType actual, BoundType expected, in CallableInstance comparison, QuerySite site, out BoundType? actualImage, out BoundType? expectedImage, out bool held)
     {
         (actualImage, expectedImage, held) = (null, null, false);
-        if (comparison.Scope is not { } scope || SignatureEquals(actual, expected, comparison.ActualBinder!, comparison.ExpectedBinder!))
+        if (comparison.Scope is not { } scope)
+        {
+            held = this.HeldSide(actual, false) || this.HeldSide(expected, false);
+            return;
+        }
+
+        if (SignatureEquals(actual, expected, comparison.ActualBinder!, comparison.ExpectedBinder!))
         {
             return; // A comparison without binders compares slots by identity (SignatureSlotEquals).
         }

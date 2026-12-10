@@ -208,7 +208,7 @@ public sealed partial class Binding
             }
         }
 
-        this.RecordTypeMismatch(conversion, conversion, actual, target);
+        this.FailMismatch(conversion, conversion, actual, target, ComparisonFailure.Shape);
         return false;
     }
 

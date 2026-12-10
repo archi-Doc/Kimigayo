@@ -601,7 +601,7 @@ public sealed partial class Binding
                 {
                     // A misfit over a rested parameter is the one rule's (FailMismatch: RestedFit, its rest at the argument).
                     var erasure = instantiated[i] is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } && parameter.Kind == BoundTypeKind.Function;
-                    if (failure.Kind == ComparisonFailureKind.Shape && !erasure && this.RestedFit(at, parameter) is null)
+                    if (failure.Kind == ComparisonFailureKind.Shape && !erasure && this.RestedFit(at, parameter, failure) is null)
                     {
                         this.Fail(call, BindingFailure.NoApplicableCandidate); // Fail, not Record: the method's Transitional (R7-E5).
                     }

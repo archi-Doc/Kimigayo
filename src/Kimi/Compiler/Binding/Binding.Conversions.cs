@@ -39,11 +39,6 @@ public sealed partial class Binding
         return ReferenceEquals(this.ResultEvidence(source, scope), BoundType.Never);
     }
 
-    // A Kimi position or range Type other than an integer (SPEC 4.6.1, 4.6.2).
-    private static bool IsPositionOrRangeType(BoundType type)
-        => type.Symbol?.LibraryDeclaration is KimiDeclarationId.FromEnd or KimiDeclarationId.Start or KimiDeclarationId.End or KimiDeclarationId.Range or
-            KimiDeclarationId.ClosedRange or KimiDeclarationId.ResolvedRange;
-
     // SPEC 13.5: a bare Semantics name or operation directly after @ completes the operation. A grouped target is a Type,
     // so a grouped bare name such as (ref) is bound, and rejected, as a Type; grouping stays transparent for complete targets.
     // Bare @owner remains invalid; object shorthands select their payload target from the input (SPEC 13.6.2).
@@ -524,7 +519,7 @@ public sealed partial class Binding
             // undecided pair (PLAN G203 (4)).
             if (names != true && named is not null)
             {
-                return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.RecordTypeMismatch(conversion, conversion, actual, named);
+                return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.FailMismatch(conversion, conversion, actual, named, ComparisonFailure.Shape);
             }
 
             if (pattern.SafeReferent is not null && pattern.Origin is null && this.IsRawRooted(conversion.Left))
@@ -885,9 +880,7 @@ public sealed partial class Binding
             // conversion changes one, so a Core primitive on one side only, or another position or range Type, differs in Shape), from an
             // object handle (its payload only by @follow, 13.5.5) or from a safe reference (a Non-Copy referent is never extracted).
             case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null } or { SafeReferent: not null }, { Semantics: SemanticsKind.Owner }):
-                return source.Semantics == SemanticsKind.Owner && ((source.Kind == BoundTypeKind.Primitive) != (target.Kind == BoundTypeKind.Primitive) ||
-                    (IsPositionOrRangeType(source) && IsPositionOrRangeType(target)))
-                    ? this.FailMismatch(conversion, conversion, source, target, ComparisonFailure.Shape) : this.RecordTypeMismatch(conversion, conversion, source, target);
+                return this.FailMismatch(conversion, conversion, source, target, ComparisonFailure.Shape);
 
             default:
                 return this.Fail(conversion, BindingFailure.Unsupported, true);
