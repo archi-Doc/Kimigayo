@@ -14919,7 +14919,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Amended by R7-M102 (G651 U2c, 2026-11-25): G651 U2's outcome for the after-run queries (the round bound's bullet's "PLAN G651 U2
     gives the after-run queries their outcome"): a request reaching the round bound after the pass keeps the Unknown with no record
     (pqcallv, pqmovev, pqletv); a height refusal after the pass goes to its innermost after-run owner (R7-M99).
-  - Amended by O-639 (e) A2 (c2): ReadIdentityLimit's third exception, a read through a closed table (MemberOf's, asker -1) past PremiseClosureLimit, the owner's O-652 (a) (K 16:20; wording K 16:40).
+  - Amended by O-639 (e) A2 (c2): ReadIdentityLimit's third exception, a read through a closed table (MemberOf's, asker -1) past PremiseClosureLimit, the owner's O-652 (a) (K 16:20; wording K 16:40) and ProjectionSpecification's route (O-639 (e) A4-2, R7-M275; the owner's O-697 (a): ART "Callers of the identity limit" gains `Binding.AssociatedTypes.Specification.cs=1`, the route's RefuseProof).
 - **R7-M39 Premise sessions (PLAN G778)** (Front, 2026-11-19; R7-C8 (plan revision 69 (B)); Major, behavior-preserving on every
   program's acceptance and records; one reviewer for design, implementation and cost (`front\notes\N4O\review.md`): design ACCEPT
   WITH NOTES, implementation ACCEPT, the cost fix 9fe0e2317 after the owner's O-299 (a), the merge reviews and the delta re-check of
@@ -15266,6 +15266,8 @@ R8-M* and R9-M* by the stage of the recording unit.
     `unsettledReads`; `reentryReads` is gone with e2-3b's commit 1. Rejected: any read of an open obligation (`EndRead`, e2-5a's
     predicate: R4.7's rejected "an answer that read any open obligation depends", a second copy of R1.1's rule).
   - **Unverified:** the engine's coinductive half (O3); RP8's timing (counts only: R4.6).
+  - Amended in part by O-639 (e) A4-2 (R7-M275): PathConditions, EndHeldAnswer and the held mark (`ProjectionOutcome.Held`)
+    are deleted; the rest stands for A4c.
 - **R7-M48 One enumeration of a signature part's well-formedness premises at a use** (Middle, 2026-11-19; R7-O1 d, Q-534; Major,
   behaviour-preserving; design `r7-o1-design.md` Revision 1 §2.4, the Front's design review C-410: d ACCEPT WITH CONDITIONS C1, C2)
   SPEC 8.1.1, 15.3.3, 15.3.7, 15.6.1, 15.6.4 step 3.
@@ -22090,40 +22092,8 @@ Closure row of `MirCases.Branch`).
     PLAN G922's O-2 row (SPEC 10.8). The last of them removes `Merged`, `MarkMerged`, `UnmergedSelection` and `CarriesBinding`, and
     BU-273 becomes a superseded line.
 - **R7-M216 A deferred binding is a formation's: `ProjectionOutcome.Deferred`, met over ContractType's answer; the proof intake reads
-  a deferred part as itself** (Front, 2026-12-03; R7-C2e2 e2-5b 6, T0 950a9a81dd and T1 707212f6e4; Major; PLAN G629; design
-  `artifacts/units/g629r/design.md` §1-§5, its review's C1-C3, F's G629R-1 to G629R-4) SPEC 8.6.3, 8.8.2, 8.3.3, 8.5.2.
-  Supersedes in part R7-M47's rejected option "routes per part beside ContractType's image": its reason (a second structure
-  threaded through every judgment) does not hold for one bit of the existing answer, read by one consumer.
-  - **Decision.** A proof names a projection's binding only through a route whose conditions are Proven; a deferred binding (a route
-    whose condition is not Proven at the receiver, ResolveAssociated's fallback) belongs to a written Type's formation alone, whose
-    retained obligation its written site proves (8.6.3). `ProjectionOutcome.Deferred` (beside Held and Undecided) is set by the
-    fallback only. ContractType's answer (Image, Completion; Hops until R7-C6 c c-4, D-1645) carries `Deferred` and meets it as Completion is: the memo value
-    (`contractParts`), `ContractTypeAnswer`, `ContractPart`, `BatchedContractType` (the batch's stored answer) and
-    `ContractTypeCore`, `ContractLength` included; `InstantiatedContract` and the two 3-field deconstructions (ComponentSummaries,
-    Contracts' `Instantiate`) discard it.
-  - **The one reader.** `NormalizeProofTypeCore` reads a part whose answer is Deferred as itself over its parts' proof images (the
-    components walk). It is the only reader that resolves a deferred binding's route; SameConformanceType, IdentityRefuted,
-    ContractConstraint's `Instantiate` and EvidenceProjection read the image and move no verdict (each deferred projection is
-    written somewhere and proved at its written site through the intake; IdentityRefuted yields only Refuted; supplied rows are not
-    normalized).
-  - **Records (Q13).** third-s gives `UnprovenConstraint_Kd@7:1` and `@8:5`, third-r `@12:1` and `@13:9`: two independent records
-    each (F's G629R-4, R7-C3's F's C2 ruling 255): the unproven input at the struct, the declaration's own requirement
-    (`ValidateDeclarationProjectionInputs`), and the written site's own proof of it in the clause, a site of the input, not a reader
-    of the declaration's record (TypeIdentityTest.Cycles' nosup, selfsup and r4n pin the same shape). third-sv and third-rv are
-    valid; so are the spurious-Unknown texts (cc1v, n3v, q2p, q3a, cc2v, t-pv, t-pv2). A Deferred answer is Provisional, so no
-    Complete-only cache keeps it, and the two cross-query channels (the evidence-stamped `contractParts` entries, the batch's
-    Query-0 entries) carry the bit with the image.
-  - **Owner.** `Binding.AssociatedTypes.Specification.cs` (`ProjectionOutcome`, `ResolveAssociated`); `Binding.ContractTypes.cs`
-    (the carrier); `Binding.Constraints.cs` (the reader).
-  - **Deletes.** The fallback's reading by proofs, and ResolveAssociated's comment that explicit header metadata may normalize a
-    binding before witnesses are ready.
-  - **Rejected options:** a third `Completion` value (changes Completion's meaning, final in the pass, and adds a closed-vocabulary
-    entry); re-resolving a flagged part whose own route is Proven (a second copy of ContractTypeAnswer's projection arm; it decides
-    nothing in a valid program); resting the written site's record on the declaration's (no existing channel, a departure from
-    ruling 255, and a suppression afterwards).
-  - **Unverified:** p27c and p31 (class 3, e2-5b2: P).
-  - Amended by R7-M246 (O-639 (e) AD0, PLAN G1792): at a receiver holding a value inference has not determined, the fallback's unproven
-    route gives no Type (Undecided) instead of a deferred binding, until O-639 (e) A4.
+  a deferred part as itself**: superseded by R7-M275 (its `ProjectionOutcome.Deferred` is deleted with the old route; ComponentSummaries' header now says
+  "R7-M216 superseded by A4"); full text in commit 16c7f9126.
 - **R7-M217 A4: the pun rule goes** (2026-12-03; Middle, A5; the owner's C plan, O-603, with O-614 (a): A4 and A3a land in one window, A4's commit first (G7's coupling); Major, an acceptance mover; Q-1022, D-1595; design `artifacts/units/raw-c/a4/design.md` r4 with its Ruling 53 fold; M's rulings 16, 21, 46-50, 53, 54, 58 and 69-75; commits 53171b8eb0 (tests) and f68a00a926, landed with A3a (R7-M218) as `claude/m-a3a` 15d0ccd5e2; A5 consent CONSENT on f68a00a926, ruling 78) SPEC 15.6 Holders, 15.6.4 item 4 (S2-h17 to h19); DIAGNOSTICS Loan problems (S3-h17).
   - **Rule.** A raw pun adds no reach (SPEC 15.6 Holders, S2-h17), so A5 keeps no pun rule. `MirBorrows.Puns.cs` and `MirBorrows.PunTypes.cs` are deleted whole,
     with Δ (Offgrid, offgridSet, the carried BinaryOp arm, Interior); Φ_M (Maybe, maybeSet, `Through`, States' `Holds(ulong, int)`, every pointerHoldsMaybe);
@@ -22766,6 +22736,7 @@ Closure row of `MirCases.Branch`).
     (23:21 -> 24:27, 20:21 -> 21:27; R5-M170). h1's located Unsupported_Kd stays at FoldR's stored Type (a binding read past
     ProjectionBound is the reader's family site). n2, r1p-r1p4, mx1, mx1-twin, n4, mx2-ctl, mx2-identity, mp rows, hp rows,
     InlineLayoutTest: equal.
+  - Amended by O-639 (e) A4-2 (R7-M275): Failed also covers a failed input or a rested selection, and carries its `Rest`.
 - **R7-M234 The relation's walk publishes its parts and positions; the use-site fit forms its rows from them in one pass** (Back,
   2026-12-04; R7-T3 a/b R3, Q-1057; Major, one counted move (Q13: r3-d2, §4); design `artifacts/units/r7t3/design-ab.md` I6, I4, I8
   with Revision 1 and Part 2; reviews `review-design-ab.md`, `review-impl-r3.md`) SPEC 3.8, 15.3.5, 15.6.1, 23.1.2.
@@ -23388,7 +23359,7 @@ Closure row of `MirCases.Branch`).
     the projection's Contract declaration: W5's gate). The grounds read each row's instance, ContractTypeCore's Member specification the first
     (FirstInstanceRow). ProjectionSpecification's route does not read the rows until A4-2: it reads only the gate's `Blocked` (R7-M274). Since R7-M275 (O-639 (e) A4-2) the route reads the rows.
 - **R7-M246 An unproven route at a receiver holding an undetermined value gives no Type (PLAN G1792; transitional until O-639 (e) A4)**:
-  superseded by R7-M275 (`PendingReceiver` and the Deferred fallback it skips are deleted with the old route); full text in <landing commit>.
+  superseded by R7-M275 (`PendingReceiver` and the Deferred fallback it skips are deleted with the old route); full text in commit 16c7f9126.
 - **R7-M247 A region bound is a comparison premise only in its cases; every premise edge states its case (PLAN G1801)** (Middle with the Front; 2026-12-05; Major, an acceptance mover (class 1); Q-1095, D-1684; design `artifacts/units/r5-case/design.md`, its review ACCEPT WITH CONDITIONS and M's rulings 1 and 2; c1 d0419e39c7 behaviour-preserving, c2 8de12a7afe the fix) SPEC 8.15.2, 15.3.4, 15.6.1, 15.6.5. Amends R7-M185 and R4-M222's J1 sentence.
   - **Rule.** LocalRegionBound returns the bound as a `RegionEntry` (Origin and Condition) and has no case-free form; R5 and J1 add
     `bound outlives region` under the entry's Condition, so the closure follows it only for a request whose condition contains it
@@ -30079,6 +30050,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Readers: ContractAgreement's `AssociatedTypesAgree` (A1a); AD's evidence reads; A1b's `TypeHeadScope(type)` = `HeadScope(this.scopes[type.Declaration])`.
   - Amended by R7-M271 (O-639 (e) A1b): gains the Type head per reference pair (BindingScope.TypeHeads; TypeHeadScope; its Types the pair's two references, OE-122 C3, OE-129 item 1); HeadTypes' writers JointHeadScope and TypeHeadScope.
   - Amended by R7-M271 (O-639 (e) AD, OE-122 C4, OE-128): `HeadScope(path, key)` is the path's head read by the runs of `key`'s binding (CollectRun's images, InferredEvidence and SameEvidence, through AssociatedInference's `RunHead`) in a scope of its own per key (`BoundConformancePath.KeyHeads`), so another binding's run, which a ground of this table's build evaluates nested (R7-M105: under P + {v} the definition's other values are not held), builds its own table (TypeIdentity keeps one build per scope). Content: the path head's premises (`HeadScope(path.Scope)`), copied, with no Types. Refilled in place at its first read in a pass (ResetPass resets the path head with the Stamp), kept across passes (warm 0 B). A run with no binding key reads the path's head; two bindings sharing one hold index each use their own path's head (OE-128 For F 1 and 2).
+  - O-639 (e) A4-2: the library pass fills Slice's library path heads (Binding.CompleteHeads), which a reading
+    compilation's gate reads (review-a4-2-r2 N4, OE-379 item 4; KLC IterateProgram).
   - Rejected: the joint head scope parented on the Type's scope (its Contract atoms and supplies read: path2-d, adv-supply accepted); a premise gate on the head comparison (`HasTypeIdentity` or `HasClassDomain`: a selected binding or an Origin relation joins written Types with no premise, a1a-gnd, ad-o1); a builder per unit; `origin` relations as facts (no ConstraintKind carries one); a chain stop at a module (no such scope); a head kept on the path with its own Reuse rule (the path's scope already carries it); leaving connectives over identity atoms out of the head (not-d and not-x, valid programs dev accepts, would be rejected); case splitting over disjunctions (8.3.2 has no case analysis: oror-d stays invalid); a connective with a Contract atom read with that atom Unknown (judgments in the head, their projections seeding the tables AD and A1b read); the contradiction reading in TypeIdentity (whether two heads meet is 8.9.1's test, ContractAgreement's); r1.5: seeding every `ClassesOf` ask; mapping each side through `SelectedBindings` (or ContractType) first; a reflexive premise `t is t` per Type; Types on the per-path head; a second seed channel (fact rows beside Types); marking every view's cut table Limited in `ReadingOf` (dev's readers rest on the step's record).
 
 - **R7-M273 A Type-expression node formed while a node was withheld in its formation is withheld, and a function header reads its nodes
@@ -30099,7 +30072,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   keeping PendingReceiver as a condition proof in the route (a proof in the reviewed no-proof route, and G1794's family stays faulting;
   rescope §2).
 - **R7-M274 A4-1m: a Transitional local patch for class-1 wrong code**: superseded by R7-M275 (`RivalSelection` and `OwnRead.Blocked`'s veto
-  are deleted with the old route, as its Removal clause named); full text in <landing commit>.
+  are deleted with the old route, as its Removal clause named); full text in commit 16c7f9126.
 - **R7-M275 A4-2: a projection unresolved on a reached limit's record is one rested Type form, and the route is replaced by the gate's
   rows** (Front, 2026-12-10; O-639 (e) A4-2 redo 4 and the iterative way (O-693; OE-400
   to OE-410; checkpoints squashed before Ready); Major, an acceptance mover within O-692's classes; the owner's
@@ -30168,6 +30141,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Known limit (O-692, O-695 (a)):** the accessor's Type check (ValidateAccessor) is a declaration check, outside RestedFit's body
     rule, so lgu-acr records `TypeMismatch_Kd` beside the limit (PLAN G1916; the cure, a declaration-check rule through R9's HeldSide
     (SignatureRelation), is a later unit's).
+  - **G2:** BoundAccessor's computed standard signature; the storage symbol's Type is read from its Property;
+    SignaturesWaitForType (review-a4-2-r2 N7, OE-379 item 4, OE-383).
+  - **C2:** Unrested and PendingOutsideRest walk a Type DAG once per distinct part (TyCtxt's Unrested memo,
+    counted by UnrestedWork; a per-call set), where a diamond over a rested leaf was 2^N (177 s at N 30 on e0d4ff033; TDST
+    ARestedLeafUnderADiamondIsUnrestedOncePerPart, 30 / 60 / 120).
   - **Citations.** O-689 (the store and TDST's bounds), O-690 and O-691 (the form and its scope), O-692 (the known limits: each allowed miss
     is a PLAN open issue and a STATUS limit: G1916 and G1917) and O-693 (the iterative way: checkpoints local, squashed before Ready).
   - **Rejected:** the form for Language rests (the kind tests inside a consumer's query; cli-f1's moves); publishing the form on declaration
