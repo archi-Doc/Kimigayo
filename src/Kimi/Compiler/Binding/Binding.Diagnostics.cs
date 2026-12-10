@@ -381,15 +381,21 @@ public sealed partial class Binding
         => this.RestedFit(node, expected, failure) is { } rest ? this.RestValue(at, rest) : this.RecordMismatch(node, at, actual, expected, failure);
 
     // SPEC 8.3.3 Limits, 23.1.2: where a fit over a rested side lands, read by every route that judges one (FailMismatch, the selected
-    // call's part, CompleteSelected): the value that failed rests on the limit's record, and so does every value it delivers (the
-    // operand of a delivering form, DeliveredOperand; a join's result-context sources), which MIR's delivery reads; the outer first, so
-    // an inner value's rest stops below it.
+    // call's part, CompleteSelected): the value that failed rests on the limit's record, and so does every value it delivers, which MIR's
+    // delivery reads; the outer first, so an inner value's rest stops below it. It reads value flow, the operands whose value the node
+    // yields: DeliveredOperand's (contextual typing, a form passing its position's Type to its operand), the operand of an @move or
+    // @copy, which yields its operand's value but takes no Type from its position (SPEC 12.3.1, 13.5.2; BU-9) and so is not
+    // DeliveredOperand's, and a join's result-context sources (OE-416).
     private BoundType? RestValue(Koto value, Koto rest)
     {
         this.CompleteDependent(value, rest);
         if (DeliveredOperand(value) is { } operand)
         {
             this.RestValue(operand, rest);
+        }
+        else if (value is ConversionKoto conversion && TargetOperation(ConversionTargetSyntax(conversion)) is Constants.MoveOperation or Constants.CopyOperation)
+        {
+            this.RestValue(conversion.Left, rest);
         }
         else if (DeliversResult(value) && this.resultContexts.TryGetValue(value, out var context))
         {
