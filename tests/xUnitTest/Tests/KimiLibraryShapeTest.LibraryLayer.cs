@@ -458,6 +458,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.resultStructure.outward"] = Rule.Program, // That walk's Outward target chains, emptied by its Clear for each body.
             ["Binding.hirPublisher.completion.outward"] = Rule.Program, // The publisher's Outward target chains for the body it published last (M4).
             ["Binding.memberSelections.rows"] = Rule.Program, // MemberSelections' rows its column's slots index (R7-N5 B1b-2), emptied by each pass's ResetContracts.
+            ["Binding.comparisonFacts"] = Rule.Program, // The last recording root walk's facts, cleared at each such root's start; a fact's failing pair names Types (OE-419).
 
             // A run's view, a per-run cache and a walk's reused scratch the reads after a Bind (MIR's) use too (PLAN G949 S1-1, ruling 199 w1
             // (ii)): rebuilt at the run's first read, current in one run, or cleared at the walk's start, so after a step it holds what the
