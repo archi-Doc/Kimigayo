@@ -30158,13 +30158,16 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     else (failure none), or where a description's part, the expected itself, is rested in the body's view; a walk never fails at a rested
     side, so an independent part's misfit keeps its record (23.1.2; lgu-tpm). The direct writers of Conversions (the typed borrow's V, the
     owned target arm), Closures (the anonymous function's shape) and ObjectViews (the upcast) go through FailMismatch.
+  - **Responsibility moved (the R9 line of R7-M275):** HeldPair's held tracking leaves `CallableInstance.Scope`. Under a scope the
+    comparison's readers read the held sink (RestsOnHeld); outside it the walk's root reads it (RelationWalk.Held), and RestedFit reads the
+    root's outcome (failure none) instead of the expected's form alone.
   - **RestValue reads value flow (OE-416).** RestValue's operands are the operands whose value the node yields:
     DeliveredOperand's (contextual typing: a form passing its position's Type to its operand), the operand of an `@move` or `@copy`, and a
     join's result-context sources. An `@move` or `@copy` yields its operand's value but takes no Type from its position (SPEC 12.3.1,
     13.5.2; BU-9), so it is RestValue's own arm, not DeliveredOperand's; RestValue is its one reader (no new member), and DeliveredOperand
     is unchanged. A rested `f@move` (or `f@copy`, `(f@move)`) now rests `f`, which MIR delivered into the let's place before
     (InternalInvariant_Kd, MirValidator's Type rule; lgu-fnv).
-  - **Rejected (these steps):** the held arm without BodySide (a let's or a construction's walk compares a written projection that the body
+  - **Rejected (O-639 (e) A4-2's held seat):** the held arm without BodySide (a let's or a construction's walk compares a written projection that the body
     rests, so lgu-tup and lgu-case gained a TM); routing ConvertFunctionValue's WriteMeaning through Unrested (lgu-fnv unchanged; its success
     path is not reached); `@move`/`@copy` in DeliveredOperand (OE-415: its Type-carrying readers pass the position's Type through `@move`, a
     wrong acceptance, and a CheckFaulted_Kd).
@@ -30184,7 +30187,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     on an existing representation. RecordTypeMismatch's identity reading (Limited) and RecordDecidedMismatch's premise-error dependence read
     that pair, else the sides (a walk-less writer passes ComparisonFailure.Shape: its failing part is the sides); the record's facts keep
     the sides, so the message is unchanged. A rested part elsewhere in the sides no longer makes an independent misfit's record derived.
-  - **Rejected (these steps):** passing the walk's failure alone (dx-arr cured, the four B1 twins not: a selection part never walked,
+  - **Rejected (O-639 (e) A4-2's walkfail seat):** passing the walk's failure alone (dx-arr cured, the four B1 twins not: a selection part never walked,
     DecideErasure's part order, the record's whole-sides premise read); the selection's walk at UnformedPart (dx-call2's part never reaches
     it; its parameter holds a pending projection and the passes skip it).
   - **G1919 (the owner's O-700 (b)):** the comparisons outside the conjunction, an assignment's fit, a Function value at a call
