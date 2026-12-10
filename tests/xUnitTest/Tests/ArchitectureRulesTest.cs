@@ -299,7 +299,6 @@ public class ArchitectureRulesTest
         "Binding.Conversions.cs:ResultNeverEvidence=2 kind",
         "Binding.Diagnostics.Operators.cs:ReportOperatorOperand=1 kind",
         "Binding.Diagnostics.cs:FailedCallableClause=1 record",
-        "Binding.Diagnostics.cs:RestValue=1 kind", // O-639 (e) A4-2 (R7-M275): a join's Never source delivers no value to rest (as AddResults)
         "Binding.Diagnostics.cs:SharedObjectAuthorityMismatch=1 record",
         "Binding.Dictionaries.cs:BindDictionaryLiteral=2 kind",
         "Binding.Dictionaries.cs:TryDictionaryLiteralKey=1 kind",
@@ -410,7 +409,7 @@ public class ArchitectureRulesTest
         "Binding.ResultPremises.cs:ProvesInputPremises=1 sufficient",
         "Binding.ResultPremises.cs:SolveValueCallOrigins=1 kind",
         "Binding.ResultPropagation.Parts.cs:AddResultPart=1 kind",
-        "Binding.ResultPropagation.Parts.cs:AddResults=1 kind",
+        "Binding.ResultPropagation.Parts.cs:DeliveredSource=1 kind", // A join's Never source delivers no value (AddResults, RestValue)
         "Binding.ResultPropagation.cs:BindWaitedSources=1 kind",
         "Binding.ResultPropagation.cs:FittedTupleType=1 kind",
         "Binding.ResultPropagation.cs:LateResultType=1 kind",

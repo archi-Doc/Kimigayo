@@ -395,7 +395,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < context.Sources.Count; i++)
             {
-                if (!ReferenceEquals(context.Sources[i], BoundType.Never) && context.SourceNodes[i] is { } source)
+                if (DeliveredSource(context, i) is { } source)
                 {
                     this.RestValue(source, rest);
                 }
