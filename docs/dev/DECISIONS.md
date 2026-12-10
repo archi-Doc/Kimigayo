@@ -30133,8 +30133,12 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     signed literals, FailMismatch taking the actual side as a MismatchSide); CheckErrorFit (a try's error fit, resting beside the try
     instead of RecordTry's record); CompleteSelected (a part the selection left without an operation at a parameter whose body form is
     rested: the call rests on the part); the value call's argument misfit (through FailMismatch; NoApplicable only where no rest applies).
-    Every other direct mismatch writer takes a literal, bool, Unit, Function or Shape target, or is a declaration check (`state-a4-2-land.md`
-    step 1b; twins lgu-case, -cnv, -cnvt, -acr, -lit, -neg, -alit, -key and round 3-4's family).
+    A fit reaches the rule wherever its walk meets a rested side (R9's held side for every walk, OE-414), and every decision over several
+    parts that ContractFits, DecideErasure, the selection, the Case construction and ErasePart make joins them by SPEC 8.3.2's
+    conjunction, its record's dependence read at the failing part (OE-419). Open, as known limits:
+    - an object upcast's View Target (lgu-ovu, lgu-ovb; PLAN G1918, the owner's O-698 (a));
+    - the comparisons outside the conjunction: a node's own verdict over its parts, an assignment's fit, a Function value at a call
+      argument, and records added over rested parts only (PLAN G1919, the owner's O-700 (b)).
   - **Rejected (the ledger):** a rest in RecordTypeMismatch per writer (s4: no change); the jump resting itself (s5: InternalInvariant);
     CompletedProjection's HoldsLimit (s6: no change); a written occurrence that rests instead of being published (s13: lgu-cp's UC back);
     a rest on the join alone (cp6, replaced by RestValue at cp7); a clause per form (OE-408: six forms failed one by one).
@@ -30146,6 +30150,47 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **C2:** Unrested and PendingOutsideRest walk a Type DAG once per distinct part (TyCtxt's Unrested memo,
     counted by UnrestedWork; a per-call set), where a diamond over a rested leaf was 2^N (177 s at N 30 on e0d4ff033; TDST
     ARestedLeafUnderADiamondIsUnrestedOncePerPart, 30 / 60 / 120).
+  - **R9's held side for every relation walk (OE-414).** HeldPair holds a rested side in every walk's pair, a comparison's or not:
+    outside a comparison's scope only a rested side (HeldSide, the held sink's one writer, counted; an Undecided side is not held there, as
+    cp1), read as the use's body reads it (RelationWalk.BodySide: BodyForm of a projection, for HeldPair alone). A root walk outside a
+    scope that held one is Unknown (RelationWalk.Held: the held sink against the intake's mark): it does not hold, and its failure is a
+    part's own or none. RestedFit reads that outcome, one test per part: it rests where the walk held a rested side and failed nowhere
+    else (failure none), or where a description's part, the expected itself, is rested in the body's view; a walk never fails at a rested
+    side, so an independent part's misfit keeps its record (23.1.2; lgu-tpm). The direct writers of Conversions (the typed borrow's V, the
+    owned target arm), Closures (the anonymous function's shape) and ObjectViews (the upcast) go through FailMismatch.
+  - **RestValue reads value flow (OE-416).** RestValue's operands are the operands whose value the node yields:
+    DeliveredOperand's (contextual typing: a form passing its position's Type to its operand), the operand of an `@move` or `@copy`, and a
+    join's result-context sources. An `@move` or `@copy` yields its operand's value but takes no Type from its position (SPEC 12.3.1,
+    13.5.2; BU-9), so it is RestValue's own arm, not DeliveredOperand's; RestValue is its one reader (no new member), and DeliveredOperand
+    is unchanged. A rested `f@move` (or `f@copy`, `(f@move)`) now rests `f`, which MIR delivered into the let's place before
+    (InternalInvariant_Kd, MirValidator's Type rule; lgu-fnv).
+  - **Rejected (these steps):** the held arm without BodySide (a let's or a construction's walk compares a written projection that the body
+    rests, so lgu-tup and lgu-case gained a TM); routing ConvertFunctionValue's WriteMeaning through Unrested (lgu-fnv unchanged; its success
+    path is not reached); `@move`/`@copy` in DeliveredOperand (OE-415: its Type-carrying readers pass the position's Type through `@move`, a
+    wrong acceptance, and a CheckFaulted_Kd).
+  - **SPEC 8.3.2's conjunction at every combining site (OE-417 to OE-419).** A fit's outcome as a part is three-valued (FitProof, beside
+    RestsOnHeld, its scoped twin): Proven, Unknown (its walk held a rested side and failed nowhere else; failure none) or Refuted (a part
+    failed on its own). Every decision that combines parts outside one walk joins them by CombineProof's conjunction: an independent
+    failure decides and is the decision's failure, a held part makes it Unknown and never ends the parts, and only then a fit. The sites:
+    ContractFits' parameters and result (a held part continues as a wildcard does; the solve's and the clause check's failure after a held
+    pair is held, RestsOnHeld against a mark at its start); DecideErasure (the signature's independent misfit before Owned; a held
+    signature after Owned's own outcome, the Shape part, published held); the PLAN G515 reference record (the trial's structural failure,
+    not a constant Shape, where storage differs); the selection (a typed part at a parameter holding a pending projection, which the passes
+    leave unwalked, is walked once against the body form of its parameter: Refuted makes the candidate inapplicable); a Case construction
+    and ErasePart through FailMismatch with the walk's or the erasure's published failure. Every walk entry publishes its failure, and a
+    false entry no walk decided publishes Shape, so none means held only.
+  - **The derivation is read at the failing part.** ComparisonFailure gains the failing pair (`Actual`, `Expected`: the pair whose own
+    comparison failed, as walked, inside a Callable comparison too; none for the Shape description or a position; Same ignores it), fields
+    on an existing representation. RecordTypeMismatch's identity reading (Limited) and RecordDecidedMismatch's premise-error dependence read
+    that pair, else the sides (a walk-less writer passes ComparisonFailure.Shape: its failing part is the sides); the record's facts keep
+    the sides, so the message is unchanged. A rested part elsewhere in the sides no longer makes an independent misfit's record derived.
+  - **Rejected (these steps):** passing the walk's failure alone (dx-arr cured, the four B1 twins not: a selection part never walked,
+    DecideErasure's part order, the record's whole-sides premise read); the selection's walk at UnformedPart (dx-call2's part never reaches
+    it; its parameter holds a pending projection and the passes skip it).
+  - **G1919 (the owner's O-700 (b)):** the comparisons outside the conjunction, an assignment's fit, a Function value at a call
+    argument, a node's own verdict over its parts and the held-only additions, are a known limit and the next unit, designed first:
+    every reader that compares a Type able to hold a rested part reaches the conjunction, complete by construction and counted by
+    ArchitectureRulesTest.
   - **Citations.** O-689 (the store and TDST's bounds), O-690 and O-691 (the form and its scope), O-692 (the known limits: each allowed miss
     is a PLAN open issue and a STATUS limit: G1916 and G1917) and O-693 (the iterative way: checkpoints local, squashed before Ready).
   - **Rejected:** the form for Language rests (the kind tests inside a consumer's query; cli-f1's moves); publishing the form on declaration
