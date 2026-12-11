@@ -34,8 +34,8 @@ namespace XunitTest;
 // (fail-first), with their -v twins.
 // tw-pa-twice (a maker's two arguments imaged to one region, one naming it only whole, the other inside a meet) keeps its record and
 // tw-pa-twice-v is accepted: each place is its own position. Where no meet every key holds is exact, the region is read at its place's
-// one Origin (DECISIONS R7-M<L>; PLAN G1819; `artifacts/units/g1819p/design.md`, `recheck.md`): a group's exact value where the fold is
-// shown to fail, that value serves every group there and every group is Exact (tw-p-n1, accepted before R7-M<L>, fail-first;
+// one Origin (DECISIONS R7-M276; PLAN G1819; `artifacts/units/g1819p/design.md`, `recheck.md`): a group's exact value where the fold is
+// shown to fail, that value serves every group there and every group is Exact (tw-p-n1, accepted before R7-M276, fail-first;
 // tw-p-r2key, a key naming two regions of the body), with their -v twins; the fold where it serves, beside a group not Exact
 // (tw-cmd-v-wf, a whole group now Exact the fold serves; tw-cmh-n-v, a covariant meet alone).
 // Every weakest case of a position is read, each value read in turn to the body's fixed Origins, and a declared Type's slot exists in
@@ -143,7 +143,7 @@ public partial class ClosureResultOriginTest
     // So the `pick` and `mk2` rows' limit is at the declaration of the variable holding the call's region (`var t`, `let t`: R7-M251's
     // "at its declaration"), where it was at the call before (a counted location move, DECISIONS Q13).
     // A place where no one Origin serves its groups, or where the fold is shown to fail a group and another group there is not Exact, is
-    // the limit (DECISIONS R7-M<L>; PLAN G1819; K's (L) within O-656 (A) and O-669 (a), the owner's O-676 (b); `artifacts/units/g1819l/`,
+    // the limit (DECISIONS R7-M276; PLAN G1819; K's (L) within O-656 (A) and O-669 (a), the owner's O-676 (b); `artifacts/units/g1819l/`,
     // `g1819p/`): G1819's class 1 programs tw-meet-prem-w, tw-meet-2case, tw-meet-nest-w, tw-pk-mk, tw-own-meet-prem, tw-om-var, tw-om2,
     // tw-cmx3-wf, tw-pk-covwhole, tw-pk-covmeet, tw-cm, tw-cm-n3 and tw-cm-own (a whole group that Differs serves no Origin) were accepted
     // before it (fail-first), as were the named V narrowings (the -v rows among them, tw-c1-let-w, tw-l-third-v, tw-rv-covwhole-v,

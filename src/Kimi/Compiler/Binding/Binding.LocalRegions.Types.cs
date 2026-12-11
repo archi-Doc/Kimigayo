@@ -472,7 +472,7 @@ public sealed partial class Binding
         // slot meets it again per call, tw-c3-leak; DECISIONS R7-M265): each key holds `named` and the meet, so each slot reads that value
         // in every case that has it, whatever `named`'s values at other places of `root`. Elsewhere at such a place the region is read at
         // its place (OneOrigin): `named` with the region at the place's one Origin, or the located limit where it has none (RegionLimit;
-        // DECISIONS R7-M251, R7-M<L>).
+        // DECISIONS R7-M251, R7-M276).
         BoundOrigin At(BoundType part, int? argument, BoundOrigin named)
         {
             var resolved = Resolve(named);
@@ -507,7 +507,7 @@ public sealed partial class Binding
             return value;
         }
 
-        // SPEC 15.8.2, 8.15.2 (DECISIONS R7-M251, R7-M<L>; K's (L) within the owner's O-656 (A) and O-669 (a), and the owner's O-676 (b);
+        // SPEC 15.8.2, 8.15.2 (DECISIONS R7-M251, R7-M276; K's (L) within the owner's O-656 (A) and O-669 (a), and the owner's O-676 (b);
         // PLAN G1819): `region`'s one Origin at a place (`place`: its whole group and each meet's, OriginPosition), PositionValue's reading
         // of one group lifted to the place's groups. A group Exact there (PositionValue) is served by an Origin X where its key with X for
         // the region, its other operands read in turn at each of its weakest cases as ValueAt reads them, is its exact value there (Same,
@@ -682,7 +682,7 @@ public sealed partial class Binding
         // one published Origin also serves its whole group and each meet group: where such a meet records nothing, ResolveAt publishes the
         // region at its whole group's exact value at another weakest case, which the meet reads in the cases where that premise does not
         // hold (tw-meet-prem-w). At's OneOrigin makes such a place the located limit where no one Origin serves its groups or a group there
-        // is not Exact, and publishes a group's value where one serves and every group there is Exact (R7-M<L>, O-676 (b); PLAN G1819).
+        // is not Exact, and publishes a group's value where one serves and every group there is Exact (R7-M276, O-676 (b); PLAN G1819).
         // Judged is whether the meet is read case by case there (Exact or Differs); a meet left to dev's reading (a covariant one, Many, no
         // answer) is not, and a region in one reads as an operand at every occurrence (OperandAt over Every, dev's reading), since its one
         // published Origin also serves that meet: its whole group's exact value would be its value there in cases its whole occurrences
