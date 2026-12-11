@@ -22695,7 +22695,8 @@ Closure row of `MirCases.Branch`).
   - BindAssociatedProjection's not-found exit: `recorded` is the projection when ReadIdentityLimit answers the miss (the site rests on
     the limit's refusal, ReadIdentityLimit's RestOnPart), else none (F's N1D-5 S-a).
   - Transitional, removed by R7-E5 c2-call (E5-4, E5-5 R2-B4): BindCallCore's non-lookup branches (BaseReference, InferredCase,
-    BindNode) pass the callee itself as `recorded`, which keeps dev's Fail; c2-call replaces it by each branch's own value.
+    BindNode) pass the callee itself as `recorded`, which keeps dev's Fail; c2-call replaces it by each branch's own value
+    (R7-M240's c2-call line replaced it; only a callee that rests still passes itself, until R7-E5 b2-sel).
   - Rejected: decoding the steps again for "recorded" (PublishPath removes them, so the Type re-reads cannot); a mode on FailUnselected
     (`recorded` is the lookup's output); an End test before Member's consultation (BU-286).
 - **R7-M232 An inherited binding's node is its source's under the base clause's instance, published once (BU-65 N3, PLAN G328)** (Front, 2026-12-04; R7-C6 c commit c-1; Major, B with no move; Q-1056, D-1636; design `artifacts/units/r7-c6c/design.md` r1.1 R6, r2 C and D; F's rulings C6C-10 to C6C-12) SPEC 6.2, 8.6.2, 8.9.2.
@@ -22952,7 +22953,7 @@ Closure row of `MirCases.Branch`).
   - Deletes: the report's own walk (AddScope's raw-table read, the self scan at report time, the report-time ProbePath and RootQualifier,
     per-source alias evaluation, Add's second selection), the `qualificationFailures` family with its two writers and its column
     (NodeColumns.QualificationFailures), `QualificationFact.Cause`, ReportIssue's QualificationRequired arm.
-  - Keeps: `qualificationStops` (provisional; BU-220); Calls' non-lookup branches and slot read (R7-E5 c2-call); the census of name
+  - Keeps: `qualificationStops` (provisional; BU-220); Calls' non-lookup branches and slot read (R7-E5 c2-call; both settled by R7-M240's c2-call line); the census of name
     evaluations (Binding.Qualification.cs=2, the two ProbePath calls, now at record time).
   - Rejected: computing candidates at report time (a lookup re-run to explain a failure); a side family or kind for candidates; recording
     at every miss (false not-found facts where the walk recorded); a reference index into the References Dictionary's enumeration; a mode
@@ -23044,6 +23045,22 @@ Closure row of `MirCases.Branch`).
     specializations (PLAN G1876). Waiting for (e): AT `BindAssociatedName` (A1b), CM `CheckConformance` (A1e). Rejected: Record with
     `Cause(input)` (Node rows have no derived test before their row is Stated, R7-M243); a mode parameter for the completion; reading
     `failedCause` around `MemberType` (no consult there sets it by reading).
+  - **c2-call (B; Q-1166, D-1803; design-c2call accepted by F's E5-37 and E5-38 with the review's C1-C4).** BindCallCore's callees bound
+    as a value (BaseReference, InferredCase, BindNode) state FailUnselected's `recorded` (R7-M231) by their bind's outcome
+    (`ValueRecorded`, one reader of the recorder's state): none when the bind resolved it, else the callee,
+    so FailUnselected records the miss at `(x)(1)`'s and `(1)(2)`'s callee as a problem (R7-M239's "none"; the published record equal)
+    (its code and place stay dev's, UnresolvedBinding_Kd at the callee, until PLAN G1537). A callee that only rests (`(missing)(1)`)
+    passes itself as a non-null mark only (the value R7-M231 defines for it, the node it rests on, is moot once b2-sel rests the call),
+    under `ValueRecorded`'s `[Transitional("R7")]`, removed by R7-E5 b2-sel (`Rest(call, callee)`). The slot read
+    `callee.BindingFailure == Ambiguous` goes: since R7-M239 FailUnselected's guard sends every failed site to its Fail arm, whatever
+    the failure passed. BindCallCore's miss is then FailMissing's, as every other miss's. The other sites of r5's c2-call row read
+    other rules (the first-failure slot rule; rule W's rest; grouping over a call's parts), not `ValueRecorded`'s; they go with those
+    rules' units (E5-37 item 2, reversed by E5-38 item 2: no c2-call-2).
+    QualificationRequiredTest's amb and amb1 pin `A(1)`'s one `UnresolvedBinding_Kd` at `A` (a struct `A`, once or in two aliased
+    groups): SPEC 12.5.2's `T(args)` record, a callee Name being a Value-role lookup (9.2) that opened Types join only in their own
+    namespace (18.2.1); G1817's 9.5 stage 5 ambiguity was a label error (E5-52).
+    Rejected: null at every value branch (a direct record at a rested callee); the callee's Type (a rule-W owner keeps its Type);
+    FailUnselected testing the site's outcome (a second copy in the one recorder); an out `recorded` from InferredCase.
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).

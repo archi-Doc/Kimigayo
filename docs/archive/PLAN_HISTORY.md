@@ -380,6 +380,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
   i7-body (I) and q3c-i, q3c-two-i, q3c2-i (I; RS-0a) were accepted and i7-body2 lacked its UnprovenOriginRelation_Kd; now the row is
   published at the value its entries and slot's own cases share, else the located `Unsupported_Kd` at the `let` (DECISIONS R7-M290; the
   owner's O-708 (a); eight V narrowings of O-678 (A)'s kind until G1584 P2). Closed by `c948b1d6f`.
+- **G1817 (Front):** `A(1)` with `A` a struct, once or in two aliased groups, is rejected with one `UnresolvedBinding_Kd` at `A`, SPEC 12.5.2's `T(args)` record (a callee Name is a Value-role lookup, 9.2; opened Types join stage 5 only in their own namespace, 18.2.1), not 9.5 stage 5's ambiguity: a label error, no source change; QualificationRequiredTest's amb and amb1 rows pin it; opened and closed by e108fcebc (DECISIONS R7-M240's c2-call line; Q-1166, D-1803).
 
 ## Retired audit records
 
