@@ -30523,6 +30523,23 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `SlotRange(Weakest, Strongest, Rest, Open)`, and passes it to `RecordFailingCase`, never a recompute; `Rest` none and `Open` false
     until I2 (`5576200a8`). I2's window completes the entry (recording, C1's cut, the evaluation, D2-D4).
 
+- **R7-M283 SPEC 15.3.5 second case: `TypeIdentity.ClassOmits` answers whether a stored projection's class omits an Origin
+  (D2)** (Front, 2026-12-11; G1466 part 2 I1, `140e0eeaf`, `6fe34240f` and `05ae6901a`, with the plan's B1 design)
+  - `TypeIdentity` publishes `ClassOmits(projection, origin, scope, out state)` (SPEC 15.3.5's second case): whether an associated
+    projection, its Origin arguments as given, is identical in the scope's view with a Type in which `origin` does not occur (its
+    parts' Origins and Origin arguments, a meet's operands and its raw layers' Origins): the projection itself or a member of its
+    final One class (`IdentityClasses.Members`), each read with the family's formal Origins replaced by the projection's arguments
+    (`Applied`'s substitution); class membership, never `ClassForm`'s representative; a final class not One answers its state
+    (`IdentityClasses.FinalState`, which `Failed` reads too) and false; no identity premise, a table being built or a provisional
+    class leave the projection itself alone. Its reader is `OriginRequirements`' evaluation only (I2; until then its tests). Its tests
+    hold c-nmo/c-idp's pair (N-8): under the ground `J.(Fam).P(b) is i32`, `ClassOmits(J.(Fam).P(static), static)` is false (case 3);
+    under `J.(Fam).P(static) is i32`, true (N-8; it rejects an Origin-erasing reading, Q1-A (c)) and a family row whose members name
+    the family's formal Origin (C3; it rejects `IdentityMembers`' formal-Origin listing, F0 H1) (G1466 part 2 I1, `6fe34240f` and
+    `05ae6901a`).
+  - Rejected: `ClassForm`'s representative (declaration order, F0 fact 2); `IdentityMembers`' listing as is.
+  - The requirement walk's entry `AccumulateRequirements` returns its change, so a reader walks a Type into a kept scratch schema with
+    it (`140e0eeaf`; no walk change).
+
 ## Tatara (adopted 2026-11-19)
 
 Entries of the [Tatara Implementation Plan](../archive/Changes/2026-11-19%20Tatara%20Implementation%20Plan.md) (the plan; its §2
