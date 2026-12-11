@@ -73,10 +73,8 @@ public sealed partial class Binding
         }
 
         symbol.Resolving = true;
-        if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is { } annotation && variable.InitializerKoto is { } arrayInitializer and not NoInitKoto)
-        {
+        var settled = symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is { } annotation && variable.InitializerKoto is { } arrayInitializer and not NoInitKoto &&
             this.ReadHoles(annotation, arrayInitializer, scope);
-        }
 
         var originDeclaration = this.BeginOriginDeclaration(variable, scope);
         var declared = symbol.Property is not null ? symbol.Type : variable.TypeKoto is { } type ? this.BindType(type, scope) : null;
@@ -110,7 +108,7 @@ public sealed partial class Binding
         BoundType? inferred;
         try
         {
-            inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
+            inferred = variable.InitializerKoto is { } initializer && !settled ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
             symbol.Resolving = false;
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {

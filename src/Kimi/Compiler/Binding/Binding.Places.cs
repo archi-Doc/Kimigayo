@@ -317,24 +317,21 @@ public sealed partial class Binding
     }
 
     // SPEC 4.3.1 bullet 2, 12.3.1, 23.1.2 (R7-I2 e2): whether a written fixed level fits its place [start, end), the one decider of the
-    // level's verdict (FormPlaces reads it). It fits with `length` its one length (the written one, or at a length hole the first part's,
-    // PartLength), or with none while no part has one (each waits: a nested call, a join or an anonymous function is checked at the formed
-    // Type, and the hole reads the Type the place forms). It does not fit where a part misses it or its written length fails: a part of no
-    // fixed-array Type or kind (a typed part, a Tuple, Dictionary or scalar literal) is the miss `(part, level, null)` and no part here
-    // (removed, as a failed part is: it gives the child place nothing); a part of another length is the miss `(part, level, the place's
-    // length)`, each at a written length (12.3.1 checks each part) and the first at a hole (the hole's one conflict); a written length that
-    // fails (its own record) is the place's `cause`, and no part's length is judged against it. Misses go to writtenMisses. Lengths compare
-    // by reference, as SkeletonsAgree compares FillCount.
+    // level's verdict (FormPlaces reads it). It fits with `length` its one length (the written one, or at a length hole or a failed written
+    // length the first part's, PartLength), or with none at a length hole while no part has one (each waits: a nested call, a join or an
+    // anonymous function is checked at the formed Type, and the hole reads the Type the place forms). It does not fit where a part misses
+    // it: a part of no fixed-array Type or kind (a typed part, a Tuple, Dictionary or scalar literal) is the miss `(part, level, null)` and
+    // no part here (removed, as a failed part is: it gives the child place nothing); a part of another length is the miss `(part, level,
+    // the place's length)`, each at a written length (12.3.1 checks each part) and the first at a hole (the hole's one conflict); a written
+    // length that fails (its own record) gives the place no length and no part's length is judged against it: the parts' one length forms
+    // the place, and a disagreement, or no part with a length, rests it on that length (its `cause`; SPEC 4.3.1, rule W). Misses go to
+    // writtenMisses. Lengths compare by reference, as SkeletonsAgree compares FillCount.
     private bool LevelFits(int start, ref int end, FixedArrayTypeKoto level, BindingScope scope, ref Koto? cause, out BoundLength? length)
     {
         var hole = IsArrayHole(level.Length);
         length = hole ? null : this.BindLength(level.Length, scope);
-        var fits = hole || length is not null;
-        if (!fits)
-        {
-            cause ??= level.Length;
-        }
-
+        var failed = !hole && length is null;
+        var fits = true;
         var conflict = false;
         for (var i = start; i < end;)
         {
@@ -350,7 +347,7 @@ public sealed partial class Binding
             }
 
             i++;
-            if (own is null || (!hole && length is null) || conflict)
+            if (own is null || conflict)
             {
                 continue;
             }
@@ -358,10 +355,22 @@ public sealed partial class Binding
             length ??= own;
             if (!ReferenceEquals(own, length))
             {
-                this.writtenMisses.Add((part, level, length));
-                conflict = hole;
+                conflict = hole || failed;
                 fits = false;
+                if (failed)
+                {
+                    cause ??= level.Length;
+                    continue;
+                }
+
+                this.writtenMisses.Add((part, level, length));
             }
+        }
+
+        if (failed && fits && length is null)
+        {
+            cause ??= level.Length;
+            fits = false;
         }
 
         return fits;

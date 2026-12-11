@@ -14,7 +14,8 @@ namespace Kimi.Compiler;
 // - Inputs: the literal and its expected Type, or none; the declaration's annotation and initializer.
 // - Outputs: the literal's Type, or none with its record or the input it rests on; each hole completed (ISize for a length, its place's
 //   Type for an element), recorded (ArrayAnnotationInference_Kd: Element, Length, LengthConflict, FixedArrayRequired; a written length's
-//   miss is 12.3.1's TypeMismatch_Kd) or resting on its cause.
+//   miss is 12.3.1's TypeMismatch_Kd) or resting on its cause; ReadHoles' fact that its binding of the initializer formed no Type, final
+//   in the pass (SPEC 23.1.2: its one reader, BindVariable, binds the initializer no more).
 // - Invariants: a hole takes its Type only from the initializer's Type; a negative length exists only in an expectation and in the Type
 //   of an initializer that leaves that dimension without evidence (S5, removed by the expected-result row: DECISIONS R7-M<e2>);
 //   `holes` is set only within ReadHoles, around its one BindNode and the holes' reading (ReadLevel).
@@ -210,12 +211,12 @@ public sealed partial class Binding
     // for the initializer (ArrayAnnotationExpectation, S5's form; a failed written part gives none, and the holes rest on it); with one the
     // initializer is bound as its whole's root with the written skeleton standing at its places (`holes`: WrittenAt). Each hole then
     // reads its place in the initializer's Type (ReadLevel). The one entry, before the declaration's Origins and BindType (Variables).
-    private void ReadHoles(Koto syntax, Koto initializer, BindingScope scope)
+    private bool ReadHoles(Koto syntax, Koto initializer, BindingScope scope)
     {
         var hole = SkeletonLeaf(syntax, out var lengthHole);
         if (ArrayShapeSyntax(syntax) is not FixedArrayTypeKoto || (!lengthHole && !IsArrayHole(hole)))
         {
-            return;
+            return false;
         }
 
         var saved = this.holes;
@@ -236,6 +237,7 @@ public sealed partial class Binding
 
         _ = this.ReadLevel(syntax, type, initializer, cause, scope);
         this.holes = saved;
+        return type is null && ReferenceEquals(cause, initializer); // Bound here and formed no Type: final (SPEC 4.3.1, 23.1.2).
     }
 
     // SPEC 4.3.1 (R7-I2 e2): each hole of the written skeleton `written` reads its place in the initializer's Type `type`, along the
