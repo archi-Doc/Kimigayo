@@ -50,6 +50,8 @@ namespace XunitTest;
 // invariant slot, `static` in every case by w's premise) was UnprovenOriginRelation_Kd before R7-M280 (fail-first). A slot a position
 // reaches only behind a Type slot no position uses keeps that position's cases: tp-pair-v (TP's `a`, named only at s2's pair slot
 // inside Marker's unused `T`, exists only where s borrows, as tw-decl-v's Cb's) is accepted.
+// A `let` region of the body reading its upper bounds is published at its value at `common` (R7-M<g>'s LetValue; PLAN G1882):
+// i7-wf-inv-v's y is `a` in every case (u3 gives `o outlives a`), so its published slot needs `a == a`.
 public partial class ClosureResultOriginTest
 {
     [Theory]
@@ -121,6 +123,7 @@ public partial class ClosureResultOriginTest
     [InlineData("i3-na2-inv-v", "func mk2<s2/U, t2/V>(x: Option<s2/U during q>, y: Option<t2/V during q>) -> ref/i32 during q\n    s2 is owner or ref\n    t2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T, t/U>(x: s/T during b, y: t/U during d, w1: ref/(ref/i32 during b) during d, w2: ref/(ref/i32 during d) during b, u: uniq/(ref/i32 during b)) -> i32\n    s is owner or ref\n    t is owner or ref\n    let c = func (x1: s/T during b, y1: t/U during d)\n        let r = mk2<s/T, t/U>(.Some(x1@move), .Some(y1@move))\n        return func [] (z: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = c(x@move, y@move)\n    return g(u@move)\n\npublic func main() => ()\n", "")]
     [InlineData("i12-bare-w-v", "struct Bare {a}\n    public let n: i32\nfunc k<s/T>(p: ref/i32 during static, w: ref/Option<s/T during o> during static, x: s/T during o, t: Bare during static) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: Bare during r) -> i32 => 0\n    let g = f(x@move)\n    return g(t@move)\n\npublic func main() => ()\n", "")]
     [InlineData("tp-pair-v", "struct Marker<T>\n    public let count: i32\nstruct TP<s2/U> {a}\n    s2 is owner or ref\n    public let marker: Marker<s2/U during a>\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o, t: TP<s/T> during o) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: TP<s/T> during r) -> i32 => 0\n    let g = f(x@move)\n    return g(t@move)\n\npublic func main() => ()\n", "")]
+    [InlineData("i7-wf-inv-v", "func k<s/T>(w: ref/(s/T during o2) during a, u: ref/(ref/i32 during o2) during o, u3: ref/(ref/i32 during o) during a, u2: uniq/(ref/i32 during a)) -> i32\n    s is owner or ref\n    let f = func [w] ()\n        let y: ref/(s/T during o) = w\n        return func [] (z: uniq/(ref/i32 during y)) -> i32 => 0\n    let g = f()\n    return g(u2@move)\n\npublic func main() => ()\n", "")]
     public void APublishedPositionReadsItsRegionsValueInEveryCaseThatHasIt(string form, string source, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {Records(source)}");
 

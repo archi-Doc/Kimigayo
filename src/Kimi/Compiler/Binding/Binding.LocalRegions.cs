@@ -2268,15 +2268,89 @@ public sealed partial class Binding
             else if (candidate is not null)
             {
                 // PLAN G1584 P1, removed by P2 (a per-case `let` value): SPEC 15.4.4 fixes a `let` region at one value, exact only where
-                // its case-free request's two ends are one Origin (15.6.5). Where they differ it is the located limit (RegionLimit).
-                if (!ReferenceEquals(candidate, every))
-                {
-                    candidate = this.RegionLimit(member);
-                }
-
+                // its case-free request's two ends are one Origin (15.6.5) and, for a row reading its upper bounds, where the value at its
+                // own cases is its value in every case (LetValue). Where they differ it is the located limit (RegionLimit).
+                candidate = ReferenceEquals(candidate, every) ? this.LetValue(m, variable, candidate) : this.RegionLimit(member);
                 this.PublishRegionValue(member, candidate, member.Binder!);
             }
         }
+    }
+
+    // SPEC 15.4.4, 8.15.2, 15.6.5 (PLAN G1584 P1, G1801 (7); DECISIONS R7-M<g>): the value PublishWaiting publishes for a `let` member,
+    // at outlivesMembers' `member`, of `variable`, whose row reads its upper bounds, from `candidate`, its case-free request's, which meets
+    // every entry: the region's value only in the case with every borrow. The region's cases start at `common`, the Conditions all its
+    // entries share within its slot's own cases (SlotCases), where its value is the member's meet of the entries present (UpperEntries,
+    // read as UpperBounds reads them), if any is. That is its value in every case where each other entry is proven, in the case it
+    // appears in, to outlive it (AbsentAbove, the proof OneValueAbove makes), and it is published (i7-wf-inv-v: `a`, where the candidate
+    // `(a and o)` is shorter where s is owner); where one is not, no one Origin is its value in every case (i7-wf: `a` where s is owner,
+    // `(a and o)` where s is ref): the located limit (RegionLimit). With no entry at `common` (every entry conditional, or a slot existing
+    // in a case below every entry's Condition: q3c-i's y.s, in every case, with its one entry only where s is ref) the region has no value
+    // in its own cases' first and one in others, so it is the limit too, an Unresolved conditional entry included. Where the value
+    // exists, a comparison over an unresolved Origin (Unresolved: a region, as a `var` region of the body is read here, R7-O2 A4-L) keeps
+    // the candidate, as PositionValue keeps dev's reading (no program; PLAN G1584's P2 removes it). A lower row (LowerEnds compared its
+    // ends), a body with no pair binder and a row whose entries share one Condition, present in every case its slot exists in, keep the
+    // candidate.
+    private BoundOrigin LetValue(int member, int variable, BoundOrigin candidate)
+    {
+        var (region, run) = (this.outlivesMembers[member], this.outlivesVariables[variable]);
+        var mask = this.PairBinderMask(region.Binder!);
+        if (mask == 0 || ReadsLowerBounds(this.Region(region)!.Row, run.Bounded))
+        {
+            return candidate;
+        }
+
+        var (atoms, start, common, body, conditional) = (this.valueAtoms, this.valueAtoms.Count, ulong.MaxValue, this.RegionBody(region), false);
+        try
+        {
+            this.UpperEntries(region, variable, body, 0, atoms);
+            for (var i = start; i < atoms.Count; i++)
+            {
+                common &= atoms[i].Condition;
+            }
+
+            // The slot's own cases bound `common` where the entries share a Condition above 0 (SlotCases; 0 is the least already, and no
+            // entry keeps the candidate below).
+            common &= common == 0 || atoms.Count == start ? ulong.MaxValue : this.SlotCases(region);
+            for (var i = start; i < atoms.Count; i++)
+            {
+                conditional |= atoms[i].Condition != common;
+                atoms[i] = new(this.ResolveReceiver(this.CompletedOrigin(atoms[i].Origin)), atoms[i].Condition);
+            }
+
+            if (!conditional)
+            {
+                return candidate;
+            }
+
+            // The member's meet of the entries present at `common` (UpperBounds' filter: the non-borrows are the binders outside `common`).
+            var upper = this.UpperBounds(variable, body, mask & ~common);
+            var value = this.upperValues[upper + member - run.Start];
+            this.upperValues.RemoveRange(upper, this.upperValues.Count - upper);
+            return value is null ? this.RegionLimit(region)
+                : this.AbsentAbove(atoms, start, common, this.ResolveReceiver(this.CompletedOrigin(value)), region.Binder!) switch
+                {
+                    true => value,
+                    false => this.RegionLimit(region),
+                    null => candidate,
+                };
+        }
+        finally
+        {
+            atoms.RemoveRange(start, atoms.Count - start);
+        }
+    }
+
+    // SPEC 8.1.1, 15.3.6, 8.15.2 (DECISIONS R7-M<g>; PLAN G1882): the Condition shared by every case `member`, a waiting `let` region of
+    // the local FixDeclaredRegions fixes, exists in: its weakest cases in the local's written Type (OccurrenceOf, WeakestCases, as
+    // PositionValue reads a published slot's), which InferLocalOrigins rewrote to name the local's regions before the fix (FixedRegion
+    // reads a slot's row there too). 0 where an occurrence exists in every case or the weakest cases name two binders, the binder's bit
+    // where they name one, and every case (MaxValue) where no occurrence exists in any case (a slot the Type no longer reaches, DECISIONS
+    // R4-M112 (c)), so its entries alone give `common`. One walk of the Type, read only where LetValue's entries share a Condition above 0.
+    private ulong SlotCases(BoundOrigin member)
+    {
+        var type = HirTables.TypeOf(((VariableKoto)member.Binder!).TypeKoto!)!;
+        var (bits, zero) = this.WeakestCases(this.OccurrenceOf(type, member, null, this).Every.Pairs, this.formingBody);
+        return zero || (bits & (bits - 1)) != 0 ? 0 : bits == 0 ? ulong.MaxValue : bits;
     }
 
     // SPEC 23.1, 15.3.6 (PLAN G1584 P1; DECISIONS R4-M118, R7-M251): a region published at one Origin where none is exact in every case (a
