@@ -431,7 +431,7 @@ public sealed partial class Binding
     // and the declaration keeps its context (its facts hold with the limited judgment pending, as a declaration whose own failure is its
     // limit refusal, RefusedAt): true, the cause taken and the frame dropped. Read by the input's two writers
     // (ValidateDeclarationProjectionInputs, FailPremiseInputs).
-    private bool InputRestsOnLimit(ConstraintProof proof, (int Start, Koto? Node, bool Held, Koto? Judged) frame)
+    private bool InputRestsOnLimit(ConstraintProof proof, (int Start, QuerySite Site, bool Held, Koto? Judged) frame)
     {
         if (proof != ConstraintProof.Error || this.failedCause is not { Use: { } cause } || !this.RestsOnLimit(cause))
         {
@@ -478,7 +478,7 @@ public sealed partial class Binding
 
     // A declaration's projection input `proof` in its frame: the declaration's requirement, what it gives the declaration's environment at
     // Final (FailInput) and, for a conditional conformance, the block's member applicability. True when a state or a premise changed.
-    private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract) use, Koto declaration, ConstraintProof proof, BindingMode mode, (int Start, Koto? Node, bool Held, Koto? Judged) frame)
+    private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract) use, Koto declaration, ConstraintProof proof, BindingMode mode, (int Start, QuerySite Site, bool Held, Koto? Judged) frame)
     {
         var state = HirTables.State(declaration);
         var failed = this.RequireConstraintInFrame(declaration, proof, mode, frame);
@@ -1087,7 +1087,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.2: the outcome of a validation pass's proof at a use, inside the use's frame (opened before the proof): what the proof
     // read of other nodes becomes the prerequisite of the use's record by the recorder's range rule.
-    private bool RequireConstraintInFrame(Koto use, ConstraintProof proof, BindingMode mode, (int Start, Koto? Node, bool Held, Koto? Judged) frame, Koto? diagnosticCause = null)
+    private bool RequireConstraintInFrame(Koto use, ConstraintProof proof, BindingMode mode, (int Start, QuerySite Site, bool Held, Koto? Judged) frame, Koto? diagnosticCause = null)
     {
         var failed = this.RequireConstraint(use, proof, mode, diagnosticCause);
         this.EndConsultation(use, frame);

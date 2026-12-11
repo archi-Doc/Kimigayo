@@ -25,8 +25,9 @@ namespace Kimi.Compiler;
 // - Invariants: a payload is the final evaluation's, written beside the Result and outside the fixpoint's equality; Reset returns a work
 //   to its initial verdict for a new pass; an OwnedOrigins Origin that is null or not proven to outlive `static` in some borrow pattern is
 //   Unknown, one read through a region of a definition with no analyzed case is an Error carrying what it rests on (NoCaseCause), one
-//   that holds only through a resting end (rule W) an Error carrying that end's part (RestingPart), and
-//   each caller keeps its own absence rule (a missing outer Origin is Proven).
+//   that holds only through a resting end (rule W) an Error carrying that end's part (RestingPart), one with a limited pattern where
+//   every other pattern holds an Error resting on the part the limit's image rests on (RegionLimit, RestingPart; Unknown where that
+//   image rests on nothing), and each caller keeps its own absence rule (a missing outer Origin is Proven).
 // - Prohibitions: no proof of the engine reads a payload; nothing here schedules or evaluates a work (Binding.Capabilities).
 public sealed partial class Binding
 {
@@ -66,7 +67,11 @@ public sealed partial class Binding
     // (NoCaseCause): the emptying environment, or the definition's failure (CheckCaseBound), so a use resting on a CaseLimit record is its
     // dependent. SPEC 23.1.2 (DECISIONS Q13 rule W; the owner's O-708 (a)): a pattern whose read holds only through an end that rests
     // (HoldsResting with StaticLeaf, so a meet's operand that does not rest still fails on its own) makes the judgment, unless another
-    // pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns' order.
+    // pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns' order. A pattern whose read
+    // takes a limited case (ValueIn's limitedRead; PLAN G1904, RS-F1b) is not judged; where every other pattern holds, the judgment is the
+    // located limit at that region's binder (RegionLimit) and an Error resting on the part its image rests on (RestingPart), ahead of a
+    // resting part, or Unknown where that image rests on nothing (RegionLimit): an unproven pattern gives Unknown, else a limit its Error,
+    // else a resting part its Error, else Proven.
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
     // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
     // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
@@ -83,7 +88,7 @@ public sealed partial class Binding
             return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(definition!, scope), null);
         }
 
-        var proven = resolved is not null;
+        var (proven, limit, outer) = (resolved is not null, default(BoundOrigin), this.limitedRead);
         Koto? rests = null; // the part a pattern that held only by a resting end rests on
         if (proven)
         {
@@ -92,8 +97,10 @@ public sealed partial class Binding
             var leaf = new StaticLeaf(this, use, body, scope.Function);
             for (var cases = varying; ; cases = (cases - 1) & varying)
             {
+                this.limitedRead = null;
                 var read = this.ValueIn(resolved!, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
-                if (proven && !leaf.Holds(read, BoundOrigin.Static, varying & ~cases))
+                limit ??= this.limitedRead; // RS-F1b: a limited pattern is not judged; it is the limit where every other pattern holds
+                if (proven && this.limitedRead is null && !leaf.Holds(read, BoundOrigin.Static, varying & ~cases))
                 {
                     proven = this.HoldsResting(read, BoundOrigin.Static, varying & ~cases, leaf);
                     rests ??= proven ? this.RestingPart(read) : null;
@@ -104,6 +111,15 @@ public sealed partial class Binding
                     break;
                 }
             }
+        }
+
+        this.limitedRead = outer;
+        if (proven && limit is not null)
+        {
+            // The located limit at its binder, ahead of a resting part: the judgment rests on the part its image rests on (rule W,
+            // RestingPart), or is Unknown where that image rests on nothing (RegionLimit).
+            rests = this.RestingPart(this.RegionLimit(limit));
+            proven = rests is not null;
         }
 
         if (proven)
@@ -137,7 +153,22 @@ public sealed partial class Binding
 
         using var relations = this.UniversalRelationsOf(region.Body);
         relations.Close(BoundOrigin.Static, 0);
-        return relations.Outlives(origin);
+        if (!relations.Outlives(origin))
+        {
+            return false;
+        }
+
+        // RS-F1b: an answer held only by a limited case is the located limit at each region's binder (RegionLimit), a Binding judgment at
+        // Final, which rests on its image; it is unproven where that image rests on nothing (RegionLimit).
+        foreach (var limited in relations.Limits)
+        {
+            if (!this.Rests(this.RegionLimit(limited)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // An Owned query that also returns its subject's rest (R4-M161): the work that judged it, whose parts are those it found not Proven;

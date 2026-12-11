@@ -32,10 +32,12 @@ internal enum MirRelation : byte
 //   below the shorter end, and no Finite node above the longer end meets a Fixed one below the shorter end (SPEC 15.6.5); Fails otherwise;
 //   Rests where it reads a recorded failure directly (SPEC 23.1.2): an end that is a Dependent atom (Binding's record), or the class's
 //   meet law over the storage limit (D20), whose one OwnershipStorageLimit_Kd Judge recorded at the body first (JudgeClass forms the same
-//   edges and stops the classes there). A view Judge did not classify, or another body, is a broken contract (a throw): Judge classifies
-//   each view it is given, the views the Loan stratum then runs.
-// - Invariants: a query reads one class's edges, indexed once until the next class or body; it records no problem and changes no state
-//   Judge's problems read; an oracle it opens is disposed before it returns; Fixed's equality (Pin, MirOrigins.Causes.cs) reads the same
+//   edges and stops the classes there). A pair the oracle derives only by a limited case holds, as Derives reads it, its located limit
+//   at each region's binder recorded into Judge's report (UniversalRelations.Limits; Limits, Report; RS-F1b). A view Judge did not
+//   classify, or another body, is a broken contract (a throw): Judge classifies each view it is given, the views the Loan stratum then
+//   runs.
+// - Invariants: a query reads one class's edges, indexed once until the next class or body; it records no problem but RS-F1b's limit
+//   and changes no state Judge's problems read; an oracle it opens is disposed before it returns; Fixed's equality (Pin, MirOrigins.Causes.cs) reads the same
 //   index and walk (IndexClass, Walk).
 // - Prohibitions: no Loan set, liveness or CFG order read; no fact of a body other than the one judged.
 internal sealed partial class MirOrigins
@@ -112,6 +114,18 @@ internal sealed partial class MirOrigins
                 if (upper != lower && (atoms[upper].Kind != OriginAtomKind.Fixed || !oracle.Outlives(atoms[upper].Atom)))
                 {
                     return MirRelation.Fails;
+                }
+
+                // RS-F1b (M's ruling 12 §2, F's C3): a pair derived only by a limited case holds, as Derives reads it, with the located
+                // limit at each region's binder recorded here into Judge's report (a pair is no row Judge judged; MirReport merges it
+                // with Derives' record there); a region whose binder holds Binding's failure has none (UniversalRelations.Limits).
+                if (upper != lower && oracle.Limits.Length != 0)
+                {
+                    var (start, views) = (this.pending.Count, this.classViews);
+                    this.classViews = this.classes[c].Views;
+                    this.Limits(oracle);
+                    this.classViews = views;
+                    this.Report(start);
                 }
             }
         }

@@ -152,10 +152,6 @@ public sealed partial class Binding
     // SPEC 14.9.2 step 3: whether an expression, bound or waiting, takes its position's Type once that is decided.
     private bool AwaitsPosition(Koto node) => this.AwaitsFor(node) != Awaiting.None;
 
-    // Whether a part that waits holds a literal, whose default it takes when no position decides its Type; one holding only Never parts or
-    // empty literals has no default and takes the Type the others supply (AwaitsByParts; BindWaitedSources).
-    private bool SuppliesDefault(Koto part) => (this.AwaitsFor(part) & Awaiting.Literal) != 0;
-
     private Awaiting AwaitsFor(Koto node)
     {
         if (DeliveredOperand(node) is { } operand)
@@ -447,7 +443,7 @@ public sealed partial class Binding
     // (JoinOwnTypeRows), it takes them first, whether or not it failed (TakeOwnTypes; so does a nested join that failed, whose gathered
     // parts no enclosing formation reads, BU-9 r1), and judges its tree and itself again (JudgeNested, JudgeOwn); else the formed Type
     // is the join's one candidate, at which its waited sources are bound (DecideResult, BindWaitedSources); failed or forming nothing,
-    // it binds them with no Type.
+    // it takes its verdict (DecideRest) and binds them with no Type.
     private bool AwaitsByParts(Koto node, ResultContext context, List<BoundType> types)
     {
         var waited = false;
@@ -504,6 +500,10 @@ public sealed partial class Binding
         }
         else
         {
+            // SPEC 23.1.2 (rule W): the verdict before the sources, as BindWithoutType takes a held join's: a join whose formation found
+            // a cause rests on it (DecideRest), so BindWaitedSources rests on it each waited source that awaits only a Type (Never), no
+            // record.
+            context.DecideRest();
             this.BindWaitedSources(node, context, null);
         }
 
@@ -605,12 +605,12 @@ public sealed partial class Binding
     // Type's Origins over every source. A bound one that awaits, or does not fit as it is, takes it when its late Type fits (U1.6g (b)),
     // a bound one that does not await failing at itself otherwise (the join resting on it). With no Type, the join having failed
     // (Conflict, Dependent) or formed nothing: a waited source bound already keeps its Type, one holding a literal takes its defaults,
-    // and one holding a join that waited (HoldsWaitedResult) is bound so that the join honours its outcome (DecideWaiting); under a
-    // failed join, a source holding neither rests on the join's record or cause (BindWithoutType). A waited source over a failed core
-    // (its root's take's among them) rests on it at any Type (RestOnFailedCore). The first misfit is returned. A typed position inside the
-    // sources at
-    // a borrowed element is the sources' own (SPEC 3.6, 14.2.1; PLAN G924 R8): each source adapts its part there, and a value join at
-    // `ref/U` is decided at U by its expected Type (Materialization).
+    // one holding a part that awaits its call is bound alone, and one holding a join that waited (HoldsWaitedResult) is bound so that
+    // the join honours its outcome (DecideWaiting); under a failed join, a source holding none of them rests on the join's record or
+    // cause (BindWithoutType). A waited source over a failed core (its root's take's among them) rests on it at any Type
+    // (RestOnFailedCore). The first misfit is returned. A typed position inside the sources at a borrowed element is the sources' own
+    // (SPEC 3.6, 14.2.1; PLAN G924 R8): each source adapts its part there, and a value join at `ref/U` is decided at U by its expected
+    // Type (Materialization).
     private BoundType? BindWaitedSources(Koto node, ResultContext context, BoundType? type)
     {
         BoundType? failed = null;
@@ -730,13 +730,15 @@ public sealed partial class Binding
         return failed;
     }
 
-    // SPEC 14.9.2 step 3, 23.1.2 (DECISIONS BU-43): a waited part of a root that decided no Type, bound once: one that holds a join that
-    // waited (HoldsWaitedResult) is bound so that the join honours its outcome (DecideWaiting), one holding a literal takes its defaults,
-    // and every other part that still waits (Deferred) is bound with no Type where its root formed nothing (`failure` null), else rests on
-    // `failure`, its root's record or cause (CompleteDependent). A held join that still waits rests on `failure`, its failed root's record
-    // or cause, before it is bound (SPEC 23.1.2: the root judged its places; the join is never its whole's root), so binding it honours
-    // that outcome (DecideWaiting). Returns whether it was bound, with the Type it took; false for a part neither held nor waiting, or
-    // one that rests.
+    // SPEC 14.9.2 step 3, 23.1.2 (DECISIONS BU-43, R7-M292): a waited part of a root that decided no Type, bound once: one that holds a
+    // join that waited (HoldsWaitedResult) is bound so that the join honours its outcome (DecideWaiting), and one holding a literal
+    // (Literal: it takes its defaults) or a part that awaits its call (Call: a call, anonymous function, Case or Reference, bound alone)
+    // is bound with no Type, its own checks reading no input of its root (SPEC 23.1.2: each independent failure is reported); every other
+    // part that still waits (Deferred), awaiting only the Type the others supply (Never: Never parts, empty literals) or holding parts
+    // bound since, is bound with no Type where its root formed nothing (`failure` null), else rests on `failure`, its root's record or
+    // cause (CompleteDependent). A held join that still waits rests on `failure`, its failed root's record or cause, before it is bound
+    // (SPEC 23.1.2: the root judged its places; the join is never its whole's root), so binding it honours that outcome (DecideWaiting).
+    // Returns whether it was bound, with the Type it took; false for a part neither held nor waiting, or one that rests.
     private bool BindWithoutType(Koto part, Koto? failure, out BoundType? type)
     {
         type = null;
@@ -761,7 +763,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (failure is null || held || this.SuppliesDefault(part))
+        if (failure is null || held || (this.AwaitsFor(part) & (Awaiting.Literal | Awaiting.Call)) != 0)
         {
             type = this.BindWaiting(part, null);
             return true;

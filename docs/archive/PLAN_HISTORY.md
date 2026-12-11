@@ -382,6 +382,10 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
   owner's O-708 (a); eight V narrowings of O-678 (A)'s kind until G1584 P2). Closed by `c948b1d6f`.
 - **G1817 (Front):** `A(1)` with `A` a struct, once or in two aliased groups, is rejected with one `UnresolvedBinding_Kd` at `A`, SPEC 12.5.2's `T(args)` record (a callee Name is a Value-role lookup, 9.2; opened Types join stage 5 only in their own namespace, 18.2.1), not 9.5 stage 5's ambiguity: a label error, no source change; QualificationRequiredTest's amb and amb1 rows pin it; opened and closed by e108fcebc (DECISIONS R7-M240's c2-call line; Q-1166, D-1803).
 - **G1880 (Back):** SPEC 7.4.4's call contract counts evidence identity at a bare slot, so its own `record([1, 2], 0)` and a literal-only whole, fill, Dictionary, `do`, `loop` or Never-source selection are accepted (Q17 class 3); closed by R7-I2 f (919ddaa86), DECISIONS R7-M289.
+- **G1904 (Middle):** a local region's relation read in one Semantics case was formed over every case's edges: an outlives cycle closed only
+  in some cases (q3-i; R7-M285, RS-F1a) and a reading-cycle set whose partner is off the cycle in a case (rc2-i, rc2-zp-i; R7-M291, RS-F1b)
+  are now read per case, and a judgment that holds only by a limited case records the located `Unsupported_Kd` at the region's binder
+  (O-678 (A)'s narrowings named in STATUS). Closed by `77adb6296`.
 
 ## Retired audit records
 
