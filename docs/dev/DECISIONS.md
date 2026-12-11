@@ -30884,7 +30884,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       q3c2-i, i7-wf-show). A check that reads the region itself on a case's graph, with no image on its failing chain, keeps SPEC's record
       (c4-split-o-i's `r`: y.s ≤ z.s ≤ q where s is ref, A5).
     - A check that reads the limit's image rests on it: the fit and the inference through `HoldsResting`, A5 through R4-M118's
-      Dependent node (with PLAN G1920's image published as is), and `T is Owned` through StaticOrigin's leaf (PLAN G\<leaf\>). rlp and
+      Dependent node (with PLAN G1920's image published as is), and `T is Owned` through StaticOrigin's leaf (PLAN G1924). rlp and
       the leaf land before this rule.
   - **Reason.** These I programs were accepted:
     - i7-wf, i7-wf-inv and i7-body (the `let` value `(a and o)` where SPEC gives `a` where s is owner) take the limit at `let y`;
