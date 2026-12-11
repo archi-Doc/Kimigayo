@@ -501,10 +501,7 @@ public class InferenceSlotScalingTest
         var declaration = form == "width"
             ? "let r: [_ of _] = [" + string.Join(", ", Enumerable.Range(0, n).Select(static i => $"if c => (a, {i}) else => ({i}, a)")) + "]"
             : "let r: " + string.Concat(Enumerable.Repeat("[_ of ", n)) + "_" + new string(']', n) + " = " + new string('[', n) + "if c => a else => 1" + new string(']', n);
-        return $"func k(c: bool, a: i32) -> i32
-    {declaration}
-    return 0
-";
+        return $"func k(c: bool, a: i32) -> i32\n    {declaration}\n    return 0\n";
     }
 
     private static Compilation Bound(string source)
