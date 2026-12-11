@@ -356,12 +356,13 @@ public sealed partial class Binding
             var available = this.VerifyConformance(a);
             if (a.InheritedFrom is not null && available != ConstraintProof.Proven)
             {
-                if (available != ConstraintProof.Refuted)
+                if (available == ConstraintProof.Error)
                 {
                     proof = CombineProof(proof, available, true);
                 }
 
-                continue; // An unavailable inherited path is not a declaration obligation.
+                pending |= available == ConstraintProof.Unknown;
+                continue; // An unavailable inherited path is not a declaration obligation: its Unknown withholds a Proven (CombineProof).
             }
 
             proof = CombineProof(proof, available, true);

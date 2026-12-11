@@ -497,8 +497,9 @@ public class ComponentSummaryTest
     // its answers are verdicts, and is not verified again, so its ancestor's limit has no judgment: c5-anc-item is Explicit at its label
     // until PLAN G207 (b). A missing implementation is the conformance's own record (c5-item); a failed premise of the conforming scope
     // rests a verdict otherwise Proven (c5-prem2) and keeps an independent refutation (c5-prem). The V rows guard Proven. A Type over the
-    // height limit formed in the verification is refused at once outside a capability work (RefuseHeight), so its Error absorbs the
-    // refutation: c5-height is Explicit at its label until Binding.TypeHeight's open issue (G1612); c5-height-v guards the limit.
+    // height limit formed in the verification is refused at once outside a capability work (RefuseHeight), so the site keeps the refusal's
+    // own record, not the refutation (R7-M<join>'s conjunction does not change it, run 12-11): c5-height is Explicit at its label until
+    // Binding.TypeHeight's open issue (G1612); c5-height-v guards the limit.
     [InlineData("guard", "c5-anc-both", SiteNodes + SiteContract + "contract W: V\nstruct Y<U>\n    U is OTree\n    Self is W\n    associate V.A is TreeNode<U>\n    associate V.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is W")]
     [InlineData("guard", "c5-anc-rev", SiteNodes + SiteContract + "contract VA\n    associate B is Copy\ncontract WB: VA\n    associate A is Owned\nstruct Y<U>\n    U is OTree\n    Self is WB\n    associate VA.B is Plain\n    associate WB.A is TreeNode<U>\n", "UnsatisfiedConstraint_Kd: Self is WB")]
     [InlineData("guard", "c5-anc-u", SiteContract + "contract W: V\nstruct Y<U>\n    Self is W\n    associate V.A is i32\n    associate V.B is U\n", "UnprovenConstraint_Kd: Self is W")]

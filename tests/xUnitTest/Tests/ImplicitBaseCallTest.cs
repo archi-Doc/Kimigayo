@@ -235,10 +235,12 @@ public partial class ImplicitBaseCallTest
     [InlineData("open struct Base<T>\n    protected init() => ()\nstruct Leaf: Base<i64>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
     [InlineData("open struct Base {a}\n    public var n: i32 = 1\n    public init() => ()\nstruct Leaf {b}: Base during b\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
     // SPEC 23.1.2: a base constructor whose premise rests on a conformance limited by OCC-X leaves the selection resting on that
-    // conformance.
+    // conformance only where no other operand fails on its own: Owned of GLeaf<U> with U unconstrained is unproven whatever Bumps gives, so
+    // that call is Unproven (SPEC 8.3.2 as revised by the owner's O-711 (A) and O-716 (a), DECISIONS R7-M<join>); with U is Owned it rests.
     [InlineData(LimitedBumps + "open struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived: Holder<Leaf>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
     [InlineData(LimitedBumps + "open struct Holder<T>\n    protected init()\n        T is not Bumps\n        ()\nstruct Derived: Holder<Leaf>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
-    [InlineData(LimitedBumps + "struct GLeaf<U>: Base0\n    var item: U\nopen struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived<U>: Holder<GLeaf<U>>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
+    [InlineData(LimitedBumps + "struct GLeaf<U>: Base0\n    var item: U\nopen struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived<U>: Holder<GLeaf<U>>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Unproven))]
+    [InlineData(LimitedBumps + "struct GLeaf<U>: Base0\n    var item: U\nopen struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived<U>: Holder<GLeaf<U>>\n    U is Owned\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
     [InlineData(LimitedBumps + "open struct Holder<T>\n    protected init() => ()\n    protected init(x: i32 = 0)\n        T is Bumps\n        ()\nstruct Derived: Holder<Leaf>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))] // Selected before R1f (STATUS).
     public void OmittedBaseQueryAgreesWithTheBoundCall(string source, string outcome)
         => AssertOmittedBaseAgreement(source, outcome, static x => CompilationTestHelper.ParseSuccess(x));
