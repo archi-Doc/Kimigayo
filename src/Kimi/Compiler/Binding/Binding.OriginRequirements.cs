@@ -300,7 +300,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.AccumulateRequirements(type, work.Schema, polarity, ref changed);
+                changed |= this.AccumulateRequirements(type, work.Schema, polarity);
             }
         }
     }
