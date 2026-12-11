@@ -198,6 +198,10 @@ public sealed partial class MirOriginsTest
 
     private const string Q3OpenBody = "    let t = mk<s/T>(.Some(x0@move))\n    var b: ref/i32 = y\n    var a: ref/i32 = t\n    b = a\n    let w: Option<s/(ref/i32 during b) during a> = .None\n";
 
+    // The owner's O-715 point 2 with no upper bound: b over y and k.s (e1, every case), k.s a covariant slot of a `.None` local, so no
+    // upper bound in any case.
+    private const string Q3NoBound = "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin y outlives x\n    var b: ref/i32 = y\n    var kk: Option<C{k}> = .None\n    let e1: Option<ref/(ref/i32 during k.s) during b> = .None\n";
+
     private const string Q3LoBody = "    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    let e1: Option<ref/(ref/i32 during x.s) during y.s> = .None\n    let e2: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let d = func [xk@move] () -> i32\n        let e4: Option<ref/(ref/i32 during x.s) during t0> = .None\n        return 0\n    return 0\n";
 
     // SPEC 15.6.5: a chain or edge between fixed Origins that the premises do not derive is Unknown at its last edge's site, Reason (fixed
@@ -365,9 +369,10 @@ public sealed partial class MirOriginsTest
     // The reversed orientation reads a in turn at the case (q3r-v: b = `y and p` where s is owner; q3r-i), and so does a contravariant
     // fellow (q3c2-fix-v). The owner's O-715 point 1, a cycle {a, b, c} whose {a, b} alone closes where only s is ref (pc-v, which the
     // joined cycle rejected; pc-i: b = `p and y` there); point 2, a fellow with no fixed upper bound stays in b's value (nub-i, nub-v),
-    // and a contravariant fellow is read through its upper bounds as on dev, not its candidate: cv-i (I) stays accepted and cv-v (V)
-    // rejected, dev's cells, a class 1 until RS-4a (PLAN G1929, the owner's O-717 (a)); without the cycle, dev's reading-cycle path gives
-    // SPEC's cells (cv-nocyc-i, cv-nocyc-v). Lower rows keep the joined membership (q3lo-i, q3lo-v: rejected for C2 and PLAN G1777). Twins
+    // a covariant fellow with no upper bound in the open case drops out of it as on dev (p2a-none-i (I) stays accepted), and a
+    // contravariant fellow is read through its upper bounds as on dev, not its candidate: cv-i (I) stays accepted and cv-v (V)
+    // rejected, dev's cells, each a class 1 until RS-4a (PLAN G1929, the owner's O-717 (a)); without the cycle, dev's reading-cycle path
+    // gives SPEC's cells (p2a-none-nocyc-i, cv-nocyc-i, cv-nocyc-v). Lower rows keep the joined membership (q3lo-i, q3lo-v: rejected for C2 and PLAN G1777). Twins
     // `artifacts/units/rs-f1a/twins/` and `region-solution/review-r7-probes/`, without their LABEL line.
     [Theory]
     [InlineData(Q3Head + "    origin x outlives p\n" + Q3CycleS + Q3Ceiling, "UnprovenOriginRelation_Kd 8:72")] // q3-i: I
@@ -384,9 +389,11 @@ public sealed partial class MirOriginsTest
     [InlineData(Q3Head + Q3CycleR + Q3Ceiling, "UnprovenOriginRelation_Kd 7:72")] // q3r-i: I
     [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, g: (ref/i32 during y) -> i32) -> i32\n    s is owner or ref\n    origin x outlives y\n" + Q3Contra + Q3Ceiling, "")] // q3c2-fix-v: V
     [InlineData(Q3RingHead + ") -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n    origin p outlives x\n" + Q3Ring + Q3Floor, "")] // pc-v: V
-    [InlineData(Q3RingHead + ", hp: Option<t/(ref/i32 during p) during x>) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n" + Q3Ring + Q3Floor, "UnprovenOriginRelation_Kd 12:53 | UnprovenOriginRelation_Kd 12:53")] // pc-i: I; the second record (`q outlives x`) is A5's split of value(0), as on dev (PLAN G1667)
+    [InlineData(Q3RingHead + ", hp: Option<t/(ref/i32 during p) during x>) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n" + Q3Ring + Q3Floor, "UnprovenOriginRelation_Kd 12:53 | UnprovenOriginRelation_Kd 12:53")] // pc-i: I; the second record (`q outlives x`) is A5's split of value(0), as on dev (PLAN G1935)
     [InlineData(Q3Open + "    origin y outlives x\n    origin p outlives x\n" + Q3OpenBody + Q3Floor, "UnprovenOriginRelation_Kd 13:53")] // nub-i: I
     [InlineData(Q3Open + "    origin x outlives y\n" + Q3OpenBody + Q3Ceiling, "")] // nub-v: V
+    [InlineData(Q3NoBound + "    let w: Option<s/(ref/i32 during b) during k.s> = .None\n" + Q3Floor, "")] // p2a-none-i: I, accepted as on dev (k.s, with no upper bound where s is owner, drops out of b's value): a class 1 until RS-4a (PLAN G1929)
+    [InlineData(Q3NoBound + Q3Floor, "UnprovenOriginRelation_Kd 10:53")] // p2a-none-nocyc-i: I
     [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin y outlives x\n    origin y outlives l\n" + Q3Contra + Q3Floor, "")] // cv-i: I, accepted as on dev (the candidate l is not read): a class 1 until RS-4a (PLAN G1929)
     [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin y outlives x\n    origin y outlives l\n" + Q3ContraNoCycle + Q3Floor, "UnprovenOriginRelation_Kd 12:53")] // cv-nocyc-i: I
     [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, u: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32, h: Option<s/(ref/i32 during x) during u>) -> i32\n    s is owner or ref\n    origin u outlives l\n    origin y outlives l\n    origin x outlives l\n" + Q3Contra + "    let e3: Option<ref/(ref/i32 during u) during k.s> = .None\n" + Q3Ceiling, "UnprovenOriginRelation_Kd 15:72")] // cv-v: V, rejected as on dev (u, not l) until RS-4a and RS-6's carried walk (PLAN G1929)
@@ -508,6 +515,10 @@ public sealed partial class MirOriginsTest
     [InlineData("struct Keep<E>\n    E is Owned\nfunc f<s/T, q/U>(p: ref/i32, k: Keep<ref/i32 during p>) -> i32\n    let z: Option<Keep<ref/i32 during p>> = .None\n    return 0\n", "OwnershipCaseLimit_Kd 3:6 | UnprovenConstraint_Kd 3:33 | UnprovenConstraint_Kd 4:19")] // sig-local: I: the local's Type reads p, as sig-need
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    var r = p\n    need(r)\n    return 0\n", "OwnershipCaseLimit_Kd 3:6")] // var-limit: need(r) reads r's candidate, which f's per-case analysis decides: it rests on the limit
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    var r = p\n    let d = func [r] () -> () => need(r)\n    return 0\n", "OwnershipCaseLimit_Kd 3:6")] // clo-limit: as var-limit in d's body, which carries r's region
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, q/U>(p: ref/i32, w: ref/i32) -> i32\n    var r = p\n    let e: Option<(ref/i32 during r, ref/i32 during w)> = .None\n    need(e@move)\n    return 0\n", "OwnershipCaseLimit_Kd 3:6 | UnprovenConstraint_Kd 6:5")] // nc-part-i: I (PLAN G1928, O-711 (A)): `w outlives static` is unproven and reads no resting input, so r's part, an Error on f's limit (NoCaseCause), does not hide it in the parts' conjunction (lost on dev)
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, q/U>(p: ref/i32, w: ref/i32) -> i32\n    var r = p\n    need((r, w))\n    return 0\n", "OwnershipCaseLimit_Kd 3:6 | UnprovenConstraint_Kd 5:5")] // nc-val-i: I: nc-part-i's parts as a Tuple value (lost on dev)
+    [InlineData("func notBoth<T>(t: T) -> ()\n    T is not Owned and Copy\nfunc f<s/T, q/U, V>(p: ref/i32, v: V) -> i32\n    V is Owned\n    var r = p\n    let e: Option<(ref/i32 during r, V)> = .None\n    notBoth(e@move)\n    return 0\n", "OwnershipCaseLimit_Kd 3:6 | UnprovenConstraint_Kd 7:5")] // nc-not-i: I: Owned rests on f's limit (Error) and Copy is Unknown (V's), so `Owned and Copy` is Unknown and so is its negation: the UnprovenConstraint_Kd is a dependent record (were Owned Refuted the negation would hold), O-711 (A)'s accepted cost (Q13, counted)
+    [InlineData("func notBoth<T>(t: T) -> ()\n    T is not Owned and Copy\nfunc f<s/T, q/U, V>(p: ref/i32, v: V) -> i32\n    V is Owned and Copy\n    var r = p\n    let e: Option<(ref/i32 during r, V)> = .None\n    notBoth(e@move)\n    return 0\n", "OwnershipCaseLimit_Kd 3:6")] // nc-not-ctl-i: I: Copy is Proven, so `Owned and Copy` keeps Owned's Error and its negation rests on f's limit
     [InlineData("struct Keep<E>\n    E is Owned\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    let z = p\n    let k: Option<Keep<ref/i32 during z>> = .None\n    return 0\n", "OwnershipCaseLimit_Kd 3:6 | UnprovenConstraint_Kd 5:19")] // let-limit: I: z's region is fixed to p's Origin, so k's Type is judged once, beside the limit
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    var r = p\n    need(r)\n    return 0\nfunc f<s/T, q/U>(p: ref/i32) -> i32\n    var r = p\n    need(r)\n    return 0\n", "OwnershipCaseLimit_Kd 3:6 | DuplicateBinding_Kd 7:6 | OwnershipCaseLimit_Kd 7:6")] // dup-var: each need(r) rests on its f's Duplicate, its first failure; each f's limit is its own record
     [InlineData("struct Keep<E>\n    E is Owned\nfunc f<s/T>(p: ref/i32) -> i32\n    s is owner or ref\n    let k: Option<Keep<s/i32 during p>> = .None\n    return 0\n", "UnprovenConstraint_Kd 5:19")] // cond-i: I: in the `ref` case p is in OwnedOrigins and unproven

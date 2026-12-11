@@ -121,7 +121,7 @@ public sealed partial class DiagnosticOwnerTest
         var source = new DiagnosticOwner();
         var document = new SourceDocument("donor.kimi", "a");
         var donor = source.GetOrAddCollection("donor").For(document);
-        var key = donor.KeyOf(document, new(0, 1), document, DiagnosticRequirement.Syntax);
+        var key = donor.KeyOf(default, new(0, 1), document, DiagnosticRequirement.Syntax);
         var destination = new DiagnosticOwner();
         var transfer = new DiagnosticOwner.SyntaxTransfer(source, destination.GetOrAddCollection("recipient"));
         transfer.Include(DiagnosticKey.Unresolved);
