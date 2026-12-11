@@ -185,6 +185,14 @@ public sealed partial class Binding
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
                         var origin = item.Schema.Origins[i];
+                        if (origin.Variance == OriginVariance.Unused)
+                        {
+                            // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M<g>; PLAN G1801 (12)): a slot no position reaches is invariant and, being no
+                            // pair layer's slot, an occurrence in every case, as OriginArgumentOccurrence reads it in phase 0; a slot bound
+                            // to it reads that through NestedUse.
+                            _ = origin.AbsorbOccurrence(new SlotRequirement(LoanRequirement.Ref, default));
+                        }
+
                         if (origin.Variance == OriginVariance.Unused || (item.Owner is DeclarationContainerKoto && origin.Requirement == default && !origin.InStoredSignature))
                         {
                             origin.Variance = OriginVariance.Invariant;

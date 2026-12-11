@@ -181,7 +181,8 @@ public sealed partial class Binding
     // arguments select, SPEC 15.3.5, 8.1.2). DECISIONS R7-M265 (PLAN G1801 (12)). A slot whose Variance is still Unused (no position
     // reached yet: phase 0 of the requirement fixed point, before phase 1 closes it as Invariant) has no Occurrence. It is read as
     // invariant and as existing in every case, as HeldOccurrence's unnamed slot, so the walk keeps it (Join's Add drops an Unused group
-    // with no pair layer) and HeldSlotOccurrence stays final while variances are pending.
+    // with no pair layer) and HeldSlotOccurrence stays final while variances are pending; phase 1 closes it so, its Occurrence in every
+    // case (DECISIONS R7-M<g>; PLAN G1801 (12)).
     private RegionPosition OriginArgumentOccurrence(BoundType type, int index, Binding? binding)
         => index >= type.OriginArguments.Count ? this.HeldOccurrence(type, index - type.OriginArguments.Count)
             : type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentOccurrence(type, index, binding)
