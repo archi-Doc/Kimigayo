@@ -51,7 +51,8 @@ public sealed partial class Binding
 
     // R7-C3 (F's C2 rulings 271 (3), 273): a clause list judged at a use reads its declaration's clauses, each a premise of that
     // declaration's environment, through the one consult (AvailableConstraintFact): a failed one is the obligation's Error resting on
-    // the declaration's record (JoinOrSettle), a derived obligation of the list (DerivedObligation: `S<i32>.f(1)` over f's `U is Missing`).
+    // the declaration's record (JoinOrSettle), which yields to the list's independent obligations (CombineProof's conjunction, DECISIONS
+    // R7-M<join>: `S<i32>.f(1)` over f's `U is Missing`).
     // None at once while nothing failed (premiseFailures, the Failed state's census).
     private PremiseFailure? FailedClauseRead(IsKoto clause, BoundConstraint fact)
         => this.premiseFailures != 0 && clause.Parent is { } declaration && this.scopes.TryGetValue(declaration, out var scope) &&
@@ -65,7 +66,6 @@ public sealed partial class Binding
         var binder = substitution.Binder;
         this.BeginProof(site); // A clause list is one conjunction (DECISIONS BU-22).
         var result = ConstraintProof.Proven;
-        var derived = false;
         ClauseFact? best = null;
         for (var i = 0; i < clauses.Count; i++)
         {
@@ -98,7 +98,6 @@ public sealed partial class Binding
             substituted = this.ContractConstraint(substituted, scope, self);
             var unknown = this.ScopeReads.Unknown;
             var limit = this.ScopeReads.Limit;
-            var error = this.ScopeReads.Error;
             this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
             var proof = this.FailedClauseRead(constraint, bound) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
             var conformance = this.ScopeReads.Conformance;
@@ -114,12 +113,6 @@ public sealed partial class Binding
             }
 
             var outcome = bound.HasUnresolved && proof == ConstraintProof.Proven ? ConstraintProof.Unknown : proof;
-            if (this.DerivedObligation(outcome, error))
-            {
-                derived = true;
-                continue;
-            }
-
             if (outcome != ConstraintProof.Proven)
             {
                 var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
@@ -129,7 +122,6 @@ public sealed partial class Binding
             result = CombineProof(result, outcome, true);
         }
 
-        result = this.DerivedVerdict(result, derived);
         var verdict = this.EndProof(result);
         this.LeaveClause(best, result);
         return verdict;

@@ -486,15 +486,6 @@ public sealed partial class Binding
         return null;
     }
 
-    // R7-C3 (B1'; SPEC 10.1, 23.1.2): an obligation of a clause list whose Error rests on a failed, reported node (the Error cause its
-    // proof scope newly read) is derived: it decides the list only when every independent obligation is Proven (DerivedVerdict), so an
-    // independent Unknown or Refuted keeps its own record. One rule for every clause list (CheckConstraints, the conditions).
-    private bool DerivedObligation(ConstraintProof outcome, ICheckCause? before)
-        => outcome == ConstraintProof.Error && this.ScopeReads.Error is { Use: { } use } read && HirTables.State(use) == BindingState.Invalid && !ReferenceEquals(read, before);
-
-    private ConstraintProof DerivedVerdict(ConstraintProof independent, bool derived)
-        => derived && independent == ConstraintProof.Proven ? ConstraintProof.Error : independent;
-
     // SPEC 8.3.3 (Limits), 23.1.1 (DECISIONS BU-22's L): an analysis a judgment needs reached an implementation limit (`limit`, a
     // failure whose record's category is Resource), so its negative answer is a resource failure, never Unknown or Refuted. The
     // limit is the declaration's that reaches it, the declaration whose premise closure the request extends (`scope`'s published
