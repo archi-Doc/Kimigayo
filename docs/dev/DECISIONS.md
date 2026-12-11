@@ -22695,7 +22695,8 @@ Closure row of `MirCases.Branch`).
   - BindAssociatedProjection's not-found exit: `recorded` is the projection when ReadIdentityLimit answers the miss (the site rests on
     the limit's refusal, ReadIdentityLimit's RestOnPart), else none (F's N1D-5 S-a).
   - Transitional, removed by R7-E5 c2-call (E5-4, E5-5 R2-B4): BindCallCore's non-lookup branches (BaseReference, InferredCase,
-    BindNode) pass the callee itself as `recorded`, which keeps dev's Fail; c2-call replaces it by each branch's own value.
+    BindNode) pass the callee itself as `recorded`, which keeps dev's Fail; c2-call replaces it by each branch's own value
+    (R7-M240's c2-call line replaced it; only a callee that rests still passes itself, until R7-E5 b2-sel).
   - Rejected: decoding the steps again for "recorded" (PublishPath removes them, so the Type re-reads cannot); a mode on FailUnselected
     (`recorded` is the lookup's output); an End test before Member's consultation (BU-286).
 - **R7-M232 An inherited binding's node is its source's under the base clause's instance, published once (BU-65 N3, PLAN G328)** (Front, 2026-12-04; R7-C6 c commit c-1; Major, B with no move; Q-1056, D-1636; design `artifacts/units/r7-c6c/design.md` r1.1 R6, r2 C and D; F's rulings C6C-10 to C6C-12) SPEC 6.2, 8.6.2, 8.9.2.
@@ -22952,7 +22953,7 @@ Closure row of `MirCases.Branch`).
   - Deletes: the report's own walk (AddScope's raw-table read, the self scan at report time, the report-time ProbePath and RootQualifier,
     per-source alias evaluation, Add's second selection), the `qualificationFailures` family with its two writers and its column
     (NodeColumns.QualificationFailures), `QualificationFact.Cause`, ReportIssue's QualificationRequired arm.
-  - Keeps: `qualificationStops` (provisional; BU-220); Calls' non-lookup branches and slot read (R7-E5 c2-call); the census of name
+  - Keeps: `qualificationStops` (provisional; BU-220); Calls' non-lookup branches and slot read (R7-E5 c2-call; both settled by R7-M240's c2-call line); the census of name
     evaluations (Binding.Qualification.cs=2, the two ProbePath calls, now at record time).
   - Rejected: computing candidates at report time (a lookup re-run to explain a failure); a side family or kind for candidates; recording
     at every miss (false not-found facts where the walk recorded); a reference index into the References Dictionary's enumeration; a mode
@@ -23044,6 +23045,22 @@ Closure row of `MirCases.Branch`).
     specializations (PLAN G1876). Waiting for (e): AT `BindAssociatedName` (A1b), CM `CheckConformance` (A1e). Rejected: Record with
     `Cause(input)` (Node rows have no derived test before their row is Stated, R7-M243); a mode parameter for the completion; reading
     `failedCause` around `MemberType` (no consult there sets it by reading).
+  - **c2-call (B; Q-1166, D-1803; design-c2call accepted by F's E5-37 and E5-38 with the review's C1-C4).** BindCallCore's callees bound
+    as a value (BaseReference, InferredCase, BindNode) state FailUnselected's `recorded` (R7-M231) by their bind's outcome
+    (`ValueRecorded`, one reader of the recorder's state): none when the bind resolved it, else the callee,
+    so FailUnselected records the miss at `(x)(1)`'s and `(1)(2)`'s callee as a problem (R7-M239's "none"; the published record equal)
+    (its code and place stay dev's, UnresolvedBinding_Kd at the callee, until PLAN G1537). A callee that only rests (`(missing)(1)`)
+    passes itself as a non-null mark only (the value R7-M231 defines for it, the node it rests on, is moot once b2-sel rests the call),
+    under `ValueRecorded`'s `[Transitional("R7")]`, removed by R7-E5 b2-sel (`Rest(call, callee)`). The slot read
+    `callee.BindingFailure == Ambiguous` goes: since R7-M239 FailUnselected's guard sends every failed site to its Fail arm, whatever
+    the failure passed. BindCallCore's miss is then FailMissing's, as every other miss's. The other sites of r5's c2-call row read
+    other rules (the first-failure slot rule; rule W's rest; grouping over a call's parts), not `ValueRecorded`'s; they go with those
+    rules' units (E5-37 item 2, reversed by E5-38 item 2: no c2-call-2).
+    QualificationRequiredTest's amb and amb1 pin `A(1)`'s one `UnresolvedBinding_Kd` at `A` (a struct `A`, once or in two aliased
+    groups): SPEC 12.5.2's `T(args)` record, a callee Name being a Value-role lookup (9.2) that opened Types join only in their own
+    namespace (18.2.1); G1817's 9.5 stage 5 ambiguity was a label error (E5-52).
+    Rejected: null at every value branch (a direct record at a rested callee); the callee's Type (a rule-W owner keeps its Type);
+    FailUnselected testing the site's outcome (a second copy in the one recorder); an out `recorded` from InferredCase.
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
@@ -30862,8 +30879,57 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       bag struct and no second member.
   - **Open (not this unit's):** g41r3-rpv (V, rejected on dev and every head) is PLAN G814-L's witness (F's I2D2-59 item 3).
 
-- **DECISIONS R7-M290** *A `let` row reading its upper bounds is published at its own cases' value or the located limit (PLAN G1882;
-  G1801 (7))* (Middle; Major, class 1 under rev 69; r5-case-g c4, design `artifacts/units/r5-case-g/design.md` r1.1, r1.2 and r1.3;
+- **R7-M289 R7-I2 f: SPEC 7.4.4's call contract counts evidence identity at a bare slot; W6's `IsWholeEvidence` is deleted** (2026-12-12;
+  Back; Q-1162, D-1799; Major, an acceptance mover both ways; PLAN G1880 (closed), G1884; F's I2D2-63 to I2D2-67; design
+  `artifacts/units/r7-i2f/design-f.md` §3, §5, §7; implementation review `review-impl-f.md`) SPEC 7.4.4, 10.5.1, 10.8, 23.1.2.
+  - **The rule.** CO (SameArgumentEvidence) reads a bare slot's whole argument as one evidence when it is such.
+    - Such: every part or source other than Never is a literal, an independently typable part (a Type of its own, never deferred), or
+      an aggregate or join whose child positions are all such, recursively through the one position classification (KindOf,
+      ChildPositions, AddChildPosition). Its Type is not formed (SPEC 7.4.4: "need not be resolved yet"). Otherwise CO compares the
+      child positions: a join's sources at the slot, none for an aggregate.
+    - A Call position's typed parts are evidence, as InferParts reads them (PositionKind's `typed`).
+    - The Call row keeps its hit through `Stands` only for a failed part (rule W, BU-78) or a waiting callable (BU-2; PLAN G541); any
+      other part checked against the expected Type is no evidence and no extra source (7.4.4: "never establishes a correlation").
+      This is the single-part case of the same rule (design §7), not a second rule.
+    - **N7's reading (7.4.4 through 10.5.1).** A selection's typed source is the "independently typable argument" 7.4.4 cites through
+      10.5.1 (which classifies a selection's source as that argument) and correlates; a literal source correlates only through the
+      all-such clause, so a literal beside a waiting part does not. d-mkj (a join's waiting source beside a typed one at T) is V;
+      d-lj (`record(if c => 1 else => make(), 0)`) is I.
+  - **S3's one owner (I2D2-64, I2D2-66 item 4).** CO reads a member-access constructor's declaring Type from
+    `memberSelections[member].DeclaringType`, ConstructorMember's published class form (C-i), the fact EV's ConstructorType seeds from
+    (Structs.cs:571); it no longer reads the qualifier as written (`TypeOf(member.Left)`). No cell moved; the alias form has no reaching
+    cell (P5 is invalid by SPEC 18.2.1; P5a and P5b are accepted on all heads).
+  - **Moves (Q13, by class; cells `impl/cells.tsv`).**
+    - Class 3 fixed (V now accepted), 12: SPEC 7.4.4's `record([1, 2], 0)` (f-co13, f-co10), f-co5 to f-co8, f-co14, d-fill, d-dict,
+      d-do, d-loop, d-never.
+    - Class 1 closed (I newly rejected, UnprovenAcquisitionCorrelation_Kd): d-mk (I2D2-64 item 1; I by 7.4.4's letter), corr1 (I2D2-65
+      items 1-2) and P6 `record([if c => x else => make()], 0)` (B 12-12 04:4x: the review's N5 prediction is refuted; P6v with a
+      literal source stays V).
+    - Records moved on I programs: f-co4 and P4 to NoApplicableOverload_Kd; d-empty and d-nev2 to UnboundTypeArgument_Kd; d-lj, swap and
+      corr0 (rule W removes make()'s UnboundTypeArgument_Kd and PrerequisiteUnavailable_Kd) and P2 and P3 to
+      UnprovenAcquisitionCorrelation_Kd.
+    - Eleven suite rows (I2D2-66 item 3, I2D2-67 item 1): OriginRelationDiagnosticTest h8_t, p1_t, c1_t to c7_t, c9_t and
+      ApplicabilityChainRegressionTest kbmt, AmbiguousBinding_Kd to UnprovenAcquisitionCorrelation_Kd at the same node. Each one's only
+      correlation evidence is a part checked against the expected Type (the Ambiguous verdict rested on the failed correlation: a
+      dependent record). Their twins with explicit Type arguments, exempt from the contract, keep AmbiguousBinding_Kd (h8_x, c1_x to
+      c7_x, c9_x); kbmt_x is accepted (V guard); h3e_t (no correlation) stays Ambiguous.
+    - Guards unchanged: one and swap1 (G1874's witnesses) keep their records; d-fail keeps UnresolvedBinding_Kd alone; P1 and P1j give
+      UnresolvedBinding_Kd alone.
+  - **Removes.** `IsWholeEvidence` (WholeEvidence's W6, "evidence once the defaults applied"; Binding.ArgumentKinds.Wholes.cs) and CO's
+    read of a formed whole Type.
+  - **Rejected.**
+    - W6 kept with Such as a fallback (a try-then-fallback).
+    - Such through PositionKind, whose Typed position "whatever else it holds" admits waiting parts.
+    - f1, reading EV's frames: EV seeds no count- or label-filtered candidate (CallSelection.Candidates.cs:425), so d-q4 would move.
+    - A second rule for the Call row (design §7).
+  - **Kept until G1884.** CO's collector (CollectArgument, CollectTypes, CollectionEnters, SameShapeBinding,
+    MatchingConstructionExpectation, the types/modes arrays, the acquisition save), whose fill gate (10.8) and record pair need EV's
+    per-candidate `Filled` and bindings for candidates EV does not try (f3, F's I2D2-64 item 2).
+  - **Left to e2 (I2D2-66 item 5).** Binding.Places.cs :26's comment still names `IsWholeEvidence`; whichever of e2 and f lands second
+    fixes it.
+
+- **R7-M290 A `let` row reading its upper bounds is published at its own cases' value or the located limit** (PLAN G1882;
+  G1801 (7)) (Middle; Major, class 1 under rev 69; r5-case-g c4, design `artifacts/units/r5-case-g/design.md` r1.1, r1.2 and r1.3;
   M's rulings 4 and 8-11; the owner's O-708 (a), 2026-12-11 18:5x 「r5-case-g c4（O-708） a」). SPEC 8.15.2, 15.3.5, 15.3.6, 15.4.4,
   15.6.1, 15.6.5, 23.1.2. Amends G1584 P1.
   - **Rule.**
