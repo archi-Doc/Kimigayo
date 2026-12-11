@@ -175,7 +175,7 @@ public sealed partial class Binding
         for (var i = 0; i < libraryRoot.NestedContainers.Count; i++)
         {
             var declaration = libraryRoot.NestedContainers[i];
-            if (declaration.BoundSymbol is not { } symbol || IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
+            if (HirTables.Symbol(declaration) is not { } symbol || IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
             {
                 this.IndexWalk(new(declaration, this.Library.Scope, IndexEntryKind.Index));
             }
@@ -228,7 +228,7 @@ public sealed partial class Binding
                         this.Declare(name, name.IdentifierName, BindingSymbolKind.Local, name, entry.Scope);
                         break;
                     case IndexEntryKind.Self:
-                        this.DeclareSelf(entry.Node.BoundSymbol!, entry.Scope);
+                        this.DeclareSelf(HirTables.Symbol(entry.Node)!, entry.Scope);
                         break;
                     case IndexEntryKind.Candidates:
                         this.IndexArmCandidates((MatchKoto)entry.Node, entry.Arm, entry.Scope);
@@ -361,8 +361,8 @@ public sealed partial class Binding
                 return;
             case SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto } enumeration when TryEnumPayload(enumeration, out _) && enumeration.Operands[0] is IdentifierNameKoto caseName:
                 var caseSymbol = this.Declare(node, caseName.IdentifierName, BindingSymbolKind.EnumCase, node, scope);
-                caseSymbol.EnumCase ??= new(caseSymbol, scope.Owner.BoundSymbol!);
-                caseSymbol.EnumCase.Owner = scope.Owner.BoundSymbol!;
+                caseSymbol.EnumCase ??= new(caseSymbol, HirTables.Symbol(scope.Owner)!);
+                caseSymbol.EnumCase.Owner = HirTables.Symbol(scope.Owner)!;
                 break;
             case SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto }:
                 scope = this.GetScope(node, scope);
@@ -419,7 +419,7 @@ public sealed partial class Binding
                     this.DeclareParameter(function, i, scope);
                 }
 
-                node.BoundSymbol = this.symbols.GetValueOrDefault(node);
+                HirTables.WriteSymbol(node, this.symbols.GetValueOrDefault(node));
                 this.IndexSpecialReceiver(function, scope);
                 break;
             case PropertyAccessorKoto accessor:
@@ -502,8 +502,8 @@ public sealed partial class Binding
         {
             if (TestDefinition.MarkedFunction(attribute) is { } testOwner && TestDefinition.IsIncluded(this.compilation, testOwner) && TestDefinition.IsValidSyntax(testOwner))
             {
-                attribute.BoundType = BoundType.Unit;
-                attribute.BindingState = BindingState.Resolved;
+                HirTables.WriteMeaning(attribute, BoundType.Unit);
+                HirTables.WriteState(attribute, BindingState.Resolved);
             }
             else
             {
@@ -524,8 +524,8 @@ public sealed partial class Binding
         {
             // SPEC 22.6: the operand names a library and symbol; it is validated, never evaluated.
             this.ClearFailure(attribute);
-            attribute.BindingState = BindingState.Unvisited;
-            attribute.BoundType = null;
+            HirTables.WriteState(attribute, BindingState.Unvisited);
+            HirTables.WriteMeaning(attribute, null);
             this.nodes.Add(attribute);
             return true;
         }
@@ -534,8 +534,8 @@ public sealed partial class Binding
         {
             // IMPL 21.3.4: an implementation Attribute states a fact about its declaration, which the Kimi library's registration
             // owns; its operand is a Name or a code, never an expression to bind. The kinds exist only in the library's sources.
-            attribute.BoundType = BoundType.Unit;
-            attribute.BindingState = BindingState.Resolved;
+            HirTables.WriteMeaning(attribute, BoundType.Unit);
+            HirTables.WriteState(attribute, BindingState.Resolved);
             return true;
         }
 
@@ -549,8 +549,8 @@ public sealed partial class Binding
     // ExcludedTest context walks.
     private void IndexExcludedTest(FunctionKoto test, AttributeKoto marker, BindingScope scope)
     {
-        test.BoundType = BoundType.Unit;
-        test.BindingState = BindingState.Resolved;
+        HirTables.WriteMeaning(test, BoundType.Unit);
+        HirTables.WriteState(test, BindingState.Resolved);
         if (!TestDefinition.IsValidSyntax(test))
         {
             // Its signature has names to bind, so it stays undeclared: its declaration's own records appear only in a Test
@@ -675,9 +675,9 @@ public sealed partial class Binding
                 this.symbols.Remove(name);
             }
 
-            var bodySymbol = form.BoundSymbol;
+            var bodySymbol = HirTables.Symbol(form);
             this.Declare(name, name.IdentifierName, BindingSymbolKind.PatternCandidate, form, scope);
-            form.BoundSymbol = bodySymbol;
+            HirTables.WriteSymbol(form, bodySymbol);
             return;
         }
 

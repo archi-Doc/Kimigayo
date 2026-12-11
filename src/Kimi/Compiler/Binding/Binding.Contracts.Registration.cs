@@ -51,7 +51,7 @@ public sealed partial class Binding
                 if (DeclaresConformance(clause) && HirTables.Constraint(clause) is { } constraint)
                 {
                     HirTables.WriteClauseFailed(clause, false); // G1141-B2: the clause's own verdict in this pass, before its conjuncts register
-                    Register(constraint, container.BoundSymbol!, clause, true);
+                    Register(constraint, HirTables.Symbol(container)!, clause, true);
                 }
             }
         }
@@ -136,7 +136,7 @@ public sealed partial class Binding
     {
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is StructKoto { BaseClause: not null } structure && structure.BoundSymbol is { ObjectPayloadOptOut: null } symbol)
+            if (this.nodes[n] is StructKoto { BaseClause: not null } structure && HirTables.Symbol(structure) is { ObjectPayloadOptOut: null } symbol)
             {
                 symbol.ObjectPayloadOptOut = this.InheritedObjectPayloadOptOut(structure);
             }

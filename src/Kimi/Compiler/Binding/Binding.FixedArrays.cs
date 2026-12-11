@@ -16,7 +16,7 @@ public sealed partial class Binding
     {
         var self = projection.Components[0];
         var pending = false;
-        var binding = projection.Symbol is { } associated && associated.Scope.Owner.BoundSymbol is { } contract &&
+        var binding = projection.Symbol is { } associated && HirTables.Symbol(associated.Scope.Owner) is { } contract &&
             ImplTable.Builtin(self, contract) is { Kind: ImplTable.BuiltinKind.Library } row ? this.BuiltinBinding(row, self, associated, projection.OriginArguments, out pending) : null;
         completion = binding is null && !pending ? Completion.Complete : Completion.Provisional;
         return binding;
@@ -28,7 +28,7 @@ public sealed partial class Binding
     private BoundType? WitnessResult(in LibraryWitnessGroup group, BindingSymbol associated, BoundType self, IReadOnlyList<BoundOrigin> origins, out bool pending)
     {
         pending = true;
-        if (associated.Scope.Owner.BoundSymbol is not { } contract || this.ContractWitness(group, contract) is not { Declaration: FunctionKoto witness } target)
+        if (HirTables.Symbol(associated.Scope.Owner) is not { } contract || this.ContractWitness(group, contract) is not { Declaration: FunctionKoto witness } target)
         {
             return null;
         }

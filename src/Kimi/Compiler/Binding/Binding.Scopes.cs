@@ -92,7 +92,7 @@ public sealed partial class Binding
         if ((name == "_" && node.Parent is ForKoto) || (kind == BindingSymbolKind.Function && node is FunctionKoto { IsOverride: true }) ||
             node is FunctionKoto { IsImplicitConstructor: true, Parent: StructKoto { ImplicitConstructorPending: true } })
         {
-            node.BoundSymbol = symbol;
+            HirTables.WriteSymbol(node, symbol);
             return symbol;
         }
 
@@ -119,7 +119,7 @@ public sealed partial class Binding
         }
 
         table[name] = symbol;
-        node.BoundSymbol = symbol;
+        HirTables.WriteSymbol(node, symbol);
         return symbol;
     }
 

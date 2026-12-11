@@ -317,7 +317,7 @@ public sealed partial class Binding
         // SPEC 8.4.2: a Contract's same-name requirements, including those inherited by refinement, share one receiver shape.
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is not ContractKoto { BoundSymbol.Contract: { } shape } contract)
+            if (this.nodes[n] is not ContractKoto contract || HirTables.Symbol(contract) is not { Contract: { } shape })
             {
                 continue;
             }
@@ -428,9 +428,9 @@ public sealed partial class Binding
 
         internal int InputCount => this.enumCase?.Payload.Length ?? this.function?.Parameters.Count ?? 2;
 
-        internal int ReceiverIndex => this.enumCase is not null ? -1 : this.function is { } f ? f.BoundSymbol!.ReceiverIndex : this.accessor!.Receiver is null ? -1 : 0;
+        internal int ReceiverIndex => this.enumCase is not null ? -1 : this.function is { } f ? HirTables.Symbol(f)!.ReceiverIndex : this.accessor!.Receiver is null ? -1 : 0;
 
-        internal BoundType? Result => this.function is { } f ? f.BoundSymbol?.Type : this.accessor!.Result;
+        internal BoundType? Result => this.function is { } f ? HirTables.Symbol(f)?.Type : this.accessor!.Result;
 
         // SPEC 6.5.2, 9.7: a construction's result is its owner's Type over all its slots (a constructor's, a Case's).
         internal bool ResultHoldsEverySlot => this.function is { IsConstructor: true } || this.enumCase is not null;
@@ -438,7 +438,7 @@ public sealed partial class Binding
         // A function's input is its parameter symbol's Type (BindFunctionHeader's): the Type published on the parameter, or while a withheld node
         // (Withheld) keeps the header open its formed value, as Result reads the symbol's (R7-C4 design R4: a run reads the header
         // bound before its request).
-        internal BoundType? Input(int index) => this.enumCase is { } c ? c.Payload[index].BoundType : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
+        internal BoundType? Input(int index) => this.enumCase is { } c ? HirTables.TypeOf(c.Payload[index]) : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
 
         // SPEC 11.3: the input a call's parameter `index` binds, in the executed function's order (CallPlan's mapping, an operation's
         // ParameterIndex; FunctionKoto(BoundAccessor)): a function's or a Case's Input; an accessor's receiver, then its value input,

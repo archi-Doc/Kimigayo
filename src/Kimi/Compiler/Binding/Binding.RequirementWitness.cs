@@ -55,7 +55,7 @@ public sealed partial class Binding
 
         // The built-in row of the requirement's own Contract (ImplTable.Builtin), keyed on it: a built-in Type's conformance has no
         // declaration for a selected reference to name.
-        var row = ImplTable.Builtin(self, requirement.Scope.Owner.BoundSymbol);
+        var row = ImplTable.Builtin(self, HirTables.Symbol(requirement.Scope.Owner));
         if (this.BuiltinTarget(row) is { } builtin)
         {
             return new(RequirementWitnessKind.Builtin, builtin);

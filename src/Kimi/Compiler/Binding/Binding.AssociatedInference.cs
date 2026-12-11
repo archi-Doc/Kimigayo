@@ -216,9 +216,9 @@ public sealed partial class Binding
         // Copy` specifies i32), or one that did not bind and so cannot be told apart; a capability-only clause (`is Copy`) fixes nothing
         // and leaves the identity to inference. A clause specifies the binding its root path keys its identity to (JoinMembers, R7-M103).
         IsKoto? Failed(Koto item)
-            => item is IsKoto { IsAssociatedConstraint: true } clause && this.AssociatedIdentity(clause.Left.BoundType) is { } named &&
+            => item is IsKoto { IsAssociatedConstraint: true } clause && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } named &&
                 this.AssociatedBindingOf(root, named) is { } binding && ReferenceEquals(binding, this.AssociatedBindingOf(root, identity)) &&
-                (clause.BindingFailure != BindingFailure.None || clause.BindingState != BindingState.Resolved ||
+                (clause.BindingFailure != BindingFailure.None || HirTables.State(clause) != BindingState.Resolved ||
                     HirTables.Constraint(clause) is null or { Kind: ConstraintKind.Error or ConstraintKind.Unresolved } ||
                     AssociatedIdentityType(HirTables.Constraint(clause)) is not null)
                 ? clause : null;
@@ -231,7 +231,7 @@ public sealed partial class Binding
     {
         for (var i = 0; this.specificationLinks is { } links && i < links.Count; i++)
         {
-            if (this.FirstRest(links[i]) is IsKoto { BindingFailure: BindingFailure.None, BindingState: not BindingState.Invalid, Right: { BindingState: not BindingState.Resolved } specified })
+            if (this.FirstRest(links[i]) is IsKoto { BindingFailure: BindingFailure.None } clause && HirTables.State(clause) != BindingState.Invalid && clause.Right is { } specified && HirTables.State(specified) != BindingState.Resolved)
             {
                 this.Rest(links[i], RestRole.Part, specified);
             }
