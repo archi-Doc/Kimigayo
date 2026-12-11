@@ -18260,7 +18260,7 @@ Closure row of `MirCases.Branch`).
     valid programs).
   - **Open:** C-488's C3; what still reaches `CallAtoms.Foreign` after B1; P8's Unbound-operand arm (a returned value resting on a Binding
     failure now reaches callers as a source-less call region, an erasure there recording `UnprovenConstraint_Kd` beside the Binding
-    failure: Q13's dependent class): the Middle's trace on the joint O3-A + B1 head. Non-blocking: i4's Note text says "not static" for
+    failure: Q13's dependent class): the Middle's trace on the joint O3-A + B1 head (the erasure half: closed where rlp's case 4 publishes the image, through the Owned leaf G1924; case 6's CR stays, G1920). Non-blocking: i4's Note text says "not static" for
     an Unknown proof (the diagnostics adapter's text).
     Amended by R7-M277 (PLAN G1920): P8's Unbound-operand arm is gone except at a position that also leaves out a source the body
     formed (case 6, PLAN G1920). A returned value resting on a failure, with no source left out, reaches callers as its image, which
