@@ -513,6 +513,9 @@ public sealed partial class Binding
         }
         else
         {
+            // SPEC 23.1.2 (rule W): the verdict before the sources, as BindWithoutType takes a held join's: a join whose formation found
+            // a cause rests on it (DecideRest), so BindWaitedSources rests each waited source that supplies no Type on it, no record.
+            context.DecideRest();
             this.BindWaitedSources(node, context, null);
         }
 
