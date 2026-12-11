@@ -558,7 +558,7 @@ public sealed partial class MirOriginsTest
     // the declaration's Condition-0 bounds (c1-*, tw-letprem-i), the oracle's gate in the case with every pair binder a borrow (tw-nar-v,
     // rejected before, accepted now: each entry and edge reads its own case; tw-nar-i), the named V row tw-prem-v (PLAN's open issue),
     // and 2b's rows tw-two-i, tw-two-rev-i and tw-three-i.
-    // A row reading its upper bounds (DECISIONS R7-M<g>; PLAN G1882, G1801 (7)) is published at its value at `common`, the Conditions
+    // A row reading its upper bounds (DECISIONS R7-M290; PLAN G1882, G1801 (7)) is published at its value at `common`, the Conditions
     // its entries and its slot's own cases share, where each other entry is proven in its case to outlive that value (i7-body2-v; q3c-v,
     // an entry at 0; q3c2-own-v, through `static`), and is the located limit otherwise: i7-body, i7-wf and i7-wf-inv (`a` where s is
     // owner, `(a and o)` where s is ref) and q3c2-i (I, accepted before, fail-first; i7-body2 gets its record at `v`, y being `a` in

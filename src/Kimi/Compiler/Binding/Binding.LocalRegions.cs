@@ -2278,7 +2278,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.4.4, 8.15.2, 15.6.5 (PLAN G1584 P1, G1801 (7); DECISIONS R7-M<g>): the value PublishWaiting publishes for a `let` member,
+    // SPEC 15.4.4, 8.15.2, 15.6.5 (PLAN G1584 P1, G1801 (7); DECISIONS R7-M290): the value PublishWaiting publishes for a `let` member,
     // at outlivesMembers' `member`, of `variable`, whose row reads its upper bounds, from `candidate`, its case-free request's, which meets
     // every entry: the region's value only in the case with every borrow. The region's cases start at `common`, the Conditions all its
     // entries share within its slot's own cases (SlotCases), where its value is the member's meet of the entries present (UpperBounds), if
@@ -2343,7 +2343,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.1.1, 15.3.6, 8.15.2 (DECISIONS R7-M<g>; PLAN G1882): the Condition shared by every case `member`, a waiting `let` region of
+    // SPEC 8.1.1, 15.3.6, 8.15.2 (DECISIONS R7-M290; PLAN G1882): the Condition shared by every case `member`, a waiting `let` region of
     // the local FixDeclaredRegions fixes, exists in: its weakest cases in the local's written Type (OccurrenceOf, WeakestCases, as
     // PositionValue reads a published slot's), which InferLocalOrigins rewrote to name the local's regions before the fix (FixedRegion
     // reads a slot's row there too). 0 where an occurrence exists in every case or the weakest cases name two binders, the binder's bit

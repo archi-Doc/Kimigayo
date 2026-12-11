@@ -50,7 +50,7 @@ namespace XunitTest;
 // invariant slot, `static` in every case by w's premise) was UnprovenOriginRelation_Kd before R7-M280 (fail-first). A slot a position
 // reaches only behind a Type slot no position uses keeps that position's cases: tp-pair-v (TP's `a`, named only at s2's pair slot
 // inside Marker's unused `T`, exists only where s borrows, as tw-decl-v's Cb's) is accepted.
-// A `let` region of the body reading its upper bounds is published at its value at `common` (R7-M<g>'s LetValue; PLAN G1882):
+// A `let` region of the body reading its upper bounds is published at its value at `common` (R7-M290's LetValue; PLAN G1882):
 // i7-wf-inv-v's y is `a` in every case (u3 gives `o outlives a`), so its published slot needs `a == a`.
 public partial class ClosureResultOriginTest
 {
