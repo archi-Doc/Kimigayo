@@ -1241,6 +1241,30 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
     }
 
+    // PLAN G1862 commit 2 (DECISIONS R7-M<g>; SPEC 10.8, 15.3.6, 7.7.4): a call's expected result is evidence for its callee's Origins
+    // on both call forms, a named call and a value call of a Function Item (which keeps its contract, 7.7.4), and a result reverses the
+    // bound: the destination `Callback during n` at the result's contravariant slot gives q the upper bound n beside the waiting part's
+    // w, so q = (w and n) and every fit holds. Labelled from SPEC before any build's output (artifacts/units/g1862/twins/LABELS.md):
+    // vres-n-v, vres-e-v and vres-p-v were rejected before (UnprovenOriginRelation_Kd at the declaration); vres-v and vres-ref-v (the
+    // destination `ref/(Callback during n)`, an owner temporary, 10.2.2 item 2) are their guards.
+    [Theory]
+    // g1862-vres-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk(x: Option<ref/i32 during q>) -> Callback during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, n: ref/i32) -> i32\n    let g = mk\n    let cb: Callback during n = g(.Some(w))\n    return 0\n\n", "")]
+    // g1862-vres-ref-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk(x: Option<ref/i32 during q>) -> Callback during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, n: ref/i32) -> i32\n    let g = mk\n    let cb: ref/(Callback during n) = g(.Some(w))\n    return 0\n\n", "")]
+    // g1862-vres-n-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk(x: Option<ref/i32 during q>) -> Callback during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, n: ref/i32) -> i32\n    let cb: Callback during n = mk(.Some(w))\n    return 0\n\n", "")]
+    // g1862-vres-e-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk(x: ref/i32 during q) -> Callback during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, n: ref/i32) -> i32\n    let g = mk\n    let cb: Callback during n = g(w)\n    return 0\n\n", "")]
+    // g1862-vres-p-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk4(x: Option<ref/i32 during q>, y: ref/i32 during q) -> Callback during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, p: ref/i32, n: ref/i32) -> i32\n    let cb: Callback during n = mk4(.Some(w), p)\n    return 0\n\n", "")]
+    public void AnExpectedResultBoundsTheCalleesOriginsOnBothCallForms(string body, string records)
+    {
+        var source = body + Main;
+        var check = DiagnosticCorpus.Check(source);
+        Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
+    }
+
     // The source from a span's start to the end of its line, at most 20 characters.
     private static string At(string source, SourceSpan? span)
     {

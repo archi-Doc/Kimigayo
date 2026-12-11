@@ -417,6 +417,7 @@ public sealed partial class Binding
         this.MatchResultOrigins(pattern, read, solution.Binder, origins, inputs);
         if (pattern.CarriesOrigin)
         {
+            solution.ExpectedResult = pattern;
             this.CollectOriginInference(pattern, read, solution.BeginInference(), node, result: true);
         }
     }

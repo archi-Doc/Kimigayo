@@ -186,7 +186,7 @@ public sealed partial class Binding
 
             if (callable)
             {
-                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind);
+                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected);
             }
 
             if (several)

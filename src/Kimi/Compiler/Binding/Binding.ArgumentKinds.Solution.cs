@@ -133,6 +133,10 @@ public sealed partial class Binding
         // every other solve.
         internal SlotSet Filled;
 
+        // SPEC 10.8, 15.3.6 (PLAN G1862): the callee's result pattern the call's expected result was read at, an evidence position of
+        // J2's opening (CollectPositionNames): set by CollectExpectedResult for this solve's callee; a copy inherits it.
+        internal BoundType? ExpectedResult;
+
         // DECISIONS BU-240 (temporary, removed with (R)): the trial's arguments whose own pattern forms no Type, each unknown in the trial, a
         // wildcard in every later check (UnformedPart adds them; SolveLate and the pass loop skip them). The trial's scratch, rented and
         // returned by TryCandidateCore.

@@ -201,7 +201,9 @@ public sealed partial class Binding
                 return;
             }
 
-            inference.Discover(parameter, sign == 0 ? 3 : sign > 0 ? 1 : 2);
+            // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
+            // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
+            inference.Discover(parameter, sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
             if ((sign >= 0) != result || sign == 0)
             {
                 inference.Add(value, parameter, false, true, condition);
