@@ -138,11 +138,11 @@ public class ArchitectureRulesTest
         "FunctionKoto.WriteDeclarationTo=2;Koto.CopyDocumentation=1;Kotonoha.AddSources=2;Kotonoha.CheckNames=1;Kotonoha.ReplaceDocumentation=1;" +
         "MirDump.Write=2;Parser.ParseRequirementBody=1;Parser.ValidateReceiverParameters=1";
 
-    // R7-N5 (NodeKeyedTablesStayAtTheirSites): the node-keyed tables outside Syntax, by top-level type. One string, three owners: MirBody
-    // and MirBuilder the Middle's, DiagnosticOwner the Diagnostics owner's, HoverBuilder and CodeContext PLAN G1069's; Binding's count,
-    // R7-N5's, reached 0 in R7-E4 E4e (its last table, `ownedConversions`), so Binding has no row. Each lowering edits its own count, so
-    // whichever of two units lands second takes the merged counts.
-    private const string NodeKeyedTableSites = "CodeContext=1;DiagnosticOwner=3;HoverBuilder=5;MirBody=1;MirBuilder=1";
+    // R7-N5 (NodeKeyedTablesStayAtTheirSites): the node-keyed tables outside Syntax, by top-level type. One string, two owners: MirBody
+    // and MirBuilder the Middle's, HoverBuilder and CodeContext PLAN G1069's; Binding's count, R7-N5's, reached 0 in R7-E4 E4e (its last
+    // table, `ownedConversions`), and DiagnosticOwner's in R7-E5 d (the check key's subject a SourceRef), so neither has a row. Each
+    // lowering edits its own count, so whichever of two units lands second takes the merged counts.
+    private const string NodeKeyedTableSites = "CodeContext=1;HoverBuilder=5;MirBody=1;MirBuilder=1";
 
     // The IL opcodes by value (MethodCalls).
     private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)

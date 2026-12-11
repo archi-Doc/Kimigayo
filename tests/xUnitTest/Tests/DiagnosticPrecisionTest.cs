@@ -417,7 +417,7 @@ public class DiagnosticPrecisionTest
             var target = c.Kotonoha.RootKoto.NestedContainers.Single();
             Assert.Equal(BindingState.Invalid, target.StateOf());
             Assert.Equal(BindingFailure.None, target.FailureOf());
-            Assert.DoesNotContain(c.Binding.FailureCauses(target)!, key => ReferenceEquals(key.Subject, target));
+            Assert.DoesNotContain(c.Binding.FailureCauses(target)!, key => key.Subject == SourceRef.Written(target));
             var error = Assert.Single(CompilationTestHelper.BindingErrors(c));
             Assert.Equal(code, error.Code);
             Assert.Equal(token, error.Text);
