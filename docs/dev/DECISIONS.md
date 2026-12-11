@@ -30543,6 +30543,31 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - The requirement walk's entry `AccumulateRequirements` returns its change, so a reader walks a Type into a kept scratch schema with
     it (`140e0eeaf`; no walk change).
 
+- **R7-M284 R7-E5 d: the check key's subject is a `SourceRef`** (Front, 2026-12-11; R7-E5 part d, `cd1e2f326`; design
+  `artifacts/units/r7-e5/design-d.md`, F's rulings; the owner's O-714, 「O-714 A」)
+  - `DiagnosticKey.Subject` is the subject's `SourceRef`, read as a table reads it (`SourceRef.Written`): a key never numbers a node.
+    An analysis subject is numbered by its recorder (R7-M152's R7-N5r amendment); one without an id is InternalInvariant
+    (`DiagnosticCollection.KeyOf` throws), never a location key or an id given at key time. A Syntax-partition subject is its location
+    (DIAGNOSTICS §4.1): the parser's three node-reported records (`InvalidEffectBound_Kd`, `ProtectedPlacement_Kd`,
+    `InvalidVirtualDeclaration_Kd`) and their stored keys (`Misplacement`, `VirtualAdmission`) are made before numbering, so they are
+    location keys. `Context` is a `string?`, the type of its only producers.
+  - Order: subjects at one location order by `SourceRef.Order` (R5-M171 as amended by R7-M99; DIAGNOSTICS rule 6), a location key
+    first. This replaces `CompareSubject`'s depth, node kind and argument order; a transformation's synthesized calls order by their
+    numbering, which is their call order. The owner accepted the two order moves this makes (O-714 (A), verbatim 「O-714 A」): at one
+    location, records with different subjects by the subject's number (the syntax order, parent before child), a location-keyed record
+    before a node's. FailedDeclarationUseTest r.prot+CL: `ProtectedPlacement_Kd` before `OwnershipCaseLimit_Kd`; SPEC 15.6.4's
+    `for _ in items` (15.6.4-abstract-reach/0, an (e) row): the `for` statement's `ComparisonLoanConflict_Kd` before `items`'s. No record
+    is added or lost.
+  - No key outlives its module's numbering (BeginBind invalidates every analysis partition after renumbering), and the syntax transfer
+    holds location keys only, so R7-M244's renumbering needs no key mapping. A `SourceRef` is unique within one compilation's numbering,
+    and an owner records one compilation's analysis (one owner per check request); a synthesized subject's number is its first write's
+    order, which a warm rebind keeps from the pass that wrote it (SyntaxTable's renumbering), as R5-M171's limit table already relies on.
+  - Removes: DiagnosticOwner's three node-keyed fields (`NodeKeyedTableSites`' `DiagnosticOwner=3`), `CompareSubject` and `Depth`, and the subject arms of `DiagnosticFact.IsAboutOneDocument` and `WithSource` (unreachable once every syntax key is a location key).
+  - Rejected: `SourceRef.Of` at key time (a Syntax-layer write of Binding's HIR store through `EnsureRow`, against the dependency rules
+    and SyntaxTable's contract; at parse time the id would be renumbered under the key); an id-less analysis subject keyed by its
+    location (a silent fallback, which merges same-span siblings); keeping `object? Context` (the key stays node-keyed); a structural
+    tie-break beside the number (O-714 (B): a second order rule for two programs' order).
+
 - **R7-M287 Step five proves a call's Constraints in each Semantics case at the value of each region the call fixed for its case
   limits; a case whose own premises relate Origins and stay unproven, and a column whose value the one call solve gives no case, are
   BU-22's located limit at the call's written callee (the owner's O-670 (a), O-674 (A), O-675 (A), O-677 (A), O-704 (a), O-706,
