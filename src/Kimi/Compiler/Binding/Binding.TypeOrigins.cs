@@ -272,7 +272,7 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        var requirement = this.RequirementAt(schema!.Origins[i], target).Strongest;
+                        var requirement = this.RequirementAt(schema!.Origins[i], target, scope, use).Strongest;
                         var bound = this.OmittedOrigin(use, scope, context with { Direct = false }, requirement, i);
                         if (bound is null)
                         {
@@ -391,8 +391,11 @@ public sealed partial class Binding
     // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins, duplicates only; a join
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
     // self-edge, CollectRequirementEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
-    private void AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity, ref bool changed)
+    // The walk's one entry, a Type at Stored into any schema whose slots it joins (a declaration's, or a kept scratch schema whose one Origin
+    // parameter a reader reads, G1466 part 2): whether a join changed the schema.
+    private bool AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity)
     {
+        var changed = false;
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
@@ -403,6 +406,8 @@ public sealed partial class Binding
         {
             this.visitedParts.End(query);
         }
+
+        return changed;
     }
 
     // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits
@@ -460,7 +465,7 @@ public sealed partial class Binding
             var at = HasOuterOrigin(type) ? outer : position;
             var conditional = TryPairLayer(type, out var whole, out _);
             var loan = IsExclusive(type.Semantics) ? LoanRequirement.Uniq : LoanRequirement.Ref;
-            var occurrence = conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default);
+            var occurrence = conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default, default);
             this.AccumulateOrigin(origin, schema, polarity, at != StoragePosition.Stored ? default : occurrence, occurrence, at, ref changed);
         }
     }
@@ -507,7 +512,7 @@ public sealed partial class Binding
         {
             if (this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
             {
-                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotRequirement(LoanRequirement.Ref, default), inSignature, ref changed);
+                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotRequirement(LoanRequirement.Ref, default, default), inSignature, ref changed);
             }
         }
 
@@ -646,14 +651,15 @@ public sealed partial class Binding
             {
                 for (var i = 0; i < type.OriginArguments.Count && i < schema.Origins.Count; i++)
                 {
+                    // The judging scope: the scope that names the Type (G1466 part 2's readers).
                     if (type.OriginArguments[i].Kind == OriginKind.Static &&
-                        this.RequirementAt(schema.Origins[i], type).Strongest == LoanRequirement.Uniq)
+                        this.RequirementAt(schema.Origins[i], type, this.ConstraintScope(node), node) is { Strongest: LoanRequirement.Uniq } range)
                     {
                         // A late storage summary may establish uniq after this Type was completed. The written
                         // annotation owns formation; its declaration and names only repeat the already invalid Type.
                         // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
                         var site = OriginFormationSite(node, type);
-                        this.RecordFailingCase(site, schema.Origins[i], type);
+                        this.RecordFailingCase(site, schema.Origins[i], type, range);
                         if (!ReferenceEquals(site, node))
                         {
                             this.CompleteDependent(node, site);

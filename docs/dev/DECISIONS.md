@@ -2920,7 +2920,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   (its Semantics is `Parameter`) whatever the binder admits: the `s is uniq` defect (a `uniq` case bound to `static` accepted;
   spec-cases `15.3.5-conditional-slot`'s (b) entries), an owner case counted as a use, and a nested slot's value copied whatever case
   the instance selects.
-  - Decision (design A's representation): `SlotRequirement(Unconditional, BinderSet Binders)` replaces `LoanRequirement` on
+  - Decision (design A's representation): `SlotRequirement(Unconditional, OrdinalSet Binders)` replaces `LoanRequirement` on
     `OriginParameter` (a member: a pair binder's ordinal among the pair slots of the schema listing the slot, own then inherited, Type
     slots taking none; join: max and union). The fixed point is its one writer: a pair layer's slot is a conditional use
     (`ConditionalUse`: its binder; the binder's strongest class in every case where the schema lists no such binder, a function's or
@@ -2946,7 +2946,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (the leaf counts toward variance: r30 stays rejected).
   - No bound (one cause): a `ulong` of binders lost every ordinal past 63 (F1: such a binder read as unconditional `uniq`), and fix
     round 1's limit on it needed a second decision site, which a nested Type without own pair slots escaped silently (G1, ir18).
-    `BinderSet` is the one representation of a slot's binders, with no width limit: ordinals below 64 inline, the others in words that
+    `OrdinalSet` (renamed from `BinderSet`, G1466 part 2 I0, `71c8273b2`) is the one representation of a slot's binders, with no
+    width limit: ordinals below 64 inline, the others in words that
     the fixed point writes into each slot's own buffer, kept across passes (`OriginParameter.Absorb`, `ResetRequirement`), or into one
     reused scratch buffer (`NestedUse`), a single ordinal past 63 sharing one array per ordinal and Binding (`SingleBinder`); readers
     never allocate. Every binder operation (the union, the empty test of the fast path, iteration by `Next`, the instance mapping, the
@@ -19166,7 +19167,9 @@ Closure row of `MirCases.Branch`).
     records `Related` at the declaration of the schema listing the slot, its Instance when there is one, and Reasons by position
     (R7-M95 E4a-2's order). Reason 1 is the failing LoanRequirement row with the slot's index above bit 8. Then comes one Reason
     per binder of the slot's requirement, in its order: that binder's SemanticsMask, always present, a zero one keeping its
-    position. A per-call slot records its declaration, the Type parameter's ordinal and dev's `ulong` parameter mask as a second
+    position. Each binder's Reason also carries the binder's ordinal above bit 16, so the adapter (`ReportOriginSlotCase`) reads the
+    record's facts alone, never the slot's requirement (G1466 part 2 I0, `5576200a8`; no record moves). A per-call slot records its
+    declaration, the Type parameter's ordinal and dev's `ulong` parameter mask as a second
     Reason, with S as Expected. A per-call Origin records its argument and, with a named slot, the selected declaration (read, not
     shown) and the ordinal. An absent slot records the Type's declaration alone. FailTypeRole's Reason packs the TypeRoleCause
     bits with the admitted SemanticsMask above bit 8, judged at the failure; no adapter re-runs AdmittedSemantics.
@@ -30474,6 +30477,68 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     **Removal:** G1812 for the limits of (a) and (b).
   - **Follows.** G1882 (G1801 (7): P1 for `let` rows reading their upper bounds, LetValue) is r5-case-g c4, in its own unit after the
     pass-through unit rlp (M's ruling 4).
+
+- **R7-M281 G1466 part 2 restarts from a SPEC rule: Type identity alone decides a stored projection's use, and where it does
+  not decide, every case holds (PLAN G1466)** (Front, 2026-12-11; G1466 part 2 plan rev. 7's U0, D-1783; the owner's O-622,
+  2026-12-02 17:5x, verbatim 「提案：起点を SPEC 規則に変えてやり直す の方針で行きましょう。」, and the start order, 2026-12-11 15:5x)
+  SPEC 8.2.3, 15.2.3, 15.3.5.
+  - Decision (O-622): part 2 is designed from an owner-approved SPEC rule, the rebuilt corpus and checked facts, never from the earlier
+    design series. The use a stored projection makes of each Origin it names is decided by one two-valued procedure over SPEC 8.2.3's
+    Type identity, with no Unknown state; where identity does not decide, the use is possibly none and possibly exclusive, and every
+    check that reads it holds for each. The rule's text is S1's, after the owner's answers at A3 (the plan's Q1 and Q3).
+  - Replaces O-610 (A) (2026-12-02 09:1x, verbatim 「O-610：G1466 part 2 の進め方 a」): its closed whitelist of fixing routes
+    (`InvalidOriginBinding_Kd` only where `J` appears only in its own contract bounds and no bound contract states an identity clause,
+    every other case one located `Unsupported_Kd`). Its park trigger fired on 12-02: a Language error on the valid n5-agg.
+  - Discarded: the designs r2 to r2g, and c2a and c2b on `claude/f-g1466p2` (pushed, head 6b729718e) with c2c's uncommitted tests.
+    c1 (4083a793a, behaviour unchanged, on d297c5373) is kept only as a diff that part 2's design (B1) may reuse by a cherry-pick onto
+    a branch from the newest dev, never by a rebase of the old branch. Kept: the twins (rebuilt as part 2's corpus) and the carried
+    findings (n5-agg, s3-r, b-env, errp-i, PLAN G1689).
+  - Withdrawn with it: D-1513's patch-ready SPEC text for the same Fixed points sentence (K, 2026-12-11); S1's text carries O-580 (c)
+    and O-588 (a).
+  - O-602 (B) (2026-12-02 06:2x, verbatim 「G1466 part 2 (B)」) took the concrete-binding rows out of part 2 until PLAN G148 (1).
+    G148 (1) closed with the C plan's U10 (2026-12-05), so that exclusion has ended, and the same rule decides those rows (PLAN G1676).
+  - Rejected:
+    - an enumeration of the premise routes that fix a family (O-610 (A)'s whitelist): the set never closed in more than eight design
+      versions, and the whitelist gave a Language error on a valid program;
+    - O-610 (B), keeping the detector with the recheck's two fixes: a fourth REVISE was likely;
+    - O-602 (A), counting the concrete-binding form into PLAN G148/G549's open limit: the owner took (B), whose condition has ended;
+    - Unknown as a third value, and `Unsupported_Kd` for a family identity does not decide: O-622's procedure is two-valued, and the
+      `Unsupported_Kd` narrowed valid rows dev accepts (eand-v, not-v);
+    - a separate "fixed/unfixed" concept (draft B): a stored projection is read as a conditional slot is, with a pair binder's
+      contract (`(Weakest, Strongest)`) (Principle 1);
+    - deciding by `ClassForm`'s representative (draft B's J5): it is chosen by declaration order, so the outcome would depend on how
+      the program is written;
+    - SPEC 8.3.3's expansion: it replaces by a constructed Type only, so it cannot decide an abstract Type such as `J.(Iterator).Item`;
+    - narrowing the cases by a capability such as Copy: `ref/(uniq/i32 during step) during step` is Copy yet uses `step` exclusively;
+    - a variance for a stored projection: the use is recorded with no polarity; per-instance variance stays PLAN G1466p-V (part 3).
+  - Open: the SPEC text (S1, landing with part 2's first acceptance-moving unit), and the representation, the identity query and the
+    cut (part 2's design, B1, each in its own entry).
+
+- **R7-M282 SPEC 15.3.5 stored projections: a slot requirement's third column and the one range every reader reads** (Front,
+  2026-12-11; G1466 part 2 I0, `71c8273b2` and `5576200a8`, with the plan's B1 design)
+  - `SlotRequirement(Unconditional, Binders, Projections)`, both sets `OrdinalSet` (BU-44's `BinderSet` renamed, members unchanged,
+    `71c8273b2`); `Projections` numbers rows of `DeclarationSchema.StoredProjections` (`StoredProjection(Projection, Site)`, a null
+    Projection the cut), none recorded until I2; `Joined` unions and `ResetRequirement` clears both sets of both columns; `NestedUse`
+    maps `Unconditional` and `Binders` only; every reader reads `RequirementAt(slot, instance, scope, site)`, a
+    `SlotRange(Weakest, Strongest, Rest, Open)`, and passes it to `RecordFailingCase`, never a recompute; `Rest` none and `Open` false
+    until I2 (`5576200a8`). I2's window completes the entry (recording, C1's cut, the evaluation, D2-D4).
+
+- **R7-M283 SPEC 15.3.5 second case: `TypeIdentity.ClassOmits` answers whether a stored projection's class omits an Origin
+  (D2)** (Front, 2026-12-11; G1466 part 2 I1, `140e0eeaf`, `6fe34240f` and `05ae6901a`, with the plan's B1 design)
+  - `TypeIdentity` publishes `ClassOmits(projection, origin, scope, out state)` (SPEC 15.3.5's second case): whether an associated
+    projection, its Origin arguments as given, is identical in the scope's view with a Type in which `origin` does not occur (its
+    parts' Origins and Origin arguments, a meet's operands and its raw layers' Origins): the projection itself or a member of its
+    final One class (`IdentityClasses.Members`), each read with the family's formal Origins replaced by the projection's arguments
+    (`Applied`'s substitution); class membership, never `ClassForm`'s representative; a final class not One answers its state
+    (`IdentityClasses.FinalState`, which `Failed` reads too) and false; no identity premise, a table being built or a provisional
+    class leave the projection itself alone. Its reader is `OriginRequirements`' evaluation only (I2; until then its tests). Its tests
+    hold c-nmo/c-idp's pair (N-8): under the ground `J.(Fam).P(b) is i32`, `ClassOmits(J.(Fam).P(static), static)` is false (case 3);
+    under `J.(Fam).P(static) is i32`, true (N-8; it rejects an Origin-erasing reading, Q1-A (c)) and a family row whose members name
+    the family's formal Origin (C3; it rejects `IdentityMembers`' formal-Origin listing, F0 H1) (G1466 part 2 I1, `6fe34240f` and
+    `05ae6901a`).
+  - Rejected: `ClassForm`'s representative (declaration order, F0 fact 2); `IdentityMembers`' listing as is.
+  - The requirement walk's entry `AccumulateRequirements` returns its change, so a reader walks a Type into a kept scratch schema with
+    it (`140e0eeaf`; no walk change).
 
 ## Tatara (adopted 2026-11-19)
 
