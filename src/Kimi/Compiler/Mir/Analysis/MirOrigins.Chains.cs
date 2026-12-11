@@ -389,12 +389,18 @@ internal sealed partial class MirOrigins
             return false;
         }
 
+        this.Limits(oracle);
+        return true;
+    }
+
+    // The located limit at the binder of each region the oracle's last answer held only by (UniversalRelations.Limits): Derives' and the
+    // retention query's one writer loop.
+    private void Limits(Binding.UniversalRelations oracle)
+    {
         foreach (var region in oracle.Limits)
         {
             this.Limit(types.RegionBinder(region));
         }
-
-        return true;
     }
 
     // A5's one writer of its location-only row (MirOrigins' Outputs: Unsupported_Kd, Ownership.Unsupported): the located limit at `site`,

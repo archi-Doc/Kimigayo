@@ -24,7 +24,8 @@
 // RS-F1b (PLAN G1904; design-p1 §3.4, design-c2rec §1): a carried region whose request has a limited case (LimitedCases) has its value
 // edges and carried entry under the condition bit λ, outside the pair binders (a body with 64 has none: each answer reading a limited case
 // then names it), and a Close reads B|λ, dev's premises. An answer that holds under B|λ and not under B names in Limits the limited regions
-// whose λ edge reached a node the B closure did not, or whose λ entry it read, less those whose binder holds a recorded Binding failure
+// whose λ edge reached a node the B closure did not, or whose λ entry held in the Close (each once, as the Open's λ edges; a memoized
+// answer adds none), less those whose binder holds a recorded Binding failure
 // (that record stands for the region, UnboundCause's binder arm); it records nothing: each reader records them (MirOrigins.Derives,
 // SolvedStatic). Output: Outlives' bool and Limits.
 // Must not: be used after its disposal or after a change of Origin state (an InvalidOperationException).
@@ -61,10 +62,9 @@ public sealed partial class Binding
     // obligation state (originStateVersion).
     internal sealed class UniversalRelations(Binding binding) : IDisposable
     {
-        // Per Close: a region's answer per condition, with the range of lambdaReads it made.
-        private readonly Dictionary<(BoundOrigin Region, ulong Condition), (bool Holds, int Start, int End)> solved = new();
+        private readonly Dictionary<(BoundOrigin Region, ulong Condition), bool> solved = new(); // Per Close: a region's answer per condition.
         private readonly List<(BoundOrigin Region, int Longer, ulong Condition)> lambdaEdges = new(); // Per Open: each λ edge's region and longer end.
-        private readonly List<BoundOrigin> lambdaReads = new(); // Per Close: the carried regions whose λ entry an answer read.
+        private readonly List<BoundOrigin> lambdaReads = new(); // Per Close: the carried regions whose λ entry held, each once.
         private readonly List<BoundOrigin> limits = new(); // The last Outlives answer's Limits.
 
         // Per Open: the regions read as values, with their reading (CandidateEntries); null where the gate failed (Value), so no edge.
@@ -141,10 +141,11 @@ public sealed partial class Binding
         // Whether the last Outlives answer held only by a limited case (Limits, or a binder's recorded failure it rests on).
         internal bool LimitOnly { get; private set; }
 
-        // Whether `source` outlives the target under B|λ, dev's answer; one that holds only by a limited case sets Limits (the header).
+        // Whether `source` outlives the target under B|λ, dev's answer; one that holds only by a limited case sets Limits (the header): with
+        // no λ edge in the Open and no λ entry held in the Close, B|λ's answer is B's.
         internal bool Outlives(BoundOrigin source)
         {
-            (this.LimitOnly, var reads) = (false, this.lambdaReads.Count);
+            this.LimitOnly = false;
             this.limits.Clear();
             if (!this.Outlives(source, this.condition))
             {
@@ -152,7 +153,7 @@ public sealed partial class Binding
             }
 
             var b = this.condition & ~this.lambda;
-            if (this.lambdaEdges.Count == 0 && this.lambdaReads.Count == reads)
+            if (this.lambdaEdges.Count == 0 && this.lambdaReads.Count == 0)
             {
                 return true;
             }
@@ -171,9 +172,9 @@ public sealed partial class Binding
                 }
             }
 
-            for (var i = reads; i < this.lambdaReads.Count; i++)
+            foreach (var read in this.lambdaReads)
             {
-                this.AddLimit(this.lambdaReads[i]);
+                this.AddLimit(read);
             }
 
             this.LimitOnly = this.lambda != 0 || this.limits.Count != 0;
@@ -226,15 +227,10 @@ public sealed partial class Binding
             {
                 if (this.solved.TryGetValue((source, k), out var known))
                 {
-                    for (var i = known.Start; known.Holds && i < known.End; i++)
-                    {
-                        this.lambdaReads.Add(this.lambdaReads[i]); // the answer's λ reads, kept with it (ruling 7 §2 (3))
-                    }
-
-                    return known.Holds;
+                    return known; // its λ read, if any, is the Close's (lambdaReads)
                 }
 
-                var (start, reads, limited) = (this.entries.Count, this.lambdaReads.Count, false);
+                var (start, limited) = (this.entries.Count, false);
                 if (!isCarried)
                 {
                     this.entries.AddRange(binding.LocalRegionSources(source));
@@ -245,12 +241,12 @@ public sealed partial class Binding
                 }
 
                 var holds = this.EntriesOutlive(start, k);
-                if (holds && limited)
+                if (holds && limited && !this.lambdaReads.Contains(source))
                 {
                     this.lambdaReads.Add(source);
                 }
 
-                this.solved[(source, k)] = (holds, reads, this.lambdaReads.Count);
+                this.solved[(source, k)] = holds;
                 return holds;
             }
 

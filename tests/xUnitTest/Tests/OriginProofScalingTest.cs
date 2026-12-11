@@ -195,6 +195,62 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), string.Join(' ', rows));
     }
 
+    // RS-F1b (PLAN G1904, Q3r; SPEC 15.3.6, 8.15.2; F's C1): a reading-cycle set of n lower readers, rc2's e2 shape as a ladder: y{i}.s
+    // over w{i} and y{i+1}.s over w{i} in every case and y0.s over w{n-1} where t is ref, so y{i}.s reads its lower bounds w{i}, w{i-1}
+    // and w{i} its upper bounds y{i}.s, y{i+1}.s (one set, no outlives cycle), read by d capturing yk0. Each y{i}.s waits at the set's
+    // close with its Targets in the set, so each reads its limited cases (Limited; none here: every case's ladder is one cycle). The set is
+    // walked once per close and case (ReadingCycle's partition, kept for the close), each member reading its own variable's set there, so
+    // the candidate steps grow linearly with n = 16 to 128 (asserted; the steps and time are printed). Each size is valid.
+    [Fact]
+    public void AReadingCycleSetIsPartitionedOncePerCloseAndCase()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var (c, metrics) = (Carried(ReadingLadder(n)), new OriginProofMetrics());
+            c.Binding.OriginProofMetrics = metrics;
+            c.Bind();
+            c.Binding.CheckStartup(OutputKind.Application);
+            c.Analyze();
+            var records = string.Join(" | ", c.Binding.Issues.Select(static x => x.Code).Concat(c.Problems.Select(static x => x.Code)));
+            return (Slots: n, Steps: metrics.CandidateSteps, Records: records, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"reading ladder {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.All(rows, static x => Assert.Equal(string.Empty, x.Records));
+        long[] steps = [.. rows.Select(static x => x.Steps)];
+        Assert.True(MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), string.Join(' ', rows));
+    }
+
+    // RS-F1b (PLAN G1904, Q3r; SPEC 15.3.6, 15.6.5; F's C2): rc2-v's d over a diamond ladder, b{i} and c{i} each pick(b{i-1}, c{i-1}) from
+    // z (y.s, carried, limited where s is ref and t owner), b{n} returned at t0. The oracle's memo answers each region once per Close and
+    // condition, and a λ entry that held is the Close's, named once (UniversalRelations.lambdaReads), never copied per path, so the region
+    // reads grow linearly with n = 16 to 128 and the check ends (asserted; the reads and time are printed). No answer here reads y.s
+    // through the carried arm (y.s is a closure node, reached through its λ edge; the reads are 3 at every size on 8a57419b7, where a memo
+    // hit copied its answer's λ reads): a guard. Each size is rc2-v's narrowing, the located limit at `var yk`.
+    [Fact(Timeout = 120000)]
+    public async Task ADiamondLaddersLambdaReadsAreNamedOncePerClose()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = await Task.Run(
+            () => sizes.Select(n =>
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var (c, metrics) = (Carried(LimitedLadder(n)), new OriginProofMetrics());
+                c.Binding.OriginProofMetrics = metrics;
+                c.Bind();
+                c.Binding.CheckStartup(OutputKind.Application);
+                c.Analyze();
+                var records = string.Join(" | ", c.Binding.Issues.Select(static x => x.Code).Concat(c.Problems.Select(static x => x.Code)));
+                return (Slots: n, Reads: metrics.RegionReads, Records: records, Ms: watch.ElapsedMilliseconds);
+            }).ToArray(),
+            TestContext.Current.CancellationToken);
+        output.WriteLine($"lambda ladder {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.All(rows, static x => Assert.Equal("Unsupported_Kd", x.Records));
+        long[] reads = [.. rows.Select(static x => x.Reads)];
+        Assert.True(MirBorrowsTest.Grows(reads[..3], 2.5) && MirBorrowsTest.Grows(reads[1..], 2.5), string.Join(' ', rows));
+    }
+
     // PLAN G492-a (ii), the owner's O-426 (a): a diamond chain of 40 `var` definitions (x{i} and y{i} each bounded by x{i-1} and y{i-1},
     // so each solved value is a meet of the two regions one level up) read through a Closure: A5's split of a failed source (df, invalid:
     // `p outlives q` is Unknown, one record; SPEC 15.6.5) and the retention of a Closure call whose contract names x{N} (dr, valid) read
@@ -1129,6 +1185,41 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(CultureInfo.InvariantCulture, $"    let e3: Option<t/(ref/i32 during x.s) during w{n - 1}> = .None\n    need(yk@move)\n    return 0\npublic func main() => ()\n").ToString();
+    }
+
+    // AReadingCycleSetIsPartitionedOncePerCloseAndCase's program at n: rc2's e2 shape as a ladder of n lower readers y{i}.s and n w{i}.
+    private static string ReadingLadder(int n)
+    {
+        var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func f<t/U>(t0: ref/i32, z0: ref/i32").AppendJoin(string.Empty, Enumerable.Range(0, n).Select(static i => $", h{i}: C")).Append(") -> i32\n    t is owner or ref\n    origin h0.s outlives t0\n");
+        for (var i = 0; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var yk{i}: C{{y{i}}} = h{i}@move\n    var w{i}: ref/i32 = z0\n");
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    let a{i}: Option<ref/(ref/i32 during y{i}.s) during w{i}> = .None\n");
+            source.Append(i + 1 < n ? $"    let b{i}: Option<ref/(ref/i32 during y{i + 1}.s) during w{i}> = .None\n" : string.Empty);
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let e: Option<t/(ref/i32 during y0.s) during w{n - 1}> = .None\n    let d = func [yk0@move] (z: ref/i32 during y0.s) -> ref/i32 during t0 => z\n    return 0\npublic func main() => ()\n").ToString();
+    }
+
+    // ADiamondLaddersLambdaReadsAreNamedOncePerClose's program at n: rc2-v with d returning a diamond ladder of n levels over z.
+    private static string LimitedLadder(int n)
+    {
+        var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func pick(a: ref/i32, b: ref/i32) -> ref/i32 during (a and b) => a\nfunc f<s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
+            "    origin hq.s outlives t0\n    origin hq.s outlives hr.s\n    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    var w: ref/i32 = z0\n" +
+            "    let e1: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let e2: Option<ref/(ref/i32 during y.s) during w> = .None\n" +
+            "    let e3: Option<t/(ref/i32 during x.s) during w> = .None\n    let d = func [yk@move] (z: ref/i32 during y.s) -> ref/i32 during t0\n        let b0 = z\n        let c0 = z\n");
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"        let b{i} = pick(b{i - 1}, c{i - 1})\n        let c{i} = pick(c{i - 1}, b{i - 1})\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"        return b{n}\n    return 0\npublic func main() => ()\n").ToString();
     }
 
     // l9-chain's program at n: `var a` and the n - 1 slots x{i}.s of its outlives cycle, then keep(z1).

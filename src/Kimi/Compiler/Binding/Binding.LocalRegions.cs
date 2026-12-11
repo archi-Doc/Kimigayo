@@ -152,10 +152,11 @@ public sealed partial class Binding
     private readonly List<(BoundOrigin Member, ulong Joined)> caseWork = new();
     private readonly HashSet<(int, ulong)> caseReads = new();
 
-    // Limited's walk (RS-F1b, ReadingCycle) over one case's read edges between the pass's open variables: each variable's preorder
-    // complemented while its visit is open, its set's root preorder once closed (cycleWalk, cleared per walk), the visit's stack, and the
-    // Conditions of the edges followed (cycleConditions, below); reused.
-    private readonly Dictionary<int, int> cycleWalk = new();
+    // Limited's partition (RS-F1b, ReadingCycle) of the pass's open variables over the read edges present at a borrows, keyed by
+    // (variable, borrows): its preorder complemented while its visit is open, its set's root preorder once closed; one partition per
+    // (close, borrows), kept for the close's members and cleared at the close's start and end (FixWaiting), as CaseMembers' partition is
+    // kept within its request; the visit's stack, and the Conditions of the edges followed (cycleConditions, below); reused.
+    private readonly Dictionary<(int, ulong), int> cycleWalk = new();
     private readonly List<int> cycleStack = new();
 
     // The reading-cycle pass's scratch (FixWaiting; FixDeclaredRegions' `let` pass, RegionValue's `var` pass), as passes nest: the visit's
@@ -185,7 +186,7 @@ public sealed partial class Binding
     private int valueInVersion = -1;
     private (int Members, int Variables, int Version) outlivesKept; // The outlives cycles' kept variables (above).
     private int waitingVisits; // The reading-cycle pass's visit counter and the running pass (above).
-    private ulong cycleConditions; // Limited's walk's followed Conditions (above).
+    private ulong cycleConditions; // Limited's partition's followed Conditions in the running close (above).
     private (ulong? Request, BoundOrigin? Mark, bool Stores) waitingPass;
 
     // The deferral fact (R7-O2 A1+A2; the owner's O-471 (a)): whether a ValueIn reading since its reader cleared it met a region with no
@@ -1631,12 +1632,14 @@ public sealed partial class Binding
 
     // RS-F1b (PLAN G1904, Q3r; SPEC 15.3.6 with D-1641, 8.15.2: a case's reading cycles are those of its own graph). Responsibility: the
     // limited cases of the request LowerEnds reads for `variable`, a lower row, at the borrows `k`: each case k | s, s within the request's
-    // non-borrows `cases` and the Conditions of the reading-cycle set's read edges (ReadingCycle at every case), is limited where a Target
-    // present there that LowerEnds leaves out as waiting (`lowers`' entries that are `variable`, an atom other than it) names a variable
-    // off `variable`'s reading cycle over the read edges present there: SPEC reads that bound in turn, and the pass cannot. Inputs: only
-    // while `variable` waits in a closing set (FixWaiting); elsewhere none of its Targets waits in its set. Output: At where case k is
-    // limited, Above where only a case above it is. Invariant: no value is formed or changed. Must not: steer LowerEnds' ends. RS-4b's
-    // per-case reading cycles remove it (its removal condition).
+    // non-borrows `cases` and the Conditions of the reading-cycle set's read edges (cycleConditions, its partition at every case), is
+    // limited where a Target present there that LowerEnds leaves out as waiting (`lowers`' entries that are `variable`, an atom other than
+    // it) names a variable off `variable`'s reading cycle over the read edges present there: SPEC reads that bound in turn, and the pass
+    // cannot. Each case reads the close's partition at its borrows (CycleSet), each read edge's Condition being in cycleConditions, so a
+    // case where every edge is present (design-p1 §1's fast path) reads the every-case partition, and no member walks the set again.
+    // Inputs: only while `variable` waits in a closing set (FixWaiting); elsewhere none of its Targets waits in its set. Output: At where
+    // case k is limited, Above where only a case above it is. Invariant: no value is formed or changed. Must not: steer LowerEnds' ends.
+    // RS-4b's per-case reading cycles remove it (its removal condition).
     private LimitedCases Limited(BoundOrigin variable, LocalRegion region, Koto? body, ulong k, ulong cases, ReadOnlySpan<BoundOrigin> lowers)
     {
         var limited = LimitedCases.None;
@@ -1645,24 +1648,22 @@ public sealed partial class Binding
             return limited;
         }
 
-        this.cycleConditions = 0;
-        this.ReadingCycle(own, body, ulong.MaxValue);
-        this.cycleWalk.Clear();
+        _ = this.CycleSet(own, body, ulong.MaxValue);
         var u = cases & this.cycleConditions;
         for (var s = u; ; s = (s - 1) & u)
         {
-            this.ReadingCycle(own, body, k | s);
+            var at = k | s | ~this.cycleConditions;
+            var set = this.CycleSet(own, body, at);
             for (var i = 0; limited != LimitedCases.At && i < lowers.Length; i++)
             {
                 if (ReferenceEquals(lowers[i], variable) && RegionEntry.PresentIn(region.Targets[i].Condition, k | s)
                     && this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(region.Targets[i].Origin)), body) is { Kind: not OriginKind.Intersection } read
-                    && !(this.regionVariables.TryGetValue(read, out var named) && this.cycleWalk.GetValueOrDefault(named, -1) == 0))
+                    && !(this.regionVariables.TryGetValue(read, out var named) && this.cycleWalk.GetValueOrDefault((named, at), -1) == set))
                 {
                     limited = s == 0 ? LimitedCases.At : LimitedCases.Above;
                 }
             }
 
-            this.cycleWalk.Clear();
             if (s == 0)
             {
                 return limited;
@@ -1670,16 +1671,28 @@ public sealed partial class Binding
         }
     }
 
+    // `variable`'s set in the close's partition at `borrows` (cycleWalk), walked from it first where no walk of the close reached it.
+    private int CycleSet(int variable, Koto? body, ulong borrows)
+    {
+        if (!this.cycleWalk.TryGetValue((variable, borrows), out var set))
+        {
+            this.ReadingCycle(variable, body, borrows);
+            set = this.cycleWalk[(variable, borrows)];
+        }
+
+        return set;
+    }
+
     // Limited's walk: Tarjan's strongly connected sets from `variable` over the read edges present at the borrows `borrows` between the
     // variables waiting open in the pass (FixWaiting's visits; joined membership, as the reading-cycle sets): each member's Targets where
     // it reads its lower bounds, else its Parents (VarCandidate's reads), read as VisitWaiting reads a bound. Each variable's set is its
-    // root's preorder in cycleWalk, so the walk's own start is set 0; each followed edge's Condition joins cycleConditions. Linear in the
-    // set's edges; each member read is counted (CandidateSteps). Returns the low link.
+    // root's preorder in cycleWalk at `borrows`; each followed edge's Condition joins cycleConditions. Linear in the edges it reaches;
+    // each member read is counted (CandidateSteps). Returns the low link.
     private int ReadingCycle(int variable, Koto? body, ulong borrows)
     {
         var (stack, own, run) = (this.cycleStack, this.cycleWalk.Count, this.outlivesVariables[variable]);
         var (low, at) = (own, stack.Count);
-        this.cycleWalk[variable] = ~own;
+        this.cycleWalk[(variable, borrows)] = ~own;
         stack.Add(variable);
         for (var m = run.Start; m < run.Start + run.Count; m++)
         {
@@ -1701,7 +1714,7 @@ public sealed partial class Binding
         {
             for (var k = at; k < stack.Count; k++)
             {
-                this.cycleWalk[stack[k]] = own;
+                this.cycleWalk[(stack[k], borrows)] = own;
             }
 
             stack.RemoveRange(at, stack.Count - at);
@@ -1718,11 +1731,19 @@ public sealed partial class Binding
                 if (this.regionVariables.TryGetValue(atom, out var next) && next >= 0 && this.OpenInPass(next))
                 {
                     this.cycleConditions |= condition;
-                    var entry = this.cycleWalk.GetValueOrDefault(next, Unvisited);
+                    var entry = this.cycleWalk.GetValueOrDefault((next, borrows), Unvisited);
                     low = entry >= 0 ? low : Math.Min(low, entry == Unvisited ? this.ReadingCycle(next, body, borrows) : ~entry);
                 }
             }
         }
+    }
+
+    // Limited's partition, emptied at a close's start and end (FixWaiting): a close nested in another's reads leaves the outer one to walk
+    // again, over the open variables of its own pass.
+    private void ClearCycleWalk()
+    {
+        this.cycleWalk.Clear();
+        this.cycleConditions = 0;
     }
 
     // Whether `variable` waits open in the running pass: visited by FixWaiting and not closed (Limited, ReadingCycle).
@@ -2289,6 +2310,7 @@ public sealed partial class Binding
         }
 
         var cyclic = set.Count - start > 1;
+        this.ClearCycleWalk(); // Limited's partition is this close's (above)
         for (var k = start; k < set.Count; k++)
         {
             var each = this.outlivesVariables[set[k]];
@@ -2303,6 +2325,8 @@ public sealed partial class Binding
 
             cyclic |= this.CutIntraCycles(set[k]);
         }
+
+        this.ClearCycleWalk();
 
         for (var k = start; k < set.Count; k++)
         {

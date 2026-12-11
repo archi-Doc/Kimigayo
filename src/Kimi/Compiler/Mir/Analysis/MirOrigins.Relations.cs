@@ -123,11 +123,7 @@ internal sealed partial class MirOrigins
                 {
                     var (start, views) = (this.pending.Count, this.classViews);
                     this.classViews = this.classes[c].Views;
-                    foreach (var region in oracle.Limits)
-                    {
-                        this.Limit(types.RegionBinder(region));
-                    }
-
+                    this.Limits(oracle);
                     (this.classViews, answer) = (views, MirRelation.Rests);
                     this.Report(start);
                 }
