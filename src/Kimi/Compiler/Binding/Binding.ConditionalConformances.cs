@@ -240,8 +240,10 @@ public sealed partial class Binding
                     definition = ConstraintProof.Error;
                 }
 
+                // SPEC 8.3.2 Closed world: a path's evidence is its definition and its condition (CombineProof, R7-M<join>), except that a
+                // path whose definition is unverified (Unknown) is not complete, so no condition rules it out: it stays Unknown.
                 var condition = this.PathEvidence(path, type, scope, QuerySite.Nested);
-                var available = definition == ConstraintProof.Proven ? condition : condition == ConstraintProof.Error ? ConstraintProof.Error : definition;
+                var available = definition == ConstraintProof.Unknown ? definition : CombineProof(definition, condition, true);
                 result = CombineProof(result, available, false);
                 if (available == ConstraintProof.Proven)
                 {

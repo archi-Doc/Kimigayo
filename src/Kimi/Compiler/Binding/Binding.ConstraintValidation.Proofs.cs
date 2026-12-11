@@ -17,10 +17,10 @@ namespace Kimi.Compiler;
 //   G354 (2)) and a candidate trial keeps for its evaluation (trialClause, TakeTrialClause).
 // - Inputs: a proof's answers and the causes its producers met (ICheckCause: a conformance on its specification or limited by OCC-X, a
 //   component summary's site or stored Type); the capability engine's consumer, under which a scope stays combined.
-// - Outputs: each scope's answer combined as P < U < L < R < E; where an answer is no longer combined, an L as Error resting on its site
-//   and an Error resting on its cause, left in the channel; the Use a failing check takes; an ancestor conformance's own limit, its
-//   refusal settled and its site rested at once (FailOnLimit); a Pending trial's pre-proof judgment, which its selection takes
-//   (TakeTrialPending).
+// - Outputs: each scope's answer combined as P < E < U < L < R in a conjunction (CombineProof, DECISIONS R7-M<join>); where an answer
+//   is no longer combined, an L as Error resting on its site and an Error resting on its cause, left in the channel; the Use a failing
+//   check takes; an ancestor conformance's own limit, its refusal settled and its site rested at once (FailOnLimit); a Pending trial's
+//   pre-proof judgment, which its selection takes (TakeTrialPending).
 // - Invariants: scopes nest (proofNesting), each reading into its own slot of the channel's stack (ProofReads), so a closing scope
 //   leaves its enclosing scope's reads as they were and joins only what its answer rests on; a check clears the channel before
 //   its proof and takes the cause after it; each pass starts with the channel clear. A fact the frame carries is stamped with the
@@ -153,8 +153,8 @@ public sealed partial class Binding
 
     // SPEC 8.3.3, 23.1.1, 23.1.2 (DECISIONS BU-22): the channel's one join-or-settle of an answer and what it rests on (EndProof's, an Error
     // resting on a failed node's record, a clause's kept limit at CheckConformance's gate). While combined, the cause joins the enclosing
-    // proof, so L combines as P < U < L < R < E; where the answer is no longer combined, an L is Error resting on its site and an Error
-    // rests on its cause, in the channel; a check that fails on it takes it (TakeFailedCause), which publishes a site.
+    // proof, so L combines as P < E < U < L < R in a conjunction; where the answer is no longer combined, an L is Error resting on its
+    // site and an Error rests on its cause, in the channel; a check that fails on it takes it (TakeFailedCause), which publishes a site.
     private ConstraintProof JoinOrSettle(ConstraintProof proof, ICheckCause? cause, CallableUnknown? fact)
     {
         if (this.Combined)
@@ -221,7 +221,7 @@ public sealed partial class Binding
         }
     }
 
-    // A clause list's clause fact (G351a): the first clause at the list's combined verdict, E > R > L > U (`Rank`), handed after the
+    // A clause list's clause fact (G351a): the first clause at the list's combined verdict, R > L > U > E (`Rank`), handed after the
     // list's end to its enclosing scope, or where no scope encloses it to the channel under the innermost open frame, and only when
     // the list's combined verdict is that clause's outcome (as LeaveUnknown requires Unknown). The enclosing scope keeps the first at
     // the highest rank of the lists it holds; it hands it on no further (EndProof restores the outer scope's) unless it is a Type's
@@ -644,12 +644,13 @@ public sealed partial class Binding
         // A Refuted clause's R fact (ProofReads.Conformance), none for any other clause (PLAN G1386).
         internal BoundConformance? Conformance { get; init; }
 
-        // E > R > L > U, the conjunction's order (DECISIONS BU-22); a Proven clause has none.
+        // R > L > U > E, the conjunction's order (CombineProof, DECISIONS BU-22, R7-M<join>): an Error clause decides a list only beside
+        // Proven ones; a Proven clause has none.
         internal int Rank => this.Outcome switch
         {
-            ConstraintProof.Error => 4,
-            ConstraintProof.Refuted => 3,
-            ConstraintProof.Unknown => this.Limit ? 2 : 1,
+            ConstraintProof.Refuted => 4,
+            ConstraintProof.Unknown => this.Limit ? 3 : 2,
+            ConstraintProof.Error => 1,
             _ => 0,
         };
     }
