@@ -4,6 +4,17 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
+// Call shape contract (SPEC 7.4.4's call contract; CO of the call pipeline, DECISIONS R7-M132, R7-M289): whether a call establishes
+// every correlation its group's declaration-time validity relies on (ShapeContracts), before candidates are filtered.
+// - Responsibility: per relied-on slot and accessible candidate pair, whether both bind the slot from the same evidence (a fixed
+//   binding; the same argument part at corresponding parameters along the same structural path, at a bare slot a whole that is such
+//   as one evidence; the expected result along the same path of the results); an extra source in one candidate fails.
+// - Inputs: the evaluation's candidates, mappings and explicit arguments; the contracts (shapeContractHeads, shapeContracts,
+//   shapeDependencies); the one position classification (KindOf, PositionKind, ChildPositions, AddChildPosition, ExpectedChild); the
+//   expected result.
+// - Outputs: true, or one UnprovenAcquisitionCorrelation_Kd record (RecordCorrelation) and false.
+// - Prohibitions: no second position classification; no formed Type of a whole (SPEC 7.4.4: its Type need not be resolved); no record
+//   but the correlation's.
 public sealed partial class Binding
 {
     // SPEC 10.8, 10.3: whether CollectTypes enters a pattern node against a Type, an argument's or the expected result's: the same head
@@ -52,12 +63,14 @@ public sealed partial class Binding
     // SPEC 7.4.4: whether both candidates take the same evidence for the slot; null when they do not, else whether some evidence
     // reaches it. Each argument is read at its positions by the kinds ArgumentKinds publishes, as the evidence walk reads it
     // (SlotSolution.InferPosition): a typed position other than Never by its parameter Type's occurrences and, at a callable slot,
-    // its call signature's; a Literal one likewise; an aggregate or a classified join by its child positions, each candidate's
-    // `ref/` layer dropped (InferComposite); an anonymous function by the Types its header writes (SPEC 10.5.4); a waiting or failed
-    // position (DECISIONS BU-78) none but the callable slot it stands at (DECISIONS BU-2). A single part's own Type decides the
-    // rest, as in InferPosition, which reads it the same way. `expected` is the expected result only where its fill (CollectTypes,
-    // SPEC 10.8) reached the slot, and then the occurrences that fill reaches in the candidates' results are compared too (Reached).
-    // Every occurrence must have the same structural path and extraction rule; an extra candidate-specific source fails.
+    // its call signature's; a Literal one, and a Call one's typed parts (InferParts), likewise; an aggregate or a classified join by
+    // its child positions, each candidate's `ref/` layer dropped (InferComposite), and at a bare slot a whole that is such as one
+    // evidence (Such); an anonymous function by the Types its header writes (SPEC 10.5.4); a failed position (DECISIONS BU-78) or a
+    // waiting callable none but the callable slot it stands at (DECISIONS BU-2); any other waiting position none (SPEC 7.4.4). A
+    // single part's own Type decides the rest, as in InferPosition, which reads it the same way. `expected` is the expected result
+    // only where its fill (CollectTypes, SPEC 10.8) reached the slot, and then the occurrences that fill reaches in the candidates'
+    // results are compared too (Reached). Every occurrence must have the same structural path and extraction rule; an extra
+    // candidate-specific source fails.
     private bool? SameArgumentEvidence(
         InvocationKoto call, ShapePair pair, int slot, ReadOnlySpan<int> leftMap, ReadOnlySpan<int> rightMap, BoundType? expected)
     {
@@ -106,12 +119,15 @@ public sealed partial class Binding
                 (kind, type) = BoundTypeOf(core) is not { } own || this.WasDeferred(core) ? (PartKind.Call, null) : (PartKind.Typed, own);
             }
 
-            if (kind == PartKind.Call)
+            if (kind == PartKind.Call && !typed)
             {
-                return Paths(CallableSlot(a, left), CallableSlot(b, right)); // A waiting or failed position (DECISIONS BU-78).
+                // SPEC 7.4.4: a part checked against the expected Type never establishes a correlation; only a failed part (rule W, a
+                // wildcard; DECISIONS BU-78) or a waiting callable (BU-2; PLAN G541) stands at the callable slot it occupies.
+                return !Stands(start, end) || Paths(CallableSlot(a, left), CallableSlot(b, right));
             }
 
-            if (kind != PartKind.Literal && (type is null || ReferenceEquals(type, BoundType.Never)))
+            // SPEC 10.5.1 ¶2 (InferParts): a Call position's typed parts, which have no common Type, are evidence as a Typed one's.
+            if (kind == PartKind.Typed && (type is null || ReferenceEquals(type, BoundType.Never)))
             {
                 return true;
             }
@@ -119,15 +135,13 @@ public sealed partial class Binding
             return Paths(a, b) && (kind == PartKind.Literal || Paths(Signature(a, left), Signature(b, right)));
         }
 
-        // SPEC 10.8, 4.3.1: a composite by its child positions; at a bare slot the whole, only when every part is evidence.
+        // SPEC 7.4.4, 10.5.1: a composite by its child positions; at a bare slot the whole, one evidence when it is such (Such), whose
+        // Type need not be formed.
         bool Composite(int start, int end, BoundType? a, BoundType? b)
         {
-            if (a?.Kind == BoundTypeKind.Parameter || b?.Kind == BoundTypeKind.Parameter)
+            if ((a?.Kind == BoundTypeKind.Parameter || b?.Kind == BoundTypeKind.Parameter) && Such(start, end))
             {
-                if (this.IsWholeEvidence(start))
-                {
-                    return Paths(a, b);
-                }
+                return Paths(a, b);
             }
 
             for (var i = 0; i < this.ChildPositions(start, end); i++)
@@ -145,6 +159,60 @@ public sealed partial class Binding
             }
 
             return true;
+        }
+
+        // SPEC 7.4.4: whether every part of [start, end) other than Never is such, recursively: a Literal (an untyped literal or a
+        // literal-only expression), an independently typable part (a Type of its own, never deferred, as Position reads one), or an
+        // aggregate or a join whose child positions are all such (ChildPositions: a Tuple's, array's, fill's or Dictionary's parts, a
+        // selection's, `do`'s or `loop`'s sources, Never dropped). An anonymous function, a contextual Case, a reference that needs S and
+        // a part that awaits its call or failed are not.
+        bool Such(int start, int end)
+        {
+            for (var i = start; i < end; i++)
+            {
+                var core = Core(this.positionParts[i]);
+                var kind = this.KindOf(core);
+                if (kind is PartKind.Aggregate or PartKind.Join)
+                {
+                    var whole = this.OpenPosition(core);
+                    var such = true;
+                    for (var c = 0; such && c < this.ChildPositions(whole, whole + 1); c++)
+                    {
+                        var child = this.positionParts.Count;
+                        _ = this.AddChildPosition(whole, whole + 1, c, null);
+                        such = Such(child, this.positionParts.Count);
+                        this.ClosePosition(child);
+                    }
+
+                    this.ClosePosition(whole);
+                    if (!such)
+                    {
+                        return false;
+                    }
+                }
+                else if (kind != PartKind.Literal && (kind == PartKind.Function || BoundTypeOf(core) is null || this.WasDeferred(core)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Whether [start, end) holds a failed part or a waiting callable (a Function or Reference awaiting its call): the parts a
+        // callable slot takes (DECISIONS BU-78, BU-2).
+        bool Stands(int start, int end)
+        {
+            for (var i = start; i < end; i++)
+            {
+                var part = Core(this.positionParts[i]);
+                if (this.PartFailed(part) || this.IsWaitingCallable(part))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         bool Header(FunctionKoto closure, BoundType? a, BoundType? b)
@@ -332,7 +400,8 @@ public sealed partial class Binding
                 var function = (FunctionKoto)candidates[c].Symbol!.Declaration;
                 var owner = CallSlotOwner(function);
                 var count = CallSlotCount(function);
-                var declaring = function.IsConstructor && call.Method is MemberAccessKoto member ? HirTables.TypeOf(member.Left) : candidates[c].DeclaringType;
+                // A constructor's declaring Type is the one EV seeds from: ConstructorMember's published class form (C-i; ConstructorType).
+                var declaring = function.IsConstructor && call.Method is MemberAccessKoto member ? this.memberSelections[member].DeclaringType : candidates[c].DeclaringType;
                 var candidateSlots = this.FixCallSlots(this.Solution(evaluation, c, function, declaring) with { Frame = bindings });
                 fixedSlots.AsSpan(c * slotStride, slotStride).Clear();
                 for (var g = 0; g < count; g++)
