@@ -40,6 +40,9 @@ public sealed class BoundProperty
 /// <summary>A reusable operation signature, including implicit inputs without synthetic syntax.</summary>
 public sealed class BoundAccessor
 {
+    private BoundType? input;
+    private BoundType? result;
+
     internal BoundAccessor(BoundProperty property, PropertyAccessorKind kind)
     {
         this.Property = property;
@@ -60,9 +63,21 @@ public sealed class BoundAccessor
 
     public BoundType? Receiver { get; internal set; }
 
-    public BoundType? Input { get; internal set; }
+    // SPEC 11.3, 11.4 (O-639 (e) A4-2): a standard accessor's signature is its Property's Type, one fact held once: a `get` results in it
+    // and a `set` takes it (and results in Unit), read from the Property wherever its Type is published (its header's or its
+    // initializer's, Binding.BindPropertyHeader and the variable binding), never copied, so a header bound while its initializer's Type
+    // is not yet formed (a re-entered header) holds no stale signature. A written accessor's are its bound header's (BindAccessorSignature).
+    public BoundType? Input
+    {
+        get => this.IsStandard ? (this.Kind == PropertyAccessorKind.Set ? this.Property.Type : null) : this.input;
+        internal set => this.input = value;
+    }
 
-    public BoundType? Result { get; internal set; }
+    public BoundType? Result
+    {
+        get => this.IsStandard ? (this.Kind == PropertyAccessorKind.Get ? this.Property.Type : BoundType.Unit) : this.result;
+        internal set => this.result = value;
+    }
 
     internal Koto Binder => (Koto?)this.Declaration ?? this.Property.Declaration;
 

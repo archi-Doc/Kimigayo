@@ -208,13 +208,15 @@ public class ContractBindingTest
     // (9.7.1) and a specification's Name ambiguous among its owner's conformances (8.5.2) are each one failed requirement at that node;
     // its verdict that nothing was formed rests on it and adds no record (the slot's first failure until R7-E5, D-924). Regression rows
     // for the records E2-5a's first commit published there, as `Code: span`; a2 keeps dev's records, a dependent one at `K<i32>` among them
-    // (D-924's E5 row); the twins are valid.
+    // (D-924's E5 row); the twins are valid. q1-held: the same Name ambiguity on a held clause, judged after completion, is that one
+    // record; the bindings it would name rest on it (rule W).
     [Theory]
     [InlineData("a1", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K", "InvalidConstraint_Kd: contract | TypeMismatch_Kd: K")]
     [InlineData("a1t", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "")]
     [InlineData("a2", "contract K\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "InvalidConstraint_Kd: K<i32> | InvalidConstraint_Kd: contract | TypeMismatch_Kd: K<i32>")]
     [InlineData("q1", "contract C<E>\n    associate Item\nstruct S\n    Self is C<i32>\n    Self is C<i64>\n    associate Item is i32", "AmbiguousBinding_Kd: Item | AssociatedTypeInferenceFailed_Kd: Self is C<i32> | AssociatedTypeInferenceFailed_Kd: Self is C<i64>")]
     [InlineData("q1t", "contract C<E>\n    associate Item\nstruct S\n    Self is C<i32>\n    associate Item is i32", "")]
+    [InlineData("q1-held", "contract HasItem\n    associate Item\nstruct Vi\n    Self is HasItem\n    associate HasItem.Item is i32\ncontract C<E>\n    associate X\nstruct S\n    Self is C<Vi.(HasItem).Item>\n    Self is C<u8>\n    associate X is bool", "AmbiguousBinding_Kd: X")]
     public void AReferenceThatFormedNothingAddsNoRecordOfItsOwn(string form, string program, string records)
     {
         var source = program + "\npublic func main() => ()";
@@ -1015,8 +1017,8 @@ public class ContractBindingTest
     [InlineData("contract C: ObjectPayload\nopen struct A\n    Self is not ObjectPayload\n    var x: i32\nstruct D: A\n    Self is C", "UnsatisfiedConstraint_Kd")]
     [InlineData("contract C: PrimitiveInteger\nfunc at<T>(xs: ref/Array<i32>, i: T) -> i32\n    T is C\n    return xs[i]", "")]
     [InlineData("contract C: PrimitiveInteger\nfunc wide<T>(a: T) -> i64\n    T is C\n    return a@i64", "")]
-    [InlineData("contract C: PrimitiveInteger\nstruct S\n    Self is C\n    var x: i32", "UnsatisfiedConstraint_Kd")]
-    [InlineData("contract B: PrimitiveInteger\ncontract C: B\nenum E\n    Self is C\n    A", "UnsatisfiedConstraint_Kd")]
+    [InlineData("contract C: PrimitiveInteger\nstruct S\n    Self is C\n    var x: i32", "MissingContractImplementation_Kd UnsatisfiedConstraint_Kd")] // u4-sub (S1, Q13): five MissingContractImplementation_Kd beside the kept UnsatisfiedConstraint_Kd (S's Copy and PrimitiveInteger, SPEC 23.1.2)
+    [InlineData("contract B: PrimitiveInteger\ncontract C: B\nenum E\n    Self is C\n    A", "MissingContractImplementation_Kd UnsatisfiedConstraint_Kd")] // the same
     [InlineData("contract C: ObjectPayload\nstruct S\n    Self is C\n    var x: i32", "")]
     [InlineData("contract C: ObjectPayload\nstruct S\n    Self is not ObjectPayload\n    Self is C\n    var x: i32", "UnsatisfiedConstraint_Kd")]
     [InlineData("contract B: ObjectPayload\ncontract C: B\nstruct S\n    Self is not ObjectPayload\n    Self is C\n    var x: i32", "UnsatisfiedConstraint_Kd")]
@@ -1031,6 +1033,24 @@ public class ContractBindingTest
     [InlineData("contract C: PrimitiveInteger\nfunc same<T>(a: T, b: T) -> bool\n    T is C\n    return a == b", "")]
     [InlineData("contract C: PrimitiveInteger\nfunc zero<T>() -> T\n    T is C\n    return 0", "")]
     public void JudgedIntrinsicParentsRefineOrdinarily(string source, string codes) => AssertBindingCodes(source, codes);
+
+    // SPEC 8.6.1, 23.1.2 (O-639 (e) S1 C1): a refuted part keeps its record beside the check's own records. A conformance check that records a
+    // part of its clause (here the missing `f`, 8.6.3) also records the parts that answered Refuted, each an independent failed requirement: an
+    // intrinsic ancestor (c1-k-m: Copy, 8.7.1, 3.5.2), a Contract clause (c1-cl-m: `i32 is Marker`, 8.4.3), a refuted Contract requirement
+    // `associate Item is Marker` (c1-assoc-m: `i32 is Marker`, 8.5.1) and a specification, the specification arm (c1-spec-m: `associate C.Item
+    // is i32 and Marker`, 8.5.1). A refuted part alone keeps its clause's record (c1-k, c1-assoc, c1-cl, c1-spec); a Copy the Type opts into is
+    // not refuted (c1-k-m-copy; its InvalidConstraint_Kd at `Self is Copy` is pre-existing).
+    [Theory]
+    [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    var x: i32", "MissingContractImplementation_Kd UnsatisfiedConstraint_Kd")] // c1-k-m
+    [InlineData("contract Marker\ncontract C\n    associate Item\n    Self.(C).Item is Marker\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32\n    var x: i32", "MissingContractImplementation_Kd UnsatisfiedConstraint_Kd")] // c1-cl-m
+    [InlineData("contract Marker\ncontract C\n    associate Item is Marker\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32\n    var x: i32", "MissingContractImplementation_Kd UnsatisfiedConstraint_Kd")] // c1-assoc-m
+    [InlineData("contract Marker\ncontract C\n    associate Item\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32 and Marker\n    var x: i32", "MissingContractImplementation_Kd UnsatisfiedConstraint_Kd")] // c1-spec-m
+    [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-k
+    [InlineData("contract Marker\ncontract C\n    associate Item\n    Self.(C).Item is Marker\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-cl
+    [InlineData("contract Marker\ncontract C\n    associate Item is Marker\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-assoc
+    [InlineData("contract Marker\ncontract C\n    associate Item\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32 and Marker\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-spec
+    [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is Copy\n    Self is C\n    var x: i32", "InvalidConstraint_Kd MissingContractImplementation_Kd")] // c1-k-m-copy
+    public void ARefutedPartKeepsItsRecordBesideTheChecksOwnRecords(string source, string codes) => AssertBindingCodes(source, codes);
 
     // SPEC 8.3.2, 8.6.4, 9.6: a member call gathers the requirements of every Contract the premises supply for its receiver, a clause row
     // at depth included (d1: C2's at height 4); one requirement reached by two paths is one (8.6.1), a second same-named requirement is

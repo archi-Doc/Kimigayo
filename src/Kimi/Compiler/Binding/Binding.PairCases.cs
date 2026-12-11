@@ -507,7 +507,7 @@ public sealed partial class Binding
     /// <returns>The image, or null when <paramref name="origin"/> is no <c>o</c> of the binder owning that column or the column does not
     /// bind its slot (an own slot past its column stays unbound).</returns>
     private BoundOrigin? PairOuterImage(BoundOrigin origin, in CallSubstitution substitution)
-        => origin is { Kind: OriginKind.Parameter, Slot: < 0, Occurrence: GenericParameterKoto declaration } && declaration.BoundSymbol is { } target &&
+        => origin is { Kind: OriginKind.Parameter, Slot: < 0, Occurrence: GenericParameterKoto declaration } && HirTables.Symbol(declaration) is { } target &&
             substitution.Slot(target, out var arguments, out var owner) is >= 0 and var slot && ReferenceEquals(origin.Binder, owner) &&
             slot < arguments.Length && arguments[slot] is { } bound
             ? IsBorrow(bound.Semantics) ? bound.Origin ?? BoundOrigin.Static : this.OuterOrigin(bound) ?? BoundOrigin.Static
@@ -612,6 +612,25 @@ public sealed partial class Binding
             => (this.binding, this.binders, this.assignment, this.resolved, this.count, this.index) = (binding, binders, assignment, resolved, count, -1);
 
         public readonly ReadOnlySpan<PairCase> Current => this.assignment.AsSpan(0, this.resolved);
+
+        // The binders that are borrows in the current case, by their bits in PairBinders' numbering, a Condition's (PairSlotCondition), so
+        // an entry of Condition c is present in the case where RegionEntry.PresentIn(c, Borrows) holds (G944; CheckCaseConstraints).
+        internal readonly ulong Borrows
+        {
+            get
+            {
+                var borrows = 0UL;
+                for (int b = 0, j = 0; b < this.binders.Count && j < this.resolved; b++)
+                {
+                    if (this.binders[b].Resolved)
+                    {
+                        borrows |= IsBorrow(this.assignment[j++].Semantics) && b < 64 ? 1UL << b : 0;
+                    }
+                }
+
+                return borrows;
+            }
+        }
 
         public readonly ResolvedCases GetEnumerator() => this;
 

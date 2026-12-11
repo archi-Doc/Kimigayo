@@ -8,6 +8,14 @@ public sealed partial class Binding
 {
     private readonly ResolvingTypeRows resolvingTypes;
 
+    // The count of Type-expression nodes withheld so far (PublishType, BindType); never reset, read only as a difference (Withholds).
+    private int withheldTypes;
+
+    // withheldTypes at the entry of the innermost running BindType, -1 outside any: the frame whose parts Withholds reads. BindType saves
+    // and restores it, so each frame compares against its own entry: a nested frame's withholding moves its enclosing frames' difference,
+    // never a sibling's; a declaration demanded inside a frame (a header, a request's headers) runs in it.
+    private int formingParts = -1;
+
     /// <summary>Tests whether a Type name is written directly as the target of an object form such as <c>objref/T</c>.</summary>
     private static bool IsDirectObjectTarget(Koto syntax)
         => syntax.Parent is TypeSemanticsKoto { SemanticsKind: SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc or SemanticsKind.ObjRef or SemanticsKind.ObjUniq } application &&
@@ -61,6 +69,10 @@ public sealed partial class Binding
     // parameters, which only the scope walk finds at their declaring position (9.5; BindingScope.Parameters).
     private static BindingSymbol? MemberTypes(BindingScope container, string name) => container.Types.GetValueOrDefault(name);
 
+    // Whether BindType formed `formed` for the written node `syntax` and published nothing (PublishType's held arm, BindType's held return:
+    // a pending projection in its Type or a part withheld while it was formed): the one test of a withheld node for readers outside Types.
+    private static bool Withheld(Koto? syntax, BoundType? formed) => syntax is not null && formed is not null && HirTables.TypeOf(syntax) is null;
+
     // SPEC 8.2.1, 8.2.3 (PLAN G202, G327): a subject, a Constraint's or a projection's receiver, names its Type. A pair target's bare name
     // there is the abstract Type itself, no standalone value-Type use (SPEC 8.1.1), so it adds no role obligation; any other subject, a
     // pair target written with Type arguments included (SPEC 8.1.3; C6B-F7), is bound as written.
@@ -71,7 +83,7 @@ public sealed partial class Binding
             return this.BindType(syntax, scope);
         }
 
-        syntax.BoundSymbol = symbol;
+        HirTables.WriteSymbol(syntax, symbol);
         return this.PublishType(syntax, symbol.Type);
     }
 
@@ -80,26 +92,79 @@ public sealed partial class Binding
 
     // SPEC 8.5.5 (C4 rulings 8-9): a Type-expression node's Type value is published here, once, and only Complete: after the gate a Type
     // holding a pending projection (HoldsPendingProjection) stays unpublished and is returned for a partial header to inspect, so the
-    // binding after the requests forms the node and its parts again. A projection's name node and a specification's head keep their own
-    // write, the projection the name denotes as written (BindAssociatedProjection, BindAssociatedName; AsWritten's input, SPEC 8.6.1).
+    // binding after the requests forms the node and its parts again. A node formed while a node was withheld in its formation (its parts
+    // and what its frame demands: withheldTypes moved since the frame's entry) is withheld too (Withholds; O-639 (e) A4-1), whichever
+    // publisher in the frame publishes it: publication is bottom-up, so a node BindType's frame publishes has its parts published
+    // (AsWritten's precondition), and that re-formation reaches every withheld part. A Contract reference's node is published outside this
+    // rule (BindContractReference, CompleteQualifier) and may be published over a withheld argument: every AsWritten walk enters through a
+    // node BindType publishes, and a projection's qualifier is bound again with it (ProjectionQualifier). A projection's name node and a
+    // specification's head keep their own write, the projection the name denotes as written (BindAssociatedProjection,
+    // BindAssociatedName; AsWritten's input, SPEC 8.6.1).
     private BoundType? PublishType(Koto syntax, BoundType? type)
-        => type is not null && this.HoldsPendingProjection(type) ? type : Complete(syntax, type);
+    {
+        if (type is null || !this.Withholds(type))
+        {
+            return Complete(syntax, type);
+        }
+
+        this.withheldTypes++;
+        return type;
+    }
+
+    // Whether a node formed with `type` is withheld (PublishType, BindType): its Type holds a pending projection, or a node was withheld while
+    // the running BindType frame formed it (its parts or what it demands: withheldTypes moved since formingParts). Withheld is the node's test
+    // for other readers.
+    private bool Withholds(BoundType type) => this.HoldsPendingProjection(type) || (this.formingParts >= 0 && this.withheldTypes != this.formingParts);
 
     // The one predicate of a Type value not yet publishable: after the gate, a pending projection (PendingAssociatedType) is a value
-    // inference has not determined (formed Types hold a determined projection's value, never the projection).
+    // inference has not determined (formed Types hold a determined projection's value, never the projection). It tests a Type; Withheld
+    // tests a node, whose parts may be withheld under a Type that holds none.
     private bool HoldsPendingProjection(BoundType type) => this.associatedInferenceReady && this.PendingAssociatedType(type);
+
+    // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) A4-2; the owner's O-690 (a)): a written Type held back only for a concrete projection (no part
+    // withheld in its frame) is final where that projection, formed in its scope (ContractType), rests on a reached limit's record and no
+    // pending part is left outside its rested projections: the bare projection a declaration keeps (TyCtxt.Unrested) is then the Resource
+    // rest's form, and BindType publishes it, each reader forming it again in its own query.
+    private bool RestedForm(BoundType type, BindingScope scope)
+        => this.withheldTypes == this.formingParts && !this.bindingConstraintTypes &&
+            this.ContractType(type, scope) is { ContainsRested: true } formed && !this.PendingOutsideRest(formed, new(ReferenceEqualityComparer.Instance));
+
+    // A part of a formed Type pending outside its rested projections (a rested projection's parts are the rest's form, never pending).
+    // `cleared` holds the parts already walked, each found none: a DAG is walked once per distinct part.
+    private bool PendingOutsideRest(BoundType type, HashSet<BoundType> cleared)
+    {
+        if (type.Kind == BoundTypeKind.RestedProjection || !this.PendingAssociatedType(type) || !cleared.Add(type))
+        {
+            return false;
+        }
+
+        if (type.Kind == BoundTypeKind.AssociatedProjection)
+        {
+            return true;
+        }
+
+        foreach (var component in (BoundType[])type.Components)
+        {
+            if (this.PendingOutsideRest(component, cleared))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // The Type binding of a written Type occurrence: the one producer of its Type, which it completes on `syntax` and publishes as formed
     // there in the frame it forms it in (FormedTypeRows; PLAN G1278), whatever names it: a declaration, a `Self`, an alias, a Type
     // parameter.
     private BoundType? BindType(Koto syntax, BindingScope scope, TypeBindingContext context)
     {
-        if (syntax.BoundType is { } known && !(this.closureHeader?.ReturnType is { } result && IsWithin(syntax, result)))
+        if (HirTables.TypeOf(syntax) is { } known && !(this.closureHeader?.ReturnType is { } result && IsWithin(syntax, result)))
         {
             return known;
         }
 
-        if (IsArrayHole(syntax) && syntax.BindingState != BindingState.Unvisited)
+        if (IsArrayHole(syntax) && HirTables.State(syntax) != BindingState.Unvisited)
         {
             this.Consulted(syntax);
             return null; // A failed local inference request is not a Type name to look up again.
@@ -112,7 +177,7 @@ public sealed partial class Binding
         // syntax.BoundType is null: the first test above returned a known Type, and its closure-header exception's syntax has an
         // anonymous Origin owner, which this test excludes.
         if (syntax is TypeSemanticsKoto { BindingSetName: not null } &&
-            OriginOwner(syntax) is FunctionKoto { IsAnonymous: false, BoundSymbol: { } function })
+            OriginOwner(syntax) is FunctionKoto { IsAnonymous: false } named && HirTables.Symbol(named) is { } function)
         {
             var consultation = this.SuspendConsultation();
             try
@@ -124,7 +189,7 @@ public sealed partial class Binding
                 this.ResumeConsultation(consultation);
             }
 
-            if (syntax.BoundType is { } bound)
+            if (HirTables.TypeOf(syntax) is { } bound)
             {
                 return bound;
             }
@@ -139,6 +204,8 @@ public sealed partial class Binding
         // formed in the local's declaring body whoever demands it, a nested header bound with no body included (FormingBodyOf; SPEC
         // 15.3.4, DECISIONS R8-M56; PLAN G1369): the atoms, rows and regions of its Origin declaration are that body's.
         var frame = this.BeginConsultation(syntax);
+        var parts = this.formingParts;
+        this.formingParts = this.withheldTypes;
         var owner = OriginOwner(syntax);
         var saved = this.EnterBody(this.FormingBodyOf(owner));
         try
@@ -155,16 +222,18 @@ public sealed partial class Binding
             if (type is null)
             {
                 RestPendingOn(originDeclaration, syntax);
-                if (syntax.BindingState == BindingState.Resolved)
+                if (HirTables.State(syntax) == BindingState.Resolved)
                 {
-                    syntax.BindingState = BindingState.Unresolved; // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
+                    HirTables.WriteState(syntax, BindingState.Unresolved); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
                 }
 
                 return null;
             }
 
-            if (this.HoldsPendingProjection(type))
+            var withheld = this.Withholds(type);
+            if (withheld && !this.RestedForm(type, scope))
             {
+                this.withheldTypes++;
                 return type; // A partial header may inspect structure; syntax is not a completed Type yet.
             }
 
@@ -177,12 +246,13 @@ public sealed partial class Binding
             }
 
             FormedTypeRows.Add(syntax, this.formingBody);
-            this.PublishType(syntax, type);
+            _ = withheld ? Complete(syntax, type) : this.PublishType(syntax, type); // A held Type here is a rested form, final (RestedForm).
             this.CompleteOriginDeclaration(originDeclaration);
-            return syntax.BoundType;
+            return HirTables.TypeOf(syntax);
         }
         finally
         {
+            this.formingParts = parts;
             this.formingBody = saved;
             this.resolvingTypes.Remove(syntax);
             this.EndConsultation(syntax, frame);
@@ -195,20 +265,20 @@ public sealed partial class Binding
         switch (syntax)
         {
             case SyntaxFormKoto { Akind: KotoKind.InferredType } when
-                scope.Owner is FunctionKoto { IsAnonymous: false, IsConstructor: false, BoundSymbol: { ReceiverIndex: >= 0 } functionSymbol } function &&
+                scope.Owner is FunctionKoto { IsAnonymous: false, IsConstructor: false } function && HirTables.Symbol(function) is { ReceiverIndex: >= 0 } functionSymbol &&
                 ReferenceEquals(function.Parameters[functionSymbol.ReceiverIndex].Type, syntax):
                 // Bare self has a fixed shared receiver Type; the body supplies no inference.
-                return this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [this.DeclarationSelf(functionSymbol.Scope.Owner.BoundSymbol!)]);
+                return this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [this.DeclarationSelf(HirTables.Symbol(functionSymbol.Scope.Owner)!)]);
             case SyntaxFormKoto { Akind: KotoKind.RootName } root when root.Operands.Length == 1 && UnwrapTypeSyntax(root.Operands[0]) is GenericsKoto rootedGeneric:
                 var rootDefinition = this.TypeName(root, scope);
                 var rootType = this.BindConstructedType(rootedGeneric, rootDefinition, scope, context);
-                root.BoundSymbol = rootDefinition;
-                root.Operands[0].BoundSymbol = rootDefinition;
+                HirTables.WriteSymbol(root, rootDefinition);
+                HirTables.WriteSymbol(root.Operands[0], rootDefinition);
                 FormedTypeRows.Add(root.Operands[0], this.formingBody);
                 this.PublishType(root.Operands[0], rootType);
                 return rootType;
             case GenericParameterKoto:
-                return syntax.BoundSymbol?.WholeType;
+                return HirTables.Symbol(syntax)?.WholeType;
             case LengthParameterKoto:
                 return BoundType.ISize;
             case OptionalTypeKoto optional:
@@ -241,7 +311,7 @@ public sealed partial class Binding
                             var groupedTarget = semantics.Type;
                             while (true)
                             {
-                                groupedTarget.BoundSymbol = target;
+                                HirTables.WriteSymbol(groupedTarget, target);
                                 this.PublishType(groupedTarget, inner);
                                 if (groupedTarget is not ParenthesizedTypeKoto targetParentheses)
                                 {
@@ -263,7 +333,7 @@ public sealed partial class Binding
                             return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
                         }
 
-                        syntax.BoundSymbol = parameter;
+                        HirTables.WriteSymbol(syntax, parameter);
                         if (inner is null)
                         {
                             return null;
@@ -336,7 +406,7 @@ public sealed partial class Binding
                 var length = this.BindLength(array.Length, scope);
                 if (length is null)
                 {
-                    return array.Length.BindingState != BindingState.Resolved
+                    return HirTables.State(array.Length) != BindingState.Resolved
                         ? this.CompleteDependent(array, array.Length) : this.Fail(array, BindingFailure.InvalidTypeFormation);
                 }
 
@@ -392,7 +462,7 @@ public sealed partial class Binding
             return this.FailMissing(this.UnselectedTypeSite(syntax, out var recorded), scope, BindingFailure.MissingType, search.MissRead, recorded);
         }
 
-        syntax.BoundSymbol = symbol;
+        HirTables.WriteSymbol(syntax, symbol);
         if (symbol.Kind is BindingSymbolKind.Container or BindingSymbolKind.SemanticsParameter || symbol.IsContract)
         {
             return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
@@ -418,7 +488,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            syntax.BoundSymbol = symbol;
+            HirTables.WriteSymbol(syntax, symbol);
 
             return this.NormalizedProjection(this.ProjectionIdentity(self, symbol, search.Reference, null), scope, applyingOrigins);
         }
@@ -455,9 +525,9 @@ public sealed partial class Binding
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }
 
-        generic.Identifier.BoundSymbol = definition;
-        generic.Identifier.BindingState = BindingState.Resolved;
-        generic.BoundSymbol = definition;
+        HirTables.WriteSymbol(generic.Identifier, definition);
+        HirTables.WriteState(generic.Identifier, BindingState.Resolved);
+        HirTables.WriteSymbol(generic, definition);
         var own = this.BindTypeList(generic.TypeArguments, scope, context.Nested, BoundTypeKind.Constructed, definition);
         if (own is { IsWrappingInteger: true })
         {

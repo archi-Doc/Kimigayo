@@ -79,15 +79,15 @@ public sealed partial class Binding
 
     private static Koto OriginFormationSite(Koto node, BoundType type)
     {
-        var declaration = node is VariableKoto ? node : node.BoundSymbol?.Declaration;
+        var declaration = node is VariableKoto ? node : HirTables.Symbol(node)?.Declaration;
         Koto? annotation = declaration switch
         {
             VariableKoto variable => variable.TypeKoto,
             FunctionKoto function => function.ReturnType,
             _ => null,
         };
-        var site = annotation is not null && ReferenceEquals(annotation.BoundType, type) ? annotation : node;
-        while (site.Parent is TypeKoto parent && ReferenceEquals(parent.BoundType, type))
+        var site = annotation is not null && ReferenceEquals(HirTables.TypeOf(annotation), type) ? annotation : node;
+        while (site.Parent is TypeKoto parent && ReferenceEquals(HirTables.TypeOf(parent), type))
         {
             site = parent;
         }
@@ -119,7 +119,7 @@ public sealed partial class Binding
                 return this.Record(use, BindingFailure.InvalidOrigin, []);
             }
 
-            annotation!.OriginExpression!.BindingState = BindingState.Resolved;
+            HirTables.WriteState(annotation!.OriginExpression!, BindingState.Resolved);
             context = context with { SuppressOuter = false };
         }
 
@@ -272,7 +272,7 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        var requirement = this.RequirementAt(schema!.Origins[i], target).Strongest;
+                        var requirement = this.RequirementAt(schema!.Origins[i], target, scope, use).Strongest;
                         var bound = this.OmittedOrigin(use, scope, context with { Direct = false }, requirement, i);
                         if (bound is null)
                         {
@@ -332,7 +332,7 @@ public sealed partial class Binding
             {
                 this.localLayerSites[kept++] = (owner, site);
             }
-            else if (site.BoundType is { } type)
+            else if (HirTables.TypeOf(site) is { } type)
             {
                 this.RetainLayerOutlives(type, site, OriginDischarge.Judgment);
             }
@@ -391,8 +391,11 @@ public sealed partial class Binding
     // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins, duplicates only; a join
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
     // self-edge, CollectRequirementEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
-    private void AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity, ref bool changed)
+    // The walk's one entry, a Type at Stored into any schema whose slots it joins (a declaration's, or a kept scratch schema whose one Origin
+    // parameter a reader reads, G1466 part 2): whether a join changed the schema.
+    private bool AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity)
     {
+        var changed = false;
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
@@ -403,6 +406,8 @@ public sealed partial class Binding
         {
             this.visitedParts.End(query);
         }
+
+        return changed;
     }
 
     // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits
@@ -460,8 +465,8 @@ public sealed partial class Binding
             var at = HasOuterOrigin(type) ? outer : position;
             var conditional = TryPairLayer(type, out var whole, out _);
             var loan = IsExclusive(type.Semantics) ? LoanRequirement.Uniq : LoanRequirement.Ref;
-            var use = at != StoragePosition.Stored ? default : conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default);
-            this.AccumulateOrigin(origin, schema, polarity, use, at, ref changed);
+            var occurrence = conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default, default);
+            this.AccumulateOrigin(origin, schema, polarity, at != StoragePosition.Stored ? default : occurrence, occurrence, at, ref changed);
         }
     }
 
@@ -491,19 +496,23 @@ public sealed partial class Binding
             // SPEC 15.3.5: the chain through a nested Type's slot bound to the argument reaches a stored signature where the slot's does,
             // and passes only where the walk's own chain does (the weaker).
             var sign = source.Variance == OriginVariance.Invariant ? 0 : source.Variance == OriginVariance.Contravariant ? -polarity : polarity;
+            // NestedUse's binders live in binderScratch until the next NestedUse, so the use and the occurrence are joined one by one.
+            var at = source.InStoredSignature ? inSignature : position;
             var use = position != StoragePosition.Stored ? default : this.NestedUse(source.Requirement, type, schema);
-            this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, source.InStoredSignature ? inSignature : position, ref changed);
+            this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, default, at, ref changed);
+            this.AccumulateOrigin(type.OriginArguments[i], schema, sign, default, this.NestedUse(source.Occurrence, type, schema), at, ref changed);
         }
 
         // SPEC 15:393, 03:102 (R7-P7b-3): a held part (PartsOf's entries past the own ones) that its definition's signature never names
-        // (HeldSlotOccurrence, Unused) is an invariant position and no use; one it names is read through that signature (below).
+        // (HeldSlotOccurrence, Unused) is an invariant position and no use, an occurrence in every case (Occurrence, DECISIONS R7-M265; no
+        // pair layer's slot); one it names is read through that signature (below).
         var parts = this.PartsOf(type);
         var heldOrigins = parts.Origins.Count - type.OriginArguments.Count;
         for (var i = type.OriginArguments.Count; i < parts.Origins.Count; i++)
         {
             if (this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
             {
-                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, inSignature, ref changed);
+                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotRequirement(LoanRequirement.Ref, default, default), inSignature, ref changed);
             }
         }
 
@@ -544,7 +553,7 @@ public sealed partial class Binding
                     BoundTypeKind.Function => StoragePosition.Signature,
                     BoundTypeKind.Constructed => argument?.Position ?? StoragePosition.Stored,
                     BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication or BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.AssociatedProjection
-                        or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Closure or BoundTypeKind.FunctionItem => StoragePosition.Stored,
+                        or BoundTypeKind.RestedProjection or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Closure or BoundTypeKind.FunctionItem => StoragePosition.Stored,
                     _ => throw new InvalidOperationException($"`{type}` ({type.Kind}) holds components no storage row covers (InternalInvariant)."),
                 };
             }
@@ -578,13 +587,16 @@ public sealed partial class Binding
             => (byte)(at == StoragePosition.Unstored ? 1 : 2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)));
     }
 
-    private void AccumulateOrigin(BoundOrigin origin, DeclarationSchema schema, int polarity, SlotRequirement use, StoragePosition position, ref bool changed)
+    // Joins an Origin's occurrence into each slot it names: its variance, a stored signature's reach, its stored use (Requirement) and the
+    // occurrence itself (Occurrence, every position; DECISIONS R7-M265).
+    private void AccumulateOrigin(
+        BoundOrigin origin, DeclarationSchema schema, int polarity, SlotRequirement use, SlotRequirement occurrence, StoragePosition position, ref bool changed)
     {
         if (origin.Kind == OriginKind.Intersection)
         {
             for (var i = 0; i < origin.Operands.Count; i++)
             {
-                this.AccumulateOrigin(origin.Operands[i], schema, polarity, use, position, ref changed);
+                this.AccumulateOrigin(origin.Operands[i], schema, polarity, use, occurrence, position, ref changed);
             }
 
             return;
@@ -613,6 +625,7 @@ public sealed partial class Binding
             }
 
             changed |= parameter.Absorb(use);
+            changed |= parameter.AbsorbOccurrence(occurrence);
         }
     }
 
@@ -621,14 +634,14 @@ public sealed partial class Binding
         for (var n = 0; n < this.nodes.Count; n++)
         {
             var node = this.nodes[n];
-            if (node.BoundType is not { } type)
+            if (HirTables.TypeOf(node) is not { } type)
             {
                 continue;
             }
 
             // SPEC 15.3.2 (DECISIONS BU-100): storage holds only public Origins; a written Origin there that is a Constraint set's
             // unrelated slot is a hidden Origin, judged once every declaration completed.
-            if (node is TypeSemanticsKoto { OriginExpression: { } expression, BoundType.Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
+            if (node is TypeSemanticsKoto { OriginExpression: { } expression } semantics && HirTables.TypeOf(semantics) is { Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
             {
                 this.Record(expression, BindingFailure.InvalidOrigin, []);
             }
@@ -638,14 +651,15 @@ public sealed partial class Binding
             {
                 for (var i = 0; i < type.OriginArguments.Count && i < schema.Origins.Count; i++)
                 {
+                    // The judging scope: the scope that names the Type (G1466 part 2's readers).
                     if (type.OriginArguments[i].Kind == OriginKind.Static &&
-                        this.RequirementAt(schema.Origins[i], type).Strongest == LoanRequirement.Uniq)
+                        this.RequirementAt(schema.Origins[i], type, this.ConstraintScope(node), node) is { Strongest: LoanRequirement.Uniq } range)
                     {
                         // A late storage summary may establish uniq after this Type was completed. The written
                         // annotation owns formation; its declaration and names only repeat the already invalid Type.
                         // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
                         var site = OriginFormationSite(node, type);
-                        this.RecordFailingCase(site, schema.Origins[i], type);
+                        this.RecordFailingCase(site, schema.Origins[i], type, range);
                         if (!ReferenceEquals(site, node))
                         {
                             this.CompleteDependent(node, site);
@@ -667,7 +681,7 @@ public sealed partial class Binding
 
             if (node is PropertyKoto property && IsStoredVariable(property) && this.symbols[property].Scope.Owner is GroupKoto)
             {
-                if (property.TypeKoto is { BindingState: BindingState.Invalid } annotation)
+                if (property.TypeKoto is { } annotation && HirTables.State(annotation) == BindingState.Invalid)
                 {
                     this.CompleteDependent(property, annotation);
                     continue;
@@ -764,7 +778,7 @@ public sealed partial class Binding
                     }
                 }
             }
-            else if (container.BoundSymbol?.Adt is { } shape)
+            else if (HirTables.Symbol(container)?.Adt is { } shape)
             {
                 for (var i = 0; i < shape.Types.Count; i++)
                 {

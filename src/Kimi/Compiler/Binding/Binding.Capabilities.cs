@@ -284,7 +284,7 @@ public sealed partial class Binding
     private (BoundConstraint Proposition, BindingScope Scope, bool Derivation) JudgedCapabilityKey(BoundConstraint asked, BindingScope scope)
     {
         var judged = this.NormalizeProofConstraint(asked, scope, out _);
-        return this.CapabilityKey(this.MemberOf(judged.Subject!, scope, out _), judged.Contract!, scope, derivation: false);
+        return this.CapabilityKey(this.MemberOf(judged.Subject!, scope, out _, out _), judged.Contract!, scope, derivation: false);
     }
 
     // The one key of capability works: the judged subject (its class's Member) and the intrinsic Contract in the view.
@@ -302,7 +302,7 @@ public sealed partial class Binding
             return contexts.Invalid ? ConstraintProof.Error : ConstraintProof.Unknown;
         }
 
-        type = this.MemberOf(type, scope, out _); // R7-C2c2 c2-4 (design R1.1): the capability judge's subject is its class's Member
+        type = this.MemberOf(type, scope, out _, out _); // R7-C2c2 c2-4 (design R1.1): the capability judge's subject is its class's Member
 
         if (!this.capabilitiesReady)
         {
@@ -329,9 +329,16 @@ public sealed partial class Binding
         // the judgment graph (BU-199), so its request forms no work and a reader inside an evaluation (a component summary) reads its final
         // verdict. It answers in the request's own frame, which settles a limit the premises rest on as a work's request does, and keeps
         // the Error of a failed operand context, as CapabilityByStructure does for a work. A pair layer keeps its work (SymbolicCapability).
+        // A rested projection (its record a reached limit's) is read in that frame as its limit, so its Unknown settles on the record
+        // (SPEC 8.3.3 Limits, 23.1.2; the owner's O-690 (a)).
         if (!derivation && type.IsAbstractType)
         {
             this.BeginProof(site);
+            if (type.Kind == BoundTypeKind.RestedProjection)
+            {
+                this.ScopeReads.Limit ??= new PremiseFailure(type.Rest!, null);
+            }
+
             return this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error
                 : this.PremiseRefines(type, intrinsic, scope) ? ConstraintProof.Proven : ConstraintProof.Unknown);
         }
@@ -750,7 +757,7 @@ public sealed partial class Binding
             {
                 if (work.Derivation)
                 {
-                    if (container.BoundSymbol?.Adt is not { } shape)
+                    if (HirTables.Symbol(container)?.Adt is not { } shape)
                     {
                         return ConstraintProof.Unknown;
                     }
@@ -785,19 +792,19 @@ public sealed partial class Binding
 
     private ConstraintProof NominalCopy(CapabilityWork work, DeclarationContainerKoto container)
     {
-        if (container.BoundSymbol?.Adt is not { } shape)
+        if (HirTables.Symbol(container)?.Adt is not { } shape)
         {
             return ConstraintProof.Unknown;
         }
 
         for (var i = 0; i < shape.Types.Count; i++)
         {
-            if (shape.Types[i].BindingState == BindingState.Invalid)
+            if (HirTables.State(shape.Types[i]) == BindingState.Invalid)
             {
                 return ConstraintProof.Error;
             }
 
-            if (shape.Types[i].BoundType is null)
+            if (HirTables.TypeOf(shape.Types[i]) is null)
             {
                 return ConstraintProof.Unknown;
             }
@@ -812,8 +819,8 @@ public sealed partial class Binding
         for (var i = 0; i < declarations.Count; i++)
         {
             var declaration = declarations[i];
-            var validation = this.RequestCapability(this.SelfType(container.BoundSymbol!), this.Library.Copy, declaration.Scope, QuerySite.Nested, derivation: true);
-            if (declaration.Clause.BindingState == BindingState.Invalid)
+            var validation = this.RequestCapability(this.SelfType(HirTables.Symbol(container)!), this.Library.Copy, declaration.Scope, QuerySite.Nested, derivation: true);
+            if (HirTables.State(declaration.Clause) == BindingState.Invalid)
             {
                 // SPEC 23.1.2 (R7-C6 a, F's C8 rulings 25 and 29): the failed opt-in keeps its own record, on which this Error rests (the
                 // proof channel's cause): a judgment reading the Type's Copy rests on a limit's record (ProofRestsOnLimit); after a
@@ -958,7 +965,7 @@ public sealed partial class Binding
     // is never judged itself (15.2.3 counts the arguments). Null when a declared Type did not bind.
     private BoundType? InheritedEnvironment(FunctionKoto function, Koto body)
     {
-        if (function.BoundSymbol?.Type is not { } result)
+        if (HirTables.Symbol(function)?.Type is not { } result)
         {
             return null;
         }
@@ -969,7 +976,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < count; i++)
             {
-                if (function.Parameters[i].Type.BoundType is not { } parameter)
+                if (HirTables.TypeOf(function.Parameters[i].Type) is not { } parameter)
                 {
                     return null;
                 }
@@ -1019,7 +1026,7 @@ public sealed partial class Binding
         for (var i = 0; i < shape.Types.Count; i++)
         {
             var type = this.StoredType(shape.Types[i], work.Type);
-            var proof = shape.Types[i].BindingState == BindingState.Invalid ? ConstraintProof.Error : type is null ? ConstraintProof.Unknown : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
+            var proof = HirTables.State(shape.Types[i]) == BindingState.Invalid ? ConstraintProof.Error : type is null ? ConstraintProof.Unknown : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
             if (work.Intrinsic.Intrinsic == IntrinsicKind.Copy && type is not null && this.HoldsHolder(type))
             {
                 proof = ConstraintProof.Refuted; // SPEC 5.7: a `during self` layer makes its Type non-Copy.

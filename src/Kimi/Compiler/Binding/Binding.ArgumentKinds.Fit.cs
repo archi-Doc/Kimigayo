@@ -25,8 +25,8 @@ public sealed partial class Binding
 
     // DECISIONS BU-240 (the owner's O-392 (c), G812 rulings 109, 111; temporary, removed with (R)): the components down to the part
     // where the last argument fit failed (FitArgument's Inapplicable): a literal's part at its component (ProbeAggregateArgument)
-    // or a join's child position (FitsPosition), below the layer it is borrowed at (FitComposite), then, below a typed part, the
-    // components its structural fit names (FitTyped), below a part awaiting its call, its checked verdict's (FitChecked,
+    // or a join's child position (FitsPosition), below the layer it is borrowed at (FitComposite, FitsPosition), then, below a typed
+    // part, the components its structural fit names (FitTyped), below a part awaiting its call, its checked verdict's (FitChecked,
     // CheckedVerdict.Misfit); none where the failure is the argument's own. A value call on the split reads it right after the fit and
     // blames that part's bindings (ArgumentPartFails).
     private ComponentPath argumentMisfit;
@@ -34,7 +34,7 @@ public sealed partial class Binding
     // The component of `type` (an instance of the Case's enum) that payload `i` of Case `found` takes: its slot where the payload's
     // declared Type is the enum's slot, else -1 (the position no component path names: ComponentPath).
     private static int PayloadSlot(BoundType type, BoundEnumCase found, int i)
-        => i < found.Payload.Length && found.Payload[i].BoundType is { Kind: BoundTypeKind.Parameter, Symbol: { } slot }
+        => i < found.Payload.Length && HirTables.TypeOf(found.Payload[i]) is { Kind: BoundTypeKind.Parameter, Symbol: { } slot }
             ? ContainerSlot(type.Symbol!.Declaration, slot) : -1;
 
     // SPEC 10.4 step 1 (PLAN G924, G916): the class of a part checked against its expected Type, by its Materialization there: its one
@@ -99,7 +99,7 @@ public sealed partial class Binding
         var kind = this.KindOf(core);
         switch (kind)
         {
-            case var _ when this.PartFailed(core) && core.Node!.BindingState == BindingState.Invalid:
+            case var _ when this.PartFailed(core) && HirTables.State(core.Node!) == BindingState.Invalid:
                 // SPEC 23.1.2 (DECISIONS BU-43, U2.1 r2-3, BU-79): a failed argument whose failure is final (Invalid: one that kept its
                 // Type, or a nested call the defaults resolved alone whose failure is reported, its own record or one it rests on at any
                 // depth, EndAwait) fits every candidate the evidence walk keeps, with the operation its kept Type, if any, takes at the
@@ -125,7 +125,7 @@ public sealed partial class Binding
                 operation = new(part.Node, null, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
                 return CandidateApplicability.Applicable;
             case PartKind.Reference:
-                if (type.Kind != BoundTypeKind.Function || !this.FunctionGroupFits(core.Node!, core.Node!.BoundSymbol!, type, scope))
+                if (type.Kind != BoundTypeKind.Function || !this.FunctionGroupFits(core.Node!, HirTables.Symbol(core.Node!)!, type, scope))
                 {
                     return CandidateApplicability.Inapplicable;
                 }
@@ -243,7 +243,7 @@ public sealed partial class Binding
                 ? CandidateApplicability.Inapplicable : CandidateApplicability.Applicable;
         }
 
-        return syntax.BoundType is not { } actual ? CandidateApplicability.Pending :
+        return HirTables.TypeOf(syntax) is not { } actual ? CandidateApplicability.Pending :
             ReferenceEquals(this.ReadTypeReferent(actual, syntax) ?? actual, expected) ? CandidateApplicability.Applicable
             : CandidateApplicability.Inapplicable;
     }
@@ -282,10 +282,26 @@ public sealed partial class Binding
         return fits;
     }
 
+    // SPEC 10.2 row 2, 4.3.1, 14.2.1: an aggregate position at `ref/U` is the owner temporary of U (Materialization, the one rule of a
+    // value at `ref/U`, read at the part that stands for the position's shape, PartsShape, the part PlaceType and JudgeOwn take as the
+    // place's shape), fitted at U with the paths below it within the layer's target, as FitComposite fits a literal argument there
+    // (ExpectedValueType), and the place rule places one (PlacedAtOpenSlot); inside a source that temporary is the source's
+    // (Materialization's contract; SPEC 3.6, 14.2.1), its borrow judged after selection (A5).
     private bool FitsPosition(int start, BoundType type)
     {
         var end = this.positionParts.Count;
-        var kind = this.PositionKind(start, end, out var common);
+        var typed = false;
+        var kind = this.PositionKind(start, end, out var common, ref typed);
+        var shape = kind == PartKind.Aggregate ? this.PartsShape(start, end) : null;
+        if (shape is not null && this.Materialization(shape, type, this.ConstraintScope(shape)) is { } value)
+        {
+            var met = this.waitingParts.Count;
+            var fits = this.FitsPosition(start, value); // At U, Materialization gives null: one level.
+            this.WaitingWithin(met, 0); // The position is the layer's target, as FitComposite's literal is.
+            this.argumentMisfit = fits ? this.argumentMisfit : this.argumentMisfit.Within(0);
+            return fits;
+        }
+
         var held = false;
         for (var i = start; i < end; i++)
         {
@@ -315,7 +331,6 @@ public sealed partial class Binding
             return true;
         }
 
-        var shape = kind == PartKind.Aggregate ? this.PartsShape(start, end) : null;
         var children = shape is null ? 0 : this.ChildPositions(start, end);
         for (var i = 0; i < children; i++)
         {
@@ -434,7 +449,7 @@ public sealed partial class Binding
 
         if (!this.AdaptInput(
                 core, FixedPattern.Open(type), actual, scope, null, null, out var adapted, out var quality, out var kind, recordPair: false, deferAcquisition: true) ||
-            !this.FitsStructuralPartAt(adapted, type, use, out this.argumentMisfit))
+            !this.FitsStructuralPartAt(adapted, type, use, out _, out this.argumentMisfit))
         {
             return CandidateApplicability.Inapplicable;
         }

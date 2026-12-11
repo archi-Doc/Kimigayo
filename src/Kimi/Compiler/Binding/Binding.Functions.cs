@@ -88,14 +88,14 @@ public sealed partial class Binding
 
     private static Koto? IncompleteSignature(FunctionKoto function)
     {
-        if (function.ReturnType is { BindingState: not BindingState.Resolved } result)
+        if (function.ReturnType is { } result && HirTables.State(result) != BindingState.Resolved)
         {
             return result;
         }
 
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            if (function.Parameters[i].Type is { BindingState: not BindingState.Resolved } type)
+            if (function.Parameters[i].Type is { } type && HirTables.State(type) != BindingState.Resolved)
             {
                 return type;
             }
@@ -119,7 +119,7 @@ public sealed partial class Binding
 
             // The indexing pass only had the nominal shell. A constructor/destructor body sees the complete Self,
             // including its Type parameters and Origins, just as an explicit receiver does.
-            if (this.SpecialReceiver(function) is { } receiver && symbol?.Scope.Owner.BoundSymbol is { Schema: not null } owner)
+            if (this.SpecialReceiver(function) is { } receiver && symbol is not null && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
             {
                 receiver.Type = this.DeclarationSelf(owner);
             }
@@ -182,7 +182,7 @@ public sealed partial class Binding
             if (parameter.DefaultValue is { } value)
             {
                 this.formingBody = new(symbol, i);
-                this.RequireType(value, scope, parameter.Type.BoundType);
+                this.RequireType(value, scope, this.ParameterOf(new FnSig(function), i));
             }
         }
 
@@ -219,7 +219,7 @@ public sealed partial class Binding
     }
 
     // A function's header (BindHeader's function part): its parameter and result Types under its Origin declaration, then its receiver's
-    // shape. False while a pending associated Type keeps the header open, so that a later BindHeader binds it again.
+    // shape. False while a withheld node (Withheld) keeps the header open, so that a later BindHeader binds it again.
     private bool BindFunctionHeader(BindingSymbol symbol, FunctionKoto function)
     {
         var scope = this.scopes[function];
@@ -244,14 +244,14 @@ public sealed partial class Binding
         var pendingInputs = false;
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            // BindType retains a partial value on the parameter symbol without publishing it on
-            // syntax. A failed Type (null) is already an error, not an inference dependency.
-            pendingInputs |= this.ParameterSymbol(function, i).Type is { } parameterType && this.HoldsPendingProjection(parameterType);
+            // BindType retains a withheld node's formed value on the parameter symbol without publishing it on syntax (Withheld). A failed
+            // Type (null) is already an error, not an inference dependency.
+            pendingInputs |= Withheld(function.Parameters[i].Type, this.ParameterSymbol(function, i).Type);
         }
 
         // A pending input leaves the Origin declaration open; a pending result alone completes it once its clauses are ready, and the
         // parameter symbols then take the completed Types, as on the header's completion (DECISIONS R7-M132).
-        var pendingResult = !pendingInputs && symbol.Type is { } resultType && this.HoldsPendingProjection(resultType);
+        var pendingResult = !pendingInputs && Withheld(function.ReturnType, symbol.Type);
         if (pendingInputs || (pendingResult && !this.PartialOriginContractReady(function)))
         {
             return false;
@@ -260,7 +260,7 @@ public sealed partial class Binding
         this.CompleteOriginDeclaration(originDeclaration ?? this.originDeclarations.GetValueOrDefault(function));
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            this.ParameterSymbol(function, i).Type = function.Parameters[i].Type.BoundType;
+            this.ParameterSymbol(function, i).Type = HirTables.TypeOf(function.Parameters[i].Type);
         }
 
         if (pendingResult)
@@ -274,7 +274,7 @@ public sealed partial class Binding
         if (symbol.ReceiverIndex >= 0 && !function.IsConstructor && !function.IsDestructor)
         {
             var receiver = function.Parameters[symbol.ReceiverIndex];
-            if (!this.IsReceiverType(receiver.Type.BoundType, symbol.Scope.Owner.BoundSymbol!) || receiver.ExternalName != "self" || receiver.DefaultValue is not null)
+            if (!this.IsReceiverType(new FnSig(function).Input(symbol.ReceiverIndex), HirTables.Symbol(symbol.Scope.Owner)!) || receiver.ExternalName != "self" || receiver.DefaultValue is not null)
             {
                 this.Record(function, BindingFailure.InvalidTypeFormation, []);
             }

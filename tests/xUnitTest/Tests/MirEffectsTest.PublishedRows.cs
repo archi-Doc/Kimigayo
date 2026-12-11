@@ -23,7 +23,7 @@ public sealed partial class MirEffectsTest
         var c = MirBuildTest.Compile("public func main() => ()\n");
         var (effects, _, program) = Analyzed(c);
         var clear = program.Callee(new(MirCalleeKind.Fn, c.Library.GetSymbol(KimiDeclarationId.ArrayClear)!))!;
-        Assert.Contains(effects.Items(clear, 0, out _).ToArray(), static x => x.Kind == MirEffects.Drop && x.Type.Name == "T");
+        Assert.Contains(effects.Items(clear, 0, out _).ToArray(), static x => x.Kind == MirEffects.Drop && x.Type!.Name == "T");
     }
 
     // SPEC 4.9.6: each Kimi body with a row stays within it in A4's items, with abstract Type parameters: an atom is the row's requirement
@@ -74,10 +74,10 @@ public sealed partial class MirEffectsTest
                 foreach (var atom in effects.Items(body, view, out _))
                 {
                     if (!(atom.Kind == MirEffects.Requires ? ReferenceEquals(atom.Requirement, row.Runs) && ReferenceEquals(atom.Type, on)
-                        : atom.Kind == MirEffects.Drop ? c.Types.Copies(operation).Copy(atom.Type) || reached.Contains(atom.Type)
+                        : atom.Kind == MirEffects.Drop ? c.Types.Copies(operation).Copy(atom.Type!) || reached.Contains(atom.Type!)
                         : atom.Kind == MirEffects.Shared && ReferenceEquals(atom.Type, calls)))
                     {
-                        outside.Add($"{name}: {(atom.Kind == MirEffects.Drop ? "Drop" : atom.Kind)} {atom.Type.Name}");
+                        outside.Add($"{name}: {(atom.Kind == MirEffects.Drop ? "Drop" : atom.Kind)} {atom.Type!.Name}");
                     }
                 }
 

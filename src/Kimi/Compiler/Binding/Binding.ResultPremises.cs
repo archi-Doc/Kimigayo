@@ -34,7 +34,7 @@ public sealed partial class Binding
     // signature verdict, so every part is compared, one that failed where written too (no wildcard; DECISIONS Q13 rule W, ContractFits).
     internal bool DefinitionContractFits(BoundType item, BoundType required, Koto use, List<BindingObligation>? rows, out ComparisonFailure failure)
     {
-        failure = default;
+        failure = ComparisonFailure.Shape; // A shape no walk decided fails on its own (FitProof; OE-419).
         if (item.Kind is not (BoundTypeKind.FunctionItem or BoundTypeKind.Closure) || item.Symbol is not { Declaration: FunctionKoto function } symbol)
         {
             return false;
@@ -112,8 +112,8 @@ public sealed partial class Binding
     // computed or requirement Property's header is (HeaderGetter), and as the execution view each read calls (AccessorFunction).
     private static BoundType? AssumedResult(Koto definition) => !AssumesResult(definition) ? null : definition switch
     {
-        FunctionKoto { BoundSymbol.Type: { } result } => result,
-        PropertyAccessorKoto { Parent: PropertyKoto { BoundSymbol.Property.Getter.Result: { } result } } => result,
+        FunctionKoto function when HirTables.Symbol(function) is { Type: { } result } => result,
+        PropertyAccessorKoto { Parent: PropertyKoto property } when HirTables.Symbol(property) is { Property.Getter.Result: { } result } => result,
         _ => null,
     };
 
@@ -127,7 +127,7 @@ public sealed partial class Binding
 
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
-    // As SolveOriginInference does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
+    // As CollectDeclaredRelations does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
     // variable, also a result-only one. An input's relation shortens only Origins that the call already solves (OriginInference.WellFormed).
     // A relation over an Origin that this inference does not solve is no bound.
     private static void BoundOrigins(OriginInference inference, BoundOrigin longer, BoundOrigin shorter, bool result)
@@ -177,10 +177,10 @@ public sealed partial class Binding
         var function = (FunctionKoto)inference.Binder;
         if (!CarriesResultPremises(function))
         {
-            return this.SolveOriginInference(inference, origins, inputs, slotValues, declaringType, select);
+            return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
         }
 
-        var type = function.BoundSymbol!.Type!;
+        var type = HirTables.Symbol(function)!.Type!;
         this.RemoveResultBounds(function, inference, declaringType); // Left by an earlier pass.
         var count = inference.Bounds.Count;
         var variables = inference.Variables.Count;
@@ -192,7 +192,7 @@ public sealed partial class Binding
 
         if (inference.Bounds.Count != count)
         {
-            if (this.SolveOriginInference(inference, origins, inputs, slotValues, declaringType))
+            if (this.SolveOriginInference(inference, origins, inputs, slotValues))
             {
                 return true;
             }
@@ -201,17 +201,19 @@ public sealed partial class Binding
             inference.Variables.RemoveRange(variables, inference.Variables.Count - variables); // The result-only Origins they discovered.
         }
 
-        return this.SolveOriginInference(inference, origins, inputs, slotValues, declaringType, select);
+        return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
     }
 
-    // The bounds the result premises of `function` added to a call's inference, removed again.
+    // The bounds the result premises of `function` added to a call's inference, removed again. A premise equal to a declared relation,
+    // collected before it (CollectDeclaredRelations), added nothing (OriginInference.Add): that bound is the clause's and stays.
     private void RemoveResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType)
     {
-        var type = function.BoundSymbol!.Type!;
+        var type = HirTables.Symbol(function)!.Type!;
         foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.NamedResult, function, inference.Use, default))
         {
             var (longer, outer) = this.AtCall(premise, declaringType);
-            if (inference.IndexOf((Longer: longer, Shorter: outer, LongerVariable: true, ShorterVariable: true)) is >= 0 and var index)
+            if (inference.IndexOf((Longer: longer, Shorter: outer, LongerVariable: true, ShorterVariable: true)) is >= 0 and var index &&
+                inference.Bounds[index].Clause is null)
             {
                 inference.Bounds.RemoveAt(index);
             }
@@ -225,7 +227,7 @@ public sealed partial class Binding
     {
         if (CarriesResultPremises(function))
         {
-            foreach (var premise in new WellFormedPremises(this, function.BoundSymbol!.Type!, result, null, WellFormedSubject.CallResult, function, use, default))
+            foreach (var premise in new WellFormedPremises(this, HirTables.Symbol(function)!.Type!, result, null, WellFormedSubject.CallResult, function, use, default))
             {
                 if (premise.Clause is { } clause)
                 {
@@ -276,7 +278,7 @@ public sealed partial class Binding
             }
         }
 
-        return solution.Binder is FunctionKoto { BoundSymbol.ReceiverIndex: >= 0 and var receiver } &&
+        return solution.Binder is FunctionKoto binder && HirTables.Symbol(binder) is { ReceiverIndex: >= 0 and var receiver } &&
             this.ParameterOf(solution.Signature, receiver) is { } receiverPattern && this.MentionsOriginSlot(receiverPattern, solution.Binder, slot);
     }
 
@@ -408,7 +410,7 @@ public sealed partial class Binding
         if (!function.IsAnonymous)
         {
             return !CarriesResultPremises(function) ||
-                this.ProvesPremises(new(this, function.BoundSymbol!.Type!, result, null, WellFormedSubject.NamedResult, function, use, comparison), use, comparison);
+                this.ProvesPremises(new(this, HirTables.Symbol(function)!.Type!, result, null, WellFormedSubject.NamedResult, function, use, comparison), use, comparison);
         }
 
         if (result.StoresOrigin && this.FailedWellFormedness(result, comparison, use) is { } failed)
@@ -457,7 +459,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var type = function.BoundSymbol!.Type!;
+        var type = HirTables.Symbol(function)!.Type!;
         var premises = new WellFormedPremises(this, type, type, null, WellFormedSubject.NamedResult, function, function, default);
         try
         {
@@ -580,7 +582,9 @@ public sealed partial class Binding
         BoundOrigin[] inputs,
         Koto use,
         in SlotSolution solution,
-        BindingScope scope)
+        BindingScope scope,
+        BoundType result,
+        BoundType? expected)
     {
         // PLAN G1078: the solve's state is its own (Kept, at the call: `use`), rented here and returned once its openings are recorded;
         // the value call's later checks read none of it (its solution carries none, D-971). A function binder's signature is the solve's
@@ -621,6 +625,14 @@ public sealed partial class Binding
 
                 this.CollectInputPremises(parameters.Components[i], parameters.Components[i], inference, use);
             }
+
+            if (expected is not null)
+            {
+                // SPEC 10.8, 15.3.6: the expected result is evidence as at a named call (ExpectedResultRead, CollectExpectedResult).
+                this.CollectExpectedResult(ref waited, result, this.ExpectedResultRead(waited, result, expected), origins, inputs, use);
+            }
+
+            this.CollectDeclaredRelations(inference, null); // The solve's last bounds, collected before the opening.
 
             // J2 (SPEC 15.3.6, 15.2.2; PLAN G936; R7-O1 b1, the Middle's ruling of 2026-11-19): the direct call's rule, one member for both
             // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position and an evidence position both name is a

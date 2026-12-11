@@ -54,20 +54,12 @@ public sealed partial class Binding
         return slice.AsSpan(0, 2);
     }
 
-    // A callee variable's name at its polarity's set (AddNames).
-    private static void AddName(int index, int polarity, ref SlotSet covariant, ref SlotSet other, ref SlotSet contract)
+    // A callee variable's name into `names` where its polarity names it (AddNames): 1 or EveryPosition.
+    private static void AddName(int index, int polarity, ref SlotSet names)
     {
-        if (polarity == ContractPolarity)
+        if (polarity > 0)
         {
-            contract.Add(index);
-        }
-        else if (polarity > 0)
-        {
-            covariant.Add(index);
-        }
-        else
-        {
-            other.Add(index);
+            names.Add(index);
         }
     }
 
@@ -172,7 +164,8 @@ public sealed partial class Binding
             }
         }
 
-        if (solution.Binder is FunctionKoto { BoundSymbol.ReceiverIndex: >= 0 and var index } &&
+        var symbol = solution.Binder is FunctionKoto binder ? HirTables.Symbol(binder) : null;
+        if (symbol is { ReceiverIndex: >= 0 and var index } &&
             solution.Receiver is { } receiver &&
             this.ParameterOf(solution.Signature, index) is { } parameter && solution.Pattern(parameter) is { } receiverPattern)
         {
@@ -183,8 +176,8 @@ public sealed partial class Binding
 
     // J2 (PLAN G936, G1127 R2): whether the candidate has a position without evidence, of the rows CollectPositionNames reads: a
     // Signature root without child rows or a Signature leaf row (BU-104 R4: a root with child rows is read through them), so a join
-    // argument whose sources wait (an Evidence root over Signature leaves) has one. The one gate of SlotSolution.OpenWaited and
-    // RecordOpenings: a candidate without one opens and records nothing.
+    // argument whose sources wait (an Evidence root over Signature leaves) has one. SlotSolution.Waited's gate beside the solve's
+    // case-limited variables (OriginInference.CaseLimited): a candidate with neither opens nothing.
     private bool HasWaitingPosition(in SlotSolution solution)
     {
         for (var i = 0; i < solution.Rows.Length; i++)
@@ -207,15 +200,22 @@ public sealed partial class Binding
         return false;
     }
 
-    // J2 (SPEC 10.5.1, 10.8, 15.3.6, 15.3.7; the owner's O-358 (a), O-362 (a); PLAN G936): the callee variables that the candidate's
-    // positions name, a Type slot g at index g, an Origin parameter k at CallSlotCount + k and a per-call input i at CallSlotCount +
-    // CallOriginCount + i (SPEC 15.3.4: both are abstract Origins of the callee, the call's fresh regions), by what each position contributes
-    // and the variance there (SlotComponentPolarity), in one walk of the retained rows: a position without evidence (a Signature leaf
-    // row, or a Signature root without child rows) names into `waiting`; an evidence position (an Evidence leaf row, an Evidence root
-    // without child rows, the receiver: EvidenceNames' reading) at a covariant position into `covariant`; an evidence position at another
-    // variance, and any position inside a Function Type (compared as a contract, its required Origins rigid), into `blocked`. A variable
-    // in `waiting` and `covariant` and not in `blocked` is one that the waiting part's check bounds as well as the evidence's fit, which
-    // the candidate opens as a region of the call (SlotSolution.OpenWaited).
+    // J2 (SPEC 10.5.1, 10.8, 15.3.6, 15.3.7; the owner's O-358 (a), O-362 (a); PLAN G936, G942): the callee variables that the
+    // candidate's positions name, a Type slot g at index g, an Origin parameter k at CallSlotCount + k and a per-call input i at
+    // CallSlotCount + CallOriginCount + i (SPEC 15.3.4: both are abstract Origins of the callee, the call's fresh regions), by what each
+    // position contributes, in one walk of the retained rows: a position without evidence (a Signature leaf row, or a Signature root
+    // without child rows) names every variable it holds into `waiting` (EveryPosition); an evidence position (an Evidence leaf row, an
+    // Evidence root without child rows, the receiver: EvidenceNames' reading) names into `covariant` a variable where the bound it gives
+    // is an upper bound (SPEC 15.3.6's direction; SlotComponentPolarity, a Function Type's interior as the solve composes it), and none
+    // elsewhere: the polarity gates decide (`Openable` for an Origin parameter or input, BindsCovariantly for a Type slot), and
+    // `covariant` stays for a Type slot, whose BindsCovariantly holds vacuously where no binding was made. A variable whose limits only
+    // some Semantics cases require the solve would fold into one value (OriginInference.CaseLimited; PLAN G1801 (13)) names into
+    // `waiting` too: the solve does not hold that bound in every case, as it does not hold a waiting part's. `blocked` is O-368 (a)'s
+    // set, narrowed to J2's variables (those a position without evidence names; G944). A variable in `waiting` and `covariant` and not
+    // in `blocked` (WaitedNames.Opens, the one opening rule) is one that a bound the solve does not see in every case bounds as well as
+    // the evidence's fit, which the candidate opens as a region of the call (SlotSolution.OpenWaited). The expected result
+    // (SlotSolution.ExpectedResult) is an evidence position, walked at the reversed polarity, the one the solve discovers for it and
+    // `Openable` reads (SPEC 15.3.6: a result reverses the bound; PLAN G1862).
     private void CollectPositionNames(in SlotSolution solution, ref SlotSet waiting, ref SlotSet covariant, ref SlotSet blocked)
     {
         for (var i = 0; i < solution.Rows.Length; i++)
@@ -223,27 +223,37 @@ public sealed partial class Binding
             this.ChildGroup(solution, i, out var start, out var end);
             if (start == end && solution.Rows[i] is { Pattern: { } pattern } root)
             {
-                this.AddPositionNames(pattern, root.Contribution, solution, ref waiting, ref covariant, ref blocked);
+                this.AddPositionNames(pattern, root.Contribution, solution, ref waiting, ref covariant);
             }
 
             for (var j = start; j < end; j++)
             {
                 if (this.IsLeaf(solution.ChildSlice[0], j, end) && this.childRows[j] is { Pattern: { } leaf } row)
                 {
-                    this.AddPositionNames(leaf, row.Contribution, solution, ref waiting, ref covariant, ref blocked);
+                    this.AddPositionNames(leaf, row.Contribution, solution, ref waiting, ref covariant);
                 }
             }
         }
 
-        if (solution.Binder is FunctionKoto { BoundSymbol.ReceiverIndex: >= 0 and var receiver } &&
+        if (solution.Binder is FunctionKoto binder && HirTables.Symbol(binder) is { ReceiverIndex: >= 0 and var receiver } &&
             this.ParameterOf(solution.Signature, receiver) is { } receiverPattern)
         {
-            this.AddPositionNames(receiverPattern, Contribution.Evidence, solution, ref waiting, ref covariant, ref blocked);
+            this.AddNames(receiverPattern, 1, solution, ref covariant);
         }
 
-        // O-368 (a): a variable that a Constraint of the callee reads is judged by its proof from premises (SPEC 8.3, 10.1 step 5), which
-        // reads no bound of a region, so it keeps the evidence's binding (`T is Owned`, `F is Callable<() -> T>`). The Constraints are
-        // the lists step five proves for the candidate (CandidateClauses): its own and, at a constructor, its owner Type's.
+        // SPEC 10.8, 15.3.6 ("a result reverses the bound, so its contravariant positions are covariant"; PLAN G1862): the expected
+        // result is an evidence position (CollectExpectedResult): it names what the reversed polarity makes covariant, a Function
+        // Type's interior by direction, as every evidence position's walk.
+        if (solution.ExpectedResult is { } result)
+        {
+            this.AddNames(result, -1, solution, ref covariant);
+        }
+
+        // O-368 (a): a variable that a Constraint of the callee reads and a position without evidence names (J2's) is judged by its proof
+        // from premises (SPEC 8.3, 10.1 step 5), which reads no bound its region takes after selection, so it keeps the evidence's binding
+        // (`T is Owned`, `F is Callable<() -> T>`). The Constraints are the lists step five proves for the candidate (CandidateClauses): its
+        // own and, at a constructor, its owner Type's. A case-limited variable no such position names is not blocked (G944): step five
+        // proves its Constraints in each Semantics case at its region's value there (CheckCaseConstraints).
         for (var list = 0; list < 2; list++)
         {
             var clauses = CandidateClauses(solution.Binder, solution.SlotOwner, list);
@@ -255,9 +265,27 @@ public sealed partial class Binding
                 }
             }
         }
+
+        for (var x = CallSlotCount(solution.Binder) + CallOriginCount(solution.Binder) + InputOriginCount(solution.Binder) - 1; x >= 0; x--)
+        {
+            if (!waiting.Contains(x))
+            {
+                blocked.Remove(x);
+            }
+        }
+
+        // G1801 (13) (SPEC 8.15.2): each case-limited variable, as a position without evidence names it; the rule's other sets decide.
+        if (solution.OriginInference is { CaseLimited: { Count: > 0 } limited })
+        {
+            foreach (var variable in limited)
+            {
+                this.AddOriginNames(variable, EveryPosition, solution, ref waiting);
+            }
+        }
     }
 
-    // The callee variables a Constraint's Types name (its subject, its required Type, its operands'), all into `blocked`.
+    // The callee variables a Constraint's Types name (its subject, its required Type, its operands'), all into `blocked`. Its Contract
+    // reference is not read (PLAN G1834, the Front's open issue).
     private void AddConstraintNames(BoundConstraint? constraint, in SlotSolution solution, ref SlotSet blocked)
     {
         if (constraint is null)
@@ -269,7 +297,7 @@ public sealed partial class Binding
         {
             if (type is not null)
             {
-                this.AddNames(type, ContractPolarity, solution, ref blocked, ref blocked, ref blocked);
+                this.AddNames(type, EveryPosition, solution, ref blocked);
             }
         }
 
@@ -277,28 +305,28 @@ public sealed partial class Binding
         this.AddConstraintNames(constraint.Right, solution, ref blocked);
     }
 
-    private void AddPositionNames(BoundType pattern, Contribution contribution, in SlotSolution solution, ref SlotSet waiting, ref SlotSet covariant, ref SlotSet blocked)
+    private void AddPositionNames(BoundType pattern, Contribution contribution, in SlotSolution solution, ref SlotSet waiting, ref SlotSet covariant)
     {
         if (contribution == Contribution.Signature)
         {
-            this.AddNames(pattern, 1, solution, ref waiting, ref waiting, ref blocked);
+            this.AddNames(pattern, EveryPosition, solution, ref waiting);
         }
         else
         {
-            this.AddNames(pattern, 1, solution, ref covariant, ref blocked, ref blocked);
+            this.AddNames(pattern, 1, solution, ref covariant);
         }
     }
 
-    // The callee variables `type` names at `polarity` (1, -1 or 0; ContractPolarity inside a Function Type): into `covariant` at 1,
-    // `other` at -1 or 0, `contract` at ContractPolarity (CollectPositionNames' indices). One query of visitedParts per call, its solution
-    // and sets fixed: a part met again at a polarity only adds the names it added then, so each distinct part is visited once per polarity
-    // (a bit per polarity; DECISIONS BU-19, BU-63; PLAN G140 U3).
-    private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet covariant, ref SlotSet other, ref SlotSet contract)
+    // The callee variables `type` names into `names` (CollectPositionNames' indices): at `polarity` 1 those at a covariant position,
+    // at EveryPosition all. One query of visitedParts per call, its solution and set fixed: a part met again at a polarity only adds
+    // the names it added then, so each distinct part is visited once per polarity (a bit per polarity; DECISIONS BU-19, BU-63; PLAN
+    // G140 U3).
+    private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet names)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.AddNames(type, polarity, solution, ref covariant, ref other, ref contract, query);
+            this.AddNames(type, polarity, solution, ref names, query);
         }
         finally
         {
@@ -306,36 +334,36 @@ public sealed partial class Binding
         }
     }
 
-    private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet covariant, ref SlotSet other, ref SlotSet contract, uint query)
+    private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet names, uint query)
     {
         if (OwnSlot(type, solution.SlotOwner) is >= 0 and var slot)
         {
-            AddName(slot, polarity, ref covariant, ref other, ref contract);
+            AddName(slot, polarity, ref names);
         }
 
         var parts = this.PartsOf(type);
         if (type.CarriesOrigin)
         {
-            this.AddOriginNames(type.Origin, polarity, solution, ref covariant, ref other, ref contract);
+            this.AddOriginNames(type.Origin, polarity, solution, ref names);
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                this.AddOriginNames(parts.Origins[i], OriginArgumentPolarity(type, i, polarity, this), solution, ref covariant, ref other, ref contract);
+                this.AddOriginNames(parts.Origins[i], OriginArgumentPolarity(type, i, polarity, this), solution, ref names);
             }
         }
 
         for (var i = 0; i < parts.Types.Count; i++)
         {
-            var at = this.SlotComponentPolarity(type, i, polarity); // -1, 0, 1 or ContractPolarity: a bit each.
+            var at = this.SlotComponentPolarity(type, i, polarity); // -1, 0, 1 or EveryPosition: a bit each.
             if (this.FirstVisit(parts.Types[i], query, (byte)(1 << (at + 1))))
             {
-                this.AddNames(parts.Types[i], at, solution, ref covariant, ref other, ref contract, query);
+                this.AddNames(parts.Types[i], at, solution, ref names, query);
             }
         }
     }
 
     // The callee's own Origin parameters and per-call inputs `origin` names (a meet's operands included), at CallSlotCount + its slot,
     // an input after the Origin parameters.
-    private void AddOriginNames(BoundOrigin? origin, int polarity, in SlotSolution solution, ref SlotSet covariant, ref SlotSet other, ref SlotSet contract)
+    private void AddOriginNames(BoundOrigin? origin, int polarity, in SlotSolution solution, ref SlotSet names)
     {
         if (origin is null)
         {
@@ -344,12 +372,12 @@ public sealed partial class Binding
 
         if (origin.Kind is OriginKind.Parameter or OriginKind.Input && ReferenceEquals(origin.Binder, solution.Binder))
         {
-            AddName(CallSlotCount(solution.Binder) + (origin.Kind == OriginKind.Input ? CallOriginCount(solution.Binder) : 0) + origin.Slot, polarity, ref covariant, ref other, ref contract);
+            AddName(CallSlotCount(solution.Binder) + (origin.Kind == OriginKind.Input ? CallOriginCount(solution.Binder) : 0) + origin.Slot, polarity, ref names);
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            this.AddOriginNames(origin.Operands[i], polarity, solution, ref covariant, ref other, ref contract);
+            this.AddOriginNames(origin.Operands[i], polarity, solution, ref names);
         }
     }
 

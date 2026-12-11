@@ -296,7 +296,7 @@ internal sealed class MirProgram
     /// collection a code of the checked set's records (InstanceCollector).</param>
     /// <param name="recordClass">The record's class, its body value.</param>
     /// <param name="facts">Its facts: a collection record's typed fact where it fails (the collector's height limit, R7-T1), or none.</param>
-    internal void Report(SourceRef site, DiagnosticCode code = DiagnosticCode.Unsupported_Kd, MirRecordClass recordClass = MirRecordClass.Construction, ReadOnlySpan<ProblemFact> facts = default)
+    internal void Report(SourceRef site, DiagnosticCode code, MirRecordClass recordClass = MirRecordClass.Construction, ReadOnlySpan<ProblemFact> facts = default)
         => this.Problems.Add(new(code, DiagnosticRequirement.ControlFlow, site, (int)recordClass, MirProblem.NoBodyViews), facts);
 
     /// <summary>Gets the rows of a record class in the order they were first recorded, the one path to them: the construction records, an

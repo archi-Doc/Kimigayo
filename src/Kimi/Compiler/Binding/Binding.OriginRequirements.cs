@@ -16,22 +16,29 @@ public sealed partial class Binding
     private uint originRequirementConsumer;
 
     // The words of one binder ordinal beyond 63 (SingleBinder), one array per ordinal, and the buffer NestedUse builds a use's binders
-    // into, both reused across passes (BinderSet.Union).
+    // into, both reused across passes (OrdinalSet.Union).
     private ulong[]?[] binderSingles = [];
     private ulong[]? binderScratch;
 
-    // SPEC 15.3.5, 8.15.2 (DECISIONS BU-44): a declared slot's weakest and strongest Loan requirement over the Semantics cases `instance`
-    // may select, or with no instance its declaration's admitted cases: Weakest `none` is Phantom in some case, Strongest `uniq` exclusive
-    // in some case. A slot without binders reads its unconditional part at once.
-    internal (LoanRequirement Weakest, LoanRequirement Strongest) RequirementAt(OriginParameter slot, BoundType? instance)
-        => slot.Requirement.Binders.IsEmpty ? (slot.Requirement.Unconditional, slot.Requirement.Unconditional)
+    // SPEC 15.3.5, 8.15.2 (DECISIONS BU-44; G1466 part 2): the one evaluation of a declared slot's Loan requirement, which every reader
+    // reads and passes on (RecordFailingCase), never recomputing it: over the Semantics cases `instance` may select, or with no instance
+    // its declaration's admitted cases, for the judgment at `site` in its judging `scope`. The readers' one ladder: a decided Strongest
+    // failing the reader's row is its Language record; else Rest, no record (SPEC 23.1.2); else Open, the located Unsupported_Kd at the
+    // reader's site; else none. The unconditional part joined with the binders' selected cases (a slot without binders reads its
+    // unconditional part at once); the stored-projection rows, which read `scope` and `site` and give Rest and Open, are part 2's I2, so
+    // until then Rest is none and Open false.
+    internal SlotRange RequirementAt(OriginParameter slot, BoundType? instance, BindingScope scope, QuerySite site)
+    {
+        var (weakest, strongest) = slot.Requirement.Binders.IsEmpty ? (slot.Requirement.Unconditional, slot.Requirement.Unconditional)
             : this.RequirementOf(slot.Requirement, ListingSchema(slot, instance), instance);
+        return new(weakest, strongest, null, false);
+    }
 
     // The schema whose pair slots a slot's binders number (SlotRequirement): the one listing it, its declaring schema for its own slot and
     // the instance's for an inherited copy, which records the nested declaration's own uses (SPEC 6.1.3).
     private static DeclarationSchema ListingSchema(OriginParameter slot, BoundType? instance)
     {
-        var declaring = slot.Origin.Binder!.BoundSymbol!.Schema!;
+        var declaring = HirTables.Symbol(slot.Origin.Binder!)!.Schema!;
         return ReferenceEquals(declaring.Origins[slot.Slot], slot) || instance?.Symbol?.Schema is not { } listing ? declaring : listing;
     }
 
@@ -124,7 +131,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.nodes.Count; i++)
         {
             var node = this.nodes[i];
-            if (node is not (FunctionKoto or DeclarationContainerKoto or PropertyAccessorKoto) || node.BoundSymbol?.Schema is not { } schema)
+            if (node is not (FunctionKoto or DeclarationContainerKoto or PropertyAccessorKoto) || HirTables.Symbol(node)?.Schema is not { } schema)
             {
                 continue;
             }
@@ -139,14 +146,14 @@ public sealed partial class Binding
                 // The validated intrinsic has compiler-managed shared storage, not a
                 // user Phantom Origin; preserve its published dependency metadata.
                 schema.Origins[0].Variance = OriginVariance.Covariant;
-                schema.Origins[0].Requirement = new(LoanRequirement.Ref, default);
+                schema.Origins[0].Requirement = new(LoanRequirement.Ref, default, default);
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
                 schema.GenericSlots[0].Position = StoragePosition.Stored;
                 schema.GenericSlots[0].OuterPosition = StoragePosition.Stored;
             }
 
             // SPEC 15.3.5: a Loan<T> Field is analyzed as storing its borrow Type T.
-            if (node.BoundSymbol?.LibraryDeclaration == KimiDeclarationId.Loan && schema.GenericSlots.Count == 1)
+            if (HirTables.Symbol(node)?.LibraryDeclaration == KimiDeclarationId.Loan && schema.GenericSlots.Count == 1)
             {
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
                 schema.GenericSlots[0].Position = StoragePosition.Stored;
@@ -172,11 +179,12 @@ public sealed partial class Binding
             this.VisitRequirementTypes(this.activeOriginRequirements[i], collectEdges: true);
         }
 
-        // First discover structural variance. Then close unproven phantom positions as
-        // invariant and propagate that fact through all consumers using the same queue:
-        // a Type's slot Phantom in every admitted case too (SPEC 15.3.5; DECISIONS BU-44),
-        // unless a stored Function Type's signature reaches it (InStoredSignature).
-        for (var phase = 0; phase < 2; phase++)
+        // First discover structural variance (phase 0). Then close unproven phantom positions as invariant and propagate that fact
+        // through all consumers using the same queue (phase 1): a Type slot no position uses, and a Type's reached Origin slot Phantom in
+        // every admitted case (SPEC 15.3.5; DECISIONS BU-44) unless a stored Function Type's signature reaches it (InStoredSignature). An
+        // Origin slot no position has reached stays Unused through phase 1: a position behind a Type slot phase 1 closes (SPEC 15.3.5's
+        // Tagged family) reaches it there at sign 0, so as invariant, as closing it first would; phase 2 closes the rest.
+        for (var phase = 0; phase < 3; phase++)
         {
             if (phase == 1)
             {
@@ -185,7 +193,7 @@ public sealed partial class Binding
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
                         var origin = item.Schema.Origins[i];
-                        if (origin.Variance == OriginVariance.Unused || (item.Owner is DeclarationContainerKoto && origin.Requirement == default && !origin.InStoredSignature))
+                        if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Requirement == default && !origin.InStoredSignature)
                         {
                             origin.Variance = OriginVariance.Invariant;
                         }
@@ -204,26 +212,55 @@ public sealed partial class Binding
                     this.originRequirementQueue.Enqueue(item);
                 }
             }
+            else if (phase == 2)
+            {
+                // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M280; PLAN G1801 (12)): an Origin slot still Unused when phase 1 drains is one no
+                // position reaches. It is invariant and, being no pair layer's slot, an occurrence in every case, as
+                // OriginArgumentOccurrence reads it while pending; its consumers are visited again, so a slot named through it gets that
+                // through NestedUse. A slot a position reaches keeps that position's occurrence (R7-M265): at a pair layer's slot its
+                // binder's cases alone, and none where only an owner instance names it.
+                foreach (var item in this.activeOriginRequirements)
+                {
+                    var closed = false;
+                    for (var i = 0; i < item.Schema.Origins.Count; i++)
+                    {
+                        var origin = item.Schema.Origins[i];
+                        if (origin.Variance == OriginVariance.Unused)
+                        {
+                            origin.Variance = OriginVariance.Invariant;
+                            _ = origin.AbsorbOccurrence(new SlotRequirement(LoanRequirement.Ref, default, default));
+                            closed = true;
+                        }
+                    }
+
+                    if (closed)
+                    {
+                        this.QueueDependents(item);
+                    }
+                }
+            }
 
             while (this.originRequirementQueue.TryDequeue(out var work))
             {
                 work.Queued = false;
-                if (!this.VisitRequirementTypes(work, collectEdges: false))
+                if (this.VisitRequirementTypes(work, collectEdges: false))
                 {
-                    continue;
+                    this.QueueDependents(work);
                 }
+            }
+        }
+    }
 
-                for (var i = 0; i < work.Dependents.Count; i++)
-                {
-                    var dependent = work.Dependents[i];
-                    if (dependent.Queued)
-                    {
-                        continue;
-                    }
-
-                    dependent.Queued = true;
-                    this.originRequirementQueue.Enqueue(dependent);
-                }
+    // Queues each consumer of `work` (its Dependents) not yet queued, after a change to `work`'s schema.
+    private void QueueDependents(OriginRequirementWork work)
+    {
+        for (var i = 0; i < work.Dependents.Count; i++)
+        {
+            var dependent = work.Dependents[i];
+            if (!dependent.Queued)
+            {
+                dependent.Queued = true;
+                this.originRequirementQueue.Enqueue(dependent);
             }
         }
     }
@@ -235,13 +272,13 @@ public sealed partial class Binding
         {
             for (var i = 0; i < function.Parameters.Count; i++)
             {
-                if (function.Parameters[i].Type.BoundType is { } input)
+                if (this.ParameterOf(new FnSig(function), i) is { } input)
                 {
                     Visit(input, -1);
                 }
             }
 
-            if (function.ReturnType?.BoundType is { } result)
+            if (function.ReturnType is { } returnType && HirTables.TypeOf(returnType) is { } result)
             {
                 Visit(result, 1);
             }
@@ -264,11 +301,11 @@ public sealed partial class Binding
                 Visit(result, 1);
             }
         }
-        else if (work.Owner is DeclarationContainerKoto { BoundSymbol.Adt: { } shape })
+        else if (work.Owner is DeclarationContainerKoto container && HirTables.Symbol(container) is { Adt: { } shape })
         {
             for (var i = 0; i < shape.Types.Count; i++)
             {
-                if (shape.Types[i].BoundType is { } type)
+                if (HirTables.TypeOf(shape.Types[i]) is { } type)
                 {
                     Visit(type, 1);
                 }
@@ -293,7 +330,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.AccumulateRequirements(type, work.Schema, polarity, ref changed);
+                changed |= this.AccumulateRequirements(type, work.Schema, polarity);
             }
         }
     }
@@ -332,11 +369,11 @@ public sealed partial class Binding
     {
         var strongest = this.ClassRange(whole).Strongest;
         var ordinal = strongest == LoanRequirement.None ? -1 : PairOrdinal(schema, whole);
-        return ordinal < 0 ? new(strongest, default) : new(LoanRequirement.None, this.SingleBinder(ordinal));
+        return ordinal < 0 ? new(strongest, default, default) : new(LoanRequirement.None, this.SingleBinder(ordinal), default);
     }
 
-    // The binder set of one ordinal (BinderSet.Of), its words beyond 63 one array per ordinal for this Binding.
-    private BinderSet SingleBinder(int ordinal)
+    // The binder set of one ordinal (OrdinalSet.Of), its words beyond 63 one array per ordinal for this Binding.
+    private OrdinalSet SingleBinder(int ordinal)
     {
         var index = ordinal - 64;
         if (index >= this.binderSingles.Length)
@@ -344,20 +381,20 @@ public sealed partial class Binding
             Array.Resize(ref this.binderSingles, Math.Max(index + 1, 2 * this.binderSingles.Length));
         }
 
-        return BinderSet.Of(ordinal, index < 0 ? null : (this.binderSingles[index] ??= new ulong[(index / 64) + 1]));
+        return OrdinalSet.Of(ordinal, index < 0 ? null : (this.binderSingles[index] ??= new ulong[(index / 64) + 1]));
     }
 
     // A nested slot's requirement as a use in `outer` (SPEC 15.3.5): its unconditional part, and per binder of it the instance's argument:
     // a pair layer is a conditional use of its own binder (ConditionalUse), any other its strongest class (none for a Type parameter or
-    // projection, which selects no case).
+    // projection, which selects no case). Its stored-projection rows are not mapped through it (G1466 part 2: one path per row).
     private SlotRequirement NestedUse(SlotRequirement nested, BoundType instance, DeclarationSchema outer)
     {
-        var use = new SlotRequirement(nested.Unconditional, default);
+        var use = new SlotRequirement(nested.Unconditional, default, default);
         for (var ordinal = nested.Binders.Next(0); ordinal >= 0; ordinal = nested.Binders.Next(ordinal + 1))
         {
             var argument = Selecting(instance.Symbol!.Schema!, ordinal, instance);
-            var part = TryPairLayer(argument, out var whole, out _) ? this.ConditionalUse(outer, whole) : new(this.ClassRange(argument).Strongest, default);
-            use = new(Max(use.Unconditional, part.Unconditional), use.Binders.Union(part.Binders, ref this.binderScratch, out _));
+            var part = TryPairLayer(argument, out var whole, out _) ? this.ConditionalUse(outer, whole) : new(this.ClassRange(argument).Strongest, default, default);
+            use = new(Max(use.Unconditional, part.Unconditional), use.Binders.Union(part.Binders, ref this.binderScratch, out _), default);
         }
 
         return use; // Its binders may live in binderScratch until the next NestedUse: AccumulateRequirements reads them first.
@@ -428,8 +465,9 @@ public sealed partial class Binding
     // (ListingSchema; Related, role 0) with the instance (Instance) when there is one; Reason 1 the failing row (`uniq`), the slot's index
     // in that schema above bit 8; then one Reason per binder of the slot's requirement, in its order, always present: that binder's `uniq`
     // cases where the instance leaves them open (SelectedCases: a pair layer's or a family's, or the declaring binder with no instance) and
-    // they are some but not all of its cases, else 0, as the concrete twin's record names none.
-    private void RecordFailingCase(Koto node, OriginParameter slot, BoundType? instance)
+    // they are some but not all of its cases, else 0, as the concrete twin's record names none, with the binder's ordinal above bit 16, so
+    // the adapter reads the record's facts alone. `range` is the slot's range its reader judged by (RequirementAt), never a recompute.
+    private void RecordFailingCase(Koto node, OriginParameter slot, BoundType? instance, SlotRange range)
     {
         var schema = ListingSchema(slot, instance);
         var index = schema.Origins.Count - 1;
@@ -444,7 +482,7 @@ public sealed partial class Binding
             return;
         }
 
-        var declaration = ReferenceEquals(schema, slot.Origin.Binder!.BoundSymbol!.Schema) ? slot.Origin.Binder! : instance!.Symbol!.Declaration!;
+        var declaration = ReferenceEquals(schema, HirTables.Symbol(slot.Origin.Binder!)!.Schema) ? slot.Origin.Binder! : instance!.Symbol!.Declaration!;
         var (related, subject) = (this.FactSite(declaration), SourceRef.Of(node));
         var facts = this.slotCaseFacts;
         facts.Clear();
@@ -455,7 +493,6 @@ public sealed partial class Binding
         }
 
         facts.Add(new(ProblemFactKind.Reason, subject, (long)LoanRequirement.Uniq | ((long)index << 8)));
-        var (weakest, strongest) = this.RequirementAt(slot, instance);
         var binders = slot.Requirement.Binders;
         for (var ordinal = binders.Next(0); ordinal >= 0; ordinal = binders.Next(ordinal + 1))
         {
@@ -464,18 +501,26 @@ public sealed partial class Binding
             var named = SemanticsMask.None;
             foreach (var mode in SemanticsOrder)
             {
-                if (weakest != strongest && binder is not null && (modes & mode.ToMask()) != 0 &&
+                if (range.Weakest != range.Strongest && binder is not null && (modes & mode.ToMask()) != 0 &&
                     ClassOf(Taken(argument, mode)) == LoanRequirement.Uniq)
                 {
                     named |= mode.ToMask();
                 }
             }
 
-            facts.Add(new(ProblemFactKind.Reason, subject, (long)(named == modes ? SemanticsMask.None : named))); // Every case fails: none named.
+            facts.Add(new(ProblemFactKind.Reason, subject, (long)(named == modes ? SemanticsMask.None : named) | ((long)ordinal << 16))); // Every case fails: none named.
         }
 
         this.Record(node, BindingFailure.InvalidOrigin, CollectionsMarshal.AsSpan(facts));
     }
+
+    /// <summary>A slot's requirement range at one reading (RequirementAt; SPEC 15.3.5, G1466 part 2): the join of its unconditional part,
+    /// its binders' selected cases and its stored-projection rows' uses, componentwise.</summary>
+    /// <param name="Weakest">The weakest requirement over the cases: `none` is Phantom in some case.</param>
+    /// <param name="Strongest">The strongest: `uniq` is exclusive in some case.</param>
+    /// <param name="Rest">A failed input's record some row rests on (SPEC 23.1.2), or null.</param>
+    /// <param name="Open">Whether a row has no decided value (the cut), so the reader's site takes the located Unsupported_Kd.</param>
+    internal readonly record struct SlotRange(LoanRequirement Weakest, LoanRequirement Strongest, Koto? Rest, bool Open);
 
     internal sealed class OriginRequirementWork(Koto owner, DeclarationSchema schema)
     {

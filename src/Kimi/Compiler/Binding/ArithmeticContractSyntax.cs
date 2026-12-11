@@ -19,7 +19,7 @@ internal static class ArithmeticContractSyntax
     };
 
     internal static KimiDeclarationId? Identity(BindingSymbol? contract)
-        => contract?.Declaration.BoundSymbol?.LibraryDeclaration is { } id && KimiLibraryCatalog.IsArithmeticContract(id) ? id : null;
+        => contract is not null && HirTables.Symbol(contract.Declaration)?.LibraryDeclaration is { } id && KimiLibraryCatalog.IsArithmeticContract(id) ? id : null;
 
     internal static string Method(KimiDeclarationId id) => id switch
     {

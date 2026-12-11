@@ -52,8 +52,8 @@ public class AssociatedFormationTest
     }
 
     // SPEC 8.5: only a requirement may end with a formation Type; a specification fixes its Type, and a formation Type
-    // elsewhere is an invalid Constraint, not an implementation limit. It is one failed requirement, so the formation's own check, which
-    // judges the same rule again, adds no record (R7-E2 E2-5a, probe f1: the slot's first failure until R7-E5, D-924).
+    // elsewhere is an invalid Constraint, not an implementation limit. It is one failed requirement, so the formation's own check, whose
+    // input is BindSpecification's record at the same clause, adds no record (rule W; R7-E2 E2-5a, probe f1; R7-E5 c2-decl).
     [Fact]
     public void FormationTypesOutsideRequirementsAreInvalid()
     {

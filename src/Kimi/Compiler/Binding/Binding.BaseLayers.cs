@@ -65,18 +65,18 @@ public sealed partial class Binding
             return null;
         }
 
-        if (clause.BoundType is null ? this.resolvingTypes.Contains(clause) : ReferenceEquals(clause, this.verifiedClause))
+        if (HirTables.TypeOf(clause) is null ? this.resolvingTypes.Contains(clause) : ReferenceEquals(clause, this.verifiedClause))
         {
             this.notReadyReads++;
             return null;
         }
 
-        var symbol = structure.BoundSymbol!;
+        var symbol = HirTables.Symbol(structure)!;
         var shape = symbol.Adt ??= new();
         switch (this.BeginQuery(symbol, DeclQueryKind.DirectBase))
         {
             case DeclState.Done:
-                return clause.BoundType?.Symbol ?? shape.DirectBase;
+                return HirTables.TypeOf(clause)?.Symbol ?? shape.DirectBase;
             case DeclState.Running:
                 this.notReadyReads++;
                 return null;
@@ -84,7 +84,7 @@ public sealed partial class Binding
 
         var scope = this.scopes[structure];
         var reads = this.notReadyReads;
-        if (this.clausesBindable && clause.BoundType is null)
+        if (this.clausesBindable && HirTables.TypeOf(clause) is null)
         {
             var consultation = this.SuspendConsultation(); // The clause is its declaration's, never the demander's prerequisite.
             try
@@ -96,16 +96,16 @@ public sealed partial class Binding
                 this.ResumeConsultation(consultation);
             }
         }
-        else if (!this.clausesBindable && clause.BoundType is null && this.knownBases.GetValueOrDefault(structure) is { } known)
+        else if (!this.clausesBindable && HirTables.TypeOf(clause) is null && this.knownBases.GetValueOrDefault(structure) is { } known)
         {
             this.AbandonQuery(symbol, DeclQueryKind.DirectBase);
             this.notReadyReads++;
             return known.Symbol;
         }
 
-        var named = clause.BoundType?.Symbol ?? this.ProbePath(clause, scope, UseRow(clause), 0);
+        var named = HirTables.TypeOf(clause)?.Symbol ?? this.ProbePath(clause, scope, UseRow(clause), 0);
         var failed = this.clausesBindable && clause.BindingFailure != BindingFailure.None;
-        if (clause.BoundType is not null || failed || (reads == this.notReadyReads && named?.Declaration is StructKoto))
+        if (HirTables.TypeOf(clause) is not null || failed || (reads == this.notReadyReads && named?.Declaration is StructKoto))
         {
             shape.DirectBase = named;
             this.CompleteQuery(symbol, DeclQueryKind.DirectBase);
@@ -122,7 +122,7 @@ public sealed partial class Binding
         return null;
     }
 
-    private BaseChain BaseLayers(StructKoto structure) => new(this, structure.BoundSymbol!);
+    private BaseChain BaseLayers(StructKoto structure) => new(this, HirTables.Symbol(structure)!);
 
     // True when the declarations must run again, with every clause that names no struct known. The walk reads the running pass's early
     // reads in d8's order and writes none (PagedColumn's Prohibitions: an enumeration is read to its end before a Ref that carves a
@@ -141,7 +141,7 @@ public sealed partial class Binding
             var final = this.ReadAgain(use, read);
             this.verifiedClause = null;
             var missing = use.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType;
-            if (ReferenceEquals(final, read.Symbol) || !(missing || read.Symbol is not null || use.BoundType is not null))
+            if (ReferenceEquals(final, read.Symbol) || !(missing || read.Symbol is not null || HirTables.TypeOf(use) is not null))
             {
                 continue;
             }
@@ -170,7 +170,7 @@ public sealed partial class Binding
         this.knownBases.Empty();
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is StructKoto { BaseClause: { BoundType: { } type } clause } structure && this.ProbePath(clause, this.scopes[structure], UseRow(clause), 0)?.Declaration is not StructKoto)
+            if (this.nodes[i] is StructKoto { BaseClause: { } clause } structure && HirTables.TypeOf(clause) is { } type && this.ProbePath(clause, this.scopes[structure], UseRow(clause), 0)?.Declaration is not StructKoto)
             {
                 this.knownBases[structure] = type;
             }

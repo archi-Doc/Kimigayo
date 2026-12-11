@@ -708,7 +708,8 @@ public partial class CallableOriginForwardingTest
     // that `[c]`'s element and the argument `b` both bound, their meet (SPEC 15.3.4, 15.6.4 steps 1-3, 15.3.6): jo4n, jo4o (reordered),
     // jo4r and jg1 (a Type slot) are valid (BU-156's interim before); jo4s's fixed `static` keeps one record at the element. The Front's
     // twins (C-567 C1, C2): an input at an invariant position (jo4i), a written clause that the late source breaks (jo4w), an input the
-    // waiting position names only inside a Function Type, which J2 does not open (jo4f), and an input both unsolved (the Never argument)
+    // waiting position names only inside a Function Type (jo4f: opened since PLAN G942, where the Closure's fixed input still needs
+    // `b outlives c`), and an input both unsolved (the Never argument)
     // and waited in one call, one region (jo4z). jo4w still records SPEC's failure, `e outlives c` at the join; its second record, `e
     // outlives (b and c)` at the waited element, is J2's record selection, which the written Origin parameter gives on dev too (PLAN
     // G1379, B's ruling 11; DECISIONS Q13).
@@ -1385,6 +1386,7 @@ public partial class CallableOriginForwardingTest
     // A borrowed literal beside an argument at the caller's fixed Origin keeps its temporary's bound (SPEC 10.2 row 2, PLAN G585's
     // AddTemporaryBound): valid with its result read inside the statement, the direct twin's Loan conflict when kept past it, the
     // literal second (fixed) or first (fixed_first).
+    // PLAN G942: a q only a waiting part names in its Function Type opens, so x04, x01, v8d, vc, gv and mv name its 15.3.6 value (s and the call).
     [Theory]
     [InlineData("v_ok", ClauseK + StaticHost + "    let g = k\n    return g(s, func [] (x) => 5)\n", "", null)]
     [InlineData("v_fi_ok", ClauseK + Hf + StaticHost + "    let g = k\n    return g(s, hf)\n", "", null)]
@@ -1402,12 +1404,12 @@ public partial class CallableOriginForwardingTest
     [InlineData("r04_cvprem_ok", PlainK + PremiseHost + "    origin s outlives t\n" + PremiseClosure, "", null)]
     [InlineData("r04_cvprem_bad", PlainK + PremiseHost + PremiseClosure, "UnprovenOriginContract_Kd c", "the 1st parameter requires s outlives t, which is not proven")]
     [InlineData("v_static_nonid", ClauseK + "func host(s: ref/i32 during static, t: ref/i32) -> i32\n    let g = k\n    return g(s, func [] (x: () -> Option<T during t>) -> i32 => 5)\n", "UnprovenOriginRelation_Kd Option<T during t>", null)]
-    [InlineData("vc_closure", NestedClauseK + "    let g = k\n    return g(s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", WellFormedOverS)]
-    [InlineData("gv_bad", GenericK + NestedHost + "    let g = kk<i32>\n    return g(s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", WellFormedOverS)]
-    [InlineData("mv_bad", MethodK + "func host(h: ref/H, s: ref/i32) -> i32\n    let g = H.m\n    return g(h, s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", WellFormedOverS)]
+    [InlineData("vc_closure", NestedClauseK + "    let g = k\n    return g(s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", "the 1st parameter's result's well-formedness requires (s and g(s, func [](x) => 5)) outlives static, which is not proven")]
+    [InlineData("gv_bad", GenericK + NestedHost + "    let g = kk<i32>\n    return g(s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", "the 1st parameter's result's well-formedness requires (s and g(s, func [](x) => 5)) outlives static, which is not proven")]
+    [InlineData("mv_bad", MethodK + "func host(h: ref/H, s: ref/i32) -> i32\n    let g = H.m\n    return g(h, s, func [] (x) => 5)\n", "UnprovenOriginContract_Kd func [] (x) => 5; UnprovenOriginRelation_Kd s", "the 1st parameter's result's well-formedness requires (s and g(h, s, func [](x) => 5)) outlives static, which is not proven")]
     [InlineData("v_fi", ClauseK + Hf + NestedHost + "    let g = k\n    return g(s, hf)\n", "UnprovenOriginContract_Kd hf; UnprovenOriginRelation_Kd s", null)]
     [InlineData("v3_bad", PlainK + NestedHost + "    let g = k3\n    return g(s, h3)\n", "UnprovenOriginContract_Kd h3", InputOverS)]
-    [InlineData("v8d_bad", PlainK + NestedHost + "    let g = k3\n    return g(s, func [] (x: ref/i32 during static) -> i32 => 5)\n", "UnprovenOriginContract_Kd func [] (x: ref/i32 during static) -> i32 => 5", InputOverS)]
+    [InlineData("v8d_bad", PlainK + NestedHost + "    let g = k3\n    return g(s, func [] (x: ref/i32 during static) -> i32 => 5)\n", "UnprovenOriginContract_Kd func [] (x: ref/i32 during static) -> i32 => 5", "the 1st parameter requires (s and g(s, func [](x: ref/i32 during static) -> i32 => 5)) outlives static, which is not proven")]
     [InlineData("vcl_bad", PlainK + NestedHost + "    let c = func [] (x: ref/i32 during static) -> i32 => 5\n    let g = k3\n    return g(s, c)\n", "UnprovenOriginContract_Kd c", InputOverS)]
     [InlineData("vd_bad", "func kd(f: (i32) -> i32, q: ref/i32) -> i32 => 0\n\n" + NestedHost + "    let g = kd\n    return g(func [] (x) => undefinedName2, undefinedName)\n", "UnresolvedBinding_Kd undefinedName; UnresolvedBinding_Kd undefinedName2", null)]
     [InlineData("va_bad", ClosurePlace + "    return g(c, undefinedName)\n", "TransferRequired_Kd c; UnresolvedBinding_Kd undefinedName", null)]
@@ -1426,13 +1428,13 @@ public partial class CallableOriginForwardingTest
     [InlineData("r10_join_ok", PlainK + StaticJoinHost + "    let g = k3\n    return g(s, if c => h4 else => h3)\n", "", null)]
     [InlineData("r10_join_bad", PlainK + JoinHost + "    let g = k3\n    return g(s, if c => h4 else => h3)\n", "UnprovenOriginContract_Kd h3", InputOverS)]
     [InlineData("x01_opt_ok", PlainK + OptionK + NestedHost + "    let g = ko\n    return g(s, .Some(h4))\n", "", null)]
-    [InlineData("x01_opt_bad", PlainK + OptionK + NestedHost + "    let g = ko\n    return g(s, .Some(h3))\n", "UnprovenOriginContract_Kd h3", InputOverS)]
+    [InlineData("x01_opt_bad", PlainK + OptionK + NestedHost + "    let g = ko\n    return g(s, .Some(h3))\n", "UnprovenOriginContract_Kd h3", "the 1st parameter requires (s and g(s, .Some(h3))) outlives static, which is not proven")]
     [InlineData("x02_arr_ok", PlainK + ArrayK + StaticHost + "    let g = ka\n    return g(s, [h4, h3])\n", "", null)]
     [InlineData("x02_arr_bad", PlainK + ArrayK + NestedHost + "    let g = ka\n    return g(s, [h4, h3])\n", "UnprovenOriginContract_Kd h3", InputOverS)]
     [InlineData("x03_nest_ok", PlainK + NestedTupleK + NestedHost + "    let g = kn\n    return g(s, ((h4, 1), 2))\n", "", null)]
     [InlineData("x03_nest_bad", PlainK + NestedTupleK + NestedHost + "    let g = kn\n    return g(s, ((h3, 1), 2))\n", "UnprovenOriginContract_Kd h3", InputOverS)]
     [InlineData("x04_jtw_ok", PlainK + JoinHost + "    let g = k3\n    return g(s, if c => h4 else => func [] (x) => 5)\n", "", null)]
-    [InlineData("x04_jtw_bad", PlainK + JoinHost + "    let g = k3\n    return g(s, if c => h3 else => func [] (x) => 5)\n", "UnprovenOriginContract_Kd h3", InputOverS)]
+    [InlineData("x04_jtw_bad", PlainK + JoinHost + "    let g = k3\n    return g(s, if c => h3 else => func [] (x) => 5)\n", "UnprovenOriginContract_Kd h3", "the 1st parameter requires (s and g(s, if c => h3\nelse => func [](x) => 5)) outlives static, which is not proven")]
     [InlineData("x05_jrow_ok", PlainK + "func host(a: ref/i32, s: ref/i32 during a, c: bool) -> i32\n" + LocalItem + "    return g(s, if c => ha else => h4)\n", "", null)]
     [InlineData("x05_jrow_bad", PlainK + "func host(a: ref/i32, s: ref/i32, c: bool) -> i32\n" + LocalItem + "    return g(s, if c => ha else => h4)\n", "UnprovenOriginContract_Kd ha", "the 1st parameter requires s outlives a, which is not proven")]
     [InlineData("x06_clo_ok", PlainK + TupleK + NestedHost + "    let cl = func [] (x: ref/i32) -> i32 => 5\n    let g = kt\n    return g(s, (cl, 1))\n", "", null)]

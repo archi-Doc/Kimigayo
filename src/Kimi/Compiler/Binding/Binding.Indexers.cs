@@ -24,8 +24,8 @@ public sealed partial class Binding
     /// <param name="exclusive">Whether the exclusive requirement is selected.</param>
     /// <returns>The bound call, or null for built-in indexing or an unbound mode.</returns>
     internal InvocationKoto? IndexerCall(Koto node, bool exclusive)
-        => KotoHelper.UnwrapParentheses(node) is IndexKoto index && index.BindingState == BindingState.Resolved &&
-            this.indexerCalls.TryGetValue((index, exclusive), out var call) && call.BindingState == BindingState.Resolved ? call : null;
+        => KotoHelper.UnwrapParentheses(node) is IndexKoto index && HirTables.State(index) == BindingState.Resolved &&
+            this.indexerCalls.TryGetValue((index, exclusive), out var call) && HirTables.State(call) == BindingState.Resolved ? call : null;
 
     /// <summary>Gets the call a user or view index expression selects (SPEC 4.7.1): its indexer in the mode given, else its view range call.</summary>
     /// <param name="node">The index expression.</param>
@@ -47,7 +47,7 @@ public sealed partial class Binding
     private static BoundType? KeyType(Koto keyNode)
     {
         var key = KotoHelper.UnwrapParentheses(keyNode);
-        return key is NullLiteralKoto || KotoHelper.SignedNumber(key, out _) is not null ? null : key.BoundType;
+        return key is NullLiteralKoto || KotoHelper.SignedNumber(key, out _) is not null ? null : HirTables.TypeOf(key);
     }
 
     // SPEC 4.7.1: the element a selected index or indexUniq call lends, the referent of the reference its plan returns; the index
@@ -226,7 +226,7 @@ public sealed partial class Binding
         // SPEC 10.2: a literal key is an unfitted literal that each call fits to ref/Key once; the second synthesized call
         // fits the key the first one already completed.
         var key = KotoHelper.UnwrapParentheses(source.Right);
-        if (key.BoundType is not null && (key is NullLiteralKoto || KotoHelper.SignedNumber(key, out _) is not null))
+        if (HirTables.TypeOf(key) is not null && (key is NullLiteralKoto || KotoHelper.SignedNumber(key, out _) is not null))
         {
             if (key is UnaryKoto prefix)
             {

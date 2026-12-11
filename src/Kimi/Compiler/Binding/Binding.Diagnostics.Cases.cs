@@ -4,7 +4,8 @@
 // - Responsibility: the one rendering of Semantics cases in a record: a binder's name and found Semantics (`s = ref or uniq`), a
 //   case set as the `case` fact (CaseFact: per binder when it is a product, else the list of cases), the `case` evidence, the Note
 //   `Found under the Semantics case ... (SPEC 8.15)`, the related declarations of the named bindings, the explicit-entry Note
-//   tail (FailingCaseNote), and the case set of a bare acquisition that moves a pair-layer Place (AcquisitionCases, R6-check H1).
+//   tail (FailingCaseNote), and the case set a record's case mask holds (CasesFound: a bare acquisition's that moves a pair-layer
+//   Place, R6-check H1; a step five clause's, G944).
 // - Inputs: a definition's pair binders (PairBinders) and a set of case bits in their one numbering (PairBinder.Case, which MirCases'
 //   views and Binding's case enumeration read); a failing mask.
 // - Outputs: text, evidence and related declarations; CaseFact leaves the binders it names in the caller's list.
@@ -19,7 +20,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // The binders in scope of a record's definition and the ones its case fact names (AcquisitionCases), reused per record.
+    // The binders in scope of a record's definition and the ones its case fact names (CasesFound), reused per record.
     private readonly List<PairBinder> acquisitionBinders = [];
     private readonly List<PairBinder> namedCaseBinders = [];
 
@@ -208,13 +209,13 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.14, 8.15.2 (R6-check H1): the `case` fact of a bare acquisition that moves a Place, decoded at publication from the mask
-    // FailAcquisition recorded (AcquisitionCaseMask) over the Place's resolved binders, read from its scope; null when no case or every
-    // case moves. The binders it names are left in namedCaseBinders.
-    private string? AcquisitionCases(Koto place, ulong cases, out bool single)
+    // SPEC 8.14, 8.15.2, 23.1.2 (R6-check H1; G944): the `case` fact of a record's case mask over the resolved binders in scope of `node`,
+    // decoded at publication: a bare acquisition's moving cases (FailAcquisition, AcquisitionCaseMask) and a step five clause's cases
+    // (FailClauseRecord, ClauseFact.Cases); null when no case or every case. The binders it names are left in namedCaseBinders.
+    private string? CasesFound(Koto node, ulong cases, out bool single)
     {
         var binders = this.acquisitionBinders;
-        this.PairBinders(place, binders);
+        this.PairBinders(node, binders);
         return CaseFact(binders, cases, this.namedCaseBinders, out single);
     }
 
@@ -223,7 +224,7 @@ public sealed partial class Binding
     // for a Place whose Type has no pair layer.
     private ulong? AcquisitionCaseMask(Koto place)
     {
-        if (place.BoundType is not { ContainsPairLayer: true } type)
+        if (HirTables.TypeOf(place) is not { ContainsPairLayer: true } type)
         {
             return null;
         }

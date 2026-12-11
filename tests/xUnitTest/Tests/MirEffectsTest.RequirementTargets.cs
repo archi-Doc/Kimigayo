@@ -763,11 +763,12 @@ public sealed partial class MirEffectsTest
     public void AStandardPropertyWitnessIsItsFieldOperation(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
 
-    // SPEC 9.6.1, 23.1.2: a witness inherited with an owning receiver is Binding's conformance record alone, also where a confined
-    // obligation's default calls it (Refused is Derived); a shared receiver through the base is valid.
+    // SPEC 9.6.1, 23.1.2: a witness inherited with an owning receiver is Binding's conformance records alone, also where a confined
+    // obligation's default calls it (Refused is Derived); a shared receiver through the base is valid. Under Consume's `Self is Copy`,
+    // Leaf's refuted Copy is an independent record beside the missing member (S1 C1).
     [Theory]
     [InlineData(RefusedOwner, "MissingContractImplementation_Kd@7:5")]
-    [InlineData(RefusedOwnerUnderConfined, "MissingContractImplementation_Kd@8:5")]
+    [InlineData(RefusedOwnerUnderConfined, "MissingContractImplementation_Kd@8:5 | UnsatisfiedConstraint_Kd@8:5")]
     [InlineData(InheritedRef, "")]
     public void ARefusedWitnessIsBindingsRecordAlone(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));

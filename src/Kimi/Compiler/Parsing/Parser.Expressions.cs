@@ -475,20 +475,15 @@ Nest:
 
     /// <summary>
     /// Parses the conversion operation target <c>wrap&lt;U&gt;</c> or <c>bits&lt;U&gt;</c> (SPEC F.9.4, 13.5.4): the keyword and its Type
-    /// arguments, where the target ends, so a PathSuffix, a binding set or a <c>?</c> after it is never read as the target's.
+    /// arguments as written, where the target ends, so a PathSuffix, a binding set or a <c>?</c> after it is never read as the target's. Their
+    /// number is 13.5.4's Language rule, which Binding judges (R9-M39).
     /// </summary>
     private static Koto ParseConversionOperationTarget(ref TokenReader reader)
     {
         var word = reader.Read();
         var generic = ParseGenericsPostfix(ref reader, new TypeSemanticsKoto(ref reader, word));
-        // The count reads the list; a list whose closer failed is the parser's guess, its last item a recovery (SPEC 23.1.2).
-        if (generic.TypeArguments.Count != 1 && !IsRecoveredType(ref reader, generic.TypeArguments[^1]))
-        {
-            generic.Expected(SyntaxForm.ConversionTypeArgument);
-        }
-
         var operation = reader.GetSpan(word).SequenceEqual(Constants.WrapOperation) ? Constants.WrapOperation : Constants.BitsOperation;
-        return new TypeSemanticsKoto(ref reader, generic.Span, operation, generic.TypeArguments[0]);
+        return new TypeSemanticsKoto(ref reader, generic.Span, operation, generic);
     }
 
     /// <summary>

@@ -13,7 +13,7 @@ public sealed partial class Binding
     {
         if (this.MemberSideOf((MemberAccessKoto)ReferenceName(use)) != MemberSide.Type)
         {
-            return this.FailBoundMethodValue(use, KotoHelper.UnwrapParentheses(use).BoundSymbol?.Declaration); // The group holds no symbol: the use's.
+            return this.FailBoundMethodValue(use, HirTables.Symbol(KotoHelper.UnwrapParentheses(use))?.Declaration); // The group holds no symbol: the use's.
         }
 
         BoundType? selected = null;
@@ -93,9 +93,9 @@ public sealed partial class Binding
 
         if (erase && required is not null)
         {
-            if (!this.ErasesToFunction(use, selected, required))
+            if (!this.ErasesToFunction(use, selected, required, out var failure))
             {
-                return this.FailMismatch(use, use, selected, required, default);
+                return this.FailMismatch(use, use, selected, required, failure);
             }
 
             HirTables.WriteErasedType(use, required);
@@ -131,7 +131,7 @@ public sealed partial class Binding
             var operations = new BoundArgumentOperation[function.Parameters.Count];
             for (var i = 0; i < operations.Length; i++)
             {
-                var parameter = this.ItemType(function.Parameters[i].Type.BoundType!, item, function)!;
+                var parameter = this.ItemType(HirTables.TypeOf(function.Parameters[i].Type)!, item, function)!;
                 operations[i] = new(function.Parameters[i].Type, parameter, parameter, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: i);
             }
 

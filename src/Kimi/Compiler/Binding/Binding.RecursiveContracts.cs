@@ -100,7 +100,7 @@ public sealed partial class Binding
                     return true;
                 }
 
-                if (this.suppliedExpansions.Add((contract.Declaration.BoundSymbol!, ReferenceEquals(subject, self))))
+                if (this.suppliedExpansions.Add((HirTables.Symbol(contract.Declaration)!, ReferenceEquals(subject, self))))
                 {
                     this.AddContractPremises(supplied, subject, scope);
                 }

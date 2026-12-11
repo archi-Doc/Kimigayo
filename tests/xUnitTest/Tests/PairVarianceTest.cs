@@ -122,9 +122,29 @@ public sealed class PairVarianceTest
     public void AConditionalSlotPublishesItsBinder(string semantics, int binder, LoanRequirement weakest, LoanRequirement strongest)
     {
         var c = CompilationTestHelper.BindSuccess($"struct H<s/T> {{a}}\n    s is {semantics}\n    let item: s/T during a\n");
-        var slot = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.StructKoto>().Single().SymbolOf()!.Schema!.Origins[0];
+        var declaration = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.StructKoto>().Single();
+        var slot = declaration.SymbolOf()!.Schema!.Origins[0];
         var requirement = slot.Requirement;
-        Assert.Equal((LoanRequirement.None, binder, -1, (weakest, strongest)), (requirement.Unconditional, requirement.Binders.Next(0), requirement.Binders.Next(1), c.Binding.RequirementAt(slot, null)));
+        var range = c.Binding.RequirementAt(slot, null, c.Binding.ConstraintScope(declaration), declaration);
+        Assert.Equal((LoanRequirement.None, binder, -1, new Binding.SlotRange(weakest, strongest, null, false)), (requirement.Unconditional, requirement.Binders.Next(0), requirement.Binders.Next(1), range));
+    }
+
+    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (12)): a slot's Occurrence names where its declaration's storage names it, at
+    // every position Variance reads, a stored signature's included, where Requirement reads stored uses only: in every case where the
+    // position is at no pair slot (the first row), at the binder's slot where it is (the second); a slot no position reaches, closed as
+    // Invariant by the requirement fixed point's last phase, in every case, as an Unused slot is read (the third; DECISIONS R7-M280; PLAN
+    // G1801 (12): none before R7-M280, fail-first).
+    [Theory]
+    [InlineData("struct H {a}\n    public let call: (ref/i32 during a) -> i32\n", true, -1)]
+    [InlineData("struct H<s/T> {a}\n    s is owner or ref\n    public let call: (s/T during a) -> i32\n", false, 0)]
+    [InlineData("struct H {a}\n    public let n: i32\n", true, -1)]
+    public void ASlotsOccurrenceNamesTheCasesItsStorageNamesItIn(string declaration, bool everyCase, int binder)
+    {
+        var c = CompilationTestHelper.BindSuccess(declaration);
+        var slot = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.StructKoto>().Single().SymbolOf()!.Schema!.Origins[0];
+        Assert.Equal(
+            (LoanRequirement.None, everyCase, binder, -1),
+            (slot.Requirement.Unconditional, slot.Occurrence.Unconditional != LoanRequirement.None, slot.Occurrence.Binders.Next(0), slot.Occurrence.Binders.Next(binder + 1)));
     }
 
     // SPEC 15.3.5 (DECISIONS BU-44): variance stays one per declaration, so every leaf and nested position counts toward it whatever
@@ -202,8 +222,9 @@ public sealed class PairVarianceTest
     // A Type slot or Origin reached through a stored associated projection's base is held Invariant: the projection's base and Contract
     // reference pass at sign 0 (SPEC 15.3.5; the owner's O-594 (a), PLAN G1466p-V). fv (Item uses the Origin contravariantly), r65-twice
     // (twice) and r65-none (not at all) are invalid fits that dev accepts (Q17 class 1); fv-pair, the pair target's form, keeps dev's
-    // rejection. r65's branches differ only in an invariant Origin, so the selection's join fails in its Origins alone, which dev reports
-    // as FailJoin's located Unsupported_Kd (SPEC 14.9.2 step 2 relates Origins only; PLAN G1547). The rest are valid by SPEC 15.3.5 under
+    // rejection. r65's branches differ only in an invariant Origin, so the selection's join relates its Origins (SPEC 14.9.2 step 2):
+    // `q outlives p` is a premise and `p outlives q` is unproven, one UnprovenOriginRelation_Kd (dev: FailJoin's located Unsupported_Kd,
+    // PLAN G1547). The rest are valid by SPEC 15.3.5 under
     // O-580 (c); held Invariant by the owner's O-594 (a) until PLAN G1466p-V: the projection alone, beside its base, nested, in a stored
     // Function Type's signature, and beside a pair original.
     [Theory]
@@ -212,11 +233,11 @@ public sealed class PairVarianceTest
         "struct Cw {at}\n    Self is Iterator\n    associate Iterator.Item is (ref/i32 during at, (ref/i32 during at) -> i32)\n    let r: ref/i32 during at\n" +
         "    public func next(self: uniq/Self) -> Option<(ref/i32 during at, (ref/i32 during at) -> i32)> => .None\n" + KeepItem +
         "func pick(c: bool, x: Keep<Cw during p>, y: Keep<Cw during q>) -> Keep<Cw during p>\n    origin q outlives p\n    let k = if c => x@move else => y@move\n    return k@move",
-        "Unsupported_Kd")]
+        "UnprovenOriginRelation_Kd")] // R7-I2 e1 (I2D2-51 item 2, class 2 under F3): the Origins-only join relates its Origins, one unproven direction.
     [InlineData(
         "struct Cn2 {at}\n    Self is Iterator\n    associate Iterator.Item is i32\n    let r: ref/i32 during at\n    public func next(self: uniq/Self) -> Option<i32> => .None\n" + KeepItem +
         "func pick(c: bool, x: Keep<Cn2 during p>, y: Keep<Cn2 during q>) -> Keep<Cn2 during p>\n    origin q outlives p\n    let k = if c => x@move else => y@move\n    return k@move",
-        "Unsupported_Kd")]
+        "UnprovenOriginRelation_Kd")] // R7-I2 e1 (I2D2-51 item 2, class 2 under F3): as Cw, one unproven direction.
     [InlineData(
         ContraItem + "struct KeepP<s/T>\n    s is ref\n    T is Iterator\n    let item: Option<T.Item>\n" +
         "func fp(k: KeepP<ref/(Cv during long) during c>) -> KeepP<ref/(Cv during short) during c>\n    origin long outlives short\n    return k@move",

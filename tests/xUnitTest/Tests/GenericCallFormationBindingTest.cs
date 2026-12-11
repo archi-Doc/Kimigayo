@@ -53,7 +53,7 @@ public class GenericCallFormationBindingTest
         var nodes = KotoTree.Walk(c.Kotonoha.RootKoto).ToArray();
         var written = nodes.OfType<GenericsKoto>().Single(x => x.ToString() == "Kimi.Option<i32, i64>");
         var call = nodes.OfType<InvocationKoto>().Single(x => x.ToString() == use);
-        Assert.Contains(c.Binding.FailureCauses(call)!, x => ReferenceEquals(x.Subject, written));
+        Assert.Contains(c.Binding.FailureCauses(call)!, x => x.Subject.Id > 0 && x.Subject == SourceRef.Written(written));
     }
 
     // PLAN's open issue on a decision's inline-bound callee or reference path (E3e ruling 23; SPEC 23.1.2, 8.3): a static member's call

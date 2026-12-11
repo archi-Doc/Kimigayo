@@ -137,7 +137,9 @@
 //   they return a Type), the static gates (KimiLibraryCatalog.IsArithmeticContract, WitnessGroup), SubstituteStoredOrigins (declared
 //   Origins), SelectConformance for a query by declaration (final after the InheritedConformances query, Binding.cs's
 //   RegisterInheritedConformances), and the PrepareTypeStorage memo (per storageVersion); R7-C2c2 c2-4's MemberOf (ContractTypeCore meets its Completion, the
-//   table's), SelectedBindings (declarations only; an unfinished or refused instance is its `pending`, met as Provisional),
+//   table's), SelectedBindings (declarations, the table and the held agreements, O-639 (e) A1c, and the built-in head rows, static,
+//   O-639 (e) A3; an unfinished or refused instance, a held agreement or a row's unread witness is its `pending`, the row's through
+//   BuiltinBinding's `pending`, met as Provisional),
 //   AssociatedInPath and OperandContexts (pure reads).
 // - PremiseRefines' answer, and the judges' MemberOf reads (ProveConformance, RequestCapability, JudgeConstraintAtom; a read may rest
 //   on a Provisional identity table, W6, W7), reach their callers unthreaded, as Complete; PremiseRefines' walk's Completion decides
@@ -376,9 +378,9 @@ public sealed partial class Binding
         return weight;
     }
 
-    // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, and the scopes of the pass view's base paths (a path's, its
-    // requirements' premises and its overlaps'), denote their current view, so a later pass's read of one of their view serials writes
-    // nothing.
+    // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, and the scopes of the pass view's base paths (a path's, its head's,
+    // which CompleteHeads filled before, its requirements' premises and its overlaps'), denote their current view, so a later pass's
+    // read of one of their view serials writes nothing.
     private void SettleViewSerials()
     {
         foreach (var scope in this.scopes.Values.In(this.pass))
@@ -390,6 +392,7 @@ public sealed partial class Binding
         {
             var path = this.impls.InPass.Paths[p];
             SerialOf(path.Scope);
+            SerialOf(path.Scope.Head!);
             for (var i = 0; path.WitnessScopes is { } witnesses && i < witnesses.Count; i++)
             {
                 SerialOf(witnesses[i].Premises);
@@ -1137,7 +1140,7 @@ public sealed partial class Binding
             return known;
         }
 
-        if ((contract.Declaration.BoundSymbol?.Contract ?? contract.Contract) is not { } origin)
+        if ((HirTables.Symbol(contract.Declaration)?.Contract ?? contract.Contract) is not { } origin)
         {
             this.enumerateHeads[contract] = 0;
             return 0;
@@ -1146,7 +1149,7 @@ public sealed partial class Binding
         var depth = this.ClauseHeads(origin);
         for (var i = 0; i < origin.Ancestors.Count && depth != int.MaxValue; i++)
         {
-            if (origin.Ancestors[i].Declaration.BoundSymbol?.Contract is { } ancestor)
+            if (HirTables.Symbol(origin.Ancestors[i].Declaration)?.Contract is { } ancestor)
             {
                 depth = Math.Max(depth, this.ClauseHeads(ancestor));
             }
@@ -1213,7 +1216,7 @@ public sealed partial class Binding
                 // Refuted; an Error's it joins itself). The source's own checks are the failure's sites (ChecksOwnSite).
                 if (state == ConstraintProof.Refuted && !this.ChecksOwnSite(source.Declaration))
                 {
-                    this.ScopeReads.Limit ??= ((DeclarationContainerKoto)source.Declaration).BoundSymbol!.SourceCause; // Published (RefutedCause).
+                    this.ScopeReads.Limit ??= HirTables.Symbol((DeclarationContainerKoto)source.Declaration)!.SourceCause; // Published (RefutedCause).
                 }
 
                 return false;
@@ -1317,7 +1320,7 @@ public sealed partial class Binding
                 // SPEC 8.7.3: inside a Contract, an inherited Self clause holds for its Self, as one declared directly does. Its frame is
                 // a separate one at the same element as ExpandScopeContractPremises' (the Contract, PLAN G651 a2).
                 var site = this.OpenQuerySite(contract);
-                this.AddContractPremises(contract.BoundSymbol!.Contract!, this.ContractSelfType(contract.BoundSymbol), scope);
+                this.AddContractPremises(HirTables.Symbol(contract)!.Contract!, this.ContractSelfType(HirTables.Symbol(contract)!), scope);
                 this.CloseQuerySite(site);
             }
 
@@ -1405,7 +1408,7 @@ public sealed partial class Binding
         public readonly Completion Completion => this.completion;
 
         // The shape's declaration, whose ancestors are written in its own terms.
-        private readonly BoundContract Origin => shape.Symbol.Declaration.BoundSymbol?.Contract ?? shape;
+        private readonly BoundContract Origin => HirTables.Symbol(shape.Symbol.Declaration)?.Contract ?? shape;
 
         public readonly ContractSupply GetEnumerator() => this;
 

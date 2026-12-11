@@ -13,7 +13,8 @@ public sealed partial class Binding
     // which owns the group's records, records them once the pass's last pairwise check has run. A declaration's group row is the
     // DuplicateDeclarations pass family (DuplicateDeclarationRows), and duplicateOrder lists the declarations in the order they joined.
     // CheckConformance's guard reads a conformance clause's group (FirstDuplicateDeclaration, G1141-B2): a later member's conformance is
-    // not verified, the group's record being its record; the first's is.
+    // not verified, the group's record being its record; the first's is: a group VerifyCollisions joins after completion (ContractAgreement,
+    // O-639 (e) A1b) drops the verdicts completion kept on its later members (DropRefusedVerdicts).
     private readonly DuplicateDeclarationRows duplicateDeclarations;
 
     // The pass's working order of groups: every declaration FailDuplicate joined to a group, in the order it first joined one, which
@@ -53,7 +54,7 @@ public sealed partial class Binding
         {
             AliasKoto alias => alias.Name!,
             IsKoto conformance => conformance.Right.ToString(),
-            _ => node.BoundSymbol?.Name ?? (node as FunctionKoto)?.Name ?? "declaration",
+            _ => HirTables.Symbol(node)?.Name ?? (node as FunctionKoto)?.Name ?? "declaration",
         };
         node.ReportIn(store, problem.Requirement, problem.Code, evidence: [name], condition: problem.Condition, span: DuplicateSpan(node), relatedSpans: [("declaration", first, DuplicateSpan(first), "first declaration")]);
     }
@@ -123,7 +124,8 @@ public sealed partial class Binding
     // R7-N5 E: the DuplicateDeclarations family's one accessor (DECISIONS BU-220): a declaration's group row, its parent toward the
     // group's first (the first itself at the first) and, at the first, its earliest later declaration; Parent null: absent. Pass: written
     // and read only by the pass's pairwise checks and RecordDuplicateGroups, and read by CheckConformance's guard (FirstDuplicateDeclaration,
-    // G1141-B2: a conformance clause's group is whole before any path is verified, every registration joining in BindConstraints' pass 0);
+    // G1141-B2: a conformance clause's group is whole before the final run's checks read it, joined by ContractAgreement's
+    // VerifyCollisions at completion's end, which drops the verdicts kept before it (O-639 (e) A1b));
     // the library pass writes none (a library Duplicate refuses it: FreezeLibrary). Stored by the recorder's decision (RecordedFact, SetRecordedFact): FailDuplicate fails both declarations
     // first, so a library declaration (a library clause RegisterConformanceDeclaration pairs with a program use) has the pass's entry
     // and keeps its row there.

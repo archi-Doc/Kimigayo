@@ -14,8 +14,8 @@ namespace Kimi.Compiler;
 //   (InstanceFormation, SPEC 8.6.3) reads the step alone: its declaration's Constraints at its arguments; so does the question which
 //   parts of a Refuted signature failed where written (RefutedSignatureParts, DECISIONS Q13 rule W), at each part's root.
 // - Inputs: a Type and the scope whose premises apply; the declaration contexts, Origin declarations and constraint clauses bound so far.
-// - Outputs: the proof, combined as P < U < L < R < E, with the cause it rests on read into the enclosing proof scope; in the per-use
-//   walk, also the clause fact at the part's verdict, handed on as a clause list hands its own (LeaveClause; PLAN G354 (2)).
+// - Outputs: the proof, combined as P < E < U < L < R in a conjunction, with the cause it rests on read into the enclosing proof scope;
+//   in the per-use walk, also the clause fact at the part's verdict, handed on as a clause list hands its own (LeaveClause; PLAN G354 (2)).
 // - Invariants: the step runs in the same order in both walks: the declaration context, the Origin clauses, the walk's components, the
 //   clauses; each walk then closes the part's proof scope; each distinct part with components is decided once per query, and each walk
 //   call begins its own query, so the two walks never share an entry; a per-use walk call made while a per-use walk of the same scope
@@ -257,7 +257,7 @@ public sealed partial class Binding
             }
         }
 
-        var symbol = function.BoundSymbol!;
+        var symbol = HirTables.Symbol(function)!;
         switch (this.BeginQuery(symbol, DeclQueryKind.SignatureVerdict))
         {
             case DeclState.Done:
@@ -298,7 +298,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.nodes.Count; i++)
         {
             if (this.nodes[i] is FunctionKoto function && ReferenceEquals(function.CodeContext?.Kotonoha, library) &&
-                function.BoundSymbol is { Kind: BindingSymbolKind.Function } symbol && ReferenceEquals(symbol.Declaration, function))
+                HirTables.Symbol(function) is { Kind: BindingSymbolKind.Function } symbol && ReferenceEquals(symbol.Declaration, function))
             {
                 this.BeginProof(function);
                 this.EndProof(this.CheckSignatureTypeConstraints(function, QuerySite.Nested, null));
@@ -312,12 +312,12 @@ public sealed partial class Binding
         var inferring = this.inferringHeader;
         this.inferringHeader = false;
         var scope = this.scopes[function];
-        var proof = function.BoundSymbol?.Type is { } result ? this.CheckDeclaredTypeConstraints(result, scope, site) : ConstraintProof.Unknown;
+        var proof = HirTables.Symbol(function)?.Type is { } result ? this.CheckDeclaredTypeConstraints(result, scope, site) : ConstraintProof.Unknown;
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             proof = CombineProof(
                 proof,
-                function.Parameters[i].Type.BoundType is { } parameter ? this.CheckDeclaredTypeConstraints(parameter, scope, site) : ConstraintProof.Unknown,
+                this.ParameterOf(new FnSig(function), i) is { } parameter ? this.CheckDeclaredTypeConstraints(parameter, scope, site) : ConstraintProof.Unknown,
                 true);
         }
 
@@ -343,7 +343,7 @@ public sealed partial class Binding
             var scope = this.scopes[function];
             for (var i = 0; i <= function.Parameters.Count && i < 64; i++)
             {
-                var written = i < function.Parameters.Count ? function.Parameters[i].Type.BoundType : function.BoundSymbol?.Type;
+                var written = i < function.Parameters.Count ? this.ParameterOf(new FnSig(function), i) : HirTables.Symbol(function)?.Type;
                 if (written is not null && this.BeginTypeFormation(written, scope, QuerySite.Nested) is { } open &&
                     this.EndProof(this.EndTypeFormation(written, scope, open)) == ConstraintProof.Refuted)
                 {

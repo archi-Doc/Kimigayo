@@ -200,17 +200,20 @@ public sealed partial class Binding
     // AnalysisLimit_Kd once per run (RefuseProof), on which the node rests as its asking node (rule W) where the record stands at another
     // node, only once it is recorded (RefuseProof answers null while a trial holds it, G1406-16 C4); it records nothing of its own.
     // Otherwise the mismatch is decided (RecordDecidedMismatch). A form side, either side (a literal's or a closure's actual, a position's
-    // expected), is the reading's form side.
-    private BoundType? RecordTypeMismatch(Koto node, Koto at, in MismatchSide actual, in MismatchSide expected)
+    // expected), is the reading's form side. SPEC 8.3.2 Conjunction, 23.1.2 (OE-418, OE-419): the reading, and the decided record's
+    // dependence, are read at the failing pair (`failure`'s, else the sides: a writer without a walk passes ComparisonFailure.Shape, its
+    // failing part the sides), never over parts that did not fail; the record's facts keep the sides.
+    private BoundType? RecordTypeMismatch(Koto node, Koto at, in MismatchSide actual, in MismatchSide expected, in ComparisonFailure failure)
     {
+        var (failingActual, failingExpected) = (failure.Actual ?? actual.Type, failure.Expected ?? expected.Type);
         var scope = this.ConstraintScope(node);
         var read = HasTypeIdentity(scope)
-            ? this.IdentityRead(scope, expected.Type is null ? null : actual.Type, expected.Type ?? actual.Type!, this.ClassesOf(scope, [actual.Type, expected.Type], out _))
+            ? this.IdentityRead(scope, failingExpected is null ? null : failingActual, failingExpected ?? failingActual!, this.ClassesOf(scope, [failingActual, failingExpected], out _))
             : null;
         var frame = this.OpenQuerySite(node);
         var limited = this.ReadIdentityLimit(node, scope, read);
         this.CloseQuerySite(frame);
-        return limited ? null : this.RecordDecidedMismatch(node, at, actual, expected);
+        return limited ? null : this.RecordDecidedMismatch(node, at, actual, expected, failure);
     }
 
     // SPEC 23.3 (G1406-61): the record of a decided mismatch: the sides it compared and the syntax that shows them, with the record's
@@ -218,10 +221,11 @@ public sealed partial class Binding
     // (RecordNumbered). RecordTypeMismatch reaches it once its reading is not Limited. A check whose mismatch compares no Type calls it
     // with no reading: a floating-point literal at a generic literal position (BindNodeCore's and BindUnary's; SPEC 12.3.1, 8.7.4),
     // which the literal decides alone once TakesGenericLiterals holds, a Proven that stands at a limit (SPEC 8.3.3). A check that reads
-    // the Type side's head (a literal's category at DefaultLiteralType's Type, a closure's shape and arity) asks RecordTypeMismatch.
-    private BoundType? RecordDecidedMismatch(Koto node, Koto at, in MismatchSide actual, in MismatchSide expected)
+    // the Type side's head (a literal's category at DefaultLiteralType's Type, a closure's shape and arity) asks RecordTypeMismatch. The
+    // dependence is read at the failing pair (RecordTypeMismatch; OE-419).
+    private BoundType? RecordDecidedMismatch(Koto node, Koto at, in MismatchSide actual, in MismatchSide expected, in ComparisonFailure failure)
     {
-        if (this.IdentityPremiseErrorRead(this.ConstraintScope(node), actual.Type, expected.Type) is { } premise)
+        if (this.IdentityPremiseErrorRead(this.ConstraintScope(node), failure.Actual ?? actual.Type, failure.Expected ?? expected.Type) is { } premise)
         {
             this.AddPrerequisite(node, premise.Use); // SPEC 8.2.3: a premise error is never reported again at uses (IsDerived).
         }

@@ -23,7 +23,7 @@ public sealed partial class Binding
         {
             FromEndIndexKoto fromEnd => SurveyablePosition(fromEnd.Operand),
             RangeKoto range => (range.Start is null || SurveyablePosition(range.Start)) && (range.End is null || SurveyablePosition(range.End)),
-            _ => IsUnfittedLiteral(node) || node.BindingState == BindingState.Resolved || node is IdentifierNameKoto,
+            _ => IsUnfittedLiteral(node) || HirTables.State(node) == BindingState.Resolved || node is IdentifierNameKoto,
         };
     }
 
@@ -121,31 +121,36 @@ public sealed partial class Binding
             this.FindResultEvidence(target, scope, context);
         }
 
-        context.SetTarget(this.SelectCommonType(context.Evidence, scope, target, out var conflict));
-        if (context.PartialEvidence || (!context.HasLiteral && context.Target is { CarriesAnyOrigin: true }))
+        // SPEC 4.3.1 Places, 14.9.2 step 2: a join that holds a whole takes no step-2 Type or conflict from its typed sources here; its
+        // root forms it over its places (DecideResult, JudgeOwn), whose conflicts it owns (under a probe ConflictWaits).
+        if (!context.Whole)
         {
-            // SPEC 14.9.2 step 2 with 10.5.1 (R7-M221): the survey's Type is step 2's only when it read every non-literal source;
-            // otherwise each source is classified as at a call argument (AtClassifiedPosition), an independently typable one supplying
-            // step 2's Type and a checked one awaiting it (step 3). SPEC 15.6.5: a borrow result waits for every source; one fixed
-            // source's Origin is not the common Type of a later body-local Borrow.
-            context.SetTarget(null);
-        }
+            context.SetTarget(this.SelectCommonType(context.Evidence, scope, target, out var conflict));
+            if (context.PartialEvidence || (!context.HasLiteral && context.Target is { CarriesAnyOrigin: true }))
+            {
+                // SPEC 14.9.2 step 2 with 10.5.1 (R7-M221): the survey's Type is step 2's only when it read every non-literal source;
+                // otherwise each source is classified as at a call argument (AtClassifiedPosition), an independently typable one supplying
+                // step 2's Type and a checked one awaiting it (step 3). SPEC 15.6.5: a borrow result waits for every source; one fixed
+                // source's Origin is not the common Type of a later body-local Borrow.
+                context.SetTarget(null);
+            }
 
-        if (context.Target?.Kind == BoundTypeKind.Function)
-        {
-            // SPEC 10.2: a common-Type search compares each source's own Type; it cannot supply the fixed
-            // Function expectation that enables erasure. The ordinary source pass collects those Types below.
-            context.SetTarget(null);
-        }
+            if (context.Target?.Kind == BoundTypeKind.Function)
+            {
+                // SPEC 10.2: a common-Type search compares each source's own Type; it cannot supply the fixed
+                // Function expectation that enables erasure. The ordinary source pass collects those Types below.
+                context.SetTarget(null);
+            }
 
-        if (context.HasLiteral)
-        {
-            context.SetTarget(this.BesideLiterals(context.Target, scope, target));
-        }
+            if (context.HasLiteral)
+            {
+                context.SetTarget(this.BesideLiterals(context.Target, scope, target));
+            }
 
-        if (conflict != ComparisonFailureKind.None)
-        {
-            context.Conflict(conflict);
+            if (conflict != ComparisonFailureKind.None)
+            {
+                context.Conflict(conflict);
+            }
         }
 
         // SPEC 10.5.1 ¶1, 14.9.2 step 1, 4.3.1 Places (PLAN G924 B2, F's ruling 46; R7-M212): under a call's argument probe the Target
@@ -165,7 +170,7 @@ public sealed partial class Binding
     private BoundType? ResultEvidence(Koto source, BindingScope scope, bool readConversions = false)
     {
         source = KotoHelper.UnwrapParentheses(source);
-        if (source.BoundType is { } known)
+        if (HirTables.TypeOf(source) is { } known)
         {
             // SPEC 14.9.2 step 2: a source that awaits its position, a literal holding a Never part included, supplies no candidate.
             return this.AwaitsPosition(source) ? null : known;
@@ -216,7 +221,7 @@ public sealed partial class Binding
                 // known. Do not bind conversions over unavailable block locals while surveying result sources.
                 var conversionScope = this.NodeScope(source, scope);
                 var operandSyntax = KotoHelper.UnwrapParentheses(conversion.Left);
-                if (readConversions && (operandSyntax.BindingState == BindingState.Resolved || operandSyntax is IdentifierNameKoto) &&
+                if (readConversions && (HirTables.State(operandSyntax) == BindingState.Resolved || operandSyntax is IdentifierNameKoto) &&
                     this.ResultEvidence(conversion.Left, conversionScope) is { } operandType &&
                     (this.IsReadType(operandType, conversionScope, source) || this.ReadTypeReferent(operandType, conversionScope, source) is not null))
                 {
@@ -267,7 +272,7 @@ public sealed partial class Binding
                 // or evaluating a receiver. Unbound qualifiers and overloaded functions still wait for ordinary binding.
                 var selected = this.Member(member, this.NodeScope(member, scope), out _);
                 var declaring = this.memberSelections.GetValueOrDefault(member).DeclaringType ??
-                    (selected?.Declaration is FunctionKoto { IsConstructor: true } ? member.Left.BoundType : null);
+                    (selected?.Declaration is FunctionKoto { IsConstructor: true } ? HirTables.TypeOf(member.Left) : null);
                 if (declaring is not null && (selected?.EnumCase is not null || selected?.Declaration is FunctionKoto { IsConstructor: true }))
                 {
                     if (declaring.Components.Count != (declaring.Symbol?.Schema?.GenericSlots.Count ?? 0) ||
@@ -409,6 +414,7 @@ public sealed partial class Binding
         }
 
         context.HasValue |= IsAggregateArgument(expression);
+        context.Whole |= LiteralPartCount(PartCore(expression)) >= 0;
 
         var evidence = this.ResultEvidence(expression, scope, context.HasLiteral);
         if (evidence is not null && !ReferenceEquals(evidence, BoundType.Never))

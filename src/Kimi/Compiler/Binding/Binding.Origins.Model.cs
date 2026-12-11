@@ -57,23 +57,32 @@ public enum LoanRequirement : byte
 
 /// <summary>A declared slot's Loan requirement over the Semantics cases of its declaration's pair binders (SPEC 15.3.5; DECISIONS BU-44):
 /// <see cref="Unconditional"/> in every case, joined in one case with the class of each binder in <see cref="Binders"/> that the case
-/// gives a borrow Semantics (`ref` for ref and objref, `uniq` for uniq and objuniq). A member is a pair binder's ordinal among the pair
-/// slots of the schema listing the slot (own then inherited; Type slots take none), for a binder admitting a borrow. Binding.RequirementAt
-/// reads it at an instance.</summary>
+/// gives a borrow Semantics (`ref` for ref and objref, `uniq` for uniq and objuniq), and with the use of each row in
+/// <see cref="Projections"/> (SPEC 15.3.5 stored projections). A binder member is a pair binder's ordinal among the pair slots of the
+/// schema listing the slot (own then inherited; Type slots take none), for a binder admitting a borrow; a projection member is a row of
+/// that schema's <see cref="DeclarationSchema.StoredProjections"/> naming the slot. Binding.RequirementAt reads it at an instance.</summary>
 /// <param name="Unconditional">The requirement in every case.</param>
 /// <param name="Binders">The pair binders whose borrow cases use the slot.</param>
-public readonly record struct SlotRequirement(LoanRequirement Unconditional, BinderSet Binders);
+/// <param name="Projections">The stored-projection rows naming the slot; none is recorded until G1466 part 2's I2.</param>
+public readonly record struct SlotRequirement(LoanRequirement Unconditional, OrdinalSet Binders, OrdinalSet Projections);
 
-/// <summary>A set of pair-slot ordinals, the binders of a <see cref="SlotRequirement"/> (DECISIONS BU-44), with no width limit: ordinals
-/// below 64 inline and the others in words beyond them, word i holding ordinals 64 + 64i to 127 + 64i. Sets compare by their members.
-/// Every operation on binders goes through these members; only the requirement fixed point builds a set beyond 64 into a buffer, its
-/// slot's or a reused scratch one (<see cref="Union"/>).</summary>
-public readonly struct BinderSet : IEquatable<BinderSet>
+/// <summary>A row of a declaration's stored-projection table (SPEC 15.3.5 stored projections; G1466 part 2): a projection the
+/// declaration's storage holds, in the declaration's formals, or with no projection the cut, a row with no decided value (Q3 (A)).
+/// A slot's <see cref="SlotRequirement.Projections"/> numbers the rows naming it.</summary>
+/// <param name="Projection">The projection, an AssociatedProjection or RestedProjection; null for the cut.</param>
+/// <param name="Site">Where the declaration's storage holds it, or where the cut is.</param>
+public readonly record struct StoredProjection(BoundType? Projection, Koto Site);
+
+/// <summary>A set of ordinals, such as the pair-slot ordinals of a <see cref="SlotRequirement"/>'s binders (DECISIONS BU-44), with no width
+/// limit: ordinals below 64 inline and the others in words beyond them, word i holding ordinals 64 + 64i to 127 + 64i. Sets compare by
+/// their members. Every operation on a set goes through these members; only the requirement fixed point builds a set beyond 64 into a
+/// buffer, its slot's or a reused scratch one (<see cref="Union"/>).</summary>
+public readonly struct OrdinalSet : IEquatable<OrdinalSet>
 {
     private readonly ulong low;
     private readonly ulong[]? high;
 
-    internal BinderSet(ulong low, ulong[]? high) => (this.low, this.high) = (low, high);
+    internal OrdinalSet(ulong low, ulong[]? high) => (this.low, this.high) = (low, high);
 
     /// <summary>Gets a value indicating whether the set has no member.</summary>
     public bool IsEmpty => this.Next(0) < 0;
@@ -85,13 +94,13 @@ public readonly struct BinderSet : IEquatable<BinderSet>
     /// <param name="left">A set.</param>
     /// <param name="right">Another set.</param>
     /// <returns>Whether their members are equal.</returns>
-    public static bool operator ==(BinderSet left, BinderSet right) => left.Equals(right);
+    public static bool operator ==(OrdinalSet left, OrdinalSet right) => left.Equals(right);
 
     /// <summary>Tests two sets for different members.</summary>
     /// <param name="left">A set.</param>
     /// <param name="right">Another set.</param>
     /// <returns>Whether their members differ.</returns>
-    public static bool operator !=(BinderSet left, BinderSet right) => !left.Equals(right);
+    public static bool operator !=(OrdinalSet left, OrdinalSet right) => !left.Equals(right);
 
     /// <summary>Gets the least member at or after an ordinal, for iteration without allocation.</summary>
     /// <param name="ordinal">The least ordinal to consider, 0 or more.</param>
@@ -116,7 +125,7 @@ public readonly struct BinderSet : IEquatable<BinderSet>
     }
 
     /// <inheritdoc/>
-    public bool Equals(BinderSet other)
+    public bool Equals(OrdinalSet other)
     {
         for (var i = 0; i < Math.Max(this.high?.Length ?? 0, other.high?.Length ?? 0); i++)
         {
@@ -130,7 +139,7 @@ public readonly struct BinderSet : IEquatable<BinderSet>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is BinderSet other && this.Equals(other);
+    public override bool Equals(object? obj) => obj is OrdinalSet other && this.Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -146,7 +155,7 @@ public readonly struct BinderSet : IEquatable<BinderSet>
 
     // The set of one ordinal; one beyond 63 in `words`, the caller's array for it (a Binding keeps one per ordinal, so a warm pass
     // allocates nothing).
-    internal static BinderSet Of(int ordinal, ulong[]? words)
+    internal static OrdinalSet Of(int ordinal, ulong[]? words)
     {
         if (words is null)
         {
@@ -158,7 +167,7 @@ public readonly struct BinderSet : IEquatable<BinderSet>
     }
 
     // The empty set over this set's words, cleared and kept for a new pass of the fixed point (OriginParameter.ResetRequirement).
-    internal BinderSet Cleared()
+    internal OrdinalSet Cleared()
     {
         if (this.high is not null)
         {
@@ -171,7 +180,7 @@ public readonly struct BinderSet : IEquatable<BinderSet>
     // The union with `other`, whether `other` added a member; beyond 64 built into `buffer`, the caller's (a slot's own words, a scratch
     // one), reused and grown only when an ordinal needs a word it lacks. Each word is read before it is written, so either set may live
     // there; a set another holds is never written.
-    internal BinderSet Union(BinderSet other, ref ulong[]? buffer, out bool added)
+    internal OrdinalSet Union(OrdinalSet other, ref ulong[]? buffer, out bool added)
     {
         added = (other.low & ~this.low) != 0;
         for (var i = 0; !added && other.high is not null && i < other.high.Length; i++)
@@ -307,28 +316,48 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
 
     public SlotRequirement Requirement { get; internal set; }
 
+    // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (12)): where the slot is named in its declaration's storage, at every position
+    // Variance reads (stored, in a stored signature, or unstored), as Requirement's representation: Unconditional above none where an
+    // occurrence exists in every case, and each pair binder whose slot an occurrence is; for a slot no position reaches, which the fixed
+    // point's last phase closes as Invariant, Unconditional, as an Unused slot is read (OriginRequirements; DECISIONS R7-M280). The fixed
+    // point's, reset with Requirement; read by OriginDeclarations' OriginArgumentOccurrence, so a published position reads the cases an
+    // instance's arguments select.
+    public SlotRequirement Occurrence { get; internal set; }
+
     // SPEC 15.3.5: a chain reaches the slot in a stored Function Type's signature, directly or through a nested Type's slot bound to it,
     // so a slot Phantom in every admitted case keeps its variance from storage (StoragePosition.Signature); the fixed point's, reset with
     // Variance.
     public bool InStoredSignature { get; internal set; }
 
-    // Joins a use into Requirement (SPEC 15.3.5: the stronger unconditional part, every binder), the requirement fixed point being its one
-    // writer; whether it changed.
+    // Joins a use into Requirement (SPEC 15.3.5: the stronger unconditional part, every binder and every stored-projection row), the
+    // requirement fixed point being its one writer; whether it changed.
     internal bool Absorb(SlotRequirement use)
     {
-        var words = this.Requirement.Binders.Words;
-        var binders = this.Requirement.Binders.Union(use.Binders, ref words, out var added);
-        if (!added && use.Unconditional <= this.Requirement.Unconditional)
-        {
-            return false;
-        }
-
-        this.Requirement = new(use.Unconditional > this.Requirement.Unconditional ? use.Unconditional : this.Requirement.Unconditional, binders);
-        return true;
+        this.Requirement = Joined(this.Requirement, use, out var changed);
+        return changed;
     }
 
-    // Starts a pass of the requirement fixed point: no requirement, its binders' words cleared and kept (BinderSet.Cleared).
-    internal void ResetRequirement() => this.Requirement = new(LoanRequirement.None, this.Requirement.Binders.Cleared());
+    // Joins an occurrence into Occurrence as Absorb joins a use; whether it changed.
+    internal bool AbsorbOccurrence(SlotRequirement occurrence)
+    {
+        this.Occurrence = Joined(this.Occurrence, occurrence, out var changed);
+        return changed;
+    }
+
+    // Starts a pass of the requirement fixed point: no requirement and no occurrence, both sets' words cleared and kept
+    // (OrdinalSet.Cleared).
+    internal void ResetRequirement() => (this.Requirement, this.Occurrence) = (Cleared(this.Requirement), Cleared(this.Occurrence));
+
+    private static SlotRequirement Cleared(SlotRequirement requirement) => new(LoanRequirement.None, requirement.Binders.Cleared(), requirement.Projections.Cleared());
+
+    private static SlotRequirement Joined(SlotRequirement into, SlotRequirement use, out bool changed)
+    {
+        var (binderWords, projectionWords) = (into.Binders.Words, into.Projections.Words);
+        var binders = into.Binders.Union(use.Binders, ref binderWords, out var addedBinder);
+        var projections = into.Projections.Union(use.Projections, ref projectionWords, out var addedProjection);
+        changed = addedBinder || addedProjection || use.Unconditional > into.Unconditional;
+        return changed ? new(use.Unconditional > into.Unconditional ? use.Unconditional : into.Unconditional, binders, projections) : into;
+    }
 }
 
 /// <summary>Shared ordered generic and Origin binders for one declaration.</summary>
@@ -337,6 +366,10 @@ public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] ori
     public IReadOnlyList<GenericSlot> GenericSlots { get; } = slots;
 
     public IReadOnlyList<OriginParameter> Origins { get; } = origins;
+
+    // SPEC 15.3.5 stored projections (G1466 part 2): the rows its slots' SlotRequirement.Projections number, the requirement fixed point's;
+    // empty until part 2's I2 records them.
+    public IReadOnlyList<StoredProjection> StoredProjections => [];
 }
 
 /// <summary>Immutable Origin expression. Identity belongs to its binder, or to the root occurrence of the Borrow it names

@@ -24,7 +24,7 @@ public sealed partial class Binding
         => this.PlaceCommonType(left, right, OriginVariance.Covariant, site, out failure);
 
     // SPEC 15.6.1: a common supertype of two Types that differ only in Origins, for a reader that needs one both fit (an equality's
-    // operands, a function reference's bindings, a join): the place's common Type, which both must fit, judged once at its root, so an
+    // operands, a function reference's bindings): the place's common Type, which both must fit, judged once at its root, so an
     // invariant difference fails unless the premises prove its Origins equal.
     internal BoundType? CommonOriginType(BoundType left, BoundType right, QuerySite site, out ComparisonFailure failure)
     {

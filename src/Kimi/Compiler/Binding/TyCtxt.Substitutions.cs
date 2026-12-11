@@ -150,7 +150,7 @@ internal sealed partial class TyCtxt
     // SPEC 8.1.3, 10.5: a selected call's substitution, as its selection committed it; a value call has none. A direct base call's is its
     // implementation's in the Type implementing it, which it calls (virtual-dispatch 4).
     internal Subst? SubstOf(CallPlan call) => call.Kind == CalleeKind.Value ? null
-        : call is { Kind: CalleeKind.Virtual, VirtualIsDirect: true, VirtualImplementation.BoundSymbol: { } implementation }
+        : call is { Kind: CalleeKind.Virtual, VirtualIsDirect: true, VirtualImplementation: { } virtualImplementation } && HirTables.Symbol(virtualImplementation) is { } implementation
             ? this.Intern(implementation, null, call.VirtualImplementingType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins)
             : this.Intern(call.Target, call.ConformingType, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins);
 
@@ -218,7 +218,7 @@ internal sealed partial class TyCtxt
     }
 
     // The substitution that binds none of a binder's slots: its own body's.
-    internal Subst Identity(Koto binder) => this.Intern(binder.BoundSymbol!, null, null, [], [], [], []);
+    internal Subst Identity(Koto binder) => this.Intern(HirTables.Symbol(binder)!, null, null, [], [], [], []);
 
     // A call the MIR builder synthesizes, of the function serving a built-in form (R3 decision 5), or the instance an analysis enters a
     // target at: its declaring Type's instance, its Type arguments and its length arguments by slot (a direct line's Text.fixed, R8-W2;

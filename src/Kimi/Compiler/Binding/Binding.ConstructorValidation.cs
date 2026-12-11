@@ -53,7 +53,7 @@ public sealed partial class Binding
 
             // A complete, exact input has no literal/default or waiting-context dependency.
             // Its checked acquisition and constraints remain valid at the same fixed bindings.
-            if (operation.Source.BoundType is not { } actual || operation.ParameterType is not { } required ||
+            if (HirTables.TypeOf(operation.Source) is not { } actual || operation.ParameterType is not { } required ||
                 operation.Adaptation != ArgumentAdaptation.Exact || !ReferenceEquals(actual, required))
             {
                 return false;
@@ -96,6 +96,7 @@ public sealed partial class Binding
         var call = evaluation.Call;
         var selectedFunction = (FunctionKoto)evaluation.Evaluated[selected].Symbol!.Declaration;
         (ConstructionCheck? Check, FunctionKoto? Other) verdict = (null, null);
+        (bool Rests, Koto? Cause) error = (false, null);
         if (AnswersFixedConstruction(evaluation, construction, selected))
         {
             if (this.MeasureCallInference)
@@ -127,8 +128,13 @@ public sealed partial class Binding
                     this.inferenceFixedChecks += fixedCall.Count;
                 }
 
-                verdict = this.JudgeFixedConstruction(evaluation, ref fixedCall, selected);
-                if (verdict.Check is null)
+                if (fixedCall.Error)
+                {
+                    // DECISIONS BU-22 (G944, amending R7-M181's Records): a row the query reads as Error rests the call on its cause, as
+                    // the trial's does (RestSelection), taken here before EndSelectionQuery restores the channel; no other constructor.
+                    error = (true, this.SelectionCause(fixedCall));
+                }
+                else if ((verdict = this.JudgeFixedConstruction(evaluation, ref fixedCall, selected)).Check is null)
                 {
                     fixedCall.OriginsOf(selected).CopyTo(evaluation.OriginsOf(selected));
                     fixedCall.InputsOf(selected).CopyTo(evaluation.InputsOf(selected));
@@ -141,6 +147,12 @@ public sealed partial class Binding
                 this.EndSelectionQuery(query);
                 this.ReturnEvaluation(fixedCall);
             }
+        }
+
+        if (error.Rests)
+        {
+            this.RestSelection(call, error.Cause);
+            return false;
         }
 
         if (verdict.Check is { } check)
@@ -172,8 +184,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.8.1's verdict over the query's rows, in group order: a candidate the check cannot prove (Pending other than by an Unknown
-    // premise, Error, Unsolved), a completed waiting argument whose context differs at the fixed Type (SPEC 10.5.4) or a candidate still
+    // SPEC 10.8.1's verdict over the query's rows, which hold no Error (ValidateFixedConstruction rests the call on one first), in group
+    // order: a candidate the check cannot prove (Pending other than by an Unknown premise, Unsolved), a completed waiting argument whose context differs at the fixed Type (SPEC 10.5.4) or a candidate still
     // waiting; then an Unknown premise that can affect the selection (SPEC 8.3.3), then another winner. SPEC 10.1, 10.2.1 (PLAN G680):
     // the selected constructor keeps its selection past a refuted clause (AsSelected), which ClassifySelection cannot know. The State
     // it writes is the query's own row's, never the call's (R7-M52 D2-3: the call's row keeps its one writer).
@@ -186,7 +198,7 @@ public sealed partial class Binding
             ref var row = ref rows[i];
             var function = (FunctionKoto)row.Symbol!.Declaration;
             row.State = i == selected ? AsSelected(row.State, row.ConstraintFailure, CandidateApplicability.Applicable) : row.State;
-            if ((row.State == CandidateApplicability.Pending && !row.PremiseUnknown) || row.State == CandidateApplicability.Error || row.Unsolved)
+            if ((row.State == CandidateApplicability.Pending && !row.PremiseUnknown) || row.Unsolved)
             {
                 return (ConstructionCheck.UnprovenCandidate, function);
             }

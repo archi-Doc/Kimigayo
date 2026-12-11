@@ -108,7 +108,7 @@ public sealed partial class Binding
     // 23.1.2 (DECISIONS R5-M63 (1), R4-M152): a Closure literal whose creation failed after its definition was bound, such as a
     // returned value P8 fails, keeps its definition and so its signature.
     private static bool KeepsSignature(Koto declaration)
-        => declaration is DeclarationKoto { BindingState: BindingState.Invalid } &&
+        => declaration is DeclarationKoto declared && HirTables.State(declared) == BindingState.Invalid &&
             (declaration.BindingFailure is BindingFailure.CaseLimit ||
             declaration is FunctionKoto { BindingFailure: BindingFailure.ParameterShapeMismatch or BindingFailure.ReceiverShapeMismatch } ||
             (declaration is FunctionKoto { IsAnonymous: true } literal && BoundClosure.Of(literal) is not null));
@@ -215,7 +215,7 @@ public sealed partial class Binding
                 return new(own && !sameGenerics ? AcquisitionModes.ByValue : AcquisitionModes.All, ParameterKey.Any, type);
             case BoundTypeKind.TargetProjection:
                 return new(AcquisitionModes.ByValue, ParameterKey.Any, type);
-            case BoundTypeKind.AssociatedProjection:
+            case BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection: // a rested form stands for its projection (O-690 (a))
                 return new(AcquisitionModes.All, ParameterKey.Any, type);
             case BoundTypeKind.SemanticsApplication:
                 return new(ModesOf(type.Symbol?.WholeType is { } whole ? this.PairSlotAdmitted(whole, function) : SemanticsMask.All), ParameterKey.Either, type.Components[0]);
@@ -537,7 +537,7 @@ public sealed partial class Binding
             var (function, i) = PartyParameter(type);
             var shown = Ground(function, i, parties[p].Value);
             ground ??= shown;
-            related[p] = ("declaration", type, $"{function.Name} takes {shown} as {DiagnosticTypeName(type.BoundType!)}");
+            related[p] = ("declaration", type, $"{function.Name} takes {shown} as {DiagnosticTypeName(HirTables.TypeOf(type)!)}");
         }
 
         var target = keyed ? DiagnosticTypeName(this.report.Value(facts[^1])) : null;

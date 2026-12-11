@@ -5,8 +5,9 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // SPEC 10.5, 10.5.1, 10.5.4 (DECISIONS BU-2): the waiting-binds-F rule. A waiting callable at a position F, `ref/F` or `uniq/F`, F a slot
-// of the slot owner, binds F: F takes no evidence from it, and it is completed after the other evidence with the call signature S of F's
-// Callable Constraint, or without S when F has none. A position is an argument's or a payload's, or that of a literal's part within
+// of the slot owner, binds F where no other evidence binds it: F takes no evidence from it, and it is completed after the other evidence
+// with the call signature S of F's Callable Constraint, or without S when F has none; where other evidence binds F, it is completed at
+// its position's Type under the solution (SPEC 10.5.1, 10.5.2, 7.7.4). A position is an argument's or a payload's, or that of a literal's part within
 // one (a Tuple or array literal's element, a Dictionary literal's key or value). TakeWaiting is the one walk that finds such
 // callables, through the forms LiteralPart defines, which also decide where an anonymous function among a call's join results waits
 // for its call (CallableTarget; DECISIONS BU-43), and CallableSlotType the one test of F; they read a pattern and a slot owner only,
@@ -215,10 +216,17 @@ public sealed partial class Binding
 
     private ref partial struct SlotSolution : IWaitingTaker
     {
-        // Completes a waiting callable at F with S, F's Callable signature under the solution, or without S when F has none.
+        // Completes a waiting callable at F: where other evidence binds F, at its position's Type under the solution, where it is
+        // checked and erased (SPEC 10.5.1, 10.5.2, 7.7.4); else with S, F's Callable signature under the solution, or without S when F
+        // has none, F then binding its concrete Type (10.5.4).
         public readonly bool Take(Koto part, BoundType position, BoundType slot)
         {
             var binding = this.Binding;
+            if (this.Types[ContainerSlot(this.SlotOwner, slot.Symbol!)] is not null)
+            {
+                return binding.BindNode(part, this.Scope, this.Type(position)) is not null;
+            }
+
             var signature = binding.TryCallable(slot, binding.ConstraintScope(this.Binder), out var required, out _) ? this.Type(required) : null;
             return binding.CompleteWaitingPart(part, position, this.SlotOwner, signature, this.Scope) is not null;
         }

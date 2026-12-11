@@ -21,8 +21,8 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
     {
         var owner = new DiagnosticOwner();
         var target = owner.GetOrAddCollection("main").For(new("main.kimi", "abc"));
-        var cause = new DiagnosticKey(null, 0, 0, 1, DiagnosticRequirement.Startup);
-        var use = new DiagnosticKey(null, 0, 2, 1, DiagnosticRequirement.Startup);
+        var cause = new DiagnosticKey(default, 0, 0, 1, DiagnosticRequirement.Startup);
+        var use = new DiagnosticKey(default, 0, 2, 1, DiagnosticRequirement.Startup);
         void Direct() => target.Report(DiagnosticPartition.Startup, cause, new(0, 1), DiagnosticCode.MissingStartupBody_Kd, null, null, null, null, null);
         void Unresolved() => target.Report(DiagnosticPartition.Startup, cause, new(0, 1), DiagnosticCode.PrerequisiteUnavailable_Kd, null, null, null, [DiagnosticKey.Unresolved], null);
         if (reverse)
@@ -94,7 +94,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
     {
         var owner = new DiagnosticOwner();
         var target = owner.GetOrAddCollection("main").For(new("main.kimi", "abc"));
-        var key = new DiagnosticKey(null, 0, 0, 1, DiagnosticRequirement.Startup);
+        var key = new DiagnosticKey(default, 0, 0, 1, DiagnosticRequirement.Startup);
         target.Report(DiagnosticPartition.Startup, key, new(0, 1), DiagnosticCode.MissingStartupBody_Kd, null, null, null, null, null);
         target.Report(DiagnosticPartition.Startup, key, new(0, 1), DiagnosticCode.PrerequisiteUnavailable_Kd, null, null, null, [key], null);
         Assert.Equal(2, owner.Finalize(rejected: true).Diagnostics.Length);
@@ -115,7 +115,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
                 target.Register(document);
             }
 
-            var key = new DiagnosticKey(null, 0, 0, 1, DiagnosticRequirement.Binding(BindingFailure.NoApplicableCandidate));
+            var key = new DiagnosticKey(default, 0, 0, 1, DiagnosticRequirement.Binding(BindingFailure.NoApplicableCandidate));
             foreach (var i in reverse ? Enumerable.Range(0, 10).Reverse() : Enumerable.Range(0, 10))
             {
                 var location = target.Relate("candidate", new(0, 1), documents[i], $"candidate {i}");
@@ -138,8 +138,8 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
         var owner = new DiagnosticOwner();
         var document = new SourceDocument("main.kimi", "abc");
         var target = owner.GetOrAddCollection("main").For(document);
-        var cause = new DiagnosticKey(null, 0, 0, 1, DiagnosticRequirement.Startup);
-        var use = new DiagnosticKey(null, 0, 2, 1, DiagnosticRequirement.Startup);
+        var cause = new DiagnosticKey(default, 0, 0, 1, DiagnosticRequirement.Startup);
+        var use = new DiagnosticKey(default, 0, 2, 1, DiagnosticRequirement.Startup);
         DiagnosticKey[] prerequisites = [DiagnosticKey.Unresolved];
         DiagnosticRelatedFact[] related = [target.Relate("declaration", new(1, 1), document, "original")];
         target.Report(DiagnosticPartition.Startup, cause, new(0, 1), DiagnosticCode.MissingStartupBody_Kd, null, null, null, null, null, related: related);
@@ -205,7 +205,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
     {
         var owner = new DiagnosticOwner();
         var target = owner.GetOrAddCollection("main").For(new("main.kimi", "x"));
-        var key = new DiagnosticKey(null, 0, 0, 1, DiagnosticRequirement.Syntax);
+        var key = new DiagnosticKey(default, 0, 0, 1, DiagnosticRequirement.Syntax);
         target.Report(DiagnosticPartition.Syntax, key, new(0, 1), DiagnosticCode.InvalidIndentation_Kd, 4, null, null, [], null);
         var record = Assert.Single(owner.Finalize(rejected: true).Diagnostics);
         Assert.Equal(new DiagnosticValue("spaces", DiagnosticValueKind.Number, "4"), Assert.Single(record.Reason!));
@@ -217,8 +217,8 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
     {
         var owner = new DiagnosticOwner();
         var target = owner.GetOrAddCollection("main").For(new("main.kimi", "abc"));
-        var cause = new DiagnosticKey(null, 0, 0, 1, DiagnosticRequirement.Syntax);
-        var use = new DiagnosticKey(null, 0, 2, 1, DiagnosticRequirement.Startup);
+        var cause = new DiagnosticKey(default, 0, 0, 1, DiagnosticRequirement.Syntax);
+        var use = new DiagnosticKey(default, 0, 2, 1, DiagnosticRequirement.Startup);
         target.Add(new(0, 1), DiagnosticCode.DeclarationOrderWarning_Kd);
         target.Report(DiagnosticPartition.Startup, use, new(2, 1), DiagnosticCode.PrerequisiteUnavailable_Kd, null, null, null, [cause], null);
         Assert.Equal(2, owner.Finalize(rejected: true).Diagnostics.Length);
@@ -263,7 +263,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
         var document = new SourceDocument(path, "use\nfirst\nsecond\n");
         var target = c.Kotonoha.DiagnosticCollection.For(document);
         c.Diagnostics.AddInput(document, c.Kotonoha);
-        var key = target.KeyOf(document, new(0, 3), document, DiagnosticRequirement.Binding(BindingFailure.NoApplicableCandidate));
+        var key = target.KeyOf(new SourceRef(0, 1), new(0, 3), document, DiagnosticRequirement.Binding(BindingFailure.NoApplicableCandidate));
         target.Report(DiagnosticPartition.Binding, key, new(0, 3), DiagnosticCode.NoApplicableOverload_Kd, null, null, null, null, document, [2], [target.Relate("candidate", new(10, 6), document, "second candidate")]);
         target.Report(DiagnosticPartition.Binding, key, new(0, 3), DiagnosticCode.NoApplicableOverload_Kd, null, null, null, null, document, [2], [target.Relate("candidate", new(4, 5), document, "first candidate")]);
         var result = c.Diagnostics.Finalize(rejected: true);
@@ -305,7 +305,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
         var owner = new DiagnosticOwner();
         var document = new SourceDocument("main.kimi", "let a = b\nconsume(resource)\n");
         var target = owner.GetOrAddCollection("main").For(document);
-        var key = new DiagnosticKey(null, 0, 18, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
+        var key = new DiagnosticKey(default, 0, 18, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
         DiagnosticRepairFact[] repairs =
         [
             new(RepairKind.ReplaceToken, ["b", "c"], [target.Edit(new(8, 1), "c")], RepairConditionSet.None),
@@ -337,7 +337,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
         var owner = new DiagnosticOwner();
         var document = new SourceDocument("main.kimi", new string('x', 100));
         var target = owner.GetOrAddCollection("main").For(document);
-        var key = new DiagnosticKey(null, 0, 0, 1, DiagnosticRequirement.Syntax);
+        var key = new DiagnosticKey(default, 0, 0, 1, DiagnosticRequirement.Syntax);
         var repairs = new List<DiagnosticRepairFact>
         {
             new(RepairKind.InsertToken, ["a"], Enumerable.Range(0, DiagnosticLimits.RepairEdits + 1).Select(i => target.Edit(new(i, 0), "a")).ToArray(), RepairConditionSet.None),
@@ -371,7 +371,7 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
         var document = new SourceDocument("main.kimi", "consume(resource)");
         var builtIn = new SourceDocument("compiler://Kimi/Core.kimi", "struct Core");
         var target = owner.GetOrAddCollection("main").For(document);
-        var key = new DiagnosticKey(null, 0, 8, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
+        var key = new DiagnosticKey(default, 0, 8, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
         var exception = Assert.Throws<DiagnosticContractException>(() =>
         {
             DiagnosticRepairFact[] repairs = shape switch
@@ -407,10 +407,10 @@ public sealed class DiagnosticContractTest(ITestOutputHelper output)
         var owner = new DiagnosticOwner();
         var document = new SourceDocument("main.kimi", "if a&&b => fire()\nconsume(resource)\n");
         var target = owner.GetOrAddCollection("main").For(document);
-        var key = new DiagnosticKey(null, 0, 26, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
+        var key = new DiagnosticKey(default, 0, 26, 8, DiagnosticRequirement.Binding(BindingFailure.TransferRequired));
         target.Report(DiagnosticPartition.Binding, key, new(26, 8), DiagnosticCode.TransferRequired_Kd, null, null, "resource is a let binding of a Non-Copy Type", null, document, repairs:
             [new(RepairKind.Transfer, ["resource", "consume(value: Resource)"], [target.Edit(new(34, 0), "@move")], RepairConditionSet.Take, RepairConditionSet.UsageLegality)]);
-        target.Report(DiagnosticPartition.Syntax, new(null, 0, 4, 2, DiagnosticRequirement.Syntax), new(4, 2), DiagnosticCode.IndentationLevelMismatch_Kd, null, null, null, null, document, repairs:
+        target.Report(DiagnosticPartition.Syntax, new(default, 0, 4, 2, DiagnosticRequirement.Syntax), new(4, 2), DiagnosticCode.IndentationLevelMismatch_Kd, null, null, null, null, document, repairs:
             [new(RepairKind.ReplaceToken, ["&&", "and"], [target.Edit(new(4, 2), " and ")], RepairConditionSet.None)]);
         var console = new DiagnosticConsole();
         new Kimigayo(console).Render(owner.Finalize(), string.Empty);
