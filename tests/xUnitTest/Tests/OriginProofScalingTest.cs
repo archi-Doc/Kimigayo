@@ -139,6 +139,28 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     public void AVarRingThroughContravariantSlotsGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], VarRing);
 
+    // PLAN G1904 (RS-F1a; SPEC 15.3.6, 8.15.2): q3-v's cycle as a ring of n `var` regions, r_i over r_{i-1} and w's layer closing
+    // r0 over r{n-1} where s is ref, so the ring is one outlives variable only there; d reads r0 at each case. Each size is valid. Where
+    // s is owner a read walks the members' bounds, the membership test from r0 (CaseMembers) and its case variable's bounds again, so the
+    // candidate steps, term walks and insertions grow linearly with n = 16 to 128 (asserted; the steps and time are printed).
+    [Fact]
+    public void ARingClosedInOneCaseIsReadLinearly()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(static n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var c = Carried(CaseRing(n));
+            var metrics = CarriedMetrics(c);
+            return (Slots: n, Walks: (long)c.Binding.TermWalkWork, Steps: metrics.CandidateSteps, metrics.Insertions, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"case ring {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.Walks).ToArray(), rows.Select(static x => x.Steps).ToArray(), rows.Select(static x => x.Insertions).ToArray() })
+        {
+            Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+        }
+    }
+
     // PLAN G492-a (ii), the owner's O-426 (a): a diamond chain of 40 `var` definitions (x{i} and y{i} each bounded by x{i-1} and y{i-1},
     // so each solved value is a meet of the two regions one level up) read through a Closure: A5's split of a failed source (df, invalid:
     // `p outlives q` is Unknown, one record; SPEC 15.6.5) and the retention of a Closure call whose contract names x{N} (dr, valid) read
@@ -1030,6 +1052,18 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(clauses).Append("public func main() => ()\n").ToString();
+    }
+
+    // ARingClosedInOneCaseIsReadLinearly's program at n: r0 over y, r_i over p and r_{i-1}, w's layer, and d reading r0.
+    private static string CaseRing(int n)
+    {
+        var source = new StringBuilder("func f<s/T>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin x outlives p\n    origin x outlives y\n    var r0: ref/i32 = y\n");
+        for (var i = 1; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var r{i}: ref/i32 = p\n    r{i} = r{i - 1}\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let w: Option<s/(ref/i32 during r{n - 1}) during r0> = .None\n    let d = func [r0@move] (z: ref/i32 during x) -> ref/i32 during r0 => z\n    return 0\npublic func main() => ()\n").ToString();
     }
 
     // l9-chain's program at n: `var a` and the n - 1 slots x{i}.s of its outlives cycle, then keep(z1).

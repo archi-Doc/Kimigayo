@@ -164,6 +164,22 @@ public sealed partial class MirOriginsTest
 
     private const string EnclosingFunctionType = "    var h: () -> Option<ref/(ref/i32 during q) during r> = func () => Option.None\n    let o = h()\n    return 0\n";
 
+    // Q3's rows (PLAN G1904, RS-F1a): b over y, a over p, `a = b`, and w's layer closing the cycle {a, b} where s is ref (Q3CycleS) or in
+    // every case (Q3CycleAll); d then reads b at a ceiling (Q3Ceiling, `x outlives b`) or a floor (Q3Floor, `b outlives x`).
+    private const string Q3Head = "func f<s/T>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n";
+
+    private const string Q3CycleS = "    var b: ref/i32 = y\n    var a: ref/i32 = p\n    a = b\n    let w: Option<s/(ref/i32 during a) during b> = .None\n";
+
+    private const string Q3CycleAll = "    var b: ref/i32 = y\n    var a: ref/i32 = p\n    a = b\n    let w: Option<ref/(ref/i32 during a) during b> = .None\n";
+
+    private const string Q3Ceiling = "    let d = func [b@move] (z: ref/i32 during x) -> ref/i32 during b => z\n    return 0\n";
+
+    private const string Q3Floor = "    let d = func [b@move] () -> ref/i32 during x => b\n    return 0\n";
+
+    private const string Q3LoHead = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(t0: ref/i32, hr: C, hq: C) -> i32\n    s is owner or ref\n    origin hq.s outlives hr.s\n";
+
+    private const string Q3LoBody = "    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    let e1: Option<ref/(ref/i32 during x.s) during y.s> = .None\n    let e2: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let d = func [xk@move] () -> i32\n        let e4: Option<ref/(ref/i32 during x.s) during t0> = .None\n        return 0\n    return 0\n";
+
     // SPEC 15.6.5: a chain or edge between fixed Origins that the premises do not derive is Unknown at its last edge's site, Reason (fixed
     // source, fixed target): r7-inv's fit (one direction of its `==`; R7-M113, R7-O2 A4-L's Q-B), a chain through a local region (the j-f chain), a meet at the
     // longer end split per operand (bc801917a239), two well-formedness rows of one call (e3312717bde0), a Phantom slot's `==` failing both
@@ -319,6 +335,31 @@ public sealed partial class MirOriginsTest
     [InlineData(Callback + N1Head + "    let g: ref/i32 during q = z\n" + N1Tail)] // n1v: V (SPEC 15.2.3 :205, 15.3.6 :443, :445): in each case q, proven to outlive a, is x.s's strongest lower bound, so x.s = q outlives t
     public void AReadingCycleUnderAPairBinderIsJudgedInEachCase(string source, params string[] expected)
         => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
+
+    // PLAN G1904 (RS-F1a, Q3; SPEC 15.3.6, 8.15.2): two regions are one variable in a case only where they lie on one outlives cycle of
+    // that case's edges; a member off the cycle there is an atom under its own Condition, read in turn. Where s is owner, {a, b} is no
+    // cycle, so b = y and `x outlives b` needs `x outlives y`: q3-i and q3-2b-i (d's well-formedness under t) were accepted through the
+    // joined cycle's `p and y` (fail-first, Q3's class 1), with their V twins (`origin x outlives y`). A cycle in every case keeps the
+    // joined reading (q3-every-v; q3f-every-i keeps `requires p outlives x`, q3f-every-v), and so do the floors (q3f-i keeps
+    // `requires p outlives x`, q3f-v). q3f-case-v (V: `p outlives x` from h's Type where s is ref) keeps dev's record, a named non-move:
+    // d's carried walk reads b's case-free value, where a is b's fellow member, so the oracle carries no a to read in turn (RS-4a/RS-5).
+    // Lower rows keep the joined membership (q3lo-i, q3lo-v: rejected for C2 and PLAN G1777). Twins `artifacts/units/rs-f1a/twins/` and
+    // `region-solution/review-r7-probes/`, without their LABEL line.
+    [Theory]
+    [InlineData(Q3Head + "    origin x outlives p\n" + Q3CycleS + Q3Ceiling, "UnprovenOriginRelation_Kd 8:72")] // q3-i: I
+    [InlineData(Q3Head + "    origin x outlives p\n    origin x outlives y\n" + Q3CycleS + Q3Ceiling, "")] // q3-v: V
+    [InlineData("func f<s/T, t/U>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin x outlives p\n" + Q3CycleS + "    let d = func [b@move] () -> i32\n        let e: Option<t/(ref/i32 during x) during b> = .None\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd 10:23")] // q3-2b-i: I
+    [InlineData("func f<s/T, t/U>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin x outlives p\n    origin x outlives y\n" + Q3CycleS + "    let d = func [b@move] () -> i32\n        let e: Option<t/(ref/i32 during x) during b> = .None\n        return 0\n    return 0\n", "")] // q3-2b-v: V
+    [InlineData(Q3Head + "    origin x outlives p\n" + Q3CycleAll + Q3Ceiling, "")] // q3-every-v: V
+    [InlineData(Q3Head + "    origin y outlives x\n" + Q3CycleS + Q3Floor, "UnprovenOriginRelation_Kd 8:53")] // q3f-i: I
+    [InlineData(Q3Head + "    origin y outlives x\n    origin p outlives x\n" + Q3CycleS + Q3Floor, "")] // q3f-v: V
+    [InlineData(Q3Head + "    origin y outlives x\n" + Q3CycleAll + Q3Floor, "UnprovenOriginRelation_Kd 8:53")] // q3f-every-i: I
+    [InlineData(Q3Head + "    origin y outlives x\n    origin p outlives x\n" + Q3CycleAll + Q3Floor, "")] // q3f-every-v: V
+    [InlineData("func f<s/T>(x: ref/i32, p: ref/i32, y: ref/i32, h: Option<s/(ref/i32 during p) during x>) -> i32\n    s is owner or ref\n    origin y outlives x\n" + Q3CycleS + Q3Floor, "UnprovenOriginRelation_Kd 8:53")] // q3f-case-v: V, dev's record kept (the carried walk, RS-4a/RS-5)
+    [InlineData(Q3LoHead + Q3LoBody, "UnprovenOriginRelation_Kd 12:24")] // q3lo-i: I
+    [InlineData(Q3LoHead + "    origin hq.s outlives t0\n" + Q3LoBody, "UnprovenOriginRelation_Kd 13:24")] // q3lo-v: V, rejected for C2 and G1777 (RS-5, RS-4b)
+    public void AnOutlivesCycleIsOneVariableOnlyInTheCasesWithItsEdges(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
     // PLAN G1667 with G1584's per-case contract (SPEC 15.3.6, 15.6.1, 15.6.5): a contravariant carried region's lower bounds are read in
     // each case of a request (LowerEnds): its value exists under the borrows k only where every case containing k has a strongest lower
