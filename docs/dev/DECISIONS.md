@@ -30568,6 +30568,65 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     location (a silent fallback, which merges same-span siblings); keeping `object? Context` (the key stays node-keyed); a structural
     tie-break beside the number (O-714 (B): a second order rule for two programs' order).
 
+- **R7-M286 The conjunction join: an Error operand yields to a Refuted or Unknown one** (Middle, 2026-12-11; PLAN G1928, F's B1 on
+  G1924, M's owned-leaf rulings 1-3, M's join rulings 1-6; Major, records on rejected programs only; the owner's O-711 (A), verbatim
+  「O-711 A」, with its points 1 (`not`) and 2 (`Error and Refuted`), and O-716 (a), verbatim 「O-716 a」 (G1928's second stop: go on
+  within O-711 (A)); `artifacts/units/owned-leaf/design-join.md`, `artifacts/units/join/` (K's SPEC review `review-spec-d1d2.md`, F's
+  review `f-review.md`)) SPEC 8.2.3 and 8.3.2 as revised, 8.3.3 Limits as clarified, 15.2.3, 23.1.1, 23.1.2; Q13 rule W (BU-79), O-665 (2).
+  - **The row.** `CombineProof`'s conjunction: an Error operand (it rests on a failure reported elsewhere: BU-76; SPEC 8.2.3 for
+    contradictory evidence) is a wildcard, so a Refuted or Unknown operand, which fails under every repair of it, decides; beside Proven
+    or Error it stays Error. Disjunction, negation and `PremiseJoin` (contradictory evidence is a disjunction's Error) are unchanged. The
+    conjunction is the meet over Refuted < Unknown < Error < Proven: order-free. A rule requiring each of several judgments is a
+    conjunction (SPEC 8.3.2), so the row reaches every conjunction call site (102 in 21 files) with no site rule, and changes only
+    programs that already have a record (an Error implies one).
+  - **What it restores.** A sibling part's independent record beside a resting part: nc-tup-i and nc-val-i (NoCaseCause's Error beside
+    an unproven `w`, lost on dev), the Owned leaf's tup-i (G1924). Selections: a candidate whose Error part meets a Refuted part is
+    Refuted (inapplicable) where dev rested on the Error (the owner's point 2), e.g. cp-tup-i's InvalidConstraint_Kd ->
+    NoApplicableOverload_Kd, ComparisonCompositionTest's InvalidConstraint_Kd -> UnsatisfiedConstraint_Kd.
+  - **One join everywhere (join rulings 1 (F1-F3) and 3).** A fold that is a conjunction of verdicts calls CombineProof, never its
+    own Error clause: CheckConstraints' unbound clause, CheckConformance's own-use limit, VerifyConformanceAgreement's four and
+    SummaryCapability's summary Error, whose contract stated BU-22's old order; before the row each was the same as the join, after it
+    an assignment would be order-dependent (SPEC 8.3.3). ResolveConformance's path evidence is the definition and the condition by
+    CombineProof, except an unverified (Unknown) definition, which is not complete, so no condition rules it out (dev's rule, kept).
+    ClauseFact.Rank follows the join: R > L > U > E. R7-C3 B1''s DerivedObligation and DerivedVerdict (a clause list's Error resting on
+    a failed node decides only beside Proven) are the row's special case and are removed.
+  - **The marker rule (join ruling 3).** An operand is a judgment's verdict. A fold's no-evidence marker (a comparison not made because
+    an input gave no verdict, or a path that is no obligation of the fold, such as an unavailable inherited path; that input's own
+    verdict or record carries it) is not an operand: it withholds a Proven after the fold.
+    Stated once in CombineProof's contract; its sites are VerifyConformanceAgreement's pair with an unverified path (as the
+    cross-reference loop already skips one) and its unavailable inherited path (F's B1; join ruling 6). Without it the row let the marker
+    decide beside a path's Error (c1-k-m-copy, mut-ok, refinedDisagree: InvalidConstraint_Kd -> UnprovenConstraint_Kd, dependent
+    records).
+  - **Records moved (Q13, counted; named with O-711 (A) and O-716 (a)).** Toward SPEC, each an independent record:
+    InheritedConformanceTest rows 1-4 (Owned of GLeaf<U> unproven on its own: the use's UnprovenConstraint_Kd in place of the OCC-X
+    `Unsupported_Kd`, which no failing check then uses, SPEC 23.1.1); ImplicitBaseCallTest :241 (the same case at `Derived<U>:
+    Holder<GLeaf<U>>`'s omitted base call: Dependent -> Unproven, UnprovenConstraint_Kd at Derived's `init`; with `U is Owned` it stays
+    Dependent, a new row); g-ctx-i (`Self is C2` refuted on its own: InvalidConstraint_Kd -> UnsatisfiedConstraint_Kd, the owner's point
+    2); ErasureOwnedDiagnosticTest r-gen (S<Y>'s capture fails on Y's own Unknown beside the rejected binding's Error, 15.2.3: an
+    UnprovenConstraint_Kd at `func [a@move] () => ()` is added). A dependent record (23.1.2): ne-not-i's at the call (`not (P and Q)`
+    with BadCopy's Copy an Error and Owned unproven) moves InvalidConstraint_Kd -> UnprovenConstraint_Kd.
+  - **A record SPEC does not give (class 4; O-711 point 1, the owner's accepted cost).** `not (P and Q)` with `P` resting on a limit and
+    `Q` Unknown on its own is a resource failure (SPEC 8.3.3 as clarified). Where the implementation's `P` is an Error resting on the
+    limit's record, the row gives Unknown, so the use gets an UnprovenConstraint_Kd beside the limit's report (nc-not-i), a Proof code
+    where 8.3.3 and 23.1.1 give Resource. PLAN G1932; its one fix is polarity in the cause channel (O-711's (B)).
+  - **The L half (BU-22's U < L), open: PLAN G1930.** An Unknown resting on a limit beside an own Unknown in one conjunction rests the
+    whole on the limit and loses the own record (lh-call-i, lh-form-i; dev and head alike). L is no verdict (BU-22 rejected a fifth
+    ConstraintProof), so no CombineProof row reaches it: it is the cause channel's polarity-blind first-limit join, in three places (the
+    proof scope's `ScopeReads.Limit ??=`, SettleCauses' least cause, a trial's held refusal settled for the selected candidate). Fixing
+    it is O-711's (B) mechanism for Unknown, a unit of its own. Beside an Error, an L decides (the conjunction's P < E < U < L < R).
+  - **The marker family, open: PLAN G1931.** Other conjunction folds add an Unknown for an input without a verdict (markers and failed
+    inputs, 18 sites); none moved in the 37-class set, the whole suite or A5 on d5965a6cf; G1931 records them and their class.
+  - Supersedes in part: BU-22's order where it ranks Error above Refuted and Unknown in a conjunction (its P < U < L < R < E is
+    P < E < U < L < R there; U < L stands, G1930); R7-M275's R2 "or Error" ("an independent Refuted or Error still decides"): an Error
+    beside a limit-held Unknown no longer decides (Error and Unknown is Unknown, resting on the limit), and the Error keeps its own record,
+    so none is lost; R7-M233's class-4 count for r-gen (one of its −13 `UnprovenConstraint_Kd`): the capture's record is SPEC's own
+    (15.2.3), not dependent; R7-C3 B1' (DerivedObligation), replaced by the row.
+  - Rejected: (B) for Error (polarity in the cause channel; tup-i's record would be a cause-less InvalidConstraint_Kd); a fix at the Owned
+    readers only (a second join); keeping dev's join (the leaf, and c4 with it, could not land); one-line Error patches per fold (a
+    second copy of the rule at each); restoring SummaryCapability's early Error for r-gen (a second copy, and it loses the capture's
+    independent record: rgen-fix); defining 8.3.3's "depends" by derivation (it made the `not` record a Proof error SPEC requires,
+    against 23.1.1 and Finality; K's SPEC review B1).
+
 - **R7-M287 Step five proves a call's Constraints in each Semantics case at the value of each region the call fixed for its case
   limits; a case whose own premises relate Origins and stay unproven, and a column whose value the one call solve gives no case, are
   BU-22's located limit at the call's written callee (the owner's O-670 (a), O-674 (A), O-675 (A), O-677 (A), O-704 (a), O-706,
