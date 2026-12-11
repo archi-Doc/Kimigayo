@@ -2463,9 +2463,17 @@ public sealed partial class Binding
     // D1 read). Binding's records are collected (CountStates) and published before A5 runs (Compilation.Check), so a Fail called from A5 is
     // never reported while its image changes the answer: the oracle must not call it (RS-F1b, M's ruling 3); it publishes the regions
     // (UniversalRelations.Limits) and A5 records its own located row at the binder (MirOrigins.Derives).
+    // The after-pass rule, decided here once for every reader (RS-F1b, M's ruling 12; RefuseProof's): it records while the pass produces
+    // its failures (producing); a query after the pass (a lint, MIR, emission, the editor) fails no node (Binding.Check), so the image
+    // rests on the binder's record where the pass made one, and otherwise on nothing: a judgment reading it answers Unknown, as without the
+    // analysis (StaticOrigin's and SolvedStatic's readers read it through RestingPart).
     private BoundOrigin RegionLimit(BoundOrigin region)
     {
-        this.Fail(region.Binder!, BindingFailure.Unsupported);
+        if (this.producing)
+        {
+            this.Fail(region.Binder!, BindingFailure.Unsupported);
+        }
+
         return this.OriginAtom(region.Binder!, OriginKind.Unbound, region.Slot);
     }
 

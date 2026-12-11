@@ -25,7 +25,8 @@ namespace Kimi.Compiler;
 // - Invariants: a payload is the final evaluation's, written beside the Result and outside the fixpoint's equality; Reset returns a work
 //   to its initial verdict for a new pass; an OwnedOrigins Origin that is null or not proven to outlive `static` in some borrow pattern is
 //   Unknown, one read through a region of a definition with no analyzed case is an Error carrying what it rests on (NoCaseCause), one
-//   that holds only through a resting end (rule W) an Error carrying that end's part (RestingPart), and
+//   that holds only through a resting end (rule W) an Error carrying that end's part (RestingPart), one with a limited pattern where
+//   every other pattern holds an Error resting on the limit's binder (RegionLimit; Unknown after a pass that recorded none there), and
 //   each caller keeps its own absence rule (a missing outer Origin is Proven).
 // - Prohibitions: no proof of the engine reads a payload; nothing here schedules or evaluates a work (Binding.Capabilities).
 public sealed partial class Binding
@@ -66,7 +67,10 @@ public sealed partial class Binding
     // (NoCaseCause): the emptying environment, or the definition's failure (CheckCaseBound), so a use resting on a CaseLimit record is its
     // dependent. SPEC 23.1.2 (DECISIONS Q13 rule W; the owner's O-708 (a)): a pattern whose read holds only through an end that rests
     // (HoldsResting with StaticLeaf, so a meet's operand that does not rest still fails on its own) makes the judgment, unless another
-    // pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns' order.
+    // pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns' order. A pattern whose read
+    // takes a limited case (ValueIn's limitedRead; PLAN G1904, RS-F1b) is not judged; where every other pattern holds, the judgment is the
+    // located limit at that region's binder (RegionLimit) and an Error resting on it, ahead of a resting part, or Unknown after a pass that
+    // recorded none there (RegionLimit): an unproven pattern gives Unknown, else a limit its Error, else a resting part its Error, else Proven.
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
     // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
     // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
@@ -111,9 +115,10 @@ public sealed partial class Binding
         this.limitedRead = outer;
         if (proven && limit is not null)
         {
-            _ = this.RegionLimit(limit); // the located limit at its binder; the judgment rests on it (rule W)
-            this.readsUnboundedRegion = held;
-            return this.ReadVerdict(ConstraintProof.Error, new PremiseFailure(limit.Binder!, null), null);
+            // The located limit at its binder, ahead of a resting part: the judgment rests on it (rule W), or is Unknown after a pass that
+            // recorded none there (RegionLimit's image rests on nothing).
+            rests = this.RestingPart(this.RegionLimit(limit));
+            proven = rests is not null;
         }
 
         if (proven)
@@ -153,10 +158,13 @@ public sealed partial class Binding
         }
 
         // RS-F1b: an answer held only by a limited case is the located limit at each region's binder (RegionLimit), a Binding judgment at
-        // Final; after Check its failure would never be reported (RegionLimit's contract), a broken contract.
+        // Final, which rests on it; after a pass that recorded none there it is unproven (RegionLimit's image rests on nothing).
         foreach (var limited in relations.Limits)
         {
-            _ = this.producing ? this.RegionLimit(limited) : throw new InvalidOperationException("SolvedStatic read a limited case after Check (InternalInvariant).");
+            if (!this.Rests(this.RegionLimit(limited)))
+            {
+                return false;
+            }
         }
 
         return true;

@@ -563,6 +563,29 @@ public sealed partial class MirOriginsTest
     public void AWaitingLowerBoundOffTheReadersCycleInACaseIsTheLocatedLimitOfTheJudgmentThatReadsIt(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
+    // RS-F1b (PLAN G1904, Q3r; M's ruling 12, F's C4; SPEC 23.1.2, Binding.Check's contract): a judgment after the pass that reads a
+    // limited case fails no node (RegionLimit's after-pass rule): with no record the pass made at the binder it answers Unknown. 17.5.3's
+    // discard lint asks Copy of `E.A(..)`, whose opt-in asks Owned of its payload's Type over y.s: w-ss-lint-v (a call's region read
+    // through to y.s, c1's arm) and w-own-lint-v (o itself); w-ss-copy-v: the editor's Copy of `let h` (HoverBuilder's query). Accepted on
+    // dev and before, where the read failed `var yk` with no record (fail-first: yk's failure). Twins: `artifacts/units/rs-f1b/twins/`.
+    [Theory]
+    [InlineData("// w-ss-lint-v\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nenum E<T>\n    Self is Copy when T is Copy, T is Owned\n    A(T)\n    B\nfunc pickAny<U>(u: U, v: U) -> U\n    return u@move\nfunc f<s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin hq.s outlives t0\n    origin hq.s outlives hr.s\n    origin hq.s outlives static\n    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    var w: ref/i32 = z0\n    let e1: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let e2: Option<ref/(ref/i32 during y.s) during w> = .None\n    let e3: Option<t/(ref/i32 during x.s) during w> = .None\n    let d = func [yk@move] () -> i32\n        let o: Option<ref/i32 during y.s> = .None\n        E.A(pickAny(o, o))\n        return 0\n    return 0\n", null)] // w-ss-lint-v: V: the lint walk's Copy
+    [InlineData("// w-own-lint-v\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nenum E<T>\n    Self is Copy when T is Copy, T is Owned\n    A(T)\n    B\nfunc f<s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin hq.s outlives t0\n    origin hq.s outlives hr.s\n    origin hq.s outlives static\n    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    var w: ref/i32 = z0\n    let e1: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let e2: Option<ref/(ref/i32 during y.s) during w> = .None\n    let e3: Option<t/(ref/i32 during x.s) during w> = .None\n    let d = func [yk@move] () -> i32\n        let o: Option<ref/i32 during y.s> = .None\n        E.A(o)\n        return 0\n    return 0\n", null)] // w-own-lint-v: V: the lint walk's Copy over o
+    [InlineData("// w-ss-copy-v\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct W<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\n    Self is Copy when T is Copy, T is Owned\nfunc pickAny<U>(u: U, v: U) -> U\n    return u@move\nfunc f<s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin hq.s outlives t0\n    origin hq.s outlives hr.s\n    origin hq.s outlives static\n    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    var w: ref/i32 = z0\n    let e1: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let e2: Option<ref/(ref/i32 during y.s) during w> = .None\n    let e3: Option<t/(ref/i32 during x.s) during w> = .None\n    let d = func [yk@move] () -> i32\n        let o: Option<ref/i32 during y.s> = .None\n        let h = W.init(v: pickAny(o, o))\n        return 0\n    return 0\n", "h")] // w-ss-copy-v: V: the editor's Copy of h, Unknown
+    public void AJudgmentAfterThePassThatReadsALimitedCaseFailsNoNode(string source, string? copied)
+    {
+        var c = MinimalEmissionTest.Check(source + Main);
+        Assert.Empty(c.Diagnostics.Finalize(Kimi.Diagnostics.DiagnosticPartition.Input, Kimi.Diagnostics.DiagnosticPartition.Emission).Diagnostics);
+        var variables = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().ToArray();
+        if (copied is not null)
+        {
+            var h = variables.Single(x => x.NameKoto.IdentifierName == copied);
+            Assert.Equal(ConstraintProof.Unknown, c.Binding.ProveCopy(h.TypeOf()!, h));
+        }
+
+        Assert.Equal(BindingFailure.None, variables.Single(static x => x.NameKoto.IdentifierName == "yk").FailureOf());
+    }
+
     // RS-F1b c2 (PLAN G1904, Q3r; SPEC 15.3.6, 8.15.2, 15.6.4, 15.6.5, 23.1.1, 23.1.2; design-p1 §3.4, design-c2rec): the oracle reads a
     // limited case's value edges and carried entry under the condition bit λ; a judgment that holds under B|λ and not under B is the
     // located limit at the region's binder, recorded once by A5 (Derives; a call retention pair through Judge's report), never a Language
