@@ -80,20 +80,30 @@ public sealed partial class Binding
             return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(definition!, scope), null);
         }
 
-        var proven = resolved is not null;
+        var (proven, limit, outer) = (resolved is not null, default(BoundOrigin), this.limitedRead);
         if (proven)
         {
             var use = JudgedAt(scope);
             var body = scope.Function is { } function ? AccessorBody(FunctionBody(function, this.symbols.GetValueOrDefault(function))) : default;
             for (var cases = varying; ; cases = (cases - 1) & varying)
             {
+                this.limitedRead = null;
                 var read = this.ValueIn(resolved!, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
-                proven = proven && (this.ProvesOriginOutlives(read, BoundOrigin.Static, use, body, varying & ~cases) || this.SolvedStatic(read, scope.Function));
+                limit ??= this.limitedRead; // RS-F1b: a limited pattern is not judged; it is the limit where every other pattern holds
+                proven = proven && (this.limitedRead is not null || this.ProvesOriginOutlives(read, BoundOrigin.Static, use, body, varying & ~cases) || this.SolvedStatic(read, scope.Function));
                 if (cases == 0)
                 {
                     break;
                 }
             }
+        }
+
+        this.limitedRead = outer;
+        if (proven && limit is not null)
+        {
+            _ = this.RegionLimit(limit); // the located limit at its binder; the judgment rests on it (rule W)
+            this.readsUnboundedRegion = held;
+            return this.ReadVerdict(ConstraintProof.Error, new PremiseFailure(limit.Binder!, null), null);
         }
 
         if (proven)

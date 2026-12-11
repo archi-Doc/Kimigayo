@@ -169,6 +169,32 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // RS-F1b c1 (PLAN G1904, Q3r; SPEC 15.3.6, 8.15.2): rc2-own-v's reading-cycle set with w as a chain w0 .. w{n-1} (y.s over w0 in every
+    // case, w{i} under w{i-1}, x.s over w{n-1} where t is ref, y.s over x.s where s is ref), read by need(yk@move) in each borrow pattern:
+    // where s is ref and t owner x.s waits off y.s's cycle, the limited case (Owned's located limit, the same record at each size). Limited
+    // walks the set once per enumerated case of a request (2^u, u the set's Conditions in the request), each walk linear in the set's
+    // edges, so the candidate steps grow linearly with n = 16 to 128 (asserted; the steps and time are printed).
+    [Fact]
+    public void AReadingCycleSetsLimitedCasesAreFoundLinearly()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var (c, metrics) = (Carried(ReadingSet(n)), new OriginProofMetrics());
+            c.Binding.OriginProofMetrics = metrics;
+            c.Bind();
+            c.Binding.CheckStartup(OutputKind.Application);
+            c.Analyze();
+            var records = string.Join(" | ", c.Binding.Issues.Select(static x => x.Code).Concat(c.Problems.Select(static x => x.Code)));
+            return (Slots: n, Steps: metrics.CandidateSteps, Records: records, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"reading set {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.All(rows, static x => Assert.Equal("Unsupported_Kd", x.Records));
+        long[] steps = [.. rows.Select(static x => x.Steps)];
+        Assert.True(MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), string.Join(' ', rows));
+    }
+
     // PLAN G492-a (ii), the owner's O-426 (a): a diamond chain of 40 `var` definitions (x{i} and y{i} each bounded by x{i-1} and y{i-1},
     // so each solved value is a meet of the two regions one level up) read through a Closure: A5's split of a failed source (df, invalid:
     // `p outlives q` is Unknown, one record; SPEC 15.6.5) and the retention of a Closure call whose contract names x{N} (dr, valid) read
@@ -1083,6 +1109,26 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(CultureInfo.InvariantCulture, $"    let w: Option<{(partial ? 't' : 's')}/(ref/i32 during r{n - 1}) during r0> = .None\n    let d = func [r{reader}@move] (z: ref/i32 during x) -> ref/i32 during r{reader} => z\n    return 0\npublic func main() => ()\n").ToString();
+    }
+
+    // AReadingCycleSetsLimitedCasesAreFoundLinearly's program at n: rc2-own-v with w as the chain w0 .. w{n-1}.
+    private static string ReadingSet(int n)
+    {
+        var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
+            "    origin hq.s outlives t0\n    origin hq.s outlives hr.s\n    origin hq.s outlives static\n    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n");
+        for (var i = 0; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var w{i}: ref/i32 = z0\n");
+        }
+
+        source.Append("    let e1: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let e2: Option<ref/(ref/i32 during y.s) during w0> = .None\n");
+        for (var i = 1; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    let c{i}: Option<ref/(ref/i32 during w{i - 1}) during w{i}> = .None\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let e3: Option<t/(ref/i32 during x.s) during w{n - 1}> = .None\n    need(yk@move)\n    return 0\npublic func main() => ()\n").ToString();
     }
 
     // l9-chain's program at n: `var a` and the n - 1 slots x{i}.s of its outlives cycle, then keep(z1).

@@ -241,17 +241,9 @@ public sealed partial class Binding
         // A carried region's candidate in the case of the borrows `k` (SPEC 15.3.6, 15.6.5; t4d-j3 (s2)): its entries appended to `entries`
         // (CandidateEntries at `~k & mask`; the caller removes its range) and its reading, or null, appending none, where the gate fails
         // (Value). The oracle's one reading of a carried region: Outlives' carried arm and A5's split (SplitValue) read it, each over the
-        // request's cases, so a limited one is λ's (RS-F1b c2; LimitedRead).
+        // request's cases; a limited one is read as dev's until RS-F1b c2's λ.
         private OriginVariance? CarriedReading(BoundOrigin source, ulong k)
-        {
-            if (this.Value(source) is null)
-            {
-                return null;
-            }
-
-            var (reading, _, limited) = binding.CandidateEntries(source, ~k & this.mask, this.entries);
-            return limited == LimitedCases.None ? reading : throw LimitedRead();
-        }
+            => this.Value(source) is not null ? binding.CandidateEntries(source, ~k & this.mask, this.entries).Reading : null;
 
         // The size of `k`'s closure from the target in this Close, closing it first where no reading stated it yet: the live condition's
         // reached set is kept before the closure's stamp moves (the oracle's closures never stop early, so its reached nodes are the
@@ -336,17 +328,12 @@ public sealed partial class Binding
         // R5: an equated region's edges under the borrows `k`, from the region graph read in that case's request (RegionValue(region, ~k)):
         // a row reading its lower bounds outlives its value there and is outlived by the request's every-case end where it has one
         // (LowerEnds' `every`; Equate adds the k = 0 one in every case); any other row's value there outlives it. None for a region whose
-        // gate failed. A request with a limited case takes its edges under λ (RS-F1b c2; LimitedRead).
+        // gate failed. A request with a limited case takes dev's edges until RS-F1b c2's λ.
         private void ValueEdge(BoundOrigin region, ulong k)
         {
-            if (this.equated[region] is not { } reading || binding.RegionValue(region, ~k & this.mask) is not ({ } value, var every, var limited))
+            if (this.equated[region] is not { } reading || binding.RegionValue(region, ~k & this.mask) is not ({ } value, var every, _))
             {
                 return;
-            }
-
-            if (limited != LimitedCases.None)
-            {
-                throw LimitedRead();
             }
 
             var environment = this.environment!;
@@ -366,7 +353,8 @@ public sealed partial class Binding
 
         // A region slot's value in the case with every pair binder a borrow (RegionValue(origin, 0)), read where the body carries it or a
         // carried value names it: some case's value exists (LowerEnds: any L_k implies the case with every binder a borrow); each entry and
-        // edge reads its own case. Null without one, and for a value naming a call region still forming (FormingCallRegion), whose bounds
+        // edge reads its own case; its `Limited` is not read: the all-borrows request has no limited case while `Bounded` is case-free
+        // (design-p1 §1; RS-5 re-checks). Null without one, and for a value naming a call region still forming (FormingCallRegion), whose bounds
         // the waiting part gives after selection: a nested body meets that region as BU-127's located limit (MirOrigins.NestedLimit; PLAN
         // G936's J2), so the value is not read here.
         private BoundOrigin? Value(BoundOrigin origin)
@@ -407,13 +395,8 @@ public sealed partial class Binding
                 }
 
                 var start = this.entries.Count;
-                var (reading, opposite, limited) = binding.CandidateEntries(region, this.mask, this.entries);
+                var (reading, opposite, _) = binding.CandidateEntries(region, this.mask, this.entries); // a limited ↑∅: dev's edge until RS-F1b c2's λ
                 this.entries.RemoveRange(start, this.entries.Count - start);
-                if (limited != LimitedCases.None)
-                {
-                    throw LimitedRead(); // the every-case edge where ↑∅ is limited: λ's (RS-F1b c2)
-                }
-
                 this.equated[region] = reading;
                 var node = closure.Node(region, out _);
                 if (opposite is not null)
