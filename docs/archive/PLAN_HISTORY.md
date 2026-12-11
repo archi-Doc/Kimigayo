@@ -368,6 +368,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1912 (Front):** d2-form (`twins/a1e-s5/d2-form`), valid by SPEC 6.1.4, 8.2.3, 8.5.5 and 8.6.2, is accepted (O-639 (e) A4-2's §5.1 row 13); closed by O-639 (e) A4-2 7606b4ebe (DECISIONS R7-M275; D-1781).
 - **G1901 (Front):** an inherited path's eligibility no longer reads the heir's conditional conformance whole: elig-gen-cond (`twins/a1e/elig-gen-cond`, V) is accepted (R -> A, O-639 (e) A4-2's §5.1 row 14) and its guard a4-egc-n (`twins/a4/a4-egc-n`, I) stays rejected with dev's four records; closed by O-639 (e) A4-2 7606b4ebe (DECISIONS R7-M275; D-1781).
 - **G1819 (class 1, Middle; R7-M254's kept parts):** closed by R7-M276 (fdc2f6cd9): a published part reads each region at its place's one Origin, the located limit where none serves (tw-meet-prem-w, tw-meet-2case and eleven more limited; tw-p-n1 gets SPEC's record; nineteen V programs narrowed, G1812).
+- **G1862 (class 1, Front):** closed by 1b601418d (DECISIONS R7-M278; D-1788): a call's open region with an upper bound recorded at its call is fixed there (BU-104's rows bu104, ctor, ann-y, nest, hole9 x3); its J2 half and its lower-bound half moved to G1921 and G1922.
 
 ## Retired audit records
 
