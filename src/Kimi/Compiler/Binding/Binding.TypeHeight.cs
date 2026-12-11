@@ -13,7 +13,7 @@ namespace Kimi.Compiler;
 //   VerifyInheritedConformance) is refused at its own site (RefusedConformance); the conformance's own check reads the refusal's
 //   condition without that effect (HeightRefused, CheckConformance's guard: it is not verified). Any check whose evidence read a refused node
 //   derives its outcome from the record, as from every Resource record (Binding.Diagnostics.Prerequisites.cs, RestsOnRecoveryOrLimit).
-// - Inputs: a formed Type and the open consultation frame's node (PLAN G651 U1): the walk's (BindNode's node, BindType's syntax); a
+// - Inputs: a formed Type and the running site (runningSite, D-QS; PLAN G651 U1): the walk's (BindNode's node, BindType's syntax); a
 //   judgment frame's use, the node a validation check's Language record names (a Constraint clause, then its owner; a constructed Type
 //   node; an environment's owner; an agreement's first path); a site frame's element, whose facts a pass publishes (a source state's
 //   declaration, an override's premises, the conformance PrepareAssociatedBindings resolves); a declaration query's computation at its
@@ -90,10 +90,10 @@ public sealed partial class Binding
         Capability,
     }
 
-    // The run's site: the open consultation frame's node while the pass produces its failures; none after the pass, where a query fails
+    // The run's site: the running site's node (runningSite) while the pass produces its failures; none after the pass, where a query fails
     // no node (R7-M38; PLAN G651 U2). The one test of "a site to record at" for RefuseHeight and RefusedConformance (G651 U2c's C2
     // predicate, carried by R7-C6 a; R7-M94).
-    private Koto? RunSite => this.producing ? this.consultationNode : null;
+    private Koto? RunSite => this.producing ? this.runningSite.Node : null;
 
     /// <summary>Opens the answer frame of the instance collector's run (TyCtxt.OpenAnswer, its only opener; R7-T1): a refusal of a Type
     /// higher than the limit inside it, with no consultation frame open, is answered, not recorded; it is the innermost after-run owner,

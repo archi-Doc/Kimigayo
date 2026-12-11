@@ -742,7 +742,7 @@ public sealed partial class Binding
         this.derivedIssues.Clear();
         this.consulted.Clear();
         this.consultationStart = -1;
-        this.consultationNode = null;
+        this.runningSite = default;
         this.consultationHeld = false;
         this.consultationJudged = null;
         this.missingExpectation = null;
