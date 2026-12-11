@@ -298,7 +298,7 @@ public sealed class DiagnosticCollection
         }
         else if (node.Id <= 0)
         {
-            throw new InvalidOperationException($"A {DiagnosticRequirements.NameOf(requirement)} check's subject is a node its recorder did not number (InternalInvariant; DECISIONS R7-M<e5d>).");
+            throw new InvalidOperationException($"A {DiagnosticRequirements.NameOf(requirement)} check's subject is a node its recorder did not number (InternalInvariant; DECISIONS R7-M284).");
         }
 
         document ??= this.Document;
