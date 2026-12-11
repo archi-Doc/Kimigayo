@@ -6,7 +6,7 @@
 //   source the body formed left out (FormedIn: a local, a parameter's own storage, a temporary, an environment binding the call consumes,
 //   a raw anchor),
 //   an Unbound source as it is, the Closure's call result atom where a source was left out and the kept ones are no judged end (none
-//   remains, or an Unbound one does: R7-M<rlp>), and static
+//   remains, or an Unbound one does: R7-M277), and static
 //   where the position has no source; FitResultSources, each returned value fitted to it in the Closure's body, so a left-out source is
 //   Refuted at the returned value, A5's record (R7-O1); CallResultOrigin, that call result atom, a per-call Origin which each call
 //   instantiates as its own call result region in the calling body (Binding.ValueCalls' P9, B1).
@@ -93,7 +93,7 @@ public sealed partial class Binding
         }
     }
 
-    // One published position (R4-M126 P8, R7-M<rlp>): the meet of the admissible operands, an Unbound one as it is; the call result atom
+    // One published position (R4-M126 P8, R7-M277): the meet of the admissible operands, an Unbound one as it is; the call result atom
     // when one was left out and the kept ones are no judged end (none remains, or an Unbound one does, which A5 passes through: R4-M118);
     // static when there is no source. A source the body formed is left out (FormedIn: a Borrow of a local, of a parameter's own storage,
     // of a temporary or of a consumed environment binding, or a raw anchor): the published Origin is a fixed Origin outside the body

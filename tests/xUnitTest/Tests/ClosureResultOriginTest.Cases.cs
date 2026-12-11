@@ -113,7 +113,7 @@ public partial class ClosureResultOriginTest
     // weakest values differ) is the located Unsupported_Kd at the region's binder, a `var` local's declaration or the call forming an
     // open region, also for valid programs (the -v and -u rows, T1 = tw-inv-differ-v, T2 = tw-both-differ-v: the STATUS boundary;
     // tw-rp-nest-v at a nested Closure's slot), until a published Type carries per-case Origins (O-653 (C)). A use of the slot reads the
-    // limit's image (R7-M<rlp>), so it adds no record (tw-inv-st's UnprovenOriginRelation_Kd at `u@move` goes), and an independent failure
+    // limit's image (R7-M277), so it adds no record (tw-inv-st's UnprovenOriginRelation_Kd at `u@move` goes), and an independent failure
     // stays reported beside it (tw-inv-indep, tw-call-opt-indep). A region read in turn at two positions reads each (tw-memo-ba,
     // tw-memo-ab: the order of the slots does not matter). A call's Origin whose limits only some cases require is the call's region, read
     // per case (`pick`: tw-call-differ, tw-call-indep, tw-inv-call, tw-call-differ-v; R7-M256, PLAN G1801 (13)), and a callee variable
@@ -191,7 +191,7 @@ public partial class ClosureResultOriginTest
     public void APublishedSlotWithNoOneOriginAcrossCasesIsTheLocatedLimit(string form, string source, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {Records(source)}");
 
-    // SPEC 15.8.2, 23.1.2 (DECISIONS R4-M118, R4-M159, R7-M<rlp>; PLAN G1920): a Closure's published position, one Origin argument of
+    // SPEC 15.8.2, 23.1.2 (DECISIONS R4-M118, R4-M159, R7-M277; PLAN G1920): a Closure's published position, one Origin argument of
     // its Type, over a limit's image (RegionLimit: P1's `let` limit, p1-ret-v, and rv-nest2 one Closure deeper; R7-M254's meet limit,
     // pub-meet-inv-v) with no source the body formed left out publishes the image (case 4), a Dependent end: its fit forms nothing, so
     // no relation the fit or a use of the result reads through it is reported beside the limit. Where such a source was left out beside
