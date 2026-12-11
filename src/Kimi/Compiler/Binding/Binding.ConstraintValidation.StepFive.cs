@@ -394,7 +394,7 @@ public sealed partial class Binding
 
     // G944 (SPEC 15.3.6, 8.15.2; the owner's O-706, r1.6): the trial's value of each region the call fixed for its case limits, in the case
     // whose borrows are `borrows`, written to `values` at the region's first opening. A temporary structure: removed when merged into
-    // RS-4/RS-6's per-case OutlivesCycles / region solving (PLAN G1904; DECISIONS R7-M<g944>).
+    // RS-4/RS-6's per-case OutlivesCycles / region solving (PLAN G1904; DECISIONS R7-M287).
     // - Graph: a node is such a region (IsCaseRegion's trial test: an opening with a case limit); its edges are the nodes its E names.
     // - Walk: Tarjan's strongly connected sets, each read once, bottom-up (after every set it reaches), so no value depends on the order
     //   of reading and no partial value is kept. A set is one variable (SPEC 15.3.6: an outlives cycle), bounded by its members' E
