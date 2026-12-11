@@ -332,6 +332,24 @@ internal sealed class OriginPremiseClosure
         }
     }
 
+    /// <summary>Whether an edge holds only in some Semantics cases, each of which <paramref name="borrows"/> is: its condition is not
+    /// zero and is present in that case (Binding.RegionEntry.PresentIn, the one presence test), so a closure under <paramref name="borrows"/>
+    /// follows it and one under no condition does not (Close); none such means the two closures are one (G944, the owner's O-677 (A)).</summary>
+    /// <param name="borrows">The pair binders that are borrows in a Semantics case, as bits.</param>
+    /// <returns>Whether such an edge exists.</returns>
+    internal bool HoldsCaseEdge(ulong borrows)
+    {
+        for (var edge = 0; edge < this.edgeCount; edge++)
+        {
+            if (this.edgeCondition[edge] != 0 && Binding.RegionEntry.PresentIn(this.edgeCondition[edge], borrows))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether an edge of <paramref name="rule"/> states `longer >= shorter` in every Semantics case: the catalog's rule
     /// relates the two directly.</summary>
     /// <param name="longer">The longer node.</param>
