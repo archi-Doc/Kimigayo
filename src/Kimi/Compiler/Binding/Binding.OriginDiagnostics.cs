@@ -485,8 +485,9 @@ public sealed partial class Binding
     // SPEC 15.2.3: a static Origin bound to a slot that requires uniq (ValidateOriginRequirements), with that slot related and, for a
     // conditional slot, the Semantics cases its check recorded (CaseText; SPEC 23.1.2, DECISIONS BU-44). RecordFailingCase's facts by
     // position: the declaration of the schema listing the slot (role 0), its Instance when there is one, Reason 1 the failing row with
-    // the slot's index, then row k, Reason 2 + k, for binder k of the slot's requirement, whose set modes name the cases of the binder
-    // that argument selects. Any other shape is a broken contract.
+    // the slot's index, then one Reason per binder of the slot's requirement, whose set modes name the cases of the binder that argument
+    // selects and whose bits above 16 the binder's ordinal: the facts alone, never the slot's requirement. Any other shape is a broken
+    // contract.
     private void ReportOriginSlotCase(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
@@ -502,16 +503,15 @@ public sealed partial class Binding
 
         var slot = schema.Origins[slotIndex];
         var cases = new List<PairCase>();
-        var binders = slot.Requirement.Binders;
-        for (var ordinal = binders.Next(0); ordinal >= 0; ordinal = binders.Next(ordinal + 1))
+        while (++at < facts.Length)
         {
-            if (++at >= facts.Length || facts[at].Kind != ProblemFactKind.Reason)
+            if (facts[at].Kind != ProblemFactKind.Reason)
             {
                 node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
                 return;
             }
 
-            var modes = (SemanticsMask)facts[at].Value;
+            var (modes, ordinal) = ((SemanticsMask)(ushort)facts[at].Value, (int)(facts[at].Value >> 16));
             foreach (var mode in SemanticsOrder)
             {
                 if ((modes & mode.ToMask()) != 0)
@@ -519,12 +519,6 @@ public sealed partial class Binding
                     cases.Add(new(Selecting(schema, ordinal, instance).Symbol!, mode));
                 }
             }
-        }
-
-        if (at + 1 != facts.Length)
-        {
-            node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
-            return;
         }
 
         var found = CaseText(CollectionsMarshal.AsSpan(cases));
