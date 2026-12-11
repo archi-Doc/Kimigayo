@@ -1272,7 +1272,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // a construction's own slot (ctor), an annotated outer region (ann, ann-y), a Borrow of a local (loc), a Closure capture (nest,
     // clo-v) and a callee that is a call's result (callee-v2); each I row beside its V twin. A region its call opened beside its evidence
     // candidate (adv-contra-j2-v, order-nc-v) and one with only lower bounds (contra-v, contra-late-v) are not fixed yet: their I twins
-    // wait for PLAN G1862-J2 and G1862-L (artifacts/units/g1862/twins/). Labelled from SPEC before any build's output (twins/LABELS.md).
+    // wait for PLAN G1921 and G1922 (artifacts/units/g1862/twins/). Labelled from SPEC before any build's output (twins/LABELS.md).
     [Theory]
     // adv-contra-j2-v
     [InlineData("func f7(x: Option<ref/i32 during q>, y: ref/i32 during q, z: ref/i32 during c) -> ref/i32 during c\n    origin q outlives c\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, p: ref/i32, d: ref/i32, v: ref/i32 during w) -> i32\n    origin p outlives d\n    let t = f7(.Some(w), p, d)\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "")]

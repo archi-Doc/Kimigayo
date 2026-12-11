@@ -768,7 +768,13 @@ public sealed partial class Binding
             var variable = this.regionVariables[origin];
             if (ReadsLowerBounds(region.Row, this.outlivesVariables[variable].Bounded))
             {
-                return this.LowerEntry(origin, cases, into);
+                var (lower, every) = this.RegionValue(origin, cases); // LowerEnds' two ends of the request
+                if (lower is not null)
+                {
+                    into.Add(new(lower, 0)); // after RegionValue returns: its proofs may nest readers
+                }
+
+                return (OriginVariance.Contravariant, every);
             }
 
             // Nb: a row whose upper entries are all absent in `cases` appends none. A covariant row has no candidate there (SPEC 15.3.6),
@@ -1354,19 +1360,6 @@ public sealed partial class Binding
 
         atoms.RemoveRange(start, atoms.Count - start);
         return bounded ? value : null;
-    }
-
-    // CandidateEntries' row reading its lower bounds: its value in `cases` (RegionValue, LowerEnds' two ends of the request) as one entry
-    // with Condition 0, appended to `into`, and `Opposite` that request's every-case end (LowerEnds' `every`).
-    private (OriginVariance Reading, BoundOrigin? Opposite) LowerEntry(BoundOrigin origin, ulong cases, List<RegionEntry> into)
-    {
-        var (lower, every) = this.RegionValue(origin, cases);
-        if (lower is not null)
-        {
-            into.Add(new(lower, 0)); // after RegionValue returns: its proofs may nest readers
-        }
-
-        return (OriginVariance.Contravariant, every);
     }
 
     // SPEC 15.3.6's lower-bound candidate in each case (15.6.5: judged from that case's premises) of the request whose non-borrows are
@@ -2317,7 +2310,7 @@ public sealed partial class Binding
     // against its value (FixedAtCall: RecordLocalRegionBound, RecordRegionBound's Solved), and its value is its 15.3.6 row's candidate over
     // those bounds (RegionValue, CandidateEntries). Must not: fix a region with no bound recorded at its call (a local region of the body,
     // BU-104), another call's region (its binder is that call), an unformed call's, or one its call opened beside its evidence candidate
-    // (LocalRegion.Opened; PLAN G1862-J2). A region fixed already (RecordOpening's case limits, a `let` declaration) keeps its fixing.
+    // (LocalRegion.Opened; PLAN G1921). A region fixed already (RecordOpening's case limits, a `let` declaration) keeps its fixing.
     private void FixCallRegions(InvocationKoto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults)
     {
         this.FixCallRegions(call, result);
@@ -2437,10 +2430,9 @@ public sealed partial class Binding
 
         // SPEC 15.3.6, 15.4.4 (DECISIONS R8-M56, R7-M225, R7-M256 as amended): how a call's region is fixed: by a `let` declaration that
         // fixes it as the Origin it fixes for a region (Declaration, PublishRegionValue: fixed in the bodies nested in its own), or by its
-        // call's case limits or the upper bounds its call recorded (Call, RecordOpening and FixCallRegions: fixed in its own body too, its value
-        // known at the call in each case; PLAN G1862). Reset with the
-        // values (ResetLocalRegions); read by FormingCallRegion (not None) and FixedAtCall (Call), once no body is being bound, and by the
-        // bound recorders (Call) while it is.
+        // call's case limits or the upper bounds its call recorded (Call, RecordOpening and FixCallRegions: fixed in its own body too, its
+        // value known at the call in each case; PLAN G1862). Reset with the values (ResetLocalRegions); read by FormingCallRegion (not
+        // None) and FixedAtCall (Call), once no body is being bound, and by the bound recorders (Call) while it is.
         internal RegionFixing FixedBy { get; set; }
 
         internal Koto? Body { get; set; }
@@ -2452,7 +2444,7 @@ public sealed partial class Binding
 
         // J2 (PLAN G1862; DECISIONS R7-M<g1862-opened>): whether this is a region its call opened beside its evidence candidate
         // (RecordOpening with no Condition, the one writer), which FixCallRegions, the one reader, leaves unfixed. Reset with Solved.
-        // Removed by PLAN G1862-J2's design, which fixes an opened region with every waiting fit in its value.
+        // Removed by PLAN G1921's design, which fixes an opened region with every waiting fit in its value.
         internal bool Opened { get; set; }
 
         // A `var` region's BU-127 solved value (RegionValue) and the graph version it was computed at (-1: none).

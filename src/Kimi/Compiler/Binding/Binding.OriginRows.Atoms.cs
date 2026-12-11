@@ -203,13 +203,14 @@ public sealed partial class Binding
         if (RootOf(atom, role, slice.Body) || (slice.Layer.IsBody && RootOf(atom, role, slice.Layer)))
         {
             // R7-M256 (amended; PLAN G1862; SPEC 15.3.6, 15.6.5): a region fixed at its call reads as its value, its row's candidate at the call:
-            // a fixed Origin where that value is one (its Value marks it for A5's split, SplitValue); else, where its row reads its upper
-            // bounds (HasRecordedBound), an inferred region, which the value's sources reach through the rows that gave them, so a finite
-            // value is no second source; else its value's class. The oracle equates it either way (OwnFixed).
+            // a fixed Origin where that value is one (its Value marks it for A5's split, SplitValue); else, where the value is finite, an
+            // inferred region, which the value's sources reach through the rows that gave them (a row fixed at its call has an upper bound:
+            // FixCallRegions requires one, and RecordOpening records its case limit), so a finite value is no second source; else its
+            // value's class. The oracle equates it either way (OwnFixed).
             if (this.FixedAtCall(atom) && this.RegionValue(atom) is { } callValue)
             {
                 var callKind = slice.Atoms[this.InternAtom(slice, callValue, site, PartOf(callValue, slice))].Kind;
-                return callKind == OriginAtomKind.Fixed ? new(atom, callKind, role, false, callValue) : new(atom, callKind == OriginAtomKind.Finite && this.HasRecordedBound(atom) ? OriginAtomKind.Inferred : callKind, role);
+                return callKind == OriginAtomKind.Fixed ? new(atom, callKind, role, false, callValue) : new(atom, callKind == OriginAtomKind.Finite ? OriginAtomKind.Inferred : callKind, role);
             }
 
             return new(atom, this.RootKind(atom, role), role);

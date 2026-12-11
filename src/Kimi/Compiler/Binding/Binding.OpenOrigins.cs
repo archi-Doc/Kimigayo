@@ -132,13 +132,6 @@ public sealed partial class Binding
         => SlotVariableIndex(origin) is var index && (uint)index < (uint)slotValues.Length ? index
             : throw new InvalidOperationException("A slot variable is read only within its solve's span of SlotVariableCount values (InternalInvariant).");
 
-    // SPEC 10.8, 15.3.6 (PLAN G1862): whether `region` is an open region (BoundOrigin.IsOpenStandIn: a call region or a stand-in OpenOrigin
-    // mints, its binder set there) of a call still forming: its binder (the call; a `$tryWrite`'s node) has no bound Type yet. Complete
-    // writes the call's Type after its last relation and after FixCallRegions (Binding.Calls, PropertyCalls and ValueCalls), and the
-    // pass's index walk resets it (ResetRow, Binding.Indexing), so the test is exact within a pass; an unformed call stays forming, and
-    // nothing later names its region. The one read of a call's forming state: CallRegionComplete.
-    private static bool CallRegionForming(BoundOrigin region) => region.IsOpenStandIn && HirTables.TypeOf(region.Binder!) is null;
-
     // DECISIONS BU-104 (twelfth amendment), SPEC 15.6.1: whether a declared Origin relation is a row of a call: an end is a call's
     // region, or a meet holding one. "Every relation of the call over [its region] is a body row: Binding neither judges nor drops
     // it", so the formation walk leaves it (CheckTypeOriginRelations) to the row the call's step 3 forms for the Type the call
@@ -330,14 +323,14 @@ public sealed partial class Binding
 
     // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of construction `call` for its declaring Type's own slot `index` that
     // no argument and no expected owner Type fixes (ConstructorType), keyed by the call, so that the call is its binder as for every other
-    // region of the call (CallRegionComplete, CallRegionForming, FixCallRegions); apart from the constructor's own Origin parameters'
+    // region of the call (CallRegionComplete, FixCallRegions); apart from the constructor's own Origin parameters'
     // keys (CallRegion). IsCallRegion holds; IsSlotRegion and IsSlotVariable do not.
     private BoundOrigin ConstructionRegion(InvocationKoto call, int index) => this.OpenOrigin(call, ConstructionSlotKey - index);
 
     // SPEC 15.3.6, 15.4.4, 15.6.4 (R1-a; Binding.LocalRegions' RegionBounded reads it): whether a call's region has every bound its
     // candidate reads, so that the candidate has an answer before the body is bound: its binder node is bound and its bound Type names the
     // region only at covariant positions (OccurrenceVariance), and the region has no recorded upper bound. The binder node is the call
-    // (its result; a construction's unsupplied slot too, ConstructionRegion; bound: not CallRegionForming), or for the regions keyed
+    // (its result; a construction's unsupplied slot too, ConstructionRegion), or for the regions keyed
     // elsewhere: an interpolation's segment call (Binding.Interpolation), a function reference's use (Binding.OriginInference); the
     // composition of variances keeps each safe: a callee's Function Type composes its result covariantly and its inputs contravariantly, and
     // a region its node's Type does not name is Unused, not complete. Such a region is no destination: a later use relates it as the longer
@@ -349,8 +342,11 @@ public sealed partial class Binding
     // the existence walks HasLocalRegion and HasRegionBounds): a nested query has its own frame (Binding.TypeMemo's invariant), so the
     // nesting changes no answer; no memo (the window's RP8 Bind reading decides whether one is needed).
     private bool CallRegionComplete(BoundOrigin region)
-        => IsCallRegion(region) && !CallRegionForming(region) && !this.HasRecordedBound(region) &&
-            this.OccurrenceVariance(HirTables.TypeOf(region.Binder!)!, region, null, this) == OriginVariance.Covariant;
+    {
+        var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
+        return IsCallRegion(region) && result is not null && !this.HasRecordedBound(region) &&
+            this.OccurrenceVariance(result, region, null, this) == OriginVariance.Covariant;
+    }
 
     // SPEC 15.8.2, 15.6.4, 15.3.6 (B1; DECISIONS BU-104): a value call's instance of its callee Closure's call result atom, the per-call
     // result Origin P8 publishes where a source was left out: a region of the calling body that only the call's result names, so with no

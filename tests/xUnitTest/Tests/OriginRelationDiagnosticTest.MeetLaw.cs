@@ -60,8 +60,8 @@ public partial class OriginRelationDiagnosticTest
 
     // PLAN G1862 (SPEC 15.3.6, 15.6.5): an enclosing call region with an upper bound recorded at its call is fixed there (FixedBy, Call),
     // no call region still forming, so a Closure's chain over it is judged in the Closure as its own record: hole9's inner call needs
-    // `a outlives static`, which no premise derives, Unknown at the inner call's argument (artifacts/units/g1862/out-r/census-labels.md), also in a second
-    // callee (hole9_mk2) and through a Tuple (hole9_tuple); MirOriginsTest's Hole9 row is the same program at A5's layer.
+    // `a outlives static`, which no premise derives, Unknown at the inner call's argument (artifacts/units/g1862/out-r/census-labels.md),
+    // also in a second callee (hole9_mk2) and through a Tuple (hole9_tuple); MirOriginsTest's Hole9 row is the same program at A5's layer.
     [Theory]
     [InlineData("hole9", MirOriginsTest.Hole9, "UnprovenOriginRelation@5:259")]
     [InlineData("hole9_mk2", "func mk(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc mk2(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk(if c => .None else => .None, if c => .None else => .None, if c => .None else => .None, sr, sr, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk2(if c2 => .None else => .None, if c2 => .None else => .None, if c2 => .None else => .None, s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0))\n", "UnprovenOriginRelation@6:260")]
