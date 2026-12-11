@@ -125,7 +125,7 @@ public sealed partial class Binding
             return true;
         }
 
-        var written = syntax.BoundType ?? this.BindType(syntax, this.scopes[declaration]);
+        var written = HirTables.TypeOf(syntax) ?? this.BindType(syntax, this.scopes[declaration]);
         if (written is null || this.StoredType(written, this.SelfType(type)) is not { Symbol: { } parent } baseType)
         {
             this.CompleteQuery(type, DeclQueryKind.InheritedConformances);
@@ -347,8 +347,8 @@ public sealed partial class Binding
                     {
                         // Object receiver projection is a separate implementation limit of the conformance, as OCC-X is
                         // (UnsupportedProof), not evidence of a Self mismatch.
-                        var receiver = requirement.BoundSymbol!.ReceiverIndex;
-                        if (matches == ConstraintProof.Refuted && receiver >= 0 && requirement.Parameters[receiver].Type.BoundType?.Semantics is SemanticsKind.ObjRef or SemanticsKind.ObjUniq)
+                        var receiver = HirTables.Symbol(requirement)!.ReceiverIndex;
+                        if (matches == ConstraintProof.Refuted && receiver >= 0 && HirTables.TypeOf(requirement.Parameters[receiver].Type)?.Semantics is SemanticsKind.ObjRef or SemanticsKind.ObjUniq)
                         {
                             path.Unsupported = true;
                             continue;
