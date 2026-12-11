@@ -46,7 +46,7 @@ namespace Kimi.Compiler;
 // cases it exists in (R1), and Sources each source's minimal Conditions; RegionValue(origin, cases) reads a request's cases (LowerEnds).
 // An outlives cycle is one variable only in the cases whose bounds close it (RS-F1a, PLAN G1904): a case request's upper entries are those
 // of the members on the reader's cycle of that case's bounds (CaseMembers), a member off it read in turn where its bound holds
-// (UpperEntries), so no value names a member of its own outlives variable at any case; LowerEnds, NamesWaiting, C2, Bounded and the
+// (UpperEntries), so no upper entry names a member of its own outlives variable at any case; LowerEnds, NamesWaiting, C2, Bounded and the
 // reading-cycle sets read the joined cycles. RS-4a's outlives variables per case replace this reading.
 // ValueIn reads RegionValue's result, completed in RegionValue's returns
 // (ResolveReceiver(CompletedOrigin(x))), and a deferred result slot's atom (R7-O2 O2-F) that Final has not proven as a reading with no
