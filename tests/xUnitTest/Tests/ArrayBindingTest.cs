@@ -145,6 +145,25 @@ public class ArrayBindingTest
     [InlineData("func k(c: bool) -> i32\n    let y = if c => [] else => []\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd []; UnresolvedBinding_Kd []")]
     [InlineData("func k(c: bool) -> i32\n    let y = if c => [:] else => [:]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd [:]; UnresolvedBinding_Kd [:]")]
     [InlineData("func k(c: bool, x: i64) -> i32\n    let y = if c => ([], x) else => ([], x)\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd []; UnresolvedBinding_Kd []")]
+    // PLAN G1937 (SPEC 14.9.2 step 2, 4.3.1 Places, 23.1.2): a root join whose formation found a cause rests on it before it binds its
+    // waited sources, so a source that supplies no Type (`[[]]`, `[]`, through a held join or under a fill) rests too: the failed
+    // name's record alone, and an independent failure in a held join keeps its own.
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => [[]] else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [] else => [[]]) else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [[]] else => [missing]) else => [[]]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = [2 of (if c => [[]] else => [missing])]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [] else => [other]) else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd other; UnresolvedBinding_Kd missing")]
+    // F's review C1, C2 (SPEC 23.1.2): under a failed root (Dependent or Conflict) a source holding a part that awaits its call (an
+    // anonymous function at a place another part types) is bound with no Type, so the name in its body keeps its record.
+    [InlineData("func k(c: bool, g: (i32) -> i32) -> i32\n    let r = if c => ([[]], func (v) => other) else => ([missing], g)\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd [[]]; UnresolvedBinding_Kd v; UnresolvedBinding_Kd other; UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool, g: (i32) -> i32) -> i32\n    let r = if c => ([[]], func (v) => other) else => ([true], g)\n    return 0\nlet done = 0\n", "TypeMismatch_Kd if c => ([[]], func (v) => other) else => ([true], g); UnresolvedBinding_Kd [[]]; UnresolvedBinding_Kd v; UnresolvedBinding_Kd other")]
+    [InlineData("func k(c: bool, g: (i32) -> i32) -> i32\n    let r = [\"k\": (if c => ([[]], func (v) => other) else => ([missing], g@move))]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd [[]]; UnresolvedBinding_Kd v; UnresolvedBinding_Kd other; UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool, b: i32, g: (i32) -> i32) -> i32\n    let r = if c => ([[]], func (v) => v) else => ([[b]], g@move)\n    return 0\nlet done = 0\n", "")]
+    // F's re-review N1: a failed collecting literal root (a name, a conflict) binds such a source with no Type too (RootType), so a call
+    // at a place another part types reports its own unbound T.
+    [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([missing], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "PrerequisiteUnavailable_Kd let r = [([[]], keep([])), ([missing], [b])]; UnresolvedBinding_Kd [[]]; UnboundTypeArgument_Kd keep([]); UnresolvedBinding_Kd missing")]
+    [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([true], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "TypeMismatch_Kd [([[]], keep([])), ([true], [b])]; UnresolvedBinding_Kd [[]]; UnboundTypeArgument_Kd keep([])")]
+    [InlineData("func k(b: i32) -> i32\n    let r = [([[]], keep([])), ([[b]], [b])]\n    return 0\nfunc keep<T>(v: T) -> T => v@move\nlet done = 0\n", "")]
     [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [(if c => [] else => []), [a]]\n    return 0\nlet done = 0\n", "")]
     [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [(if c => [] else => []), [1]]\n    return 0\nlet done = 0\n", "")]
     [InlineData("func k(c: bool, a: i64) -> i32\n    let x = [(if c => (a, []) else => (a, [])), (a, [a])]\n    return 0\nlet done = 0\n", "")]
