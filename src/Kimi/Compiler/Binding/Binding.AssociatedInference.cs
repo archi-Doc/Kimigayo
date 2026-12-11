@@ -231,7 +231,7 @@ public sealed partial class Binding
     {
         for (var i = 0; this.specificationLinks is { } links && i < links.Count; i++)
         {
-            if (this.FirstRest(links[i]) is IsKoto { BindingFailure: BindingFailure.None, BindingState: not BindingState.Invalid, Right: { BindingState: not BindingState.Resolved } specified })
+            if (this.FirstRest(links[i]) is IsKoto { BindingFailure: BindingFailure.None } clause && HirTables.State(clause) != BindingState.Invalid && clause.Right is { } specified && HirTables.State(specified) != BindingState.Resolved)
             {
                 this.Rest(links[i], RestRole.Part, specified);
             }

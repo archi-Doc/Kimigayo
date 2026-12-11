@@ -354,7 +354,7 @@ public sealed partial class Binding
             BindingSymbol domain;
             switch (owner)
             {
-                case FunctionKoto { IsGenerated: false, IsAnonymous: false, BoundSymbol: { Scope.Owner: DeclarationContainerKoto } symbol } function:
+                case FunctionKoto { IsGenerated: false, IsAnonymous: false } function when HirTables.Symbol(function) is { Scope.Owner: DeclarationContainerKoto } symbol:
                     clauses = function.TypeConstraints;
                     domain = function.IsRequirement ? HirTables.Symbol(symbol.Scope.Owner)! : symbol;
                     break;
@@ -465,12 +465,12 @@ public sealed partial class Binding
                 }
             }
 
-            if (this.nodes[i] is DeclarationContainerKoto { BoundSymbol: { } domain } container && container is StructKoto or EnumKoto)
+            if (this.nodes[i] is DeclarationContainerKoto container && HirTables.Symbol(container) is { } domain && container is StructKoto or EnumKoto)
             {
                 this.ValidateClauseExposure(container, domain);
             }
 
-            if (this.nodes[i] is not FunctionKoto { IsGenerated: false, IsAnonymous: false, BoundSymbol: { Scope.Owner: DeclarationContainerKoto } symbol } function)
+            if (this.nodes[i] is not FunctionKoto { IsGenerated: false, IsAnonymous: false } function || HirTables.Symbol(function) is not { Scope.Owner: DeclarationContainerKoto } symbol)
             {
                 continue;
             }
@@ -504,7 +504,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
             var use = this.projectionUses[i];
-            if (FunctionSignatureOwner(use.Use) is not { BoundSymbol: { } symbol } function)
+            if (FunctionSignatureOwner(use.Use) is not { } function || HirTables.Symbol(function) is not { } symbol)
             {
                 continue;
             }

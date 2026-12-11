@@ -315,7 +315,7 @@ public sealed partial class Binding
 
         for (var m = 0; m < contract.Members.Count; m++)
         {
-            if (contract.Members[m] is FunctionKoto { IsRequirement: true, BoundSymbol: { } requirement } function)
+            if (contract.Members[m] is FunctionKoto { IsRequirement: true } function && HirTables.Symbol(function) is { } requirement)
             {
                 for (var e = 0; e < function.EffectBounds.Count; e++)
                 {

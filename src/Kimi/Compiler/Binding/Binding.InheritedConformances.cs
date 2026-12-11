@@ -40,7 +40,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is StructKoto { BoundSymbol: { } symbol })
+            if (this.nodes[i] is StructKoto structure && HirTables.Symbol(structure) is { } symbol)
             {
                 _ = this.InheritedConformances(symbol);
             }

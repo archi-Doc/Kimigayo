@@ -317,7 +317,7 @@ public sealed partial class Binding
         // SPEC 8.4.2: a Contract's same-name requirements, including those inherited by refinement, share one receiver shape.
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is not ContractKoto { BoundSymbol.Contract: { } shape } contract)
+            if (this.nodes[n] is not ContractKoto contract || HirTables.Symbol(contract) is not { Contract: { } shape })
             {
                 continue;
             }

@@ -260,7 +260,7 @@ public sealed partial class Binding
         {
             var header = HirTables.Symbol(node) is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } declared && ReferenceEquals(declared.Declaration, node);
             if ((header && this.QueryState(HirTables.Symbol(node)!, DeclQueryKind.Signature) != DeclState.Done) ||
-                (node is StructKoto { BoundSymbol: { } structure } && this.QueryState(structure, DeclQueryKind.InheritedConformances) != DeclState.Done))
+                (node is StructKoto && HirTables.Symbol(node) is { } structure && this.QueryState(structure, DeclQueryKind.InheritedConformances) != DeclState.Done))
             {
                 return HirTables.Symbol(node);
             }
