@@ -49,7 +49,7 @@ namespace Kimi.Compiler;
 //   structure; a conformance's instance in the conforming Type's terms, the required side in the scope's), which the Contract
 //   judge's paths and the Callable judge's signature read before they refute (PLAN G866); whether a projection is identical with a
 //   Type in which an Origin does not occur (ClassOmits, SPEC 15.3.5's second case: class membership with the family's formal Origins
-//   replaced, never ClassForm's representative; a final class not One answers its state), which OriginRequirements' evaluation reads.
+//   replaced, never ClassForm's representative; a final class not One answers its state), which OriginRequirements' evaluation reads (from I2; until then its tests).
 // - Invariants: the classes are a function of the premise set and the seeds and, in an inference's view, RS and the held agreements
 //   read under the request's hold (union by the smaller index, states from the round that
 //   joins nothing; a node a binding ground adds records its least derivation, Derive, so the closure limit reads no premise or round
