@@ -80,7 +80,7 @@ public sealed partial class Binding
                 this.BindType(syntax, scope);
             }
 
-            evaluation.ExplicitTypes[i] = evaluation.ExplicitLengths[i] is null ? syntax.BoundType : null;
+            evaluation.ExplicitTypes[i] = evaluation.ExplicitLengths[i] is null ? HirTables.TypeOf(syntax) : null;
         }
 
         return true;
@@ -111,16 +111,15 @@ public sealed partial class Binding
             callee = generic.Identifier;
         }
 
-        // Where a callee no lookup selected recorded its failure (FailUnselected's `recorded`): the lookup's or Member's.
-        // Transitional, R7-E5 c2-call (E5-4, E5-5 R2-B4): a callee no lookup selects (BaseReference, InferredCase, BindNode) passes itself,
-        // which keeps dev's Fail; nothing is recorded at the callee of (x)(1) or (1)(2), whose only record that Fail is, until c2-call
-        // passes each branch's own recorded value (NotCallable at the call: F's open issue).
-        Koto? recorded = callee;
+        // Where a callee no lookup selected recorded its failure (FailUnselected's `recorded`, DECISIONS R7-M231): the lookup's or
+        // Member's statement, or for a callee bound as a value (BaseReference, InferredCase, BindNode) its bind's outcome (ValueRecorded).
+        Koto? recorded;
         BindingSymbol? group;
         if (callee is BaseReferenceKoto baseReference)
         {
             this.BindNode(baseReference, scope);
             group = null;
+            recorded = this.ValueRecorded(callee);
         }
         else if (callee is IdentifierNameKoto name)
         {
@@ -138,14 +137,16 @@ public sealed partial class Binding
         else if (callee is SyntaxFormKoto { Akind: KotoKind.InferredCase } inferred)
         {
             group = this.InferredCase(inferred, scope, expected);
+            recorded = this.ValueRecorded(callee);
         }
         else
         {
             this.BindNode(callee, scope);
-            group = callee.BoundSymbol;
+            group = HirTables.Symbol(callee);
+            recorded = this.ValueRecorded(callee); // the `(f)(1)` sub-arm's Member (below) replaces it with the member's own
             var inner = KotoHelper.UnwrapParentheses(callee);
             var named = inner is GenericsKoto { Identifier: var identifier } ? identifier : inner;
-            if (callee is ParenthesizedKoto && named is IdentifierNameKoto or MemberAccessKoto && named.BoundSymbol is { Kind: BindingSymbolKind.Function } function)
+            if (callee is ParenthesizedKoto && named is IdentifierNameKoto or MemberAccessKoto && HirTables.Symbol(named) is { Kind: BindingSymbolKind.Function } function)
             {
                 // SPEC 12.5.2: parentheses stay part of a referenced function name, so `(f)(1)` is the call `f(1)`; a member is
                 // selected again as a callee, with its receiver.
@@ -171,7 +172,7 @@ public sealed partial class Binding
         IdentityClasses? read = null; // the callable rows' reading (TryCallable), which a not-callable record reads (ReadIdentityLimit)
         if (callee is InvocationKoto || group?.Kind != BindingSymbolKind.Function)
         {
-            var callableType = callee is InvocationKoto || group is null ? callee.BoundType : this.BindReference(callee, group, scope);
+            var callableType = callee is InvocationKoto || group is null ? HirTables.TypeOf(callee) : this.BindReference(callee, group, scope);
             var several = false;
             BoundType signature = null!;
             var receiverKind = SemanticsKind.Owner;
@@ -186,7 +187,7 @@ public sealed partial class Binding
 
             if (callable)
             {
-                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind);
+                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected);
             }
 
             if (several)
@@ -215,15 +216,7 @@ public sealed partial class Binding
 
         if (group is null)
         {
-            if (this.ReportUnavailableQualifier(callee, scope) is { } qualifier)
-            {
-                this.CompleteDependent(callee, qualifier);
-            }
-            else if (!this.ReadIdentityLimit(callee, scope, this.RequirementRead(callee)))
-            {
-                this.FailUnselected(callee, callee.BindingFailure == BindingFailure.Ambiguous ? BindingFailure.Ambiguous : this.MissingFailure(callee, BindingFailure.MissingName), recorded);
-            }
-
+            this.FailMissing(callee, scope, BindingFailure.MissingName, this.RequirementRead(callee), recorded);
             return Complete(call, null);
         }
 
@@ -238,6 +231,12 @@ public sealed partial class Binding
 
         return this.SelectFromGroup(call, callee, generic, this.CallTargetOf(callee, group), candidates, unknownArgument, scope, expected);
     }
+
+    // SPEC 23.1.2 (DECISIONS R7-M231's `recorded`, R7-M240's c2-call line): what a callee bound as a value recorded, by its bind's
+    // outcome: none when it resolved (`(x)(1)`: its failure is its own, which FailUnselected records at the callee with dev's code until
+    // PLAN G1537's NotCallable at the call), else the callee (its own failure, or a rest: the Transitional half).
+    [Transitional("R7", Reason = "A callee that only rests (a rest and no failure, `(missing)(1)`) passes itself, which keeps dev's fact-less Fail at it, until R7-E5 b2-sel rests the call on the callee (Rest(call, callee); E5-6 R3-B2, C4-7).")]
+    private Koto? ValueRecorded(Koto callee) => this.RecordedState(callee) == BindingState.Resolved ? null : callee;
 
     // The pipeline from SV (NamedCandidates) for a call whose target and group are fixed: a written callee's (BindCallCore's arms) or a
     // pin's. Its target's Symbol is the group's head (non-null: a written call returned at a null group, a pinned one at a null pin Symbol, above).
@@ -260,8 +259,8 @@ public sealed partial class Binding
         // A written callee's publication; a pinned call has none (DECISIONS R7-M210).
         if (callee is { } written)
         {
-            written.BoundSymbol = group;
-            written.BindingState = ResolvedState(written.BindingState);
+            HirTables.WriteSymbol(written, group);
+            HirTables.WriteState(written, ResolvedState(HirTables.State(written)));
             if (this.GatheredGroupFails(written, candidates))
             {
                 this.candidateScratch.Return(evaluated, clearArray: true); // NamedCandidates' rows; RentEvaluation rented nothing yet
@@ -297,8 +296,7 @@ public sealed partial class Binding
             {
                 // A candidate in a failed declaration cannot be judged, nor one whose Constraint fails on a conformance resting on a failed
                 // associated specification or limited by OCC-X, so the selection rests on that failure (SPEC 23.1.2).
-                return (evaluation.InvalidDeclaration ?? this.TakeFailedCause().Use) is { } cause ? this.CompleteDependent(call, cause)
-                    : this.Record(call, BindingFailure.InvalidConstraint, []);
+                return this.RestSelection(call, this.SelectionCause(evaluation));
             }
 
             if (!this.CheckCallShapeContracts(in evaluation, shape.Generics))
@@ -426,6 +424,22 @@ public sealed partial class Binding
             return false;
         }
 
+        // SPEC 8.3.3 Limits, 23.1.2 (RestValue): a part the selection left without an operation (Unknown, UnformedPart) at a parameter
+        // whose body form rests on a reached limit failed its fit only over that rested side: it rests on the limit's record, and the
+        // call, which reads it, rests on it.
+        var operations = evaluation.OperationsOf(winner);
+        var parameters = evaluation.MappingOf(winner);
+        for (var i = 0; i < PartCount(call); i++)
+        {
+            if (operations[i].Source is null && parameters[i] >= 0 && PartAt(call, i).Node is { } part &&
+                evaluation.Evaluated[winner].Signature.Parameter(parameters[i]) is { } parameter && this.RestedFit(call, parameter, default) is { } rest)
+            {
+                this.RestValue(part, rest);
+                this.CompleteDependent(call, part);
+                return false;
+            }
+        }
+
         if (evaluation.Evaluated[winner].State != CandidateApplicability.Waiting)
         {
             return true;
@@ -444,6 +458,7 @@ public sealed partial class Binding
         }
 
         var trial = evaluation.Evaluated[winner]; // A local copy: the row stays its first evaluation's.
+        this.failedCause = null; // The channel is clear before the re-trial's proof, so a cause it holds after it is that proof's (ICheckCause).
         this.TryCandidate(this.Solution(evaluation, winner, selected, selectedType), evaluation.Expected, waitingOperations, ref trial);
         var state = trial.State;
         if (AsSelected(state, trial.ConstraintFailure, CandidateApplicability.Applicable) == CandidateApplicability.Applicable)
@@ -451,10 +466,17 @@ public sealed partial class Binding
             return true;
         }
 
-        // SPEC 10.5: the selected candidate's argument constraints failed; a Pending outcome records no candidate (R7-M62).
+        // SPEC 10.5: the selected candidate's argument constraints failed; a Pending outcome records no candidate (R7-M62), and an Error
+        // rests on its cause (RestSelection).
         if (state == CandidateApplicability.Pending)
         {
             this.RecordSelection(call, BindingFailure.UnprovenConstraint);
+            return false;
+        }
+
+        if (state == CandidateApplicability.Error)
+        {
+            this.RestSelection(call, this.SelectionCause(evaluation));
             return false;
         }
 
@@ -574,30 +596,31 @@ public sealed partial class Binding
         }
 
         this.RequireResultPremises(selected, result, call); // SPEC 15.3.7: the callee's result premises.
+        this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         // A written callee's publication (DECISIONS R7-M210).
         if (callee is { } written)
         {
-            written.BoundSymbol = symbol;
-            written.BindingState = ResolvedState(written.BindingState);
+            HirTables.WriteSymbol(written, symbol);
+            HirTables.WriteState(written, ResolvedState(HirTables.State(written)));
             if (written is MemberAccessKoto selectedMember)
             {
-                selectedMember.Right.BoundSymbol = symbol;
+                HirTables.WriteSymbol(selectedMember.Right, symbol);
             }
         }
 
         if (evaluation.Generic is { } generic)
         {
-            generic.BoundSymbol = symbol;
-            generic.BindingState = ResolvedState(generic.BindingState);
+            HirTables.WriteSymbol(generic, symbol);
+            HirTables.WriteState(generic, ResolvedState(HirTables.State(generic)));
         }
 
         for (var wrapper = call.Method; wrapper is ParenthesizedKoto parentheses; wrapper = parentheses.Operand)
         {
-            wrapper.BoundSymbol = symbol;
-            wrapper.BindingState = ResolvedState(wrapper.BindingState);
+            HirTables.WriteSymbol(wrapper, symbol);
+            HirTables.WriteState(wrapper, ResolvedState(HirTables.State(wrapper)));
         }
 
-        call.BoundSymbol = symbol;
+        HirTables.WriteSymbol(call, symbol);
         if (selected.IsConstructor)
         {
             result = selectedType!;

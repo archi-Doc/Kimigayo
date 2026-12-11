@@ -60,9 +60,10 @@ public sealed partial class Binding
     private BindingScope NodeScope(Koto node, BindingScope fallback) => this.ScopeOf(node) ?? fallback;
 
     // The scope `current`, reached from its child `child`, gives the nodes below it (ConstraintScope): a match arm's body has its
-    // pattern's (SPEC 14.8.2), a scope's owner its own; null when it gives none.
+    // pattern's (SPEC 14.8.2), any other node the scope it binds in (ScopeOf: its own, a top-level statement its document's, SPEC
+    // 6.1.1); null when it gives none.
     private BindingScope? ScopeStop(Koto current, Koto? child)
-        => (current is MatchKoto match && child is not null ? this.ArmScope(match, child) : null) ?? this.scopes.GetValueOrDefault(current);
+        => (current is MatchKoto match && child is not null ? this.ArmScope(match, child) : null) ?? this.ScopeOf(current);
 
     private BindingSymbol Declare(Koto key, string name, BindingSymbolKind kind, Koto node, BindingScope scope)
         => this.DeclareKept(ref DeclaredSymbols.Slot(key), name, kind, node, scope);
@@ -91,7 +92,7 @@ public sealed partial class Binding
         if ((name == "_" && node.Parent is ForKoto) || (kind == BindingSymbolKind.Function && node is FunctionKoto { IsOverride: true }) ||
             node is FunctionKoto { IsImplicitConstructor: true, Parent: StructKoto { ImplicitConstructorPending: true } })
         {
-            node.BoundSymbol = symbol;
+            HirTables.WriteSymbol(node, symbol);
             return symbol;
         }
 
@@ -118,7 +119,7 @@ public sealed partial class Binding
         }
 
         table[name] = symbol;
-        node.BoundSymbol = symbol;
+        HirTables.WriteSymbol(node, symbol);
         return symbol;
     }
 

@@ -46,29 +46,33 @@ public sealed partial class Binding
             HirTables.WriteState(type, BindingState.Resolved);
         }
 
-        function.BoundSymbol ??= new(function.Name, BindingSymbolKind.Function, function, accessor.Property.Symbol.Scope);
+        if (HirTables.Symbol(function) is null)
+        {
+            HirTables.WriteSymbol(function, new BindingSymbol(function.Name, BindingSymbolKind.Function, function, accessor.Property.Symbol.Scope));
+        }
+
         HirTables.WriteAccessor(function, accessor);
-        function.BoundSymbol.Type = accessor.Result;
-        function.BoundSymbol.ReceiverIndex = accessor.Receiver is null ? -1 : 0;
+        HirTables.Symbol(function)!.Type = accessor.Result;
+        HirTables.Symbol(function)!.ReceiverIndex = accessor.Receiver is null ? -1 : 0;
         function.IsRequirement = accessor.Property.Declaration.IsContractRequirement;
-        function.BindingState = BindingState.Resolved;
+        HirTables.WriteState(function, BindingState.Resolved);
         return function;
     }
 
     internal InvocationKoto? PropertyCall(Koto node, PropertyAccessorKind kind)
     {
         node = KotoHelper.UnwrapParentheses(node);
-        if (node.BindingState != BindingState.Resolved || node.BoundSymbol?.Property is not { } property)
+        if (HirTables.State(node) != BindingState.Resolved || HirTables.Symbol(node)?.Property is not { } property)
         {
             return null;
         }
 
         return !StorageAccess(node, kind == PropertyAccessorKind.Get ? property.Getter : property.Setter) &&
-            this.propertyCalls.GetValueOrDefault((node, kind)) is { BindingState: BindingState.Resolved } call ? call : null;
+            this.propertyCalls.GetValueOrDefault((node, kind)) is { } call && HirTables.State(call) == BindingState.Resolved ? call : null;
     }
 
     internal MemberAccessKoto? StorageProjection(Koto node)
-        => node.BoundSymbol?.Kind == BindingSymbolKind.Storage && this.storageProjections.GetValueOrDefault(node) is { BindingState: BindingState.Resolved } projection ? projection : null;
+        => HirTables.Symbol(node)?.Kind == BindingSymbolKind.Storage && this.storageProjections.GetValueOrDefault(node) is { } projection && HirTables.State(projection) == BindingState.Resolved ? projection : null;
 
     // SPEC 6.3.4, 11.2, 11.7: whether an accessor is the storage at a node, no call: a constructor's own Field (its first placement writes
     // the storage, a custom setter included) or a standard accessor. Read per accessor by PropertyCall (its guard), the access binding
@@ -100,7 +104,7 @@ public sealed partial class Binding
     // their own (D-827).
     private static bool IsGetterResult(Koto node)
         => KotoHelper.UnwrapParentheses(node) is var place && (place is not MemberAccessKoto access || !HirTables.IsDirectStorage(access)) &&
-            place.BoundSymbol?.Property is { Getter.IsStandard: false } property && !(property.Setter.IsStandard && IsWriteTarget(place, out _));
+            HirTables.Symbol(place)?.Property is { Getter.IsStandard: false } property && !(property.Setter.IsStandard && IsWriteTarget(place, out _));
 
     // PLAN G949 S1-e: every library accessor with a body gets its executing function, numbered, by the last declaration step, after the
     // headers gave its Types: the set the MIR builder executes (MirBuilder.Module), so no later phase numbers a library node (c17).
@@ -110,7 +114,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.nodes.Count; i++)
         {
             if (this.nodes[i] is PropertyAccessorKoto { Body: not null } syntax && ReferenceEquals(syntax.CodeContext?.Kotonoha, library) &&
-                syntax.BoundSymbol?.Kind == BindingSymbolKind.PropertyAccessor)
+                HirTables.Symbol(syntax)?.Kind == BindingSymbolKind.PropertyAccessor)
             {
                 this.AccessorFunction(Accessor(syntax));
             }
@@ -123,14 +127,14 @@ public sealed partial class Binding
         while (node is BinaryKoto projection && (projection is MemberAccessKoto || this.IsSyntax(projection)))
         {
             node = KotoHelper.UnwrapParentheses(projection.Left);
-            if (node.BoundType?.Semantics != SemanticsKind.Owner)
+            if (HirTables.TypeOf(node)?.Semantics != SemanticsKind.Owner)
             {
                 break; // A reference reaches a separate referent with its own authority.
             }
 
-            if (node.BoundSymbol?.Property is { } parent &&
+            if (HirTables.Symbol(node)?.Property is { } parent &&
                 (!parent.Getter.IsStandard || !parent.Setter.IsStandard ||
-                    !this.Accessible(parent.Symbol, scope, parent.Setter.Access, (node as MemberAccessKoto)?.Left.BoundType)))
+                    !this.Accessible(parent.Symbol, scope, parent.Setter.Access, node is MemberAccessKoto accessed ? HirTables.TypeOf(accessed.Left) : null)))
             {
                 return false;
             }
@@ -149,7 +153,7 @@ public sealed partial class Binding
     // qualified form is the later phases' limit).
     private BoundType? BindPropertyUpdate(Koto target, BindingScope scope)
     {
-        var property = target.BoundSymbol!.Property!;
+        var property = HirTables.Symbol(target)!.Property!;
         var stored = this.MemberRead(target, property.Symbol, scope);
         var result = StorageAccess(target, property.Getter) ? stored : this.AccessorUseType(target, property.Getter);
         var destination = StorageAccess(target, property.Setter) ? stored : this.AccessorUseType(target, property.Setter);
@@ -164,7 +168,7 @@ public sealed partial class Binding
         }
 
         this.propertyUpdateInputs[node] = destination;
-        var owner = node.Left.BoundType!;
+        var owner = HirTables.TypeOf(node.Left)!;
         var referent = this.LayerBelow(owner, scope) ?? owner;
         var type = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [referent], origin: this.PlaceOrigin(node.Left));
         // SPEC 13.7.2, 11.3.1: the storage write's receiver; a denied one is the stored destination's (CheckDestination).
@@ -188,7 +192,7 @@ public sealed partial class Binding
     // SPEC 13.7.1: the Type a custom accessor's bound call gives its use at `node`: a `set`'s value input (the destination Type), a
     // `get`'s result (the read Type).
     private BoundType? AccessorUseType(Koto node, BoundAccessor accessor)
-        => accessor.Kind != PropertyAccessorKind.Set ? this.propertyCalls[(node, accessor.Kind)].BoundType
+        => accessor.Kind != PropertyAccessorKind.Set ? HirTables.TypeOf(this.propertyCalls[(node, accessor.Kind)])
             : this.propertyCalls.GetValueOrDefault((node, accessor.Kind)) is { } setter && this.CallOf(setter) is { ArgumentOperations.Length: > 0 } call
                 ? call.ArgumentOperations[0].ParameterType : null;
 
@@ -207,9 +211,9 @@ public sealed partial class Binding
             this.storageProjections.Add(node, projection);
         }
 
-        projection.Left.BoundSymbol = self;
+        HirTables.WriteSymbol(projection.Left, self);
         Complete(projection.Left, self.Type);
-        projection.BoundSymbol = accessor.Property.Symbol;
+        HirTables.WriteSymbol(projection, accessor.Property.Symbol);
         Complete(projection, accessor.Property.Type);
     }
 
@@ -254,7 +258,7 @@ public sealed partial class Binding
                 (accessor.Input is not null && inputType is null) || inputType is { CarriesAnyOrigin: true } ||
                 receiverUnsupported)
             {
-                if (!(receiverUnsupported && receiver?.BoundType is { } shapedActual && this.ReceiverRestsOnAccessorShape(node, accessor, receiver, shapedActual, declaringType, null, scope, false)))
+                if (!(receiverUnsupported && receiver is not null && HirTables.TypeOf(receiver) is { } shapedActual && this.ReceiverRestsOnAccessorShape(node, accessor, receiver, shapedActual, declaringType, null, scope, false)))
                 {
                     this.Fail(node, BindingFailure.Unsupported, true);
                 }
@@ -265,7 +269,7 @@ public sealed partial class Binding
             BoundArgumentOperation receiverOperation = default;
             if (accessor.Receiver is { } declaredReceiver && Signature(declaredReceiver) is { } required)
             {
-                if (receiver?.BoundType is not { } actual)
+                if (receiver is null || HirTables.TypeOf(receiver) is not { } actual)
                 {
                     this.FailWrite(node, node);
                     return false;
@@ -327,7 +331,7 @@ public sealed partial class Binding
             }
 
             var function = this.AccessorFunction(accessor);
-            call.Method!.BoundSymbol = function.BoundSymbol; // The accessor call's own name (above).
+            HirTables.WriteSymbol(call.Method!, HirTables.Symbol(function)); // The accessor call's own name (above).
             Complete(call.Method!, null);
             var length = call.ArgumentNodes.Count + (evaluated ? 1 : 0); // The written operands and an update's prepared value (no node).
             var operations = this.argumentOperationScratch.Rent(length + 1);
@@ -377,7 +381,7 @@ public sealed partial class Binding
                 result = this.SubstituteStoredOrigins(result, accessor.Binder, origins.AsSpan(0, originCount), inputs.AsSpan(0, inputCount));
 
                 var plan = HirTables.CallStorage(call)!;
-                plan.Set(this, function.BoundSymbol!, result, null, mapping[..count], [], conformingType: requirement?.Self, declaringType: requirement is { } r ? this.ContractReferenceType(r.PropertyContracts[0]) : declaringType, origins: origins.AsSpan(0, originCount), inputOrigins: inputs.AsSpan(0, inputCount), operations: operations.AsSpan(0, count));
+                plan.Set(this, HirTables.Symbol(function)!, result, null, mapping[..count], [], conformingType: requirement?.Self, declaringType: requirement is { } r ? this.ContractReferenceType(r.PropertyContracts[0]) : declaringType, origins: origins.AsSpan(0, originCount), inputOrigins: inputs.AsSpan(0, inputCount), operations: operations.AsSpan(0, count));
                 plan.RequirementContract = requirement?.PropertyContracts[0];
                 // A written value and the receiver are typed parts: Evidence rows at their operations' parameter Types. An update's computed
                 // value (Prepared 0) is no part: the update fits it to the destination (FitsUpdateResult), so the call judges the parts after it.
@@ -395,6 +399,7 @@ public sealed partial class Binding
                 };
                 this.JudgeSelectedCall(call, solution, operations.AsSpan(judged, count + 1 - judged), []);
                 this.RequireResultPremises(function, result, call); // SPEC 15.6.1, 15.6.4 step 3: the getter's result premises.
+                this.FixCallRegions(call, result, declaringType, operations.AsSpan(0, count), []);
                 this.AddSynthesizedCall(node, call); // SPEC 11.3, 15.6.4 step 3: its Types' formation, judged as every call's, at the use (Check).
                 Complete(call, result);
                 return true;

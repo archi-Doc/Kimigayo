@@ -137,9 +137,11 @@ public sealed partial class Binding
 
         void ShowForm(BoundType current, bool underBorrow)
         {
-            if (current is { Kind: BoundTypeKind.Open, Components: [var formed] })
+            if (current is { Kind: BoundTypeKind.Open or BoundTypeKind.RestedProjection, Components: [var formed] })
             {
-                Show(formed, underBorrow); // DECISIONS BU-240: a position a split binding decides shows the canonical case's Type.
+                // DECISIONS BU-240: a position a split binding decides shows the canonical case's Type; a rested projection shows its
+                // projection as written (SPEC 8.2.3; the owner's O-690 (a)).
+                Show(formed, underBorrow);
                 return;
             }
 
@@ -346,7 +348,7 @@ public sealed partial class Binding
             using var guard = budget?.Enter();
             budget?.Charge(symbol.Name.Length);
             // Equal call signatures and short names do not identify equal Item Types. Keep the declaring containers.
-            if (symbol.Scope.Owner.BoundSymbol is { Name.Length: > 0 } owner && !ReferenceEquals(owner, symbol) &&
+            if (HirTables.Symbol(symbol.Scope.Owner) is { Name.Length: > 0 } owner && !ReferenceEquals(owner, symbol) &&
                 owner.Kind is BindingSymbolKind.Container or BindingSymbolKind.Type or BindingSymbolKind.Function)
             {
                 AppendDeclaration(owner);

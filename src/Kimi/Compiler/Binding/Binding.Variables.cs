@@ -65,10 +65,12 @@ public sealed partial class Binding
         // stays the header's and it is not completed, while its parts are still bound (the initializer, the literal bodies its header left
         // and the accessor bodies), so their independent records stay visible.
         var rests = false;
+        var signaturesWait = false;
         if (symbol.Property is not null)
         {
             this.BindHeader(symbol);
             rests = this.QueryRecord(symbol, DeclQueryKind.Signature) is not null;
+            signaturesWait = SignaturesWaitForType(symbol.Property); // The header left them to the publication below.
             this.CheckCaseBound(variable);
         }
 
@@ -89,7 +91,7 @@ public sealed partial class Binding
         {
             this.BindOriginSetTypes(originDeclaration, scope);
             this.CompleteOriginDeclaration(originDeclaration);
-            declared = variable.TypeKoto?.BoundType ?? declared;
+            declared = (variable.TypeKoto is { } written ? HirTables.TypeOf(written) : null) ?? declared;
         }
 
         if (declared is not null)
@@ -170,7 +172,7 @@ public sealed partial class Binding
 
         // An unavailable written Type cannot be replaced by the initializer's Type.
         symbol.Type = variable.TypeKoto is null && !rests ? declared ?? inferred : declared;
-        variable.NameKoto.BoundSymbol = symbol;
+        HirTables.WriteSymbol(variable.NameKoto, symbol);
         Complete(variable.NameKoto, symbol.Type);
         if (variable is PropertyKoto property)
         {
@@ -180,6 +182,11 @@ public sealed partial class Binding
             var consultation = this.SuspendConsultation();
             try
             {
+                if (signaturesWait)
+                {
+                    this.BindAccessorSignatures(symbol.Property!);
+                }
+
                 this.BindLeftBodies(symbol.Property!);
                 for (var i = 0; i < property.Accessors.Count; i++)
                 {

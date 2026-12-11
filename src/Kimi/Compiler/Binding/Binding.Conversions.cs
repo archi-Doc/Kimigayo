@@ -15,7 +15,7 @@ public sealed partial class Binding
 
     internal bool ResultNeverEvidence(Koto source)
     {
-        if (source.BoundType is { } known)
+        if (HirTables.TypeOf(source) is { } known)
         {
             return ReferenceEquals(known, BoundType.Never);
         }
@@ -38,11 +38,6 @@ public sealed partial class Binding
 
         return ReferenceEquals(this.ResultEvidence(source, scope), BoundType.Never);
     }
-
-    // A Kimi position or range Type other than an integer (SPEC 4.6.1, 4.6.2).
-    private static bool IsPositionOrRangeType(BoundType type)
-        => type.Symbol?.LibraryDeclaration is KimiDeclarationId.FromEnd or KimiDeclarationId.Start or KimiDeclarationId.End or KimiDeclarationId.Range or
-            KimiDeclarationId.ClosedRange or KimiDeclarationId.ResolvedRange;
 
     // SPEC 13.5: a bare Semantics name or operation directly after @ completes the operation. A grouped target is a Type,
     // so a grouped bare name such as (ref) is bound, and rejected, as a Type; grouping stays transparent for complete targets.
@@ -79,6 +74,14 @@ public sealed partial class Binding
     private static string? TargetOperation(Koto syntax)
         => syntax is TypeSemanticsKoto { Type: null, HasOrigin: false } bare && (bare.Identifier is Constants.MoveOperation or Constants.CopyOperation or
             Constants.FollowOperation || SemanticsMaskHelper.TryParse(bare.Identifier, out SemanticsKind _)) ? bare.Identifier : null;
+
+    // SPEC 13.5.1, 13.5.4, F.9.4 (R9-M39): the Type syntax a conversion's target writes. An operation target `wrap<...>` or `bits<...>`
+    // holds its word and its Type arguments as written (a GenericsKoto, never a Type use): it writes its one argument U, or no Type for
+    // another number, the operation's own failure. Any other target writes itself. BindConversion's operation arm and IndependentTargetType
+    // read it, so no binder binds an operation's word or list as a Type.
+    private static Koto? WrittenTarget(ConversionKoto conversion)
+        => conversion.Right is not TypeSemanticsKoto { ConversionOperation: not null, Type: GenericsKoto written } ? conversion.Right
+            : written.TypeArguments is [var argument] ? argument : null;
 
     // SPEC 13.5.1, 15.4.2 (From the operand): the conversions whose target's omitted Origins NamesOperand's table takes from the operand:
     // every target but an object form's (`obj`, `rc`, `arc`, `objref`, `objuniq`; 13.6.2's payload and View Target rows are not in the
@@ -265,7 +268,7 @@ public sealed partial class Binding
         foreach (var assignment in this.Cases(conversion))
         {
             var complete = this.CaseType(target, assignment);
-            if (ExplicitAdaptationPlan.Select(this, this.CaseType(source, assignment), complete) == ConversionBinding.None)
+            if (ExplicitAdaptationPlan.Select(this, this.CaseType(source, assignment), complete, out _) == ConversionBinding.None)
             {
                 return false;
             }
@@ -335,21 +338,21 @@ public sealed partial class Binding
         var source = KotoHelper.UnwrapParentheses(conversion.Left);
         while (!IsGetterResult(source))
         {
-            if (source.BoundSymbol?.Property is { Declaration.DeclarationKind: PropertyDeclarationKind.Var } property)
+            if (HirTables.Symbol(source)?.Property is { Declaration.DeclarationKind: PropertyDeclarationKind.Var } property)
             {
                 if (!property.Setter.IsStandard)
                 {
                     return this.Record(conversion, BindingFailure.InvalidAssignment, []);
                 }
 
-                if (!this.Accessible(property.Symbol, scope, property.Setter.Access, (source as MemberAccessKoto)?.Left.BoundType))
+                if (!this.Accessible(property.Symbol, scope, property.Setter.Access, source is MemberAccessKoto accessed ? HirTables.TypeOf(accessed.Left) : null))
                 {
                     return this.Fail(conversion, BindingFailure.Access);
                 }
             }
 
             if (source is not BinaryKoto projection || !(projection is MemberAccessKoto || this.IsSyntax(projection)) ||
-                projection.Left.BoundType?.Semantics != SemanticsKind.Owner)
+                HirTables.TypeOf(projection.Left)?.Semantics != SemanticsKind.Owner)
             {
                 break;
             }
@@ -381,15 +384,21 @@ public sealed partial class Binding
     private BoundType? BindConversionTarget(Koto target, BindingScope scope, TypeBindingContext context)
         => this.BindType(target, scope, context) is { } bound ? this.ClassForm(bound, scope, out _) : null;
 
-    // SPEC 14.9.2, 15.4.2: the Type a conversion supplies before its operand is bound (ResultEvidence): its written target, or none
-    // where the target names an operation (13.5.1: the operand forms the Type), holds a target omission or is a typed borrow's outside a
-    // local (13.5.6: its outer Origin is the Borrow's Loan), whose Origins only the conversion's binding forms.
+    // SPEC 14.9.2, 15.4.2: the Type a conversion supplies before its operand is bound (ResultEvidence): the Type its target writes
+    // (WrittenTarget), bound as BindConversion binds it, or none where the target names an operation (13.5.1: the operand forms the Type),
+    // writes no one Type (13.5.4: the operation's own failure), holds a target omission or is a typed borrow's outside a local (13.5.6: its
+    // outer Origin is the Borrow's Loan), whose Origins only the conversion's binding forms.
     private BoundType? IndependentTargetType(ConversionKoto conversion, BindingScope scope)
     {
         var syntax = ConversionTargetSyntax(conversion);
-        var context = this.TypeContext(conversion.Right, scope);
-        return TargetOperation(syntax) is not null || (context.Position == TypePosition.AdaptationTarget && IsBorrowTarget(syntax)) ? null
-            : this.BindConversionTarget(conversion.Right, scope, context) is { } target && !HoldsTargetOmission(target, conversion) ? target : null;
+        if (TargetOperation(syntax) is not null || WrittenTarget(conversion) is not { } written)
+        {
+            return null;
+        }
+
+        var context = this.TypeContext(written, scope);
+        return context.Position == TypePosition.AdaptationTarget && IsBorrowTarget(syntax) ? null
+            : this.BindConversionTarget(written, scope, context) is { } target && !HoldsTargetOmission(target, conversion) ? target : null;
     }
 
     private BoundType? BindConversion(ConversionKoto conversion, BindingScope scope, BoundType? expected = null)
@@ -510,7 +519,7 @@ public sealed partial class Binding
             // undecided pair (PLAN G203 (4)).
             if (names != true && named is not null)
             {
-                return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.RecordTypeMismatch(conversion, conversion, actual, named);
+                return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.FailMismatch(conversion, conversion, actual, named, ComparisonFailure.Shape);
             }
 
             if (pattern.SafeReferent is not null && pattern.Origin is null && this.IsRawRooted(conversion.Left))
@@ -670,9 +679,14 @@ public sealed partial class Binding
             return this.Fail(conversion, BindingFailure.Unsupported, true);
         }
 
-        if (syntax is TypeSemanticsKoto { ConversionOperation: { } operation, Type: { } argument })
+        if (syntax is TypeSemanticsKoto { ConversionOperation: { } operation, Type: GenericsKoto written })
         {
-            return this.BindWrapConversion(conversion, scope, argument, operation);
+            // SPEC 13.5.4, 23.2.2 (R9-M39): the operation's word and its list as written are its syntax, never a Type use: resolved here
+            // whatever their number, as a call's callee and its Generics are (R7-M210), so the census counts them; U alone is bound as a Type.
+            HirTables.WriteState(written.Identifier, ResolvedState(HirTables.State(written.Identifier)));
+            HirTables.WriteState(written, ResolvedState(HirTables.State(written)));
+            return WrittenTarget(conversion) is { } argument ? this.BindWrapConversion(conversion, scope, argument, operation)
+                : this.BindConversionArity(conversion, scope, written.TypeArguments, operation);
         }
 
         if (syntax is TypeSemanticsKoto { Type: null } or IdentifierNameKoto &&
@@ -855,20 +869,19 @@ public sealed partial class Binding
         // Semantics (the target is no object handle here) with its verified path. Every other pair is the located Unsupported_Kd: a borrow or
         // object-borrow target a Type names (13.5.6's typed Borrow is the borrow arm's, by syntax), an object-borrow operand, a Semantics
         // parameter that selects no case. A newly verified pair adds a row.
+        var identity = ComparisonFailure.Shape; // The identity walk's failure where it ran (OE-417); a safe reference's differs in Shape.
         switch (source, target)
         {
             // Identity Acquisition of an owning operand's own Type: a Copy Place, a Temporary Value, or the value read of a reference to a
             // read Type (13.5.2, taken above).
-            case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null }, _) when this.SameStructuralPart(source, target):
+            case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null }, _) when this.SameStructuralPart(source, target, out identity):
                 return this.CompleteIdentity(conversion, source, target);
 
             // No defined operation reaches an owned target, a Type error, not an unimplemented form: from another owned Core (only a numeric
             // conversion changes one, so a Core primitive on one side only, or another position or range Type, differs in Shape), from an
             // object handle (its payload only by @follow, 13.5.5) or from a safe reference (a Non-Copy referent is never extracted).
             case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null } or { SafeReferent: not null }, { Semantics: SemanticsKind.Owner }):
-                return source.Semantics == SemanticsKind.Owner && ((source.Kind == BoundTypeKind.Primitive) != (target.Kind == BoundTypeKind.Primitive) ||
-                    (IsPositionOrRangeType(source) && IsPositionOrRangeType(target)))
-                    ? this.FailMismatch(conversion, conversion, source, target, ComparisonFailure.Shape) : this.RecordTypeMismatch(conversion, conversion, source, target);
+                return this.FailMismatch(conversion, conversion, source, target, identity);
 
             default:
                 return this.Fail(conversion, BindingFailure.Unsupported, true);

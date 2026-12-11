@@ -435,8 +435,9 @@ public sealed partial class TyCtxtTest
     // closed binding is itself (W<Src>'s i32). A declared part's own projections are completed: DerQ's `BaseI<Src2<raw/u8>.Item>` and
     // DerF's `BaseF<Src2<raw/u8>.Item>` are `raw/u8` layers. A Case payload completes too (EH<Src>). AdtDef's view is the completed part
     // WithoutRawOrigins and a body's read (StoredType) the same part, neither with an abstract part left.
-    // A projection whose subject is a parameter (`unbound`'s HA<T>) or has an abstract part (`wrapped`'s HAd<Wrapping<T>>, whose
-    // builtin Output the use's premise `T is PrimitiveInteger` decides) stays a projection; its closed instance HAd<Wrapping<i32>> completes it.
+    // A projection whose subject is a parameter (`unbound`'s HA<T>) stays a projection. `wrapped`'s HAd<Wrapping<T>> completes to
+    // Wrapping<T> in the declaration's view as well: Wrapping<T>'s arithmetic rows hold by its head (SPEC 13.3.3, Output Self; 3.1.1:
+    // `T is PrimitiveInteger` is its formation, proven where it is written; O-639 (e) A3), as its closed instance HAd<Wrapping<i32>>'s do.
     [Fact]
     public void AKeptPartCompletesAnAssociatedProjection()
     {
@@ -472,7 +473,7 @@ public sealed partial class TyCtxtTest
         var payload = types.StoredParts(u[1], out _)[Array.FindIndex(u[1].Symbol!.Adt!.Cases, static x => x is { Payload.Length: 1 })]!;
         Assert.Equal("(raw/u8)", TyCtxt.Name(payload));
         Assert.Equal(BoundTypeKind.AssociatedProjection, Kept(u[0]).Kind);
-        Assert.Equal("Wrapping<T>.Output", TyCtxt.Name(Kept(w[0])));
+        Assert.Equal("Wrapping<T>", TyCtxt.Name(Kept(w[0])));
 
         // The first kept part of a struct instance.
         BoundType Kept(BoundType x) => types.StoredParts(x, out _)[0]!;
@@ -481,8 +482,9 @@ public sealed partial class TyCtxtTest
     // SPEC 8.9.2, 8.2.3 (DECISIONS BU-50, revised by bu55): a projection that two proven conformance paths of its subject bind names their
     // common Type. OwningIterator, BorrowingIterator and a user Wrapper conform to LendingIterator directly, binding
     // `I.(LendingIterator).LentItem(step)`, and through `Self is Iterator when I is Iterator`, whose Iterator binds `LentItem(step) is Item`,
-    // so `I.Item`: the bindings differ as written and are both i32 under Counter, as W<Src>'s Item through HasItem and HasMore is, and
-    // V<Src>'s through two conditional paths, the nested W<W<Src>>'s and the inherited W<DerS>'s. So the instance a call of `step` makes
+    // so `I.Item`: both are i32 under Counter, as W<Src>'s Item through HasItem and HasMore is, and V<Src>'s through two conditional
+    // paths that spell one binding (SPEC 8.9.2 as revised; the other spelling is invalid, TypeIdentityTest's a1a-vs row), the nested
+    // W<W<Src>>'s and the inherited W<DerS>'s. So the instance a call of `step` makes
     // (TyCtxt.Instance; WK's handed `next` has this shape) is a Prepared Option<i32>, the call's Type too, and each holder's Field and
     // Case payload are i32 (before: Rejected, which threw in WK's retention; the call kept the projection, and the reads in `f` were
     // NoApplicableOverload_Kd and InvalidPattern_Kd; V<Src>, W<W<Src>> and W<DerS> each left a binding unresolved without a record). The
@@ -501,7 +503,8 @@ public sealed partial class TyCtxtTest
             "        associate HasMore.Elem is S.(HasMore).Elem\nopen struct BaseS\n    Self is HasMore\n    associate HasMore.Elem is i32\n" +
             "struct DerS : BaseS\n    var m: i32\nstruct HA<S>\n    S is HasItem\n    public var x: S.Item\nenum EH<S>\n    S is HasItem\n    A(S.Item)\n" +
             "    B\nstruct V<S>\n    Self is HasItem when S is HasItem\n        associate HasItem.Item is S.(HasItem).Item\n" +
-            "    Self is HasMore when S is HasMore\n        associate HasMore.Elem is S.(HasMore).Elem\n" +
+            "    Self is HasMore when S is HasMore\n        associate HasItem.Item is S.(HasItem).Item\n" +
+            "        associate HasMore.Elem is S.(HasMore).Elem\n" +
             "func f(h: HA<W<Src>>, e: EH<W<Src>>, d: HA<DerS>, v: HA<V<Src>>, ev: EH<V<Src>>, ww: HA<W<W<Src>>>, wd: HA<W<DerS>>) -> i32\n" +
             "    match e\n        .A(let n) => return n + h.x + d.x + v.x + ww.x + wd.x\n        .B => return h.x\nstruct Counter\n    Self is Iterator\n    associate Iterator.Item is i32\n    public init() => ()\n" +
             "    public func next(self: uniq/Self) -> Option<i32> => .None\nstruct Cursor\n    Self is LendingIterator\n" +
@@ -1396,7 +1399,7 @@ public sealed partial class TyCtxtTest
     private static HoldStep HeldStep(TyCtxt types, BoundType instance, int part, int[] positions)
     {
         var entries = new List<Hold>();
-        Assert.True(types.Holdings(KeptLayer(types, instance, part, positions), HeldWritten(types, instance, part, positions), instance, [], entries));
+        types.Holdings(KeptLayer(types, instance, part, positions), HeldWritten(types, instance, part, positions), instance, [], entries);
         return entries[0].Step;
     }
 

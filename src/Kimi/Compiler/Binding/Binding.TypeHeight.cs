@@ -343,7 +343,7 @@ public sealed partial class Binding
             return type;
         }
 
-        node.BoundType = null;
+        HirTables.WriteMeaning(node, null);
         return null;
     }
 

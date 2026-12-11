@@ -30,7 +30,7 @@ public sealed partial class Binding
         // SPEC 6.4.4: lexical self is the receiver of the function whose body holds the reference, an instance accessor's included (DECISIONS
         // BU-53), and the lexical declaring struct is that function's.
         if (this.types.EnclosingDeclaration(scope) is not
-            { ReceiverIndex: >= 0, Declaration: FunctionKoto lexical, Scope.Owner: StructKoto { BoundSymbol: { } type } structure })
+            { ReceiverIndex: >= 0, Declaration: FunctionKoto lexical, Scope.Owner: StructKoto structure } || HirTables.Symbol(structure) is not { } type)
         {
             return this.FailBaseCall(reference, BaseCallCause.NoReceiver);
         }
@@ -52,7 +52,7 @@ public sealed partial class Binding
         }
 
         var self = this.SelfType(type);
-        if (structure.BindingState == BindingState.Invalid || AdtDef.BaseNotStored(this.types, self))
+        if (HirTables.State(structure) == BindingState.Invalid || AdtDef.BaseNotStored(this.types, self))
         {
             return this.CompleteDependent(reference, structure);
         }
@@ -68,7 +68,7 @@ public sealed partial class Binding
     {
         if (function is not { IsAnonymous: true })
         {
-            return this.ParameterSymbol(lexical, lexical.BoundSymbol!.ReceiverIndex);
+            return this.ParameterSymbol(lexical, HirTables.Symbol(lexical)!.ReceiverIndex);
         }
 
         if (function.Captures is null || this.BaseReceiver(this.scopes[function].Parent?.Function, lexical) is not { } source ||

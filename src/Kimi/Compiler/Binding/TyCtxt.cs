@@ -34,12 +34,18 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // CasesOf's interned lists by content: one array per distinct restricted list for this TyCtxt's lifetime.
     private readonly Dictionary<PairCase[], PairCase[]> caseLists = new(CaseListComparer.Instance);
 
+    // Unrested's answers by a Type holding a rested part: a function of interned Types, kept as long as the interning.
+    private readonly Dictionary<BoundType, BoundType> unrested = new(ReferenceEqualityComparer.Instance);
+
     // DECISIONS BU-220: the last id this compilation gave a Type (Intern, Parameter), numbering on from the library's L once its layer is
     // sealed (U4), so every Type of the compilation's level has an id above L.
     private int typeCount = Math.Max(BoundType.StaticCount, library.Layer.TypeCount);
 
     /// <summary>Gets the last id this compilation gave a Type (Binding's freeze reads it as the library's L).</summary>
     internal int TypeCount => this.typeCount;
+
+    /// <summary>Gets the Types Unrested rebuilt past its memo (TypeDagScalingTest).</summary>
+    internal int UnrestedWork { get; private set; }
 
     // CasesOf's scratch, before interning (caseLists).
     private PairCase[] caseScratch = [];
@@ -141,7 +147,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // SPEC 8.14, 13.5.3: the operation an explicit adaptation from a complete Type to a complete Type is, Binding's one selection, by which
     // the MIR's case views resolve a case adaptation.
     internal ConversionBinding Adaptation(BoundType source, BoundType target, bool shorthand)
-        => ExplicitAdaptationPlan.Select(binding, source, target, shorthand);
+        => ExplicitAdaptationPlan.Select(binding, source, target, out _, shorthand);
 
     // SPEC 8.2, 8.4: a Type in a definition's body as its premises make it (S for E under `E is S`, T.Element under `T.Element is i32`), as
     // Binding compares Types there: the one premising (Binding.CallableContractType), which Binding.OperandTerminal applies too.
@@ -258,7 +264,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // A Type by its parts, one instance per parts. `origin` is the layer's stated Origin, whose role the Semantics decides: a raw layer's raw
     // Origin (BoundType.RawOrigin; Pointer and Rebuild write it), any other layer's Origin (DECISIONS BU-24).
-    internal BoundType Intern(BoundTypeKind kind, BindingSymbol? symbol, SemanticsKind semantics, ReadOnlySpan<BoundType> components, long length = 0, BoundOrigin? origin = null, ReadOnlySpan<BoundOrigin> originArguments = default, BoundLength? lengthExpression = null, Subst? instanceContext = null, ReadOnlySpan<BoundLength?> lengthArguments = default, Koto? binder = null)
+    internal BoundType Intern(BoundTypeKind kind, BindingSymbol? symbol, SemanticsKind semantics, ReadOnlySpan<BoundType> components, long length = 0, BoundOrigin? origin = null, ReadOnlySpan<BoundOrigin> originArguments = default, BoundLength? lengthExpression = null, Subst? instanceContext = null, ReadOnlySpan<BoundLength?> lengthArguments = default, Koto? binder = null, Koto? rest = null)
     {
         // SPEC 8.10: a Function Type keeps its per-call binder only while it quantifies one of its direct inputs, so equal Types
         // intern to one instance whichever path formed them.
@@ -300,7 +306,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         if (kind == BoundTypeKind.Array || (symbol is not null && ReferenceEquals(symbol.Declaration, library.DynamicArray.Declaration)))
         {
             kind = BoundTypeKind.Array;
-            symbol = library.DynamicArray.Declaration.BoundSymbol ?? library.DynamicArray;
+            symbol = HirTables.Symbol(library.DynamicArray.Declaration) ?? library.DynamicArray;
         }
 
         if (symbol?.LibraryDeclaration == KimiDeclarationId.Dictionary)
@@ -311,7 +317,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         if (kind == BoundTypeKind.Slice || (symbol is not null && ReferenceEquals(symbol.Declaration, library.Slice.Declaration)))
         {
             kind = BoundTypeKind.Slice;
-            symbol = library.Slice.Declaration.BoundSymbol ?? library.Slice;
+            symbol = HirTables.Symbol(library.Slice.Declaration) ?? library.Slice;
             if (originArguments.Length == 1)
             {
                 origin ??= originArguments[0];
@@ -323,6 +329,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         hash.Add(kind);
         hash.Add(instanceContext is null ? 0 : RuntimeHelpers.GetHashCode(instanceContext));
         hash.Add(binder is null ? 0 : RuntimeHelpers.GetHashCode(binder));
+        hash.Add(rest is null ? 0 : RuntimeHelpers.GetHashCode(rest));
         hash.Add(symbol is null ? 0 : RuntimeHelpers.GetHashCode(symbol));
         hash.Add(semantics);
         hash.Add(length);
@@ -357,7 +364,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             for (var i = 0; i < bucket.Count; i++)
             {
                 var type = bucket[i];
-                if (type.Kind != kind || type.Symbol != symbol || !ReferenceEquals(type.InstanceContext, instanceContext) || !ReferenceEquals(type.Binder, binder) || type.Semantics != semantics || type.Length != length || !ReferenceEquals(type.LengthExpression, lengthExpression) || !lengthArguments.SequenceEqual(type.LengthArguments) || type.Components.Count != components.Length || !ReferenceEquals(type.Origin ?? type.RawOrigin, origin) || type.OriginArguments.Count != originArguments.Length)
+                if (type.Kind != kind || type.Symbol != symbol || !ReferenceEquals(type.InstanceContext, instanceContext) || !ReferenceEquals(type.Binder, binder) || !ReferenceEquals(type.Rest, rest) || type.Semantics != semantics || type.Length != length || !ReferenceEquals(type.LengthExpression, lengthExpression) || !lengthArguments.SequenceEqual(type.LengthArguments) || type.Components.Count != components.Length || !ReferenceEquals(type.Origin ?? type.RawOrigin, origin) || type.OriginArguments.Count != originArguments.Length)
                 {
                     continue;
                 }
@@ -388,7 +395,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             open.Add(key, into = new(1));
         }
 
-        var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder, frame);
+        var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder, frame, rest);
         into.Add(created);
         return created;
 
@@ -433,7 +440,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             type.LengthExpression,
             type.InstanceContext,
             type.LengthArguments,
-            type.Binder);
+            type.Binder,
+            type.Rest);
 
     internal BoundType Tuple(ReadOnlySpan<BoundType> elements) => this.Intern(BoundTypeKind.Tuple, null, SemanticsKind.Owner, elements);
 
@@ -443,6 +451,46 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): the open atom of Type slot `slot` of the candidate at owner level `level`, one per pair.
     internal BoundType OpenSlot(BindingSymbol slot, int level) => this.Intern(BoundTypeKind.OpenSlot, slot, SemanticsKind.Owner, [], level);
+
+    // SPEC 8.2.3, 8.3.3 Limits (the owner's O-690 (a); DECISIONS R7-M275): the rested form of `projection`, unresolved on the record
+    // `rest` (BoundTypeKind.RestedProjection), one per pair. Its one caller is Binding.ContractTypeCore, at the point its query leaves the
+    // projection resting; never formed from source.
+    internal BoundType Rested(BoundType projection, Koto rest) => this.Intern(BoundTypeKind.RestedProjection, projection.Symbol, SemanticsKind.Owner, [projection], rest: rest);
+
+    // SPEC 8.2.3, 23.1.2 (the owner's O-690 (a); DECISIONS R7-M275): `type` as it is published, each rested projection in it replaced by
+    // the projection it stands for (its one component, which is never a form), `type` itself where it holds none (ContainsRested, O(1)).
+    // A rested projection lives only between ContractType's answer and that query's consumer: its four publishers read it through here
+    // (Binding's NormalizedProjection, the node publisher BindNode, ResolveAssociated's kept evidence and InstantiatedContract), and the HIR
+    // publisher's Broken check is the one validator that no published Type holds one.
+    // Each Type holding a rested part is rebuilt once (unrested, counted by UnrestedWork), so a DAG is walked once per distinct part.
+    internal BoundType Unrested(BoundType type)
+    {
+        if (!type.ContainsRested)
+        {
+            return type;
+        }
+
+        if (type.Kind == BoundTypeKind.RestedProjection)
+        {
+            return type.Components[0];
+        }
+
+        if (this.unrested.TryGetValue(type, out var bare))
+        {
+            return bare;
+        }
+
+        this.UnrestedWork++;
+        var components = new BoundType[type.Components.Count];
+        for (var i = 0; i < components.Length; i++)
+        {
+            components[i] = this.Unrested(type.Components[i]);
+        }
+
+        bare = this.Rebuild(type, components, type.Origin, (BoundOrigin[])type.OriginArguments);
+        this.unrested[type] = bare;
+        return bare;
+    }
 
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): the length atom of length slot `slot` of the candidate at owner level `level`.
     internal BoundLength OpenSlotLength(BindingSymbol slot, int level) => binding.InternLength(LengthOperation.OpenSlot, level, openSlot: slot);

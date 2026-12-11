@@ -76,10 +76,10 @@ public sealed partial class Binding
                 continue;
             }
 
-            var symbol = node.BoundSymbol!;
+            var symbol = HirTables.Symbol(node)!;
             var scope = this.scopes[node];
             origins = this.DiscoverOriginNames(node, origins, scope);
-            var inherited = node is DeclarationContainerKoto && node.Parent is DeclarationContainerKoto parent ? parent.BoundSymbol?.Schema : null;
+            var inherited = node is DeclarationContainerKoto && node.Parent is DeclarationContainerKoto parent ? HirTables.Symbol(parent)?.Schema : null;
             var genericCount = parameters.Count + (inherited?.GenericSlots.Count ?? 0);
             var originCount = origins.Count + (inherited?.Origins.Count ?? 0);
             var schema = symbol.Schema;

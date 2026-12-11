@@ -108,6 +108,13 @@ public partial class AssociatedInferenceTest
     public void AnAncestorInsideItsRootsCheckReportsItsOwnRequirements(string form, string program, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {DiagnosticCorpus.RecordProfile(program + "\npublic func main() => ()\n", "Application")}");
 
+    // SPEC 8.5.5, 23.1.2 (rule W; R7-E5 c2-decl, twin ic2 labelled from SPEC first): P's Item is inferred from C's requirement `read`, so the
+    // P conformance reads the C path's evidence; C's path fails (`other` is not implemented) and invalidates it, and the consumer's use rests
+    // on the source's use (RestOnPart): only the source's record (before: the consumer's own UnprovenConstraint_Kd, a dependent record).
+    [Fact]
+    public void AnInvalidatedInferenceConsumerRestsOnItsSource()
+        => Assert.Equal("1*MissingContractImplementation_Kd", DiagnosticCorpus.RecordProfile("contract P\n    associate Item\ncontract C: P\n    func read() -> Self.Item\n    func other() -> i32\nstruct S\n    Self is C\n    Self is P\n    public func read() -> i32 => 1\npublic func main() => ()\n"));
+
     // SPEC 8.4.3, 8.5.1, 8.5.5 (G1554): V2 is MyNum entails Addable<V2>, the identity MyNum's `Addable<Self>` names at V2
     // (ConformanceInstance), so its Output is inferred from `added` (t1) or specified unqualified (t2), and a qualifier naming no
     // conformance of V2 is the qualifier's one record while Output is still inferred (t6; t6b's `mis` keeps its own record at its
@@ -516,6 +523,76 @@ public partial class AssociatedInferenceTest
         Assert.Contains(c.Binding.Issues, static x => x.Code == DiagnosticCode.AssociatedTypeInferenceFailed_Kd);
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
         Assert.False(c.Binding.Result.IsComplete);
+    }
+
+    // O-639 (e) A1c: a Type with two direct paths and a key not one object (agree-held-w) has an agreement entry each pass, reused in place
+    // with its Reads, states and joint head scopes: a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AHeldAgreementRebindsWithoutAllocation()
+    {
+        var c = Bound(AgreeHeldW);
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The held agreement lost its proof.");
+            }
+        }));
+    }
+
+    // O-639 (e) A1b (design-a1b-align §6, C2): another inferring definition reads a held clause's binding through a projection (a1b-alg-rd:
+    // Uu's Item through R2.(Qv<i32>).X), so R2's held clause, its reference entry and the pair's Type head are rebuilt each pass in pooled
+    // storage (HeldClauses by HeldClauseCount, TypeHeads): a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AHeldClauseReadThroughAProjectionRebindsWithoutAllocation()
+    {
+        var c = Bound("contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\ncontract Qv<T>\n    associate X\n    func x(self: ref/Self) -> Self.X\n" +
+            "contract P1v<T>: Qv<T>\ncontract P2v<T>: Qv<T>\nstruct Vv\n    Self is HasItem\n    public func item(self: ref/Self) -> i32 => 0\n" +
+            "struct R2\n    Self is P1v<Vv.(HasItem).Item>\n    Self is P2v<i32>\n    associate X is i32\n    public func x(self: ref/Self) -> i32 => 0\n" +
+            "struct Uu\n    Self is HasItem\n    public func item(self: ref/Self) -> R2.(Qv<i32>).X => 0\n()\n");
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The held clause lost its answer.");
+            }
+        }));
+    }
+
+    // O-639 (e) A3: two identities whose references may meet as written (a3-xref-o: It<A> and It<i32>) have agreement
+    // entries each pass, read with their overlap (WrittenOverlap's scope, its memo and the pass list reused in place), and the verdict reads
+    // the same overlap: a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void ACrossReferenceAgreementRebindsWithoutAllocation()
+    {
+        var c = Bound("contract It<T>\n    associate X\ncontract J1<T>: It<T>\ncontract J2<T>: It<T>\nstruct S<A>\n    Self is J1<A> when A is Copy\n        associate It<A>.X is A\n" +
+            "    Self is J2<i32> when A is Copy\n        associate It<i32>.X is i32\nfunc f<B>(y: B) -> S<B>.(It<i32>).X\n    B is i32\n    return y\n()\n");
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The cross agreement lost its proof.");
+            }
+        }));
+    }
+
+    // O-639 (e) AD (design §2.1, §7, C7): an inferring definition whose head has an identity premise (inf-id) compares a's and b's evidence
+    // in its key head (HeadScope(path, key)), which the path keeps and resets in place (KeyHeads): a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AnInferenceComparedInItsHeadRebindsWithoutAllocation()
+    {
+        var c = Bound(AdInfId);
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The head lost its identity premise.");
+            }
+        }));
     }
 
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than

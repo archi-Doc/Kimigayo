@@ -254,7 +254,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (ReferenceEquals(node.BoundSymbol, this.environment))
+            if (ReferenceEquals(HirTables.Symbol(node), this.environment))
             {
                 this.found = node;
                 return;

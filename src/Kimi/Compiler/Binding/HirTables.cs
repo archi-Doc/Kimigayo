@@ -39,7 +39,7 @@ internal partial struct HirTables
     internal HirAdjust[]? Adjusts;
     internal HirPlace[]? Places;
     internal List<DefaultDecl>? Defaults; // The parameter defaults the latest publish evaluated, in walk order: the MIR's default templates.
-    internal List<Koto>? Broken; // The nodes the latest publish found breaking a HIR contract: failure facts without their causes (Binding.FailureFact, RestingCauses), or a Type holding a split's mark.
+    internal List<Koto>? Broken; // The nodes the latest publish found breaking a HIR contract: failure facts without their causes (Binding.FailureFact, RestingCauses), a Type holding a split's mark, or a Place where HirPlaceKind admits none (Binding.PlaceAdmitted).
     internal NodeColumns Families; // Binding's private node families, read and written only by their accessors (DECISIONS BU-220).
 
     /// <summary>The plan rows from 1 to <see cref="PlanCount"/>; a node gets one at its first plan write and keeps it across passes.</summary>

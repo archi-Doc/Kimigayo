@@ -107,6 +107,7 @@ public partial class SourceDocumentAndDiagnosticTest
         Assert.Equal(expected.Span, imported.Span);
         Assert.True(Binding.IsRecovery(error, out var cause));
         Assert.Equal(error.Cause, cause);
+        _ = SourceRef.Of(error); // The recipient is not bound: its recorder numbers the subject, as Binding's does (DECISIONS R7-M152).
         error.ReportDerived(DiagnosticRequirement.Binding(BindingFailure.MissingType), [cause]);
         Assert.Equal(imported, Assert.Single(owner.Finalize().Diagnostics));
     }

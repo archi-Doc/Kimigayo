@@ -166,7 +166,7 @@ internal sealed partial class MirBorrows
         for (var t = 0; t < this.targets.Count; t++)
         {
             var target = this.targets[t];
-            var value = this.Arrive(target, receiving, false, through, this.Received(state, call, written, target));
+            var value = this.Arrive(target, receiving, whole: false, through, this.Received(state, call, written, target));
             value = target == Escaped ? value : this.sets.Union(value, this.unformedSet); // W writes exposed holders and E only (Written).
             this.AddSlot(target, value, 0, JoinedThrough, issue: false);
             if (sourced != 0 && this.slotWrites[target] >= 0)

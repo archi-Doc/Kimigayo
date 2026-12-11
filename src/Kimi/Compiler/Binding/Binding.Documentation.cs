@@ -34,10 +34,10 @@ public sealed partial class Binding
             }
         }
 
-        var visibility = original ?? target.BoundSymbol;
+        var visibility = original ?? HirTables.Symbol(target);
         if (target is FunctionKoto { IsRequirement: true } or PropertyKoto { DeclarationKind: PropertyDeclarationKind.Requirement })
         {
-            visibility = visibility?.Scope.Owner.BoundSymbol;
+            visibility = visibility is null ? null : HirTables.Symbol(visibility.Scope.Owner);
         }
 
         if (publicOnly && (this.Result.Mode != BindingMode.Final || visibility is null || !ExternallyVisible(visibility)))
@@ -48,7 +48,7 @@ public sealed partial class Binding
         if (publicOnly && target is IsKoto { IsAssociatedConstraint: true } clause)
         {
             var scope = this.ConstraintScope(clause);
-            var owner = scope.ConformancePath?.Type ?? scope.Owner.BoundSymbol;
+            var owner = scope.ConformancePath?.Type ?? HirTables.Symbol(scope.Owner);
             if (owner is null || !ExternallyVisible(owner))
             {
                 return Array.Empty<DocumentationComment>();
@@ -63,7 +63,7 @@ public sealed partial class Binding
             {
                 var comment = source.Comments[j];
                 if (comment.IsSelected && comment.Declaration is { } candidate &&
-                    (ReferenceEquals(candidate, target) || (target is GroupKoto or StructKoto && candidate is DeclarationContainerKoto && target.BoundSymbol is { } bound && ReferenceEquals(candidate.BoundSymbol, bound))))
+                    (ReferenceEquals(candidate, target) || (target is GroupKoto or StructKoto && candidate is DeclarationContainerKoto && HirTables.Symbol(target) is { } bound && ReferenceEquals(HirTables.Symbol(candidate), bound))))
                 {
                     results.Add((source, comment));
                 }

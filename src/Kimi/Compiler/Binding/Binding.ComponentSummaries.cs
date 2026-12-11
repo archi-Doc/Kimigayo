@@ -15,8 +15,9 @@ namespace Kimi.Compiler;
 // binding or failed conformance a node reads.
 // Input: a declaration's stored shape (AdtDef.Types) with its Binding states; a path's binding (ResolveAssociated) and its published
 // verdict (Limit, Unsupported); the Owned leaves (TryLeafCapability); the summaries of the nodes it reads; for a projection whose root is
-// constructed, the one identity judge and its innermost step's specification (ProjectionReading), read through a Proven route only
-// (R7-M216); an abstract argument's owner reading where its Type is declared (IsAbstractBinding, PremiseScope; R7-M224).
+// constructed, the one identity judge and its innermost step's specification (ProjectionReading), whose binding is the selected row's
+// (SelectedBindings, R7-M245 as amended by O-639 (e) A4; R7-M216 superseded by A4); an abstract argument's owner reading where its Type
+// is declared (IsAbstractBinding, PremiseScope; R7-M224).
 // Output: Summary; SummaryCapability, Owned of D<A, o>, which rests on StorageFormation, the formation of the constrained instances D's
 // storage writes and names, judged once per declaration in its formals (InstanceFormation); the sites a settled proof needed, which
 // Binding.Check publishes (FailNeededSites, PublishSites); SummaryWalks, the scaling rows' measure.
@@ -72,7 +73,8 @@ public sealed partial class Binding
     // no abstract Type and maps to D's target. Owned's option-2 site reads it.
     private bool OuterSemanticsUnknown(BoundType argument) => argument.IsAbstractType && this.IsAbstractBinding(argument);
 
-    // Owned of D<A, o> (SPEC 15.2.3): Error absorbs, then Refuted, then a site (L), then Unknown. An Error rests on the node that decided
+    // Owned of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M286) of the summary's verdict (Error, Refuted where
+    // it excludes Owned, Unknown where unresolved) and its parts', then a site (L) above an Unknown. An Error rests on the node that decided
     // it, a limit's Unknown on the limit (ReadVerdict). Each Type argument (member i), Origin argument and projection part, in that
     // numbering, is a part (CapabilityWork.Part); what the summary decides in D's formals is no part of an instance.
     private ConstraintProof SummaryCapability(CapabilityWork work, DeclarationContainerKoto container)
@@ -83,12 +85,8 @@ public sealed partial class Binding
         }
 
         var summary = this.Summary(new(symbol, null, default, null));
-        if (summary.Error)
-        {
-            return this.ReadVerdict(ConstraintProof.Error, summary, null);
-        }
-
-        var result = summary.ExcludesOwned ? ConstraintProof.Refuted : summary.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
+        var result = summary.Error ? this.ReadVerdict(ConstraintProof.Error, summary, null)
+            : summary.ExcludesOwned ? ConstraintProof.Refuted : summary.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
         var types = work.Type.Components;
         var origins = work.Type.OriginArguments;
         for (var i = 0; i < types.Count; i++)
@@ -625,9 +623,9 @@ public sealed partial class Binding
 
     // The reading (SPEC 8.2.3, 8.6.1, 15.3.5 Fixed points; DECISIONS R7-M233): a projection at a by-value position of a node's walk. An
     // abstract root makes it a part of the node (past ProjectionBound, the family site). Else its innermost step over the constructed root
-    // is read (ProjectionReading, the step the inline walk shares): Failed is Error resting on the rejected binding's node (its record
-    // place where that failed, else its clause); a Type with no Subject is read again with the remaining steps applied to it; a Type with
-    // a Path, not Deferred, is that binding's node under the Subject (ReadBinding); Deferred, Pending, Held, Undecided or none is Unknown.
+    // is read (ProjectionReading, the step the inline walk shares): Failed is Error resting on the outcome's Rest (a rejected binding's
+    // record place where that failed, else its clause; a selection's rest, O-639 (e) A4-2); a Type with no Subject is read again with the remaining steps applied to it; a Type with
+    // a Path is that binding's node under the Subject (ReadBinding); Pending, Undecided or none is Unknown.
     private void WalkProjection(ComponentSummary summary, BoundType projection, int stored, uint query)
     {
         var step = projection;
@@ -654,11 +652,11 @@ public sealed partial class Binding
         }
 
         var outcome = this.ProjectionReading(step, summary.Path?.Scope ?? this.ConstraintScope(summary.Declaration!.Declaration), QuerySite.Nested);
-        if (outcome is { Failed: true, Path: { } rejected })
+        if (outcome is { Failed: true, Rest: { } rest })
         {
-            summary.Fail(this.BindingSite(rejected, outcome.Identity) is { BindingState: BindingState.Invalid } site ? site : rejected.Use);
+            summary.Fail(rest);
         }
-        else if (outcome.Type is not { } type || outcome.Deferred)
+        else if (outcome.Type is not { } type)
         {
             summary.Unresolved = true;
         }
@@ -962,7 +960,9 @@ public sealed partial class Binding
     }
 
     // A record place whose summary is unsupported (a projection family, the bound, the owner's option 2, a later step's reference with
-    // no unique anti-substitution); one Unsupported_Kd at Use.
+    // no unique anti-substitution), or BU-22's located limit of another reader (a capability's unreadable instance or call signature; the
+    // written callee of a call whose step five a Semantics case's own premises leave Unknown, CheckCaseConstraints, G944); one
+    // Unsupported_Kd at Use.
     private sealed class ComponentSite(List<ComponentSite> needed) : ICheckCause
     {
         public Koto Use { get; set; } = null!;

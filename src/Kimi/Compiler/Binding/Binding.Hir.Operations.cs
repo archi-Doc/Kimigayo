@@ -28,11 +28,20 @@ public sealed partial class Binding
         Replaced = 8,
     }
 
-    // Whether the lexer, the parser or Binding rejected a node: a recovery, a #switch that selected no arm (SPEC 19.3), a failure, a
-    // literal the lexer could not read, which keeps its Type and lacks only its value (its published absence, CharLiteralKoto.Value), or
-    // the value of a misfit write (MisfitWrite), whose fit Binding rejected: the write places a value derived from that failure.
+    // Whether the lexer, the parser or Binding rejected a node: a recovery, a #switch that selected no arm (SPEC 19.3), a literal the lexer
+    // could not read, which keeps its Type and lacks only its value (its published absence, CharLiteralKoto.Value), or Binding's rejection
+    // (BindingRejected).
     private static bool Rejected(Koto node) => IsRecovery(node, out _) || node is CompileTimeSwitchKoto or CharLiteralKoto { Value: null } ||
-        node.BindingFailure != BindingFailure.None || MisfitWrite(node) is not null;
+        BindingRejected(node);
+
+    // Whether Binding rejected a node: a failure of its own; its Invalid verdict with no failure of its own (rule W: an owner resting on a
+    // failed input, Binding.RestOnPart, EndAwait; DECISIONS R4-M88 as amended by R7-M269; never a node Binding left Unresolved); or the
+    // value of a misfit write (MisfitWrite), whose fit Binding rejected: the write places a value derived from that failure. It reads the
+    // verdict alone, never a rest's role or a form: a statement or construct a limit rests is published as its decided twin is, an Error
+    // or, for `=`, the undecided placement (Undecided), and the bare Place a failed call's absent spelling names an Error under that call
+    // (DECISIONS R7-M269).
+    private static bool BindingRejected(Koto node)
+        => node.BindingFailure != BindingFailure.None || HirTables.State(node) == BindingState.Invalid || MisfitWrite(node) is not null;
 
     // SPEC 23.1.2: a definition's parts (body, defaults, base initializer, initializer, accessor bodies) are published when Binding bound
     // them, whatever the definition's own failure, so their independent records stay visible; a check in them rests only where it reads
@@ -45,9 +54,9 @@ public sealed partial class Binding
     // virtual-dispatch 3, 6.3); an accessor's body is a part of its Property.
     private bool HasBody(Koto declaration) => this.PartsPublished(declaration) && declaration switch
     {
-        FunctionKoto function => ((Koto?)function.Body ?? function.ExpressionBody) is { BindingState: not BindingState.Unvisited },
-        PropertyAccessorKoto accessor => this.PartsPublished(accessor.Parent!) && accessor.Body is { BindingState: not BindingState.Unvisited },
-        _ => ((PropertyKoto)declaration).InitializerKoto is { BindingState: not BindingState.Unvisited },
+        FunctionKoto function => ((Koto?)function.Body ?? function.ExpressionBody) is { } body && HirTables.State(body) != BindingState.Unvisited,
+        PropertyAccessorKoto accessor => this.PartsPublished(accessor.Parent!) && accessor.Body is { } body && HirTables.State(body) != BindingState.Unvisited,
+        _ => ((PropertyKoto)declaration).InitializerKoto is { } initializer && HirTables.State(initializer) != BindingState.Unvisited,
     };
 
     // Whether a parent covers a child, which it does not evaluate as a value: the callee of a selected call or construction (a value call's
@@ -64,12 +73,12 @@ public sealed partial class Binding
 
     // A name evaluates what its symbol is; a Property with a custom accessor is its accessor calls. A projection path (its published
     // lookup PathEnd.Projection, SPEC 8.5.2, 9.6) names a Type whatever its symbol: a Type reading, which nothing evaluates.
-    private HirOp NameOp(Koto node) => HirTables.LookupOf(node) == PathEnd.Projection ? HirOp.Syntax : node.BoundSymbol?.Kind switch
+    private HirOp NameOp(Koto node) => HirTables.LookupOf(node) == PathEnd.Projection ? HirOp.Syntax : HirTables.Symbol(node)?.Kind switch
     {
-        null => node is MemberAccessKoto { BindingState: BindingState.Resolved } ? HirOp.PrimitiveOp : HirOp.Name, // The metadata of a sequence.
+        null => node is MemberAccessKoto access && HirTables.State(access) == BindingState.Resolved ? HirOp.PrimitiveOp : HirOp.Name, // The metadata of a sequence.
         BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture or BindingSymbolKind.PatternCandidate or
             BindingSymbolKind.Storage or BindingSymbolKind.LengthParameter or BindingSymbolKind.Function => HirOp.Name,
-        BindingSymbolKind.Property => CallPlan.Of(this, node) is not null ? HirOp.Call : IsStatic(node.BoundSymbol) ? HirOp.Name : HirOp.Field,
+        BindingSymbolKind.Property => CallPlan.Of(this, node) is not null ? HirOp.Call : IsStatic(HirTables.Symbol(node)) ? HirOp.Name : HirOp.Field,
         BindingSymbolKind.EnumCase => HirOp.Aggregate,
         _ => HirOp.Syntax,
     };
@@ -98,10 +107,10 @@ public sealed partial class Binding
 
         // A form no member describes keeps Unset, which the builder reports as Unsupported, unless Binding left it unresolved; an Op is
         // published only with the facts it guarantees (HasFacts), else the node is an Error.
-        var op = node.BindingState == BindingState.Unvisited ? HirOp.Unset : this.KindOp(node);
+        var op = HirTables.State(node) == BindingState.Unvisited ? HirOp.Unset : this.KindOp(node);
         if (op == HirOp.Unset)
         {
-            return node.BindingState is BindingState.Unresolved or BindingState.Invalid ? HirOp.Error : op;
+            return HirTables.State(node) is BindingState.Unresolved or BindingState.Invalid ? HirOp.Error : op;
         }
 
         return this.HasFacts(node, op) ? op : HirOp.Error;
@@ -146,7 +155,7 @@ public sealed partial class Binding
         RangeKoto or FromEndIndexKoto => CallPlan.Of(this, node) is null ? HirOp.Range : HirOp.Call,
         // A Case construction is an application Binding takes as one (ConstructsCase, over the Case it selected at the callee, which a
         // construction that failed keeps too; SPEC 6.5.1, 6.5.2); an application of any other callee, a construction's value included, is a call.
-        InvocationKoto invocation => CallPlan.Of(this, node) is null && ConstructsCase(invocation, invocation.Method?.BoundSymbol) ? HirOp.Aggregate : HirOp.Call,
+        InvocationKoto invocation => CallPlan.Of(this, node) is null && ConstructsCase(invocation, invocation.Method is { } method ? HirTables.Symbol(method) : null) ? HirOp.Aggregate : HirOp.Call,
         MemberAccessKoto { Right: NumberLiteralKoto } => HirOp.Field,
         MemberAccessKoto or IdentifierNameKoto or GenericsKoto or SyntaxFormKoto => this.NameOp(node),
         BinaryKoto { Akind: > KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } => HirOp.CompoundAssign,
@@ -255,7 +264,7 @@ public sealed partial class Binding
             inner = inner is LabeledKoto label ? label.Target : inner;
             var innerOp = ReferenceEquals(inner, child) ? op : binding.OpOf(inner);
             var formed = innerOp == HirOp.Error
-                ? binding.KindOp(inner) != HirOp.Syntax && (inner.BindingState == BindingState.Resolved || binding.HasRestingCauses(inner))
+                ? binding.KindOp(inner) != HirOp.Syntax && (HirTables.State(inner) == BindingState.Resolved || binding.HasRestingCauses(inner))
                 : (HirTables.Meaning(inner) is not null || HirTables.Meaning(child) is not null || binding.FailedField(inner)) &&
                     !(innerOp == HirOp.Name && HirTables.Symbol(inner) is { Kind: BindingSymbolKind.Function });
             return formed && !(StructuralCompletion.IsTransferTarget(parent) && (this.targets ??= new(binding)).Targeted(child, parent));
@@ -267,7 +276,7 @@ public sealed partial class Binding
         // with no failure of its own (PLAN G1110); the parts' facts are Binding.ClosureParts (Binding.Hir.Facts).
         private HirOp Parts(Koto node, HirOp op, HirPosition position)
         {
-            var bound = (position & (HirPosition.Evaluated | HirPosition.Replaced)) != 0 && node.BindingState != BindingState.Unvisited;
+            var bound = (position & (HirPosition.Evaluated | HirPosition.Replaced)) != 0 && HirTables.State(node) != BindingState.Unvisited;
             return node is FunctionKoto { IsAnonymous: true } function && bound && binding.ClosureParts(function) ? HirOp.Closure : op;
         }
 

@@ -10,11 +10,12 @@ namespace Kimi.Compiler;
 // - Responsibility: (1) a result target's context (ResultContext) with its one outcome (JoinOutcome), rented in the pass by its cursor
 //   (RentResult) and reset (Clear), kept at the target (ResultContextRows); (2) J before the sources bind (Target, SPEC 14.9.2 steps
 //   1-2), written by its one writer SetTarget: the expectation the join begins with (BeginResult, step 1), the survey's (the declared
-//   array annotation, step 1 with 4.3.1; the common Type of independent evidence, step 2; or its withdrawal) and the one its Waiting
-//   join's position decides (DecideWaiting, step 1); (3) what a Waiting join awaits (Awaiting, DECISIONS BU-87): published with the
-//   outcome by its one writer Wait and republished, innermost first, by PublishAwaiting, which each binder of its held parts calls
-//   right after it binds them (the call's completion after its take, taken or failed; a Case construction's completion;
-//   BindWaitedSources after step 3) and no query calls; every reader reads it as AwaitsFor does (AwaitingOf).
+//   array annotation, step 1 with 4.3.1; the common Type of independent evidence, step 2, none where the join holds a whole (Whole); or
+//   its withdrawal) and the one its Waiting join's position decides (DecideWaiting, step 1); (3) what a Waiting join awaits (Awaiting,
+//   DECISIONS BU-87): published with the outcome by its one writer Wait and republished, innermost first, by PublishAwaiting, which
+//   each binder of its held parts calls right after it binds them (the call's completion after its take, taken or failed; a Case
+//   construction's completion; BindWaitedSources after step 3) and no query calls; every reader reads it as AwaitsFor does
+//   (AwaitingOf).
 // - Inputs: the expectation and the survey's evidence a join begins with; its sources as they are bound (Sources, SourceNodes); the
 //   held-part walk (AddHeldParts) and each held join's sources (SourcesAwait).
 // - Outputs: the context every reader of a result target takes in its pass; Target, which readers test or bind the join's sources and
@@ -27,7 +28,7 @@ namespace Kimi.Compiler;
 //   or PublishAwaiting last wrote it. The conflict kind (ConflictKind, R7-M182) is folded by Conflict (JoinFailure) and reset by Clear,
 //   Wait and DecideWaiting.
 // - Prohibitions: no join decision here: the verdict writers (Conflict, RestOn, DecideRest) are members whose callers decide
-//   (DecideResult in Binding.ControlFlow.cs; AwaitsWithoutCandidate, DecideWaiting and BindWaitedSources in
+//   (DecideResult in Binding.ControlFlow.cs; AwaitsByParts, DecideWaiting and BindWaitedSources in
 //   Binding.ResultPropagation.cs; JudgeOwn in Binding.ResultPropagation.Parts.cs); no republication from a query walk.
 public sealed partial class Binding
 {
@@ -187,6 +188,11 @@ public sealed partial class Binding
         // U by Materialization), so a bare Non-Copy Place source moves whatever the join's verdict (CheckTransfers' S4).
         internal bool AcquiresByValue => this.OneValue || (!this.Inferred && this.Target is { } given && OwnerResult(given));
 
+        // Whether the join holds a whole (SPEC 4.3.1 Places, 14.9.2 step 2): a Tuple, array, fill or Dictionary literal source, directly
+        // or through a nested selection, `do` or `loop` (a mixed range is none). One writer, the survey (SourceEvidence); readers: the
+        // survey, which forms no step-2 Type where it holds, and DecideResult, which forms the join at its root (AwaitsByParts).
+        internal bool Whole { get; set; }
+
         // Whether the join holds a typed part (G368 (1)): its survey found one at any depth (its evidence, ResultSurvey.Typed), kept
         // after the survey drops its evidence and whatever Target it chose, or a collected source is one (ResultCandidates).
         internal bool HasTyped { get; set; }
@@ -204,7 +210,7 @@ public sealed partial class Binding
 
         internal void Clear()
         {
-            this.HasLiteral = this.HasValue = this.HasTyped = this.PartialEvidence = this.HasNever = this.LiteralMisfit = false;
+            this.HasLiteral = this.HasValue = this.Whole = this.HasTyped = this.PartialEvidence = this.HasNever = this.LiteralMisfit = false;
             this.LiteralFit = this.LiteralDefault = null;
             this.SetTarget(null);
             this.Inferred = true;

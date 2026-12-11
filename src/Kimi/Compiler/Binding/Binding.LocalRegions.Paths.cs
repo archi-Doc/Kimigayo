@@ -205,7 +205,7 @@ public sealed partial class Binding
         }
 
         return expression is ConversionKoto conversion && HirTables.Conversion(conversion) is ConversionBinding.Identity or ConversionBinding.Transfer &&
-            this.IsBarePlace(conversion.Left) && ReferenceEquals(KotoHelper.UnwrapParentheses(conversion.Left).BoundType, subject)
+            this.IsBarePlace(conversion.Left) && ReferenceEquals(HirTables.TypeOf(KotoHelper.UnwrapParentheses(conversion.Left)), subject)
             ? this.PlaceNode(conversion.Left, owner) : null;
     }
 
@@ -218,7 +218,7 @@ public sealed partial class Binding
         var step = this.NextPathStep(place, out var next);
         if (step == PathStep.Root)
         {
-            return place.BoundSymbol is not { } symbol ? null
+            return HirTables.Symbol(place) is not { } symbol ? null
                 : ReferenceEquals(symbol.Declaration, owner) && symbol.Type is { } type ? new PathNode(symbol, PathRoot, type, 0)
                 : symbol.Declaration is SyntaxFormKoto { Akind: KotoKind.BindingPattern } ? this.BindingNode(symbol, owner) : null;
         }
@@ -234,7 +234,7 @@ public sealed partial class Binding
         }
 
         return receiver.Type.Kind == BoundTypeKind.Tuple ? this.Child(receiver, this.InlinePosition(step, place) ?? -1)
-            : place.BoundSymbol?.Type is { Kind: BoundTypeKind.Parameter, Symbol: { } parameter } && receiver.Type.Symbol is { } declaring
+            : HirTables.Symbol(place)?.Type is { Kind: BoundTypeKind.Parameter, Symbol: { } parameter } && receiver.Type.Symbol is { } declaring
                 ? this.Child(receiver, ContainerSlot(declaring.Declaration, parameter)) : null;
     }
 

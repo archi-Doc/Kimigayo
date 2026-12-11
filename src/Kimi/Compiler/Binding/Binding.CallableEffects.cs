@@ -149,7 +149,7 @@ public sealed partial class Binding
             store,
             problem.Requirement,
             problem.Code,
-            evidence: [$"the implementation requires {Constants.ConfinedKeyword}, but the premises of requirement {requirement.BoundSymbol!.Name} " +
+            evidence: [$"the implementation requires {Constants.ConfinedKeyword}, but the premises of requirement {HirTables.Symbol(requirement)!.Name} " +
                 "do not declare it"],
             related: [("bound", this.compilation.SyntaxOf(facts[0].Site), "the implementation's bounded Callable Constraint"), ("requirement", requirement, "the requirement whose premises lack the bound")],
             condition: problem.Condition);
@@ -171,8 +171,8 @@ public sealed partial class Binding
                 this.CheckCallableEffectUses(node, function.TypeConstraints, SubstitutionOf(function, call), call);
             }
 
-            if (node.BoundType is { Kind: BoundTypeKind.FunctionItem, Symbol.Declaration: FunctionKoto referenced } item &&
-                node.Parent?.BoundType != item && node is not FunctionKoto)
+            if (HirTables.TypeOf(node) is { Kind: BoundTypeKind.FunctionItem, Symbol.Declaration: FunctionKoto referenced } item &&
+                (node.Parent is null ? null : HirTables.TypeOf(node.Parent)) != item && node is not FunctionKoto)
             {
                 var slots = referenced.GenericArguments.Count;
                 if (item.Components.Count >= ItemTypeArgumentCount(referenced))
@@ -190,8 +190,8 @@ public sealed partial class Binding
                 }
             }
 
-            if (node.BoundType is { Kind: BoundTypeKind.Constructed, Symbol.Declaration: DeclarationContainerKoto container } type &&
-                node.Parent?.BoundType != type)
+            if (HirTables.TypeOf(node) is { Kind: BoundTypeKind.Constructed, Symbol.Declaration: DeclarationContainerKoto container } type &&
+                (node.Parent is null ? null : HirTables.TypeOf(node.Parent)) != type)
             {
                 this.CheckCallableEffectUses(node, container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])type.OriginArguments), null);
             }
@@ -218,7 +218,7 @@ public sealed partial class Binding
             // A written generic callee's Type argument locates the use; a pinned call has no written callee (DECISIONS R7-M210).
             if ((use is InvocationKoto invocation ? invocation.Method : use) is { } written && KotoHelper.UnwrapParentheses(written) is GenericsKoto generic &&
                 fact.Subject?.Symbol is { Slot: var slot } &&
-                (uint)slot < (uint)generic.TypeArguments.Count && generic.TypeArguments[slot].BoundType is { } argumentType &&
+                (uint)slot < (uint)generic.TypeArguments.Count && HirTables.TypeOf(generic.TypeArguments[slot]) is { } argumentType &&
                 ReferenceEquals(this.ContractType(argumentType, scope), subject))
             {
                 at = generic.TypeArguments[slot];

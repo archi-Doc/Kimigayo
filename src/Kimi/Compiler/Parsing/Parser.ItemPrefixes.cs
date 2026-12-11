@@ -728,6 +728,14 @@ public static partial class Parser
         {
         }
 
+        // F.6.1: an Attribute is its Name and at most one argument list. Any other suffix is misplaced, as one directly after the Name is, and the
+        // attribute attaches to nothing, so a kept attribute's operand is a Name or one call of it, the shape AttributeKoto's Name and Arguments read.
+        if (wellFormed && operand is not (IdentifierNameKoto or InvocationKoto { Method: IdentifierNameKoto }))
+        {
+            reader.Unexpected(SyntaxForm.AttributeSuffix, operand.Span);
+            wellFormed = false;
+        }
+
         if (!wellFormed)
         {
             // A malformed attribute attaches to nothing: its syntax Error explains it, and the declaration it precedes is checked on its own.

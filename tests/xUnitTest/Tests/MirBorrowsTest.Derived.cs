@@ -141,12 +141,14 @@ public sealed partial class MirBorrowsTest
     // failed and the valid records.
     [Theory]
     [InlineData("let p = h@ref\n    inspect(p)", "", "")]
-    [InlineData("see(w.arr[take(t@move)]@ref)\n    use(t)", "f: use(t) MovedPlace_Kd", "f: use(t) MovedPlace_Kd")]
-    [InlineData("let s = w.xs[0..take(t@move)]\n    let k = s.length\n    use(t)", "f: use(t) MovedPlace_Kd", "f: use(t) MovedPlace_Kd")]
-    [InlineData("let x = w.d[take(t@move)]\n    use(t)", "f: use(t) MovedPlace_Kd", "f: use(t) MovedPlace_Kd")]
-    [InlineData("w.inner.put(take(t@move))\n    use(t)", "f: use(t) MovedPlace_Kd", "f: use(t) MovedPlace_Kd")]
-    [InlineData("w.v = take(t@move)\n    use(t)", "f: use(t) MovedPlace_Kd", "f: use(t) MovedPlace_Kd")]
-    [InlineData("w.v += take(t@move)\n    use(t)", "f: use(t) MovedPlace_Kd", "f: use(t) MovedPlace_Kd")]
+    // The six moved `t` rows: `use(t)`'s absent `@move` fails the call (TransferRequired_Kd at `t`), so the MovedPlace_Kd names the Place
+    // `t`, an Error under the failed call (PLAN G1895; O-683 (a), the owner's decision (OE-313); before it, at the call `use(t)`).
+    [InlineData("see(w.arr[take(t@move)]@ref)\n    use(t)", "f: t MovedPlace_Kd", "f: t MovedPlace_Kd")]
+    [InlineData("let s = w.xs[0..take(t@move)]\n    let k = s.length\n    use(t)", "f: t MovedPlace_Kd", "f: t MovedPlace_Kd")]
+    [InlineData("let x = w.d[take(t@move)]\n    use(t)", "f: t MovedPlace_Kd", "f: t MovedPlace_Kd")]
+    [InlineData("w.inner.put(take(t@move))\n    use(t)", "f: t MovedPlace_Kd", "f: t MovedPlace_Kd")]
+    [InlineData("w.v = take(t@move)\n    use(t)", "f: t MovedPlace_Kd", "f: t MovedPlace_Kd")]
+    [InlineData("w.v += take(t@move)\n    use(t)", "f: t MovedPlace_Kd", "f: t MovedPlace_Kd")]
     [InlineData("let p = w.v@ref\n    var y = 1\n    let q = y@ref\n    y = 2\n    see(q)\n    see(p)", "f: y = 2", "f: y = 2")]
     [InlineData("let p = w.v@uniq\n    w.v = 4\n    p@follow = 3", "", "f: w.v = 4")]
     [InlineData("let r = w.inner.pick()\n    w.inner.n = 2\n    see(r)", "", "f: w.inner.n = 2")]

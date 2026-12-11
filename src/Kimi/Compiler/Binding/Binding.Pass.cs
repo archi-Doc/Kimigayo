@@ -80,6 +80,7 @@ public sealed partial class Binding
         this.completedDefaults = 0;
         this.ResetLocalRegions();
         this.obligationSet.Clear();
+        this.contractRests.Clear();
         this.ResetCapabilities(mode);
         this.ResetContracts();
         foreach (var scope in this.scopes.Values.In(this.pass))

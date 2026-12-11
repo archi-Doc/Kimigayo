@@ -8,15 +8,15 @@ namespace Kimi.Compiler;
 // itself, not its owner, and the part each dependent rests on.
 // - Responsibility: a clause that does not bind (FailOriginClause: a guessed operator or an unavailable operand) and each one's bound
 //   Origins (FailedClauses); the slots its bound Origins name (RestsOnFailedClause); `PendingFailure`'s
-//   one writer (RestPendingOn: path a here, path c at the Type, alias target and Case payload sites) and its reader (UnboundCause); an
-//   end that rests on a failed part (Rests; a `let` region through its published value) and rule W's one per-conjunct split
-//   (HoldsResting; DECISIONS Q13, PLAN G739). A fixed-fixed relation only a failed clause's repair could prove is a body row A5 judges
-//   (R7-O1 H; BU-159's counted dependent until H11b-0 U3).
+//   one writer (RestPendingOn: path a here, path c at the Type, alias target and Case payload sites) and its reader (UnboundCause); the
+//   part an end rests on (RestingPart, and Rests: whether there is one; a `let` region through its published value) and rule W's one
+//   per-conjunct split (HoldsResting; DECISIONS Q13, PLAN G739). A fixed-fixed relation only a failed clause's repair could prove is a
+//   body row A5 judges (R7-O1 H; BU-159's counted dependent until H11b-0 U3).
 // - Inputs: the declaration CompleteOriginDeclaration completes and its clauses' bound operands; the part that failed before completion
 //   (path c); a pending slot's atom; an Unbound atom.
 // - Outputs: the clause's InvalidOrigin failure or its dependence on the unavailable operand; the named slots left Unbound; the part an
-//   Unbound atom rests on, or none; whether a conjunct holds by a resting end. Its owner's state, slot and other clauses are untouched:
-//   the declaration completes as one without the failed clause.
+//   Unbound atom or an end rests on, or none; whether a conjunct holds by a resting end. Its owner's state, slot and other clauses are
+//   untouched: the declaration completes as one without the failed clause.
 // - Invariants: `PendingFailure` holds the first failed clause or part, and it and `FailedClauses` are reset each pass;
 //   RestPendingOn changes no State, so a later bind in State 1 keeps the same pending atom; a failed clause supplies no equality,
 //   outlives edge, elision evidence, obligation or premise.
@@ -44,45 +44,51 @@ public sealed partial class Binding
     // The part an Unbound atom rests on: its declaration's PendingFailure (paths a and c), else its binder, the slot whose own omission
     // failed (OmittedOrigin, path b). The declaration is the atom's binder's owner (PendingOrigin made it there).
     // Null when nothing failed (a pending atom of a declaration still in State 1): such an atom rests on nothing and its relation is
-    // independent. A value call makes no Unbound image (R7-O1 H: P9 publishes a Closure's call result atom as it is); a call's open
-    // region at a Closure's published slot does where that slot is the located limit (LocalRegions' RegionLimit, DECISIONS R7-M251),
-    // and the image rests on the call's own failure.
+    // independent. A value call makes no Unbound image of a Closure's call result atom (P9 images it as the call's own result region,
+    // DECISIONS R7-M101); a call's open region at a Closure's published slot does where that slot is the located limit (LocalRegions'
+    // RegionLimit, DECISIONS R7-M251), and the image rests on the call's own failure. An image a Closure publishes (R7-M277) reaches
+    // its calls as it is and rests on its binder's failure.
     private Koto? UnboundCause(BoundOrigin atom)
         => atom.Binder is not { } binder ? null :
             OriginOwner(binder) is { } owner && this.originDeclarations.TryGetValue(owner, out var declaration) &&
             declaration.PendingCause is { } failure ? failure : binder.BindingFailure != BindingFailure.None ? binder : null;
 
-    // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): whether an end holds an Unbound atom that rests on a failed part (UnboundCause). A
-    // `let` region rests as its published value does (PLAN G492-a (ii)): the value is the one input its declaration fixes for the slot,
-    // so a check on the region reads that input directly; the relation still reads the region itself (the owner's O-363 (a)).
-    private bool Rests(BoundOrigin origin)
+    // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): whether an end rests (RestingPart).
+    private bool Rests(BoundOrigin origin) => this.RestingPart(origin) is not null;
+
+    // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): the part an end rests on: that of its first Unbound atom that rests on a failed part
+    // (UnboundCause), or none. A `let` region rests as its published value does (PLAN G492-a (ii)): the value is the one input its
+    // declaration fixes for the slot, so a check on the region reads that input directly; the relation still reads the region itself
+    // (the owner's O-363 (a)).
+    private Koto? RestingPart(BoundOrigin origin)
     {
         if (origin.Kind == OriginKind.Unbound)
         {
-            return this.UnboundCause(origin) is not null;
+            return this.UnboundCause(origin);
         }
 
         if (origin.Kind == OriginKind.Inference && this.Region(origin) is { Value: { } value })
         {
-            return this.Rests(value);
+            return this.RestingPart(value);
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            if (this.Rests(origin.Operands[i]))
+            if (this.RestingPart(origin.Operands[i]) is { } part)
             {
-                return true;
+                return part;
             }
         }
 
-        return false;
+        return null;
     }
 
     // SPEC 15.3.6, 23.1.2 (DECISIONS Q13 rule W; PLAN G739): whether `longer outlives shorter`, whose ordinary answer is false, holds by
     // an end that rests. A resting shorter end holds whole (`x outlives a` proves `x outlives (a and b)`); a meet at the longer end
     // outlives an Origin exactly when each operand does, so a resting operand's conjunct holds and every other operand's is `leaf`'s.
     // The one split of its readers, each with its own leaf: the fit (FitOrigin) and the contract
-    // comparison's decisions, an implementation's claims (ClaimHolds) and the Origin inference's bounds (SolveOriginInference).
+    // comparison's decisions, an implementation's claims (ClaimHolds), the Origin inference's bounds (SolveOriginInference) and the
+    // Owned judgment's Origin (StaticOrigin's StaticLeaf).
     private bool HoldsResting<T>(BoundOrigin longer, BoundOrigin shorter, ulong condition, in T leaf)
         where T : struct, IOriginConjunct
         => this.Rests(shorter) || (this.Rests(longer) && this.OperandsHold(longer, shorter, condition, leaf));

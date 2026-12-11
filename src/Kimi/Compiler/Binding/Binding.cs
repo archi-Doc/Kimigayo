@@ -269,10 +269,12 @@ public sealed partial class Binding
         this.PrepareInheritedScopes(); // SPEC 8.8.2, PLAN G651 a2 (form M): the heir scopes at the end of the registrations.
         this.BindTypeOriginContracts();
         this.PrepareAssociatedInference();
+        this.VerifyCollisions(); // ContractAgreement: SPEC 8.6.1, 8.9.1 on completed headers (8.6.3)
+        this.JudgeHeldClauses(); // AssociatedTypes: SPEC 8.5.1, a held specification clause's records after completion
         this.PrepareCases();
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i].BoundSymbol is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol && ReferenceEquals(symbol.Declaration, this.nodes[i]))
+            if (HirTables.Symbol(this.nodes[i]) is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol && ReferenceEquals(symbol.Declaration, this.nodes[i]))
             {
                 this.BindHeader(symbol);
             }
@@ -327,7 +329,7 @@ public sealed partial class Binding
         for (var i = 0; i < libraryRoot.NestedContainers.Count; i++)
         {
             var declaration = libraryRoot.NestedContainers[i];
-            if (declaration.BoundSymbol is { } symbol && IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
+            if (HirTables.Symbol(declaration) is { } symbol && IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
             {
                 this.BindNode(declaration, this.Library.Scope);
             }

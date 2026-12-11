@@ -31,7 +31,7 @@ public sealed partial class Binding
 
     // `syntax`'s Type as written, `bound` where it binds no Type.
     private BoundType AsWritten(Koto? syntax, BindingScope scope, BoundType bound)
-        => syntax is { BoundType: not null } ? this.Written(syntax, scope) : bound;
+        => syntax is not null && HirTables.TypeOf(syntax) is not null ? this.Written(syntax, scope) : bound;
 
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R3.2, R3.3.6): a requirement's or an implementation's signature part as written, so a
     // comparison reads both sides in one image: a function's parameter at `position` or its result (position InputCount); an accessor's
@@ -62,12 +62,12 @@ public sealed partial class Binding
             syntax = own ?? (position != 0 && (position > signature.InputCount || (result ? accessor!.Kind == PropertyAccessorKind.Get : accessor!.IsStandard)) ? accessor!.Property.Declaration.TypeKoto : null);
         }
 
-        if (syntax is not { BoundType: not null })
+        if (syntax is null || HirTables.TypeOf(syntax) is null)
         {
             return formed;
         }
 
-        var key = (signature.Function is { } owner ? owner.BoundSymbol! : own is null ? accessor!.Property.Symbol : accessor!.SignatureSymbol!, position);
+        var key = (signature.Function is { } owner ? HirTables.Symbol(owner)! : own is null ? accessor!.Property.Symbol : accessor!.SignatureSymbol!, position);
         if (!this.writtenParts.TryGetValue(key, out var written) && !this.programParts.TryGetValue(key, out written))
         {
             var scope = signature.Function is { } scoped ? this.scopes[scoped] : own is null ? this.DeclarationScope(accessor!.Property.Symbol) : this.scopes[accessor!.Declaration!];
@@ -79,17 +79,17 @@ public sealed partial class Binding
 
     private BoundType Written(Koto syntax, BindingScope scope)
     {
-        var bound = syntax.BoundType!;
+        var bound = HirTables.TypeOf(syntax)!;
         switch (syntax)
         {
-            case MemberAccessKoto { Right.BoundType: { Kind: BoundTypeKind.AssociatedProjection } projection } member:
+            case MemberAccessKoto { Right: { } right } member when HirTables.TypeOf(right) is { Kind: BoundTypeKind.AssociatedProjection } projection:
                 return this.WrittenProjection(member, projection, scope);
-            case OriginApplicationKoto application when UnwrapTransparentType(application.Type) is { BoundType: { Kind: BoundTypeKind.AssociatedProjection } applied } target:
+            case OriginApplicationKoto application when UnwrapTransparentType(application.Type) is { } target && HirTables.TypeOf(target) is { Kind: BoundTypeKind.AssociatedProjection } applied:
                 return target is MemberAccessKoto qualified ? this.WrittenProjection(qualified, applied, scope) : applied; // a bare target is bound as its identity
-            case IdentifierNameKoto or TypeSemanticsKoto { Type: null } when syntax.BoundSymbol is { Kind: BindingSymbolKind.AssociatedType } associated &&
+            case IdentifierNameKoto or TypeSemanticsKoto { Type: null } when HirTables.Symbol(syntax) is { Kind: BindingSymbolKind.AssociatedType } associated &&
                 this.EnclosingContractSelf(scope) is { Symbol.SelfOf: { } contract } self:
                 return this.ProjectionIdentity(self, associated, this.DeclaringReference(associated, this.SelfType(contract)), null); // SPEC 8.6.1 (B3)
-            case SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ BoundType: not null } operand] }:
+            case SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } operand] } when HirTables.TypeOf(operand) is not null:
                 return this.Through(bound, operand, scope);
             case FunctionTypeKoto function when bound is { Kind: BoundTypeKind.Function, Components: [var inputs, _] }:
                 var input = function.Parameters is TupleTypeKoto list ? this.Composed(inputs, list.ElementNodes, scope, null)
@@ -103,7 +103,7 @@ public sealed partial class Binding
                 return this.Composed(bound, [array.ElementType], scope, null);
             case GenericsKoto generic when bound.IsWrappingInteger:
                 var argument = this.Written(generic.TypeArguments[0], scope);
-                return ReferenceEquals(argument, generic.TypeArguments[0].BoundType) ? bound : this.types.Intern(BoundTypeKind.Constructed, generic.BoundSymbol, SemanticsKind.Owner, [argument]);
+                return ReferenceEquals(argument, HirTables.TypeOf(generic.TypeArguments[0])) ? bound : this.types.Intern(BoundTypeKind.Constructed, HirTables.Symbol(generic), SemanticsKind.Owner, [argument]);
             case GenericsKoto generic:
                 return this.Composed(bound, generic.TypeArguments, scope, this.WrittenEnvironment(generic, bound, scope));
             case ParenthesizedTypeKoto or TypeSemanticsKoto when TypeKoto.TransparentInner(syntax) is { } inner:
@@ -127,10 +127,10 @@ public sealed partial class Binding
         // A receiver written as a name (TypeSpelling) that its lookup selected may carry no Type of its own: a name writes no projection,
         // so its Type is the projection's own receiver, the binder's. Any other receiver node is bound with the projection (BindType).
         var written = member.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto } qualified ? qualified.Left : member.Left;
-        var receiver = written.BoundType is not null ? this.Written(written, scope)
+        var receiver = HirTables.TypeOf(written) is not null ? this.Written(written, scope)
             : TypeSpelling(written) is not null ? projection.Components[0]
             : throw new InvalidOperationException($"The receiver of `{projection}` has no Type (InternalInvariant; SPEC 8.5.5).");
-        var contract = member.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto selector } && WrittenReference(selector) is { BoundType: { } type } reference &&
+        var contract = member.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto selector } && WrittenReference(selector) is { } reference && HirTables.TypeOf(reference) is { } type &&
             !ReferenceEquals(type, BoundType.Unit) ? this.ProjectionContract(projection.Symbol!, this.DeclaringReference(projection.Symbol!, this.Written(reference, scope))) : projection.Components[1];
         return ReferenceEquals(receiver, projection.Components[0]) && ReferenceEquals(contract, projection.Components[1]) ? projection
             : this.types.Rebuild(projection, [receiver, contract], projection.Origin, (BoundOrigin[])projection.OriginArguments);
@@ -159,7 +159,7 @@ public sealed partial class Binding
     private BoundType Through(BoundType bound, Koto inner, BindingScope scope)
     {
         var written = this.Written(inner, scope);
-        return ReferenceEquals(written, inner.BoundType) ? bound
+        return ReferenceEquals(written, HirTables.TypeOf(inner)) ? bound
             : written.Kind == bound.Kind && written.Components.Count == bound.Components.Count ? this.types.Rebuild(written, (BoundType[])written.Components, bound.Origin, (BoundOrigin[])bound.OriginArguments) : written;
     }
 
@@ -204,17 +204,17 @@ public sealed partial class Binding
     // enclosing declaration or an import, which write no projection.
     private BoundType? WrittenEnvironment(Koto syntax, BoundType bound, BindingScope scope)
     {
-        if (ContainerPath(syntax) is not MemberAccessKoto member || member.Left.BoundType is not { } qualifierType ||
+        if (ContainerPath(syntax) is not MemberAccessKoto member || HirTables.TypeOf(member.Left) is not { } qualifierType ||
             this.Written(member.Left, scope) is not { } qualifier || ReferenceEquals(qualifier, qualifierType) ||
             bound.Symbol!.Declaration is not DeclarationContainerKoto declaration ||
-            (member.Left.BoundSymbol ?? qualifierType.Symbol)?.Declaration is not DeclarationContainerKoto container)
+            (HirTables.Symbol(member.Left) ?? qualifierType.Symbol)?.Declaration is not DeclarationContainerKoto container)
         {
             return null;
         }
 
         var parent = declaration.Parent as DeclarationContainerKoto;
         return ReferenceEquals(container, parent) ? qualifier
-            : this.QualifierEnvironment(this.SelfType(container.BoundSymbol!), bound.Symbol, container, parent, scope, syntax) is { } declared
+            : this.QualifierEnvironment(this.SelfType(HirTables.Symbol(container)!), bound.Symbol, container, parent, scope, syntax) is { } declared
                 ? this.StoredType(declared, qualifier) : throw new InvalidOperationException($"`{qualifier}` selects no `{bound.Symbol.Name}` (InternalInvariant; SPEC 9.6).");
     }
 }

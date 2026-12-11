@@ -47,9 +47,26 @@ public class DictionaryLiteralTest
         Assert.False(c.Generate(TextWriter.Null));
     }
 
+    // SPEC 4.3.1 Places, 14.9.2 step 2, 23.1.2 (R7-I2 e1, E1-site (i); F's I2D2-49 item 5): a Dictionary literal no expected Type
+    // reaches is its whole's root, so a conflict among its places' typed parts is the literal's own record, at the literal, as a join
+    // root's is, with no actual or expected Type of one part; a rebind keeps it.
     [Theory]
-    [InlineData("let key: i64 = 1\nlet other: u8 = 2\nlet entries = [key: true, other: false]", "other", "u8", "i64")]
-    [InlineData("let entries = [1: true, 2: \"wrong\"]", "\"wrong\"", "string", "bool")]
+    [InlineData("let key: i64 = 1\nlet other: u8 = 2\nlet entries = [key: true, other: false]", "[key: true, other: false]")]
+    [InlineData("let entries = [1: true, 2: \"wrong\"]", "[1: true, 2: \"wrong\"]")]
+    public void ARootsConflictIsTheLiteralsOwnRecord(string source, string text)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        c.Binding.ReportDiagnostics();
+        var error = Assert.Single(TestDiagnostics.Of(c), static x => x.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(nameof(DiagnosticCode.TypeMismatch_Kd), error.Code);
+        Assert.Equal(text, error.Text);
+        Assert.False(c.Binding.Result.IsComplete);
+        c.Bind();
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(error, Assert.Single(TestDiagnostics.Of(c), static x => x.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Theory]
     [InlineData("let entries: Dictionary<i32, bool> = [1: \"wrong\"]", "\"wrong\"", "string", "bool")]
     public void ConflictingEvidenceExplainsActualAndExpectedTypes(string source, string text, string actual, string expected)
     {

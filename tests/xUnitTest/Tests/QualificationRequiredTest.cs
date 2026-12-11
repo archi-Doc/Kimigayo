@@ -443,6 +443,13 @@ public class QualificationRequiredTest
     [InlineData("func h(x: i32) -> i32 => x\nfunc f() -> i32\n    return (h)(1)\n", "", "", "")] // p3
     [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f(v: A.B) -> () => ()\n", "", "AmbiguousBinding_Kd A", "")] // p4
     [InlineData("func f() -> i32\n    return (missing)(1)\n", "", "UnresolvedBinding_Kd missing", "")] // p6
+    [InlineData("func g() -> i32 => f(1)\n", "", "UnresolvedBinding_Kd f", "")] // f1 (R7-E5 c2-call's twins: f1 to bref)
+    [InlineData("enum Color\n    Red\nfunc f() -> i32 => .Red(1)\n", "", "UnresolvedBinding_Kd .Red", "")] // ic
+    [InlineData("struct S\n    public var pair: (i32, i32) = (1, 2)\n    public init()\n        let k: i32 = pair.0(1)\n", "", "QualificationRequired_Kd pair", "self. Selection/UsageLegality")] // nrest
+    [InlineData("func f(pair: (i32, i32)) -> i32 => pair.5(1)\n", "", "TypeMismatch_Kd pair.5", "")] // nrec
+    [InlineData("open struct B\n    public init() => ()\nstruct C: B\n    public init(): base() => ()\n    func m(self) -> i32 => base(1)\n", "", "InvalidBaseCall_Kd base", "")] // bref
+    [InlineData("struct A\n    public init() => ()\nfunc f() -> i32 => A(1)\n", "", "UnresolvedBinding_Kd A", "")] // amb1 (SPEC 12.5.2's T(args): the Value role finds no A, 9.2; design-g1817)
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public init() => ()\ngroup G2\n    public struct A\n        public init() => ()\nfunc f() -> i32 => A(1)\n", "", "UnresolvedBinding_Kd A", "")] // amb (opened Types join stage 5 in their own namespace, 18.2.1: no ambiguity; p4 is the Type role's)
     [InlineData("alias Nowhere\nfunc f() -> i32 => foo\n", "", "UnresolvedBinding_Kd Nowhere", "")] // s2m
     [InlineData("struct C: Missing\n    public init() => ()\n    struct S\n        public init() => ()\n        public func m(self) -> i32 => 2\n        func f() -> ()\n            let k = m()\n", "", "QualificationRequired_Kd m; UnresolvedBinding_Kd Missing", "")] // b1c
     [InlineData("struct C:\n    public init() => ()\n    struct S\n        public var count: i32 = 0\n        public init() => ()\n        func g() -> i32 => count\n", "", "MissingSyntax_Kd ; QualificationRequired_Kd count", "")] // b1r

@@ -62,7 +62,7 @@ public sealed partial class Binding
             ArithmeticConformanceCause.RhsNotOwner => "Every binding must give Rhs outer owner Semantics, excluding string",
             _ => throw new UnreachableException(),
         };
-        use.ReportIn(store, problem.Requirement, problem.Code, type, contract.BoundSymbol!.Name, note: note, evidence: [cause], related: [("contract", contract, "arithmetic Contract declaration")], condition: problem.Condition);
+        use.ReportIn(store, problem.Requirement, problem.Code, type, HirTables.Symbol(contract)!.Name, note: note, evidence: [cause], related: [("contract", contract, "arithmetic Contract declaration")], condition: problem.Condition);
     }
 
     // SPEC 13.3.4 under 8.2.3 and 8.3.2 (PLAN G882, x41n): the premises of a pair are rows. A scope with premises of its own takes as
@@ -161,8 +161,11 @@ public sealed partial class Binding
                 continue;
             }
 
-            // Transitional, R7-E5 (O6 (a), B's E3c-1 ruling): the owner keeps its first failure, its own record of an earlier round or another
-            // check's failure of the owner (probe d5), until R7-E5's per-problem inputs; the record itself is the premises' facts.
+            // Transitional, R7-E5 (O6 (a), B's E3c-1 ruling; c2-decl-a's S15 stop): the owner keeps one record, read from its slot, until the
+            // direction check judges each pair of the view once per pass (R7-E5 c2-ard; SPEC 13.3.4, 8.2.3, 23.1.2): a later walk meets a
+            // recorded pair again through another derivation of its rows once FailPairPremise fails the written ones (k2n: the Contract's own
+            // Self row), so a record keyed by the premises' uses would count one contradiction twice. Lost meanwhile: the record beside another
+            // failure of the owner (e1) and a second pair's own (d5p).
             if (this.RecordedFailure(scope.Owner) == BindingFailure.None)
             {
                 var (ordinary, reverse) = reversed ? (other, row) : (row, other);

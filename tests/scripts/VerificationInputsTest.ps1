@@ -1,4 +1,5 @@
-# Isolated repository checks for exact-source verification and post-commit matching. No compiler build is needed.
+# Isolated repository checks for exact-source verification and post-commit matching, then the documents the repository's test
+# sources name. No compiler build is needed.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../../scripts/verification-inputs.ps1')
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -33,9 +34,14 @@ Put 'src/App.cs' "class App {}`r`n"
 Put 'src/space 日.cs' "class Space {}`n"
 Put 'src/App.csproj' "<Project />`n"
 Put 'Directory.Build.props' "<Project />`n"
-Put 'docs/SPEC.md' "Required behavior`n"
+Put 'AGENTS.md' "Rules`n"
+Put 'docs/SPEC.md' "Chapters`n"
+Put 'docs/spec/01-rules.md' "Required behavior`n"
+Put 'docs/examples/Hello/Hello.kimi' "Example`n"
+Put 'docs/dev/DIAGNOSTICS.md' "Facts`n"
 Put 'docs/dev/PLAN.md' "Current position`n"
-Put 'draft/Proposals/ongoing.md' "Draft`n"
+Put 'docs/proposals/ongoing.md' "Draft`n"
+Put 'docs/archive/PLAN_HISTORY.md' "History`n"
 Put 'src/obj/project.assets.json' '{}'
 foreach ($script in @('verify-commit.ps1', 'verification-inputs.ps1')) {
     Put "scripts/$script" ([IO.File]::ReadAllText((Join-Path $repo "scripts/$script")))
@@ -44,8 +50,13 @@ $null = Invoke-KimiVerificationGit $work @('add', '--all')
 $null = Invoke-KimiVerificationGit $work @('commit', '--quiet', '-m', 'Baseline')
 $baseline = Get-KimiVerificationInputs $work
 Expect ($baseline.files.path -contains 'src/space 日.cs') 'Unicode/spaced paths must be represented.'
+foreach ($read in @('docs/spec/01-rules.md', 'docs/examples/Hello/Hello.kimi', 'docs/dev/DIAGNOSTICS.md')) {
+    Expect ($baseline.files.path -ccontains $read) "A document tests read must be an input: $read."
+}
+Expect ($baseline.files.path -notcontains 'docs/SPEC.md' -and $baseline.files.path -notcontains 'AGENTS.md') 'Other documents must be excluded.'
 Expect ($baseline.files.path -notcontains 'docs/dev/PLAN.md') 'Post-verification bookkeeping must be excluded.'
-Expect ($baseline.files.path -notcontains 'draft/Proposals/ongoing.md') 'Independent proposals must be excluded.'
+Expect ($baseline.files.path -notcontains 'docs/proposals/ongoing.md') 'Independent proposals must be excluded.'
+Expect ($baseline.files.path -notcontains 'docs/archive/PLAN_HISTORY.md') 'The archive must be excluded.'
 $first = Assert-KimiVerificationCommit $work $baseline
 Expect ($first.Length -ge 40) 'Commit must resolve to a full object identity.'
 Assert-KimiVerificationInputsStable $baseline (Get-KimiVerificationInputs $work)
@@ -53,7 +64,8 @@ $cases++
 
 Put 'src/bin/generated.dll' 'output'
 Put 'artifacts/report.json' 'output'
-Put 'draft/Proposals/ongoing.md' 'unrelated edit'
+Put 'docs/proposals/ongoing.md' 'unrelated edit'
+Put 'docs/archive/PLAN_HISTORY.md' 'new history'
 Put 'docs/dev/PLAN.md' 'new position'
 Assert-KimiVerificationInputsStable $baseline (Get-KimiVerificationInputs $work)
 $cases++
@@ -89,8 +101,26 @@ $deleted = Get-KimiVerificationInputs $work
 Reject { Assert-KimiVerificationInputsStable $added $deleted } 'input set differs'
 Reject { Assert-KimiVerificationCommit $work $deleted } 'does not match'
 $null = Invoke-KimiVerificationGit $work @('commit', '--quiet', '-m', 'Deleted source')
-$null = Assert-KimiVerificationCommit $work $deleted
+$third = Assert-KimiVerificationCommit $work $deleted
 $cases++
+# Documents tests do not read stay outside the inputs, edited during a run or committed after it; a document tests read does not.
+# A manifest is checked under the policy it records: one recorded under the previous policy, where documents were inputs, still
+# matches its commit and still rejects the document commit, so evidence recorded before stays valid.
+$current = $KimiVerificationPolicy
+$KimiVerificationPolicy = 'nonignored-and-tracked-except-draft-and-plan-bookkeeping'
+$previous = Get-KimiVerificationInputs $work
+$KimiVerificationPolicy = $current
+Expect ($previous.files.path -ccontains 'AGENTS.md' -and (Assert-KimiVerificationCommit $work $previous) -ceq $third) 'A manifest of the previous policy must match its commit.'
+Put 'AGENTS.md' "Edited rules`n"
+Put 'docs/SPEC.md' "Edited chapters`n"
+Assert-KimiVerificationInputsStable $deleted (Get-KimiVerificationInputs $work)
+$null = Invoke-KimiVerificationGit $work @('commit', '--quiet', '--all', '-m', 'Documents')
+Expect ((Assert-KimiVerificationCommit $work $deleted) -cne $third) 'A document commit after verification must share the manifest.'
+Reject { Assert-KimiVerificationCommit $work $previous } 'does not match verified input: AGENTS.md'
+Put 'docs/spec/01-rules.md' "Changed behavior`n"
+Reject { Assert-KimiVerificationInputsStable $deleted (Get-KimiVerificationInputs $work) } 'docs/spec/01-rules.md'
+Put 'docs/spec/01-rules.md' "Required behavior`n"
+Reject { Assert-KimiVerificationCommit $work @{ schema = 1; policy = $current.ToUpperInvariant() } } 'Unknown verification input policy'
 # The public association entry needs only successful evidence and exact inputs, without retired analyzer files.
 $evidence = Join-Path $work 'artifacts/verify'
 Put 'artifacts/verify/inputs-before.json' ($deleted | ConvertTo-Json -Depth 5)
@@ -102,4 +132,34 @@ Put 'artifacts/verify/summary.json' '{"inputStability":"passed","steps":[{"resul
 Reject { & (Join-Path $work 'scripts/verify-commit.ps1') -Evidence $evidence } 'successful Verify run'
 Put 'artifacts/verify/summary.json' '{"inputStability":"failed","steps":[{"result":"PASS"}]}'
 Reject { & (Join-Path $work 'scripts/verify-commit.ps1') -Evidence $evidence } 'successful Verify run'
+
+# Every document a test source names, in the "docs/..." or the "docs", "..." form, is an input with every file below it, so a test
+# that starts reading a document cannot leave it outside the evidence.
+function Get-DocumentPaths([string] $Text) {
+    foreach ($match in [regex]::Matches($Text, '"(?:\.\./)*(docs/[^"{]*)|"(?:\.\./)*docs"((?:\s*,\s*"[^"{]*")*)')) {
+        $parts = if ($match.Groups[1].Success) { @($match.Groups[1].Value) } else { @('docs') + @([regex]::Matches($match.Groups[2].Value, '"([^"]*)"') | ForEach-Object { $_.Groups[1].Value }) }
+        ($parts -join '/').TrimEnd('/')
+    }
+}
+$sample = 'Read("docs/a/b.md".Split(''/'')); Path.Combine(root, "docs", "c",' + "`n" + ' "d.md"); Of("../../docs/e/", $"docs/f/{x}"); All("docs", kind)'
+Expect ((@(Get-DocumentPaths $sample) -join '|') -ceq 'docs/a/b.md|docs/c/d.md|docs/e|docs/f|docs') 'Both forms of a document path must be found.'
+$listed = (Invoke-KimiVerificationGit $repo @('ls-files', '-z', '--cached', '--others', '--exclude-standard')).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
+$named = [Collections.Generic.Dictionary[string,int]]::new([StringComparer]::Ordinal)
+foreach ($source in $listed) {
+    if ($source.StartsWith('tests/', [StringComparison]::Ordinal) -and -not $source.EndsWith('.md', [StringComparison]::Ordinal) -and
+        $source -cne 'tests/scripts/VerificationInputsTest.ps1' -and [IO.File]::Exists((Join-Path $repo $source))) {
+        foreach ($path in @(Get-DocumentPaths ([IO.File]::ReadAllText((Join-Path $repo $source))))) { $named[$path] = 0 }
+    }
+}
+$outside = [Collections.Generic.List[string]]::new()
+foreach ($file in $listed) {
+    for ($path = $file; $path.StartsWith('docs', [StringComparison]::Ordinal); $path = $path.Substring(0, [Math]::Max(0, $path.LastIndexOf('/')))) {
+        if (-not $named.ContainsKey($path)) { continue }
+        $named[$path]++
+        if (-not (Test-KimiVerificationInput $KimiVerificationPolicy $file)) { $outside.Add($file) }
+    }
+}
+$missing = @($named.Keys | Where-Object { $named[$_] -eq 0 })
+Expect ($named.Count -gt 0 -and $missing.Count -eq 0) "Every document a test names must be a repository file or directory: $($missing -join ', ')."
+Expect ($outside.Count -eq 0) "Every document a test reads must be a verification input: $($outside -join ', ')."
 Write-Output "Passed $cases verification input checks. Isolated repository retained: $work"

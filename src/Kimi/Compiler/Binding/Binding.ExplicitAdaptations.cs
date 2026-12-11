@@ -19,7 +19,7 @@ public sealed partial class Binding
         => HirTables.Conversion(conversion) == ConversionBinding.CaseAdaptation
             ? this.AdaptationOf(conversion) is { } plan &&
                 (this.ResultSemantics(plan.Target, this.ConstraintScope(conversion), conversion) & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0
-            : conversion.BoundType is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) == true;
+            : HirTables.TypeOf(conversion) is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) == true;
 
     // SPEC 13.5.6, 5.4, 8.14 (G1615): whether an explicit adaptation lends its operand, its result a reference, object view or address
     // of the operand's Place (AdaptationBorrow), a case adaptation in some admitted case: a case whose target is a reference or object
@@ -28,7 +28,7 @@ public sealed partial class Binding
         => HirTables.Conversion(conversion) == ConversionBinding.CaseAdaptation
             ? this.AdaptationOf(conversion) is { } plan && (plan.AddressBorrow is not null ||
                 (this.ResultSemantics(plan.Target, this.ConstraintScope(conversion), conversion) & SemanticsMask.Borrow) != 0)
-            : conversion.BoundType is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) is not null;
+            : HirTables.TypeOf(conversion) is { } target && AdaptationBorrow(HirTables.Conversion(conversion), target) is not null;
 
     // Inputs and acquisition were verified at definition. A context substitutes them and selects the canonical factory.
     internal CallPlan ResolveObjectCreation(ConversionKoto conversion, BoundType source, BoundType target, CallPlan destination)
@@ -243,10 +243,10 @@ public sealed partial class Binding
             return unsupported ? null : true;
         }
 
-        var operation = ExplicitAdaptationPlan.Select(this, source, target, shorthand);
+        var operation = ExplicitAdaptationPlan.Select(this, source, target, out var failure, shorthand);
         if (operation == ConversionBinding.None)
         {
-            this.FailMismatch(conversion, conversion, writtenSource, writtenTarget, ComparisonFailure.Shape);
+            this.FailMismatch(conversion, conversion, writtenSource, writtenTarget, failure);
             return false;
         }
 
@@ -268,16 +268,11 @@ public sealed partial class Binding
 
     // Judges one case: true when it holds, null when it holds but for a Borrow SPEC lends and Binding cannot form yet (BorrowFailure:
     // Unsupported, not recorded, so that another case's Language error is reported instead, SPEC 23.1.1), false once its failure (an
-    // Origin relation the result does not rest on excepted) is recorded or it depends on one.
+    // Origin relation the result does not rest on excepted) is recorded or it depends on one. `operation` is never None: each caller
+    // records a None with the failure of the walk that selected it (ExplicitAdaptationPlan.Select; OE-417).
     private bool? CheckAdaptationCase(
         ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target, ConversionBinding operation, ReadOnlySpan<PairCase> cases)
     {
-        if (operation == ConversionBinding.None)
-        {
-            this.FailMismatch(conversion, conversion, source, target, ComparisonFailure.Shape);
-            return false;
-        }
-
         if (operation == ConversionBinding.Identity && !this.CanSelectIdentity(source, scope, conversion, cases))
         {
             this.Fail(conversion, BindingFailure.UnprovenConstraint);

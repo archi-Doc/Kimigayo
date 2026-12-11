@@ -88,7 +88,7 @@ public sealed partial class Binding
         }
 
         return context is { } signature
-            ? this.BindFunctionReference(part, node.BoundSymbol!, signature, scope, erase: false) : this.BindFunctionItem(part, node.BoundSymbol!, scope);
+            ? this.BindFunctionReference(part, HirTables.Symbol(node)!, signature, scope, erase: false) : this.BindFunctionItem(part, HirTables.Symbol(node)!, scope);
     }
 
     // SPEC 10.5, 10.2: completes the selected candidate's arguments at its operations: a part still unbound is bound at its parameter's
@@ -103,7 +103,7 @@ public sealed partial class Binding
             if (this.PropagateBound(argument, operations[i].ParameterType) is null)
             {
                 this.RequireType(argument.Node!, scope, operations[i].SourceType ?? operations[i].ParameterType);
-                if (argument.Node!.BindingState != BindingState.Resolved)
+                if (HirTables.State(argument.Node!) != BindingState.Resolved)
                 {
                     completed = false;
                     continue;
@@ -127,7 +127,7 @@ public sealed partial class Binding
     // not Owned the Constraint record and a receiver that is not Shared a Type mismatch (SPEC 23.1.2).
     private bool ErasePart(Koto part, BoundType actual, BoundType erased)
     {
-        if (!this.ErasesToFunction(part, actual, erased))
+        if (!this.ErasesToFunction(part, actual, erased, out var failure))
         {
             // Transitional, R7-E5 (D-924; B's E3a-2 ruling): the erasure recorded its failed Origin condition, Owned part or limit at the
             // part (ErasesToFunction), so a mismatch here is that conversion's second record; the part keeps its first failure, as a Fail
@@ -138,7 +138,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            this.RecordMismatch(part, part, actual, erased, default);
+            this.FailMismatch(part, part, actual, erased, failure); // The erasure's published failure (DecideErasure; OE-419).
             return false;
         }
 
@@ -153,7 +153,7 @@ public sealed partial class Binding
     // classifies is the solve's evidence only by its typed parts' rows (PLAN G504, SolveValueCallOrigins).
     private bool WaitsForValueCallSolve(Koto part, BoundType parameter) => this.KindOf(part) switch
     {
-        PartKind.Typed => part.BoundType is not { } typed ||
+        PartKind.Typed => HirTables.TypeOf(part) is not { } typed ||
             (typed.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && parameter.Kind == BoundTypeKind.Function),
         _ => true,
     };
@@ -165,7 +165,7 @@ public sealed partial class Binding
     // when it fails.
     private BoundType? CompleteValueCallPart(Koto part, BoundType parameter, BindingScope scope)
     {
-        if (this.KindOf(part) != PartKind.Typed || part.BoundType is not { } typed)
+        if (this.KindOf(part) != PartKind.Typed || HirTables.TypeOf(part) is not { } typed)
         {
             return this.BindNode(part, scope, this.Materialization(part, parameter, scope) ?? parameter);
         }
@@ -174,7 +174,7 @@ public sealed partial class Binding
         // it, as after a named call's selection (ErasePart). Its erasure is decided once, here, by ErasesToFunction under the use's
         // premises; a failed one keeps its own Type and its published outcome, from which the call's fit records it (RecordMismatch).
         if (typed.Kind is not (BoundTypeKind.Closure or BoundTypeKind.FunctionItem) || parameter.Kind != BoundTypeKind.Function ||
-            !this.ErasesToFunction(part, typed, parameter))
+            !this.ErasesToFunction(part, typed, parameter, out _))
         {
             return typed;
         }
@@ -236,7 +236,7 @@ public sealed partial class Binding
     private void CompleteUnselectedPart(Koto part, InvocationKoto call, BindingScope scope)
     {
         var node = KotoHelper.UnwrapParentheses(part);
-        if (node.BoundType is not null)
+        if (HirTables.TypeOf(node) is not null)
         {
             return;
         }
@@ -262,7 +262,7 @@ public sealed partial class Binding
         }
 
         // Unprepared, as a waiting Case's payload is: bound on its own; a nested call that defers under the probe is completed below.
-        if (ClassifyPart(part) == PartKind.Typed && part.BindingState == BindingState.Unvisited && this.BindIndependentArgument(part, scope) is not null)
+        if (ClassifyPart(part) == PartKind.Typed && HirTables.State(part) == BindingState.Unvisited && this.BindIndependentArgument(part, scope) is not null)
         {
             return;
         }

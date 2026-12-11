@@ -97,7 +97,7 @@ public partial class TypeDagScalingTest
         var entries = new List<Hold>();
         if (TyCtxtTest.HeldWritten(c.Types, holder, 1, path) is { } writtenLeaf)
         {
-            Assert.True(c.Types.Holdings(kept, writtenLeaf, holder, [], entries));
+            c.Types.Holdings(kept, writtenLeaf, holder, [], entries);
         }
 
         Assert.Equal(step, entries.Count == 0 ? string.Empty : entries[0].Step.ToString());

@@ -25,27 +25,32 @@ when a later step fails. A configured lane is not evidence of a successful hoste
 
 ## Verification scope
 
-Select checks by the files and behavior changed. Mixed changes combine the applicable rows; documentation accompanying
-an executable change does not make that change documentation-only.
+AGENTS's verification table selects the checks; mixed changes combine its rows, and documentation accompanying an executable
+change does not make that change documentation-only. Its rows' details:
 
-| Change | Completion checks |
-| --- | --- |
-| Documentation only | Review diffs and affected references. Do not run builds, tests, native fixtures or milestone harnesses. |
-| Compiler, Kimi library or compiler tests | Unit verification of the related checks (library changes add `KimiLibraryShapeTest`) with relevant native fixtures and milestones, all selected explicitly, plus the common `ArchitectureRulesTest` that Verify adds; a successful Session at the end of the working session. |
-| Benchmark or Playground code | Session verification, including the whole-solution build, before completion; execute the affected scenario or relevant fixed-condition measurements. |
-| Verification scripts, CI or other tooling | Related script regressions and affected build/execution paths. Native-runner changes require `NativeFixtureRunnerTest.ps1`. Changes affecting the managed build or test pipeline also require Session. A local check does not certify a hosted CI run. |
-| VS Code extension, including its build/distribution scripts | Follow [the extension instructions](../../src/kimi-ext/AGENTS.md). |
+- Compiler, Kimi library or compiler tests: select the relevant native fixtures and milestones explicitly; Verify adds the
+  common `ArchitectureRulesTest`, which a Unit run that selects nothing runs alone. A unit that lands in a window also runs the
+  diagnostic snapshot against the shared base of the commit it starts from ([below](#shared-heavy-runs-and-bases)) and, for a
+  behavior-preserving claim, the semantic HIR and MIR comparison ([Behavior-preserving commits](#behavior-preserving-commits)).
+  Before review, its planning session checks a new recursion with a scaling row of shared shape (a diamond or tree chain, N of
+  30 or more, timed before and after), runs every test class that uses a changed type for a behavior-preserving claim, and
+  finds no `InternalInvariant_Kd` on the valid programs and their twins (DECISIONS Q20). Before its queue row, a unit that
+  moves A5's verdicts or acceptance runs the combined A5 oracle (the Middle's shared runner) on its head merged with the newest
+  dev; a clean refresh merge with no hunk within 3 lines keeps its result (DECISIONS Q23). A unit that changes runtime code or
+  code generation runs the O2 kernel A/B in a quiet timing slot: `benchmark-o2-corpus.ps1` at O2, A the newest dev and B the
+  head, then the aligned control (DECISIONS R5-M135) for each kernel whose code changed or whose B/A leaves the A=A range and
+  the address-matched control (R5-M147) for each still outside it; a slower kernel still outside after both is a slowdown for
+  the owner (DECISIONS Q24).
+- Verification scripts, CI or other tooling: the related script regressions and affected build and execution paths;
+  native-runner changes require `NativeFixtureRunnerTest.ps1`; changes to the managed build or test pipeline also require a
+  Session. A local check does not certify a hosted CI run.
 
 Keep the selected checks and their results in the commit and `artifacts/verify/`; do not run unrelated suites merely
-because a non-documentation file changed. Performance changes retain the measurement requirements below. NativeAOT
-still requires explicit instruction.
+because a non-documentation file changed. Performance changes retain the measurement requirements below.
 
 ## Code rules
 
-The Code Rules Analyzer, its configuration/baseline and CompilerSizeBudgetTest were removed in
-`2e341155`. DECISIONS CR-R1 retires their Report, SARIF-marker and commit-approval workflow.
-`verify.ps1` still builds nonincrementally with warnings as errors, validates every requested
-test selector against the new assembly, rejects zero executed tests and a requested selector
+`verify.ps1` validates every requested test selector against the new assembly, rejects zero executed tests and a requested selector
 that executed none, and checks source/NuGet input stability. An unconfigured semantic comparison appears as a skip in
 both the summary and result XML. Every other skip fails verification. `verify-commit.ps1` still
 requires a successful run and exact committed inputs.
@@ -53,26 +58,21 @@ requires a successful run and exact committed inputs.
 
 The structure, dependency and vocabulary rules in COMPILER_ARCHITECTURE remain review
 obligations; code size has no caps (DECISIONS Q5). Report net size changes and exceptions in
-commits/artifacts; do not claim automated coverage for the removed analyzer.
+commits/artifacts; do not claim automated coverage for the Code Rules Analyzer, removed in `2e341155` (DECISIONS CR-R1).
 
 ## Feedback and completion
 
-During edits, build the test project incrementally and run the relevant methods. These commands do not establish warning-free completion:
+During edits, build the test project incrementally with warnings as errors and run the relevant methods; a prototype may drop
+`-warnaserror`, but the build before a review keeps it:
 
 ```powershell
-dotnet build tests/xUnitTest/xUnitTest.csproj --no-restore -c Release
+dotnet build tests/xUnitTest/xUnitTest.csproj --no-restore -c Release -warnaserror
 dotnet tests/xUnitTest/bin/Release/net10.0/xUnitTest.dll -method XunitTest.FunctionCodegenTest.OnlyRuntimeReachedBlocksAreGenerated -failSkips
 ```
 
 Choose an existing method from the test source or runner discovery (`-list methods`). For fast functional feedback within a class, use `-class <class> -trait- Purpose=Allocation`. Direct runner selections of a moved allocation method use `<outer-class>+AllocationTests.<method>`.
 
-Before a formal run, Verify's build flags catch analyzer and StyleCop failures in minutes; the result is feedback, not evidence:
-
-```powershell
-dotnet build tests/xUnitTest/xUnitTest.csproj --no-restore --no-incremental -c Release -warnaserror -p:EmitCompilerGeneratedFiles=false
-```
-
-At Unit completion, `scripts/verify.ps1` builds the test project and its Kimi dependency non-incrementally with warnings as errors. At Session completion it builds the entire solution, including Benchmark and Playground, then runs all managed regressions. Both modes retain the installed build analyzers and warnings-as-errors policy. Changes to Benchmark or Playground need the Session build before completion. Neither mode runs NativeAOT.
+At Unit completion, `scripts/verify.ps1` builds the test project and its Kimi dependency non-incrementally with warnings as errors. At Session completion it builds the entire solution, including Benchmark and Playground, then runs all managed regressions. Both modes retain the installed build analyzers and warnings-as-errors policy. Neither mode runs NativeAOT.
 
 The build uses parallel project builds and the shared compiler server; the script regressions run while it compiles. Tests run up to eight collections at once (`-TestParallel`). The test host uses Server GC without dynamic heap-count adaptation and with a 64 MB gen0 budget per heap (`xUnitTest.csproj`): under the workstation GC, raising the threads from 4 to 14 made each test 2.7 times slower, so the run shrank only from 756 s to 622 s.
 
@@ -84,35 +84,26 @@ The build uses parallel project builds and the shared compiler server; the scrip
 
 Unit Verify adds the common compiler check `ArchitectureRulesTest` to every class or
 method selection, once; the purpose filter applies to them too. Purpose-filtered runs such as the allocation example
-supplement, rather than replace, the remaining required checks. Commit each unit after its checks pass, associate the
-evidence (below) and push; run the final Session at the end of the working session. A unit that lands in a window runs no Session of its own: the
-window's Session is its final Session (DECISIONS Q20). Ordinary Verify does not check
+supplement, rather than replace, the remaining required checks. Ordinary Verify does not check
 native-toolchain identity: check it at setup/update or with `-VerifyToolchain`. CLI tests use `run --no-build` for
 built CLI artifacts, except when testing automatic builds.
 
-For the last unit, a successful Session can replace a separate Unit run if it verifies the same source/configuration
-and covers every required Unit check. Session runs all managed regressions, but native fixtures and milestones still
-need explicit `-Fixtures` and `-Milestone` arguments. Include any required diagnostic snapshot or other additional checks
-as well; external checks remain required. An unselected check is not covered merely because the mode is Session.
-
-Prepare implementation, tests and affected documentation first, run the combined final verification, then commit,
-associate the evidence as described below and push. Record that the Session also satisfied the final Unit. Do not repeat
-either mode solely to obtain a second mode label. Missing checks must pass against the same inputs; changes to covered
-inputs invalidate their evidence and require reverification. PLAN/history bookkeeping retains the manifest exception below.
+A Session replaces the last unit's Unit run (AGENTS) only when it verifies the same source and configuration and covers
+every required Unit check: native fixtures and milestones need explicit `-Fixtures` and `-Milestone` arguments, and a
+required diagnostic snapshot or external check still runs. Record that the Session also satisfied the final Unit. A change
+to covered inputs invalidates their evidence.
 
 Verify accepts both `ClassName` / `ClassName.Method` and their fully qualified forms; short names use the repository's `XunitTest` namespace. A wildcard `*` may occur at the beginning or end. Invalid pattern syntax is rejected before building. Verify expands outer selections to include nested `AllocationTests`, so focused selections retain their allocation coverage.
 
 After the build, Unit verification discovers methods from that exact assembly, checks **every** requested class and method, and records the effective selection in `selected-methods.json` before running tests. A misspelled selector cannot be hidden by another selector that matches. Class selections are ORed, method selections are ORed, and those two groups intersect; the runner also applies the purpose filter. The common checks join each nonempty group, as `Class.*` among methods, so they add to the selection rather than narrowing it. Discovery never checks an older assembly against newly edited test sources. Both zero-method and zero-executed-test selections fail. After the run, every requested class and method must also match a test the run executed, read from its per-test results (`tests-*.xml`), even when the common checks or another selector execute tests: a selector fails when it matches only Explicit methods, which discovery lists and xUnit reports Not Run, or when the class/method intersection or the purpose filter leaves it no test.
 
-R4's MIR-builder merges run the default checks and select the affected native families and O2 kernels (DECISIONS R5-M8, ask A-10).
+`MirCensusTest`, which the normal suite runs and `-Class MirCensusTest` selects, asserts no validator finding and no A5 problem in the library, the milestone programs, the `tests/mir` goldens and the accepting `tests/diagnostics/spec-cases.json` variants (DECISIONS R4-M12), and no MIR construction record and no problem of any analysis in those Binding accepts (R4-M47); `KIMI_MIR_PROBLEMS=<directory>` makes it write each set's problems there as `census-<set>.tsv`.
 
-A unit that the A5 step 2 plan marks +cen (DECISIONS R4-M74, OQ1) also runs the census test that the plan's unit 2x-T1 adds (its prerequisite, plan §4): no problem of any MIR analysis in the library and the 44 milestone programs (DECISIONS R4-M12), the 31 `tests/mir` goldens or the accepting `tests/diagnostics/spec-cases.json` variants. The census is `MirCensusTest`, which the normal suite runs and `-Class MirCensusTest` selects; it asserts no validator finding and no A5 problem in any program of those sets (R4-M12), and no MIR construction record and no problem of any analysis in those Binding accepts (R4-M47), and `KIMI_MIR_PROBLEMS=<directory>` makes it write each set's problems there as `census-<set>.tsv`.
-
-`-TestPurpose All` is the default; `Functional` and `Allocation` restrict deliberate Unit checks. Session rejects either restriction, and class or method selections. Select relevant native fixtures and milestones explicitly as before. Selector rules, the common checks and optional allocation companions are regression-checked by `./tests/scripts/VerificationSelectionTest.ps1`.
+`-TestPurpose All` is the default; `Functional` and `Allocation` restrict deliberate Unit checks. Session rejects either restriction, and class or method selections. Selector rules, the common checks and optional allocation companions are regression-checked by `./tests/scripts/VerificationSelectionTest.ps1`.
 
 ## Source identity and commit association
 
-Verify writes `inputs-before.json` and `inputs-after.json`. The manifest covers tracked and nonignored untracked files, including new source files, configuration, scripts and specification documents. It excludes `draft/` (not authoritative compiler input), `docs/dev/PLAN.md` and `PLAN_HISTORY.md` (post-verification bookkeeping); ignored build outputs are excluded. Restored `obj/project.assets.json` and NuGet-generated project props/targets are hashed separately. Changed, added or deleted inputs between the two observations fail the run, even if its tests passed. Keep the no-source-edits rule: endpoint comparison does not detect a transient edit that is reverted between observations.
+Verify writes `inputs-before.json` and `inputs-after.json`. The manifest covers tracked and nonignored untracked files, including new source files, configuration, scripts and specification documents. It excludes `docs/**` and `AGENTS.md`, except the documents tests read, which `scripts/verification-inputs.ps1` alone lists; ignored build outputs are excluded. Restored `obj/project.assets.json` and NuGet-generated project props/targets are hashed separately. Changed, added or deleted inputs between the two observations fail the run, even if its tests passed. Keep the no-source-edits rule: endpoint comparison does not detect a transient edit that is reverted between observations.
 
 Each source entry records SHA-256 of the actual bytes and the Git-normalized blob identity. After committing a unit verified by Unit or Session Verify, associate its evidence with the commit before pushing:
 
@@ -120,7 +111,7 @@ Each source entry records SHA-256 of the actual bytes and the Git-normalized blo
 ./scripts/verify-commit.ps1 -Evidence artifacts/verify/<run> [-Commit HEAD]
 ```
 
-The association requires a successful Verify summary and exact path/blob equality with the committed tree under the same manifest policy; missing untracked inputs and additional committed sources fail. `commit-match.json` records the full commit and manifest hash. Git line-ending/filter normalization is explicit: it is not a claim that a checkout's raw bytes equal a commit's bytes. Later PLAN/history bookkeeping can share the same verified source manifest. The manifests are evidence, not an isolated or hermetic build: SDK/runtime, external package contents and tools outside the repository remain external; use `-VerifyToolchain` for the separately recorded native-toolchain identity check. Manifest and commit-matching regressions run with `./tests/scripts/VerificationInputsTest.ps1`.
+The association requires a successful Verify summary and exact path/blob equality with the committed tree under the same manifest policy; missing untracked inputs and additional committed sources fail. `commit-match.json` records the full commit and manifest hash. Git line-ending/filter normalization is explicit: it is not a claim that a checkout's raw bytes equal a commit's bytes. The manifests are evidence, not an isolated or hermetic build: SDK/runtime, external package contents and tools outside the repository remain external; use `-VerifyToolchain` for the separately recorded native-toolchain identity check. Manifest and commit-matching regressions run with `./tests/scripts/VerificationInputsTest.ps1`.
 
 ## Behavior-preserving commits
 
@@ -145,21 +136,19 @@ IR (`<work>/native*/<name>.O2.ll`, so both runs' `temp/verify` work directories 
 module and, as information, over the runtime helpers (the functions of the checkout's runtime template) and the generated
 bodies; the fixtures measured in both runs ranked by candidate/baseline whole-module instruction growth, and those
 without an O2 file in a run. The module is the measure because at O2 the runtime helpers are not the same text in both
-runs: inlining and interprocedural constant propagation move code between them and the bodies (until 2026-10-31,
-`growth` was body growth; an earlier `o2-metrics.json` keeps each fixture's `instructions`, from which module growth
-follows). A fixture whose program folds to constants keeps `__kimi_start` as its only body, so it measures the runtime
-helpers alone, not generated code. The metrics are information, not part of the result; R5 measured MIR code generation
-against a legacy run with them (DECISIONS R5-M3).
+runs: inlining and interprocedural constant propagation move code between them and the bodies. A fixture whose program
+folds to constants keeps `__kimi_start` as its only body, so it measures the runtime helpers alone, not generated code.
+The metrics are information, not part of the result.
 
 ## Shared heavy runs and bases
 
 Sessions working in parallel on one machine share its load and their full-suite baselines (DECISIONS R4-M119). Both live in
-the main checkout's `artifacts/`, which is ignored and therefore separate in every worktree: a unit in `bin/worktrees/<name>`
+the main checkout's `artifacts/`, which is ignored and therefore separate in every worktree: a unit in `temp/worktrees/<name>`
 uses the main checkout's directories by absolute path.
 
 A heavy run is a full Session (on any pipeline or code generator), a full `-TestPurpose Functional` run, or a native
 fixture or milestone sweep; a Unit run of selected classes is not. At most three heavy
-runs execute at once across the sessions. Before starting one, list `artifacts/heavy-runs/*.run` and delete those older
+runs execute at once across the sessions. Before starting one, list `temp/heavy-runs/*.run` and delete those older
 than four hours (stale); if three or more remain, do targeted work and check again later. Otherwise create
 `<R4|BU|R5>-<unit>-<yyyyMMdd-HHmmss>.run` there, one line naming the worktree and the command, start the run, and delete
 the file when the run ends, passed or failed. A script running several heavy runs in sequence keeps one file.
@@ -182,11 +171,9 @@ own).
 `src/backend/windows-x64/check-toolchain.ps1` (the development toolchain: the tools and `tatara.dll` against
 `installation.json` and the catalog, `check-toolchain.log`); the summary's `toolchainVerification` is `passed` only
 when both pass. Setup's last step runs `check-toolchain.ps1` on the root it wrote, and setup installs and records no
-archive DLL (Tatara G1231, DECISIONS T-M11; an older setup's `supportingDlls` and its DLLs are not read). A root set up
-from G1231 on has neither `windows_x64` nor that member: it serves bases from B6a on for builds, from G1231 on for
-`check-toolchain.ps1` (an older base's check requires the member) and from B6b6 on for the native fixtures and the other
-scripts that linked the root's libraries. Existing roots, the shared one included, keep their files (setup deletes nothing). `src/backend/windows-x64/test-toolchain-verification.ps1` tests
-`check-toolchain.ps1` and takes no `-Configuration` (it runs no compiler); its rows check, in turn, one root it makes
+archive DLL (Tatara G1231, DECISIONS T-M11; an older setup's `supportingDlls` and its DLLs are not read). Existing roots,
+the shared one included, keep their files (setup deletes nothing). `src/backend/windows-x64/test-toolchain-verification.ps1`
+tests `check-toolchain.ps1` and takes no `-Configuration` (it runs no compiler); its rows check, in turn, one root it makes
 (`artifacts/verify/toolchain/<guid>/toolchain`, removed at the end), whose tools and DLLs are hard links to the toolchain's
 (never written; a hard link needs the toolchain's volume) and whose `installation.json` is a copy, the only file the rows
 change.
@@ -202,8 +189,7 @@ from: `diagnostic-snapshot.json` (the snapshot step checks its fixed corpus what
 `./scripts/verify.ps1 -DiagnosticSnapshot` alone, the build and that step, suffices), optionally `native-results.json` (a Session's
 `native-fixtures/native-results.json`), optionally `semantic/` (`KIMI_SEMANTIC_SNAPSHOT=write`
 output, with the `KIMI_SEMANTIC_HIR`/`KIMI_SEMANTIC_MIR` flags it used) and `README.txt` naming the commit, the commands, the
-evidence directory and the date. Reuse an existing base for the same commit; produce a missing one and copy it there
-(`mir-diff/`, the difference ledger's, ended at R6-check H10a; the last is W-17's `shared-base/382126932/mir-diff/`). Never edit a base in place: delete a wrong one whole and remake it. A unit compares
+evidence directory and the date. Reuse an existing base for the same commit; produce a missing one and copy it there. Never edit a base in place: delete a wrong one whole and remake it. A unit compares
 against the base of the commit it starts from; pass `-DiagnosticBaseline` an absolute Windows path (`C:/...` or `C:\...`),
 since `verify.ps1` does not resolve a Git Bash path such as `/c/...`.
 
@@ -214,13 +200,13 @@ profile, the runner scripts, `kernel32.def` and `profile.json`, and the deadline
 which its file has), the four sidecars (`.stdout` to `.observation`), the run scripts (`test-scalars.ps1`,
 `test-scalar-fixture.ps1`, `test-scalar-process.ps1`, `expected-output.ps1`) and the deadline, its status and when it last
 executed. `verify.ps1 -NativeReuse <base>/native-results.json` (the runner's `-ReuseResults`) takes the base's entries with status
-`passed` and an execution within `-ReuseHours` (24): a fixture whose environment and fixture keys equal its entry's is neither
+`passed` and an execution within `-ReuseHours` (72): a fixture whose environment and fixture keys equal its entry's is neither
 built nor run; every other fixture is built, and one whose run key then equals its entry's, executed within half of `-ReuseHours`
-(12), is not run (DECISIONS Q16). A reused fixture keeps its entry's execution time and log, so each fixture runs at least daily,
-again at a rebuild 12-24 h after its last execution, and at once when its executables, sidecars, run scripts or deadline change.
-The success line reports the split (`N fixtures run, M reused (K of them built; ...)`); a base without the file, or with entries
-written before run keys, means every built fixture runs. The keys do not see machine load or the inherited environment, so a
-flaky observation or deadline failure can stay hidden for up to a day.
+(36), is not run (DECISIONS Q16). A reused fixture keeps its entry's execution time and log, so each fixture runs at least every
+three days, again at a rebuild 36-72 h after its last execution, and at once when its executables, sidecars, run scripts or
+deadline change. The success line reports the split (`N fixtures run, M reused (K of them built; ...)`); a base without the file,
+or with entries written before run keys, means every built fixture runs. The keys do not see machine load or the inherited
+environment, so a flaky observation or deadline failure can stay hidden for up to three days (DECISIONS Q16, amended 2026-12-11).
 
 ## Specification acceptance and support boundaries
 
@@ -238,17 +224,17 @@ For acquisition, borrowing and calls, choose the applicable rows below when defi
 
 Acquisition has one authority in SPEC §3.5; a returned reference follows §7.1 and §13.5.5, and indexing §4.7.1. Origin compatibility does not establish Loan identity or access authority (§15.3.5–7 and §15.6). Read those contracts together instead of introducing container-specific borrow exceptions. Record unresolved interactions in PLAN §7 and STATUS rather than broadening a completion claim.
 
-For duration-bound sessions, record implementation start, the last unit's start, verification completion and final documentation separately. Report actual total elapsed time, including required verification after the unit-work deadline. Keep failed runs and superseded experiments with the successful evidence; do not use a serial retry or extra warming to certify a failed parallel allocation check; the helper's discarding of a window whose pooled allocations follow trims (below) is a validity rule of the measurement, not such a retry.
+For duration-bound sessions, record implementation start, the last unit's start, verification completion and final documentation separately. Report actual total elapsed time, including required verification after the unit-work deadline. Do not use a serial retry or extra warming to certify a failed parallel allocation check; the helper's discarding of a window whose pooled allocations follow trims (below) is a validity rule of the measurement, not such a retry.
 
 ## Writing tests
 
-Test code is reviewed and maintained like compiler code. Each case should add coverage that no existing case provides.
+Test code is reviewed and maintained like compiler code.
 
 - **Placement.** Add a case to the class that already owns the feature; find it through the representative tests in [CODEMAP.md](CODEMAP.md) or by searching for the diagnostic code or SPEC section. Prefer a new `[InlineData]` row on an existing theory when the assertions are the same. Create a new class only for a feature without an owning class, and name it after the feature, never after a fix unit or issue.
-- **Analysis entry points.** Run and read analysis and generation through `Compilation` (`Analyze`, `Analysis`, `Problems` with `SyntaxOf`, `ReportAnalysis`, `Generate`), never through `Ownership` or `Emission`. A Comparison Loan conflict or an unproven Origin, each reported under several codes, is matched with `IsLoanConflict` or `IsUnprovenOrigin` (`CompilationTestHelper`). `ArchitectureRulesTest` counts the reads of the old path's structure that remain until the stage that replaces them.
+- **Analysis entry points.** Run and read analysis and generation through `Compilation` (`Analyze`, `Analysis`, `Problems` with `SyntaxOf`, `ReportAnalysis`, `Generate`). A Comparison Loan conflict or an unproven Origin, each reported under several codes, is matched with `IsLoanConflict` or `IsUnprovenOrigin` (`CompilationTestHelper`).
 - **Shared helpers.** Use `CompilationTestHelper` (`Parse`, `BindSuccess`, `Reload`, `WriteIr`), `DiagnosticCorpus.Check`, `TestDiagnostics.Of`, `MinimalEmissionTest.Analyze`/`Describe`, `ScalarEmissionTest.EmitFixture` and `AllocationMeasurement.Measure`. Do not copy a helper or an inlined `Reload` round trip into a test class; extend a shared helper, or move a helper needed by two classes into a shared file.
 - **Semantic facts.** Read Binding facts of a node through `SemanticQueryTestExtensions` (`TypeOf`, `SymbolOf`, `CallOf`, `StateOf`, `FailureOf` and the other `Compilation.Semantics` forwards), never through Koto semantic slots; stage a state Binding would not publish only with its `SetType`, `SetSymbol` or `SetConversion`. `ArchitectureRulesTest` counts the direct slot references that remain.
-- **One layer per rule.** Assert a rule at the lowest layer that observes it. A diagnostic case checks its code, category, span and the label or Related specific to that case. Console rendering and LSP placement (`Finalize`, `DiagnosticConsole`, `WorkspaceCheck.Place`) are shared contracts covered by `DiagnosticContractTest`; repeat them only when a change affects that path or a case's own Related publication is in question.
+- **One layer per rule.** A diagnostic case checks its code, category, span and the label or Related specific to that case. Console rendering and LSP placement (`Finalize`, `DiagnosticConsole`, `WorkspaceCheck.Place`) are shared contracts covered by `DiagnosticContractTest`; repeat them only when a change affects that path or a case's own Related publication is in question.
 - **Native fixtures.** Emit a fixture only when the behavior depends on generated code: runtime results, layout, ABI or cleanup order. Choose representative combinations under the dimensions above rather than a fixture per case.
 - **No duplicates.** Before adding a case, search for one with the same source and expectation. Do not add a case that differs only in details irrelevant to the rule.
 - **Comments.** State the rule a case checks and its SPEC section. Do not narrate earlier behavior, fix history or issue identifiers; those belong in commit messages.
@@ -261,7 +247,7 @@ Test code is reviewed and maintained like compiler code. Each case should add co
 | Allocation/reuse regression | xUnit tests with `Purpose=Allocation` | Related hot-path Unit checks and every Session |
 | Performance measurement | `src/Benchmark` | Explicit performance work and milestone completion |
 
-Allocation/reuse regressions keep their input sizes and measure warm work in the standard window of `AllocationMeasurement.Measure`; longer searches for slow growth belong in Benchmark. Native allocation guarantees remain unchanged; compiler allocation assertions may change for a documented speed or code-size tradeoff with reasonable memory growth under AGENTS' performance policy. Measure time, allocations and retained memory for equivalent work before adopting that change; never adjust assertions merely to pass. These regressions test allocation, storage reuse or storage bounds, not timing. Timing-only loops belong in Benchmark. A test that also emits a native fixture remains selectable with its class and included in Session.
+Allocation/reuse regressions keep their input sizes and measure warm work in the standard window of `AllocationMeasurement.Measure`; longer searches for slow growth belong in Benchmark. Native allocation guarantees remain unchanged; compiler allocation assertions change only under AGENTS' performance policy. These regressions test allocation, storage reuse or storage bounds, not timing. A test that also emits a native fixture remains selectable with its class and included in Session.
 
 Use `AllocationMeasurement.Measure` for repeated warm compiler-allocation checks. Its standard window, owned by the helper, runs 4 warm-up and then 12 measured operations on a dedicated thread without the runner's ExecutionContext and retires the thread's allocation context with a gen0 collection before the counter interval; a full collection would also trim shared pools under concurrent measurements (owner decision, 2026-10-16). `ArrayPool<T>.Shared` empties every thread's pooled buffers when it trims under High memory pressure (from about 81% machine memory load) after a full collection, or after any collection of a pool first used in the process; the next Rent then allocates. A window is therefore invalid when the measuring thread raised pooled-buffer events in it, as `ArrayPoolEventSource` reports, and each has a cause outside the operation: an allocation of the pool and length of a buffer that a High-pressure trim dropped since the window's warm-up began, or a drop by a full pool. A window is also invalid when it allocated while the measuring thread compiled the class constructor of `EqualityComparer<T>` or `Comparer<T>` between two marker methods that it compiles around the window, in the thread's order of the runtime's JIT events (an `EventListener` on the runtime provider's JIT keyword; the helper waits at most 10 s for the end marker's event and otherwise excuses nothing): the first tier-0 run of a comparison creates that default comparer (88 bytes on .NET 10) once per process on the running thread, whenever tiering first runs it at tier 0, while optimized code needs none. Any other pooled allocation, such as storage that first grows after the warm-up, is measured with its event's allocation, and so is any allocation in a window where the thread compiled other code. A comparer whose class constructor is precompiled or shared (a reference type T) or compiled by another thread is not excused, and an invalid window excuses all its allocations, the operation's own one-time allocation in it included, as with a trim. Since G650 the test process makes no tier-0 run of its own code, so this excuse is staged for removal (PLAN G650). The helper then runs the warm-up and a window of eight operations more than it has already run, at most three windows (12, 28 and 60 measured operations), and fails, naming each window's cause, when every window was invalid. It reports the largest allocation of 12 consecutive measured operations, the whole standard window (owner decision, 2026-10-17). Call sites pass no counts and run no caller-side warm-up loop; setup that the measured operation does not repeat (another phase, a Reload's first binding) runs once before the measurement, and an assertion of retained identity or capacity runs again after it. A regression that passes only with more warm-up shows storage that does not reach steady state within the window: fix the compiler or record an owner-approved exception with its removal condition in PLAN, never more warm-up; the invalid-window rules re-measure a window whose allocations have a cause outside the operation, which can also leave the operation's own one-time allocation in that window unmeasured. After p operations on the measured state and b operations of the helper (b = 4 for the standard window), a window of b + 8 operations adds entries k(p + b) + 1 to k(p + 2b + 8) of a leak of k entries per operation; while p ≤ 8 that range doubles, so each window detects such a leak into doubling storage whose capacity after its first allocation is below k(p + 2b + 8), k(p + 16) for the standard window. Keep setup before a measurement under that bound. A cold measurement of one operation, such as a growth ladder across input sizes, reads the thread's counter around that operation. A cold series (`AllocationMeasurement.MeasureSeries`) compares runs made one after another, so they must see one process state: the test process runs without quick JIT (`xUnitTest.csproj`): code with no precompiled code, the compiler's and the tests', is compiled optimized at its first call and never recompiled, so every run of a series runs one code tier (a tier-up between two runs moved a series across its bound), while the framework's precompiled code still tiers up; verification never sets `DOTNET_TC_QuickJit` (`DOTNET_TC_QuickJit=1` would restore quick JIT), the series runs in `AllocationIsolationCollection`, else the helper refuses it, and each run, the series' unmeasured first run too, runs on a new compiler thread without the runner's ExecutionContext, whose own pooled buffers are empty, so no run finds a buffer that a trim dropped or that a pooled worker's earlier work left (G650; DECISIONS R5-M172's amending line has what this leaves). Keep result validity checks outside the interval, retaining failures from every operation. The helper's regressions check measured allocations, the standard counts, context isolation and exclusion of warm-up allocations, discarding of a window whose pooled allocations follow trims under forced High pressure, a series whose every run pays the buffer it rents with a trim between two runs under forced High pressure, measurement of any other pooled allocation, discarding of a window in which the measuring thread created a default comparer, measurement of a late allocation whose operation compiles other code, and failure when every window is invalid. A passing isolated run does not identify the cause of an earlier raw-thread failure; retain the failed evidence and report that uncertainty.
 

@@ -84,7 +84,8 @@ public sealed partial class Binding
 
     // FixedPattern.NamesOpenSlot (DECISIONS BU-294 (b)): whether `pattern`, as the callee declares it (MentionsSlots' input), names a slot
     // that `fixedSlots` does not fix (FixedSlots.Fixes) and in which FittedPattern formed no layer (`formed`); a FixedSlots without an
-    // owner holds no call slot (a value call's).
+    // owner holds no call slot (a value call's). Its second reader is SlotSolution.InferParts: whether a position's pattern is one the
+    // candidate fixes (SPEC 10.5.1 ¶2).
     private bool NamesOpenSlot(BoundType pattern, in FixedSlots fixedSlots, in SlotSet formed)
     {
         if (fixedSlots.Owner is not { } owner)
@@ -130,7 +131,7 @@ public sealed partial class Binding
                 var linked = false;
                 for (var h = 0; !linked && boundary.Contains(g) && slots[g] is not LengthParameterKoto && h < slots.Count; h++)
                 {
-                    linked = !boundary.Contains(h) && slots[h] is not LengthParameterKoto && read.SamePart(slots[g].BoundSymbol!.Type!, slots[h].BoundSymbol!.Type!);
+                    linked = !boundary.Contains(h) && slots[h] is not LengthParameterKoto && read.SamePart(HirTables.Symbol(slots[g])!.Type!, HirTables.Symbol(slots[h])!.Type!);
                 }
 
                 if (boundary.Contains(g) && !linked)

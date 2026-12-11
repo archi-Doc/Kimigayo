@@ -45,9 +45,11 @@ public sealed class BoundFunctionWitness
 
 public sealed partial class Binding
 {
-    private static bool CopyRequirementWitness(BoundConformancePath source, BoundConformancePath target, BoundRequirement identity)
+    // The ancestor copy (SPEC 8.6.2): `source`'s witness of `identity` in the reader's view (ProvenWitnesses: the certain set behind
+    // IsVerified, or a held Proven state's; O-639 (e) A1e), with its Property operations, into `target`'s.
+    private bool CopyRequirementWitness(BoundConformancePath source, BoundConformancePath target, BoundRequirement identity)
     {
-        if (!source.IsVerified || !source.WitnessMap.TryGetValue(identity, out var witness))
+        if (this.ProvenWitnesses(source) is not { } witnesses || !witnesses.FunctionMap.TryGetValue(identity, out var witness))
         {
             return false;
         }
@@ -56,9 +58,9 @@ public sealed partial class Binding
         target.WitnessMap.Add(identity, witness);
         if (identity.Symbol.Property is not null)
         {
-            for (var i = 0; i < source.PropertyWitnessStorage.Count; i++)
+            for (var i = 0; i < witnesses.Properties.Count; i++)
             {
-                var operation = source.PropertyWitnessStorage[i];
+                var operation = witnesses.Properties[i];
                 if (operation.Identity == identity)
                 {
                     target.PropertyWitnessStorage.Add(operation);

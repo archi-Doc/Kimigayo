@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 
 // The Constraint records of a clause list's proof (census #25; DECISIONS R4-M155, G351), a part of RequireConstraint's shared path.
 // - Responsibility: one record per node after its clause lists' proof, from the one clause fact (the first clause at the conjunction's
-//   combined verdict, E > R > L > U; ClauseFact): a Function Item reference's (RequireClauses), a selection's pending candidate's and an
+//   combined verdict, R > L > U > E; ClauseFact): a Function Item reference's (RequireClauses), a selection's pending candidate's and an
 //   overloaded reference's (FailClauseRecord); its publication (ReportClauseConstraint), naming the declaration that states the clause
 //   where the member does not (ForeignClauseOwner); the consumer's read of the fact a judgment left (TakeClauseFact); the publication of a
 //   record holding only its caller's proposition (ReportProposition); a record's rest on the cause its Error proof left (RestOnCause,
@@ -81,7 +81,7 @@ public sealed partial class Binding
     // FailOperator.
     private void RestOnCause(Koto node, Koto? cause)
     {
-        if (cause is { BindingState: BindingState.Invalid })
+        if (cause is not null && HirTables.State(cause) == BindingState.Invalid)
         {
             this.AddPrerequisite(node, cause);
         }
@@ -134,10 +134,12 @@ public sealed partial class Binding
 
     // The record of a clause fact through the one mapping (ConstraintFailureOf: Refuted is UnsatisfiedConstraint_Kd, Unknown
     // UnprovenConstraint_Kd), naming the clause (Related, role 0) and its kept proposition (Constraint), whose subject the record shows,
-    // and a selected call's declaration (role 1), which states the clause or encloses the foreign Type that does (ForeignClauseOwner).
-    // Recorded always (E2-5b) but at a use that already holds its judged proposition (G1782, a same-node input), outside
-    // RecordConstraint's read: its callers RequireClauses (whose own test of the clause fact stays), FailPendingConstraint and
-    // FunctionReferences' single inapplicable candidate (B1 none by reading: each earlier failure returns).
+    // and a selected call's declaration (role 1), which states the clause or encloses the foreign Type that does (ForeignClauseOwner),
+    // then the Semantics cases a step five judged per case found the clause under (ClauseFact.Cases; G944), a Reason case mask over
+    // Cases(use), as an acquisition's moving cases (BU-84). Recorded always (E2-5b) but at a use that already holds its judged
+    // proposition (G1782, a same-node input), outside RecordConstraint's read: its callers RequireClauses (whose own test of the clause
+    // fact stays), FailPendingConstraint and FunctionReferences' single inapplicable candidate (B1 none by reading: each earlier failure
+    // returns).
     private BoundType? FailClauseRecord(Koto use, ReferenceConstraintFailure clause, BindingState state)
     {
         if (this.HoldsJudgedProposition(use, clause.Constraint))
@@ -147,11 +149,16 @@ public sealed partial class Binding
 
         var failure = ConstraintFailureOf(clause.Proof);
         var site = this.FactSite(clause.Clause);
-        Span<ProblemFact> facts = [new(ProblemFactKind.Related, site, 0), new(ProblemFactKind.Constraint, site, this.report.Keep(clause.Constraint)), default];
+        Span<ProblemFact> facts = [new(ProblemFactKind.Related, site, 0), new(ProblemFactKind.Constraint, site, this.report.Keep(clause.Constraint)), default, default];
         var count = 2;
         if (clause.Declaration?.Declaration is { } declaration)
         {
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(declaration), 1);
+        }
+
+        if (clause.Cases != 0)
+        {
+            facts[count++] = new(ProblemFactKind.Reason, site, (long)clause.Cases);
         }
 
         return this.AddProblem(use, failure, this.ConstraintInputs(use, failure, facts[..count]), 0, state);
@@ -224,14 +231,15 @@ public sealed partial class Binding
     // A clause record from its facts: its clause related, labelled by the declaration that states it, and, for a selected call, that
     // declaration, whose name is read from it as a related declaration's is (any declaration a call selects). The Note stays (B's O-f,
     // (c): a CLI and LSP row pins it), rendered from the facts: the outcome by the code, the member and owner by the declarations, the
-    // subject by the kept proposition.
+    // subject by the kept proposition, and the Semantics cases its Reason case mask holds (CasesFound: the Note's tail and the bindings'
+    // related declarations; G944).
     private void ReportClauseConstraint(Koto use, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
         var clause = (IsKoto)this.compilation.SyntaxOf(facts[0].Site);
         var declaration = facts is [_, _, { Kind: ProblemFactKind.Related, Value: 1 } declared, ..] ? this.compilation.SyntaxOf(declared.Site) : null;
-        var member = declaration is not null ? declaration.BoundSymbol!.Name : use.BoundSymbol?.Name ?? "the referenced function";
-        var owner = ForeignClauseOwner(clause, declaration ?? use.BoundSymbol?.Declaration);
+        var member = declaration is not null ? HirTables.Symbol(declaration)!.Name : HirTables.Symbol(use)?.Name ?? "the referenced function";
+        var owner = ForeignClauseOwner(clause, declaration ?? HirTables.Symbol(use)?.Declaration);
         var subject = ClauseSubject(this.report.Constraint(facts[1])) is { } type ? DiagnosticTypeName(type) : null;
         var text = clause.ToString();
         var outcome = (BindingFailure)problem.Requirement.Kind == BindingFailure.UnsatisfiedConstraint ? "is refuted" : "cannot be proven";
@@ -241,13 +249,15 @@ public sealed partial class Binding
         (string Role, Koto At, string? Label)[] related = declaration is null
             ? [("constraint", clause, role)]
             : [("constraint", clause, role), ("declaration", declaration, member)];
+        var single = false;
+        var found = this.FactOf(index, ProblemFactKind.Reason) is { } cases ? this.CasesFound(use, (ulong)cases.Value, out single) : null;
         use.ReportIn(
             store,
             problem.Requirement,
             problem.Code,
             evidence: subject is null ? null : [subject, owner ?? member, text],
-            note: note,
-            related: related,
+            note: CaseNote(note, found, single),
+            related: WithCaseDeclarations(related, this.namedCaseBinders, found),
             condition: problem.Condition);
     }
 

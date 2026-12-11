@@ -296,7 +296,8 @@ internal sealed partial class MirBuilder
 
         var start = this.body.AddOperand(temporary ? MirOperand.Move(operand) : MirOperand.Copy(operand));
         this.body.AddOperand(MirOperand.Const(this.body.Const(new(MirConstKind.TypeToken, plan.Source))));
-        this.Set(destination, MirRvalue.Adapt(start, payload, plan.Target, plan.IsShorthand, input), conversion);
+        var flags = (byte)((plan.IsShorthand ? MirRvalue.AdaptShorthand : 0) | (input ? MirRvalue.AdaptInput : 0));
+        this.Set(destination, MirRvalue.Adapt(start, payload, plan.Target, flags), conversion);
     }
 
     // IMPL 21.3.3: whether an operation cannot Abort: it checks nothing (a comparison, a bit operation, or an operation of a floating-point,
