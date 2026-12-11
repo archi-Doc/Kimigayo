@@ -79,7 +79,8 @@ public class ArrayAnnotationDiagnosticTest(ITestOutputHelper output)
     [InlineData(Twin, "let d = [1, 2]\n    let r: [_ of i32] = d@move", "ArrayAnnotationInference_Kd@3:25")] // e2-i4
     [InlineData(Twin, "let r: [_ of _] = if c => [1] else => [2, 3]", "ArrayAnnotationInference_Kd@2:43")] // e2-j1
     [InlineData(Twin, "let r: [_ of _] = if c => [] else => []", "ArrayAnnotationInference_Kd@2:18")] // e2-e1
-    // F I2D2-66 item 1 (trace-e2e1 T2, T14): the initializer ReadHoles bound is bound once, so its `[]` sources rest on the holes' records.
+    // F I2D2-68 (trace-e2e1 T2, T14; G1937's AwaitsByParts order): a join takes its verdict before it binds its waited sources, so its
+    // `[]` sources rest on the holes' records.
     [InlineData(Twin, "let r: [_ of _] = if c => (if c => [] else => []) else => []", "ArrayAnnotationInference_Kd@2:18")] // T2
     [InlineData(Twin, "let r: [_ of [_ of _]] = if c => [] else => []", "ArrayAnnotationInference_Kd@2:19 ArrayAnnotationInference_Kd@2:24")] // T14
     [InlineData(Twin, "let r: [_ of [2 of i32]] = [[1], [2]]", "TypeMismatch_Kd@2:33 TypeMismatch_Kd@2:38")] // e2-f1
@@ -91,12 +92,17 @@ public class ArrayAnnotationDiagnosticTest(ITestOutputHelper output)
     [InlineData(TypedJoin, "let r: [_ of _] = if c => p else => q", "TypeMismatch_Kd@2:23")]
     [InlineData(TypedJoin, "let r: [_ of _] = if c => d@move else => e@move", "ArrayAnnotationInference_Kd@2:23")]
     // R7-I2 e2 r1.2 (review-proto-e2.md B2-B4): each written-length miss is its own record, at the root and below it (SPEC 12.3.1, 23.1.2);
-    // a failed written length is its place's cause; a fill's value stands under the written element (4.3.3).
+    // a fill's value stands under the written element (4.3.3).
     [InlineData(Twin, "let m: [2 of [1 of _]] = [[1, 2], [3, 4]]", "TypeMismatch_Kd@2:31 TypeMismatch_Kd@2:39")] // rt1
     [InlineData(Twin, "let m: [1 of [1 of _]] = [[1, 2], [3]]", "TypeMismatch_Kd@2:30 TypeMismatch_Kd@2:31")] // rt2
     [InlineData(Twin, "let r: [1 of _] = if c => [1, 2] else => [3, 4]", "TypeMismatch_Kd@2:31 TypeMismatch_Kd@2:46")] // rt3
     [InlineData(Twin, "let r: [_ of [1 of _]] = [2 of [1, 2]]", "TypeMismatch_Kd@2:36")] // rt5
+    // R7-I2 e2 r1.3 (F I2D2-69): a failed written length gives its place no expectation (SPEC 4.3.1): the parts' one length forms the
+    // place, and a disagreement or none rests it on the length's own record (23.1.2); the initializer ReadHoles bound is not bound again.
+    [InlineData(Twin, "let r: [k of _] = [1, 2]", "UnresolvedBinding_Kd@2:13")] // rt8
     [InlineData(Twin, "let r: [_ of [k of _]] = [[1], [2, 3]]", "UnresolvedBinding_Kd@2:19")] // rt11
+    [InlineData(Twin, "let r: [k of _] = [1, true]", "TypeMismatch_Kd@2:24 UnresolvedBinding_Kd@2:13")] // w4
+    [InlineData(Twin, "let r: [_ of [k of _]] = [[1, 2], [3, 4]]", "UnresolvedBinding_Kd@2:19")] // w7
     public void HoleTwinsKeepTheirRecords(string parameters, string declaration, string records)
     {
         var source = $"func f({parameters}) -> i64\n    {declaration}\n    return 0\n";
