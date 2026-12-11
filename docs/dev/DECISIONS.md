@@ -683,8 +683,11 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     where a pre-existing defect first showed; one change had about six reviews and two consents, and its review, fix, final run and
     measurement ran one after another.
   - Amends Q23 rules 2 (the consent's timing) and 3 (the prototype's commit kept on a `proto/` branch until the unit lands).
-  - Not generalized: O-639 (e)'s rule that a prototype runs the whole suite and the corpus before its acceptance; the owner limited it to
-    (e) (「(e)計画の作業のみを対象にしてください。」).
+  - Rule (5), 2026-12-11 (O-702 (A); the owner in K's dialog, verbatim 「試作でテスト全件を流す規則：(A) すべてのユニットに広げる」): before a
+    unit's design is accepted, its prototype's head runs the whole suite, and the unit's twin corpus where one exists, and the design
+    labels every row they move from SPEC. Reason: G1862's accepted prototype (2026-12-11) and O-639 (e)'s Reach c0b (2026-12-08)
+    measured only their own rows, and a later whole-suite run showed valid programs rejected (k3d and nest_uque_r; four AIT rows).
+    It ends the 2026-12-08 limit of this rule to O-639 (e) (「(e)計画の作業のみを対象にしてください。」).
 
 ## Code rules (2026-10-12)
 
