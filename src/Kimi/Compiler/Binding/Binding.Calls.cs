@@ -216,15 +216,7 @@ public sealed partial class Binding
 
         if (group is null)
         {
-            if (this.ReportUnavailableQualifier(callee, scope) is { } qualifier)
-            {
-                this.CompleteDependent(callee, qualifier);
-            }
-            else if (!this.ReadIdentityLimit(callee, scope, this.RequirementRead(callee)))
-            {
-                this.FailUnselected(callee, this.MissingFailure(callee, BindingFailure.MissingName), recorded);
-            }
-
+            this.FailMissing(callee, scope, BindingFailure.MissingName, this.RequirementRead(callee), recorded);
             return Complete(call, null);
         }
 
