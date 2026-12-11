@@ -783,7 +783,8 @@ public sealed partial class Binding
     // a borrowed element is each source's own (PLAN G924 R8).
     private void BindStepThree(Koto join, int start, int end, BoundType? target)
     {
-        switch (this.PositionKind(start, end, out var common))
+        var typed = false;
+        switch (this.PositionKind(start, end, out var common, ref typed))
         {
             case PartKind.Typed:
                 for (var i = start; i < end; i++)
