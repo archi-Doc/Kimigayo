@@ -366,11 +366,12 @@ public class DeclaredOriginSlotTest
 
     // SPEC 15.3.5 stored projections ("never toward its variance") and R7-M265's Occurrence (PLAN G1466 part 2, C round 1's R10; G1883's
     // c3): the columns of a slot only stored projections reach, read from its declaration's schema as "Variance, Requirement not default,
-    // Occurrence's unconditional part, its first binder". The cell is the base's (dev 3a3f97cdc); c3 sets Occurrence and I2 Requirement,
-    // and I2 holds "Invariant True Ref -1" on both rows (I2's guard, artifacts/units/g1466p2r/twins/b1r/LABELS.md).
+    // Occurrence's unconditional part, its first binder". The cell is dev 75a9ae0db's: c3 (DECISIONS R7-M280) gives a slot no
+    // position reaches an occurrence in every case; I2 sets Requirement and holds "Invariant True Ref -1" on both rows (I2's guard,
+    // artifacts/units/g1466p2r/twins/b1r/LABELS.md).
     [Theory]
-    [InlineData("c2c/g-i", "Lent", "Invariant False None -1", "struct Lent<I> {k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem(k)>\n")]
-    [InlineData("c2c/hold", "User", "Invariant False None -1", "struct Tag {at}\n    Self is Iterator\n    associate Iterator.Item is uniq/i32 during at\n    let value: i32\n    public func next(self: uniq/Self) -> Option<uniq/i32 during at> => .None\n\nstruct Keep<I>\n    I is Iterator\n    let item: Option<I.(Iterator).Item>\n\nstruct User {a}\n    let keep: Keep<Tag during a>\n")]
+    [InlineData("c2c/g-i", "Lent", "Invariant False Ref -1", "struct Lent<I> {k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem(k)>\n")]
+    [InlineData("c2c/hold", "User", "Invariant False Ref -1", "struct Tag {at}\n    Self is Iterator\n    associate Iterator.Item is uniq/i32 during at\n    let value: i32\n    public func next(self: uniq/Self) -> Option<uniq/i32 during at> => .None\n\nstruct Keep<I>\n    I is Iterator\n    let item: Option<I.(Iterator).Item>\n\nstruct User {a}\n    let keep: Keep<Tag during a>\n")]
     public void StoredProjectionSlotKeepsItsColumns(string row, string declaration, string cell, string source)
     {
         var c = CompilationTestHelper.BindSuccess(source);

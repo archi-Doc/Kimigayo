@@ -276,9 +276,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // Fix A: a case-opened region is fixed at its call, a fixed Origin equal to its value in each case, so a later use at its shorter end
     // is judged (tw-m-loc, tw-m-var: dev's record at `v`); condition 5: a variable whose limits are not all fixed in the body keeps the
     // fold (tw-m-fin-v; tw-m-fin, V by 15.6.5's finite end and 15.3.6's meet law). E read through a variable is not tested (tw-m-fin2-i:
-    // one record more than dev, counted under DECISIONS Q13; tw-r5-r13z, valid, is why). A waiting position on the opened variable
-    // (tw-m-wait) and a retained Loan through it (tw-m-loan) keep dev's verdicts, as do tw-m-keepf-v and tw-m-keepf, whose pickf names
-    // q inside its Function Type too (unchanged by PLAN G942).
+    // Refuted only, its SPEC records, since PLAN G1862 classes q by its value, counted under DECISIONS Q13; tw-r5-r13z, valid, is why).
+    // A waiting position on the opened variable (tw-m-wait) and a retained Loan through it (tw-m-loan) keep dev's verdicts, as do
+    // tw-m-keepf-v and tw-m-keepf, whose pickf names q inside its Function Type too (unchanged by PLAN G942).
     // tw-m-loc
     [InlineData("func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o, v: ref/i32 during n) -> i32\n    s is owner or ref\n    let t = pick<s/T>(x@move, p)\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "UnprovenOriginRelation_Kd@v)")]
     // tw-m-loc-v
@@ -298,7 +298,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // tw-m-fin2
     [InlineData("func pickw<s2/U>(a: s2/U during q, b: ref/i32 during w) -> ref/i32 during q\n    s2 is owner or ref\n    origin w outlives q\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during o) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let a2: i32 = 2\n    let t = pickw<s/T>(x@move, a@ref)\n    var c: ref/i32 during t = t\n    c = a2@ref\n    return 0\n\n", "")]
     // tw-m-fin2-i
-    [InlineData("func pickw<s2/U>(a: s2/U during q, b: ref/i32 during w) -> ref/i32 during q\n    s2 is owner or ref\n    origin w outlives q\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during o) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let a2: i32 = 2\n    let t = pickw<s/T>(x@move, a@ref)\n    var c: ref/i32 during t = t\n    c = a2@ref\n    let w2: ref/i32 during o = t\n    return 0\n\n", "UnsatisfiedOriginRelation_Kd@a2@ref|UnprovenOriginRelation_Kd@t|UnsatisfiedOriginRelation_Kd@t|UnsatisfiedOriginRelation_Kd@t")]
+    [InlineData("func pickw<s2/U>(a: s2/U during q, b: ref/i32 during w) -> ref/i32 during q\n    s2 is owner or ref\n    origin w outlives q\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during o) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let a2: i32 = 2\n    let t = pickw<s/T>(x@move, a@ref)\n    var c: ref/i32 during t = t\n    c = a2@ref\n    let w2: ref/i32 during o = t\n    return 0\n\n", "UnsatisfiedOriginRelation_Kd@a2@ref|UnsatisfiedOriginRelation_Kd@t|UnsatisfiedOriginRelation_Kd@t")]
     // tw-r5-r13z
     [InlineData("func put<t/U, s/W>(z: ref/i32 during w, b: t/U during q, c: s/W during q) -> s/W during q\n    t is owner or ref\n    s is owner or ref\n    origin w outlives q\n    return c@move\nfunc call<t/U, s/W>(u: ref/i32, l1: ref/i32, l2: ref/i32, f: ref/i32, w: t/(ref/i32 during l1) during l2, x2: s/(ref/i32 during l2) during f, y2: ref/(ref/i32 during u) during f, a: ref/i32 during u, b: t/U during l1, c: s/W during l2) -> s/W during f\n    t is owner or ref\n    s is owner or ref\n    return put(a, b@move, c@move)\n\n", "")]
     // tw-m-wait
@@ -1235,6 +1235,88 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // g239-j
     [InlineData("func none0(x: Option<ref/i32 during k>) -> ref/i32 during k => $abort(\"never\")\nfunc f() -> i32\n    let k = none0(.None)\n    let g = func () -> ref/i32 during static => k\n    return 0\n", "UnprovenOriginRelation_Kd@k")]
     public void ACallRegionALetDeclarationFixesIsAFixedOriginWithNoPremiseInAClosure(string body, string records)
+    {
+        var source = body + Main;
+        var check = DiagnosticCorpus.Check(source);
+        Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
+    }
+
+    // PLAN G1862 commit 2 (DECISIONS R7-M278; SPEC 10.8, 15.3.6, 7.7.4): a call's expected result is evidence for its callee's Origins
+    // on both call forms, a named call and a value call of a Function Item (which keeps its contract, 7.7.4), and a result reverses the
+    // bound: the destination `Callback during n` at the result's contravariant slot gives q the upper bound n beside the waiting part's
+    // w, so q = (w and n) and every fit holds. Labelled from SPEC before any build's output (artifacts/units/g1862/twins/LABELS.md):
+    // vres-n-v, vres-e-v and vres-p-v were rejected before (UnprovenOriginRelation_Kd at the declaration); vres-v and vres-ref-v (the
+    // destination `ref/(Callback during n)`, an owner temporary, 10.2.2 item 2) are their guards.
+    [Theory]
+    // g1862-vres-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk(x: Option<ref/i32 during q>) -> Callback during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, n: ref/i32) -> i32\n    let g = mk\n    let cb: Callback during n = g(.Some(w))\n    return 0\n\n", "")]
+    // g1862-vres-ref-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk(x: Option<ref/i32 during q>) -> Callback during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, n: ref/i32) -> i32\n    let g = mk\n    let cb: ref/(Callback during n) = g(.Some(w))\n    return 0\n\n", "")]
+    // g1862-vres-n-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk(x: Option<ref/i32 during q>) -> Callback during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, n: ref/i32) -> i32\n    let cb: Callback during n = mk(.Some(w))\n    return 0\n\n", "")]
+    // g1862-vres-e-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk(x: ref/i32 during q) -> Callback during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, n: ref/i32) -> i32\n    let g = mk\n    let cb: Callback during n = g(w)\n    return 0\n\n", "")]
+    // g1862-vres-p-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk4(x: Option<ref/i32 during q>, y: ref/i32 during q) -> Callback during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, p: ref/i32, n: ref/i32) -> i32\n    let cb: Callback during n = mk4(.Some(w), p)\n    return 0\n\n", "")]
+    public void AnExpectedResultBoundsTheCalleesOriginsOnBothCallForms(string body, string records)
+    {
+        var source = body + Main;
+        var check = DiagnosticCorpus.Check(source);
+        Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
+    }
+
+    // PLAN G1862 commit 3 (DECISIONS R7-M278; SPEC 10.8, 10.8.1, 15.3.6, 15.4.4, 15.6.5): a call's open region with an upper bound
+    // recorded at its call is fixed at the call, and a later relation over it is judged against its value, the meet of the call's bounds:
+    // `let t = g4(.Some(w))` reads q = w, so `h(v)` at `(ref/i32 during t) -> i32` needs `n outlives w`, Unknown at `v` (bu104), and
+    // holds with `v: ref/i32 during w` (bu104-v). A region with no bound at its call stays a local region (DECISIONS BU-104). The forms:
+    // a construction's own slot (ctor), an annotated outer region (ann, ann-y), a Borrow of a local (loc), a Closure capture (nest,
+    // clo-v) and a callee that is a call's result (callee-v2); each I row beside its V twin. A region its call opened beside its evidence
+    // candidate (adv-contra-j2-v, order-nc-v), one with only lower bounds (contra-v, contra-late-v) and one whose upper bounds at its call
+    // all exist in some cases only (m3a-case-v: q's one bound, the waiting part's o, is the ref case's, so in the owner case q has no
+    // candidate, 15.3.6) are not fixed yet: their I twins wait for PLAN G1921, G1922 and, for m3a-case, a per-case reading of the region
+    // (artifacts/units/g1862/twins/). Labelled from SPEC before any build's output (twins/LABELS.md).
+    [Theory]
+    // adv-contra-j2-v
+    [InlineData("func f7(x: Option<ref/i32 during q>, y: ref/i32 during q, z: ref/i32 during c) -> ref/i32 during c\n    origin q outlives c\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, p: ref/i32, d: ref/i32, v: ref/i32 during w) -> i32\n    origin p outlives d\n    let t = f7(.Some(w), p, d)\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "")]
+    // g1862-bu104
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, v: ref/i32 during n) -> i32\n    let t = g4(.Some(w))\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "UnprovenOriginRelation_Kd@v)")]
+    // g1862-bu104-v
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, v: ref/i32 during w) -> i32\n    let t = g4(.Some(w))\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "")]
+    // g1862-order-nc-v
+    [InlineData("func f(x: Option<ref/i32 during q>, y: ref/i32 during q) -> ref/i32 during q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, p: ref/i32, v: ref/i32 during w) -> i32\n    let g = f\n    let t = g(.Some(w), p)\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "")]
+    // g1862-ctor
+    [InlineData("struct Holder {a}\n    public let x: Option<ref/i32 during a>\n    public init(x: Option<ref/i32 during a>) => self.x = x\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, v: ref/i32 during n) -> i32\n    let t = Holder.init(.Some(w))\n    let h: (ref/i32 during t.a) -> i32 = use1\n    return h(v)\n\n", "UnprovenOriginRelation_Kd@v)")]
+    // g1862-ctor-v
+    [InlineData("struct Holder {a}\n    public let x: Option<ref/i32 during a>\n    public init(x: Option<ref/i32 during a>) => self.x = x\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, v: ref/i32 during w) -> i32\n    let t = Holder.init(.Some(w))\n    let h: (ref/i32 during t.a) -> i32 = use1\n    return h(v)\n\n", "")]
+    // g1862-contra-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc g6(x: Option<Callback during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(c: Callback during w, v: ref/i32 during w) -> i32\n    let t = g6(.Some(c@move))\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "")]
+    // g1862-contra-late-v
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc g6(x: Option<Callback during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc k(c: Callback during w, n: ref/i32) -> i32\n    let t = g6(.Some(c@move))\n    let u: ref/i32 during w = t\n    return 0\n\n", "")]
+    // m3a-case-v
+    [InlineData("func g5<s2/U>(a: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: s/T during o, v: ref/i32 during o) -> i32\n    s is owner or ref\n    let t = g5<s/T>(.Some(x@move))\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "")]
+    // g1862-callee-v2
+    [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc mk5(x: Option<ref/i32 during q>) -> (ref/i32 during q) -> Callback during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, n: ref/i32) -> i32\n    let cb: Callback during n = mk5(.None)(w)\n    return 0\n\n", "")]
+    // g1862-ann
+    [InlineData("func pick<s/T>(x: s/T during b) -> ref/i32 during b\n    s is ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, v: ref/i32 during n) -> i32\n    let t = pick(w)\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "UnprovenOriginRelation_Kd@v)")]
+    // g1862-ann-v
+    [InlineData("func pick<s/T>(x: s/T during b) -> ref/i32 during b\n    s is ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, v: ref/i32 during w) -> i32\n    let t = pick(w)\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "")]
+    // g1862-ann-y
+    [InlineData("func pick3<s/T>(x: s/T during b, y: Option<s/T>) -> s/T\n    s is ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, w2: ref/i32, v: ref/i32 during n) -> i32\n    let t = pick3(w, .Some(w2))\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "UnprovenOriginRelation_Kd@v)")]
+    // g1862-ann-y-v
+    [InlineData("func pick3<s/T>(x: s/T during b, y: Option<s/T>) -> s/T\n    s is ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, w2: ref/i32, v: ref/i32 during w2) -> i32\n    let t = pick3(w, .Some(w2))\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "")]
+    // g1862-loc-v
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(n: ref/i32) -> i32\n    let a: i32 = 1\n    let t = g4(.Some(a@ref))\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(n)\n\n", "")]
+    // g1862-loc-v0
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc k(n: ref/i32) -> i32\n    let a: i32 = 1\n    let t = g4(.Some(a@ref))\n    return 0\n\n", "")]
+    // g1862-loc
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(n: ref/i32) -> i32\n    let a: i32 = 1\n    let t = g4(.Some(a@ref))\n    let u: ref/i32 during n = t\n    return 0\n\n", "UnsatisfiedOriginRelation_Kd@t")]
+    // g1862-nest
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc k(w: ref/i32, n: ref/i32) -> i32\n    var t = g4(.Some(w))\n    let c = func [t] () -> ref/i32 during n => t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t")]
+    // g1862-nest-v
+    [InlineData("func g4(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\nfunc k(w: ref/i32) -> i32\n    var t = g4(.Some(w))\n    let c = func [t] () -> ref/i32 during w => t\n    return 0\n\n", "")]
+    // g1862-clo-v
+    [InlineData("func f9(x: Option<ref/i32 during q>, cb: (ref/i32 during q) -> i32) -> ref/i32 during q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, v: ref/i32 during w) -> i32\n    let t = f9(.Some(w), func [] (y) -> i32 => use1(y))\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "")]
+    public void ACallRegionBoundedAtItsCallIsFixedThere(string body, string records)
     {
         var source = body + Main;
         var check = DiagnosticCorpus.Check(source);
