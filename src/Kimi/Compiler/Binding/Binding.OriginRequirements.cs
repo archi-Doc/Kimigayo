@@ -16,7 +16,7 @@ public sealed partial class Binding
     private uint originRequirementConsumer;
 
     // The words of one binder ordinal beyond 63 (SingleBinder), one array per ordinal, and the buffer NestedUse builds a use's binders
-    // into, both reused across passes (BinderSet.Union).
+    // into, both reused across passes (OrdinalSet.Union).
     private ulong[]?[] binderSingles = [];
     private ulong[]? binderScratch;
 
@@ -335,8 +335,8 @@ public sealed partial class Binding
         return ordinal < 0 ? new(strongest, default) : new(LoanRequirement.None, this.SingleBinder(ordinal));
     }
 
-    // The binder set of one ordinal (BinderSet.Of), its words beyond 63 one array per ordinal for this Binding.
-    private BinderSet SingleBinder(int ordinal)
+    // The binder set of one ordinal (OrdinalSet.Of), its words beyond 63 one array per ordinal for this Binding.
+    private OrdinalSet SingleBinder(int ordinal)
     {
         var index = ordinal - 64;
         if (index >= this.binderSingles.Length)
@@ -344,7 +344,7 @@ public sealed partial class Binding
             Array.Resize(ref this.binderSingles, Math.Max(index + 1, 2 * this.binderSingles.Length));
         }
 
-        return BinderSet.Of(ordinal, index < 0 ? null : (this.binderSingles[index] ??= new ulong[(index / 64) + 1]));
+        return OrdinalSet.Of(ordinal, index < 0 ? null : (this.binderSingles[index] ??= new ulong[(index / 64) + 1]));
     }
 
     // A nested slot's requirement as a use in `outer` (SPEC 15.3.5): its unconditional part, and per binder of it the instance's argument:
