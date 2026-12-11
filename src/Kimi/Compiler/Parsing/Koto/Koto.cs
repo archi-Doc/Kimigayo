@@ -522,7 +522,7 @@ public abstract partial class Koto
     /// <param name="condition">The condition within the requirement.</param>
     /// <returns>The key, or the unresolved mark when the node records nowhere.</returns>
     internal DiagnosticKey KeyIn(DiagnosticCollection? store, DiagnosticRequirement requirement, ushort condition = 0)
-        => store is { } diagnostics ? diagnostics.KeyOf(this, this.Span, this.CodeContext.SourceDocument, requirement, condition) : DiagnosticKey.Unresolved;
+        => store is { } diagnostics ? diagnostics.KeyOf(SourceRef.Written(this), this.Span, this.CodeContext.SourceDocument, requirement, condition) : DiagnosticKey.Unresolved;
 
     /// <summary>Reports a directly established problem of this node.</summary>
     /// <param name="requirement">The requirement that failed.</param>

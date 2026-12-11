@@ -701,7 +701,7 @@ public partial class TypeIdentityTest
         var c = MinimalEmissionTest.Analyze(program + "()");
         var declaration = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.FunctionKoto>().Single(x => x.Name == owner);
         Assert.Equal((Kimi.Compiler.BindingState.Invalid, Kimi.Compiler.BindingFailure.None), (declaration.StateOf(c), declaration.FailureOf(c)));
-        var cause = Assert.IsType<Kimi.Compiler.Parsing.IsKoto>(Assert.Single(c.Binding.FailureCauses(declaration)!).Subject);
+        var cause = Assert.IsType<Kimi.Compiler.Parsing.IsKoto>(c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(declaration)!).Subject));
         Assert.Equal(program.IndexOf(clause, StringComparison.Ordinal), cause.Span.Start);
     }
 

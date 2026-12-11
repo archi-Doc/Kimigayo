@@ -371,6 +371,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1883 (Middle):** a declared Origin parameter with no occurrence no longer keeps an empty Occurrence column: i12-bare and i12-nest (I) take the located limit and i12-bare-w-v (V) is accepted; closed by r5-case-g a 34c1b10be and 81d421fc9 + e355a85d4 (DECISIONS R7-M280; D-1790).
 - **G1819 (class 1, Middle; R7-M254's kept parts):** closed by R7-M276 (fdc2f6cd9): a published part reads each region at its place's one Origin, the located limit where none serves (tw-meet-prem-w, tw-meet-2case and eleven more limited; tw-p-n1 gets SPEC's record; nineteen V programs narrowed, G1812).
 - **G1862 (class 1, Front):** closed by 1b601418d (DECISIONS R7-M278; D-1788): a call's open region with an upper bound recorded at its call is fixed there (BU-104's rows bu104, ctor, ann-y, nest, hole9 x3); its J2 half and its lower-bound half moved to G1921 and G1922.
+- **G1928 (Middle):** a conjunction's Error operand yields to a Refuted or Unknown one (SPEC 8.3.2 and 8.2.3 revised, 8.3.3 Limits clarified; the owner's O-711 (A) and O-716 (a)); closed by e0afea257 (DECISIONS R7-M286; D-1794).
 
 ## Retired audit records
 

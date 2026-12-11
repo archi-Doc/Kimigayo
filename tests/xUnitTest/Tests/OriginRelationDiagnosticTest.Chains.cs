@@ -186,7 +186,7 @@ public partial class OriginRelationDiagnosticTest
         var use = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<TypeKoto>(), static x => x.ToString() == "ref/(ref/i32 during b) during x.s");
         Assert.Equal((BindingState.Invalid, BindingFailure.None), (use.StateOf(), use.FailureOf()));
         Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, use));
-        Assert.Equal("Missing", Assert.Single(c.Binding.FailureCauses(use)!).Subject?.ToString());
+        Assert.Equal("Missing", c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(use)!).Subject).ToString());
     }
 
     // A warm rebind judges a failed declaration's chains from reused storage: a pair reached both ways, two paths under nested
