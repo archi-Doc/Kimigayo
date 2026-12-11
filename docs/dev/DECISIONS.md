@@ -23670,6 +23670,7 @@ Closure row of `MirCases.Branch`).
     call region whose value is fixed: by a `let` in the bodies nested in its own, by its call's case limits in its own body too; J2's and
     BU-104's regions keep their free reading in their own body (their bounds are not all known at the solve). Retention's AddRegionMeet
     reads its value too: the meet of E and every case limit, dev's fold value, so its retention answers are dev's (tw-n-ret, tw-n-ret-v).
+    Amended in part by R7-M278 (PLAN G1862): the first sentence no longer holds for a region fixed at its call by FixCallRegions (its bounds are all known after the call's result premises; its Call reading becomes the row's reading), and the second reads "it reads as its value in its own body: Fixed with that value where the value is fixed (every case-limit region: condition 5), else an inferred region where the value is finite, else the value's class". R7-M256's regions do not move.
   - **J2's two gates** (BU-223 as amended by G1127 R2 read `HasWaitingPosition` at both; amended here). `SlotSolution.Waited()`
     (OpenWaited's and OpenWaitedSlots' gate) admits a call with a waiting position or a case-limited variable, and RecordOpenings
     records the selected candidate's openings when it has any (`Opened.Count > 0`). J2's waited variables do not move.
@@ -30317,6 +30318,108 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - In that case a fixed Origin whose row enters the image is still judged against the call result atom through it (MeetNode splits
       the meet at its longer end): records SPEC does not give, beside the limit (rt-c6-use's `t outlives the closure's call result`;
       PLAN G1920, narrowed). The fit forms no chain from the call result atom through the image.
+- **R7-M278 A call's open region whose call recorded an upper bound on it is fixed at its call once the call's relations are formed, and reads as its value; a construction's own-slot regions are its call's; the expected result is evidence on both call forms, discovered by direction (PLAN G1862)** (Front, Binding; Major, an acceptance narrowing (Q17 class 1 fix); Q-1150, D-1788; SPEC 10.2.2, 10.8, 10.8.1, 12.3.1, 15.3.6, 15.4.4, 15.6.4 step 3, 15.6.5. Supersedes in part R7-M256; amends BU-223 D1c and its opening rule, BU-104 (twelfth amendment) and R7-M155.)
+  - **Rule.** FixCallRegions marks, after a formed call's result premises (CA, PC, VC), each open region (`BoundOrigin.IsOpenStandIn`: a call
+    region or a stand-in OpenOrigin mints, an annotated outer region included) that the call's formed Types name (result, declaring Type,
+    instantiated inputs) whose binder is the call and that has an upper bound recorded at its call (HasRecordedBound): `FixedBy: Call`,
+    only when an upper bound present in every Semantics case (a Parent of Condition 0) is recorded on it (`BoundedInEveryCase(row)`, over
+    the row's published Parents and their Conditions; one caller): only then does its covariant candidate, the meet of the bounds present
+    in a case, exist in every case (SPEC 15.3.6, 8.15.2). A later relation over it is judged against its value, its 15.3.6 row's candidate
+    over its call's bounds. A region with no bound at its call stays a local region (BU-104); a region whose upper bounds are all
+    case-conditional stays free, as on dev. A region its call opened beside its evidence candidate (RecordOpening with no Condition) is
+    not fixed (R7-M279; PLAN G1921). HasRecordedBound's other readers (HasRegionBounds, CallRegionComplete) keep "any recorded
+    bound".
+  - **One key.** `IsOpenStandIn` is the family's key, read by FixCallRegions; FixedAtCall, RegionValue and CandidateEntries read
+    `FixedBy: Call` alone, which only RecordOpening and FixCallRegions write (three copies of `IsCallRegion` removed). CallRegionComplete
+    keeps dev's text (IsCallRegion: a different fact, R1-a) and RecordRegionTarget dev's `RegionVariable` gate. Reason: AnnotatedOuterRegion
+    (`UnsolvedKey / 4 - slot`, outside IsCallRegion's keys) is bound at its call and was left free past it (g1862-ann-y, I, accepted on
+    every head before).
+  - **A fixed region reads as its value** (SPEC 15.3.6, 15.6.5). In its own body a region fixed at its call is classed by its value
+    (ClassifyAtom): a fixed Origin where the value is one (its Value marks it for A5's split, as R7-M256's case-limit regions), else,
+    where the value is finite, an inferred region (a row fixed at its call has an upper bound: FixCallRegions requires one, RecordOpening
+    records its case limit), which the value's sources reach (G1862-8), else the value's class; the body's oracle equates it with the
+    value either way (OwnFixed). Reason: a region whose value is a finite Origin, classed Fixed, turned the waiting part's own fit into a
+    Refuted relation (g1862-loc-v, g1862-loc-v0, census rv12: V rejected) and a Refuted chain through it into Unknown (rc1i, fr1i, rf11,
+    rv03); classed Finite, it was a second finite source, a second Refuted record SPEC does not give (g1862-loc, rc1i, fr1i, rf5, rf11).
+  - **One binder per call.** A construction's own slot left to a waiting argument, or none, is `ConstructionRegion(call, i)`, keyed by the
+    call in a range of its own (was `CallRegion(call.Method, i)`, its callee node).
+  - **Expected result.** ExpectedResultRead (the ref/U derivation, moved from InferExpectedResult) and CollectExpectedResult are the one
+    reading of both call forms; the expected result is an evidence position of J2's opening (SlotSolution.ExpectedResult,
+    CollectPositionNames at the reversed polarity, on G942's walk). The value call's solve reads it (SPEC 15.3.6, "a result reverses the
+    bound").
+  - **Discovery by direction** (SPEC 15.3.6 "a position's polarity is the direction of the bound it gives ... a result reverses the bound,
+    so its contravariant positions are covariant. A lower bound that a result gives makes no variable contravariant"). The solve discovers
+    an Origin at a result position by direction (CollectOriginInference's Add): a result's contravariant position is covariant (1), its
+    covariant position gives a lower bound and discovers no polarity (0: the variable takes the covariant candidate, else the
+    contravariant one, OriginInference's Unused row); an input's contravariant position stays contravariant (2). `Openable` reads that
+    polarity, so the expected result opens a variable it names covariant. Reason: discovered at its occurrence's polarity, an expected
+    result's contravariant slot made q contravariant, so q never opened (g1862-vres-v, -vres-ref-v newly rejected by the value call's
+    expected result; -vres-n-v and -vres-p-v rejected on dev, class 3, toward SPEC here).
+  - **Supersedes in part R7-M256:** "J2's and BU-104's regions keep their free reading in their own body (their bounds are not all known
+    at the solve)". Reason no longer holding: the bounds are all known after the call's result premises. Its Call reading (SourcesValue)
+    becomes the row's reading. And "it is a fixed Origin in its own body, equal in each case to the meet of its bounds present there: the
+    view classes it Fixed with that value" now reads "it reads as its value in its own body: Fixed with that value where the value is
+    fixed (every case-limit region: condition 5), else an inferred region where the value is finite, else the value's class". R7-M256's
+    regions do not move.
+  - **Amends BU-223:** D1c's "a relation whose shorter end is the variable's own solution records its longer end as ρ's bound" holds for
+    the call's own relations only; the opening's evidence positions include the expected result. **BU-104 (twelfth):** "solved with the
+    body's other local regions by its uses" holds where its call recorded no bound; a construction's unsupplied slot is keyed by its
+    call. **R7-M155:** "whether the region has a candidate is read from the bounds recorded on it" reads "at its call".
+  - **Staged.** RecordOpening's case-limit `FixedBy = Call` (LR :2116) stays until G1801 (13) r2 lands; then G1862 b deletes it if d2's
+    rows show no move, or keeps it as the case-limit rule with its reason (a case-limited region's bounds are all the solve's, so its
+    opening is its call's last bound), no longer temporary.
+  - **Rejected.**
+    - Marking at RecordOpening: a value call completes its waiting part after its openings (g1862-order-v rejected).
+    - The three-array enumeration (r1): a list of keys that misses a construction's slot (g1862-ctor) and a lower-bound-only region
+      (g1862-contra).
+    - Scoping the rule to covariant regions keyed by the call: an open family left open (AGENTS; F's G1862-2).
+    - The callee node as a second binder (r1.1): it fixes a value call's callee call's region at the outer call (g1862-callee-v rejected).
+    - Widening HasRecordedBound to lower bounds (r1.1's C3): it moves CallRegionComplete and HasRegionBounds for every later-used free call
+      region (R1-a, BU-127). A Target gate without the forming test: a fixed lower-bound value reopens at a later use (g1862-contra-late).
+    - Fixing at JudgeSelectedCall's end (CR :122): before the named call's result premises (CA :576), which bound call regions.
+    - Fixing the value-call half without the expected result, and r1.1's "the value call follows the named path": g1862-vres-v (V) rejected.
+    - The derivation inside CollectExpectedResult: the named call's structural Infer (CN :371) reads it before the Origins are collected.
+    - Testing whether a relation's site lies within the call (syntax); a per-call list of opened or forming regions (a side table);
+      reading the call node's bound Type lazily in FixedAtCall (node state across passes); fixing every call region (regions with no
+      candidate).
+    - The key `IsCallRegion` (r1.2): an annotated outer region bound at its call stays free (g1862-ann-y accepted).
+    - Classing every region fixed at its call Fixed (r1.2): a finite value becomes a fixed Origin (g1862-loc-v rejected).
+    - Classing a finite value read through upper bounds Finite (C2 before G1862-8): a second Refuted record at the region (g1862-loc).
+    - Leaving a finite-valued region unfixed: a later use bounds it again, the family's defect.
+    - Discovering a result position at its occurrence's polarity: the expected result's contravariant slot never opens (g1862-vres-v).
+    - Fixing a region its call opened at its call, on R7-M266's staged openings (commit 3's J2 half): k3d (V) rejected, measured on dev
+      3a3f97cdc (`artifacts/units/g1862/rescope-c3.md` T2); waits for G1921. Fixing a forming call region by its lower bounds (commit 3's
+      lower-bound half): nest_uque_r (V) rejected (T3); waits for G1922.
+  - **Moves** (twins measured on dev 3a3f97cdc and ccaca4702, `out-p2a\twins-dev3a3.tsv`, `twins-c3a.tsv`; the three classes equal T3;
+    M's twins and A5 consent on 4a891655e, `m-consent-3a\`). Newly rejected (I): g1862-bu104, -ctor, -ann-y (UnprovenOriginRelation_Kd at
+    `v`), and, M's twins toward SPEC, m3a-ctor2 @14, m3a-lim @13, m3a-mix @8, m3a-two @8;@9, m3a-vc @9, m3a-prop @13
+    (`UnprovenOriginRelation_Kd`; m3a-prop's getter fixed to the block form by M first, its earlier text did not parse). Newly accepted
+    (V, commit 2): g1862-vres-n-v, -vres-e-v, -vres-p-v. Records on programs dev rejects (Q13, counted): g1862-nest (Unsupported_Kd ->
+    UnprovenOriginRelation_Kd at `t`), hole9, hole9_mk2, hole9_tuple (Unsupported_Kd -> one UnprovenOriginRelation_Kd at 5:259, 6:260,
+    5:128, their labels), MirOriginsTest Hole9 (-> `UnprovenOriginRelation_Kd v`, its label), tw-m-fin2-i (its UnprovenOriginRelation_Kd at
+    `t`, not SPEC's, goes: 4 -> 3), m3a-ret (`UnprovenOriginRelation_Kd@9` -> `@8;@9`: two independent requirements, both reported),
+    m3a-indep (`UnsatisfiedOriginRelation_Kd@10` -> `UnprovenOriginRelation_Kd@9;UnsatisfiedOriginRelation_Kd@10`: both reported).
+    Unmoved: every V row; adv-contra-j2, g1862-order, -order-nc, -fin, -contra-late (accepted, waiting) and g1862-contra (dev's
+    UnprovenOriginRelation_Kd at `.Some(c@move)`; SPEC's is at `v`); k3i, o2i, o3i, o4i, rv09, t6i, t7i, rr1i, adv2-qr; every m3a V twin
+    accepted on both except m3a-nest2-v (rejected @9 on both, the nested-body limit); m3a-case (I) and m3a-case-v (V) accepted, dev's
+    cells (54b426e95 rejected m3a-case-v, whose q's only bound exists in the ref case, so the owner case had no value; the every-case
+    gate restores it). Census (front 13 folders, middle 88 programs): only hole9, hole9_mk2 and hole9_tuple move (named above); progs 112,
+    d2 32 and G942's 8 equal dev; the whole suite 52,962 passed (one parser allocation test failed under load and passed on rerun,
+    `out-c\unit-2010.log`; not a G1862 file). A5 oracle `g1862c3a` on 4a891655e: 1,764 rows, 0 record differences. Evidence:
+    `artifacts/units/g1862/out-c/`, `m-consent-3a/`.
+  - **Size** (Q5). Commit 1 0044e8ab4: src +44 -23 (code lines +24 -14); tests +1 -1. Commit 2 5ea28b80b: src +33 -8 (code +19 -6);
+    tests +24 -0. Commit 3a ccaca4702: src +111 -29 (net +82) in 8 files (code +49 -11); tests +86 -20 (net +66) in 3 files. The fix
+    54b426e95: src +24 -35 (net -11) in 3 files (code +12 -14); tests +3 -3 in 2 files. Commit 4a891655e: src +33 -19 (net +14) in 1
+    file (code +13 -3); tests +6 -2 in 1 file. The unit on dev 3a3f97cdc (the five commits): src +177 -46 (net +131) in 14 files (code
+    lines +88 -19); tests +115 -21 (net +94) in 4 files.
+  - **Test placement** (review C3, done in 3a). ORDT's hole9 rows moved to `AnEnclosingCallRegionFixedAtItsCallIsJudgedInTheClosure`;
+    MirOriginsTest's Hole9 row moved to `AFailingChainAtAFixedCallRegionIsItsOwnRecord` (renamed from
+    `AFailingChainAtACallRegionADeclarationFixedIsItsOwnRecord`; CODEMAP names neither). C6 does not apply (t6i, rv09 do not move).
+  - **Overlap.** G1801 (13) r2 (M, Q-1143, R7-M266) and r5-case-f (M, Q-1142, R7-M265) landed first (W-513): C1 re-anchored unchanged at
+    OI :204; no G1862 hunk lies in r5-case-f's PositionValue, ValueAt or ReadEntries. G1862 b's condition (G1801 (13) r2 on dev) holds.
+  - **Cost.** One walk per formed call over its formed Types' Origin summaries; a row per call region at the longer end of a relation at
+    its call; no other allocation.
+- **R7-M279 A region its call opened beside its evidence candidate is marked on its row, and its call does not fix it (PLAN G1862; temporary until PLAN G1921)** Owner: LocalRegions. `LocalRegion.Opened` is written by RecordOpening for an opening with no Condition (its one writer), read by FixCallRegions (its one reader: a marked row is never `FixedBy: Call` there), and reset with `Solved` (ResetLocalRegions). The region stays free in its own body as before G1862: J2's solution `(E and region)` and R7-M256's case-limit regions are unchanged. Reason (measured): commit 3 on dev 3a3f97cdc rejects k3d (V, SPEC 15.3.6 "`x outlives a` proves `x outlives (a and b)`"), and the skip accepts it (`artifacts\units\g1862\rescope-c3.md` T2; R7-M266's staged openings are on that base). By reading, not measured: the waiting fit, recorded after the call's result premises, reaches the solution's row after FixCallRegions has fixed the region, so RecordRegionBound does not carry it to the region, and the fit is judged against a value without it. Rejected: reading `OriginInference.Opened` at the call (a value call returns its solve state in SolveValueCallOrigins' `finally`, before its fits and FixCallRegions, so the value call cannot read it); a set beside the rows (a side table; only the attribution trees used one). Removal condition: PLAN G1921's design, which fixes an opened region with every waiting fit in its value, removes the field and its two uses.
 
 ## Tatara (adopted 2026-11-19)
 
