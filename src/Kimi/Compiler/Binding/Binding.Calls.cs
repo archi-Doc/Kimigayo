@@ -186,7 +186,7 @@ public sealed partial class Binding
 
             if (callable)
             {
-                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind);
+                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected);
             }
 
             if (several)
@@ -590,6 +590,7 @@ public sealed partial class Binding
         }
 
         this.RequireResultPremises(selected, result, call); // SPEC 15.3.7: the callee's result premises.
+        this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         // A written callee's publication (DECISIONS R7-M210).
         if (callee is { } written)
         {
