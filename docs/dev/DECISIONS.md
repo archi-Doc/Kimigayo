@@ -3211,7 +3211,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     readers outside a body read `KeptType` through `StoredType`, a body `PartTypeIn`; the one producer and its completion stand.
 
 - **BU-43 Where no source supplies a candidate, a join's Type is formed part by part; a call classifies such a join's results by
-  position; Never supplies nothing at any position** (2026-10-26; superseded in part by BU-78, BU-79, BU-97, BU-284 and R7-M260; PLAN G159 (2), unit bu47; SPEC
+  position; Never supplies nothing at any position** (2026-10-26; superseded in part by BU-78, BU-79, BU-97, BU-284, R7-M260 and R7-M292; PLAN G159 (2), unit bu47; SPEC
   14.9.2 step 2 (R4-M134) and 10.5.1 as R4's SPEC revision 2 writes ② and ③; the owner's answers of 2026-10-26 in BU's dialog,
   verbatim: fills 「(a) 配列リテラルと同様 (推奨)」, a control-flow argument's results 「(b) 要素ごとに統一 (推奨)」, the scalar rule 「(a) どの位置でも Never は供給なし
   (推奨)」, its consequences 「はい、Tuple 引数に揃える (推奨)」)
@@ -31052,6 +31052,26 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       failing chain's site (one form, several records; design-c2rec §2); the oracle calling RegionLimit (its Fail is never reported after
       CountStates; ruling 3).
     - **Removal.** RS-4b's per-case reading cycles (the limited fact, λ and Limited).
+
+- **R7-M292 A root join takes its verdict before it binds its waited sources; with no Type, a source rests only when it awaits
+  Never** (Back, 2026-12-12; PLAN G1937 (first half); Q-1164, D-1801; a Small diff; F's I2D2-68, F's review C1-C3 and re-review N1-N3;
+  design `artifacts/units/g1937/design.md` "Fix after review") SPEC 23.1.2, 14.9.2 step 2.
+  - **Rule.**
+    - A root join whose formation found a cause (Conflict, Dependent) takes its verdict (DecideRest) before it binds its waited
+      sources (AwaitsByParts), as BindWithoutType does for a held join.
+    - With no Type, BindWithoutType's rest row rests on the root's record or cause only a source that awaits Never (Never parts,
+      empty literals) or holds parts bound since. A source holding a literal (Awaiting.Literal: its defaults) or a part that awaits
+      its call (Awaiting.Call: a call, anonymous function, Case or Reference) is bound with no Type, so its own independent records
+      surface.
+    - The row reads the published Awaiting (AwaitsFor) at one owner for both of its callers: a join's sources (BindWaitedSources)
+      and a failed collecting literal root's (ArrayInference.RootType).
+  - **Removes.** SuppliesDefault (its only reader was the rest row).
+  - **Rejected.** F's first option: binding a part that holds a waiting anonymous function. It is a clause for one form and leaves
+    waiting calls, Cases and References resting.
+  - **Supersedes in part** BU-43's sentence "Every waited source is bound once, by the deciding join's pass (`BindWaitedSources`,
+    ...): at the decided Type, or, with no Type, at its defaults when it holds a literal, through `DecideWaiting` when it holds a
+    join that waited (...), and otherwise resting on the join's record or cause." The reason no longer holds: resting a source that
+    holds a part awaiting its call lost that part's independent records (SPEC 23.1.2; F's C1, C2).
 
 
 ## Tatara (adopted 2026-11-19)
