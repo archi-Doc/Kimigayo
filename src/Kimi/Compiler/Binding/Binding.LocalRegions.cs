@@ -51,10 +51,11 @@ namespace Kimi.Compiler;
 // (PathRegion, PLAN G922 U2), else is the located limit (U1). A call's region that a published value names,
 // itself or a meet's operand, is marked fixed by that declaration (LocalRegion.FixedBy, Declaration; SPEC 15.3.6, 15.4.4), read by
 // OriginClasses' FormingCallRegion, once no body is being bound; a call's open region (IsOpenStandIn) with an upper bound recorded at its
-// call is fixed at its call once its last relation is formed (RecordOpening for case limits, FixCallRegions otherwise; FixedBy, Call;
-// DECISIONS R7-M256 as amended, PLAN G1862): its value is its 15.3.6 row's candidate over those bounds (RegionValue: SourcesValue), it
-// records no later bound (RecordLocalRegionBound, RecordRegionBound), and its own body reads it as that value: a fixed Origin where the
-// value is one, else the value's class (the view's ClassifyAtom), equal in each case to its value there (the body's oracle).
+// call in every case is fixed at its call once its last relation is formed (RecordOpening for case limits, FixCallRegions otherwise;
+// FixedBy, Call; DECISIONS R7-M256 as amended, PLAN G1862): its value is its 15.3.6 row's candidate over those bounds (RegionValue:
+// SourcesValue), it records no later bound (RecordLocalRegionBound, RecordRegionBound), and its own body reads it as that value: a fixed
+// Origin where the value is one, else the value's class (the view's ClassifyAtom), equal in each case to its value there (the body's
+// oracle).
 // FixDeclaredRegions (R7-O2 A4-L) reads a local's declaration once its last bound is recorded (its fit, its Type's well-formedness, its
 // clauses, which it records itself as region bounds) and publishes each of a `let` local's regions with no value with its own
 // candidate, or leaves it without one; a sibling region that reads back to it stays that variable (FixWaiting; the owner's O-544 (b)).
@@ -839,9 +840,21 @@ public sealed partial class Binding
     private static bool ReadsLowerBounds(OriginVariance row, bool bounded)
         => row == OriginVariance.Contravariant || (row != OriginVariance.Covariant && !bounded);
 
-    // SPEC 15.3.6: whether an upper bound is recorded on `row` (LocalRegion.Parents, whose one writer is RecordRegionBound). The one read of
-    // that fact: HasRecordedBound(origin) at a use (HasRegionBounds, CallRegionComplete in Binding.OpenOrigins), and a row's own readers.
-    private static bool HasRecordedBound(LocalRegion? row) => row is { Parents.Count: not 0 };
+    // SPEC 15.3.6, 8.15.2 (PLAN G1862): whether an upper bound present in every Semantics case is recorded on `row` (a Parent of Condition 0,
+    // RegionEntry.PresentIn), so that its covariant candidate, the meet of its upper bounds present in a case, exists in every case. The
+    // one test of FixCallRegions; a use reads whether any bound is recorded (HasRecordedBound).
+    private static bool BoundedInEveryCase(LocalRegion row)
+    {
+        for (var i = 0; i < row.Parents.Count; i++)
+        {
+            if (RegionEntry.PresentIn(row.Parents[i].Condition, 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // Whether a variable's visit (OutlivesVariable.Visit) is closed: fixed, or closed in a pass that stores nothing (ClosedInPass).
     private static bool Closed(int visit) => visit >= ClosedInPass;
@@ -2090,9 +2103,9 @@ public sealed partial class Binding
         return region;
     }
 
-    // SPEC 15.3.6: whether an upper bound is recorded on `origin`'s row (HasRecordedBound(row)), read by HasRegionBounds and
-    // CallRegionComplete (Binding.OpenOrigins) at a use; FixCallRegions reads the row's.
-    private bool HasRecordedBound(BoundOrigin origin) => HasRecordedBound(this.Region(origin));
+    // SPEC 15.3.6: whether a bound is recorded on `origin`'s row (LocalRegion.Parents, whose one writer is RecordRegionBound). The one
+    // read of that fact: HasRegionBounds and CallRegionComplete (Binding.OpenOrigins) at a use read it.
+    private bool HasRecordedBound(BoundOrigin origin) => this.Region(origin) is { Parents.Count: not 0 };
 
     // R7-M256 (amended; SPEC 15.3.6, 15.4.4, 8.15.2; PLAN G1862): whether `origin` is a call's region fixed at its call (LocalRegion.FixedBy,
     // Call, which only RecordOpening and FixCallRegions write; FixCallRegions holds the key test): in each Semantics case its value is
@@ -2302,14 +2315,15 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8, 10.8.1, 15.3.6, 15.6.4 step 3 (PLAN G1862; DECISIONS R7-M<g>): the regions of a formed call whose call recorded an upper
-    // bound on them are fixed at their call. Input: the call, after its last relation (its result premises), and its formed Types: the
-    // result, the declaring Type (a construction's own slots, ConstructionRegion) and the instantiated inputs. Output: each open region (the
-    // family's one key, BoundOrigin.IsOpenStandIn: a call region or a stand-in OpenOrigin mints, an annotated outer region included;
-    // FixedAtCall, RegionValue and CandidateEntries read the fixing it writes, not the key) those Types name whose binder is the call, with
-    // an upper bound recorded on it (HasRecordedBound), is FixedBy Call: a later relation over it, or over a meet holding it, is judged
-    // against its value (FixedAtCall: RecordLocalRegionBound, RecordRegionBound's Solved), and its value is its 15.3.6 row's candidate over
-    // those bounds (RegionValue, CandidateEntries). Must not: fix a region with no bound recorded at its call (a local region of the body,
-    // BU-104), another call's region (its binder is that call), an unformed call's, or one its call opened beside its evidence candidate
+    // bound on them in every case are fixed at their call. Input: the call, after its last relation (its result premises), and its formed
+    // Types: the result, the declaring Type (a construction's own slots, ConstructionRegion) and the instantiated inputs. Output: each open
+    // region (the family's one key, BoundOrigin.IsOpenStandIn: a call region or a stand-in OpenOrigin mints, an annotated outer region
+    // included; FixedAtCall, RegionValue and CandidateEntries read the fixing it writes, not the key) those Types name whose binder is the
+    // call, with an upper bound recorded on it in every case (BoundedInEveryCase), is FixedBy Call: a later relation over it, or over a meet
+    // holding it, is judged against its value (FixedAtCall: RecordLocalRegionBound, RecordRegionBound's Solved), and its value is its 15.3.6
+    // row's candidate over those bounds (RegionValue, CandidateEntries). Must not: fix a region with no bound recorded at its call (a local
+    // region of the body, BU-104), one whose recorded upper bounds are all case-conditional (in a case without one it has no candidate,
+    // 15.3.6), another call's region (its binder is that call), an unformed call's, or one its call opened beside its evidence candidate
     // (LocalRegion.Opened; PLAN G1921). A region fixed already (RecordOpening's case limits, a `let` declaration) keeps its fixing.
     private void FixCallRegions(InvocationKoto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults)
     {
@@ -2337,7 +2351,7 @@ public sealed partial class Binding
         foreach (var node in this.SummaryOf(type).Nodes)
         {
             if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && this.Region(node) is { FixedBy: RegionFixing.None, Opened: false } row &&
-                HasRecordedBound(row))
+                BoundedInEveryCase(row))
             {
                 row.FixedBy = RegionFixing.Call;
             }
