@@ -311,17 +311,21 @@ public sealed partial class Binding
             this.flagScratch.Return(held);
         }
 
-        // G1128 R1.3 (i) (G147 rulings 23, 26): the solve's published fact (OriginInference.Marked) grows from the variables whose own
-        // equality failed to every variable whose bounds or premises read a marked one, a direct read inside the solve.
-        for (var grown = inference.Marked.Count != 0; grown;)
+        // G1128 R1.3 (i) (G147 rulings 23, 26): each of the solve's published facts over its variables (OriginInference.Marked) grows
+        // from the variables the solve wrote it for (an own equality failed) to every variable whose bounds or premises read one, as an
+        // upper or a lower bound, a direct read inside the solve.
+        foreach (var facts in (ReadOnlySpan<List<BoundOrigin>>)[inference.Marked])
         {
-            grown = false;
-            foreach (var variable in inference.Variables)
+            for (var grown = facts.Count != 0; grown;)
             {
-                if (!inference.ReadsMarked(variable.Origin) && ReadsMarkedBound(variable.Origin))
+                grown = false;
+                foreach (var variable in inference.Variables)
                 {
-                    inference.Marked.Add(variable.Origin);
-                    grown = true;
+                    if (!OriginInference.Reads(facts, variable.Origin) && ReadsBound(facts, variable.Origin))
+                    {
+                        facts.Add(variable.Origin);
+                        grown = true;
+                    }
                 }
             }
         }
@@ -659,12 +663,13 @@ public sealed partial class Binding
             return false;
         }
 
-        // Whether a bound or an input's premise of `variable` names a marked variable at its other end, itself or as an operand of a meet.
-        bool ReadsMarkedBound(BoundOrigin variable)
+        // Whether a bound or an input's premise of `variable` names a variable of `facts` (Marked) at its other end, itself or as an
+        // operand of a meet.
+        bool ReadsBound(List<BoundOrigin> facts, BoundOrigin variable)
         {
             foreach (var bound in inference.Bounds)
             {
-                if ((ReferenceEquals(bound.Shorter, variable) && inference.ReadsMarked(bound.Longer)) || (ReferenceEquals(bound.Longer, variable) && inference.ReadsMarked(bound.Shorter)))
+                if ((ReferenceEquals(bound.Shorter, variable) && OriginInference.Reads(facts, bound.Longer)) || (ReferenceEquals(bound.Longer, variable) && OriginInference.Reads(facts, bound.Shorter)))
                 {
                     return true;
                 }
@@ -672,7 +677,7 @@ public sealed partial class Binding
 
             foreach (var premise in inference.WellFormed)
             {
-                if (ReferenceEquals(premise.Shorter, variable) && inference.ReadsMarked(premise.Longer))
+                if (ReferenceEquals(premise.Shorter, variable) && OriginInference.Reads(facts, premise.Longer))
                 {
                     return true;
                 }
@@ -1027,6 +1032,35 @@ public sealed partial class Binding
         // Whether a bound was added with a condition, so a solve folds conditional limits (SolveOriginInference).
         internal bool Conditional { get; set; }
 
+        // Whether `origin` or an operand of its meet is a variable of `facts` (Marked): the variable itself or a pattern's spelling of it,
+        // the same kind, binder and slot.
+        internal static bool Reads(List<BoundOrigin> facts, BoundOrigin origin)
+        {
+            if (facts.Count == 0)
+            {
+                return false;
+            }
+
+            foreach (var fact in facts)
+            {
+                if (ReferenceEquals(fact, origin) || (origin.Kind is OriginKind.Parameter or OriginKind.Input && fact.Kind == origin.Kind &&
+                    ReferenceEquals(fact.Binder, origin.Binder) && fact.Slot == origin.Slot))
+                {
+                    return true;
+                }
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (Reads(facts, origin.Operands[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // The evidence candidate of `region`'s variable from `solved`, its candidate, kept beside the region. Where `solved` holds the
         // region, reading in turn came back to the variable (a reading cycle, one variable by SPEC 15.3.6: the solve's Openings) or a
         // later run's completed waiting part entered it; there the region is read at the kept candidate, the variable without its own
@@ -1163,34 +1197,8 @@ public sealed partial class Binding
             return -1;
         }
 
-        // Whether `origin` or an operand of its meet is a marked variable (Marked): the variable itself or a pattern's spelling of it,
-        // the same kind, binder and slot.
-        internal bool ReadsMarked(BoundOrigin origin)
-        {
-            if (this.Marked.Count == 0)
-            {
-                return false;
-            }
-
-            foreach (var marked in this.Marked)
-            {
-                if (ReferenceEquals(marked, origin) || (origin.Kind is OriginKind.Parameter or OriginKind.Input && marked.Kind == origin.Kind &&
-                    ReferenceEquals(marked.Binder, origin.Binder) && marked.Slot == origin.Slot))
-                {
-                    return true;
-                }
-            }
-
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (this.ReadsMarked(origin.Operands[i]))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
+        // Whether `origin` or an operand of its meet is a marked variable (Marked).
+        internal bool ReadsMarked(BoundOrigin origin) => Reads(this.Marked, origin);
 
         // G1128 (R1.3 (b), (e)): the count of the call's slot variables, measured once at the slot step (OpenSlotVariables), the width
         // of the span their solve's values take; reset by BeginOriginInference and when the solve's values settle them
