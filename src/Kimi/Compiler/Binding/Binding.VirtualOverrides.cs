@@ -41,7 +41,7 @@ public sealed partial class Binding
     // instance is the override's one declaration error however it is spelled (SPEC 6.4.3; R7-C2c2 c2-4a; C2 ruling 164).
     private BindingScope PrepareVirtualHeaderPremises(FunctionKoto function, BindingScope scope)
     {
-        if (!function.IsOverride || function.BoundSymbol?.Scope.Owner is not StructKoto { BaseClause: { } clause, BoundSymbol: { } symbol } structure ||
+        if (!function.IsOverride || HirTables.Symbol(function)?.Scope.Owner is not StructKoto { BaseClause: { } clause } structure || HirTables.Symbol(structure) is not { } symbol ||
             this.BindType(clause, this.scopes[structure]) is null)
         {
             return scope;
@@ -222,7 +222,7 @@ public sealed partial class Binding
     {
         foreach (var function in this.virtualDeclarations)
         {
-            if (!function.IsOverride || function.BindingFailure != BindingFailure.None || function.BoundSymbol?.Scope.Owner is not StructKoto { BoundSymbol: { } typeSymbol } structure)
+            if (!function.IsOverride || function.BindingFailure != BindingFailure.None || HirTables.Symbol(function)?.Scope.Owner is not StructKoto structure || HirTables.Symbol(structure) is not { } typeSymbol)
             {
                 continue;
             }
@@ -242,7 +242,7 @@ public sealed partial class Binding
             Koto? failedInput = this.FailedSignaturePart(function);
             for (var p = 0; failedInput is null && p < function.Parameters.Count; p++)
             {
-                if (function.Parameters[p].Type is { BindingState: not BindingState.Resolved } input)
+                if (function.Parameters[p].Type is { } input && HirTables.State(input) != BindingState.Resolved)
                 {
                     failedInput = input;
                 }

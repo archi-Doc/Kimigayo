@@ -189,7 +189,7 @@ public sealed partial class Binding
 
     // Whether a node is written Type syntax: a Type-syntax node, an Origin application or a Type application (a GenericsKoto bound to a
     // Type's declaration; one bound to a function is a reference or a callee).
-    private static bool IsWrittenType(Koto node) => node is TypeKoto or OriginApplicationKoto or GenericsKoto { BoundSymbol.Kind: BindingSymbolKind.Type };
+    private static bool IsWrittenType(Koto node) => node is TypeKoto or OriginApplicationKoto || (node is GenericsKoto generics && HirTables.Symbol(generics) is { Kind: BindingSymbolKind.Type });
 
     // SPEC 8.1.2: the evidence of a pair occurrence failed with a Language cause, decoded from FailTypeRole's Reason (the causes, the
     // admitted set above bit 8); no scope is read. FailTypeRole records only where TypeRoleCauses read the occurrence's pair, so a node
@@ -589,7 +589,8 @@ public sealed partial class Binding
                 changed |= previous != HirTables.State(owner);
             }
 
-            if (this.nodes[i] is IsKoto { BindingState: BindingState.Invalid, Parent: DeclarationContainerKoto implementation } failed && HirTables.Constraint(failed) is { } failedConstraint && DeclaresConformance(failed) && this.InvalidConstraintRequirement(failedConstraint))
+            var failed = this.nodes[i] is IsKoto clause && HirTables.State(clause) == BindingState.Invalid ? clause : null;
+            if (failed is { Parent: DeclarationContainerKoto implementation } && HirTables.Constraint(failed) is { } failedConstraint && DeclaresConformance(failed) && this.InvalidConstraintRequirement(failedConstraint))
             {
                 // An invalid required declaration invalidates the implementing Type.
                 // A path-local witness failure must preserve independent conformances.
@@ -600,7 +601,7 @@ public sealed partial class Binding
                 changed |= previous != HirTables.State(implementation);
             }
 
-            if (this.nodes[i] is ContractKoto { BoundSymbol.Contract: { } shape } contract)
+            if (this.nodes[i] is ContractKoto contract && HirTables.Symbol(contract) is { Contract: { } shape })
             {
                 if (shape.HasUnresolvedParents)
                 {
@@ -640,7 +641,12 @@ public sealed partial class Binding
     // with no closed part, is not judged. True when the container's state changed.
     private bool ValidateClosedClause(Koto node, BindingMode mode)
     {
-        if (node is not IsKoto { Parent: DeclarationContainerKoto container, Left.BoundType: { } subject } clause || HirTables.Constraint(clause) is not { } constraint ||
+        if (node is not IsKoto { Parent: DeclarationContainerKoto container, Left: { } left } clause || HirTables.TypeOf(left) is not { } subject)
+        {
+            return false;
+        }
+
+        if (HirTables.Constraint(clause) is not { } constraint ||
             container is not (StructKoto or EnumKoto or ContractKoto) || this.RolePart(clause, constraint, RoleColumn.Closed) is not { } closed)
         {
             return false;
@@ -769,7 +775,11 @@ public sealed partial class Binding
     // judge (SameCompleteType: a transparent wrapper, parentheses, an explicit `owner/`, any such layer alike), else null; a layer
     // forming another Type (`ref/`, `uniq/`, a pair layer, `T?`) has none.
     private Koto? SameTypeOperand(Koto node)
-        => node is TypeKoto { TypeComponentCount: 1, BoundType: { } formed } layer && layer.TypeComponent(0) is { BoundType: { } type } operand && this.SameCompleteType(formed, type) ? operand : null;
+    {
+        var layer = node as TypeKoto;
+        var formed = layer is { TypeComponentCount: 1 } ? HirTables.TypeOf(layer) : null;
+        return formed is not null && layer!.TypeComponent(0) is { } operand && HirTables.TypeOf(operand) is { } type && this.SameCompleteType(formed, type) ? operand : null;
+    }
 
     // The Type node of the occurrence judged at `node`: the operand below every layer that forms its operand's Type.
     private Koto OccurrenceTypeNode(Koto node)
@@ -983,7 +993,7 @@ public sealed partial class Binding
         // The failed occurrence whose nearest enclosing declaration is the Field or property that the member read selects.
         static Koto? FieldOccurrence(Koto read, FamilyRows<TypeRoleCause> causes)
         {
-            if (KotoHelper.UnwrapParentheses(read) is not MemberAccessKoto { BoundSymbol.Declaration: { } member })
+            if (KotoHelper.UnwrapParentheses(read) is not MemberAccessKoto access || HirTables.Symbol(access) is not { Declaration: { } member })
             {
                 return null;
             }
@@ -1159,7 +1169,7 @@ public sealed partial class Binding
         }
 
         if (obligation.Kind != BindingObligationKind.TypeFormation ||
-            obligation.Use is not TypeSemanticsKoto { SemanticsParameter: not null, BoundType: { } applied } application || application.BoundSymbol?.Pair?.WholeType is not { } whole)
+            obligation.Use is not TypeSemanticsKoto { SemanticsParameter: not null } application || HirTables.TypeOf(application) is not { } applied || HirTables.Symbol(application)?.Pair?.WholeType is not { } whole)
         {
             return TypeRoleCause.Role;
         }

@@ -616,7 +616,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (members.Member is PropertyKoto { BoundSymbol: { } field })
+            if (members.Member is PropertyKoto property && HirTables.Symbol(property) is { } field)
             {
                 this.BindHeader(field);
             }
