@@ -669,7 +669,7 @@ public sealed partial class Binding
                 // by its structure alone; at step 2's common Type decided at the join, as the join's own fit forms them (CheckTypeUse
                 // at `node`: one row per relation).
                 fits = this.TryPropagate(source, type!, node, out var failedConversion) || (!awaits && (context.Target is not null
-                    ? this.FitsStructurallyAt(context.Sources[i]!, type!, node) : this.CheckTypeUse(context.Sources[i]!, type!, node, OriginVariance.Covariant, out fit)));
+                    ? this.FitsStructurallyAt(context.Sources[i]!, type!, node, out _) : this.CheckTypeUse(context.Sources[i]!, type!, node, OriginVariance.Covariant, out fit)));
                 if (failedConversion is not null)
                 {
                     context.RestOn(failedConversion);
@@ -705,7 +705,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (!fits && late is not null && context.Outcome != JoinOutcome.Conflict && this.FitsStructurallyAt(late, type!, node))
+            if (!fits && late is not null && context.Outcome != JoinOutcome.Conflict && this.FitsStructurallyAt(late, type!, node, out _))
             {
                 // The interim of DECISIONS BU-156 (see the header): the late Type fits the structural part (SPEC 14.9.2 step 2, 15.6.1),
                 // a Function component's Origin part included, and misfits by Origins alone.

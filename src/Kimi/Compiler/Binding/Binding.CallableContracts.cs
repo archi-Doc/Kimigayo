@@ -157,7 +157,7 @@ public sealed partial class Binding
     // premises and its pair binders their admitted sets (Binding.RelationScope; PLAN G801). The one producer of a comparison's scope:
     // a callable implementation's comparison (CompareCallableContracts) and a stored Field's bridge (MatchPropertyOperation) form theirs here.
     // It has no row sink (CallableInstance.Rows): a contract match is no reader of region conjuncts, so its premises alone decide (B-3).
-    // Its scope gives its relations the held arm (heldPairs), which its readers read.
+    // Its scope gives its relations the held arm (HeldSide, counted in heldPairs), which its readers read.
     private CallableInstance RequirementComparison(ReadOnlySpan<BoundType> inputs, BoundType? result, Koto binder, BindingScope scope)
     {
         var demanded = inputs.Length == 0 ? BoundType.Unit : this.types.Tuple(inputs);

@@ -83,6 +83,15 @@ public enum BoundTypeKind : byte
     // evidence binds at an open position (Binding.OpenSlots: OpenType forms it, TyCtxt.OpenSlot interns it). No components, no Origin;
     // never a Parameter: identical only to itself, and nothing binds it. Never a node's published Type (the HIR publisher's Broken check).
     OpenSlot,
+
+    // SPEC 8.2.3 Projections, 8.3.3 Limits, 23.1.2 (the owner's O-690 (a) and O-691 (a); DECISIONS R7-M275): a projection unresolved
+    // on a reached limit's record, SPEC 8.2.3's abstract Type "an unresolved projection". Its one component is the projection as its query
+    // met it, BoundType.Rest the record's node. Formed only by ContractTypeCore where its query leaves the projection resting on a Resource
+    // record (TyCtxt.Rested; a Language rest stays the projection, with its column entry), and read as that projection on re-formation, so
+    // it never nests. Read per Type (Binding.RestOf) and per part (its kind); never a published Type (TyCtxt.Unrested's four publishers,
+    // the HIR publisher's Broken check) and never lowered: its record rejects the program at Bind. Last, so the order of the other kinds
+    // (ClassKey's Order) does not move.
+    RestedProjection,
 }
 
 /// <summary>How an explicit capture entry initializes its environment binding, as <c>let x = x</c> or <c>let x = x@op</c> would (SPEC 7.7.2).</summary>
@@ -387,6 +396,8 @@ public sealed class BindingSymbol
 
     private uint queryPass;
 
+    private BoundType? type;
+
     internal BindingSymbol(string name, BindingSymbolKind kind, Koto declaration, BindingScope scope)
     {
         this.Name = name;
@@ -403,7 +414,14 @@ public sealed class BindingSymbol
 
     public Koto Declaration { get; }
 
-    public BoundType? Type { get; internal set; }
+    // SPEC 11.3, 11.6 (O-639 (e) A4-2): a stored custom accessor's `storage` denotes the Field itself, so its Type is its Property's, read
+    // where that Type is published (its header's or its initializer's, Binding.BindPropertyHeader and the variable binding), never copied;
+    // every other symbol's is its own.
+    public BoundType? Type
+    {
+        get => this.Kind == BindingSymbolKind.Storage ? HirTables.Symbol(this.Declaration)?.Type : this.type;
+        internal set => this.type = value;
+    }
 
     public DeclarationSchema? Schema { get; internal set; }
 
@@ -586,17 +604,19 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool containsNested;
     private readonly bool containsOpen;
     private readonly bool containsOpenSlot;
+    private readonly bool containsRested;
     private readonly bool hasAbstractPart;
     private readonly ConstraintDependence namedInputs;
     private readonly bool namesAssociatedProjection;
     private readonly int height;
 
-    internal BoundType(int id, string name, BoundTypeKind kind, BindingSymbol? symbol = null, SemanticsKind semantics = SemanticsKind.Owner, BoundType[]? components = null, long length = 0, BoundOrigin? origin = null, BoundOrigin[]? originArguments = null, BoundLength? lengthExpression = null, BoundLength?[]? lengthArguments = null, Subst? instanceContext = null, Koto? binder = null, BoundType? frame = null)
+    internal BoundType(int id, string name, BoundTypeKind kind, BindingSymbol? symbol = null, SemanticsKind semantics = SemanticsKind.Owner, BoundType[]? components = null, long length = 0, BoundOrigin? origin = null, BoundOrigin[]? originArguments = null, BoundLength? lengthExpression = null, BoundLength?[]? lengthArguments = null, Subst? instanceContext = null, Koto? binder = null, BoundType? frame = null, Koto? rest = null)
     {
         this.Id = id;
         this.Name = name;
         this.Kind = kind;
         this.Binder = binder;
+        this.Rest = rest;
         this.Symbol = symbol;
         this.Semantics = semantics;
         this.Components = components ?? [];
@@ -627,6 +647,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var nested = kind == BoundTypeKind.Closure || (kind == BoundTypeKind.FunctionItem && symbol is { Scope.Owner: not DeclarationContainerKoto });
         var open = kind == BoundTypeKind.Open;
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
+        var rested = kind == BoundTypeKind.RestedProjection;
         var height = instanceContext is null ? 0 : instanceContext.Height + 1;
         for (var i = 0; components is not null && i < components.Length; i++)
         {
@@ -639,6 +660,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             nested |= components[i].containsNested;
             open |= components[i].containsOpen;
             openSlot |= components[i].containsOpenSlot;
+            rested |= components[i].containsRested;
             abstractPart |= components[i].hasAbstractPart;
             height = Math.Max(height, components[i].height + 1);
         }
@@ -702,6 +724,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.containsNested = nested;
         this.containsOpen = open;
         this.containsOpenSlot = openSlot;
+        this.containsRested = rested;
         this.hasAbstractPart = abstractPart;
         this.namedInputs = inputs;
         this.namesAssociatedProjection = projection;
@@ -809,6 +832,10 @@ public sealed class BoundType : IEquatable<BoundType?>
     // binder inside it is fixed, even at its own slot index. Part of the Type's identity (TyCtxt.Intern), kept by every rebuild.
     internal Koto? Binder { get; }
 
+    // SPEC 8.2.3, 8.3.3 Limits, 23.1.2 (the owner's O-690 (a)): a rested projection's record node (BoundTypeKind.RestedProjection), the
+    // record its readers rest on; null on every other kind. Part of the Type's identity (TyCtxt.Intern), kept by every rebuild.
+    internal Koto? Rest { get; }
+
     // Function Item length bindings use declaration slots; Type slots are null. Components contain only actual Types.
     internal BoundLength?[] LengthArguments { get; } = [];
 
@@ -884,6 +911,9 @@ public sealed class BoundType : IEquatable<BoundType?>
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): whether this subtree holds an open atom, of a Type or of a length (BoundLength.OpenSlot).
     internal bool ContainsOpenSlot => this.containsOpenSlot;
 
+    // The owner's O-690 (a) (Binding.RestOf): whether this subtree holds a rested projection (BoundTypeKind.RestedProjection).
+    internal bool ContainsRested => this.containsRested;
+
     /// <summary>Gets a value indicating whether this Type is a Scalar (SPEC 3.1): an integer or floating-point Core, bool, char or a
     /// wrapping integer Core (SPEC 3.1.1); no layer is followed. The one definition every phase reads: Binding, the MIR builder's
     /// recorded values, MirValidator's testRecordValue row and the Backend's static-storage row.</summary>
@@ -908,13 +938,13 @@ public sealed class BoundType : IEquatable<BoundType?>
     internal bool IsFloatingPoint => this.numeric == NumericCategory.Float;
 
     /// <summary>Gets a value indicating whether this Type stands for any complete Type of an instance: a Type parameter, a
-    /// projection or a dependent Semantics term.</summary>
-    internal bool IsAbstract => this.Kind is BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
+    /// projection (a rested one included) or a dependent Semantics term.</summary>
+    internal bool IsAbstract => this.Kind is BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
 
     /// <summary>Gets a value indicating whether a proof alone decides this Type's built-in conformances and roles (SPEC 8.7.3): an
     /// abstract Type, by a premise, or a pair's own <c>s/T</c>, by its admitted set (one admitted Semantics gives its head, SPEC
     /// 8.2.3). The proof judges the admitted set; no reader of this property does.</summary>
-    internal bool IsProofDecided => this.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection;
+    internal bool IsProofDecided => this.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
 
     /// <summary>Gets a value indicating whether this is SPEC 8.2.3's abstract Type, whose only evidence is a premise: a Type
     /// parameter, a pair target, a Contract's Self or an unresolved projection. A pair's own <c>s/T</c> is a pair application, not an
@@ -1165,6 +1195,27 @@ internal sealed class BindingScope(Koto owner)
     // the reading is decided; kept with this scope and reset with it each pass, so a warm pass forms none.
     internal BindingScope EvaluatedPremises => this.evaluatedPremises ??= new(this.Owner) { Parent = this, Function = this.Function };
 
+    // The head scope of the chain that starts at this scope (Binding.AssociatedTypes.Specification's HeadScope; O-639 (e) A1a), created
+    // at its first read and kept with this scope, refilled at its first read after this scope's Reset, which clears HeadFilled (every
+    // pass resets a node scope, and a path's scope in its ResetPass): the one freshness rule. A library path's is filled by the library
+    // pass (Binding's CompleteHeads), since its scope is never reset after the freeze. Not a link (no LinkVersion): the head is a
+    // parentless scope of its own.
+    internal BindingScope? Head { get; set; }
+
+    internal bool HeadFilled { get; set; }
+
+    // On a Type's declaration scope (O-639 (e) A1b; DECISIONS R7-M272): the head scopes of the Type's Constraints read by the relation of
+    // two of its bound references, one per pair (Binding.AssociatedTypes.Specification's TypeHeadScope), refilled at each read and kept
+    // across passes: a warm pass allocates none.
+    internal List<(BoundType A, BoundType B, BindingScope Scope)>? TypeHeads { get; set; }
+
+    // On a Type's declaration scope (O-639 (e) A1b; DECISIONS R7-M271): the Type's specification clauses QualifiedSet could not decide where
+    // they stand (Binding.AssociatedTypes' HeldClause), a pool whose first HeldClauseCount are this pass's; the count is reset with the
+    // scope (Reset), the clauses and their lists kept: a warm pass allocates none.
+    internal List<Binding.HeldClause>? HeldClauses { get; set; }
+
+    internal int HeldClauseCount { get; set; }
+
     internal BoundConformancePath? ConformancePath
     {
         get => this.conformancePath;
@@ -1183,6 +1234,8 @@ internal sealed class BindingScope(Koto owner)
         this.OriginSets?.Clear();
         this.Constraints?.Reset();
         this.evaluatedPremises?.Reset();
+        this.HeadFilled = false;
+        this.HeldClauseCount = 0;
     }
 
     private void Link<T>(ref T? field, T? value)

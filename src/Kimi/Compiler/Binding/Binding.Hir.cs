@@ -126,9 +126,11 @@ public sealed partial class Binding
                     // A failure fact without its causes is a broken HIR contract, such as an Error Binding resolved without rejecting it, which
                     // lacks the facts its Op guarantees (HasFacts); so is an Error with a slot neither typed nor failed, whatever its state
                     // (SlotsStated, PLAN G1073), and a Type holding a split's mark, which is never a node's (BoundTypeKind.Open; G812 ruling 156),
-                    // or an open atom, which ends at selection (Binding.OpenSlots).
+                    // an open atom, which ends at selection (Binding.OpenSlots), or a rested projection, which never outlives its query's
+                    // consumers: the one validator of "no published Type holds one" (BoundTypeKind.RestedProjection; TyCtxt.Unrested's four
+                    // publishers; the owner's O-690 (a)).
                     var broken = (FailureFact(node, op) && !binding.HasRestingCauses(node)) || (op == HirOp.Error && !binding.SlotsStated(node)) ||
-                        HirTables.TypeOf(node) is { ContainsOpen: true } or { ContainsOpenSlot: true };
+                        HirTables.TypeOf(node) is { ContainsOpen: true } or { ContainsOpenSlot: true } or { ContainsRested: true };
 
                     ops[node.SyntaxId] = op;
                     completions[node.SyntaxId] = op is HirOp.Unset or HirOp.Syntax or HirOp.Body ? HirCompletion.Unset

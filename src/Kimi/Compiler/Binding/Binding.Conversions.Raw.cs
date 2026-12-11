@@ -72,7 +72,7 @@ public sealed partial class Binding
         var operation = ExplicitAdaptationPlan.PointerOperation(source, target);
         if (operation == ConversionBinding.None)
         {
-            return this.RecordTypeMismatch(conversion, conversion, source, target);
+            return this.RecordTypeMismatch(conversion, conversion, source, target, ComparisonFailure.Shape);
         }
 
         switch (this.CheckAdaptationCase(conversion, scope, source, target, operation, []))

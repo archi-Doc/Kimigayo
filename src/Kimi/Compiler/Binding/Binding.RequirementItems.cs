@@ -93,9 +93,9 @@ public sealed partial class Binding
 
         if (erase && required is not null)
         {
-            if (!this.ErasesToFunction(use, selected, required))
+            if (!this.ErasesToFunction(use, selected, required, out var failure))
             {
-                return this.FailMismatch(use, use, selected, required, default);
+                return this.FailMismatch(use, use, selected, required, failure);
             }
 
             HirTables.WriteErasedType(use, required);

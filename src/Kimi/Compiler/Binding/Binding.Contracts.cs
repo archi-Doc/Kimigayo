@@ -494,7 +494,7 @@ public sealed partial class Binding
             return this.JoinOrSettle(ConstraintProof.Error, failed, null); // R7-C3 (B1'): as ProveProposition's intake; the direct callers read the failed premises too
         }
 
-        type = this.MemberOf(type, scope, out _); // R7-C2c2 c2-4 (design R1.1): the Contract judge's subject is its class's Member
+        type = this.MemberOf(type, scope, out _, out _); // R7-C2c2 c2-4 (design R1.1): the Contract judge's subject is its class's Member
 
         // R7-C2c2 c2-4b (design R4.12b, J1): the Contract judge's own entry is J1's intake too, since its direct callers bypass
         // ProveProposition: the subject in its class's form in the judging view (SPEC 8.2.3, 8.3.1), and the demanded reference read by
@@ -552,7 +552,7 @@ public sealed partial class Binding
         {
             var substituted = met;
             var bound = reference is null ? type : this.SubstituteContractReference(type, reference, out substituted);
-            var (image, formed, _) = this.ContractTypeAnswer(bound, scope, self, normalize);
+            var (image, formed) = this.ContractTypeAnswer(bound, scope, self, normalize);
             met = Meet(met, Meet(substituted, formed));
             return image;
         }
@@ -740,7 +740,8 @@ public sealed partial class Binding
 
     // SPEC 8.6.1: a selection's members, the identities of `receiver`'s declaration (ConformancesOf, in declaration order) that
     // IsSelectionCandidate admits for `contract`'s declaration with `reference` (none: a query by declaration) in `scope`. The one
-    // enumeration of a selection's candidates: SelectConformance folds it.
+    // enumeration of a selection's candidates: SelectConformance folds it; a struct's or an enum's qualified specification clause searches
+    // each member of its qualifier's declaration (BindAssociatedName).
     private ref struct SelectionMembers(Binding binding, BoundType receiver, BindingSymbol contract, BoundType? reference, BindingScope scope, QuerySite site)
     {
         private readonly List<BoundConformance>? identities = receiver.Symbol is { } owner ? binding.ConformancesOf(owner) : null;

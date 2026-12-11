@@ -269,6 +269,8 @@ public sealed partial class Binding
         this.PrepareInheritedScopes(); // SPEC 8.8.2, PLAN G651 a2 (form M): the heir scopes at the end of the registrations.
         this.BindTypeOriginContracts();
         this.PrepareAssociatedInference();
+        this.VerifyCollisions(); // ContractAgreement: SPEC 8.6.1, 8.9.1 on completed headers (8.6.3)
+        this.JudgeHeldClauses(); // AssociatedTypes: SPEC 8.5.1, a held specification clause's records after completion
         this.PrepareCases();
         for (var i = 0; i < this.nodes.Count; i++)
         {

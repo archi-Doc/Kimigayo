@@ -247,6 +247,8 @@ public sealed class BoundConformancePath : ICheckCause
 {
     private readonly ImplTable store;
 
+    private WitnessStores stores = new();
+
     internal BoundConformancePath(BindingSymbol type, BindingSymbol contract, ImplTable store)
     {
         this.Type = type;
@@ -336,13 +338,17 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal BindingSymbol? RejectedSelfSignature { get; set; }
 
-    internal List<BoundWitness> WitnessStorage { get; } = new();
+    // The path's witness set (WitnessStores): the four stores below read through it; ResetPass clears it. A held eligibility evaluation
+    // lends the path a pooled set and takes it back (ExchangeStores), so between requests the path holds its own.
+    internal WitnessStores Stores => this.stores;
 
-    internal Dictionary<BoundRequirement, BoundWitness> WitnessMap { get; } = new();
+    internal List<BoundWitness> WitnessStorage => this.Stores.Functions;
 
-    internal List<BoundPropertyWitness> PropertyWitnessStorage { get; } = new();
+    internal Dictionary<BoundRequirement, BoundWitness> WitnessMap => this.Stores.FunctionMap;
 
-    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyWitnessMap { get; } = new();
+    internal List<BoundPropertyWitness> PropertyWitnessStorage => this.Stores.Properties;
+
+    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyWitnessMap => this.Stores.PropertyMap;
 
     internal Dictionary<BoundRequirement, BoundType> AssociatedStorage { get; } = new();
 
@@ -351,6 +357,11 @@ public sealed class BoundConformancePath : ICheckCause
     internal Koto Use { get; set; } = null!;
 
     internal bool Active { get; set; }
+
+    // SPEC 8.6.1: the path's clause declared it again in this pass (a conjunction naming one bound reference twice, `Self is C and C`: its
+    // conjuncts share the path, ImplTable.Named keeping one per clause). Written by the registrar at each direct registration
+    // (RegisterConformanceDeclaration); read on a direct root path only (ContractAgreement's DuplicateClauses).
+    internal bool Repeated { get; set; }
 
     // Rule (a) (ImplTable): the registrar step's point at the path's registration.
     internal ImplTable.AdmissionPoint Point { get; set; }
@@ -379,6 +390,16 @@ public sealed class BoundConformancePath : ICheckCause
 
     // Binding.ContractAgreement: the overlap scope of this path, the pair's left, with each right path (VerifyConformanceAgreement).
     internal List<(BoundConformancePath Right, BindingScope Scope)>? OverlapScopes { get; set; }
+
+    // Binding.AssociatedTypes.Specification: the joint head scopes of this path, the pair's left, one per right path and associated
+    // requirement (each agreement's own reading of the pair's joint head, JointHeadScope; O-639 (e) A1a, A1c). The path's own head is its
+    // scope's (HeadScope(Scope)), so Reuse, which replaces Scope, replaces it too.
+    internal List<(BoundConformancePath Right, BoundRequirement Key, BindingScope Scope)>? JointHeadScopes { get; set; }
+
+    // Binding.AssociatedTypes.Specification: the path heads read by the inference of one binding, one scope per associated requirement
+    // (HeadScope(path, key)), so a nested run of another binding builds its own table (O-639 (e) AD, OE-122 C4); each refilled at its
+    // first read in a pass (`Pass`, this path's Stamp then).
+    internal List<(BoundRequirement Key, BindingScope Scope, ulong Pass)>? KeyHeads { get; set; }
 
     // Binding.AssociatedInference: the pass's identification of each requirement in this path (IdentifyRequirement), and the paths
     // whose inferred bindings rest on this path's evidence (AddInferenceConsumer); the first is per-pass state of the path, the second
@@ -420,6 +441,15 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal BoundConformancePath InheritedSource(int index) => index == 0 ? this.InheritedFrom! : this.AdditionalInheritedSources![index - 1];
 
+    // SPEC 8.6.2 (O-639 (e) A1e; DECISIONS R7-M271): the set the path's verification fills from now on, returning the one it held (the
+    // one writer: Binding.HeldInheritedVerdict, which gives the path its own set back before it returns).
+    internal WitnessStores ExchangeStores(WitnessStores stores)
+    {
+        var held = this.stores;
+        this.stores = stores;
+        return held;
+    }
+
     // The completed verification's one writer (Binding.CheckConformance's two completed exits): the verdict and, on a root, the limit its
     // Unknown rested on (Limit).
     internal void Completed(ConstraintProof proof, ICheckCause? limit)
@@ -439,20 +469,19 @@ public sealed class BoundConformancePath : ICheckCause
     // The base store's freeze (ImplTable.Freeze): the path's state is current in every later pass.
     internal void Freeze() => this.Stamp = Binding.Frozen;
 
-    // The path's state at the start of a pass, made current for it: the verification flags, witnesses and their maps, associated and
-    // inference storage, the per-pass satellites (requirement matches, published inference, the associated bindings' state) and the
-    // scope; what the registration writes and the kept satellites stay.
+    // The path's state at the start of a pass, made current for it: the registration's per-pass flags (Active, Repeated), the
+    // verification flags, witnesses and their maps, associated and inference storage, the per-pass satellites (requirement matches,
+    // published inference, the associated bindings' state) and the scope; the rest of what the registration writes and the kept
+    // satellites stay.
     internal void ResetPass(ulong pass)
     {
         this.Stamp = pass;
         this.Active = false;
+        this.Repeated = false;
         this.IsVerified = false;
         this.RejectedSelfSignature = null;
         this.Invalid = false;
-        this.WitnessStorage.Clear();
-        this.WitnessMap.Clear();
-        this.PropertyWitnessStorage.Clear();
-        this.PropertyWitnessMap.Clear();
+        this.Stores.Clear();
         this.Unsupported = false;
         this.Limit = null;
         this.Needed = false;
@@ -485,6 +514,8 @@ public sealed class BoundConformancePath : ICheckCause
         this.WitnessScopes?.Clear();
         this.PropertyWitnessOrigins?.Clear();
         this.OverlapScopes?.Clear();
+        this.JointHeadScopes?.Clear();
+        this.KeyHeads?.Clear();
         this.InferenceConsumers?.Clear();
         this.AssociatedBindings?.Clear();
         this.InheritedFrom = null;
@@ -498,5 +529,27 @@ public sealed class BoundConformancePath : ICheckCause
         this.RootPath = null!;
         this.Premises = null;
         return this;
+    }
+}
+
+// SPEC 8.6.1 (the mapping fixed by the conformance), 8.6.2 (O-639 (e) A1e; DECISIONS R7-M271): one verification's witnesses, the
+// requirement-to-member mapping it proved with its Property operations. The path holds the certain view's set (read behind IsVerified);
+// a Proven held eligibility state holds the set its evaluation filled (Binding's ProvenWitnesses), pooled by the request. Cleared in place.
+internal sealed class WitnessStores
+{
+    internal List<BoundWitness> Functions { get; } = new();
+
+    internal Dictionary<BoundRequirement, BoundWitness> FunctionMap { get; } = new();
+
+    internal List<BoundPropertyWitness> Properties { get; } = new();
+
+    internal Dictionary<(BoundRequirement Requirement, PropertyAccessorKind Kind), BoundPropertyWitness> PropertyMap { get; } = new();
+
+    internal void Clear()
+    {
+        this.Functions.Clear();
+        this.FunctionMap.Clear();
+        this.Properties.Clear();
+        this.PropertyMap.Clear();
     }
 }

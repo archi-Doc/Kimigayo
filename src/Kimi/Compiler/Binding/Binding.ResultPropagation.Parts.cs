@@ -44,6 +44,11 @@ public sealed partial class Binding
         _ => 1,
     };
 
+    // The `i`-th source a join delivers as its result: a source other than Never, read by its results' parts (AddResults) and its
+    // rest (RestValue).
+    private static Koto? DeliveredSource(ResultContext context, int i)
+        => ReferenceEquals(context.Sources[i], BoundType.Never) ? null : context.SourceNodes[i];
+
     // SPEC 14.9.2: a Tuple, array, fill or Dictionary literal part whose Type is formed by its own parts: one waiting unbound or holding
     // a part that awaits its position. A failed part (PartFailed) is no waiting part: the position it is at has no Type formed part by
     // part (BU-9: a literal is bound once).
@@ -78,13 +83,13 @@ public sealed partial class Binding
         this.positionParts.Add(part);
     }
 
-    // Adds a result target's results, its sources other than Never, as parts at its own position.
+    // Adds a result target's results, the sources it delivers, as parts at its own position.
     private void AddResults(Koto join)
     {
         var context = this.resultContexts[join];
         for (var i = 0; i < context.Sources.Count; i++)
         {
-            if (!ReferenceEquals(context.Sources[i], BoundType.Never) && context.SourceNodes[i] is { } source)
+            if (DeliveredSource(context, i) is { } source)
             {
                 this.AddResultPart(source);
             }

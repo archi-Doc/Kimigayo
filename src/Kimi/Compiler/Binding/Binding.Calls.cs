@@ -186,7 +186,7 @@ public sealed partial class Binding
 
             if (callable)
             {
-                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind);
+                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected);
             }
 
             if (several)
@@ -297,8 +297,7 @@ public sealed partial class Binding
             {
                 // A candidate in a failed declaration cannot be judged, nor one whose Constraint fails on a conformance resting on a failed
                 // associated specification or limited by OCC-X, so the selection rests on that failure (SPEC 23.1.2).
-                return (evaluation.InvalidDeclaration ?? this.TakeFailedCause().Use) is { } cause ? this.CompleteDependent(call, cause)
-                    : this.Record(call, BindingFailure.InvalidConstraint, []);
+                return this.RestSelection(call, this.SelectionCause(evaluation));
             }
 
             if (!this.CheckCallShapeContracts(in evaluation, shape.Generics))
@@ -426,6 +425,22 @@ public sealed partial class Binding
             return false;
         }
 
+        // SPEC 8.3.3 Limits, 23.1.2 (RestValue): a part the selection left without an operation (Unknown, UnformedPart) at a parameter
+        // whose body form rests on a reached limit failed its fit only over that rested side: it rests on the limit's record, and the
+        // call, which reads it, rests on it.
+        var operations = evaluation.OperationsOf(winner);
+        var parameters = evaluation.MappingOf(winner);
+        for (var i = 0; i < PartCount(call); i++)
+        {
+            if (operations[i].Source is null && parameters[i] >= 0 && PartAt(call, i).Node is { } part &&
+                evaluation.Evaluated[winner].Signature.Parameter(parameters[i]) is { } parameter && this.RestedFit(call, parameter, default) is { } rest)
+            {
+                this.RestValue(part, rest);
+                this.CompleteDependent(call, part);
+                return false;
+            }
+        }
+
         if (evaluation.Evaluated[winner].State != CandidateApplicability.Waiting)
         {
             return true;
@@ -444,6 +459,7 @@ public sealed partial class Binding
         }
 
         var trial = evaluation.Evaluated[winner]; // A local copy: the row stays its first evaluation's.
+        this.failedCause = null; // The channel is clear before the re-trial's proof, so a cause it holds after it is that proof's (ICheckCause).
         this.TryCandidate(this.Solution(evaluation, winner, selected, selectedType), evaluation.Expected, waitingOperations, ref trial);
         var state = trial.State;
         if (AsSelected(state, trial.ConstraintFailure, CandidateApplicability.Applicable) == CandidateApplicability.Applicable)
@@ -451,10 +467,17 @@ public sealed partial class Binding
             return true;
         }
 
-        // SPEC 10.5: the selected candidate's argument constraints failed; a Pending outcome records no candidate (R7-M62).
+        // SPEC 10.5: the selected candidate's argument constraints failed; a Pending outcome records no candidate (R7-M62), and an Error
+        // rests on its cause (RestSelection).
         if (state == CandidateApplicability.Pending)
         {
             this.RecordSelection(call, BindingFailure.UnprovenConstraint);
+            return false;
+        }
+
+        if (state == CandidateApplicability.Error)
+        {
+            this.RestSelection(call, this.SelectionCause(evaluation));
             return false;
         }
 
@@ -574,6 +597,7 @@ public sealed partial class Binding
         }
 
         this.RequireResultPremises(selected, result, call); // SPEC 15.3.7: the callee's result premises.
+        this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         // A written callee's publication (DECISIONS R7-M210).
         if (callee is { } written)
         {

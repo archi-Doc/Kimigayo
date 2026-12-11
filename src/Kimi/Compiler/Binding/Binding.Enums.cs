@@ -391,7 +391,7 @@ public sealed partial class Binding
             }
 
             var formed = this.FormConstruction(enumeration.Owner, frame, origins);
-            if (!this.FitsType(formed, result) && !this.FitsStructurallyAt(formed, result, use))
+            if (!this.FitsType(formed, result) && !this.FitsStructurallyAt(formed, result, use, out _))
             {
                 return false;
             }
@@ -563,16 +563,17 @@ public sealed partial class Binding
             {
                 // SPEC 15.6.1, 10.8: a construction that fits only structurally fails in its Origin relations, never as a Type mismatch, its
                 // pair layers read at the use's scope; a Function component's failed contract is the construction's contract record, whose
-                // fact its walk gives (RecordMismatch).
-                if (!this.FitsStructurallyAt(result, expected, use))
+                // fact its walk gives, else the structural walk's failure. Both are the fit's one writer's (FailMismatch: a fit whose walk
+                // held a rested side and failed nowhere else, its failure none, rests, 8.3.3 Limits).
+                if (!this.FitsStructurallyAt(result, expected, use, out var structural))
                 {
-                    return !this.FitsTypeAt(result, expected, use, out var contract) && contract.IsCondition
-                        ? this.RecordMismatch(use, use, result, expected, contract) : this.RecordTypeMismatch(use, use, result, expected);
+                    var decided = !this.FitsTypeAt(result, expected, use, out var contract) && contract.IsCondition ? contract : structural;
+                    return this.FailMismatch(use, use, result, expected, decided);
                 }
 
                 if (!this.FitsValueAt(result, expected, use, use, out var failure))
                 {
-                    return this.RecordMismatch(use, use, result, expected, failure);
+                    return this.FailMismatch(use, use, result, expected, failure);
                 }
             }
 
@@ -891,16 +892,19 @@ public sealed partial class Binding
                 this.FailAcquisition(use, failed.Kind, source, failed.Object);
             }
 
-            if (!fits && (failure.IsCondition || this.FitsStructurallyAt(adaptedType, type, source)))
+            var structural = default(ComparisonFailure);
+            if (!fits && (failure.IsCondition || this.FitsStructurallyAt(adaptedType, type, source, out structural)))
             {
                 this.RecordMismatch(source, source, adaptedType, type, failure);
                 Complete(use, null);
             }
             else if (!fits)
             {
-                // A Case construction reports its own failure, with its sides (ruling 14). B1 none: a kept acquisition beside a misfit
-                // takes the condition arm above, never this one (the Front's C-439 c3a-c3c), so no record joins TransferRequired_Kd here.
-                this.RecordTypeMismatch(use, use, adaptedType, type);
+                // A Case construction reports its own failure, with its sides (ruling 14), by the fit's one writer at the structural walk's
+                // failure (FailMismatch; OE-419: held where that walk held a rested side and failed nowhere else). B1 none: a kept
+                // acquisition beside a misfit takes the condition arm above, never this one (the Front's C-439 c3a-c3c), so no record
+                // joins TransferRequired_Kd here.
+                this.FailMismatch(use, use, adaptedType, type, structural);
             }
 
             if (!fits || acquisition is not null)

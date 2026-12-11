@@ -55,6 +55,15 @@ public sealed partial class Binding
     private static BoundType? UsedType(BoundAccessor accessor)
         => accessor.Kind == PropertyAccessorKind.Get ? accessor.Result : accessor.Property.IsStored ? accessor.Input : null;
 
+    // SPEC 11.3, 11.6 (O-639 (e) A4-2): a written stored accessor's signature reads its Property's Type (its `value` and result inherit
+    // omitted Origins from the storage Type), so it is bound where that Type is published, once in the pass: by the header, unless the
+    // header left an inferred stored Type unformed with its initializer not failed (it rests on a part, or read a header still being
+    // computed), then by the variable binding that binds the initializer again and publishes its Type (BindVariableCore). Until then its
+    // Types are unformed, as a standard accessor's are. A failed initializer's Type is final, so the header binds them.
+    private static bool SignaturesWaitForType(BoundProperty property)
+        => property.IsStored && property.Type is null && property.Declaration.TypeKoto is null &&
+            property.Declaration.InitializerKoto is { } initializer && HirTables.State(initializer) != BindingState.Invalid;
+
     // SPEC 11.3, 11.4: the Type an accessor's use takes, a `get` result or a stored `set` input, is its Property's Type. A mismatch is
     // judged between formed Types only (one whose formation fails judges nothing), once per pass, so the declaration check that reports
     // it (ValidateAccessor) and the uses that take the Property's Type instead (BindPropertyCall) agree.
@@ -129,8 +138,25 @@ public sealed partial class Binding
             }
         }
 
-        this.BindAccessorSignature(property.Getter);
-        this.BindAccessorSignature(property.Setter);
+        if (!SignaturesWaitForType(property))
+        {
+            this.BindAccessorSignatures(property);
+        }
+    }
+
+    // The header's accessor signatures (SignaturesWaitForType: where the Property's Type is published).
+    private void BindAccessorSignatures(BoundProperty property)
+    {
+        var saved = this.EnterBody(default); // A header's part (BindHeader), also where the variable binding binds it.
+        try
+        {
+            this.BindAccessorSignature(property.Getter);
+            this.BindAccessorSignature(property.Setter);
+        }
+        finally
+        {
+            this.formingBody = saved;
+        }
     }
 
     private void BindAccessorReceiver(BoundAccessor accessor)
@@ -178,9 +204,7 @@ public sealed partial class Binding
         var syntax = accessor.Declaration;
         if (accessor.IsStandard)
         {
-            accessor.Input = accessor.Kind == PropertyAccessorKind.Set ? property.Type : null;
-            accessor.Result = accessor.Kind == PropertyAccessorKind.Get ? property.Type : BoundType.Unit;
-            return;
+            return; // Its signature is its Property's Type (BoundAccessor).
         }
 
         var scope = this.scopes[syntax!];
@@ -217,11 +241,6 @@ public sealed partial class Binding
         if (accessor.ValueSymbol is { } value)
         {
             value.Type = accessor.Input;
-        }
-
-        if (accessor.StorageSymbol is { } storage)
-        {
-            storage.Type = property.Type;
         }
     }
 
@@ -370,7 +389,7 @@ public sealed partial class Binding
 
         if (!accessor.IsStandard && this.AccessorTypeMismatch(accessor))
         {
-            this.RecordTypeMismatch(syntax!, syntax!, UsedType(accessor)!, accessor.Property.Type!);
+            this.RecordTypeMismatch(syntax!, syntax!, UsedType(accessor)!, accessor.Property.Type!, ComparisonFailure.Shape);
             return ConstraintProof.Error;
         }
 
@@ -431,7 +450,7 @@ public sealed partial class Binding
 
         if (accessor.Kind == PropertyAccessorKind.Set && !ReferenceEquals(accessor.Result, BoundType.Unit))
         {
-            this.RecordTypeMismatch(syntax!, syntax!, accessor.Result!, BoundType.Unit);
+            this.RecordTypeMismatch(syntax!, syntax!, accessor.Result!, BoundType.Unit, ComparisonFailure.Shape);
             return ConstraintProof.Error;
         }
 

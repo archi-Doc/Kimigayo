@@ -449,7 +449,7 @@ public sealed partial class Binding
 
         if (!this.AdaptInput(
                 core, FixedPattern.Open(type), actual, scope, null, null, out var adapted, out var quality, out var kind, recordPair: false, deferAcquisition: true) ||
-            !this.FitsStructuralPartAt(adapted, type, use, out this.argumentMisfit))
+            !this.FitsStructuralPartAt(adapted, type, use, out _, out this.argumentMisfit))
         {
             return CandidateApplicability.Inapplicable;
         }

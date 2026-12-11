@@ -150,7 +150,14 @@ internal sealed partial class MirBorrows
 
         // What it is to a check set (R4-M153): decided where its own tags take it, Deep where only the drop tier's do, else none.
         internal readonly MirOutcome Outcome(int taking)
-            => this.tags.Takes(taking) ? MirOutcome.Decided : this.dropped.Takes(taking) ? MirOutcome.Deep : MirOutcome.None;
+        {
+            if (this.tags.Takes(taking))
+            {
+                return MirOutcome.Decided;
+            }
+
+            return this.dropped.Takes(taking) ? MirOutcome.Deep : MirOutcome.None;
+        }
 
         // A tag of a plain pass, or of the drop tier (`dropped`).
         internal void Tag(bool dropped, byte pass, int index, int via)

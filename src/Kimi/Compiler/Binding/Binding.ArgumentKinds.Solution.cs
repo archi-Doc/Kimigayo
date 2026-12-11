@@ -133,6 +133,10 @@ public sealed partial class Binding
         // every other solve.
         internal SlotSet Filled;
 
+        // SPEC 10.8, 15.3.6 (PLAN G1862): the callee's result pattern the call's expected result was read at, an evidence position of
+        // J2's opening (CollectPositionNames): set by CollectExpectedResult for this solve's callee; a copy inherits it.
+        internal BoundType? ExpectedResult;
+
         // DECISIONS BU-240 (temporary, removed with (R)): the trial's arguments whose own pattern forms no Type, each unknown in the trial, a
         // wildcard in every later check (UnformedPart adds them; SolveLate and the pass loop skip them). The trial's scratch, rented and
         // returned by TryCandidateCore.
@@ -379,9 +383,10 @@ public sealed partial class Binding
             return restored;
         }
 
-        // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936): a callee variable that evidence
-        // names only at covariant positions and a position without evidence also names, neither inside a Function Type nor read by a
-        // Constraint of the callee (CollectPositionNames; O-368 (a)), is an Origin variable that the waiting part's check bounds as well as the evidence's fit, so the call
+        // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936, G942, G944): a callee variable that
+        // evidence names where its bound is an upper bound and a position without evidence also names, not read by a Constraint of the
+        // callee there (CollectPositionNames; O-368 (a)), and bounded at covariant positions only (OriginInference.Openable; BindsCovariantly
+        // below), is an Origin variable that the waiting part's check bounds as well as the evidence's fit, so the call
         // opens it as its region; each relation is then judged after selection at its own source (JudgeSelectedCall, the waiting part's
         // completion, the uses of the result) and ownership analysis solves the region with the body's other regions: with covariant
         // uses exactly the meet of the bounds (SPEC 15.2.2). Such a Type slot, bound without an invariant binding and fixed by no
@@ -401,7 +406,7 @@ public sealed partial class Binding
         {
             if (this.OriginInference is { } inference)
             {
-                this.Binding.CollectCaseLimits(inference, this.DeclaringType);
+                this.Binding.CollectCaseLimits(inference);
             }
 
             if (this.Waited() is not { } waited)
@@ -495,8 +500,14 @@ public sealed partial class Binding
             binding.BeginProof(this.Call); // A candidate's applicability is one conjunction (DECISIONS BU-22), judged at its call.
             var closedOwner = this.DeclaringType is { } declaringType
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
+            var kept = this.Kept is [{ } state] ? state : null; // A candidate that opened nothing holds no region of its call (G944).
             var bindings = new CandidateBindings(
-                function, HirTables.Symbol(function)!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, unbound, constructor);
+                function, HirTables.Symbol(function)!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, unbound, constructor)
+            {
+                Call = kept is null ? null : this.Call,
+                Opened = kept?.Opened,
+                Folded = kept?.Folded,
+            };
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
             // The trial's alone until R7-C2 (b) (PLAN G375); a requirement candidate's under the Contract reference it is tried under (SPEC 8.6.4).

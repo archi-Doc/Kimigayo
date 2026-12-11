@@ -220,7 +220,7 @@ public sealed partial class Binding
             if (arm.Guard is { } guard && this.BindNode(guard, this.scopes[guard], BoundType.Boolean) is { } guardType &&
                 !this.FitsType(guardType, BoundType.Boolean))
             {
-                this.RecordTypeMismatch(guard, guard, guardType, BoundType.Boolean); // SPEC 14.8.3: a guard is one bool expression.
+                this.RecordTypeMismatch(guard, guard, guardType, BoundType.Boolean, ComparisonFailure.Shape); // SPEC 14.8.3: a guard is one bool expression.
                 plan.Invalid = true;
             }
 

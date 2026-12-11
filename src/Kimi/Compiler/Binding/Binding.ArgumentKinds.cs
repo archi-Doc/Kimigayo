@@ -680,17 +680,25 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 10.2.1: the selected candidate's checks run once more with its Literal parts' defaults; a failure is its own record and
-    // never reselects.
+    // SPEC 10.2.1: the selected candidate's checks run once more with its Literal parts' defaults; a failure is its own record, an Error
+    // rests on its cause (RestSelection), and it never reselects.
     private bool CheckDefaulted(ref CallEvaluation evaluation, int winner, SlotSolution solution, Span<BoundArgumentOperation> operations)
     {
         var trial = evaluation.Evaluated[winner]; // A local copy: the row takes back only State and Unsolved.
+        this.failedCause = null; // The channel is clear before the re-run's proof, so a cause it holds after it is that proof's (ICheckCause).
         this.TryCandidate(solution, evaluation.Expected, operations, ref trial);
         var state = AsSelected(trial.State, trial.ConstraintFailure, evaluation.Evaluated[winner].State);
         if (state is CandidateApplicability.Applicable or CandidateApplicability.Waiting)
         {
             (evaluation.Evaluated[winner].State, evaluation.Evaluated[winner].Unsolved) = (state, trial.Unsolved);
             return true;
+        }
+
+        if (state == CandidateApplicability.Error)
+        {
+            this.MarkWaitingHeaders(evaluation.Call); // As a failed selection (FailWaitingSelection); the record is the cause's.
+            this.RestSelection(evaluation.Call, this.SelectionCause(evaluation));
+            return false;
         }
 
         // A Pending outcome records no candidate (R7-M62: its record shows none).

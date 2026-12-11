@@ -343,6 +343,36 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 <a id="g205"></a>
 - **G205 (R5):** the old analysis accepted a borrow of a match guard candidate stored through a call in the guard and used in the body arm after the candidate's storage ends (`.Some(let v) if stash(slot: holder@uniq, value: v@ref) => return holder@follow@follow@follow`); the MIR's `ComparisonLoanConflict_Kd` at `let v` is the verdict since H5, and the old acceptance went with the old ownership analysis at H10b, landed in W-22 (dev `77be9b1be`; DECISIONS R5-M189).
 
+<a id="g1737"></a>
+- **G1737 (Back):** a place that only Never parts reach is Never (SPEC 4.3.1): `let x = [(return 1)]` is `Array<Never>` and `[[(return 1)]]` is `Array<Array<Never>>`, where dev gave `UnresolvedBinding_Kd`; closed by R7-I2 e1 (DECISIONS R7-M267, `claude/b-r7-i2e1`@902c3d85e, Q-1145).
+<a id="g1858"></a>
+- **G1858 (Back):** a collecting literal whose element fails at the formed Type no longer gives `InternalInvariant_Kd`: u3f-o2 keeps its three `TypeMismatch_Kd`, and u3f-l2 gives one `TypeMismatch_Kd` at the literal (F1, E1-site (i)); closed by R7-I2 e1 (DECISIONS R7-M267, 902c3d85e, Q-1145).
+<a id="g1859"></a>
+- **G1859 (Back):** u3f-x1 is accepted as `Array<(Array<i64>, i64)>` (SPEC 4.3.1: a part of Type Never gives no Type); its I twin gives one `TypeMismatch_Kd` at the literal; closed by R7-I2 e1 (DECISIONS R7-M267, 902c3d85e, Q-1145).
+<a id="g1879"></a>
+- **G1879 (Front):** withdrawn as a mislabel. `let a = [(y, u@ref), (2, identity(1))]` is V: at place .1's `ref/i32`, `identity(1)` is
+  the owner temporary of `i32` (SPEC 12.3.1, 10.2.2 item 2), ending with the statement (3.6). dev and R7-I2 e1 accept it, and its misfitting
+  twin `identity(1.5)` is rejected at the call (`artifacts\units\r7-i2e\g1879`). Closed by D-1773 (W-515).
+<a id="g1795"></a>
+- **G1795 (Front):** valid programs no longer fault internally (InternalInvariant_Kd: "A run of `Qr` reads `T2`'s binding outside its Reach", R7-C4's validator) where a Type's Constraints or a conditional block's condition names another inferring definition's associated binding: associated-inference discovery reads the premises its runs read (O-639 (e) AD-D, 8fdef4428; DECISIONS R7-M105), and an inferred binding reached through another definition's specification by decomposition (elig-req-dec) through O-639 (e) A1e's discovery rows; closed by the (e) trunk's merges 480e7f3f3 (AD-D) and e3fbe8a56 (A1e) (D-1778).
+- **G1794 (Front):** a Proven route's `Never` over a withheld receiver: CheckFaulted_Kd on ad0-n3 and its valid variants; closed by O-639 (e) A4-1 cG' c09ed228a (a node formed over a withheld part is withheld; the header reads the node).
+- **G1798 (Front):** the NullReferenceException at a qualifier naming the reader's own inferred Tag; a4-qual-v = OE-340's q1; sep-x-self and self-dup narrowed by A1b: closed by O-639 (e) A4-1 cG' c09ed228a; sep-x-self (V) is fault-free since A1b but still rejected (DuplicateBinding_Kd@11:5 on c1 and c09ed228a): G1903.
+<a id="g1049"></a>
+- **G1049 (Front):** a projection completed only through a conditional conformance's associated-Type binding no longer ends in `TypeMismatch_Kd` at the use: a conditional path grounds once its head selects it (SPEC 8.2.3 as revised), so cyc-6c (V) is accepted and leaves RecursiveContractTest's ARowAwaitsItsUnit; closed by O-639 (e) A2 c2 (6e82c3ff8; the trunk's merge 2847a0d54; DECISIONS R7-M271; D-1778).
+<a id="g1885"></a>
+- **G1885 (O-639 (e) A1b's a1b-q-ovl row):** closed by A3 cX ebec7f450 (the trunk's merge 728cbed25; D-1778), a1b-q-ovl R -> A.
+<a id="g1050"></a>
+- **G1050 (Front):** a binding selected by a Contract reference with Type arguments is an identity ground: references with Type arguments are selected by their heads (`SelectionMembers`, `MatchHead`), so a projection completed only through such a binding no longer stays as written; closed by O-639 (e) A3 c2 (c53b156dc; the trunk's merge 728cbed25; DECISIONS R7-M271; D-1778).
+<a id="g1895"></a>
+- **G1895 (Front):** a node resting on its declaration's limit refusal at another node is published as its decided twin is, so MIR no longer builds the misfit as valid (InternalInvariant_Kd): Binding.Rejected reads Binding's Invalid verdict; a rested let, return, if or match is an Error (the owner's O-684 (A)), a rested = its decided twin's undecided placement (O-686 (U), c5 44a8a8909), and a failed call's absent-spelling Place an Error under it (O-683 (a)); closed by O-639 (e) A2-L c1 (DECISIONS R7-M269, bb9bb30a3).
+- **G1912 (Front):** d2-form (`twins/a1e-s5/d2-form`), valid by SPEC 6.1.4, 8.2.3, 8.5.5 and 8.6.2, is accepted (O-639 (e) A4-2's §5.1 row 13); closed by O-639 (e) A4-2 7606b4ebe (DECISIONS R7-M275; D-1781).
+- **G1901 (Front):** an inherited path's eligibility no longer reads the heir's conditional conformance whole: elig-gen-cond (`twins/a1e/elig-gen-cond`, V) is accepted (R -> A, O-639 (e) A4-2's §5.1 row 14) and its guard a4-egc-n (`twins/a4/a4-egc-n`, I) stays rejected with dev's four records; closed by O-639 (e) A4-2 7606b4ebe (DECISIONS R7-M275; D-1781).
+- **G1881 (Middle):** a published position whose weakest case has no value, under two or more pair binders, no longer publishes every source's meet: i3-na2, i3-na2-var and i3-na2-inv (I) take the located limit; closed by r5-case-g a 84bbb43ec (DECISIONS R7-M280; D-1790).
+- **G1883 (Middle):** a declared Origin parameter with no occurrence no longer keeps an empty Occurrence column: i12-bare and i12-nest (I) take the located limit and i12-bare-w-v (V) is accepted; closed by r5-case-g a 34c1b10be and 81d421fc9 + e355a85d4 (DECISIONS R7-M280; D-1790).
+- **G1819 (class 1, Middle; R7-M254's kept parts):** closed by R7-M276 (fdc2f6cd9): a published part reads each region at its place's one Origin, the located limit where none serves (tw-meet-prem-w, tw-meet-2case and eleven more limited; tw-p-n1 gets SPEC's record; nineteen V programs narrowed, G1812).
+- **G1862 (class 1, Front):** closed by 1b601418d (DECISIONS R7-M278; D-1788): a call's open region with an upper bound recorded at its call is fixed there (BU-104's rows bu104, ctor, ann-y, nest, hole9 x3); its J2 half and its lower-bound half moved to G1921 and G1922.
+- **G1928 (Middle):** a conjunction's Error operand yields to a Refuted or Unknown one (SPEC 8.3.2 and 8.2.3 revised, 8.3.3 Limits clarified; the owner's O-711 (A) and O-716 (a)); closed by e0afea257 (DECISIONS R7-M286; D-1794).
+
 ## Retired audit records
 
 <a id="diagnostics-checkpoints"></a>

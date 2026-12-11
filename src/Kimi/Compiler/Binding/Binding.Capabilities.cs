@@ -284,7 +284,7 @@ public sealed partial class Binding
     private (BoundConstraint Proposition, BindingScope Scope, bool Derivation) JudgedCapabilityKey(BoundConstraint asked, BindingScope scope)
     {
         var judged = this.NormalizeProofConstraint(asked, scope, out _);
-        return this.CapabilityKey(this.MemberOf(judged.Subject!, scope, out _), judged.Contract!, scope, derivation: false);
+        return this.CapabilityKey(this.MemberOf(judged.Subject!, scope, out _, out _), judged.Contract!, scope, derivation: false);
     }
 
     // The one key of capability works: the judged subject (its class's Member) and the intrinsic Contract in the view.
@@ -302,7 +302,7 @@ public sealed partial class Binding
             return contexts.Invalid ? ConstraintProof.Error : ConstraintProof.Unknown;
         }
 
-        type = this.MemberOf(type, scope, out _); // R7-C2c2 c2-4 (design R1.1): the capability judge's subject is its class's Member
+        type = this.MemberOf(type, scope, out _, out _); // R7-C2c2 c2-4 (design R1.1): the capability judge's subject is its class's Member
 
         if (!this.capabilitiesReady)
         {
@@ -329,9 +329,16 @@ public sealed partial class Binding
         // the judgment graph (BU-199), so its request forms no work and a reader inside an evaluation (a component summary) reads its final
         // verdict. It answers in the request's own frame, which settles a limit the premises rest on as a work's request does, and keeps
         // the Error of a failed operand context, as CapabilityByStructure does for a work. A pair layer keeps its work (SymbolicCapability).
+        // A rested projection (its record a reached limit's) is read in that frame as its limit, so its Unknown settles on the record
+        // (SPEC 8.3.3 Limits, 23.1.2; the owner's O-690 (a)).
         if (!derivation && type.IsAbstractType)
         {
             this.BeginProof(site);
+            if (type.Kind == BoundTypeKind.RestedProjection)
+            {
+                this.ScopeReads.Limit ??= new PremiseFailure(type.Rest!, null);
+            }
+
             return this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error
                 : this.PremiseRefines(type, intrinsic, scope) ? ConstraintProof.Proven : ConstraintProof.Unknown);
         }

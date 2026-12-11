@@ -607,7 +607,7 @@ public sealed partial class Binding
             var supplied = ExpectedConstructionOrigins(expected, type.Symbol);
             for (var i = 0; i < count; i++)
             {
-                origins[i] ??= i < supplied?.Count ? supplied[i] : this.CallRegion(call.Method!, i);
+                origins[i] ??= i < supplied?.Count ? supplied[i] : this.ConstructionRegion(call, i);
             }
 
             return this.WithOrigins(type, null, origins.AsSpan(0, count));

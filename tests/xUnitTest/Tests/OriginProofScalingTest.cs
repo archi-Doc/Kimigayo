@@ -188,18 +188,21 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // limit only some cases require (`x_i: s/T during o` where s is ref, beside `p` in every case), so each is a region of its call
     // whose value is `static` where s is owner and `o` where s is ref; `w` needs `o` (valid). Each call's opening reads its own bounds
     // once before its solve (CollectCaseLimits), so the proofs' closure insertions grow linearly with n = 16 to 128 (asserted; the
-    // time is printed; these programs read no region in a proof and take no candidate step).
-    [Fact]
-    public void CallsOpenedForTheirCaseLimitsGrowLinearly()
+    // time is printed; these programs read no region in a proof and take no candidate step). With `pick2` the result's `r`, bounded
+    // through `q` (`origin q outlives r`), reads q's opened value in turn (R7-M266; before it q kept the fold): still linear.
+    [Theory]
+    [InlineData("pick", "q", "")]
+    [InlineData("pick2", "r", "    origin q outlives r\n")]
+    public void CallsOpenedForTheirCaseLimitsGrowLinearly(string callee, string result, string clause)
     {
         int[] sizes = [16, 32, 64, 128];
-        var rows = sizes.Select(static n =>
+        var rows = sizes.Select(n =>
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var metrics = CarriedMetrics(CaseOpenedCalls(n));
+            var metrics = CarriedMetrics(CaseOpenedCalls(n, callee, result, clause));
             return (Insertions: metrics.Insertions, Ms: watch.ElapsedMilliseconds);
         }).ToArray();
-        output.WriteLine($"case-opened calls N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        output.WriteLine($"case-opened calls ({callee}) N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
         var work = rows.Select(static x => x.Insertions).ToArray();
         Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
     }
@@ -208,20 +211,62 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // before (`t_i = pick<s/T>(x_i@move, t_{i-1})`), so call i's evidence candidate E is the earlier value `(E_{i-1} and region_{i-1})`
     // and its own value names i regions: the stated bound is quadratic (the value is kept whole for the proofs that read its operands,
     // tw-chain-short-v). The proofs' closure insertions grow at most 4.5x per doubling, n = 16 to 128 (asserted; the time is printed;
-    // no region is read in a proof and no candidate step taken). The independent calls above stay linear.
+    // no region is read in a proof and no candidate step taken). The independent calls above stay linear. A chain of `pick2` calls,
+    // whose `r` reads q's opened value in turn, joins this class (R7-M266; before it q kept the fold, linear): a guard on both heads.
+    [Theory]
+    [InlineData("pick", "q", "")]
+    [InlineData("pick2", "r", "    origin q outlives r\n")]
+    public void ACallChainOpenedForItsCaseLimitsGrowsAtMostQuadratically(string callee, string result, string clause)
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(CaseOpenedChain(n, callee, result, clause));
+            return (Insertions: metrics.Insertions, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"case-opened chain ({callee}) N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        var work = rows.Select(static x => x.Insertions).ToArray();
+        Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 4.5) && MirBorrowsTest.Grows(work[1..], 4.5), string.Join(' ', rows));
+    }
+
+    // SPEC 15.3.6, 10.5.1 (PLAN G1801 (13); DECISIONS BU-223, R7-M266's Cost): a chain of n J2 calls of a clause reader
+    // (`t_i = f7(.Some(w), t_{i-1}, d)`, `origin q outlives c`), so call i's `c` reads its waited `q`, `(E and region_i)`, in turn, and
+    // its value names i regions; `u` needs `d` (valid). The stated bound is quadratic on both heads (before R7-M266 the last run read
+    // the region through the completed `.Some(w)`): the proofs' closure insertions grow at most 4.5x per doubling, n = 16 to 128
+    // (asserted; the time is printed).
     [Fact]
-    public void ACallChainOpenedForItsCaseLimitsGrowsAtMostQuadratically()
+    public void AJ2ChainOfClauseReaderCallsGrowsAtMostQuadratically()
     {
         int[] sizes = [16, 32, 64, 128];
         var rows = sizes.Select(static n =>
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var metrics = CarriedMetrics(CaseOpenedChain(n));
+            var metrics = CarriedMetrics(ClauseReaderChain(n));
             return (Insertions: metrics.Insertions, Ms: watch.ElapsedMilliseconds);
         }).ToArray();
-        output.WriteLine($"case-opened chain N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        output.WriteLine($"J2 clause-reader chain N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
         var work = rows.Select(static x => x.Insertions).ToArray();
         Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 4.5) && MirBorrowsTest.Grows(work[1..], 4.5), string.Join(' ', rows));
+    }
+
+    // SPEC 15.3.6 (PLAN G1801 (13); DECISIONS R7-M266's Bound): one call opening m waited variables q_1 … q_m, `origin q_j outlives
+    // q_{j+1}`, so q_{j+1}'s E reads q_j's `(E and region)` in turn and the chain settles in m + 1 stages, count + 1, the bound's edge
+    // (a stage past it is InternalInvariant_Kd). Each stage reads m candidates of O(m) bounds, so the stated bound per solve is O(m³):
+    // the proofs' closure insertions grow at most 9x per doubling, m = 4 to 32 (asserted; valid; the time is printed).
+    [Fact]
+    public void AChainOfOpenedVariablesInOneCallSettlesInItsLength()
+    {
+        int[] sizes = [4, 8, 16, 32];
+        var rows = sizes.Select(static m =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(OpenedChainCall(m));
+            return (Insertions: metrics.Insertions, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"opened chain in one call M {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        var work = rows.Select(static x => x.Insertions).ToArray();
+        Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 9) && MirBorrowsTest.Grows(work[1..], 9), string.Join(' ', rows));
     }
 
     // SPEC 15.3.6, 15.6.5 (PLAN G1584's LowerEnds): a `let` of a Tuple declaring x whose x.r has n lower bounds p_j in every case, equal
@@ -620,31 +665,65 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(CultureInfo.InvariantCulture, $"    let d = func [r{n}] () -> ref/i32 during a => r{n}\n    return 0\n").ToString();
     }
 
-    // CallsOpenedForTheirCaseLimitsGrowLinearly's program with `n` calls.
-    private static string CaseOpenedCalls(int n)
+    // CallsOpenedForTheirCaseLimitsGrowLinearly's program with `n` calls of `callee` (its result during `result`, with `clause`).
+    private static string CaseOpenedCalls(int n, string callee, string result, string clause)
     {
-        var source = new StringBuilder("public func main() => ()\nfunc pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n");
-        source.Append("func k<s/T>(p: ref/i32 during static").AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $", x{i}: s/T during o")).Append(") -> i32\n    s is owner or ref\n");
+        var source = CaseOpenedHead(n, callee, result, clause);
         for (var i = 1; i <= n; i++)
         {
-            source.Append(CultureInfo.InvariantCulture, $"    let t{i} = pick<s/T>(x{i}@move, p)\n    let w{i}: ref/i32 during o = t{i}\n");
+            source.Append(CultureInfo.InvariantCulture, $"    let t{i} = {callee}<s/T>(x{i}@move, p)\n    let w{i}: ref/i32 during o = t{i}\n");
         }
 
         return source.Append("    return 0\n").ToString();
     }
 
-    // ACallChainOpenedForItsCaseLimitsGrowsAtMostQuadratically's program with `n` calls.
-    private static string CaseOpenedChain(int n)
+    // ACallChainOpenedForItsCaseLimitsGrowsAtMostQuadratically's program with `n` calls of `callee`.
+    private static string CaseOpenedChain(int n, string callee, string result, string clause)
     {
-        var source = new StringBuilder("public func main() => ()\nfunc pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n");
-        source.Append("func k<s/T>(p: ref/i32 during static").AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $", x{i}: s/T during o")).Append(") -> i32\n    s is owner or ref\n");
+        var source = CaseOpenedHead(n, callee, result, clause);
         for (var i = 1; i <= n; i++)
         {
             var previous = i == 1 ? "p" : $"t{i - 1}";
-            source.Append(CultureInfo.InvariantCulture, $"    let t{i} = pick<s/T>(x{i}@move, {previous})\n");
+            source.Append(CultureInfo.InvariantCulture, $"    let t{i} = {callee}<s/T>(x{i}@move, {previous})\n");
         }
 
         return source.Append(CultureInfo.InvariantCulture, $"    let w: ref/i32 during o = t{n}\n    return 0\n").ToString();
+    }
+
+    // The case-opened programs' callee and the head of `k`, whose `x_i` are `o` only where s is ref.
+    private static StringBuilder CaseOpenedHead(int n, string callee, string result, string clause)
+    {
+        var source = new StringBuilder("public func main() => ()\n")
+            .Append(CultureInfo.InvariantCulture, $"func {callee}<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during {result}\n    s2 is owner or ref\n{clause}    return $abort(\"no\")\n");
+        return source.Append("func k<s/T>(p: ref/i32 during static").AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $", x{i}: s/T during o")).Append(") -> i32\n    s is owner or ref\n");
+    }
+
+    // AJ2ChainOfClauseReaderCallsGrowsAtMostQuadratically's program with `n` calls.
+    private static string ClauseReaderChain(int n)
+    {
+        var source = new StringBuilder("public func main() => ()\nfunc f7(x: Option<ref/i32 during q>, y: ref/i32 during q, z: ref/i32 during c) -> ref/i32 during c\n    origin q outlives c\n    $abort(\"no\")\n");
+        source.Append("func k(w: ref/i32, p: ref/i32, d: ref/i32) -> i32\n    origin p outlives d\n    origin w outlives d\n");
+        for (var i = 1; i <= n; i++)
+        {
+            var previous = i == 1 ? "p" : $"t{i - 1}";
+            source.Append(CultureInfo.InvariantCulture, $"    let t{i} = f7(.Some(w), {previous}, d)\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let u: ref/i32 during d = t{n}\n    return 0\n").ToString();
+    }
+
+    // AChainOfOpenedVariablesInOneCallSettlesInItsLength's program with `m` waited variables.
+    private static string OpenedChainCall(int m)
+    {
+        var source = new StringBuilder("public func main() => ()\nfunc chain(");
+        source.AppendJoin(", ", Enumerable.Range(1, m).Select(static j => $"x{j}: Option<ref/i32 during q{j}>, y{j}: ref/i32 during q{j}")).Append(") -> i32\n");
+        for (var j = 1; j < m; j++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    origin q{j} outlives q{j + 1}\n");
+        }
+
+        source.Append("    return 0\nfunc k(p: ref/i32").AppendJoin(string.Empty, Enumerable.Range(1, m).Select(static j => $", w{j}: ref/i32")).Append(") -> i32\n");
+        return source.Append("    return chain(").AppendJoin(", ", Enumerable.Range(1, m).Select(static j => $".Some(w{j}), p")).Append(")\n").ToString();
     }
 
     // ALowerBoundRowsCasesGrowWithItsBinders' program: x.r's lower bounds h1.r (e.r) and p_j in every case, each p_j equal to e.r by a

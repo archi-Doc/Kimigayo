@@ -77,11 +77,19 @@ public sealed partial class Binding
     private static ConstraintProof PremiseJoin(bool premise, ConstraintProof proof)
         => !premise || proof == ConstraintProof.Error ? proof : proof == ConstraintProof.Refuted ? ConstraintProof.Error : CombineProof(ConstraintProof.Proven, proof, false);
 
+    // SPEC 8.3.2's connectives (the owner's O-711 (A); DECISIONS R7-M286, Q13 rule W): an Error operand rests on a failure reported
+    // elsewhere and is a wildcard, so in a conjunction a Refuted or Unknown operand fails under every repair of it and decides (its own
+    // record stays, SPEC 23.1.2); beside a Proven operand, and in a disjunction (a repair could prove it), Error absorbs. The cost (O-711):
+    // `not (P and Q)` with P Error and Q Unknown is `not Unknown`, Unknown, a dependent UnprovenConstraint_Kd beside P's record.
+    // An operand is a judgment's verdict: a fold's no-evidence marker (a comparison not made because an input gave no verdict, or a path
+    // that is no obligation of the fold, such as an unavailable inherited path; that input's own verdict or record carries it) is not an
+    // operand: it withholds a Proven after the fold (VerifyConformanceAgreement).
     private static ConstraintProof CombineProof(ConstraintProof left, ConstraintProof right, bool conjunction)
     {
         if (left == ConstraintProof.Error || right == ConstraintProof.Error)
         {
-            return ConstraintProof.Error;
+            var other = left == ConstraintProof.Error ? right : left;
+            return conjunction && other is ConstraintProof.Refuted or ConstraintProof.Unknown ? other : ConstraintProof.Error;
         }
 
         var decisive = conjunction ? ConstraintProof.Refuted : ConstraintProof.Proven;
@@ -203,7 +211,7 @@ public sealed partial class Binding
         // R7-C2c2 c2-4 (SPEC 8.2.3, 8.3.2; design R1.1): an identity, Callable or Semantics atom is judged on its subject's Member
         // (MemberOf); the Contract and capability judges read it at their own entries (ProveConformance, RequestCapability).
         if (proposition.Kind is ConstraintKind.TypeIdentity or ConstraintKind.Callable or ConstraintKind.Semantics &&
-            proposition.Subject is { } held && this.MemberOf(held, scope, out _) is var member && !ReferenceEquals(member, held))
+            proposition.Subject is { } held && this.MemberOf(held, scope, out _, out _) is var member && !ReferenceEquals(member, held))
         {
             return this.JudgeConstraintAtom(this.InternConstraint(new(proposition.Kind, member, proposition.RequiredType, proposition.Contract, proposition.Mask)), scope);
         }
@@ -705,6 +713,20 @@ public sealed partial class Binding
     private ConstraintProof ProveProposition(BoundConstraint proposition, BindingScope scope)
     {
         var normalized = this.NormalizeProofConstraint(proposition, scope, out _);
+
+        // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) A4-2; the owner's O-690 (a), O-691 (a); DECISIONS R7-M233, R7-M275): an atom
+        // whose normalized part ContractTypes left unresolved on a record (a rested projection, or a Language rest in its column: a Failed
+        // specification's Rest, a rested selection) reads that failed input as its proof's limit (ContractRestRead), as a judgment reads an
+        // erroneous class (ReadIdentityPremiseError): an answer the valid facts leave open rests on its record (EndProof: Error, recording
+        // nothing of its own), and an answer they decide stands (a premise is proven by its own assumption, so its declaration fails
+        // through its input, never as its own premise error: KeepsPremiseErrorContext). The proposition stays as written for every other
+        // reader (its capability key, the assumptions that meet it).
+        if (normalized.Subject is not null && (this.ContractRestRead(scope, normalized.Subject, normalized.RequiredType) ??
+            (normalized.Contract is { } contract && IsBoundContractReference(contract) ? this.ContractRestRead(scope, contract.Type, null) : null)) is { } rest)
+        {
+            this.ScopeReads.Limit ??= rest;
+        }
+
         var evidence = this.Supply(normalized, this.ViewOf(scope));
         var positive = evidence.Positive;
         var negative = evidence.Negative;
@@ -844,17 +866,7 @@ public sealed partial class Binding
         {
             var projected = this.ContractTypeAnswer(type, scope);
             completion = Meet(completion, projected.Completion);
-            if (!projected.Deferred)
-            {
-                return projected.Image;
-            }
-
-            // SPEC 8.3.3, 8.8.2, 8.6.3 (R7-C2e2 e2-5b T): a part whose image rests on a Deferred route (ProjectionOutcome.Deferred) is read
-            // as itself over its parts' proof images: a proof names a projection's binding only through a route whose conditions are
-            // Proven. This intake is the only reader that resolves a deferred binding's route; SameConformanceType, IdentityRefuted,
-            // ContractConstraint's Instantiate and EvidenceProjection read the image and move no verdict (each deferred projection is
-            // written somewhere and proved at its written site through this intake; IdentityRefuted yields only Refuted; supplied rows
-            // are not normalized).
+            return projected.Image;
         }
 
         // Keep symbolic subjects symbolic: share facts within a parameter equivalence class, but do not turn a

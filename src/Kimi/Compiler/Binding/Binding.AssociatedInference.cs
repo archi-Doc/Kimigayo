@@ -27,6 +27,11 @@ public sealed partial class Binding
     private AssociatedInference? collectingAssociated;
     private bool associatedInferenceReady;
 
+    // The published fact "the pass's inferred bindings are stored" (PrepareAssociatedInference's, after its requests and its paths'
+    // storage; ResetAssociatedInference clears it): before it, an inherited path's eligibility is never verified in the certain view
+    // (CheckConformance's inherited arm; O-639 (e) A4-2).
+    private bool inferredBindingsStored;
+
     // The scaling rows' measure: the steps 8.5.5's walks of an inferred binding took past their memos in this compilation: the
     // extraction's positions (ExtractAssociatedEvidence), an evidence's pairs (InferredEvidence) and its joins (JoinEvidence).
     internal int InferredEvidenceWork { get; private set; }
@@ -139,6 +144,7 @@ public sealed partial class Binding
     private void ResetAssociatedInference()
     {
         this.associatedInferenceReady = false;
+        this.inferredBindingsStored = false;
         this.collectingAssociated = null;
         this.completeTypeIdentities.Clear();
         this.inferenceInvalidation.Clear();
@@ -178,6 +184,11 @@ public sealed partial class Binding
     // inline cycle is reported there (SPEC 6.2, DECISIONS BU-128).
     private IsKoto? SpecificationPart(BoundConformancePath path, BoundRequirement identity)
     {
+        if (this.HeldClauseNaming(path.Type, identity) is { } held)
+        {
+            return held.Clause; // SPEC 8.5.1 (O-639 (e) A1b): a binding held clauses may name rests on the first holding clause
+        }
+
         var root = path.RootPath;
         if (root.Declaration.Parent is SyntaxFormKoto syntax && TryConditionalBlock(syntax, out var block))
         {
@@ -232,6 +243,10 @@ public sealed partial class Binding
     // below a written part of another shape (a written projection normalized here to a structure) `written` stays that part and `anchor` the
     // requirement's part there. Each hole position reached is one evidence: the hole's normal part, with what the source wrote at the
     // position the evidence reads it from (Written) and the requirement's part there (Required: the hole itself, or the anchor's).
+    // A position whose actual part is itself a projection ContractTypes rested on a reached limit's record (its rested form, read per
+    // part, so a hole's independent evidence at another position stands; the owner's O-690 (a)) supplies no evidence: the hole's binding depends on the limited analysis, so its problem is the limit's (InferenceProblem.Limit,
+    // that record its ProblemDetail: CheckConformance's limited arm rests the conformance's hole on it; SPEC 8.3.3 Limits, 8.5.5
+    // "exhausting a limit is a resource failure", 23.1.2; O-639 (e) A4-2, DECISIONS R7-M275), never Missing or Shape.
     private void ExtractAssociatedEvidence(AssociatedInference batch, BoundConformancePath path, BoundType required, BoundType actual, BoundType written, BoundType? anchor)
     {
         if (!this.ContainsInferenceHole(batch, path, required) || !batch.Pairs.Add((required, actual, written, anchor)))
@@ -241,6 +256,12 @@ public sealed partial class Binding
 
         this.InferredEvidenceWork++;
         var source = batch.Source!;
+        if (actual.Kind == BoundTypeKind.RestedProjection)
+        {
+            this.RecordInferenceProblem(path, required, InferenceProblem.Limit, source, actual.Rest!);
+            return;
+        }
+
         if (this.InferenceHoleOf(path, required) is { } identity)
         {
             if (this.PendingAssociatedType(actual))
@@ -272,6 +293,7 @@ public sealed partial class Binding
             return;
         }
 
+        actual = this.HeadForm(this.RunHead(batch, path), actual);
         if (!ExtractionFollows(required, actual))
         {
             this.RecordInferenceProblem(path, required, InferenceProblem.Shape, source);
@@ -284,6 +306,13 @@ public sealed partial class Binding
             this.ExtractAssociatedEvidence(batch, path, required.Components[i], actual.Components[i], aligned ? written.Components[i] : written, aligned ? null : anchor ?? required);
         }
     }
+
+    // SPEC 8.5.5 (10b) (O-639 (e) AD): an evidence part in its path's head-scope identity: a projection part is its class's constructed
+    // form there (ClassForm), the part itself where the head gives none. Both extraction walks read it (ExtractAssociatedEvidence in the
+    // run's head, InferredEvidence's Read in the source's), so an inferred binding's image follows the walk that found it, and SameEvidence
+    // reads it for the stored representative.
+    private BoundType HeadForm(BindingScope head, BoundType part)
+        => part.Kind == BoundTypeKind.AssociatedProjection ? this.ClassForm(part, head, out _) : part;
 
     // SPEC 8.5.5, 8.6.3, 8.3.3 (PLAN G1001): an inferred binding read by a requirement's evidence is the same contract as the equal explicit
     // specification: every extraction position of every source (EvidenceSources) gives the binding's part as that source wrote it, formed in
@@ -301,7 +330,7 @@ public sealed partial class Binding
         {
             foreach (var source in binding.EvidenceSources)
             {
-                Read(source.Path, source.Identity, source.Required, this.ContractType(source.Written, source.Path.Scope));
+                Read(source.Path, source.Identity, source.Required, this.ContractType(source.Written, this.HeadScope(source.Path, source.Identity)));
             }
         }
         finally
@@ -332,6 +361,7 @@ public sealed partial class Binding
                 return;
             }
 
+            formed = this.HeadForm(this.HeadScope(path, identity), formed);
             if (ExtractionFollows(required, formed))
             {
                 for (var i = 0; i < required.Components.Count; i++)
@@ -527,10 +557,9 @@ public sealed partial class Binding
                     consumer.Identity.IsVerified = false;
                     if (!ReferenceEquals(consumer.Use, source.Use))
                     {
-                        // Transitional, R7-E5 (D-924): an owner over its failed part spelled as a failure (ruling 16 B1 (a)): the consumer's
-                        // use rests on its invalidated source's use, its part prerequisite, until R7-E5's per-problem inputs.
-                        this.AddPrerequisite(consumer.Use, source.Use);
-                        this.Fail(consumer.Use, BindingFailure.UnprovenConstraint);
+                        // SPEC 8.5.5, 23.1.2 (rule W, R7-M61; R7-E5 c2-decl): the consumer's use rests on its invalidated source's use, the
+                        // evidence it read; it records nothing of its own.
+                        this.RestOnPart(consumer.Use, source.Use);
                     }
 
                     this.inferenceInvalidation.Enqueue(consumer);
@@ -712,7 +741,9 @@ public sealed partial class Binding
         Missing,
         Ambiguous,
 
-        // Past OQ2's items (SPEC 8.3.3 Limits; DecideAtLimit): ProblemDetail is the conformance use holding the component's one record.
+        // Past OQ2's items (SPEC 8.3.3 Limits): ProblemDetail is the node holding the record the binding rests on: the conformance use
+        // holding the component's one record (DecideAtLimit), or a reached limit's record an extraction position's actual part rests on
+        // (ExtractAssociatedEvidence; O-639 (e) A4-2).
         Limit,
     }
 
@@ -721,10 +752,12 @@ public sealed partial class Binding
     private MemberSelection RequirementCandidates(BoundConformancePath path, BoundRequirement identity, BoundType self)
         => this.LookupMember(self, identity.Symbol.Name, path.Scope, LookupRole.Value, self);
 
-    // A projection a member's written Type makes on an inferring definition (Discovery): the definition, the associated Type it names
-    // (none: every binding of the definition), and whether it
-    // is the subject of another projection (value-dependent: `E.(EC).W.(FC).U`).
-    internal readonly record struct WrittenRead(FunctionKoto Member, AssociatedInference Read, BindingSymbol? Associated, bool Dependent);
+    // A projection a written Type makes on an inferring definition (Discovery), by its owning part (Member: a member, the definition's
+    // declaration for its premises, a conditional block's conditions): the definition, the associated Type it names (none: every binding
+    // of the definition), and whether it is the subject of another projection (value-dependent: `E.(EC).W.(FC).U`); or, keyed by the
+    // declaration, the batch's SCC's reader (a stateless node or an eligibility entry, Associated null, not value-dependent; O-639 (e)
+    // Reach r2.0 F1).
+    internal readonly record struct WrittenRead(Koto Member, InferenceNode Read, BindingSymbol? Associated, bool Dependent);
 
     internal readonly record struct RequirementMatch(RequirementMatchState State, BindingSymbol? Member, MemberSelection Selection);
 
@@ -775,9 +808,35 @@ public sealed partial class Binding
                 : throw new InvalidOperationException($"`{type.Name}` reads the inference batch of `{batch.Type.Name}` (InternalInvariant; DECISIONS BU-220).");
     }
 
-    internal sealed class AssociatedInference(BindingSymbol type)
+    // Discovery's graph (Binding.AssociatedInference.Discovery; O-639 (e) A1c): a node is an inferring definition (AssociatedInference), a
+    // held fact (HeldEntry) or a stateless node (ClosureNode, HeldClause: Reads only, no state; O-639 (e) Reach r2.0); the nodes it can
+    // read, its Tarjan state and its component, set again each pass.
+    internal abstract class InferenceNode
     {
-        internal BindingSymbol Type { get; } = type;
+        internal abstract BindingSymbol Type { get; }
+
+        internal List<InferenceNode> Reads { get; } = new();
+
+        internal int Index { get; set; }
+
+        internal int Low { get; set; }
+
+        internal int Cursor { get; set; }
+
+        internal int Visit { get; set; }
+
+        internal bool OnStack { get; set; }
+
+        internal int Component { get; set; } = -1;
+
+        // Its vertex in the open request's value graph (DiscoverValues): a held entry's hold-space index (RunComponent), a stateless node's
+        // index after the hold space; else -1. A batch's vertices are its bindings' (FirstEntry..EntryEnd).
+        internal int RequestIndex { get; set; } = -1;
+    }
+
+    internal sealed class AssociatedInference(BindingSymbol type) : InferenceNode
+    {
+        internal override BindingSymbol Type { get; } = type;
 
         // Whether its component's request has ended: its bindings are published (Complete). R7-C4: no batch is open; availability is
         // the request's (Binding.AssociatedInference.Demand), never a batch state.
@@ -789,7 +848,7 @@ public sealed partial class Binding
 
         internal Dictionary<BindingSymbol, List<AssociatedEvidence>> Evidence { get; } = new(ReferenceEqualityComparer.Instance);
 
-        internal Dictionary<(BoundType Type, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract), (BoundType Image, bool Deferred, uint Query)> Normalized { get; } = new();
+        internal Dictionary<(BoundType Type, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract, int Hold), (BoundType Image, uint Query)> Normalized { get; } = new();
 
         internal Dictionary<(BoundConformancePath Path, BoundType Type), bool> Holes { get; } = new();
 
@@ -804,33 +863,14 @@ public sealed partial class Binding
 
         internal HashSet<BoundType> ProblemTypes { get; } = new(ReferenceEqualityComparer.Instance);
 
-        // Discovery (Binding.AssociatedInference.Discovery): the definitions the batch's written Types name, the inferring definitions it can
-        // read, the definitions whose value its value-dependent projections read, and its Tarjan state and component.
-        internal List<BindingSymbol> Heads { get; } = new();
-
-        internal List<AssociatedInference> Reads { get; } = new();
-
-        internal List<AssociatedInference> Dependent { get; } = new();
-
-        // Each projection on an inferring definition its members' written Types make, per member (Discovery: a binding's reads are its
-        // sources' candidates'), and, while its component's request is open, its bindings' range in the request's entries.
+        // Each projection on an inferring definition its members' written Types and its premises make, per owning part (Discovery: a
+        // binding's reads are its sources' candidates' and the premises its runs read), and its SCC's reader keyed by its declaration (O-639
+        // (e) Reach r2.0 F1), and, while its component's request is open, its bindings' range in the request's entries.
         internal List<WrittenRead> MemberReads { get; } = new();
 
         internal int FirstEntry { get; set; }
 
         internal int EntryEnd { get; set; }
-
-        internal int Index { get; set; }
-
-        internal int Low { get; set; }
-
-        internal int Cursor { get; set; }
-
-        internal int Visit { get; set; }
-
-        internal bool OnStack { get; set; }
-
-        internal int Component { get; set; } = -1;
 
         // A run (R7-C4, Binding.AssociatedInference.Demand): the hold it collects under, whether it records the problems (the root's
         // frozen run), each hole's usable positions with their normal Types; the batch's pool of runs, rented per request.

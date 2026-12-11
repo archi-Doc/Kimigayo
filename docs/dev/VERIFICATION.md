@@ -143,12 +143,12 @@ The metrics are information, not part of the result.
 ## Shared heavy runs and bases
 
 Sessions working in parallel on one machine share its load and their full-suite baselines (DECISIONS R4-M119). Both live in
-the main checkout's `artifacts/`, which is ignored and therefore separate in every worktree: a unit in `bin/worktrees/<name>`
+the main checkout's `artifacts/`, which is ignored and therefore separate in every worktree: a unit in `temp/worktrees/<name>`
 uses the main checkout's directories by absolute path.
 
 A heavy run is a full Session (on any pipeline or code generator), a full `-TestPurpose Functional` run, or a native
 fixture or milestone sweep; a Unit run of selected classes is not. At most three heavy
-runs execute at once across the sessions. Before starting one, list `artifacts/heavy-runs/*.run` and delete those older
+runs execute at once across the sessions. Before starting one, list `temp/heavy-runs/*.run` and delete those older
 than four hours (stale); if three or more remain, do targeted work and check again later. Otherwise create
 `<R4|BU|R5>-<unit>-<yyyyMMdd-HHmmss>.run` there, one line naming the worktree and the command, start the run, and delete
 the file when the run ends, passed or failed. A script running several heavy runs in sequence keeps one file.
@@ -200,13 +200,13 @@ profile, the runner scripts, `kernel32.def` and `profile.json`, and the deadline
 which its file has), the four sidecars (`.stdout` to `.observation`), the run scripts (`test-scalars.ps1`,
 `test-scalar-fixture.ps1`, `test-scalar-process.ps1`, `expected-output.ps1`) and the deadline, its status and when it last
 executed. `verify.ps1 -NativeReuse <base>/native-results.json` (the runner's `-ReuseResults`) takes the base's entries with status
-`passed` and an execution within `-ReuseHours` (24): a fixture whose environment and fixture keys equal its entry's is neither
+`passed` and an execution within `-ReuseHours` (72): a fixture whose environment and fixture keys equal its entry's is neither
 built nor run; every other fixture is built, and one whose run key then equals its entry's, executed within half of `-ReuseHours`
-(12), is not run (DECISIONS Q16). A reused fixture keeps its entry's execution time and log, so each fixture runs at least daily,
-again at a rebuild 12-24 h after its last execution, and at once when its executables, sidecars, run scripts or deadline change.
-The success line reports the split (`N fixtures run, M reused (K of them built; ...)`); a base without the file, or with entries
-written before run keys, means every built fixture runs. The keys do not see machine load or the inherited environment, so a
-flaky observation or deadline failure can stay hidden for up to a day.
+(36), is not run (DECISIONS Q16). A reused fixture keeps its entry's execution time and log, so each fixture runs at least every
+three days, again at a rebuild 36-72 h after its last execution, and at once when its executables, sidecars, run scripts or
+deadline change. The success line reports the split (`N fixtures run, M reused (K of them built; ...)`); a base without the file,
+or with entries written before run keys, means every built fixture runs. The keys do not see machine load or the inherited
+environment, so a flaky observation or deadline failure can stay hidden for up to three days (DECISIONS Q16, amended 2026-12-11).
 
 ## Specification acceptance and support boundaries
 

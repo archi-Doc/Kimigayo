@@ -39,14 +39,29 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 | **Minor** | A local change: it stays in one owning component, keeps its contract and invariants, adds no branch, parameter, state or code table, and a search finds no other site with the same cause. Its commit states the rule and the search. | Implementation → review |
 | **Major** | Every other change. | Design → design review where [Design](#design) step 5 requires one → implementation → review |
 
-- Work prototype first (DECISIONS R7-M3 RP13, Q23): iterate an implementation against the tests, then write the design from its
-  diff. The design cites the prototype's commit, kept on a pushed `proto/…` branch until the unit lands, and states its measured
-  facts (its size, the sites it touched, the test rows' results); reviews read the diff with the design as its explanation. Being
-  first decides no structure: the design still compares the options ([Design](#design) step 3), a required design review (step 5)
-  judges the design before the prototype is completed, and a prototype settles no owner question. A unit whose plan row puts a
-  measurement first, or whose design depends on a measurement, measures before any prototype; its prototype starts once an option
-  is adopted.
+- Work prototype first (DECISIONS R7-M3 RP13, Q23, Q31): iterate an implementation against the tests, then write the design from its
+  diff. **The prototype is the implementation** (Q31): it is built as commits on the unit's pushed branch, cut from the newest base
+  the unit lands on, and once its design is accepted those commits are the unit's commits; a fix is a new commit on top, never a
+  re-implementation, a rewrite or a force-push. The design cites the prototype's commits and states its measured facts (its size,
+  the sites it touched, the test rows' results); reviews read the diff with the design as its explanation. Before its design is
+  accepted, the prototype's head runs the whole suite, and the unit's twin corpus where one exists, and the design labels every row
+  they move from SPEC (Q31). Being first decides no structure: the design still compares the options ([Design](#design) step 3), a
+  required design review (step 5) judges the design before the prototype is completed, and a prototype settles no owner question. A
+  unit whose plan row puts a measurement first, or whose design depends on a measurement, measures before any prototype; its
+  prototype starts once an option is adopted.
 - Two candidates or any other special flow run only on the owner's instruction for that unit.
+- **Small diff** (DECISIONS Q30). A change whose diff the planning session expects to add and delete at most 20 lines of code
+  under `src/` together (comments, blank lines and tests not counted) is designed, reviewed and implemented as that diff only,
+  whatever its class. This includes a fix after a review, a cure after a stop and a delta to an already reviewed unit.
+  - **Design:** the diff, the SPEC sentence that requires it, and the programs it moves as its coverage rows ([Design](#design)
+    step 4): usually one to three, each valid program with an invalid counterpart where the condition can fail, labelled from SPEC
+    before any output is read. It restates no earlier design, ruling, label set or program set of the unit.
+  - **Review:** one reviewer who wrote neither the diff nor its design reads the diff, the functions it changes and their direct
+    callers, and runs its programs. A design review is held only where [Design](#design) step 5 requires one, and reads the same.
+    [Review](#review)'s blocking findings and its diagnostics scope apply unchanged.
+  - **Implementation:** the diff and its test rows. The run is the net: the diff's programs, the unit's existing programs and
+    tests, and its test classes. A window's checks are unchanged.
+  - A diff that grows past 20 lines continues in its class's full flow from that point.
 
 ## Design
 
@@ -147,8 +162,9 @@ internal fault, regression, departure from the design, symptom fix or wrong clas
 states what is wrong and which rule it breaks, and writes no fix, so it never becomes an author of the design or the implementation.
 
 - A finding that is not blocking (a note or a condition) gets no repeated review when the implementer applies it only to
-  comments, names or document wording, in the unit's last commit, and lists it there. Any other note becomes an open issue
-  or, if it would change behavior, a blocking finding.
+  comments, names or document wording, in the unit's last commit, and lists it there. Such a fix re-runs only the test classes
+  whose files it touches; the unit's other results on its head (the whole suite, the A5 oracle, the Middle's consent run, the O2
+  kernel A/B) stand (DECISIONS Q31). Any other note becomes an open issue or, if it would change behavior, a blocking finding.
 
 **Diagnostics scope** (DECISIONS Q13). Of the differences in the records a program reports, only these are regressions; the other
 blocking findings above stand:
@@ -177,6 +193,10 @@ blocking findings above stand:
   R7-M2). Another session reads a unit's delta (a fix after a review) only where it touches files that session's area owns, as that
   reviewer on its own hunks, or where it adds a return, a rest point or a skipped binding on a path MIR reads: then the Middle runs
   the delta's rows and adversarial twins on a CLI of the head (DECISIONS Q23).
+- A unit's code is reviewed once (DECISIONS Q31). Because the prototype is the implementation, a design review that [Design](#design)
+  step 5 requires reads the design with the prototype's diff so far, and the same reviewer's later rounds read only the diff since
+  ([Repeated reviews](#repeated-reviews)); no review or consent of a prototype stage is repeated for an implementation. The Middle's
+  consent (DECISIONS Q23) runs once, on the unit's head, beside its implementation review.
 
 | Verdict | Design review | Implementation review | Next |
 | --- | --- | --- | --- |
@@ -244,7 +264,9 @@ PLAN's open issues hold one row per cause (DECISIONS Q17).
 
 ## Completion and landing
 
-1. After ACCEPT, run the completion checks that [VERIFICATION](VERIFICATION.md#verification-scope) requires on the final inputs.
+1. The completion checks that [VERIFICATION](VERIFICATION.md#verification-scope) requires, the Middle's consent run and the O2
+   kernel A/B where required start on the unit's head together with its implementation review, not after its ACCEPT (DECISIONS
+   Q31). A fix after the review re-runs the checks it invalidates; a fix to comments, names or wording only follows [Review](#review).
    After a failed check, the fix gets a diff review and the checks it invalidated run again.
 2. Commit, associate the evidence with `scripts/verify-commit.ps1`, push the unit's branch (AGENTS Verification and Delivery) and add
    a queue row on the board.
@@ -268,15 +290,18 @@ A window merges queued units onto dev, verifies them once and lands them togethe
   ([VERIFICATION](VERIFICATION.md#verification-scope); DECISIONS Q23, Q24).
 - **Moves.** A unit moves acceptance when a program it changes goes from rejected to accepted or back; it moves records when only
   the records of programs that stay rejected change.
-- **Size.** At most five units that move records or acceptance, and at most one unit that moves acceptance per area (Front, Middle,
-  Back), or two when they share no file and each names its expected moves (DECISIONS Q18). Documentation-only, test-only and behavior-preserving units fill the window up to eight units.
+- **Size.** At most five units that move records or acceptance, and at most one unit that moves acceptance per area (Front,
+  Middle, Back), or two when each names its expected moves from its own A5 oracle on the newest dev, their files meet "Files"
+  below, and the union of their Unit check classes passed on their merge before the window; a record difference the window's G-O
+  attributes to neither unit (INTERACTION) takes the later-Ready unit out, and the window runs again (DECISIONS Q18, Q32).
+  Documentation-only, test-only and behavior-preserving units fill the window up to eight units.
 - **Files.** Units of one window share no file except PLAN's table end, separate DECISIONS entries and separate named constants or rows of a ratchet or pin
   test (`ArchitectureRulesTest`, `KimiLibraryShapeTest`) that `git merge-tree` merges cleanly (DECISIONS Q20), and any other file
   whose units merge cleanly with no two units' hunks overlapping or within 3 lines (DECISIONS Q21). An overlap waits for the
   next window, in order of readiness.
 - **Run.** The Coordinator merges the units onto dev, builds the solution with warnings as errors and runs the heavy set once: the
   default Session with the diagnostic snapshot against the shared base and every native fixture (a fixture whose inputs match the
-  base's passed result within 24 hours is reused, VERIFICATION), the milestones, the CLI harnesses (`test-cli` only when the
+  base's passed result within 72 hours is reused, VERIFICATION), the milestones, the CLI harnesses (`test-cli` only when the
   window changes the command line's paths, DECISIONS Q24) and a semantic write. The
   window's opening line names each unit's expected moves; any other snapshot difference fails the window.
 - **Failure.** A failing unit leaves the window and the window runs again. When a failure names no unit, the units are split in

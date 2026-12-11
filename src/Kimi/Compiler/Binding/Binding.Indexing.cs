@@ -146,11 +146,6 @@ public sealed partial class Binding
         {
             value.Type = null;
         }
-
-        if (accessor.StorageSymbol is { } storage)
-        {
-            storage.Type = null;
-        }
     }
 
     // The indexer resets every semantic field of the pass's modules before any header or expression is evaluated: its source trees and

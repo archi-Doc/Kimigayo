@@ -24,10 +24,16 @@ public sealed partial class Binding
     private BoundType? BindObjectAdaptation(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target)
     {
         Complete(conversion.Right, target);
-        var operation = ExplicitAdaptationPlan.Select(this, source, target);
+        var operation = ExplicitAdaptationPlan.Select(this, source, target, out var failure);
         if (operation == ConversionBinding.Identity)
         {
             return this.CompleteIdentity(conversion, source, target);
+        }
+
+        if (operation == ConversionBinding.None)
+        {
+            this.FailMismatch(conversion, conversion, source, target, failure); // The identity walk's failure (OE-417), as CheckAdaptationCase's None.
+            return Complete(conversion, null);
         }
 
         if (operation == ConversionBinding.ObjectUpcast)

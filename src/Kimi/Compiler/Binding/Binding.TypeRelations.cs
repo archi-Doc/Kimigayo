@@ -164,8 +164,18 @@ public sealed partial class Binding
         return (BoundOrigin[])owner.OriginArguments;
     }
 
+    // SPEC 8.3.2 Conjunction, 8.3.3 Limits, 23.1.2 (OE-418, OE-419): an unscoped fit's verdict as a part of a combined decision: Proven
+    // where it fits, Unknown where its walk held a rested side and failed nowhere else (failure none, RelationWalk.Held), Refuted where a
+    // part failed on its own. A decision over several parts joins them by CombineProof's conjunction: an independent failure decides and
+    // is the decision's failure (the first; the caller stops there), a held part makes it Unknown (failure none) and never ends the parts
+    // before the rest are walked, and only then a fit. A scoped comparison reads the sink itself (RestsOnHeld, its scoped twin). A joint
+    // check over all parts (an Origin solve, a clause check) after a held part may rest on it: Unknown (as CallableContracts' solve and
+    // clause check). A false entry that no walk decided publishes Shape, never none.
+    private static ConstraintProof FitProof(bool fits, in ComparisonFailure failure)
+        => fits ? ConstraintProof.Proven : failure.Kind == ComparisonFailureKind.None ? ConstraintProof.Unknown : ConstraintProof.Refuted;
+
     // R7-C2e2 e2-5b (SPEC 8.6.3, 8.3.1): a judgment's verdict as its reader reads it against the held sink: Unknown when a relation the
-    // judgment read held a pair since `mark` (heldPairs grew: the verdict may rest on a part no evidence decides yet), else `verdict`.
+    // judgment read held a side since `mark` (heldPairs grew: the verdict may rest on a part no evidence decides yet), else `verdict`.
     private ConstraintProof RestsOnHeld(int mark, ConstraintProof verdict) => this.heldPairs != mark ? ConstraintProof.Unknown : verdict;
 
     // The required signature an implementation's is compared against (CompatibleResult): the required one, its result replaced.

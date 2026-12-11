@@ -33,4 +33,10 @@ public class AssociatedSelfFormationTest
     [InlineData("contract C\n    associate Item for ref/i32 during static")]
     public void FormationTypeNeedsAnUnfixedFamily(string source)
         => Assert.False(MinimalEmissionTest.Analyze(source).Binding.Result.IsComplete);
+
+    // SPEC 8.5.4, 23.1.2 (R7-E5 c2-decl, twin f1r): a requirement that fixes its Type takes no formation Type; no other check judges it, so
+    // the formation check's record is its own, one InvalidAssociatedType_Kd at the requirement.
+    [Fact]
+    public void AFixedRequirementsFormationTypeIsItsOwnRecord()
+        => Assert.Equal("1*InvalidAssociatedType_Kd", DiagnosticCorpus.RecordProfile("contract C\n    associate Item(a) is i32 for ref/i32 during a\n"));
 }

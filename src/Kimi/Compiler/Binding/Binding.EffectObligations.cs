@@ -176,7 +176,7 @@ public sealed partial class Binding
 
         var premises = this.EffectPremises(this.ConstraintScope(use.Use).Function is { } function ? HirTables.Symbol(function) : null);
         var answer = this.AvailableCallableEffects(type, use.Signature, use.Receiver, premises);
-        if (answer == ConstraintProof.Unknown && !this.RefusalRecorded(premises, BindingFailure.AnalysisLimit))
+        if (answer == ConstraintProof.Unknown && this.RecordedRefusal(premises, BindingFailure.AnalysisLimit) is null)
         {
             throw new InvalidOperationException($"The bound of `{type}` at a selected use was refused over cut rows with no refusal recorded in the run (InternalInvariant; SPEC 8.3.3).");
         }

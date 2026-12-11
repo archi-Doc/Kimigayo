@@ -57,7 +57,7 @@ public sealed partial class Binding
         (plan.Value, plan.Error) = (operand.Components[0], option ? null : operand.Components[1]);
         plan.Target = TransferTarget(attempt);
         HirTables.WriteTryPlan(attempt, plan);
-        this.CheckFailurePath(attempt, plan);
+        this.CheckFailurePath(attempt, plan, scope);
         return Complete(attempt, plan.Value);
     }
 
@@ -66,7 +66,7 @@ public sealed partial class Binding
     // Target (ResultTypeOf), never the expectation on the try. Without one it rests on a failed written result (RestsOnSupplier: no
     // record), and in an anonymous function whose result is still inferred it has no expected Type, as a written Case return, and fails.
     // The error fits F by ordinary rules (CheckErrorFit). Each record is beside the try: the normal value depends on the operand alone.
-    private void CheckFailurePath(TryKoto attempt, TryPlan plan)
+    private void CheckFailurePath(TryKoto attempt, TryPlan plan, BindingScope scope)
     {
         (plan.FailureType, plan.ErrorFit) = (null, default); // A reused plan keeps no earlier binding's failure path.
         if (plan.Target is not { } target)
@@ -75,7 +75,7 @@ public sealed partial class Binding
         }
 
         this.resultContexts.TryGetValue(target, out var targetResult);
-        var result = this.ResultTypeOf(target, targetResult);
+        var result = this.ResultTypeOf(target, targetResult, scope);
         if (result is null)
         {
             if (!RestsOnSupplier(result, (target as FunctionKoto)?.ReturnType))
@@ -112,14 +112,21 @@ public sealed partial class Binding
         }
 
         plan.ErrorFit = new(HirAcquire.Move, HirAdaptation.Erasure);
-        if (this.ErasesToFunction(attempt, error, expected))
+        if (this.ErasesToFunction(attempt, error, expected, out var failure))
         {
             plan.FailureType = result;
         }
         else if (plan.ErrorFit.Adaptation == HirAdaptation.Erasure)
         {
             plan.ErrorFit = default;
-            this.RecordTry(attempt, error, expected, TryCheck.ErrorFit);
+            if (this.RestedFit(attempt, expected, failure) is { } rest)
+            {
+                this.RecordRead(attempt, rest); // The fit read a limited input: the failure path rests on its record, beside the try.
+            }
+            else
+            {
+                this.RecordTry(attempt, error, expected, TryCheck.ErrorFit);
+            }
         }
     }
 
