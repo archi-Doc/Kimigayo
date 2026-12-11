@@ -470,17 +470,146 @@ public sealed partial class Binding
         // publishes, read in turn there to the body's fixed Origins: a meet the part's Type images through a `let` region holds that
         // region, whose value names the body's, tw-meet-arg; a per-call input of the literal the meet names reads as no bound, since each
         // slot meets it again per call, tw-c3-leak; DECISIONS R7-M265): each key holds `named` and the meet, so each slot reads that value
-        // in every case that has it, whatever `named`'s values at other places of `root`.
+        // in every case that has it, whatever `named`'s values at other places of `root`. Elsewhere at such a place the region is read at
+        // its place (OneOrigin): `named` with the region at the place's one Origin, or the located limit where it has none (RegionLimit;
+        // DECISIONS R7-M251, R7-M<L>).
         BoundOrigin At(BoundType part, int? argument, BoundOrigin named)
         {
             var resolved = Resolve(named);
             if (this.Rests(resolved) || FirstRegion(named) is not { } region
-                || OriginPosition.Find(this.PositionOf(root, region).Positions, part, argument) is not { CommonMeet: { } common } position)
+                || OriginPosition.Find(this.PositionOf(root, region).Positions, part, argument) is not { } place)
             {
                 return resolved;
             }
 
-            return this.PositionValue(common, position.Position.Every, body) is ({ } exact, true, _) ? exact : resolved;
+            if (place.CommonMeet is { } common && this.PositionValue(common, place.Position.Every, body) is ({ } exact, true, _))
+            {
+                return exact;
+            }
+
+            return OneOrigin(region, place.Position) is { } one ? With(named, region, one) : this.RegionLimit(region);
+        }
+
+        // `named` with `region` read as `one` (OneOrigin's), each other operand as Resolve reads it: Resolve(named) where `one` is the fold.
+        BoundOrigin With(BoundOrigin named, BoundOrigin region, BoundOrigin one)
+        {
+            if (named.Kind != OriginKind.Intersection)
+            {
+                return one;
+            }
+
+            var value = BoundOrigin.Static;
+            for (var i = 0; i < named.Operands.Count; i++)
+            {
+                value = this.Meet(value, ReferenceEquals(named.Operands[i], region) ? one : Resolve(named.Operands[i]));
+            }
+
+            return value;
+        }
+
+        // SPEC 15.8.2, 8.15.2 (DECISIONS R7-M251, R7-M<L>; K's (L) within the owner's O-656 (A) and O-669 (a), and the owner's O-676 (b);
+        // PLAN G1819): `region`'s one Origin at a place (`place`: its whole group and each meet's, OriginPosition), PositionValue's reading
+        // of one group lifted to the place's groups. A group Exact there (PositionValue) is served by an Origin X where its key with X for
+        // the region, its other operands read in turn at each of its weakest cases as ValueAt reads them, is its exact value there (Same,
+        // SameAt); a whole group that Differs is served by none (R7-M251's Differs fact at the place, tw-cm). The candidates are Resolve's
+        // fold, then each Exact group's value (no third Origin is searched for, as in PositionValue). The fold stays where it serves, or
+        // where a comparison is over an unresolved value (dev's reading). Where it is shown to fail and every group at the place is Exact,
+        // the first candidate not shown to fail decides: itself where it serves, so each slot there reads its group's value in every case
+        // that has it (tw-p-n1), the fold where a comparison is unresolved. Null, the located limit (At), where every candidate fails, or
+        // where a group there is not Exact (a covariant one, no answer, or one that Differs; O-676 (b), tw-pk-covwhole): the place has no
+        // single Origin across the cases. Proof premise: a slot's published key is KeyAt's image where each other operand is published no
+        // longer than its ValueAt at the case: a fixed atom, a literal's per-call input (met again per call), and a second region of the
+        // body (`(r and r2)`), which At publishes at its own place as its fold (below every case's value), its own X or the common meet's
+        // value (tw-p-r2key); two whole groups at incomparable cases (two binders) are not covered by this, and no program has them.
+        BoundOrigin? OneOrigin(BoundOrigin region, RegionPosition place)
+        {
+            var fold = Resolve(region);
+            if (this.Rests(fold) || Serves(fold) is not false)
+            {
+                return fold;
+            }
+
+            var everyExact = (place.At == OriginVariance.Unused && place.Pairs == default) || Exact(region, place) is not null;
+            for (var meet = place.Meets; everyExact && meet is not null; meet = meet.Next)
+            {
+                everyExact = Exact(meet.Meet, meet.Position) is not null;
+            }
+
+            if (!everyExact)
+            {
+                return null;
+            }
+
+            if (Decides(Exact(region, place)) is { } whole)
+            {
+                return whole;
+            }
+
+            for (var meet = place.Meets; meet is not null; meet = meet.Next)
+            {
+                if (Decides(Exact(meet.Meet, meet.Position)) is { } value)
+                {
+                    return value;
+                }
+            }
+
+            return null;
+
+            BoundOrigin? Decides(BoundOrigin? x) => x is null ? null : Serves(x) switch { false => null, true => x, _ => fold };
+
+            bool? Serves(BoundOrigin x)
+            {
+                var serves = Exact(region, place) is { } own ? Same(x, region, own, place.Pairs) : !this.PositionValue(region, place, body).Differs;
+                for (var meet = place.Meets; serves is not false && meet is not null; meet = meet.Next)
+                {
+                    if (Exact(meet.Meet, meet.Position) is { } value)
+                    {
+                        serves &= Same(x, meet.Meet, value, meet.Position.Pairs);
+                    }
+                }
+
+                return serves;
+            }
+
+            BoundOrigin? Exact(BoundOrigin key, RegionPosition group) => this.PositionValue(key, group, body) is ({ } value, true, _) ? value : null;
+
+            // Whether `key` with `x` for the region is `value` at each weakest case of its group (`pairs`; SameAt's three values joined).
+            bool? Same(BoundOrigin x, BoundOrigin key, BoundOrigin value, PairOccurrences pairs)
+            {
+                var (bits, zero) = this.WeakestCases(pairs, body);
+                var same = zero ? In(0) : true;
+                for (var rest = bits; same is not false && rest != 0; rest &= rest - 1)
+                {
+                    same &= In(rest & (~rest + 1));
+                }
+
+                return same;
+
+                bool? In(ulong borrows) => KeyAt(key, x, borrows) is { } image ? this.SameAt(image, value, region.Binder!, borrows) : null;
+            }
+
+            // `key` with `x` for the region in the case whose borrows are `borrows`, each other operand read in turn there (ValueAt, as an
+            // Exact value reads it: a per-call input of a returned literal as `static`, tw-l-ownw-v); null where one has no value there.
+            BoundOrigin? KeyAt(BoundOrigin key, BoundOrigin x, ulong borrows)
+            {
+                if (ReferenceEquals(key, region))
+                {
+                    return x;
+                }
+
+                var image = BoundOrigin.Static;
+                for (var i = 0; i < key.Operands.Count; i++)
+                {
+                    if ((ReferenceEquals(key.Operands[i], region) ? x : this.ValueAt(key.Operands[i], borrows, body)) is not { } operand)
+                    {
+                        return null;
+                    }
+
+                    image = this.Meet(image, operand);
+                }
+
+                return image;
+            }
         }
 
         // The first region of the body `origin` names, itself or a meet's first such operand (whose walk holds the meet's positions,
@@ -552,10 +681,12 @@ public sealed partial class Binding
         // part's Origin holds all its keys (tw-meet-2case, two such meets in one signature; one meet is read at its place, At). A region's
         // one published Origin also serves its whole group and each meet group: where such a meet records nothing, ResolveAt publishes the
         // region at its whole group's exact value at another weakest case, which the meet reads in the cases where that premise does not
-        // hold (tw-meet-prem-w). Both are PLAN G1801 (14)'s kept class-1 parts. Judged is whether the meet is read case by case there
-        // (Exact or Differs); a meet left to dev's reading (a covariant one, Many, no answer) is not, and a region in one reads as an
-        // operand at every occurrence (OperandAt over Every, dev's reading), since its one published Origin also serves that meet: its
-        // whole group's exact value would be its value there in cases its whole occurrences never read (tw-m-covx).
+        // hold (tw-meet-prem-w). At's OneOrigin makes such a place the located limit where no one Origin serves its groups or a group there
+        // is not Exact, and publishes a group's value where one serves and every group there is Exact (R7-M<L>, O-676 (b); PLAN G1819).
+        // Judged is whether the meet is read case by case there (Exact or Differs); a meet left to dev's reading (a covariant one, Many, no
+        // answer) is not, and a region in one reads as an operand at every occurrence (OperandAt over Every, dev's reading), since its one
+        // published Origin also serves that meet: its whole group's exact value would be its value there in cases its whole occurrences
+        // never read (tw-m-covx).
         (BoundOrigin? Limit, bool Judged) MeetAt(BoundOrigin origin, MeetPosition meet)
         {
             var (_, exact, differs) = this.PositionValue(meet.Meet, meet.Position, body);

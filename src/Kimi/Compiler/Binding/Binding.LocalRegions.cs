@@ -540,11 +540,9 @@ public sealed partial class Binding
                     var all = true;
                     for (var j = 0; all && j < weakest; j++)
                     {
-                        if (!ReferenceEquals(values[i], values[j]))
-                        {
-                            unresolved |= this.Unresolved(values[i]) || this.Unresolved(values[j]);
-                            all = !unresolved && this.SameIn(values[i], values[j], Binder(), Case(j));
-                        }
+                        var same = this.SameAt(values[i], values[j], Binder(), Case(j));
+                        unresolved |= same is null;
+                        all = !unresolved && same is true;
                     }
 
                     if (all)
@@ -964,6 +962,12 @@ public sealed partial class Binding
     // region bound), or an Unbound atom resting on a failure (Rests: a check over it is that failure's dependent, SPEC 23.1.2). Such a
     // comparison keeps dev's reading, so the limit fires only where values over fixed atoms are not shown one Origin.
     private bool Unresolved(BoundOrigin value) => HasLocalRegion(value) || this.Rests(value);
+
+    // Whether `a` and `b` are one Origin in the case whose borrows are `borrows`: identity, else SameIn over fixed atoms, null where either
+    // is not over fixed atoms (Unresolved). PositionValue's comparison of two weakest values, and LocalRegions.Types' OneOrigin's of a
+    // key's image with a group's exact value (DECISIONS R7-M<L>).
+    private bool? SameAt(BoundOrigin a, BoundOrigin b, Koto binder, ulong borrows)
+        => ReferenceEquals(a, b) ? true : this.Unresolved(a) || this.Unresolved(b) ? null : this.SameIn(a, b, binder, borrows);
 
     // SPEC 15.3.6, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (11)): `origin` in the case whose borrows are `borrows` and no other binder's
     // (PositionValue's weakest case), each region of `body` it names read in turn there (SPEC 15.3.6: a bound that is another variable
@@ -1972,7 +1976,8 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1, 15.3.6 (PLAN G1584 P1; DECISIONS R4-M118, R7-M251): a region published at one Origin where none is exact in every case (a
-    // `let` region whose case-free ends differ, PublishWaiting; a Closure's published slot whose values provably differ, ResolveAt):
+    // `let` region whose case-free ends differ, PublishWaiting; a Closure's published slot whose values provably differ, ResolveAt, or
+    // whose place has no single Origin for its groups, LocalRegions.Types' At, DECISIONS R7-M<L>):
     // the located Unsupported_Kd at its binder (a local's or a parameter's declaration, or the call forming an open region), recorded once
     // (Fail keeps a node's first failure), and the region's Unbound image, which rests on that failure (UnboundCause), so a published
     // position over it is the Closure's call result atom (ClosureResults' PublishedOrigin) and no relation read through it is reported
