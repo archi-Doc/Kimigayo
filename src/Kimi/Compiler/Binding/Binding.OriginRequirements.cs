@@ -12,6 +12,13 @@ public sealed partial class Binding
     private readonly Queue<OriginRequirementWork> originRequirementQueue = new();
 
     private readonly List<ProblemFact> slotCaseFacts = []; // RecordFailingCase's facts, a kept scratch, so a warm rebind allocates none.
+
+    // SPEC 15.3.5 stored projections, 8.2.3 (G1466 part 2 I2; B1 §1.4): the evaluation's rows in progress, a stack of (projection, scope)
+    // (RowUse: a row met again reads none, the text's least uses; a stack past ProjectionBound is Open), and per in-progress depth a kept
+    // scratch schema whose one Origin parameter is the Origin a case-1 Type's use is measured for (TypeUse). A depth's scratch is read
+    // only at its depth, so an inner row's walk never clears an outer scratch whose rows are still read; both keep their capacity.
+    private readonly List<(BoundType Projection, BindingScope Scope)> rowsInProgress = new();
+    private readonly List<(OriginParameter[] Slot, DeclarationSchema Schema)> rowSchemas = new();
     private uint originRequirementPass;
     private uint originRequirementConsumer;
 
@@ -25,13 +32,26 @@ public sealed partial class Binding
     // its declaration's admitted cases, for the judgment at `site` in its judging `scope`. The readers' one ladder: a decided Strongest
     // failing the reader's row is its Language record; else Rest, no record (SPEC 23.1.2); else Open, the located Unsupported_Kd at the
     // reader's site; else none. The unconditional part joined with the binders' selected cases (a slot without binders reads its
-    // unconditional part at once); the stored-projection rows, which read `scope` and `site` and give Rest and Open, are part 2's I2, so
-    // until then Rest is none and Open false.
+    // unconditional part at once) and with each stored-projection row's use of the slot's argument (RowsAt), which reads `scope` and
+    // `site` and gives Rest and Open. The argument is the instance's, as written (Q1-A (c)); one the reader is completing is the Unbound
+    // atom no premise names (C4); with no instance, the slot's own Origin.
     internal SlotRange RequirementAt(OriginParameter slot, BoundType? instance, BindingScope scope, QuerySite site)
     {
-        var (weakest, strongest) = slot.Requirement.Binders.IsEmpty ? (slot.Requirement.Unconditional, slot.Requirement.Unconditional)
-            : this.RequirementOf(slot.Requirement, ListingSchema(slot, instance), instance);
-        return new(weakest, strongest, null, false);
+        var requirement = slot.Requirement;
+        var (weakest, strongest) = requirement.Binders.IsEmpty ? (requirement.Unconditional, requirement.Unconditional)
+            : this.RequirementOf(requirement, ListingSchema(slot, instance), instance);
+        var range = new SlotRange(weakest, strongest, null, false);
+        if (requirement.Projections.IsEmpty)
+        {
+            return range;
+        }
+
+        var schema = ListingSchema(slot, instance);
+        var index = SlotIndex(schema, slot);
+        var x = instance is null ? slot.Origin
+            : index < instance.OriginArguments.Count ? instance.OriginArguments[index]
+            : this.OriginAtom(site.Node ?? throw new InvalidOperationException("A completing reader names its node (InternalInvariant; G1466 part 2)."), OriginKind.Unbound, index);
+        return this.RowsAt(range, schema, requirement.Projections, instance, x, scope, site);
     }
 
     // The schema whose pair slots a slot's binders number (SlotRequirement): the one listing it, its declaring schema for its own slot and
@@ -97,6 +117,135 @@ public sealed partial class Binding
     private static LoanRequirement Max(LoanRequirement a, LoanRequirement b) => a < b ? b : a;
 
     private static LoanRequirement Min(LoanRequirement a, LoanRequirement b) => a < b ? a : b;
+
+    // A slot's index in the schema listing it (ListingSchema); -1 where it lists none.
+    private static int SlotIndex(DeclarationSchema schema, OriginParameter slot)
+    {
+        var index = schema.Origins.Count - 1;
+        while (index >= 0 && !ReferenceEquals(schema.Origins[index], slot))
+        {
+            index--;
+        }
+
+        return index;
+    }
+
+    // `range` joined componentwise with the use each row of `rows` (ordinals of `schema`'s StoredProjections) makes of `x` (B1 §1.4, Reading
+    // a row): the row's projection with `instance`'s Type and Origin arguments substituted, each Origin as written (with no instance, the
+    // declaration's own formals), read in `scope` (RowUse).
+    private SlotRange RowsAt(SlotRange range, DeclarationSchema schema, OrdinalSet rows, BoundType? instance, BoundOrigin x, BindingScope scope, QuerySite site)
+    {
+        for (var row = rows.Next(0); row >= 0; row = rows.Next(row + 1))
+        {
+            var projection = schema.StoredProjections[row].Projection;
+            var read = projection is null || instance is null ? projection
+                : this.StoredType(projection, instance) ?? throw new InvalidOperationException("A stored projection substitutes under its declaration's instance (InternalInvariant; G1466 part 2).");
+            var use = this.RowUse(read, x, scope, site);
+            range = new(Max(range.Weakest, use.Weakest), Max(range.Strongest, use.Strongest), range.Rest ?? use.Rest, range.Open || use.Open);
+        }
+
+        return range;
+    }
+
+    // The use a row's projection, read in `scope`, makes of `x` (SPEC 15.3.5's three cases; B1 §1.4, §1.8 with F's D-a): the cut (no
+    // projection) and a stack past ProjectionBound are Open; a rested projection rests on its record (R7-M275); a projection in
+    // progress in `scope`, its Origin arguments aside, reads none; else ProjectionReading's outcome: a Type, case 1 (TypeUse); Failed,
+    // Rest on its record; Undecided, Open; no Type (`Pending` never read), the case-2 query (TypeIdentity.ClassOmits): true none (case
+    // 2), false `uniq` in some case (case 3), and a class not One (Limit, Unsupported, Unproven, Cyclic, Conflict) Rest on the premise
+    // error RecordIdentityPremiseError records for the scope (every state has a record, H6).
+    private SlotRange RowUse(BoundType? projection, BoundOrigin x, BindingScope scope, QuerySite site)
+    {
+        if (projection is null || this.rowsInProgress.Count >= ProjectionBound)
+        {
+            return new(LoanRequirement.None, LoanRequirement.None, null, true);
+        }
+
+        if (projection.Kind == BoundTypeKind.RestedProjection)
+        {
+            return new(LoanRequirement.None, LoanRequirement.None, projection.Rest, false);
+        }
+
+        foreach (var (held, heldScope) in this.rowsInProgress)
+        {
+            if (ReferenceEquals(heldScope, scope) && SameErased(held, projection))
+            {
+                return default;
+            }
+        }
+
+        this.rowsInProgress.Add((projection, scope));
+        try
+        {
+            var outcome = this.ProjectionReading(projection, scope, site);
+            if (outcome.Type is { } type)
+            {
+                return this.TypeUse(type, x, scope, site);
+            }
+
+            if (outcome.Failed)
+            {
+                return new(LoanRequirement.None, LoanRequirement.None, outcome.Rest ?? throw new InvalidOperationException("A Failed outcome rests on a record (InternalInvariant; R7-M233)."), false);
+            }
+
+            if (outcome.Undecided)
+            {
+                return new(LoanRequirement.None, LoanRequirement.None, null, true);
+            }
+
+            var omits = this.ClassOmits(projection, x, scope, out var state);
+            return state != IdentityClasses.One ? new(LoanRequirement.None, LoanRequirement.None, scope.Owner, false)
+                : new(LoanRequirement.None, omits ? LoanRequirement.None : LoanRequirement.Uniq, null, false);
+        }
+        finally
+        {
+            this.rowsInProgress.RemoveAt(this.rowsInProgress.Count - 1);
+        }
+
+        // The same projection, its Origin arguments aside (B1 §1.4's in-progress set): its kind, declaration and components (interned).
+        static bool SameErased(BoundType a, BoundType b)
+        {
+            if (a.Kind != b.Kind || !ReferenceEquals(a.Symbol, b.Symbol) || a.Components.Count != b.Components.Count)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < a.Components.Count; i++)
+            {
+                if (!ReferenceEquals(a.Components[i], b.Components[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    // Case 1 (SPEC 15.3.5, B1 §1.4): the use a Type makes of `x`, the requirement walk's one entry over it at Stored
+    // (AccumulateRequirements) into the current depth's kept scratch schema, whose one Origin parameter is `x`: its unconditional part (a
+    // scratch lists no pair binder, so ConditionalUse gives a pair layer's strongest class) joined with its own rows, judged again by this
+    // evaluation in `scope` (RowsAt, no instance).
+    private SlotRange TypeUse(BoundType type, BoundOrigin x, BindingScope scope, QuerySite site)
+    {
+        var depth = this.rowsInProgress.Count - 1;
+        if (depth == this.rowSchemas.Count)
+        {
+            var one = new OriginParameter[1];
+            this.rowSchemas.Add((one, new DeclarationSchema([], one)));
+        }
+
+        var (slots, schema) = this.rowSchemas[depth];
+        if (slots[0] is not { } slot || !ReferenceEquals(slot.Origin, x))
+        {
+            slots[0] = slot = new OriginParameter(x.Name, 0, x, default);
+        }
+
+        slot.ResetRequirement();
+        this.AccumulateRequirements(type, schema, 1);
+        var requirement = slot.Requirement;
+        var range = new SlotRange(requirement.Unconditional, requirement.Unconditional, null, false);
+        return requirement.Projections.IsEmpty ? range : this.RowsAt(range, schema, requirement.Projections, null, x, scope, site);
+    }
 
     // The call's scratch, emptied on every exit (PLAN G949 S1-e), so a Bind that throws leaves the next none: the active works and their
     // Dependents (the edges to their consumers, read only inside the call). Only an active work gains an edge (CollectRequirementEdges
@@ -470,12 +619,7 @@ public sealed partial class Binding
     private void RecordFailingCase(Koto node, OriginParameter slot, BoundType? instance, SlotRange range)
     {
         var schema = ListingSchema(slot, instance);
-        var index = schema.Origins.Count - 1;
-        while (index >= 0 && !ReferenceEquals(schema.Origins[index], slot))
-        {
-            index--;
-        }
-
+        var index = SlotIndex(schema, slot);
         if (index < 0)
         {
             this.Fail(node, BindingFailure.Internal); // Every caller reads the slot from the schema listing it.

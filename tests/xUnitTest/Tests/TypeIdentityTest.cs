@@ -262,7 +262,8 @@ public partial class TypeIdentityTest
     // Item` gives the family's class `J.Item`, which `b` does not occur in; with no identity premise (`J is LendingIterator`) a
     // projection is itself alone (`J is Owned` forms `uniq/J during b`, LentItem's formation); a premise error's class answers its
     // state, never a member. A family bound at a fixed Origin (`SFam`) lists `J.P(a)`, read at the projection's arguments as
-    // `J.P(static)` (the substitution), never as the formal listing.
+    // `J.P(static)` (the substitution), never as the formal listing. An application whose family's class is a premise error (`Item` is
+    // `i32` and `bool`, SPEC 8.2.3) is of no class of its own, and answers its family's state (G1466 part 2 I2, review-i1 N1).
     [Theory]
     [InlineData("J is Fam\n    J.(Fam).P(b) is i32", "J.(Fam).P(static)", "static", false, Binding.IdentityClasses.One, "")]
     [InlineData("J is Fam\n    J.(Fam).P(static) is i32", "J.(Fam).P(static)", "static", true, Binding.IdentityClasses.One, "")]
@@ -270,6 +271,7 @@ public partial class TypeIdentityTest
     [InlineData("J is LendingIterator\n    J is Owned", "J.(LendingIterator).LentItem(b)", "b", false, Binding.IdentityClasses.One, "")]
     [InlineData("J is Fam\n    J.(Fam).P(b) is i32\n    J.(Fam).P(b) is bool", "J.(Fam).P(b)", "b", false, Binding.IdentityClasses.Conflict, "InvalidConstraint_Kd")]
     [InlineData("J is SFam", "J.(Fam).P(static)", "static", false, Binding.IdentityClasses.One, "")]
+    [InlineData("J is Iterator\n    J is Owned\n    J.(Iterator).Item is i32\n    J.(Iterator).Item is bool", "J.(LendingIterator).LentItem(b)", "b", false, Binding.IdentityClasses.Conflict, "InvalidConstraint_Kd")]
     public void AProjectionsClassOmitsAnOriginWhereAMemberDoesNotNameIt(string premises, string projection, string origin, bool omits, byte state, string records)
     {
         var c = CompilationTestHelper.Parse($"contract Fam\n    associate P(a)\ncontract SFam: Fam\n    associate Fam.P(a) is ref/i32 during static\nfunc f<J>(y: {projection}, r: ref/i32 during b)\n    {premises}\n    return\n");

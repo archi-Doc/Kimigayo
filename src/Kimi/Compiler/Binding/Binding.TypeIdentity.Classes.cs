@@ -247,9 +247,25 @@ public sealed partial class Binding
         // unrentable premise environment.
         internal bool Failed(BoundType type) => this.FinalState(type) != One;
 
-        // The state of a Type's final class; One for a Type in no class or in a provisional one (read by Failed and ClassOmits).
+        // The state of a Type's final class; One for a Type in no class or in a provisional one (read by Failed).
         internal byte FinalState(BoundType type)
             => this.ClassOf(type) is var root && root >= 0 && !this.incompleteClass[root] ? this.state[root] : One;
+
+        // ClassOmits' state (G1466 part 2 I2; review-i1 N1, N2): FinalState's, else, where that is One, the state of its family entry's
+        // final class (FamilyRoot: an application whose family's class is not One is of no class, Applied). A class still waiting for its
+        // Origin declarations is provisional (One) before the Final pass; in it, the error RecordIdentityPremiseError records as
+        // Unsupported, which no program reaches (F's D-b): an InternalInvariant.
+        internal byte OmitState(BoundType type, bool final)
+        {
+            var own = State(this.ClassOf(type));
+            return own != One ? own : State(this.FamilyRoot(type));
+
+            byte State(int root)
+                => root < 0 || this.state[root] == One ? One
+                    : !this.incompleteClass[root] ? this.state[root]
+                    : final ? throw new InvalidOperationException("ClassOmits read an identity error class still waiting in the Final pass (InternalInvariant; G1466 part 2 N2).")
+                    : One;
+        }
 
         // The members of a Type's class in index order, appended to `into`, where the class is final and One (Same's condition: an
         // erroneous or provisional class fixes no form); nothing for a Type outside the classes (PLAN G823's key walk reads them).
