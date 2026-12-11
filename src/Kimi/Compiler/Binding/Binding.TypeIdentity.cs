@@ -137,9 +137,10 @@ public sealed partial class Binding
     // included; a raw layer states no Origin, SPEC 5.7): itself or a member of its final One class (IdentityClasses.Members), each with
     // the family's formal Origins replaced by the projection's arguments (Applied's substitution), read by membership, never by
     // ClassForm's representative, which declaration order picks. `state` is the state of its final class or its family entry's
-    // (IdentityClasses.OmitState): one not One answers it and false (its premise error has its record); with no identity premise, or a
-    // provisional class, the projection is identical with itself alone. Its one reader, OriginRequirements' evaluation, never runs inside
-    // a table build, so a re-entered build is an InternalInvariant (as HeadClasses').
+    // (IdentityClasses.OmitState): one not One answers it and false (its premise error has its record); a reading past the closure limit
+    // answers Limit when no member omits `origin`; with no identity premise, or a provisional class, the projection is identical with
+    // itself alone. Its one reader, OriginRequirements' evaluation, never runs inside a table build, so a re-entered build is an
+    // InternalInvariant (as HeadClasses').
     internal bool ClassOmits(BoundType projection, BoundOrigin origin, BindingScope scope, out byte state)
     {
         var classes = !HasTypeIdentity(scope) ? null
@@ -163,6 +164,13 @@ public sealed partial class Binding
                 {
                     return true;
                 }
+            }
+
+            // SPEC 8.3.3 Limits: "no member omits `origin`" read past the closure limit is a resource failure (ReadIdentityLimit records
+            // the refusal at the declaration that reaches it), never case 3; a member found stands.
+            if (this.ReadIdentityLimit(null, scope, classes))
+            {
+                state = IdentityClasses.Limit;
             }
 
             return false;

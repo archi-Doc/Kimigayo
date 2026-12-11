@@ -459,11 +459,13 @@ public class ComponentSummaryTest
             MinimalEmissionTest.Problems(destroyed));
     }
 
-    // Immutable after Bind and pooled: a warm rebind that solves the summaries again allocates nothing, a family's settled limit included.
+    // Immutable after Bind and pooled: a warm rebind that solves the summaries again allocates nothing, a family's settled limit included,
+    // and a stored projection's row read by case 1 (G1466 part 2 I2, review-i2 N5: probes/s4-i, its InvalidOriginBinding_Kd included).
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData("func f(a: Chain<i32>, b: Ping<i32>, c: Nest<i32>)\n    need(a@move)\n    need(b@move)\n    need(c@move)\nfunc g<U>(a: Fold<U>)\n    U is OHas\n    need(a@move)", true)]
     [InlineData("func f<U>(a: TreeNode<U>, b: Walk<U>)\n    U is OTree and Seq\n    need(a@move)\n    need(b@move)", false)]
+    [InlineData("struct Lent<I> {k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem(k)>\nstruct Cu\n    Self is LendingIterator\n    associate LendingIterator.LentItem(step) is uniq/i32 during step\n    let value: i32\n    public func next(self: uniq/Self during step) -> Option<Self.LentItem(step)> => .None\nfunc keep(x: Lent<Cu> during static) => ()", false)]
     public void AWarmRebindSolvesTheSummariesWithoutAllocating(string source, bool complete)
     {
         var c = CompilationTestHelper.ParseSuccess(Prelude + Need + source);

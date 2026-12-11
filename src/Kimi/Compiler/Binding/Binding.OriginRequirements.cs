@@ -46,30 +46,29 @@ public sealed partial class Binding
             return range;
         }
 
-        // The instance's Origin arguments as read: an argument the completion owner supplied at the reader's node (D4, completedArguments)
-        // is the Unbound atom of that node and ordinal, the atom a completing reader's missing argument is.
+        // The instance's Origin arguments as read: an argument the completion owner supplied at the reader's node (D4, completedArguments),
+        // or one still null, is the Unbound atom of that node and ordinal, the atom a completing reader's missing argument is.
         var schema = ListingSchema(slot, instance);
         var index = SlotIndex(schema, slot);
         Span<BoundOrigin> single = [BoundOrigin.Static];
         var arguments = instance is null ? default : OccurrenceOrigins(instance, single);
         var completed = instance is null || site.Node is null ? default : this.completedArguments.Of(site.Node);
-        var read = completed.IsEmpty ? null : this.originScratch.Rent(arguments.Length);
+        var read = instance is null || (completed.IsEmpty && !instance.OriginArguments.Contains(null!)) ? null
+            : this.originScratch.Rent(arguments.Length);
         try
         {
             if (read is not null)
             {
-                arguments.CopyTo(read);
-                for (var i = completed.Next(0); i >= 0 && i < arguments.Length; i = completed.Next(i + 1))
+                for (var i = 0; i < arguments.Length; i++)
                 {
-                    read[i] = this.OriginAtom(site.Node!, OriginKind.Unbound, i);
+                    read[i] = arguments[i] is null || completed.Next(i) == i ? this.OriginAtom(site.Node!, OriginKind.Unbound, i) : arguments[i];
                 }
 
                 arguments = read.AsSpan(0, arguments.Length);
             }
 
             var x = instance is null ? slot.Origin
-                : read is not null && index < arguments.Length ? arguments[index]
-                : index < instance.OriginArguments.Count ? instance.OriginArguments[index]
+                : index < arguments.Length ? arguments[index]
                 : this.OriginAtom(site.Node ?? throw new InvalidOperationException("A completing reader names its node (InternalInvariant; G1466 part 2)."), OriginKind.Unbound, index);
             return this.RowsAt(range, schema, requirement.Projections, instance, arguments, slot, x, scope, site);
         }
