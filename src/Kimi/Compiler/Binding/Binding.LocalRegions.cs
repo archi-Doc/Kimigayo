@@ -1547,13 +1547,13 @@ public sealed partial class Binding
     }
 
     // RS-F1a (PLAN G1904; SPEC 15.3.6, 8.15.2: "Variables connected by a cycle of `outlives` relations are equal and solved as one" in each
-    // Semantics case, on that case's own graph). Responsibility: the one membership test of the upper entries in a case (UpperEntries):
-    // two members of one outlives variable (OutlivesCycles, the cycles over every case's edges) are one variable in the case whose
-    // non-borrows are `cases` only where each reaches the other along the bounds between members present there, since every cycle of a
-    // case's graph lies in one set of the joined graph. Inputs: `region`, unvisited in the case, its variable and the case. Output:
-    // Tarjan's strongly connected sets from `region` over those bounds in caseMembers, each named by its first position in caseSets,
-    // so a case's partition grows by visits from other members within one request. Invariant: every bound present makes the set
-    // `variable`. Must not: be read by LowerEnds, NamesWaiting, C2, Bounded or the reading-cycle sets, which keep the joined
+    // Semantics case, on that case's own graph). Responsibility: the one membership test of the upper entries in a case (UpperEntries) and
+    // of UpperBounds' case variables: two members of one outlives variable (OutlivesCycles, the cycles over every case's edges) are one
+    // variable in the case whose non-borrows are `cases` only where each reaches the other along the bounds between members present there,
+    // since every cycle of a case's graph lies in one set of the joined graph. Inputs: `region`, unvisited in the case, its variable and
+    // the case. Output: Tarjan's strongly connected sets from `region` over those bounds in caseMembers, each named by its first position
+    // in caseSets, so a case's partition grows by visits from other members within one request. Invariant: every bound present makes the
+    // set `variable`. Must not: be read by LowerEnds, NamesWaiting, C2, Bounded or the reading-cycle sets, which keep the joined
     // membership; RS-4a's outlives variables per case replace it (its removal condition). Returns the low link.
     private int CaseMembers(BoundOrigin region, int variable, Koto? body, ulong cases)
     {
@@ -1594,8 +1594,9 @@ public sealed partial class Binding
     // one request (CaseMembers) and each case variable's meet is read once, in closing order (caseValues): an entry read in turn under a
     // Condition absent in the case stays absent (UpperEntries joins Conditions), one under a present Condition reads the other case
     // variable in the same case, which closed before it (Tarjan's order), so its present entries' meet is that variable's, and a set's
-    // present entries are the same for each of its members (nothing is published during a read; Meet is the union of its atoms). So it
-    // is UpperEntries' meet for each member at O(the variable's bounds) per read (the owner's O-715 point 1: linear).
+    // present entries are the same for each of its members (nothing is published during a read; Meet is the union of its atoms). So it is
+    // UpperEntries' meet for each member at O(the variable's bounds) per read (the owner's O-715 point 1: linear). RS-4a's outlives
+    // variables per case replace the per-case branch and caseValues (its removal condition).
     private int UpperBounds(int variable, Koto? body, ulong cases)
     {
         var (run, start) = (this.outlivesVariables[variable], this.upperValues.Count);
