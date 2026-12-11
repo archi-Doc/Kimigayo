@@ -67,9 +67,10 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6, 8.3.2 (G1141-B2 W1a): a direct root whose check recorded a part of its clause (a path's Invalid record, the limit record,
-    // the eligibility fold, whose verdict may be Refuted or Unknown beside them, R7-M286) fails the clause's own verdict: a later read of any path of the clause
-    // answers Error with that record as its evidence (CheckConformance's guard). An Error with no record at the clause (a failed
-    // declaration context or source state) is verified again at each read. An inherited path never writes: its clause is its base's.
+    // the eligibility fold, whose verdict may be Refuted or Unknown beside them, R7-M286) fails the clause's own verdict: a later read of
+    // any path of the clause answers Error with that record as its evidence (CheckConformance's guard). An Error with no record at the
+    // clause (a failed declaration context or source state) is verified again at each read. An inherited path never writes: its clause is
+    // its base's.
     private static void FailClause(BoundConformancePath conformance)
     {
         if (conformance.InheritedFrom is null && ReferenceEquals(conformance.RootPath, conformance))
@@ -607,10 +608,10 @@ public sealed partial class Binding
         // SPEC 8.6.1, 23.1.2 (O-639 (e) S1 C1): a check that recorded a part of its clause records, beside it, the parts that answered Refuted (an
         // intrinsic ancestor such as Copy, SPEC 8.7.1; a Contract clause or a specification, 8.5.1), each an independent failed requirement: the
         // clause's verdict record they would have had (RequireConstraint's Refuted arm: the one mapping and the constraint record's inputs), since the
-        // final run's guard reads the failed clause. Fact-less, so they are one
-        // record at the use, as that verdict record grouped them. A check that recorded nothing leaves them to its verdict, as before. The gate is a
-        // local patch (AGENTS), kept until R7-E5 rw-id's later step (rule W improvement (1)): the check records every failed part with its
-        // proposition, ungated, and the clause's verdict record is retired for conformance clauses.
+        // final run's guard reads the failed clause. Fact-less, so they are one record at the use, as that verdict record grouped them. A check
+        // that recorded nothing leaves them to its verdict, as before. The gate is a local patch (AGENTS), kept until R7-E5 rw-id's later step
+        // (rule W improvement (1)): the check records every failed part with its proposition, ungated, and the clause's verdict record is
+        // retired for conformance clauses.
         void RecordRefuted()
         {
             if (refuted)
