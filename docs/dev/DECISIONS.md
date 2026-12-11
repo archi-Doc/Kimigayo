@@ -30820,6 +30820,48 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     mark and its merge included (R7-M256 Owners), and FB is the Back's (C6). OriginPremiseClosure and
     CallOriginRelationTest's rows are shared. ConstructorTypeInferenceTest's fb row is the Back's.
 
+- **R7-M288 R7-I2 G1841 r3: at a call, each SPEC 4.3.1 place below a slot is evidenced by its parts' meet as Places publishes it (PLAN
+  G1841, G978, G858's `[n, m]`, `G1936`)** (2026-12-12; Back seat for Front (R7-I2 d2); F reviews and rules; Q-1160, D-1797; Major, an
+  acceptance mover both ways; designs `artifacts/units/r7-i2d2/` design-g1841-r3 (§2-§4, §9, §10), design-g1841; F's I2D2-34, -37, -38,
+  -42, -58; implementation review `review-impl-g1841r3.md`) SPEC 4.3.1 Places, 10.5.1 paragraph 2, 14.9.2 steps 2-3, 7.7.4, 23.1.2.
+  - **The rule.**
+    - `SlotSolution.InferParts` reads a Call position whose typed parts have no common Type (U1.6g (a); PositionKind publishes
+      PositionType's `typed`, threaded by `ref`, B1) through `InferAdaptedParts` where its pattern names a slot the candidate does not fix
+      (`NamesOpenSlot`, BU-294). No meet makes the candidate inapplicable (10.5.1 paragraph 2: `NoApplicableOverload_Kd` at the call). A
+      meet by structure alone gives G443's `OriginsAlone` (one located `Unsupported_Kd`). At a fixed pattern the fit still fits each part.
+    - The Typed row and that Call row share one body, which also walks the aggregate parts beside the typed parts at the value's expected
+      Type (T: a typed part's Type stands at the places below it, as an Aggregate position's `InferComposite`).
+    - The evidence walk meets a position's aggregate parts at 4.3.1's places (P: `EvidencePlaces`/`AddEvidencePlace` in Positions, over
+      Places' `AddPartsAt`, the walk R7-M267's FormPlaces forms; `PartsShape` reads through grouping parentheses). So an array's one
+      element place is evidence by its parts' meet, and `ha([u@ref, y])` is `ha<i32>`.
+  - **Kept:** U1.6g (a)'s classification and completion (the position still waits and is completed by the call at the selected
+    candidate's Type), BU-97's owner clause (g40-w1x and w1x_p stay `TypeMismatch_Kd` 5:18 and 5:19 on every head), and U1.6f's (I)
+    (the fit, the defaults and the shape evidence classify by index, `ChildPositions`).
+  - **Moves (Q13):** see the Q row, §4. Class 1 closed: five. Class 3 fixed: seven. Named narrowings: c2-pc and g41r3-jc, both to G443's
+    located `Unsupported_Kd`. Counted: g41r3-ja, g41r3-jbi, rv5b-ol, g41r3-fo2.
+  - **Amends:** R7-M221's call-evidence sentence (R7-M267 superseded its decider sentence and its default step).
+  - **Cites:** R7-M267 and R7-M268 (on dev).
+  - **Rejected:**
+    - (a) A new PartKind for "typed parts that do not meet": a vocabulary entry, and every reader of Call would need a row.
+    - (b) Re-running PositionType in InferParts: a consumer recomputing the owner's fact.
+    - (c) InferAdaptedParts at every Call position: a failed part's siblings would become evidence (rule W), and a position with no typed
+      part would read an empty meet as no meet.
+    - (d) Dropping the fixed test: two `ref/i32` of distinct Origins at a fixed `ref/i32 during a` would become `OriginsAlone`, a V
+      regression (g41r3-fr).
+    - (g) (r2) The Typed row leaves array literals unwalked: a form clause, and tw17-hai and tw17-gai (I) stay accepted (design-g1841
+      §9.3).
+    - (h) (r2) A place walk at the Typed row only: a second copy of the evidence walk; r01 and tw17-hm stay rejected while tw17-ha is
+      accepted.
+    - (i) (r2) Changing `IndexedChildren` / `AddIndexedChild`'s array row everywhere: it moves the fit, the rows, the shape evidence and
+      U1.6f's classification (the owner's (I)), which the meet does not need.
+    - (e) The call's evidence through FormPlaces: a formation has no candidate pattern to adapt at, and it records the root's conflict, so a
+      call's no-meet would become a Language record instead of an inapplicable candidate (10.5.1 paragraph 2).
+    - (f) EvidencePlaces in Places.cs: it chooses between Places' walk and Positions' per-index child positions and reads ExpectedChild,
+      Positions' table, so Positions owns it.
+    - A second `out` on PositionKind (S's first form): COMPILER_ARCHITECTURE :214 allows one per member. B1 threads `typed` by `ref`; no
+      bag struct and no second member.
+  - **Open (not this unit's):** g41r3-rpv (V, rejected on dev and every head) is PLAN G814-L's witness (F's I2D2-59 item 3).
+
 ## Tatara (adopted 2026-11-19)
 
 Entries of the [Tatara Implementation Plan](../archive/Changes/2026-11-19%20Tatara%20Implementation%20Plan.md) (the plan; its §2
