@@ -118,7 +118,7 @@ public sealed partial class DiagnosticOwner
         var source = path is null ? -1 : this.PathSource(path);
         var module = partition == DiagnosticPartition.Syntax ? this.UnattributedModule() : -1;
         var context = first is null ? note : second is null ? first.ToString() : string.Concat(first.ToString(), "\u001f", second.ToString());
-        var key = new DiagnosticKey(null, source, 0, -1, new(partition, 0), 0, context);
+        var key = new DiagnosticKey(default, source, 0, -1, new(partition, 0), 0, context);
         this.Record(partition, module, new(code, key, source, 0, -1, Capture(first), Capture(second), note, null, null), entry.Severity == DiagnosticSeverity.Error);
     }
 
@@ -575,7 +575,7 @@ public sealed partial class DiagnosticOwner
         for (var i = 0; i < facts.Count; i++)
         {
             var key = facts[i].Key;
-            if (key.Subject is null && key.Source == source && key.Start == range.Start && key.Length == range.Length && key.Requirement.Partition == DiagnosticPartition.Syntax &&
+            if (key.Subject == default && key.Source == source && key.Start == range.Start && key.Length == range.Length && key.Requirement.Partition == DiagnosticPartition.Syntax &&
                 (requirement is null || key.Requirement == requirement.Value) &&
                 DiagnosticEntries.TryGet(facts[i].Code, out var entry) && entry.Severity == DiagnosticSeverity.Error)
             {
@@ -818,8 +818,9 @@ public sealed partial class DiagnosticOwner
         return explained;
     }
 
-    // SPEC 23.1: source table order, then span (none first), then the problem's identity: subject, code, requirement,
-    // condition and context. Distinct problems with equal structural keys fault instead of using arrival order.
+    // SPEC 23.1: source table order, then span (none first), then the problem's identity: subject (SourceRef.Order, a location key
+    // first; DIAGNOSTICS rule 6), code, requirement, condition and context. Distinct problems with equal structural keys fault instead
+    // of using arrival order.
     private static int Compare(in DiagnosticFact left, in DiagnosticFact right)
     {
         var order = (left.Source < 0 ? int.MaxValue : left.Source).CompareTo(right.Source < 0 ? int.MaxValue : right.Source);
@@ -835,7 +836,7 @@ public sealed partial class DiagnosticOwner
 
         if (order == 0)
         {
-            order = left.Key.CompareSubject(right.Key);
+            order = SourceRef.Order(left.Key.Subject, right.Key.Subject);
         }
 
         if (order == 0)

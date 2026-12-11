@@ -176,9 +176,10 @@ public partial class KimiLibraryShapeTest
         }
 
         var requirement = new Kimi.Diagnostics.DiagnosticRequirement(Kimi.Diagnostics.DiagnosticPartition.Syntax, 0);
-        var fact = new Kimi.Diagnostics.DiagnosticFact(Kimi.DiagnosticCode.PrerequisiteUnavailable_Kd, new(null, 3, 1, 2, requirement), 3, 1, 2, null, null, null, null) with
+        var root = SourceRef.Written(freeze.Library.Kotonoha.RootKoto);
+        var fact = new Kimi.Diagnostics.DiagnosticFact(Kimi.DiagnosticCode.PrerequisiteUnavailable_Kd, new(default, 3, 1, 2, requirement), 3, 1, 2, null, null, null, null) with
         {
-            DerivedFrom = [new(null, 3, 4, 1, requirement), new(freeze.Library.Kotonoha.RootKoto, 3, 0, 9, requirement), Kimi.Diagnostics.DiagnosticKey.Unresolved],
+            DerivedFrom = [new(default, 3, 4, 1, requirement), new(root, 3, 0, 9, requirement), Kimi.Diagnostics.DiagnosticKey.Unresolved],
             Related = [new("r", 3, 5, 1, null), new("s", -1, 0, -1, null)],
             Repairs = [new(Kimi.Diagnostics.RepairKind.InsertToken, null, [new(3, 1, 0, ")"), new(3, 6, 0, ";")], Kimi.Diagnostics.RepairConditionSet.None)],
         };
@@ -188,14 +189,14 @@ public partial class KimiLibraryShapeTest
         Assert.Equal(-1, renumbered.DerivedFrom![2].Source);
         Assert.True(renumbered.DerivedFrom[2].IsUnresolved);
         Assert.Equal(-1, renumbered.Related![1].Source);
-        Assert.Equal(fact.DerivedFrom![1], renumbered.DerivedFrom[1]); // A subject key is its node: equal, its index moved.
+        Assert.Equal(fact.DerivedFrom![1], renumbered.DerivedFrom[1]); // A subject key is its node's reference: equal, its index moved.
 
-        var located = new Kimi.Diagnostics.DiagnosticFact(Kimi.DiagnosticCode.MissingSyntax_Kd, new(freeze.Library.Kotonoha.RootKoto, 5, 0, 9, requirement), 3, 1, 2, ")", null, null, null);
+        var located = new Kimi.Diagnostics.DiagnosticFact(Kimi.DiagnosticCode.MissingSyntax_Kd, new(root, 5, 0, 9, requirement), 3, 1, 2, ")", null, null, null);
         Assert.True(located.IsAboutOneDocument);
         var kept = located.WithSource(0);
         Assert.Equal(0, kept.Source);
         Assert.Equal(5, kept.Key.Source);
-        Assert.Same(located.Key.Subject, kept.Key.Subject);
+        Assert.Equal(root, kept.Key.Subject);
     }
 
     // Step 0's check (the Front's U2b C3 (i)): TakeSyntax refuses a record that holds another document's index in any of its fields, as the
@@ -214,12 +215,12 @@ public partial class KimiLibraryShapeTest
         var own = owner.DocumentSource(new SourceDocument("own.kimi", "func f() => ()\n"), index);
         var other = owner.DocumentSource(new SourceDocument("other.kimi", "func g() => ()\n"), index);
         var requirement = new Kimi.Diagnostics.DiagnosticRequirement(Kimi.Diagnostics.DiagnosticPartition.Syntax, 0);
-        var fact = new Kimi.Diagnostics.DiagnosticFact(Kimi.DiagnosticCode.MissingSyntax_Kd, new(null, own, 1, 1, requirement), own, 1, 1, ")", null, null, null);
+        var fact = new Kimi.Diagnostics.DiagnosticFact(Kimi.DiagnosticCode.MissingSyntax_Kd, new(default, own, 1, 1, requirement), own, 1, 1, ")", null, null, null);
         fact = field switch
         {
-            "key" => fact with { Key = new(null, other, 1, 1, requirement) },
-            "prerequisite" => fact with { Code = Kimi.DiagnosticCode.PrerequisiteUnavailable_Kd, DerivedFrom = [new(null, other, 2, 1, requirement)] },
-            "subject prerequisite" => fact with { Code = Kimi.DiagnosticCode.PrerequisiteUnavailable_Kd, DerivedFrom = [new(module.RootKoto, other, 2, 1, requirement)] },
+            "key" => fact with { Key = new(default, other, 1, 1, requirement) },
+            "prerequisite" => fact with { Code = Kimi.DiagnosticCode.PrerequisiteUnavailable_Kd, DerivedFrom = [new(default, other, 2, 1, requirement)] },
+            "subject prerequisite" => fact with { Code = Kimi.DiagnosticCode.PrerequisiteUnavailable_Kd, DerivedFrom = [new(new SourceRef(0, 1), other, 2, 1, requirement)] },
             "related" => fact with { Related = [new("r", other, 2, 1, null)] },
             _ => fact with { Repairs = [new(Kimi.Diagnostics.RepairKind.InsertToken, null, [new(other, 1, 0, ")")], Kimi.Diagnostics.RepairConditionSet.None)] },
         };
@@ -286,7 +287,7 @@ public partial class KimiLibraryShapeTest
         var module = Compilation.CreateForTest().Kotonoha;
         var (a, b) = (new SourceDocument("a.kimi", "func f( => ()\n"), new SourceDocument("b.kimi", "func g( => ()\n"));
         var requirement = new Kimi.Diagnostics.DiagnosticRequirement(Kimi.Diagnostics.DiagnosticPartition.Syntax, 0);
-        Kimi.Diagnostics.DiagnosticFact Fact(int source) => new(Kimi.DiagnosticCode.MissingSyntax_Kd, new(null, source, 7, 1, requirement), source, 7, 1, ")", null, null, null);
+        Kimi.Diagnostics.DiagnosticFact Fact(int source) => new(Kimi.DiagnosticCode.MissingSyntax_Kd, new(default, source, 7, 1, requirement), source, 7, 1, ")", null, null, null);
         var owner = new Kimi.Diagnostics.DiagnosticOwner();
         owner.DocumentSource(new SourceDocument("program.kimi", "func main() => ()\n"), owner.ModuleIndex(Compilation.CreateForTest().Kotonoha));
         owner.AddLibrary(module, new([Fact(5), Fact(3)], [b, a], []));
@@ -352,9 +353,10 @@ public partial class KimiLibraryShapeTest
         Assert.Equal(maps, documents.Select(lines.GetValue));
     }
 
-    // Every source index a fact holds, in the order WithSource names them (a subject primary key's excepted: its node is its identity).
+    // Every source index a fact holds, in the order WithSource names them (a subject primary key's excepted: its node's reference is its
+    // identity).
     private static int[] Indices(in Kimi.Diagnostics.DiagnosticFact fact)
-        => [.. new[] { fact.Source, fact.Key.Subject is null ? fact.Key.Source : -1 }
+        => [.. new[] { fact.Source, fact.Key.Subject == default ? fact.Key.Source : -1 }
             .Concat((fact.DerivedFrom ?? []).Select(static x => x.Source))
             .Concat((fact.Related ?? []).Select(static x => x.Source))
             .Concat((fact.Repairs ?? []).SelectMany(static x => x.Edits).Select(static x => x.Source))

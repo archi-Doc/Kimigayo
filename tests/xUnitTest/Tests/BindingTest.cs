@@ -827,7 +827,7 @@ public class BindingTest
         Assert.Same(cause, rest.GetType().GetProperty("Input", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(rest));
         Assert.Equal(0, HirTables.In(c.Library.Kotonoha.Syntax).Families.Prerequisites.Used);
         Assert.Empty(c.Library.Layer.Part.ForeignFailures);
-        Assert.Same(cause, Assert.Single(c.Binding.FailureCauses(node)!).Subject);
+        Assert.Same(cause, c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(node)!).Subject));
     }
 
     // R7-N5 E (C5's foreign row; B4's precedent): a declaration's duplicate group row is stored by the recorder's decision and listed in
