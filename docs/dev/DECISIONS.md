@@ -397,6 +397,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     changed) is not run when its run key (its two executables, the four sidecars, the run scripts and the deadline) equals its
     passed entry's executed within half of `-ReuseHours` (12 h); it is marked reused and keeps that execution's time, so every
     fixture still runs at least every 24 hours.
+  - Amended 2026-12-11 (O-709 (B); the owner in K's dialog, verbatim 「今後の規則の緩和 B」): `-ReuseHours` is 72 (the run key's half,
+    36). Reason: the first window after the 2026-12-10 PC move (W-519) rebuilt all 6,333 fixtures because the base's results were 45 h
+    old (14 fixtures a minute before the owner's Defender exclusion, about 42 after), holding every heavy run; the daily bound cost a
+    full rebuild after any pause longer than a day. Cost: machine drift the keys do not see can stay hidden up to three days.
 - **Q17 Open issues: one row per cause and a closing lane in each area** (2026-11-08, owner; [WORKFLOW](WORKFLOW.md) "Open issues";
   the Coordinator's proposal).
   - The owner (verbatim): 「PLANのOpen issuesは、1，2，3の対策で進めてください。」, to the Coordinator's three measures.

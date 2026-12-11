@@ -301,7 +301,7 @@ A window merges queued units onto dev, verifies them once and lands them togethe
   next window, in order of readiness.
 - **Run.** The Coordinator merges the units onto dev, builds the solution with warnings as errors and runs the heavy set once: the
   default Session with the diagnostic snapshot against the shared base and every native fixture (a fixture whose inputs match the
-  base's passed result within 24 hours is reused, VERIFICATION), the milestones, the CLI harnesses (`test-cli` only when the
+  base's passed result within 72 hours is reused, VERIFICATION), the milestones, the CLI harnesses (`test-cli` only when the
   window changes the command line's paths, DECISIONS Q24) and a semantic write. The
   window's opening line names each unit's expected moves; any other snapshot difference fails the window.
 - **Failure.** A failing unit leaves the window and the window runs again. When a failure names no unit, the units are split in
