@@ -90,6 +90,13 @@ public class ArrayAnnotationDiagnosticTest(ITestOutputHelper output)
     // failure its own record at the join (dev: LengthConflict at `q`; FixedArrayRequired at `d@move`).
     [InlineData(TypedJoin, "let r: [_ of _] = if c => p else => q", "TypeMismatch_Kd@2:23")]
     [InlineData(TypedJoin, "let r: [_ of _] = if c => d@move else => e@move", "ArrayAnnotationInference_Kd@2:23")]
+    // R7-I2 e2 r1.2 (review-proto-e2.md B2-B4): each written-length miss is its own record, at the root and below it (SPEC 12.3.1, 23.1.2);
+    // a failed written length is its place's cause; a fill's value stands under the written element (4.3.3).
+    [InlineData(Twin, "let m: [2 of [1 of _]] = [[1, 2], [3, 4]]", "TypeMismatch_Kd@2:31 TypeMismatch_Kd@2:39")] // rt1
+    [InlineData(Twin, "let m: [1 of [1 of _]] = [[1, 2], [3]]", "TypeMismatch_Kd@2:30 TypeMismatch_Kd@2:31")] // rt2
+    [InlineData(Twin, "let r: [1 of _] = if c => [1, 2] else => [3, 4]", "TypeMismatch_Kd@2:31 TypeMismatch_Kd@2:46")] // rt3
+    [InlineData(Twin, "let r: [_ of [1 of _]] = [2 of [1, 2]]", "TypeMismatch_Kd@2:36")] // rt5
+    [InlineData(Twin, "let r: [_ of [k of _]] = [[1], [2, 3]]", "UnresolvedBinding_Kd@2:19")] // rt11
     public void HoleTwinsKeepTheirRecords(string parameters, string declaration, string records)
     {
         var source = $"func f({parameters}) -> i64\n    {declaration}\n    return 0\n";

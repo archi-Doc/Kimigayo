@@ -92,7 +92,8 @@ public class ArrayAnnotationHoleTest
 
     // R7-I2 e2 (design-e2.md r1.0 §4.1, r1.1-3): the V twins (artifacts/units/r7-i2e/twins/e2-*): each hole reads its place in the
     // initializer's Type (SPEC 4.3.1), so the program is accepted with the local's Type. e2-v2 and e2-nv are class 3 fixed by e2 (e2-v2:
-    // the walk's TypeMismatch_Kd at `[3, 4]` goes with the walk, the root reads e1's fill row; e2-nv: Element at `_` before).
+    // the walk's TypeMismatch_Kd at `[3, 4]` goes with the walk, the root reads e1's fill row; e2-nv: Element at `_` before). rt4 and rt6
+    // are r1.2's (B4, B2).
     [Theory]
     [InlineData("let r: [_ of _] = [[1], [2, 3]]", "[2 of Array<i32>]")] // e2-v1
     [InlineData("let r: [_ of _] = [[2 of 1], [3, 4]]", "[2 of [2 of i32]]")] // e2-v2
@@ -104,9 +105,11 @@ public class ArrayAnnotationHoleTest
     [InlineData("let r: [_ of _] = [(return 1)]", "[1 of Never]")] // e2-nv
     [InlineData("let r: [_ of _] = if c => [1] else => [b]", "[1 of i32]")] // e2-j2
     [InlineData("let r: [_ of _] = [a@ref, a@ref]", "[2 of ref/i64]")] // e2-r1
+    [InlineData("let r: [_ of [_ of _]] = [2 of [1, 2]]", "[2 of [2 of i32]]")] // rt4 (r1.2 B4: a fill's value under the written element)
+    [InlineData("let r: [_ of [_ of _]] = [identity([2 of 1])]", "[1 of [2 of i32]]")] // rt6 (r1.2 B2: a level whose parts wait)
     public void HoleTwinsTakeTheirPlacesTypes(string declaration, string type)
     {
-        var source = "func zeros<T>() -> [3 of T]\n    T is PrimitiveInteger\n    return [3 of 0]\nfunc f(c: bool, a: i64, b: i32, n: ref/i32) -> i64\n    " + declaration + "\n    return 0\n";
+        var source = "func identity<T>(value: T) -> T\n    return value@move\nfunc zeros<T>() -> [3 of T]\n    T is PrimitiveInteger\n    return [3 of 0]\nfunc f(c: bool, a: i64, b: i32, n: ref/i32) -> i64\n    " + declaration + "\n    return 0\n";
         var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
         Assert.Empty(CompilationTestHelper.BindingErrors(c));
         var variable = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "r");
