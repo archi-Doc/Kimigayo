@@ -16,8 +16,8 @@ namespace Kimi.Compiler;
 //   RequireInputPremises'.
 // - Inputs: the trial's solution (SlotSolution.Prove), whose DeclaringType is a requirement candidate's Contract reference, or the
 //   selected call's plan (CallPlan's columns, DeclaringType among them); the scope whose premises apply.
-// - Outputs: the proof, combined as P < U < L < R < E; the selected call's obligation keeps its verdict's facts (the Unknown fact, the
-//   clause) for its record (RequireClauses).
+// - Outputs: the proof, combined as P < E < U < L < R in a conjunction; the selected call's obligation keeps its verdict's facts (the
+//   Unknown fact, the clause) for its record (RequireClauses).
 // - Invariants: the trial and the plan supply the same value and judge one conjunction, under the value's Contract reference (SPEC
 //   8.6.4), read through its Substitution's Declaring, a region the call fixed for its case limits at its value in each Semantics case
 //   (G944, CaseValue; at the trial CaseValues, a temporary structure until RS-4/RS-6, PLAN G1904; a column of a variable the call

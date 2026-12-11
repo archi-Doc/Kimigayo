@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 
 // The Constraint records of a clause list's proof (census #25; DECISIONS R4-M155, G351), a part of RequireConstraint's shared path.
 // - Responsibility: one record per node after its clause lists' proof, from the one clause fact (the first clause at the conjunction's
-//   combined verdict, E > R > L > U; ClauseFact): a Function Item reference's (RequireClauses), a selection's pending candidate's and an
+//   combined verdict, R > L > U > E; ClauseFact): a Function Item reference's (RequireClauses), a selection's pending candidate's and an
 //   overloaded reference's (FailClauseRecord); its publication (ReportClauseConstraint), naming the declaration that states the clause
 //   where the member does not (ForeignClauseOwner); the consumer's read of the fact a judgment left (TakeClauseFact); the publication of a
 //   record holding only its caller's proposition (ReportProposition); a record's rest on the cause its Error proof left (RestOnCause,

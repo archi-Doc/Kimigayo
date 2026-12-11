@@ -193,7 +193,7 @@ public sealed partial class Binding
     }
 
     // A failed candidate's explanation is its trial's clause fact (G351a; PLAN G352): the first clause at the trial's verdict
-    // (E > R > L > U), read where the trial left it and never proven again (AGENTS Diagnostics). None when the trial left no fact, as for
+    // (R > L > U > E), read where the trial left it and never proven again (AGENTS Diagnostics). None when the trial left no fact, as for
     // a candidate that failed before its Constraints were judged, or when the clause did not bind (its binding failure is its own record).
     private static ReferenceConstraintFailure? ClauseFailure(ClauseFact? fact, BindingSymbol? declaration)
         => fact is { Constraint: { } constraint } clause ? new(clause.Clause, constraint, clause.Outcome, declaration, clause.Conformance, clause.Cases) : null;

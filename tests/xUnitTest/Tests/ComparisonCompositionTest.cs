@@ -31,11 +31,14 @@ public class ComparisonCompositionTest
         Assert.Equal("left < right", source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
     }
 
+    // SPEC 8.3.2 (the owner's O-711 (A); PLAN G1928), 23.1.2: the composition is the leaves' conjunction, in which an invalid leaf's Error
+    // yields to a leaf Unknown or Refuted on its own, so bool's Refuted decides in any order and is the comparison's record, as in
+    // CompositeFailureKeepsTheDecisiveQueriedLeaf; before, the Error absorbed it (InvalidConstraint_Kd, no Reason; Q13, counted).
     [Theory]
     [InlineData("U, bool, Broken<i32>", 0, 1, 2)]
     [InlineData("Broken<i32>, U, bool", 1, 2, 0)]
     [InlineData("U, Broken<i32>, bool", 0, 2, 1)]
-    public void AnInvalidQueriedLeafDominatesUnknownAndRefuted(string elements, int unknown, int refuted, int invalid)
+    public void AnInvalidQueriedLeafYieldsToARefutedOne(string elements, int unknown, int refuted, int invalid)
     {
         var source = $$"""
             struct Broken<T>
@@ -53,14 +56,14 @@ public class ComparisonCompositionTest
         Assert.Equal(ConstraintProof.Unknown, compilation.Binding.ResolveConformance(tuple.Components[unknown], comparable, function, out _));
         Assert.Equal(ConstraintProof.Refuted, compilation.Binding.ResolveConformance(tuple.Components[refuted], comparable, function, out _));
         Assert.Equal(ConstraintProof.Error, compilation.Binding.ResolveConformance(tuple.Components[invalid], comparable, function, out _));
-        Assert.Equal(ConstraintProof.Error, compilation.Binding.ResolveConformance(tuple, comparable, function, out _));
+        Assert.Equal(ConstraintProof.Refuted, compilation.Binding.ResolveConformance(tuple, comparable, function, out _));
         var issue = Assert.Single(compilation.Binding.Issues, static x => x.Node is BinaryKoto { Akind: KotoKind.LessThan });
-        Assert.Equal(DiagnosticCode.InvalidConstraint_Kd, issue.Code);
+        Assert.Equal(DiagnosticCode.UnsatisfiedConstraint_Kd, issue.Code);
         compilation.Binding.ReportDiagnostics();
         var errors = compilation.Diagnostics.Finalize(rejected: true).Diagnostics;
         var error = Assert.Single(errors, x => x.Span is { } span && source.Substring(span.Start, span.Length) == "left < right");
-        Assert.Equal(nameof(DiagnosticCode.InvalidConstraint_Kd), error.Code);
-        Assert.Null(error.Reason);
+        Assert.Equal(nameof(DiagnosticCode.UnsatisfiedConstraint_Kd), error.Code);
+        Assert.Equal(["bool", "<", "bool is Comparable"], error.Reason!.Select(static x => x.Value));
     }
 
     // G308's native forms: say prints a bool; K's witnesses print their operands, e (equals) or c (compare) and the two values; pair builds
