@@ -30862,6 +30862,63 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       bag struct and no second member.
   - **Open (not this unit's):** g41r3-rpv (V, rejected on dev and every head) is PLAN G814-L's witness (F's I2D2-59 item 3).
 
+- **DECISIONS R7-M290** *A `let` row reading its upper bounds is published at its own cases' value or the located limit (PLAN G1882;
+  G1801 (7))* (Middle; Major, class 1 under rev 69; r5-case-g c4, design `artifacts/units/r5-case-g/design.md` r1.1, r1.2 and r1.3;
+  M's rulings 4 and 8-11; the owner's O-708 (a), 2026-12-11 18:5x 「r5-case-g c4（O-708） a」). SPEC 8.15.2, 15.3.5, 15.3.6, 15.4.4,
+  15.6.1, 15.6.5, 23.1.2. Amends G1584 P1.
+  - **Rule.**
+    - PublishWaiting publishes a `let` member whose row reads its upper bounds (LetValue) at its value at `common`. `common` is the
+      Conditions all its entries share, within the slot's own cases (SlotCases: its weakest cases in the local's written Type, read with
+      OccurrenceOf and WeakestCases as PositionValue reads them). Its entries are read at the case with every pair binder an owner
+      (UpperEntries), whose Conditions are exact in every case of the slot (RS-F1a), so `common`, the value and the proof read one
+      membership (F's c4 review C1; c4-split-o-i).
+    - The value is UpperBound's at `common`. It is published where AbsentAbove (OneValueAbove's one proof over EntriesInTurn's leaves)
+      proves each other entry, in its case, to outlive it.
+    - Otherwise the member takes the located limit (RegionLimit). So it does where no entry is at `common` (every entry conditional, or
+      the slot existing in a case below every entry's Condition), an Unresolved conditional entry included.
+    - The candidate is kept for no pair binder, a lower row (P1's LowerEnds comparison stands), no entry, entries sharing one Condition
+      present in every case the slot exists in, or an unresolved comparison at `common` (R2).
+  - **The limit and rule W.**
+    - The limit is made at publication, in Binding, and covers every case of the region. So R7-M269's constraint (1) holds vacuously:
+      no record comes from a case that is not limited, and every independent record is outside the limited region (q3c-i, q3c-two-i,
+      q3c2-i, i7-wf-show). A check that reads the region itself on a case's graph, with no image on its failing chain, keeps SPEC's record
+      (c4-split-o-i's `r`: y.s ≤ z.s ≤ q where s is ref, A5).
+    - A check that reads the limit's image rests on it: the fit and the inference through `HoldsResting`, A5 through R4-M118's
+      Dependent node (with PLAN G1920's image published as is), and `T is Owned` through StaticOrigin's leaf (PLAN G\<leaf\>). rlp and
+      the leaf land before this rule.
+  - **Reason.** These I programs were accepted:
+    - i7-wf, i7-wf-inv and i7-body (the `let` value `(a and o)` where SPEC gives `a` where s is owner) take the limit at `let y`;
+    - i7-body2 gets SPEC's UnprovenOriginRelation_Kd at `v` (y is published `a`);
+    - q3c-i, q3c-two-i and q3c2-i (RS-0a, r8 §9.0) take it at `let b`, with no record at `need` (r8 §12 Decision 0's cell).
+  - **Narrowing (O-678 (A)'s kind; K names them; removed by G1584 P2).** i7-wf-v, i7-body-v, i7-ret-v, q3c2-v, q3c-nouse-v,
+    q3c-two-nouse-v, c4rc-bind-v and c4rc-own-v. One Origin serves each today, and only a per-case `let` value keeps them.
+  - **Moves (Q13).**
+    - Counted: i7-wf-show (UnprovenOriginRelation_Kd@8 → the limit @5).
+    - Counted (an added record on a rejected I program, nothing lost; rulings 18, 20): c4rc-asg-i (the limit @7 beside its kept
+      MovedPlace_Kd@11), c4-split-o-i (the limit @10 beside SPEC's UnprovenOriginRelation_Kd@11), c4-split-i and c4-split-nt-i (the limit
+      @9 beside UnprovenOriginRelation_Kd@10).
+  - **Rejected.**
+    - Reading the `let` per case inside PositionValue: it leaves i7-body and i7-body2, and the region's bounds hold its published value.
+    - P1's upper-row limit at the all-borrow meet without the value at `common`: i7-body2 stays accepted.
+    - A second copy of the absent-entry proof in LetValue.
+    - The entries' AND alone (r1.1): q3c-i keeps the candidate.
+    - Passing the local's `declared` Type into FixDeclaredRegions: the written Type in HirTables names the same regions once
+      InferLocalOrigins has rewritten it.
+    - Arm 2 silent where every weakest case has an entry: it reads by occurrence where `T is Owned` reads by dependency, and a value
+      per weakest case is P2's.
+    - A gate on arm 2 where an Owned judgment reads the slot: a consumer gate.
+    - Landing with StaticOrigin's record beside the limit (O-708 (b)): a Language error on a valid program (c4rc-own-v).
+  - **Cost.**
+    - Per upper `let` member, one UpperEntries read of its variable (O(k·B) for a variable of k members of one local, the class of
+      InferLocalOrigins' per-slot OccurrenceVariance walk) in a pair-binder body.
+    - One UpperBound walk and one proof per conditional entry where one exists.
+    - One OccurrenceOf walk and one WeakestCases read per member whose entries all share a Condition above 0; none where an entry is
+      at 0.
+    - **New representation:** none. **Removal:** G1584 P2.
+  - **Open.** N1: SlotCases reads the slot by occurrence (R7-M265 Rule A), where an Owned judgment reads it by dependency (15.3.5,
+    15.2.3). So a nested slot under a pair layer could keep `q` and stay a class 1. No witness exists (c4n1-nest-i is inconclusive);
+    one gets its own PLAN row (r8 §11 rule 4).
+
 ## Tatara (adopted 2026-11-19)
 
 Entries of the [Tatara Implementation Plan](../archive/Changes/2026-11-19%20Tatara%20Implementation%20Plan.md) (the plan; its §2

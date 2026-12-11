@@ -376,6 +376,10 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1841 (Back):** at a slot inside a Tuple pattern, a typed part's Type standing at a whole's place is met without adaptation (4.3.1): tw-pq-i, g41-pb-i, tw-dec-i2, tw17-hai and tw17-gai are `NoApplicableOverload_Kd` at the call; tw-pq-v, g41-pb-v, g41-pqf-v, g41-yy-v, tw17-ha, tw17-ha-sw and tw17-ga stay accepted; closed by R7-M288 (Q-1160, D-1797).
 - **G978 (Front):** r01 (`ha([u@ref, y])`), r01p and r01pg are accepted (an array's element place is evidence by its parts' meet); closed by R7-M288 (Q-1160, D-1797).
 - **G1936 (Back):** at a call, a join's position whose typed parts have no common Type (U1.6g (a)) gave no evidence when the pattern names a slot; g41r3-jb and g41r3-jt are accepted, g41r3-ja and g41r3-jbi are `NoApplicableOverload_Kd` at the call; opened and closed by R7-M288 (Q-1160, D-1797).
+- **G1882 (Middle):** a `let` region whose row reads its upper bounds was published at one case-free candidate, so i7-wf, i7-wf-inv,
+  i7-body (I) and q3c-i, q3c-two-i, q3c2-i (I; RS-0a) were accepted and i7-body2 lacked its UnprovenOriginRelation_Kd; now the row is
+  published at the value its entries and slot's own cases share, else the located `Unsupported_Kd` at the `let` (DECISIONS R7-M290; the
+  owner's O-708 (a); eight V narrowings of O-678 (A)'s kind until G1584 P2). Closed by `c948b1d6f`.
 
 ## Retired audit records
 
