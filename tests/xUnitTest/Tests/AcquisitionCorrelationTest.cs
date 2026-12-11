@@ -19,6 +19,9 @@ public class AcquisitionCorrelationTest
     private const string Results = "func f<T>(value: T, code: i32) -> (T, i32) => (value@move, 0)\nfunc f<T>(value: T, name: string) -> (i64, T) => (0, value@move)\n";
     private const string Joins = "func g<T>(x: Option<T>, y: T, z: Option<i64>) -> i32 => 0\nfunc g<U>(x: Option<i64>, y: U, z: Option<bool>) -> i32 => 1\nfunc k(c: bool, v: i64, b: Option<bool>) -> i32\n";
     private const string Never = "func fail() -> Never => $abort(\"no value\")\n";
+    private const string Record = "func record<T>(value: T, code: i32) -> (T, i32) => (value@move, code)\nfunc record<T>(value: T, name: string) -> (i64, T) => (0, value@move)\n";
+    private const string Choice = Record + "func k(c: bool, x: i32) -> ()\n";
+    private const string Make = "func make<U>() -> U => $abort(\"no value\")\n";
     private const string Applied = "    return\nfunc g(v: i32) -> () => ()\n" + Body + "    let n: i32 = 42\n    h(n, 0, g)";
 
     [Theory]
@@ -44,10 +47,44 @@ public class AcquisitionCorrelationTest
     [InlineData("let item = Item.init(42, 0)")]
     [InlineData("let n: i64 = 42\nlet item = Item.init(n, 0)")]
     [InlineData("let item: Item<i64> = Item.init(42, 0)")]
+    [InlineData("let item = Item.init([1, 2], 0)")]
     public void SharedIndependentOrUnresolvedInputsEstablishTheContract(string use)
     {
         var c = MinimalEmissionTest.Analyze("struct Item<T>\n    public init(value: T, code: i32) => ()\n    public init(value: T, name: string) => ()\n" + use);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 7.4.4: at a bare slot a Tuple, array, fill or Dictionary literal, or a selection, `do` or `loop`, whose parts or sources
+    // other than Never are all literals or independently typable, is one evidence, whose Type need not be formed (SPEC's own example).
+    [Theory]
+    [InlineData(Record + "let entry = record([1, 2], 0)")]
+    [InlineData(Choice + "    let e = record((x, [1]), 0)")]
+    [InlineData(Choice + "    let e = record(if c => (x, [1]) else => (x, [2]), 0)")]
+    [InlineData(Choice + "    let e = record(if c => (x, 1) else => (x, 2), 0)")]
+    [InlineData(Choice + "    let e = record(if c => [1] else => [2], 0)")]
+    [InlineData(Choice + "    let e = record([2 of 1], 0)")]
+    [InlineData(Choice + "    let e = record([\"a\": 1], 0)")]
+    [InlineData(Choice + "    let e = record(do => [1, 2], 0)")]
+    [InlineData(Choice + "    let e = record(loop => exit [1, 2], 0)")]
+    [InlineData(Never + Choice + "    let e = record(if c => [1, 2] else => fail(), 0)")]
+    public void AWholeOfSuchPartsIsOneEvidenceAtABareSlot(string source)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 7.4.4, then 10.5.1 paragraph 2 and 10.8: the same such whole correlates the slot, and inference then decides: a selection of
+    // wholes with no common Type leaves no candidate applicable, and `[]` or a whole holding Never leaves T unbound.
+    [Theory]
+    [InlineData("NoApplicableOverload_Kd", Record + "func k(c: bool, x: i32, y: i64) -> ()\n    let e = record(if c => [x] else => [y], 0)")]
+    [InlineData("NoApplicableOverload_Kd", Record + "func k(c: bool, x: i32, y: i64) -> ()\n    let e = record(if c => x else => y, 0)")]
+    [InlineData("UnboundTypeArgument_Kd", Choice + "    let e = record([], 0)")]
+    [InlineData("UnboundTypeArgument_Kd", Never + Choice + "    let e = record([1, fail()], 0)")]
+    public void TheCorrelationHoldsAndInferenceDecides(string code, string source)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(code, Assert.Single(TestDiagnostics.Of(c)).Code);
     }
 
     [Theory]
@@ -67,7 +104,8 @@ public class AcquisitionCorrelationTest
     // correlation evidence: a Tuple element, a struct's Type argument, an Option payload, a generic structure, a method's and a
     // function's own slot, an expected result beside the argument, a ModeOnly pair's witness, a function reference, an anonymous
     // header's written Type (SPEC 10.5.4), a call signature (G512) and a literal argument's part, a Tuple's element or a Dictionary's
-    // value (SPEC 10.5.1; G980-5 acq-dict).
+    // value (SPEC 10.5.1; G980-5 acq-dict); an expected result that fills the slot beside a such whole, and a whole at a bare slot
+    // holding a part that is not such; and a part checked against the expected Type, alone or as a selection's source.
     [Theory]
     [InlineData(Tuple + Body + "    let x: (i32, i32) = (1, 2)\n    let c = C.init(x, 0)")]
     [InlineData(Pairs + Body + "    let c = C.init(P<i32, i32>.init(), 0)")]
@@ -84,6 +122,17 @@ public class AcquisitionCorrelationTest
     [InlineData("struct C<T>\n    public init(value: T, code: i32, w: Dictionary<string, (T, i32)>) => ()\n    public init(value: T, name: string, w: Dictionary<string, (i64, T)>) => ()\n" + Body + "    let n: i32 = 42\n    let p: (i32, i32) = (1, 2)\n    let c = C.init(n, 0, [\"k\": p])")]
     [InlineData("func identity<T>(value: T) -> T => value@move\n" + Results + Body + "    let r: (i32, i32) = f(identity(1), 0)")]
     [InlineData(Results + Body + "    let r: (i32, i32) = f(42, 0)")]
+    [InlineData(Choice + "    let r: ([2 of i32], i32) = record([2 of 1], 0)")]
+    [InlineData(Choice + "    let r: (Dictionary<string, i32>, i32) = record([\"a\": 1], 0)")]
+    [InlineData(Choice + "    let r: (Array<i32>, i32) = record(do => [1, 2], 0)")]
+    [InlineData(Choice + "    let r: (Array<i32>, i32) = record(loop => exit [1, 2], 0)")]
+    [InlineData(Never + Choice + "    let r: (Array<i32>, i32) = record(if c => [1, 2] else => fail(), 0)")]
+    [InlineData(Choice + "    let e = record([func [] (v: i32) => ()], 0)")]
+    [InlineData(Make + Choice + "    let e = record([x, make()], 0)")]
+    [InlineData("func identity<U>(value: U) -> U => value@move\n" + Choice + "    let e = record(identity(1), 0)")]
+    [InlineData(Make + Choice + "    let e = record(make(), 0)")]
+    [InlineData(Make + Choice + "    let e = record(if c => 1 else => make(), 0)")]
+    [InlineData(Make + Choice + "    let e = record(if c => make() else => 1, 0)")]
     public void EvidenceAlongAnotherPathIsNoCorrelation(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -115,17 +164,21 @@ public class AcquisitionCorrelationTest
     [InlineData(Joins + "    return g(if c => .None else => .None, v, b)")]
     [InlineData(Never + "struct C<T>\n    public init(value: (T, i32), code: i32, w: T) => ()\n    public init(value: ref/(i64, T), name: string, w: T) => ()\n" + Body + "    let n: i32 = 42\n    let c = C.init(fail(), 0, n)")]
     [InlineData(Never + Elements + Body + "    let n: i32 = 42\n    let c = C.init(n, 0, (fail(), 1))")]
+    [InlineData(Make + Choice + "    let e = record(if c => x else => make(), 0)")]
     public void WaitingAndNeverPartsGiveNoEvidence(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 23.1.2 (DECISIONS BU-78 site 3): a failed part makes its join's position wait, so it is no evidence and adds no record.
-    [Fact]
-    public void AFailedPartIsNoEvidence()
+    // SPEC 23.1.2 (DECISIONS BU-78 site 3): a failed part, as a join's source or alone at a bare slot, makes its position wait, so it
+    // is no evidence and adds no record.
+    [Theory]
+    [InlineData(Joins + "    return g(if c => undefinedName else => .None, v, b)")]
+    [InlineData(Choice + "    let e = record(undefinedName, 0)")]
+    public void AFailedPartIsNoEvidence(string source)
     {
-        var c = MinimalEmissionTest.Analyze(Joins + "    return g(if c => undefinedName else => .None, v, b)");
+        var c = MinimalEmissionTest.Analyze(source);
         c.Binding.ReportDiagnostics();
         Assert.Equal("UnresolvedBinding_Kd", Assert.Single(TestDiagnostics.Of(c)).Code);
     }
@@ -170,14 +223,17 @@ public class AcquisitionCorrelationTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
-    [Fact]
+    // A rejected correlation, and a whole that is such (SPEC 7.4.4's example), re-bind with no allocation.
+    [Theory]
     [Trait("Purpose", "Allocation")]
-    public void RejectedCorrelationReusesContractsAndFacts()
+    [InlineData(Crossed + "let c = C.init(x, 0)", false)]
+    [InlineData(Record + "let entry = record([1, 2], 0)", true)]
+    public void RejectedCorrelationReusesContractsAndFacts(string source, bool complete)
     {
-        var c = MinimalEmissionTest.Analyze(Crossed + "let c = C.init(x, 0)");
-        var rejected = true;
-        Assert.Equal(0, AllocationMeasurement.Measure(() => rejected &= !c.Bind().IsComplete));
-        Assert.True(rejected);
-        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingFailure.UnprovenAcquisitionCorrelation);
+        var c = MinimalEmissionTest.Analyze(source);
+        var same = true;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => same &= c.Bind().IsComplete == complete));
+        Assert.True(same);
+        Assert.Equal(!complete, c.Binding.Issues.Any(x => x.Failure == BindingFailure.UnprovenAcquisitionCorrelation));
     }
 }
