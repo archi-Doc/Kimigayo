@@ -120,13 +120,13 @@ Assert-Reuse 'reuse-failed' $records @('one.ll')
 # An entry older than -ReuseHours re-runs; a longer window reuses it.
 [IO.File]::WriteAllText((Join-Path $reuseFixtures 'two.stdout'), "日`n", $utf8)
 $expired = Read-NativeResults 'reuse-first'
-($expired.fixtures | Where-Object fixture -CEQ 'one.ll').verifiedAt = [DateTimeOffset]::UtcNow.AddHours(-25).ToString('o')
+($expired.fixtures | Where-Object fixture -CEQ 'one.ll').verifiedAt = [DateTimeOffset]::UtcNow.AddHours(-73).ToString('o')
 $expiredResults = Join-Path $work 'expired-results.json'
 $expired | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $expiredResults
 $records = Invoke-Case 'reuse-expired' (Join-Path $reuseFixtures '*.ll') 2 -expected $true -count 2 -deadline 30000 -reuse @{ ReuseResults = $expiredResults }
 Assert-Reuse 'reuse-expired' $records @('two.ll')
 $records = Invoke-Case 'reuse-hours' (Join-Path $reuseFixtures '*.ll') 2 -expected $true -count 2 -deadline 30000 `
-    -reuse @{ ReuseResults = $expiredResults; ReuseHours = 26 }
+    -reuse @{ ReuseResults = $expiredResults; ReuseHours = 74 }
 Assert-Reuse 'reuse-hours' $records @('one.ll', 'two.ll')
 # Another environment (here the deadline) re-runs everything.
 $records = Invoke-Case 'reuse-environment' (Join-Path $reuseFixtures '*.ll') 2 -expected $true -count 2 -deadline 29999 -reuse @{ ReuseResults = $firstResults }
@@ -164,14 +164,14 @@ New-Fixture $reuseFixtures 'two'
 # An entry executed more than -ReuseHours ago (one) or failed (two) is no candidate: both run.
 $records = Invoke-Case 'reuse-runs-stale' (Join-Path $reuseFixtures '*.ll') 2 -expected $true -count 2 -deadline 30000 -reuse (New-MovedBase 'reuse-runs-stale' {
     param($entry)
-    if ($entry.fixture -ceq 'one.ll') { $entry.verifiedAt = [DateTimeOffset]::UtcNow.AddHours(-25).ToString('o') } else { $entry.status = 'failed' }
+    if ($entry.fixture -ceq 'one.ll') { $entry.verifiedAt = [DateTimeOffset]::UtcNow.AddHours(-73).ToString('o') } else { $entry.status = 'failed' }
 })
 Assert-Reuse 'reuse-runs-stale' $records @()
-# A run is reused only from an entry executed within half of -ReuseHours (O-522 (a2)): one, executed 13 h ago, runs although its
-# run key is equal; two, executed 11 h ago, is reused.
+# A run is reused only from an entry executed within half of -ReuseHours (O-522 (a2)): one, executed 37 h ago, runs although its
+# run key is equal; two, executed 35 h ago, is reused.
 $records = Invoke-Case 'reuse-runs-half' (Join-Path $reuseFixtures '*.ll') 2 -expected $true -count 2 -deadline 30000 -reuse (New-MovedBase 'reuse-runs-half' {
     param($entry)
-    $entry.verifiedAt = [DateTimeOffset]::UtcNow.AddHours($(if ($entry.fixture -ceq 'one.ll') { -13 } else { -11 })).ToString('o')
+    $entry.verifiedAt = [DateTimeOffset]::UtcNow.AddHours($(if ($entry.fixture -ceq 'one.ll') { -37 } else { -35 })).ToString('o')
 })
 Assert-Reuse 'reuse-runs-half' $records @('two.ll') @('two.ll')
 if (((Read-NativeResults 'reuse-runs-half').fixtures | Where-Object fixture -CEQ 'one.ll').runKey -cne ($stored.fixtures | Where-Object fixture -CEQ 'one.ll').runKey) {
