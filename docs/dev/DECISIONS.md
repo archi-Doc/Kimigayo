@@ -23493,6 +23493,9 @@ Closure row of `MirCases.Branch`).
   - **Removal.** PLAN G1812 (O-653 (C)). **Open.** PLAN G1801's kept parts.
   - Amended by R7-M254 (the Operand fact): a region's occurrences are grouped by the Origin that names them; each meet group is judged
     at its own weakest cases (MeetAt) before the whole group (ResolveAt), and only a region named only inside meets reads as an operand.
+  - Amended by R7-M276: a recorded place of a part reads the region at the place's one Origin (OneOrigin), and is this entry's located
+    limit where none serves its groups or the fold fails one and another is not Exact; the Narrowing gains R7-M276's nineteen, and
+    (15)'s kind at a place (tw-l-third-v).
 - **R7-M252 A comparison conjunct whose shorter end is a body inference variable is its body's row, and a row's every end is one the body's view classes (PLAN G1480)** (Middle, 2026-12-05; Binding; Major, an acceptance mover (Q17 class 2); Q-1109, D-1704; design `artifacts/units/g1480/design.md` r2, its review `review-design.md` (C2-C4), the recheck of the narrowing `recheck-r2.md` ACCEPT, M's rulings 1-4 `m-ruling.md`, the fix for RP17's tw-esc `fix-esc.md`; 5227520a0, 5d0dda524) SPEC 15.3.4, 15.3.6, 15.3.7, 15.6.1, 15.6.5. Supersedes in part R4-M222 (its Rule sentence on a conjunct whose longer end is no region, for a body inference variable at the shorter end) and amends its longer end (the every-end class); amends R7-M89 ("`LeavesBodyRows` keeps the one-way form").
   - **Rule.** `LeavesBodyRows` splits a condition its premises (J1 first, the owner's O-264 Q5 (a)) did not prove at its longer end
     into one conjunct per operand of a meet (SPEC 15.3.6). A conjunct is the body's row when RegionChain's test holds, read through
@@ -30202,6 +30205,53 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     with a whitelist; a column each reader must remember (the limrest review's C1); one form for both Resource and Language rests (O-691;
     reopened only with a prototype showing the 21 Language kind-test rows silent, OE-397 item 5).
   - Cost: one reference per BoundType (`Rest`), measured with the unit's allocation and retained-memory rows.
+- **R7-M276 A published part reads each region at its place's one Origin, and the place is the located limit where none serves its
+  groups or a group there is not Exact (K's (L) within the owner's O-656 (A) and O-669 (a); the owner's O-676 (b); PLAN G1819)** (Middle;
+  2026-12-07; Major, class 1 under rev 69 and an acceptance narrowing; Q-1148, D-1784; designs `artifacts/units/g1819l/design.md`,
+  `artifacts/units/g1819p/design.md` with `hunks-recut-p.diff`, their rechecks `g1819l/recheck.md` (ACCEPT WITH CONDITIONS) and
+  `g1819p/recheck.md` (REVISE on B1, closed by K's names), M's rulings g1819l 1-5 and g1819p 1-6; fdc2f6cd9) SPEC 8.15.2, 15.3.6,
+  15.6.5, 15.8.2, 23.1.2. Builds on R7-M265, R7-M259 and R7-M254; amends R7-M251.
+  - **Rule.** LocalRegions.Types' At reads every recorded place of a part (OriginPosition): where the place has a common meet whose
+    value is Exact, that value (R7-M259); elsewhere OneOrigin, PositionValue's reading of one group lifted to the place's groups (its
+    whole group and each meet's). A group Exact there is served by an Origin X where its key with X for the region, each other operand
+    read in turn at each of the group's weakest cases by ValueAt (KeyAt), is its exact value there; a whole group that Differs is served
+    by none (R7-M251's Differs fact at the place). The comparison is LocalRegions' one SameAt (identity; unknown where either side is
+    Unresolved; else SameIn), which PositionValue's pair loop also reads. The candidates are Resolve's fold, then each Exact group's
+    value; no third Origin is searched for. The fold stays where it serves or a comparison is unresolved (dev's reading). Where it is
+    shown to fail, and every group at the place is Exact, the first candidate not shown to fail decides (itself where it serves, so
+    each slot reads its group's value in every case that has it; the fold where unresolved); where every candidate fails, or a group
+    there is not Exact (covariant, no answer, or Differs), OneOrigin gives none and At records R7-M251's RegionLimit at the region's
+    binder (its one owner; no copy). A part whose Origin is a meet reads the region at X and each other operand as Resolve (With).
+    Proof premise: a slot's published key is KeyAt's image where each other operand is published no longer than its value at the case
+    (a fixed atom; a literal's per-call input, met again per call; a second region of the body, published at its own place as its fold,
+    its own X or the common meet's value: tw-p-r2key).
+  - **Reason.** G1819's thirteen class 1 programs, I where s is owner and accepted (the fold, one Origin for the place, is not a
+    group's value in some case): tw-meet-prem-w, tw-meet-2case, tw-meet-nest-w, tw-pk-mk, tw-own-meet-prem, tw-om-var, tw-om2 (@5) and
+    tw-cmx3-wf (@6) take the limit, as do tw-pk-covwhole and tw-pk-covmeet (O-676 (b)) and tw-cm, tw-cm-n3 and tw-cm-own (a whole group
+    that Differs); tw-p-n1 (I, accepted) gets SPEC's UnprovenOriginRelation_Kd at `v` (a group's exact value serves every group, all
+    Exact), and so does tw-p-r2key (a key naming two regions of the body). tw-p-n1-v, tw-p-r2key-v, tw-cmd-v-wf and tw-cmh-n-v are the
+    guards (`artifacts/units/g1819p/twins/`, `g1819l/twins/`, `g1819/twins/`, `g1819/cli/rp17/`, `rp17-c2/`, `g1819/stays/`,
+    `r5-case-d/twins/`).
+  - **Narrowing (K's (L) within O-656 (A) and O-669 (a), K 12-07 18:23 and 18:44; the owner's O-676 (b) 19:18; K's names 20:18, 21:34 and 12-11 17:01).**
+    Nineteen V programs are the located `Unsupported_Kd` (STATUS, Semantics cases; G1812): K's eight, tw-meet-prem-w-v,
+    tw-meet-2case-v, tw-meet-nest-w-v, tw-pk-mk-v, tw-own-meet-prem-v, tw-om-var-v, tw-om2-v (@5) and tw-c1-let-w (@10, `let g0`), no
+    one Origin serving the place's groups; tw-l-third-v (@5), G1801 (15)'s kind at a place; tw-l-many-v (`var r`, @7), its groups now
+    Exact (R7-M265); tw-cm-v, tw-cm-n3-v, tw-cm-own-v (@5) and tw-p-dif2-v (@6), a whole group that Differs (tw-differ-v's shape); and
+    O-676 (b)'s tw-rv-covwhole-v, tw-rv-covmeet-v, tw-l-ownw-v, tw-p-covuse-v and tw-c2-mkown-nw-v (@5), a covariant group beside a group
+    the fold fails. Record changes on rejected programs (Q13, named): tw-nk-y3-v, tw-cmx3-v-wf, tw-p-covq-v, tw-c2-own-v, tw-c2-mkown-v and
+    tw-adv-cl2-v (V) lose an UnprovenOriginRelation_Kd through the region for the limit (tw-adv-cl2-v: dev's false UnprovenOriginRelation_Kd@14,
+    the fold `o`, becomes `Unsupported_Kd` at `var r = p`, the curried tw-c2-mkown-v on the same place); tw-c2-mkown-nw (I) SPEC's (K: a named record
+    change of the located limit, SPEC's record back with G1812 (C)); tw-c2-own and tw-c2-mkown (I) keep SPEC's record at `g(t, u)`, and
+    tw-adv-cl2 (I) at `h(t)`, beside the added limit (a counted added record SPEC does not give, O-665 (2)); tw-cmx3 and tw-cmx3-v (I; tw-cmx3-v is
+    ill-formed) add the limit @6 beside their InvalidOriginBinding_Kd. tw-c2-own(-v)'s limit is at `let m` (the region the place names).
+  - **Rejected.** Publishing the witness X beside a covariant group (O-676 (a): sound, but tw-p-covuse-v gets a Language error, Q13);
+    keeping the fold there (O-676 (c): tw-pk-covwhole and tw-pk-covmeet accepted); a third Origin searched among the groups' premises
+    (G1801 (15)); a fit test at a group not Exact (nothing shows X long enough there); OneOrigin as a bool beside the fold (no Origin
+    for tw-p-n1); a flag, a form case or a second copy of R7-M251's limit; keeping dev's cell for tw-adv-cl2-v by an arm for the curried
+    form (it would keep a false error).
+  - **Removal.** PLAN G1812 (O-653 (C)): per-case Origins in a published Type accept the nineteen and return SPEC's records.
+    **Open.** The proof premise for two whole groups at incomparable cases (two binders; no program); an unresolved comparison decides
+    for the fold before a later candidate that serves (no program).
 
 ## Tatara (adopted 2026-11-19)
 
