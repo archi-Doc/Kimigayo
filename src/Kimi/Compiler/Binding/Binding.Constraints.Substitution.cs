@@ -87,7 +87,7 @@ public sealed partial class Binding
 
             if (bound is null)
             {
-                result = ConstraintProof.Error;
+                result = CombineProof(result, ConstraintProof.Error, true);
                 best = FirstAtVerdict(best, new(constraint, null, ConstraintProof.Error, Limit: false));
                 continue;
             }

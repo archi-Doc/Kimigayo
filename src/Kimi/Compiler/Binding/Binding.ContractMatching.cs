@@ -537,7 +537,8 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(limit.Use, conformance.Use))
                 {
-                    proof = ConstraintProof.Error; // its use holds the component's one record (VerifyConformance writes it)
+                    // Its use holds the component's one record (VerifyConformance writes it).
+                    proof = CombineProof(proof, ConstraintProof.Error, true);
                 }
                 else
                 {

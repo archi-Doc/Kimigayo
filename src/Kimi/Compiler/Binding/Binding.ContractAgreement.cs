@@ -349,6 +349,7 @@ public sealed partial class Binding
         }
 
         var proof = ConstraintProof.Proven;
+        var pending = false;
         for (var i = 0; i < this.impls.PathsOf(identity).Count; i++)
         {
             var a = this.impls.PathsOf(identity)[i];
@@ -372,9 +373,10 @@ public sealed partial class Binding
                     continue;
                 }
 
+                // A pair with an unverified path is not compared: a no-evidence marker, not an operand (CombineProof).
                 if (!a.IsVerified || !b.IsVerified)
                 {
-                    proof = CombineProof(proof, ConstraintProof.Unknown, true);
+                    pending = true;
                     continue;
                 }
 
@@ -388,7 +390,7 @@ public sealed partial class Binding
                 {
                     // Substitution can expose a directly inconsistent intersection of two
                     // individually valid paths. Only the concrete fact check may exclude it.
-                    proof = ConstraintProof.Error;
+                    proof = CombineProof(proof, ConstraintProof.Error, true);
                     continue;
                 }
 
@@ -447,14 +449,14 @@ public sealed partial class Binding
                         HirTables.WriteClauseFailed(b.Declaration, true);
                     }
 
-                    proof = ConstraintProof.Error;
+                    proof = CombineProof(proof, ConstraintProof.Error, true);
                 }
                 else if (agree == ConstraintProof.Unknown)
                 {
                     // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) OE-189): no requirement of the pair differs, so its answer rests on a key's refusal
                     // (or a held key), never a disagreement: its use rests on the refusal in the agreement's frame (ReadIdentityLimit, the
                     // record writer's form).
-                    proof = ConstraintProof.Error;
+                    proof = CombineProof(proof, ConstraintProof.Error, true);
                     if (limit is { } at)
                     {
                         this.ReadIdentityLimit(a.Use, at.Joint, at.Read);
@@ -465,9 +467,10 @@ public sealed partial class Binding
 
         if (this.RecordAgreementLimit(identity))
         {
-            proof = ConstraintProof.Error;
+            proof = CombineProof(proof, ConstraintProof.Error, true);
         }
 
+        proof = pending && proof == ConstraintProof.Proven ? ConstraintProof.Unknown : proof;
         identity.IsVerified = proof == ConstraintProof.Proven;
         return proof;
     }

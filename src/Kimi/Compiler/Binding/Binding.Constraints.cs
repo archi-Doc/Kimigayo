@@ -77,6 +77,8 @@ public sealed partial class Binding
     private static ConstraintProof PremiseJoin(bool premise, ConstraintProof proof)
         => !premise || proof == ConstraintProof.Error ? proof : proof == ConstraintProof.Refuted ? ConstraintProof.Error : CombineProof(ConstraintProof.Proven, proof, false);
 
+    // An operand is a judgment's verdict: a fold's no-evidence marker (a comparison not made because an input gave no verdict, which that
+    // input's own verdict or record carries) is not an operand: it withholds a Proven after the fold (VerifyConformanceAgreement).
     private static ConstraintProof CombineProof(ConstraintProof left, ConstraintProof right, bool conjunction)
     {
         if (left == ConstraintProof.Error || right == ConstraintProof.Error)
