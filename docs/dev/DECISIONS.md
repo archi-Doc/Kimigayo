@@ -7214,6 +7214,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `ValidateBaseDeclarations`), the selected call's two verdicts (the obligation outside any frame, the call's own Types in the
     use's frame), the override header's frame at its function (unconditional) and the F2 frames of BindDeclarations' remaining
     steps (a2-2c: `OpenQuerySite` in the member that forms the Types).
+  - Amended by R7-M240 (R7-E5 c4-site): a site frame is `BeginSite`, closed by `ResumeConsultation`, and keeps no read log.
 - **BU-168 A node-form pair layer's bare acquisition is one per-case plan; an omitted list reads "Copies in every case" (PLAN G748,
   G755's family part)** (2026-11-11; Front, Binding; Major; design reviews 1-2 REVISE, 3 ACCEPT, implementation review 1 REVISE, 2
   ACCEPT, the Middle's reviewer ACCEPT on the MIR hunks and RP17's A5 oracle (C-238); the owner's O-166 (a), narrowed by O-171 (a);
@@ -17756,6 +17757,7 @@ Closure row of `MirCases.Branch`).
     bump), a field on `BoundType` (shared by compilations) and a per-work cache (still quadratic).
   - Open: PLAN G651 a2-a4 (the unframed steps); PLAN G1352 (a conformance's dependent `IncompatibleContractImplementation_Kd` beside
     its witness's own record).
+  - Amended by R7-M240 (R7-E5 c4-site): `RunSite` reads `producing` and the running site (`runningSite`), not the open frame's node; its site frame keeps no read log.
 - **R7-M95 Family 3's problems record through `Record`; E4a-1: a denied write records beside the node's other failures** (Front,
   2026-11-24; R7-E4 E4a-1, Q-741, D-1229; Major unit of a Major design, R7 plan §5.1 E4; design `front\notes\R7E4\design.md` with
   F's R7-E4 rulings 1-6; the design review ACCEPT WITH CONDITIONS, C5 (a), C6 and C9 for this unit) SPEC 23.1.2, 23.1.1, 13.7.1,
@@ -19387,6 +19389,7 @@ Closure row of `MirCases.Branch`).
     `ConsultedFor`'s held guard or `RecordRead`'s unfiltered read); a fourth frame field with a recorder query for the mid-frame
     readers (6.1 (b): a second place for one fact); joining a held frame (the read would be dropped with the frame, and G1391's
     question would be settled here).
+  - Amended by R7-M240 (R7-E5 c4-site): the open frame is a node or judgment frame; a site frame keeps no read log.
 - **R7-M125 A past-bound contract keeps its decided rows, with its Deep part beside them (PLAN G408, G408-B section 2; the Middle's
   A5 ruling C1-C7, F's G408B-17)** (2026-11-27). SPEC 15.6.4 decides retention per argument and SPEC 23.1.2 keeps every independent
   failure's record. Where a walk over a contract Type leaves a finding undecided past its bound and both a holder the rows name and
@@ -23061,6 +23064,19 @@ Closure row of `MirCases.Branch`).
     namespace (18.2.1); G1817's 9.5 stage 5 ambiguity was a label error (E5-52).
     Rejected: null at every value branch (a direct record at a rested callee); the callee's Type (a rule-W owner keeps its Type);
     FailUnselected testing the site's outcome (a second copy in the one recorder); an out `recorded` from InferredCase.
+  - **c4-site (R; Q-1167, D-1804; design-c4site accepted by F's E5-39 and E5-41 with the review's C1-C4, N1 and N2; D-QS).** The
+    running judgment's site is `runningSite`, a `QuerySite`, set by every opener (BeginConsultation's node, BeginJudgment's use,
+    BeginSite's site; none while suspended) and restored at its frame's end; RunSite, RefuseProof's Reach, ChecksOwnSite and
+    OpenQuerySite's guard read it. A site frame (`BeginSite`, closed by `ResumeConsultation`) keeps no read log: its reads were always
+    dropped, so R7-M124's "the open frame" is a node or judgment frame (RecordRead tests `consultationStart >= 0` as Fail and Consulted
+    do). BeginSite is every opener's base (BeginConsultation opens a read log on it); OpenQuerySite is BeginSite where none runs;
+    SuspendConsultation is BeginSite with no site; ResumeConsultation closes only those three. The frame tuple is `(Start, Site, Held,
+    Judged)` wherever it is passed (ConstraintValidation's RequireConstraintInFrame, RecordDeclarationInput and InputRestsOnLimit included).
+    `consultationStart`, `consultationHeld` and `consultationJudged` stay for the node and judgment frames until c4-node. Amends BU-161's
+    site-frame form (`BeginSite`, `ResumeConsultation`; no read log) and R7-M94's RunSite reading (`producing` and the running site).
+    Diagnostic snapshot 0, semantic HIR and MIR 0. Rejected: a kind parameter on BeginConsultation; a site field beside the frame's
+    node; a site frame leaving the enclosing log open (its reads would join the demander's frame); DropConsultation steered by the
+    log's state.
   - **Rejected.** F2 in c2-con-2 (the gate); an IsDerived clause or keyed exception for a Refuted record at a use whose own
     registration failed (a clause for one form, E5-20 item 2); plain `Record` with an equal-facts duty for c2-con-2b's collisions
     (every unequal collision a Defect; E5-27 item 3.1).
