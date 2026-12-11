@@ -214,8 +214,7 @@ public sealed partial class Binding
     // written element; a place under a written level or element hole that forms nothing from its parts, or a part that misses the level,
     // is `against` (the first; its root records it, RecordAgainst), and the place forms nothing.
     private BoundType? FormPlaces(
-        int start, int end, BindingScope scope, QuerySite site, Koto? written, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause,
-        ref (Koto At, Koto Written, BoundLength? Length)? against)
+        int start, int end, BindingScope scope, QuerySite site, Koto? written, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause, ref (Koto At, Koto Written, BoundLength? Length)? against)
     {
         var failed = false;
         for (var i = start; i < end;)

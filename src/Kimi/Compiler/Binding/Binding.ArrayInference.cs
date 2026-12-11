@@ -76,6 +76,20 @@ public sealed partial class Binding
     // are, only an expectation with no array form is left abstract, which the place rule and the fit then judge.
     private static bool TypedByPlaceRule(BoundType? expected) => expected?.IsAbstract != true;
 
+    // Whether a written shape holds a hole at or below it: a level's length or the leaf.
+    private static bool HoldsHole(Koto shape)
+    {
+        for (; shape is FixedArrayTypeKoto level; shape = ArrayShapeSyntax(level.ElementType))
+        {
+            if (IsArrayHole(level.Length))
+            {
+                return true;
+            }
+        }
+
+        return IsArrayHole(shape);
+    }
+
     // SPEC 4.3.1: a hole or dimension the initializer leaves undetermined or contradicts, with its closed reason, the syntax that supplies or
     // requires the evidence (Related) and, for a conflict, the sides it compared: a dimension's two lengths, or the Type found where the
     // annotation requires a fixed array.
@@ -297,20 +311,6 @@ public sealed partial class Binding
         }
 
         return Complete(level, this.FixedArrayType(element, length));
-    }
-
-    // Whether a written shape holds a hole at or below it: a level's length or the leaf.
-    private static bool HoldsHole(Koto shape)
-    {
-        for (; shape is FixedArrayTypeKoto level; shape = ArrayShapeSyntax(level.ElementType))
-        {
-            if (IsArrayHole(level.Length))
-            {
-                return true;
-            }
-        }
-
-        return IsArrayHole(shape);
     }
 
     // Each hole at or below `shape` not yet read or failed rests on `cause` (SPEC 23.1.2).
