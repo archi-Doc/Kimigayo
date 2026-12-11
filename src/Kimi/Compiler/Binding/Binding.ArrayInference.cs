@@ -350,11 +350,11 @@ public sealed partial class Binding
         {
             var initializer = this.holes!.Value.Initializer;
             var shape = ArrayShapeSyntax(written);
-            for (; shape is FixedArrayTypeKoto level; shape = ArrayShapeSyntax(level.ElementType))
+            for (; shape is FixedArrayTypeKoto nested; shape = ArrayShapeSyntax(nested.ElementType))
             {
-                if (IsArrayHole(level.Length) && HirTables.State(level.Length) == BindingState.Unvisited)
+                if (IsArrayHole(nested.Length) && HirTables.State(nested.Length) == BindingState.Unvisited)
                 {
-                    this.RecordArrayInference(level.Length, ArrayInferenceProblem.Length, initializer, []);
+                    this.RecordArrayInference(nested.Length, ArrayInferenceProblem.Length, initializer, []);
                 }
             }
 
