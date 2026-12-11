@@ -1003,71 +1003,100 @@ public sealed partial class Binding
     // SPEC 8.15.2, 15.6.5, 15.3.6 (DECISIONS R7-M249, R7-M251, R7-M254): whether `value`, the value of `origin` or of a meet with `origin`
     // an operand in the case whose borrows are `borrows` (PositionValue's ValueIn, Weakest), is that value in every case containing that
     // one, each judged from its own premises: every source of a call's open region (LocalRegionSources) or upper entry of a region
-    // variable's row (CandidateEntries) absent there is proven, in the case where it appears, to outlive `value`, so the meet there is
-    // `value` (`(a and b) outlives c` exactly when each operand does). An entry naming a region of `body` is read in turn (DECISIONS
-    // R7-M265; PLAN G1801 (11)): its operands, and each such region's own entries under the entry's Condition joined to theirs, since
-    // the region's value in a case is the meet of its entries present there (SPEC 15.3.6, 8.15.2), as ValueAt reads `value`; each region
-    // is read once per joined Condition (`read`: two paths to one region append its entries once, so a ladder of diamonds costs its
-    // regions, not its paths; UpperEntries keeps a cycle inside one variable). Null where
+    // variable's row (CandidateEntries) absent there, read in turn (EntriesInTurn), is proven, in the case where it appears, to outlive
+    // `value`, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does). Null where
     // such an entry, or `value` beside one, is a pending or resting atom (Unresolved), or a region read in turn reads its lower bounds,
     // which PositionValue reads as dev's reading. A lower row's own value is one in every such case already (ValueIn requires LowerEnds'
     // `every`); a published value is one entry. The solver is pure (PLAN G74), so the entries read stay as they are.
     private bool? OneValueAbove(BoundOrigin origin, ulong borrows, BoundOrigin value, ExecutableBody body)
     {
-        var (binder, entries) = (origin.Binder!, this.valueAtoms);
+        var entries = this.valueAtoms;
         var start = entries.Count;
-        HashSet<(BoundOrigin, ulong)>? read = null; // the regions read in turn by joined Condition, made at the first one
         try
         {
-            if (!this.ReadEntries(origin, 0, borrows, entries))
-            {
-                return true; // a lower row: ValueIn read it as its `every`
-            }
-
-            var one = true;
-            for (var i = start; i < entries.Count; i++)
-            {
-                var entry = entries[i];
-                if (entry.Origin.Kind == OriginKind.Intersection)
-                {
-                    for (var k = 0; k < entry.Origin.Operands.Count; k++)
-                    {
-                        entries.Add(new(entry.Origin.Operands[k], entry.Condition));
-                    }
-
-                    continue;
-                }
-
-                if (RegionIn(entry.Origin, body))
-                {
-                    read ??= new() { (origin, 0) };
-                    if (read.Add((entry.Origin, entry.Condition)) && !this.ReadEntries(entry.Origin, entry.Condition, borrows, entries))
-                    {
-                        return null;
-                    }
-
-                    continue;
-                }
-
-                if (RegionEntry.PresentIn(entries[i].Condition, borrows))
-                {
-                    continue;
-                }
-
-                if (this.Unresolved(value) || this.Unresolved(entries[i].Origin))
-                {
-                    return null;
-                }
-
-                one = one && this.ProvesOriginOutlives(entries[i].Origin, value, binder, this.formingBody, borrows | entries[i].Condition);
-            }
-
-            return one;
+            // A lower row (false) is one above already: ValueIn read it as its `every`.
+            var read = this.EntriesInTurn(origin, borrows, body, entries);
+            return read is not true ? (read is null ? null : true) : this.AbsentAbove(entries, start, borrows, value, origin.Binder!);
         }
         finally
         {
             entries.RemoveRange(start, entries.Count - start);
         }
+    }
+
+    // Whether `value` is the value in every case containing the one whose borrows are `borrows`: each entry of `entries` from `start`
+    // (each a leaf: no meet, no region read in turn) absent there is proven, in the case where it appears, to outlive `value` from
+    // `binder`'s premises, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does); null where `value` or such
+    // an entry is a pending or resting atom or a region (Unresolved). OneValueAbove's proof over EntriesInTurn's leaves (DECISIONS
+    // R7-M<g>).
+    private bool? AbsentAbove(List<RegionEntry> entries, int start, ulong borrows, BoundOrigin value, Koto binder)
+    {
+        var one = true;
+        for (var i = start; i < entries.Count; i++)
+        {
+            if (RegionEntry.PresentIn(entries[i].Condition, borrows))
+            {
+                continue;
+            }
+
+            if (this.Unresolved(value) || this.Unresolved(entries[i].Origin))
+            {
+                return null;
+            }
+
+            one = one && this.ProvesOriginOutlives(entries[i].Origin, value, binder, this.formingBody, borrows | entries[i].Condition);
+        }
+
+        return one;
+    }
+
+    // The entries of `origin`, a region of `body`, read in turn (DECISIONS R7-M265; PLAN G1801 (11)), appended to `into`: a meet as its
+    // operands, and an entry naming a region of `body` as that region's own entries under the entry's Condition joined to theirs, since
+    // the region's value in a case is the meet of its entries present there (SPEC 15.3.6, 8.15.2), as ValueAt reads a value; each region
+    // is read once per joined Condition (`read`: two paths to one region append its entries once, so a ladder of diamonds costs its
+    // regions, not its paths; UpperEntries keeps a cycle inside one variable). The meets and regions it read are then removed, so the
+    // range holds leaves only, in their order (OneValueAbove's AbsentAbove). False where `origin`'s row reads its lower bounds, null where
+    // a region read in turn does.
+    private bool? EntriesInTurn(BoundOrigin origin, ulong borrows, ExecutableBody body, List<RegionEntry> into)
+    {
+        var start = into.Count;
+        if (!this.ReadEntries(origin, 0, borrows, into))
+        {
+            return false;
+        }
+
+        HashSet<(BoundOrigin, ulong)>? read = null; // the regions read in turn by joined Condition, made at the first one
+        for (var i = start; i < into.Count; i++)
+        {
+            var entry = into[i];
+            if (entry.Origin.Kind == OriginKind.Intersection)
+            {
+                for (var k = 0; k < entry.Origin.Operands.Count; k++)
+                {
+                    into.Add(new(entry.Origin.Operands[k], entry.Condition));
+                }
+            }
+            else if (RegionIn(entry.Origin, body))
+            {
+                read ??= new() { (origin, 0) };
+                if (read.Add((entry.Origin, entry.Condition)) && !this.ReadEntries(entry.Origin, entry.Condition, borrows, into))
+                {
+                    return null;
+                }
+            }
+        }
+
+        var kept = start;
+        for (var i = start; i < into.Count; i++)
+        {
+            if (into[i].Origin.Kind != OriginKind.Intersection && !RegionIn(into[i].Origin, body))
+            {
+                into[kept++] = into[i];
+            }
+        }
+
+        into.RemoveRange(kept, into.Count - kept);
+        return true;
     }
 
     // The entries of `origin`, a region of a body, appended to `into` under `condition` joined to each one's: a call's open region's
