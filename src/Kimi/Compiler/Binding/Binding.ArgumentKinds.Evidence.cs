@@ -343,11 +343,13 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 10.5.1, 14.9.2 step 2, 10.2 (DECISIONS BU-43 as amended by G729): a typed position of several parts is one control-flow
-        // argument whose sources are its parts. Each typed part (those PositionType takes; a part awaiting its call has no supplied Type,
-        // so none is deferred) adapts at the pattern as an argument part does (AdaptPart), and the adapted parts' common Type
-        // (SelectCommonType, 14.9.2 step 2) is evidence once (InferFrom): a borrow's Origin is the region covering every part's Loan.
-        // Where the adapted parts differ only in Origins (Position or Limit), the first is the evidence and the trial is OriginsAlone.
+        // SPEC 10.5.1, 14.9.2 step 2, 10.2 (DECISIONS BU-43 as amended by G729): a typed position of several parts, or a Call one whose
+        // typed parts have no common Type below a slot the candidate does not fix (InferParts), is one control-flow argument whose
+        // sources are its parts. Each typed part (those PositionType takes; a part awaiting its call has no supplied Type, so none is
+        // deferred) adapts at the pattern as an argument part does (AdaptPart), and the adapted parts' common Type (SelectCommonType,
+        // 14.9.2 step 2) is evidence once (InferFrom): a borrow's Origin is the region covering every part's Loan. Where the adapted
+        // parts differ only in Origins (Position or Limit), the first is the evidence and the trial is OriginsAlone; where they have no
+        // common Type, none, and the candidate is inapplicable (SPEC 10.5.1 ¶2).
         private bool InferAdaptedParts(BoundType pattern, int start, int end)
         {
             var binding = this.Binding;
@@ -433,22 +435,31 @@ public sealed partial class Binding
         }
 
         // SPEC 10.5.1 (the owner, 2026-10-26; O-408 (a)), 14.9.2: a join's position of several parts is evidence once, by its kind: a
-        // Typed one by its typed parts each adapted at the pattern (InferAdaptedParts), in the early pass; a Literal one by its first
-        // literal's default in the late pass, as a Call one whose literals took their defaults (they bind first, DefaultParts); an
-        // Aggregate one by its child positions; any other Call one and one Never in every source none.
+        // Typed one by its typed parts each adapted at the pattern (InferAdaptedParts), in the early pass, and so a Call one whose typed
+        // parts have no common Type (U1.6g (a): `typed`) where the pattern names a slot the candidate does not fix (NamesOpenSlot):
+        // their meet, not each part's Type, is the evidence there, so parts that do not meet make the candidate inapplicable and parts
+        // that meet by structure alone give OriginsAlone (SPEC 10.5.1 ¶2, 4.3.1; PLAN G1841), while at a pattern the candidate fixes
+        // the fit fits each part. Either one also evidences the places of the aggregate parts beside its typed parts, walked at the
+        // value's expected Type as an Aggregate position's (4.3.1 Places): a whole at a bare slot (WholeEvidence), else evidence at each
+        // child place, which meets the typed parts' binding of its slots without adaptation (10.8), a fixed one fitted after the solve.
+        // A Literal one by its first literal's default in the late pass, as a Call one whose literals took their defaults (they bind
+        // first, DefaultParts); an Aggregate one by its child positions; any other Call one and one Never in every source none.
         private bool InferParts(BoundType pattern, int start, int end, bool late)
         {
             var binding = this.Binding;
-            switch (binding.PositionKind(start, end, out var type))
+            var typed = false;
+            switch (binding.PositionKind(start, end, out var type, ref typed))
             {
                 case PartKind.Aggregate:
                     return this.InferComposite(pattern, start, end, late);
                 case PartKind.Literal:
                     return this.InferLiteral(pattern, binding.FirstLiteral(start, end) ?? throw new InvalidOperationException("A Literal position holds a literal (InternalInvariant)."), late);
+                case PartKind.Typed when type is not null && !late:
+                case PartKind.Call when typed && !late && binding.NamesOpenSlot(pattern, this.Fixed, default):
+                    return this.InferAdaptedParts(pattern, start, end) &&
+                        (binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late));
                 case PartKind.Call when binding.FirstLiteral(start, end) is { } literal && binding.DefaultOf(literal) is not null:
                     return this.InferLiteral(pattern, literal, late);
-                case PartKind.Typed when type is not null && !late:
-                    return this.InferAdaptedParts(pattern, start, end);
                 default:
                     return true;
             }
@@ -542,8 +553,9 @@ public sealed partial class Binding
             AddInputBound(this.BeginInference(), origin, place);
         }
 
-        // SPEC 10.8, 4.3.1, 4.6.2: a Tuple or array literal or a mixed range, part by part at their positions; at a bare slot the
-        // whole, recorded for WholeEvidence (BindWholes). A composite at `ref/T` borrows its temporary, whose Origin binds the input's.
+        // SPEC 10.8, 4.3.1, 4.6.2: a Tuple or array literal or a mixed range, part by part at their places (EvidencePlaces: an array's
+        // one element place; PLAN G1841, G978); at a bare slot the whole, recorded for WholeEvidence (BindWholes). A composite at
+        // `ref/T` borrows its temporary, whose Origin binds the input's.
         // A join its call classifies, and a join position of aggregates, go by their child positions likewise (SPEC 10.5.1, 14.9.2). A
         // position of several parts holds a join's sources: its value is the join's (PLAN G924 rule B, R8), so its temporary is the
         // join's, the outermost result target of its parts, never a source's.
@@ -598,10 +610,10 @@ public sealed partial class Binding
                 return false;
             }
 
-            for (var i = 0; i < binding.ChildPositions(start, end); i++)
+            for (var i = 0; i < binding.EvidencePlaces(start, end); i++)
             {
                 var child = binding.positionParts.Count;
-                var element = binding.AddChildPosition(start, end, i, pattern);
+                var element = binding.AddEvidencePlace(start, end, i, pattern);
                 var inferred = element is null || this.InferPosition(element, child, late);
                 binding.ClosePosition(child);
                 if (element is null || !inferred)
@@ -751,7 +763,8 @@ public sealed partial class Binding
         {
             var binding = this.Binding;
             Koto? misfit = null;
-            var position = binding.PositionKind(start, end, out _);
+            var typed = false;
+            var position = binding.PositionKind(start, end, out _, ref typed);
             switch (position)
             {
                 case PartKind.Literal or PartKind.Call when kind == PartKind.Literal:
