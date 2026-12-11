@@ -66,7 +66,7 @@ public sealed partial class Binding
         var type = IsBoundContractReference(reference) ? reference.Type! : BoundType.Unit;
         for (Koto? level = qualifier; level is not null; level = level switch { ParenthesizedTypeKoto grouped => grouped.Type, TypeSemanticsKoto { IsTransparentWrapper: true } wrapper => wrapper.Type, _ => null })
         {
-            level.BoundSymbol = selection;
+            HirTables.WriteSymbol(level, selection);
             Complete(level, type);
         }
     }
@@ -141,7 +141,7 @@ public sealed partial class Binding
 
     // The bound Contract reference a Contract use names: the one its Type is (BindContractReference, CompleteQualifier), else its selection.
     private BindingSymbol? ContractReferenceOf(Koto use)
-        => use.BoundType is { Symbol.Declaration: ContractKoto } reference ? this.BoundContractReference(reference) : use.BoundSymbol;
+        => HirTables.TypeOf(use) is { Symbol.Declaration: ContractKoto } reference ? this.BoundContractReference(reference) : HirTables.Symbol(use);
 
     // SPEC 8.4, 8.5.1, 9.7.1: the bound Contract reference a Contract qualifier names, formed from its Type arguments (BindContractReference,
     // which completes the qualifier with its Type and checks the arity, so a Contract with Type parameters named without its arguments
@@ -197,8 +197,8 @@ public sealed partial class Binding
         BoundType? own = null;
         if (generic is not null)
         {
-            generic.Identifier.BoundSymbol = declaration;
-            generic.Identifier.BindingState = BindingState.Resolved;
+            HirTables.WriteSymbol(generic.Identifier, declaration);
+            HirTables.WriteState(generic.Identifier, BindingState.Resolved);
             own = this.BindTypeList(generic.TypeArguments, scope, context.Nested, BoundTypeKind.Constructed, declaration);
             if (own is null)
             {
@@ -235,7 +235,7 @@ public sealed partial class Binding
         // site), as BindType's completion forms a written Type occurrence.
         for (var level = generic is not null && unwrapped is SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } rooted] } ? rooted : null; level is not null; level = ReferenceEquals(level, generic) ? null : ((TypeSemanticsKoto)level).Type)
         {
-            level.BoundSymbol = declaration;
+            HirTables.WriteSymbol(level, declaration);
             FormedTypeRows.Add(level, this.formingBody);
             Complete(level, reference);
         }
@@ -484,7 +484,7 @@ public sealed partial class Binding
                 this.shapeSharedSlots.Add(symbol.Slot);
             }
 
-            return new(CallOwnSlots(left)[symbol.Slot].BoundSymbol!.WholeType!, CollisionSide.Left);
+            return new(HirTables.Symbol(CallOwnSlots(left)[symbol.Slot])!.WholeType!, CollisionSide.Left);
         }
 
         return term;

@@ -25,7 +25,7 @@ public sealed partial class Binding
     private BoundType? BuiltinArithmeticOutput(BoundType projection, BindingScope scope, QuerySite site, out Completion completion)
     {
         completion = Completion.Complete;
-        if (projection is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var self, var reference], Symbol: { Scope.Owner.BoundSymbol: { } declaration } associated } ||
+        if (projection is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var self, var reference], Symbol: { Scope.Owner: { } owner } associated } || HirTables.Symbol(owner) is not { } declaration ||
             !KimiLibraryCatalog.IsArithmeticContract(declaration.LibraryDeclaration))
         {
             return null;

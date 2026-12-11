@@ -195,7 +195,7 @@ internal sealed class ImplTable
     // here, never an arm at a reader.
     internal static BuiltinRow Builtin(BoundType? self, BindingSymbol? contract)
     {
-        if (self is null || contract?.Declaration.BoundSymbol?.LibraryDeclaration is not { } id)
+        if (self is null || contract is null || HirTables.Symbol(contract.Declaration)?.LibraryDeclaration is not { } id)
         {
             return default;
         }

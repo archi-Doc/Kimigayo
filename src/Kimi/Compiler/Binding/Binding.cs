@@ -274,7 +274,7 @@ public sealed partial class Binding
         this.PrepareCases();
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i].BoundSymbol is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol && ReferenceEquals(symbol.Declaration, this.nodes[i]))
+            if (HirTables.Symbol(this.nodes[i]) is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol && ReferenceEquals(symbol.Declaration, this.nodes[i]))
             {
                 this.BindHeader(symbol);
             }
@@ -329,7 +329,7 @@ public sealed partial class Binding
         for (var i = 0; i < libraryRoot.NestedContainers.Count; i++)
         {
             var declaration = libraryRoot.NestedContainers[i];
-            if (declaration.BoundSymbol is { } symbol && IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
+            if (HirTables.Symbol(declaration) is { } symbol && IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
             {
                 this.BindNode(declaration, this.Library.Scope);
             }

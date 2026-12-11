@@ -411,7 +411,7 @@ public sealed partial class Binding
             this.FirstRows(lambda, scope, this.premiseRows);
             for (var r = start; r < this.premiseRows.Count; r++)
             {
-                if (this.premiseRows[r].Symbol is { IsContract: true, Declaration.BoundSymbol.Contract: { } contract })
+                if (this.premiseRows[r].Symbol is { IsContract: true, Declaration: { } declaration } && HirTables.Symbol(declaration) is { Contract: { } contract })
                 {
                     this.expansionFrom.Add(this.AssociatedNode(contract, subject.Symbol!));
                 }
@@ -444,7 +444,7 @@ public sealed partial class Binding
             this.FirstRows(part.Components[0], scope, this.premiseRows);
             for (var r = start; r < this.premiseRows.Count; r++)
             {
-                if (this.premiseRows[r].Symbol is { IsContract: true, Declaration.BoundSymbol.Contract: { } contract })
+                if (this.premiseRows[r].Symbol is { IsContract: true, Declaration: { } declaration } && HirTables.Symbol(declaration) is { Contract: { } contract })
                 {
                     var to = this.AssociatedNode(contract, part.Symbol!);
                     for (var i = 0; i < this.expansionFrom.Count; i++)

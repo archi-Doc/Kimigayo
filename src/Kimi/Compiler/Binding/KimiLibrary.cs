@@ -352,13 +352,13 @@ public sealed partial class KimiLibrary
             if (!IntrinsicContract.BindsDeclaration(symbol.Intrinsic))
             {
                 this.Scope.Types.Add(symbol.Name, symbol);
-                symbol.Declaration.BoundSymbol = symbol;
-                symbol.Declaration.BindingState = BindingState.Resolved;
+                HirTables.WriteSymbol(symbol.Declaration, symbol);
+                HirTables.WriteState(symbol.Declaration, BindingState.Resolved);
             }
         }
 
-        this.Kotonoha.RootKoto.BoundSymbol = this.Module;
-        this.Kotonoha.RootKoto.BindingState = BindingState.Resolved;
+        HirTables.WriteSymbol(this.Kotonoha.RootKoto, this.Module);
+        HirTables.WriteState(this.Kotonoha.RootKoto, BindingState.Resolved);
     }
 
     // IMPL 21.3.4: the declarations whose implementation Attributes the registration reads, from the syntax by the Attribute's Kind (the
@@ -530,8 +530,8 @@ public sealed partial class KimiLibrary
                 CallerLocation = declaration.FindAttribute(AttributeKind.CallerLocation) is not null,
                 Definition = DefinitionOf(declaration, id),
             };
-            declaration.BoundSymbol = symbol;
-            declaration.BindingState = BindingState.Resolved;
+            HirTables.WriteSymbol(declaration, symbol);
+            HirTables.WriteState(declaration, BindingState.Resolved);
             this.registeredSymbols.Add(symbol);
             return symbol;
         }
@@ -562,12 +562,12 @@ public sealed partial class KimiLibrary
             var reader = new TokenReader(context, ref tokenizer);
             var type = new TypeSemanticsKoto(ref reader, new Token(TokenKind.String));
             var function = new FunctionKoto(ref reader, new(null, ModifierKind.Public, false), default, "$abort", null, [new("text", "text", type, null)], null);
-            type.BoundType = BoundType.String;
-            type.BindingState = BindingState.Resolved;
+            HirTables.WriteMeaning(type, BoundType.String);
+            HirTables.WriteState(type, BindingState.Resolved);
             var symbol = new BindingSymbol("$abort", BindingSymbolKind.Function, function, this.Scope) { Definition = new(DispositionKind.Intrinsic, IntrinsicId.Abort), Type = BoundType.Never };
-            function.BoundSymbol = symbol;
-            function.BoundType = BoundType.Never;
-            function.BindingState = BindingState.Resolved;
+            HirTables.WriteSymbol(function, symbol);
+            HirTables.WriteMeaning(function, BoundType.Never);
+            HirTables.WriteState(function, BindingState.Resolved);
             return symbol;
         }
         finally
