@@ -582,7 +582,9 @@ public sealed partial class Binding
         BoundOrigin[] inputs,
         Koto use,
         in SlotSolution solution,
-        BindingScope scope)
+        BindingScope scope,
+        BoundType result,
+        BoundType? expected)
     {
         // PLAN G1078: the solve's state is its own (Kept, at the call: `use`), rented here and returned once its openings are recorded;
         // the value call's later checks read none of it (its solution carries none, D-971). A function binder's signature is the solve's
@@ -622,6 +624,12 @@ public sealed partial class Binding
                 }
 
                 this.CollectInputPremises(parameters.Components[i], parameters.Components[i], inference, use);
+            }
+
+            if (expected is not null)
+            {
+                // SPEC 10.8, 15.3.6: the expected result is evidence as at a named call (ExpectedResultRead, CollectExpectedResult).
+                this.CollectExpectedResult(ref waited, result, this.ExpectedResultRead(waited, result, expected), origins, inputs, use);
             }
 
             this.CollectDeclaredRelations(inference, null); // The solve's last bounds, collected before the opening.

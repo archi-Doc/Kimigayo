@@ -207,13 +207,14 @@ public sealed partial class Binding
     // without child rows) names every variable it holds into `waiting` (EveryPosition); an evidence position (an Evidence leaf row, an
     // Evidence root without child rows, the receiver: EvidenceNames' reading) names into `covariant` a variable where the bound it gives
     // is an upper bound (SPEC 15.3.6's direction; SlotComponentPolarity, a Function Type's interior as the solve composes it), and none
-    // elsewhere: the bound-reading gates decide (`Openable` for an Origin parameter or input, BindsCovariantly for a Type slot), and
+    // elsewhere: the polarity gates decide (`Openable` for an Origin parameter or input, BindsCovariantly for a Type slot), and
     // `covariant` stays for a Type slot, whose BindsCovariantly holds vacuously where no binding was made. A variable whose limits only
     // some Semantics cases require the solve would fold into one value (OriginInference.CaseLimited; PLAN G1801 (13)) names into
     // `waiting` too: the solve does not hold that bound in every case, as it does not hold a waiting part's. `blocked` is O-368 (a)'s
     // set. A variable in `waiting` and `covariant` and not in `blocked` (WaitedNames.Opens, the one opening rule) is one that a bound
     // the solve does not see in every case bounds as well as the evidence's fit, which the candidate opens as a region of the call
-    // (SlotSolution.OpenWaited).
+    // (SlotSolution.OpenWaited). The expected result (SlotSolution.ExpectedResult) is an evidence position, walked at the reversed
+    // polarity, the one the solve discovers for it and `Openable` reads (SPEC 15.3.6: a result reverses the bound; PLAN G1862).
     private void CollectPositionNames(in SlotSolution solution, ref SlotSet waiting, ref SlotSet covariant, ref SlotSet blocked)
     {
         for (var i = 0; i < solution.Rows.Length; i++)
@@ -237,6 +238,14 @@ public sealed partial class Binding
             this.ParameterOf(solution.Signature, receiver) is { } receiverPattern)
         {
             this.AddNames(receiverPattern, 1, solution, ref covariant);
+        }
+
+        // SPEC 10.8, 15.3.6 ("a result reverses the bound, so its contravariant positions are covariant"; PLAN G1862): the expected
+        // result is an evidence position (CollectExpectedResult): it names what the reversed polarity makes covariant, a Function
+        // Type's interior by direction, as every evidence position's walk.
+        if (solution.ExpectedResult is { } result)
+        {
+            this.AddNames(result, -1, solution, ref covariant);
         }
 
         // G1801 (13) (SPEC 8.15.2): each case-limited variable, as a position without evidence names it; the rule's other sets decide.

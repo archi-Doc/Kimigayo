@@ -7,9 +7,9 @@
 # their own: one process doing the lines' LLVM and LLD work through Tatara, as kimi build does (NativeBuild: optimize, emit, inspect,
 # link). A line whose pair has no record after its session was not attempted (Tatara's refusal ends a session after its line) and goes
 # to the next round of lanes. Runs: test-scalar-fixture.ps1, -Parallel at a time, reads each pair's record and runs its verified executable.
-# Reuse (-ReuseResults; DECISIONS Q16 as amended by the owner's O-519 (a) and O-522 (a2)): a fixture whose environment and fixture
-# keys equal its passed base entry's is neither built nor run; every other fixture is built, and one whose run key then equals its
-# entry's, executed within half of -ReuseHours, is not run; every other built fixture goes to its worker.
+# Reuse (-ReuseResults; DECISIONS Q16 as amended by the owner's O-519 (a), O-522 (a2) and O-709 (B)): a fixture whose environment
+# and fixture keys equal its passed base entry's is neither built nor run; every other fixture is built, and one whose run key then
+# equals its entry's, executed within half of -ReuseHours, is not run; every other built fixture goes to its worker.
 # Writes results.json, native-results.json and each session's log to -LogDirectory.
 [CmdletBinding()]
 param(
@@ -23,7 +23,7 @@ param(
     # A previous run's native-results.json: its passed entries executed within -ReuseHours are not executed again when this run's
     # environment and fixture keys equal theirs, or, within half of -ReuseHours, when the built fixture's run key equals theirs.
     [string] $ReuseResults = '',
-    [ValidateRange(1, 2147483647)] [int] $ReuseHours = 24
+    [ValidateRange(1, 2147483647)] [int] $ReuseHours = 72
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'toolchain.ps1')
@@ -204,7 +204,7 @@ if ($pending.Count -gt 0) {
         }
     } -ThrottleLimit $Parallel
     # A fixture with both executables verified has a run key; one whose key equals its entry's, executed within half of -ReuseHours
-    # (O-522 (a2): a rebuild 12-24 h after a run executes it again), is reused with this run's builds. Every other fixture goes to its
+    # (O-522 (a2): a rebuild 36-72 h after a run executes it again), is reused with this run's builds. Every other fixture goes to its
     # worker, which runs only verified builds: the run key and the worker read one verdict per build (G1351).
     foreach ($fixture in $pending) {
         $hashes = @(foreach ($build in $builds[$fixture.Name]) { if ($null -ne $build.executableSha256) { $build.executableSha256 } })

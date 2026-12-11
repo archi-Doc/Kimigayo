@@ -179,11 +179,12 @@ public sealed partial class Binding
             this.VisitRequirementTypes(this.activeOriginRequirements[i], collectEdges: true);
         }
 
-        // First discover structural variance. Then close unproven phantom positions as
-        // invariant and propagate that fact through all consumers using the same queue:
-        // a Type's slot Phantom in every admitted case too (SPEC 15.3.5; DECISIONS BU-44),
-        // unless a stored Function Type's signature reaches it (InStoredSignature).
-        for (var phase = 0; phase < 2; phase++)
+        // First discover structural variance (phase 0). Then close unproven phantom positions as invariant and propagate that fact
+        // through all consumers using the same queue (phase 1): a Type slot no position uses, and a Type's reached Origin slot Phantom in
+        // every admitted case (SPEC 15.3.5; DECISIONS BU-44) unless a stored Function Type's signature reaches it (InStoredSignature). An
+        // Origin slot no position has reached stays Unused through phase 1: a position behind a Type slot phase 1 closes (SPEC 15.3.5's
+        // Tagged family) reaches it there at sign 0, so as invariant, as closing it first would; phase 2 closes the rest.
+        for (var phase = 0; phase < 3; phase++)
         {
             if (phase == 1)
             {
@@ -192,7 +193,7 @@ public sealed partial class Binding
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
                         var origin = item.Schema.Origins[i];
-                        if (origin.Variance == OriginVariance.Unused || (item.Owner is DeclarationContainerKoto && origin.Requirement == default && !origin.InStoredSignature))
+                        if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Requirement == default && !origin.InStoredSignature)
                         {
                             origin.Variance = OriginVariance.Invariant;
                         }
@@ -211,26 +212,55 @@ public sealed partial class Binding
                     this.originRequirementQueue.Enqueue(item);
                 }
             }
+            else if (phase == 2)
+            {
+                // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M280; PLAN G1801 (12)): an Origin slot still Unused when phase 1 drains is one no
+                // position reaches. It is invariant and, being no pair layer's slot, an occurrence in every case, as
+                // OriginArgumentOccurrence reads it while pending; its consumers are visited again, so a slot named through it gets that
+                // through NestedUse. A slot a position reaches keeps that position's occurrence (R7-M265): at a pair layer's slot its
+                // binder's cases alone, and none where only an owner instance names it.
+                foreach (var item in this.activeOriginRequirements)
+                {
+                    var closed = false;
+                    for (var i = 0; i < item.Schema.Origins.Count; i++)
+                    {
+                        var origin = item.Schema.Origins[i];
+                        if (origin.Variance == OriginVariance.Unused)
+                        {
+                            origin.Variance = OriginVariance.Invariant;
+                            _ = origin.AbsorbOccurrence(new SlotRequirement(LoanRequirement.Ref, default, default));
+                            closed = true;
+                        }
+                    }
+
+                    if (closed)
+                    {
+                        this.QueueDependents(item);
+                    }
+                }
+            }
 
             while (this.originRequirementQueue.TryDequeue(out var work))
             {
                 work.Queued = false;
-                if (!this.VisitRequirementTypes(work, collectEdges: false))
+                if (this.VisitRequirementTypes(work, collectEdges: false))
                 {
-                    continue;
+                    this.QueueDependents(work);
                 }
+            }
+        }
+    }
 
-                for (var i = 0; i < work.Dependents.Count; i++)
-                {
-                    var dependent = work.Dependents[i];
-                    if (dependent.Queued)
-                    {
-                        continue;
-                    }
-
-                    dependent.Queued = true;
-                    this.originRequirementQueue.Enqueue(dependent);
-                }
+    // Queues each consumer of `work` (its Dependents) not yet queued, after a change to `work`'s schema.
+    private void QueueDependents(OriginRequirementWork work)
+    {
+        for (var i = 0; i < work.Dependents.Count; i++)
+        {
+            var dependent = work.Dependents[i];
+            if (!dependent.Queued)
+            {
+                dependent.Queued = true;
+                this.originRequirementQueue.Enqueue(dependent);
             }
         }
     }
