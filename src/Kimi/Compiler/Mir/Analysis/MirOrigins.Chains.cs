@@ -186,7 +186,7 @@ internal sealed partial class MirOrigins
         var oracle = this.Oracle(this.InLayer(tail, head, row));
         oracle.Close(atoms[head].Atom, this.condition);
         this.work += 2;
-        if (oracle.Outlives(atoms[tail].Atom))
+        if (this.Derives(oracle, tail))
         {
             return;
         }
@@ -247,7 +247,7 @@ internal sealed partial class MirOrigins
             {
                 var bit = BitOperations.TrailingZeroCount(word);
                 this.work++;
-                if (oracle.Outlives(atoms[this.chains.FixedNode((w << 6) + bit)].Atom))
+                if (this.Derives(oracle, this.chains.FixedNode((w << 6) + bit)))
                 {
                     failing[w] &= ~(1UL << bit);
                 }
@@ -339,7 +339,7 @@ internal sealed partial class MirOrigins
         for (var i = 0; i < operands; i++)
         {
             var operand = types.HeldAtom(this.key, value.Kind == OriginKind.Intersection ? value.Operands[i] : value, site);
-            if (this.splitNodes.Add(operand) && !oracle.Outlives(this.slice.Atoms[operand].Atom))
+            if (this.splitNodes.Add(operand) && !this.Derives(oracle, operand))
             {
                 _ = this.Split(oracle, operand, target, site, row);
             }
@@ -377,6 +377,23 @@ internal sealed partial class MirOrigins
         }
 
         this.Limit(site);
+        return true;
+    }
+
+    // RS-F1b (PLAN G1904; design-c2rec §1, §2): whether the oracle derives a fixed source; one it derives only by a limited case of a
+    // carried region's value (UniversalRelations.Limits) is the located limit at each such region's binder, never a Language record.
+    private bool Derives(Binding.UniversalRelations oracle, int node)
+    {
+        if (!oracle.Outlives(this.slice.Atoms[node].Atom))
+        {
+            return false;
+        }
+
+        foreach (var region in oracle.Limits)
+        {
+            this.Limit(types.RegionBinder(region));
+        }
+
         return true;
     }
 

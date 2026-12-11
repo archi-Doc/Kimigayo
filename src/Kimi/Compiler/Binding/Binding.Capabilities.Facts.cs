@@ -137,7 +137,19 @@ public sealed partial class Binding
 
         using var relations = this.UniversalRelationsOf(region.Body);
         relations.Close(BoundOrigin.Static, 0);
-        return relations.Outlives(origin);
+        if (!relations.Outlives(origin))
+        {
+            return false;
+        }
+
+        // RS-F1b: an answer held only by a limited case is the located limit at each region's binder (RegionLimit), a Binding judgment at
+        // Final; after Check its failure would never be reported (RegionLimit's contract), a broken contract.
+        foreach (var limited in relations.Limits)
+        {
+            _ = this.producing ? this.RegionLimit(limited) : throw new InvalidOperationException("SolvedStatic read a limited case after Check (InternalInvariant).");
+        }
+
+        return true;
     }
 
     // An Owned query that also returns its subject's rest (R4-M161): the work that judged it, whose parts are those it found not Proven;

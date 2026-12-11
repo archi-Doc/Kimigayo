@@ -2434,9 +2434,10 @@ public sealed partial class Binding
     // except where a source the Closure's body formed was left out at that position: the position is then the Closure's call result
     // atom, the left-out source's judged end, whose relation to the image is read through it (PLAN G1920).
     // A region limited in a case (LimitedCases) takes the limit from the Binding judgment that reads that case (P1's PublishWaiting; RS-F1b:
-    // Owned and PositionValue's equality), never from the pass that computes the case (FixWaiting, LowerEnds, CarriedWalk, a D1 read).
-    // Binding's records are collected (CountStates) and published before A5 runs (Compilation.Check), so a Fail called from A5 is never
-    // reported while its image changes the answer: the oracle must not call it (RS-F1b, M's ruling 3).
+    // Owned, PositionValue's equality and SolvedStatic), never from the pass that computes the case (FixWaiting, LowerEnds, CarriedWalk, a
+    // D1 read). Binding's records are collected (CountStates) and published before A5 runs (Compilation.Check), so a Fail called from A5 is
+    // never reported while its image changes the answer: the oracle must not call it (RS-F1b, M's ruling 3); it publishes the regions
+    // (UniversalRelations.Limits) and A5 records its own located row at the binder (MirOrigins.Derives).
     private BoundOrigin RegionLimit(BoundOrigin region)
     {
         this.Fail(region.Binder!, BindingFailure.Unsupported);

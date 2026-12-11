@@ -32,10 +32,11 @@ internal enum MirRelation : byte
 //   below the shorter end, and no Finite node above the longer end meets a Fixed one below the shorter end (SPEC 15.6.5); Fails otherwise;
 //   Rests where it reads a recorded failure directly (SPEC 23.1.2): an end that is a Dependent atom (Binding's record), or the class's
 //   meet law over the storage limit (D20), whose one OwnershipStorageLimit_Kd Judge recorded at the body first (JudgeClass forms the same
-//   edges and stops the classes there). A view Judge did not classify, or another body, is a broken contract (a throw): Judge classifies
+//   edges and stops the classes there), or a pair the oracle derives only by a limited case (UniversalRelations.LimitOnly; RS-F1b), whose
+//   located limit at each region's binder it records into Judge's report (Limit, Report). A view Judge did not classify, or another body, is a broken contract (a throw): Judge classifies
 //   each view it is given, the views the Loan stratum then runs.
-// - Invariants: a query reads one class's edges, indexed once until the next class or body; it records no problem and changes no state
-//   Judge's problems read; an oracle it opens is disposed before it returns; Fixed's equality (Pin, MirOrigins.Causes.cs) reads the same
+// - Invariants: a query reads one class's edges, indexed once until the next class or body; it records no problem but RS-F1b's limit
+//   and changes no state Judge's problems read; an oracle it opens is disposed before it returns; Fixed's equality (Pin, MirOrigins.Causes.cs) reads the same
 //   index and walk (IndexClass, Walk).
 // - Prohibitions: no Loan set, liveness or CFG order read; no fact of a body other than the one judged.
 internal sealed partial class MirOrigins
@@ -104,6 +105,7 @@ internal sealed partial class MirOrigins
         this.Bounds(to, this.queryOutStart, this.queryOut, this.queryHeads, this.below);
         var part = this.slice.InLayer(from) || this.slice.InLayer(to) ? this.slice.Layer : this.key;
         using var oracle = this.below.Count == 0 ? null : types.UniversalRelations(part);
+        var answer = MirRelation.Holds;
         foreach (var lower in this.below)
         {
             oracle!.Close(atoms[lower].Atom, this.classes[c].Borrows);
@@ -113,10 +115,26 @@ internal sealed partial class MirOrigins
                 {
                     return MirRelation.Fails;
                 }
+
+                // RS-F1b (ruling 7 §2 (1)): a pair derived only by a limited case rests on the located limit at each region's binder,
+                // recorded here into Judge's report (a pair is no row Judge judged; MirReport merges it with Derives' record there), or on
+                // Binding's failure there.
+                if (upper != lower && oracle.LimitOnly)
+                {
+                    var (start, views) = (this.pending.Count, this.classViews);
+                    this.classViews = this.classes[c].Views;
+                    foreach (var region in oracle.Limits)
+                    {
+                        this.Limit(types.RegionBinder(region));
+                    }
+
+                    (this.classViews, answer) = (views, MirRelation.Rests);
+                    this.Report(start);
+                }
             }
         }
 
-        return MirRelation.Holds;
+        return answer;
     }
 
     // The nodes a walk from a node over one direction's edges meets (Walk): into `found`, the Fixed ones and, above the longer end, the
