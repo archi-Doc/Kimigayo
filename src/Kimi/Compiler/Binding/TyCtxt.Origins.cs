@@ -119,4 +119,7 @@ internal sealed partial class TyCtxt
 
     // SPEC 15.3.6, 15.6.5: the body's fixed-fixed oracle, extracted at its root (a layer's at its struct); disposed after use.
     internal Binding.UniversalRelations UniversalRelations(ExecutableBody body) => binding.UniversalRelationsOf(body);
+
+    // SPEC 23.1.1 (RS-F1b, design-c2rec §2): the site of a limited region's binder (UniversalRelations.Limits), where A5 records its limit.
+    internal SourceRef RegionBinder(BoundOrigin region) => SourceRef.Written(region.Binder);
 }

@@ -186,7 +186,7 @@ internal sealed partial class MirOrigins
         var oracle = this.Oracle(this.InLayer(tail, head, row));
         oracle.Close(atoms[head].Atom, this.condition);
         this.work += 2;
-        if (oracle.Outlives(atoms[tail].Atom))
+        if (this.Derives(oracle, tail))
         {
             return;
         }
@@ -247,7 +247,7 @@ internal sealed partial class MirOrigins
             {
                 var bit = BitOperations.TrailingZeroCount(word);
                 this.work++;
-                if (oracle.Outlives(atoms[this.chains.FixedNode((w << 6) + bit)].Atom))
+                if (this.Derives(oracle, this.chains.FixedNode((w << 6) + bit)))
                 {
                     failing[w] &= ~(1UL << bit);
                 }
@@ -339,7 +339,7 @@ internal sealed partial class MirOrigins
         for (var i = 0; i < operands; i++)
         {
             var operand = types.HeldAtom(this.key, value.Kind == OriginKind.Intersection ? value.Operands[i] : value, site);
-            if (this.splitNodes.Add(operand) && !oracle.Outlives(this.slice.Atoms[operand].Atom))
+            if (this.splitNodes.Add(operand) && !this.Derives(oracle, operand))
             {
                 _ = this.Split(oracle, operand, target, site, row);
             }
@@ -376,9 +376,39 @@ internal sealed partial class MirOrigins
             return false;
         }
 
+        this.Limit(site);
+        return true;
+    }
+
+    // RS-F1b (PLAN G1904; design-c2rec §1, §2): whether the oracle derives a fixed source; one it derives only by a limited case of a
+    // carried region's value (UniversalRelations.Limits) is the located limit at each such region's binder, never a Language record.
+    private bool Derives(Binding.UniversalRelations oracle, int node)
+    {
+        if (!oracle.Outlives(this.slice.Atoms[node].Atom))
+        {
+            return false;
+        }
+
+        this.Limits(oracle);
+        return true;
+    }
+
+    // The located limit at the binder of each region the oracle's last answer held only by (UniversalRelations.Limits): Derives' and the
+    // retention query's one writer loop.
+    private void Limits(Binding.UniversalRelations oracle)
+    {
+        foreach (var region in oracle.Limits)
+        {
+            this.Limit(types.RegionBinder(region));
+        }
+    }
+
+    // A5's one writer of its location-only row (MirOrigins' Outputs: Unsupported_Kd, Ownership.Unsupported): the located limit at `site`,
+    // never a Language record.
+    private void Limit(SourceRef site)
+    {
         var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.Unsupported);
         this.pending.Add(new(DiagnosticCode.Unsupported_Kd, requirement, site, default, this.classViews, this.pendingFacts.Count, 0));
-        return true;
     }
 
     // D20 (R4-M15a): a class's arena over the analyses' byte limit is OwnershipStorageLimit_Kd once at the body in every view, with its
