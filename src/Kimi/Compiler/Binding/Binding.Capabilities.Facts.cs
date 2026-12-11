@@ -140,12 +140,6 @@ public sealed partial class Binding
         return relations.Outlives(origin);
     }
 
-    // The part a read that rests (Rests) rests on: its first resting Unbound atom's (UnboundCause), a region read as its value.
-    private Koto? RestingPart(BoundOrigin origin)
-        => origin.Kind == OriginKind.Unbound ? this.UnboundCause(origin)
-            : origin.Kind == OriginKind.Inference && this.Region(origin) is { Value: { } value } ? this.RestingPart(value)
-            : origin.Operands.Select(this.RestingPart).FirstOrDefault(part => part is not null);
-
     // An Owned query that also returns its subject's rest (R4-M161): the work that judged it, whose parts are those it found not Proven;
     // none without a work (a context that is not resolved returns before one exists).
     private ConstraintProof ProveOwned(BoundType type, Koto context, out OwnedRest rest)
