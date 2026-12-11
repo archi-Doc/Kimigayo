@@ -138,14 +138,10 @@ public sealed partial class Binding
         // The limited regions the last Outlives answer held only by (the header's RS-F1b), each to be recorded by its reader at its binder.
         internal ReadOnlySpan<BoundOrigin> Limits => CollectionsMarshal.AsSpan(this.limits);
 
-        // Whether the last Outlives answer held only by a limited case (Limits, or a binder's recorded failure it rests on).
-        internal bool LimitOnly { get; private set; }
-
         // Whether `source` outlives the target under B|λ, dev's answer; one that holds only by a limited case sets Limits (the header): with
         // no λ edge in the Open and no λ entry held in the Close, B|λ's answer is B's.
         internal bool Outlives(BoundOrigin source)
         {
-            this.LimitOnly = false;
             this.limits.Clear();
             if (!this.Outlives(source, this.condition))
             {
@@ -177,7 +173,6 @@ public sealed partial class Binding
                 this.AddLimit(read);
             }
 
-            this.LimitOnly = this.lambda != 0 || this.limits.Count != 0;
             return true;
         }
 
