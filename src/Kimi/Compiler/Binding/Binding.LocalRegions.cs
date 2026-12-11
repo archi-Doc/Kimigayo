@@ -2314,7 +2314,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.8, 10.8.1, 15.3.6, 15.6.4 step 3 (PLAN G1862; DECISIONS R7-M<g>): the regions of a formed call whose call recorded an upper
+    // SPEC 10.8, 10.8.1, 15.3.6, 15.6.4 step 3 (PLAN G1862; DECISIONS R7-M278): the regions of a formed call whose call recorded an upper
     // bound on them in every case are fixed at their call. Input: the call, after its last relation (its result premises), and its formed
     // Types: the result, the declaring Type (a construction's own slots, ConstructionRegion) and the instantiated inputs. Output: each open
     // region (the family's one key, BoundOrigin.IsOpenStandIn: a call region or a stand-in OpenOrigin mints, an annotated outer region
@@ -2456,7 +2456,7 @@ public sealed partial class Binding
         // J2: for a waited variable's own solution `(E and region)`, its region (RecordOpening); null for any other Origin.
         internal BoundOrigin? Solved { get; set; }
 
-        // J2 (PLAN G1862; DECISIONS R7-M<g1862-opened>): whether this is a region its call opened beside its evidence candidate
+        // J2 (PLAN G1862; DECISIONS R7-M279): whether this is a region its call opened beside its evidence candidate
         // (RecordOpening with no Condition, the one writer), which FixCallRegions, the one reader, leaves unfixed. Reset with Solved.
         // Removed by PLAN G1921's design, which fixes an opened region with every waiting fit in its value.
         internal bool Opened { get; set; }

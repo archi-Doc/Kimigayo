@@ -1241,7 +1241,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
     }
 
-    // PLAN G1862 commit 2 (DECISIONS R7-M<g>; SPEC 10.8, 15.3.6, 7.7.4): a call's expected result is evidence for its callee's Origins
+    // PLAN G1862 commit 2 (DECISIONS R7-M278; SPEC 10.8, 15.3.6, 7.7.4): a call's expected result is evidence for its callee's Origins
     // on both call forms, a named call and a value call of a Function Item (which keeps its contract, 7.7.4), and a result reverses the
     // bound: the destination `Callback during n` at the result's contravariant slot gives q the upper bound n beside the waiting part's
     // w, so q = (w and n) and every fit holds. Labelled from SPEC before any build's output (artifacts/units/g1862/twins/LABELS.md):
@@ -1265,7 +1265,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
     }
 
-    // PLAN G1862 commit 3 (DECISIONS R7-M<g>; SPEC 10.8, 10.8.1, 15.3.6, 15.4.4, 15.6.5): a call's open region with an upper bound
+    // PLAN G1862 commit 3 (DECISIONS R7-M278; SPEC 10.8, 10.8.1, 15.3.6, 15.4.4, 15.6.5): a call's open region with an upper bound
     // recorded at its call is fixed at the call, and a later relation over it is judged against its value, the meet of the call's bounds:
     // `let t = g4(.Some(w))` reads q = w, so `h(v)` at `(ref/i32 during t) -> i32` needs `n outlives w`, Unknown at `v` (bu104), and
     // holds with `v: ref/i32 during w` (bu104-v). A region with no bound at its call stays a local region (DECISIONS BU-104). The forms:
