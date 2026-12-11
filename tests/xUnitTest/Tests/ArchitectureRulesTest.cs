@@ -201,6 +201,7 @@ public class ArchitectureRulesTest
         "Binding.AssociatedOrigins.cs:CanonicalAssociatedOrigins=1 unchanged",
         "Binding.AssociatedOrigins.cs:FactStates=1 key",
         "Binding.AssociatedTypes.Specification.cs:Asks=1 key", // O-639 (e) A2: an own-selection read's record found by its member (ReusableRead, WalkHolds)
+        "Binding.AssociatedTypes.Specification.cs:FailedSubjectPremise=1 record", // G1466 part 2 I2 G-b: which failed premise's record a projection reading rests on (no acceptance verdict)
         "Binding.AssociatedTypes.Specification.cs:InWalk=1 key", // O-639 (e) A2: a walk's read record found by its projection
         "Binding.AssociatedTypes.Specification.cs:ReadMember=1 key", // O-639 (e) A4-2: a read's instances, a repeated one once (interned)
         "Binding.AssociatedTypes.Specification.cs:ReadParts=1 unchanged", // O-639 (e) A4-2 (b): a head term rebuilt only where a part's read form changed

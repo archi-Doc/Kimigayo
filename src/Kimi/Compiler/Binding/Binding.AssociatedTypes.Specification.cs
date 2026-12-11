@@ -8,8 +8,10 @@ namespace Kimi.Compiler;
 // receiver, through the builtin routes (a built-in row's binding, BuiltinBinding: the one statement of each row kind's binding), a
 // chain scope's conformance path naming the receiver, or the receiver's rows the gate selects in the reading scope's table
 // (SelectedBindings; O-639 (e) A4-2). ProjectionReading is a storage walk's reading of
-// a projection: the identity judge (ClassForm), then the specification. Reads the associated bindings (ResolveAssociated(path),
-// FormedBinding, HeadBinding, AssociatedInPath: Binding.AssociatedTypes) and the conformance tables.
+// a projection: the identity judge (ClassForm), a failed premise on its subject (FailedSubjectPremise), then the specification, and
+// where that names no Type, the projection as the scope's premises make it (ContractTypes' ContractTypeAnswer). Reads the associated
+// bindings (ResolveAssociated(path), FormedBinding, HeadBinding, AssociatedInPath: Binding.AssociatedTypes), the conformance tables and
+// the scope chain's failed premises (ConstraintEnvironment.FailedPremises).
 // Binding selection (SPEC 8.2.3 Projections as revised (4), 8.5.1, 8.6.1, 8.9.1, 8.9.2, 8.3.3 Finality, 13.3.3, 22.1; DECISIONS R7-M245,
 // R7-M271, R7-M74): SelectedBindings, the per-node gate: the bindings a projection on a constructed member denotes. Readers: the identity
 // table's binding grounds (BindingGrounds, each binding a ground of the projection node, and its RS pass, RestingPass), ContractTypeCore's
@@ -221,12 +223,63 @@ public sealed partial class Binding
 
     // A projection a storage walk meets at a by-value position, read in the walking node's scope (SPEC 6.2, 8.2.3, 8.6.1; DECISIONS
     // R7-M233): the one identity judge first, so a projection the scope identifies with another Type by a premise is that Type
-    // (ClassForm; R7-C3, F's C2 ruling 304), a Type with no Subject; else its specification (ProjectionSpecification). One outcome, which
-    // each walk reads by its own contract: the inline walk, a formation fact, reads the Type.
+    // (ClassForm; R7-C3, F's C2 ruling 304), a Type with no Subject; else, where a premise on its subject failed, Failed resting on that
+    // premise's record (FailedSubjectPremise; SPEC 8.3.2, 23.1.2: a selection a failed input decides rests on its record, R7-M275
+    // extended to the receiver's premises, G1466 part 2 I2); else its specification (ProjectionSpecification), and where that names no
+    // Type and has not failed, the projection as the scope's premises make it (ContractTypeAnswer: SPEC 8.2.3, a projection of a subject
+    // identical with a constructed Type is that Type's selected binding, ContractTypeCore's (E) arm through the identity table's one
+    // selection, never copied here) when its image is no projection, a Type with no Subject and the answer's Completion. One outcome,
+    // which each walk reads by its own contract: the inline walk, a formation fact, reads the Type.
     private ProjectionOutcome ProjectionReading(BoundType projection, BindingScope scope, QuerySite site)
-        => this.ClassForm(projection, scope, out var completion) is { Kind: not BoundTypeKind.AssociatedProjection } identified
-            ? new(identified, null, false, null, default, completion)
-            : this.ProjectionSpecification(projection, scope, site);
+    {
+        if (this.ClassForm(projection, scope, out var completion) is { Kind: not BoundTypeKind.AssociatedProjection } identified)
+        {
+            return new(identified, null, false, null, default, completion);
+        }
+
+        if (this.FailedSubjectPremise(projection.Components[0], scope) is { } rest)
+        {
+            return new(null, null, false, null, default, Completion.Provisional) { Failed = true, Rest = rest };
+        }
+
+        var outcome = this.ProjectionSpecification(projection, scope, site);
+        return outcome is { Type: null, Failed: false } &&
+            this.ContractTypeAnswer(projection, scope) is { Image.Kind: not (BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection) } answer
+            ? new(answer.Image, null, false, null, default, answer.Completion) : outcome;
+    }
+
+    // SPEC 8.3.2, 23.1.2 (G1466 part 2 I2, design-i2 §11 G-b; DECISIONS R7-M275 extended to the receiver's premises): the record a reading
+    // of a projection on `subject` in `scope` rests on where a premise on that subject in the scope's chain is a failed input (its state
+    // Failed, FailPremise's: its own judgment Error, as on an unresolved Contract or a binding its judgment reads rejected, Unsupported
+    // included; a premise whose Contract keeps its context, InvalidDeclarationCause, is valid here: PLAN's G1466 part 2 row), the
+    // failed premise's cause (CauseOf: the declaration whose record it is, as every proof that consults it rests on); none for an identity
+    // premise, a ground whatever its own obligations (SPEC 8.2.3), and none while nothing failed (the Failed state's census). Not
+    // scope-wide: a failed premise on another subject decides nothing here.
+    private Koto? FailedSubjectPremise(BoundType subject, BindingScope scope)
+    {
+        if (this.premiseFailures == 0)
+        {
+            return null;
+        }
+
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Constraints is not { FailedPremises: { Count: > 0 } failed } environment)
+            {
+                continue;
+            }
+
+            foreach (var fact in failed)
+            {
+                if (fact.Kind != ConstraintKind.TypeIdentity && ReferenceEquals(fact.Subject, subject) && environment.CauseOf(fact) is { } cause)
+                {
+                    return cause.Use;
+                }
+            }
+        }
+
+        return null;
+    }
 
     // Binding selection (the file's header): the gate, answering into the selection's record (OwnRead: its member, projection, table and asker
     // in; Rests, Pending, Limited, Error and Candidates out). `read.Classes`: the view's table (BindingGrounds' own, in its rounds; ContractTypeCore's, the one
@@ -1472,9 +1525,11 @@ public sealed partial class Binding
         // an inline cycle), the path is a failed input (FailedPath, R7-C3 C3-1b: it or its conformance Invalid, or its declared path
         // Invalid), or the selection rested on a record (the gate's Error, the route's refusal). ResolveAssociated(path) publishes the
         // first, the route's rows carry it, and the route reads the second and the third: an Error resting on Rest, whatever its cause.
+        // ProjectionReading's too where a premise on the subject failed (FailedSubjectPremise; G1466 part 2 I2).
         internal bool Failed { get; init; }
 
-        // The record a route's Failed outcome rests on: a row's binding's record place (RejectedRest), else the selection's rest. Read as
+        // The record a route's Failed outcome rests on: a row's binding's record place (RejectedRest), else the selection's rest (a
+        // failed premise's declaration in ProjectionReading's). Read as
         // the outcome's Error: a component summary's node fails on it, ContractTypeCore forms its unresolved image as the rested
         // projection on it where it is a reached limit's record, else keeps it in its column (O-690 (a), O-691 (a)), a stored Field's
         // completion keeps the projection on a reached limit's record (CompletedProjection), and a selection's rest also joined the
