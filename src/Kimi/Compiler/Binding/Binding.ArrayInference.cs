@@ -206,12 +206,14 @@ public sealed partial class Binding
     // for the initializer (ArrayAnnotationExpectation, S5's form; a failed written part gives none, and the holes rest on it); with one the
     // initializer is bound as its whole's root with the written skeleton standing at its places (`holes`: WrittenAt). Each hole then
     // reads its place in the initializer's Type (ReadLevel). The one entry, before the declaration's Origins and BindType (Variables).
-    private void ReadHoles(Koto syntax, Koto initializer, BindingScope scope)
+    // Returns whether it bound the initializer and that binding formed no Type: the initializer failed or rests on what its places'
+    // judgment under the skeleton found, final in the pass (SPEC 23.1.2), so the declaration binds it no more.
+    private bool ReadHoles(Koto syntax, Koto initializer, BindingScope scope)
     {
         var hole = ArrayShapeSyntax(syntax);
         if (hole is not FixedArrayTypeKoto)
         {
-            return;
+            return false;
         }
 
         var lengthHole = false;
@@ -223,7 +225,7 @@ public sealed partial class Binding
 
         if (!lengthHole && !IsArrayHole(hole))
         {
-            return;
+            return false;
         }
 
         var saved = this.holes;
@@ -244,6 +246,7 @@ public sealed partial class Binding
 
         _ = this.ReadLevel(syntax, type, initializer, cause, scope);
         this.holes = saved;
+        return type is null && ReferenceEquals(cause, initializer); // `cause` is the initializer exactly where this bound it.
     }
 
     // SPEC 4.3.1 (R7-I2 e2): each hole of the written skeleton `written` reads its place in the initializer's Type `type`, along the

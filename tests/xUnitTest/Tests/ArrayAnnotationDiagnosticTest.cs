@@ -79,6 +79,9 @@ public class ArrayAnnotationDiagnosticTest(ITestOutputHelper output)
     [InlineData(Twin, "let d = [1, 2]\n    let r: [_ of i32] = d@move", "ArrayAnnotationInference_Kd@3:25")] // e2-i4
     [InlineData(Twin, "let r: [_ of _] = if c => [1] else => [2, 3]", "ArrayAnnotationInference_Kd@2:43")] // e2-j1
     [InlineData(Twin, "let r: [_ of _] = if c => [] else => []", "ArrayAnnotationInference_Kd@2:18")] // e2-e1
+    // F I2D2-66 item 1 (trace-e2e1 T2, T14): the initializer ReadHoles bound is bound once, so its `[]` sources rest on the holes' records.
+    [InlineData(Twin, "let r: [_ of _] = if c => (if c => [] else => []) else => []", "ArrayAnnotationInference_Kd@2:18")] // T2
+    [InlineData(Twin, "let r: [_ of [_ of _]] = if c => [] else => []", "ArrayAnnotationInference_Kd@2:19 ArrayAnnotationInference_Kd@2:24")] // T14
     [InlineData(Twin, "let r: [_ of [2 of i32]] = [[1], [2]]", "TypeMismatch_Kd@2:33 TypeMismatch_Kd@2:38")] // e2-f1
     // I2D2-60 item 3 (S-WL option (2)): a written length's miss is SPEC 12.3.1's record at the part, dev's code and site.
     [InlineData(Twin, "let row: [1 of _] = [1, 2]", "TypeMismatch_Kd@2:25")] // e2-wl1
