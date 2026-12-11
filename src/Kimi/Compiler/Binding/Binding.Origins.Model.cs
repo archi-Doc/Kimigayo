@@ -310,7 +310,7 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
     // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (12)): where the slot is named in its declaration's storage, at every position
     // Variance reads (stored, in a stored signature, or unstored), as Requirement's representation: Unconditional above none where an
     // occurrence exists in every case, and each pair binder whose slot an occurrence is; for a slot no position reaches, which the fixed
-    // point's last phase closes as Invariant, Unconditional, as an Unused slot is read (OriginRequirements; DECISIONS R7-M<g>). The fixed
+    // point's last phase closes as Invariant, Unconditional, as an Unused slot is read (OriginRequirements; DECISIONS R7-M280). The fixed
     // point's, reset with Requirement; read by OriginDeclarations' OriginArgumentOccurrence, so a published position reads the cases an
     // instance's arguments select.
     public SlotRequirement Occurrence { get; internal set; }

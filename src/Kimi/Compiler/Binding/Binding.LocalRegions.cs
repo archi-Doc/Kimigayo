@@ -485,7 +485,7 @@ public sealed partial class Binding
     // body and no per-call Origin of a definition the body encloses; Exact is the value that each other weakest value equals in that
     // one's case (SameIn), and where values differ the limit is at the region whose read Differs (ResolveAt), never read through another
     // region's value. A weakest case where the region has no value is read at the cases above it where its entries appear (AboveCases;
-    // DECISIONS R7-M<g>, PLAN G1801 (3)): there it is an inferred region with no candidate, so the slot requires nothing of it (tw-na-c-v
+    // DECISIONS R7-M280, PLAN G1801 (3)): there it is an inferred region with no candidate, so the slot requires nothing of it (tw-na-c-v
     // reads `b`; i3-na2's `b` and `d` differ). A covariant or unused position, a position no occurrence exists at, a region with no
     // answer yet, a case with no value and none above it, a lower row read in turn there, and a comparison over a pending or resting
     // atom (Unresolved) read dev's reading: a
@@ -586,7 +586,7 @@ public sealed partial class Binding
         // A case with no value: the cases above it where the entries of each region part with no value there appear (AboveCases), added
         // to Read's range from `start`. A part with a value there adds none, a lower row or one reading a lower row in turn included, so
         // a meet with such a part is read per case (no program known: an Exact value is SPEC's in every case, a Differs O-656 (A)'s
-        // limit; DECISIONS R7-M<g>). False where a valueless part's row, or a region read in turn, reads its lower bounds, which keeps
+        // limit; DECISIONS R7-M280). False where a valueless part's row, or a region read in turn, reads its lower bounds, which keeps
         // dev's reading.
         bool Above(ulong borrows, int start)
         {
@@ -1074,7 +1074,7 @@ public sealed partial class Binding
     // (each a leaf: no meet, no region read in turn) absent there is proven, in the case where it appears, to outlive `value` from
     // `binder`'s premises, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does); null where `value` or such
     // an entry is a pending or resting atom or a region (Unresolved). OneValueAbove's proof over EntriesInTurn's leaves (DECISIONS
-    // R7-M<g>).
+    // R7-M280).
     private bool? AbsentAbove(List<RegionEntry> entries, int start, ulong borrows, BoundOrigin value, Koto binder)
     {
         var one = true;
@@ -1145,7 +1145,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.3.6, 15.6.5, 8.15.2 (DECISIONS R7-M<g>; PLAN G1801 (3)): PositionValue's cases above the one whose borrows are `borrows`,
+    // SPEC 15.3.6, 15.6.5, 8.15.2 (DECISIONS R7-M280; PLAN G1801 (3)): PositionValue's cases above the one whose borrows are `borrows`,
     // where `origin`, a region of `body`, has no value: `borrows` joined to the Condition of each entry read in turn (EntriesInTurn) that
     // is absent there, added to `cases` from `start` once each. With no value in a case the region is an inferred region with no
     // candidate there (15.3.6: never replaced by `static`), so a published slot requires nothing of it in that case (15.6.5: a chain with

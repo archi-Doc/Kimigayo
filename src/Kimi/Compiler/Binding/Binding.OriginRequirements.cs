@@ -207,7 +207,7 @@ public sealed partial class Binding
             }
             else if (phase == 2)
             {
-                // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M<g>; PLAN G1801 (12)): an Origin slot still Unused when phase 1 drains is one no
+                // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M280; PLAN G1801 (12)): an Origin slot still Unused when phase 1 drains is one no
                 // position reaches. It is invariant and, being no pair layer's slot, an occurrence in every case, as
                 // OriginArgumentOccurrence reads it while pending; its consumers are visited again, so a slot named through it gets that
                 // through NestedUse. A slot a position reaches keeps that position's occurrence (R7-M265): at a pair layer's slot its

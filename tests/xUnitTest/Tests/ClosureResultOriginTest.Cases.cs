@@ -14,7 +14,7 @@ namespace XunitTest;
 // r5-case-c (fail-first); tw-pub-call keeps its record; their -v twins, rv-a-ctl, tw-mix-w-v (one Origin from w's premise at {s}),
 // tw-rp-arg-w-v and tw-rp-argcall-w-v (w makes the cases agree while the caller's argument differs by case) guard the value's exactness;
 // res-a, res-a-v and tw-na-v (g1629-gate's probe-c2) guard dev's covariant reading; tw-cond-v and tw-2b-v read one value above each
-// weakest case; tw-na-c-v reads `b` above its case with no value (R7-M<g>), tw-inv-var-v and tw-mix-var-v read a compared value's region
+// weakest case; tw-na-c-v reads `b` above its case with no value (R7-M280), tw-inv-var-v and tw-mix-var-v read a compared value's region
 // in turn, tw-meet-op-v (a meet in a Closure's signature that is one Origin in every case), tw-c-wholeop-v (r whole at a pair
 // slot that exists only where r is `o`, and inside such a meet) and tw-cov-meet-v (r whole at a covariant result and inside such a meet
 // at an input: each group of its occurrences has its own variance, R7-M254), tw-meet-prem-v (a meet that is q in every case: proving a
@@ -45,9 +45,9 @@ namespace XunitTest;
 // tw-c3-leak and tw-c3-leak-v were InternalInvariant_Kd before R7-M265 (fail-first), and tw-c3x-keyed-v (the meet at a covariant result)
 // keeps dev's reading.
 // A weakest case where the region has no value is read at the cases above it where its entries give it one, and a declared Origin
-// parameter no position reaches exists in every case (DECISIONS R7-M<g>; PLAN G1801 (3), (12); `artifacts/units/r5-case-g/design.md`):
+// parameter no position reaches exists in every case (DECISIONS R7-M280; PLAN G1801 (3), (12); `artifacts/units/r5-case-g/design.md`):
 // i3-na2-inv-v (`b` where only s or only t borrows, one Origin by w1's and w2's premises) is accepted, and i12-bare-w-v (Bare's
-// invariant slot, `static` in every case by w's premise) was UnprovenOriginRelation_Kd before R7-M<g> (fail-first). A slot a position
+// invariant slot, `static` in every case by w's premise) was UnprovenOriginRelation_Kd before R7-M280 (fail-first). A slot a position
 // reaches only behind a Type slot no position uses keeps that position's cases: tp-pair-v (TP's `a`, named only at s2's pair slot
 // inside Marker's unused `T`, exists only where s borrows, as tw-decl-v's Cb's) is accepted.
 public partial class ClosureResultOriginTest
@@ -159,12 +159,12 @@ public partial class ClosureResultOriginTest
     // tw-rv-covmeet-v, tw-l-ownw-v, tw-p-covuse-v, tw-c2-mkown-nw-v, tw-p-dif2-v and tw-l-many-v). tw-nk-y3-v, tw-cmx3-v-wf, tw-p-covq-v,
     // tw-c2-own-v, tw-c2-mkown-v and tw-c2-mkown-nw had an UnprovenOriginRelation_Kd through the region, which the limit replaces (named
     // record changes); tw-c2-own and tw-c2-mkown keep SPEC's at `g(t, u)` beside the limit, as t alone fails there.
-    // A weakest case with no value is read at the cases above it where its entries give it one (DECISIONS R7-M<g>; PLAN G1801 (3)):
-    // i3-na2, i3-na2-var and i3-na2-inv (r is `b` where only s borrows, `d` where only t does) were accepted before R7-M<g>
+    // A weakest case with no value is read at the cases above it where its entries give it one (DECISIONS R7-M280; PLAN G1801 (3)):
+    // i3-na2, i3-na2-var and i3-na2-inv (r is `b` where only s borrows, `d` where only t does) were accepted before R7-M280
     // (fail-first), and i3-na2-v narrows as tw-differ-v (K's (a) within O-656 (A)). A declared Origin parameter no position reaches
     // exists in every case (PLAN G1801 (12)): i12-bare (Bare's invariant slot, `static` or `o` by case), i12-nest (Outer's slot
     // bound to Bare's) and i12-nest-pair (Pair's slot, at s2's pair slot and bound to Bare's, so in every case through NestedUse alone)
-    // were accepted before R7-M<g> (fail-first), and i12-bare-v narrows as T1 (K's (a) within O-656 (A)).
+    // were accepted before R7-M280 (fail-first), and i12-bare-v narrows as T1 (K's (a) within O-656 (A)).
     [Theory]
     [InlineData("tw-inv-o", "func k<s/T>(p: ref/i32 during static, x: s/T during o, u: uniq/(ref/i32 during o)) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = f(x@move)\n    return g(u@move)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p")]
     [InlineData("tw-inv-st", "func k<s/T>(p: ref/i32 during static, x: s/T during o, u: uniq/(ref/i32 during static)) -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        return func [] (z: uniq/(ref/i32 during r)) -> i32 => 0\n    let g = f(x@move)\n    return g(u@move)\n\npublic func main() => ()\n", "Unsupported_Kd var r = p")]

@@ -254,7 +254,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         }
     }
 
-    // PLAN G1801 (3) (DECISIONS R7-M<g>): a callback input naming a call's open region r of n sources, half under the binder s, during
+    // PLAN G1801 (3) (DECISIONS R7-M280): a callback input naming a call's open region r of n sources, half under the binder s, during
     // b1..bh, and half under t, during d1..dh, at n = 8, 16, 32, 64 (V: each is `b1` by the clauses, so r is one Origin in every case that
     // gives it a value; g is unused). r has no value in its weakest case, where neither borrows, so PositionValue reads the two cases above
     // it (AboveCases), each proving the n/2 entries absent there once (OneValueAbove): k = 2 at every n, so the proof requests grow
@@ -281,7 +281,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         }
     }
 
-    // PLAN G1801 (3) (DECISIONS R7-M<g>; design C1's meet axis): a callback input naming `(r1 and r2)`, two call regions whose sources lie
+    // PLAN G1801 (3) (DECISIONS R7-M280; design C1's meet axis): a callback input naming `(r1 and r2)`, two call regions whose sources lie
     // under disjoint binders, r1's under s1..sm during b and r2's under t1..tm during d, at m = 1, 2, 3 (2m binders, within CaseBound; V:
     // w1 and w2 make `b == d`). Above expands only the part with no value at a case, so PositionValue reads
     // k = (m + 1)^2 cases (the weakest, the m cases of each part above it, and the m^2 above those), each proving at most 2m entries absent
