@@ -16295,6 +16295,8 @@ Closure row of `MirCases.Branch`).
     `PendingOrigin`. In a calling body the atom is another body's root (the view's row 9): a row naming it is A5's located
     `Unsupported_Kd`. P8's arm for an Unbound operand (the call result atom) stays.
     Superseded in part by R7-M101 (B1): a value call images its Closure's call result atom as its own call result region.
+    Superseded in part by R7-M277 (PLAN G1920), on "P8's arm for an Unbound operand (the call result atom) stays": the arm is gone
+    except at a position that also leaves out a source the body formed (case 6).
   - **Records** (Q13). MIR problems with typed facts; the partition Binding → Ownership; twins are one record (`Binding.IsTwinRecord`
     goes, with the test MIR side's twin filter); independent records restored. An Unbound end is a row whose failure is the record
     (PLAN G739's dependent record goes). An enclosing body's call region at a moved row is the nested-body limit. V6 Unstated and V7 holder place record a problem that leaves
@@ -18259,6 +18261,10 @@ Closure row of `MirCases.Branch`).
     failure now reaches callers as a source-less call region, an erasure there recording `UnprovenConstraint_Kd` beside the Binding
     failure: Q13's dependent class): the Middle's trace on the joint O3-A + B1 head. Non-blocking: i4's Note text says "not static" for
     an Unknown proof (the diagnostics adapter's text).
+    Amended by R7-M277 (PLAN G1920): P8's Unbound-operand arm is gone except at a position that also leaves out a source the body
+    formed (case 6, PLAN G1920). A returned value resting on a failure, with no source left out, reaches callers as its image, which
+    rests on that failure, not as a source-less call region. An erasure reading a limited slot still records `UnprovenConstraint_Kd`
+    beside the limit (rv-erase, before and after R7-M277), so the Open stands for it.
 - **R7-M102 A default's copy reads its formation's Incomplete as the collector does (PLAN G651 U2c)** (Back, 2026-11-25; Q-766,
   D-1267; Major: design `back\notes\g651-u2c\design.md` Revision 1 with B's rulings 1-13; design reviews C-503 (the Middle's ACCEPT
   WITH CONDITIONS and delta read ACCEPT WITH CONDITIONS, the Front's ACCEPT WITH CONDITIONS and delta read ACCEPT, 2026-11-23/24);
@@ -30270,6 +30276,47 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Removal.** PLAN G1812 (O-653 (C)): per-case Origins in a published Type accept the nineteen and return SPEC's records.
     **Open.** The proof premise for two whole groups at incomparable cases (two binders; no program); an unresolved comparison decides
     for the fold before a later candidate that serves (no program).
+- **R7-M277 A Closure's published position keeps an Unbound operand as it is, unless a source was left out beside it: the call
+  result atom stands where a left-out source has no other judged end (PLAN G1920)** (Middle, 2026-12-11; Major, a Small diff (Q30);
+  design `artifacts/units/rlp/design.md` r1.1, M's ruling 5; 8fc80ea62) SPEC 15.8.2, 23.1.2. Supersedes in part R4-M126's Rule (its
+  "or failed"), R4-M152 P8 ("or one is Unbound") and R7-M66's P9 bullet ("P8's arm for an Unbound operand (the call result atom)
+  stays"); amends R7-M101's Open. Each names its line.
+  - **Rule.** PublishedOrigin publishes the meet of a position's kept operands, an Unbound one as it is: an image resting on a failure
+    (RegionLimit's, a failed slot's) or a deferred slot's atom (R7-M92). So every reader of the published Type reads the image's rest
+    (UnboundCause; A5's Dependent node, R4-M118), both the Closure's fit and the uses of its result. The call result atom stands where
+    a source the body formed was left out and the kept operands are no judged end. That is so when none remains, or when one is
+    Unbound: a meet with a Dependent operand is never a judged target (R4-M118), and MeetNode's rule does not split it at the shorter
+    end. `static` stands where there is no source. A position is one Origin argument of the published Type; a meet in a returned
+    literal's signature is read through its operands' positions (R4-M159).
+  - **Reason.** P8's arm put the call result atom in an Unbound operand's place as "a dependent of the failure it rests on". That
+    premise held while P9 imaged the call result atom as the call's Unbound atom, so a caller's use rested (R4-M152 P9). R7-M66 removed
+    that image. R7-M101 (B1) made the atom the call's own result region, which rests on nothing, and in the Closure's body it is Fixed
+    (the view's row 5).
+    - So the arm made chains through the image judged at a stand-in (`a -> Unbound_y -> CR`, `CR -> Unbound_x -> t`).
+      They gave UnprovenOriginRelation_Kd SPEC does not give, beside the limit: p1-ret-v and rv-nest2 on dev through P1, and
+      i7-ret-v, a regression 2 for r5-case-g's c4.
+    - Where a source was left out, the position still needs a judged end. SPEC 15.8.2 judges the left-out source against a fixed
+      Origin outside the body, which Refutes it whatever the Unbound operand's value is: an independent record (SPEC 23.1.2). An image
+      kept there is a pass-through node, so the source's conjunct would chain through it into the limited region's own rows.
+      rv-sib2 on the design's first prototype lost SPEC's record and gained two records read through the image.
+  - **Rejected.**
+    - A fit that forms no row at a resting position: a reader deciding its producer's fact.
+    - A5 skipping chains into a call result atom: it departs from R4-M118 and drops `l -> x.s -> a`.
+    - Reading a `let` region's own rows as the region (O-385 (a)).
+    - A Dependent CR per Closure: one atom serves every position, so a real left-out source would lose its record.
+    - A new resting call-result atom: a second representation, and a Dependent end, which loses the left-out source's record.
+    - The meet of the image and CR beside a left-out source: it is not split at the shorter end, so the record is lost.
+    - The image only where the position is one atom: a shape gate.
+    - CR wherever a source was left out: a kept fixed operand would meet CR (`a -> CR`).
+    - Keeping CR for an Unbound atom that rests on nothing: a second arm, and R7-M92 publishes it as itself.
+  - **Consequence.**
+    - A body-local source reaching the return only through a limited region records nothing (rule W: its checks read the limit). It
+      is counted under Q13.
+    - Where a source was left out beside an Unbound operand, the position stays the call result atom, as before. The left-out source
+      keeps its record at the returned value.
+    - In that case a fixed Origin whose row enters the image is still judged against the call result atom through it (MeetNode splits
+      the meet at its longer end): records SPEC does not give, beside the limit (rt-c6-use's `t outlives the closure's call result`;
+      PLAN G1920, narrowed). The fit forms no chain from the call result atom through the image.
 
 ## Tatara (adopted 2026-11-19)
 
