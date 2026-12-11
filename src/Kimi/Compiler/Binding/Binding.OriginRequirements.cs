@@ -216,22 +216,24 @@ public sealed partial class Binding
             while (this.originRequirementQueue.TryDequeue(out var work))
             {
                 work.Queued = false;
-                if (!this.VisitRequirementTypes(work, collectEdges: false))
+                if (this.VisitRequirementTypes(work, collectEdges: false))
                 {
-                    continue;
+                    this.QueueDependents(work);
                 }
+            }
+        }
+    }
 
-                for (var i = 0; i < work.Dependents.Count; i++)
-                {
-                    var dependent = work.Dependents[i];
-                    if (dependent.Queued)
-                    {
-                        continue;
-                    }
-
-                    dependent.Queued = true;
-                    this.originRequirementQueue.Enqueue(dependent);
-                }
+    // Queues each consumer of `work` (its Dependents) not yet queued, after a change to `work`'s schema.
+    private void QueueDependents(OriginRequirementWork work)
+    {
+        for (var i = 0; i < work.Dependents.Count; i++)
+        {
+            var dependent = work.Dependents[i];
+            if (!dependent.Queued)
+            {
+                dependent.Queued = true;
+                this.originRequirementQueue.Enqueue(dependent);
             }
         }
     }
