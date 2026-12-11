@@ -42,12 +42,13 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 - Work prototype first (DECISIONS R7-M3 RP13, Q23, Q31): iterate an implementation against the tests, then write the design from its
   diff. **The prototype is the implementation** (Q31): it is built as commits on the unit's pushed branch, cut from the newest base
   the unit lands on, and once its design is accepted those commits are the unit's commits; a fix is a new commit on top, never a
-  re-implementation, a rewrite or a force-push. The design cites the prototype's commits and states its measured
-  facts (its size, the sites it touched, the test rows' results); reviews read the diff with the design as its explanation. Being
-  first decides no structure: the design still compares the options ([Design](#design) step 3), a required design review (step 5)
-  judges the design before the prototype is completed, and a prototype settles no owner question. A unit whose plan row puts a
-  measurement first, or whose design depends on a measurement, measures before any prototype; its prototype starts once an option
-  is adopted.
+  re-implementation, a rewrite or a force-push. The design cites the prototype's commits and states its measured facts (its size,
+  the sites it touched, the test rows' results); reviews read the diff with the design as its explanation. Before its design is
+  accepted, the prototype's head runs the whole suite, and the unit's twin corpus where one exists, and the design labels every row
+  they move from SPEC (Q31). Being first decides no structure: the design still compares the options ([Design](#design) step 3), a
+  required design review (step 5) judges the design before the prototype is completed, and a prototype settles no owner question. A
+  unit whose plan row puts a measurement first, or whose design depends on a measurement, measures before any prototype; its
+  prototype starts once an option is adopted.
 - Two candidates or any other special flow run only on the owner's instruction for that unit.
 - **Small diff** (DECISIONS Q30). A change whose diff the planning session expects to add and delete at most 20 lines of code
   under `src/` together (comments, blank lines and tests not counted) is designed, reviewed and implemented as that diff only,
