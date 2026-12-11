@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 //   root (BindIndependentArrayLiteral, RootType, FormRoot over Places' FormPlaces); an initialized local's annotation with holes
 //   (ReadHoles): without an element hole an expectation for the initializer (ArrayAnnotationExpectation), with one the initializer
 //   bound as its whole's root with the written skeleton standing at its places (`holes`, WrittenAt); each hole then reads its place in
-//   the initializer's Type (ReadLevel), and a written skeleton's miss is recorded once (RecordAgainst).
+//   the initializer's Type (ReadLevel), and each independent miss of the written skeleton is recorded once (RecordAgainst).
 // - Inputs: the literal and its expected Type, or none; the declaration's annotation and initializer.
 // - Outputs: the literal's Type, or none with its record or the input it rests on; each hole completed (ISize for a length, its place's
 //   Type for an element), recorded (ArrayAnnotationInference_Kd: Element, Length, LengthConflict, FixedArrayRequired; a written length's
@@ -22,6 +22,11 @@ namespace Kimi.Compiler;
 //   binding; no callee signature read here (a written part reaches it as an expectation).
 public sealed partial class Binding
 {
+    // SPEC 4.3.1, 12.3.1, 23.1.2 (R7-I2 e2): the misses of the written skeleton a root's formation finds (a part of no fixed-array kind or
+    // of another length than its written level's, a place under it that forms nothing), appended by Places' level and element rows and
+    // recorded by that root (RecordAgainst), which closes its range, as ownTypeParts are taken by their root.
+    private readonly List<(Koto At, Koto Written, BoundLength? Length)> writtenMisses = new();
+
     // SPEC 4.3.1's hole paragraph: the initializer ReadHoles binds as its whole's root and the annotation whose written skeleton stands at
     // its places (WrittenAt); set around that one BindNode and the holes' reading, as collectingElements is around a collecting root's
     // parts.
@@ -76,18 +81,17 @@ public sealed partial class Binding
     // are, only an expectation with no array form is left abstract, which the place rule and the fit then judge.
     private static bool TypedByPlaceRule(BoundType? expected) => expected?.IsAbstract != true;
 
-    // Whether a written shape holds a hole at or below it: a level's length or the leaf.
-    private static bool HoldsHole(Koto shape)
+    // The leaf of a written shape below its fixed levels, and whether a level's length at or below it is a hole (ReadHoles' entry;
+    // ReadLevel's written Type).
+    private static Koto SkeletonLeaf(Koto shape, out bool lengthHole)
     {
-        for (; shape is FixedArrayTypeKoto level; shape = ArrayShapeSyntax(level.ElementType))
+        lengthHole = false;
+        for (shape = ArrayShapeSyntax(shape); shape is FixedArrayTypeKoto level; shape = ArrayShapeSyntax(level.ElementType))
         {
-            if (IsArrayHole(level.Length))
-            {
-                return true;
-            }
+            lengthHole |= IsArrayHole(level.Length);
         }
 
-        return IsArrayHole(shape);
+        return shape;
     }
 
     // SPEC 4.3.1: a hole or dimension the initializer leaves undetermined or contradicts, with its closed reason, the syntax that supplies or
@@ -208,20 +212,8 @@ public sealed partial class Binding
     // reads its place in the initializer's Type (ReadLevel). The one entry, before the declaration's Origins and BindType (Variables).
     private void ReadHoles(Koto syntax, Koto initializer, BindingScope scope)
     {
-        var hole = ArrayShapeSyntax(syntax);
-        if (hole is not FixedArrayTypeKoto)
-        {
-            return;
-        }
-
-        var lengthHole = false;
-        while (hole is FixedArrayTypeKoto array)
-        {
-            lengthHole |= IsArrayHole(array.Length);
-            hole = ArrayShapeSyntax(array.ElementType);
-        }
-
-        if (!lengthHole && !IsArrayHole(hole))
+        var hole = SkeletonLeaf(syntax, out var lengthHole);
+        if (ArrayShapeSyntax(syntax) is not FixedArrayTypeKoto || (!lengthHole && !IsArrayHole(hole)))
         {
             return;
         }
@@ -250,15 +242,15 @@ public sealed partial class Binding
     // annotation's own nodes (no walk of the initializer): a length hole its level's length, the element hole the leaf's Type. A level
     // holding a hole is completed at its written length or the formed one once its element reads (a level holding none is a written
     // Type, BindType's); where its element failed its length hole rests on that element. A negative length at a length hole (S5: no part
-    // reached that dimension) or a Never Type determines nothing (RecordAgainst); a Type of no fixed array at a level is FixedArrayRequired
-    // at the initializer, on which the level's holes rest; with no `type` each hole not already failed rests on `cause`. Returns the
-    // level's Type, null where it failed or rests.
+    // reached that dimension) or a Never Type at a level determines nothing (RecordMiss); a Type of no fixed array at a level is
+    // FixedArrayRequired at the initializer, on which the level's holes rest; with no `type` each hole not already failed rests on `cause`.
+    // Returns the level's Type, null where it failed or rests.
     private BoundType? ReadLevel(Koto written, BoundType? type, Koto initializer, Koto cause, BindingScope scope)
     {
         var shape = ArrayShapeSyntax(written);
-        if (!HoldsHole(shape))
+        if (!IsArrayHole(SkeletonLeaf(shape, out var lengthHole)) && !lengthHole)
         {
-            return this.BindType(shape, scope);
+            return this.BindType(shape, scope); // A shape holding no hole is a written Type (FormedTypeRows).
         }
 
         if (type is null)
@@ -267,15 +259,15 @@ public sealed partial class Binding
             return null;
         }
 
-        if (ReferenceEquals(type, BoundType.Never))
-        {
-            this.RecordAgainst((shape, shape, null));
-            return null;
-        }
-
         if (shape is not FixedArrayTypeKoto level)
         {
-            return Complete(shape, type); // The element hole: its place's Type.
+            return Complete(shape, type); // The element hole: its place's Type, Never where only Never parts reach it (SPEC 4.3.1).
+        }
+
+        if (ReferenceEquals(type, BoundType.Never))
+        {
+            this.RecordMiss((shape, shape, null)); // A Never level determines neither its length nor its element.
+            return null;
         }
 
         if (type.Kind != BoundTypeKind.FixedArray)
@@ -288,7 +280,7 @@ public sealed partial class Binding
 
         if (IsArrayHole(level.Length) && type.Length < 0 && type.LengthExpression is null)
         {
-            this.RecordAgainst((level, level, null));
+            this.RecordMiss((level, level, null));
             return null;
         }
 
@@ -330,20 +322,60 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 4.3.1's hole paragraph: the written skeleton standing at a root's places, only at the initializer ReadHoles binds (through
-    // parentheses and a label); a nested root or a nested declaration's reads none.
+    // SPEC 4.3.1's hole paragraph, 4.3.3: the written skeleton standing at a root's places, only at the initializer ReadHoles binds (through
+    // parentheses and a label) and, a fill typing its value on its own (BindArrayFill), at a fill's value with the written element, the
+    // fill's one element place; a nested root or a nested declaration's reads none.
     private Koto? WrittenAt(Koto root)
-        => this.holes is { } h && (ReferenceEquals(KotoHelper.UnwrapParentheses(h.Initializer), root) || ReferenceEquals(ControlFlowExpression(h.Initializer), root))
-            ? ArrayShapeSyntax(h.Annotation) : null;
+    {
+        if (this.holes is not { } h)
+        {
+            return null;
+        }
 
-    // SPEC 4.3.1, 12.3.1 (R7-I2 e2): the one recorder of a written skeleton's miss at a declaration's root (FormPlaces' `against`,
-    // ReadLevel's), recorded once: FormRoot and JudgeOwn run again around TakeOwnTypes, so a hole or `At` already failed is not recorded
-    // again. `At == Written`, a place under it that formed nothing: Element at the element hole and Length at each length hole at or
-    // below `Written`, Related the initializer. Else `At` of no fixed-array Type or kind: FixedArrayRequired at `At`, Related the level.
-    // Else `At`'s length disagrees with `Length`: at a length hole LengthConflict at `At` (Related the hole; Actual `At`'s length,
-    // Expected `Length`); at a written length 12.3.1's record, TypeMismatch_Kd at `At`, the part checked against its written part as
-    // BindContextualArrayLiteral checks a literal's count. Returns `At`, the root's cause.
-    private Koto RecordAgainst((Koto At, Koto Written, BoundLength? Length) miss)
+        var written = ArrayShapeSyntax(h.Annotation);
+        for (var at = h.Initializer; ;)
+        {
+            var node = ControlFlowExpression(at) ?? KotoHelper.UnwrapParentheses(at);
+            if (ReferenceEquals(node, root))
+            {
+                return written;
+            }
+
+            if (node is not ArrayLiteralKoto { FillLength: not null } fill || written is not FixedArrayTypeKoto level)
+            {
+                return null;
+            }
+
+            at = fill.Elements[0];
+            written = ArrayShapeSyntax(level.ElementType);
+        }
+    }
+
+    // SPEC 4.3.1, 12.3.1, 23.1.2 (R7-I2 e2): a root's record of the misses its formation appended from `start` (writtenMisses), each an
+    // independent failure recorded once (RecordMiss), closing that range. Returns the first miss's `At`, the root's cause, or null; the root
+    // literal's own miss (its written root level's) is the first, since a level's misses precede those of the places below it.
+    private Koto? RecordAgainst(int start)
+    {
+        Koto? first = null;
+        for (var i = start; i < this.writtenMisses.Count; i++)
+        {
+            var at = this.RecordMiss(this.writtenMisses[i]);
+            first ??= at;
+        }
+
+        this.writtenMisses.RemoveRange(start, this.writtenMisses.Count - start);
+        return first;
+    }
+
+    // SPEC 4.3.1, 12.3.1 (R7-I2 e2): the one recorder of a part's miss against the written skeleton (RecordAgainst's, and ReadLevel's
+    // where a level determines nothing), recorded once: FormRoot and JudgeOwn run again around TakeOwnTypes, so a hole or `At` already
+    // failed is not recorded again. `At == Written`, a place under it that formed nothing: Element at the element hole and Length at each
+    // length hole at or below `Written`, Related the initializer. Else `At` of no fixed-array Type or kind: FixedArrayRequired at `At`,
+    // Related the level. Else `At`'s length disagrees with `Length`: at a length hole LengthConflict at `At` (Related the hole; Actual
+    // `At`'s length, Expected `Length`); at a written length 12.3.1's record, TypeMismatch_Kd at `At`, the part checked against its written
+    // part as BindContextualArrayLiteral checks a literal's count. ReadLevel records the initializer's own FixedArrayRequired at a level
+    // (its Actual is the component it reads). Returns `At`.
+    private Koto RecordMiss((Koto At, Koto Written, BoundLength? Length) miss)
     {
         var (at, written, length) = miss;
         if (ReferenceEquals(at, written))
@@ -514,13 +546,13 @@ public sealed partial class Binding
         var conflict = PartsConflict.None;
         kind = ComparisonFailureKind.None;
         cause = null;
-        (Koto At, Koto Written, BoundLength? Length)? against = null;
-        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(literal), literal, this.WrittenAt(literal), ref conflict, ref kind, ref cause, ref against);
+        var misses = this.writtenMisses.Count;
+        var type = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(literal), literal, this.WrittenAt(literal), ref conflict, ref kind, ref cause);
         this.ClosePosition(start);
-        if (against is { } miss && this.RecordAgainst(miss) is var at)
+        if (this.RecordAgainst(misses) is { } at)
         {
-            // The literal's own miss (its written root length, 12.3.1) is its own record, as a conflict among its places is (FailJoin);
-            // any other is its cause, on which RootType's failure path rests its waiting parts and the literal.
+            // The literal's own miss (its written root level's, 12.3.1), always the first, is its own record, as a conflict among its places
+            // is (FailJoin); any other is its cause, on which RootType's failure path rests its waiting parts and the literal.
             if (ReferenceEquals(at, literal))
             {
                 kind = JoinFailure(kind, ComparisonFailureKind.Shape);

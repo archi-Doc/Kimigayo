@@ -15,14 +15,14 @@ namespace Kimi.Compiler;
 //   filled, SlotSolution.Filled); `late`, whether a literal-only place reads its parts' own Types; and `written`, the written skeleton
 //   standing at a declaration's root's places (R7-I2 e2): a written fixed level fixes its place's kind and one length, as a fill does
 //   (SkeletonsAgree's row); `_` gives nothing; a written leaf never reaches Places (ReadHoles binds it as an expectation).
-// - Outputs: the formed Type (FormPlaces), or none with what prevents it (the comparisons' ComparisonFailureKind, PartsConflict), and
-//   `against`, the first part whose kind or length disagrees with `written`, or the written node of a place under it that formed
-//   nothing. A place's Type (PlaceType): its typed parts' common Type where one stands (a literal beside a typed part forms no binding
-//   yet: PLAN G378); else, where no place below is a hole, the Type its literals form, in the skeleton of a Type standing there (SPEC
-//   4.3.1); else the standing Type; else, at a place with no aggregate part in the late pass, the common Type of its parts' own Types
-//   (PlaceOwnType, SPEC 10.2.1); null for a hole; with its ComparisonFailureKind (Shape where its Types or skeletons disagree in
-//   structure; Position or Limit where they differ only in Origins, R7-P7b-2 C1). A position's typed parts' common Type, literals
-//   beside it included (PositionType).
+// - Outputs: the formed Type (FormPlaces), or none with what prevents it (the comparisons' ComparisonFailureKind, PartsConflict, a failed
+//   written length as `cause`), and each miss of `written` appended to writtenMisses (a part whose kind or length disagrees with its
+//   written level, the first only at a length hole; the written node of a place under it that formed nothing). A place's Type
+//   (PlaceType): its typed parts' common Type where one stands (a literal beside a typed part forms no binding yet: PLAN G378); else,
+//   where no place below is a hole, the Type its literals form, in the skeleton of a Type standing there (SPEC 4.3.1); else the standing
+//   Type; else, at a place with no aggregate part in the late pass, the common Type of its parts' own Types (PlaceOwnType, SPEC 10.2.1);
+//   null for a hole; with its ComparisonFailureKind (Shape where its Types or skeletons disagree in structure; Position or Limit where
+//   they differ only in Origins, R7-P7b-2 C1). A position's typed parts' common Type, literals beside it included (PositionType).
 // - Invariants: the typed parts and literals of a place meet as step 2 finds a common Type; a Type standing above agrees in structure
 //   and Semantics, never adapted (SameBinding); a failed part leaves the place no evidence; the walk binds nothing and closes each child
 //   place it opens.
@@ -31,7 +31,8 @@ namespace Kimi.Compiler;
 //   FormPlaces, whose Standing its whole's root judges, or a decider where one judges the join's places: JudgedByDecider); a position's
 //   kind (PositionKind) and FormPlaces (PositionType); the evidence walk's places at a call (AddPartsAt: Positions' AddEvidencePlace;
 //   SPEC 10.5.1 ¶2, PLAN G1841); a declaration's root under a written skeleton (FormRoot and JudgeOwn through WrittenAt, R7-I2 e2).
-// - Prohibitions: no fit, materialization, relation, record or binding here.
+// - Prohibitions: no fit, materialization, relation or record here, and no binding but a written length's evaluation (LevelFits'
+//   BindLength: the annotation's length has no Type to read before ReadLevel completes its level; its failure is recorded once).
 public sealed partial class Binding
 {
     // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
@@ -210,11 +211,12 @@ public sealed partial class Binding
     // differs (JoinFailure). Where an aggregate part stands beside the typed parts, PlaceType's standing check is reported in `conflict`
     // (Standing), not judged, and the typed Type is still returned. Null when a conflict or a failed part prevents it, or a part is still
     // unbound without waiting. Under a written skeleton (`written`, a declaration's root: ReadHoles through WrittenAt; R7-I2 e2) a
-    // written fixed level first fixes the place's kind and one length, as a fill does (LevelLength), and each child place takes its
-    // written element; a place under a written level or element hole that forms nothing from its parts, or a part that misses the level,
-    // is `against` (the first; its root records it, RecordAgainst), and the place forms nothing.
+    // written fixed level first fixes the place's kind and one length, as a fill does (LevelFits), and each child place takes its
+    // written element; a part that misses the level, a written length that fails, or a place under a written level or element hole that
+    // forms nothing from its parts leaves the place nothing (each miss in writtenMisses, its root recording it, RecordAgainst), while its
+    // child place is still formed, so each written level below is judged on its own (SPEC 23.1.2).
     private BoundType? FormPlaces(
-        int start, int end, BindingScope scope, QuerySite site, Koto? written, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause, ref (Koto At, Koto Written, BoundLength? Length)? against)
+        int start, int end, BindingScope scope, QuerySite site, Koto? written, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause)
     {
         var failed = false;
         for (var i = start; i < end;)
@@ -234,10 +236,14 @@ public sealed partial class Binding
         }
 
         var level = written as FixedArrayTypeKoto;
-        var length = level is null ? null : this.LevelLength(start, end, level, scope, ref against);
-        if (level is not null && length is null && end > start)
+        BoundLength? length = null;
+        if (level is not null && !this.LevelFits(start, ref end, level, scope, ref cause, out length))
         {
-            return null; // A part misses the written level (LevelLength's `against`).
+            var child = this.positionParts.Count;
+            this.AddPartsAt(start, end, 0);
+            _ = this.FormPlaces(child, this.positionParts.Count, scope, site, ArrayShapeSyntax(level.ElementType), ref conflict, ref failure, ref cause);
+            this.ClosePosition(child);
+            return null; // The level forms nothing; its child place is still formed (each written level below judged on its own).
         }
 
         var common = this.PositionType(start, end, scope, site, out var typed, out var kind, out _);
@@ -276,7 +282,7 @@ public sealed partial class Binding
                         var child = this.positionParts.Count;
                         this.AddPartsAt(start, end, i);
                         var part = this.FormPlaces(
-                            child, this.positionParts.Count, scope, site, level is null ? null : ArrayShapeSyntax(level.ElementType), ref conflict, ref failure, ref cause, ref against);
+                            child, this.positionParts.Count, scope, site, level is null ? null : ArrayShapeSyntax(level.ElementType), ref conflict, ref failure, ref cause);
                         this.ClosePosition(child);
                         formed &= part is not null;
                         children[i] = part!;
@@ -294,7 +300,7 @@ public sealed partial class Binding
             if (level is not null)
             {
                 var element = ArrayShapeSyntax(level.ElementType);
-                against ??= (element, element, null); // Empty literals only: no evidence for the written element.
+                this.writtenMisses.Add((element, element, null)); // Empty literals only: no evidence for the written element.
                 return null;
             }
         }
@@ -304,43 +310,64 @@ public sealed partial class Binding
         conflict |= conflicts ? PartsConflict.Defaults : PartsConflict.None;
         if (common is null && !conflicts && !failed && written is not null && IsArrayHole(written) && this.ownTypeParts.Count == gathered)
         {
-            against ??= (written, written, null); // The written element hole's place forms nothing (SPEC 4.3.1: no element Type).
+            this.writtenMisses.Add((written, written, null)); // The written element hole's place forms nothing (SPEC 4.3.1: no element Type).
         }
 
         return common;
     }
 
-    // SPEC 4.3.1 bullet 2 (R7-I2 e2): the one length a written fixed level fixes at its place, as a fill fixes its list literals' (the
-    // skeleton row, SkeletonsAgree): the written length, or at a length hole the first part's (PartLength: a list literal's count, a
-    // fill's, a typed part's fixed-array length). A part of no fixed-array Type or kind (a typed part, a Tuple, Dictionary or scalar
-    // literal) is the miss `(part, level, null)`, a part of another length `(part, level, the place's length)`; either returns null.
-    // A waiting part (a nested call, a join, an anonymous function) has no length here: it is checked at the formed Type. Lengths compare
-    // by reference, as SkeletonsAgree compares FillCount. With no part of a length, the written length or null.
-    private BoundLength? LevelLength(int start, int end, FixedArrayTypeKoto level, BindingScope scope, ref (Koto At, Koto Written, BoundLength? Length)? against)
+    // SPEC 4.3.1 bullet 2, 12.3.1, 23.1.2 (R7-I2 e2): whether a written fixed level fits its place [start, end), the one decider of the
+    // level's verdict (FormPlaces reads it). It fits with `length` its one length (the written one, or at a length hole the first part's,
+    // PartLength), or with none while no part has one (each waits: a nested call, a join or an anonymous function is checked at the formed
+    // Type, and the hole reads the Type the place forms). It does not fit where a part misses it or its written length fails: a part of no
+    // fixed-array Type or kind (a typed part, a Tuple, Dictionary or scalar literal) is the miss `(part, level, null)` and no part here
+    // (removed, as a failed part is: it gives the child place nothing); a part of another length is the miss `(part, level, the place's
+    // length)`, each at a written length (12.3.1 checks each part) and the first at a hole (the hole's one conflict); a written length that
+    // fails (its own record) is the place's `cause`, and no part's length is judged against it. Misses go to writtenMisses. Lengths compare
+    // by reference, as SkeletonsAgree compares FillCount.
+    private bool LevelFits(int start, ref int end, FixedArrayTypeKoto level, BindingScope scope, ref Koto? cause, out BoundLength? length)
     {
-        var length = IsArrayHole(level.Length) ? null : this.BindLength(level.Length, scope);
-        for (var i = start; i < end; i++)
+        var hole = IsArrayHole(level.Length);
+        length = hole ? null : this.BindLength(level.Length, scope);
+        var fits = hole || length is not null;
+        if (!fits)
+        {
+            cause ??= level.Length;
+        }
+
+        var conflict = false;
+        for (var i = start; i < end;)
         {
             var part = Core(this.positionParts[i]).Node!;
             var own = this.PartLength(part);
             if (own is null && (IsUnfittedLiteral(part) || LiteralPartCount(part) >= 0 || this.TypedPositionPart(part) is not null))
             {
-                against ??= (part, level, null);
-                return null;
+                this.writtenMisses.Add((part, level, null));
+                this.positionParts.RemoveAt(i);
+                end--;
+                fits = false;
+                continue;
+            }
+
+            i++;
+            if (own is null || (!hole && length is null) || conflict)
+            {
+                continue;
             }
 
             length ??= own;
-            if (own is not null && !ReferenceEquals(own, length))
+            if (!ReferenceEquals(own, length))
             {
-                against ??= (part, level, length);
-                return null;
+                this.writtenMisses.Add((part, level, length));
+                conflict = hole;
+                fits = false;
             }
         }
 
-        return length;
+        return fits;
     }
 
-    // A part's length at a written fixed level (LevelLength, RecordAgainst): a typed part's fixed-array length, a list literal's count or
+    // A part's length at a written fixed level (LevelFits, RecordMiss): a typed part's fixed-array length, a list literal's count or
     // a fill's length; null for any other part.
     private BoundLength? PartLength(Koto part)
     {

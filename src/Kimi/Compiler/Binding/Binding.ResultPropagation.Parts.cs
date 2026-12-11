@@ -108,14 +108,12 @@ public sealed partial class Binding
         var conflict = PartsConflict.None;
         var failure = ComparisonFailureKind.None;
         Koto? cause = null;
-        (Koto At, Koto Written, BoundLength? Length)? against = null;
-        var common = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(join), join, this.WrittenAt(join), ref conflict, ref failure, ref cause, ref against);
+        var misses = this.writtenMisses.Count;
+        var common = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(join), join, this.WrittenAt(join), ref conflict, ref failure, ref cause);
         shape = this.PartsShape(start, this.positionParts.Count);
         this.ClosePosition(start);
-        if (against is { } miss)
-        {
-            cause ??= this.RecordAgainst(miss);
-        }
+        var missed = this.RecordAgainst(misses); // Also beside a failed part's cause: each miss is independent (SPEC 23.1.2).
+        cause ??= missed;
 
         var waits = (failure != ComparisonFailureKind.None || (conflict & PartsConflict.Standing) != 0) && this.ConflictWaits(join);
         rooted = (conflict & PartsConflict.Defaults) != 0 || ((conflict & PartsConflict.Standing) != 0 && !this.JudgedByDecider(join));
