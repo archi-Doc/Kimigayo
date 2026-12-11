@@ -613,6 +613,25 @@ public sealed partial class Binding
 
         public readonly ReadOnlySpan<PairCase> Current => this.assignment.AsSpan(0, this.resolved);
 
+        // The binders that are borrows in the current case, by their bits in PairBinders' numbering, a Condition's (PairSlotCondition), so
+        // an entry of Condition c is present in the case where RegionEntry.PresentIn(c, Borrows) holds (G944; CheckCaseConstraints).
+        internal readonly ulong Borrows
+        {
+            get
+            {
+                var borrows = 0UL;
+                for (int b = 0, j = 0; b < this.binders.Count && j < this.resolved; b++)
+                {
+                    if (this.binders[b].Resolved)
+                    {
+                        borrows |= IsBorrow(this.assignment[j++].Semantics) && b < 64 ? 1UL << b : 0;
+                    }
+                }
+
+                return borrows;
+            }
+        }
+
         public readonly ResolvedCases GetEnumerator() => this;
 
         public bool MoveNext()

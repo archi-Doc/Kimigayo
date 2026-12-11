@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 //   covariant position (SlotBinding, polarity 1 by 4.3.1), so the call's one solve values its Origins with the slot's other bindings
 //   (SPEC 10.8, R7-M73); the candidate inapplicable where the places disagree in structure; where they differ only in Origins (Position
 //   or Limit, SPEC 15.6.1), no binding: the slot keeps the standing Type, or binds by the first source's structure, and the trial's
-//   OriginsAlone stands (R7-P7b-2 C1, until G443); IsWholeEvidence, read by 7.4.4's comparison (ShapeEvidence).
+//   OriginsAlone stands (R7-P7b-2 C1, until G443).
 // - Invariants: a whole is a tree of places (its root; a Tuple component; an array's or fill's one element place shared by every
 //   element; a Dictionary's key and value places). At a place the typed parts meet as 14.9.2 step 2 finds a common Type, its sentence on
 //   safe reference layers over one read Type with or without a literal beside them (SelectCommonType; the owner's O-352 (a)); a part's Type, or the slot's binding, at a place stands at each place below it (4.3.1 Places, ruling 27), and the Types at
@@ -71,28 +71,6 @@ public sealed partial class Binding
                 HirTables.FillCount(array) is { } count && (count.IsConstant
                     ? known.LengthExpression is null && known.Length == count.Value
                     : ReferenceEquals(known.LengthExpression, count))));
-
-    // SPEC 7.4.4 through 10.5.1's parts (W6): the whole at `position` is evidence once the defaults applied (ShapeEvidence's comparison).
-    private bool IsWholeEvidence(int position)
-    {
-        var end = this.positionParts.Count;
-        var place = end;
-        for (var i = position; i < end; i++)
-        {
-            if (!this.AddWhole(this.positionParts[i].Node!))
-            {
-                this.ClosePosition(place);
-                return false;
-            }
-        }
-
-        // Any failure leaves the place no evidence: this runs outside a trial, where no OriginsAlone fact is published, and 7.4.4's
-        // evidence does not change before G443.
-        var conflict = ComparisonFailureKind.None;
-        var type = this.PlaceType(place, this.positionParts.Count, null, true, ref conflict);
-        this.ClosePosition(place);
-        return conflict == ComparisonFailureKind.None && type is not null;
-    }
 
     // Adds a whole's parts at its slot's root place: a join's sources (ComposedJoin), else the part (AddResultPart); false when the whole
     // holds a part of Type Never inside its literals, which gives nothing (SPEC 10.8, 14.9.2 step 2).

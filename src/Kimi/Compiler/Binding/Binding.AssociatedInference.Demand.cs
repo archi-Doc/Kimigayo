@@ -847,7 +847,7 @@ public sealed partial class Binding
                 }
 
                 if (match.State != RequirementMatchState.Unique || match.Member!.Declaration is not FunctionKoto implementation ||
-                    requirement.BoundSymbol!.Type is not { } required || match.Member.Type is not { } actual)
+                    HirTables.Symbol(requirement)!.Type is not { } required || match.Member.Type is not { } actual)
                 {
                     continue;
                 }

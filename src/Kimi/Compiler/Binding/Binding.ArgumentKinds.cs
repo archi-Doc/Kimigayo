@@ -361,10 +361,11 @@ public sealed partial class Binding
     }
 
     // SPEC 4.3.1 Places, 10.5.1, 14.9.2 steps 1-2 (R7-M221): whether a decider judges a join's places, so that the join is never its
-    // whole's root: at a classified position (AtClassifiedPosition: its call's argument probe, or a result target that decides later
-    // reads its parts), or classified by its call (its Join record, ClassifiedByCall's or ConflictWaits', kept once the call selects:
-    // the selection judged the slot's places whole, WholeEvidence, or fixes them, step 1), as where DecideTaken decides outside the
-    // probe a join whose only waiting parts were callables the take completed (R7-M197).
+    // whole's root: at a classified position (AtClassifiedPosition: its call's argument probe, a result target that decides later or a
+    // collecting literal's root reads its parts), or classified by its call (its Join record, ClassifiedByCall's or ConflictWaits', kept
+    // once the call selects: the selection judged the slot's places, whole by WholeEvidence or below a slot by its bindings
+    // (SlotSolution.InferParts, PLAN G1841), or fixes them, step 1), as where DecideTaken decides outside the probe a join whose only
+    // waiting parts were callables the take completed (R7-M197).
     private bool JudgedByDecider(Koto join)
         => this.AtClassifiedPosition(join) || this.RecordedPart(join).Kind == PartKind.Join;
 
@@ -679,17 +680,25 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 10.2.1: the selected candidate's checks run once more with its Literal parts' defaults; a failure is its own record and
-    // never reselects.
+    // SPEC 10.2.1: the selected candidate's checks run once more with its Literal parts' defaults; a failure is its own record, an Error
+    // rests on its cause (RestSelection), and it never reselects.
     private bool CheckDefaulted(ref CallEvaluation evaluation, int winner, SlotSolution solution, Span<BoundArgumentOperation> operations)
     {
         var trial = evaluation.Evaluated[winner]; // A local copy: the row takes back only State and Unsolved.
+        this.failedCause = null; // The channel is clear before the re-run's proof, so a cause it holds after it is that proof's (ICheckCause).
         this.TryCandidate(solution, evaluation.Expected, operations, ref trial);
         var state = AsSelected(trial.State, trial.ConstraintFailure, evaluation.Evaluated[winner].State);
         if (state is CandidateApplicability.Applicable or CandidateApplicability.Waiting)
         {
             (evaluation.Evaluated[winner].State, evaluation.Evaluated[winner].Unsolved) = (state, trial.Unsolved);
             return true;
+        }
+
+        if (state == CandidateApplicability.Error)
+        {
+            this.MarkWaitingHeaders(evaluation.Call); // As a failed selection (FailWaitingSelection); the record is the cause's.
+            this.RestSelection(evaluation.Call, this.SelectionCause(evaluation));
+            return false;
         }
 
         // A Pending outcome records no candidate (R7-M62: its record shows none).

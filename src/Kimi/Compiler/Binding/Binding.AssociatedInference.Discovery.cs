@@ -864,7 +864,7 @@ public sealed partial class Binding
         for (var up = scope.Parent; up is not null; up = up.Parent)
         {
             // The nearest enclosing declaration with a row (a group has none, SPEC 6.1.5): its clauses are premises in this scope chain.
-            if (up.Owner.BoundSymbol is { } enclosing && this.RowOf(enclosing) is >= 0 and var outer)
+            if (HirTables.Symbol(up.Owner) is { } enclosing && this.RowOf(enclosing) is >= 0 and var outer)
             {
                 this.declarationRowEdges.Add(outer);
                 break;
@@ -1162,12 +1162,12 @@ public sealed partial class Binding
                 this.DiscoverRequirement(owner, binary.Right, scope);
                 break;
             default:
-                if (this.DiscoverWritten(owner, requirement, scope, false)?.Declaration.BoundSymbol?.Contract is { HoldsIdentity: true } contract)
+                if (this.DiscoverWritten(owner, requirement, scope, false) is { } written && HirTables.Symbol(written.Declaration)?.Contract is { HoldsIdentity: true } contract)
                 {
                     this.declarationContracts.Add(contract);
                     for (var i = 0; i < contract.Ancestors.Count; i++)
                     {
-                        if (contract.Ancestors[i].Declaration.BoundSymbol?.Contract is { HoldsIdentity: true } ancestor)
+                        if (HirTables.Symbol(contract.Ancestors[i].Declaration)?.Contract is { HoldsIdentity: true } ancestor)
                         {
                             this.declarationContracts.Add(ancestor);
                         }
@@ -1448,7 +1448,7 @@ public sealed partial class Binding
                 }
 
                 this.inferenceEqualities.Clear();
-                if (requirement.BoundSymbol?.Type is not { } required || this.NamesIdentity(path.RootPath, required, entry.Identity.Symbol))
+                if (HirTables.Symbol(requirement)?.Type is not { } required || this.NamesIdentity(path.RootPath, required, entry.Identity.Symbol))
                 {
                     this.inferenceValueSources.Add((path, identity));
                     this.AddCandidateReads(batch, path, identity, component);

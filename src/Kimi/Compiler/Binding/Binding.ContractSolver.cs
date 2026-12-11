@@ -1140,7 +1140,7 @@ public sealed partial class Binding
             return known;
         }
 
-        if ((contract.Declaration.BoundSymbol?.Contract ?? contract.Contract) is not { } origin)
+        if ((HirTables.Symbol(contract.Declaration)?.Contract ?? contract.Contract) is not { } origin)
         {
             this.enumerateHeads[contract] = 0;
             return 0;
@@ -1149,7 +1149,7 @@ public sealed partial class Binding
         var depth = this.ClauseHeads(origin);
         for (var i = 0; i < origin.Ancestors.Count && depth != int.MaxValue; i++)
         {
-            if (origin.Ancestors[i].Declaration.BoundSymbol?.Contract is { } ancestor)
+            if (HirTables.Symbol(origin.Ancestors[i].Declaration)?.Contract is { } ancestor)
             {
                 depth = Math.Max(depth, this.ClauseHeads(ancestor));
             }
@@ -1216,7 +1216,7 @@ public sealed partial class Binding
                 // Refuted; an Error's it joins itself). The source's own checks are the failure's sites (ChecksOwnSite).
                 if (state == ConstraintProof.Refuted && !this.ChecksOwnSite(source.Declaration))
                 {
-                    this.ScopeReads.Limit ??= ((DeclarationContainerKoto)source.Declaration).BoundSymbol!.SourceCause; // Published (RefutedCause).
+                    this.ScopeReads.Limit ??= HirTables.Symbol((DeclarationContainerKoto)source.Declaration)!.SourceCause; // Published (RefutedCause).
                 }
 
                 return false;
@@ -1320,7 +1320,7 @@ public sealed partial class Binding
                 // SPEC 8.7.3: inside a Contract, an inherited Self clause holds for its Self, as one declared directly does. Its frame is
                 // a separate one at the same element as ExpandScopeContractPremises' (the Contract, PLAN G651 a2).
                 var site = this.OpenQuerySite(contract);
-                this.AddContractPremises(contract.BoundSymbol!.Contract!, this.ContractSelfType(contract.BoundSymbol), scope);
+                this.AddContractPremises(HirTables.Symbol(contract)!.Contract!, this.ContractSelfType(HirTables.Symbol(contract)!), scope);
                 this.CloseQuerySite(site);
             }
 
@@ -1408,7 +1408,7 @@ public sealed partial class Binding
         public readonly Completion Completion => this.completion;
 
         // The shape's declaration, whose ancestors are written in its own terms.
-        private readonly BoundContract Origin => shape.Symbol.Declaration.BoundSymbol?.Contract ?? shape;
+        private readonly BoundContract Origin => HirTables.Symbol(shape.Symbol.Declaration)?.Contract ?? shape;
 
         public readonly ContractSupply GetEnumerator() => this;
 

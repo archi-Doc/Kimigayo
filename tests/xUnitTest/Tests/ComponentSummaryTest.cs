@@ -497,8 +497,9 @@ public class ComponentSummaryTest
     // its answers are verdicts, and is not verified again, so its ancestor's limit has no judgment: c5-anc-item is Explicit at its label
     // until PLAN G207 (b). A missing implementation is the conformance's own record (c5-item); a failed premise of the conforming scope
     // rests a verdict otherwise Proven (c5-prem2) and keeps an independent refutation (c5-prem). The V rows guard Proven. A Type over the
-    // height limit formed in the verification is refused at once outside a capability work (RefuseHeight), so its Error absorbs the
-    // refutation: c5-height is Explicit at its label until Binding.TypeHeight's open issue (G1612); c5-height-v guards the limit.
+    // height limit formed in the verification is refused at once outside a capability work (RefuseHeight), so the site keeps the refusal's
+    // own record, not the refutation (R7-M286's conjunction does not change it, run 12-11): c5-height is Explicit at its label until
+    // Binding.TypeHeight's open issue (G1612); c5-height-v guards the limit.
     [InlineData("guard", "c5-anc-both", SiteNodes + SiteContract + "contract W: V\nstruct Y<U>\n    U is OTree\n    Self is W\n    associate V.A is TreeNode<U>\n    associate V.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is W")]
     [InlineData("guard", "c5-anc-rev", SiteNodes + SiteContract + "contract VA\n    associate B is Copy\ncontract WB: VA\n    associate A is Owned\nstruct Y<U>\n    U is OTree\n    Self is WB\n    associate VA.B is Plain\n    associate WB.A is TreeNode<U>\n", "UnsatisfiedConstraint_Kd: Self is WB")]
     [InlineData("guard", "c5-anc-u", SiteContract + "contract W: V\nstruct Y<U>\n    Self is W\n    associate V.A is i32\n    associate V.B is U\n", "UnprovenConstraint_Kd: Self is W")]
@@ -586,8 +587,8 @@ public class ComponentSummaryTest
     // SPEC 8.3.2, 8.3.3 Limits and Finality, 23.1.1, 23.1.2 (G1585): a reader of a clause whose root's last verification rested on a limit
     // reads that limit, in either declaration order (-rev). Alone its failure is the limit's: g-nest-v, two steps down (g-two-v), through
     // the root's ancestor path (g-root-v), a Type use (g-use-v) and a Resource limit (g-nest-h); a disjunction with a Proven operand is Proven
-    // (g-or-v). An exact refutation decides beside it, in the reader (g-indep-i) or in another declaration (g-sep-i). An Error
-    // reason of the read path decides first (g-ctx-i). Without a limit, a refuted root's reader may keep a dependent record (g-nest-r) and a
+    // (g-or-v). An exact refutation decides beside it, in the reader (g-indep-i) or in another declaration (g-sep-i), and beside an Error
+    // reason of the read path, which is no L (g-ctx-i). Without a limit, a refuted root's reader may keep a dependent record (g-nest-r) and a
     // Proven root's is valid (g-nest-c). The root's limit includes its ancestors' (R7-M258): a reader of the root (g-anc-i) or of the ancestor
     // path (g-anc-i-ctx) reads it in either order (g-anc-i-rev), alone the limit's (g-anc-v); a declaration whose context failed after its
     // root's first completion requires no limit, and none is recorded (g-ctx-anc-i: a wildcard never admits one).
@@ -607,10 +608,12 @@ public class ComponentSummaryTest
     [InlineData("C5", "g-anc-v", SiteNodes + AncV + AncZ + "contract C2\n    associate X is V2\n    associate K is Copy\nstruct Y<U>\n    U is OTree\n    Self is C2\n    associate C2.X is Z<U>\n    associate C2.K is i32\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>>")]
     [InlineData("guard", "g-ctx-anc-i", SiteNodes + AncV + "open struct Base<T>\n    T is Copy\n    public var count: i32 = 1\nstruct Z<U>: Base<Plain>\n    U is OTree\n    Self is V2\n    associate V.A is TreeNode<U>\n    public init() => ()\n" + Y2ReadsV2, "UnsatisfiedConstraint_Kd: struct Z<U>: Base<Plain> | ...")]
     [InlineData("guard", "g-sep-i", SiteNodes + SiteContract + LimitedZ + YReadsZ + "struct Q\n    Self is V\n    associate V.A is i32\n    associate V.B is Plain\n", "Unsupported_Kd: let kids: Array<TreeNode<T.(Tree).Child>> | UnsatisfiedConstraint_Kd: Self is V")]
-    // g-ctx-i: SPEC requires one record, the Unsat at Z's refuted base clause `Base<Plain>` (T = Plain is not Copy). Z's root completes on
-    // the limit before its base fails, but Z is then an invalid declaration, so `Z<U> is V` is Error in Z's own clause and in Y's read
-    // (8.3.1, 8.3.2): no L. Every other record is implementation-defined (23.1.2); the base clause's pair of Unsat records is G1279's.
-    [InlineData("guard", "g-ctx-i", SiteNodes + SiteContract + "open struct Base<T>\n    T is Copy\n    public var count: i32 = 1\nstruct Z<U>: Base<Plain>\n    U is OTree\n    Self is V\n    associate V.A is TreeNode<U>\n    associate V.B is i32\n    public init() => ()\n" + Y2ReadsZ, "UnsatisfiedConstraint_Kd: struct Z<U>: Base<Plain> | InvalidConstraint_Kd: Self is V | InvalidConstraint_Kd: associate V.A is TreeNode<U> | NoApplicableOverload_Kd: public init() => () | InvalidConstraint_Kd: Self is C2")]
+    // g-ctx-i: SPEC requires two records, the Unsat at Z's refuted base clause `Base<Plain>` (T = Plain is not Copy) and the Unsat at Y's
+    // `Self is C2`, whose `K is Copy` (K = Plain) is refuted on its own (8.6.1). Z's root completes on the limit before its base fails, but Z
+    // is then an invalid declaration, so `Z<U> is V` is Error in Z's own clause and in Y's read (8.3.1, 8.3.2): no L, and in C2's conjunction
+    // that Error yields to the refutation (the owner's O-711 (A), PLAN G1928; before, InvalidConstraint_Kd, Q13 counted). Every other record
+    // is implementation-defined (23.1.2); the base clause's pair of Unsat records is G1279's.
+    [InlineData("guard", "g-ctx-i", SiteNodes + SiteContract + "open struct Base<T>\n    T is Copy\n    public var count: i32 = 1\nstruct Z<U>: Base<Plain>\n    U is OTree\n    Self is V\n    associate V.A is TreeNode<U>\n    associate V.B is i32\n    public init() => ()\n" + Y2ReadsZ, "UnsatisfiedConstraint_Kd: struct Z<U>: Base<Plain> | InvalidConstraint_Kd: Self is V | InvalidConstraint_Kd: associate V.A is TreeNode<U> | NoApplicableOverload_Kd: public init() => () | UnsatisfiedConstraint_Kd: Self is C2")]
     [InlineData("guard", "g-nest-r", SiteNodes + SiteContract + "struct Z<U>\n    U is OTree\n    Self is V\n    associate V.A is i32\n    associate V.B is Plain\n" + YReadsZ, "UnsatisfiedConstraint_Kd: Self is V | ...")]
     [InlineData("guard", "g-nest-c", SiteNodes + SiteContract + "struct Z<U>\n    U is OTree\n    Self is V\n    associate V.A is i32\n    associate V.B is i32\n" + YReadsZ, "")]
     public void LimitsAndStoredProjectionsHaveTheirVerdicts(string unit, string form, string program, string records)

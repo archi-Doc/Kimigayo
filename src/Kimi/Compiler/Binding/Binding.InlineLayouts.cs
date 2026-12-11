@@ -53,12 +53,12 @@ public sealed partial class Binding
         this.inlineIndex = 0;
         foreach (var container in this.storageDeclarations)
         {
-            container.BoundSymbol!.Adt!.InlineCycle = false;
+            HirTables.Symbol(container)!.Adt!.InlineCycle = false;
         }
 
         foreach (var container in this.storageDeclarations)
         {
-            if (this.Summary(new(container.BoundSymbol, null, default), null, this.scopes[container]) is { Index: 0 } summary)
+            if (this.Summary(new(HirTables.Symbol(container), null, default), null, this.scopes[container]) is { Index: 0 } summary)
             {
                 // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): a walk's Types form in a site frame at its node's site where none is open, so
                 // one past the limit is refused there (the declaration, else the path's use).
@@ -88,9 +88,9 @@ public sealed partial class Binding
 
         foreach (var container in this.storageDeclarations)
         {
-            if (this.Summary(new(container.BoundSymbol, null, default), null, this.scopes[container]).Cyclic)
+            if (this.Summary(new(HirTables.Symbol(container), null, default), null, this.scopes[container]).Cyclic)
             {
-                container.BoundSymbol!.Adt!.InlineCycle = true;
+                HirTables.Symbol(container)!.Adt!.InlineCycle = true;
                 this.Record(container, BindingFailure.InvalidInlineLayout, []);
             }
         }
@@ -231,7 +231,7 @@ public sealed partial class Binding
             var shape = summary.Declaration!.Adt!;
             for (var i = 0; i < shape.Types.Count; i++)
             {
-                this.VisitInlinePart(summary, shape.Types[i].BoundType, query);
+                this.VisitInlinePart(summary, HirTables.TypeOf(shape.Types[i]), query);
             }
         }
         finally
@@ -273,7 +273,7 @@ public sealed partial class Binding
         else if (instance)
         {
             var declaration = (DeclarationContainerKoto)part.Symbol!.Declaration;
-            this.VisitInlineNode(summary, this.Summary(new(declaration.BoundSymbol, null, default), null, this.scopes[declaration]), part, query);
+            this.VisitInlineNode(summary, this.Summary(new(HirTables.Symbol(declaration), null, default), null, this.scopes[declaration]), part, query);
         }
         else
         {
@@ -408,7 +408,7 @@ public sealed partial class Binding
         for (var step = part; step.Kind == BoundTypeKind.AssociatedProjection; step = step.Components[0])
         {
             var subject = step.Components[0];
-            var contract = step.Symbol!.Scope.Owner.BoundSymbol!;
+            var contract = HirTables.Symbol(step.Symbol!.Scope.Owner)!;
             if (!subject.IsProofDecided ||
                 this.RecursiveInStorage(contract) ||
                 this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, subject, contract: contract)), summary.Scope, summary.Site) != ConstraintProof.Proven)

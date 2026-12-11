@@ -390,7 +390,7 @@ public class LibraryImportTargetBindingTest
                     var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
                     Assert.Equal(BindingState.Invalid, type.StateOf());
                     Assert.Equal(BindingFailure.None, type.FailureOf());
-                    var cause = Assert.IsType<AttributeKoto>(Assert.Single(c.Binding.FailureCauses(type)!).Subject);
+                    var cause = Assert.IsType<AttributeKoto>(c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(type)!).Subject));
                     var error = Assert.Single(errors);
                     Assert.Equal("InvalidTestDefinition_Kd", error.Code);
                     Assert.Equal(cause.Span, error.Span);

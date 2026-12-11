@@ -163,7 +163,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var shape = contract.BoundSymbol!.Contract ??= new(contract.BoundSymbol);
+            var shape = HirTables.Symbol(contract)!.Contract ??= new(HirTables.Symbol(contract)!);
             shape.State = 0;
             shape.HasUnresolvedParents = false;
             shape.AncestorStorage.Clear();
@@ -201,8 +201,8 @@ public sealed partial class Binding
         {
             if (this.nodes[n] is ContractKoto contract)
             {
-                this.BuildContract(contract.BoundSymbol!.Contract!);
-                this.contractShapes.Add(contract.BoundSymbol!.Contract!);
+                this.BuildContract(HirTables.Symbol(contract)!.Contract!);
+                this.contractShapes.Add(HirTables.Symbol(contract)!.Contract!);
             }
         }
     }
@@ -233,7 +233,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < shape.Ancestors.Count; i++)
             {
-                if (shape.Ancestors[i].Declaration.BoundSymbol?.Contract is { HoldsIdentity: true })
+                if (HirTables.Symbol(shape.Ancestors[i].Declaration)?.Contract is { HoldsIdentity: true })
                 {
                     return true;
                 }
@@ -253,7 +253,7 @@ public sealed partial class Binding
         static bool HoldsClause(BoundConstraint clause) => clause.Kind switch
         {
             ConstraintKind.TypeIdentity => clause.RequiredType is not null,
-            ConstraintKind.Contract => clause.Contract?.Declaration.BoundSymbol?.Contract is { HoldsIdentity: true },
+            ConstraintKind.Contract => clause.Contract is { } reference && HirTables.Symbol(reference.Declaration)?.Contract is { HoldsIdentity: true },
             ConstraintKind.And => HoldsClause(clause.Left!) || HoldsClause(clause.Right!),
             _ => false,
         };
@@ -267,12 +267,12 @@ public sealed partial class Binding
         // Only a declaration reaches here, and its head is a Name: the parser places every specification among the members.
         var spelling = TypeSpelling(name) ?? throw new InvalidOperationException($"`{declaration}` declares no Name (InternalInvariant; G683).");
         var symbol = this.Declare(declaration, spelling, BindingSymbolKind.AssociatedType, declaration, this.scopes[contract]);
-        symbol.Type = this.types.Intern(BoundTypeKind.AssociatedProjection, symbol, SemanticsKind.Owner, [this.ContractSelfType(contract.BoundSymbol!), this.SelfType(contract.BoundSymbol!)], originArguments: this.AssociatedParameters(declaration));
-        name.BoundSymbol = symbol;
+        symbol.Type = this.types.Intern(BoundTypeKind.AssociatedProjection, symbol, SemanticsKind.Owner, [this.ContractSelfType(HirTables.Symbol(contract)!), this.SelfType(HirTables.Symbol(contract)!)], originArguments: this.AssociatedParameters(declaration));
+        HirTables.WriteSymbol(name, symbol);
         Complete(name, symbol.Type);
         if (head is OriginApplicationKoto)
         {
-            head.BoundSymbol = symbol;
+            HirTables.WriteSymbol(head, symbol);
             Complete(head, symbol.Type);
         }
     }
@@ -292,7 +292,7 @@ public sealed partial class Binding
         }
 
         shape.State = 1;
-        var valid = contract.BindingState != BindingState.Invalid;
+        var valid = HirTables.State(contract) != BindingState.Invalid;
         for (var i = 0; i < contract.Bases.Count; i++)
         {
             var syntax = contract.Bases[i];
@@ -351,9 +351,9 @@ public sealed partial class Binding
 
             if (!this.BuildContract(inherited))
             {
-                syntax.BoundSymbol = parent;
+                HirTables.WriteSymbol(syntax, parent);
                 Complete(syntax, BoundType.Unit);
-                name.BoundSymbol = parent;
+                HirTables.WriteSymbol(name, parent);
                 Complete(name, BoundType.Unit);
                 valid = false;
                 continue;
@@ -406,9 +406,9 @@ public sealed partial class Binding
             var member = contract.Members[i];
             if (member is FunctionKoto { IsRequirement: true } or PropertyKoto { IsContractRequirement: true })
             {
-                AddRequirement(new(member.BoundSymbol!, shape.Symbol));
+                AddRequirement(new(HirTables.Symbol(member)!, shape.Symbol));
             }
-            else if (member is SyntaxFormKoto { Akind: KotoKind.AssociatedType } && member.BoundSymbol is { } associated)
+            else if (member is SyntaxFormKoto { Akind: KotoKind.AssociatedType } && HirTables.Symbol(member) is { } associated)
             {
                 AddAssociated(new(associated, shape.Symbol));
                 Complete(member, BoundType.Unit);
@@ -432,7 +432,7 @@ public sealed partial class Binding
         {
             var clause = contract.ConstraintNodes[i];
             shape.ClauseStorage.Add(clause);
-            if (clause.IsAssociatedConstraint && clause.BoundSymbol is { Kind: BindingSymbolKind.AssociatedType } associated)
+            if (clause.IsAssociatedConstraint && HirTables.Symbol(clause) is { Kind: BindingSymbolKind.AssociatedType } associated)
             {
                 AddAssociated(new(associated, shape.Symbol));
             }
@@ -641,7 +641,7 @@ public sealed partial class Binding
             // there is refused at the owner.
             var site = this.OpenQuerySite(scope.Owner);
             this.ValidateAssociatedOverlapAgreement(scope); // SPEC 8.2.3's premise error is the identity classes' (Binding.TypeIdentity).
-            if (scope.Owner is not ContractKoto contract || contract.BoundSymbol!.Contract is not { } shape)
+            if (scope.Owner is not ContractKoto contract || HirTables.Symbol(contract)!.Contract is not { } shape)
             {
                 this.CloseQuerySite(site);
                 continue;
@@ -726,7 +726,7 @@ public sealed partial class Binding
             for (var i = 0; i < shape.ClauseStorage.Count; i++)
             {
                 if (HirTables.Constraint(shape.ClauseStorage[i]) is { } constraint && (this.InaccessibleConstraint(constraint, shape.Symbol) ??
-                    (shape.ClauseStorage[i].Left.BoundType is { } subject ? this.InaccessibleType(subject, shape.Symbol, shape.Symbol) : null)) is { } inaccessible)
+                    (HirTables.TypeOf(shape.ClauseStorage[i].Left) is { } subject ? this.InaccessibleType(subject, shape.Symbol, shape.Symbol) : null)) is { } inaccessible)
                 {
                     // The clause's own record; the Contract keeps its failure beside it until R7-E5 (ValidateConstraintProjectionAccess' y2).
                     this.RecordAccess(shape.ClauseStorage[i], inaccessible, null);

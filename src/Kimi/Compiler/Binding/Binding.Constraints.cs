@@ -77,11 +77,19 @@ public sealed partial class Binding
     private static ConstraintProof PremiseJoin(bool premise, ConstraintProof proof)
         => !premise || proof == ConstraintProof.Error ? proof : proof == ConstraintProof.Refuted ? ConstraintProof.Error : CombineProof(ConstraintProof.Proven, proof, false);
 
+    // SPEC 8.3.2's connectives (the owner's O-711 (A); DECISIONS R7-M286, Q13 rule W): an Error operand rests on a failure reported
+    // elsewhere and is a wildcard, so in a conjunction a Refuted or Unknown operand fails under every repair of it and decides (its own
+    // record stays, SPEC 23.1.2); beside a Proven operand, and in a disjunction (a repair could prove it), Error absorbs. The cost (O-711):
+    // `not (P and Q)` with P Error and Q Unknown is `not Unknown`, Unknown, a dependent UnprovenConstraint_Kd beside P's record.
+    // An operand is a judgment's verdict: a fold's no-evidence marker (a comparison not made because an input gave no verdict, or a path
+    // that is no obligation of the fold, such as an unavailable inherited path; that input's own verdict or record carries it) is not an
+    // operand: it withholds a Proven after the fold (VerifyConformanceAgreement).
     private static ConstraintProof CombineProof(ConstraintProof left, ConstraintProof right, bool conjunction)
     {
         if (left == ConstraintProof.Error || right == ConstraintProof.Error)
         {
-            return ConstraintProof.Error;
+            var other = left == ConstraintProof.Error ? right : left;
+            return conjunction && other is ConstraintProof.Refuted or ConstraintProof.Unknown ? other : ConstraintProof.Error;
         }
 
         var decisive = conjunction ? ConstraintProof.Refuted : ConstraintProof.Proven;

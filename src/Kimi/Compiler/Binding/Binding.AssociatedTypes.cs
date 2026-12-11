@@ -46,7 +46,7 @@ public sealed partial class Binding
     // declaring Contract; where `type is evidence` is proved (SuppliesPremises), that Contract supplies its premises for `type`
     // (AddContractPremises). The former adds them to the use's scope; the evaluation (ResolvePath's EvaluateProjection) to its own layer.
     private static BindingSymbol ProjectionEvidence(BindingSymbol associated, BindingSymbol? reference, BindingSymbol? qualifier)
-        => qualifier ?? reference ?? associated.Scope.Owner.BoundSymbol!;
+        => qualifier ?? reference ?? HirTables.Symbol(associated.Scope.Owner)!;
 
     // SPEC 8.5.1 Qualification, 8.4.3: the Contract a Contract's selector names is a proper ancestor (a Contract's conformances are itself
     // and its ancestors, and it is not its own ancestor). A struct's or an enum's selector names the conformances it declares and their
@@ -63,7 +63,7 @@ public sealed partial class Binding
         {
             if (current.Owner is ContractKoto)
             {
-                return this.ContractSelfType(current.Owner.BoundSymbol!);
+                return this.ContractSelfType(HirTables.Symbol(current.Owner)!);
             }
         }
 
@@ -74,7 +74,7 @@ public sealed partial class Binding
     // a bound reference (`Indexable<isize>`), or a Contract applied to its own Type parameters (`Indexable<Key>` inside its
     // declaration), reached from the reference or refinement that supplied the name, or from the declaring Contract.
     private BoundType ProjectionContract(BindingSymbol associated, BindingSymbol? reference)
-        => this.ContractReferenceType(reference ?? associated.Scope.Owner.BoundSymbol!);
+        => this.ContractReferenceType(reference ?? HirTables.Symbol(associated.Scope.Owner)!);
 
     // Projection syntax and the effective shape share one identity. A declaration applied to its own slots denotes
     // that declaration's requirement; every other normalized argument list retains its interned bound reference.
@@ -289,7 +289,7 @@ public sealed partial class Binding
     {
         var search = this.SearchAssociatedUse(qualifier, scope, name, null, path);
         var both = search.Found is { } associated && (search.Alternative is not null || search.Source is not { } source || Unconditional(this.impls.PathsOf(source)) ||
-            this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, qualifier, contract: search.Reference ?? associated.Scope.Owner.BoundSymbol!)), scope, path) == ConstraintProof.Proven);
+            this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, qualifier, contract: search.Reference ?? HirTables.Symbol(associated.Scope.Owner)!)), scope, path) == ConstraintProof.Proven);
         if (!both && !this.contractHeadersReady)
         {
             this.earlyProjections.Add((path, PathEnd.Selected, qualifier, scope, name, null));
@@ -497,7 +497,7 @@ public sealed partial class Binding
     // conforming Self), so it enters the Contract's environment, failed or not, as BuildContract keeps it with the Contract's clauses.
     private void BindAssociatedSpecification(IsKoto clause, BindingScope scope, BindingSymbol? owner = null)
     {
-        owner ??= scope.Owner.BoundSymbol!;
+        owner ??= HirTables.Symbol(scope.Owner)!;
         var requirement = this.BindSpecification(clause, scope, owner);
         if (requirement is not null)
         {
@@ -654,20 +654,20 @@ public sealed partial class Binding
         // written `Iter<i32>` under `S.(HasItem).Item is i32`), the requirement its paths have; a held clause's, its qualifier or its first
         // candidate's.
         var projection = this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [self, this.ProjectionContract(associated, contract)], originArguments: parameters);
-        clause.BoundSymbol = associated;
-        clause.Left.BoundSymbol = associated;
-        name!.BoundSymbol = associated;
-        Complete(name, projection);
+        HirTables.WriteSymbol(clause, associated);
+        HirTables.WriteSymbol(clause.Left, associated);
+        HirTables.WriteSymbol(name!, associated);
+        Complete(name!, projection);
         Complete(clause.Left, projection);
         if (head is MemberAccessKoto qualified && !ReferenceEquals(qualified, clause.Left))
         {
-            qualified.BoundSymbol = associated;
+            HirTables.WriteSymbol(qualified, associated);
             Complete(qualified, projection); // A qualifier with Type arguments or Origin parameters keeps the head inside a wrapper.
         }
 
         if (applied is not null)
         {
-            applied.BoundSymbol = associated;
+            HirTables.WriteSymbol(applied, associated);
             Complete(applied.Type, projection);
             Complete(applied, projection);
         }
@@ -1057,7 +1057,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    if (this.AssociatedIdentity(clause.Left.BoundType) is { } identity && !this.IsPathAssociated(path, identity))
+                    if (this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity && !this.IsPathAssociated(path, identity))
                     {
                         this.Fail(clause, BindingFailure.InvalidAssociatedType); // SPEC 8.8.1: a block specifies its conformance's associated Types.
                     }

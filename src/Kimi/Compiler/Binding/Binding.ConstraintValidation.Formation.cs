@@ -14,8 +14,8 @@ namespace Kimi.Compiler;
 //   (InstanceFormation, SPEC 8.6.3) reads the step alone: its declaration's Constraints at its arguments; so does the question which
 //   parts of a Refuted signature failed where written (RefutedSignatureParts, DECISIONS Q13 rule W), at each part's root.
 // - Inputs: a Type and the scope whose premises apply; the declaration contexts, Origin declarations and constraint clauses bound so far.
-// - Outputs: the proof, combined as P < U < L < R < E, with the cause it rests on read into the enclosing proof scope; in the per-use
-//   walk, also the clause fact at the part's verdict, handed on as a clause list hands its own (LeaveClause; PLAN G354 (2)).
+// - Outputs: the proof, combined as P < E < U < L < R in a conjunction, with the cause it rests on read into the enclosing proof scope;
+//   in the per-use walk, also the clause fact at the part's verdict, handed on as a clause list hands its own (LeaveClause; PLAN G354 (2)).
 // - Invariants: the step runs in the same order in both walks: the declaration context, the Origin clauses, the walk's components, the
 //   clauses; each walk then closes the part's proof scope; each distinct part with components is decided once per query, and each walk
 //   call begins its own query, so the two walks never share an entry; a per-use walk call made while a per-use walk of the same scope
