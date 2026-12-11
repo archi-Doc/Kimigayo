@@ -37,6 +37,24 @@ public sealed partial class DiagnosticOwnerTest
         Assert.Equal(new DiagnosticExcerptLine(1, "abc def", 4, 3), Assert.Single(result.Diagnostics[1].Display!.Excerpt));
     }
 
+    // The owner's O-714 (A) (DIAGNOSTICS rule 6; DECISIONS R7-M284): at one location a location-keyed record comes first, then the
+    // records of different subjects by the subject's number (SourceRef.Order), whatever their code names and report order.
+    [Theory]
+    [InlineData(2, 5, "SemicolonNotAllowed_Kd MissingStartupBody_Kd UnresolvedBinding_Kd")]
+    [InlineData(5, 2, "SemicolonNotAllowed_Kd UnresolvedBinding_Kd MissingStartupBody_Kd")]
+    public void AtOneLocationALocationKeyComesFirstThenSubjectsByNumber(int startup, int binding, string expected)
+    {
+        var owner = new DiagnosticOwner();
+        var document = new SourceDocument("main.kimi", "abc");
+        var target = owner.GetOrAddCollection("main.kimi").For(document);
+        target.Add(new(0, 3), DiagnosticCode.SemicolonNotAllowed_Kd);
+        var bound = target.KeyOf(new SourceRef(0, binding), new(0, 3), document, DiagnosticRequirement.Binding(BindingFailure.MissingName));
+        target.Report(DiagnosticPartition.Binding, bound, new(0, 3), DiagnosticCode.UnresolvedBinding_Kd, null, null, null, null, document);
+        var started = target.KeyOf(new SourceRef(0, startup), new(0, 3), document, DiagnosticRequirement.Startup);
+        target.Report(DiagnosticPartition.Startup, started, new(0, 3), DiagnosticCode.MissingStartupBody_Kd, null, null, null, null, document);
+        Assert.Equal(expected, string.Join(" ", owner.Finalize().Diagnostics.Select(static x => x.Code)));
+    }
+
     [Fact]
     public void InvalidationDiscardsOnlyItsPartitions()
     {

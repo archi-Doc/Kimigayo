@@ -100,16 +100,14 @@ internal readonly record struct DiagnosticFact(
     object?[]? Evidence = null, DiagnosticRelatedFact[]? Related = null, DiagnosticRepairFact[]? Repairs = null)
 {
     /// <summary>Gets a value indicating whether this fact is about one document, its own (PLAN G949 Stage 2 U3; the Front's U2b C3): every
-    /// source index it holds, a subject-less <see cref="Key"/>'s, each <see cref="DerivedFrom"/> key's, each related location's and each
-    /// repair edit's, is <see cref="Source"/> or -1 (a subject prerequisite's included). A subject primary key is identified by its node's
-    /// reference, not its index, and may name another document than the fact's location (a node's report located at another node).
-    /// <see cref="WithSource"/> rests on it.</summary>
+    /// source index it holds, its <see cref="Key"/>'s, each <see cref="DerivedFrom"/> key's, each related location's and each repair
+    /// edit's, is <see cref="Source"/> or -1 (a subject prerequisite's included). <see cref="WithSource"/> rests on it.</summary>
     internal bool IsAboutOneDocument
     {
         get
         {
             var source = this.Source;
-            var one = this.Key.Subject != default || Holds(this.Key.Source, source);
+            var one = Holds(this.Key.Source, source);
             foreach (var key in this.DerivedFrom ?? [])
             {
                 one &= Holds(key.Source, source);
@@ -135,17 +133,15 @@ internal readonly record struct DiagnosticFact(
     }
 
     /// <summary>Gets this fact numbered in another owner's source table (PLAN G949 Stage 2 U3; the Front's U2b C3): the one renumbering of a
-    /// fact about one document (<see cref="IsAboutOneDocument"/>), which moves every source index it holds, <see cref="Source"/>, a
-    /// subject-less <see cref="Key"/>, each <see cref="DerivedFrom"/> key, each related location and each repair edit, to the document's
-    /// index there; -1 stays -1. No reader renumbers a field itself. A subject primary key keeps its index: it names the subject's document,
-    /// not this fact's location, and no reader of a registered list reads it (equality, hash and order read the subject; the one reader of a
-    /// subject key's index, <see cref="DiagnosticOwner.SyntaxTransfer"/>, never selects a detached library fact).</summary>
+    /// fact about one document (<see cref="IsAboutOneDocument"/>), which moves every source index it holds, <see cref="Source"/>,
+    /// <see cref="Key"/>, each <see cref="DerivedFrom"/> key, each related location and each repair edit, to the document's index there;
+    /// -1 stays -1. No reader renumbers a field itself.</summary>
     /// <param name="source">The index of the fact's document in the other owner's source table.</param>
     /// <returns>The renumbered fact.</returns>
     internal DiagnosticFact WithSource(int source)
         => this with
         {
-            Key = this.Key.Subject == default ? Moved(this.Key, source) : this.Key,
+            Key = Moved(this.Key, source),
             Source = this.Source < 0 ? this.Source : source,
             DerivedFrom = this.DerivedFrom is { } derived ? Array.ConvertAll(derived, x => Moved(x, source)) : null,
             Related = this.Related is { } related ? Array.ConvertAll(related, x => x.Source < 0 ? x : x with { Source = source }) : null,
