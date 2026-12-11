@@ -1975,8 +1975,9 @@ public sealed partial class Binding
     // `let` region whose case-free ends differ, PublishWaiting; a Closure's published slot whose values provably differ, ResolveAt):
     // the located Unsupported_Kd at its binder (a local's or a parameter's declaration, or the call forming an open region), recorded once
     // (Fail keeps a node's first failure), and the region's Unbound image, which rests on that failure (UnboundCause), so a published
-    // position over it is the Closure's call result atom (ClosureResults' PublishedOrigin) and no relation read through it is reported
-    // beside it.
+    // position over it is the image (ClosureResults' PublishedOrigin; R7-M<rlp>) and no relation read through it is reported beside it,
+    // except where a source the Closure's body formed was left out at that position: the position is then the Closure's call result
+    // atom, the left-out source's judged end, whose relation to the image is read through it (PLAN G1920).
     private BoundOrigin RegionLimit(BoundOrigin region)
     {
         this.Fail(region.Binder!, BindingFailure.Unsupported);

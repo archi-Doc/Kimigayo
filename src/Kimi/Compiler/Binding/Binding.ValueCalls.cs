@@ -10,7 +10,7 @@
 //   built only where the result names it (CallAtomsOf, PerCallImages); its call result atom, P8's per-call result Origin (SPEC 15.8.2),
 //   always takes this call's own call result region in the calling body (CallResultRegion, B1; superseding R7-M66's "published as it
 //   is"). P9 makes no Unbound image (R4-M118): an Unbound atom a result names is a deferred result slot's atom Final proved, which the
-//   intakes complete (CompletedOrigin, R7-O2 O2-F). A Closure value
+//   intakes complete (CompletedOrigin, R7-O2 O2-F), or a resting image its Closure published (R7-M<rlp>). A Closure value
 //   returned from its maker's call is called through its Type's signature (ClosureSignature, DECISIONS R4-M159), and declares its
 //   definition's (CallPlan.DeclaredSignature). A Closure's atoms reach a value call's result only through that Closure's own call, which
 //   images them, so a result naming an atom of a Closure that does not enclose the call is a broken contract, the located

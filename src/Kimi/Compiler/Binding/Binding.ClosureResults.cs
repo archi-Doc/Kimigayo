@@ -5,7 +5,8 @@
 //   sources, its receiver resolved (`env_i -> ρ` under a borrowed receiver, `ρ -> static` under `owner/Self`, ResolveReceiver), a
 //   source the body formed left out (FormedIn: a local, a parameter's own storage, a temporary, an environment binding the call consumes,
 //   a raw anchor),
-//   the Closure's call result atom where a source was left out and none remains or one rests on a failure (an Unbound one), and static
+//   an Unbound source as it is, the Closure's call result atom where a source was left out and the kept ones are no judged end (none
+//   remains, or an Unbound one does: R7-M<rlp>), and static
 //   where the position has no source; FitResultSources, each returned value fitted to it in the Closure's body, so a left-out source is
 //   Refuted at the returned value, A5's record (R7-O1); CallResultOrigin, that call result atom, a per-call Origin which each call
 //   instantiates as its own call result region in the calling body (Binding.ValueCalls' P9, B1).
@@ -92,10 +93,11 @@ public sealed partial class Binding
         }
     }
 
-    // One published position (R4-M126 P8): the meet of the admissible operands; the call result atom when one was left out and none
-    // remains, or when one rests on a failure; static when there is no source. A source the body formed is left out (FormedIn: a Borrow of
-    // a local, of a parameter's own storage, of a temporary or of a consumed environment binding, or a raw anchor): the published Origin
-    // is a fixed Origin outside the body (SPEC 15.8.2).
+    // One published position (R4-M126 P8, R7-M<rlp>): the meet of the admissible operands, an Unbound one as it is; the call result atom
+    // when one was left out and the kept ones are no judged end (none remains, or an Unbound one does, which A5 passes through: R4-M118);
+    // static when there is no source. A source the body formed is left out (FormedIn: a Borrow of a local, of a parameter's own storage,
+    // of a temporary or of a consumed environment binding, or a raw anchor): the published Origin is a fixed Origin outside the body
+    // (SPEC 15.8.2), so the left-out source is Refuted at the returned value whatever an Unbound operand's value is (SPEC 23.1.2).
     private BoundOrigin PublishedOrigin(FunctionKoto function, ExecutableBody body, BoundOrigin origin)
     {
         origin = this.ResolveReceiver(this.CompletedOrigin(origin));
@@ -107,15 +109,11 @@ public sealed partial class Binding
         var kept = BoundOrigin.Static;
         var any = false;
         var omitted = false;
+        var unbound = false;
         var count = origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1;
         for (var i = 0; i < count; i++)
         {
             var operand = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
-            if (operand.Kind == OriginKind.Unbound)
-            {
-                return this.CallResultOrigin(function); // SPEC 23.1.2: a dependent of the failure it rests on.
-            }
-
             if (RegionIn(operand, body))
             {
                 continue; // A region of the Closure's body that kept no source.
@@ -127,11 +125,12 @@ public sealed partial class Binding
                 continue;
             }
 
+            unbound |= operand.Kind == OriginKind.Unbound;
             kept = any ? this.Meet(kept, operand) : operand;
             any = true;
         }
 
-        if (any)
+        if (any && !(omitted && unbound))
         {
             return kept;
         }
