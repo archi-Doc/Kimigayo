@@ -10,7 +10,7 @@
 //   built only where the result names it (CallAtomsOf, PerCallImages); its call result atom, P8's per-call result Origin (SPEC 15.8.2),
 //   always takes this call's own call result region in the calling body (CallResultRegion, B1; superseding R7-M66's "published as it
 //   is"). P9 makes no Unbound image (R4-M118): an Unbound atom a result names is a deferred result slot's atom Final proved, which the
-//   intakes complete (CompletedOrigin, R7-O2 O2-F). A Closure value
+//   intakes complete (CompletedOrigin, R7-O2 O2-F), or a resting image its Closure published (R7-M277). A Closure value
 //   returned from its maker's call is called through its Type's signature (ClosureSignature, DECISIONS R4-M159), and declares its
 //   definition's (CallPlan.DeclaredSignature). A Closure's atoms reach a value call's result only through that Closure's own call, which
 //   images them, so a result naming an atom of a Closure that does not enclose the call is a broken contract, the located
@@ -488,7 +488,7 @@ public sealed partial class Binding
     }
 
     [Transitional("R7", Reason = "A part's structural misfit fails the call with no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the call's NoApplicableCandidate from an earlier part of the same fit loop or from AcquireValueCallPart, so a Record per misfit may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
-    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver)
+    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver, BoundType? expected)
     {
         var signature = row.Signature.FunctionType!;
         // A function value has no Type parameters of its own, so explicit Type arguments select nothing (SPEC 7.7, 12.5.2);
@@ -558,7 +558,8 @@ public sealed partial class Binding
             var conditioned = ownBinder is FunctionKoto { IsAnonymous: false } named && this.HasOriginConditions(named) ? named : null;
             if (ownBinder is not null && this.HasUnsubstitutedInput(signature, ownBinder))
             {
-                this.SolveValueCallOrigins(ownBinder, parameters, instantiated.AsSpan(0, count), origins, argumentOrigins, call, solution, scope);
+                this.SolveValueCallOrigins(
+                    ownBinder, parameters, instantiated.AsSpan(0, count), origins, argumentOrigins, call, solution, scope, signature.Components[1], expected);
             }
 
             // SPEC 10.5.1, 10.5.4, 15.6.4 step 2 (PLAN G494): each waiting part is completed at its instantiated parameter, after the solve,
@@ -658,6 +659,9 @@ public sealed partial class Binding
             {
                 this.RequireResultPremises(conditioned, result, call); // SPEC 15.3.7: the callee's result premises.
             }
+
+            // Every relation of the call is formed (its waiting parts completed and fitted above).
+            this.FixCallRegions(call, result, null, operations.AsSpan(0, count), []);
 
             var inputs = count == 0 ? BoundType.Unit : this.types.Tuple(instantiated.AsSpan(0, count));
             // A Closure callee declares its definition's signature, the world retention reads (R4-M159).

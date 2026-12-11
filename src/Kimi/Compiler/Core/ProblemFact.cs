@@ -42,7 +42,8 @@
 // at most one per party, after its Reason; a kind that names no value has -1; a problem has at most one fact of each kind but
 // its witness's, its causes, which come last, its Related facts, each read by its role (its Value) and shown in the order its site
 // records them, its Count and Instance facts, in their row's order, and an acquisition record's or a bare capture entry's second
-// Reason, a transfer's moving cases after its packed Reason (R7-E4 E4a-2, E4b, read by position), a slot case's one SemanticsMask
+// Reason, a transfer's moving cases after its packed Reason (R7-E4 E4a-2, E4b, read by position), a Constraint clause record's case mask
+// after its Related facts (G944, read by kind), a slot case's one SemanticsMask
 // Reason per binder of the slot's requirement after its packed Reason, always present, and a per-call slot's parameter mask after its
 // ordinal (R7-E4 E4c, read by position); a selection's record is the subject's facts, then per party its
 // Related (role 3 or 5) and that party's entries up to the next party Related, in the order its adapter renders them, read by position,

@@ -200,13 +200,13 @@ profile, the runner scripts, `kernel32.def` and `profile.json`, and the deadline
 which its file has), the four sidecars (`.stdout` to `.observation`), the run scripts (`test-scalars.ps1`,
 `test-scalar-fixture.ps1`, `test-scalar-process.ps1`, `expected-output.ps1`) and the deadline, its status and when it last
 executed. `verify.ps1 -NativeReuse <base>/native-results.json` (the runner's `-ReuseResults`) takes the base's entries with status
-`passed` and an execution within `-ReuseHours` (24): a fixture whose environment and fixture keys equal its entry's is neither
+`passed` and an execution within `-ReuseHours` (72): a fixture whose environment and fixture keys equal its entry's is neither
 built nor run; every other fixture is built, and one whose run key then equals its entry's, executed within half of `-ReuseHours`
-(12), is not run (DECISIONS Q16). A reused fixture keeps its entry's execution time and log, so each fixture runs at least daily,
-again at a rebuild 12-24 h after its last execution, and at once when its executables, sidecars, run scripts or deadline change.
-The success line reports the split (`N fixtures run, M reused (K of them built; ...)`); a base without the file, or with entries
-written before run keys, means every built fixture runs. The keys do not see machine load or the inherited environment, so a
-flaky observation or deadline failure can stay hidden for up to a day.
+(36), is not run (DECISIONS Q16). A reused fixture keeps its entry's execution time and log, so each fixture runs at least every
+three days, again at a rebuild 36-72 h after its last execution, and at once when its executables, sidecars, run scripts or
+deadline change. The success line reports the split (`N fixtures run, M reused (K of them built; ...)`); a base without the file,
+or with entries written before run keys, means every built fixture runs. The keys do not see machine load or the inherited
+environment, so a flaky observation or deadline failure can stay hidden for up to three days (DECISIONS Q16, amended 2026-12-11).
 
 ## Specification acceptance and support boundaries
 

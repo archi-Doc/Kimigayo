@@ -25,7 +25,7 @@ public partial class LayoutAttributeBindingTest
                 Assert.False(c.Bind().IsComplete);
                 Assert.Equal(BindingState.Invalid, type.StateOf());
                 Assert.Equal(BindingFailure.None, type.FailureOf());
-                var marker = Assert.IsType<AttributeKoto>(Assert.Single(c.Binding.FailureCauses(type)!).Subject);
+                var marker = Assert.IsType<AttributeKoto>(c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(type)!).Subject));
                 Assert.Equal(BindingState.Invalid, marker.StateOf());
                 Assert.False(type.SymbolOf()!.Adt!.IsCLayout);
                 var error = Assert.Single(CompilationTestHelper.BindingErrors(c));

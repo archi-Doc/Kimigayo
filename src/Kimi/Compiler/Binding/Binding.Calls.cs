@@ -186,7 +186,7 @@ public sealed partial class Binding
 
             if (callable)
             {
-                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind);
+                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected);
             }
 
             if (several)
@@ -297,8 +297,7 @@ public sealed partial class Binding
             {
                 // A candidate in a failed declaration cannot be judged, nor one whose Constraint fails on a conformance resting on a failed
                 // associated specification or limited by OCC-X, so the selection rests on that failure (SPEC 23.1.2).
-                return (evaluation.InvalidDeclaration ?? this.TakeFailedCause().Use) is { } cause ? this.CompleteDependent(call, cause)
-                    : this.Record(call, BindingFailure.InvalidConstraint, []);
+                return this.RestSelection(call, this.SelectionCause(evaluation));
             }
 
             if (!this.CheckCallShapeContracts(in evaluation, shape.Generics))
@@ -460,6 +459,7 @@ public sealed partial class Binding
         }
 
         var trial = evaluation.Evaluated[winner]; // A local copy: the row stays its first evaluation's.
+        this.failedCause = null; // The channel is clear before the re-trial's proof, so a cause it holds after it is that proof's (ICheckCause).
         this.TryCandidate(this.Solution(evaluation, winner, selected, selectedType), evaluation.Expected, waitingOperations, ref trial);
         var state = trial.State;
         if (AsSelected(state, trial.ConstraintFailure, CandidateApplicability.Applicable) == CandidateApplicability.Applicable)
@@ -467,10 +467,17 @@ public sealed partial class Binding
             return true;
         }
 
-        // SPEC 10.5: the selected candidate's argument constraints failed; a Pending outcome records no candidate (R7-M62).
+        // SPEC 10.5: the selected candidate's argument constraints failed; a Pending outcome records no candidate (R7-M62), and an Error
+        // rests on its cause (RestSelection).
         if (state == CandidateApplicability.Pending)
         {
             this.RecordSelection(call, BindingFailure.UnprovenConstraint);
+            return false;
+        }
+
+        if (state == CandidateApplicability.Error)
+        {
+            this.RestSelection(call, this.SelectionCause(evaluation));
             return false;
         }
 
@@ -590,6 +597,7 @@ public sealed partial class Binding
         }
 
         this.RequireResultPremises(selected, result, call); // SPEC 15.3.7: the callee's result premises.
+        this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         // A written callee's publication (DECISIONS R7-M210).
         if (callee is { } written)
         {

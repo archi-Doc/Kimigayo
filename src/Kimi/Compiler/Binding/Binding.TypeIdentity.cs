@@ -47,7 +47,9 @@ namespace Kimi.Compiler;
 //   IdentityRefuted reads; whether two Types are known to differ at a corresponding position (IdentityRefuted: the classes'
 //   Refuted, SPEC 8.2.3's Refuted read by the one table their premise meets read, Meet; an abstract Type by proper parts, up to
 //   structure; a conformance's instance in the conforming Type's terms, the required side in the scope's), which the Contract
-//   judge's paths and the Callable judge's signature read before they refute (PLAN G866).
+//   judge's paths and the Callable judge's signature read before they refute (PLAN G866); whether a projection is identical with a
+//   Type in which an Origin does not occur (ClassOmits, SPEC 15.3.5's second case: class membership with the family's formal Origins
+//   replaced, never ClassForm's representative; a final class not One answers its state), which OriginRequirements' evaluation reads (from I2; until then its tests).
 // - Invariants: the classes are a function of the premise set and the seeds and, in an inference's view, RS and the held agreements
 //   read under the request's hold (union by the smaller index, states from the round that
 //   joins nothing; a node a binding ground adds records its least derivation, Derive, so the closure limit reads no premise or round
@@ -100,6 +102,7 @@ public sealed partial class Binding
     private readonly List<int> identityAsked = new(); // ClassesOf's A(X) closures while it reads, a stack of ranges
     private readonly List<BoundType> identityParts = new(); // CloseAsked's parts of X, a stack of ranges
     private readonly List<BoundType?> identitySides = new(); // OwnClasses' X, the own premises' sides, a stack of ranges
+    private readonly List<BoundType> omitMembers = new(); // ClassOmits' members, a stack of ranges
     private IdentityClasses? identityExtended; // R7-C2c2 c2-2: ExtendedClassesOf's one request-local table
 
     // The scaling rows' measures: the nodes the identity classes added in this compilation, ClassKey's steps and the class members
@@ -127,6 +130,45 @@ public sealed partial class Binding
     // wrote (W6: its tables' builds and walks, its key's closure joined), its key's when it wrote none, which each read joins
     // (CloseAsked), as the asker that closed it did.
     private readonly record struct IdentityClosure(BoundType Key, int Pair, int Start, int Count, int Spent, bool Limited, int Serial, ICheckCause? Limit);
+
+    // SPEC 15.3.5's second case (G1466 part 2; DECISIONS draft D2): whether an associated projection, its Origin arguments as given, is
+    // identical in the view with a Type in which `origin` does not occur (its parts' Origins, Origin arguments and raw layers' Origins, a
+    // meet's operands included): itself or a member of its final One class (IdentityClasses.Members), each with the family's formal
+    // Origins replaced by the projection's arguments (Applied's substitution), read by membership, never by ClassForm's representative,
+    // which declaration order picks. `state` is a final class's state: one not One answers it and false (its premise error has its
+    // record); with no identity premise, or a class being built or provisional, the projection is identical with itself alone. Its one
+    // reader is OriginRequirements' evaluation (I2; until then its tests, N-5).
+    internal bool ClassOmits(BoundType projection, BoundOrigin origin, BindingScope scope, out byte state)
+    {
+        var classes = HasTypeIdentity(scope) ? this.ClassesOf(scope, [projection], out _) : null;
+        state = classes?.FinalState(projection) ?? IdentityClasses.One;
+        if (state != IdentityClasses.One)
+        {
+            return false;
+        }
+
+        var start = this.omitMembers.Count;
+        try
+        {
+            this.omitMembers.Add(projection);
+            classes?.Members(projection, this.omitMembers);
+            for (var i = start; i < this.omitMembers.Count; i++)
+            {
+                var member = this.SubstituteStoredOrigins(this.omitMembers[i], projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments);
+                var summary = this.SummaryOf(member);
+                if (Array.IndexOf(summary.Nodes, origin) < 0 && Array.IndexOf(summary.RawNodes, origin) < 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            this.omitMembers.RemoveRange(start, this.omitMembers.Count - start);
+        }
+    }
 
     // SPEC 8.2.3: whether a Type-identity premise of any subject is available in `scope` or an enclosing scope (HasTypeIdentity).
     private static bool HasTypeIdentity(BindingScope scope)

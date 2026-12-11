@@ -344,19 +344,24 @@ public class InheritedConformanceTest
     public void AnOccXLimitDecidesOnlyTheJudgmentsRestingOnIt(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // SPEC 23.1.2: a clause or candidate whose proof rests on a conformance limited by OCC-X is not decided whatever its other operands
-    // and clauses (a refuted limit would refute it), so it is derived from that conformance's one record.
+    // SPEC 8.3.2 (the owner's O-711 (A); PLAN G1928), 8.3.3 Limits, 23.1.2: a clause or candidate whose proof rests on a conformance
+    // limited by OCC-X is derived from that conformance's one record only where no other operand or clause fails on its own (`U is Owned`).
+    // Owned of GLeaf<U> with U unconstrained is Unknown on its own, so the conjunction fails whatever the limit gives: the use's
+    // UnprovenConstraint_Kd is its own record, and no failing check needs the limit, whose record is not published (as for an unused
+    // inherited conformance). Before, the limit's Error decided every row (Q13, counted).
     [Theory]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n")]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Owned and Bumps\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n")]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps\n    T is Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n")]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    _ = up<GLeaf<U>>\n")]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    U is Owned\n    up(x)\n")]
-    public void AClauseRestingOnTheLimitIsDerived(string use)
+    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
+    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Owned and Bumps\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
+    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps\n    T is Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
+    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    _ = up<GLeaf<U>>\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "_ = |up<GLeaf<U>>")]
+    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    U is Owned\n    up(x)\n", nameof(DiagnosticCode.Unsupported_Kd), "struct GLeaf<U>: |Base")]
+    public void AClauseRestsOnTheLimitOnlyWhereNoOperandFailsOnItsOwn(string use, string code, string at)
     {
         var source = Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct GLeaf<U>: Base\n    var item: U\n    public init(item: U) => self.item = item@move\n" + use + "()\n";
         var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.Unsupported_Kd), source.IndexOf("struct GLeaf<U>: Base", StringComparison.Ordinal) + 17, 4), (record.Code, record.Span!.Value.Start, record.Span.Value.Length));
+        var marker = at.IndexOf('|', StringComparison.Ordinal);
+        var start = source.IndexOf(at.Remove(marker, 1), StringComparison.Ordinal) + marker;
+        Assert.Equal((code, start, at.Length - marker - 1), (record.Code, record.Span!.Value.Start, record.Span.Value.Length));
     }
 
     [Fact]

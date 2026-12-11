@@ -302,7 +302,7 @@ public class ConstraintBindingTest
     [InlineData("T is i32\n    T is not i32", "bool", ConstraintProof.Error)]
     [InlineData("T is i32 and string\n    T is not string", "bool", ConstraintProof.Error)]
     [InlineData("T is i32", "i32 or Missing", ConstraintProof.Error)]
-    [InlineData("T is not i32", "i32 and Missing", ConstraintProof.Error)]
+    [InlineData("T is not i32", "i32 and Missing", ConstraintProof.Refuted)] // SPEC 8.3.2 (O-711 (A)): the Refuted conjunct decides beside the Error one
     public void ProofUsesOnlySpecifiedRules(string assumptions, string query, ConstraintProof expected)
     {
         var c = Parse($"func context<T>(value: T)\n    {assumptions}\n    ()\nfunc query<T>(value: T)\n    T is {query}\n    ()");

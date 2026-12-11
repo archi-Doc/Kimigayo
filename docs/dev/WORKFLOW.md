@@ -42,12 +42,13 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 - Work prototype first (DECISIONS R7-M3 RP13, Q23, Q31): iterate an implementation against the tests, then write the design from its
   diff. **The prototype is the implementation** (Q31): it is built as commits on the unit's pushed branch, cut from the newest base
   the unit lands on, and once its design is accepted those commits are the unit's commits; a fix is a new commit on top, never a
-  re-implementation, a rewrite or a force-push. The design cites the prototype's commits and states its measured
-  facts (its size, the sites it touched, the test rows' results); reviews read the diff with the design as its explanation. Being
-  first decides no structure: the design still compares the options ([Design](#design) step 3), a required design review (step 5)
-  judges the design before the prototype is completed, and a prototype settles no owner question. A unit whose plan row puts a
-  measurement first, or whose design depends on a measurement, measures before any prototype; its prototype starts once an option
-  is adopted.
+  re-implementation, a rewrite or a force-push. The design cites the prototype's commits and states its measured facts (its size,
+  the sites it touched, the test rows' results); reviews read the diff with the design as its explanation. Before its design is
+  accepted, the prototype's head runs the whole suite, and the unit's twin corpus where one exists, and the design labels every row
+  they move from SPEC (Q31). Being first decides no structure: the design still compares the options ([Design](#design) step 3), a
+  required design review (step 5) judges the design before the prototype is completed, and a prototype settles no owner question. A
+  unit whose plan row puts a measurement first, or whose design depends on a measurement, measures before any prototype; its
+  prototype starts once an option is adopted.
 - Two candidates or any other special flow run only on the owner's instruction for that unit.
 - **Small diff** (DECISIONS Q30). A change whose diff the planning session expects to add and delete at most 20 lines of code
   under `src/` together (comments, blank lines and tests not counted) is designed, reviewed and implemented as that diff only,
@@ -289,15 +290,18 @@ A window merges queued units onto dev, verifies them once and lands them togethe
   ([VERIFICATION](VERIFICATION.md#verification-scope); DECISIONS Q23, Q24).
 - **Moves.** A unit moves acceptance when a program it changes goes from rejected to accepted or back; it moves records when only
   the records of programs that stay rejected change.
-- **Size.** At most five units that move records or acceptance, and at most one unit that moves acceptance per area (Front, Middle,
-  Back), or two when they share no file and each names its expected moves (DECISIONS Q18). Documentation-only, test-only and behavior-preserving units fill the window up to eight units.
+- **Size.** At most five units that move records or acceptance, and at most one unit that moves acceptance per area (Front,
+  Middle, Back), or two when each names its expected moves from its own A5 oracle on the newest dev, their files meet "Files"
+  below, and the union of their Unit check classes passed on their merge before the window; a record difference the window's G-O
+  attributes to neither unit (INTERACTION) takes the later-Ready unit out, and the window runs again (DECISIONS Q18, Q32).
+  Documentation-only, test-only and behavior-preserving units fill the window up to eight units.
 - **Files.** Units of one window share no file except PLAN's table end, separate DECISIONS entries and separate named constants or rows of a ratchet or pin
   test (`ArchitectureRulesTest`, `KimiLibraryShapeTest`) that `git merge-tree` merges cleanly (DECISIONS Q20), and any other file
   whose units merge cleanly with no two units' hunks overlapping or within 3 lines (DECISIONS Q21). An overlap waits for the
   next window, in order of readiness.
 - **Run.** The Coordinator merges the units onto dev, builds the solution with warnings as errors and runs the heavy set once: the
   default Session with the diagnostic snapshot against the shared base and every native fixture (a fixture whose inputs match the
-  base's passed result within 24 hours is reused, VERIFICATION), the milestones, the CLI harnesses (`test-cli` only when the
+  base's passed result within 72 hours is reused, VERIFICATION), the milestones, the CLI harnesses (`test-cli` only when the
   window changes the command line's paths, DECISIONS Q24) and a semantic write. The
   window's opening line names each unit's expected moves; any other snapshot difference fails the window.
 - **Failure.** A failing unit leaves the window and the window runs again. When a failure names no unit, the units are split in

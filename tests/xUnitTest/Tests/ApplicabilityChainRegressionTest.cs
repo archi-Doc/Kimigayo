@@ -492,8 +492,8 @@ public partial class ApplicabilityChainRegressionTest
         var joins = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().ToArray();
         Assert.Same(joins[1], Assert.Single(c.Binding.Issues).Node);
         var source = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<TupleLiteralKoto>().First(x => x.Elements[0] is FunctionKoto).Parent!; // The expression body.
-        Assert.DoesNotContain(c.Binding.FailureCauses(source) ?? [], x => ReferenceEquals(x.Subject, joins[1]));
-        Assert.Collection(c.Binding.FailureCauses(joins[0])!, x => Assert.Same(joins[1], x.Subject), x => Assert.Equal(DiagnosticKey.Unresolved, x));
+        Assert.DoesNotContain(c.Binding.FailureCauses(source) ?? [], x => x.Subject == SourceRef.Written(joins[1]));
+        Assert.Collection(c.Binding.FailureCauses(joins[0])!, x => Assert.Same(joins[1], c.SyntaxOf(x.Subject)), x => Assert.Equal(DiagnosticKey.Unresolved, x));
         var dictionaries = MinimalEmissionTest.Analyze(ControlFlowDeclarations +
             "takeD(if c => (if c => [\"k\": missing] else => [\"k\": stop()]) else => [\"k\": x])\n");
         var dictionary = KotoTree.Walk(dictionaries.Kotonoha.RootKoto).OfType<DictionaryLiteralKoto>().Single(x => x.ToString() == "[\"k\": stop()]");

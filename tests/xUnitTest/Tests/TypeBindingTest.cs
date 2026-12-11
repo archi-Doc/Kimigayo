@@ -55,7 +55,7 @@ public partial class TypeBindingTest
         var view = c.Kotonoha.RootKoto.NestedContainers.Single();
         c.Kotonoha.CreateCodeContext().Parse(view, "let exclusive: uniq/i32 during source");
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal(new SlotRequirement(LoanRequirement.Uniq, default), view.SymbolOf()!.Schema!.Origins[0].Requirement);
+        Assert.Equal(new SlotRequirement(LoanRequirement.Uniq, default, default), view.SymbolOf()!.Schema!.Origins[0].Requirement);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.InvalidOriginBinding_Kd);
     }
 
@@ -208,7 +208,7 @@ public partial class TypeBindingTest
         var c = Parse("struct A {a}\n    let b: B{bb}\n        origin bb.b == a\nstruct B {b}\n    let a: raw/(A{aa})\n        origin aa.a == b\n    let value: uniq/i32 during b");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var a = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "A");
-        Assert.Equal(new SlotRequirement(LoanRequirement.Uniq, default), a.SymbolOf()!.Schema!.Origins[0].Requirement);
+        Assert.Equal(new SlotRequirement(LoanRequirement.Uniq, default, default), a.SymbolOf()!.Schema!.Origins[0].Requirement);
     }
 
     // PLAN G1553 (SPEC 15.3.5, 15.8.1, 3.8): `obj` is invariant in its target, as `uniq`, `objuniq` and `raw` are, at a value fit and in

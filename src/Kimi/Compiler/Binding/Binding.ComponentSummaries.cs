@@ -73,7 +73,8 @@ public sealed partial class Binding
     // no abstract Type and maps to D's target. Owned's option-2 site reads it.
     private bool OuterSemanticsUnknown(BoundType argument) => argument.IsAbstractType && this.IsAbstractBinding(argument);
 
-    // Owned of D<A, o> (SPEC 15.2.3): Error absorbs, then Refuted, then a site (L), then Unknown. An Error rests on the node that decided
+    // Owned of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M286) of the summary's verdict (Error, Refuted where
+    // it excludes Owned, Unknown where unresolved) and its parts', then a site (L) above an Unknown. An Error rests on the node that decided
     // it, a limit's Unknown on the limit (ReadVerdict). Each Type argument (member i), Origin argument and projection part, in that
     // numbering, is a part (CapabilityWork.Part); what the summary decides in D's formals is no part of an instance.
     private ConstraintProof SummaryCapability(CapabilityWork work, DeclarationContainerKoto container)
@@ -84,12 +85,8 @@ public sealed partial class Binding
         }
 
         var summary = this.Summary(new(symbol, null, default, null));
-        if (summary.Error)
-        {
-            return this.ReadVerdict(ConstraintProof.Error, summary, null);
-        }
-
-        var result = summary.ExcludesOwned ? ConstraintProof.Refuted : summary.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
+        var result = summary.Error ? this.ReadVerdict(ConstraintProof.Error, summary, null)
+            : summary.ExcludesOwned ? ConstraintProof.Refuted : summary.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
         var types = work.Type.Components;
         var origins = work.Type.OriginArguments;
         for (var i = 0; i < types.Count; i++)
@@ -963,7 +960,9 @@ public sealed partial class Binding
     }
 
     // A record place whose summary is unsupported (a projection family, the bound, the owner's option 2, a later step's reference with
-    // no unique anti-substitution); one Unsupported_Kd at Use.
+    // no unique anti-substitution), or BU-22's located limit of another reader (a capability's unreadable instance or call signature; the
+    // written callee of a call whose step five a Semantics case's own premises leave Unknown, CheckCaseConstraints, G944); one
+    // Unsupported_Kd at Use.
     private sealed class ComponentSite(List<ComponentSite> needed) : ICheckCause
     {
         public Koto Use { get; set; } = null!;

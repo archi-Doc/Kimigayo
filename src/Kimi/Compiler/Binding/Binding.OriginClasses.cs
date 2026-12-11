@@ -212,7 +212,7 @@ public sealed partial class Binding
     // what the limit leaves open, until G936's late solve. A call region that a `let` declaration or its call fixed (LocalRegion.FixedBy)
     // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, or as
     // a fixed Origin with no premise where it has none (15.3.6), and a failing chain there is its own record. Read once no body is being
-    // bound, when every bound of the pass is recorded.
+    // bound, when every bound of the pass is recorded. A call fixes its regions in RecordOpening and FixCallRegions (PLAN G1862).
     internal bool FormingCallRegion(BoundOrigin origin)
     {
         if (origin.Kind == OriginKind.Intersection)

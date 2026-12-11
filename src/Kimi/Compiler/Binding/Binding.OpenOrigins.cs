@@ -23,11 +23,16 @@ public sealed partial class Binding
     // B1 (C-488 C1, D-C1): the key of a value call's call result region (CallResultRegion), the one key of the call-region family
     // between SlotRegion's range (SlotRegionKey - 2^28, SlotRegionKey] and SlotVariable's (SlotVariableKey - 2^26, SlotVariableKey]: below
     // UnsolvedKey / 2 (IsCallRegion), above UnsolvedKey, so no input key UnsolvedKey - 1 - i of any arity, and reached by a parameter key
-    // UnsolvedKey + i only past i = 2^28 - 1, beyond the parameters that already stay below SlotVariable's range.
+    // UnsolvedKey + i only past i = 2^28 - 1, beyond the parameters that already stay below SlotVariable's range. Below SlotVariable's
+    // range, ConstructionRegion's keys run down from ConstructionSlotKey.
     private const int CallResultKey = SlotRegionKey - (1 << 28);
 
     // G1128 (C1): the count of a call's slot variables its key range holds (IsSlotVariable); past it the call is the located limit.
     private const int MaxSlotVariables = 1 << 26;
+
+    // PLAN G1862 (SPEC 10.8.1): the top of the keys of a construction's regions for its declaring Type's own slots (ConstructionRegion), just
+    // below SlotVariable's range (SlotVariableKey - MaxSlotVariables, SlotVariableKey], far above the CallRegion keys of any arity.
+    private const int ConstructionSlotKey = SlotVariableKey - MaxSlotVariables;
 
     // J2: the polarity of a walk that names every callee variable a Type holds, whatever its position's polarity: a position without
     // evidence's and a Constraint's (CollectPositionNames), beside 1, -1 and 0.
@@ -288,7 +293,8 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (DECISIONS BU-104, superseding BU-51's region clause): after a candidate's solve, every Origin of
     // the callee that the solve leaves unsolved (no evidence, no equality, no result and no representative), whatever names it, a
     // supplied parameter's premise included, is a local region of the call, solved with the body's other local regions by its uses
-    // until a `let` declaration fixes it (SPEC 15.4.4); the premises the call's judgment visits over it, the waiting part's fit
+    // until a `let` declaration fixes it (SPEC 15.4.4) where its call recorded no upper bound on it, and fixed at its call where it did
+    // (FixCallRegions, PLAN G1862); the premises the call's judgment visits over it, the waiting part's fit
     // included, are that region's bounds, recorded on its row (a result-only `s` of `constant() -> ref/i32 during s`, one only a default
     // names, the Origins only a join's or an aggregate's `.None` leaves name), and whether it has a candidate (SPEC 15.3.6) is read
     // from those bounds: one with none recorded has none. One that a `let` declaration or its call fixes (LocalRegion.FixedBy) is no
@@ -311,16 +317,21 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.4 step 1: the region of `call` for a callee Origin no evidence supplies: Origin parameter `index` (from 0) or
-    // input Origin `-1 - index`, or a Never `$tryWrite` writer's Origin argument `index` (BindTryWrite), or, keyed by the callee node of
-    // a construction rather than its call, the constructed Type's own slot `index` (ConstructorType). Keyed apart from argument
+    // input Origin `-1 - index`, or a Never `$tryWrite` writer's Origin argument `index` (BindTryWrite). Keyed apart from argument
     // evidence by UnsolvedKey, parameters up and inputs down, all below UnsolvedKey / 2, so IsCallRegion holds for every one.
     private BoundOrigin CallRegion(Koto call, int index) => this.OpenOrigin(call, UnsolvedKey + index);
+
+    // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of construction `call` for its declaring Type's own slot `index` that
+    // no argument and no expected owner Type fixes (ConstructorType), keyed by the call, so that the call is its binder as for every other
+    // region of the call (CallRegionComplete, FixCallRegions); apart from the constructor's own Origin parameters'
+    // keys (CallRegion). IsCallRegion holds; IsSlotRegion and IsSlotVariable do not.
+    private BoundOrigin ConstructionRegion(InvocationKoto call, int index) => this.OpenOrigin(call, ConstructionSlotKey - index);
 
     // SPEC 15.3.6, 15.4.4, 15.6.4 (R1-a; Binding.LocalRegions' RegionBounded reads it): whether a call's region has every bound its
     // candidate reads, so that the candidate has an answer before the body is bound: its binder node is bound and its bound Type names the
     // region only at covariant positions (OccurrenceVariance), and the region has no recorded upper bound. The binder node is the call
-    // (its result), or for the regions keyed elsewhere: a construction's unsupplied slot, by its callee node (Binding.Structs'
-    // ConstructorType), an interpolation's segment call (Binding.Interpolation), a function reference's use (Binding.OriginInference); the
+    // (its result; a construction's unsupplied slot too, ConstructionRegion), or for the regions keyed
+    // elsewhere: an interpolation's segment call (Binding.Interpolation), a function reference's use (Binding.OriginInference); the
     // composition of variances keeps each safe: a callee's Function Type composes its result covariantly and its inputs contravariantly, and
     // a region its node's Type does not name is Unused, not complete. Such a region is no destination: a later use relates it as the longer
     // end, a lower bound, which no covariant candidate reads (15.3.6); a later slot solve keeps it only beside another open region

@@ -44,9 +44,10 @@ public sealed partial class Binding
     // The part an Unbound atom rests on: its declaration's PendingFailure (paths a and c), else its binder, the slot whose own omission
     // failed (OmittedOrigin, path b). The declaration is the atom's binder's owner (PendingOrigin made it there).
     // Null when nothing failed (a pending atom of a declaration still in State 1): such an atom rests on nothing and its relation is
-    // independent. A value call makes no Unbound image (R7-O1 H: P9 publishes a Closure's call result atom as it is); a call's open
-    // region at a Closure's published slot does where that slot is the located limit (LocalRegions' RegionLimit, DECISIONS R7-M251),
-    // and the image rests on the call's own failure.
+    // independent. A value call makes no Unbound image of a Closure's call result atom (P9 images it as the call's own result region,
+    // DECISIONS R7-M101); a call's open region at a Closure's published slot does where that slot is the located limit (LocalRegions'
+    // RegionLimit, DECISIONS R7-M251), and the image rests on the call's own failure. An image a Closure publishes (R7-M277) reaches
+    // its calls as it is and rests on its binder's failure.
     private Koto? UnboundCause(BoundOrigin atom)
         => atom.Binder is not { } binder ? null :
             OriginOwner(binder) is { } owner && this.originDeclarations.TryGetValue(owner, out var declaration) &&
