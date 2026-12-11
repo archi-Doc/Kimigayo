@@ -32,7 +32,7 @@ public sealed partial class Binding
     // without it).
     [Transitional("R7", Reason = "A duplicate override gets no premises (SettleVirtualOverridePremises) and its containing condition is not judged (ValidateVirtualOverrideConditions), though SPEC 6.4.2 step 3 gives it its slot's premises: under them its receiver's Type occurrence would publish a dependent InvalidConstraint_Kd over a refuted inherited premise (dup3; PLAN G1141), until G1141-B5b turns InvalidConstraint Stated, so that record derives, and drops RecordConstraint's slot rule, so the duplicate's own premise record stands. B5b then prepares a duplicate's premises and judges its condition (o4's and dup2's records at the duplicate); the signature check and the Origin completion that follow in Settle take their own decision for a duplicate (PLAN G1141's duplicate contract check, dup4).")]
     private static bool SkipsDuplicateOverride(FunctionKoto function, VirtualSlot slot)
-        => !OverrideEntryRows.TryGetValue((function.BoundSymbol!.Scope.Owner.BoundSymbol!, slot.Original), out var entry) || !ReferenceEquals(entry, function);
+        => !OverrideEntryRows.TryGetValue((HirTables.Symbol(HirTables.Symbol(function)!.Scope.Owner)!, slot.Original), out var entry) || !ReferenceEquals(entry, function);
 
     // Header names must be independent of slot selection. Only premises common to the accessible
     // virtual group can supply an unqualified associated name; a qualified name needs no guess. The scope the header binds in: an
@@ -108,7 +108,7 @@ public sealed partial class Binding
                 for (var i = 0; i < count; i++)
                 {
                     // Judge against the derived declaration, before assuming any slot premise.
-                    if (this.ProveConstraint(facts[i], function.BoundSymbol.Scope, function) is ConstraintProof.Proven or ConstraintProof.Unknown)
+                    if (this.ProveConstraint(facts[i], HirTables.Symbol(function)!.Scope, function) is ConstraintProof.Proven or ConstraintProof.Unknown)
                     {
                         this.AddConstraintFact(header.Constraints!, facts[i]);
                     }
@@ -180,7 +180,7 @@ public sealed partial class Binding
         var scope = this.ModuleScope(original);
         return CombineProof(
             this.CheckConstraints(original.TypeConstraints, SubstitutionOf(original, slot.DeclaringType, [], default), scope, site),
-            this.ProveMemberConditions(original.BoundSymbol!, slot.DeclaringType, scope, site),
+            this.ProveMemberConditions(HirTables.Symbol(original)!, slot.DeclaringType, scope, site),
             true);
     }
 
@@ -189,7 +189,7 @@ public sealed partial class Binding
     // Target and its defaults always remain the original public contract.
     internal void SelectVirtualCall(CallPlan call, FunctionKoto original)
     {
-        var declaring = call.DeclaringType ?? this.SelfType(original.BoundSymbol!.Scope.Owner.BoundSymbol!);
+        var declaring = call.DeclaringType ?? this.SelfType(HirTables.Symbol(HirTables.Symbol(original)!.Scope.Owner)!);
         call.VirtualSlotType = declaring;
         call.VirtualBaseLookupType = null;
         call.VirtualImplementation = null;
@@ -232,7 +232,7 @@ public sealed partial class Binding
             // override where none is open, so a Type past the limit formed there is refused at it.
             var site = this.OpenQuerySite(function);
             var baseType = AdtDef.Base(this.types, self);
-            if (structure.BindingState == BindingState.Invalid || AdtDef.BaseNotStored(this.types, self))
+            if (HirTables.State(structure) == BindingState.Invalid || AdtDef.BaseNotStored(this.types, self))
             {
                 this.CloseQuerySite(site);
                 this.CompleteDependent(function, structure);
@@ -337,7 +337,7 @@ public sealed partial class Binding
     // A struct's table, its base's first; null when its declaration, its base's table, a virtual or an override did not resolve.
     private VTableDef? FillVTable(StructKoto structure)
     {
-        var symbol = structure.BoundSymbol!;
+        var symbol = HirTables.Symbol(structure)!;
         var table = symbol.Adt!.VTable ??= new();
         if (Current(table.Version, this.storageVersion))
         {
@@ -352,7 +352,7 @@ public sealed partial class Binding
         var parent = structure.BaseClause is null ? null : AdtDef.Declaration(AdtDef.Base(this.types, this.SelfType(symbol)));
         this.CloseQuerySite(site);
         var inherited = parent is null ? null : this.FillVTable(parent);
-        if (structure.BindingState == BindingState.Invalid || (structure.BaseClause is not null && inherited is null))
+        if (HirTables.State(structure) == BindingState.Invalid || (structure.BaseClause is not null && inherited is null))
         {
             return null;
         }
@@ -363,7 +363,7 @@ public sealed partial class Binding
         foreach (var function in this.slotMembers)
         {
             // A failed function, or one completed as the dependent of a failed part (CompleteDependent), did not resolve.
-            if (function.BindingFailure != BindingFailure.None || function.BindingState == BindingState.Unresolved)
+            if (function.BindingFailure != BindingFailure.None || HirTables.State(function) == BindingState.Unresolved)
             {
                 return null;
             }
@@ -377,13 +377,13 @@ public sealed partial class Binding
         {
             if (function.IsVirtual)
             {
-                table.Originals[next] = function.BoundSymbol!;
-                table.Implementations[next++] = function.BoundSymbol!;
+                table.Originals[next] = HirTables.Symbol(function)!;
+                table.Implementations[next++] = HirTables.Symbol(function)!;
             }
             else
             {
                 // Slot selection gave every resolved override its original in a base's own range.
-                table.Implementations[VTableDef.Slot(this.virtualOverrides[function].Slot.Original.BoundSymbol!)] = function.BoundSymbol!;
+                table.Implementations[VTableDef.Slot(HirTables.Symbol(this.virtualOverrides[function].Slot.Original)!)] = HirTables.Symbol(function)!;
             }
         }
 
@@ -471,12 +471,12 @@ public sealed partial class Binding
     {
         var bodyScope = this.scopes[function];
         var premises = bodyScope.ImplementationPremises ??= new(function, function);
-        premises.Parent = function.BoundSymbol!.Scope;
+        premises.Parent = HirTables.Symbol(function)!.Scope;
         premises.Function = function;
         // ResetPass owns this shared environment. Resetting premises would also erase the body's facts.
         premises.Constraints = bodyScope.Constraints ??= new();
         this.InheritVirtualConstraints(function, this.scopes[slot.Original], slot, premises);
-        if (slot.Original.BoundSymbol!.ConditionalDeclaration is { } block)
+        if (HirTables.Symbol(slot.Original)!.ConditionalDeclaration is { } block)
         {
             this.InheritVirtualConstraints(function, this.scopes[block], slot, premises);
         }
@@ -533,7 +533,7 @@ public sealed partial class Binding
         for (var rows = this.virtualOverrides.Values.In(this.pass); rows.MoveNext();)
         {
             var (function, implementation) = ((FunctionKoto)rows.Node, rows.Current);
-            if (function.BoundSymbol!.ConditionalDeclaration is not { } block || SkipsDuplicateOverride(function, implementation.Slot))
+            if (HirTables.Symbol(function)!.ConditionalDeclaration is not { } block || SkipsDuplicateOverride(function, implementation.Slot))
             {
                 continue;
             }

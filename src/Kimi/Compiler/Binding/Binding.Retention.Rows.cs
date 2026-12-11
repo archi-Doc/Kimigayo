@@ -210,7 +210,7 @@ public sealed partial class Binding
         }
 
         var links = (first, next, sourceFirst, sourceNext, Reused(ref this.retentionMarks, environment.Closure.NodeCount + 1));
-        var within = KimiLibraryCatalog.Within(callee?.BoundSymbol);
+        var within = KimiLibraryCatalog.Within(callee is null ? null : HirTables.Symbol(callee));
         var key = this.TransferKey(callee);
         if (this.retentionKindPool.Count > 0 && this.retentionKindPool[0].Length != inputs.Length)
         {
@@ -248,7 +248,7 @@ public sealed partial class Binding
         writes.Clear();
         for (var output = 0; output < inputs.Length; output++)
         {
-            if (NoStore(callee?.BoundSymbol, output))
+            if (NoStore(callee is null ? null : HirTables.Symbol(callee), output))
             {
                 continue; // SPEC 5.2 Placement, 5.6, 4.9.6: NoStore, the contract stores no value here, so writes no storage.
             }
@@ -269,8 +269,12 @@ public sealed partial class Binding
 
         // Deep is read first: its CanCarryLoan walks may leave a carrier walk incomplete (MayCarry), which is the Limit.
         var deep = !this.retentionLimit && this.retentionPast.Count > 0 && this.HolderCarries(result) && this.AnyCarries(this.retentionPast);
-        return this.retentionLimit ? CallRetention.Limit
-            : new(resultRecord, [.. writes], this.ReferentStores(key, callee?.BoundSymbol, inputs), composes: !this.StatesWrites(callee), deep);
+        if (this.retentionLimit)
+        {
+            return CallRetention.Limit;
+        }
+
+        return new(resultRecord, [.. writes], this.ReferentStores(key, callee is null ? null : HirTables.Symbol(callee), inputs), composes: !this.StatesWrites(callee), deep);
     }
 
     // The result walked as an Own root, the walk an input's output takes, for its Limit and `deep` reads alone; it publishes no record.

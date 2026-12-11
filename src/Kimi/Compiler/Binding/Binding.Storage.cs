@@ -108,7 +108,7 @@ public sealed partial class Binding
     }
 
     // The Type a Field or Case payload declaration writes, before any instance substitutes it; null for none.
-    private static BoundType? WrittenType(Koto? declaration) => declaration?.BoundType ?? (declaration as PropertyKoto)?.BoundSymbol?.Type;
+    private static BoundType? WrittenType(Koto? declaration) => (declaration is null ? null : HirTables.TypeOf(declaration)) ?? (declaration is PropertyKoto property ? HirTables.Symbol(property)?.Type : null);
 
     private static bool IsStoredVariable(Koto node)
         => node is VariableKoto && node is not PropertyKoto { DeclarationKind: PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement };
@@ -179,8 +179,8 @@ public sealed partial class Binding
     // base step reads a failed clause (R7-N3b, R7-N2c); none where the clause names no Type or the struct lies on an inline cycle
     // (AdtDef.Base's reading), which no selection reads past.
     private BoundType? SelectionBase(StructKoto declaration)
-        => declaration.BaseClause is { } clause && declaration.BoundSymbol!.Adt is not { InlineCycle: true }
-            ? this.KeptPart(clause, this.SelfType(declaration.BoundSymbol!)).View : null;
+        => declaration.BaseClause is { } clause && HirTables.Symbol(declaration)!.Adt is not { InlineCycle: true }
+            ? this.KeptPart(clause, this.SelfType(HirTables.Symbol(declaration)!)).View : null;
 
     // A declared Field's or base clause's two stored forms under an instance (AdtDef.InstanceStorage): its kept part with the raw Origins
     // it gives (KeptType: Parts, PartsBase) and AdtDef's view of it without them (WithoutRawOrigins: Fields, Base). The one formula
@@ -389,12 +389,12 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (container.Members[i].BoundSymbol?.EnumCase is { } enumeration)
+                if (HirTables.Symbol(container.Members[i])?.EnumCase is { } enumeration)
                 {
                     enumeration.Ordinal = this.storedCases.Count;
                 }
 
-                this.storedCases.Add(container.Members[i].BoundSymbol?.EnumCase);
+                this.storedCases.Add(HirTables.Symbol(container.Members[i])?.EnumCase);
                 var originDeclaration = this.BeginOriginDeclaration(container.Members[i], scope);
                 Koto? failedPayload = null;
                 for (var j = 0; j < payload.Operands.Length; j++)
@@ -415,7 +415,7 @@ public sealed partial class Binding
                 }
             }
 
-            (container.BoundSymbol!.Adt ??= new()).SetCases(this.storedCases);
+            (HirTables.Symbol(container)!.Adt ??= new()).SetCases(this.storedCases);
         }
 
         this.storedCases.Clear(); // The step's scratch is empty at its end (PLAN G949 S1-e's rule): the last container's cases are no fact.
@@ -432,7 +432,7 @@ public sealed partial class Binding
             }
 
             var container = (DeclarationContainerKoto)this.nodes[n];
-            var shape = container.BoundSymbol!.Adt ??= new();
+            var shape = HirTables.Symbol(container)!.Adt ??= new();
             shape.Types.Clear();
             shape.DestructorKoto = null;
             this.storedFields.Clear();
@@ -493,7 +493,7 @@ public sealed partial class Binding
 
                     this.storedFields.Add(field);
                 }
-                else if (syntax.BoundType is { } type && this.InaccessibleType(type, container.BoundSymbol!, container.BoundSymbol!) is { } inaccessible)
+                else if (HirTables.TypeOf(syntax) is { } type && this.InaccessibleType(type, HirTables.Symbol(container)!, HirTables.Symbol(container)!) is { } inaccessible)
                 {
                     // A Case payload operand: the Case and its payload Types were prepared before the headers (PrepareCases).
                     this.RecordAccess(member, inaccessible, syntax);
@@ -605,7 +605,7 @@ public sealed partial class Binding
     {
         if (container is StructKoto structure && this.DirectBase(structure) is { } baseSymbol)
         {
-            this.DemandHeaders(structure.BaseClause!.BoundType ?? this.SelfType(baseSymbol), kind, scope, query);
+            this.DemandHeaders(HirTables.TypeOf(structure.BaseClause!) ?? this.SelfType(baseSymbol), kind, scope, query);
         }
 
         var members = new StoredSyntax(container);
@@ -621,7 +621,7 @@ public sealed partial class Binding
                 this.BindHeader(field);
             }
 
-            if ((members.Member is PropertyKoto ? members.Member.BoundSymbol?.Type : syntax.BoundType) is { } stored)
+            if ((members.Member is PropertyKoto ? HirTables.Symbol(members.Member)?.Type : HirTables.TypeOf(syntax)) is { } stored)
             {
                 this.DemandHeaders(stored, kind, scope, query);
             }
@@ -696,7 +696,7 @@ public sealed partial class Binding
             }
         }
 
-        if (origin.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto && binder.BoundSymbol?.Schema is { } schema)
+        if (origin.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto && HirTables.Symbol(binder)?.Schema is { } schema)
         {
             for (var i = 0; i < schema.Origins.Count && i < arguments.Length; i++)
             {

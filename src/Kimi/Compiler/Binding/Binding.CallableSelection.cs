@@ -288,7 +288,7 @@ public sealed partial class Binding
     private Koto? CompletePartOnSplit(InvocationKoto call, in SplitPart part, BoundType item, BindingScope scope, int i)
         => (!part.Split ? part.Parameter
             : this.KindOf(PartAt(call, i)) != PartKind.Typed && ((FunctionKoto)item.Symbol!.Declaration).Parameters is var parameters && i < parameters.Count &&
-                parameters[i].Type.BoundType is { } declared
+                HirTables.TypeOf(parameters[i].Type) is { } declared
                 ? this.OpenForm(declared, (item, scope), static (binding, state, type) => binding.ItemPart(type, state.item, (FunctionKoto)state.item.Symbol!.Declaration, state.scope))
                 : null) is { } parameter && this.CompleteOnSplit(PartAt(call, i).Node!, parameter, scope, call) ? PartAt(call, i).Node! : null;
 
@@ -330,14 +330,14 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            var open = node.BoundType is { ContainsOpen: true };
+            var open = HirTables.TypeOf(node) is { ContainsOpen: true };
             if (open)
             {
-                node.BoundType = binding.Unmarked(node.BoundType!);
+                HirTables.WriteMeaning(node, binding.Unmarked(HirTables.TypeOf(node)!));
             }
 
             node.VisitChildren(this);
-            if ((open || node.BindingState == BindingState.Unresolved) && !binding.FailureReported(node))
+            if ((open || HirTables.State(node) == BindingState.Unresolved) && !binding.FailureReported(node))
             {
                 binding.CompleteDependent(node, this.call!);
             }
@@ -429,7 +429,7 @@ public sealed partial class Binding
         {
             fails = this.ArgumentPartFails(
                 PartAt(call, i).Node!,
-                function.Parameters[i].Type.BoundType,
+                HirTables.TypeOf(function.Parameters[i].Type),
                 (item, function, scope),
                 static (binding, s, type) => binding.ItemPart(type, s.item, s.function, s.scope),
                 scope,

@@ -683,8 +683,8 @@ public sealed partial class Binding
         {
             // SPEC 13.5.4, 23.2.2 (R9-M39): the operation's word and its list as written are its syntax, never a Type use: resolved here
             // whatever their number, as a call's callee and its Generics are (R7-M210), so the census counts them; U alone is bound as a Type.
-            written.Identifier.BindingState = ResolvedState(written.Identifier.BindingState);
-            written.BindingState = ResolvedState(written.BindingState);
+            HirTables.WriteState(written.Identifier, ResolvedState(HirTables.State(written.Identifier)));
+            HirTables.WriteState(written, ResolvedState(HirTables.State(written)));
             return WrittenTarget(conversion) is { } argument ? this.BindWrapConversion(conversion, scope, argument, operation)
                 : this.BindConversionArity(conversion, scope, written.TypeArguments, operation);
         }
