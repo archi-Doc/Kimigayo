@@ -7,8 +7,9 @@ namespace Kimi.Compiler;
 
 /// <summary>Semantics cases of pair binders (SPEC 8.15): the outer Origin <c>o</c> of a pair's whole Type (SPEC 8.1.1; a raw
 /// argument's binding states none, <c>TyCtxt.PairBinding</c>), the complete Type every pair layer takes in one admitted case, the
-/// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the one enumeration of a node's case assignments
-/// (<c>Cases</c>, <c>ResolvedCases</c>) and the one renumbering of a Condition to a body's binders (<c>BodyCaseMask</c>).</summary>
+/// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the located limit of one without a bit in a Condition
+/// (<c>LimitPairBinders</c>), the one enumeration of a node's case assignments (<c>Cases</c>, <c>ResolvedCases</c>) and the one
+/// renumbering of a Condition to a body's binders (<c>BodyCaseMask</c>).</summary>
 public sealed partial class Binding
 {
     /// <summary>The Semantics in <see cref="SemanticsMask"/> bit order, the enumeration order of Semantics cases (SPEC 8.15).</summary>
@@ -169,7 +170,8 @@ public sealed partial class Binding
     /// <summary>Gets the Semantics-case condition under which a pair layer's outer-Origin slot exists at a use (SPEC 8.1.2, 15.6.5):
     /// no condition when every admitted case of its binder is a borrow, the binder's bit in the order of
     /// <see cref="PairBinders(BindingScope, List{PairBinder})"/> in the use's scope when its admitted set mixes borrows with other
-    /// Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that is not in scope, or beyond the 64th, is <see cref="ulong.MaxValue"/>: a premise under it is never
+    /// Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that is not in scope, or beyond the 64th
+    /// (the located limit at its declaration, <see cref="LimitPairBinders"/>), is <see cref="ulong.MaxValue"/>: a premise under it is never
     /// usable, and a relation required under it is judged unconditionally.</summary>
     /// <param name="layer">A Type; only a pair layer has a condition.</param>
     /// <param name="use">The use whose binders give the bits; only a pair layer finds its scope.</param>
@@ -411,6 +413,36 @@ public sealed partial class Binding
         }
 
         return -1;
+    }
+
+    // SPEC 8.15.2, 15.6.5, 23.1 (PLAN G1943): a pair binder beyond the 64th of its declaration's scope has no bit in a Condition
+    // (PairSlotCondition), so where its slot exists only in its borrow cases (PairBinder.MixesBorrow) a bound or row under it would hold in
+    // every case: the located Unsupported_Kd at the binder, recorded after the pass's clauses are bound (BindConstraints), which settle its
+    // admitted set. Index and set are its declaring scope's: an inner scope's list continues an outer one's and its clauses only narrow a
+    // set, so every reader of the slot is covered. Renumbering by the binders that mix in their declaring scopes removes the limit.
+    private void LimitPairBinders(Koto declaration)
+    {
+        if (declaration is not (FunctionKoto or DeclarationContainerKoto) || this.scopes.GetValueOrDefault(declaration) is not { Parameters: not null } scope)
+        {
+            return;
+        }
+
+        var binders = this.RentBinders();
+        try
+        {
+            this.PairBinders(scope, binders);
+            for (var i = 64; i < binders.Count; i++)
+            {
+                if (ReferenceEquals(binders[i].Target.Scope, scope) && PairBinder.MixesBorrow(binders[i].Admitted))
+                {
+                    this.Fail(binders[i].Target.Declaration, BindingFailure.Unsupported);
+                }
+            }
+        }
+        finally
+        {
+            this.ReturnBinders(binders);
+        }
     }
 
     // A Condition (bits of the pair binders in scope of `use`, PairBinders' order) renumbered to `body`'s binders, MirBody.Binders'

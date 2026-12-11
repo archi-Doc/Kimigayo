@@ -17,6 +17,12 @@ public class PairCaseTypeTest
 
     private const string NeedInt = "func needInt<U>(x: U) -> i32\n    U is PrimitiveInteger\n    return 0\n";
 
+    private const string Main = "public func main() => ()\n";
+
+    private const string Need = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\n";
+
+    private const string Call = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
+
     [Fact]
     public void CaseTypeFormsTheCompleteTypeOfEachCase()
     {
@@ -202,6 +208,53 @@ public class PairCaseTypeTest
     [InlineData("pz-op-or", "struct Parser\n    Self is not ObjectPayload\n    Self is Copy\n    public let number: i32 = 7\n    public init() => ()\nfunc needPayload<U>(x: U) -> i32\n    U is ObjectPayload\n    return 0\nfunc k<s/T>(marker: s/T) -> i32\n    s is owner or ref\n    var a = Parser.init()\n    let t = a@s\n    return needPayload(t)\n", "NoApplicableOverload_Kd needPayload(t)")]
     public void AnIntrinsicRequirementOnAPairIsJudgedOverEveryCase(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
+
+    // SPEC 8.15.2, 15.6.5 (PLAN G1943): a pair binder beyond the 64th has no bit in a Condition, so where its slot exists only in its
+    // borrow cases the program is the located limit at that binder (LimitPairBinders), whatever the bodies ask; without it a bound under
+    // the slot held in every case and an invalid program was accepted. A binder that admits one Semantics never takes it, at any index.
+    // `{z}` and `{is}` stand for `count` pair binders that each admit only `ref` (one Semantics case, 8.3.4) and their clauses.
+    [Theory]
+    [InlineData(63, Need + "func f<{z}s/T>(q: ref/i32) -> i32\n{is}    s is owner or ref\n    origin q outlives static\n    let b: (Option<D{y}>, Option<s/(ref/i32 during q) during y.s>) = (.None, .None)\n    need(b@move)\n    return 0\n", "Unsupported_Kd 72:5")] // q3c-i-63: I, guard: y.s has no bound where s is owner (R7-M290)
+    [InlineData(64, Need + "func f<{z}s/T>(q: ref/i32) -> i32\n{is}    s is owner or ref\n    origin q outlives static\n    let b: (Option<D{y}>, Option<s/(ref/i32 during q) during y.s>) = (.None, .None)\n    need(b@move)\n    return 0\n", "Unsupported_Kd 6:564")] // q3c-i-64: I, fail-first: accepted
+    [InlineData(63, "func f<{z}s/T>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n{is}    s is owner or ref\n    origin x outlives p\n    var b: ref/i32 = y\n    var a: ref/i32 = p\n    a = b\n    let w: Option<s/(ref/i32 during a) during b> = .None\n    let d = func [b@move] (z: ref/i32 during x) -> ref/i32 during b => z\n    return 0\n", "UnprovenOriginRelation_Kd 71:72")] // q3-i-63: I, guard
+    [InlineData(64, "func f<{z}s/T>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n{is}    s is owner or ref\n    origin x outlives p\n    var b: ref/i32 = y\n    var a: ref/i32 = p\n    a = b\n    let w: Option<s/(ref/i32 during a) during b> = .None\n    let d = func [b@move] (z: ref/i32 during x) -> ref/i32 during b => z\n    return 0\n", "Unsupported_Kd 1:564")] // q3-i-64: I, fail-first: accepted
+    [InlineData(63, Need + "func f<{z}s/T>(q: ref/i32, r: ref/i32) -> i32\n{is}    s is owner or ref\n    origin r outlives static\n    var h: Option<D{x}> = .None\n    let k: Option<s/(ref/i32 during q) during x.s> = .None\n    let k2: Option<ref/(ref/i32 during r) during x.s> = .None\n    need(h@move)\n    return 0\n", "UnprovenConstraint_Kd 75:5")] // q12b-i-63: I, guard
+    [InlineData(64, Need + "func f<{z}s/T>(q: ref/i32, r: ref/i32) -> i32\n{is}    s is owner or ref\n    origin r outlives static\n    var h: Option<D{x}> = .None\n    let k: Option<s/(ref/i32 during q) during x.s> = .None\n    let k2: Option<ref/(ref/i32 during r) during x.s> = .None\n    need(h@move)\n    return 0\n", "Unsupported_Kd 6:564 | UnprovenConstraint_Kd 76:5")] // q12b-i-64: I: its record stays beside the limit
+    [InlineData(64, Need + "func f<{z}s/T>(q: ref/i32, r: ref/i32, w: Option<s/(ref/i32 during q) during static>) -> i32\n{is}    s is owner or ref\n    origin r outlives static\n    var h: Option<D{x}> = .None\n    let k: Option<s/(ref/i32 during q) during x.s> = .None\n    let k2: Option<ref/(ref/i32 during r) during x.s> = .None\n    need(h@move)\n    return 0\n", "Unsupported_Kd 6:564 | UnprovenOriginRelation_Kd 6:603 | UnprovenConstraint_Kd 76:5")] // q12b-wf-v-64: V, rejected before: its dependent records stay beside the limit (PLAN G1943)
+    [InlineData(63, "func f<{z}s/T>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> i32\n{is}    s is owner or ref\n    let e: Option<s/(ref/i32 during a) during c> = .None\n    return 0\n", "")] // q5-cv-63: V, guard
+    [InlineData(64, "func f<{z}s/T>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> i32\n{is}    s is owner or ref\n    let e: Option<s/(ref/i32 during a) during c> = .None\n    return 0\n", "Unsupported_Kd 1:564 | UnprovenOriginRelation_Kd 1:572")] // q5-cv-64: V, rejected before: as q12b-wf-v-64
+    [InlineData(64, "func f<{z}s/T>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n{is}    s is owner or ref\n    origin a outlives c\n    return x\n", "Unsupported_Kd 1:564")] // q5-v-64: V named: the limit until the binders are renumbered (PLAN G1943)
+    [InlineData(61, Call + "func f<{z}s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n{is}    s is owner or ref\n    t is owner or ref\n    origin hq.s outlives t0\n    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    var w: ref/i32 = z0\n    let e1: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let e2: Option<ref/(ref/i32 during y.s) during w> = .None\n    let e3: Option<t/(ref/i32 during x.s) during w> = .None\n    let d = func [yk@move] () -> i32\n        return 0\n    return 0\n", "")] // rc2-nv-61: V, guard
+    [InlineData(62, Call + "func f<{z}s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n{is}    s is owner or ref\n    t is owner or ref\n    origin hq.s outlives t0\n    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    var w: ref/i32 = z0\n    let e1: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let e2: Option<ref/(ref/i32 during y.s) during w> = .None\n    let e3: Option<t/(ref/i32 during x.s) during w> = .None\n    let d = func [yk@move] () -> i32\n        return 0\n    return 0\n", "")] // rc2-nv-62: V, guard: t is the 64th
+    [InlineData(63, Call + "func f<{z}s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n{is}    s is owner or ref\n    t is owner or ref\n    origin hq.s outlives t0\n    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    var w: ref/i32 = z0\n    let e1: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let e2: Option<ref/(ref/i32 during y.s) during w> = .None\n    let e3: Option<t/(ref/i32 during x.s) during w> = .None\n    let d = func [yk@move] () -> i32\n        return 0\n    return 0\n", "Unsupported_Kd 4:560")] // rc2-nv-63: V named: t is the 65th
+    [InlineData(62, Call + "func f<{z}s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n{is}    s is owner or ref\n    t is owner or ref\n    origin hq.s outlives t0\n    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    var w: ref/i32 = z0\n    let e1: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let e2: Option<ref/(ref/i32 during y.s) during w> = .None\n    let e3: Option<t/(ref/i32 during x.s) during w> = .None\n    let d = func [yk@move] () -> i32\n        let e4: Option<t/(ref/i32 during y.s) during t0> = .None\n        return 0\n    return 0\n", "Unsupported_Kd 71:5")] // rc2-tv-62: V named, unchanged: no bit is left for the oracle's limited reading
+    [InlineData(64, "func f<s/T, {z}u/U>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n{is}    s is owner or ref\n    u is ref\n    origin a outlives c\n    return x\n", "")] // V, guard: the 65th and 66th binders do not mix
+    [InlineData(64, "struct S<{z}s/T>\n{is}    s is owner or ref\n", "Unsupported_Kd 1:566")] // lim-struct: a struct's binder
+    [InlineData(64, "struct S<{z}U>\n{is}    public func m<s/T>(x: s/T) -> i32\n        s is owner or ref\n        return 0\n", "Unsupported_Kd 66:19")] // lim-method: a method's list continues its struct's
+    [InlineData(64, "struct S<{z}s/T>\n{is}    s is owner or ref\n    public func m(x: ref/i32) -> i32\n        s is ref\n        return 0\n", "Unsupported_Kd 1:566")] // lim-method-narrow: once, at the struct, where the method narrows it
+    [InlineData(64, "contract C<{z}U>\n{is}    func m<s/T>(self: ref/Self, x: s/T) -> i32\n        s is owner or ref\n", "Unsupported_Kd 66:12")] // lim-requirement: a definition without parts
+    public void APairBinderWithoutABitIsTheLocatedLimit(int count, string source, string records)
+        => Assert.Equal(records, Records(source
+            .Replace("{z}", string.Concat(Enumerable.Range(0, count).Select(static i => $"z{i}/Z{i}, ")), StringComparison.Ordinal)
+            .Replace("{is}", string.Concat(Enumerable.Range(0, count).Select(static i => $"    z{i} is ref\n")), StringComparison.Ordinal)));
+
+    // SPEC 8.3.4, 8.15.2, 15.6.5 (DECISIONS RS-1b): a binder's bit in a Condition is its index in its scope's list, never its place among the
+    // binders that mix there: a clause of an inner scope (H: the constructor's `s is ref`) or a later clause of the same one (K: `z is ref`
+    // after a Type the clause before it forms) changes which binders mix, so such a number differs between two readers of one row.
+    [Theory]
+    [InlineData("struct H<s/S, u/U> {a, b}\n    s is owner or ref\n    u is owner or ref\n    public let p: ref/i32 during a\n    public let r: ref/i32 during b\n    public var n: i32 = if true\n        let t: Option<u/(ref/i32 during b) during a> = Option.None\n        yield 0\n    else => 0\n    public init(p: ref/i32 during a, r: ref/i32 during b)\n        s is ref\n        self.p = p\n        self.r = r\n", "UnprovenOriginRelation_Kd 7:23")] // H-i: I: t needs `b outlives a` where u is ref
+    [InlineData("struct H<s/S, u/U> {a, b}\n    s is owner or ref\n    u is owner or ref\n    origin b outlives a\n    public let p: ref/i32 during a\n    public let r: ref/i32 during b\n    public var n: i32 = if true\n        let t: Option<u/(ref/i32 during b) during a> = Option.None\n        yield 0\n    else => 0\n    public init(p: ref/i32 during a, r: ref/i32 during b)\n        s is ref\n        self.p = p\n        self.r = r\n", "")] // H-v: V
+    [InlineData("contract K<W>\nfunc f<z/Z, s/S, T>(t: T, e: Option<s/(ref/i32 during q) during p>) -> ()\n    T is K<Option<s/(ref/i32 during q) during p>>\n    z is ref\n    s is owner or ref\n", "")] // K-v: V: e gives `q outlives p` where s is ref
+    [InlineData("contract K<W>\nfunc f<z/Z, s/S, T>(t: T, e: Option<ref/i32 during q>, g: Option<ref/i32 during p>) -> ()\n    T is K<Option<s/(ref/i32 during q) during p>>\n    z is ref\n    s is owner or ref\n", "UnprovenOriginRelation_Kd 3:19")] // K-i: I: nothing gives it
+    [InlineData("func f<s2/U, s/T>(x: ref/i32, y: ref/i32) -> i32\n    s2 is ref\n    s is owner or ref\n    var b: ref/i32 = y\n    let w: Option<s/(ref/i32 during x) during b> = .None\n    let d = func [b@move] (z: ref/i32 during x) -> ref/i32 during b => z\n    return 0\n", "UnprovenOriginRelation_Kd 6:72")] // q3b-i: I: `x outlives y` where s is owner
+    [InlineData("func f<s2/U, s/T>(x: ref/i32, y: ref/i32) -> i32\n    s2 is ref\n    s is owner or ref\n    origin x outlives y\n    var b: ref/i32 = y\n    let w: Option<s/(ref/i32 during x) during b> = .None\n    let d = func [b@move] (z: ref/i32 during x) -> ref/i32 during b => z\n    return 0\n", "")] // q3b-v: V
+    [InlineData("struct H<s2/U>\n    s2 is owner or ref\n    public func m<s/T>(x: ref/i32, y: ref/i32) -> i32\n        s is owner or ref\n        var b: ref/i32 = y\n        let w: Option<s/(ref/i32 during x) during b> = .None\n        let d = func [b@move] (z: ref/i32 during x) -> ref/i32 during b => z\n        return 0\n", "UnprovenOriginRelation_Kd 7:76")] // q3b-m-i: I: as q3b-i, the numbers of two scopes
+    [InlineData("struct H<s2/U>\n    s2 is owner or ref\n    public func m<s/T>(x: ref/i32, y: ref/i32) -> i32\n        s is owner or ref\n        origin x outlives y\n        var b: ref/i32 = y\n        let w: Option<s/(ref/i32 during x) during b> = .None\n        let d = func [b@move] (z: ref/i32 during x) -> ref/i32 during b => z\n        return 0\n", "")] // q3b-m-v: V
+    public void ABinderIsNumberedByItsIndexWhateverTheOthersAdmit(string source, string records)
+        => Assert.Equal(records, Records(source));
+
+    private static string Records(string source)
+        => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2))));
 
     private static Compilation Parse(string source)
         => CompilationTestHelper.ParseSuccess(source, "cases.kimi");
