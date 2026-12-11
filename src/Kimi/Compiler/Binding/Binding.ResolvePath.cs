@@ -826,7 +826,7 @@ public sealed partial class Binding
         }
         else
         {
-            selected = end == PathEnd.Selected ? prefix.BoundSymbol : null;
+            selected = end == PathEnd.Selected ? HirTables.Symbol(prefix) : null;
         }
 
         var type = selected is not null ? (selected.Kind == BindingSymbolKind.TypeParameter ? selected.Type : this.OwnType(selected))
