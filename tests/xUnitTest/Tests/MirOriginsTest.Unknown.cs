@@ -366,7 +366,7 @@ public sealed partial class MirOriginsTest
     // fellow (q3c2-fix-v). The owner's O-715 point 1, a cycle {a, b, c} whose {a, b} alone closes where only s is ref (pc-v, which the
     // joined cycle rejected; pc-i: b = `p and y` there); point 2, a fellow with no fixed upper bound stays in b's value (nub-i, nub-v),
     // and a contravariant fellow is read through its upper bounds as on dev, not its candidate: cv-i (I) stays accepted and cv-v (V)
-    // rejected, dev's cells, a class 1 until RS-4a (PLAN G<cv>, the owner's O-717 (a)); without the cycle, dev's reading-cycle path gives
+    // rejected, dev's cells, a class 1 until RS-4a (PLAN G1929, the owner's O-717 (a)); without the cycle, dev's reading-cycle path gives
     // SPEC's cells (cv-nocyc-i, cv-nocyc-v). Lower rows keep the joined membership (q3lo-i, q3lo-v: rejected for C2 and PLAN G1777). Twins
     // `artifacts/units/rs-f1a/twins/` and `region-solution/review-r7-probes/`, without their LABEL line.
     [Theory]
@@ -387,9 +387,9 @@ public sealed partial class MirOriginsTest
     [InlineData(Q3RingHead + ", hp: Option<t/(ref/i32 during p) during x>) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n" + Q3Ring + Q3Floor, "UnprovenOriginRelation_Kd 12:53 | UnprovenOriginRelation_Kd 12:53")] // pc-i: I; the second record (`q outlives x`) is A5's split of value(0), as on dev (PLAN G1667)
     [InlineData(Q3Open + "    origin y outlives x\n    origin p outlives x\n" + Q3OpenBody + Q3Floor, "UnprovenOriginRelation_Kd 13:53")] // nub-i: I
     [InlineData(Q3Open + "    origin x outlives y\n" + Q3OpenBody + Q3Ceiling, "")] // nub-v: V
-    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin y outlives x\n    origin y outlives l\n" + Q3Contra + Q3Floor, "")] // cv-i: I, accepted as on dev (the candidate l is not read): a class 1 until RS-4a (PLAN G<cv>)
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin y outlives x\n    origin y outlives l\n" + Q3Contra + Q3Floor, "")] // cv-i: I, accepted as on dev (the candidate l is not read): a class 1 until RS-4a (PLAN G1929)
     [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin y outlives x\n    origin y outlives l\n" + Q3ContraNoCycle + Q3Floor, "UnprovenOriginRelation_Kd 12:53")] // cv-nocyc-i: I
-    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, u: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32, h: Option<s/(ref/i32 during x) during u>) -> i32\n    s is owner or ref\n    origin u outlives l\n    origin y outlives l\n    origin x outlives l\n" + Q3Contra + "    let e3: Option<ref/(ref/i32 during u) during k.s> = .None\n" + Q3Ceiling, "UnprovenOriginRelation_Kd 15:72")] // cv-v: V, rejected as on dev (u, not l) until RS-4a and RS-6's carried walk (PLAN G<cv>)
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, u: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32, h: Option<s/(ref/i32 during x) during u>) -> i32\n    s is owner or ref\n    origin u outlives l\n    origin y outlives l\n    origin x outlives l\n" + Q3Contra + "    let e3: Option<ref/(ref/i32 during u) during k.s> = .None\n" + Q3Ceiling, "UnprovenOriginRelation_Kd 15:72")] // cv-v: V, rejected as on dev (u, not l) until RS-4a and RS-6's carried walk (PLAN G1929)
     [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, u: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin u outlives l\n    origin y outlives l\n    origin x outlives l\n" + Q3ContraNoCycle + "    let e3: Option<ref/(ref/i32 during u) during k.s> = .None\n" + Q3Ceiling, "")] // cv-nocyc-v: V
     [InlineData(Q3LoHead + Q3LoBody, "UnprovenOriginRelation_Kd 12:24")] // q3lo-i: I
     [InlineData(Q3LoHead + "    origin hq.s outlives t0\n" + Q3LoBody, "UnprovenOriginRelation_Kd 13:24")] // q3lo-v: V, rejected for C2 and G1777 (RS-5, RS-4b)
