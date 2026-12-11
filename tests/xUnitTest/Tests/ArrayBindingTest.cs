@@ -172,6 +172,7 @@ public class ArrayBindingTest
     [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [[n, 1], [n]]\n    return 0\nlet done = 0\n", "")] // e1-n3: Array<Array<i32>>
     [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(1, n), (2, 3)]\n    return 0\nlet done = 0\n", "")] // e1-t1: Array<(i32, i32)>
     [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [1: n, 2: 3]\n    return 0\nlet done = 0\n", "")] // e1-d1: Dictionary<i32, i32>
+    [InlineData("func identity<T>(v: T) -> T => v@move\nfunc g<T>(x: T) -> i32 => 0\nfunc take(x: Array<ref/i32 during a>) -> i32 => 0\nfunc k(c: bool, y: i32) -> i32\n    var u: i32 = 1\n    let d = [1: u@ref, 2: identity(1)]\n    return 0\nlet done = 0\n", "")] // g-dict (F I2D2-62 item 2; dev TM at identity(1)): the value place meets u@ref alone, Dictionary<i32, ref/i32>
     [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [a, b]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd [a, b]")] // e1-c1 (I): the root's own record (E1-site (i))
     [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(if c => (a, (return 1)) else => (1, a)), (b, b)]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd [(if c => (a, (return 1)) else => (1, a)), (b, b)]")] // u3f-l2 (I, G1858): i64 and i32 at .0
     [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = [(if c => (if c => (1, a) else => (2, a)) else => (3, a)), (true, a)]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd 1; TypeMismatch_Kd 2; TypeMismatch_Kd 3")] // u3f-o2 (I, G1858): `true` forms .0 bool, and 1, 2, 3 misfit it
@@ -179,6 +180,9 @@ public class ArrayBindingTest
     [InlineData("func k(c: bool, a: i64, b: i32, n: ref/i32) -> i32\n    let x = if c => [2 of 1] else => [3, 4]\n    return 0\nlet done = 0\n", "")] // e1-fl2 (E8b): [2 of i32]
     [InlineData("func k(c: bool, y: i32) -> i32\n    var u: i32 = 1\n    let a = [(u@ref, u@ref), (if c => (y, 1) else => (y, 2))]\n    return 0\nlet done = 0\n", "")] // arr-v0 (G1838): the Tuple waits whole, its parts meet at i32
     [InlineData("func g<T>(x: T) -> i32 => 0\nfunc k(c: bool, y: i32) -> i32\n    var u: i32 = 1\n    let a = [(u@ref, u@ref), (if c => (y, 1) else => (y, 2))]\n    return g(a)\nlet done = 0\n", "TransferRequired_Kd a")] // arr-u (G1838): g(a)'s own record only
+    // F I2D2-62 item 2 (g1879 labels): place .1's ref/i32 holds identity(1)'s owner temporary (SPEC 12.3.1 ¶2); 1.5 misfits its i32.
+    [InlineData("func identity<T>(v: T) -> T => v@move\nfunc g<T>(x: T) -> i32 => 0\nfunc take(x: Array<ref/i32 during a>) -> i32 => 0\nfunc k(c: bool, y: i32) -> i32\n    var u: i32 = 1\n    let a = [(y, u@ref), (2, identity(1))]\n    return 0\nlet done = 0\n", "")] // s1-t2: Array<(i32, ref/i32)>
+    [InlineData("func identity<T>(v: T) -> T => v@move\nfunc g<T>(x: T) -> i32 => 0\nfunc take(x: Array<ref/i32 during a>) -> i32 => 0\nfunc k(c: bool, y: i32) -> i32\n    var u: i32 = 1\n    let a = [(y, u@ref), (2, identity(1.5))]\n    return 0\nlet done = 0\n", "NoApplicableOverload_Kd identity(1.5)")] // g-t2f (I)
     public void ALiteralWithoutAnArrayExpectationTakesItsOwnType(string source, string records)
         => Assert.Equal(records, Records(source));
 
