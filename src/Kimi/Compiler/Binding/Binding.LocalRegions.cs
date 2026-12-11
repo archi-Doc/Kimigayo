@@ -109,6 +109,10 @@ public sealed partial class Binding
     private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(BoundOrigin, ulong, bool), (BoundOrigin? Value, bool Exact, bool Differs)> positionReads = new();
 
+    // PositionValue's Read: the cases it reads, the weakest cases and those above a case with no value (AboveCases), each with its value
+    // once read; one range per Read, read by index and removed, as valueAtoms' ranges are; reused.
+    private readonly List<(ulong Case, BoundOrigin? Value)> positionCases = new();
+
     // The outlives cycles (SPEC 15.3.6, chapter 15 :445): OutlivesCycles' strongly connected sets over the upper bounds BoundAtoms reads of
     // the regions read through (ReadThrough), each set one variable whose members keep their own rows. regionVariables: a region's
     // variable, an index into outlivesVariables; while the pass's visit of it is open, its outlivesStack position complemented (< 0); a
@@ -480,14 +484,20 @@ public sealed partial class Binding
     // the body's fixed Origins (ValueAt; OneValueAbove reads their entries), so a compared value, and an Exact one, names no region of the
     // body and no per-call Origin of a definition the body encloses; Exact is the value that each other weakest value equals in that
     // one's case (SameIn), and where values differ the limit is at the region whose read Differs (ResolveAt), never read through another
-    // region's value. A covariant or unused position, a position no occurrence exists at, a region with no answer yet, a weakest case
-    // with no value, and a comparison over a pending or resting atom (Unresolved) read dev's reading: a
+    // region's value. A weakest case where the region has no value is read at the cases above it where its entries appear (AboveCases;
+    // DECISIONS R7-M<g>, PLAN G1801 (3)): there it is an inferred region with no candidate, so the slot requires nothing of it (tw-na-c-v
+    // reads `b`; i3-na2's `b` and `d` differ). A covariant or unused position, a position no occurrence exists at, a region with no
+    // answer yet, a case with no value and none above it, a lower row read in turn there, and a comparison over a pending or resting
+    // atom (Unresolved) read dev's reading: a
     // region variable's RegionValue, a call's open region's SourcesValue over every source (PLAN G1801's kept parts), a meet's operands'
     // meet of those, neither Exact nor Differs. Dev's reading is case-free, so a region it names need not be the region's value in the
     // cases the slot is read in (recheck-r4 C1: tw-dev-atom-v); ResolveAt reads it as an operand. Value is null only where dev's reading
     // is null. Memoized per root and weakest cases (positionReads), since a region read in turn takes the position it is read at;
     // NoAnswer checks each region part before the memo, so MeetAt's n reads of a meet of n regions cost O(n^2) there (no counter); k
-    // weakest cases cost O(k) reads and at most O(k^2) SameIn proofs (k at most the body's pair binders plus one).
+    // cases, the weakest ones and those above a valueless one, cost k reads, each proving every entry absent there once (OneValueAbove)
+    // and, at a valueless case, reading each region part's value once more (Above's ValueAt), and at most k^2 SameIn proofs. k is at most
+    // the body's Semantics cases, so CaseBound where CheckCaseBound passed (on a definition it failed, the distinct unions of the
+    // valueless parts' entry Conditions).
     internal (BoundOrigin? Value, bool Exact, bool Differs) PositionValue(BoundOrigin origin, RegionPosition position, ExecutableBody body)
     {
         var count = origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1;
@@ -510,46 +520,57 @@ public sealed partial class Binding
 
         return read;
 
-        // Each weakest case's value and whether it is one above that case; then the value each other one equals in its own case.
+        // Each weakest case's value and whether it is one above that case, a case with no value read at the cases above it (Above); then
+        // the value each other one equals in its own case.
         (BoundOrigin? Value, bool Exact, bool Differs) Read()
         {
-            var weakest = (zero ? 1 : 0) + System.Numerics.BitOperations.PopCount(bits);
-            var values = this.originScratch.Rent(weakest);
+            var (reads, start) = (this.positionCases, this.positionCases.Count);
             try
             {
-                var differs = false;
-                for (var k = 0; k < weakest; k++)
+                for (var k = 0; k < (zero ? 1 : 0) + System.Numerics.BitOperations.PopCount(bits); k++)
                 {
-                    var (value, one) = Weakest(Case(k));
+                    reads.Add((Case(k), null));
+                }
+
+                var (differs, valued) = (false, false);
+                for (var k = start; k < reads.Count; k++)
+                {
+                    var (value, one) = Weakest(reads[k].Case);
+                    if (value is null && Above(reads[k].Case, start))
+                    {
+                        continue;
+                    }
+
                     if (value is null || one is null)
                     {
                         return (ValueIn(null), false, false);
                     }
 
-                    (values[k], differs) = (value, differs || one is false);
+                    reads[k] = (reads[k].Case, value);
+                    (differs, valued) = (differs || one is false, true);
                 }
 
-                if (differs)
+                if (differs || !valued)
                 {
-                    return (ValueIn(null), false, true);
+                    return (ValueIn(null), false, differs);
                 }
 
                 var unresolved = false;
-                for (var i = 0; i < weakest; i++)
+                for (var i = start; i < reads.Count; i++)
                 {
-                    var all = true;
-                    for (var j = 0; all && j < weakest; j++)
+                    var all = reads[i].Value is not null;
+                    for (var j = start; all && j < reads.Count; j++)
                     {
-                        if (!ReferenceEquals(values[i], values[j]))
+                        if (reads[j].Value is { } other && !ReferenceEquals(reads[i].Value, other))
                         {
-                            unresolved |= this.Unresolved(values[i]) || this.Unresolved(values[j]);
-                            all = !unresolved && this.SameIn(values[i], values[j], Binder(), Case(j));
+                            unresolved |= this.Unresolved(reads[i].Value!) || this.Unresolved(other);
+                            all = !unresolved && this.SameIn(reads[i].Value!, other, Binder(), reads[j].Case);
                         }
                     }
 
                     if (all)
                     {
-                        return (values[i], true, false);
+                        return (reads[i].Value, true, false);
                     }
                 }
 
@@ -557,8 +578,26 @@ public sealed partial class Binding
             }
             finally
             {
-                this.originScratch.Return(values, clearArray: true);
+                reads.RemoveRange(start, reads.Count - start);
             }
+        }
+
+        // A case with no value: the cases above it where the entries of each region part with no value there appear (AboveCases), added
+        // to Read's range from `start`. A part with a value there adds none, a lower row or one reading a lower row in turn included, so
+        // a meet with such a part is read per case (no program known: an Exact value is SPEC's in every case, a Differs O-656 (A)'s
+        // limit; DECISIONS R7-M<g>). False where a valueless part's row, or a region read in turn, reads its lower bounds, which keeps
+        // dev's reading.
+        bool Above(ulong borrows, int start)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                if (RegionIn(Part(i), body) && this.ValueAt(Part(i), borrows, body) is null && !this.AboveCases(Part(i), borrows, body, this.positionCases, start))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // The k-th weakest case: 0 first where an occurrence exists in every case, then each binder's bit, lowest first.
@@ -1055,8 +1094,8 @@ public sealed partial class Binding
     // the region's value in a case is the meet of its entries present there (SPEC 15.3.6, 8.15.2), as ValueAt reads a value; each region
     // is read once per joined Condition (`read`: two paths to one region append its entries once, so a ladder of diamonds costs its
     // regions, not its paths; UpperEntries keeps a cycle inside one variable). The meets and regions it read are then removed, so the
-    // range holds leaves only, in their order (OneValueAbove's AbsentAbove). False where `origin`'s row reads its lower bounds, null where
-    // a region read in turn does.
+    // range holds leaves only, in their order (OneValueAbove's AbsentAbove, AboveCases). False where `origin`'s row reads its lower bounds,
+    // null where a region read in turn does.
     private bool? EntriesInTurn(BoundOrigin origin, ulong borrows, ExecutableBody body, List<RegionEntry> into)
     {
         var start = into.Count;
@@ -1097,6 +1136,46 @@ public sealed partial class Binding
 
         into.RemoveRange(kept, into.Count - kept);
         return true;
+    }
+
+    // SPEC 15.3.6, 15.6.5, 8.15.2 (DECISIONS R7-M<g>; PLAN G1801 (3)): PositionValue's cases above the one whose borrows are `borrows`,
+    // where `origin`, a region of `body`, has no value: `borrows` joined to the Condition of each entry read in turn (EntriesInTurn) that
+    // is absent there, added to `cases` from `start` once each. With no value in a case the region is an inferred region with no
+    // candidate there (15.3.6: never replaced by `static`), so a published slot requires nothing of it in that case (15.6.5: a chain with
+    // an inferred region at one end is not Refuted); its requirement lies in the cases where its entries give it a value: `b` where s is
+    // ref (tw-na-c-v), `b` and `d` where only s or only t is (i3-na2). Each added case holds one more Condition, so the cases end. False
+    // where `origin`'s row, or a region read in turn, reads its lower bounds (dev's reading; PLAN G1801 (4)).
+    private bool AboveCases(BoundOrigin origin, ulong borrows, ExecutableBody body, List<(ulong Case, BoundOrigin? Value)> cases, int start)
+    {
+        var (entries, first) = (this.valueAtoms, this.valueAtoms.Count);
+        try
+        {
+            if (this.EntriesInTurn(origin, borrows, body, entries) is not true)
+            {
+                return false;
+            }
+
+            for (var i = first; i < entries.Count; i++)
+            {
+                var at = borrows | entries[i].Condition;
+                var listed = at == borrows;
+                for (var k = start; !listed && k < cases.Count; k++)
+                {
+                    listed = cases[k].Case == at;
+                }
+
+                if (!listed)
+                {
+                    cases.Add((at, null));
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            entries.RemoveRange(first, entries.Count - first);
+        }
     }
 
     // The entries of `origin`, a region of a body, appended to `into` under `condition` joined to each one's: a call's open region's

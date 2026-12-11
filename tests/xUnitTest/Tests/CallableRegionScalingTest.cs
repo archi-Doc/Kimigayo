@@ -10,6 +10,9 @@ namespace XunitTest;
 
 public class CallableRegionScalingTest(ITestOutputHelper output)
 {
+    // AMeetsValuelessPartsAreReadWithinTheirCases' two premises that make `b == d` (i3-na2-inv-v's w1 and w2).
+    private const string Premises = "w1: ref/(ref/i32 during b) during d, w2: ref/(ref/i32 during d) during b";
+
     public static TheoryData<string, int> Workloads => new()
     {
         { "candidates", 4 }, { "candidates", 8 }, { "candidates", 16 },
@@ -248,6 +251,63 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
                 "    return 0\n\npublic func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete && c.Binding.Issues.Count == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.OccurrenceWork;
+        }
+    }
+
+    // PLAN G1801 (3) (DECISIONS R7-M<g>): a callback input naming a call's open region r of n sources, half under the binder s, during
+    // b1..bh, and half under t, during d1..dh, at n = 8, 16, 32, 64 (V: each is `b1` by the clauses, so r is one Origin in every case that
+    // gives it a value; g is unused). r has no value in its weakest case, where neither borrows, so PositionValue reads the two cases above
+    // it (AboveCases), each proving the n/2 entries absent there once (OneValueAbove): k = 2 at every n, so the proof requests grow
+    // linearly in n.
+    [Fact]
+    public void AValuelessCasesEntriesAreProvenOncePerCaseAbove()
+    {
+        var work = new[] { 8, 16, 32, 64 }.Select(static n => Metrics(Sources(n / 2)).Entries).ToArray();
+        var text = string.Join(' ', work);
+        output.WriteLine(text);
+        Assert.True(work[0] < work[1] && work[2] - work[1] <= 2.3 * (work[1] - work[0]) && work[3] - work[2] <= 2.3 * (work[2] - work[1]), text);
+
+        static string Sources(int h)
+        {
+            string Each(Func<int, string> s, Func<int, string> t) => string.Join(", ", Enumerable.Range(1, h).Select(s).Concat(Enumerable.Range(1, h).Select(t)));
+            return $"func mk<s2/U, t2/V>({Each(static i => $"x{i}: Option<s2/U during q>", static i => $"y{i}: Option<t2/V during q>")}) -> ref/i32 during q\n" +
+                "    s2 is owner or ref\n    t2 is owner or ref\n    return $abort(\"no\")\n" +
+                $"func k<s/T, t/U>({Each(static i => $"x{i}: s/T during b{i}", static i => $"y{i}: t/U during d{i}")}) -> i32\n    s is owner or ref\n" +
+                $"    t is owner or ref\n{string.Concat(Enumerable.Range(1, h).Select(static i => (i > 1 ? $"    origin b{i} == b1\n" : string.Empty) + $"    origin d{i} == b1\n"))}" +
+                $"    let c = func ({Each(static i => $"a{i}: s/T during b{i}", static i => $"c{i}: t/U during d{i}")})\n" +
+                $"        let r = mk<s/T, t/U>({Each(static i => $".Some(a{i}@move)", static i => $".Some(c{i}@move)")})\n" +
+                $"        return func [] (z: ref/i32 during r) -> i32 => 0\n    let g = c({Each(static i => $"x{i}@move", static i => $"y{i}@move")})\n" +
+                "    return 0\n\npublic func main() => ()\n";
+        }
+    }
+
+    // PLAN G1801 (3) (DECISIONS R7-M<g>; design C1's meet axis): a callback input naming `(r1 and r2)`, two call regions whose sources lie
+    // under disjoint binders, r1's under s1..sm during b and r2's under t1..tm during d, at m = 1, 2, 3 (2m binders, within CaseBound; V:
+    // w1 and w2 make `b == d`). Above expands only the part with no value at a case, so PositionValue reads
+    // k = (m + 1)^2 cases (the weakest, the m cases of each part above it, and the m^2 above those), each proving at most 2m entries absent
+    // once; SameIn runs at most k^2 times. So the proof requests grow at most as k^2 from one m to the next: within (16 / 9)^2 from m = 2
+    // to 3.
+    [Fact]
+    public void AMeetsValuelessPartsAreReadWithinTheirCases()
+    {
+        var work = new[] { 1, 2, 3 }.Select(static m => Metrics(Source(m)).Entries).ToArray();
+        var text = string.Join(' ', work);
+        output.WriteLine(text);
+        Assert.True(work[0] < work[1] && work[1] < work[2] && work[2] <= (16.0 / 9) * (16.0 / 9) * work[1], text);
+
+        static string Source(int m)
+        {
+            string Each(Func<int, string> s) => string.Join(", ", Enumerable.Range(1, m).Select(s));
+            var binders = $"{Each(static i => $"s{i}/T{i}")}, {Each(static i => $"t{i}/U{i}")}";
+            var clauses = string.Concat(Enumerable.Range(1, m).Select(static i => $"    s{i} is owner or ref\n    t{i} is owner or ref\n"));
+            return $"func mk<{Each(static i => $"s{i}/V{i}")}>({Each(static i => $"x{i}: Option<s{i}/V{i} during q>")}) -> ref/i32 during q\n" +
+                string.Concat(Enumerable.Range(1, m).Select(static i => $"    s{i} is owner or ref\n")) + "    return $abort(\"no\")\n" +
+                $"func k<{binders}>({Premises}, {Each(static i => $"x{i}: s{i}/T{i} during b")}, {Each(static i => $"y{i}: t{i}/U{i} during d")}) -> i32\n{clauses}" +
+                $"    let c = func ({Each(static i => $"a{i}: s{i}/T{i} during b")}, {Each(static i => $"c{i}: t{i}/U{i} during d")})\n" +
+                $"        let r1 = mk<{Each(static i => $"s{i}/T{i}")}>({Each(static i => $".Some(a{i}@move)")})\n" +
+                $"        let r2 = mk<{Each(static i => $"t{i}/U{i}")}>({Each(static i => $".Some(c{i}@move)")})\n" +
+                $"        return func [] (z: ref/i32 during (r1 and r2)) -> i32 => 0\n" +
+                $"    let g = c({Each(static i => $"x{i}@move")}, {Each(static i => $"y{i}@move")})\n    return 0\n\npublic func main() => ()\n";
         }
     }
 
