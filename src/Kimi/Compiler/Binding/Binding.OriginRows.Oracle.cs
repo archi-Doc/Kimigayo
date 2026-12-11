@@ -240,9 +240,18 @@ public sealed partial class Binding
 
         // A carried region's candidate in the case of the borrows `k` (SPEC 15.3.6, 15.6.5; t4d-j3 (s2)): its entries appended to `entries`
         // (CandidateEntries at `~k & mask`; the caller removes its range) and its reading, or null, appending none, where the gate fails
-        // (Value). The oracle's one reading of a carried region: Outlives' carried arm and A5's split (SplitValue) read it.
+        // (Value). The oracle's one reading of a carried region: Outlives' carried arm and A5's split (SplitValue) read it, each over the
+        // request's cases, so a limited one is λ's (RS-F1b c2; LimitedRead).
         private OriginVariance? CarriedReading(BoundOrigin source, ulong k)
-            => this.Value(source) is not null ? binding.CandidateEntries(source, ~k & this.mask, this.entries).Reading : null;
+        {
+            if (this.Value(source) is null)
+            {
+                return null;
+            }
+
+            var (reading, _, limited) = binding.CandidateEntries(source, ~k & this.mask, this.entries);
+            return limited == LimitedCases.None ? reading : throw LimitedRead();
+        }
 
         // The size of `k`'s closure from the target in this Close, closing it first where no reading stated it yet: the live condition's
         // reached set is kept before the closure's stamp moves (the oracle's closures never stop early, so its reached nodes are the
@@ -327,12 +336,17 @@ public sealed partial class Binding
         // R5: an equated region's edges under the borrows `k`, from the region graph read in that case's request (RegionValue(region, ~k)):
         // a row reading its lower bounds outlives its value there and is outlived by the request's every-case end where it has one
         // (LowerEnds' `every`; Equate adds the k = 0 one in every case); any other row's value there outlives it. None for a region whose
-        // gate failed.
+        // gate failed. A request with a limited case takes its edges under λ (RS-F1b c2; LimitedRead).
         private void ValueEdge(BoundOrigin region, ulong k)
         {
-            if (this.equated[region] is not { } reading || binding.RegionValue(region, ~k & this.mask) is not ({ } value, var every))
+            if (this.equated[region] is not { } reading || binding.RegionValue(region, ~k & this.mask) is not ({ } value, var every, var limited))
             {
                 return;
+            }
+
+            if (limited != LimitedCases.None)
+            {
+                throw LimitedRead();
             }
 
             var environment = this.environment!;
@@ -393,8 +407,13 @@ public sealed partial class Binding
                 }
 
                 var start = this.entries.Count;
-                var (reading, opposite) = binding.CandidateEntries(region, this.mask, this.entries);
+                var (reading, opposite, limited) = binding.CandidateEntries(region, this.mask, this.entries);
                 this.entries.RemoveRange(start, this.entries.Count - start);
+                if (limited != LimitedCases.None)
+                {
+                    throw LimitedRead(); // the every-case edge where ↑∅ is limited: λ's (RS-F1b c2)
+                }
+
                 this.equated[region] = reading;
                 var node = closure.Node(region, out _);
                 if (opposite is not null)
