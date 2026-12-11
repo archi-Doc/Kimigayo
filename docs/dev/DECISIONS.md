@@ -30026,7 +30026,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Open:**
     - A root's conflict record that carries its first failing pair (F's PLAN row, class 4, both roots).
     - s1-i's SPEC-less `PrerequisiteUnavailable_Kd` at a `let` (G1877, class 2).
-  - **Staged for R7-I2 e2 (I2D2-53 item 6; the review's N1-N4):** BindWithoutType's held loop and HoldsWaitedResult become one walk that
+  - **Staged for R7-I2 e2 (I2D2-53 item 6; the review's N1-N4; e2 parked 2026-12-12 by the owner's O-719 (A), PLAN G1947):** BindWithoutType's held loop and HoldsWaitedResult become one walk that
     returns `held` while resting; ArrayInference.cs's contract header;
     the doubling scaling row (n elements that are joins; nesting depth n).
   - Measured cost, accepted by the owner under RQ8 (a) (W-514, dev 08400d994; O-680 「O-680 a」; T-W514 and T-W514b,
