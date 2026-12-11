@@ -105,6 +105,7 @@ public sealed partial class Binding
         this.qualificationStops = new(this);
         this.formationCauses = new(this);
         this.judgedOccurrences = new(this);
+        this.completedArguments = new(this);
         this.knownBases = new(this);
         this.earlyReads = new(this);
         this.resolvedSlices = new(this);

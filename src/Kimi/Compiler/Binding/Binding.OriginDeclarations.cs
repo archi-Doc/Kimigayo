@@ -958,6 +958,10 @@ public sealed partial class Binding
             {
                 declaration.Forming.Replacements[origin] = completed;
                 this.originStateVersion++;
+                if (pending.Slot >= 0)
+                {
+                    this.completedArguments.Add(pending.Use, pending.Slot); // D4 (Binding.TypeOrigins.cs).
+                }
             }
         }
     }

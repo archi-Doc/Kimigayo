@@ -285,6 +285,26 @@ public partial class TypeIdentityTest
             (type.Kind, answer, found, string.Join(' ', c.Binding.Issues.Select(static x => x.Code.ToString()))));
     }
 
+    // G1466 part 2 N2 (F's D-b): a premise error class still waiting on an incomplete Origin declaration in the Final pass is reached by no
+    // program (none found: a meet provisional after both fixed-point calls is F0 H6's unmet class), so ClassOmits reads it as a broken
+    // contract, never as a silent Rest. The Conflict twin's class is marked waiting by reflection, the arm's one way in.
+    [Fact]
+    public void AWaitingIdentityErrorClassInTheFinalPassIsAnInternalInvariant()
+    {
+        var c = CompilationTestHelper.Parse("contract Fam\n    associate P(a)\nfunc f<J>(y: J.(Fam).P(b), r: ref/i32 during b)\n    J is Fam\n    J.(Fam).P(b) is i32\n    J.(Fam).P(b) is bool\n    return\n");
+        c.Bind();
+        var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == "f");
+        var (type, atom, scope) = (function.Parameters[0].Type.TypeOf()!, function.Parameters[1].Type.TypeOf()!.Origin!, c.Binding.ConstraintScope(function));
+        Assert.False(c.Binding.ClassOmits(type, atom, scope, out var state));
+        Assert.Equal(Binding.IdentityClasses.Conflict, state);
+        var tables = (System.Collections.IDictionary)typeof(Binding).GetField("identityClasses", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(c.Binding)!;
+        var classes = (Binding.IdentityClasses)((System.Runtime.CompilerServices.ITuple)tables[scope]!)[1]!;
+        var waiting = (List<bool>)typeof(Binding.IdentityClasses).GetField("incompleteClass", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(classes)!;
+        waiting[classes.ClassOf(type)] = true;
+        var refused = Assert.Throws<InvalidOperationException>(() => c.Binding.ClassOmits(type, atom, scope, out _));
+        Assert.Contains("(InternalInvariant; G1466 part 2 N2)", refused.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void RefutedIdentityLeavesTheMemberInapplicable()
     {

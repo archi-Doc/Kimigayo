@@ -46,12 +46,40 @@ public sealed partial class Binding
             return range;
         }
 
+        // The instance's Origin arguments as read: an argument the completion owner supplied at the reader's node (D4, completedArguments)
+        // is the Unbound atom of that node and ordinal, the atom a completing reader's missing argument is.
         var schema = ListingSchema(slot, instance);
         var index = SlotIndex(schema, slot);
-        var x = instance is null ? slot.Origin
-            : index < instance.OriginArguments.Count ? instance.OriginArguments[index]
-            : this.OriginAtom(site.Node ?? throw new InvalidOperationException("A completing reader names its node (InternalInvariant; G1466 part 2)."), OriginKind.Unbound, index);
-        return this.RowsAt(range, schema, requirement.Projections, instance, slot, x, scope, site);
+        Span<BoundOrigin> single = [BoundOrigin.Static];
+        var arguments = instance is null ? default : OccurrenceOrigins(instance, single);
+        var completed = instance is null || site.Node is null ? default : this.completedArguments.Of(site.Node);
+        var read = completed.IsEmpty ? null : this.originScratch.Rent(arguments.Length);
+        try
+        {
+            if (read is not null)
+            {
+                arguments.CopyTo(read);
+                for (var i = completed.Next(0); i >= 0 && i < arguments.Length; i = completed.Next(i + 1))
+                {
+                    read[i] = this.OriginAtom(site.Node!, OriginKind.Unbound, i);
+                }
+
+                arguments = read.AsSpan(0, arguments.Length);
+            }
+
+            var x = instance is null ? slot.Origin
+                : read is not null && index < arguments.Length ? arguments[index]
+                : index < instance.OriginArguments.Count ? instance.OriginArguments[index]
+                : this.OriginAtom(site.Node ?? throw new InvalidOperationException("A completing reader names its node (InternalInvariant; G1466 part 2)."), OriginKind.Unbound, index);
+            return this.RowsAt(range, schema, requirement.Projections, instance, arguments, slot, x, scope, site);
+        }
+        finally
+        {
+            if (read is not null)
+            {
+                this.originScratch.Return(read, clearArray: true);
+            }
+        }
     }
 
     // The schema whose pair slots a slot's binders number (SlotRequirement): the one listing it, its declaring schema for its own slot and
@@ -131,18 +159,18 @@ public sealed partial class Binding
     }
 
     // `range` joined componentwise with the use each row of `rows` (ordinals of `schema`'s StoredProjections) makes of `slot`'s argument `x`
-    // (B1 §1.4, Reading a row): the row's projection with `instance`'s Type and Origin arguments substituted, each Origin as written (with
-    // no instance, the declaration's own formals), read in `scope` (RowUse). A position naming the slot alone measures `x`; one naming it
-    // in an intersection measures that position's whole substituted Origin (F's G-a: `static and v.b` is `v.b`; the text's "an
-    // intersection passed as an argument gives its use to each operand"), joined over the positions.
-    private SlotRange RowsAt(SlotRange range, DeclarationSchema schema, OrdinalSet rows, BoundType? instance, OriginParameter slot, BoundOrigin x, BindingScope scope, QuerySite site)
+    // (B1 §1.4, Reading a row): the row's projection with `instance`'s Type arguments and its Origin arguments as read (`arguments`)
+    // substituted, each Origin as written (with no instance, the declaration's own formals), read in `scope` (RowUse). A position naming
+    // the slot alone measures `x`; one naming it in an intersection measures that position's whole substituted Origin (F's G-a: `static
+    // and v.b` is `v.b`; the text's "an intersection passed as an argument gives its use to each operand"), joined over the positions.
+    private SlotRange RowsAt(SlotRange range, DeclarationSchema schema, OrdinalSet rows, BoundType? instance, ReadOnlySpan<BoundOrigin> arguments, OriginParameter slot, BoundOrigin x, BindingScope scope, QuerySite site)
     {
-        Span<BoundOrigin> single = [BoundOrigin.Static];
         for (var row = rows.Next(0); row >= 0; row = rows.Next(row + 1))
         {
             var projection = schema.StoredProjections[row].Projection;
             var read = projection is null || instance is null ? projection
-                : this.StoredType(projection, instance) ?? throw new InvalidOperationException("A stored projection substitutes under its declaration's instance (InternalInvariant; G1466 part 2).");
+                : this.SubstituteType(projection, instance.Symbol!.Declaration, (BoundType[])instance.Components, default, arguments)
+                    ?? throw new InvalidOperationException("A stored projection substitutes under its declaration's instance (InternalInvariant; G1466 part 2).");
             range = Join(range, this.RowUse(read, x, scope, site));
             if (projection is null || instance is null)
             {
@@ -153,7 +181,7 @@ public sealed partial class Binding
             {
                 if (position.Kind == OriginKind.Intersection && Names(position, schema, slot))
                 {
-                    var whole = this.SubstituteStoredOrigin(position, instance.Symbol!.Declaration, OccurrenceOrigins(instance, single));
+                    var whole = this.SubstituteStoredOrigin(position, instance.Symbol!.Declaration, arguments);
                     range = Join(range, this.RowUse(read, whole, scope, site));
                 }
             }
@@ -279,7 +307,7 @@ public sealed partial class Binding
         this.AccumulateRequirements(type, schema, 1, site.Node ?? throw new InvalidOperationException("A reader names its node (InternalInvariant; G1466 part 2)."), 0);
         var requirement = slot.Requirement;
         var range = new SlotRange(requirement.Unconditional, requirement.Unconditional, null, false);
-        return requirement.Projections.IsEmpty ? range : this.RowsAt(range, schema, requirement.Projections, null, slot, x, scope, site);
+        return requirement.Projections.IsEmpty ? range : this.RowsAt(range, schema, requirement.Projections, null, default, slot, x, scope, site);
     }
 
     // The call's scratch, emptied on every exit (PLAN G949 S1-e), so a Bind that throws leaves the next none: the active works and their
@@ -695,6 +723,19 @@ public sealed partial class Binding
         }
 
         this.Record(node, BindingFailure.InvalidOrigin, CollectionsMarshal.AsSpan(facts));
+    }
+
+    // SPEC 15.2.3 (G1466 part 2, F's D-d): a fixed-argument row's record at its site (ValidateFixedRows), RecordFailingCase's shape with
+    // no instance and no binder Reasons: the associated declaration whose Origin parameter the fixed argument binds (Related, role 0) and
+    // Reason 1 the failing row (`uniq`) with that argument's ordinal above bit 8. Numbered (RecordNumbered): two rows at one site with
+    // other facts are two problems.
+    private void RecordFixedRow(Koto site, BoundType projection, int ordinal)
+    {
+        var facts = this.slotCaseFacts;
+        facts.Clear();
+        facts.Add(new(ProblemFactKind.Related, this.FactSite(projection.Symbol!.Declaration!), 0));
+        facts.Add(new(ProblemFactKind.Reason, SourceRef.Of(site), (long)LoanRequirement.Uniq | ((long)ordinal << 8)));
+        this.RecordNumbered(site, BindingFailure.InvalidOrigin, CollectionsMarshal.AsSpan(facts));
     }
 
     /// <summary>A slot's requirement range at one reading (RequirementAt; SPEC 15.3.5, G1466 part 2): the join of its unconditional part,

@@ -18,6 +18,14 @@ public sealed partial class Binding
     //   entry a demand completed for a declaration that did not bind outlives no pass.
     private readonly List<(VariableKoto Local, Koto Site)> localLayerSites = new();
 
+    // The Origin arguments the completion owner supplied at a Type node (SPEC 15.4.2, 15.4.3 rule 3; G1466 part 2 D4, B1 §1.5).
+    // - Contract: CompleteOrigins, where it fills an omitted argument, and CompletePendingOrigins, where it replaces a pending slot, add
+    //   the argument's ordinal at the node; RequirementAt, the evaluation, reads a node's ordinals as the Unbound atom no premise names
+    //   (C4), so a completed `static` is told from a written one without a second atom for `static` (a second Type).
+    // - Invariants: written only by those two, read only by the evaluation at ValidateOriginRequirements' Type nodes; a pass family,
+    //   so a row of an earlier pass reads none.
+    private readonly CompletedArgumentRows completedArguments;
+
     private readonly List<BoundOrigin> rowNames = new(); // MapRows' Origins its cut row names, a kept scratch, empty between calls.
 
     private uint borrowStep; // RetainsBorrow's composite visits in its query, from 1.
@@ -286,6 +294,7 @@ public sealed partial class Binding
                         }
 
                         arguments[i] = bound;
+                        this.completedArguments.Add(use, i);
                     }
 
                     target = this.WithOrigins(target, target.Origin, arguments.AsSpan(0, count));
@@ -796,6 +805,11 @@ public sealed partial class Binding
         for (var n = 0; n < this.nodes.Count; n++)
         {
             var node = this.nodes[n];
+            if (node is DeclarationContainerKoto && HirTables.Symbol(node)?.Schema is { StoredProjections.Count: > 0 } declared)
+            {
+                this.ValidateFixedRows(declared);
+            }
+
             if (HirTables.TypeOf(node) is not { } type)
             {
                 continue;
@@ -884,6 +898,57 @@ public sealed partial class Binding
                     this.Fail(node, BindingFailure.Unsupported, true);
                 }
             }
+        }
+    }
+
+    // SPEC 15.2.3, 15.3.5 stored projections (G1466 part 2; B1 §1.5, design-i2 §3 row 4 with the re-scope's fix 5 (b)): a container
+    // declaration's fixed-argument rows, own or mapped (StoredProjection.Fixed), each judged once, after the fixed point, in the
+    // declaration's own scope with no instance, the use measured that of `static` (RowUse), by the readers' ladder at the row's site: a
+    // decided `uniq` is the row's record (RecordFixedRow); else, where no row failed, a row with no decided value and no rest (the cut) is
+    // the located Unsupported_Kd at its site (Q3 (A)). A row's fixed Origin is an argument of its associated declaration (FixedArgument);
+    // a `static` in a subject is that Type's own slot argument, judged at its node below. A function's or accessor's rows are its
+    // FunctionItem schema's, read where that Type is judged (D-e).
+    private void ValidateFixedRows(DeclarationSchema schema)
+    {
+        var (failed, open) = (false, (Koto?)null);
+        for (var row = 0; row < schema.StoredProjections.Count; row++)
+        {
+            var (projection, site, _, fixedRow) = schema.StoredProjections[row];
+            var ordinal = projection is null ? -1 : FixedArgument(projection);
+            if (!fixedRow || (projection is not null && ordinal < 0))
+            {
+                continue;
+            }
+
+            var range = this.RowUse(projection, BoundOrigin.Static, this.ConstraintScope(site), site);
+            if (range.Strongest == LoanRequirement.Uniq)
+            {
+                failed = true;
+                this.RecordFixedRow(site, projection!, ordinal);
+            }
+            else if (range.Rest is null && range.Open)
+            {
+                open ??= site;
+            }
+        }
+
+        if (!failed && open is not null)
+        {
+            this.RecordNumbered(open, BindingFailure.Unsupported, []);
+        }
+
+        // The ordinal of a projection's first Origin argument that is `static`, else -1.
+        static int FixedArgument(BoundType projection)
+        {
+            for (var i = 0; i < projection.OriginArguments.Count; i++)
+            {
+                if (projection.OriginArguments[i].Kind == OriginKind.Static)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
     }
 
@@ -993,6 +1058,22 @@ public sealed partial class Binding
 
         this.borrowParts.Set(type, query, deepest < 0 ? (0, 0u) : (deepest, this.borrowPath[deepest].Entry));
         return false;
+    }
+
+    /// <summary>The `completedArguments` family's one accessor (DECISIONS BU-220; G1466 part 2 D4): a working-state family, the ordinals of
+    /// the Origin arguments the completion owner supplied at a Type node, an <see cref="OrdinalSet"/> row in the node's module's
+    /// NodeColumns at its SyntaxId. A row of an earlier pass reads none, and the library's rows are released at its freeze
+    /// (NodeColumns.Freeze).</summary>
+    private readonly struct CompletedArgumentRows(Binding binding)
+    {
+        internal void Add(Koto node, int ordinal)
+        {
+            ref var row = ref HirTables.Of(node).Families.CompletedArguments.Ref(node.SyntaxId, binding);
+            var words = row.Words;
+            row = row.Union(binding.SingleBinder(ordinal), ref words, out _);
+        }
+
+        internal OrdinalSet Of(Koto node) => node.SyntaxOwner is { } table ? HirTables.In(table).Families.CompletedArguments.Get(node.SyntaxId, binding) : default;
     }
 
     // SPEC 15.3.5: the slots of a schema an Origin names, each operand of an intersection ("gives its use to each operand"; Intersect

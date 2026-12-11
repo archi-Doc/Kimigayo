@@ -486,26 +486,30 @@ public sealed partial class Binding
     // conditional slot, the Semantics cases its check recorded (CaseText; SPEC 23.1.2, DECISIONS BU-44). RecordFailingCase's facts by
     // position: the declaration of the schema listing the slot (role 0), its Instance when there is one, Reason 1 the failing row with
     // the slot's index, then one Reason per binder of the slot's requirement, whose set modes name the cases of the binder that argument
-    // selects and whose bits above 16 the binder's ordinal: the facts alone, never the slot's requirement. Any other shape is a broken
-    // contract.
+    // selects and whose bits above 16 the binder's ordinal: the facts alone, never the slot's requirement. A fixed-argument row's record
+    // (RecordFixedRow) names an associated declaration, its Origin parameter by that index (related at the declaration's head, the
+    // record's role 0) and no binder. Any other shape is a broken contract.
     private void ReportOriginSlotCase(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
         var instance = facts is [_, { Kind: ProblemFactKind.Instance } kept, ..] ? this.report.Value(kept) : null;
         var at = instance is null ? 1 : 2;
-        var schema = HirTables.Symbol(this.compilation.SyntaxOf(facts[0].Site))?.Schema;
+        var declaration = this.compilation.SyntaxOf(facts[0].Site);
+        var associated = this.AssociatedParameters(declaration);
+        var schema = associated.Length == 0 ? HirTables.Symbol(declaration)?.Schema : null;
         var slotIndex = at < facts.Length && facts[at].Kind == ProblemFactKind.Reason ? (int)(facts[at].Value >> 8) : -1;
-        if (schema is null || (uint)slotIndex >= (uint)schema.Origins.Count)
+        if ((uint)slotIndex >= (uint)(schema?.Origins.Count ?? associated.Length))
         {
             node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
             return;
         }
 
-        var slot = schema.Origins[slotIndex];
+        var (name, binder, span) = schema is not null ? (schema.Origins[slotIndex].Name, schema.Origins[slotIndex].Origin.Binder!, schema.Origins[slotIndex].Span)
+            : (associated[slotIndex].Name, declaration, AssociatedHead(declaration)!.Span);
         var cases = new List<PairCase>();
         while (++at < facts.Length)
         {
-            if (facts[at].Kind != ProblemFactKind.Reason)
+            if (facts[at].Kind != ProblemFactKind.Reason || schema is null)
             {
                 node.ReportIn(store, DiagnosticRequirement.Binding(BindingFailure.Internal), DiagnosticCode.InternalInvariant_Kd, condition: problem.Condition);
                 return;
@@ -526,10 +530,10 @@ public sealed partial class Binding
             store,
             problem.Requirement,
             problem.Code,
-            evidence: [$"static cannot supply uniq for Origin slot {slot.Name}{found}"],
-            note: $"Origin slot {slot.Name} requires uniq{found} and cannot bind to static; a static Origin admits no exclusive loan (SPEC 15.2.3)",
+            evidence: [$"static cannot supply uniq for Origin slot {name}{found}"],
+            note: $"Origin slot {name} requires uniq{found} and cannot bind to static; a static Origin admits no exclusive loan (SPEC 15.2.3)",
             condition: problem.Condition,
-            relatedSpans: [("Origin slot", slot.Origin.Binder!, slot.Span, "requires uniq")]);
+            relatedSpans: [("Origin slot", binder, span, "requires uniq")]);
     }
 
     // The first Borrow in a value whose Origin supplies an atom (LocalBorrow), in source order: an explicit Borrow, or a call's implicit
