@@ -131,7 +131,7 @@ public sealed partial class Binding
         }
 
         var confined = false;
-        var identity = new BoundRequirement(requirement.BoundSymbol!, reference ?? requirement.BoundSymbol!.Scope.Owner.BoundSymbol!);
+        var identity = new BoundRequirement(HirTables.Symbol(requirement)!, reference ?? HirTables.Symbol(HirTables.Symbol(requirement)!.Scope.Owner)!);
 
         // SPEC 8.11.3, 8.3.2: the Contracts proven by the premises are the available Contract rows they supply for the conforming
         // Type, at every depth and whatever its spelling (ContractSolver's FirstRows). The evidence names a row's Source: the scope
@@ -247,7 +247,7 @@ public sealed partial class Binding
     // (Koto.BoundSymbol), with `!`, never a fallback.
     private BoundContract EffectTable(BoundContract shape)
     {
-        var declared = shape.Symbol.Declaration.BoundSymbol!.Contract!;
+        var declared = HirTables.Symbol(shape.Symbol.Declaration)!.Contract!;
         this.EnsureEffectBounds(declared);
         return declared;
     }
@@ -550,7 +550,7 @@ public sealed partial class Binding
             return null;
         }
 
-        effect.Name!.BoundSymbol = target.Value.Symbol;
+        HirTables.WriteSymbol(effect.Name!, target.Value.Symbol);
         return target;
     }
 
@@ -692,7 +692,7 @@ public sealed partial class Binding
                 IsKoto => ($"the Callable Constraint already declares {spelling}", $"A Callable Constraint declares {spelling} at most once"),
                 FunctionKoto { IsVirtual: true } => ($"{name} already has {spelling}",
                     $"An original virtual function declares {spelling} for its slot at most once"),
-                _ => ($"{name} already has {spelling}", $"{DeclaringContract((EffectBoundKoto)earlier!)?.BoundSymbol?.Name} already declares {spelling} for {name}; " +
+                _ => ($"{name} already has {spelling}", $"{(DeclaringContract((EffectBoundKoto)earlier!) is { } declaring ? HirTables.Symbol(declaring) : null)?.Name} already declares {spelling} for {name}; " +
                     "each declaration supplies a bound once, though a Contract may restate a bound of an ancestor"),
             },
             _ => throw new UnreachableException(),
@@ -732,12 +732,12 @@ public sealed partial class Binding
     {
         public override void Visit(Koto node)
         {
-            if (IsSelectorArgument(node) && node.BindingState != BindingState.Unvisited)
+            if (IsSelectorArgument(node) && HirTables.State(node) != BindingState.Unvisited)
             {
                 return;
             }
 
-            if (node.BindingState != BindingState.Resolved)
+            if (HirTables.State(node) != BindingState.Resolved)
             {
                 Complete(node, BoundType.Unit);
             }

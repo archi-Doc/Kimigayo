@@ -214,7 +214,7 @@ public sealed partial class Binding
             AddSymbol(symbols, accessor?.SelfSymbol);
             AddSymbol(symbols, accessor?.ValueSymbol);
             AddSymbol(symbols, accessor?.StorageSymbol);
-            AddSymbol(symbols, accessor?.ExecutionFunction?.BoundSymbol);
+            AddSymbol(symbols, accessor?.ExecutionFunction is { } execution ? HirTables.Symbol(execution) : null);
         }
 
         // A scope's declarations by name, each with the symbols it shadows (Next).
@@ -258,11 +258,11 @@ public sealed partial class Binding
 
         foreach (var node in this.nodes)
         {
-            var header = node.BoundSymbol is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } declared && ReferenceEquals(declared.Declaration, node);
-            if ((header && this.QueryState(node.BoundSymbol!, DeclQueryKind.Signature) != DeclState.Done) ||
+            var header = HirTables.Symbol(node) is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } declared && ReferenceEquals(declared.Declaration, node);
+            if ((header && this.QueryState(HirTables.Symbol(node)!, DeclQueryKind.Signature) != DeclState.Done) ||
                 (node is StructKoto { BoundSymbol: { } structure } && this.QueryState(structure, DeclQueryKind.InheritedConformances) != DeclState.Done))
             {
-                return node.BoundSymbol;
+                return HirTables.Symbol(node);
             }
         }
 

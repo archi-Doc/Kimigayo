@@ -14,7 +14,7 @@ public sealed partial class Binding
     {
         for (var scope = symbol.Scope; scope is not null; scope = scope.Parent)
         {
-            if (scope.Owner is DeclarationContainerKoto or FunctionKoto && scope.Owner.BoundSymbol is { } enclosing)
+            if (scope.Owner is DeclarationContainerKoto or FunctionKoto && HirTables.Symbol(scope.Owner) is { } enclosing)
             {
                 return enclosing;
             }
@@ -47,7 +47,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (function.IsGenerated || function.IsAnonymous || function.BoundSymbol?.Scope.Owner is not DeclarationContainerKoto)
+            if (function.IsGenerated || function.IsAnonymous || HirTables.Symbol(function)?.Scope.Owner is not DeclarationContainerKoto)
             {
                 return null;
             }
@@ -117,7 +117,7 @@ public sealed partial class Binding
     // derives from C. Derived(S) is empty unless S is an open struct.
     private bool DerivedIncluded(ModifierKind own, Koto owner, ModifierKind access, Koto target)
         => !(own is ModifierKind.Protected or ModifierKind.ProtectedOrInternal && IsOpenStruct(owner)) ||
-            (access is ModifierKind.Protected or ModifierKind.ProtectedOrInternal && IsOpenStruct(target) && this.DerivesFrom(owner.BoundSymbol, target.BoundSymbol!));
+            (access is ModifierKind.Protected or ModifierKind.ProtectedOrInternal && IsOpenStruct(target) && this.DerivesFrom(HirTables.Symbol(owner), HirTables.Symbol(target)!));
 
     // SPEC 9.4.1, 9.4.2: every atom of the union `own` gives at scope `at` (a declaration's scope, or a use's read as private: a point of
     // Body(its Container)) is included in the union `access` gives at `level`; both are single unions (AccessUnions). A level at the root
@@ -144,7 +144,7 @@ public sealed partial class Binding
             for (var scope = at; scope is not null && !included; scope = scope.Parent)
             {
                 included = (body && ReferenceEquals(scope.Owner, target)) ||
-                    (derived && scope.Owner is StructKoto structure && this.DerivesFrom(structure.BoundSymbol, target.BoundSymbol!));
+                    (derived && scope.Owner is StructKoto structure && this.DerivesFrom(HirTables.Symbol(structure), HirTables.Symbol(target)!));
             }
 
             if (!included)
@@ -225,7 +225,7 @@ public sealed partial class Binding
     {
         var other = intersection ?? domain;
         return this.InaccessibleType(qualifier, domain, other) ?? (!this.AccessCovers(contract, domain, other) ? contract :
-            use.BoundSymbol is { Kind: BindingSymbolKind.AssociatedType } requirement && !this.AccessCovers(requirement, domain, other) ? requirement : null);
+            HirTables.Symbol(use) is { Kind: BindingSymbolKind.AssociatedType } requirement && !this.AccessCovers(requirement, domain, other) ? requirement : null);
     }
 
     // SPEC 9.4, 23.1.2: an Access problem (R7-E2 E2-4, one form for the family): the declaration whose accessibility does not cover the
@@ -258,7 +258,7 @@ public sealed partial class Binding
         var facts = this.report.Facts(index);
         var declaration = this.compilation.SyntaxOf(facts[0].Site);
         var at = facts.Length > 1 ? this.compilation.SyntaxOf(facts[1].Site) : null;
-        node.ReportIn(store, problem.Requirement, problem.Code, at: at, related: [("declaration", declaration, $"inaccessible declaration '{declaration.BoundSymbol!.Name}'")], condition: problem.Condition);
+        node.ReportIn(store, problem.Requirement, problem.Code, at: at, related: [("declaration", declaration, $"inaccessible declaration '{HirTables.Symbol(declaration)!.Name}'")], condition: problem.Condition);
     }
 
     // A library group's function receives what the group states (WitnessReceiver).
@@ -312,7 +312,7 @@ public sealed partial class Binding
                     for (var m = 0; m < block.Items.Count; m++)
                     {
                         var member = block.Items[m];
-                        if (member is FunctionKoto or PropertyKoto && member.BoundSymbol is { } memberDomain &&
+                        if (member is FunctionKoto or PropertyKoto && HirTables.Symbol(member) is { } memberDomain &&
                             this.InaccessibleProjection(use.Use, use.Type, use.Contract, memberDomain) is { } inaccessible)
                         {
                             this.RecordAccess(member, inaccessible, null); // The premise is the block's, outside the member's syntax.
@@ -323,9 +323,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (clause.IsAssociatedConstraint && owner is not ContractKoto && this.AssociatedIdentity(clause.Left.BoundType) is { } associated)
+            if (clause.IsAssociatedConstraint && owner is not ContractKoto && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } associated)
             {
-                var type = scope.ConformancePath?.Type ?? owner.BoundSymbol;
+                var type = scope.ConformancePath?.Type ?? HirTables.Symbol(owner);
                 for (var p = 0; p < this.impls.InPass.Paths.Count; p++)
                 {
                     var path = this.impls.InPass.Paths[p];
@@ -356,7 +356,7 @@ public sealed partial class Binding
             {
                 case FunctionKoto { IsGenerated: false, IsAnonymous: false, BoundSymbol: { Scope.Owner: DeclarationContainerKoto } symbol } function:
                     clauses = function.TypeConstraints;
-                    domain = function.IsRequirement ? symbol.Scope.Owner.BoundSymbol! : symbol;
+                    domain = function.IsRequirement ? HirTables.Symbol(symbol.Scope.Owner)! : symbol;
                     break;
                 case DeclarationContainerKoto container when container is StructKoto or EnumKoto or ContractKoto:
                     // Implementation specifications and Self conformances have their
@@ -367,7 +367,7 @@ public sealed partial class Binding
                     }
 
                     clauses = container.ConstraintNodes;
-                    domain = container.BoundSymbol!;
+                    domain = HirTables.Symbol(container)!;
                     break;
                 default:
                     continue;
@@ -412,7 +412,7 @@ public sealed partial class Binding
                     // The normalized base may no longer contain its projection qualifier.
                     this.RequireBaseClauseConstraints(node, use.Type, this.scopes[structure], bindingMode);
                 }
-                else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, structure.BoundSymbol!) is { } inaccessible)
+                else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(structure)!) is { } inaccessible)
                 {
                     this.RecordAccess(node, inaccessible, null);
                     this.Fail(structure, BindingFailure.Access);
@@ -440,7 +440,7 @@ public sealed partial class Binding
                     this.RequireConstraint(node, proof, bindingMode);
                     this.RequireConstraint(enumeration, proof, bindingMode);
                 }
-                else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, enumeration.BoundSymbol!) is { } inaccessible)
+                else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(enumeration)!) is { } inaccessible)
                 {
                     this.RecordAccess(node, inaccessible, null);
                     this.Fail(enumeration, BindingFailure.Access);
@@ -453,7 +453,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is FunctionKoto or PropertyKoto && this.nodes[i].BoundSymbol is { ConditionalDeclaration: { } conditional } member)
+            if (this.nodes[i] is FunctionKoto or PropertyKoto && HirTables.Symbol(this.nodes[i]) is { ConditionalDeclaration: { } conditional } member)
             {
                 var premises = (SyntaxFormKoto)conditional.Operands[1];
                 for (var p = 0; p < premises.Operands.Length; p++)
@@ -484,7 +484,7 @@ public sealed partial class Binding
 
             for (var p = 0; p < function.Parameters.Count; p++)
             {
-                if (function.Parameters[p].Type.BoundType is { } parameter && this.InaccessibleType(parameter, symbol, symbol) is { } inaccessible)
+                if (HirTables.TypeOf(function.Parameters[p].Type) is { } parameter && this.InaccessibleType(parameter, symbol, symbol) is { } inaccessible)
                 {
                     this.RecordAccess(function, inaccessible, function.Parameters[p].Type);
                 }
@@ -509,7 +509,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var domain = function.IsRequirement ? symbol.Scope.Owner.BoundSymbol! : symbol;
+            var domain = function.IsRequirement ? HirTables.Symbol(symbol.Scope.Owner)! : symbol;
             if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, domain) is { } inaccessible)
             {
                 this.RecordAccess(function, inaccessible, use.Use);
@@ -531,7 +531,7 @@ public sealed partial class Binding
         {
             var clause = container.ConstraintNodes[c];
             if (!IsSelfConstraint(clause) && HirTables.Constraint(clause) is { } constraint &&
-                (this.InaccessibleConstraint(constraint, domain) ?? (clause.Left.BoundType is { } subject ? this.InaccessibleType(subject, domain, domain) : null)) is { } inaccessible)
+                (this.InaccessibleConstraint(constraint, domain) ?? (HirTables.TypeOf(clause.Left) is { } subject ? this.InaccessibleType(subject, domain, domain) : null)) is { } inaccessible)
             {
                 this.RecordAccess(clause, inaccessible, null);
                 this.Fail(container, BindingFailure.Access);
@@ -611,8 +611,8 @@ public sealed partial class Binding
 
         for (var scope = use; scope is not null && receiverType is not null; scope = scope.Parent)
         {
-            if (scope.Owner is StructKoto derived && this.DerivesFrom(derived.BoundSymbol, level.Scope.Owner.BoundSymbol!) &&
-                this.DerivesFrom(EffectiveCore(receiverType).Symbol, derived.BoundSymbol!))
+            if (scope.Owner is StructKoto derived && this.DerivesFrom(HirTables.Symbol(derived), HirTables.Symbol(level.Scope.Owner)!) &&
+                this.DerivesFrom(EffectiveCore(receiverType).Symbol, HirTables.Symbol(derived)!))
             {
                 return true;
             }
