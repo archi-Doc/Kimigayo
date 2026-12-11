@@ -172,11 +172,31 @@ public sealed partial class MirOriginsTest
 
     private const string Q3CycleAll = "    var b: ref/i32 = y\n    var a: ref/i32 = p\n    a = b\n    let w: Option<ref/(ref/i32 during a) during b> = .None\n";
 
+    private const string Q3CycleR = "    var b: ref/i32 = y\n    var a: ref/i32 = p\n    b = a\n    let w: Option<s/(ref/i32 during b) during a> = .None\n";
+
     private const string Q3Ceiling = "    let d = func [b@move] (z: ref/i32 during x) -> ref/i32 during b => z\n    return 0\n";
 
     private const string Q3Floor = "    let d = func [b@move] () -> ref/i32 during x => b\n    return 0\n";
 
-    private const string Q3LoHead = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(t0: ref/i32, hr: C, hq: C) -> i32\n    s is owner or ref\n    origin hq.s outlives hr.s\n";
+    private const string Q3Struct = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
+
+    private const string Q3LoHead = Q3Struct + "func f<s/T>(t0: ref/i32, hr: C, hq: C) -> i32\n    s is owner or ref\n    origin hq.s outlives hr.s\n";
+
+    // b over y and k.s (e1, every case); k.s, a contravariant row whose lower bound is g's region, reads b: a reading cycle in every case.
+    private const string Q3ContraNoCycle = "    var b: ref/i32 = y\n    let h0 = C.init(g@move)\n    var kk: C{k} = h0@move\n    let e1: Option<ref/(ref/i32 during k.s) during b> = .None\n";
+
+    // Q3ContraNoCycle with k.s over b where s is ref (e2): an outlives cycle only there.
+    private const string Q3Contra = Q3ContraNoCycle + "    let e2: Option<s/(ref/i32 during b) during k.s> = .None\n";
+
+    // The owner's O-715 point 1: a over p and b, b over y, c over q and a; w1 bounds b by a where s is ref, w2 by c where t is ref.
+    private const string Q3Ring = "    var a: ref/i32 = p\n    var b: ref/i32 = y\n    var c: ref/i32 = q\n    a = b\n    c = a\n    let w1: Option<s/(ref/i32 during a) during b> = .None\n    let w2: Option<t/(ref/i32 during c) during b> = .None\n";
+
+    private const string Q3RingHead = "func f<s/T, t/U>(x: ref/i32, p: ref/i32, y: ref/i32, q: ref/i32, h: Option<t/(ref/i32 during q) during x>";
+
+    // The owner's O-715 point 2: a's only upper bound is t's region q, which mk's pair slot bounds by p only where s is ref.
+    private const string Q3Open = "func mk<s2/U>(v: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc f<s/T>(x: ref/i32, y: ref/i32, x0: s/T during p) -> i32\n    s is owner or ref\n";
+
+    private const string Q3OpenBody = "    let t = mk<s/T>(.Some(x0@move))\n    var b: ref/i32 = y\n    var a: ref/i32 = t\n    b = a\n    let w: Option<s/(ref/i32 during b) during a> = .None\n";
 
     private const string Q3LoBody = "    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    let e1: Option<ref/(ref/i32 during x.s) during y.s> = .None\n    let e2: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let d = func [xk@move] () -> i32\n        let e4: Option<ref/(ref/i32 during x.s) during t0> = .None\n        return 0\n    return 0\n";
 
@@ -337,14 +357,18 @@ public sealed partial class MirOriginsTest
         => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
 
     // PLAN G1904 (RS-F1a, Q3; SPEC 15.3.6, 8.15.2): two regions are one variable in a case only where they lie on one outlives cycle of
-    // that case's edges; a member off the cycle there is an atom under its own Condition, read in turn. Where s is owner, {a, b} is no
+    // that case's edges; a member off the cycle there is read in turn where its bound holds. Where s is owner, {a, b} is no
     // cycle, so b = y and `x outlives b` needs `x outlives y`: q3-i and q3-2b-i (d's well-formedness under t) were accepted through the
     // joined cycle's `p and y` (fail-first, Q3's class 1), with their V twins (`origin x outlives y`). A cycle in every case keeps the
     // joined reading (q3-every-v; q3f-every-i keeps `requires p outlives x`, q3f-every-v), and so do the floors (q3f-i keeps
-    // `requires p outlives x`, q3f-v). q3f-case-v (V: `p outlives x` from h's Type where s is ref) keeps dev's record, a named non-move:
-    // d's carried walk reads b's case-free value, where a is b's fellow member, so the oracle carries no a to read in turn (RS-4a/RS-5).
-    // Lower rows keep the joined membership (q3lo-i, q3lo-v: rejected for C2 and PLAN G1777). Twins `artifacts/units/rs-f1a/twins/` and
-    // `region-solution/review-r7-probes/`, without their LABEL line.
+    // `requires p outlives x`, q3f-v). q3f-case-v (V: `p outlives x` from h's Type where s is ref) was rejected through the joined cycle.
+    // The reversed orientation reads a in turn at the case (q3r-v: b = `y and p` where s is owner; q3r-i), and so does a contravariant
+    // fellow (q3c2-fix-v). The owner's O-715 point 1, a cycle {a, b, c} whose {a, b} alone closes where only s is ref (pc-v, which the
+    // joined cycle rejected; pc-i: b = `p and y` there); point 2, a fellow with no fixed upper bound stays in b's value (nub-i, nub-v),
+    // and a contravariant fellow is read through its upper bounds as on dev, not its candidate: cv-i (I) stays accepted and cv-v (V)
+    // rejected, dev's cells, a class 1 until RS-4a (PLAN G<cv>, the owner's O-717 (a)); without the cycle, dev's reading-cycle path gives
+    // SPEC's cells (cv-nocyc-i, cv-nocyc-v). Lower rows keep the joined membership (q3lo-i, q3lo-v: rejected for C2 and PLAN G1777). Twins
+    // `artifacts/units/rs-f1a/twins/` and `region-solution/review-r7-probes/`, without their LABEL line.
     [Theory]
     [InlineData(Q3Head + "    origin x outlives p\n" + Q3CycleS + Q3Ceiling, "UnprovenOriginRelation_Kd 8:72")] // q3-i: I
     [InlineData(Q3Head + "    origin x outlives p\n    origin x outlives y\n" + Q3CycleS + Q3Ceiling, "")] // q3-v: V
@@ -355,7 +379,18 @@ public sealed partial class MirOriginsTest
     [InlineData(Q3Head + "    origin y outlives x\n    origin p outlives x\n" + Q3CycleS + Q3Floor, "")] // q3f-v: V
     [InlineData(Q3Head + "    origin y outlives x\n" + Q3CycleAll + Q3Floor, "UnprovenOriginRelation_Kd 8:53")] // q3f-every-i: I
     [InlineData(Q3Head + "    origin y outlives x\n    origin p outlives x\n" + Q3CycleAll + Q3Floor, "")] // q3f-every-v: V
-    [InlineData("func f<s/T>(x: ref/i32, p: ref/i32, y: ref/i32, h: Option<s/(ref/i32 during p) during x>) -> i32\n    s is owner or ref\n    origin y outlives x\n" + Q3CycleS + Q3Floor, "UnprovenOriginRelation_Kd 8:53")] // q3f-case-v: V, dev's record kept (the carried walk, RS-4a/RS-5)
+    [InlineData("func f<s/T>(x: ref/i32, p: ref/i32, y: ref/i32, h: Option<s/(ref/i32 during p) during x>) -> i32\n    s is owner or ref\n    origin y outlives x\n" + Q3CycleS + Q3Floor, "")] // q3f-case-v: V
+    [InlineData(Q3Head + "    origin x outlives p\n" + Q3CycleR + Q3Ceiling, "")] // q3r-v: V
+    [InlineData(Q3Head + Q3CycleR + Q3Ceiling, "UnprovenOriginRelation_Kd 7:72")] // q3r-i: I
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, g: (ref/i32 during y) -> i32) -> i32\n    s is owner or ref\n    origin x outlives y\n" + Q3Contra + Q3Ceiling, "")] // q3c2-fix-v: V
+    [InlineData(Q3RingHead + ") -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n    origin p outlives x\n" + Q3Ring + Q3Floor, "")] // pc-v: V
+    [InlineData(Q3RingHead + ", hp: Option<t/(ref/i32 during p) during x>) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n" + Q3Ring + Q3Floor, "UnprovenOriginRelation_Kd 12:53 | UnprovenOriginRelation_Kd 12:53")] // pc-i: I; the second record (`q outlives x`) is A5's split of value(0), as on dev (PLAN G1667)
+    [InlineData(Q3Open + "    origin y outlives x\n    origin p outlives x\n" + Q3OpenBody + Q3Floor, "UnprovenOriginRelation_Kd 13:53")] // nub-i: I
+    [InlineData(Q3Open + "    origin x outlives y\n" + Q3OpenBody + Q3Ceiling, "")] // nub-v: V
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin y outlives x\n    origin y outlives l\n" + Q3Contra + Q3Floor, "")] // cv-i: I, accepted as on dev (the candidate l is not read): a class 1 until RS-4a (PLAN G<cv>)
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin y outlives x\n    origin y outlives l\n" + Q3ContraNoCycle + Q3Floor, "UnprovenOriginRelation_Kd 12:53")] // cv-nocyc-i: I
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, u: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32, h: Option<s/(ref/i32 during x) during u>) -> i32\n    s is owner or ref\n    origin u outlives l\n    origin y outlives l\n    origin x outlives l\n" + Q3Contra + "    let e3: Option<ref/(ref/i32 during u) during k.s> = .None\n" + Q3Ceiling, "UnprovenOriginRelation_Kd 15:72")] // cv-v: V, rejected as on dev (u, not l) until RS-4a and RS-6's carried walk (PLAN G<cv>)
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, u: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin u outlives l\n    origin y outlives l\n    origin x outlives l\n" + Q3ContraNoCycle + "    let e3: Option<ref/(ref/i32 during u) during k.s> = .None\n" + Q3Ceiling, "")] // cv-nocyc-v: V
     [InlineData(Q3LoHead + Q3LoBody, "UnprovenOriginRelation_Kd 12:24")] // q3lo-i: I
     [InlineData(Q3LoHead + "    origin hq.s outlives t0\n" + Q3LoBody, "UnprovenOriginRelation_Kd 13:24")] // q3lo-v: V, rejected for C2 and G1777 (RS-5, RS-4b)
     public void AnOutlivesCycleIsOneVariableOnlyInTheCasesWithItsEdges(string source, string records)

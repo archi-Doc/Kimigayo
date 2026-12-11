@@ -140,21 +140,26 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         => this.AssertLinearChain([16, 32, 64, 128], VarRing);
 
     // PLAN G1904 (RS-F1a; SPEC 15.3.6, 8.15.2): q3-v's cycle as a ring of n `var` regions, r_i over r_{i-1} and w's layer closing
-    // r0 over r{n-1} where s is ref, so the ring is one outlives variable only there; d reads r0 at each case. Each size is valid. Where
-    // s is owner a read walks the members' bounds, the membership test from r0 (CaseMembers) and its case variable's bounds again, so the
-    // candidate steps, term walks and insertions grow linearly with n = 16 to 128 (asserted; the steps and time are printed).
-    [Fact]
-    public void ARingClosedInOneCaseIsReadLinearly()
+    // r0 over r{n-1} where s is ref, so the ring is one outlives variable only there; d reads r0 (near) or r{n-1} (far, F's N1: where s
+    // is owner every member is read in turn), or w closes the ring where t is ref and w1 closes {r0, r1} where s is ref (partial, the
+    // owner's O-715 point 1: one cycle over all cases, only {r0, r1} where s alone is ref), d reading r{n-1}. Each size is valid. A request
+    // partitions each case once (CaseMembers) and reads each case variable once per joined Condition (UpperEntries), so the candidate
+    // steps, term walks and insertions grow linearly with n = 16 to 128 (asserted; the steps and time are printed).
+    [Theory]
+    [InlineData("near")]
+    [InlineData("far")]
+    [InlineData("partial")]
+    public void ARingClosedInSomeCasesIsReadLinearly(string form)
     {
         int[] sizes = [16, 32, 64, 128];
-        var rows = sizes.Select(static n =>
+        var rows = sizes.Select(n =>
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var c = Carried(CaseRing(n));
+            var c = Carried(CaseRing(n, form));
             var metrics = CarriedMetrics(c);
             return (Slots: n, Walks: (long)c.Binding.TermWalkWork, Steps: metrics.CandidateSteps, metrics.Insertions, Ms: watch.ElapsedMilliseconds);
         }).ToArray();
-        output.WriteLine($"case ring {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        output.WriteLine($"case ring {form} {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
         foreach (var work in new[] { rows.Select(static x => x.Walks).ToArray(), rows.Select(static x => x.Steps).ToArray(), rows.Select(static x => x.Insertions).ToArray() })
         {
             Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
@@ -1054,16 +1059,20 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(clauses).Append("public func main() => ()\n").ToString();
     }
 
-    // ARingClosedInOneCaseIsReadLinearly's program at n: r0 over y, r_i over p and r_{i-1}, w's layer, and d reading r0.
-    private static string CaseRing(int n)
+    // ARingClosedInSomeCasesIsReadLinearly's program at n: r0 over y, r_i over p and r_{i-1}, w's layer (under t for the partial form,
+    // whose w1 closes {r0, r1} under s), and d reading r0 (near) or r{n-1}.
+    private static string CaseRing(int n, string form)
     {
-        var source = new StringBuilder("func f<s/T>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin x outlives p\n    origin x outlives y\n    var r0: ref/i32 = y\n");
+        var (partial, reader) = (form == "partial", form == "near" ? 0 : n - 1);
+        var source = new StringBuilder(partial ? "func f<s/T, t/U>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n" : "func f<s/T>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n");
+        source.Append("    origin x outlives p\n    origin x outlives y\n    var r0: ref/i32 = y\n");
         for (var i = 1; i < n; i++)
         {
             source.Append(CultureInfo.InvariantCulture, $"    var r{i}: ref/i32 = p\n    r{i} = r{i - 1}\n");
         }
 
-        return source.Append(CultureInfo.InvariantCulture, $"    let w: Option<s/(ref/i32 during r{n - 1}) during r0> = .None\n    let d = func [r0@move] (z: ref/i32 during x) -> ref/i32 during r0 => z\n    return 0\npublic func main() => ()\n").ToString();
+        source.Append(partial ? "    let w1: Option<s/(ref/i32 during r1) during r0> = .None\n" : string.Empty);
+        return source.Append(CultureInfo.InvariantCulture, $"    let w: Option<{(partial ? 't' : 's')}/(ref/i32 during r{n - 1}) during r0> = .None\n    let d = func [r{reader}@move] (z: ref/i32 during x) -> ref/i32 during r{reader} => z\n    return 0\npublic func main() => ()\n").ToString();
     }
 
     // l9-chain's program at n: `var a` and the n - 1 slots x{i}.s of its outlives cycle, then keep(z1).
