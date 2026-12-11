@@ -29,7 +29,7 @@ public partial class KimiLibraryShapeTest
         ["BindingScope.ViewSerial"] = "n3: a change counter SerialOf compares for equality; the library pass settles it (B1)",
         ["BindingScope.ViewState"] = "n3: the chain state the view serial names",
         ["ViewIndex.Serial"] = "a Closure(view) entry's view serial at its forming, compared for equality with its scope's (n3's counter, settled by B1)",
-        ["BinderSet.low"] = "a word of a binder bit set, selected by its width",
+        ["OrdinalSet.low"] = "a word of an ordinal bit set, selected by its width",
         ["BindingObligation.Condition"] = "an obligation's condition mask, selected by its width",
         ["ObligationKey.Condition"] = "the obligation's condition mask in its dedup key (R7-N5 B8), selected by its width",
         ["RegionBound.Condition"] = "a region bound's condition mask (t4d-j3 R1), selected by its width",

@@ -27,7 +27,7 @@
 # Unit -TestPurpose Functional/Allocation narrows a focused check; Session always runs both.
 # Native fixtures build in up to -NativeParallel kimi tatara sessions of the configuration's compiler and run up to -NativeParallel
 # at a time (default up to 4), with individual logs.
-# -NativeReuse <base>/native-results.json reuses that base's passed fixtures whose inputs did not change (verified within 24 h).
+# -NativeReuse <base>/native-results.json reuses that base's passed fixtures whose inputs did not change (verified within 72 h).
 # Milestone harnesses run -Parallel at a time (default up to 8), each in its own process, work
 # directory and log; the steps are still recorded in the requested order.
 #
