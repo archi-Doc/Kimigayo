@@ -70,6 +70,10 @@ public partial class OriginRelationDiagnosticTest
 
     private const string GTwinUnproven = "UnprovenAcquisitionCorrelation_Kd g(if c => identity(4) else => identity(3), .None)";
 
+    private const string GTwinExplicitCall = KHead + "    return g<i64>(if c => identity(4) else => identity(3), .None)\n";
+
+    private const string GTwinExplicitAmbiguous = "AmbiguousBinding_Kd g<i64>(if c => identity(4) else => identity(3), .None)";
+
     private const string GChain = "func g<T, X>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    T is Addable<X>\n    X is Equatable\n    return 0\n";
 
     private const string GChainB = "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    W is Equatable\n    return 1\n";
@@ -83,6 +87,10 @@ public partial class OriginRelationDiagnosticTest
     private const string GSlotsNameAmbiguous = "AmbiguousBinding_Kd g(if c => undefinedName else => identity(3), .Some(identity(5)), .None); UnresolvedBinding_Kd undefinedName";
 
     private const string GSlotsTwinUnproven = "UnprovenAcquisitionCorrelation_Kd g(if c => identity(4) else => identity(3), .Some(identity(5)), .None)";
+
+    private const string GSlotsTwinExplicitCall = KHead + "    return g<i64, i64>(if c => identity(4) else => identity(3), .Some(identity(5)), .None)\n";
+
+    private const string GSlotsTwinExplicitAmbiguous = "AmbiguousBinding_Kd g<i64, i64>(if c => identity(4) else => identity(3), .Some(identity(5)), .None)";
 
     private const string GPairSlots = "func g<s/T, r/U>(x: (U, T), y: Option<i64>) -> i32 => 0\nfunc g<p/V, q/W>(x: (V, W), y: Option<bool>) -> i32 => 1\n";
 
@@ -160,7 +168,8 @@ public partial class OriginRelationDiagnosticTest
     // decides its fit (fe: a generic reference fits both); literal-only joins (b3f) too. Each twin is Ambiguous, but pe1's typed
     // twins, whose join at x is an extra source in g<T> only, and the twins whose group relies on x's correlation (h8, p1, c1-c7, c9),
     // whose join of nested calls checked against the expected Type is no evidence: the call contract fails first (SPEC 7.4.4, G512;
-    // R7-I2 f). Toward reporting, a
+    // R7-I2 f); their twins with explicit Type arguments (h8_x, c1_x-c7_x, c9_x), exempt from the contract, keep the selection's
+    // ambiguity (SPEC 10.4; I2D2-67). Toward reporting, a
     // dependent record SPEC 23.1.2 allows: Equatable against Addable (c6), own slots that meet (inc_pair, c5, sel2_order) and c3_same,
     // c7_same and c8_order_chain, as dev gives. The selector rows keep their declarations' records, as p2's do; two pair slots per
     // function hit OwnershipCaseLimit_Kd (sel2_order), so no wholly valid selector form exists.
@@ -174,6 +183,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("U1.6h-2", "h3e_t", IdentityT + GOptionPairs + KHead + "    return g(if c => identity(4) else => identity(3), .None)\n", "AmbiguousBinding_Kd g(if c => identity(4) else => identity(3), .None)")]
     [InlineData("U1.6h-2", "h8", IdentityT + GSlotPairs + KHead + "    return g(if c => undefinedName else => identity(3), .None)\n", "AmbiguousBinding_Kd g(if c => undefinedName else => identity(3), .None); UnresolvedBinding_Kd undefinedName")]
     [InlineData("U1.6h-2", "h8_t", IdentityT + GSlotPairs + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6h-2", "h8_x", IdentityT + GSlotPairs + GTwinExplicitCall, GTwinExplicitAmbiguous)]
     [InlineData("U1.6h-2", "b3f", "func g(x: i64) -> i32 => 0\nfunc g(x: i32) -> i32 => 1\n" + KHead + "    return g(if c => (if c => 5 else => 6) else => 7)\n", "AmbiguousBinding_Kd g(if c => (if c => 5 else => 6) else => 7)")]
     [InlineData("U1.6h-5", "h3", GOptionPairs + KHead + "    return g(if c => undefinedName else => 3, .None)\n", "AmbiguousBinding_Kd g(if c => undefinedName else => 3, .None); UnresolvedBinding_Kd undefinedName")]
     [InlineData("U1.6h-5", "h3b", "func g(x: (i64, Option<i64>)) -> i32 => 0\nfunc g(x: (i64, Option<bool>)) -> i32 => 1\n" + KHead + "    return g((if c => undefinedName else => 3, .None))\n", "AmbiguousBinding_Kd g((if c => undefinedName else => 3, .None)); UnresolvedBinding_Kd undefinedName")]
@@ -186,23 +196,31 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("U1.6 cert", "p1_t", IdentityT + GPairWholes + GTwinCall, GTwinUnproven)]
     [InlineData("U1.6 cert", "c1", IdentityT + GEquatables + GNameCall, GNameAmbiguous)]
     [InlineData("U1.6 cert", "c1_t", IdentityT + GEquatables + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6 cert", "c1_x", IdentityT + GEquatables + GTwinExplicitCall, GTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c2", IdentityT + GAddables + GNameCall, GNameAmbiguous)]
     [InlineData("U1.6 cert", "c2_t", IdentityT + GAddables + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6 cert", "c2_x", IdentityT + GAddables + GTwinExplicitCall, GTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c3_order", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    U is Equatable\n    return 1\n" + GNameCall, GNameAmbiguous)]
     [InlineData("U1.6 cert", "c3_t", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    U is Equatable\n    return 1\n" + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6 cert", "c3_x", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    U is Equatable\n    return 1\n" + GTwinExplicitCall, GTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c3_same", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Equatable\n    U is Addable<U>\n    return 1\n" + GNameCall, GNameAmbiguous)]
     [InlineData("U1.6 cert", "c4", IdentityT + GClauseSlots + GSlotsNameCall, GSlotsNameAmbiguous)]
     [InlineData("U1.6 cert", "c4_t", IdentityT + GClauseSlots + GSlotsTwinCall, GSlotsTwinUnproven)]
+    [InlineData("U1.6 cert", "c4_x", IdentityT + GClauseSlots + GSlotsTwinExplicitCall, GSlotsTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c7_chain", IdentityT + GChain + "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    return 1\n" + GSlotsNameCall, GSlotsNameAmbiguous)]
     [InlineData("U1.6 cert", "c7_t", IdentityT + GChain + "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    return 1\n" + GSlotsTwinCall, GSlotsTwinUnproven)]
+    [InlineData("U1.6 cert", "c7_x", IdentityT + GChain + "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    return 1\n" + GSlotsTwinExplicitCall, GSlotsTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c7_same", IdentityT + GChain + GChainB + GSlotsNameCall, GSlotsNameAmbiguous)]
     [InlineData("U1.6 cert", "c8_order_chain", IdentityT + "func g<T, X>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    X is Equatable\n    T is Addable<X>\n    return 0\n" + GChainB + GSlotsNameCall, GSlotsNameAmbiguous)]
     [InlineData("U1.6 cert", "c9_mixed", IdentityT + GMixed + GSlotsNameCall, GSlotsNameAmbiguous)]
     [InlineData("U1.6 cert", "c9_t", IdentityT + GMixed + GSlotsTwinCall, GSlotsTwinUnproven)]
+    [InlineData("U1.6 cert", "c9_x", IdentityT + GMixed + GSlotsTwinExplicitCall, GSlotsTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c5", IdentityT + GDuplicateHeads + GNameCall, GNameAmbiguous)]
     [InlineData("U1.6 cert", "c5_t", IdentityT + GDuplicateHeads + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6 cert", "c5_x", IdentityT + GDuplicateHeads + KHead + "    return g<i64, i64, i64>(if c => identity(4) else => identity(3), .None)\n", "AmbiguousBinding_Kd g<i64, i64, i64>(if c => identity(4) else => identity(3), .None)")]
     [InlineData("U1.6 cert", "c6", IdentityT + GDifferentClauses + GNameCall, GNameAmbiguous)]
     [InlineData("U1.6 cert", "c6_t", IdentityT + GDifferentClauses + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6 cert", "c6_x", IdentityT + GDifferentClauses + GTwinExplicitCall, GTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "sel3_order", IdentityT + GSelectorA + "func g<V, p/W>(x: (V, W), y: Option<bool>) -> i32 => 1\n" + KHead + "    return g(if c => undefinedName else => (identity(3), identity(4)), .None)\n", "AmbiguousBinding_Kd g(if c => undefinedName else => (identity(3), identity(4)), .None); UnprovenConstraint_Kd T; UnprovenConstraint_Kd W; UnresolvedBinding_Kd undefinedName")]
     [InlineData("U1.6 cert", "sel3_t", IdentityT + GSelectorA + "func g<V, p/W>(x: (V, W), y: Option<bool>) -> i32 => 1\n" + KHead + "    return g(if c => (identity(5), identity(6)) else => (identity(3), identity(4)), .None)\n", "AmbiguousBinding_Kd g(if c => (identity(5), identity(6)) else => (identity(3), identity(4)), .None); UnprovenConstraint_Kd T; UnprovenConstraint_Kd W")]
     [InlineData("U1.6 cert", "sel3_swap", IdentityT + GSelectorA + "func g<V, p/W>(x: (W, V), y: Option<bool>) -> i32 => 1\n" + KHead + "    return g(if c => undefinedName else => (identity(3), identity(4)), .None)\n", "AmbiguousBinding_Kd g(if c => undefinedName else => (identity(3), identity(4)), .None); UnprovenConstraint_Kd T; UnprovenConstraint_Kd W; UnresolvedBinding_Kd undefinedName")]
