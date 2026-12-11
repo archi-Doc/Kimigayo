@@ -145,6 +145,14 @@ public class ArrayBindingTest
     [InlineData("func k(c: bool) -> i32\n    let y = if c => [] else => []\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd []; UnresolvedBinding_Kd []")]
     [InlineData("func k(c: bool) -> i32\n    let y = if c => [:] else => [:]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd [:]; UnresolvedBinding_Kd [:]")]
     [InlineData("func k(c: bool, x: i64) -> i32\n    let y = if c => ([], x) else => ([], x)\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd []; UnresolvedBinding_Kd []")]
+    // PLAN G1937 (SPEC 14.9.2 step 2, 4.3.1 Places, 23.1.2): a root join whose formation found a cause rests on it before it binds its
+    // waited sources, so a source that supplies no Type (`[[]]`, `[]`, through a held join or under a fill) rests too: the failed
+    // name's record alone, and an independent failure in a held join keeps its own.
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => [[]] else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [] else => [[]]) else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [[]] else => [missing]) else => [[]]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = [2 of (if c => [[]] else => [missing])]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("func k(c: bool) -> i32\n    let r = if c => (if c => [] else => [other]) else => [missing]\n    return 0\nlet done = 0\n", "UnresolvedBinding_Kd other; UnresolvedBinding_Kd missing")]
     [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [(if c => [] else => []), [a]]\n    return 0\nlet done = 0\n", "")]
     [InlineData("func k(c: bool, a: i64) -> i32\n    let w = [(if c => [] else => []), [1]]\n    return 0\nlet done = 0\n", "")]
     [InlineData("func k(c: bool, a: i64) -> i32\n    let x = [(if c => (a, []) else => (a, [])), (a, [a])]\n    return 0\nlet done = 0\n", "")]
