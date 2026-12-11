@@ -644,6 +644,14 @@ public sealed partial class Binding
         // A Refuted clause's R fact (ProofReads.Conformance), none for any other clause (PLAN G1386).
         internal BoundConformance? Conformance { get; init; }
 
+        // G944 (SPEC 8.15.2, 23.1.2): a step five judged per Semantics case (CheckCaseConstraints), the cases of Cases(call), bit i for case
+        // i, in which this clause has this rank (the cases whose own clause fact it is); 0 for a judgment made once for every case.
+        internal ulong Cases { get; init; }
+
+        // The clause's index in its clause list (CheckConstraints): the visit order by which a judgment per Semantics case names the first
+        // clause at the highest rank among its cases' facts (CheckCaseConstraints; G944).
+        internal int Order { get; init; }
+
         // E > R > L > U, the conjunction's order (DECISIONS BU-22); a Proven clause has none.
         internal int Rank => this.Outcome switch
         {

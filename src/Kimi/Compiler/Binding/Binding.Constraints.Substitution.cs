@@ -88,7 +88,7 @@ public sealed partial class Binding
             if (bound is null)
             {
                 result = ConstraintProof.Error;
-                best = FirstAtVerdict(best, new(constraint, null, ConstraintProof.Error, Limit: false));
+                best = FirstAtVerdict(best, new(constraint, null, ConstraintProof.Error, Limit: false) { Order = i });
                 continue;
             }
 
@@ -123,7 +123,7 @@ public sealed partial class Binding
             if (outcome != ConstraintProof.Proven)
             {
                 var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-                best = FirstAtVerdict(best, new(constraint, substituted, outcome, onLimit) { Conformance = conformance });
+                best = FirstAtVerdict(best, new(constraint, substituted, outcome, onLimit) { Conformance = conformance, Order = i });
             }
 
             result = CombineProof(result, outcome, true);
