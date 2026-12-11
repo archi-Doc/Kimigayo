@@ -231,7 +231,8 @@ public class DeclaredOriginSlotTest
 
     // R7-E4 E4c: a slot case records its facts at the failure, read back by position (ProblemFact's contract): the listing schema's
     // declaration (Related, role 0), the instance, Reason 1 the failing row with the slot's index above bit 8, then one SemanticsMask
-    // Reason per requirement binder, always present, a zero one keeping its position (F's twins T2, T2z). Eight binders open give
+    // Reason per requirement binder, always present, its ordinal above bit 16 (F's twins T2, T2z; G1466 part 2's I0: the adapter reads
+    // the facts alone). Eight binders open give
     // dev's union over p1 to p8 beside the definition's OwnershipCaseLimit_Kd (256 cases), the label bounded by DiagnosticText.Bound
     // (the Note keeps the whole union); seven concrete arguments name only p8.
     [Theory]
@@ -258,7 +259,7 @@ public class DeclaredOriginSlotTest
         ProblemFactKind[] kinds = [ProblemFactKind.Related, ProblemFactKind.Instance, .. Enumerable.Repeat(ProblemFactKind.Reason, 9)];
         Assert.Equal(kinds, facts.Select(static x => x.Kind));
         Assert.Equal(0L, facts[0].Value);
-        long[] reasons = [(long)LoanRequirement.Uniq, .. Enumerable.Range(1, 8).Select(k => k > 8 - open ? (long)SemanticsMask.Uniq : 0L)]; // Slot a: index 0.
+        long[] reasons = [(long)LoanRequirement.Uniq, .. Enumerable.Range(1, 8).Select(k => (k > 8 - open ? (long)SemanticsMask.Uniq : 0L) | ((k - 1L) << 16))]; // Slot a: index 0; binder sk: ordinal k - 1.
         Assert.Equal(reasons, facts[2..].Select(static x => x.Value));
     }
 

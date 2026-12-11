@@ -57,12 +57,21 @@ public enum LoanRequirement : byte
 
 /// <summary>A declared slot's Loan requirement over the Semantics cases of its declaration's pair binders (SPEC 15.3.5; DECISIONS BU-44):
 /// <see cref="Unconditional"/> in every case, joined in one case with the class of each binder in <see cref="Binders"/> that the case
-/// gives a borrow Semantics (`ref` for ref and objref, `uniq` for uniq and objuniq). A member is a pair binder's ordinal among the pair
-/// slots of the schema listing the slot (own then inherited; Type slots take none), for a binder admitting a borrow. Binding.RequirementAt
-/// reads it at an instance.</summary>
+/// gives a borrow Semantics (`ref` for ref and objref, `uniq` for uniq and objuniq), and with the use of each row in
+/// <see cref="Projections"/> (SPEC 15.3.5 stored projections). A binder member is a pair binder's ordinal among the pair slots of the
+/// schema listing the slot (own then inherited; Type slots take none), for a binder admitting a borrow; a projection member is a row of
+/// that schema's <see cref="DeclarationSchema.StoredProjections"/> naming the slot. Binding.RequirementAt reads it at an instance.</summary>
 /// <param name="Unconditional">The requirement in every case.</param>
 /// <param name="Binders">The pair binders whose borrow cases use the slot.</param>
-public readonly record struct SlotRequirement(LoanRequirement Unconditional, OrdinalSet Binders);
+/// <param name="Projections">The stored-projection rows naming the slot; none is recorded until G1466 part 2's I2.</param>
+public readonly record struct SlotRequirement(LoanRequirement Unconditional, OrdinalSet Binders, OrdinalSet Projections);
+
+/// <summary>A row of a declaration's stored-projection table (SPEC 15.3.5 stored projections; G1466 part 2): a projection the
+/// declaration's storage holds, in the declaration's formals, or with no projection the cut, a row with no decided value (Q3 (A)).
+/// A slot's <see cref="SlotRequirement.Projections"/> numbers the rows naming it.</summary>
+/// <param name="Projection">The projection, an AssociatedProjection or RestedProjection; null for the cut.</param>
+/// <param name="Site">Where the declaration's storage holds it, or where the cut is.</param>
+public readonly record struct StoredProjection(BoundType? Projection, Koto Site);
 
 /// <summary>A set of ordinals, such as the pair-slot ordinals of a <see cref="SlotRequirement"/>'s binders (DECISIONS BU-44), with no width
 /// limit: ordinals below 64 inline and the others in words beyond them, word i holding ordinals 64 + 64i to 127 + 64i. Sets compare by
@@ -318,8 +327,8 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
     // Variance.
     public bool InStoredSignature { get; internal set; }
 
-    // Joins a use into Requirement (SPEC 15.3.5: the stronger unconditional part, every binder), the requirement fixed point being its one
-    // writer; whether it changed.
+    // Joins a use into Requirement (SPEC 15.3.5: the stronger unconditional part, every binder and every stored-projection row), the
+    // requirement fixed point being its one writer; whether it changed.
     internal bool Absorb(SlotRequirement use)
     {
         this.Requirement = Joined(this.Requirement, use, out var changed);
@@ -333,17 +342,19 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
         return changed;
     }
 
-    // Starts a pass of the requirement fixed point: no requirement and no occurrence, their binders' words cleared and kept
+    // Starts a pass of the requirement fixed point: no requirement and no occurrence, both sets' words cleared and kept
     // (OrdinalSet.Cleared).
-    internal void ResetRequirement()
-        => (this.Requirement, this.Occurrence) = (new SlotRequirement(LoanRequirement.None, this.Requirement.Binders.Cleared()), new SlotRequirement(LoanRequirement.None, this.Occurrence.Binders.Cleared()));
+    internal void ResetRequirement() => (this.Requirement, this.Occurrence) = (Cleared(this.Requirement), Cleared(this.Occurrence));
+
+    private static SlotRequirement Cleared(SlotRequirement requirement) => new(LoanRequirement.None, requirement.Binders.Cleared(), requirement.Projections.Cleared());
 
     private static SlotRequirement Joined(SlotRequirement into, SlotRequirement use, out bool changed)
     {
-        var words = into.Binders.Words;
-        var binders = into.Binders.Union(use.Binders, ref words, out var added);
-        changed = added || use.Unconditional > into.Unconditional;
-        return changed ? new(use.Unconditional > into.Unconditional ? use.Unconditional : into.Unconditional, binders) : into;
+        var (binderWords, projectionWords) = (into.Binders.Words, into.Projections.Words);
+        var binders = into.Binders.Union(use.Binders, ref binderWords, out var addedBinder);
+        var projections = into.Projections.Union(use.Projections, ref projectionWords, out var addedProjection);
+        changed = addedBinder || addedProjection || use.Unconditional > into.Unconditional;
+        return changed ? new(use.Unconditional > into.Unconditional ? use.Unconditional : into.Unconditional, binders, projections) : into;
     }
 }
 
@@ -353,6 +364,10 @@ public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] ori
     public IReadOnlyList<GenericSlot> GenericSlots { get; } = slots;
 
     public IReadOnlyList<OriginParameter> Origins { get; } = origins;
+
+    // SPEC 15.3.5 stored projections (G1466 part 2): the rows its slots' SlotRequirement.Projections number, the requirement fixed point's;
+    // empty until part 2's I2 records them.
+    public IReadOnlyList<StoredProjection> StoredProjections => [];
 }
 
 /// <summary>Immutable Origin expression. Identity belongs to its binder, or to the root occurrence of the Borrow it names

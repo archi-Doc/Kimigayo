@@ -122,9 +122,11 @@ public sealed class PairVarianceTest
     public void AConditionalSlotPublishesItsBinder(string semantics, int binder, LoanRequirement weakest, LoanRequirement strongest)
     {
         var c = CompilationTestHelper.BindSuccess($"struct H<s/T> {{a}}\n    s is {semantics}\n    let item: s/T during a\n");
-        var slot = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.StructKoto>().Single().SymbolOf()!.Schema!.Origins[0];
+        var declaration = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.StructKoto>().Single();
+        var slot = declaration.SymbolOf()!.Schema!.Origins[0];
         var requirement = slot.Requirement;
-        Assert.Equal((LoanRequirement.None, binder, -1, (weakest, strongest)), (requirement.Unconditional, requirement.Binders.Next(0), requirement.Binders.Next(1), c.Binding.RequirementAt(slot, null)));
+        var range = c.Binding.RequirementAt(slot, null, c.Binding.ConstraintScope(declaration), declaration);
+        Assert.Equal((LoanRequirement.None, binder, -1, new Binding.SlotRange(weakest, strongest, null, false)), (requirement.Unconditional, requirement.Binders.Next(0), requirement.Binders.Next(1), range));
     }
 
     // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (12)): a slot's Occurrence names where its declaration's storage names it, at
