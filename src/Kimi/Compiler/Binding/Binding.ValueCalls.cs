@@ -660,6 +660,9 @@ public sealed partial class Binding
                 this.RequireResultPremises(conditioned, result, call); // SPEC 15.3.7: the callee's result premises.
             }
 
+            // Every relation of the call is formed (its waiting parts completed and fitted above).
+            this.FixCallRegions(call, result, null, operations.AsSpan(0, count), []);
+
             var inputs = count == 0 ? BoundType.Unit : this.types.Tuple(instantiated.AsSpan(0, count));
             // A Closure callee declares its definition's signature, the world retention reads (R4-M159).
             var declaredSignature = closureType is not null ? this.ClosureDefinitionSignature(closureType)! : signature;
