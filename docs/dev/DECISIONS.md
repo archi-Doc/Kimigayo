@@ -23494,7 +23494,7 @@ Closure row of `MirCases.Branch`).
     declaration or the call forming an open region, and its Unbound image, which a use of the slot rests on); an Exact value's regions
     are read in turn the same way. The walk also publishes `Operand`: some occurrence names the region inside a meet (a meet at the
     slot, an argument that is one, or one in a Closure's signature). Such a region, a meet in a region's value and a dev-reading Value's
-    regions are read through OperandAt: Value, never the limit at its own position (amended by R7-M265: the limit is at the region whose own read Differs). A covariant or unused position, no answer yet, a weakest case with no value, and a comparison that would read an unresolved value (a pending atom, or an Unbound atom resting on a failure) keep the earlier reading.
+    regions are read through OperandAt: Value, never the limit at its own position (amended by R7-M265: the limit is at the region whose own read Differs). A covariant or unused position, no answer yet, a weakest case with no value, and a comparison that would read an unresolved value (a pending atom, or an Unbound atom resting on a failure) keep the earlier reading (amended by R7-M280: a weakest case with no value is read at the cases above it where its entries give it one).
   - **Reason.** tw-inv-o, tw-both-differ, tw-mix, tw-differ, tw-rp-arg, tw-rp-nest, tw-2b-differ, tw-2b-z, tw-call-opt,
     tw-call-opt-var, tw-rp-argcall, tw-memo-ab and tw-memo-ba (I) were accepted: a published slot gave one Origin (the case-free meet,
     or the case-0 value) where SPEC 8.15.2 gives the region a different value per case and 15.8.2 publishes one Origin per position.
@@ -24027,7 +24027,7 @@ Closure row of `MirCases.Branch`).
     occurrence. RP8: T-W513's Bind columns, attributed per unit.
   - **New representation.** PairLayer; OriginParameter.Occurrence.
   - **Open.** A held slot and a signature-less definition: no program (rule only). A slot that phase 1 closes as Invariant keeps no
-    Occurrence, so a published position through it reads no case (N5; PLAN G1801 (12) stays open for it).
+    Occurrence, so a published position through it reads no case (N5; amended by R7-M280: a slot no position reaches gets one unconditional Occurrence).
 
 - **R7-M266 An opened variable's solution is read in turn by the call solve's other variables, and its own region at its kept E
   (PLAN G1801 (13))** (Middle with the Front; 2026-12-07; Major, an acceptance mover and a narrowing within the owner's O-656 (A); Q-1143,
@@ -30420,6 +30420,60 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Cost.** One walk per formed call over its formed Types' Origin summaries; a row per call region at the longer end of a relation at
     its call; no other allocation.
 - **R7-M279 A region its call opened beside its evidence candidate is marked on its row, and its call does not fix it (PLAN G1862; temporary until PLAN G1921)** Owner: LocalRegions. `LocalRegion.Opened` is written by RecordOpening for an opening with no Condition (its one writer), read by FixCallRegions (its one reader: a marked row is never `FixedBy: Call` there), and reset with `Solved` (ResetLocalRegions). The region stays free in its own body as before G1862: J2's solution `(E and region)` and R7-M256's case-limit regions are unchanged. Reason (measured): commit 3 on dev 3a3f97cdc rejects k3d (V, SPEC 15.3.6 "`x outlives a` proves `x outlives (a and b)`"), and the skip accepts it (`artifacts\units\g1862\rescope-c3.md` T2; R7-M266's staged openings are on that base). By reading, not measured: the waiting fit, recorded after the call's result premises, reaches the solution's row after FixCallRegions has fixed the region, so RecordRegionBound does not carry it to the region, and the fit is judged against a value without it. Rejected: reading `OriginInference.Opened` at the call (a value call returns its solve state in SolveValueCallOrigins' `finally`, before its fits and FixCallRegions, so the value call cannot read it); a set beside the rows (a side table; only the attribution trees used one). Removal condition: PLAN G1921's design, which fixes an opened region with every waiting fit in its value, removes the field and its two uses.
+- **R7-M280 A weakest case with no value is read where its entries give it one; a declared Origin slot no position reaches exists in
+  every case (PLAN G1881, G1883; G1801 (3), (12))** (Middle with the Front; 2026-12-11; Major, class 1 under rev 69, the owner's O-701;
+  r5-case-g a = c1-c3 of design `artifacts/units/r5-case-g/design.md` r1.1, its review ACCEPT WITH CONDITIONS and recheck ACCEPT
+  (`review-design.md`), M's rulings 1-4, 13 (`m-ruling.md`), F's word on c3 (ruling 3) and c3 read (`f-read-c3.md`); b201d6a21, 84bbb43ec, 34c1b10be,
+  81d421fc9 + e355a85d4) SPEC 8.15.2,
+  15.3.5, 15.3.6, 15.6.5, 15.8.2, 23.1.2. Amends R7-M251 and R7-M265.
+  - **Rule (a), G1881 (LocalRegions, Middle; R7-M265 Rule B completed).** PositionValue reads a weakest case where the region has no
+    value at the cases above it where its entries appear: for each region part whose own value there is null, AboveCases adds
+    `borrows | C` for the Condition C of each entry read in turn (EntriesInTurn, which OneValueAbove shares) that is absent there,
+    once each. With no value in a case the region is an inferred region with no candidate (15.3.6: never replaced by `static`), so
+    the slot requires nothing of it in that case (15.6.5). Every case read is then judged as before: OneValueAbove, then SameIn;
+    Exact publishes, Differs takes the located limit. A case with none above it, or a lower row read in turn there, keeps dev's
+    reading (G1801 (4), no program). A part with a value at the case adds none, a lower row's included, so such a meet is read per
+    case (the recheck's N1; no program known: an Exact value is SPEC's, a Differs O-656 (A)'s limit).
+  - **Rule (b), G1883 (OriginRequirements, Front's file; R7-M265 Rule A completed; F's C6 N5, F1).** The class closed: an Origin
+    slot no position reaches, which is one still Unused when phase 1 of the requirement fixed point drains. Phase 1 closes Type slots
+    and the reached slots BU-44 closes, and leaves an Unused Origin slot Unused; a position behind a Type slot phase 1 closes (SPEC
+    15.3.5's Tagged family) reaches it in phase 1's drain at sign 0, so as invariant, as closing it first did, with that position's
+    own occurrence (a pair layer's slot: its binder's cases alone; an owner instance's NestedUse: none, R7-M265). Phase 2 closes every
+    slot still Unused as Invariant with one unconditional occurrence, as OriginArgumentOccurrence reads an Unused slot, and queues the
+    consumers of its declaration (QueueDependents, the drain's own requeue), so a slot named through it gets that through NestedUse
+    (i12-nest-pair's Pair.b, also at s2's pair slot). Variance, Requirement and InStoredSignature equal dev's (Join's Add drops only an
+    Unused group), so only WeakestCases, read by PositionValue, moves.
+  - **Owners.** LocalRegions (PositionValue, AboveCases, EntriesInTurn, AbsentAbove): the Middle. OriginRequirements and
+    OriginDeclarations' comment: the Front (F read c3 as a diff at the implementation review).
+  - **Reason.** i3-na2, i3-na2-var and i3-na2-inv (I) were accepted (dev's every-source meet `(b and d)` where r is `b` in one
+    case and `d` in another) and take the located `Unsupported_Kd` at `let r` / `var r` (10:9); i12-bare and i12-nest (I) were
+    accepted (no case read, the case-free `o` where SPEC gives `static`) and take it at `var r` (7:9, 9:9). i12-bare-w-v (V) moves
+    from UnprovenOriginRelation_Kd to accepted (a class 3 closed).
+  - **Narrowing (O-656 (A); K's names, M's ruling 3).** i3-na2-v (tw-differ-v's shape: a callback slot, `b` / `d` by case) and
+    i12-bare-v (T1's shape: an invariant slot, `static` / `o` by case) take the located `Unsupported_Kd`; both join PLAN G1812's list
+    and STATUS's Semantics-cases count. A further V row the whole suite narrows in O-656 (A)'s shape joins them; any other goes to K
+    before Ready (design §4's stop rule).
+  - **Moves (Q13).** Counted record moves on rejected programs: i3-na2-ctl (UnprovenOriginRelation_Kd@13 -> Unsupported_Kd@10) and
+    i12-bare-show (UnprovenOriginRelation_Kd@13 -> Unsupported_Kd@7).
+  - **Rejected.** Dev's reading kept for a valueless case (G1881); a one-binder step upward through the cases (2^n for an entry
+    under n binders); expanding every region part of a meet at a valueless case (a valued part adds no case, only work); reading an
+    empty Occurrence as every case in OriginDeclarations (the consumer would decide the column's fact); the occurrence for a slot
+    Unused when phase 1 starts (34c1b10be: a slot reached only behind a Type slot phase 1 closes gained every case, so tp-pair-v (V)
+    took `Unsupported_Kd` at `var r`, F's F1); a test of an empty Occurrence after phase 1 drains (it reads a slot only an owner
+    instance's NestedUse reaches as every case, where R7-M265 gives none); a Reached flag beside Variance (Variance's Unused already
+    says it while phase 1 leaves Origin slots open).
+  - **Cost.** PositionValue reads k cases, the weakest ones and those above a valueless one: each read proves every entry absent
+    there once (OneValueAbove) and, at a valueless case, reads each region part's value once more (Above's ValueAt), and SameIn runs
+    at most k^2 times per (region, weakest set), memoized as before. k is at most the body's Semantics cases, so CaseBound where
+    CheckCaseBound passed (on a definition it failed, the distinct unions of the valueless parts' entry Conditions). Read keeps its
+    cases in a reused list (positionCases); EntriesInTurn keeps OneValueAbove's one HashSet. Rows: CallableRegionScalingTest's
+    AValuelessCasesEntriesAreProvenOncePerCaseAbove (n = 8..64 sources under two binders: 48 88 168 328 proof requests, linear) and
+    AMeetsValuelessPartsAreReadWithinTheirCases (a two-region meet under 2m disjoint binders, m = 1..3: 20 54 136, within (16/9)^2
+    per step). Rule (b): phase 2 queues only the consumers of declarations with a slot no position reaches, so a program with none
+    pays nothing; one with such a slot revisits those consumers once more. **New representation:** none (a scratch list).
+    **Removal:** G1812 for the limits of (a) and (b).
+  - **Follows.** G1882 (G1801 (7): P1 for `let` rows reading their upper bounds, LetValue) is r5-case-g c4, in its own unit after the
+    pass-through unit rlp (M's ruling 4).
 
 ## Tatara (adopted 2026-11-19)
 
