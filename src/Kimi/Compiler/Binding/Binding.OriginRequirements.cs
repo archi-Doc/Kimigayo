@@ -34,7 +34,8 @@ public sealed partial class Binding
     // reader's site; else none. The unconditional part joined with the binders' selected cases (a slot without binders reads its
     // unconditional part at once) and with each stored-projection row's use of the slot's argument (RowsAt), which reads `scope` and
     // `site` and gives Rest and Open. The argument is the instance's, as written (Q1-A (c)); one the reader is completing is the Unbound
-    // atom no premise names (C4); with no instance, the slot's own Origin.
+    // atom no premise names (C4); with no instance, the slot's own Origin. The completion's read (CompleteOrigins) may refuse past the
+    // closure limit (ClassOmits; SPEC 8.3.3), as ProjectionSpecification's does.
     internal SlotRange RequirementAt(OriginParameter slot, BoundType? instance, BindingScope scope, QuerySite site)
     {
         var requirement = slot.Requirement;
@@ -209,8 +210,9 @@ public sealed partial class Binding
     // projection) and a stack past ProjectionBound are Open; a rested projection rests on its record (R7-M275); a projection in
     // progress in `scope`, its Origin arguments aside, reads none; else ProjectionReading's outcome: a Type, case 1 (TypeUse); Failed,
     // Rest on its record; Undecided, Open; no Type (`Pending` never read), the case-2 query (TypeIdentity.ClassOmits): true none (case
-    // 2), false `uniq` in some case (case 3), and a class not One (Limit, Unsupported, Unproven, Cyclic, Conflict) Rest on the premise
-    // error RecordIdentityPremiseError records for the scope (every state has a record, H6).
+    // 2), false `uniq` in some case (case 3), and a class not One (Limit, Unsupported, Unproven, Cyclic, Conflict) Rest on the scope's
+    // record (every state has one, H6): the premise error RecordIdentityPremiseError records, or, for a Limit ClassOmits answers past
+    // the closure limit (SPEC 8.3.3), the declaration's refusal (RefuseProof).
     private SlotRange RowUse(BoundType? projection, BoundOrigin x, BindingScope scope, QuerySite site)
     {
         if (projection is null || this.rowsInProgress.Count >= ProjectionBound)
@@ -747,7 +749,7 @@ public sealed partial class Binding
     {
         /// <summary>Gets a value indicating whether the readers' ladder's third step holds (B1 §1.3): a row with no decided value and no
         /// rest (the cut), so the reader's site takes the located Unsupported_Kd.</summary>
-        internal bool Limited => this.Rest is null && this.Open;
+        internal bool LocatedLimit => this.Rest is null && this.Open;
     }
 
     internal sealed class OriginRequirementWork(Koto owner, DeclarationSchema schema)

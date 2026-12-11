@@ -72,14 +72,16 @@ public readonly record struct SlotRequirement(LoanRequirement Unconditional, Ord
 /// <param name="Projection">The projection, an AssociatedProjection or RestedProjection; null for the cut.</param>
 /// <param name="Site">Where the declaration's storage holds it, or where the cut is.</param>
 /// <param name="Set">The requirement works whose tables the row has entered (C1's cut; work ordinals of the fixed point's call).</param>
-/// <param name="Fixed">Whether the row is a fixed-argument row (SPEC 15.2.3): it writes a fixed Origin (`static`), which no slot holds, or
-/// it maps or cuts a nested row that is one; a slot's `static` argument makes none.</param>
+/// <param name="Fixed">Whether the row is a fixed-argument row (SPEC 15.2.3): a `static`, which no slot holds, is among its Origin
+/// arguments (Binding.FixedArgument), or it maps or cuts a nested row that is one; a slot's `static` argument makes none.</param>
 public readonly record struct StoredProjection(BoundType? Projection, Koto Site, OrdinalSet Set, bool Fixed);
 
 /// <summary>A set of ordinals, such as the pair-slot ordinals of a <see cref="SlotRequirement"/>'s binders (DECISIONS BU-44), with no width
 /// limit: ordinals below 64 inline and the others in words beyond them, word i holding ordinals 64 + 64i to 127 + 64i. Sets compare by
-/// their members. Every operation on a set goes through these members; only the requirement fixed point builds a set beyond 64 into a
-/// buffer, its holder's (a slot's, a stored-projection row's, the cut summary's) or a reused scratch one (<see cref="Union"/>).</summary>
+/// their members. Every operation on a set goes through these members. A set beyond 64 is built (<see cref="Union"/>) only by the
+/// requirement fixed point, into its holder's buffer (a slot's, a stored-projection row's, the cut summary's) or a reused scratch one,
+/// and by the completed-argument rows (CompletedArgumentRows.Add, D4), into the row's words, empty on each pass: one array per pass per
+/// node there.</summary>
 public readonly struct OrdinalSet : IEquatable<OrdinalSet>
 {
     private readonly ulong low;

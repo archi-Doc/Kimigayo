@@ -126,8 +126,8 @@ public sealed partial class Binding
     private static bool IsOriginLayer(BoundType type) => IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication;
 
     // SPEC 15.2.3 (G1466 part 2): the ordinal of a projection's first Origin argument that is `static`, else -1; a projection with one is
-    // a fixed-argument row, recorded (RequirementPart) and judged (ValidateFixedRows) by this one test. A `static` in its subject is that
-    // Type's own slot argument, judged at its node.
+    // a fixed-argument row, recorded (RequirementPart) and judged (ValidateFixedRows) by this one test. A `static` in its subject or
+    // Contract reference is the Origin of a Type written there, judged at that Type's node.
     private static int FixedArgument(BoundType projection)
     {
         for (var i = 0; i < projection.OriginArguments.Count; i++)
@@ -516,8 +516,8 @@ public sealed partial class Binding
         var declared = type.Symbol?.Schema;
 
         // SPEC 15.3.5 stored projections (G1466 part 2; B1 §1.4, B-1, C1): stored content records the declaration's rows, a projection its
-        // own (Fixed where it writes a fixed Origin) and a Constructed Type its declaration's whole table and cut, mapped (MapRows), before
-        // and apart from the slot joins below.
+        // own (Fixed where a `static` is among its Origin arguments, FixedArgument) and a Constructed Type its declaration's whole table and
+        // cut, mapped (MapRows), before and apart from the slot joins below.
         if (position == StoragePosition.Stored)
         {
             if (type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection)
@@ -735,11 +735,11 @@ public sealed partial class Binding
         }
     }
 
-    // Records a row of `schema`'s stored-projection table (B1 §1.4): `projection` at `site` entered in `set`, `fixedRow` where it writes a
-    // fixed Origin or its nested row is Fixed (a slot's `static` argument makes none: the 15.2.3 reader judges it at the Type that passes
-    // it), naming `names`; unless it names nothing a reader reads (no slot of `schema`, not Fixed and no Type parameter a later mapping
-    // substitutes). Each slot it names absorbs its ordinal through Absorb only: no polarity, no Variance and no Occurrence ("never toward its
-    // variance"). Whether the table or a slot changed.
+    // Records a row of `schema`'s stored-projection table (B1 §1.4): `projection` at `site` entered in `set`, `fixedRow` where a `static`
+    // is among its Origin arguments (FixedArgument) or its nested row is Fixed (a slot's `static` argument makes none: the 15.2.3 reader
+    // judges it at the Type that passes it), naming `names`; unless it names nothing a reader reads (no slot of `schema`, not Fixed and
+    // no Type parameter a later mapping substitutes). Each slot it names absorbs its ordinal through Absorb only: no polarity, no
+    // Variance and no Occurrence ("never toward its variance"). Whether the table or a slot changed.
     private bool RecordRow(DeclarationSchema schema, BoundType projection, Koto site, int siteIndex, OrdinalSet set, bool fixedRow, ReadOnlySpan<BoundOrigin> names)
     {
         this.StoredProjectionRowWork++;
@@ -869,7 +869,7 @@ public sealed partial class Binding
                         // The readers' ladder past a decided failure (B1 §1.3): a row resting on a failed input's record adds none (SPEC
                         // 23.1.2); a row with no decided value (the cut) is the located Unsupported_Kd below, where no slot's decided rows
                         // fail (Q3 (A)).
-                        open |= range.Limited;
+                        open |= range.LocatedLimit;
                         continue;
                     }
 
@@ -938,7 +938,7 @@ public sealed partial class Binding
     // the located Unsupported_Kd at its site (Q3 (A)). A row's fixed Origin is an argument of its associated declaration (FixedArgument);
     // a `static` in a subject is that Type's own slot argument, judged at its node below. A function's or accessor's slot-held rows are
     // its FunctionItem schema's, read where that Type is judged (D-e); its fixed rows are held by no slot and have no reader yet (fam-w's
-    // class, PLAN G<g1466p2-w>).
+    // class, PLAN G1941).
     private void ValidateFixedRows(DeclarationSchema schema)
     {
         var (failed, open) = (false, (Koto?)null);
@@ -957,7 +957,7 @@ public sealed partial class Binding
                 failed = true;
                 this.RecordFixedRow(site, projection!, ordinal);
             }
-            else if (range.Limited)
+            else if (range.LocatedLimit)
             {
                 open ??= site;
             }
