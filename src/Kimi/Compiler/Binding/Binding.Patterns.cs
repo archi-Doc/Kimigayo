@@ -333,7 +333,7 @@ public sealed partial class Binding
             return subject;
         }
 
-        var region = this.ValuedRegion(construct, -1, OriginVariance.Covariant, value, expression);
+        var region = this.ValuedRegion(construct, -1, new(OriginVariance.Covariant), value, expression);
         return this.types.Rebuild(subject, (BoundType[])subject.Components, region, (BoundOrigin[])subject.OriginArguments);
     }
 

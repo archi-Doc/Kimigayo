@@ -124,7 +124,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.5, 15.3.6: the row of one variable's positions joined, in either order: equal positions keep their variance, different
     // ones are invariant, and no position (Unused) adds none. Read by an atom's occurrences (OccurrenceVariance) and a slot recorded again
-    // (LocalRegionSlot).
+    // (JoinRow).
     private static OriginVariance JoinVariance(OriginVariance a, OriginVariance b)
         => a == OriginVariance.Unused || a == b ? b : b == OriginVariance.Unused ? a : OriginVariance.Invariant;
 
@@ -280,8 +280,8 @@ public sealed partial class Binding
     // atom or a held Type slot's parameter, HeldSlotVariance). The walk continues on any part that carries an Origin or a Type parameter
     // (CarriesOriginOrSlot). One query of `visitedParts` meets each distinct part once per polarity (a state bit per polarity): the join is
     // idempotent, so a part met again at a polarity adds nothing (DECISIONS BU-63). The table is this Binding's, whether or not the caller
-    // reads premises (`binding`). Read by a Closure Type's argument variance, a held slot's (HeldSlotVariance) and a local region's row
-    // (LocalRegionSlot).
+    // reads premises (`binding`). Read by a Closure Type's argument variance and a held slot's (HeldSlotVariance); a local region's row is
+    // RowOf's.
     private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
         => this.OccurrenceOf(type, atom, parameter, binding).Every.At;
 
@@ -374,7 +374,8 @@ public sealed partial class Binding
                 own = Add(own, meet.Meet, meet.Position.At, meet.Position.Pairs);
             }
 
-            position = position.Join(own);
+            // RowOf's count: an Origin argument is a position in every case, its slot's one variance (SPEC 15.3.5); Pairs reads it as a use.
+            position = position.Join(own).Placed(own.Every.At, argument is null ? occurrences.Pairs : new(true, null));
             return own.Meets is null ? position : position with { Positions = OriginPosition.Join(position.Positions, part, argument, own) };
 
             RegionPosition Add(RegionPosition into, BoundOrigin by, OriginVariance at, PairOccurrences pairs)
@@ -402,6 +403,26 @@ public sealed partial class Binding
         }
 
         return (bits, zero);
+    }
+
+    // SPEC 15.3.6, 8.1.2, 15.3.5, 8.15.2 (RS-F5a; DECISIONS R7-M<n>): a region's row in `type`, its declaration's Type, from OccurrenceOf's
+    // one walk: its positions of each polarity with the cases that have them (RegionPosition's Covariant and Contravariant), numbered by the
+    // body the region is formed in, as SlotCases numbers them. Positions of one polarity are that variance in every case; with both, one
+    // polarity has a position in every case (only a binding set names an Origin of a local's Type twice, and its slot is a declared Type's,
+    // SPEC 15.3.1), to which each pair layer of the other adds in its binder's borrow cases. A layer that is a borrow in no admitted case is
+    // no position; where neither polarity, or each, has a position in every case, the row is invariant in every case.
+    private RegionRow RowOf(BoundType type, BoundOrigin atom)
+    {
+        var position = this.OccurrenceOf(type, atom, null, this).Every;
+        if (position.At != OriginVariance.Invariant)
+        {
+            return new(position.At);
+        }
+
+        var (covariant, everyCovariant) = this.WeakestCases(position.Covariant, this.formingBody);
+        var (contravariant, everyContravariant) = this.WeakestCases(position.Contravariant, this.formingBody);
+        return everyCovariant == everyContravariant ? new(OriginVariance.Invariant)
+            : everyCovariant ? new(OriginVariance.Covariant, contravariant) : new(OriginVariance.Contravariant, covariant);
     }
 
     // A pair occurrence's weakest case (WeakestCases): its layer's outer slot exists in its binder's borrow cases (PairSlotCondition,
@@ -876,17 +897,17 @@ public sealed partial class Binding
         }
     }
 
-    // A local's slot `pending` an equality fixes to `value` (SubstituteOriginEqualities): its region at `slot`, its row the slot's variance
-    // in the local's written Type, where a slot no position of that Type names (no written Type, or a slot of the initializer's written
-    // Type) is invariant, as SPEC 15.3.5 compares an unused position (ComposeVariance, ClosureArgumentOccurrence); publishing `value` as the
-    // region's value (DECISIONS R8-M56 as amended, C-548, C-554). The region is `value`, so the published value, `value` as the body reads
-    // it, is an equality, unless `value` holds a region of the body published as an inclusion (ReadsLetValue), which the region then is:
-    // an inclusion (`origin k.at == r` with `let r = p` publishes p as an inclusion, as r's region does; with a region published as an
-    // equality the equality composes).
+    // A local's slot `pending` an equality fixes to `value` (SubstituteOriginEqualities): its region at `slot`, its row the slot's
+    // positions in the local's written Type (RowOf), where a slot no position of that Type names (no written Type, or a slot of the
+    // initializer's written Type) is invariant, as SPEC 15.3.5 compares an unused position (ComposeVariance, ClosureArgumentOccurrence);
+    // publishing `value` as the region's value (DECISIONS R8-M56 as amended, C-548, C-554). The region is `value`, so the published value,
+    // `value` as the body reads it, is an equality, unless `value` holds a region of the body published as an inclusion (ReadsLetValue),
+    // which the region then is: an inclusion (`origin k.at == r` with `let r = p` publishes p as an inclusion, as r's region does; with a
+    // region published as an equality the equality composes).
     private BoundOrigin FixedRegion(Koto local, BoundOrigin pending, BoundOrigin value, int slot)
     {
-        var row = (local as VariableKoto)?.TypeKoto is { } annotation && HirTables.TypeOf(annotation) is { } type ? this.OccurrenceVariance(type, pending, null, this) : OriginVariance.Unused;
-        var region = this.LocalRegionSlot(local, slot, row == OriginVariance.Unused ? OriginVariance.Invariant : row);
+        var row = (local as VariableKoto)?.TypeKoto is { } annotation && HirTables.TypeOf(annotation) is { } type ? this.RowOf(type, pending) : default;
+        var region = this.LocalRegionSlot(local, slot, row.Always == OriginVariance.Unused ? new(OriginVariance.Invariant) : row);
         var published = this.PublishRegionValue(region, value, local);
         published.Equality = !this.ReadsLetValue(value, local);
         return region;

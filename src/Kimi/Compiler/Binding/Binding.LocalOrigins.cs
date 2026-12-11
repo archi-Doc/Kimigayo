@@ -52,7 +52,7 @@ public sealed partial class Binding
             {
                 if (IsWithin(pending.Binder!, local.InitializerKoto!) && ReferenceEquals(this.OpenInitializer(pending, obligation.Use), local))
                 {
-                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(local, slot--, this.OccurrenceVariance(type, pending, null, this));
+                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(local, slot--, this.RowOf(type, pending));
                 }
                 else if (!bound)
                 {
@@ -155,7 +155,7 @@ public sealed partial class Binding
             }
         }
 
-        // An omitted slot's region, its row the slot's variance in the local's Type (OccurrenceVariance); a slot matched again, or fixed
+        // An omitted slot's region, its row the slot's positions in the local's Type (RowOf); a slot matched again, or fixed
         // by an equality (FixedRegion), keeps its region.
         void Bind(BoundOrigin pending)
         {
@@ -164,7 +164,7 @@ public sealed partial class Binding
                 declaration ??= this.OriginDeclarationFor(owner);
                 if (!declaration.Forming.Replacements.TryGetValue(pending, out var previous) || !IsLocalRegion(previous))
                 {
-                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(owner, slot--, this.OccurrenceVariance(declared, pending, null, this));
+                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(owner, slot--, this.RowOf(declared, pending));
                     this.originStateVersion++;
                 }
             }

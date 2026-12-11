@@ -313,7 +313,7 @@ public sealed partial class Binding
 
         // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration).
         BoundOrigin Region(BoundOrigin initial, OriginVariance row)
-            => query != 0 ? this.ValuedRegion(owner, slot--, row, initial, value) : this.LocalRegionSlot(owner, slot--, row);
+            => query != 0 ? this.ValuedRegion(owner, slot--, new(row), initial, value) : this.LocalRegionSlot(owner, slot--, new(row));
     }
 
     // DECISIONS R8-M56 (PLAN G922 U1, the owner's O-534 (a) interim): the regions of `owner`'s opened part that its opening met again on

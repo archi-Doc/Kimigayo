@@ -792,7 +792,15 @@ public sealed partial class Binding
     // distinct meet that names it as an operand with its group (Meets). Every joins the groups: every occurrence's variance and layers.
     // Positions holds, for each place of a part's Origin where a meet names it, that place's own groups (OriginPosition, R7-M259): the
     // parts of the walk's own root (a Closure argument's signature walk keeps its signature's, which OccurrenceOf's row never reads).
-    internal readonly record struct RegionPosition(OriginVariance At, PairOccurrences Pairs, MeetPosition? Meets = null, OriginPosition? Positions = null)
+    // Covariant and Contravariant are the root's positions of each polarity, whichever Origin names the target there, with the cases that
+    // have them (SPEC 8.1.2, 15.3.5), which RowOf alone reads: Pairs reads a declared Type's slot as a use, where its arguments select it.
+    internal readonly record struct RegionPosition(
+        OriginVariance At,
+        PairOccurrences Pairs,
+        MeetPosition? Meets = null,
+        OriginPosition? Positions = null,
+        PairOccurrences Covariant = default,
+        PairOccurrences Contravariant = default)
     {
         internal RegionPosition Every
         {
@@ -810,6 +818,13 @@ public sealed partial class Binding
 
         // This group with occurrences of variance `at` and pair layers `pairs` joined in.
         internal RegionPosition Join(OriginVariance at, PairOccurrences pairs) => this with { At = JoinVariance(this.At, at), Pairs = this.Pairs.Join(pairs) };
+
+        // This position with a place of the target of variance `at`, in the cases `pairs` names, joined into its polarities' positions.
+        internal RegionPosition Placed(OriginVariance at, PairOccurrences pairs) => this with
+        {
+            Covariant = at is OriginVariance.Covariant or OriginVariance.Invariant ? this.Covariant.Join(pairs) : this.Covariant,
+            Contravariant = at is OriginVariance.Contravariant or OriginVariance.Invariant ? this.Contravariant.Join(pairs) : this.Contravariant,
+        };
 
         // This position with `other`'s groups joined in, each into the group of its key (`other`'s Positions are not read).
         internal RegionPosition Join(RegionPosition other)
@@ -933,15 +948,16 @@ public sealed partial class Binding
     // Whether a region variable has a row: a local input's is written at its declaration before any reader (LocalInputRows), so a missing
     // or Unused one is a broken contract (InternalInvariant), never read as a covariant row (ReadsLowerBounds).
     private static bool WrittenRow(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
-        => origin.IsLocalInput && region is not { Row: not OriginVariance.Unused }
+        => origin.IsLocalInput && region is not { Row.Always: not OriginVariance.Unused }
             ? throw new InvalidOperationException("A local input's row was read before its declaration wrote it (InternalInvariant; PLAN G1756 B).")
             : region is not null;
 
     // SPEC 15.3.6: whether a row's candidate is its strongest lower bound rather than the meet of its upper bounds: a contravariant row,
     // and an invariant one or one at no position without an upper bound (`bounded` false: OutlivesVariable.Bounded); a covariant row reads
-    // only the meet. The one reading of which bounds the table takes: VarCandidate's candidate and FixWaiting's edges.
-    private static bool ReadsLowerBounds(OriginVariance row, bool bounded)
-        => row == OriginVariance.Contravariant || (row != OriginVariance.Covariant && !bounded);
+    // only the meet. The one reading of which bounds the table takes: VarCandidate's candidate and FixWaiting's edges. The row is read in
+    // the case with every borrow, for every request, until RS-F5b reads it in each case (as ReadThrough).
+    private static bool ReadsLowerBounds(RegionRow row, bool bounded)
+        => row.At(ulong.MaxValue) is var at && (at == OriginVariance.Contravariant || (at != OriginVariance.Covariant && !bounded));
 
     // SPEC 15.3.6, 8.15.2 (PLAN G1862): whether an upper bound present in every Semantics case is recorded on `row` (a Parent of Condition 0,
     // RegionEntry.PresentIn), so that its covariant candidate, the meet of its upper bounds present in a case, exists in every case. The
@@ -2068,7 +2084,7 @@ public sealed partial class Binding
     // twin, a covariant and a contravariant slot in one cycle, is accepted as before A4-L; PLAN G1504).
     private bool ReadThrough(BoundOrigin origin, Koto? body)
         => this.OwnVarRegion(origin, body) ? this.RegionBounded(origin)
-            : this.Waiting(origin) && this.Region(origin)!.Row != OriginVariance.Contravariant;
+            : this.Waiting(origin) && this.Region(origin)!.Row.At(ulong.MaxValue) != OriginVariance.Contravariant; // RS-F5b reads each case.
 
     // Whether `origin` is a region a pass is fixing that has no value fixed yet: a `let` region FixDeclaredRegions fixes unvisited or open
     // in the pass, or a member of a variable that is not closed (at a set's close, the set's members). In OutlivesCycles a closed set's
@@ -2177,7 +2193,7 @@ public sealed partial class Binding
     // `value` published as that value (PublishRegionValue): a `let` local's slot (LocalBorrowType, InferLocalOrigins) and the layer a
     // `let` Pattern binding's or for slot's reach adds (BindingTypeOf, PLAN G922), and a Subject borrowed in place (SubjectRegion, PLAN
     // G922 tws). The one mint and publish of such a region.
-    private BoundOrigin ValuedRegion(Koto owner, int slot, OriginVariance row, BoundOrigin value, Koto evidence)
+    private BoundOrigin ValuedRegion(Koto owner, int slot, RegionRow row, BoundOrigin value, Koto evidence)
     {
         var region = this.LocalRegionSlot(owner, slot, row);
         this.PublishRegionValue(region, value, evidence);
@@ -2643,7 +2659,7 @@ public sealed partial class Binding
             region.Parents.Clear();
             region.Targets.Clear();
             region.Sources.Clear();
-            region.Row = OriginVariance.Unused;
+            region.Row = default;
             region.Version = -1;
             (region.Value, region.Equality, region.Merged, region.FixedBy) = (null, false, false, RegionFixing.None);
             region.Body = null;
@@ -2700,20 +2716,20 @@ public sealed partial class Binding
         return region;
     }
 
-    // A region slot of `owner`'s Type with its row (RegionRow).
-    private BoundOrigin LocalRegionSlot(Koto owner, int slot, OriginVariance row)
+    // A region slot of `owner`'s Type with its row (JoinRow).
+    private BoundOrigin LocalRegionSlot(Koto owner, int slot, RegionRow row)
     {
         var origin = this.OriginAtom(owner, OriginKind.Inference, slot);
-        this.RegionRow(origin, row);
+        this.JoinRow(origin, row);
         return origin;
     }
 
-    // A region variable's row (SPEC 15.3.6's table: its variance in its declaration's Type, as RelationWalk composes it), joined with the
-    // row written in the pass so far: a region written again at another row is invariant (JoinVariance).
-    private void RegionRow(BoundOrigin origin, OriginVariance row)
+    // A region variable's row (SPEC 15.3.6's table: its positions in its declaration's Type, as RelationWalk composes them), joined with the
+    // row written in the pass so far: a region written again at another variance is invariant (JoinVariance), and each row's Adds stay.
+    private void JoinRow(BoundOrigin origin, RegionRow row)
     {
         var region = this.WrittenRegion(origin);
-        var joined = JoinVariance(region.Row, row);
+        var joined = new RegionRow(JoinVariance(region.Row.Always, row.Always), region.Row.Adds | row.Adds);
         if (region.Row != joined)
         {
             EnsureWritable(region);
@@ -2724,8 +2740,9 @@ public sealed partial class Binding
     // SPEC 15.3.4, 15.3.5 (PLAN G1756 B): the row of each local input `type` names (BoundOrigin.IsLocalInput: a body inference variable
     // of a local's initialized Type or of an anonymous function's parameter), written where its declaration binds that Type, in every pass
     // that binds it (ResetLocalRegions empties the rows), before any bound or reader meets the region: the variance of its occurrences in
-    // `type` (OccurrenceVariance) at `position`, the Type's own position in its declaration (a local's Type covariant, an anonymous
-    // function's parameter contravariant; ComposeVariance). Each distinct part once (DECISIONS BU-19).
+    // `type` (RowOf; an omitted Origin occurs once, SPEC 15.3.4, so one in every case) at `position`, the Type's own position in its
+    // declaration (a local's Type covariant, an anonymous function's parameter contravariant; ComposeVariance). Each distinct part once
+    // (DECISIONS BU-19).
     private void LocalInputRows(BoundType type, OriginVariance position)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -2751,7 +2768,8 @@ public sealed partial class Binding
         {
             if ((i < 0 ? type.Origin : parts.Origins[i]) is { IsLocalInput: true } input)
             {
-                this.RegionRow(input, ComposeVariance(position, this.OccurrenceVariance(declared, input, null, this)));
+                var row = this.RowOf(declared, input);
+                this.JoinRow(input, row with { Always = ComposeVariance(position, row.Always) });
             }
         }
 
@@ -2968,6 +2986,15 @@ public sealed partial class Binding
         internal static bool PresentIn(ulong condition, ulong borrows) => (condition & ~borrows) == 0;
     }
 
+    // SPEC 15.3.6, 15.3.5, 8.1.2, 8.15.2 (RS-F5a; DECISIONS R7-M<n>): a region variable's positions in its declaration's Type (RowOf):
+    // `Always`, their variance in every case, and `Adds`, the pair binders, numbered as the region's body numbers them, in each of whose
+    // borrow cases a pair layer's outer slot adds a position of the other polarity. Default: no position.
+    internal readonly record struct RegionRow(OriginVariance Always, ulong Adds = 0)
+    {
+        // The variance in the case whose borrows are `borrows`.
+        internal OriginVariance At(ulong borrows) => (this.Adds & borrows) == 0 ? this.Always : OriginVariance.Invariant;
+    }
+
     // One outlives cycle's variable (OutlivesCycles): its members (outlivesMembers[Start..Start+Count]), whether a member has an upper
     // bound outside it (Bounded), the OR of the Conditions of the bounds between its members (Split: it is one variable in a case
     // exactly where Split is present there, UpperEntries; RS-F1a), and FixWaiting's visit (-1 waiting and unvisited, from 0 open in a pass, ClosedInPass closed in a pass
@@ -2976,7 +3003,7 @@ public sealed partial class Binding
     private readonly record struct OutlivesVariable(int Start, int Count, bool Bounded, ulong Split, int Visit);
 
     // A target Origin's row: the bounds recorded on it (Parents, each with its evidence and its Semantics case, R1), for a local region
-    // the Origins it is recorded to outlive (Targets, each with its case) and its slot's variance (Row, LocalRegionSlot), the memo of its
+    // the Origins it is recorded to outlive (Targets, each with its case) and its slot's positions (Row, LocalRegionSlot), the memo of its
     // sources (Sources, current while Version is the graph's version) and, for a `let` region, its value and the body that reads it so
     // (PublishRegionValue).
     internal enum RegionFixing : byte
@@ -2992,7 +3019,7 @@ public sealed partial class Binding
 
         internal List<RegionEntry> Targets { get; } = new();
 
-        internal OriginVariance Row { get; set; }
+        internal RegionRow Row { get; set; }
 
         internal List<RegionEntry> Sources { get; } = new();
 

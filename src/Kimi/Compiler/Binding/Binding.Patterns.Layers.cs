@@ -88,7 +88,7 @@ public sealed partial class Binding
         }
 
         var origin = reach.Origin is { } reached && !IsMutableDeclaration(declaration)
-            ? this.ValuedRegion(declaration, -1, OriginVariance.Covariant, reached, declaration) : reach.Origin;
+            ? this.ValuedRegion(declaration, -1, new(OriginVariance.Covariant), reached, declaration) : reach.Origin;
         var bound = this.types.Intern(
             BoundTypeKind.Semantics, null, reach.Access == PatternAccessMode.Shared ? SemanticsKind.Ref : SemanticsKind.Uniq, [selected], origin: origin);
         return this.LocalBorrowType(bound, declaration, declaration, -1);
