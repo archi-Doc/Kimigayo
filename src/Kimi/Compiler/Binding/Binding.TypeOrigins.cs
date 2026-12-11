@@ -125,6 +125,22 @@ public sealed partial class Binding
     // kind test of the Origin branch (CompleteOrigins) and of a layer's rows (RetainLayerOutlives).
     private static bool IsOriginLayer(BoundType type) => IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication;
 
+    // SPEC 15.2.3 (G1466 part 2): the ordinal of a projection's first Origin argument that is `static`, else -1; a projection with one is
+    // a fixed-argument row, recorded (RequirementPart) and judged (ValidateFixedRows) by this one test. A `static` in its subject is that
+    // Type's own slot argument, judged at its node.
+    private static int FixedArgument(BoundType projection)
+    {
+        for (var i = 0; i < projection.OriginArguments.Count; i++)
+        {
+            if (projection.OriginArguments[i].Kind == OriginKind.Static)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     private BoundType WithOrigins(BoundType type, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> arguments)
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
             : this.types.Rebuild(type, (BoundType[])type.Components, origin, arguments);
@@ -506,8 +522,7 @@ public sealed partial class Binding
         {
             if (type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection)
             {
-                var names = this.SummaryOf(type).Nodes;
-                changed |= this.RecordRow(schema, type, site, siteIndex, this.Entered(default, schema), Array.Exists(names, static x => x.Kind == OriginKind.Static), names);
+                changed |= this.RecordRow(schema, type, site, siteIndex, this.Entered(default, schema), FixedArgument(type) >= 0, this.SummaryOf(type).Nodes);
             }
             else if (type.Kind == BoundTypeKind.Constructed && declared is not null && (declared.StoredProjections.Count > 0 || !declared.CutTypes.IsEmpty))
             {
@@ -951,20 +966,6 @@ public sealed partial class Binding
         if (!failed && open is not null)
         {
             this.RecordNumbered(open, BindingFailure.Unsupported, []);
-        }
-
-        // The ordinal of a projection's first Origin argument that is `static`, else -1.
-        static int FixedArgument(BoundType projection)
-        {
-            for (var i = 0; i < projection.OriginArguments.Count; i++)
-            {
-                if (projection.OriginArguments[i].Kind == OriginKind.Static)
-                {
-                    return i;
-                }
-            }
-
-            return -1;
         }
     }
 
