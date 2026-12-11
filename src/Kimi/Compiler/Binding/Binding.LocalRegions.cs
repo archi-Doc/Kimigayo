@@ -2227,7 +2227,8 @@ public sealed partial class Binding
     // end resets it (waitingClosed). A `var` member's candidate (waitingCandidates at its index) is stored raw for the graph version with
     // the set's `mark` (LocalRegion.SolutionSet), so no publication order reads it. A `let` member is published with its candidate once
     // each variable that candidate names is, so that its value reads theirs through (PublishRegionValue) and names no region with a value;
-    // where its candidate is not its every-case end (PLAN G1584 P1), the region is the located limit (RegionLimit).
+    // where its candidate is not its every-case end (PLAN G1584 P1), the region is the located limit (RegionLimit), and for a row reading
+    // its upper bounds, where its value at its own cases is not its value in every case (LetValue).
     // A variable named is another of the set or one closed already: a candidate's waiting atoms are bounds the visit followed, an upper
     // bound naming another variable (UpperBounds skip its own members) or a `var` member's lower bound naming its own variable's members,
     // which C2 keeps only at exits; LowerEnds' result names no other variable of the set. With no candidate the member stays a region
@@ -2280,17 +2281,18 @@ public sealed partial class Binding
     // SPEC 15.4.4, 8.15.2, 15.6.5 (PLAN G1584 P1, G1801 (7); DECISIONS R7-M<g>): the value PublishWaiting publishes for a `let` member,
     // at outlivesMembers' `member`, of `variable`, whose row reads its upper bounds, from `candidate`, its case-free request's, which meets
     // every entry: the region's value only in the case with every borrow. The region's cases start at `common`, the Conditions all its
-    // entries share within its slot's own cases (SlotCases), where its value is the member's meet of the entries present (UpperEntries,
-    // read as UpperBounds reads them), if any is. That is its value in every case where each other entry is proven, in the case it
-    // appears in, to outlive it (AbsentAbove, the proof OneValueAbove makes), and it is published (i7-wf-inv-v: `a`, where the candidate
-    // `(a and o)` is shorter where s is owner); where one is not, no one Origin is its value in every case (i7-wf: `a` where s is owner,
-    // `(a and o)` where s is ref): the located limit (RegionLimit). With no entry at `common` (every entry conditional, or a slot existing
-    // in a case below every entry's Condition: q3c-i's y.s, in every case, with its one entry only where s is ref) the region has no value
-    // in its own cases' first and one in others, so it is the limit too, an Unresolved conditional entry included. Where the value
-    // exists, a comparison over an unresolved Origin (Unresolved: a region, as a `var` region of the body is read here, R7-O2 A4-L) keeps
-    // the candidate, as PositionValue keeps dev's reading (no program; PLAN G1584's P2 removes it). A lower row (LowerEnds compared its
-    // ends), a body with no pair binder and a row whose entries share one Condition, present in every case its slot exists in, keep the
-    // candidate.
+    // entries share within its slot's own cases (SlotCases), where its value is the member's meet of the entries present (UpperBounds), if
+    // any is: its entries are read at the case with every pair binder an owner (UpperEntries), whose Conditions are exact in every case of
+    // the slot (RS-F1a), so `common`, the value and the proof read one membership. That is its value in every case where each other entry
+    // is proven, in the case it appears in, to outlive it (AbsentAbove, the proof OneValueAbove makes), and it is published (i7-wf-inv-v:
+    // `a`, where the candidate `(a and o)` is shorter where s is owner); where one is not, no one Origin is its value in every case (i7-wf:
+    // `a` where s is owner, `(a and o)` where s is ref): the located limit (RegionLimit). With no entry at `common` (every entry
+    // conditional, or a slot existing in a case below every entry's Condition: q3c-i's y.s, in every case, with its one entry only where s
+    // is ref) the region has no value in its own cases' first and one in others, so it is the limit too, an Unresolved conditional entry
+    // included. Where the value exists, a comparison over an unresolved Origin (Unresolved: a region, as a `var` region of the body is read
+    // here, R7-O2 A4-L) keeps the candidate, as PositionValue keeps dev's reading (no program; PLAN G1584's P2 removes it). A lower row
+    // (LowerEnds compared its ends), a body with no pair binder and a row whose entries share one Condition, present in every case its slot
+    // exists in, keep the candidate.
     private BoundOrigin LetValue(int member, int variable, BoundOrigin candidate)
     {
         var (region, run) = (this.outlivesMembers[member], this.outlivesVariables[variable]);
@@ -2303,7 +2305,7 @@ public sealed partial class Binding
         var (atoms, start, common, body, conditional) = (this.valueAtoms, this.valueAtoms.Count, ulong.MaxValue, this.RegionBody(region), false);
         try
         {
-            this.UpperEntries(region, variable, body, 0, atoms);
+            this.UpperEntries(region, variable, body, mask, atoms);
             for (var i = start; i < atoms.Count; i++)
             {
                 common &= atoms[i].Condition;
