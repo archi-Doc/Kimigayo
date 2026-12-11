@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 //   G354 (2)) and a candidate trial keeps for its evaluation (trialClause, TakeTrialClause).
 // - Inputs: a proof's answers and the causes its producers met (ICheckCause: a conformance on its specification or limited by OCC-X, a
 //   component summary's site or stored Type); the capability engine's consumer, under which a scope stays combined.
-// - Outputs: each scope's answer combined as P < E < U < L < R in a conjunction (CombineProof, DECISIONS R7-M<join>); where an answer
+// - Outputs: each scope's answer combined as P < E < U < L < R in a conjunction (CombineProof, DECISIONS R7-M286); where an answer
 //   is no longer combined, an L as Error resting on its site and an Error resting on its cause, left in the channel; the Use a failing
 //   check takes; an ancestor conformance's own limit, its refusal settled and its site rested at once (FailOnLimit); a Pending trial's
 //   pre-proof judgment, which its selection takes (TakeTrialPending).
@@ -635,7 +635,7 @@ public sealed partial class Binding
         // A Refuted clause's R fact (ProofReads.Conformance), none for any other clause (PLAN G1386).
         internal BoundConformance? Conformance { get; init; }
 
-        // R > L > U > E, the conjunction's order (CombineProof, DECISIONS BU-22, R7-M<join>): an Error clause decides a list only beside
+        // R > L > U > E, the conjunction's order (CombineProof, DECISIONS BU-22, R7-M286): an Error clause decides a list only beside
         // Proven ones; a Proven clause has none.
         internal int Rank => this.Outcome switch
         {

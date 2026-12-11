@@ -67,7 +67,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6, 8.3.2 (G1141-B2 W1a): a direct root whose check recorded a part of its clause (a path's Invalid record, the limit record,
-    // the eligibility fold, whose verdict may be Refuted or Unknown beside them, R7-M<join>) fails the clause's own verdict: a later read of any path of the clause
+    // the eligibility fold, whose verdict may be Refuted or Unknown beside them, R7-M286) fails the clause's own verdict: a later read of any path of the clause
     // answers Error with that record as its evidence (CheckConformance's guard). An Error with no record at the clause (a failed
     // declaration context or source state) is verified again at each read. An inherited path never writes: its clause is its base's.
     private static void FailClause(BoundConformancePath conformance)

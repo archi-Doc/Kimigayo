@@ -73,7 +73,7 @@ public sealed partial class Binding
     // no abstract Type and maps to D's target. Owned's option-2 site reads it.
     private bool OuterSemanticsUnknown(BoundType argument) => argument.IsAbstractType && this.IsAbstractBinding(argument);
 
-    // Owned of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M<join>) of the summary's verdict (Error, Refuted where
+    // Owned of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M286) of the summary's verdict (Error, Refuted where
     // it excludes Owned, Unknown where unresolved) and its parts', then a site (L) above an Unknown. An Error rests on the node that decided
     // it, a limit's Unknown on the limit (ReadVerdict). Each Type argument (member i), Origin argument and projection part, in that
     // numbering, is a part (CapabilityWork.Part); what the summary decides in D's formals is no part of an instance.

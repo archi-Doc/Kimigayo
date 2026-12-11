@@ -52,7 +52,7 @@ public sealed partial class Binding
     // R7-C3 (F's C2 rulings 271 (3), 273): a clause list judged at a use reads its declaration's clauses, each a premise of that
     // declaration's environment, through the one consult (AvailableConstraintFact): a failed one is the obligation's Error resting on
     // the declaration's record (JoinOrSettle), which yields to the list's independent obligations (CombineProof's conjunction, DECISIONS
-    // R7-M<join>: `S<i32>.f(1)` over f's `U is Missing`).
+    // R7-M286: `S<i32>.f(1)` over f's `U is Missing`).
     // None at once while nothing failed (premiseFailures, the Failed state's census).
     private PremiseFailure? FailedClauseRead(IsKoto clause, BoundConstraint fact)
         => this.premiseFailures != 0 && clause.Parent is { } declaration && this.scopes.TryGetValue(declaration, out var scope) &&
