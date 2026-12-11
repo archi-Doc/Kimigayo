@@ -767,13 +767,7 @@ public sealed partial class Binding
             var variable = this.regionVariables[origin];
             if (ReadsLowerBounds(region.Row, this.outlivesVariables[variable].Bounded))
             {
-                var (lower, every) = this.RegionValue(origin, cases); // LowerEnds' two ends of the request
-                if (lower is not null)
-                {
-                    into.Add(new(lower, 0)); // after RegionValue returns: its proofs may nest readers
-                }
-
-                return (OriginVariance.Contravariant, every);
+                return this.LowerEntry(origin, cases, into);
             }
 
             // Nb: a row whose upper entries are all absent in `cases` appends none. A covariant row has no candidate there (SPEC 15.3.6),
@@ -837,6 +831,10 @@ public sealed partial class Binding
     // only the meet. The one reading of which bounds the table takes: VarCandidate's candidate and FixWaiting's edges.
     private static bool ReadsLowerBounds(OriginVariance row, bool bounded)
         => row == OriginVariance.Contravariant || (row != OriginVariance.Covariant && !bounded);
+
+    // SPEC 15.3.6: whether an upper bound is recorded on `row` (LocalRegion.Parents, whose one writer is RecordRegionBound). The one read of
+    // that fact: HasRecordedBound(origin) at a use (HasRegionBounds, CallRegionComplete in Binding.OpenOrigins), and a row's own readers.
+    private static bool HasRecordedBound(LocalRegion? row) => row is { Parents.Count: not 0 };
 
     // Whether a variable's visit (OutlivesVariable.Visit) is closed: fixed, or closed in a pass that stores nothing (ClosedInPass).
     private static bool Closed(int visit) => visit >= ClosedInPass;
@@ -1355,6 +1353,19 @@ public sealed partial class Binding
 
         atoms.RemoveRange(start, atoms.Count - start);
         return bounded ? value : null;
+    }
+
+    // CandidateEntries' row reading its lower bounds: its value in `cases` (RegionValue, LowerEnds' two ends of the request) as one entry
+    // with Condition 0, appended to `into`, and `Opposite` that request's every-case end (LowerEnds' `every`).
+    private (OriginVariance Reading, BoundOrigin? Opposite) LowerEntry(BoundOrigin origin, ulong cases, List<RegionEntry> into)
+    {
+        var (lower, every) = this.RegionValue(origin, cases);
+        if (lower is not null)
+        {
+            into.Add(new(lower, 0)); // after RegionValue returns: its proofs may nest readers
+        }
+
+        return (OriginVariance.Contravariant, every);
     }
 
     // SPEC 15.3.6's lower-bound candidate in each case (15.6.5: judged from that case's premises) of the request whose non-borrows are
@@ -2085,9 +2096,9 @@ public sealed partial class Binding
         return region;
     }
 
-    // SPEC 15.3.6: whether a bound is recorded on `origin`'s row (LocalRegion.Parents, whose one writer is RecordRegionBound). The one
-    // read of that fact: HasRegionBounds and CallRegionComplete (Binding.OpenOrigins) at a use read it.
-    private bool HasRecordedBound(BoundOrigin origin) => this.Region(origin) is { Parents.Count: not 0 };
+    // SPEC 15.3.6: whether an upper bound is recorded on `origin`'s row (HasRecordedBound(row)), read by HasRegionBounds and
+    // CallRegionComplete (Binding.OpenOrigins) at a use.
+    private bool HasRecordedBound(BoundOrigin origin) => HasRecordedBound(this.Region(origin));
 
     // R7-M256 (amended; SPEC 15.3.6, 15.4.4, 8.15.2): whether `origin` is a call's region fixed at its call (LocalRegion.FixedBy, Call):
     // in each Semantics case its value is the meet of its call's bounds present there (SourcesValue), a fixed Origin in every body.

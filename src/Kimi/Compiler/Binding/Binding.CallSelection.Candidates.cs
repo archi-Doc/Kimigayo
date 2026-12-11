@@ -364,14 +364,7 @@ public sealed partial class Binding
 
         // SPEC 10.8 (two phases): a structured application in the result is formed after the result's own exact sources, so a pattern
         // that held an open application is inferred again while a pass fixed something, whatever the order its parts are written in.
-        // SPEC 10.2.2 item 2, 10.8.1, 12.3.1 (PLAN G924): at an expected `ref/U` a returned value that is no borrow value (OwnerResult)
-        // is the owner temporary of U, so the expected result is U (ExpectedTypeOf), which inverts nothing; a returned `ref/T` is
-        // matched against `ref/U`. A bare slot is what its evidence bound it to, and while unbound a returned value, which U then fills.
-        // The result's declared outer Semantics decides (SPEC 10.3 step 2): a declared `s/T` is a Semantics parameter's, matched against
-        // `ref/U` by structure (`T = U`, `s = ref`) whatever binder its sources fix.
-        var referent = this.ExpectedTypeOf(expected);
-        var resultExpected = !ReferenceEquals(referent, expected) &&
-            OwnerResult(returnPattern is { Kind: BoundTypeKind.Parameter, IsPairLayer: false } ? solution.Type(returnPattern) ?? returnPattern : returnPattern) ? referent : expected;
+        var resultExpected = this.ExpectedResultRead(solution, returnPattern, expected);
         var binder = solution.Solve;
         for (var g = 0; g < CallSlotCount(function); g++)
         {
@@ -402,13 +395,30 @@ public sealed partial class Binding
 
         solution.Filled = filled;
 
-        this.MatchResultOrigins(returnPattern, resultExpected, function, solution.Origins, solution.Inputs);
-        if (returnPattern.CarriesOrigin)
-        {
-            this.CollectOriginInference(returnPattern, resultExpected, solution.BeginInference(), solution.Frame.Node, result: true);
-        }
-
+        this.CollectExpectedResult(ref solution, returnPattern, resultExpected, solution.Origins, solution.Inputs, solution.Frame.Node);
         return structure;
+    }
+
+    // SPEC 10.2.2 item 2, 10.8.1, 12.3.1 (PLAN G924; PLAN G1862): the Type a call's expected result is read as, the one reading of both
+    // call forms (InferExpectedResult, SolveValueCallOrigins): at an expected `ref/U` a result that is no borrow value (OwnerResult; a bare
+    // own slot as its evidence bound it, and while unbound a returned value, which U then fills) is the owner temporary of U, so the expected
+    // result is U (ExpectedTypeOf), which inverts nothing; a returned `ref/T` is matched against `ref/U`. The result's declared outer
+    // Semantics decides (SPEC 10.3 step 2): a declared `s/T` is a Semantics parameter's, matched against `ref/U` by structure (`T = U`,
+    // `s = ref`) whatever binder its sources fix. A value callee has no own slot (BindValueCall), so its bare-parameter result reads as itself.
+    private BoundType ExpectedResultRead(in SlotSolution solution, BoundType pattern, BoundType expected)
+        => this.ExpectedTypeOf(expected) is var referent && !ReferenceEquals(referent, expected) &&
+            OwnerResult(pattern is { Kind: BoundTypeKind.Parameter, IsPairLayer: false } ? solution.Type(pattern) ?? pattern : pattern) ? referent : expected;
+
+    // SPEC 10.8, 15.3.6 ("a result reverses the bound"): a call's expected result, as ExpectedResultRead reads it, as evidence for its
+    // callee's Origins: the direct match (MatchResultOrigins) and the result's bounds (CollectOriginInference, result). The one reading
+    // of both call forms (InferExpectedResult, SolveValueCallOrigins).
+    private void CollectExpectedResult(ref SlotSolution solution, BoundType pattern, BoundType read, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto node)
+    {
+        this.MatchResultOrigins(pattern, read, solution.Binder, origins, inputs);
+        if (pattern.CarriesOrigin)
+        {
+            this.CollectOriginInference(pattern, read, solution.BeginInference(), node, result: true);
+        }
     }
 
     private CandidateApplicability TryCandidateCore(ref SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
