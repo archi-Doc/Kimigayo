@@ -376,9 +376,16 @@ internal sealed partial class MirOrigins
             return false;
         }
 
+        this.Limit(site);
+        return true;
+    }
+
+    // A5's one writer of its location-only row (MirOrigins' Outputs: Unsupported_Kd, Ownership.Unsupported): the located limit at `site`,
+    // never a Language record.
+    private void Limit(SourceRef site)
+    {
         var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.Unsupported);
         this.pending.Add(new(DiagnosticCode.Unsupported_Kd, requirement, site, default, this.classViews, this.pendingFacts.Count, 0));
-        return true;
     }
 
     // D20 (R4-M15a): a class's arena over the analyses' byte limit is OwnershipStorageLimit_Kd once at the body in every view, with its
