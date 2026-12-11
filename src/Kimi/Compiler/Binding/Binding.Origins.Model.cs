@@ -79,7 +79,7 @@ public readonly record struct StoredProjection(BoundType? Projection, Koto Site,
 /// <summary>A set of ordinals, such as the pair-slot ordinals of a <see cref="SlotRequirement"/>'s binders (DECISIONS BU-44), with no width
 /// limit: ordinals below 64 inline and the others in words beyond them, word i holding ordinals 64 + 64i to 127 + 64i. Sets compare by
 /// their members. Every operation on a set goes through these members; only the requirement fixed point builds a set beyond 64 into a
-/// buffer, its slot's or a reused scratch one (<see cref="Union"/>).</summary>
+/// buffer, its holder's (a slot's, a stored-projection row's, the cut summary's) or a reused scratch one (<see cref="Union"/>).</summary>
 public readonly struct OrdinalSet : IEquatable<OrdinalSet>
 {
     private readonly ulong low;
@@ -180,7 +180,7 @@ public readonly struct OrdinalSet : IEquatable<OrdinalSet>
         return new(0, this.high);
     }
 
-    // The union with `other`, whether `other` added a member; beyond 64 built into `buffer`, the caller's (a slot's own words, a scratch
+    // The union with `other`, whether `other` added a member; beyond 64 built into `buffer`, the caller's (a holder's own words, a scratch
     // one), reused and grown only when an ordinal needs a word it lacks. Each word is read before it is written, so either set may live
     // there; a set another holds is never written.
     internal OrdinalSet Union(OrdinalSet other, ref ulong[]? buffer, out bool added)
@@ -373,9 +373,10 @@ public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] ori
     // SPEC 15.3.5 stored projections (G1466 part 2): the rows its slots' SlotRequirement.Projections number, the requirement fixed point's
     // (Binding.RecordRow, RecordCut), one per (projection, site, set), a cut row one per site; beside them, so that an edge maps each row
     // once (Binding.MapRows; the re-scope's linear form amending B1 §1.4 and §1.7): the projection rows' ordinals, the cut's summary and the
-    // edges' cursors. All are cleared at a pass's start (ResetRows), keeping their capacity.
+    // edges' cursors. All are cleared at a pass's start (ResetRows), keeping their capacity; each row ordinal's words beyond 64 are kept.
     private readonly List<StoredProjection> storedProjections = new();
     private readonly List<int> projectionRows = new();
+    private readonly List<ulong[]?> rowWords = new();
     private Dictionary<(BoundType? Projection, int Site, OrdinalSet Set), int>? rowOrdinals;
     private Dictionary<(int Site, BoundType Edge), int>? cursors;
     private ulong[]? cutOriginWords;
@@ -399,7 +400,8 @@ public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] ori
     internal int Work { get; set; } = -1;
 
     // The ordinal of the row (projection, site, set), the site keyed by its ordinal among the declaration's sites (`siteIndex`), added
-    // when new; Fixed is an OR over its derivations. Whether the table changed.
+    // when new, its set copied into the row ordinal's own words (`set` may live in the caller's scratch); Fixed is an OR over its
+    // derivations. Whether the table changed.
     internal int Row(BoundType? projection, Koto site, int siteIndex, OrdinalSet set, bool fixedRow, out bool changed)
     {
         this.rowOrdinals ??= new();
@@ -416,6 +418,12 @@ public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] ori
         }
 
         row = this.storedProjections.Count;
+        if (row == this.rowWords.Count)
+        {
+            this.rowWords.Add(null);
+        }
+
+        set = default(OrdinalSet).Union(set, ref CollectionsMarshal.AsSpan(this.rowWords)[row], out _);
         this.storedProjections.Add(new(projection, site, set, fixedRow));
         this.rowOrdinals.Add((projection, siteIndex, set), row);
         this.ListProjection(row);

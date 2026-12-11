@@ -39,6 +39,19 @@ public partial class TypeDagScalingTest
                 $"    let next: Option<rc/(R{(i + 1) % k}<I.(Chain).Next> during k)>\n\n")),
             static k => [.. Enumerable.Range(0, k).Select(i => ($"R{i}", k + 1))]);
 
+    // (vi) (iii) through a Type argument naming its parameter twice, R_(i+1 mod k)<Duo<I, I>>: a row mapped around the ring is a DAG of
+    // about k distinct parts and 2^k paths when it is cut; the cut's walk (TypeParametersIn, each visit a step) decides each part once
+    // (DECISIONS BU-55), so the steps stay linear in the rows.
+    [Fact]
+    public void MutualRecursionThroughADuoArgumentIsLinearInItsRows()
+        => AssertRowsAreLinear(
+            [8, 16, 32],
+            static k => ChainContract + "struct Duo<A, B>\n    let a: A\n    let b: B\n    Self is Chain when A is Chain\n        associate Chain.Next is A\n" +
+                "        associate Chain.Item(at) is ref/i32 during at\n\n" + string.Concat(Enumerable.Range(0, k).Select(i =>
+                $"struct R{i}<I> {{k}}\n    I is Chain\n    let item: Option<I.(Chain).Item(k)>\n" +
+                $"    let next: Option<rc/(R{(i + 1) % k}<Duo<I, I>> during k)>\n\n")),
+            static k => [.. Enumerable.Range(0, k).Select(i => ($"R{i}", k + 1))]);
+
     // (iv) A nesting chain D_i<T> {a_i}, each storing D_(i-1)<T> during a_i and `T.(F).P(a_i)` (F's D-f): D_i's table its own row and
     // every row of D_(i-1)'s, entered in distinct sets, i + 1, so n(n + 1)/2 in all, the closure B-1 names (Θ(n²) by design); the
     // steps stay linear in those rows.
@@ -67,11 +80,11 @@ public partial class TypeDagScalingTest
         => "struct Rec<I> {k}\n    I is Chain\n    let item: Option<I.(Chain).Item(k)>\n" +
             string.Concat(Enumerable.Range(0, n).Select(i => $"    let r{i}: Option<rc/(Rec<{argument}> during k)>\n"));
 
-    // Each size binds, each named declaration's table holds its expected rows, and the steps per row grow within factor 2.
+    // Each size binds, each named declaration's table holds its expected rows, and the steps per row grow within factor 2, judged as each
+    // size binds (a size past the bound fails before a larger one runs).
     private static void AssertRowsAreLinear(int[] sizes, Func<int, string> program, Func<int, (string Declaration, int Rows)[]> expected)
     {
-        var steps = new long[sizes.Length];
-        var rows = new long[sizes.Length];
+        var (rows, steps, text) = (new long[sizes.Length], new long[sizes.Length], string.Empty);
         for (var s = 0; s < sizes.Length; s++)
         {
             var c = CompilationTestHelper.BindSuccess(program(sizes[s]));
@@ -83,14 +96,10 @@ public partial class TypeDagScalingTest
 
             rows[s] = declarations.Values.Sum(static x => (long)x.SymbolOf()!.Schema!.StoredProjections.Count);
             steps[s] = c.Binding.StoredProjectionRowWork;
+            text += $"N {sizes[s]}: {rows[s]} rows, {steps[s]} steps; ";
+            Assert.True(rows[0] > 0 && steps[0] > 0 && steps[s] * rows[0] <= 2 * steps[0] * rows[s], text);
         }
 
-        var text = string.Join(", ", sizes.Select((n, s) => $"N {n}: {rows[s]} rows, {steps[s]} steps"));
         TestContext.Current.TestOutputHelper?.WriteLine(text);
-        Assert.True(rows[0] > 0 && steps[0] > 0, text);
-        for (var s = 1; s < sizes.Length; s++)
-        {
-            Assert.True(steps[s] * rows[0] <= 2 * steps[0] * rows[s], text);
-        }
     }
 }

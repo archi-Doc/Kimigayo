@@ -28,9 +28,16 @@ public sealed partial class Binding
 
     private readonly List<BoundOrigin> rowNames = new(); // MapRows' Origins its cut row names, a kept scratch, empty between calls.
 
+    // The words beyond 64 of the sets the stored-projection rows build for one call, OrdinalSet.Union's reused scratch kept across passes:
+    // Entered's (a new row copies its own, DeclarationSchema.Row), RecordCut's slots and MapRows' cut Type parameters (TypeParametersIn).
+    private ulong[]? enteredScratch;
+    private ulong[]? slotScratch;
+    private ulong[]? parameterScratch;
+
     private uint borrowStep; // RetainsBorrow's composite visits in its query, from 1.
 
-    // The stored-projection steps: RecordRow's and RecordCut's calls and the rows a cut replaces (TypeDagScalingTest.StoredProjections).
+    // The stored-projection steps: RecordRow's and RecordCut's calls, the rows a cut replaces and TypeParametersIn's visits
+    // (TypeDagScalingTest.StoredProjections).
     internal long StoredProjectionRowWork { get; private set; }
 
     internal BoundType SelfType(BindingSymbol symbol)
@@ -652,8 +659,8 @@ public sealed partial class Binding
     // its nested row is. At a lengthening edge (a Type argument with an abstract part that is no Type parameter occurrence) a row that has
     // entered `schema`'s table is cut: `schema`'s cut row at `site` names the Origins and Type parameters it would name. The nested table's
     // cut maps as its summary to that cut row, naming the arguments of the nested Origin parameters holding it and the Origins of the Type
-    // arguments of its Type parameters. Rows of a table no running work owns (a frozen library's) enter with no set of this call. Whether
-    // `schema` changed.
+    // arguments of its Type parameters. Rows of a table no running work owns (a frozen library's) enter with no set of this call. The Type
+    // parameters the cut names are one query of visitedParts, `schema` fixed (TypeParametersIn). Whether `schema` changed.
     private bool MapRows(BoundType type, DeclarationSchema nested, DeclarationSchema schema, Koto site, int siteIndex)
     {
         var lengthens = false;
@@ -662,48 +669,55 @@ public sealed partial class Binding
             lengthens = type.Components[i] is { HasAbstractPart: true, Kind: not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection) };
         }
 
-        var (changed, cutFixed, types, words) = (false, nested.CutFixed, default(OrdinalSet), (ulong[]?)null);
+        var (changed, cutFixed, types) = (false, nested.CutFixed, default(OrdinalSet));
         var names = this.rowNames;
         var rows = nested.ProjectionRows;
-
-        // A self edge appends to the list it reads: its entries past `count` are mapped when the growth revisits the declaration.
-        var count = rows.Count;
-        for (var i = schema.Advance(siteIndex, type, count); i < count; i++)
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
         {
-            var (projection, _, set, fixedRow) = nested.StoredProjections[rows[i]];
-            var mapped = this.StoredType(projection!, type) ?? throw new InvalidOperationException("A stored projection substitutes under its declaration's instance (InternalInvariant; G1466 part 2).");
-            var entered = nested.Work < 0 ? default : set;
-            if (!lengthens || schema.Work < 0 || entered.Next(schema.Work) != schema.Work)
+            // A self edge appends to the list it reads: its entries past `count` are mapped when the growth revisits the declaration.
+            var count = rows.Count;
+            for (var i = schema.Advance(siteIndex, type, count); i < count; i++)
             {
-                changed |= this.RecordRow(schema, mapped, site, siteIndex, this.Entered(entered, schema), fixedRow, this.SummaryOf(mapped).Nodes);
-                continue;
+                var (projection, _, set, fixedRow) = nested.StoredProjections[rows[i]];
+                var mapped = this.StoredType(projection!, type) ?? throw new InvalidOperationException("A stored projection substitutes under its declaration's instance (InternalInvariant; G1466 part 2).");
+                var entered = nested.Work < 0 ? default : set;
+                if (!lengthens || schema.Work < 0 || entered.Next(schema.Work) != schema.Work)
+                {
+                    changed |= this.RecordRow(schema, mapped, site, siteIndex, this.Entered(entered, schema), fixedRow, this.SummaryOf(mapped).Nodes);
+                    continue;
+                }
+
+                this.StoredProjectionRowWork++;
+                names.AddRange(this.SummaryOf(mapped).Nodes);
+                types = this.TypeParametersIn(mapped, schema, types, query);
+                cutFixed |= fixedRow;
             }
 
-            this.StoredProjectionRowWork++;
-            names.AddRange(this.SummaryOf(mapped).Nodes);
-            types = this.TypeParametersIn(mapped, schema, types, ref words);
-            cutFixed |= fixedRow;
-        }
+            var arguments = this.PartsOf(type).Origins;
+            for (var i = nested.CutOrigins.Next(0); i >= 0 && i < arguments.Count; i = nested.CutOrigins.Next(i + 1))
+            {
+                names.Add(arguments[i]);
+            }
 
-        var arguments = this.PartsOf(type).Origins;
-        for (var i = nested.CutOrigins.Next(0); i >= 0 && i < arguments.Count; i = nested.CutOrigins.Next(i + 1))
+            for (var i = nested.CutTypes.Next(0); i >= 0 && i < type.Components.Count; i = nested.CutTypes.Next(i + 1))
+            {
+                names.AddRange(this.SummaryOf(type.Components[i]).Nodes);
+                types = this.TypeParametersIn(type.Components[i], schema, types, query);
+            }
+
+            if (names.Count > 0 || !types.IsEmpty || cutFixed)
+            {
+                changed |= this.RecordCut(schema, site, siteIndex, cutFixed, types, CollectionsMarshal.AsSpan(names));
+            }
+
+            return changed;
+        }
+        finally
         {
-            names.Add(arguments[i]);
+            this.visitedParts.End(query);
+            names.Clear(); // On every exit (PLAN G949 S1-e).
         }
-
-        for (var i = nested.CutTypes.Next(0); i >= 0 && i < type.Components.Count; i = nested.CutTypes.Next(i + 1))
-        {
-            names.AddRange(this.SummaryOf(type.Components[i]).Nodes);
-            types = this.TypeParametersIn(type.Components[i], schema, types, ref words);
-        }
-
-        if (names.Count > 0 || !types.IsEmpty || cutFixed)
-        {
-            changed |= this.RecordCut(schema, site, siteIndex, cutFixed, types, CollectionsMarshal.AsSpan(names));
-            names.Clear();
-        }
-
-        return changed;
     }
 
     // Records a row of `schema`'s stored-projection table (B1 §1.4): `projection` at `site` entered in `set`, `fixedRow` where it writes a
@@ -744,12 +758,12 @@ public sealed partial class Binding
     private bool RecordCut(DeclarationSchema schema, Koto site, int siteIndex, bool fixedRow, OrdinalSet types, ReadOnlySpan<BoundOrigin> names)
     {
         this.StoredProjectionRowWork++;
-        var (origins, words) = (default(OrdinalSet), (ulong[]?)null);
+        var origins = default(OrdinalSet);
         foreach (var origin in names)
         {
             for (var match = new SlotMatch(origin, schema); match.MoveNext();)
             {
-                origins = origins.Union(this.SingleBinder(match.Ordinal), ref words, out _);
+                origins = origins.Union(this.SingleBinder(match.Ordinal), ref this.slotScratch, out _);
             }
         }
 
@@ -768,37 +782,38 @@ public sealed partial class Binding
         return changed || added;
     }
 
-    // `types` with the ordinals of `schema`'s Type parameters that `type` names, built beyond 64 into `words`.
-    private OrdinalSet TypeParametersIn(BoundType type, DeclarationSchema schema, OrdinalSet types, ref ulong[]? words)
+    // `types` with the ordinals of `schema`'s Type parameters that `type` names, built beyond 64 into parameterScratch. Each distinct
+    // part is decided once in MapRows' query of visitedParts (DECISIONS BU-55): a part met again names the ordinals it named. Each visit
+    // is a step.
+    private OrdinalSet TypeParametersIn(BoundType type, DeclarationSchema schema, OrdinalSet types, uint query)
     {
-        if (!type.ContainsParameter)
+        if (!type.ContainsParameter || !this.FirstVisit(type, query))
         {
             return types;
         }
 
+        this.StoredProjectionRowWork++;
         for (var i = 0; type.Kind == BoundTypeKind.Parameter && i < schema.GenericSlots.Count; i++)
         {
             if (ReferenceEquals(schema.GenericSlots[i].Symbol, type.Symbol) || ReferenceEquals(schema.GenericSlots[i].Semantics, type.Symbol))
             {
-                types = types.Union(this.SingleBinder(i), ref words, out _);
+                types = types.Union(this.SingleBinder(i), ref this.parameterScratch, out _);
             }
         }
 
         var parts = this.PartsOf(type).Types;
         for (var i = 0; i < parts.Count; i++)
         {
-            types = this.TypeParametersIn(parts[i], schema, types, ref words);
+            types = this.TypeParametersIn(parts[i], schema, types, query);
         }
 
         return types;
     }
 
-    // C1's set of a row entering `schema`'s table: `set` with the work owning `schema`, if one runs.
+    // C1's set of a row entering `schema`'s table: `set` with the work owning `schema`, if one runs, built beyond 64 into enteredScratch
+    // (a new row copies it into its own words, DeclarationSchema.Row).
     private OrdinalSet Entered(OrdinalSet set, DeclarationSchema schema)
-    {
-        ulong[]? words = null;
-        return schema.Work < 0 ? set : set.Union(this.SingleBinder(schema.Work), ref words, out _);
-    }
+        => schema.Work < 0 ? set : set.Union(this.SingleBinder(schema.Work), ref this.enteredScratch, out _);
 
     private void ValidateOriginRequirements()
     {

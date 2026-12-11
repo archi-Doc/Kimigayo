@@ -474,6 +474,23 @@ public class ComponentSummaryTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
     }
 
+    // OrdinalSet's buffer rule (G1466 part 2): past 64 requirement works a stored-projection row's set has words beyond 64. A visit builds it
+    // into a kept scratch to find its row, and a new row copies it into words it keeps across passes: Keep's own row and its row mapped into
+    // Hold allocate nothing on a warm rebind.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmRebindRecordsRowsPastSixtyFourWorksWithoutAllocating()
+    {
+        var c = CompilationTestHelper.ParseSuccess(
+            string.Concat(Enumerable.Range(0, 64).Select(static i => $"struct S{i}<T>\n    let x: T\n\n")) + "contract C\n    associate Item(at)\n\n" +
+            "struct Keep<I> {k}\n    I is C\n    let item: Option<I.(C).Item(k)>\n\nstruct Hold<I> {k}\n    I is C\n    let keep: Option<rc/(Keep<I> during k)>\n");
+        Assert.True(c.Binding.Bind(BindingMode.Final).IsComplete);
+        var hold = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<StructKoto>().Single(static x => x.Name == "Hold").SymbolOf()!.Schema!;
+        Assert.True(hold.StoredProjections is [{ Set: var set }] && set.Next(64) >= 0, "Hold's one row has entered a work past 63");
+        c.Binding.Bind(BindingMode.Final);
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+    }
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
     // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
     [Theory]
