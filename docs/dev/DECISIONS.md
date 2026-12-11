@@ -18260,7 +18260,7 @@ Closure row of `MirCases.Branch`).
     valid programs).
   - **Open:** C-488's C3; what still reaches `CallAtoms.Foreign` after B1; P8's Unbound-operand arm (a returned value resting on a Binding
     failure now reaches callers as a source-less call region, an erasure there recording `UnprovenConstraint_Kd` beside the Binding
-    failure: Q13's dependent class): the Middle's trace on the joint O3-A + B1 head. Non-blocking: i4's Note text says "not static" for
+    failure: Q13's dependent class): the Middle's trace on the joint O3-A + B1 head (the erasure half: closed where rlp's case 4 publishes the image, through the Owned leaf G1924; case 6's CR stays, G1920). Non-blocking: i4's Note text says "not static" for
     an Unknown proof (the diagnostics adapter's text).
     Amended by R7-M277 (PLAN G1920): P8's Unbound-operand arm is gone except at a position that also leaves out a source the body
     formed (case 6, PLAN G1920). A returned value resting on a failure, with no source left out, reaches callers as its image, which
@@ -30568,6 +30568,59 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     location (a silent fallback, which merges same-span siblings); keeping `object? Context` (the key stays node-keyed); a structural
     tie-break beside the number (O-714 (B): a second order rule for two programs' order).
 
+- **R7-M285 An outlives cycle is one variable only in the Semantics cases whose edges close it, for upper entries; a member off the
+  reader's case cycle is read in turn (PLAN G1904, Q3)** (Middle; 2026-12-12; Major, a class-1 fix with named moves; design
+  `artifacts/units/rs-f1a/design-p1.md`, r2 `design-r2.md`, r3 `design-r3.md`; rulings 1-13 `m-ruling.md`; the owner's O-715 (a),
+  O-717 (a) and O-718 (a); c1 d83be8659, c3 a4aaf28f2 and c5 ff3b0cf0e behaviour-preserving, c2 d1e81e711, c4 585d00ff9, c6 a71292f20;
+  c7 dfaf4a67b and c8 dd39f213a comments only).
+  - **Rule.** SPEC 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one") applies in each case
+    on that case's own graph (8.15.2): two regions are one variable in a case only where they lie on one outlives cycle of the bounds
+    present there. Owner: LocalRegions. `OutlivesVariable.Split` (the OR of the Conditions of the bounds between a joined variable's
+    members): where it is present in the case, the case variable is the joined one and nothing new is computed (always at the
+    all-borrows case). Otherwise `CaseMembers`, the one membership test (Tarjan from the reader over the bounds present in the case;
+    every cycle of a case's graph lies in one joined set), partitions the case once per request.
+  - **Form P (r2, ruling 5).** In `UpperEntries` a member of the joined variable outside the reader's case variable is a bound that is
+    another variable of the case, read in turn (15.3.6): its own case variable's entries in the case where its bound holds
+    (`cases & ~joined`), each under that Condition joined to its own. So no upper entry names a member of its own outlives variable at
+    any request, as at cases 0, and the value readers (`CarriedRegions`, Equate's walk, C2's `Exit`) need no change. Each case variable is
+    read once per joined Condition per request.
+  - **The linear form (r3; ruling 13, the owner's O-718 (a)).** A variable's upper bounds are read once per (variable, case):
+    `UpperBounds` gives every member its meet. Where `Split` is present in the case it is the variable's one meet (through `UpperEntries`);
+    otherwise every member is partitioned in one request (`CaseMembers`) and each case variable's meet is read once, in Tarjan's closing
+    order, a present bound naming another case variable read as that variable's meet. Exact, so every member's meet is r2's: an entry
+    read in turn under a Condition absent in the case stays absent, one under a present Condition reads the other case variable in the
+    same case, nothing is published during a close's reads, and Meet is the canonical union of atoms. Cost O(the variable's bounds)
+    per (variable, case) read, so the reading ends and stays linear (OriginProofScalingTest's rings, n = 16 to 128: near 7n + 2, far
+    9n, partial 11n + 4, and F's reading-cycle pass 14n + 1, which r2 read in 6n^2 + 11n + 1). It amends R7-M166's reader bullet:
+    UpperBounds is still read once per variable at its set's close, but where the variable's Split is absent in the case each member
+    takes its case variable's meet, not one value.
+  - **Readers.** Every case request of the upper entries: `UpperBounds` through `VarCandidate` (one read per variable and case, every
+    member's meet), `CandidateEntries`' entries, the floors and `OneValueAbove`, and so `ValueEdge`.
+    `CandidateEntries`' `Opposite` stays value(0). Case-free (D1) reads read the all-borrows case and do not move. `LowerEnds`,
+    `NamesWaiting`, C2, `Bounded` and the reading-cycle sets keep the joined membership.
+  - **S1 replaced (ruling 1 §2).** plan-r8 §9.0 kept the floors on the joined variables (the fifth review's S1). Replaced: with
+    per-case ceilings and joined floors `OneValueAbove` calls y exact and publishes it at an invariant slot whose ref-case value is
+    `p and y` (q3-pub-inv-v).
+  - **Moves (DECISIONS Q13; `artifacts/units/rs-f1a/cells-r2.tsv`, dev 75a9ae0db vs the head).** q3-i (I) accepted ->
+    UnprovenOriginRelation_Kd 8:72 and q3-2b-i (I) accepted -> 11:23 (Q3's class 1, fail-first); q3-pub-i and q3-pub-inv-i (I)
+    accepted -> `Unsupported_Kd` 6:9 at `var b` (R7-M251's limit); **q3-pub-v and q3-pub-inv-v (V) accepted -> `Unsupported_Kd` 7:9,
+    narrowings of O-678 (A)'s kind** (as their no-cycle control q3-pub-nocyc-v on dev); **widenings** q3f-case-v (V)
+    UnprovenOriginRelation_Kd 9:53 -> accepted and pc-v (V) 14:53 -> accepted. q3r-v and q3c2-fix-v (V) keep dev's accepted cell
+    (c2's head had rejected them: F's B1 and B2). pc-i keeps dev's two records at 13:53, the second (`q outlives x`) from A5's split of
+    value(0) (PLAN G1935).
+  - **The owner's O-715 points.** (1) A ring {a, b, c} whose {a, b} alone closes in a case: the pair is one variable there (pc-i,
+    pc-v), and the reading stays linear (the partial ring 11n + 4 candidate steps, n = 16 to 128; r3's form above). (2a) An open member whose upper bound is an Origin
+    with no value in the case stays in the value as that Origin (nub-i UnprovenOriginRelation_Kd 14:53, nub-v accepted); one with no
+    upper bound in the case drops out of it, as on dev (G1929). (2b) A
+    contravariant open member is read through its upper bounds, not its candidate (cv-i (I) accepted, cv-v (V)
+    UnprovenOriginRelation_Kd 16:72, as on dev): the owner's O-717 (a) routes it to RS-4a (PLAN G1929).
+  - **Removal condition.** RS-4a's outlives variables per case replace `CaseMembers`, the Split test, the reading in turn and
+    `UpperBounds`' per-case meets (`caseValues`).
+  - Rejected: plan-r8's S1 (above); the Condition-0 cycle patch (the ref case stays unjoined against 15.3.6); ruling 4 §3's reader
+    form (the value readers carry the fellow members: cures B1, not B2, which needs C1 per case); widening into OriginClasses (ruling
+    3); parking RS-F1a until RS-4a/RS-5 (O-715 (c), O-718 (b)); extending r2 to cv-i (O-717 (b): three more LocalRegions hunks, the
+    lower-row change ahead of RS-F1b against plan-r8 §9.2); r2's per-member read off the fast path (quadratic on F's N7 pass ring).
+
 - **R7-M286 The conjunction join: an Error operand yields to a Refuted or Unknown one** (Middle, 2026-12-11; PLAN G1928, F's B1 on
   G1924, M's owned-leaf rulings 1-3, M's join rulings 1-6; Major, records on rejected programs only; the owner's O-711 (A), verbatim
   「O-711 A」, with its points 1 (`not`) and 2 (`Error and Refuted`), and O-716 (a), verbatim 「O-716 a」 (G1928's second stop: go on
@@ -30766,6 +30819,48 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Owners.** SF, OI, AKR, AKS and PairCases are the Front's (F's C6), OI's Folded, Fold, Folds, the shared closure, Candidate's
     mark and its merge included (R7-M256 Owners), and FB is the Back's (C6). OriginPremiseClosure and
     CallOriginRelationTest's rows are shared. ConstructorTypeInferenceTest's fb row is the Back's.
+
+- **R7-M288 R7-I2 G1841 r3: at a call, each SPEC 4.3.1 place below a slot is evidenced by its parts' meet as Places publishes it (PLAN
+  G1841, G978, G858's `[n, m]`, `G1936`)** (2026-12-12; Back seat for Front (R7-I2 d2); F reviews and rules; Q-1160, D-1797; Major, an
+  acceptance mover both ways; designs `artifacts/units/r7-i2d2/` design-g1841-r3 (§2-§4, §9, §10), design-g1841; F's I2D2-34, -37, -38,
+  -42, -58; implementation review `review-impl-g1841r3.md`) SPEC 4.3.1 Places, 10.5.1 paragraph 2, 14.9.2 steps 2-3, 7.7.4, 23.1.2.
+  - **The rule.**
+    - `SlotSolution.InferParts` reads a Call position whose typed parts have no common Type (U1.6g (a); PositionKind publishes
+      PositionType's `typed`, threaded by `ref`, B1) through `InferAdaptedParts` where its pattern names a slot the candidate does not fix
+      (`NamesOpenSlot`, BU-294). No meet makes the candidate inapplicable (10.5.1 paragraph 2: `NoApplicableOverload_Kd` at the call). A
+      meet by structure alone gives G443's `OriginsAlone` (one located `Unsupported_Kd`). At a fixed pattern the fit still fits each part.
+    - The Typed row and that Call row share one body, which also walks the aggregate parts beside the typed parts at the value's expected
+      Type (T: a typed part's Type stands at the places below it, as an Aggregate position's `InferComposite`).
+    - The evidence walk meets a position's aggregate parts at 4.3.1's places (P: `EvidencePlaces`/`AddEvidencePlace` in Positions, over
+      Places' `AddPartsAt`, the walk R7-M267's FormPlaces forms; `PartsShape` reads through grouping parentheses). So an array's one
+      element place is evidence by its parts' meet, and `ha([u@ref, y])` is `ha<i32>`.
+  - **Kept:** U1.6g (a)'s classification and completion (the position still waits and is completed by the call at the selected
+    candidate's Type), BU-97's owner clause (g40-w1x and w1x_p stay `TypeMismatch_Kd` 5:18 and 5:19 on every head), and U1.6f's (I)
+    (the fit, the defaults and the shape evidence classify by index, `ChildPositions`).
+  - **Moves (Q13):** see the Q row, §4. Class 1 closed: five. Class 3 fixed: seven. Named narrowings: c2-pc and g41r3-jc, both to G443's
+    located `Unsupported_Kd`. Counted: g41r3-ja, g41r3-jbi, rv5b-ol, g41r3-fo2.
+  - **Amends:** R7-M221's call-evidence sentence (R7-M267 superseded its decider sentence and its default step).
+  - **Cites:** R7-M267 and R7-M268 (on dev).
+  - **Rejected:**
+    - (a) A new PartKind for "typed parts that do not meet": a vocabulary entry, and every reader of Call would need a row.
+    - (b) Re-running PositionType in InferParts: a consumer recomputing the owner's fact.
+    - (c) InferAdaptedParts at every Call position: a failed part's siblings would become evidence (rule W), and a position with no typed
+      part would read an empty meet as no meet.
+    - (d) Dropping the fixed test: two `ref/i32` of distinct Origins at a fixed `ref/i32 during a` would become `OriginsAlone`, a V
+      regression (g41r3-fr).
+    - (g) (r2) The Typed row leaves array literals unwalked: a form clause, and tw17-hai and tw17-gai (I) stay accepted (design-g1841
+      §9.3).
+    - (h) (r2) A place walk at the Typed row only: a second copy of the evidence walk; r01 and tw17-hm stay rejected while tw17-ha is
+      accepted.
+    - (i) (r2) Changing `IndexedChildren` / `AddIndexedChild`'s array row everywhere: it moves the fit, the rows, the shape evidence and
+      U1.6f's classification (the owner's (I)), which the meet does not need.
+    - (e) The call's evidence through FormPlaces: a formation has no candidate pattern to adapt at, and it records the root's conflict, so a
+      call's no-meet would become a Language record instead of an inapplicable candidate (10.5.1 paragraph 2).
+    - (f) EvidencePlaces in Places.cs: it chooses between Places' walk and Positions' per-index child positions and reads ExpectedChild,
+      Positions' table, so Positions owns it.
+    - A second `out` on PositionKind (S's first form): COMPILER_ARCHITECTURE :214 allows one per member. B1 threads `typed` by `ref`; no
+      bag struct and no second member.
+  - **Open (not this unit's):** g41r3-rpv (V, rejected on dev and every head) is PLAN G814-L's witness (F's I2D2-59 item 3).
 
 ## Tatara (adopted 2026-11-19)
 

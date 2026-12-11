@@ -107,8 +107,8 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6, 15.6.1 (R7-O2 A4-L; its implementation review's C1): one `let` of a Tuple of n `View<T>{r_i}` slots, each fit to its own
     // x_i, with the local clauses `origin r_{i+1}.source outlives r_i.source` written in reverse order, so each slot's upper bounds name
     // the next slot: r_i is x_i and every later x. Each size is valid. The chain has no outlives cycle: each slot is its own variable,
-    // its bounds read once by OutlivesCycles and once by its UpperBound (CandidateSteps 2n, G1504 design.md r2.8's C4). AssertLinearChain
-    // asserts it at n = 16 to 128.
+    // its bounds read once by OutlivesCycles and once by its UpperBounds (CandidateSteps 2n, G1504 design.md r2.8's C4).
+    // AssertLinearChain asserts it at n = 16 to 128.
     [Fact]
     public void ALetsChainOfOmittedSlotsGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], static n => LetChain(ChainView, "View<T>", "View<T>", "source", n, string.Empty));
@@ -125,7 +125,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6, chapter 15 :445 (G1502's ring, a4l-c1 S1; G1504 design.md r2.8's C4): the chain row closed into a ring by
     // `origin r0.source outlives r{n-1}.source`, so the n slots are one outlives cycle, one covariant variable V, the meet of every
     // x_i.source: each fit holds and each clause is V outlives V. Each size is valid. The ring is read once by OutlivesCycles and once by
-    // V's UpperBound over its n members (CandidateSteps 2n; a walk per read-through atom was cubic). AssertLinearChain asserts it at
+    // V's UpperBounds over its n members (CandidateSteps 2n; a walk per read-through atom was cubic). AssertLinearChain asserts it at
     // n = 16 to 128.
     [Fact]
     public void ALetsRingOfOmittedSlotsGrowsLinearly()
@@ -134,10 +134,40 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6, chapter 15 :445 (LR-cyc's l9-chain): a `var a` over `p: ref/i32 during static` and n - 1 contravariant slots, each
     // fit to the one before it, a fit to the last: a -> x1.s -> ... -> x{n-1}.s -> a is one outlives cycle, one invariant variable of n
     // members whose covariant candidate is `static`, so keep(z1) holds. Each size is valid. The ring is read once by OutlivesCycles and once
-    // by its UpperBound (CandidateSteps 2n). AssertLinearChain asserts it at n = 16 to 128.
+    // by its UpperBounds (CandidateSteps 2n). AssertLinearChain asserts it at n = 16 to 128.
     [Fact]
     public void AVarRingThroughContravariantSlotsGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], VarRing);
+
+    // PLAN G1904 (RS-F1a; SPEC 15.3.6, 8.15.2): q3-v's cycle as a ring of n `var` regions, r_i over r_{i-1} and w's layer closing
+    // r0 over r{n-1} where s is ref, so the ring is one outlives variable only there; d reads r0 (near) or r{n-1} (far, F's N1: where s
+    // is owner every member is read in turn), or w closes the ring where t is ref and w1 closes {r0, r1} where s is ref (partial, the
+    // owner's O-715 point 1: one cycle over all cases, only {r0, r1} where s alone is ref), d reading r{n-1}, or the far ring on a reading
+    // cycle (pass, F's N7: k.s reads r{n-1} through e1, so RegionValue's reading-cycle pass reads each member at the owner-case request).
+    // Each size is valid. A request partitions each case once (CaseMembers) and reads each case variable once per joined Condition
+    // (UpperEntries), and a reading-cycle pass reads each variable's members in one UpperBounds read (each case variable's meet once), so
+    // the candidate steps, term walks and insertions grow linearly with n = 16 to 128 (asserted; the steps and time are printed).
+    [Theory]
+    [InlineData("near")]
+    [InlineData("far")]
+    [InlineData("partial")]
+    [InlineData("pass")]
+    public void ARingClosedInSomeCasesIsReadLinearly(string form)
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var c = Carried(CaseRing(n, form));
+            var metrics = CarriedMetrics(c);
+            return (Slots: n, Walks: (long)c.Binding.TermWalkWork, Steps: metrics.CandidateSteps, metrics.Insertions, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"case ring {form} {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.Walks).ToArray(), rows.Select(static x => x.Steps).ToArray(), rows.Select(static x => x.Insertions).ToArray() })
+        {
+            Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+        }
+    }
 
     // PLAN G492-a (ii), the owner's O-426 (a): a diamond chain of 40 `var` definitions (x{i} and y{i} each bounded by x{i-1} and y{i-1},
     // so each solved value is a meet of the two regions one level up) read through a Closure: A5's split of a failed source (df, invalid:
@@ -1030,6 +1060,29 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(clauses).Append("public func main() => ()\n").ToString();
+    }
+
+    // ARingClosedInSomeCasesIsReadLinearly's program at n: r0 over y, r_i over p and r_{i-1}, w's layer (under t for the partial form,
+    // whose w1 closes {r0, r1} under s), and d reading r0 (near) or r{n-1}; the pass form adds e1, r{n-1} over the contravariant k.s
+    // whose lower bound is y.
+    private static string CaseRing(int n, string form)
+    {
+        var (partial, pass, reader) = (form == "partial", form == "pass", form == "near" ? 0 : n - 1);
+        var source = new StringBuilder(pass ? "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" : string.Empty);
+        source.Append(partial ? "func f<s/T, t/U>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n" : "func f<s/T>(x: ref/i32, p: ref/i32, y: ref/i32" + (pass ? ", g: (ref/i32 during y) -> i32" : string.Empty) + ") -> i32\n    s is owner or ref\n");
+        source.Append("    origin x outlives p\n    origin x outlives y\n    var r0: ref/i32 = y\n");
+        for (var i = 1; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var r{i}: ref/i32 = p\n    r{i} = r{i - 1}\n");
+        }
+
+        source.Append(partial ? "    let w1: Option<s/(ref/i32 during r1) during r0> = .None\n" : string.Empty);
+        if (pass)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    let h0 = C.init(g@move)\n    var kk: C{{k}} = h0@move\n    let e1: Option<ref/(ref/i32 during k.s) during r{n - 1}> = .None\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let w: Option<{(partial ? 't' : 's')}/(ref/i32 during r{n - 1}) during r0> = .None\n    let d = func [r{reader}@move] (z: ref/i32 during x) -> ref/i32 during r{reader} => z\n    return 0\npublic func main() => ()\n").ToString();
     }
 
     // l9-chain's program at n: `var a` and the n - 1 slots x{i}.s of its outlives cycle, then keep(z1).

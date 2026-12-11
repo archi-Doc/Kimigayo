@@ -164,6 +164,46 @@ public sealed partial class MirOriginsTest
 
     private const string EnclosingFunctionType = "    var h: () -> Option<ref/(ref/i32 during q) during r> = func () => Option.None\n    let o = h()\n    return 0\n";
 
+    // Q3's rows (PLAN G1904, RS-F1a): b over y, a over p, `a = b`, and w's layer closing the cycle {a, b} where s is ref (Q3CycleS) or in
+    // every case (Q3CycleAll); d then reads b at a ceiling (Q3Ceiling, `x outlives b`) or a floor (Q3Floor, `b outlives x`).
+    private const string Q3Head = "func f<s/T>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n";
+
+    private const string Q3CycleS = "    var b: ref/i32 = y\n    var a: ref/i32 = p\n    a = b\n    let w: Option<s/(ref/i32 during a) during b> = .None\n";
+
+    private const string Q3CycleAll = "    var b: ref/i32 = y\n    var a: ref/i32 = p\n    a = b\n    let w: Option<ref/(ref/i32 during a) during b> = .None\n";
+
+    private const string Q3CycleR = "    var b: ref/i32 = y\n    var a: ref/i32 = p\n    b = a\n    let w: Option<s/(ref/i32 during b) during a> = .None\n";
+
+    private const string Q3Ceiling = "    let d = func [b@move] (z: ref/i32 during x) -> ref/i32 during b => z\n    return 0\n";
+
+    private const string Q3Floor = "    let d = func [b@move] () -> ref/i32 during x => b\n    return 0\n";
+
+    private const string Q3Struct = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
+
+    private const string Q3LoHead = Q3Struct + "func f<s/T>(t0: ref/i32, hr: C, hq: C) -> i32\n    s is owner or ref\n    origin hq.s outlives hr.s\n";
+
+    // b over y and k.s (e1, every case); k.s, a contravariant row whose lower bound is g's region, reads b: a reading cycle in every case.
+    private const string Q3ContraNoCycle = "    var b: ref/i32 = y\n    let h0 = C.init(g@move)\n    var kk: C{k} = h0@move\n    let e1: Option<ref/(ref/i32 during k.s) during b> = .None\n";
+
+    // Q3ContraNoCycle with k.s over b where s is ref (e2): an outlives cycle only there.
+    private const string Q3Contra = Q3ContraNoCycle + "    let e2: Option<s/(ref/i32 during b) during k.s> = .None\n";
+
+    // The owner's O-715 point 1: a over p and b, b over y, c over q and a; w1 bounds b by a where s is ref, w2 by c where t is ref.
+    private const string Q3Ring = "    var a: ref/i32 = p\n    var b: ref/i32 = y\n    var c: ref/i32 = q\n    a = b\n    c = a\n    let w1: Option<s/(ref/i32 during a) during b> = .None\n    let w2: Option<t/(ref/i32 during c) during b> = .None\n";
+
+    private const string Q3RingHead = "func f<s/T, t/U>(x: ref/i32, p: ref/i32, y: ref/i32, q: ref/i32, h: Option<t/(ref/i32 during q) during x>";
+
+    // The owner's O-715 point 2: a's only upper bound is t's region q, which mk's pair slot bounds by p only where s is ref.
+    private const string Q3Open = "func mk<s2/U>(v: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc f<s/T>(x: ref/i32, y: ref/i32, x0: s/T during p) -> i32\n    s is owner or ref\n";
+
+    private const string Q3OpenBody = "    let t = mk<s/T>(.Some(x0@move))\n    var b: ref/i32 = y\n    var a: ref/i32 = t\n    b = a\n    let w: Option<s/(ref/i32 during b) during a> = .None\n";
+
+    // The owner's O-715 point 2 with no upper bound: b over y and k.s (e1, every case), k.s a covariant slot of a `.None` local, so no
+    // upper bound in any case.
+    private const string Q3NoBound = "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin y outlives x\n    var b: ref/i32 = y\n    var kk: Option<C{k}> = .None\n    let e1: Option<ref/(ref/i32 during k.s) during b> = .None\n";
+
+    private const string Q3LoBody = "    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    let e1: Option<ref/(ref/i32 during x.s) during y.s> = .None\n    let e2: Option<s/(ref/i32 during y.s) during x.s> = .None\n    let d = func [xk@move] () -> i32\n        let e4: Option<ref/(ref/i32 during x.s) during t0> = .None\n        return 0\n    return 0\n";
+
     // SPEC 15.6.5: a chain or edge between fixed Origins that the premises do not derive is Unknown at its last edge's site, Reason (fixed
     // source, fixed target): r7-inv's fit (one direction of its `==`; R7-M113, R7-O2 A4-L's Q-B), a chain through a local region (the j-f chain), a meet at the
     // longer end split per operand (bc801917a239), two well-formedness rows of one call (e3312717bde0), a Phantom slot's `==` failing both
@@ -320,6 +360,49 @@ public sealed partial class MirOriginsTest
     public void AReadingCycleUnderAPairBinderIsJudgedInEachCase(string source, params string[] expected)
         => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
 
+    // PLAN G1904 (RS-F1a, Q3; SPEC 15.3.6, 8.15.2): two regions are one variable in a case only where they lie on one outlives cycle of
+    // that case's edges; a member off the cycle there is read in turn where its bound holds. Where s is owner, {a, b} is no
+    // cycle, so b = y and `x outlives b` needs `x outlives y`: q3-i and q3-2b-i (d's well-formedness under t) were accepted through the
+    // joined cycle's `p and y` (fail-first, Q3's class 1), with their V twins (`origin x outlives y`). A cycle in every case keeps the
+    // joined reading (q3-every-v; q3f-every-i keeps `requires p outlives x`, q3f-every-v), and so do the floors (q3f-i keeps
+    // `requires p outlives x`, q3f-v). q3f-case-v (V: `p outlives x` from h's Type where s is ref) was rejected through the joined cycle.
+    // The reversed orientation reads a in turn at the case (q3r-v: b = `y and p` where s is owner; q3r-i), and so does a contravariant
+    // fellow (q3c2-fix-v). The owner's O-715 point 1, a cycle {a, b, c} whose {a, b} alone closes where only s is ref (pc-v, which the
+    // joined cycle rejected; pc-i: b = `p and y` there); point 2, a fellow with no fixed upper bound stays in b's value (nub-i, nub-v),
+    // a covariant fellow with no upper bound in the open case drops out of it as on dev (p2a-none-i (I) stays accepted), and a
+    // contravariant fellow is read through its upper bounds as on dev, not its candidate: cv-i (I) stays accepted and cv-v (V)
+    // rejected, dev's cells, each a class 1 until RS-4a (PLAN G1929, the owner's O-717 (a)); without the cycle, dev's reading-cycle path
+    // gives SPEC's cells (p2a-none-nocyc-i, cv-nocyc-i, cv-nocyc-v). Lower rows keep the joined membership (q3lo-i, q3lo-v: rejected for C2 and PLAN G1777). Twins
+    // `artifacts/units/rs-f1a/twins/` and `region-solution/review-r7-probes/`, without their LABEL line.
+    [Theory]
+    [InlineData(Q3Head + "    origin x outlives p\n" + Q3CycleS + Q3Ceiling, "UnprovenOriginRelation_Kd 8:72")] // q3-i: I
+    [InlineData(Q3Head + "    origin x outlives p\n    origin x outlives y\n" + Q3CycleS + Q3Ceiling, "")] // q3-v: V
+    [InlineData("func f<s/T, t/U>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin x outlives p\n" + Q3CycleS + "    let d = func [b@move] () -> i32\n        let e: Option<t/(ref/i32 during x) during b> = .None\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd 10:23")] // q3-2b-i: I
+    [InlineData("func f<s/T, t/U>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin x outlives p\n    origin x outlives y\n" + Q3CycleS + "    let d = func [b@move] () -> i32\n        let e: Option<t/(ref/i32 during x) during b> = .None\n        return 0\n    return 0\n", "")] // q3-2b-v: V
+    [InlineData(Q3Head + "    origin x outlives p\n" + Q3CycleAll + Q3Ceiling, "")] // q3-every-v: V
+    [InlineData(Q3Head + "    origin y outlives x\n" + Q3CycleS + Q3Floor, "UnprovenOriginRelation_Kd 8:53")] // q3f-i: I
+    [InlineData(Q3Head + "    origin y outlives x\n    origin p outlives x\n" + Q3CycleS + Q3Floor, "")] // q3f-v: V
+    [InlineData(Q3Head + "    origin y outlives x\n" + Q3CycleAll + Q3Floor, "UnprovenOriginRelation_Kd 8:53")] // q3f-every-i: I
+    [InlineData(Q3Head + "    origin y outlives x\n    origin p outlives x\n" + Q3CycleAll + Q3Floor, "")] // q3f-every-v: V
+    [InlineData("func f<s/T>(x: ref/i32, p: ref/i32, y: ref/i32, h: Option<s/(ref/i32 during p) during x>) -> i32\n    s is owner or ref\n    origin y outlives x\n" + Q3CycleS + Q3Floor, "")] // q3f-case-v: V
+    [InlineData(Q3Head + "    origin x outlives p\n" + Q3CycleR + Q3Ceiling, "")] // q3r-v: V
+    [InlineData(Q3Head + Q3CycleR + Q3Ceiling, "UnprovenOriginRelation_Kd 7:72")] // q3r-i: I
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, g: (ref/i32 during y) -> i32) -> i32\n    s is owner or ref\n    origin x outlives y\n" + Q3Contra + Q3Ceiling, "")] // q3c2-fix-v: V
+    [InlineData(Q3RingHead + ") -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n    origin p outlives x\n" + Q3Ring + Q3Floor, "")] // pc-v: V
+    [InlineData(Q3RingHead + ", hp: Option<t/(ref/i32 during p) during x>) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n" + Q3Ring + Q3Floor, "UnprovenOriginRelation_Kd 12:53 | UnprovenOriginRelation_Kd 12:53")] // pc-i: I; the second record (`q outlives x`) is A5's split of value(0), as on dev (PLAN G1935)
+    [InlineData(Q3Open + "    origin y outlives x\n    origin p outlives x\n" + Q3OpenBody + Q3Floor, "UnprovenOriginRelation_Kd 13:53")] // nub-i: I
+    [InlineData(Q3Open + "    origin x outlives y\n" + Q3OpenBody + Q3Ceiling, "")] // nub-v: V
+    [InlineData(Q3NoBound + "    let w: Option<s/(ref/i32 during b) during k.s> = .None\n" + Q3Floor, "")] // p2a-none-i: I, accepted as on dev (k.s, with no upper bound where s is owner, drops out of b's value): a class 1 until RS-4a (PLAN G1929)
+    [InlineData(Q3NoBound + Q3Floor, "UnprovenOriginRelation_Kd 10:53")] // p2a-none-nocyc-i: I
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin y outlives x\n    origin y outlives l\n" + Q3Contra + Q3Floor, "")] // cv-i: I, accepted as on dev (the candidate l is not read): a class 1 until RS-4a (PLAN G1929)
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin y outlives x\n    origin y outlives l\n" + Q3ContraNoCycle + Q3Floor, "UnprovenOriginRelation_Kd 12:53")] // cv-nocyc-i: I
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, u: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32, h: Option<s/(ref/i32 during x) during u>) -> i32\n    s is owner or ref\n    origin u outlives l\n    origin y outlives l\n    origin x outlives l\n" + Q3Contra + "    let e3: Option<ref/(ref/i32 during u) during k.s> = .None\n" + Q3Ceiling, "UnprovenOriginRelation_Kd 15:72")] // cv-v: V, rejected as on dev (u, not l) until RS-4a and RS-6's carried walk (PLAN G1929)
+    [InlineData(Q3Struct + "func f<s/T>(x: ref/i32, y: ref/i32, u: ref/i32, l: ref/i32, g: (ref/i32 during l) -> i32) -> i32\n    s is owner or ref\n    origin u outlives l\n    origin y outlives l\n    origin x outlives l\n" + Q3ContraNoCycle + "    let e3: Option<ref/(ref/i32 during u) during k.s> = .None\n" + Q3Ceiling, "")] // cv-nocyc-v: V
+    [InlineData(Q3LoHead + Q3LoBody, "UnprovenOriginRelation_Kd 12:24")] // q3lo-i: I
+    [InlineData(Q3LoHead + "    origin hq.s outlives t0\n" + Q3LoBody, "UnprovenOriginRelation_Kd 13:24")] // q3lo-v: V, rejected for C2 and G1777 (RS-5, RS-4b)
+    public void AnOutlivesCycleIsOneVariableOnlyInTheCasesWithItsEdges(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+
     // PLAN G1667 with G1584's per-case contract (SPEC 15.3.6, 15.6.1, 15.6.5): a contravariant carried region's lower bounds are read in
     // each case of a request (LowerEnds): its value exists under the borrows k only where every case containing k has a strongest lower
     // bound, and the request's every-case end outlives the region there (`every_k outlives r`). A region's lower bounds are its own body's
@@ -410,7 +493,12 @@ public sealed partial class MirOriginsTest
     // (128 borrow patterns) and req-sig are V, each an InvalidConstraint_Kd before; sig-i, sig-need, sig-local and let-limit keep their
     // UnprovenConstraint_Kd beside the limit (sig-* InvalidConstraint_Kd before). A slot over the binder is judged in its case's Type
     // (8.1.2): field-s-i and cond-i are I in the `ref` case (field-s-i at its Field too), field-s-v and cond-v V, and cond-prem I, as a
-    // premise of the `ref` case alone proves no Owned (15.2.3).
+    // premise of the `ref` case alone proves no Owned (15.2.3). A pattern that holds only through a resting end (P1's limit at `let b`,
+    // PLAN G1584) makes the judgment an Error carrying that limit unless another pattern is unproven (SPEC 23.1.2, DECISIONS Q13 rule W,
+    // the owner's O-708 (a)): rs-p1-own-v (V) and rs-p1-own-i and ol-neg-i (I, dependents) keep the limit alone; a meet's operand that
+    // does not rest (rs-p1-own-meet-i) and a later pattern's own failure (ol-order-i) keep their UnprovenConstraint_Kd. The cross-part
+    // guard: a sibling part's independent record stays through the conjunction join beside the resting part's Error (ol-part-i, I; its
+    // V twin tup-v keeps the limit alone; G1928, DECISIONS R7-M286).
     [Theory]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(p: ref/i32 during static, q: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives static\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    need(z)\n    return 0\n", "UnprovenConstraint_Kd 12:5")] // diag-i: I: where s is owner x.s has no candidate, so `x.s outlives static` is unproven
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f<s/T>(p: ref/i32 during static, q: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives static\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    let d = func [z] () -> () => need(z)\n    return 0\n", "UnprovenConstraint_Kd 12:34")] // adv-clo-owned: I: in d's body, as diag-i
@@ -441,6 +529,13 @@ public sealed partial class MirOriginsTest
     [InlineData("struct Keep<E>\n    E is Owned\nfunc f<s/T>(p: ref/i32) -> i32\n    s is owner or ref\n    let k: Option<Keep<s/i32 during p>> = .None\n    return 0\n", "UnprovenConstraint_Kd 5:19")] // cond-i: I: in the `ref` case p is in OwnedOrigins and unproven
     [InlineData("struct Keep<E>\n    E is Owned\nfunc f<s/T>(p: ref/i32) -> i32\n    s is owner or ref\n    let k: Option<Keep<s/i32 during static>> = .None\n    return 0\n", "")] // cond-v: V: `i32` or `ref/i32 during static` in each case
     [InlineData("struct Keep<E>\n    E is Owned\nstruct Box<E>\n    public var item: E\nfunc f<s/T>(b: ref/Box<s/T during a> during static) -> i32\n    s is owner or ref\n    let k: Option<Keep<s/i32 during a>> = .None\n    return 0\n", "UnprovenConstraint_Kd 7:19")] // cond-prem: I: `a outlives static` holds in the `ref` case only, from b's Type, a premise no Owned proof reads
+    [InlineData(LetCallback + "func need<T>(t: T) -> ()\n    T is Owned\n" + "func k<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32, q: ref/i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    origin t outlives static\n    origin q outlives static\n    let f = func [h1@move, w@move] ()\n        let b: (C<s/T>{x}, (s/T during x.r) -> i32) = (h1@move, w@move)\n        let e: Option<s/(ref/i32 during q) during x.r> = .None\n        need(e@move)\n        return 0\n    return 0\n", "Unsupported_Kd 13:9")] // rs-p1-own-v: V: x.r is t, which outlives static, where e's outer Origin is in OwnedOrigins; P1's limit at `let b` alone, no UnprovenConstraint_Kd at need (the O-708 (a) leaf)
+    [InlineData(LetCallback + "func need<T>(t: T) -> ()\n    T is Owned\n" + "func k<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    let f = func [h1@move, w@move] ()\n        let b: (C<s/T>{x}, (s/T during x.r) -> i32) = (h1@move, w@move)\n        let e: Option<ref/i32 during x.r> = .None\n        need(e@move)\n        return 0\n    return 0\n", "Unsupported_Kd 11:9")] // rs-p1-own-i: I: need reads x.r's value, which rests on the limit: its UnprovenConstraint_Kd is a dependent (Q13 rule W)
+    [InlineData(LetCallback + "func need<T>(t: T) -> ()\n    T is Owned\n" + "func k<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32, h: ref/i32 during a) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    origin t outlives static\n    let f = func [h1@move, w@move] ()\n        let b: (C<s/T>{x}, (s/T during x.r) -> i32) = (h1@move, w@move)\n        let e: Option<ref/i32 during (x.r and a)> = .None\n        need(e@move)\n        return 0\n    return 0\n", "Unsupported_Kd 12:9 | UnprovenConstraint_Kd 14:9")] // rs-p1-own-meet-i: I: the conjunct `a outlives static` reads no resting input and fails on its own (HoldsResting's split)
+    [InlineData(LetCallback + "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\n" + "func k<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32, h2: D, m: s/T during a2) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    origin t outlives static\n    origin h2.s outlives static\n    let f = func [h1@move, w@move, h2@move, m@move] ()\n        var c: (D{y}, s/T during y.s) = (h2@move, m@move)\n        let b: (C<s/T>{x}, (s/T during x.r) -> i32) = (h1@move, w@move)\n        let e: Option<ref/i32 during (x.r and y.s)> = .None\n        need(e@move)\n        return 0\n    return 0\n", "Unsupported_Kd 17:9 | UnprovenConstraint_Kd 19:9")] // ol-order-i: I: the owner case, read first, holds by x.r's rest (y.s = h2.s); where s is ref y.s = (h2.s and a2) fails on its own, so the record stays whatever the order
+    [InlineData(LetCallback + "func need<T>(t: T) -> ()\n    T is Owned\n" + "func k<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32, q: ref/i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    let f = func [h1@move, w@move] ()\n        let b: (C<s/T>{x}, (s/T during x.r) -> i32) = (h1@move, w@move)\n        let e: Option<(ref/i32 during x.r, ref/i32 during q)> = .None\n        need(e@move)\n        return 0\n    return 0\n", "Unsupported_Kd 11:9 | UnprovenConstraint_Kd 13:9")] // ol-part-i: I: `q outlives static` is unproven in every pattern and reads no resting input; the x.r part's rest does not hide it
+    [InlineData(LetCallback + "func need<T>(t: T) -> ()\n    T is Owned\n" + "func k<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32, q: ref/i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    origin q outlives static\n    let f = func [h1@move, w@move] ()\n        let b: (C<s/T>{x}, (s/T during x.r) -> i32) = (h1@move, w@move)\n        let e: Option<(ref/i32 during x.r, ref/i32 during q)> = .None\n        need(e@move)\n        return 0\n    return 0\n", "Unsupported_Kd 12:9")] // tup-v: V but for P1's limit: ol-part-i with `origin q outlives static`, so only the resting x.r part remains and the limit is its one record
+    [InlineData(LetCallback + "func notOwned<T>(t: T) -> ()\n    T is not Owned\n" + "func k<s/T>(t: ref/i32, h1: C<s/T>, w: (s/T during t) -> i32) -> i32\n    s is owner or ref\n    origin t outlives h1.r\n    let f = func [h1@move, w@move] ()\n        let b: (C<s/T>{x}, (s/T during x.r) -> i32) = (h1@move, w@move)\n        let e: Option<ref/i32 during x.r> = .None\n        notOwned(e@move)\n        return 0\n    return 0\n", "Unsupported_Kd 11:9")] // ol-neg-i: I: the resting Owned judgment is an Error carrying the limit, so `T is not Owned` rests on it too (Proven would refute it)
     public void AnOwnedJudgmentIsProvenInEachBorrowPattern(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
