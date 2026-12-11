@@ -30928,8 +30928,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Left to e2 (I2D2-66 item 5).** Binding.Places.cs :26's comment still names `IsWholeEvidence`; whichever of e2 and f lands second
     fixes it.
 
-- **DECISIONS R7-M290** *A `let` row reading its upper bounds is published at its own cases' value or the located limit (PLAN G1882;
-  G1801 (7))* (Middle; Major, class 1 under rev 69; r5-case-g c4, design `artifacts/units/r5-case-g/design.md` r1.1, r1.2 and r1.3;
+- **R7-M290 A `let` row reading its upper bounds is published at its own cases' value or the located limit** (PLAN G1882;
+  G1801 (7)) (Middle; Major, class 1 under rev 69; r5-case-g c4, design `artifacts/units/r5-case-g/design.md` r1.1, r1.2 and r1.3;
   M's rulings 4 and 8-11; the owner's O-708 (a), 2026-12-11 18:5x 「r5-case-g c4（O-708） a」). SPEC 8.15.2, 15.3.5, 15.3.6, 15.4.4,
   15.6.1, 15.6.5, 23.1.2. Amends G1584 P1.
   - **Rule.**
