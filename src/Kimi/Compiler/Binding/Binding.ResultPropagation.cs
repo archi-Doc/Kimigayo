@@ -607,11 +607,10 @@ public sealed partial class Binding
     // (Conflict, Dependent) or formed nothing: a waited source bound already keeps its Type, one holding a literal takes its defaults,
     // one holding a part that awaits its call is bound alone, and one holding a join that waited (HoldsWaitedResult) is bound so that
     // the join honours its outcome (DecideWaiting); under a failed join, a source holding none of them rests on the join's record or
-    // cause (BindWithoutType). A waited source over a failed core
-    // (its root's take's among them) rests on it at any Type (RestOnFailedCore). The first misfit is returned. A typed position inside the
-    // sources at
-    // a borrowed element is the sources' own (SPEC 3.6, 14.2.1; PLAN G924 R8): each source adapts its part there, and a value join at
-    // `ref/U` is decided at U by its expected Type (Materialization).
+    // cause (BindWithoutType). A waited source over a failed core (its root's take's among them) rests on it at any Type
+    // (RestOnFailedCore). The first misfit is returned. A typed position inside the sources at a borrowed element is the sources' own
+    // (SPEC 3.6, 14.2.1; PLAN G924 R8): each source adapts its part there, and a value join at `ref/U` is decided at U by its expected
+    // Type (Materialization).
     private BoundType? BindWaitedSources(Koto node, ResultContext context, BoundType? type)
     {
         BoundType? failed = null;
@@ -731,16 +730,15 @@ public sealed partial class Binding
         return failed;
     }
 
-    // SPEC 14.9.2 step 3, 23.1.2 (DECISIONS BU-43): a waited part of a root that decided no Type, bound once: one that holds a join that
-    // waited (HoldsWaitedResult) is bound so that the join honours its outcome (DecideWaiting), and one holding a literal (Literal: it
-    // takes its defaults) or a part that awaits its call (Call: a call, anonymous function or Case, bound alone) is bound with no Type,
-    // its own checks reading no input of its root (SPEC 23.1.2: each independent failure is reported); every other part that still waits
-    // (Deferred), awaiting only the Type the others supply (Never: Never parts, empty literals) or holding parts bound since, is bound
-    // with no Type where its root formed nothing (`failure` null), else rests on `failure`, its root's record or cause
-    // (CompleteDependent). A held join that still waits rests on `failure`, its failed root's record
-    // or cause, before it is bound (SPEC 23.1.2: the root judged its places; the join is never its whole's root), so binding it honours
-    // that outcome (DecideWaiting). Returns whether it was bound, with the Type it took; false for a part neither held nor waiting, or
-    // one that rests.
+    // SPEC 14.9.2 step 3, 23.1.2 (DECISIONS BU-43, R7-M292): a waited part of a root that decided no Type, bound once: one that holds a
+    // join that waited (HoldsWaitedResult) is bound so that the join honours its outcome (DecideWaiting), and one holding a literal
+    // (Literal: it takes its defaults) or a part that awaits its call (Call: a call, anonymous function, Case or Reference, bound alone)
+    // is bound with no Type, its own checks reading no input of its root (SPEC 23.1.2: each independent failure is reported); every other
+    // part that still waits (Deferred), awaiting only the Type the others supply (Never: Never parts, empty literals) or holding parts
+    // bound since, is bound with no Type where its root formed nothing (`failure` null), else rests on `failure`, its root's record or
+    // cause (CompleteDependent). A held join that still waits rests on `failure`, its failed root's record or cause, before it is bound
+    // (SPEC 23.1.2: the root judged its places; the join is never its whole's root), so binding it honours that outcome (DecideWaiting).
+    // Returns whether it was bound, with the Type it took; false for a part neither held nor waiting, or one that rests.
     private bool BindWithoutType(Koto part, Koto? failure, out BoundType? type)
     {
         type = null;
