@@ -22,8 +22,8 @@ public sealed partial class Binding
     // - Contract: CompleteOrigins, where it fills an omitted argument, and CompletePendingOrigins, where it replaces a pending slot, add
     //   the argument's ordinal at the node; RequirementAt, the evaluation, reads a node's ordinals as the Unbound atom no premise names
     //   (C4), so a completed `static` is told from a written one without a second atom for `static` (a second Type).
-    // - Invariants: written only by those two, read only by the evaluation at ValidateOriginRequirements' Type nodes; a pass family,
-    //   so a row of an earlier pass reads none.
+    // - Invariants: written only by those two; read only by the evaluation (RequirementAt), at the node's own later completions
+    //   (CompleteOrigins) and at ValidateOriginRequirements' Type nodes; a pass family, so a row of an earlier pass reads none.
     private readonly CompletedArgumentRows completedArguments;
 
     private readonly List<BoundOrigin> rowNames = new(); // MapRows' Origins its cut row names, a kept scratch, empty between calls.
@@ -839,7 +839,7 @@ public sealed partial class Binding
                         // The readers' ladder past a decided failure (B1 §1.3): a row resting on a failed input's record adds none (SPEC
                         // 23.1.2); a row with no decided value (the cut) is the located Unsupported_Kd below, where no slot's decided rows
                         // fail (Q3 (A)).
-                        open |= range.Rest is null && range.Open;
+                        open |= range.Limited;
                         continue;
                     }
 
@@ -906,8 +906,9 @@ public sealed partial class Binding
     // declaration's own scope with no instance, the use measured that of `static` (RowUse), by the readers' ladder at the row's site: a
     // decided `uniq` is the row's record (RecordFixedRow); else, where no row failed, a row with no decided value and no rest (the cut) is
     // the located Unsupported_Kd at its site (Q3 (A)). A row's fixed Origin is an argument of its associated declaration (FixedArgument);
-    // a `static` in a subject is that Type's own slot argument, judged at its node below. A function's or accessor's rows are its
-    // FunctionItem schema's, read where that Type is judged (D-e).
+    // a `static` in a subject is that Type's own slot argument, judged at its node below. A function's or accessor's slot-held rows are
+    // its FunctionItem schema's, read where that Type is judged (D-e); its fixed rows are held by no slot and have no reader yet (fam-w's
+    // class, PLAN G<g1466p2-w>).
     private void ValidateFixedRows(DeclarationSchema schema)
     {
         var (failed, open) = (false, (Koto?)null);
@@ -926,7 +927,7 @@ public sealed partial class Binding
                 failed = true;
                 this.RecordFixedRow(site, projection!, ordinal);
             }
-            else if (range.Rest is null && range.Open)
+            else if (range.Limited)
             {
                 open ??= site;
             }

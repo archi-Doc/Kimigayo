@@ -255,7 +255,7 @@ public sealed partial class Binding
         // final class (FamilyRoot: an application whose family's class is not One is of no class, Applied). A class still waiting for its
         // Origin declarations is provisional (One) before the Final pass; in it, the error RecordIdentityPremiseError records as
         // Unsupported, which no program reaches (F's D-b): an InternalInvariant.
-        internal byte OmitState(BoundType type, bool final)
+        internal byte OmitState(BoundType type)
         {
             var own = State(this.ClassOf(type));
             return own != One ? own : State(this.FamilyRoot(type));
@@ -263,7 +263,7 @@ public sealed partial class Binding
             byte State(int root)
                 => root < 0 || this.state[root] == One ? One
                     : !this.incompleteClass[root] ? this.state[root]
-                    : final ? throw new InvalidOperationException("ClassOmits read an identity error class still waiting in the Final pass (InternalInvariant; G1466 part 2 N2).")
+                    : binding.capabilityMode == BindingMode.Final ? throw new InvalidOperationException("ClassOmits read an identity error class still waiting in the Final pass (InternalInvariant; G1466 part 2 N2).")
                     : One;
         }
 

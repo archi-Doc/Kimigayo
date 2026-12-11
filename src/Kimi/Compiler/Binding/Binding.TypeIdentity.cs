@@ -145,7 +145,7 @@ public sealed partial class Binding
     {
         var classes = !HasTypeIdentity(scope) ? null
             : this.ClassesOf(scope, [projection], out _) ?? throw new InvalidOperationException("ClassOmits read a table its own build re-entered (InternalInvariant; G1466 part 2 N3).");
-        state = classes?.OmitState(projection, this.capabilityMode == BindingMode.Final) ?? IdentityClasses.One;
+        state = classes?.OmitState(projection) ?? IdentityClasses.One;
         if (state != IdentityClasses.One)
         {
             return false;

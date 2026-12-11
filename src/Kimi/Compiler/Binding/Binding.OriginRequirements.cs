@@ -743,7 +743,12 @@ public sealed partial class Binding
     /// <param name="Strongest">The strongest: `uniq` is exclusive in some case.</param>
     /// <param name="Rest">A failed input's record some row rests on (SPEC 23.1.2), or null.</param>
     /// <param name="Open">Whether a row has no decided value (the cut), so the reader's site takes the located Unsupported_Kd.</param>
-    internal readonly record struct SlotRange(LoanRequirement Weakest, LoanRequirement Strongest, Koto? Rest, bool Open);
+    internal readonly record struct SlotRange(LoanRequirement Weakest, LoanRequirement Strongest, Koto? Rest, bool Open)
+    {
+        /// <summary>Gets a value indicating whether the readers' ladder's third step holds (B1 §1.3): a row with no decided value and no
+        /// rest (the cut), so the reader's site takes the located Unsupported_Kd.</summary>
+        internal bool Limited => this.Rest is null && this.Open;
+    }
 
     internal sealed class OriginRequirementWork(Koto owner, DeclarationSchema schema)
     {
