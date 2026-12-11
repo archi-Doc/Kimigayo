@@ -30984,6 +30984,75 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Open.** N1: SlotCases reads the slot by occurrence (R7-M265 Rule A), where an Owned judgment reads it by dependency (15.3.5,
     15.2.3). So a nested slot under a pair layer could keep `q` and stay a class 1. No witness exists (c4n1-nest-i is inconclusive);
     one gets its own PLAN row (r8 §11 rule 4).
+- **R7-M291 The per-case *limited* fact of a lower row's request (RS-F1b-0, PLAN G1904 Q3r; RegionSolution plan-r8 §RS-F1b-0).** (Middle; 2026-12-12; Major (a new representation), behaviour-preserving; `a12b73b81`, merged as `e1ed88b08`; design `artifacts/units/rs-f1b/design-p1.md` §1, §3.1, §3.5; rulings 1-5 `m-ruling.md`) `Binding.LimitedCases : byte { None, Above, At }` beside `RegionLimit` (Binding.LocalRegions): At, the request's own case k is limited; Above, only a case above k is; None, no enumerated case is. LowerEnds gives it beside the request's two ends (its value and `every`); VarCandidate, FixWaiting's per-member candidates (`waitingCandidates`), RegionValue and CandidateEntries carry it inside their existing results (no new collection, no per-request allocation; PLAN G1584 Nb: the oracle returns a bool, so the limit needs a typed fact). One carrier: the record and the Unbound image stay RegionLimit's (review r6 B3). **Readers:** Owned's StaticOrigin (At, through ReadValueIn); PositionValue's ValueAt, the oracle's ValueEdge, Equate's every-case edge and CarriedReading (any enumerated case); PublishWaiting's `let` member (P1, 15.4.4). The D1 readers (AddRegionMeet, MeetOperands, ResolveLocalResultOrigins' D1 arms) and CarriedWalk ignore it; so do the oracle's `Value` gate, which reads the all-borrows request (`RegionValue(origin, 0)`), never limited while a row's kind is case-free (design-p1 §1; RS-5 re-checks it when `Bounded` becomes per case), and SplitValue's call-fixed read, which has none (RegionValue's FixedBy.Call arm): they read dev's values, which the fact never changes; their case-blindness is RS-5's and RS-6's (PLAN G1923). **RegionLimit's contract:** the Binding judgment that reads a limited case records the limit, never the pass that computes the case; Binding's records are published before Analyze (Compilation.Pipeline.cs), so a Fail from A5 is never reported and the oracle never calls RegionLimit: RS-F1b c2 records an answer that only a limited case proves through A5's existing location-only row at the region's binder, and SolvedStatic's, a Binding judgment, through RegionLimit (M's ruling 7). **Temporary:** until RS-F1b, the five reader arms that would read a limited case throw an InternalInvariant (`LimitedRead`): Owned's (ReadValueIn) and PositionValue's (ValueAt), replaced by c1, which also marks the cases, and the oracle's three (ValueEdge, Equate's every-case edge, CarriedReading), replaced by c2. c1 (`a915f3120`) lands alone: it also reads the oracle's three as dev's (the fact ignored, as the D1 readers do), so no `LimitedRead` remains (M's ruling 8). Rejected: plan-r8's meet F at a limited k and "no value edges" (RS-F1b ruling 1 D1, D2; witnesses rf-cp-v, rc2-zp-v). SPEC 15.3.6, 15.4.4, 8.15.2, 23.1.2.
+  - **RS-F1b: the per-case reading-cycle partners, the limited fact's producer and its judgments (PLAN G1904 Q3r; SPEC 15.3.6 with D-1641,
+    8.15.2, 23.1.2)** (Middle; 2026-12-12; Major (an acceptance narrowing); c1 `a915f3120`, c2-0 `e37ed6e2e`, c2 `77adb6296`, cost `4e6ed169f` (F's C1, C2, N1, N3; ruling 11), c4 `7fd7b9c33` (F's C4, M2, M3; ruling 12 §1), c3 `83927c898` (F's C3; ruling 12 §2); design
+    `artifacts/units/rs-f1b/design-p1.md` §1, §3.2-§3.5, `design-c2rec.md`; rulings 1, 7, 8, 9, 12 `m-ruling.md`; `witness-c2.md`).
+    - **Rule (c1).** In each case b a lower row's request enumerates (its non-borrows and the Conditions of its reading-cycle set's read
+      edges), a waiting member of the reader's set is a partner only on the reader's reading cycle over b's read edges; otherwise b is
+      limited (LocalRegions.Limited beside RS-F1a's CaseMembers: Tarjan over the pass's open variables, each member's Targets where it
+      reads its lower bounds, else its Parents). One partition per (close, borrows), kept for the close's members and cleared at the
+      close's start and end (FixWaiting), each member reading its own variable's set there; a case's walk is keyed by its borrows joined
+      with the complement of the set's read-edge Conditions, so a case where every read edge is present reads the every-case partition
+      (design-p1 §1's fast path): linear in the set per close and case (F's C1; R7-M285's linear form). The fact changes no value (LowerEnds' ends are dev's). Owned
+      (StaticOrigin) does not judge a limited borrow pattern; where every other pattern holds it records RegionLimit at the region's binder
+      and rests on it; a failing pattern that is not limited keeps its own record. PositionValue's weakest case whose up-set request has a
+      limited case is Differs (ResolveAt's limit).
+    - **The oracle's λ (c2, design-p1 §3.4).** A limited request's value edges, Equate's every-case edge and carried entry are under one
+      condition bit λ outside the body's pair binders (bit 63; none with 64 binders, where each answer reading a limited case names it),
+      and a Close reads B|λ, dev's premises. An answer that holds under B|λ and not under B holds only by a limited case and names
+      (`Limits`) the limited regions whose λ edge reached a node the B closure did not, or whose λ entry held in the Close (each once, as
+      λ edges are the Open's; the `solved` memo keeps dev's bool, so a memo hit costs no more as paths grow: F's C2 (b)), less those whose
+      binder holds a recorded Binding failure (D6, UnboundCause's binder arm). Limits over-names within a Close (F's N2): the closure is
+      from the target, so a λ-only answer names every limited region newly reached there and every λ entry the Close held, not only
+      those on its own proof; exact with one limited region, as in every twin; with two, a second binder may get a limit on an
+      already-limited body. No program found reads a λ entry through the carried arm: a limited carried region is a closure node
+      (Equate) reached through its λ edge (F's C2 row, rc2-v's d over a diamond ladder, reads 3 regions at every size).
+    - **Order dependences in the pass (F's M1, beside N2).** In the pass SolvedStatic records its limit when asked, per borrow pattern
+      and per meet operand, and the retention query records per pair, before the judgment's or relation's outcome is known: (1) meet
+      operands (OperandsHold stops at the first false: `(x.r and o and q)` records the limit at o's binder beside q's
+      UnprovenConstraint_Kd, `(x.r and q and o)` does not); (2) borrow patterns (StaticOrigin asks a pattern only while the others hold,
+      in descending case order, so the pair binders' order decides whether a λ-only SolvedStatic records before another pattern fails);
+      (3) retention pairs (the retention arm records one pair's limit and a later pair can still Fail). Where another pattern, conjunct
+      or pair rejects the program, the location-only limit appears or not by binder, operand or pair order (Q13-counted; unwitnessed:
+      no program reaches SolvedStatic's λ-only arm or a multi-pair λ-only retention). It adds no Language record and moves no V program.
+      It is removed with PLAN G936's late solve, or by M1's channel form: SolvedStatic sets StaticOrigin's `limitedRead`, leaving one
+      recording arm.
+    - **The 64-binder arm (F's N5).** Closed by C3: the retention query reads `Limits` as Derives does, so λ = 0 and λ ≠ 0 answer
+      alike (Holds, each named region's limit recorded); `LimitOnly` is removed.
+    - **Record path (c2, design-c2rec §5).** A5 records RS-F1b's limit at the region's binder through its location-only row (one writer,
+      `Limit(site)`, extracted from NestedLimit by c2-0, and one loop over `Limits` (`Limits(oracle)`, F's N1) for `Derives` at Direct,
+      Unknown and Split and the retention query; `TyCtxt.RegionBinder`), resting on a
+      Binding failure there; the oracle publishes the limited regions (`Limits`) and records nothing; SolvedStatic, a Binding judgment at
+      Final, records through RegionLimit. The retention query (`MirOrigins.Outlives`) reads a pair derived only by a limited case as
+      Derives does (F's C3, ruling 12 §2): it holds, with the limit recorded into Judge's report (a pair is no row Judge judged), so the
+      records are dev's plus the limit and no independent record is lost (`Rests` would retain less and could drop a Loan conflict);
+      never Fails, never a silent Holds (the limit is its record). Witness: w-ret-mv2-i/-v, whose pair (y.s, t0) no Judge row derives.
+    - **After the pass (F's C4, ruling 12 §1; RefuseProof's rule).** RegionLimit records only while the pass produces its failures
+      (`producing`); after it (a lint, MIR, emission, the editor) it records nothing (Binding.Check's contract), and its Unbound image
+      rests as UnboundCause reads it: on the first failed part of the binder's Origin declaration where it has one, else on the binder's
+      record where the pass made one, else on nothing; a judgment reading an image that rests on nothing answers Unknown, as without
+      the analysis. It is decided there once for every caller: Owned's arm reads the image's rest (RestingPart) as its carried part, ahead
+      of a resting part (Error on it, or Unknown where the image rests on nothing); SolvedStatic answers false for a limit whose image
+      rests on nothing (no throw). Witnesses: 17.5.3's discard lint (w-ss-lint-v, w-own-lint-v) and the editor's Copy (w-ss-copy-v) ask
+      Copy, whose opt-in `when T is Owned` reaches StaticOrigin after the pass; c1-c2 failed `var yk` there with no record. No program
+      reached SolvedStatic's arm. Where the binder's local declares a failed clause, the image rests on that clause after the pass too:
+      w-ss-copy-cl-i (I by SPEC 15.3.3: w-ss-copy-v with a clause naming an invisible Origin under `var yk`) records only the clause
+      either way, and the editor's Copy of h answers Error resting on it, not Unknown (F's re-read §3, by reading; no record after the
+      pass). The ambiguity (an Unbound atom resting on a pending slot's failed part or on the located limit) is UnboundCause's, shared
+      with R7-M251's images, not this unit's.
+    - **D3's arm (F's C5).** PositionValue's Differs at a weakest case whose up-set request has a limited case (ValueAt's
+      `limitedRead`) is unwitnessed: no program found reads it (rc2-pv-v has no ValueAt read of y.s). It is kept: it guards against
+      publishing an unproven Origin as exact (design-p1 §3.5).
+    - **Rejected.** plan-r8's meet F at a limited k (rf-cp-v: a Language error on a valid program; D1); "no value edges" for a limited
+      region (rc2-zp-v: a Language error, rc2-zp-i stays accepted; D2); PositionValue taking a limited case as none (an unproven Origin
+      published as exact; D3); the limit wherever the B closure reached a limited region (it limits judgments that read no limited case);
+      a Language error at a limited case (revision 6's (a2); AGENTS Diagnostics, O-678 (A)); Binding publishing its records after Analyze
+      (breaks Binding.Check's published-state contract, the oracle's state-free invariant and R7-M269; design-c2rec (b)); the limit at the
+      failing chain's site (one form, several records; design-c2rec §2); the oracle calling RegionLimit (its Fail is never reported after
+      CountStates; ruling 3).
+    - **Removal.** RS-4b's per-case reading cycles (the limited fact, λ and Limited).
+
 
 ## Tatara (adopted 2026-11-19)
 
