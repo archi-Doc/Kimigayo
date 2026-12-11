@@ -607,7 +607,7 @@ public sealed partial class Binding
         // default's move of a prepared argument (SPEC 7.2.3) names no target and offers no transfer, since none is valid in a default.
         var judgment = (AcquisitionJudgment)(facts[1].Value >> 1);
         var single = false;
-        var found = facts.Length > 2 ? this.AcquisitionCases(place, (ulong)facts[2].Value, out single) : null;
+        var found = facts.Length > 2 ? this.CasesFound(place, (ulong)facts[2].Value, out single) : null;
         var prepared = code == DiagnosticCode.DefaultArgumentMove_Kd;
         node.ReportIn(
             store,

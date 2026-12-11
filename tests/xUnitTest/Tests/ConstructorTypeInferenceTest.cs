@@ -308,7 +308,8 @@ public class ConstructorTypeInferenceTest
     }
 
     // SPEC 10.8.1 (DECISIONS R7-M181): the fixed-binding query's outcome on each construction: completion, the Failures, the
-    // construction Types and the records (Code, Label, Note).
+    // construction Types and the records (Code, Label, Note). tw-g944-fb (PLAN G944, a named narrowing): the located limit at
+    // `Pick.init(` (complete, with no record, before G944).
     [Theory]
     [InlineData("struct Box<T>\n    public init(value: T) => ()\nlet n: i32 = 42\nlet box = Box.init(n)", true, "", "Box<i32>:25", "")]
     [InlineData("struct Box<T>\n    public init(value: T, extra: i32 = 0) => ()\nlet n: i32 = 42\nlet box = Box.init(n)", true, "", "Box<i32>:25", "")]
@@ -318,6 +319,7 @@ public class ConstructorTypeInferenceTest
     [InlineData("struct C<T>\n    public init(value: (T, i32), code: i32) => ()\n    public init(value: ref/(i64, T), name: string) => ()\nlet x: (i64, i32) = (1, 2)\nlet c = C.init(x, 0)", false, "UnprovenAcquisitionCorrelation", "", "UnprovenAcquisitionCorrelation_Kd|The required correlation for 'T' is not established across the corresponding candidates|The group contract is checked before applicability filtering; independent inputs and fixed bindings do not establish the required shared acquisition (SPEC 7.4)")]
     [InlineData(UnknownPremise + "Box.init(value@move)\n    return box.tag", true, "", "Box<U>:53", "")]
     [InlineData("struct V<T, S>\n    public let k: i32\n    public init(x: ref/i32, y: ref/T, s: ref/S)\n        self.k = 0\n    public init(x: ref/T, y: ref/T, s: ref/S)\n        S is Equatable\n        self.k = 1\nfunc g<U>(x: ref/(ref/i32 during w), y: ref/i32, u: ref/U) -> i32\n    let c = V.init(x, y, u)\n    return 0\nlet z = 0", false, "ConstructorSelectionChanged", "", "ConstructorSelectionChanged_Kd|Rechecking the original constructor group with V<i32, U> does not preserve the selected declaration|The original constructor group cannot be fully judged with the inferred construction Type fixed (SPEC 10.8)")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nstruct Pick<s2/U, t2/W, X>\n    s2 is owner or ref\n    t2 is owner or ref\n    public init(a: s2/U during q, b: t2/W during q, c: ref/i32 during q, m: ref/i32, n: ref/X) => ()\n    public init(a: s2/U during q, b: t2/W during q, c: ref/i32 during q, m: ref/X, n: ref/X, d: i32 = 0)\n        U is Eats<ref/i32 during q>\n        ()\n\nfunc k<s/T, t/V>(p: ref/i32 during e, x: s/T during l1, w: t/V during l2, y: ref/(s/i32 during l2) during e, mm: ref/(ref/i32 during u), nn: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref/i32 during e>\n    T is Eats<ref/i32 during (e and l2)>\n    T is Eats<ref/i32 during (e and l1 and l2)>\n    let r = Pick.init(x@move, w@move, p, mm, nn)\n    return 0\n", false, "Unsupported", "", "Unsupported_Kd||")]
     public void TheFixedBindingQueryKeepsTheseRecords(string source, bool complete, string failures, string constructions, string records)
     {
         var c = MinimalEmissionTest.Analyze(source);

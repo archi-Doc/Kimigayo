@@ -196,7 +196,7 @@ public sealed partial class Binding
     // (R > L > U > E), read where the trial left it and never proven again (AGENTS Diagnostics). None when the trial left no fact, as for
     // a candidate that failed before its Constraints were judged, or when the clause did not bind (its binding failure is its own record).
     private static ReferenceConstraintFailure? ClauseFailure(ClauseFact? fact, BindingSymbol? declaration)
-        => fact is { Constraint: { } constraint } clause ? new(clause.Clause, constraint, clause.Outcome, declaration, clause.Conformance) : null;
+        => fact is { Constraint: { } constraint } clause ? new(clause.Clause, constraint, clause.Outcome, declaration, clause.Conformance, clause.Cases) : null;
 
     // SPEC 10.2.2, 10.4 step 1: two adaptation classes at one argument or position; false when they are incomparable (an erasure and
     // any other row), which no other argument or tie-breaker rescues.
@@ -365,6 +365,19 @@ public sealed partial class Binding
         this.MarkWaitingHeaders(call);
         return this.RecordSelection(call, failure);
     }
+
+    // SPEC 23.1.2 (DECISIONS BU-22): what a selection that reads a candidate's Error rests on, never a candidate's record: the failed
+    // declaration context (InvalidDeclaration), else the cause the Error's proof left (TakeFailedCause: a failed node, or a limit's site,
+    // which publishes its one located Unsupported_Kd). Taken while the evaluation's channel is live: a query's before EndSelectionQuery
+    // restores it (SelectOmittedBaseConstructor, ValidateFixedConstruction).
+    private Koto? SelectionCause(in CallEvaluation evaluation) => evaluation.InvalidDeclaration ?? this.TakeFailedCause().Use;
+
+    // SPEC 23.1.2 (DECISIONS BU-22): the call rests on its selection's cause (SelectionCause); an Error with no cause is the call's
+    // InvalidConstraint_Kd. The one reader of an Error that rests a call: at the trial (CallSelection.InvalidDeclaration), at the selected
+    // candidate's re-runs (CheckDefaulted, the waiting re-trial; G944) and at the fixed-binding query (ValidateFixedConstruction, R7-M181
+    // as G944 amends it), so a limit any of them reads stays the call's limit.
+    private BoundType? RestSelection(InvocationKoto call, Koto? cause)
+        => cause is not null ? this.CompleteDependent(call, cause) : this.Record(call, BindingFailure.InvalidConstraint, []);
 
     // The selection's one recorder (SPEC 10.1, 10.4, 23.1.2): the facts its caller built since the last record, recorded at a call
     // without a failure; a call that already failed keeps its first failure and drops them (the slot's drop). The scratch is cleared
