@@ -290,8 +290,11 @@ A window merges queued units onto dev, verifies them once and lands them togethe
   ([VERIFICATION](VERIFICATION.md#verification-scope); DECISIONS Q23, Q24).
 - **Moves.** A unit moves acceptance when a program it changes goes from rejected to accepted or back; it moves records when only
   the records of programs that stay rejected change.
-- **Size.** At most five units that move records or acceptance, and at most one unit that moves acceptance per area (Front, Middle,
-  Back), or two when they share no file and each names its expected moves (DECISIONS Q18). Documentation-only, test-only and behavior-preserving units fill the window up to eight units.
+- **Size.** At most five units that move records or acceptance, and at most one unit that moves acceptance per area (Front,
+  Middle, Back), or two when each names its expected moves from its own A5 oracle on the newest dev, their files meet "Files"
+  below, and the union of their Unit check classes passed on their merge before the window; a record difference the window's G-O
+  attributes to neither unit (INTERACTION) takes the later-Ready unit out, and the window runs again (DECISIONS Q18, Q32).
+  Documentation-only, test-only and behavior-preserving units fill the window up to eight units.
 - **Files.** Units of one window share no file except PLAN's table end, separate DECISIONS entries and separate named constants or rows of a ratchet or pin
   test (`ArchitectureRulesTest`, `KimiLibraryShapeTest`) that `git merge-tree` merges cleanly (DECISIONS Q20), and any other file
   whose units merge cleanly with no two units' hunks overlapping or within 3 lines (DECISIONS Q21). An overlap waits for the

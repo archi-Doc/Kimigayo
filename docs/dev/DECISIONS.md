@@ -689,6 +689,17 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     measured only their own rows, and a later whole-suite run showed valid programs rejected (k3d and nest_uque_r; four AIT rows).
     It ends the 2026-12-08 limit of this rule to O-639 (e) (「(e)計画の作業のみを対象にしてください。」).
 
+- **Q32 A window may take two acceptance movers of one area that share files** (2026-12-11, the owner in K's dialog, O-707 (A),
+  verbatim 「(A) で進める」, to the owner's question 「危険の少ない範囲で、作業効率を上げたい。」; [WORKFLOW](WORKFLOW.md) "Windows").
+  - Rule: two units of one area that move acceptance may share a window when (1) WORKFLOW "Files" holds (Q21: `git merge-tree`
+    merges them cleanly and no two units' hunks overlap or lie within 3 lines), (2) each names its expected moves from its own A5
+    oracle on the newest dev, (3) the union of their Unit check classes passed on their merge before the window (the Coordinator's
+    kit, one heavy run), and (4) a record difference the window's G-O attributes to neither unit (INTERACTION) takes the
+    later-Ready unit out of the window, which runs again. The cap of five record or acceptance movers is unchanged.
+  - Reason: after 2026-12-11's restart the Middle's LocalRegions units (G1819, r5-case-g a, rlp, c4, G944, RS-F1a) shared files and
+    landed one per window, about an hour each, while the window held every session's heavy runs.
+  - Amends Q18 rule 2 ("two acceptance movers of one area when they share no file").
+
 ## Code rules (2026-10-12)
 
 CR-R1 supersedes only the analyzer enforcement, Report and approval requirements in CR-A0–CR-A9b below.
