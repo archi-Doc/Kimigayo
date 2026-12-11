@@ -4,7 +4,7 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Call shape contract (SPEC 7.4.4's call contract; CO of the call pipeline, DECISIONS R7-M132, R7-M<f>): whether a call establishes
+// Call shape contract (SPEC 7.4.4's call contract; CO of the call pipeline, DECISIONS R7-M132, R7-M289): whether a call establishes
 // every correlation its group's declaration-time validity relies on (ShapeContracts), before candidates are filtered.
 // - Responsibility: per relied-on slot and accessible candidate pair, whether both bind the slot from the same evidence (a fixed
 //   binding; the same argument part at corresponding parameters along the same structural path, at a bare slot a whole that is such
