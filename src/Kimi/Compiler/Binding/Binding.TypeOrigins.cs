@@ -391,8 +391,11 @@ public sealed partial class Binding
     // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins, duplicates only; a join
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
     // self-edge, CollectRequirementEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
-    private void AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity, ref bool changed)
+    // The walk's one entry, a Type at Stored into any schema whose slots it joins (a declaration's, or a kept scratch schema whose one Origin
+    // parameter a reader reads, G1466 part 2): whether a join changed the schema.
+    private bool AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity)
     {
+        var changed = false;
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
@@ -403,6 +406,8 @@ public sealed partial class Binding
         {
             this.visitedParts.End(query);
         }
+
+        return changed;
     }
 
     // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits
