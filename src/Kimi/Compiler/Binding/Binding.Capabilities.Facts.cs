@@ -24,7 +24,8 @@ namespace Kimi.Compiler;
 //   deterministic.
 // - Invariants: a payload is the final evaluation's, written beside the Result and outside the fixpoint's equality; Reset returns a work
 //   to its initial verdict for a new pass; an OwnedOrigins Origin that is null or not proven to outlive `static` in some borrow pattern is
-//   Unknown, one read through a region of a definition with no analyzed case is an Error carrying what it rests on (NoCaseCause), and
+//   Unknown, one read through a region of a definition with no analyzed case is an Error carrying what it rests on (NoCaseCause), one
+//   that holds only through a resting end (rule W) an Error carrying that end's part (RestingPart), and
 //   each caller keeps its own absence rule (a missing outer Origin is Proven).
 // - Prohibitions: no proof of the engine reads a payload; nothing here schedules or evaluates a work (Binding.Capabilities).
 public sealed partial class Binding
@@ -63,7 +64,9 @@ public sealed partial class Binding
     // 0, which holds in every admitted binding (8.1.2; PLAN G1667, D). A null Origin argument and an unproven Origin are Unknown; where that
     // definition has no analyzed case (VaryingBinders null) the judgment is an Error carrying what it rests on through the proof channel
     // (NoCaseCause): the emptying environment, or the definition's failure (CheckCaseBound), so a use resting on a CaseLimit record is its
-    // dependent.
+    // dependent. SPEC 23.1.2 (DECISIONS Q13 rule W; the owner's O-708 (a)): a pattern whose read holds only through an end that rests
+    // (HoldsResting with StaticLeaf, so a meet's operand that does not rest still fails on its own) makes the judgment, unless another
+    // pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns' order.
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
     // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
     // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
@@ -81,14 +84,21 @@ public sealed partial class Binding
         }
 
         var proven = resolved is not null;
+        Koto? rests = null; // the part a pattern that held only by a resting end rests on
         if (proven)
         {
             var use = JudgedAt(scope);
             var body = scope.Function is { } function ? AccessorBody(FunctionBody(function, this.symbols.GetValueOrDefault(function))) : default;
+            var leaf = new StaticLeaf(this, use, body, scope.Function);
             for (var cases = varying; ; cases = (cases - 1) & varying)
             {
                 var read = this.ValueIn(resolved!, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
-                proven = proven && (this.ProvesOriginOutlives(read, BoundOrigin.Static, use, body, varying & ~cases) || this.SolvedStatic(read, scope.Function));
+                if (proven && !leaf.Holds(read, BoundOrigin.Static, varying & ~cases))
+                {
+                    proven = this.HoldsResting(read, BoundOrigin.Static, varying & ~cases, leaf);
+                    rests ??= proven ? this.RestingPart(read) : null;
+                }
+
                 if (cases == 0)
                 {
                     break;
@@ -99,7 +109,7 @@ public sealed partial class Binding
         if (proven)
         {
             this.readsUnboundedRegion = held;
-            return ConstraintProof.Proven;
+            return rests is null ? ConstraintProof.Proven : this.ReadVerdict(ConstraintProof.Error, new PremiseFailure(rests, null), null);
         }
 
         if (this.readsUnboundedRegion)
@@ -259,4 +269,11 @@ public sealed partial class Binding
 
     // An Owned query's subject rest (ProveOwned): the work that judged it (none when no work did) and its scope.
     private readonly record struct OwnedRest(CapabilityWork? Work, BindingScope Scope);
+
+    // StaticOrigin's leaf of HoldsResting: one conjunct's proof against `static` in the judgment's body, or its solved open region.
+    private readonly struct StaticLeaf(Binding binding, Koto use, ExecutableBody body, Koto? function) : IOriginConjunct
+    {
+        public bool Holds(BoundOrigin longer, BoundOrigin shorter, ulong condition)
+            => binding.ProvesOriginOutlives(longer, shorter, use, body, condition) || binding.SolvedStatic(longer, function);
+    }
 }
