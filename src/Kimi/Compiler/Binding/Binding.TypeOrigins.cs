@@ -592,25 +592,9 @@ public sealed partial class Binding
     private void AccumulateOrigin(
         BoundOrigin origin, DeclarationSchema schema, int polarity, SlotRequirement use, SlotRequirement occurrence, StoragePosition position, ref bool changed)
     {
-        if (origin.Kind == OriginKind.Intersection)
+        var variance = polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
+        foreach (var parameter in new SlotMatch(origin, schema))
         {
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                this.AccumulateOrigin(origin.Operands[i], schema, polarity, use, occurrence, position, ref changed);
-            }
-
-            return;
-        }
-
-        for (var i = 0; i < schema.Origins.Count; i++)
-        {
-            var parameter = schema.Origins[i];
-            if (!ReferenceEquals(parameter.Origin, origin))
-            {
-                continue;
-            }
-
-            var variance = polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
             var combined = parameter.Variance == OriginVariance.Unused ? variance : parameter.Variance == variance ? variance : OriginVariance.Invariant;
             if (combined != parameter.Variance)
             {
@@ -806,5 +790,40 @@ public sealed partial class Binding
 
         this.borrowParts.Set(type, query, deepest < 0 ? (0, 0u) : (deepest, this.borrowPath[deepest].Entry));
         return false;
+    }
+
+    // SPEC 15.3.5: the slots of a schema an Origin names, each operand of an intersection ("gives its use to each operand"; Intersect
+    // keeps operands atoms) then each slot whose Origin it is, in that order. The one slot match of the requirement walk's joins
+    // (AccumulateOrigin) and a stored projection's absorption (G1466 part 2); it allocates nothing.
+    private struct SlotMatch
+    {
+        private readonly BoundOrigin origin;
+        private readonly IReadOnlyList<OriginParameter> slots;
+        private int operand;
+        private int slot;
+
+        internal SlotMatch(BoundOrigin origin, DeclarationSchema schema) => (this.origin, this.slots, this.operand, this.slot) = (origin, schema.Origins, 0, -1);
+
+        public readonly OriginParameter Current => this.slots[this.slot];
+
+        public readonly SlotMatch GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            var intersection = this.origin.Kind == OriginKind.Intersection;
+            for (var operands = intersection ? this.origin.Operands.Count : 1; this.operand < operands; (this.operand, this.slot) = (this.operand + 1, -1))
+            {
+                var atom = intersection ? this.origin.Operands[this.operand] : this.origin;
+                while (++this.slot < this.slots.Count)
+                {
+                    if (ReferenceEquals(this.slots[this.slot].Origin, atom))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
     }
 }

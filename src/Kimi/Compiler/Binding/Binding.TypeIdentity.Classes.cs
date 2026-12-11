@@ -690,25 +690,31 @@ public sealed partial class Binding
             }
 
             var answer = type;
+            if (this.FamilyRoot(type) is var root && root >= 0 && this.state[root] == One && !this.incompleteClass[root] && this.FamilyMember(root) is { } member)
+            {
+                answer = binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments);
+            }
+
+            this.applied[type] = answer;
+            return answer;
+        }
+
+        // The class of a family application's entry (Applied): the root of the first family node of its FamilyKey that is SameFamily with
+        // it, whatever the class's state; -1 for none.
+        internal int FamilyRoot(BoundType type)
+        {
             if (this.families.TryGetValue(this.FamilyKey(type), out var first))
             {
                 for (var m = first; m >= 0; m = this.familyNext[m])
                 {
                     if (this.SameFamily(this.types[m], type))
                     {
-                        var root = this.Find(m);
-                        if (this.state[root] == One && !this.incompleteClass[root] && this.FamilyMember(root) is { } member)
-                        {
-                            answer = binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments);
-                        }
-
-                        break;
+                        return this.Find(m);
                     }
                 }
             }
 
-            this.applied[type] = answer;
-            return answer;
+            return -1;
         }
 
         // The one class lookup (R7-C2c2 c2-4b, design R4.2): the class of a Type's target (SPEC 8.2.3's pair row), a node's root, else, once
