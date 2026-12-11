@@ -20780,7 +20780,7 @@ Closure row of `MirCases.Branch`).
 - **R7-M181 SPEC 10.8.1's fixed-binding check is a query of the call's own pipeline, which a group that already is its answer
   does not ask; the reference switch and `FixCallSlots`' bool go** (2026-11-29, 2026-12-01; Back; R7-P3 e, e2 and d3,
   `artifacts\units\r7p3\design-e2.md` d3) SPEC 10.1, 10.4, 10.5.4, 10.8.1, 8.3.3. Supersedes in part R7-M40 (the re-trial's
-  frames) and R7-M52 (the re-check's own scratch).
+  frames) and R7-M52 (the re-check's own scratch). Amended by R7-M287 (Records: an Error row rests the call).
   - Rule: FB (`ValidateFixedConstruction`) asks when `InfersConstruction(call)` (commit e, behaviour-preserving: `callee` is
     `call.Method` for every construction reaching FB). It evaluates the call's original group, inference-rejected candidates
     included, in `RentCandidates`' order under `BeginSelectionQuery`, through EV and RK (`EvaluateCallCandidates`, `SelectBest`,
@@ -20805,8 +20805,11 @@ Closure row of `MirCases.Branch`).
     (ShapeEvidence), and FB's reseed passes the call's own solution `with { FixedConstruction = true }` on both paths.
   - Records (DECISIONS Q13): the query's trials run at depth >= 1 and are pure (SPEC 10.1: nothing of an unselected candidate is
     reported or formed); the selected candidate's fits, rows, refusal and borrows come from the call's own completion and
-    judgments at the same Type. A resolution limit reached inside the query is dropped without a record, where dev's re-check
-    reported it at depth 0.
+    judgments at the same Type. A resolution limit reached inside the query is dropped without a record, where dev's re-check reported it at depth 0. A query
+    with an Error row is BU-22's selection rule, as at the trial and before any verdict: its cause (`SelectionCause`) is taken inside the
+    query, before `EndSelectionQuery` restores the channel, and after it the call rests on that cause, or with none is its
+    `InvalidConstraint_Kd` (`RestSelection`). There is no `ConstructorSelectionChanged_Kd` and no other constructor; the trials stay pure,
+    and a limit's one located `Unsupported_Kd` is the call's (amended by R7-M287, PLAN G944).
   - Deleted: `UseConstructorReferenceCheck`, `FixCallSlots`' `fixedConstruction` bool, and the benchmark's `reference` axis.
   - **Rejected:** dev's row-by-row copy inside the re-check (EV would read the call's rows through a mode or side column, and the
     query's fixed cost stays); accepting whenever the winner is Stable (a loser can be Pending, Waiting or ambiguous at the fixed
@@ -30539,6 +30542,146 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Rejected: `ClassForm`'s representative (declaration order, F0 fact 2); `IdentityMembers`' listing as is.
   - The requirement walk's entry `AccumulateRequirements` returns its change, so a reader walks a Type into a kept scratch schema with
     it (`140e0eeaf`; no walk change).
+
+- **R7-M287 Step five proves a call's Constraints in each Semantics case at the value of each region the call fixed for its case
+  limits; a case whose own premises relate Origins and stay unproven, and a column whose value the one call solve gives no case, are
+  BU-22's located limit at the call's written callee (the owner's O-670 (a), O-674 (A), O-675 (A), O-677 (A), O-704 (a), O-706,
+  O-710 (a), O-712 (a), O-713 (a'); PLAN G944)** (Middle with the Front and the Back; 2026-12-11; `113efb7f1` (behaviour unchanged:
+  Marked's closure over a set of facts) and `376623953`; Major, an acceptance mover with narrowings named under O-677 (A) and O-678
+  (A)) SPEC 8.2.3, 8.3.2, 8.15.2, 10.1, 10.4, 10.8.1, 15.3.6, 15.6.5, 23.1.2. Amends R7-M256, R7-M266, R7-M181 and BU-223 D4.
+  - **Rule.** Where a candidate holds a region its call fixed for its case limits (R7-M256), CheckCaseConstraints judges the callee's own
+    Constraints (list 0, the one part that reads Origins) in each Semantics case of Cases(call), once per distinct set of borrows. Each
+    such region is at its value there (CaseOrigin), never at the spelling `(E and region)`; so is each such region inside another's E
+    (R7-M266's chain), at the trial as after selection. At the trial each case reads these regions once (CaseValues; the owner's
+    O-704 (a) and O-706): Tarjan's strongly connected sets of the regions under the regions their E names, bottom-up, each set one
+    variable (SPEC 15.3.6: "Variables connected by a cycle of `outlives` relations are equal and solved as one"). Inside a set an edge
+    adds nothing; a fixed or finite Origin, `static` included, joins the meet and reaches a fixed Origin; an edge to another set joins
+    that set's value, or, where it has none, its representative region, which reaches none (so does a region opened without a case
+    limit); a present case limit joins as the fold's test keeps it. A set that reaches no fixed Origin has no candidate: its regions stay
+    variables, never `static` (15.3.6). After selection LocalRegionSources follows the same regions, and a region with no source in the
+    case stays an operand of its reader's column, since E keeps every call region it read (R7-M266), so both arms give 15.3.6's meet.
+    A column whose variable the call solve folded over every case (OriginInference.Folded: a variable whose candidate the fold joined a
+    limit only some cases require, at the solve's last reading of it, and every variable whose bound or premise reads one, as an upper
+    or a lower bound, grown as Marked) is not read per case at the trial. Its value is the case's where every limit is present, not
+    each case's (the owner's O-710 (a)). So is a column whose variable a reading of the call solve gave its covariant row's lower bound
+    with no upper bound (RowCandidate's departure, PLAN G1208; written where the solve decides it, Candidate) and whose final value
+    still holds an operand of the lower bound the latest such reading took, other than the call's own regions, and every variable that
+    reads one (the owner's O-712 (a), O-713 (a')). Such a column stays spelled; where it names a case region, a case whose verdict is
+    then Unknown is BU-22's L at the call's written callee, so a clause that reads it, a negative one included, is never Refuted for
+    it, and the candidate is not dropped for another; one naming none is judged as written. R7-M266's "no order of the variables
+    decides a value" holds except through RowCandidate's departure (PLAN G1208): which reading departs depends on the order, and the
+    mark records it there (tw-g944-dep-order-i, -dep-order2-i).
+    The cases combine by 8.3.2's Conjunction (CombineProof; O-674 (A)): one Refuted case makes the candidate inapplicable. The rest of
+    step five runs once.
+  - **Temporary structure.** CaseValues is removed when it is merged into RS-4/RS-6's per-case OutlivesCycles / region solving
+    (PLAN G1904). Its edges are E's, which hold at Condition 0, so its sets are the same in every case (G1904's case-only cycles do not
+    arise); only the values are per case. Cost: one walk per case, O((V + E) n) for n openings, allocation-free
+    (`ACallsCaseRegionsAreReadOncePerCase`: a chain and a cycle of m = 4 to 32, at most 9x per doubling, the solve's class).
+  - **Temporary structure (the fold and the departure).** OriginInference.Folded (its writers Fold and Candidate's mark with its
+    merge, the query Folds, CandidateBindings.Folded, its share of the closure) and the limit arm's `spelled` disjunct are removed with
+    PLAN G834's per-case call solve (the fold's part) and PLAN G1208 (the departure's part); the closure stays Marked's; the shared
+    parts (Folded, Folds, CandidateBindings.Folded, the `spelled` disjunct) go with the later of the two. Cost: the mark is O(1) per
+    reading; the merge is one pass over the variables, once per solve with a case limit; the closure grows as Marked's, O(V·(B + W))
+    per pass, only when a writer wrote; allocation-free.
+  - **Each case's premises (O-675 (A)), realized in part.** A region's case value is E met with each present case limit that the
+    premises of the limit's own Condition do not prove to outlive E (the fold's test with the fold's input). Origin agreement under a
+    case's Condition is not realized: OriginsAgree compares at Condition 0.
+  - **The limit (O-677 (A)).** A case can have own premises that add an Origin edge: the premise environment of its requests holds an
+    edge whose Condition is non-zero and present in the case (HoldsCasePremise, `OriginPremiseClosure.HoldsCaseEdge`). Where it does
+    and its list-0 verdict stays Unknown, the verdict is BU-22's L.
+    - The edge need not touch the clause's Origins. HoldsCasePremise asks about the case's environment, so an Unknown clause that does
+      not read the case's region is L there too.
+    - It rests on a located `Unsupported_Kd` at the call's written callee (the call itself for a pinned call, R7-M210). The site is a
+      ComponentSite, published by FailNeededSites, so the call's own record is derived on every path.
+    - An L stops the selection, as BU-22 states, at each reader of a candidate's Error, all through `RestSelection` (the call rests on
+      `SelectionCause`: the failed declaration, else the channel's cause):
+      - at the trial;
+      - at the selected candidate's re-runs (CheckDefaulted, the waiting re-trial);
+      - at the fixed-binding query (below).
+    - **Removal:** per-case Origin agreement (PLAN G1933). Then the limit and HoldsCasePremise go.
+  - **R7-M181 amended (Records): the fixed-binding query reads a row's Error by BU-22.** Where the query's evaluation has an Error row,
+    FB takes its cause inside the query, before EndSelectionQuery restores the channel, and after it the call rests on that cause, or
+    with none is its InvalidConstraint_Kd (RestSelection). There is no
+    ConstructorSelectionChanged_Kd, and the call selects no other constructor. A limit read as UnprovenCandidate was a Language record
+    for a limit. On dev any Error row at the fixed Type gave it: a limit's or a failed node's, the selected row's included.
+  - **The record.** The clause fact names the least ClauseFact.Order among the cases' facts at their highest rank. Its Cases are the
+    cases in which that clause has that rank. FailClauseRecord writes them as a Reason case mask after the Related facts, and
+    ReportClauseConstraint renders them through CasesFound, CaseNote and WithCaseDeclarations, with no catalog change. A Callable
+    Constraint's record carries no case fact (Q13).
+  - **The channel's clears.** Each re-run clears `failedCause` before its proof, as the trial does. The clears drop only causes no
+    consumer may take (Proofs.cs:40-42).
+  - **Amends.**
+    - R7-M256's Constraint-read exception is superseded: ConstraintReads is removed, and a Constraint-read case-limited variable opens.
+      Its rejected option, "proving a Constraint over a case-opened variable per case", is taken (O-670 (a)).
+    - BU-223 D4: O-368 (a)'s `blocked` holds only the Constraint-read variables that a position without evidence names (J2's). O-368
+      (b) stays J2's branch (PLAN G944's class 3 half).
+    - R7-M181's Records, above.
+  - **Narrowing and records** (Q13).
+    - **V, accepted on dev, taking the limit:** tw-g944-absent and tw-g944-out (the owner's O-677 (A)); tw-g944-lit and tw-g944-ovl (K
+      12-07 21:25); tw-g944-fb (K 12-11 16:40 under O-678 (A)).
+      - lit's clause is judged after selection (SPEC 10.2.1).
+      - ovl's and fb's limited case is in a candidate that SPEC 10.4 step 4 would not select: at the call's trial (ovl) and at its
+        fixed-binding query (fb).
+    - **Vn, accepted on dev, taking the limit (O-678 (A)):** tw-g944-oneway-fold-v @22, tw-g944-fold-chain-v @24, tw-g944-fold-low-v
+      @24 (the fold, O-710 (a)); tw-g944-fold-order-v @29 (r1.7 and r1.8 gave UnprovenConstraint_Kd@29, a Language error on a valid
+      program) and tw-g944-dep-same-v @29 ("still holds" cannot tell the kept g from the same g given from above; O-713 (a')).
+    - **I, the limit in place of UnprovenConstraint_Kd** (lost independent records named under O-677 (A)): tw-g944-wf2-i (the owner's
+      regression 3) and tw-g944-ovl-i (K 12-07 22:11); tw-g944-oneway-i (the owner's O-706 program), tw-g944-oneway-fold-i,
+      tw-g944-fold-col-i and tw-g944-fold-chain-i (dev @22, @22, @24, @24; O-710 (a)); tw-g944-lasso-pos-i @21, tw-g944-tl-lasso-n-i
+      @27, tw-g944-dep-order-i @18, tw-g944-dep-inc-i @23, tw-g944-dep-cyc3-i @19 and tw-g944-fold-order-i @31 (O-712 (a),
+      O-713 (a')).
+    - **V, rejected on dev, the limit in place of UnprovenConstraint_Kd:** tw-g944-wf3, tw-g944-cond-g and tw-g944-dep-clo-v @18
+      (Folded's closure from a marked departure takes a reader whose value is SPEC's).
+    - **Within O-656 (A):** tw-r6-differ-or-v takes `Unsupported_Kd`@13.
+    - **Toward SPEC:** the tw-m-cons family and tw-g944-two give UPC with the owner-case Note; tw-g944-simp gives the limit;
+      tw-g944-sel-st, tw-r5-r13o, tw-g944-chain, tw-g944-chain-own and tw-g944-cycfix-v are accepted (the last three by the chain
+      read; dev `UnprovenConstraint_Kd`@19, @19 and @24); so are tw-g944-lasso-pos-v @21 (its r reaches a fixed Origin above, no
+      departure), tw-g944-dep-res-v @15, tw-g944-dep-over-v @16 and tw-g944-dep-over-n-v @21 (p is at no covariant or contravariant
+      position: in dep-res-v through PLAN G1862's polarity 0 for the result's covariant position; in dep-over-v and dep-over-n-v, which
+      have no expected result, on any base; r has no lower bound, so no reading departs).
+    - **Unchanged, the chain read's I counterparts:** tw-g944-chain-cyc-i and tw-g944-lasso-i keep dev's `UnprovenConstraint_Kd` (the
+      owner's O-706 traps; no record moves).
+    - **FB's ConstructorSelectionChanged_Kd** (the Back's C2, the recheck's C4): every dev CSC that came from an FB Error row moves, and
+      the Ready post's Q13 count over the compiler suite (M's whole suite) names each kind by code: a limit's site → `Unsupported_Kd`
+      (tw-g944-fb above); a failed node → derived (a rule-W removal); no cause → `InvalidConstraint_Kd` at the call.
+      ConstructorTypeInferenceTest's four CSC rows (`artifacts\units\g944\design-impl.md` §U.5) stay.
+  - **Rejected.**
+    - The two-way normalization: it rejects tw-g944-wf4 to accept wf3 (ruling 7).
+    - Proving a case limit under the case's whole borrows: it rejects tw-g944-cond (V).
+    - Limiting only at the obligation, where RequireClauses' L arm would record InvalidConstraint_Kd at the call, resting on itself.
+    - The site's Use at the call (F's DR1).
+    - A re-run's Error read as an inapplicable candidate (NoApplicableOverload_Kd), and FB's Error read as UnprovenCandidate (CSC): both
+      are Language errors on valid programs.
+    - Ranking a step-five L as an undecided candidate (PLAN G1934's unit, not here).
+    - A new site kind, `Refusal`, or `Fail` inside the proof.
+    - "The fold wherever a case adds premises" (tw-g944-simp).
+    - Naming tw-g944-chain-cr-own as O-677 (A)'s limit (a valid program dev accepts): a reading gap recorded as the limit's class
+      (the owner's O-704 (b)).
+    - A mask of the regions being read, where a region met again reads as `static` (r1.5): it gives a cycle that reaches no fixed
+      Origin a value 15.3.6 forbids (tw-g944-chain-cyc-i accepted), and its index past 63 met E as spelled, an unstated bound.
+    - A region met again or without a candidate adding nothing (the owner's O-706 trap 1): it drops a variable from a value where
+      15.3.6 keeps it (q is `(o and r)`, not o). A memo of a value read while a region of its own cycle was skipped (trap 2): the value
+      then depends on the order of reading.
+    - H1's trim at the opening.
+    - IsCaseRegion reading CaseOpened.
+    - A clause-naming gate.
+    - The any-first-rank case mask (tw-g944-mask).
+    - MeetPresent as one meet core.
+    - Reading a folded value per case (r1.4-r1.6): a limit counted in cases where it is absent gives values of no SPEC case
+      (tw-g944-oneway-fold-i, tw-g944-fold-col-i accepted). Keeping q on the fold: it misses a plain column (fold-col-i) and copies the
+      closure before the solve. Judging a kept column once at the all-borrows case: a second judgment mode for one shape. Folded keyed
+      on E alone, or on "a variable with no every-case position": a gate. "Folded in some pass": order-dependent.
+    - The plan read by CaseValues: the cause is in the solve's E, not in the plan. A sibling set of Folded: one reader, one reading,
+      one closure; a second field and test at the reader. "Its value is not null" as the departure's test: an opened variable always
+      holds its region, so tw-g944-chain-cyc-i and tw-g944-lasso-i would take the limit. Waiting for G1208 (the owner's O-712 (c)).
+    - Depart, the departure reconstructed after the solve by reachability over the bounds (r1.8): it misses a departure an outlives
+      cycle keeps after an early reading (tw-g944-dep-order-i) and seeds non-departures (tw-g944-dep-over-v). Reachability through each
+      variable's own row: it under-seeds (tw-g944-dep-inc-i). A flag mark with "holds any fixed Origin": it seeds a transient departure
+      whose value no longer holds its lower bound. Fold written at each reading as well: no early-only fold was found (an opened
+      variable takes no fold).
+  - **Owners.** SF, OI, AKR, AKS and PairCases are the Front's (F's C6), OI's Folded, Fold, Folds, the shared closure, Candidate's
+    mark and its merge included (R7-M256 Owners), and FB is the Back's (C6). OriginPremiseClosure and
+    CallOriginRelationTest's rows are shared. ConstructorTypeInferenceTest's fb row is the Back's.
 
 ## Tatara (adopted 2026-11-19)
 
