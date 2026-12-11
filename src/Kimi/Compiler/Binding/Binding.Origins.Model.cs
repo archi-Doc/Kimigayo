@@ -63,7 +63,7 @@ public enum LoanRequirement : byte
 /// that schema's <see cref="DeclarationSchema.StoredProjections"/> naming the slot. Binding.RequirementAt reads it at an instance.</summary>
 /// <param name="Unconditional">The requirement in every case.</param>
 /// <param name="Binders">The pair binders whose borrow cases use the slot.</param>
-/// <param name="Projections">The stored-projection rows naming the slot; none is recorded until G1466 part 2's I2.</param>
+/// <param name="Projections">The stored-projection rows naming the slot.</param>
 public readonly record struct SlotRequirement(LoanRequirement Unconditional, OrdinalSet Binders, OrdinalSet Projections);
 
 /// <summary>A row of a declaration's stored-projection table (SPEC 15.3.5 stored projections; G1466 part 2): a projection the
@@ -71,7 +71,10 @@ public readonly record struct SlotRequirement(LoanRequirement Unconditional, Ord
 /// A slot's <see cref="SlotRequirement.Projections"/> numbers the rows naming it.</summary>
 /// <param name="Projection">The projection, an AssociatedProjection or RestedProjection; null for the cut.</param>
 /// <param name="Site">Where the declaration's storage holds it, or where the cut is.</param>
-public readonly record struct StoredProjection(BoundType? Projection, Koto Site);
+/// <param name="Set">The requirement works whose tables the row has entered (C1's cut; work ordinals of the fixed point's call).</param>
+/// <param name="Fixed">Whether the row is a fixed-argument row (SPEC 15.2.3): it writes a fixed Origin (`static`), which no slot holds, or
+/// it maps or cuts a nested row that is one; a slot's `static` argument makes none.</param>
+public readonly record struct StoredProjection(BoundType? Projection, Koto Site, OrdinalSet Set, bool Fixed);
 
 /// <summary>A set of ordinals, such as the pair-slot ordinals of a <see cref="SlotRequirement"/>'s binders (DECISIONS BU-44), with no width
 /// limit: ordinals below 64 inline and the others in words beyond them, word i holding ordinals 64 + 64i to 127 + 64i. Sets compare by
@@ -367,9 +370,96 @@ public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] ori
 
     public IReadOnlyList<OriginParameter> Origins { get; } = origins;
 
-    // SPEC 15.3.5 stored projections (G1466 part 2): the rows its slots' SlotRequirement.Projections number, the requirement fixed point's;
-    // empty until part 2's I2 records them.
-    public IReadOnlyList<StoredProjection> StoredProjections => [];
+    // SPEC 15.3.5 stored projections (G1466 part 2): the rows its slots' SlotRequirement.Projections number, the requirement fixed point's
+    // (Binding.RecordRow, RecordCut), one per (projection, site, set), a cut row one per site; beside them, so that an edge maps each row
+    // once (Binding.MapRows; the re-scope's linear form amending B1 §1.4 and §1.7): the projection rows' ordinals, the cut's summary and the
+    // edges' cursors. All are cleared at a pass's start (ResetRows), keeping their capacity.
+    private readonly List<StoredProjection> storedProjections = new();
+    private readonly List<int> projectionRows = new();
+    private Dictionary<(BoundType? Projection, int Site, OrdinalSet Set), int>? rowOrdinals;
+    private Dictionary<(int Site, BoundType Edge), int>? cursors;
+    private ulong[]? cutOriginWords;
+    private ulong[]? cutTypeWords;
+
+    public IReadOnlyList<StoredProjection> StoredProjections => this.storedProjections;
+
+    // The ordinals of the rows with a projection in the order they were added, a row listed again when it becomes Fixed (its mapped rows
+    // inherit it): an edge's cursor counts the entries it has mapped.
+    internal IReadOnlyList<int> ProjectionRows => this.projectionRows;
+
+    // The cut's summary, which an edge maps as its one cut row: the Origin parameters holding a cut row, the Type parameters the rows a cut
+    // replaced name (a cut naming only those records no row), and whether a cut row is Fixed.
+    internal OrdinalSet CutOrigins { get; private set; }
+
+    internal OrdinalSet CutTypes { get; private set; }
+
+    internal bool CutFixed { get; private set; }
+
+    // The requirement work's ordinal in the fixed point's running call (C1's sets), -1 outside it or for a schema no work owns.
+    internal int Work { get; set; } = -1;
+
+    // The ordinal of the row (projection, site, set), the site keyed by its ordinal among the declaration's sites (`siteIndex`), added
+    // when new; Fixed is an OR over its derivations. Whether the table changed.
+    internal int Row(BoundType? projection, Koto site, int siteIndex, OrdinalSet set, bool fixedRow, out bool changed)
+    {
+        this.rowOrdinals ??= new();
+        if (this.rowOrdinals.TryGetValue((projection, siteIndex, set), out var row))
+        {
+            changed = fixedRow && !this.storedProjections[row].Fixed;
+            if (changed)
+            {
+                this.storedProjections[row] = this.storedProjections[row] with { Fixed = true };
+                this.ListProjection(row);
+            }
+
+            return row;
+        }
+
+        row = this.storedProjections.Count;
+        this.storedProjections.Add(new(projection, site, set, fixedRow));
+        this.rowOrdinals.Add((projection, siteIndex, set), row);
+        this.ListProjection(row);
+        changed = true;
+        return row;
+    }
+
+    // Joins a cut into the summary; whether it grew.
+    internal bool Cut(OrdinalSet origins, OrdinalSet types, bool fixedRow)
+    {
+        this.CutOrigins = this.CutOrigins.Union(origins, ref this.cutOriginWords, out var addedOrigin);
+        this.CutTypes = this.CutTypes.Union(types, ref this.cutTypeWords, out var addedType);
+        var changed = addedOrigin || addedType || (fixedRow && !this.CutFixed);
+        this.CutFixed |= fixedRow;
+        return changed;
+    }
+
+    // The count of `ProjectionRows` entries the edge (site, Type) has mapped in this pass, set to `count`.
+    internal int Advance(int siteIndex, BoundType edge, int count)
+    {
+        this.cursors ??= new();
+        ref var cursor = ref CollectionsMarshal.GetValueRefOrAddDefault(this.cursors, (siteIndex, edge), out _);
+        (var mapped, cursor) = (cursor, count);
+        return mapped;
+    }
+
+    // Starts a pass of the requirement fixed point: no row, no cut and no cursor (OriginParameter.ResetRequirement clears the slots'
+    // ordinals).
+    internal void ResetRows()
+    {
+        this.storedProjections.Clear();
+        this.projectionRows.Clear();
+        this.rowOrdinals?.Clear();
+        this.cursors?.Clear();
+        (this.CutOrigins, this.CutTypes, this.CutFixed) = (this.CutOrigins.Cleared(), this.CutTypes.Cleared(), false);
+    }
+
+    private void ListProjection(int row)
+    {
+        if (this.storedProjections[row].Projection is not null)
+        {
+            this.projectionRows.Add(row);
+        }
+    }
 }
 
 /// <summary>Immutable Origin expression. Identity belongs to its binder, or to the root occurrence of the Borrow it names

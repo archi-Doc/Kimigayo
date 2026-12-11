@@ -51,7 +51,7 @@ public sealed partial class Binding
         var x = instance is null ? slot.Origin
             : index < instance.OriginArguments.Count ? instance.OriginArguments[index]
             : this.OriginAtom(site.Node ?? throw new InvalidOperationException("A completing reader names its node (InternalInvariant; G1466 part 2)."), OriginKind.Unbound, index);
-        return this.RowsAt(range, schema, requirement.Projections, instance, x, scope, site);
+        return this.RowsAt(range, schema, requirement.Projections, instance, slot, x, scope, site);
     }
 
     // The schema whose pair slots a slot's binders number (SlotRequirement): the one listing it, its declaring schema for its own slot and
@@ -130,21 +130,52 @@ public sealed partial class Binding
         return index;
     }
 
-    // `range` joined componentwise with the use each row of `rows` (ordinals of `schema`'s StoredProjections) makes of `x` (B1 §1.4, Reading
-    // a row): the row's projection with `instance`'s Type and Origin arguments substituted, each Origin as written (with no instance, the
-    // declaration's own formals), read in `scope` (RowUse).
-    private SlotRange RowsAt(SlotRange range, DeclarationSchema schema, OrdinalSet rows, BoundType? instance, BoundOrigin x, BindingScope scope, QuerySite site)
+    // `range` joined componentwise with the use each row of `rows` (ordinals of `schema`'s StoredProjections) makes of `slot`'s argument `x`
+    // (B1 §1.4, Reading a row): the row's projection with `instance`'s Type and Origin arguments substituted, each Origin as written (with
+    // no instance, the declaration's own formals), read in `scope` (RowUse). A position naming the slot alone measures `x`; one naming it
+    // in an intersection measures that position's whole substituted Origin (F's G-a: `static and v.b` is `v.b`; the text's "an
+    // intersection passed as an argument gives its use to each operand"), joined over the positions.
+    private SlotRange RowsAt(SlotRange range, DeclarationSchema schema, OrdinalSet rows, BoundType? instance, OriginParameter slot, BoundOrigin x, BindingScope scope, QuerySite site)
     {
+        Span<BoundOrigin> single = [BoundOrigin.Static];
         for (var row = rows.Next(0); row >= 0; row = rows.Next(row + 1))
         {
             var projection = schema.StoredProjections[row].Projection;
             var read = projection is null || instance is null ? projection
                 : this.StoredType(projection, instance) ?? throw new InvalidOperationException("A stored projection substitutes under its declaration's instance (InternalInvariant; G1466 part 2).");
-            var use = this.RowUse(read, x, scope, site);
-            range = new(Max(range.Weakest, use.Weakest), Max(range.Strongest, use.Strongest), range.Rest ?? use.Rest, range.Open || use.Open);
+            range = Join(range, this.RowUse(read, x, scope, site));
+            if (projection is null || instance is null)
+            {
+                continue;
+            }
+
+            foreach (var position in this.SummaryOf(projection).Nodes)
+            {
+                if (position.Kind == OriginKind.Intersection && Names(position, schema, slot))
+                {
+                    var whole = this.SubstituteStoredOrigin(position, instance.Symbol!.Declaration, OccurrenceOrigins(instance, single));
+                    range = Join(range, this.RowUse(read, whole, scope, site));
+                }
+            }
         }
 
         return range;
+
+        static SlotRange Join(SlotRange a, SlotRange b) => new(Max(a.Weakest, b.Weakest), Max(a.Strongest, b.Strongest), a.Rest ?? b.Rest, a.Open || b.Open);
+
+        // Whether an intersection position names the slot among its operands (SlotMatch).
+        static bool Names(BoundOrigin position, DeclarationSchema schema, OriginParameter slot)
+        {
+            foreach (var named in new SlotMatch(position, schema))
+            {
+                if (ReferenceEquals(named, slot))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     // The use a row's projection, read in `scope`, makes of `x` (SPEC 15.3.5's three cases; B1 §1.4, §1.8 with F's D-a): the cut (no
@@ -179,7 +210,10 @@ public sealed partial class Binding
             var outcome = this.ProjectionReading(projection, scope, site);
             if (outcome.Type is { } type)
             {
-                return this.TypeUse(type, x, scope, site);
+                // A selected binding is in its subject declaration's terms (ProjectionOutcome): read under its Subject, as ContractTypeCore
+                // does; an instance refused there has no decided value (B1 §1.8: Open).
+                var read = outcome.Subject is { } subject ? this.StoredType(type, subject) : type;
+                return read is null ? new(LoanRequirement.None, LoanRequirement.None, null, true) : this.TypeUse(read, x, scope, site);
             }
 
             if (outcome.Failed)
@@ -241,10 +275,11 @@ public sealed partial class Binding
         }
 
         slot.ResetRequirement();
-        this.AccumulateRequirements(type, schema, 1);
+        schema.ResetRows();
+        this.AccumulateRequirements(type, schema, 1, site.Node ?? throw new InvalidOperationException("A reader names its node (InternalInvariant; G1466 part 2)."), 0);
         var requirement = slot.Requirement;
         var range = new SlotRange(requirement.Unconditional, requirement.Unconditional, null, false);
-        return requirement.Projections.IsEmpty ? range : this.RowsAt(range, schema, requirement.Projections, null, x, scope, site);
+        return requirement.Projections.IsEmpty ? range : this.RowsAt(range, schema, requirement.Projections, null, slot, x, scope, site);
     }
 
     // The call's scratch, emptied on every exit (PLAN G949 S1-e), so a Bind that throws leaves the next none: the active works and their
@@ -261,6 +296,7 @@ public sealed partial class Binding
             foreach (var work in this.activeOriginRequirements)
             {
                 work.Dependents.Clear();
+                work.Schema.Work = -1;
             }
 
             this.activeOriginRequirements.Clear();
@@ -315,6 +351,7 @@ public sealed partial class Binding
             }
 
             work.Schema = schema;
+            schema.Work = this.activeOriginRequirements.Count;
             work.Pass = this.originRequirementPass;
             work.Queued = true;
             this.activeOriginRequirements.Add(work);
@@ -423,13 +460,13 @@ public sealed partial class Binding
             {
                 if (this.ParameterOf(new FnSig(function), i) is { } input)
                 {
-                    Visit(input, -1);
+                    Visit(input, -1, function.Parameters[i].Type, i);
                 }
             }
 
             if (function.ReturnType is { } returnType && HirTables.TypeOf(returnType) is { } result)
             {
-                Visit(result, 1);
+                Visit(result, 1, returnType, function.Parameters.Count);
             }
         }
         else if (work.Owner is PropertyAccessorKoto accessor)
@@ -437,17 +474,17 @@ public sealed partial class Binding
             var operation = Accessor(accessor);
             if (operation.Receiver is { } receiver)
             {
-                Visit(receiver, -1);
+                Visit(receiver, -1, accessor, 0);
             }
 
             if (operation.Input is { } input)
             {
-                Visit(input, -1);
+                Visit(input, -1, accessor, 0);
             }
 
             if (operation.Result is { } result)
             {
-                Visit(result, 1);
+                Visit(result, 1, accessor, 0);
             }
         }
         else if (work.Owner is DeclarationContainerKoto container && HirTables.Symbol(container) is { Adt: { } shape })
@@ -456,14 +493,16 @@ public sealed partial class Binding
             {
                 if (HirTables.TypeOf(shape.Types[i]) is { } type)
                 {
-                    Visit(type, 1);
+                    Visit(type, 1, shape.Types[i], i);
                 }
             }
         }
 
         return changed;
 
-        void Visit(BoundType type, int polarity)
+        // `site`, the visit's node, is where its stored-projection rows are (G1466 part 2): a Field's Type, a parameter, a result, an
+        // accessor; `siteIndex` its ordinal among the owner's sites (one per node), which keys the rows.
+        void Visit(BoundType type, int polarity, Koto site, int siteIndex)
         {
             if (collectEdges)
             {
@@ -479,7 +518,7 @@ public sealed partial class Binding
             }
             else
             {
-                changed |= this.AccumulateRequirements(type, work.Schema, polarity);
+                changed |= this.AccumulateRequirements(type, work.Schema, polarity, site, siteIndex);
             }
         }
     }

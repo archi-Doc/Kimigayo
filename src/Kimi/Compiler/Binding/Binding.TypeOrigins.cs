@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -17,7 +18,12 @@ public sealed partial class Binding
     //   entry a demand completed for a declaration that did not bind outlives no pass.
     private readonly List<(VariableKoto Local, Koto Site)> localLayerSites = new();
 
+    private readonly List<BoundOrigin> rowNames = new(); // MapRows' Origins its cut row names, a kept scratch, empty between calls.
+
     private uint borrowStep; // RetainsBorrow's composite visits in its query, from 1.
+
+    // The stored-projection steps: RecordRow's and RecordCut's calls and the rows a cut replaces (TypeDagScalingTest.StoredProjections).
+    internal long StoredProjectionRowWork { get; private set; }
 
     internal BoundType SelfType(BindingSymbol symbol)
     {
@@ -392,15 +398,16 @@ public sealed partial class Binding
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
     // self-edge, CollectRequirementEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
     // The walk's one entry, a Type at Stored into any schema whose slots it joins (a declaration's, or a kept scratch schema whose one Origin
-    // parameter a reader reads, G1466 part 2): whether a join changed the schema.
-    private bool AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity)
+    // parameter a reader reads, G1466 part 2), its stored-projection rows recorded at `site` (the visit's node; `siteIndex`, its ordinal
+    // among the declaration's sites, keys them, so no table is keyed by a node): whether a join or a row changed the schema.
+    private bool AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity, Koto site, int siteIndex)
     {
         var changed = false;
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
             this.RequirementLayer(type, schema, polarity, StoragePosition.Stored, StoragePosition.Stored, ref changed);
-            this.RequirementPart(type, schema, polarity, StoragePosition.Stored, ref changed, query);
+            this.RequirementPart(type, schema, polarity, StoragePosition.Stored, site, siteIndex, ref changed, query);
         }
         finally
         {
@@ -470,17 +477,33 @@ public sealed partial class Binding
         }
     }
 
-    private void RequirementPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
+    private void RequirementPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, Koto site, int siteIndex, ref bool changed, uint query)
     {
+        // A Type may carry fewer or more arguments than its declaration while a pass is
+        // still completing; only the slots the declaration actually owns carry requirements.
+        var declared = type.Symbol?.Schema;
+
+        // SPEC 15.3.5 stored projections (G1466 part 2; B1 §1.4, B-1, C1): stored content records the declaration's rows, a projection its
+        // own (Fixed where it writes a fixed Origin) and a Constructed Type its declaration's whole table and cut, mapped (MapRows), before
+        // and apart from the slot joins below.
+        if (position == StoragePosition.Stored)
+        {
+            if (type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection)
+            {
+                var names = this.SummaryOf(type).Nodes;
+                changed |= this.RecordRow(schema, type, site, siteIndex, this.Entered(default, schema), Array.Exists(names, static x => x.Kind == OriginKind.Static), names);
+            }
+            else if (type.Kind == BoundTypeKind.Constructed && declared is not null && (declared.StoredProjections.Count > 0 || !declared.CutTypes.IsEmpty))
+            {
+                changed |= this.MapRows(type, declared, schema, site, siteIndex);
+            }
+        }
+
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
         if (!type.CarriesOriginOrSlot)
         {
             return;
         }
-
-        // A Type may carry fewer or more arguments than its declaration while a pass is
-        // still completing; only the slots the declaration actually owns carry requirements.
-        var declared = type.Symbol?.Schema;
 
         // A part reached through a signature (a nested slot's stored signature, a held part no signature names, a Closure's signature)
         // is met at the weaker of Signature and the walk's own position (SPEC 15.3.5, DECISIONS BU-272).
@@ -542,7 +565,7 @@ public sealed partial class Binding
 
                 // SPEC 15.3.5 (DECISIONS BU-272): a component is reached where its holder stores it, a Function Type's parameters and
                 // result in a signature and a Type argument where its declaration stores the parameter, and the walk passes at the weaker
-                // position.
+                // position. A projection's subject and Contract reference are a variance position only: its use is its row's (G1466 part 2).
                 sign = ComposePolarity(polarity, variance);
 
                 // An argument beyond its declaration's slots, while a pass still completes (:459-460), is walked as written, as its
@@ -552,8 +575,9 @@ public sealed partial class Binding
                 {
                     BoundTypeKind.Function => StoragePosition.Signature,
                     BoundTypeKind.Constructed => argument?.Position ?? StoragePosition.Stored,
-                    BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication or BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.AssociatedProjection
-                        or BoundTypeKind.RestedProjection or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Closure or BoundTypeKind.FunctionItem => StoragePosition.Stored,
+                    BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection => StoragePosition.Unstored,
+                    BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication or BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Slice
+                        or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Closure or BoundTypeKind.FunctionItem => StoragePosition.Stored,
                     _ => throw new InvalidOperationException($"`{type}` ({type.Kind}) holds components no storage row covers (InternalInvariant)."),
                 };
             }
@@ -566,7 +590,7 @@ public sealed partial class Binding
             this.RequirementLayer(parts.Types[i], schema, sign, at, outer, ref changed);
             if (this.FirstVisit(parts.Types[i], query, VisitState(sign, at)))
             {
-                this.RequirementPart(parts.Types[i], schema, sign, at, ref changed, query);
+                this.RequirementPart(parts.Types[i], schema, sign, at, site, siteIndex, ref changed, query);
             }
         }
 
@@ -577,7 +601,7 @@ public sealed partial class Binding
             this.RequirementLayer(signature, schema, polarity, inSignature, inSignature, ref changed);
             if (this.FirstVisit(signature, query, VisitState(polarity, inSignature)))
             {
-                this.RequirementPart(signature, schema, polarity, inSignature, ref changed, query);
+                this.RequirementPart(signature, schema, polarity, inSignature, site, siteIndex, ref changed, query);
             }
         }
 
@@ -613,6 +637,160 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.3.5 stored projections, Fixed points (B1 §1.4 Mapped rows, B-1; C1's cut; the re-scope's linear form): the rows of a
+    // Constructed Type's declaration's table, met at Stored, substituted through the Type's arguments into `schema`'s table at `site`, each
+    // once per edge (site, Type): only the projection rows past the edge's cursor (DeclarationSchema.Advance), a mapped row Fixed where
+    // its nested row is. At a lengthening edge (a Type argument with an abstract part that is no Type parameter occurrence) a row that has
+    // entered `schema`'s table is cut: `schema`'s cut row at `site` names the Origins and Type parameters it would name. The nested table's
+    // cut maps as its summary to that cut row, naming the arguments of the nested Origin parameters holding it and the Origins of the Type
+    // arguments of its Type parameters. Rows of a table no running work owns (a frozen library's) enter with no set of this call. Whether
+    // `schema` changed.
+    private bool MapRows(BoundType type, DeclarationSchema nested, DeclarationSchema schema, Koto site, int siteIndex)
+    {
+        var lengthens = false;
+        for (var i = 0; i < type.Components.Count && !lengthens; i++)
+        {
+            lengthens = type.Components[i] is { HasAbstractPart: true, Kind: not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection) };
+        }
+
+        var (changed, cutFixed, types, words) = (false, nested.CutFixed, default(OrdinalSet), (ulong[]?)null);
+        var names = this.rowNames;
+        var rows = nested.ProjectionRows;
+
+        // A self edge appends to the list it reads: its entries past `count` are mapped when the growth revisits the declaration.
+        var count = rows.Count;
+        for (var i = schema.Advance(siteIndex, type, count); i < count; i++)
+        {
+            var (projection, _, set, fixedRow) = nested.StoredProjections[rows[i]];
+            var mapped = this.StoredType(projection!, type) ?? throw new InvalidOperationException("A stored projection substitutes under its declaration's instance (InternalInvariant; G1466 part 2).");
+            var entered = nested.Work < 0 ? default : set;
+            if (!lengthens || schema.Work < 0 || entered.Next(schema.Work) != schema.Work)
+            {
+                changed |= this.RecordRow(schema, mapped, site, siteIndex, this.Entered(entered, schema), fixedRow, this.SummaryOf(mapped).Nodes);
+                continue;
+            }
+
+            this.StoredProjectionRowWork++;
+            names.AddRange(this.SummaryOf(mapped).Nodes);
+            types = this.TypeParametersIn(mapped, schema, types, ref words);
+            cutFixed |= fixedRow;
+        }
+
+        var arguments = this.PartsOf(type).Origins;
+        for (var i = nested.CutOrigins.Next(0); i >= 0 && i < arguments.Count; i = nested.CutOrigins.Next(i + 1))
+        {
+            names.Add(arguments[i]);
+        }
+
+        for (var i = nested.CutTypes.Next(0); i >= 0 && i < type.Components.Count; i = nested.CutTypes.Next(i + 1))
+        {
+            names.AddRange(this.SummaryOf(type.Components[i]).Nodes);
+            types = this.TypeParametersIn(type.Components[i], schema, types, ref words);
+        }
+
+        if (names.Count > 0 || !types.IsEmpty || cutFixed)
+        {
+            changed |= this.RecordCut(schema, site, siteIndex, cutFixed, types, CollectionsMarshal.AsSpan(names));
+            names.Clear();
+        }
+
+        return changed;
+    }
+
+    // Records a row of `schema`'s stored-projection table (B1 §1.4): `projection` at `site` entered in `set`, `fixedRow` where it writes a
+    // fixed Origin or its nested row is Fixed (a slot's `static` argument makes none: the 15.2.3 reader judges it at the Type that passes
+    // it), naming `names`; unless it names nothing a reader reads (no slot of `schema`, not Fixed and no Type parameter a later mapping
+    // substitutes). Each slot it names absorbs its ordinal through Absorb only: no polarity, no Variance and no Occurrence ("never toward its
+    // variance"). Whether the table or a slot changed.
+    private bool RecordRow(DeclarationSchema schema, BoundType projection, Koto site, int siteIndex, OrdinalSet set, bool fixedRow, ReadOnlySpan<BoundOrigin> names)
+    {
+        this.StoredProjectionRowWork++;
+        var named = fixedRow || projection.ContainsParameter;
+        foreach (var origin in names)
+        {
+            named |= new SlotMatch(origin, schema).MoveNext();
+        }
+
+        if (!named)
+        {
+            return false;
+        }
+
+        var row = this.SingleBinder(schema.Row(projection, site, siteIndex, set, fixedRow, out var changed));
+        foreach (var origin in names)
+        {
+            foreach (var slot in new SlotMatch(origin, schema))
+            {
+                changed |= slot.Absorb(new(LoanRequirement.None, default, row));
+            }
+        }
+
+        return changed;
+    }
+
+    // Records `schema`'s cut row at `site` (C1, Q3 (A)), naming `names` and the Type parameters `types`, Fixed where a row it replaces is:
+    // the cut joins the table's summary (DeclarationSchema.Cut: the Origin parameters holding it, `types`, `fixedRow`), and the row is
+    // recorded where a slot holds it or it is Fixed, each slot absorbing its ordinal as RecordRow's do. A cut naming only Type parameters
+    // stays in the summary. Whether the table, its summary or a slot changed.
+    private bool RecordCut(DeclarationSchema schema, Koto site, int siteIndex, bool fixedRow, OrdinalSet types, ReadOnlySpan<BoundOrigin> names)
+    {
+        this.StoredProjectionRowWork++;
+        var (origins, words) = (default(OrdinalSet), (ulong[]?)null);
+        foreach (var origin in names)
+        {
+            for (var match = new SlotMatch(origin, schema); match.MoveNext();)
+            {
+                origins = origins.Union(this.SingleBinder(match.Ordinal), ref words, out _);
+            }
+        }
+
+        var changed = schema.Cut(origins, types, fixedRow);
+        if (origins.IsEmpty && !fixedRow)
+        {
+            return changed;
+        }
+
+        var row = this.SingleBinder(schema.Row(null, site, siteIndex, default, fixedRow, out var added));
+        for (var slot = origins.Next(0); slot >= 0; slot = origins.Next(slot + 1))
+        {
+            changed |= schema.Origins[slot].Absorb(new(LoanRequirement.None, default, row));
+        }
+
+        return changed || added;
+    }
+
+    // `types` with the ordinals of `schema`'s Type parameters that `type` names, built beyond 64 into `words`.
+    private OrdinalSet TypeParametersIn(BoundType type, DeclarationSchema schema, OrdinalSet types, ref ulong[]? words)
+    {
+        if (!type.ContainsParameter)
+        {
+            return types;
+        }
+
+        for (var i = 0; type.Kind == BoundTypeKind.Parameter && i < schema.GenericSlots.Count; i++)
+        {
+            if (ReferenceEquals(schema.GenericSlots[i].Symbol, type.Symbol) || ReferenceEquals(schema.GenericSlots[i].Semantics, type.Symbol))
+            {
+                types = types.Union(this.SingleBinder(i), ref words, out _);
+            }
+        }
+
+        var parts = this.PartsOf(type).Types;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            types = this.TypeParametersIn(parts[i], schema, types, ref words);
+        }
+
+        return types;
+    }
+
+    // C1's set of a row entering `schema`'s table: `set` with the work owning `schema`, if one runs.
+    private OrdinalSet Entered(OrdinalSet set, DeclarationSchema schema)
+    {
+        ulong[]? words = null;
+        return schema.Work < 0 ? set : set.Union(this.SingleBinder(schema.Work), ref words, out _);
+    }
+
     private void ValidateOriginRequirements()
     {
         for (var n = 0; n < this.nodes.Count; n++)
@@ -630,32 +808,57 @@ public sealed partial class Binding
                 this.Record(expression, BindingFailure.InvalidOrigin, []);
             }
 
-            var invalid = false;
+            var (invalid, open) = (false, false);
             if (type.Symbol?.Schema is { } schema)
             {
                 for (var i = 0; i < type.OriginArguments.Count && i < schema.Origins.Count; i++)
                 {
                     // The judging scope: the scope that names the Type (G1466 part 2's readers).
-                    if (type.OriginArguments[i].Kind == OriginKind.Static &&
-                        this.RequirementAt(schema.Origins[i], type, this.ConstraintScope(node), node) is { Strongest: LoanRequirement.Uniq } range)
+                    if (type.OriginArguments[i].Kind != OriginKind.Static)
                     {
-                        // A late storage summary may establish uniq after this Type was completed. The written
-                        // annotation owns formation; its declaration and names only repeat the already invalid Type.
-                        // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
-                        var site = OriginFormationSite(node, type);
-                        this.RecordFailingCase(site, schema.Origins[i], type, range);
-                        if (!ReferenceEquals(site, node))
-                        {
-                            this.CompleteDependent(node, site);
-                        }
-
-                        // Transitional, R7-E5 (E4c, N1; PLAN's second independent failure at an occupied Origin key): a site's first
-                        // failing uniq slot only. A further slot reads the same Type at the same site, not a failed input, but its
-                        // record would be a second InvalidOrigin under the site's key (a Defect), until RecordNumbered per failure.
-                        invalid = true;
-                        break;
+                        continue;
                     }
+
+                    var range = this.RequirementAt(schema.Origins[i], type, this.ConstraintScope(node), node);
+                    if (range.Strongest != LoanRequirement.Uniq)
+                    {
+                        // The readers' ladder past a decided failure (B1 §1.3): a row resting on a failed input's record adds none (SPEC
+                        // 23.1.2); a row with no decided value (the cut) is the located Unsupported_Kd below, where no slot's decided rows
+                        // fail (Q3 (A)).
+                        open |= range.Rest is null && range.Open;
+                        continue;
+                    }
+
+                    // A late storage summary may establish uniq after this Type was completed. The written
+                    // annotation owns formation; its declaration and names only repeat the already invalid Type.
+                    // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
+                    var site = OriginFormationSite(node, type);
+                    this.RecordFailingCase(site, schema.Origins[i], type, range);
+                    if (!ReferenceEquals(site, node))
+                    {
+                        this.CompleteDependent(node, site);
+                    }
+
+                    // Transitional, R7-E5 (E4c, N1; PLAN's second independent failure at an occupied Origin key): a site's first
+                    // failing uniq slot only. A further slot reads the same Type at the same site, not a failed input, but its
+                    // record would be a second InvalidOrigin under the site's key (a Defect), until RecordNumbered per failure.
+                    invalid = true;
+                    break;
                 }
+            }
+
+            if (!invalid && open)
+            {
+                // SPEC 23.1.1, 15.3.5 Fixed points (Q3 (A); B1 §1.7, R4): the cut read by this judgment, at the site its Language record
+                // would take.
+                var site = OriginFormationSite(node, type);
+                this.Record(site, BindingFailure.Unsupported, []);
+                if (!ReferenceEquals(site, node))
+                {
+                    this.CompleteDependent(node, site);
+                }
+
+                invalid = true;
             }
 
             if (invalid)
@@ -805,6 +1008,8 @@ public sealed partial class Binding
         internal SlotMatch(BoundOrigin origin, DeclarationSchema schema) => (this.origin, this.slots, this.operand, this.slot) = (origin, schema.Origins, 0, -1);
 
         public readonly OriginParameter Current => this.slots[this.slot];
+
+        public readonly int Ordinal => this.slot; // Current's ordinal in the schema's Origins.
 
         public readonly SlotMatch GetEnumerator() => this;
 

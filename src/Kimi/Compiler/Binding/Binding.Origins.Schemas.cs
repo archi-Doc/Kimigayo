@@ -135,6 +135,7 @@ public sealed partial class Binding
                 }
             }
 
+            schema.ResetRows();
             for (var i = 0; i < schema.Origins.Count; i++)
             {
                 var origin = schema.Origins[i];
