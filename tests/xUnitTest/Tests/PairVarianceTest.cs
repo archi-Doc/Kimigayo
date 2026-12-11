@@ -129,10 +129,13 @@ public sealed class PairVarianceTest
 
     // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (12)): a slot's Occurrence names where its declaration's storage names it, at
     // every position Variance reads, a stored signature's included, where Requirement reads stored uses only: in every case where the
-    // position is at no pair slot (the first row), at the binder's slot where it is (the second).
+    // position is at no pair slot (the first row), at the binder's slot where it is (the second); a slot no position reaches, closed as
+    // Invariant by the requirement fixed point's last phase, in every case, as an Unused slot is read (the third; DECISIONS R7-M280; PLAN
+    // G1801 (12): none before R7-M280, fail-first).
     [Theory]
     [InlineData("struct H {a}\n    public let call: (ref/i32 during a) -> i32\n", true, -1)]
     [InlineData("struct H<s/T> {a}\n    s is owner or ref\n    public let call: (s/T during a) -> i32\n", false, 0)]
+    [InlineData("struct H {a}\n    public let n: i32\n", true, -1)]
     public void ASlotsOccurrenceNamesTheCasesItsStorageNamesItIn(string declaration, bool everyCase, int binder)
     {
         var c = CompilationTestHelper.BindSuccess(declaration);
