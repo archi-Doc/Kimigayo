@@ -381,6 +381,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
   published at the value its entries and slot's own cases share, else the located `Unsupported_Kd` at the `let` (DECISIONS R7-M290; the
   owner's O-708 (a); eight V narrowings of O-678 (A)'s kind until G1584 P2). Closed by `c948b1d6f`.
 - **G1817 (Front):** `A(1)` with `A` a struct, once or in two aliased groups, is rejected with one `UnresolvedBinding_Kd` at `A`, SPEC 12.5.2's `T(args)` record (a callee Name is a Value-role lookup, 9.2; opened Types join stage 5 only in their own namespace, 18.2.1), not 9.5 stage 5's ambiguity: a label error, no source change; QualificationRequiredTest's amb and amb1 rows pin it; opened and closed by e108fcebc (DECISIONS R7-M240's c2-call line; Q-1166, D-1803).
+- **G1880 (Back):** SPEC 7.4.4's call contract counts evidence identity at a bare slot, so its own `record([1, 2], 0)` and a literal-only whole, fill, Dictionary, `do`, `loop` or Never-source selection are accepted (Q17 class 3); closed by R7-I2 f (919ddaa86), DECISIONS R7-M289.
 
 ## Retired audit records
 

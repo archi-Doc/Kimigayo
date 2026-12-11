@@ -30879,6 +30879,55 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       bag struct and no second member.
   - **Open (not this unit's):** g41r3-rpv (V, rejected on dev and every head) is PLAN G814-L's witness (F's I2D2-59 item 3).
 
+- **R7-M289 R7-I2 f: SPEC 7.4.4's call contract counts evidence identity at a bare slot; W6's `IsWholeEvidence` is deleted** (2026-12-12;
+  Back; Q-1162, D-1799; Major, an acceptance mover both ways; PLAN G1880 (closed), G1884; F's I2D2-63 to I2D2-67; design
+  `artifacts/units/r7-i2f/design-f.md` §3, §5, §7; implementation review `review-impl-f.md`) SPEC 7.4.4, 10.5.1, 10.8, 23.1.2.
+  - **The rule.** CO (SameArgumentEvidence) reads a bare slot's whole argument as one evidence when it is such.
+    - Such: every part or source other than Never is a literal, an independently typable part (a Type of its own, never deferred), or
+      an aggregate or join whose child positions are all such, recursively through the one position classification (KindOf,
+      ChildPositions, AddChildPosition). Its Type is not formed (SPEC 7.4.4: "need not be resolved yet"). Otherwise CO compares the
+      child positions: a join's sources at the slot, none for an aggregate.
+    - A Call position's typed parts are evidence, as InferParts reads them (PositionKind's `typed`).
+    - The Call row keeps its hit through `Stands` only for a failed part (rule W, BU-78) or a waiting callable (BU-2; PLAN G541); any
+      other part checked against the expected Type is no evidence and no extra source (7.4.4: "never establishes a correlation").
+      This is the single-part case of the same rule (design §7), not a second rule.
+    - **N7's reading (7.4.4 through 10.5.1).** A selection's typed source is the "independently typable argument" 7.4.4 cites through
+      10.5.1 (which classifies a selection's source as that argument) and correlates; a literal source correlates only through the
+      all-such clause, so a literal beside a waiting part does not. d-mkj (a join's waiting source beside a typed one at T) is V;
+      d-lj (`record(if c => 1 else => make(), 0)`) is I.
+  - **S3's one owner (I2D2-64, I2D2-66 item 4).** CO reads a member-access constructor's declaring Type from
+    `memberSelections[member].DeclaringType`, ConstructorMember's published class form (C-i), the fact EV's ConstructorType seeds from
+    (Structs.cs:571); it no longer reads the qualifier as written (`TypeOf(member.Left)`). No cell moved; the alias form has no reaching
+    cell (P5 is invalid by SPEC 18.2.1; P5a and P5b are accepted on all heads).
+  - **Moves (Q13, by class; cells `impl/cells.tsv`).**
+    - Class 3 fixed (V now accepted), 12: SPEC 7.4.4's `record([1, 2], 0)` (f-co13, f-co10), f-co5 to f-co8, f-co14, d-fill, d-dict,
+      d-do, d-loop, d-never.
+    - Class 1 closed (I newly rejected, UnprovenAcquisitionCorrelation_Kd): d-mk (I2D2-64 item 1; I by 7.4.4's letter), corr1 (I2D2-65
+      items 1-2) and P6 `record([if c => x else => make()], 0)` (B 12-12 04:4x: the review's N5 prediction is refuted; P6v with a
+      literal source stays V).
+    - Records moved on I programs: f-co4 and P4 to NoApplicableOverload_Kd; d-empty and d-nev2 to UnboundTypeArgument_Kd; d-lj, swap and
+      corr0 (rule W removes make()'s UnboundTypeArgument_Kd and PrerequisiteUnavailable_Kd) and P2 and P3 to
+      UnprovenAcquisitionCorrelation_Kd.
+    - Eleven suite rows (I2D2-66 item 3, I2D2-67 item 1): OriginRelationDiagnosticTest h8_t, p1_t, c1_t to c7_t, c9_t and
+      ApplicabilityChainRegressionTest kbmt, AmbiguousBinding_Kd to UnprovenAcquisitionCorrelation_Kd at the same node. Each one's only
+      correlation evidence is a part checked against the expected Type (the Ambiguous verdict rested on the failed correlation: a
+      dependent record). Their twins with explicit Type arguments, exempt from the contract, keep AmbiguousBinding_Kd (h8_x, c1_x to
+      c7_x, c9_x); kbmt_x is accepted (V guard); h3e_t (no correlation) stays Ambiguous.
+    - Guards unchanged: one and swap1 (G1874's witnesses) keep their records; d-fail keeps UnresolvedBinding_Kd alone; P1 and P1j give
+      UnresolvedBinding_Kd alone.
+  - **Removes.** `IsWholeEvidence` (WholeEvidence's W6, "evidence once the defaults applied"; Binding.ArgumentKinds.Wholes.cs) and CO's
+    read of a formed whole Type.
+  - **Rejected.**
+    - W6 kept with Such as a fallback (a try-then-fallback).
+    - Such through PositionKind, whose Typed position "whatever else it holds" admits waiting parts.
+    - f1, reading EV's frames: EV seeds no count- or label-filtered candidate (CallSelection.Candidates.cs:425), so d-q4 would move.
+    - A second rule for the Call row (design §7).
+  - **Kept until G1884.** CO's collector (CollectArgument, CollectTypes, CollectionEnters, SameShapeBinding,
+    MatchingConstructionExpectation, the types/modes arrays, the acquisition save), whose fill gate (10.8) and record pair need EV's
+    per-candidate `Filled` and bindings for candidates EV does not try (f3, F's I2D2-64 item 2).
+  - **Left to e2 (I2D2-66 item 5).** Binding.Places.cs :26's comment still names `IsWholeEvidence`; whichever of e2 and f lands second
+    fixes it.
+
 - **DECISIONS R7-M290** *A `let` row reading its upper bounds is published at its own cases' value or the located limit (PLAN G1882;
   G1801 (7))* (Middle; Major, class 1 under rev 69; r5-case-g c4, design `artifacts/units/r5-case-g/design.md` r1.1, r1.2 and r1.3;
   M's rulings 4 and 8-11; the owner's O-708 (a), 2026-12-11 18:5x 「r5-case-g c4（O-708） a」). SPEC 8.15.2, 15.3.5, 15.3.6, 15.4.4,
