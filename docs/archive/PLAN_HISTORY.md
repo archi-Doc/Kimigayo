@@ -372,6 +372,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1819 (class 1, Middle; R7-M254's kept parts):** closed by R7-M276 (fdc2f6cd9): a published part reads each region at its place's one Origin, the located limit where none serves (tw-meet-prem-w, tw-meet-2case and eleven more limited; tw-p-n1 gets SPEC's record; nineteen V programs narrowed, G1812).
 - **G1862 (class 1, Front):** closed by 1b601418d (DECISIONS R7-M278; D-1788): a call's open region with an upper bound recorded at its call is fixed there (BU-104's rows bu104, ctor, ann-y, nest, hole9 x3); its J2 half and its lower-bound half moved to G1921 and G1922.
 - **G1928 (Middle):** a conjunction's Error operand yields to a Refuted or Unknown one (SPEC 8.3.2 and 8.2.3 revised, 8.3.3 Limits clarified; the owner's O-711 (A) and O-716 (a)); closed by e0afea257 (DECISIONS R7-M286; D-1794).
+- **G1924 (Middle):** StaticOrigin, the Owned judgment's Origin leaf, read a limit's Unbound image outside rule W's split (`HoldsResting`), recording `UnprovenConstraint_Kd` at the Owned use beside the limit (P1's lower-row limit at a `let`; the owner's O-708 (a)); a pattern that holds only through a resting end now makes the judgment an Error carrying the end's part (StaticLeaf), unless another pattern is unproven, and a sibling part's independent record stays through the conjunction join (G1928); closed by cda2e2b3f (DECISIONS R7-M101's Open; D-1796).
 
 ## Retired audit records
 
