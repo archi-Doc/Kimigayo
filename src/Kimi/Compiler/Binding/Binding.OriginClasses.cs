@@ -369,7 +369,12 @@ public sealed partial class Binding
     // CarriedIn's walk, into the plan's Walk (cleared first), read only once no body is being bound: each region its Closure's
     // own entries name (BoundClosure.Carried, the capture formation's fact) that the walk admits (AdmittedEntry), at read time, when every
     // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue), unless that value names a
-    // call region still forming (FormingCallRegion); each region once, with the cases that carry it.
+    // call region still forming (FormingCallRegion); each region once, with the cases that carry it. Each borrow pattern is its own walk
+    // (SPEC 8.15.2, 8.1.2): the regions own entries name there, under their Conditions, then those that each one's candidate in that case
+    // names; a lower row's candidate is replaced above a case, so a walk's cases are no up-set. A pattern follows only what the
+    // case-free value names too (`whole`): a candidate that only some case has reaches a region through a reading cycle that is solved
+    // only with every binder a borrow, so without the test lo-cyc-i would be accepted. Temporary: removed by RegionSolution's RS-F3 c2b,
+    // which reads that cycle in each case (with it lo4-v is accepted).
     private void CarriedRegions(BoundClosure plan, Parsing.Koto function)
     {
         var (carried, evaluating, varying) = (plan.Walk, this.symbols[function].DeclaringBody, this.VaryingBinders(function) ?? 0);
@@ -381,22 +386,30 @@ public sealed partial class Binding
             Carry(carried, entry.Origin, PatternsAbove(varying, entry.Condition) & this.AdmittedEntry(evaluating, entry.Origin, varying), ref at);
         }
 
-        for (at = 0; at < carried.Count; at++)
+        var (borrows, pattern) = (0UL, 1UL);
+        do
         {
-            if (this.RegionValue(carried[at].Region) is not { } value || this.FormingCallRegion(value))
+            for (at = 0; at < carried.Count; at++)
             {
-                continue;
-            }
-
-            var cases = carried[at].Cases;
-            for (var j = 0; j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
-            {
-                var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
-                if (RegionVariable(atom))
+                var (region, cases) = carried[at];
+                if ((cases & pattern) == 0 || this.RegionValue(region) is not { } whole || this.FormingCallRegion(whole) ||
+                    (varying == 0 ? whole : this.RegionValue(region, varying & ~borrows).Value) is not { } value)
                 {
-                    Carry(carried, atom, cases, ref at);
+                    continue;
+                }
+
+                for (var j = 0; j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
+                {
+                    var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
+                    if (RegionVariable(atom) && NamesRegion(whole, atom))
+                    {
+                        Carry(carried, atom, pattern, ref at);
+                    }
                 }
             }
+
+            pattern <<= 1;
         }
+        while ((borrows = NextPattern(borrows, varying)) != 0);
     }
 }

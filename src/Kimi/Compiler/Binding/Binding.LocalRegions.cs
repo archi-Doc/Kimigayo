@@ -402,13 +402,13 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.5 (R7-O2 A1+A2): an Origin with each region that the body of `function` reads as its value read so: a `let` region
     // of that body as its published value (as its own body reads it, RegionValueAtUse), a `var` region of that body as its candidate
-    // (RegionValue: once the body is bound, A2's own-body half), a region the body carries (CarriedIn) as its candidate, itself or a
-    // meet's operand, each region of that candidate read so in turn (O-466 (b)); a region a nested signature only names (SPEC 15.3.4) and
-    // a region with no value stay, and so does a region with no answer yet (NoAnswerYet), which sets the deferral fact
-    // (readsUnboundedRegion). A value names no region whose value names it back (RegionValue), so each read in turn ends; once no body
-    // is being bound each is read once per region-graph version (valueInReads). StaticOrigin's Owned judgment reads it for a `request`:
-    // the case-free value (null; RegionValue(origin), so memoized), or a borrow pattern's case, whose non-borrows the request is
-    // (RegionValue(origin, request)), read at every read (PLAN G1584's per-(region, cases) memo).
+    // (RegionValue: once the body is bound, A2's own-body half), a region of that body fixed at its call (OwnCallRegion) as its value, a
+    // region the body carries (CarriedIn) as its candidate, itself or a meet's operand, each region of that candidate read so in turn (O-466
+    // (b)); a region a nested signature only names (SPEC 15.3.4) and a region with no value stay, and so does a region with no answer yet
+    // (NoAnswerYet), which sets the deferral fact (readsUnboundedRegion). A value names no region whose value names it back (RegionValue), so
+    // each read in turn ends; once no body is being bound each is read once per region-graph version (valueInReads). StaticOrigin's Owned
+    // judgment reads it for a `request`: the case-free value (null; RegionValue(origin), so memoized), or a borrow pattern's case, whose
+    // non-borrows the request is (RegionValue(origin, request)), read at every read (PLAN G1584's per-(region, cases) memo).
     internal BoundOrigin ValueIn(BoundOrigin origin, Koto? function, ulong? request)
     {
         if (this.formingBody.IsBody || request is not null)
@@ -436,15 +436,19 @@ public sealed partial class Binding
     // ValueIn's tests and with no pass: a `var` region of that body or a region the body carries that has a candidate (CandidateRegion),
     // itself or a meet's operand, or one that a published value read so names in turn. Its value alone is read per Semantics case, so the
     // read varies by case only through it, in the cases of its declaring definition (StaticOrigin, VaryingBinders). Null where the read is
-    // one Origin in every case: a parameter's, `static`, a Type's or a signature's universal, a call's open region, a published value, and
-    // a region a nested body only names (SPEC 15.3.4, 15.6.5).
+    // one Origin in every case: a parameter's, `static`, a Type's or a signature's universal, a call's open region, a published value, and a
+    // region a nested body only names (SPEC 15.3.4, 15.6.5). A region the body carries in some cases alone (CarriedIn) is itself, a published
+    // value too: its read is that value in those cases and the region in the others. So is a region of that body fixed at its call
+    // (OwnCallRegion): its value in each case is the meet of its call's bounds there, which may name such a region in turn.
     internal BoundOrigin? CaseRegion(BoundOrigin origin, Koto? function)
     {
         if (origin.Kind != OriginKind.Intersection)
         {
             var region = this.Region(origin);
-            var read = OwnPublishedValue(region, function) || this.OwnVarRegion(origin, function) || this.CarriedIn(origin, function, out _) != 0
-                ? (CandidateRegion(origin, region) ? origin : this.RegionValue(origin))
+            var carried = this.CarriedIn(origin, function, out var varying);
+            var read = (carried != 0 && carried != PatternsAbove(varying, 0)) || this.OwnCallRegion(origin, function) ? origin
+                : OwnPublishedValue(region, function) || this.OwnVarRegion(origin, function) || carried != 0
+                    ? (CandidateRegion(origin, region) ? origin : this.RegionValue(origin))
                 : null;
             return read is null || ReferenceEquals(read, origin) ? read : this.CaseRegion(read, function);
         }
@@ -1076,6 +1080,10 @@ public sealed partial class Binding
     private bool OwnVarRegion(BoundOrigin origin, Koto? body)
         => RegionVariable(origin) && VarRegion(origin) && ReferenceEquals(this.RegionBody(origin), body);
 
+    // Whether `origin` is a region of `body` fixed at its call (FixedAtCall), which that body reads as its value in each case, as its oracle
+    // does (UniversalRelations.OwnFixed).
+    private bool OwnCallRegion(BoundOrigin origin, Koto? body) => this.FixedAtCall(origin) && ReferenceEquals(this.RegionBody(origin), body);
+
     // Whether `a` and `b`, two weakest cases' values over fixed atoms (PositionValue), are one Origin in the case whose borrows are
     // `borrows`, from that case's premises as the region's binder sees them (SPEC 15.3.6's solver, 15.6.5).
     private bool SameIn(BoundOrigin a, BoundOrigin b, Koto binder, ulong borrows)
@@ -1336,7 +1344,11 @@ public sealed partial class Binding
             }
 
             var limited = LimitedCases.None;
-            var candidate = this.OwnVarRegion(origin, function) || this.CarriedIn(origin, function, out _) != 0 ? this.RegionValue(origin, request, out _, out limited) : null;
+            // A region the body carries is read as its value in the cases that carry it: the request's own (the case-free one is asked where
+            // no case varies: the case with every binder a borrow).
+            var reads = this.OwnVarRegion(origin, function) || this.OwnCallRegion(origin, function) ||
+                (this.CarriedIn(origin, function, out var varying) & PatternAt(varying, ~(request ?? 0))) != 0;
+            var candidate = reads ? this.RegionValue(origin, request, out _, out limited) : null;
             // Owned (StaticOrigin) judges each borrow pattern at its own case: a limited one is that pattern's limit (limitedRead).
             this.limitedRead ??= limited == LimitedCases.At ? origin : null;
             if (candidate is not null)

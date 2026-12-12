@@ -57,8 +57,8 @@ public sealed partial class Binding
 
     // SPEC 15.2.3, 8.15.2: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static` in each borrow pattern of the
     // judgment's cases, from that pattern's premises (its borrows are the proof's condition, 15.6.5), each region the judgment's body reads
-    // as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound, a region the body
-    // carries; R7-O2 A1+A2), a region a nested signature names staying the region (SPEC 15.3.4); every pattern is read, so the deferral
+    // as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound, one fixed at its call,
+    // a region the body carries; R7-O2 A1+A2), a region a nested signature names staying the region (SPEC 15.3.4); every pattern is read, so the deferral
     // fact is ORed over them, and proven until one fails. The judgment varies by case only through a region whose candidate the read takes
     // (LocalRegions.CaseRegion): its cases are that region's declaring definition's (VaryingBinders), and an Origin whose read is one Origin
     // in every case (a parameter's, `static`, a Type's or a signature's, a published value) has the one case-free judgment, under condition
