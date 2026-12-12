@@ -48,9 +48,9 @@ public sealed partial class Binding
     // `condition` (0: every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
     // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier, layer and
     // erased-callable relations and AddRegionMeet's region values and meets), one case-free family until PLAN G1801's fix, whose 0 is no
-    // contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises) and retention's relations all write through
-    // it; the closure's own I3 edges, an anchor's and its stated Origin's in a body that carries the anchor, are its interning's
-    // (OriginPremiseClosure.Node).
+    // contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose `condition` is the
+    // binder that is no borrow in the edge's case) and retention's relations all write through it; the closure's own I3 edges, an anchor's
+    // and its stated Origin's in a body that carries the anchor, are its interning's (OriginPremiseClosure.Node).
     private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, ulong condition)
         => environment.Closure.AddEdge(longer, shorter, rule, condition);
 
@@ -82,9 +82,9 @@ public sealed partial class Binding
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
 
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
-    // The structural instances of reflexivity, `static`, anchors and meets (I1-I4) answer first, an anchor only where `longer`'s anchors
-    // are top in `body` (AnchorsTopIn); in a body that carries it the closure decides. Otherwise one environment
-    // collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
+    // The structural instances of reflexivity, `static`, shared anchors and meets (I1-I4) answer first, an anchor only where `longer`'s
+    // anchors are top in `body` (AnchorsTopIn); in a body that carries it, and for an exclusive borrow's, the closure decides. Otherwise one
+    // environment collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
     // and a single closure from `shorter` decides the relation; its work is linear in the graph (OriginPremiseClosure). The closure
     // follows no edge of the rule `excluded` (Target, which no edge carries, excludes none). `body` is the body the request is made in.
     private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, ulong condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
@@ -370,6 +370,7 @@ public sealed partial class Binding
                     if (this.BoundInputType(signature, i) is { } input)
                     {
                         this.AddTypePremises(environment, input, OriginPremiseRule.Input);
+                        this.AddOwnerCase(environment, input);
                     }
                 }
 
@@ -572,11 +573,19 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.AddTypePremises(environment, binding, OriginPremiseRule.Input);
-            if (receiver >= 0)
-            {
-                this.AddStoredPremises(environment, binding, receiver, OriginPremiseRule.Input);
-            }
+            this.AddEnclosedPremises(environment, binding, receiver);
+        }
+    }
+
+    // SPEC 15.6.1, 15.8.2: what a Closure's environment gives, its bindings or the whole of it: it is well formed, and every Origin stored
+    // in it outlives the layer it lies below (`above`, that layer's outer Origin's node; -1 for none, an environment by value). The one
+    // step of a Closure body's premises (AddReceiverPremises) and of its contract's retention (AddEnvironmentPremises).
+    private void AddEnclosedPremises(OriginPremiseEnvironment environment, BoundType part, int above)
+    {
+        this.AddTypePremises(environment, part, OriginPremiseRule.Input);
+        if (above >= 0)
+        {
+            this.AddStoredPremises(environment, part, above, OriginPremiseRule.Input);
         }
     }
 
@@ -610,6 +619,18 @@ public sealed partial class Binding
         for (var i = 0; i < type.Components.Count; i++)
         {
             this.AddTypePremises(environment, type.Components[i], rule);
+        }
+    }
+
+    // SPEC 15.4.3, 8.1.1: an input's unnamed pair Origin, the pair's own `o` or an application's input atom (BorrowCondition), is `static` in
+    // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType): an edge under the binder's bit, none where
+    // the binder admits borrows alone, for AtStatic's closure.
+    private void AddOwnerCase(OriginPremiseEnvironment environment, BoundType input)
+    {
+        if (this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison) is { } outer && RequiredCondition(slot) is not 0 and var binder &&
+            (outer is { Kind: OriginKind.Parameter, Slot: < 0 } || outer.BorrowCondition is not null))
+        {
+            AddPremiseEdge(environment, this.PremiseNode(environment, outer), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, binder);
         }
     }
 

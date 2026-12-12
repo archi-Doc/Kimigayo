@@ -291,7 +291,7 @@ public sealed partial class Binding
         if (mode == SubjectMode.Exclusive)
         {
             // SPEC 15.1.6, 15.6.3: the stored exclusive reference's Reborrow, contained in it and in the layers reaching the Subject.
-            borrow = this.types.Rebuild(type!, [type!.Components[0]], this.ReferentOrigin(expression, type), []);
+            borrow = this.BorrowType(type!.Semantics, type.Components[0], this.ReferentOrigin(expression, type));
         }
         else if (this.PairSubject(expression, type, this.ConstraintScope(expression)) is { } followed)
         {

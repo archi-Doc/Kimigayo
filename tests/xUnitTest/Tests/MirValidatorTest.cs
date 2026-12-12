@@ -2137,6 +2137,34 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Equal(broken ? [MirViolation.Operation] : [], Validate(body, c.Types).Select(static x => x.Rule).Distinct());
     }
 
+    // SPEC 5.2.2, 15.2.3 (DECISIONS R7-M300): an exclusive borrow of a raw Place, a Ref's or an Adapt's in the view of its exclusive case,
+    // names the body's raw anchor in the exclusive mode (Binding.LentOrigin), so the built body is valid; its Type at a shared borrow's
+    // anchor, as a former that missed the mode would give it, is an Operation finding.
+    [Theory]
+    [InlineData("func f<T>(p: raw/T)", "uniq", false)]
+    [InlineData("func f<T>(p: raw/T)", "uniq", true)]
+    [InlineData("func f<s/T>(p: raw/T)\n    s is ref or uniq", "s", false)]
+    [InlineData("func f<s/T>(p: raw/T)\n    s is ref or uniq", "s", true)]
+    public void AnExclusiveRawBorrowNamesItsAnchorInItsMode(string head, string target, bool broken)
+    {
+        var c = MirBuildTest.Compile($"{head}\n    unsafe\n        let a = (*p)@ref\n        let b = (*p)@{target}\n");
+        var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f");
+        var statements = body.Statements.ToArray();
+        var shared = statements.First(static x => x.Rvalue is { Kind: MirRvalueKind.Ref, Op: (byte)MirRefKind.Shared }).Rvalue.Type!.Origin!;
+        var at = Array.FindIndex(statements, static x => x.Rvalue is { Kind: MirRvalueKind.Ref or MirRvalueKind.Adapt, Type.Origin.Exclusive: true });
+        Assert.Equal((OriginKind.Anchor, false, true), (shared.Kind, shared.Exclusive, at >= 0));
+        if (broken)
+        {
+            var type = statements[at].Rvalue.Type!;
+            Unsafe.AsRef(in body.Statements[at]) = statements[at] with
+            {
+                Rvalue = statements[at].Rvalue with { Type = c.Types.Rebuild(type, (BoundType[])type.Components, shared, []) },
+            };
+        }
+
+        Assert.Equal(broken ? [MirViolation.Operation] : [], Validate(body, c.Types).Select(static x => x.Rule).Distinct());
+    }
+
     // DECISIONS BU-48 (amended by G283, SPEC 16.3.1): MirLocalRole.Receiver marks exactly a constructor's _0, its construction receiver, and
     // a destructor's _1, its destruction receiver: the builder's are valid; the role dropped from either, set on another local of the
     // constructor or on a destructor's _0, set on _0 of a body that is neither, or set on _1 of a by-value Self method (`consume`, `take`)
@@ -2208,6 +2236,26 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         }
 
         Assert.Equal(broken is null ? [] : [MirViolation.Local], Validate(body, c.Types).Select(static x => x.Rule).Distinct());
+    }
+
+    // PLAN G2012 (SPEC 16.2.2, 23.1.2): a transfer's result of no Type in transit, a whole temp, is moved into a temp of no Type, which judges
+    // nothing of it; into a variable of no Type it is a Local finding, as a write's value there is in transit as Assigned alone.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AResultOfNoTypeInTransitIsMovedIntoATempAlone(bool temp)
+    {
+        var c = MirBuildTest.Compile("func f() => ()\n");
+        var body = new MirBody();
+        body.Reset(new(null, MirBodyKind.Fn), default);
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, At));
+        var held = new MirPlace(body.AddLocal(c.Types, new(null, MirLocalKind.Temp, At)));
+        var result = new MirPlace(body.AddLocal(c.Types, new(null, temp ? MirLocalKind.Temp : MirLocalKind.Var, At)));
+        var block = body.AddBlock();
+        body.Push(block, MirStatement.Assign(held, MirRvalue.Use(AddOperands(body, [MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.I32, 5)))])), At));
+        body.Push(block, MirStatement.Assign(result, MirRvalue.Use(AddOperands(body, [MirOperand.Move(held)])), Broken));
+        body.Terminate(block, MirTerminator.Return(At));
+        Assert.Equal(temp ? [] : [MirViolation.Local], Validate(body, c.Types).Select(static x => x.Rule));
     }
 
     // PLAN G1184 (SPEC 23.1.2, rule W; the Z28 design's C1 and D1): a Field step over a stored Field whose slot failed is admitted, of no

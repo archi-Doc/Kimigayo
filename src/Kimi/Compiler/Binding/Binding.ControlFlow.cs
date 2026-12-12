@@ -344,9 +344,10 @@ public sealed partial class Binding
         types.Clear();
         values.Clear();
         var awaiting = this.ResultCandidates(context, types, values);
-        // SPEC 14.9.2 step 2, 4.3.1 Places: a join none of whose sources supplies a candidate, or one that holds a whole (Whole), is formed
-        // at its root over its flattened parts (AwaitsByParts), a nested one waiting for that root or its call.
-        if (context.Target is null && (types.Count == 0 || context.Whole) && awaiting && this.AwaitsByParts(node, context, types))
+        // SPEC 14.9.2 step 2, 4.3.1 Places: a join none of whose sources supplies a candidate, one that holds a whole (Whole), or one whose
+        // waiting nested joins hold a typed part (HoldsTypedJoin: its own typed sources are then not all of its tree's), is formed at its
+        // root over its flattened parts (AwaitsByParts), a nested one waiting for that root or its call.
+        if (context.Target is null && awaiting && (types.Count == 0 || context.Whole || this.HoldsTypedJoin(context)) && this.AwaitsByParts(node, context, types))
         {
             return Complete(node, null); // SPEC 14.9.2: nested results propagate the same way; its position decides its Type.
         }

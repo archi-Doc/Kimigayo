@@ -46,6 +46,7 @@ internal enum MirViolation : byte
     Type, // An rvalue, an aggregate's operand, a call's argument or result, or _0 at a Return that disagrees with the Type it goes to; a
     // testRecordValue's value other than a Scalar.
     Operation, // An operator's, a Cast's, a SwitchInt's or an Adapt's operand, a Ref's Type or an Adapt's case operation, that its kind does not admit;
+    // an exclusive borrow of a raw Place whose Type names its raw anchor in the shared mode (SPEC 5.2.2);
     // a PairAcquire other than the operand of a Use assigned to a local's whole Place with the Uniq or TwoPhaseUniq it marks (A3 E13 (4)), a
     // marked Use of another operand, a function item constant other than the operand of an Assign's Use, the collector's site (G154), a
     // constant record other than an input of a Fn call that keeps nothing of it (ConstantRecords), or a Copy, other than a case site's
@@ -194,6 +195,7 @@ internal sealed partial class MirValidator(TyCtxt types)
         private bool calling; // Whether they are a Call's, whose constant records it checks itself (ConstantRecords).
         private bool delivering; // Whether they are a Move's into _0's whole Place, a Result local's one read (MirValidator.Tables).
         private bool placing; // Whether they are a Use's into a destination of no Type, a write's value in transit placed (MirValidator.Tables' Bounded).
+        private bool handing; // Whether they are such a Use's into a whole temp, a transfer's result in transit (MirValidator.Tables' Bounded).
         private bool returning; // Whether they are a Return's, _0's one Move (MirValidator.Tables' Bounded).
         private bool propagating; // Whether they are an rvalue's that takes its Type from them (Propagates; MirValidator.Tables' Bounded).
         private bool byCase; // Whether they are a case site's, which its views acquire (Views), the Copy rule's one exemption (BU-88).

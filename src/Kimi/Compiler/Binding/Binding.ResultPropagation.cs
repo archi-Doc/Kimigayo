@@ -18,9 +18,9 @@ namespace Kimi.Compiler;
 //   (AwaitsPosition: a Tuple, array or dictionary literal with a part of Type Never or a part that awaits; a result target every value
 //   source of which awaits or has Type Never; through parentheses, labels and expression bodies), which is no evidence
 //   beside one that is (SPEC 14.9.2 step 2, 4.3, 10.8) and takes the Type that a join, its literal's element evidence or its selected
-//   call decides (TryPropagate); (4) where no source supplies a candidate or the join holds a whole, the join's Type formed part by
-//   part (Binding.ResultPropagation.Parts.cs), its waiting nested calls, then its anonymous functions, taking their own Types where
-//   nothing else forms one (JoinOwnTypeRows), or, for a call's control-flow argument, the wait for the call that classifies it
+//   call decides (TryPropagate); (4) where no source supplies a candidate, the join holds a whole or a nested join that still waits
+//   holds a typed part (HoldsTypedJoin), the join's Type formed part by part (Binding.ResultPropagation.Parts.cs), its waiting nested
+//   calls, then its anonymous functions, taking their own Types where nothing else forms one (JoinOwnTypeRows), or, for a call's control-flow argument, the wait for the call that classifies it
 //   (AwaitsByParts; DECISIONS BU-43), whose late fit takes a waiting literal and a waiting list or fill literal by the shape
 //   it constructs, writing nothing; an anonymous function among its results waits for the call, which completes it (TakeWaiting) and
 //   then decides the join part by part, the sources holding it waiting until then (BoundSince, DecideTaken); (5) the join's one
@@ -434,9 +434,9 @@ public sealed partial class Binding
         return this.DecideResult(node, context);
     }
 
-    // SPEC 14.9.2 step 2 (DECISIONS BU-43): a join none of whose value sources supplies a candidate, or one that holds a whole (SPEC
-    // 4.3.1: a typed source is one typed part at its root's place). Its tree is judged first (JudgeNested), then its own formation
-    // (JudgeOwn): a conflict among its typed parts fails it at once (Conflict, its own record, on which an outer join rests), and a
+    // SPEC 14.9.2 step 2 (DECISIONS BU-43, R7-M309): a join none of whose value sources supplies a candidate, one that holds a whole
+    // (SPEC 4.3.1: a typed source is one typed part at its root's place), or one whose waiting nested joins hold a typed part
+    // (HoldsTypedJoin). Its tree is judged first (JudgeNested), then its own formation (JudgeOwn): a conflict among its typed parts fails it at once (Conflict, its own record, on which an outer join rests), and a
     // failed part is recorded as its cause (RestOn), on which it rests at its verdict (DecideRest; SPEC 23.1.2). Clean, it waits for
     // its position's Type (true) when a source waited for its Type and that Type is decided later (DecidedLater: a decider that reads its
     // parts, a collecting literal's root among them), or when it is a call's control-flow argument whose results are not Dictionaries:
@@ -660,7 +660,7 @@ public sealed partial class Binding
 
             var awaits = !waited && type is not null && this.AwaitsPosition(source);
             var fit = default(ComparisonFailure);
-            if (waited ? !bound && !held && !this.Deferred(source) : type is null || (!awaits && this.FitsTypeAt(context.Sources[i]!, type, node, out fit)))
+            if (waited ? !bound && !held && !this.Deferred(source) : type is null || (!awaits && this.FitsJoin(context, context.Sources[i]!, type, node, out fit)))
             {
                 continue;
             }
@@ -707,7 +707,7 @@ public sealed partial class Binding
             else if (type is not null || bound)
             {
                 late = bound ? this.SuppliedType(source) : this.BindWaiting(source, type);
-                fits = late is not null && (type is null || this.FitsTypeAt(late, type, node, out _));
+                fits = late is not null && (type is null || this.FitsJoin(context, late, type, node, out _));
             }
             else if (this.BindWithoutType(source, rests ? this.RestInput(node) : null, out var own))
             {
@@ -742,6 +742,15 @@ public sealed partial class Binding
 
         return failed;
     }
+
+    // SPEC 14.9.2 step 2, 15.6.5 (PLAN G1997): whether a source fits the Type its join decided as it is. A fit that holds with a body chain
+    // the premises prove, as they prove two raw borrows equal, leaves its rows as the join's own fit does (CheckTypeUse at `node`: one row
+    // per relation); where each source's own check at its value leaves them, at a Target Result Type (DecideResult) and at a Closure's
+    // inferred result (FitResultSources), the join leaves none. A source whose fit does not hold still leaves its rows at `node` at a
+    // Closure's inferred result (BindWaitedSources).
+    private bool FitsJoin(ResultContext context, BoundType source, BoundType type, Koto node, out ComparisonFailure failure)
+        => this.FitsTypeAt(source, type, node, out failure) &&
+            (!this.fitLeavesRows || context.Target is not null || node is FunctionKoto || this.CheckTypeUse(source, type, node, OriginVariance.Covariant, out failure));
 
     // SPEC 14.9.2 step 3, 23.1.2 (DECISIONS BU-43, R7-M292): a waited part of a root that decided no Type, bound once: one that holds a
     // join that waited (HoldsWaitedResult) is bound so that the join honours its outcome (DecideWaiting), and one holding a literal
