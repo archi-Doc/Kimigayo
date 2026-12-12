@@ -16322,6 +16322,7 @@ Closure row of `MirCases.Branch`).
   - **Open:** P8's `BodyLocalIn` Anchor arm leaves out a raw Place's Borrow that SPEC 5.2.2 fits to its destination, so a use of such
     a Closure (r01, valid) is A5's located `Unsupported_Kd` (the Front's).
     Closed by R7-M101 (B1): the raw Place's Borrow is fitted through the call result region and a use of such a Closure is accepted.
+  - Amended by R7-M298 (2026-12-12): a body chain's meet is one row, and each operand's bound.
 - **R7-M67 A kept operand's whole-Place read by its Error's form: `PlanRow.KeptRead`** (Front, 2026-11-21; D-986, Q-606, for
   Z17's commit 3 (R7 plan stream Z, PLAN G396 (4)); Major, behaviour-preserving alone; F's G147 rulings 40-42, 51 and 53; the
   Middle's C4 agreement and RP17 consent on D-986) SPEC 3.4.3, 3.5, 12, 13.4, 15.1.4, 15.1.5, 15.1.6, 15.6.2, 23.1.2. Amends R7-M65
@@ -22454,6 +22455,7 @@ Closure row of `MirCases.Branch`).
     layers (A: large); dependence by position (F3; ruling 18: a section 8.3 proof would rest on an analysis that adds it no
     premise, hiding a definite Proof failure behind a Resource record); 2^m patterns at a Type's scope (ruling 13 item 2,
     superseded by ruling 14); all 2^b subsets of a mask (SPEC 8.15.2; cost; N6).
+  - Amended by R7-M298 (2026-12-12): `Every` is also proven to outlive the region's chain ends.
 - **R7-M225 A `let`-fixed call region is never forming; FormingCallRegion is the one predicate for a call region still forming (FCR)**
   (Front, Binding, 2026-12-03; Major, an acceptance mover and a record mover; PLAN G1589, G1544, G936, G1629; F's FCR-1 to FCR-4;
   design `artifacts\units\f-fcr\design.md` d2 and its re-anchor, review `review-d2.md`, the Middle's read `m-read-d2.md`) SPEC 15.3.6,
@@ -22894,6 +22896,7 @@ Closure row of `MirCases.Branch`).
     - `BodyOwner(use)` (it gives a literal's parameter the literal);
     - `origin.Body.Definition?.Declaration` alone as the owning body (an accessor's body, a Property's initializer and a module's top-level statements would move apart from BodyOwner and a scope's Function);
     - the `let` path for a `let` local's input (FixDeclaredRegions publishes only the local's own slots, `Binder == local`).
+  - Amended by R7-M298 (2026-12-12): r2.3: a left-out bound is not compared, but its chain ends bound `Every`.
 - **R7-M238 raw-c B2: the raw step views, the pun Place facts and the `let` mark go; `PunKeys` is `LayerKeys`** (Front, Binding, 2026-12-04; the owner's C plan, O-603; plan 6.1 B2; behaviour-preserving, no fact moves; Q-1062, D-1642; design `artifacts/units/raw-c/design-b2.md` r0 and Revision 1; F's RC-F74, RC-F75 item 10, RC-F99 to RC-F104) SPEC 5.7, 15.8.2; DECISIONS R7-M195, R7-M217, R7-M235.
   - **Rule.** None changes. Every deleted member had no live `src` reader after A3a, A3b, A4 and C1b (anchors in each commit). Four commits and a merge: P1 4dc55b43d4, P2 b690fd3ac5, P2b 005cff7a56, P3 e96204ce9d, the merge of dev 71aee8012e (370a13a6d6).
   - **Deleted, P1 (the views A4 and A3a left).** `TyCtxt.StoredStep` and the `TyCtxt.WrittenAt` wrapper (`Binding.WrittenAt` is the one reading and stays: a temporary structure with no `src` reader after B2, kept for C1c, whose design reads the positions it states (`design-c1c.md` :23, :180); removal condition: C1c reads it or deletes it), `TyCtxt.RawPlaces` with `Decided` and the `rawForm` scratch, `Binding.RawPlace` and `RawPlacesAnswer` (R7-M217's "For B2" list), `Binding.StoredStep` and `StoredLayer` (its one reader). `TyCtxt.Punnable` and its memo stay (RC-F75 item 10: PLAN G562's planned reader), their comments naming G562's call retention fit.
@@ -23495,6 +23498,7 @@ Closure row of `MirCases.Branch`).
     tw-call-opt, tw-call-opt-var, tw-rp-arg, tw-rp-argcall; I, accepted; r5-case-c's O-653 (A) limit), tw-decl0 (I, accepted: rv-a through a declared Type's Origin argument) and
     tw-call-differ (I, accepted: a call region whose source is a direct pair-slot parameter); O-653 (A)'s limit follows as its own
     commit or unit.
+  - Amended by R7-M298 (2026-12-12): a contravariant position reads `Every`; a body with no pair binder is read as a case; the memo is keyed by the position's variance.
 - **R7-M250 Agreement and collisions have one owner** (Front, 2026-12-05; O-639 (e) U0, Q-1106, W-493, da8c394be; behavior-preserving;
   design `artifacts\units\o639-e\design-u0.md` r1.1, its review, F's OE-2 and OE-4) SPEC 8.9.1, 8.9.2, 8.6.1.
   - Adopted: ContractAgreement (`Binding.ContractAgreement.cs`, its contract at the head) owns the agreement of a Type's paths to one
@@ -23558,6 +23562,7 @@ Closure row of `MirCases.Branch`).
   - Amended by R7-M276: a recorded place of a part reads the region at the place's one Origin (OneOrigin), and is this entry's located
     limit where none serves its groups or the fold fails one and another is not Exact; the Narrowing gains R7-M276's nineteen, and
     (15)'s kind at a place (tw-l-third-v).
+  - Amended by R7-M298 (2026-12-12): a contravariant position reads `Every`; a body with no pair binder is read as a case; the memo is keyed by the position's variance.
 - **R7-M252 A comparison conjunct whose shorter end is a body inference variable is its body's row, and a row's every end is one the body's view classes (PLAN G1480)** (Middle, 2026-12-05; Binding; Major, an acceptance mover (Q17 class 2); Q-1109, D-1704; design `artifacts/units/g1480/design.md` r2, its review `review-design.md` (C2-C4), the recheck of the narrowing `recheck-r2.md` ACCEPT, M's rulings 1-4 `m-ruling.md`, the fix for RP17's tw-esc `fix-esc.md`; 5227520a0, 5d0dda524) SPEC 15.3.4, 15.3.6, 15.3.7, 15.6.1, 15.6.5. Supersedes in part R4-M222 (its Rule sentence on a conjunct whose longer end is no region, for a body inference variable at the shorter end) and amends its longer end (the every-end class); amends R7-M89 ("`LeavesBodyRows` keeps the one-way form").
   - **Rule.** `LeavesBodyRows` splits a condition its premises (J1 first, the owner's O-264 Q5 (a)) did not prove at its longer end
     into one conjunct per operand of a meet (SPEC 15.3.6). A conjunct is the body's row when RegionChain's test holds, read through
@@ -24066,6 +24071,7 @@ Closure row of `MirCases.Branch`).
   - **New representation.** PairLayer; OriginParameter.Occurrence.
   - **Open.** A held slot and a signature-less definition: no program (rule only). A slot that phase 1 closes as Invariant keeps no
     Occurrence, so a published position through it reads no case (N5; amended by R7-M280: a slot no position reaches gets one unconditional Occurrence).
+  - Amended by R7-M298 (2026-12-12): a contravariant position reads `Every`; a body with no pair binder is read as a case; the memo is keyed by the position's variance.
 
 - **R7-M266 An opened variable's solution is read in turn by the call solve's other variables, and its own region at its kept E
   (PLAN G1801 (13))** (Middle with the Front; 2026-12-07; Major, an acceptance mover and a narrowing within the owner's O-656 (A); Q-1143,
@@ -31162,6 +31168,32 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     exception); a second walk of the body for tries after the decision.
   - **Until R7-I2 g-3:** where the survey reads an early step-2 Type (`pk(func (q: bool) => try mo())`, t9), the `try` is still judged at it; g-3
     deletes that Type.
+
+- **R7-M298 A lower reading's upper end outlives what its region must outlive (PLAN G1961, G1962, G1963)** (Middle; 2026-12-12; Major, an acceptance mover (class 1);
+  Q-1172, D-1813; `artifacts/units/rs-f8/`: design.md, F's review-design.md, M's m-ruling.md, head-cells.txt) SPEC 15.3.6 ("Each variable's other bounds are then
+  checked against its candidate"), 15.6.5, 15.8.2, 8.15.2.
+  - **Rule.** A region that reads its lower bounds keeps its candidate L_k (the region outlives it whatever its other bounds are). `Every`, the Origin a reader in
+    another frame takes to outlive the region, must also be proven to outlive each *chain end*: an Origin fixed in the region's body, or a meet, that the recorded
+    relations lead to from the region (LowerReach over Targets and MeetTargets, the mirror of LocalRegionSources). CheckedEnd tests it where LowerEnds left a bound out
+    (a waiting reading-cycle partner, or a meet's operand), for the region the request asks (`waitingPass.Asked`): `Every` where it outlives each end in the least case
+    that has it, else the end that outlives the others, else none. With none a reader has no upper edge: `x outlives z.s` is Unknown, as for a region with no candidate.
+  - **What is no end:** an Origin within one the walk reached (a meet with a reached operand; a region fixed at its call with a reached bound, which is followed
+    instead); a finite Origin of the body and its raw anchors; an Origin resting on a failure (its record stands for the chain, Q13). An Origin that a local's annotation
+    or initializer omitted is followed (FollowedIn), as LocalRegionSources follows it, and has its own Targets: it is an alias of the bounds that solved it.
+  - A meet at the longer end is recorded on each operand (`LocalRegion.MeetTargets`), and every region and alias keeps its lower bounds (RecordRegionTarget).
+    **Temporary:** MeetTargets stays apart from Targets because LowerEnds compares a call's region as an atom; it joins Targets when LowerEnds reads a call's region in
+    turn (PLAN G1589, RS-4b).
+  - A published position reads the end its relation names (ValueAt's `at`; positionReads is keyed by it): a contravariant one `Every`, where the request has one case; an
+    invariant one, and any in a request with several cases, the one Origin at both ends, else the located limit at the region's binder, never `static`; a covariant one L_k
+    as before. PositionOf walks in a body with no pair binder too: its one case can have two ends.
+  - **Reason.** varq-i, hop-i, meet-i, optret-i, pub2-i and about fifty more probes (I) were accepted, and a function could return a reference to its own local (dangle-i): the
+    Closure read z.s as hz.s while the declaring body used z.s as outliving t.
+  - **Narrowing (O-656 (A)), two:** lo-pub-v and lopub-prem-v (V, accepted before) are the located `Unsupported_Kd`: a lower reading whose ends differ by case at a
+    contravariant published position (until a published Type carries per-case Origins, PLAN G1812). Publishing `Every` there would be a Language error on lopub-prem-v.
+  - **Rejected.** No candidate where a check fails (loses reach-v, rc-mem-v, lower-v); a record at the failed bound (loses the same and noread-i); checking only the
+    partners' recorded bounds at the cycle's close (accepts hop-i, meet-i, optret-i); a test in the oracle (a published position reads the candidate too); MeetTargets
+    inside Targets (loses optmeet-v); keeping a call region's sources that have no upper bound in LocalRegionSources (F's condition 5: no program needs it; 20 pairs of
+    a call's region read by a nested or published Closure are rejected and accepted as SPEC has them, before and after).
 
 - **R7-M299 A covariant Origin of an inferred result is one for every Semantics case (the owner's O-726 (A); PLAN G1923, G1801 (6))** (the owner with the Middle;
   2026-12-12; SPEC 15.8.2; D-1814; no code)
