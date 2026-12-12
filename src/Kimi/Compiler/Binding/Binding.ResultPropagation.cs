@@ -403,7 +403,7 @@ public sealed partial class Binding
     // SPEC 14.9.2 (DECISIONS BU-43): a result target that waited for its position is decided when its position binds it, honouring
     // the outcome it has: judged by its root as a Conflict, it binds its waited sources at the Type its position decided (none without
     // one) and fails at itself, its own record; as Dependent, it binds them so and rests on its cause (SPEC 23.1.2: their own records
-    // are independent of it), which a match that is not exhaustive withholds (Withheld).
+    // are independent of it), which a match that is not exhaustive withholds (PublishVerdict).
     // Otherwise its sources take the Type the position supplies, as a Target Result Type fixed by an outer expectation, or, without
     // one, it decides as a root (DecideResult); a source bound meanwhile, whoever bound it, supplies the Type it took, and one holding
     // parts bound since is Deferred (BoundSince).
@@ -412,7 +412,7 @@ public sealed partial class Binding
         if (context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent)
         {
             this.BindWaitedSources(node, context, ResultExpectation(node, expected));
-            return this.Withheld(node, context) ? null : context.Outcome == JoinOutcome.Conflict ? this.FailJoin(node, context.ConflictKind) : this.CompleteDependent(node, context.Cause!);
+            return this.PublishVerdict(node, context, null);
         }
 
         context.Outcome = JoinOutcome.Undecided;
@@ -466,8 +466,8 @@ public sealed partial class Binding
         }
 
         var own = this.ownTypeParts.Count;
-        var common = this.JudgeOwn(node, context, out var shape, out var rooted);
-        if (context.Outcome == JoinOutcome.Undecided && (later || this.ClassifiedByCall(node, shape)))
+        var common = this.JudgeOwn(node, context, out var rooted);
+        if (context.Outcome == JoinOutcome.Undecided && (later || this.ClassifiedByCall(node, context)))
         {
             this.CloseOwnTypes(own);
             context.Wait(this.SourcesAwait(context));
@@ -485,7 +485,7 @@ public sealed partial class Binding
         if (this.TakeOwnTypes(own))
         {
             this.JudgeNested(node, context);
-            common = this.JudgeOwn(node, context, out _, out rooted);
+            common = this.JudgeOwn(node, context, out rooted);
         }
 
         this.CloseOwnTypes(own);

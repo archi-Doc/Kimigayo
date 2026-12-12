@@ -419,7 +419,7 @@ public sealed partial class Binding
         }
 
         // The rejected candidate's range shape, which explains a failed selection.
-        operation = this.PartDefault(node, scope) is { } literalType && DifferentRangeShapes(literalType, type)
+        operation = this.PartDefault(node) is { } literalType && DifferentRangeShapes(literalType, type)
             ? new(part, literalType, type, ArgumentOperationKind.Value, ArgumentAdaptation.ExpectedTypeFitting) : default;
         return CandidateApplicability.Inapplicable;
     }
