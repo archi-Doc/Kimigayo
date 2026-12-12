@@ -19648,7 +19648,6 @@ Closure row of `MirCases.Branch`).
     rows to AddTypeClauseObligations' walk (it would form FormNestedResult's layers twice or need a mode); a sole member lower bound
     as a candidate (the sentence has no exception); a member upper bound that reaches back read as an atom (the members' values
     would name each other).
-  - Amended by R7-M305 (2026-12-12): a slot with no candidate is fixed so at its declaration.
 - **R7-M150 One continuation rule: every part bound, a use rests on the first failed part** (2026-11-28, Front; R7-N6; Major). SPEC
   23.1.2, 7.7.2, 8.6, 8.11.1, 10.5, 6.7, 22.6.
   - **Rule.** A construct binds each part whatever an earlier part's verdict. Its own checks that read no failed part record beside the
@@ -19932,7 +19931,6 @@ Closure row of `MirCases.Branch`).
     part's fit is a recorded bound whether or not the premises prove it (a proof in a proper case subset records nothing until
     t4d-j3's R1); BU-104 (amended)'s "the waiting part's fit" holds for both.
   - Amended by R7-M225 (FCR): a marked region is never forming, whatever bounds it records (FormingCallRegion no longer reads `HasRecordedBound`, :32509-32515, :32522-32523); cap8 and cap12 record `UnprovenOriginRelation_Kd` (:32545), and g239-k's limit becomes it (:32548-32549).
-  - Amended by R7-M305 (2026-12-12): a `let` over a call's region that reaches nothing publishes no value and marks no region; "no bound recorded" no longer decides a candidate.
 - **R7-M170 A proven case-free fit's body chain bounds the region graph** (2026-11-29; Front, Binding; PLAN G1544 2a, G450; a record
   mover (class 1 fix of Q-879's regression); F's G1544-10, G1544-12, G1544-13; design d5 §D5; review-2a B1, B2) SPEC 15.3.6,
   15.4.4, 15.6.1, 15.6.5.
@@ -22496,7 +22494,6 @@ Closure row of `MirCases.Branch`).
   - Its F1 met R7-M170's gate-removal condition (PLAN G1629); the gate went at 872442bc7d.
   - Amended by R7-M256: FormingCallRegion reads `LocalRegion.FixedBy` (not None); FixedByDeclaration's bool is that field's Declaration
     value, and a region fixed at its call (Call) is not forming either.
-  - Amended by R7-M305 (2026-12-12): the same: a `let` over a call's region that reaches nothing publishes no value and marks no region; "no bound recorded" no longer decides a candidate.
 - **R7-M226 R7-P3 g part 1: a function reference's applicability is kept by contract, one row per Function Item candidate, and a failed row writes its one failure fact** (2026-12-03; Back; R7-P3 g1, g1b, g2; PLAN G515, G1745, G1749; Q-1037, D-1615; Major; builds on R7-M132; behavior-preserving except the counted row gr4 (g2, PLAN G515); SPEC 10.1, 10.4, 10.5.3).
   - **Kept by contract (g; R7-M226).** `FunctionReferenceApplicability` stays the one owner of SPEC 10.5.3's applicability for a
     function reference's rows: 10.5.3 binds the reference's slots from its required Type S without adaptation and requires 10.7
@@ -23503,7 +23500,6 @@ Closure row of `MirCases.Branch`).
     tw-call-differ (I, accepted: a call region whose source is a direct pair-slot parameter); O-653 (A)'s limit follows as its own
     commit or unit.
   - Amended by R7-M298 (2026-12-12): a contravariant position reads `Every`; a body with no pair binder is read as a case; the memo is keyed by the position's variance.
-  - Amended by R7-M305 (2026-12-12): a published position reads such a region by its sources.
 - **R7-M250 Agreement and collisions have one owner** (Front, 2026-12-05; O-639 (e) U0, Q-1106, W-493, da8c394be; behavior-preserving;
   design `artifacts\units\o639-e\design-u0.md` r1.1, its review, F's OE-2 and OE-4) SPEC 8.9.1, 8.9.2, 8.6.1.
   - Adopted: ContractAgreement (`Binding.ContractAgreement.cs`, its contract at the head) owns the agreement of a Type's paths to one
@@ -27883,7 +27879,6 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     naming a `var` local) is read by its candidate, whose `var` regions that do not reach back descend the body's order of definitions,
     so each step moves down that body's definitions or at least one body outward" (C-554).
   - Amended by R7-M147 (PLAN G203): NamesOperand joins the readers through RegionValuesAt: a pointer conversion's Copy test and a typed borrow's step at a target holding a target omission (AdaptationTarget's stand-in or, R7-M176, a Local row's variable) read both Types at the use; a pair in which either Origin still holds a local region or a pending atom there (`HasLocalRegion`, as RegionalAt reads) is undecided, and the conversion is the located `Unsupported_Kd` (PLAN G203 (4)). The identity test (Conversions.cs) is NamesOperand's answer (R7-M176).
-  - Amended by R7-M305 (2026-12-12): a `let` region has a value or none; a path region over one with none has that region as its value.
 - **R8-M57 A fixed array without an element destroys nothing: the destruction walk's Type fact (SPEC 4.1)** (Back, 2026-11-22;
   R8-X1 U3, Q-654; the owner's O-486 part 4 (a), verbatim 「3a 4a（推奨）」; Major: a Type fact of Mir changes its contract, with
   acceptance moves in A4 and A5; the Middle's consent C-454 with C1-C3, and RP17).
@@ -30469,7 +30464,6 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     OI :204; no G1862 hunk lies in r5-case-f's PositionValue, ValueAt or ReadEntries. G1862 b's condition (G1801 (13) r2 on dev) holds.
   - **Cost.** One walk per formed call over its formed Types' Origin summaries; a row per call region at the longer end of a relation at
     its call; no other allocation.
-  - Amended by R7-M305 (2026-12-12): a region fixed at its call ends at a `let` region with no candidate.
 - **R7-M279 A region its call opened beside its evidence candidate is marked on its row, and its call does not fix it (PLAN G1862; temporary until PLAN G1921)** Owner: LocalRegions. `LocalRegion.Opened` is written by RecordOpening for an opening with no Condition (its one writer), read by FixCallRegions (its one reader: a marked row is never `FixedBy: Call` there), and reset with `Solved` (ResetLocalRegions). The region stays free in its own body as before G1862: J2's solution `(E and region)` and R7-M256's case-limit regions are unchanged. Reason (measured): commit 3 on dev 3a3f97cdc rejects k3d (V, SPEC 15.3.6 "`x outlives a` proves `x outlives (a and b)`"), and the skip accepts it (`artifacts\units\g1862\rescope-c3.md` T2; R7-M266's staged openings are on that base). By reading, not measured: the waiting fit, recorded after the call's result premises, reaches the solution's row after FixCallRegions has fixed the region, so RecordRegionBound does not carry it to the region, and the fit is judged against a value without it. Rejected: reading `OriginInference.Opened` at the call (a value call returns its solve state in SolveValueCallOrigins' `finally`, before its fits and FixCallRegions, so the value call cannot read it); a set beside the rows (a side table; only the attribution trees used one). Removal condition: PLAN G1921's design, which fixes an opened region with every waiting fit in its value, removes the field and its two uses.
 - **R7-M280 A weakest case with no value is read where its entries give it one; a declared Origin slot no position reaches exists in
   every case (PLAN G1881, G1883; G1801 (3), (12))** (Middle with the Front; 2026-12-11; Major, class 1 under rev 69, the owner's O-701;
@@ -31238,30 +31232,6 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     class 1, PLAN G1985); a class past the closure limit. The set of compared pairs is cleared per query, as the class's `decided` is: only a
     comparison by replacement fills it, so it is no `TypeMemo` (BU-19).
 
-
-- **R7-M305 A `let` region whose declaration reaches nothing has no candidate, for every reader and for good** (Middle; 2026-12-12; Major, an acceptance mover (class 1);
-  PLAN G1974, G1544; Q-1178, D-1823; `artifacts/units/rs-f10/`: design.md §2 (a), (c), attack/attack.md, spec-review.md, m-ruling.md, impl/labels.md, impl/cells-*.tsv)
-  SPEC 15.3.6 (as revised by O-729 (A)), 15.4.4, 15.6.5, 15.2.3, 15.8.2.
-  - **Rule.** A `let` region reads only the candidate its declaration fixes. PublishRegionValue, the one writer of that value, asks Reaches: from the value, a call's open
-    region, an Origin the initializer omitted and a region of the same declaration not fixed yet are followed through the Origins recorded to outlive them, and a call's
-    region that a waiting input alone bounds, from below, through that bound (LowerBoundRows). Anything else is reached: an Origin fixed in the body, a Borrow's, another
-    region of the body (a `let` one with no candidate too). Where nothing is reached the region is fixed with no value (`RegionFixing.Declaration`, `Value` null:
-    FixedWithNoCandidate), and no later bound gives it one. A failed declaration fixes none.
-  - **Its readers.** RegionValue answers none, so a Closure that carries the region, and the meet law, have no premise for it; Owned is Unknown at once
-    (RegionBounded: the region is closed at its declaration); in its own body it is an inferred region that counts as reached. A call's region that reaches it ends there
-    (LocalRegionSources), so `var b = wait(.Some(t))` reads t's region, not t's later bounds. A Closure's inferred result over it publishes the meet of its sources, all
-    that entered it (15.8.2), as for a call's region.
-  - **Reason.** Where `let t = mc()` held a call's region that nothing bounds, t's region took that region as its value, and the Closure read the value through the region
-    graph, a bound recorded after the declaration included: e01-safe returned m during w with nothing relating them (an Application printed `5 99`, then `0`).
-  - **O-729 (A)** (the owner, 12-12: 「O-729 は、(A) とSPEC の変更 でお願いします」) drops 15.6.5's third finite bullet, O-567 (b)'s (D-1400, which had no entry here). So RootKind is
-    unchanged: 43 sound programs that the bullet called invalid stay accepted, `let none: Option<ref/i32> = .None` / `return none` among them.
-  - **Moves (Q13).** Class 1, invalid programs accepted before, one `UnprovenOriginRelation_Kd` each in the Closure: e01-safe, e02-raw, caplate-i, f08-store, letcopy-i,
-    varcopy-i, waitvar-i, letinv-i, letinv2-i, ann1-i, ann2-i, ann2-v (its name is the first guess; relabelled before its cell), RS-F11's e01-p, e01-w, e02-p, e02-w; `UnprovenConstraint_Kd`: f02-owned,
-    f02-ownedone, own-late-i, waitown-i. Class 3, valid programs rejected before: f05-letlet-v, waitref-v, pubslot-v. A limit becomes its record: eraseslot-i, r1a-fill-before
-    (`UnprovenConstraint_Kd`), r1a-inv (`TransferRequired_Kd`, the missing `@move`; with it `UnprovenConstraint_Kd`). Text only: "the omitted Origin of t" where a call's text stood.
-  - **Rejected.** A mark on the call's region (a later argument or bound still fills it, and a Pattern's `var` beside a `let` would share it); "no bound recorded once no body is
-    being bound" as the test (R7-M155's: a later use is then a candidate); RootKind reading the region as finite (O-729 (B)); following a fixed call's region to a `let`
-    region's later bounds (waitvar-i, waitown-i stay accepted); no row for a waiting input's lower bound (conlate3-v is lost).
 
 - **R7-M307 A Closure call proves what its result Type needs of the call result Origin** (Front, 2026-12-12; PLAN G1988, class 1, a leak;
   Small diff; commit 81b46b8cd) SPEC 15.6.4 step 3, 15.3.3, 15.3.7, 8.1.1, 15.8.2.
