@@ -411,11 +411,14 @@ public sealed partial class Binding
     // in the Semantics cases that its layer exists in, unless it is held (Held), both ends read at `value` (a `let` region and a region fixed
     // at its call as its value):
     // - to an Origin fixed in the body, from an end that is no region of `owner`: the value's own, whose failure has its one record there;
-    // - from a fixed Origin, under which every bound of the shorter end was formed, or to a finite one, a local's Borrow or a meet with one:
-    //   a chain past it to a fixed Origin is its own Refuted relation, and a Loan follows the values, which a call keeps by the premises its
-    //   callee's body was checked under (RetentionPremises);
+    // - from a fixed Origin to no region of `owner`: the value states it. A fixed Origin above a `var`'s own region, as a held Function Type's
+    //   (LocalBorrowType keeps it), has its row: the region takes a raw Borrow's anchor too, which states nothing;
+    // - to a finite Origin, a local's Borrow or a meet with one: a chain past it to a fixed Origin is its own Refuted relation, and a Loan
+    //   follows the values, which a call keeps by the premises its callee's body was checked under (RetentionPremises);
     // - to a raw anchor, an exclusive one too: each call that takes the Borrow and a Closure's creation state it (EndsAtAnchor's readers).
-    // A value that failed is no instance (SPEC 23.1.2), as for an input (RequireInputPremises).
+    // A value that failed is no instance (SPEC 23.1.2), as for an input (RequireInputPremises). Each row, RelateCarriedAnchors' too, has a
+    // region or an anchor of the body at an end, so it is a row whatever a fit says of it (FormBodyRelation (3)): AddObligation takes it, as
+    // it takes a written Type's.
     private BoundType FormInferredType(BoundType type, Koto owner, Koto value)
     {
         if (type.FormsRelation && value.BindingFailure == BindingFailure.None)
@@ -434,9 +437,10 @@ public sealed partial class Binding
         bool Held(BoundOrigin longer, BoundOrigin shorter)
         {
             var (read, end) = (Read(longer), Read(shorter));
-            return FixedIn(end, this.formingBody) ? !SlotRegion(read) || !ReferenceEquals(read.Binder, owner)
-                : HasAnchor(end) || FixedIn(read, this.formingBody) || BodyLocalIn(end, this.formingBody);
+            return FixedIn(end, this.formingBody) ? !Own(read) : HasAnchor(end) || (FixedIn(read, this.formingBody) && !Own(end)) || BodyLocalIn(end, this.formingBody);
         }
+
+        bool Own(BoundOrigin origin) => SlotRegion(origin) && ReferenceEquals(origin.Binder, owner);
 
         BoundOrigin Read(BoundOrigin origin)
             => this.RegionValueAtUse(origin, value) is var read && this.FixedAtCall(read) ? this.RegionValue(read) ?? read : read;
