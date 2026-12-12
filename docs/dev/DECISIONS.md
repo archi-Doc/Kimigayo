@@ -31652,6 +31652,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     session between region-graph writes, R7-M120 F-1, on `CallOriginRelationTest`'s ws20 row); folding in `Meet` (one interned Origin for every declaration, no premises); the meet
     law's reader (`LowerReach`, A5's `MirOrigins.Meets`: dropping t there leaves u with no choice, and fold-i asks `Owned` of u with no meet at the use); the obligation storing the
     folded end (F's (b): one more per-site store). The wider cause, a region read as its candidate by one reader and by its chains by another, is G2080's open row (the owner's question).
+    **Recheck condition (F's ruling 15):** the fact is formed in the declaration frame (every anchor top); no anchor enters a fact today (`artifacts/units/g1997/attack-n1.md`:
+    61 programs, no leak). When a shared anchor can enter a premise graph (RegionSolution), re-run `attack-n1/list-all.txt`; forming the fact from `static` without top seeds
+    removes the question.
   - **Reason.** `AnchorsTopIn` is a fact of the anchor alone. Its readers took it as the answer for the whole relation `u outlives b` and dropped the edge, so
     `x -> u -> t` was never asked: `let u = (*p)@ref`, `let m: ref/i32 during u = x`, `return m` returned any x during t, a caller's own local included, and
     `mk((*p)@ref)(x)` did so with no annotation and no local.
