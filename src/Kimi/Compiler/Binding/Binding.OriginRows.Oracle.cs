@@ -19,7 +19,8 @@
 // read the region graph in the closed condition's case (t4d-j3 R5), in the direction of its candidate's reading (CandidateEntries): a row
 // reading its upper bounds (covariant) has `r outlives value(0)` in every case (its reading's longer end) and `value(~B) outlives r` under
 // B; a row reading its lower bounds (contravariant) has, under each closed B, `r outlives L_B` and `every_B outlives r` (LowerEnds' two
-// ends of B's request), and Equate adds `every_∅ outlives r` in every case. The gate reads the case with every pair binder a borrow
+// ends of B's request, `every_B` only where it is proven to outlive what r must outlive, CheckedEnd), and Equate adds `every_∅ outlives r`
+// in every case. The gate reads the case with every pair binder a borrow
 // (Value), where some case's value exists; each entry and edge reads its own case.
 // RS-F1b (PLAN G1904; design-p1 §3.4, design-c2rec §1): a carried region whose request has a limited case (LimitedCases) has its value
 // edges and carried entry under the condition bit λ, outside the pair binders (a body with 64 has none: each answer reading a limited case

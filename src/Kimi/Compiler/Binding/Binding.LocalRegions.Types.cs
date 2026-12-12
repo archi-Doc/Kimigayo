@@ -559,12 +559,12 @@ public sealed partial class Binding
 
             bool? Serves(BoundOrigin x)
             {
-                var serves = Exact(region, place) is { } own ? Same(x, region, own, place.Pairs) : !this.PositionValue(region, place, body).Differs;
+                var serves = Exact(region, place) is { } own ? Same(x, region, own, place) : !this.PositionValue(region, place, body).Differs;
                 for (var meet = place.Meets; serves is not false && meet is not null; meet = meet.Next)
                 {
                     if (Exact(meet.Meet, meet.Position) is { } value)
                     {
-                        serves &= Same(x, meet.Meet, value, meet.Position.Pairs);
+                        serves &= Same(x, meet.Meet, value, meet.Position);
                     }
                 }
 
@@ -573,10 +573,10 @@ public sealed partial class Binding
 
             BoundOrigin? Exact(BoundOrigin key, RegionPosition group) => this.PositionValue(key, group, body) is ({ } value, true, _) ? value : null;
 
-            // Whether `key` with `x` for the region is `value` at each weakest case of its group (`pairs`; SameAt's three values joined).
-            bool? Same(BoundOrigin x, BoundOrigin key, BoundOrigin value, PairOccurrences pairs)
+            // Whether `key` with `x` for the region is `value` at each weakest case of its group (SameAt's three values joined).
+            bool? Same(BoundOrigin x, BoundOrigin key, BoundOrigin value, RegionPosition group)
             {
-                var (bits, zero) = this.WeakestCases(pairs, body);
+                var (bits, zero) = this.WeakestCases(group.Pairs, body);
                 var same = zero ? In(0) : true;
                 for (var rest = bits; same is not false && rest != 0; rest &= rest - 1)
                 {
@@ -585,12 +585,12 @@ public sealed partial class Binding
 
                 return same;
 
-                bool? In(ulong borrows) => KeyAt(key, x, borrows) is { } image ? this.SameAt(image, value, region.Binder!, borrows) : null;
+                bool? In(ulong borrows) => KeyAt(key, x, borrows, group.At) is { } image ? this.SameAt(image, value, region.Binder!, borrows) : null;
             }
 
             // `key` with `x` for the region in the case whose borrows are `borrows`, each other operand read in turn there (ValueAt, as an
             // Exact value reads it: a per-call input of a returned literal as `static`, tw-l-ownw-v); null where one has no value there.
-            BoundOrigin? KeyAt(BoundOrigin key, BoundOrigin x, ulong borrows)
+            BoundOrigin? KeyAt(BoundOrigin key, BoundOrigin x, ulong borrows, OriginVariance at)
             {
                 if (ReferenceEquals(key, region))
                 {
@@ -600,7 +600,7 @@ public sealed partial class Binding
                 var image = BoundOrigin.Static;
                 for (var i = 0; i < key.Operands.Count; i++)
                 {
-                    if ((ReferenceEquals(key.Operands[i], region) ? x : this.ValueAt(key.Operands[i], borrows, body)) is not { } operand)
+                    if ((ReferenceEquals(key.Operands[i], region) ? x : this.ValueAt(key.Operands[i], borrows, at, body)) is not { } operand)
                     {
                         return null;
                     }

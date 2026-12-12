@@ -21035,7 +21035,7 @@ Closure row of `MirCases.Branch`).
     and on each mutant (measured; I2D1-8 withdrew S4 (A)'s premise), and no reader reads the fact in between (G399 latent). g1b, g1f,
     g1 and g2 are records rows. **Removal condition** (I2D1-4, widened by I2D1-8): the first unit that reads Awaiting between such a
     binder and the join's decision adds the row that tells the head from the mutant at that site (the first named candidate, R7-P3 a2-3, through
-    `AwaitsPosition`, reads it at neither site, R7-M197; no candidate is named). The unit that fixes PLAN G1632 moves w1_do and g1b_do, site 1's only observer, so it also adds a site-1 row that tells the head from the mutant (I2D1-10).
+    `AwaitsPosition`, reads it at neither site, R7-M197; no candidate is named). Site 1 is gone with PLAN G1632 (R7-M296): nothing reads the fact after the call's take. The condition stays for sites 2 and 3.
   - **Rejected:** J as an `InferCtxt` Type variable with IntLiteral/FloatLiteral kinds (no snapshot covers a join; a union decides
     membership by binding, which step 2's whole comparison forbids, R2.1; every reader of a literal-pending J is answered by the
     literal node itself: LiteralDefault, PartDefault, FitsInputLiteral, FitsLiteralPart, AwaitsFor's Literal row); a stored step
@@ -21372,6 +21372,7 @@ Closure row of `MirCases.Branch`).
     (`JudgedByDecider`), while its typed and literal-defaults conflicts stay its own. The reason that no longer holds: "root" took the
     join's formation as the last judgement of its places, which was true only while no standing check existed (u2-ftw5, V).
   - Amended by R7-M267: `JudgedByDecider`'s deciders include a collecting literal's root (AtClassifiedPosition reads DecidedLater).
+  - Superseded in part by R7-M296: the join is never decided as a root; it is judged again under the probe and then waits for its call.
 - **R7-M129** (2026-11-28; Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN G599 (b)'s per-entry tier, R4-M252) G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes: superseded by R7-M195 (A3a, 6782fe476b); full text: 715ff9007.
 - **R7-M194 One predicate for SPEC 10.2's structural part at a fixed expected Type (PLAN G356 it1, R7-P8b)** (2026-12-01; Back;
   Major; an acceptance move with the Middle's A5 consent; the owner's O-575 (a)) SPEC 10.1 steps 5-6, 10.2, 10.3, 7.7.4, 10.4.
@@ -30026,7 +30027,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Open:**
     - A root's conflict record that carries its first failing pair (F's PLAN row, class 4, both roots).
     - s1-i's SPEC-less `PrerequisiteUnavailable_Kd` at a `let` (G1877, class 2).
-  - **Staged for R7-I2 e2 (I2D2-53 item 6; the review's N1-N4):** BindWithoutType's held loop and HoldsWaitedResult become one walk that
+  - **Staged for R7-I2 e2 (I2D2-53 item 6; the review's N1-N4; e2 parked 2026-12-12 by the owner's O-719 (A), PLAN G1947):** BindWithoutType's held loop and HoldsWaitedResult become one walk that
     returns `held` while resting; ArrayInference.cs's contract header;
     the doubling scaling row (n elements that are joins; nesting depth n).
   - Measured cost, accepted by the owner under RQ8 (a) (W-514, dev 08400d994; O-680 「O-680 a」; T-W514 and T-W514b,
@@ -31088,6 +31089,25 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     ...): at the decided Type, or, with no Type, at its defaults when it holds a literal, through `DecideWaiting` when it holds a
     join that waited (...), and otherwise resting on the join's record or cause." The reason no longer holds: resting a source that
     holds a part awaiting its call lost that part's independent records (SPEC 23.1.2; F's C1, C2).
+
+- **R7-M296 The join a call took is judged again under its call's probe, and is never decided as a root (R7-I2 i-1; PLAN G1632)** (Back,
+  2026-12-12; Q-1170, D-1811; a Small diff; F's Q-i2 of 12-12 08:56; `artifacts/units/r7-i2i/step0.md`) SPEC 14.9.2 steps 1 and 4, 10.5.1,
+  10.5.4, 3.2.1.
+  - **Rule.** After a call takes the callables of its waiting join (TakeWaiting), DecideTaken only judges the join again under the call's
+    argument probe. A conflict among its sources is the join's own record. A join whose sources are all typed now has their common Type, as an
+    independently typable argument has one. Any other waits for the parameter Type, which step 1 gives it: the re-trial completes that Type
+    and the call's completion binds the join there, as a join that was never decided.
+  - **Supersedes in part** R7-M197's "re-probed under its call's argument probe while it still awaits, else decided as a root", with its
+    amendment by R7-M260 about that root, and R7-M189's republication at the call's completion (site 1). The reason no longer holds: a join
+    the call has taken is no root, since its Target Result Type is the parameter's. As a root, its Tuple took `ref/i64` where the parameter
+    has `i64`, and a join under a label was bound apart from the label that delivers it. No reader is left for site 1's republication, so
+    R7-M189's removal condition for site 1 is discharged.
+  - **Kept:** R7-M197's rejection of fitting the join at the parameter's signature. The slot binds each function's own Closure Type, as
+    with no join (`ATakenJoinBindsItsSlotToItsFunctionsClosureType`), and two functions stay one `TypeMismatch_Kd` (w1x, lix).
+  - **Staged for R7-I2 i-2, or for i-3 if i-2 is dropped:** `JudgedByDecider`'s Join-record clause, whose recorded reason (DecideTaken deciding
+    outside the probe, R7-M260) is gone; and the texts that still name the old rule: the contracts and comments of JoinFormation.cs (the
+    component's header, `PublishAwaiting`, `Awaiting`), ResultPropagation.cs (header), ArgumentKinds.cs (`JudgedByDecider`) and
+    ApplicabilityChainRegressionTest.ArgumentSources.cs (u2-ftw5's comment). R7-M189's removal condition stays for sites 2 and 3.
 
 
 ## Tatara (adopted 2026-11-19)
