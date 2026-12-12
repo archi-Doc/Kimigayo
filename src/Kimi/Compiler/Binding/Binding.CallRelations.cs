@@ -124,14 +124,22 @@ public sealed partial class Binding
 
     // J2 (PLAN G936, G1801 (13)): the selected candidate's openings (OriginInference.Opened: a waited or case-limited variable's and a
     // Type slot's) become the region graph's records (RecordOpening), before its fits and clauses are judged; a candidate that opened
-    // nothing has none (its state is rented clean).
+    // nothing has none (its state is rented clean). An opened variable whose typed bounds are all case limits has no E and no opening
+    // (Folded: they are left to its region), so that region is marked here (LocalRegion.Unevidenced): the bounds recorded on it are the same
+    // as a region's whose arguments all waited.
     private void RecordOpenings(Koto call, in SlotSolution solution)
     {
-        if (solution.Kept is [{ Opened.Count: > 0 } inference])
+        if (solution.Kept is [{ } inference])
         {
             foreach (var (region, bound, condition) in inference.Opened)
             {
                 this.RecordOpening(region, bound, condition, call);
+            }
+
+            foreach (var variable in inference.OpensRegion)
+            {
+                var row = this.WrittenRegion(this.CallRegion(call, variable));
+                row.Unevidenced = !row.Opened && inference.Folded.Contains(variable);
             }
         }
     }
