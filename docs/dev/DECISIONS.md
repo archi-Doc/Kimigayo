@@ -31452,6 +31452,18 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     the joint program is refused exactly where one of its one-case programs is, but for Q-up-or-i and Q-low-or-i (PLAN G2013) and E-ret-v, E3-ret-v, F-o-exc-v (PLAN G834's limit, as on dev). Whole suite 53,785 tests,
     0 failed; diagnostic snapshot 0 differences; corpus oracle (1,764 programs) 0 record differences.
   - **Rejected:** `ValueIn(origin, function, request)`, Owned's one-case reader, called from A5 (its side facts would have to be saved and turned into `Limits`); the flag in `Carried`.
+- **R7-M323 A join with a source to be erased is no temporary at `ref/F`** (Back, 2026-12-12; the owner's O-733 (A); Q-1195, D-1840; Major, an acceptance
+  mover; consent: Middle) SPEC 14.9.2 step 3 as revised, 7.7.4, 10.2. 7.7.4 never borrows an erased value; step 3 now says so of each source of a join too.
+  - Owner: `Materialization`'s join row. A join its call classifies is one value unless `HoldsErasedSource`: the one walk over its recorded sources at any
+    depth finds one to be erased at U, a common Function Type: a Function Item or concrete Closure (`IsErasure`), or an anonymous function or function name
+    that still waits for its call (`IsWaitingCallable`). The join is then fitted source by source, and that source's fit at `ref/F` refuses it:
+    `NoApplicableOverload_Kd` at the call. At a `let`, an assignment or an element of a typed literal such joins were errors already.
+  - Not erased: a source that has the Function Type, a call that awaits its result, an element or a payload (its own position), an Item at its own Type.
+  - Limit: the call is then unselected, so the body of an anonymous function with a written capture list among the sources is not checked and its own
+    records are lost, as where it is passed directly (PLAN R1e, Remaining (4)).
+  - Rejected: O-733 (B), such a join is a temporary and only the direct form an error; (C), 7.7.4 borrows an erased owner value; "a join of Places and
+    borrow values is no value" at every `ref/U`: the fit then takes sources that the binding still refuses (PLAN G1967).
+
 - **R7-M324 A Closure contract's retention reads its receiver as the body does** (Front, 2026-12-12; PLAN G2022 and G2021, class 1, a leak in
   plain safe code; Major, an acceptance mover; Q-1196, D-1841; `artifacts/units/g2022/`: design.md, coverage.md, f-ruling.md;
   `artifacts/units/geq/cause.md`) SPEC 15.6.4, 15.8.2, 15.6.1.
