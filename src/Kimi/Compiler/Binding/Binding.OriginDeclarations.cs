@@ -891,13 +891,19 @@ public sealed partial class Binding
     // publishing `value` as the region's value (DECISIONS R8-M56 as amended, C-548, C-554). The region is `value`, so the published value,
     // `value` as the body reads it, is an equality, unless `value` holds a region of the body published as an inclusion (ReadsLetValue),
     // which the region then is: an inclusion (`origin k.at == r` with `let r = p` publishes p as an inclusion, as r's region does; with a
-    // region published as an equality the equality composes).
+    // region published as an equality the equality composes). Where the published value is a `var` region of the body, the slot is one
+    // variable with it (SPEC 15.3.6, the owner's O-725 (a); M's ruling 21 (1)) and its positions join that region's row, as two clauses join them.
     private BoundOrigin FixedRegion(Koto local, BoundOrigin pending, BoundOrigin value, int slot)
     {
         var row = (local as VariableKoto)?.TypeKoto is { } annotation && HirTables.TypeOf(annotation) is { } type ? this.RowOf(type, pending) : default;
         var region = this.LocalRegionSlot(local, slot, row == default ? RegionRow.Of(OriginVariance.Invariant) : row);
         var published = this.PublishRegionValue(region, value, local);
         published.Equality = !this.ReadsLetValue(value, local);
+        if (published.Value is { } read && RegionIn(read, this.formingBody) && VarRegion(read))
+        {
+            this.JoinRow(read, published.Row); // one variable with that `var` region, as two clauses make it (LetCandidate)
+        }
+
         return region;
     }
 
