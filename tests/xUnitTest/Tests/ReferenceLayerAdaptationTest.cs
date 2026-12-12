@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.RegularExpressions;
 using Kimi.Compiler;
 using Xunit;
 
@@ -30,6 +31,14 @@ public class ReferenceLayerAdaptationTest
     private const string Bound = "func f(values: uniq/Array<uniq/(uniq/Meter during a) during b>)";
     private const string LentBound = Lent + "func f(values: uniq/Array<uniq/(uniq/Lent during a) during b>)";
     private const string LentOne = Lent + "func f(values: uniq/Array<uniq/Lent during a>)";
+
+    // The declarations of the transferred references' rows, ending in the body of `f`.
+    private const string Transferred = "struct Node\n    public var id: i64\n    public init(id: i64) => self.id = id\n" +
+        "func pass<T>(v: T) -> T => v@move\nfunc use(v: i64) -> () => ()\nfunc read(v: ref/i64) -> () => ()\nfunc write(v: uniq/i64) -> () => ()\nfunc own(v: Node) -> () => ()\n" +
+        "func refer<T>(v: ref/T) -> i32 => 1\nfunc twice<T>(v: T) -> T\n    T is PrimitiveInteger\n    return v + v\n" +
+        "func over(v: uniq/(uniq/i64 during a)) -> bool => true\nfunc over(v: ref/i64) -> i64 => 1\n" +
+        "func f(c: bool, d: i32, n: ref/i64, u: uniq/i64, u2: uniq/i64, uu: uniq/(uniq/i64 during a) during b, o: objuniq/Node, no: uniq/Node, nv: (Never, i32)) -> ()\n    ";
+
     private const string SequenceBelow =
         "func bump(uu: uniq/(uniq/Array<i32> during a) during b)\n    uu[0] = uu[1] + 40\n" +
         "func last(rr: ref/(ref/[3 of i32] during a) during b) -> i32 => rr[2]\n" +
@@ -180,15 +189,71 @@ public class ReferenceLayerAdaptationTest
         Assert.False(c.Analysis.IsVerified);
     }
 
+    // SPEC 10.2, 3.5.3: `@move` runs first; a transferred reference that does not directly fit then takes the one row of its complete Type.
+    // (These rows pinned a rejection by a text of 10.2 older than SPEC commit 46b55e3b4.)
     [Theory]
     [InlineData("func f(x: ref/i32) => ()\nvar a: i32 = 1\nlet r = a@uniq\nf(r@move)")]
     [InlineData("var a: i32 = 1\nlet r = a@uniq\nlet v: ref/i32 = r@move")]
     [InlineData("func f(x: i32) => ()\nvar a: i32 = 1\nlet r = a@uniq\nf(r@move)")]
-    public void ATransferredReferenceIsNotAdaptedAfterwards(string source)
+    public void ATransferredReferenceIsAdaptedAfterwards(string source)
     {
-        // SPEC 10.2: an explicit @move runs first and is not corrected by a later Reborrow or Scalar read.
         var c = MinimalEmissionTest.Analyze(source);
-        Assert.False(c.Binding.Result.IsComplete);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 10.2, 10.2.2, 14.9.2 steps 1-3, 15.1.4: `$x` is the transfer `x@move` and, in the control, a call result of the same Type, `pass(x)`.
+    // Both take the same row wherever the Type is fixed or their join decides it (before or after it binds, or through a nested join), and the
+    // transferred source is Moved afterwards.
+    [Theory]
+    [InlineData("use($u)")]
+    [InlineData("read($u)")]
+    [InlineData("let v: ref/i64 = $u")]
+    [InlineData("let w: i64 = $u")]
+    [InlineData("var w: i64 = 0\n    w = $u")]
+    [InlineData("let p: (i64, ref/i64) = ($u, n)")]
+    [InlineData("let p = Option<i64>.Some($u)")]
+    [InlineData("let w: i64 = $n")]
+    [InlineData("let w = refer($u)")]
+    [InlineData("let w = twice($u)")]
+    [InlineData("read($uu)")]
+    [InlineData("use($uu)")]
+    [InlineData("let v: objref/Node = $o")]
+    [InlineData("let w: i64 = if c => $u else => 1")]
+    [InlineData("let j = if c => $u else => 1\n    let w: i64 = j")]
+    [InlineData("let j = match d\n        0 => $u\n        1 => 1\n        _ => nv.0\n    let w: i64 = j")]
+    [InlineData("let j = match d\n        0 => (if c => $u else => u2)\n        1 => 1\n        _ => nv.0\n    let w: i64 = j")]
+    [InlineData("let j = match d\n        0 => (if c => $n else => n)\n        1 => 1\n        _ => nv.0\n    let w: i64 = j")]
+    public void ATransferredReferenceTakesTheRowACallResultTakes(string form)
+    {
+        var source = Regex.Match(form, @"\$(\w+)").Groups[1].Value;
+        var (moved, control) = (Program(source + "@move"), Program($"pass({source})"));
+        Assert.Equal(Rows(control, $"pass({source})"), Rows(moved, source + "@move"));
+        CompilationTestHelper.AssertRecordsAtLines(form, control, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form, moved, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form, Program(source + "@move", $"\n    _ = {source}"), $"MovedPlace_Kd: _ = {source}");
+
+        string Program(string value, string after = "") => Transferred + Regex.Replace(form, @"\$\w+", value) + after + "\npublic func main() => ()";
+
+        // At the value, or at the block that delivers it alone (the same text) where the join decides its Type after it binds.
+        static HirAdjust[] Rows(string program, string value)
+            => [.. KotoTree.Walk(MinimalEmissionTest.Analyze(program).Kotonoha.RootKoto).Where(x => x.ToString() == value).Select(HirTables.AdjustOf).OrderBy(static x => x.Adaptation)];
+    }
+
+    // SPEC 10.2, 10.2.2 item 3, 10.4: the transfer changes no Type, so a row its Type does not have stays missing (an exclusive reference from a
+    // shared one or through two layers, a referent of no read Type); and one that directly fits is Exact, preferred to an adaptation.
+    [Theory]
+    [InlineData("write($n)", "NoApplicableOverload_Kd: write($n)")]
+    [InlineData("write($uu)", "NoApplicableOverload_Kd: write($uu)")]
+    [InlineData("own($no)", "NoApplicableOverload_Kd: own($no)")]
+    [InlineData("let w = over($uu)\n    let q: bool = w", "")]
+    public void ATransferredReferenceHasNoOtherRow(string form, string records)
+    {
+        foreach (var value in new[] { "$1@move", "pass($1)" })
+        {
+            CompilationTestHelper.AssertRecordsAtLines(
+                form, Transferred + Regex.Replace(form, @"\$(\w+)", value) + "\npublic func main() => ()", Regex.Replace(records, @"\$(\w+)", value));
+        }
     }
 
     [Fact]
