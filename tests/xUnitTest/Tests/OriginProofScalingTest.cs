@@ -485,6 +485,25 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Insertions)], 2.5), string.Join(' ', rows));
     }
 
+    // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): n declaration Origins t{i}, each `static` by its own premise, each met with a
+    // `var` region u at a fit, `let m{i}: ref/i32 during (u and t{i}) = x`, where t{i} leaves the meet. Which Origins the premises prove
+    // `static` is their fact, formed as often at every size (once per signature and BindDeclarations run, not per meet read), so its
+    // closures' insertions grow linearly with n = 16 to 128 (asserted; the counts are printed). Each size is valid, by `x outlives static`.
+    [Fact]
+    public void TheOriginsPremisesProveStaticAreFormedOncePerSignature()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(static n => CarriedMetrics(StaticMeets(n)).StaticPremises).ToArray();
+        output.WriteLine($"static meets N {string.Join(", ", sizes)}: facts, insertions {string.Join(' ', rows)}");
+        long[] work = [.. rows.Select(static x => x.Insertions)];
+        Assert.True(rows.All(x => x.Facts == rows[0].Facts && x.Facts != 0) && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+
+        static string StaticMeets(int n)
+            => $"func f(x: ref/i32, s: ref/i32 during static, {string.Join(", ", Enumerable.Range(0, n).Select(static i => $"t{i}: ref/i32"))})\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    origin t{i} outlives static\n")) + "    origin x outlives static\n    var u: ref/i32 = s\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    let m{i}: ref/i32 during (u and t{i}) = x\n")) + "public func main() => ()\n";
+    }
+
     // PLAN G2000 (SPEC 10.8, 15.3.6): in a chain `let k1 = pickw(k0, n, .None)`, ... each call opens its own region for the waiting part, so
     // the i-th result is a meet with i regions, as in a chain over an Origin parameter (`j1(k0, .None)`, ...). The slot step's walks and the
     // relations' steps grow linearly with n = 10, 20, 40, and A5's work is the other chain's. That work grows about eightfold when n doubles

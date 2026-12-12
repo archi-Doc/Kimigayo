@@ -256,7 +256,8 @@ public sealed partial class MirBorrowsTest
     // (s1), a constructor's bound (s4), a local (g4), beside a waiting Closure argument (w1) and through a method (w1m). The rows left
     // AConstraintOverAnEnclosingRegionIsARecordedLimit (s1, s4), valid by SPEC 15.2.3 (Q13: a valid program rejected before). A raw shared
     // borrow's anchor in its own body is read as its sources once the body is bound (SPEC 15.6.5; PLAN G1997): `static` ones (own-v, a later
-    // one in ownlate-v, a constructor's in ownbox-v, a generic body's keep in a1-v), or none (ownone-v).
+    // one in ownlate-v, a constructor's in ownbox-v, a generic body's keep in a1-v), or none (ownone-v); x `static` above a meet
+    // whose other operand the premises make `static` (meetx-v, meetvarrun-v; PLAN G2080).
     [Theory]
     [InlineData("func need<T>(x: T)\n    T is Owned\nfunc f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    need(c())\n" + Main)]
     [InlineData(See + "struct Box<T>\n    public var v: T\n    public init(v: T)\n        T is Owned\n        self.v = v@move\nfunc f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let b = Box.init(c())\n    see(b.v)\n" + Main)]
@@ -272,6 +273,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("struct OwnBox<T>\n    T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\nfunc f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref/i32 during t\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        let r = OwnBox.init(m)\n        return t\n" + Main)]
     [InlineData(Keep + "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        return keep(m, rd)\n" + Main)]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        need(u)\n" + Main)]
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, t: ref/i32, p: raw/i32)\n    origin t outlives static\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during (u and t) = x\n        need(m)\n" + Main)] // meetx-v
+    [InlineData(Keep + "func f(x: ref/i32, t: ref/i32, s: ref/i32 during static) -> () -> i32\n    origin t outlives static\n    origin x outlives static\n    var u: ref/i32 = s\n    let m: ref/i32 during (u and t) = x\n    return keep(m, rd)\n" + Main)] // meetvarrun-v
     public void AStaticOnlyRegionIsOwnedOnceEveryBodyIsBound(string source) => MirTargetSide.Check(source);
 
     // SPEC 10.1, 15.2.3: the invalid twins, a later local source, so the region is not `static` and the obligation fails at the call (h5, and
@@ -279,7 +282,8 @@ public sealed partial class MirBorrowsTest
     // Origin with no premise there (SPEC 15:914; PLAN G1526 P2a so1). In its own body a raw shared borrow's anchor is an inner node read as
     // its sources once the body is bound (SPEC 15.6.5; PLAN G1997), x here: own-i, a later source (ownlate-i), a constructor (ownbox-i), and a
     // generic body that keeps the reference past its source's end, returned (a1), in a `var` outside the block (a2) or in a container (a3):
-    // each read ended storage natively before (g1997/atk2).
+    // each read ended storage natively before (g1997/atk2). An operand the premises make `static` leaves a meet (SPEC 15.2.2; PLAN G2080), so
+    // `x outlives (u and t)` makes x u's source: meetx-i, meetvar-i, meetvarrun-i, meetrun-i (g1997/review-c2: natively 0 for 57, 0 for 55 before) and fold-i.
     [Theory]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc t(x: ref/i32 during static)\n    var a: i32 = 1\n    var s = x\n    need(s)\n    s = a@ref\n    see(s)\n" + See + Main, "need(s)")]
     [InlineData("func apply<T>(t: T, f: (T) -> ()) -> ()\n    T is Owned\n    return\nfunc t(x: ref/i32 during static)\n    var a: i32 = 1\n    var s = x\n    apply(s, func (v) => ())\n    s = a@ref\n    see(s)\n" + See + Main, "apply(s, func (v) => ())")]
@@ -296,6 +300,11 @@ public sealed partial class MirBorrowsTest
     [InlineData(Keep + "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        return keep(m, rd)\nfunc make(p: raw/i32) -> () -> i32\n    let own: i32 = 41\n    return f(own@ref, p)\n" + Main, "keep(m, rd)")]
     [InlineData("func put<T>(slot: uniq/(() -> i32), x: T, rd: (T) -> i32)\n    T is Owned\n    T is Copy\n    slot@follow = func [x, rd@move] () => rd(x)\nfunc zero() -> i32 => 0\nfunc rd(r: ref/i32) -> i32 => r@follow\nfunc f(x: ref/i32, p: raw/i32) -> () -> i32\n    var out: () -> i32 = zero\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        put(out@uniq, m, rd)\n    return out@move\n" + Main, "put(out@uniq, m, rd)")]
     [InlineData("func keepIn<T>(xs: uniq/Array<() -> i32>, x: T, rd: (T) -> i32)\n    T is Owned\n    T is Copy\n    xs.append(func [x, rd@move] () => rd(x))\nfunc rd(r: ref/i32) -> i32 => r@follow\nfunc f(xs: uniq/Array<() -> i32>, x: ref/i32, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        keepIn(xs, m, rd)\n" + Main, "keepIn(xs, m, rd)")]
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, t: ref/i32, p: raw/i32)\n    origin t outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during (u and t) = x\n        need(m)\n" + Main, "need(m)")] // meetx-i
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, t: ref/i32, s: ref/i32 during static)\n    origin t outlives static\n    var u: ref/i32 = s\n    let m: ref/i32 during (u and t) = x\n    need(m)\n" + Main, "need(m)")] // meetvar-i
+    [InlineData(Keep + "func f(x: ref/i32, t: ref/i32, s: ref/i32 during static) -> () -> i32\n    origin t outlives static\n    var u: ref/i32 = s\n    let m: ref/i32 during (u and t) = x\n    return keep(m, rd)\n" + Main, "keep(m, rd)")] // meetvarrun-i
+    [InlineData(Keep + "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> () -> i32\n    origin t outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during (u and t) = x\n        return keep(m, rd)\n" + Main, "keep(m, rd)")] // meetrun-i
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, t: ref/i32, s: ref/i32 during static)\n    origin t outlives static\n    var u: ref/i32 = s\n    let m: ref/i32 during (u and t) = x\n    need(u)\n" + Main, "need(u)")] // fold-i
     public void AnOwnedRegionWithALaterSourceIsUnproven(string source, string context)
         => MirTargetSide.Check(source, (DiagnosticCode.UnprovenConstraint_Kd, MirTargetSide.At(context, null)));
 

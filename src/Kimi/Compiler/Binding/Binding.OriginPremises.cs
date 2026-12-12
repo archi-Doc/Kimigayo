@@ -16,6 +16,10 @@ public sealed partial class Binding
 
     // PLAN G778: the premise session, open while a judge that makes many requests runs (OpenPremiseSession).
     private readonly OriginPremiseSession premiseSession = new();
+
+    // PremisesProveStatic's published fact per signature (SourceRef.Written) and BindDeclarations run: the signature's entry with
+    // `static` marks it formed, each other entry is a declaration Origin its premises prove `static`.
+    private readonly HashSet<(SourceRef Signature, BoundOrigin Origin)> staticPremises = new();
     private int originPremiseDepth;
 
     // The retained premise storage between requests (PLAN G74 U5): the environments, a premise session's included, their largest node
@@ -139,6 +143,54 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): whether the premises of the signature `use` is in prove the declaration Origin
+    // `origin` `static` in every Semantics case (`origin t outlives static`, and what their closure derives). A fact of those premises,
+    // published once per signature and BindDeclarations run where they are formed: one environment rented at the signature, the premises
+    // a request there has (its frames outward, ExtractOriginPremises; the result premise never set aside), closed once from `static`, each
+    // declaration Origin it reaches kept. A read makes no proof request (DECISIONS R7-M120 F-1) and a signature's every read costs its one
+    // closure. A signature whose header is being bound (its Origin declaration not completed, a Closure's header) has no fact yet; a read
+    // inside the fact's own formation finds the signature formed and none of its Origins yet.
+    private bool PremisesProveStatic(BoundOrigin origin, Koto use)
+    {
+        var signature = PremiseSignature(use);
+        var key = SourceRef.Written(signature);
+        if (key == default || ReferenceEquals(signature, this.closureHeader) || this.originDeclarations.GetValueOrDefault(signature!) is { Completed: false })
+        {
+            return false;
+        }
+
+        if (!this.staticPremises.Contains((key, BoundOrigin.Static)) && this.RentPremises(signature!, default) is { } environment)
+        {
+            var (start, excluded) = (this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp(), this.resultPremiseExcluded);
+            this.staticPremises.Add((key, BoundOrigin.Static));
+            this.resultPremiseExcluded = null;
+            try
+            {
+                var closure = environment.Closure;
+                this.CollectOriginResolvers(environment);
+                this.ExtractOriginPremises(environment, signature);
+                this.OriginProofMetrics?.Construction(closure.EdgeCount, true);
+                closure.Close(closure.Node(BoundOrigin.Static, out _), -1, 0);
+                this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
+                this.OriginProofMetrics?.StaticPremise(closure);
+                for (var i = 0; i < closure.LastWork.Insertions; i++)
+                {
+                    if (closure.Origin(closure.ReachedNode(i)) is { Kind: OriginKind.Parameter or OriginKind.Input } reached)
+                    {
+                        this.staticPremises.Add((key, reached));
+                    }
+                }
+            }
+            finally
+            {
+                this.resultPremiseExcluded = excluded;
+                this.ReturnPremises(environment);
+            }
+        }
+
+        return this.staticPremises.Contains((key, origin));
     }
 
     // PLAN G778: the anchor of a request at `use`, below which its environment reads nothing: the child on the use's path of the

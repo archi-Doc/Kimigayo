@@ -123,8 +123,10 @@ public sealed partial class Binding
     // The atom that supplies an Origin at its use (DECISIONS R4-M133): the Origin declarations and local initializers that enclose the use
     // applied, innermost first, completed (CompletedOrigin), and no receiver resolution: a Borrow's own atom, which a classified Closure's
     // receiver resolution alone turns into ρ (ResolveReceiver, the step after this one). A record's Supplier is this, at its use. A `let`
-    // region, written or a declaration's replacement, reads as its value in its own body (RegionValueAtUse; PLAN G492-a (ii)).
-    internal BoundOrigin SuppliedAtUse(BoundOrigin origin, Koto use) => this.CompletedOrigin(this.RegionValueAtUse(this.DeclaredAtUse(origin, use), use));
+    // region, written or a declaration's replacement, reads as its value in its own body (RegionValueAtUse; PLAN G492-a (ii)). A meet is
+    // normalized there under the premises at the use (PremiseMeet).
+    internal BoundOrigin SuppliedAtUse(BoundOrigin origin, Koto use)
+        => this.PremiseMeet(this.CompletedOrigin(this.RegionValueAtUse(this.DeclaredAtUse(origin, use), use)), use);
 
     // O-400 (b) (PLAN G492-a (ii) Revision 5): a failed condition of a Callable comparison is the located limit where a direction its
     // ends' values do not prove has, at its shorter end, a region of the use's body published as an inclusion (ReadsLetValue: a `let`
@@ -313,6 +315,39 @@ public sealed partial class Binding
         }
 
         return origin;
+    }
+
+    // SPEC 15.2.2, 15.2.3 (PLAN G2080): a meet read at `use` is normalized under the premises of the declaration being checked: an
+    // operand they prove equal to `static` (`origin t outlives static`; their published fact, PremisesProveStatic) outlives every other
+    // operand, so it leaves while another remains, as a written `static` leaves in Meet, which forms one Origin for every declaration and
+    // reads no premise. So `x outlives (u and t)` records x as u's source, which every reader of u then reads.
+    private BoundOrigin PremiseMeet(BoundOrigin origin, Koto use)
+    {
+        if (origin.Kind != OriginKind.Intersection)
+        {
+            return origin;
+        }
+
+        BoundOrigin? kept = null; // The meet of the operands that stay, once one has left.
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            var operand = origin.Operands[i];
+            var leaves = operand.Kind is OriginKind.Parameter or OriginKind.Input && this.PremisesProveStatic(operand, use);
+            if (leaves && kept is null)
+            {
+                kept = BoundOrigin.Static;
+                for (var j = 0; j < i; j++)
+                {
+                    kept = this.Meet(kept, origin.Operands[j]);
+                }
+            }
+            else if (!leaves && kept is not null)
+            {
+                kept = this.Meet(kept, operand);
+            }
+        }
+
+        return kept is null || kept.Kind == OriginKind.Static ? origin : kept;
     }
 
     // SPEC 15.8.2, 15.6.5 (DECISIONS R4-M126 P5, R4-M133; PLAN G922 envr R1.4, ruling G922-43): the receiver resolution, the step after
