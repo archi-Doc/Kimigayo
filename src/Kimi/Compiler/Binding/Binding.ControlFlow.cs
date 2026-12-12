@@ -294,7 +294,7 @@ public sealed partial class Binding
         if (context.ArrayFailure is { } failedEvidence)
         {
             // The bodies have still been checked for independent errors. Their join needs the shape evidence that failed.
-            return this.CompleteDependent(node, failedEvidence);
+            return this.Withheld(node, context) ? null : this.CompleteDependent(node, failedEvidence);
         }
 
         var structural = this.ResultStructure();
@@ -417,6 +417,11 @@ public sealed partial class Binding
 
         types.Clear();
         values.Clear();
+        if (this.Withheld(node, context))
+        {
+            return null;
+        }
+
         if (context.Outcome == JoinOutcome.Conflict)
         {
             return failed is not null && common is not null ? this.FailMismatch(node, node, failed, common, failure)
@@ -443,5 +448,22 @@ public sealed partial class Binding
 
         var completion = node is FunctionKoto function ? (function.Body ?? function.ExpressionBody)! : node;
         return Complete(node, !suppliedValue && !this.ResultStructure().CanComplete(completion) ? BoundType.Never : common);
+    }
+
+    // SPEC 14.8.4, 14.9.2, 23.1.2: a match that is not exhaustive judges its result sources as any join does, then publishes no Type, an
+    // enclosing join reading it as a source with none yet (Pending), and no rest, under which its coverage's record
+    // (CompletePatternAcquisitions) would be a derived one. Its join's own conflict is not withheld: the coverage reads the Patterns and
+    // the join the sources, two independent failures at one node.
+    private bool Withheld(Koto node, ResultContext context)
+    {
+        if (context.Outcome == JoinOutcome.Conflict || node is not MatchKoto match ||
+            BoundMatch.Of(this, match) is not { Coverage.State: MatchCoverageState.NonExhaustive })
+        {
+            return false;
+        }
+
+        context.Withhold();
+        Complete(node, null);
+        return true;
     }
 }
