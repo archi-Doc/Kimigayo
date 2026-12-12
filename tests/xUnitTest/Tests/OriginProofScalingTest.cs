@@ -459,6 +459,31 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Insertions)], 2.5), string.Join(' ', rows));
     }
 
+    // PLAN G2000 (SPEC 10.8, 15.3.6): in a chain `let k1 = pickw(k0, n, .None)`, ... each call opens its own region for the waiting part, so
+    // the i-th result is a meet with i regions, as in a chain over an Origin parameter (`j1(k0, .None)`, ...). The slot step's walks and the
+    // relations' steps grow linearly with n = 10, 20, 40, and A5's work is the other chain's. That work grows about eightfold when n doubles
+    // (PLAN G2009): counted on dev e0b8753bb at n = 50, 100, 200, the j1 chain takes 95,080, 712,655 and 5,515,305 steps with and without
+    // G2000's rule, the pickw chain 95,381, 713,256 and 5,516,506 with it, and 125, 225 and 425 without it, its later regions left out.
+    [Fact]
+    public void AGenericCallChainsRegionsCostWhatAnOriginParameterChainsCost()
+    {
+        var rows = new[] { 10, 20, 40 }.Select(static n =>
+        {
+            var c = MirBuildTest.Compile(Chain(n, "pickw", ", n"));
+            return (Walks: c.Binding.SlotWalkWork, Relation: c.Binding.RelationVisitWork, Work: OriginWork(c), Twin: OriginWork(Chain(n, "j1", string.Empty)));
+        }).ToArray();
+        output.WriteLine(string.Join(' ', rows));
+        Assert.Equal(2 * (rows[1].Walks - rows[0].Walks), rows[2].Walks - rows[1].Walks);
+        Assert.Equal(2 * (rows[1].Relation - rows[0].Relation), rows[2].Relation - rows[1].Relation);
+        Assert.All(rows, static x => Assert.True(x.Walks > 0 && x.Work <= 1.1 * x.Twin, x.ToString()));
+
+        static string Chain(int n, string call, string argument)
+            => "func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n" +
+                "func f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref/i32 during m\n    origin p outlives m\n    origin n outlives m\n    let k0 = p\n" +
+                string.Concat(Enumerable.Range(1, n).Select(i => $"    let k{i} = {call}(k{i - 1}{argument}, .None)\n")) +
+                $"    let g = func [k{n}] () -> ref/i32 during m => k{n}\n    return g()\npublic func main() => ()\n";
+    }
+
     // SPEC 15.2.3, 8.15.2, 15.6.5 (PLAN G1667 (2), N3): `T is Owned` over a Tuple of four `var` regions whose values are `static`
     // parameters, under b = 0 to 6 `owner or ref` binders (each a parameter's), and once with one more binder that admits only `ref`: the
     // Owned judgment reads the regions once per borrow pattern of its varying binders, so ValueInReads doubles exactly with each varying
@@ -790,9 +815,10 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // A5's Origin work over a program's bodies, each body's Judge summed (MirOriginsTest.AShorterMeetsOperandEdgesFormOncePerClass).
-    private static long OriginWork(string source)
+    private static long OriginWork(string source) => OriginWork(MirBuildTest.Compile(source));
+
+    private static long OriginWork(Compilation c)
     {
-        var c = MirBuildTest.Compile(source);
         var origins = new MirOrigins(c.Types, new MirCases(c.Types));
         var total = 0L;
         foreach (var body in c.BuildMir().Bodies.ToArray())
