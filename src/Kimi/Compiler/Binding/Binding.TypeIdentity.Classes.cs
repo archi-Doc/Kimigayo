@@ -84,6 +84,8 @@ public sealed partial class Binding
 
         internal int Work { get; private set; }
 
+        internal int Nodes => this.types.Count; // OriginsAsideBudget's count (Binding.AddSuppliedPremises)
+
         // G1406-11 C-a: whether this is a Limited reading's table (R(A), Binding.ReadingOf, its one writer by MarkLimited: a closure past
         // the bound, an asked part ContractTypes' closed read left unresolved past the limit (Binding.CloseAsked; O-639 (e) A2), or a head's
         // cut table, Binding.HeadClasses); its judgment's writer refuses an answer left Unknown over it
@@ -640,7 +642,7 @@ public sealed partial class Binding
             if (!this.setAside)
             {
                 classes.Open(this.scope!);
-                classes.Limited = !binding.AddSuppliedPremises(this.scope!, classes, PremiseClosureLimit * (this.types.Count + 1));
+                classes.Limited = !binding.AddSuppliedPremises(this.scope!, classes);
                 for (var n = 0; n < this.types.Count; n++)
                 {
                     classes.Premise(binding.types.Erase(this.types[n]), binding.types.Erase(this.types[this.Find(n)]), this.Completion);

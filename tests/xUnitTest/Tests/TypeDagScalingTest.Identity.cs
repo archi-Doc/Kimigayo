@@ -254,6 +254,27 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // PLAN G1985 (DECISIONS R7-M306, F's ruling 10): a supply past Binding.OriginsAsideBudget is read to the budget once per table and no
+    // further, so a reading's cost is fixed: RetentionTest.FiniteSupply's "fan" is read whole at 8 levels (2^8 premises) and cut at 9 and
+    // 12, where f's declared retention reads no answer from the Limited table (no rows: Unsupported), each at most twice the whole
+    // reading's table work (1,554 at 8; 1,248 at 9 and 13 at 12 by artifacts/units/g1985/c10/harness-d.txt).
+    [Fact]
+    public void ASupplyPastTheBudgetIsReadToItOnce()
+    {
+        var (whole, past, further) = (Work(8), Work(9), Work(12));
+        Assert.True(past <= 2 * whole && further <= 2 * whole, $"{whole} at 8, {past} at 9, {further} at 12");
+
+        static int Work(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(RetentionTest.FiniteSupply("fan", n) + "public func main() -> ()\n    return\n");
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            var bound = c.Binding.IdentityClassWork;
+            var declared = RetentionTest.Declared(c, "f");
+            Assert.True((n > 8) == (declared == "limit"), $"fan {n}: {declared}");
+            return c.Binding.IdentityClassWork - bound;
+        }
+    }
+
     // R7-C2e2-2 (implementation review N3): a closure validator's read forms its view's entry over the scope's whole chain, once per
     // read. The agreement (SPEC 8.9.2) reads each scope with a projection identity premise: a struct with m Contract premises and n
     // methods, each with `T.(C).E is i32`, forms n + 1 entries of about m pairs, linear in n and in m (173, 333, 653 at n = 8, 16, 32;

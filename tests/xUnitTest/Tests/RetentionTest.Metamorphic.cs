@@ -13,9 +13,10 @@ public sealed partial class RetentionTest
 
     internal const string MetaBox = "struct Bx<E>\n    public let e: E\n    public init(e: E) => self.e = e@move\n";
 
-    // PLAN G1985 (DECISIONS R7-M306, the review's C1): N rows of AnIdentityOfTheDeclarationAloneDecidesRetention whose finite supply is
-    // wider or deeper than the view's base table (FiniteSupply: "wide" at 7 and 8 inputs, "chain" at 9, 10 and 12 steps). Fail-before on
-    // 8e7fc7ae6: the supply met its bound, so the table answered yes to every pair and kept y.
+    // PLAN G1985 (DECISIONS R7-M306, the review's C1, F's ruling 10): N rows of AnIdentityOfTheDeclarationAloneDecidesRetention whose
+    // finite supply is wider or deeper than the view's base table (FiniteSupply: "wide" at 7 and 8 inputs, "chain" at 9, 10 and 12 steps,
+    // "fan" at 6 and 7 levels: artifacts/units/g1985/c1/fan6-v, fan7-v). Fail-before: on 8e7fc7ae6 every one, on 04958eee5 the fans met
+    // the supply's bound, so the table answered yes to every pair and kept y.
     public static TheoryData<string, bool> FiniteSupplies => new()
     {
         { FiniteSupply("wide", 7), false },
@@ -23,6 +24,8 @@ public sealed partial class RetentionTest
         { FiniteSupply("chain", 9), false },
         { FiniteSupply("chain", 10), false },
         { FiniteSupply("chain", 12), false },
+        { FiniteSupply("fan", 6), false },
+        { FiniteSupply("fan", 7), false },
     };
 
     // SPEC 15.6.4, 8.2.3 (DECISIONS R7-M306; PLAN G1985's metamorphic gate, its section 4): whether f's storage or result keeps y, its last
@@ -55,22 +58,61 @@ public sealed partial class RetentionTest
     public void AnIdentityOfTheDeclarationAloneDecidesRetention(string program, bool keepsY)
         => Assert.Equal(keepsY, KeepsLast(Bind(program + "\n")));
 
+    // PLAN G1985 (DECISIONS R7-M306, F's ruling 10: a limit never decides retention): a call of FiniteSupply's "fan" f, then a write of
+    // y, the storage's input. Below Binding.OriginsAsideBudget the supply is read whole and nothing keeps y (fan7-v, accepted); past it
+    // the table is Limited and the call is the located Unsupported_Kd, no Language record (on 04958eee5: ComparisonLoanConflict_Kd at
+    // `y = 3`).
+    [Theory]
+    [InlineData(7, "")]
+    [InlineData(10, "Unsupported_Kd f(h@uniq, w@ref, st(), st(), gz@ref, gz@ref, y@ref)")]
+    public void ASupplyPastTheBudgetIsUnsupportedAtTheCall(int n, string expected)
+    {
+        static string Each(int count, Func<int, string> part) => string.Concat(Enumerable.Range(0, count).Select(part));
+        var program = FiniteSupply("fan", n) +
+            "struct G0\n    Self is R0<ref/i32 during static>\n    associate Q0.W is ref/i32 during static\n    public init() => ()\n" +
+            Each(n, static i => $"struct G{i + 1}\n    Self is T{i + 1}<ref/i32 during static>\n    associate P{i + 1}.L is G{i}\n    associate P{i + 1}.R is G{i}\n    public init() => ()\n") +
+            "struct SK {a}\n    Self is K<ref/i32 during static>\n    associate K<ref/i32 during static>.Y is ref/i32 during a\n    let q: ref/i32 during a\n" +
+            "    public init(q: ref/i32 during a) => self.q = q\nfunc st() -> ref/i32 during static => $abort(\"x\")\nfunc inspect<E>(v: ref/E) => ()\n" +
+            $"func g()\n    var x = 1\n    var y = 2\n    let z = 4\n    let w = SK.init(z@ref)\n    let gz = G{n}.init()\n    var h = x@ref\n" +
+            "    f(h@uniq, w@ref, st(), st(), gz@ref, gz@ref, y@ref)\n    y = 3\n    inspect(h@ref)\npublic func main() => ()\n";
+        Assert.Equal(expected, MirBorrowsTest.Records(program));
+    }
+
+    // PLAN G1985 (F's ruling 10.2 (c)): a clause its Contract's declaration refuses (an expanding supply, SPEC 8.3.3) is not read into f's
+    // table, a dependent failure: the program's one record is the Contract's own, none at the call, and f keeps no y
+    // (artifacts/units/g1985/c1/exp-i, exp-c). Fail-before on 04958eee5: the table read the supply to its bound and kept y.
+    [Fact]
+    public void ARefusedSupplyIsNotRead()
+    {
+        var program = KeyedY + "contract E<B>\n    associate W\n    associate N\n    Self.(E<B>).W is B\n    Self.(E<B>).N is E<(B, i32)>\n" +
+            "func f<X, T, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    X is E<T>\n    ()\n" +
+            "struct SK {a}\n    Self is K<ref/i32 during static>\n    associate K<ref/i32 during static>.Y is ref/i32 during a\n    let q: ref/i32 during a\n" +
+            "    public init(q: ref/i32 during a) => self.q = q\nfunc st() -> ref/i32 during static => $abort(\"x\")\nfunc inspect<E>(v: ref/E) => ()\n" +
+            "func g()\n    var x = 1\n    var y = 2\n    let z = 4\n    let w = SK.init(z@ref)\n    var h = x@ref\n    f(h@uniq, w@ref, st(), st(), y@ref)\n" +
+            "    y = 3\n    inspect(h@ref)\npublic func main() => ()\n";
+        Assert.Equal("InvalidConstraint_Kd contract", MirBorrowsTest.Records(program)); // At `contract E<B>`'s keyword.
+        Assert.False(KeepsLast(MinimalEmissionTest.Analyze(program)));
+    }
+
     // Whether f's storage or result keeps its last input (Declared).
     internal static bool KeepsLast(Compilation c)
         => Regex.IsMatch(Declared(c, "f"), $@"(own|result) \{{[^}}]*(?<![0-9]){Function(c, "f").Parameters.Count - 1} [A-Z]");
 
-    // A finite supply two steps down on n subjects ("wide": `Zi is R1<Ti>` beside `X is K<Ti>`) or n + 1 steps down on two ("chain":
-    // `Z is Rn<T>`, `Z2 is Rn<U>`). slot's Type is `X.(K<T>).Y` and y's, the last input, `X.(K<U>).Y` (T0, T1 in "wide"): nothing joins
-    // T and U (SPEC 8.2.3), so nothing keeps y (15.6.4).
+    // A finite supply two steps down on n subjects ("wide": `Zi is R1<Ti>` beside `X is K<Ti>`), n + 1 steps down on two ("chain":
+    // `Z is Rn<T>`, `Z2 is Rn<U>`), or n + 1 levels of a fan-out on two ("fan": `Z is Tn<T>`, `Z2 is Tn<U>`, each Ti supplying
+    // `Self.(Pi).L` and `Self.(Pi).R` as T(i-1), 2^n premises from n Contracts). slot's Type is `X.(K<T>).Y` and y's, the last input,
+    // `X.(K<U>).Y` (T0, T1 in "wide"): nothing joins T and U (SPEC 8.2.3), so nothing keeps y (15.6.4).
     internal static string FiniteSupply(string shape, int n)
     {
         static string Each(int count, Func<int, string> part) => string.Concat(Enumerable.Range(0, count).Select(part));
-        var wide = shape == "wide";
+        static string Fan(int i) => $"contract P{i + 1}\n    associate L is {(i == 0 ? "Q0" : $"P{i}")}\n    associate R is {(i == 0 ? "Q0" : $"P{i}")}\n" +
+            $"contract T{i + 1}<B>: P{i + 1}\n    Self.(P{i + 1}).L is {(i == 0 ? "R0" : $"T{i}")}<B>\n    Self.(P{i + 1}).R is {(i == 0 ? "R0" : $"T{i}")}<B>\n";
+        var (wide, fan) = (shape == "wide", shape == "fan");
         return KeyedY + "contract Q0\n    associate W\ncontract R0<B>: Q0\n    Self.(Q0).W is B\n" +
-            Each(wide ? 1 : n, static i => $"contract Q{i + 1}\n    associate N is Q{i}\ncontract R{i + 1}<B>: Q{i + 1}\n    Self.(Q{i + 1}).N is R{i}<B>\n") + (wide
+            (fan ? Each(n, Fan) : Each(wide ? 1 : n, static i => $"contract Q{i + 1}\n    associate N is Q{i}\ncontract R{i + 1}<B>: Q{i + 1}\n    Self.(Q{i + 1}).N is R{i}<B>\n")) + (wide
             ? $"func f<X{Each(n, static i => $", T{i}, Z{i}")}>(slot: uniq/X.(K<T0>).Y, w: ref/X{Each(n, static i => $", t{i}: T{i}, z{i}: ref/Z{i}")}, y: X.(K<T1>).Y)\n" +
                 Each(n, static i => $"    X is K<T{i}>\n    Z{i} is R1<T{i}>\n")
-            : $"func f<X, T, U, Z, Z2>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, z: ref/Z, z2: ref/Z2, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    Z is R{n}<T>\n    Z2 is R{n}<U>\n") +
+            : $"func f<X, T, U, Z, Z2>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, z: ref/Z, z2: ref/Z2, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    Z is {(fan ? 'T' : 'R')}{n}<T>\n    Z2 is {(fan ? 'T' : 'R')}{n}<U>\n") +
             "    ()\n";
     }
 }

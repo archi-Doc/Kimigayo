@@ -863,10 +863,10 @@ public sealed partial class Binding
     // SPEC 15.6.4 ("Storage of an abstract Type can hold such a value only where the premises make it one"; DECISIONS R7-M306): whether
     // some body of the view's declaration can make `a` and `b` one Type, their Origins set aside: one class of the view's whole premises
     // (IdentityClasses.OriginsAside). A body may go through any spelling of its scope, so no reading chosen by the two Types answers no. A
-    // view whose table is being built, and one cut at the bound, answer true ("an unproven absence of retention never permits access"). It proves
-    // nothing and records nothing. Its readers are Identical and InForm (Binding.Retention.Rows.cs).
+    // view whose table is being built answers true ("an unproven absence of retention never permits access"); a Limited table's true is
+    // never read (PremiseClassesOf). It proves nothing and records nothing. Its readers are Identical and InForm (Binding.Retention.Rows.cs).
     private bool OneButForOrigins(BoundType a, BoundType b, BindingScope scope)
-        => HasTypeIdentity(scope) && (this.PremiseClassesOf(a, b, scope) is not { Limited: false } classes || classes.Same(this.types.Erase(a), this.types.Erase(b)));
+        => HasTypeIdentity(scope) && (this.PremiseClassesOf(a, b, scope) is not { } classes || classes.Same(this.types.Erase(a), this.types.Erase(b)));
 
     // The constructed forms, Origins erased, that a body of the view can give a value of a declared Type in the same classes, appended to
     // `into`; none where the classes answer every pair (OneButForOrigins). Its one reader is FormRun (Binding.Retention.Storage.cs).
@@ -883,7 +883,9 @@ public sealed partial class Binding
     }
 
     // The view's whole premises, Origins set aside (IdentityClasses.OriginsAside over the base reading, which asks no closure), holding
-    // `a` and `b`; none while a table of the view is being built.
+    // `a` and `b`; none while a table of the view is being built. A limit never decides retention (F's ruling 10; AGENTS Diagnostics): a
+    // Limited table (past OriginsAsideBudget, or a binding ground cut) gives none and makes the retention computation reading it
+    // Unsupported (retentionUnsupported: a located Unsupported_Kd at its call, CallRetention.Unsupported), the one reader of Limited.
     private IdentityClasses? PremiseClassesOf(BoundType a, BoundType b, BindingScope scope)
     {
         if (this.ClassesOf(scope, [], out _) is not { } view || !this.identityBuilding.Add(scope))
@@ -893,7 +895,9 @@ public sealed partial class Binding
 
         try
         {
-            return view.OriginsAside(this.types.Erase(a), this.types.Erase(b));
+            var classes = view.OriginsAside(this.types.Erase(a), this.types.Erase(b));
+            this.retentionUnsupported |= classes.Limited;
+            return classes.Limited ? null : classes;
         }
         finally
         {
@@ -901,14 +905,22 @@ public sealed partial class Binding
         }
     }
 
+    // An implementation limit (F's ruling 10; DECISIONS R7-M306): the size of OriginsAside's table, its nodes and the supplied premises
+    // read, past which AddSuppliedPremises stops and the table is Limited; fixed, so one reading's cost has one bound whatever the supply's
+    // shape: a reading cut at it costs no more than about one read whole below it (TypeDagScalingTest.ASupplyPastTheBudgetIsReadToItOnce).
+    // Sized so a finite supply that fans out is read whole to eight levels, 2^8 premises from eight Contracts (fan6-v and fan7-v with a
+    // level to spare; nine levels are past it: artifacts/units/g1985/c10/fan<d>), the review's chains and wide supplies far below it; a
+    // clause refused at its Contract's declaration (an expanding supply) is not read.
+    internal const int OriginsAsideBudget = 1 << 12;
+
     // SPEC 8.3.2: each identity that a Contract premise of the view's chain supplies, directly or through the Contract premises so
     // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. A supplied holder whose associate
     // already stands on its own chain (a recursive supply: `T.(C).Next.(C).Next`) is joined with that earlier projection and read as it:
     // what the Contract supplies at one it supplies at the other, so the worklist ends and the classes hold every deeper identity (and
-    // join the levels past the first, the price). False past `bound` premises plus PremiseClosureLimit per Contract premise of the view's
-    // chain: an expanding supply (SPEC 8.3.3) meets it, and so does a finite one wider than that (a fan-out, 2^d premises from d Contracts).
-    // Each supply's Completion is the table's.
-    private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into, int bound)
+    // join the levels past the first, the price). A clause its Contract's declaration refuses (an expanding supply, SPEC 8.3.3: the
+    // premise forming the growing set, FailPremise) supplies nothing, a dependent failure whose record is the Contract's. False past
+    // OriginsAsideBudget. Each supply's Completion is the table's.
+    private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into)
     {
         this.suppliedPremises.Clear();
         this.suppliedMet.Clear();
@@ -928,10 +940,9 @@ public sealed partial class Binding
             }
         }
 
-        var limit = bound + (PremiseClosureLimit * this.suppliedPremises.Count);
         for (var i = 0; i < this.suppliedPremises.Count; i++)
         {
-            if (i == limit)
+            if (into.Nodes + i > OriginsAsideBudget)
             {
                 return false;
             }
@@ -946,9 +957,10 @@ public sealed partial class Binding
             var supply = new ContractSupply(this, shape, holder, scope);
             while (supply.MoveNext())
             {
-                if (!available || supply.Current.Premise is not { } item)
+                var (_, _, premise, clause) = supply.Current;
+                if (!available || premise is not { } item || (clause is not null && HirTables.Constraint(clause) is { } origin && this.FailedClauseRead(clause, origin) is not null))
                 {
-                    continue;
+                    continue; // A clause refused in its Contract's view (FailedClauseRead) supplies nothing: its record is the Contract's.
                 }
 
                 var first = this.conjuncts.Count;

@@ -152,7 +152,8 @@ public sealed partial class Binding
     // (`within`) retains that argument's own value. The transfer key by declaring identity
     // also gives the stores written only where the receiver refers (ReferentStores). The work is one closure per node a target names, each
     // node with its incoming premises once, and the walks; the identity key is read once per contract. CallRetention.Limit where a walk meets
-    // storage past its limits; the rows with CallRetention.IsDeep where a finding a walk left past its bound can carry (G408B-17).
+    // storage past its limits; else CallRetention.Unsupported where a walk read a Limited premise table (retentionUnsupported); the rows
+    // with CallRetention.IsDeep where a finding a walk left past its bound can carry (G408B-17).
     private CallRetention RetentionRows(
         OriginPremiseEnvironment environment,
         int[] nodes,
@@ -271,9 +272,9 @@ public sealed partial class Binding
 
         // Deep is read first: its CanCarryLoan walks may leave a carrier walk incomplete (MayCarry), which is the Limit.
         var deep = !this.retentionLimit && this.retentionPast.Count > 0 && this.HolderCarries(result) && this.AnyCarries(this.retentionPast);
-        if (this.retentionLimit)
+        if (this.retentionLimit || this.retentionUnsupported)
         {
-            return CallRetention.Limit;
+            return this.retentionLimit ? CallRetention.Limit : CallRetention.Unsupported;
         }
 
         return new(resultRecord, [.. writes], this.ReferentStores(key, callee is null ? null : HirTables.Symbol(callee), inputs), composes: !this.StatesWrites(callee), deep);

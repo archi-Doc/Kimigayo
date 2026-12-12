@@ -221,11 +221,18 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// (DECISIONS BU-36). Reading its Result, Writes or ReferentStores is a broken contract.</summary>
     internal static readonly CallRetention Limit = new(null, [], [], composes: true, deep: false);
 
+    /// <summary>The retention of a call whose computation read a Limited premise table (Binding.PremiseClassesOf; F's ruling 10, DECISIONS
+    /// R7-M306: a limit never decides retention): nothing is computed and A5 records a located Unsupported_Kd at the call. Every other
+    /// reader reads it as the <see cref="Limit"/> (<see cref="IsLimit"/>).</summary>
+    internal static readonly CallRetention Unsupported = new(null, [], [], composes: true, deep: false);
+
     private readonly StorageRetention? result = result;
     private readonly OutputRetention[] writes = writes;
     private readonly int[] referentStores = referentStores;
 
     internal bool IsLimit => this.result is null;
+
+    internal bool IsUnsupported => ReferenceEquals(this, Unsupported);
 
     /// <summary>Gets a value indicating whether a part of the contract lies past a walk's bound beside its rows (G408B-17): a finding a
     /// retention walk left undecided there where both a holder the rows name and the finding's subject can carry a Loan or an address
