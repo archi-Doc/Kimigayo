@@ -1566,8 +1566,10 @@ public sealed partial class Binding
         {
             this.OutlivesCycles(origin, body);
             var (variable, owners) = (this.regionVariables[origin], ~this.PairBinderMask(origin.Binder!));
-            ends = this.VarCandidate(origin, variable, body, ~(request ?? this.EveryCase(origin, variable, body)));
-            if (request is null && !ends.Lowers && this.NamesFellow(variable, body) && !this.CaseLowers(this.CaseSet(origin, variable, body, owners), variable, body))
+            var borrows = ~(request ?? this.EveryCase(origin, variable, body));
+            ends = this.VarCandidate(origin, variable, body, borrows);
+            var fellow = request is null && !ends.Lowers && this.NamesFellow(variable, body);
+            if (fellow && !this.CaseLowers(this.CaseSet(origin, variable, body, owners), variable, body))
             {
                 ends.Value = ends.Every = this.EveryEntry(origin, variable, body, owners);
             }
@@ -1575,6 +1577,21 @@ public sealed partial class Binding
             if (request is null && region.Version != FrozenRegion)
             {
                 (region.Solution, region.SolutionVersion) = (ends.Value, this.regionVersion); // Contract C: a frozen library row is never written.
+                if (!ends.Lowers && !fellow)
+                {
+                    // The upper bounds' meet is the case set's one value (CaseValue): each member whose own case-free read asks the same
+                    // set takes it now, as FixWaiting writes a closed set's, so a cycle's meet is formed once, not once per member (PLAN G2055).
+                    var set = this.CaseSet(origin, variable, body, borrows);
+                    for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
+                    {
+                        var member = this.caseSets[k].Member;
+                        if (this.Region(member) is { } row && row.Version != FrozenRegion && CandidateRegion(member, row) &&
+                            ~this.EveryCase(member, variable, body) == borrows)
+                        {
+                            (row.Solution, row.SolutionVersion) = (ends.Value, this.regionVersion);
+                        }
+                    }
+                }
             }
 
             ends = (ends.Value is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Value)), ends.Every is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Every)), ends.Lowers);
