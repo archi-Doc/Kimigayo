@@ -67,6 +67,28 @@ public class LiteralExpressionTest
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 10.1, 10.2.1, 10.5.1 bullet 2, 10.8: `null`, which has no default Type, is checked at a parameter Type whose slot another argument's
+    // default binds once the call has selected, and fails there before selection where no binding admits it; a flow of `null` alike.
+    [Theory]
+    [InlineData("raw(", ", 1)", "")]
+    [InlineData("borrowed(", ", 1)", "")]
+    [InlineData("pick(", ")", "")]
+    [InlineData("same(first(", "), x)", "")]
+    [InlineData("option(", ", 1)", "NoApplicableOverload_Kd")]
+    [InlineData("alone(", ")", "UnboundTypeArgument_Kd")]
+    public void ANullArgumentIsCheckedAtAnUnboundSlot(string call, string rest, string record)
+    {
+        const string Prelude = "func raw<T>(v: raw/T, w: T) -> () => ()\nfunc borrowed<T>(v: ref/(raw/T), w: T) -> () => ()\n" +
+            "func pick<T>(r: Range<T, T>) -> ()\n    T is PrimitiveInteger\n    return ()\nfunc pick(p: raw/i64) -> () => ()\n" +
+            "func first<T>(v: raw/T) -> T => $abort(\"x\")\nfunc same<T>(a: T, b: T) -> () => ()\nfunc option<T>(v: Option<T>, w: T) -> () => ()\n" +
+            "func alone<T>(v: raw/T) -> () => ()\nfunc f(c: bool, x: i64) -> ()\n    ";
+        Assert.All(["null", "if c => null else => null", "if c => null else => $abort(\"x\")"], argument =>
+        {
+            var line = call + argument + rest;
+            CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", record.Length == 0 ? string.Empty : $"{record}: {line}");
+        });
+    }
+
     // SPEC 14.9.2 step 3, 4.3, 12.3: a literal source of a join, or a literal leaf of a Tuple, array or dictionary literal source or of an
     // array or dictionary literal's element, is not fixed before its position's Type: it waits for the Type the other sources or elements
     // supply, which no survey typed before binding them, nested too, is bound once at it and generates in it.

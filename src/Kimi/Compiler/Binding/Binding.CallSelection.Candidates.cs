@@ -681,10 +681,9 @@ public sealed partial class Binding
                         if (this.PartDefault(argument, scope) is not { } shape)
                         {
                             BoundType? openType = null;
-                            if (kind != PartKind.Literal &&
-                                this.MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&
-                                ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case)) ||
-                                this.ClassifiedResultOpen(expected, call, function, unboundSlots) || (openType = solution.OpenType(pattern)) is not null))
+                            if (this.MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&
+                                ((kind != PartKind.Literal && ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case)) ||
+                                this.ClassifiedResultOpen(expected, call, function, unboundSlots))) || (openType = solution.OpenType(pattern)) is not null))
                             {
                                 // SPEC 10.8: an argument that supplies no evidence, such as an omitted header at `(T) -> i32` or `.None` at
                                 // Option<T>, at a parameter Type that holds a slot no evidence binds: the position stays open and the
@@ -692,14 +691,16 @@ public sealed partial class Binding
                                 // parts that bind the position's slots are completed with the selected candidate instead (SPEC 10.5.4).
                                 // SPEC 10.5.1, 10.4 step 1 (PLAN G924 AF-3b v3-A commit 3a, PLAN G814; ArgFlow rulings 156, 159, 160): a
                                 // checked part, a nested call, construction or Case that awaits its call or a Tuple or array literal or a join,
-                                // is checked at the position's open Type (OpenType), its candidate the in-flight owner, by FitArgument, as at
+                                // and a Literal that has no default (`null`: no own Type ever reaches its slot, 10.2.1), is checked at the position's
+                                // open Type (OpenType), its candidate the in-flight owner, by FitArgument, as at
                                 // a closed position: a part that does not fit there makes the candidate inapplicable (a Pending or Error fit is
                                 // its state, as the closed row below returns it), and its operation's class and positions are the fit's
                                 // (CheckedClass, the place rule at a bare atom, FitComposite), so its closed positions are ranked while a part
                                 // held at an atom is ranked whole (BetterCandidate's walk). A waiting part is completed after selection, never
                                 // at an atom. At a classified position a candidate whose result holds a slot no evidence binds queries none
                                 // (ClassifiedResultOpen): a call part has no class, and the candidate defers the call unranked (Deferred; ArgFlow
-                                // ruling 171 C2); a literal or join keeps the class of its materialization at the pattern, with no positions.
+                                // ruling 171 C2); an aggregate or join keeps the class of its materialization at the pattern, with no positions; a
+                                // Literal is checked there too, being no other candidate's to check.
                                 row.Deferred |= openType is null && this.AwaitedKind(argument) is PartKind.Call or PartKind.Case;
                                 var adaptation = pattern.Kind == BoundTypeKind.Function && this.IsWaitingCallable(argument) ? ArgumentAdaptation.Erasure
                                     : kind is PartKind.Aggregate or PartKind.Join
