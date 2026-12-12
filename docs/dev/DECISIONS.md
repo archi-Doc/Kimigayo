@@ -17573,6 +17573,7 @@ Closure row of `MirCases.Branch`).
     end but a body inference variable, which leaves a row: RegionChain's test with the shorter end narrowed (SPEC 15.3.7, 15.6.1).
   - Amended by R7-M257 (PLAN G1476): "`LeavesBodyRows` keeps the one-way form" no longer holds: `LeavesBodyRows` reads RegionChain at
     both ends, except a shorter end a use reads as its value.
+  - Amended by R7-M317 (2026-12-12): the cases that carry a region (R7-O2 A1's walk).
 - **R7-M90 An erasure's deferred Owned part is a Binding obligation, `BindingObligationKind.Owned` (R7-O2 O2-N)** (Middle, 2026-11-22;
   Major; Q-640, D-1050; design `r7-o2-design.md` Revision 4 §9, the owner's O-487 (a); the Front's O2-N implementation review ACCEPT
   WITH CONDITIONS (C-417 14:05), N1 and N5 met; the planning session's decision, no owner question: `BindingObligationKind` is not a
@@ -17612,6 +17613,7 @@ Closure row of `MirCases.Branch`).
     Front's R1) and its `Forwarded` early capture in a probe (it could move an enclosing omitted list's slot order: N6).
   - Supersedes in part R7-M89's "the header reads only an own entry's region of the evaluating body while bound" (Revision 3's §1
     rows 2-3).
+  - Amended by R7-M317 (2026-12-12): the admission answers a set of cases.
 - **R7-M92 A Closure header's result default under Finality: a deferred slot's provisional Origin is its own pending atom (R7-O2
   O2-F)** (Middle, 2026-11-23; Major; Q-640, D-1050; design `r7-o2-design.md` §10, Revisions 4.2-4.7, the Middle's ruling of 11-22
   10:4x (option (a) of §8.5); the Front's design reviews (C-417; the third ACCEPT WITH CONDITIONS C1-C4) and delta read (C-417 11-24
@@ -31266,6 +31268,44 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (ATransferredReferenceIsNotAdaptedAfterwards) are corrected.
   - Rejected: a value-read exception in ExpectedAdaptation (a second owner of one row); an unchanged transfer at an open slot (`Infer` needs the pattern's
     Semantics, so `refer(u@move)` at `ref/T` would be refused where `refer(mk(u))` is accepted).
+
+- **R7-M317 A Closure carries a region in the Semantics cases that name it** (Middle, 2026-12-12; RS-F6, Q-1189, D-1834; PLAN G1951, class
+  1; `artifacts/units/rs-f6/`) SPEC 15.6.5, 8.15.2. SPEC 15.6.5 reads an enclosing region in a Closure body as its candidate where "an
+  environment binding's Type carries" it, and 8.15.2 gives each case its own complete Types. One set for every case accepted 25 known
+  invalid programs (q15-abs-i: `b: Option<s/i32 during x.s>` captured, the relation needed where s is owner).
+  - **Facts.** `BoundClosure.Carried` holds (region, Condition): the Condition of the slot that names it (`StoredSlot`), 0 for a declared
+    Type's slot; a captured Closure's signature (`ClosureSignature`) is one more part of the walk, in place of its Type's own Origin
+    arguments, which name that signature's atoms. `BoundClosure.Walk` holds (region, the set of the borrow patterns that carry it) over
+    `WalkVarying`. A set, not a Condition (plan-r8 Rule 1's reason): a contravariant candidate is replaced above a case, so the carrying
+    cases are no up-set (lo2-i I, nest-lo-v V). OriginClasses forms and reads it (`CarriedIn`); one order numbers the patterns
+    (`NextPattern`, `PatternsAbove`), which StaticOrigin, the walk and every reader share.
+  - **Readers.** The oracle reads a region that a relation names as its value under k only where every case above k carries it, and one
+    reached in turn where some case does: the outer region is read in every case above k and outlives its entry in each (lo2-long-v, V);
+    A5's split asks its operands so too where the source was read as carried (im3-meet-i has one record); a call's region of the body
+    (`OwnFixed`) is read as its value, whose regions the relation names, so they keep the reading their source had (fx-i, I). A meet the
+    graph names is asked by its operands where the closure does not reach it, since a region reached in turn has no edge in the cases that
+    do not carry it, is so read too (lo3-long-v, im3-meet-v, V). `ValueEdge` is the one producer of value edges, at each closed condition.
+    Owned (`ReadValueIn`) reads each pattern's own bit, and a call's region of the body as its value there (`OwnCallRegion`, in `CaseRegion`
+    too: fxo-slot-v, V; fxo-i, I); row 6 whether some case carries it (`SplitValue` then asks the class's).
+  - **Widening beside it (V, rejected before):** rr-sig-v, rr-sig-slot-v: the enclosing Closure now carries a region that a captured
+    Closure's signature names, where that Closure's own Type has an Origin (`CarryPart` walks such a part). A captured Closure whose Type
+    has no Origin of its own is still no part (`CarriesAnyOrigin` returns first): clo-sig-v (V) stays rejected.
+  - **Owned of a pair layer.** The slot is part of the capability question: `CapabilityKey`, `CapabilityWork` and `CapabilityPart` hold
+    `Slot`, the Condition a borrow case's own Origin stands at; a pattern without it is not judged (newly accepts ownslot-v, ownslot2-v).
+    *Rejected:* a field around the request (one work would answer both questions: own-both-i).
+  - **Temporary.** The walk follows only a region that the case-free value names too (`whole` in `CarriedRegions`), so lo-cyc-i (I) is not
+    newly accepted while a reading cycle is solved with every binder a borrow. Removal: RegionSolution's RS-F3 c2b deletes the test; lo4-v
+    (V) is accepted there.
+  - **V narrowings: two**, both UnprovenOriginRelation_Kd. lo2-prem-v: where t is owner the relation holds by y.s = hy.s, where t is ref by
+    d's own input, and no one condition holds both; restored by RS-6b's classes per case. **lo-cover-v (found in the implementation, named
+    by ruling 3):** where t is ref x.s has two lower bounds that no premise orders (y.s, z.s), so `RegionValue(x.s)` answers for no request
+    and the walk does not see that x.s names y.s where t is owner; h names y.s where t is ref alone. The base accepted it by h's slot read
+    in every case. Restored with a value in each case (RS-F3's c2, G1777). lo-cover2-v (rs-f3/r3: the same program without `hz.s outlives
+    hy.s`) is the same narrowing, same record, restored by the same commit (M's ruling 5).
+  - *Not closed here:* letpub-i, letpub2-i (a `let` region's one published value; RS-F3 c2b).
+  - *Rejected:* (region, Condition) for the walk too (rejects nest-lo-v); a test only at A5's classes or only in the oracle (StaticOrigin
+    reads the set while a body is bound); a Closure Type's own argument by its occurrences (`OriginArgumentOccurrence`'s `Pairs` reads a
+    declared Type's slot as a use: clo-nom0-v, V, was rejected).
 
 ## Tatara (adopted 2026-11-19)
 
