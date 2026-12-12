@@ -610,6 +610,11 @@ public sealed partial class Binding
             return;
         }
 
+        if (TyCtxt.HeldType(type) is { } held)
+        {
+            this.AddTypePremises(environment, held, OriginPremiseRule.Input); // A Field initializer's: its Type's instance, whose clauses its body assumes.
+        }
+
         if (type is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem, Symbol.Declaration: { } definition } &&
             !ReferenceEquals(definition, environment.Use))
         {
