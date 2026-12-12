@@ -72,8 +72,8 @@ public partial class LocalOriginClauseTest
     // A Field clause proven by its Type's premise and a Type's own clause.
     private const string FieldPair = "struct Pair {a, b}\n    origin a outlives b\n    let item: V<i32>{v}\n        origin v.source == a\n        origin a outlives b\n    let other: ref/i32 during b\n    public init(item: V<i32> during a, other: ref/i32 during b)\n        self.item = item@move\n        self.other = other\n    public func sum(self: ref/Self) -> i32 => self.item.value@follow + self.other@follow\n\n";
 
-    // A Type argument's slots by the generic slot's variance (Holder, Box), a Case's clauses binding its payloads and FieldPair formed
-    // over an input Origin, executed; its former form over two Borrows of one local waits for PLAN G1459 (loc below).
+    // A Type argument's slots by the generic slot's variance (Holder, Box), a Case's clauses binding its payloads, FieldPair formed over an
+    // input Origin and over two Borrows of one local (two finite Origins: PLAN G1459's loc, accepted since G966), executed.
     private const string Nested = Holder + Box + Payload +
         "func box<T>(value: T) -> B<T> => B<T>.init(value@move)\n\n" +
         "func covariant(a: ref/i32, b: ref/i32, b0: B<H{p}>) -> i32\n    origin p.s == a\n    origin a outlives b\n    let w: B<H{x}> = b0@move\n        origin x.s == b\n    return w.value.item@follow\n" +
@@ -82,7 +82,7 @@ public partial class LocalOriginClauseTest
         "func field(p: ref/i32) -> i32 => Pair.init(V<i32>.init(p), p).sum()\n" +
         "let one = 1\nlet two = 2\nrequire covariant(one@ref, two@ref, box(H.init(one@ref))) == 1 else => $abort(\"covariant\")\n" +
         "require both(E.Both(V<i32>.init(one@ref), V<i32>.init(two@ref))) == 12 else => $abort(\"case\")\n" +
-        "require field(two@ref) == 4 else => $abort(\"field\")\nConsole.writeLine(\"ok\")";
+        "require field(two@ref) == 4 and Pair.init(V<i32>.init(two@ref), two@ref).sum() == 4 else => $abort(\"field\")\nConsole.writeLine(\"ok\")";
 
     private const string Executed = Holder +
         "func same(a: ref/i32, b: ref/i32) -> ref/i32 during a\n    let h0 = H.init(a)\n    let h: H{x} = h0@move\n        origin x.s == a\n    return h.item\n" +
@@ -365,15 +365,16 @@ public partial class LocalOriginClauseTest
     // SPEC 15.6.1, 15.6.4, 15.6.5: a Type's own clause stays a premise that every formation of the Type must prove: in a body, where
     // a use ties the formed S to fixed Origins (the chain p -> a -> b -> q needs p outlives q), and at a call of a function whose result
     // is the Type (the call proves the instantiated result well-formed: m outlives n). Forming the Type as the definition's own result is
-    // proven, since a definition may assume its result Type well-formed (ATypesClauseThatALocalProvesIsAccepted; G962 C1).
+    // proven, since a definition may assume its result Type well-formed (ATypesClauseThatALocalProvesIsAccepted; G962 C1). A construction's
+    // own formation takes the clause as a bound (b = (q and p)), so its record is the chain's, at the use (PLAN G966).
     [Theory]
-    [InlineData("func make(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    let t = S.init(p, q)\n    return t.y\n", "S.init(p, q)")]
-    [InlineData(Make + "func g(m: ref/i32, n: ref/i32) -> ref/i32 during n\n    let t = make(m, n)\n    return t.y\n", "make(m, n)")]
-    public void ATypePremiseIsRequiredWhereTheTypeIsFormed(string body, string at)
+    [InlineData("func make(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    let t = S.init(p, q)\n    return t.y\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "t.y")]
+    [InlineData(Make + "func g(m: ref/i32, n: ref/i32) -> ref/i32 during n\n    let t = make(m, n)\n    return t.y\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "make(m, n)")]
+    public void ATypePremiseIsRequiredWhereTheTypeIsFormed(string body, string code, string at)
     {
         var source = Ordered + body + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), at), (error.Code, Text(source, error.Span)));
+        Assert.Equal((code, at), (error.Code, Text(source, error.Span)));
     }
 
     // SPEC 15.3.3, 15.6.1: a local annotation proves its Type's own clauses substituted with the Origins it binds; each that does not
@@ -505,18 +506,6 @@ public partial class LocalOriginClauseTest
     [Fact]
     public void NestedAndTypeLevelClausesExecute()
         => ScalarEmissionTest.EmitFixture("LocalOriginClauseNested", Nested, "ok\n");
-
-    // SPEC 15.6.5, 15.3.3: two Borrows of one local are two finite Origins, so a Type's own clause relating them is a finite-finite chain,
-    // Proven, and these programs are valid. A Type clause over a body-formed Origin is still judged as a Constraint over fixed Origins
-    // with no region fact, so each formation is UnprovenConstraint_Kd until PLAN G1459 (Q13 class 2, named; O-548 (A), ruling G922-37):
-    // loc, NestedAndTypeLevelClausesExecute's former field line, at the call and at its receiver, and c3s, S's clause at the call.
-    [Theory]
-    [InlineData("loc", Payload + FieldPair + "let two = 2\nrequire Pair.init(V<i32>.init(two@ref), two@ref).sum() == 4 else => $abort(\"field\")\n", "Pair.init(V<i32>.init(two@ref), two@ref)", "Pair.init(V<i32>.init(two@ref), two@ref).sum()")]
-    [InlineData("c3s", Ordered + "func m() -> i32\n    let k = 1\n    let p = S.init(k@ref, k@ref)\n    return 0\n" + Main, "S.init(k@ref, k@ref)")]
-    public void TwoBorrowsOfOneLocalUnderATypeClauseWaitForG1459(string form, string source, params string[] at)
-        => Assert.Equal(
-            at.Select(x => $"{form}: {nameof(DiagnosticCode.UnprovenConstraint_Kd)} {x}"),
-            DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{form}: {x.Code} {Text(source, x.Span)}"));
 
     // Origin regions and outlives relations never keep a Loan live (SPEC 15.6): h carries only v's Loan, so `w = 5` is valid.
     [Fact]

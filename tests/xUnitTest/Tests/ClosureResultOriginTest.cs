@@ -80,6 +80,10 @@ public partial class ClosureResultOriginTest
 
     private const string LaunderA = "    let t = mk()\n" + Launder + "    return k(a)\n" + MainUnit;
 
+    private const string HeldInVar = "    var t = mk()\n" + Launder + "    return k(a)\n" + MainUnit;
+
+    private const string SafeRelated = "    let mk = func [x] () => D.init(p: .Some(x), q: .Some(x))\n";
+
     private const string TakesRelated = "func go(t: D{w}, z: ref/i32 during w.a) -> ref/i32 during w.b => z\n";
 
     private const string UnprovenMaker = "UnprovenOriginRelation_Kd: let t = mk()";
@@ -287,7 +291,7 @@ public partial class ClosureResultOriginTest
     // at the call, whose relation fails. The region through a `let`, a Tuple part, a pattern, a maker's Closure and a nested body, with the
     // twin whose `a` outlives `x`; the guards relate the region to nothing (ok9-v, dir8-v), to the function's own result Origin (ok9b-v), to
     // itself (rr8-v, rrk-v, and rrk-i, whose record is the launder's alone) or at a parameter of the Type (gr6, ir6), and hold it at the
-    // shorter end (sh13-v, sho13-v).
+    // shorter end (sh13-v, sho13-v). wrw and rcl hold the result in a `var`, whose own regions its declaration relates (PLAN G1995, R7-M310).
     [Theory]
     [InlineData("wr6-i", Related + RelatedUse + RawRelated + LaunderA, UnprovenMaker)]
     [InlineData("wr6-v", Related + RelatedOutlives + RawRelated + LaunderA, "")]
@@ -303,6 +307,10 @@ public partial class ClosureResultOriginTest
     [InlineData("mak9-v", Related + RelatedOutlives + RawMaking, "")]
     [InlineData("cb9-i", Related + RelatedUse + RawNested, UnprovenMaker)]
     [InlineData("cb9-v", Related + RelatedOutlives + RawNested, "")]
+    [InlineData("wrw-i", Related + RelatedUse + RawRelated + HeldInVar, "UnprovenOriginRelation_Kd: return k(a)")]
+    [InlineData("wrw-v", Related + RelatedOutlives + RawRelated + HeldInVar, "")]
+    [InlineData("rcl-i", Related + RelatedUse + SafeRelated + HeldInVar, "UnprovenOriginRelation_Kd: return k(a)")]
+    [InlineData("rcl-v", Related + RelatedOutlives + SafeRelated + HeldInVar, "")]
     [InlineData("ok9-v", Related + "func f(x: ref/i32, p: raw/i32) -> i32\n" + RawRelated + "    let t = mk()\n    let u = t\n    match u.q\n        .Some(let q) => return q@follow\n        .None => return 0\n" + MainUnit, "")]
     [InlineData("ok9b-v", Related + "func f(x: ref/i32, p: raw/i32) -> D{r}\n    origin r.b == x\n" + RawRelated + "    return mk()\n" + MainUnit, "")]
     [InlineData("dir8-v", Related + RelatedOutlives + RawRelated + "    let t = mk()\n    return x\n" + MainUnit, "")]

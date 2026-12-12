@@ -127,6 +127,10 @@ public sealed partial class Binding
     // there), else the function itself.
     private static Koto CalleeDefinition(FunctionKoto function) => (Koto?)HirTables.Accessor(function)?.Declaration ?? function;
 
+    // A premise as a row of the forming body at `at`: a Type's declared clause, or a borrow layer's stored relation (WellFormed).
+    private static BindingObligation WellFormedRow(in WellFormedPremise premise, Koto at)
+        => new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Value, premise.Substituted, Equality: premise.Equality, Clause: premise.Clause, WellFormed: premise.Clause is null, Condition: premise.Condition);
+
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
     // As CollectDeclaredRelations does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
@@ -394,17 +398,83 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (premise.Clause is { } clause)
+                this.FormBodyRelation(WellFormedRow(premise, at));
+            }
+        }
+    }
+
+    // SPEC 15.6.1 ("Every written or inferred Type must be well-formed"), 15.4.4, 14.8.2, 15.6.5 (DECISIONS R7-M310, PLAN G1995): where
+    // `owner`, an unannotated local, a Pattern binding or a for slot of the forming body, takes `type` from `value`, the body states each
+    // relation that the Type needs, as a written Type's occurrences do (AddTypeClauseObligations, RetainLayerOutlives): a Closure body that
+    // carries the binding and a callee that takes it assume them (AddReceiverPremises; RequireInputPremises' Evidence), and a chain from a
+    // fixed or finite Origin to a fixed one runs through them. Returns `type`, which no relation changes. A relation is a row at `value`,
+    // in the Semantics cases that its layer exists in, unless it is held (Held), both ends read at `value` (a `let` region and a region fixed
+    // at its call as its value):
+    // - to an Origin fixed in the body, from an end that is no region of `owner`: the value's own, whose failure has its one record there;
+    // - from a fixed Origin to no region of `owner`: the value states it. A fixed Origin above a `var`'s own region, as a held Function Type's
+    //   (LocalBorrowType keeps it), has its row: the region takes a raw Borrow's anchor too, which states nothing;
+    // - to a finite Origin, a local's Borrow or a meet with one: a chain past it to a fixed Origin is its own Refuted relation, and a Loan
+    //   follows the values, which a call keeps by the premises its callee's body was checked under (RetentionPremises);
+    // - to a raw anchor, an exclusive one too: each call that takes the Borrow and a Closure's creation state it (EndsAtAnchor's readers).
+    // A value that failed is no instance (SPEC 23.1.2), as for an input (RequireInputPremises). Each row, RelateCarriedAnchors' too, has a
+    // region or an anchor of the body at an end, so it is a row whatever a fit says of it (FormBodyRelation (3)): AddObligation takes it, as
+    // it takes a written Type's.
+    private BoundType FormInferredType(BoundType type, Koto owner, Koto value)
+    {
+        if (type.FormsRelation && value.BindingFailure == BindingFailure.None)
+        {
+            foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.InferredType, null, value, default))
+            {
+                if (!Held(premise.Value, premise.Substituted) || (premise.Equality && !Held(premise.Substituted, premise.Value)))
                 {
-                    this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Longer, premise.Outer, Equality: premise.Equality, Clause: clause));
+                    this.AddObligation(WellFormedRow(premise, value));
                 }
-                else
+            }
+        }
+
+        return type;
+
+        bool Held(BoundOrigin longer, BoundOrigin shorter)
+        {
+            var (read, end) = (Read(longer), Read(shorter));
+            return FixedIn(end, this.formingBody) ? !Own(read) : HasAnchor(end) || (FixedIn(read, this.formingBody) && !Own(end)) || BodyLocalIn(end, this.formingBody);
+        }
+
+        bool Own(BoundOrigin origin) => SlotRegion(origin) && ReferenceEquals(origin.Binder, owner);
+
+        BoundOrigin Read(BoundOrigin origin)
+            => this.RegionValueAtUse(origin, value) is var read && this.FixedAtCall(read) ? this.RegionValue(read) ?? read : read;
+    }
+
+    // SPEC 15.6.1, 15.8.2, 5.2.2, 15.6.5 (DECISIONS R7-M310): a Closure's body assumes the Type of each binding it carries well formed
+    // (AddReceiverPremises). A relation of one that ends at a raw anchor of the evaluating body has no statement yet (EndsAtAnchor): the
+    // Closure's creation states it, a row at `literal` in the layer's Semantics cases, so what the body gives back at the anchor is judged
+    // (A5's chains read an anchor as an inner node). Every other relation is its binding's (FormInferredType).
+    private void RelateCarriedAnchors(BoundClosure plan, FunctionKoto literal)
+    {
+        for (var i = 0; i < plan.Storage.Count; i++)
+        {
+            if (plan.Storage[i].Environment.Type is not { FormsRelation: true } type)
+            {
+                continue;
+            }
+
+            foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.InferredType, null, literal, default))
+            {
+                if (this.EndsAtAnchor(premise.Substituted, literal) || (premise.Equality && this.EndsAtAnchor(premise.Value, literal)))
                 {
-                    this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Value, premise.Substituted, WellFormed: true, Condition: premise.Condition));
+                    this.AddObligation(WellFormedRow(premise, literal));
                 }
             }
         }
     }
+
+    // SPEC 15.6.5, 5.2.2: whether `end`, read at `use`, is a raw anchor of the forming body. The Type of a raw Borrow is formed without a
+    // statement of its layer (PLAN G1995: `let n = (*p)@ref`, `return n.key@ref` assumes none), so a relation that ends there is stated by
+    // whoever hands the Borrow to a body that assumes it: a selected call, whatever layer its parameter has, since the argument's own layer is
+    // the one that nobody stated (WellFormedPremises.NextPart), and a Closure's creation (RelateCarriedAnchors). Removed with both readers
+    // when a raw Borrow is a region with a source (RegionSolution).
+    private bool EndsAtAnchor(BoundOrigin end, Koto use) => this.RegionValueAtUse(end, use) is var read && HasAnchor(read) && !FixedIn(read, this.formingBody);
 
     // SPEC 15.3.7: a whole-contract comparison proves the implementation's instantiated input well formed from the premises at `use`
     // wherever its solve replaced an Origin of the required input, whose own well-formedness covers every position it kept.
