@@ -470,9 +470,10 @@ public sealed partial class Binding
         }
 
         // R5: an equated region's edges under the borrows `k`, the one producer of value edges: its reading's other end in every case
-        // (CandidateEntries' `Opposite`), which a row reading its lower bounds is outlived by and any other row outlives, and its ends in that
-        // case's request (RegionValue(region, ~k)): a row reading its lower bounds outlives its value there and is outlived by the request's
-        // every-case end where it has one (LowerEnds' `every`); any other row's value there outlives it. None for a region whose gate
+        // (CandidateEntries' `Opposite` with no borrow), and its two ends in that case's request, in that case's direction (RegionValue(region,
+        // ~k)): a region reading its lower bounds outlives its value there and is outlived by the request's every-case end where it has one
+        // (LowerEnds' Every); any other one's value there outlives it, and it outlives that request's `Opposite`, which is the one with no
+        // borrow unless that case gave none or the variable is another one by case (VariesByCase). None for a region whose gate
         // failed, and none at a `k` where some case above it does not carry the region (Carried). `k` holds no λ; a request with a limited
         // case has its edges under k|λ (the header's RS-F1b).
         private void ValueEdge(BoundOrigin region, ulong k)
@@ -482,21 +483,29 @@ public sealed partial class Binding
                 return;
             }
 
-            var lower = reading == OriginVariance.Contravariant;
             var node = this.environment!.Closure.Node(region, out _);
             if (opposite is not null)
             {
-                this.ValueEdge(region, node, opposite, !lower, k, limitedOpposite);
+                this.ValueEdge(region, node, opposite, reading != OriginVariance.Contravariant, k, limitedOpposite);
             }
 
-            if (binding.RegionValue(region, ~k & this.mask) is ({ } value, var every, var limited))
+            if (binding.RegionValue(region, ~k & this.mask) is ({ } value, var every, var limited, var lowers))
             {
-                this.ValueEdge(region, node, value, lower, k, limited);
-                if (lower && every is not null)
+                this.ValueEdge(region, node, value, lowers, k, limited);
+                if ((lowers ? every : k != 0 && (opposite is null || binding.VariesByCase(region)) ? this.Opposite(region, k) : null) is { } end)
                 {
-                    this.ValueEdge(region, node, every, false, k, limited);
+                    this.ValueEdge(region, node, end, !lowers, k, limited);
                 }
             }
+        }
+
+        // The other end of `region`'s reading in the request of the borrows `k` (CandidateEntries), its entries unread.
+        private BoundOrigin? Opposite(BoundOrigin region, ulong k)
+        {
+            var start = this.entries.Count;
+            var opposite = binding.CandidateEntries(region, ~k & this.mask, this.entries).Opposite;
+            this.entries.RemoveRange(start, this.entries.Count - start);
+            return opposite;
         }
 
         // One value edge of `region`, `node`, and its end `end`, which it outlives (`outlives`) or which outlives it, under `k`, or under
@@ -516,8 +525,8 @@ public sealed partial class Binding
 
         // A region slot's value in the case with every pair binder a borrow (RegionValue(origin, 0)), read where the body carries it or a
         // carried value names it: some case's value exists (LowerEnds: any L_k implies the case with every binder a borrow); each entry and
-        // edge reads its own case; its `Limited` is not read: the all-borrows request has no limited case while `Bounded` is case-free
-        // (design-p1 §1; RS-5 re-checks). Null without one, and for a value naming a call region still forming (FormingCallRegion), whose bounds
+        // edge reads its own case; its `Limited` is not read: this is a test that a value exists, and each edge carries its own request's
+        // limited cases (ValueEdge). Null without one, and for a value naming a call region still forming (FormingCallRegion), whose bounds
         // the waiting part gives after selection: a nested body meets that region as BU-127's located limit (MirOrigins.NestedLimit; PLAN
         // G936's J2), so the value is not read here.
         private BoundOrigin? Value(BoundOrigin origin)
