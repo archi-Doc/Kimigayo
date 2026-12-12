@@ -189,6 +189,28 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // R7-E5 `same` (SPEC 8.2.3; BU-55): two projections of no class, `W.(K<X>).A` with X a Tuple tree of depth n over V and over U under `V is U`,
+    // are compared once per distinct pair of parts (IdentityClasses.Same): each comparison is linear in its tree's depth, and T's two chains
+    // of n supplied rows compare one pair of trees per level, so the program is at most quadratic in n (685 at 8, 2,017 at 16; 157 and 345 of
+    // them the class keys'). One visit per path to a part is 2^n. The program is valid: the two rows `P<W.(K<X>).A>` are one Contract, so
+    // `get` is one candidate. n stops at 16: another walk over the tree, not Same, is exponential (PLAN G1969).
+    [Fact]
+    public void ProjectionsOfASharedArgumentAreComparedOncePerPart()
+    {
+        var (small, large) = (Work(8), Work(16));
+        Assert.True(large <= 4 * small, $"{small} at 8, {large} at 16");
+
+        static long Work(int n)
+        {
+            var source = "contract K<B>\n    associate A\ncontract C0<X>: K<X>\ncontract P<X>\n    func get(self: ref/Self) -> i32\ncontract R0<W, X>: P<W.(K<X>).A>\n    W is C0<X>\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static i => $"contract C{i}<X>: C{i - 1}<(X, X)>\ncontract R{i}<W, X>: R{i - 1}<W, (X, X)>\n    W is C{i}<X>\n")) +
+                $"func f<T, W, U, V>(t: ref/T) -> i32\n    V is U\n    W is C{n}<V>\n    T is R{n}<W, V>\n    T is R{n}<W, U>\n    return t.get()\npublic func main() -> ()\n    return\n";
+            var c = MinimalEmissionTest.Analyze(source);
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.IdentityKeyWork;
+        }
+    }
+
     // R7-C2e2-2 (implementation review N3): a closure validator's read forms its view's entry over the scope's whole chain, once per
     // read. The agreement (SPEC 8.9.2) reads each scope with a projection identity premise: a struct with m Contract premises and n
     // methods, each with `T.(C).E is i32`, forms n + 1 entries of about m pairs, linear in n and in m (173, 333, 653 at n = 8, 16, 32;
