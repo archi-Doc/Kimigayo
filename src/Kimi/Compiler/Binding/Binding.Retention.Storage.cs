@@ -774,6 +774,27 @@ public sealed partial class Binding
         return new(start, this.retentionHeld.Count);
     }
 
+    // HeldRun of a declared Type in `view`, and where it is abstract each form a body of the view can give its value (PremiseForms: a
+    // deep or an Origin-bound identity View does not show), as a part at its own address: a body that makes `T` an `(E, i32)` stores the E
+    // (SPEC 15.6.4 "a part it holds by value"). Read by the walks that judge a kept Type (HiddenKind, WrittenThrough, InForm) and by
+    // HiddenKind's walk of an input's parts for a handed callable (Takes).
+    private HeldRange FormRun(BoundType type, RetentionView view, out bool complete)
+    {
+        var run = this.HeldRun(type, null, null, view.Cases, out complete);
+        if (view.Premises is { } premises)
+        {
+            this.PremiseForms(type, premises, this.retentionPremiseForms);
+            foreach (var form in this.retentionPremiseForms)
+            {
+                this.retentionHeld.Add(new(form, HoldStep.Inline, HoldContent.Its, default, null, null));
+            }
+
+            this.retentionPremiseForms.Clear();
+        }
+
+        return new(run.Start, this.retentionHeld.Count);
+    }
+
     // HeldRun of a value a contract reads as its body sees it (BodySees); a Closure whose environment does not substitute is the Limit.
     private HeldRange BodyRun(BoundType type, BoundType? written, BoundType? holder, ReadOnlySpan<PairCase> cases, out bool complete)
     {

@@ -33,16 +33,17 @@ public sealed partial class Binding
     // formation proof, MIR) read the Origins the solve read; a `let` region of the part's body is read as its value (RegionValuesAt).
     private BoundType? ArgumentTypeAt(in ArgumentPart part) => BoundTypeOf(part) is { } type ? this.RegionValuesAt(type, part.Location) : null;
 
-    // The contribution of a part by its producer's record (RecordPart), which its completion keeps, unlike KindOf: a typed part is
-    // Evidence, and a part recorded as waiting (Case, Call, Function, Reference) or Literal a Signature position. An aggregate (by its
-    // form, ClassifyPart) is a Signature position whose child positions contribute each by its parts (G216 (a) U2.2 U2, the child
-    // rows, ComposePositionRows; `[]` has none). A control-flow part is Evidence: one position with a Type of its own, read only where
-    // its root has no child rows (R4', DECISIONS BU-104); a join whose results are positions is judged by its leaves. A receiver is
-    // Evidence; a default is a Signature position.
+    // The contribution of a part by its form, which its completion keeps (PLAN G2044): a literal (IsLiteralForm), whose Type is its
+    // position's, and an aggregate (ClassifyPart), whose child positions contribute each by its parts (G216 (a) U2.2 U2, the child
+    // rows, ComposePositionRows; `[]` has none), are Signature positions. Any other part by its producer's record (RecordPart), which
+    // its completion keeps, unlike KindOf: a typed part is Evidence, and a part recorded as waiting (Case, Call, Function, Reference)
+    // or Literal (control flow whose sources are literals) a Signature position. A control-flow part is Evidence: one position with a
+    // Type of its own, read only where its root has no child rows (R4', DECISIONS BU-104); a join whose results are positions is
+    // judged by its leaves. A receiver is Evidence; a default is a Signature position.
     private Contribution PartContribution(Koto part)
     {
         var core = KotoHelper.UnwrapParentheses(part);
-        return ClassifyPart(core) == PartKind.Aggregate ? Contribution.Signature : this.RecordedPart(core).Kind switch
+        return ClassifyPart(core) == PartKind.Aggregate || IsLiteralForm(core) ? Contribution.Signature : this.RecordedPart(core).Kind switch
         {
             PartKind.Typed or PartKind.Aggregate or PartKind.Join => Contribution.Evidence,
             _ => Contribution.Signature,

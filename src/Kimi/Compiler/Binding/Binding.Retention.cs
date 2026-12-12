@@ -93,6 +93,7 @@ public sealed partial class Binding
     // implementation may retain any input at any abstract part (Binding.Retention.Rows.cs, Filled); every other fill is per input.
     private bool retentionErased;
     private bool retentionLimit; // Whether a walk of the computation was incomplete (CallRetention.Limit).
+    private bool retentionUnsupported; // Whether the computation read a Limited premise table (PremiseClassesOf; CallRetention.Unsupported).
 
     // Whether the walked declaration's premises identify Types (HasTypeIdentity over its constraint scope): then its declared inputs,
     // result and handed signatures are taken in its view (Viewed; DeclareSignature, RetentionPremises).
@@ -395,7 +396,7 @@ public sealed partial class Binding
         this.retentionErased = false;
         this.retentionPositions.Clear();
         this.retentionStored.Clear();
-        this.retentionLimit = false;
+        (this.retentionLimit, this.retentionUnsupported) = (false, false);
         for (var i = 0; i < inputs.Length; i++)
         {
             this.RetentionInput(inputs[i], i, this.SignatureInput(i));
