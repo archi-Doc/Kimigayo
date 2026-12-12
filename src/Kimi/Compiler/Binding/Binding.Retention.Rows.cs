@@ -589,10 +589,10 @@ public sealed partial class Binding
             this.Filled(null, signature, input) != Fill.None;
 
     // How a declared Type holds a Type `holds` picks out against `target` (HiddenKinds: one Identical with the abstract Type `target`; Takes:
-    // one a parameter of the callable `target` holds), read in `view`: `kind` where it is one; through a part by value the same kind,
-    // through a borrow or raw layer a read (Content), and past a second layer a chain (Chain), never past a raw layer stating no Origin
-    // (HoldStep.Address: no borrow, so nothing below it is held, SPEC 15.6.4); each (Type, kind) entered at the shallowest depth it is met
-    // at (Enters), so the depth bound cuts no row a shallower route reaches.
+    // one a parameter of the callable `target` holds), read in `view`: `kind` where it is one; through a part held by value (HeldByValue,
+    // an rc or arc payload's included, PLAN G2082) the same kind, through a borrow or raw layer a read (Content), and past a second layer a
+    // chain (Chain), never past a raw layer stating no Origin (HoldStep.Address: no borrow, so nothing below it is held, SPEC 15.6.4); each
+    // (Type, kind) entered at the shallowest depth it is met at (Enters), so the depth bound cuts no row a shallower route reaches.
     private RetentionKind HiddenKind(BoundType? declared, BoundType target, Func<Binding, BoundType, BoundType, RetentionView, bool> holds, RetentionKind kind, int depth, RetentionView view)
     {
         if (declared is null)
@@ -618,7 +618,7 @@ public sealed partial class Binding
         {
             var entry = this.retentionHeld[i];
             var layer = ((entry.Flags & HoldFlags.Raw) != 0 && entry.Step != HoldStep.Address) || entry.Step is HoldStep.Shared or HoldStep.Exclusive;
-            var next = this.ByValue(declared, entry) ? kind : layer ? (kind == RetentionKind.Value ? RetentionKind.Content : RetentionKind.Chain) : RetentionKind.None;
+            var next = this.HeldByValue(declared, entry) ? kind : layer ? (kind == RetentionKind.Value ? RetentionKind.Content : RetentionKind.Chain) : RetentionKind.None;
             found |= next == RetentionKind.None ? RetentionKind.None : this.HiddenKind(entry.Part, target, holds, next, depth + 1, view);
         }
 
