@@ -426,7 +426,7 @@ public sealed partial class Binding
     // and resolved here, once (OriginAtUse, as the comparison reads them), and the comparison's one decision for a region conjunct reads
     // them as written (LeavesBodyRows).
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): a conjunct one of whose ends rests on a failed part holds and gives no evidence
-    // (HoldsResting, after the ordinary answer). A recording fit that held so publishes it (fitRested): its entry leaves the fit's
+    // (HoldsResting, after the ordinary answer). A recording fit that held so publishes it (fitLeavesRows): its entry leaves the fit's
     // positions as rows of its body (CheckTypeUse), which A5 judges with the atom Dependent (a chain through it between its ends;
     // DECISIONS R4-M118), or the declaration judge rests (JudgeDeclarationRows). The walks entered through IsSubtypeAt (a callable
     // contract) and CallableSignatureFits set it too and form no row: no entry reads it there, and the next fit's entry clears it.
@@ -445,11 +445,17 @@ public sealed partial class Binding
             // LeavesBodyRows, DECISIONS R4-M222). The bound exists in the Semantics cases its fit requires (`condition`, SPEC 15.6.5), as a
             // row's does: RecordLocalRegionBound renumbers it to the body (BodyCaseMask). The candidate's UpperBounds and LowerEnds test it
             // (RegionEntry.PresentIn), LocalRegionSources carries it as a source's minimal Condition, and the body oracle judges it under
-            // `k | C` (R7-M186).
-            if (this.RecordsFacts && !InComparison(comparison) &&
-                ConstrainsRegions(this.RegionValueAtUse(rowLonger, use), this.RegionValueAtUse(rowShorter, use), this.formingBody))
+            // `k | C` (R7-M186). The fit leaves the row too (fitLeavesRows) where an end is an inner node of the body's chains, one not fixed in
+            // the body: the premises prove a raw anchor above every Origin, not the Origins that the body's own relations put above the
+            // anchor, which only A5's chains read (SPEC 15.6.5; PLAN G1997).
+            if (this.RecordsFacts && !InComparison(comparison))
             {
-                this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, rowLonger, rowShorter, Condition: condition)));
+                var (from, to) = (this.RegionValueAtUse(rowLonger, use), this.RegionValueAtUse(rowShorter, use));
+                if (ConstrainsRegions(from, to, this.formingBody))
+                {
+                    this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, rowLonger, rowShorter, Condition: condition)));
+                    this.fitLeavesRows |= !FixedIn(from, this.formingBody) || !FixedIn(to, this.formingBody);
+                }
             }
 
             return true;
@@ -460,7 +466,7 @@ public sealed partial class Binding
             return this.LeavesBodyRows(writtenLonger, writtenShorter, use, comparison, condition, null);
         }
 
-        this.fitRested |= this.RecordsFacts;
+        this.fitLeavesRows |= this.RecordsFacts;
         return true;
     }
 
