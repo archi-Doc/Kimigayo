@@ -31483,9 +31483,10 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     not give it); input 0 formed over the environment in `TyCtxt.Retains` (a held Closure then needs a Type rebuilt at depth); a retained meet
     at the binding (the first form of G1995).
   - **Second and third commit (PLAN G2037, class 1, Q-1199 and Q-1201; G2022's reviews):** a held Closure's enclosing declarations and a later input's regions; then a held Item's, and the regions that only the callee's own enclosing declarations name. Accepted to rejected only: 8 of 23,190 programs, then 7 of the review's 76 and 3 of its 25,
-    all invalid but one (heldmk-*, rawcons and their two Applications, which read ended storage at O2). **One valid kind is lost (K's word):** a held Closure or Item that takes no argument, whose maker
-    holds `t` with `origin a == b`, below a Closure with `(z: ref/i32 during t.a) -> Option<ref/i32 during t.b>` (v09-noarg-v, y09-itemnoarg-v); its twin that captures `t` itself is lost since the first
-    commit. PLAN G2036.
+    all invalid but one (heldmk-*, rawcons and their two Applications, which read ended storage at O2). **One valid kind is lost (K's word):** a held Closure or Item that cannot hand the
+    argument on to the result's Origin (it takes none, or its result cannot hold it there), whose maker relates the two Origins (v09-noarg-v, y09-itemnoarg-v;
+    `k: (z: ref/i32 during t.a) -> i32` held by `func [o, k] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => o`). Repair: no `during` on the outer result or
+    parameter, or the source written after the result's last use. PLAN G2036, whose repair reads the callable's whole signature.
   - **Moves.** Accepted to rejected only, each by `ComparisonLoanConflict_Kd`, all invalid: 545 of 14,079 programs of fourteen sets (230
     distinct texts), all of G2021's forms and most of G1995's; 83 programs rejected before gain that record (Q13). No valid program
     of them moves. By the contract alone: a Closure over a holder h and a value v that takes `z: ref/i32 during h.a` and returns `v@ref` may hold z in
