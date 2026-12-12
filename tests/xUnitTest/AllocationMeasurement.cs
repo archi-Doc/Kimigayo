@@ -406,11 +406,12 @@ internal static class AllocationMeasurement
     // The pooled rents of one run, on the run's thread from Begin to End, while the instance lives: the source raises BufferRented for
     // every rent and BufferAllocated too for one that the pool held nothing for, both synchronously on the renting thread. The run's
     // thread begins with no buffers of its own, so a length that the run rents and never allocates lay in the pool's shared stacks.
-    // A run settles them when it allocates each length that it rents exactly once: when everything is returned, its thread's end
-    // drops exactly one buffer of each length that it rented, so such a run leaves the stacks as it found them, and so does the next
-    // run of its size, the measured one. An operation that holds two buffers of one length at once leaves one there in every run, so
-    // from its second run on each run finds one and allocates one. Not measured, then: how many buffers of one length a run holds at
-    // once (each size pays one of each length).
+    // A run settles them when it allocates each length that it rents: a run that allocates a length found the stacks empty of it at
+    // that moment, so it leaves them at that operation's own level, whatever they held before; the next run of its size, the measured
+    // one, finds that level and pays one buffer of each length it rents and returns, and each one it keeps. An operation that holds
+    // two buffers of one length at once leaves one there in every run, so from its second run on each run finds one and allocates one.
+    // Not measured, then: how many buffers of one length a run holds at once (each size pays one of each length it returns, and those
+    // it keeps).
     private sealed class RentEvents : EventListener
     {
         private readonly Dictionary<(int Pool, int Length), int> allocations = []; // Each length rented since Begin, and its allocations.
@@ -426,7 +427,7 @@ internal static class AllocationMeasurement
         internal bool End()
         {
             this.thread = 0;
-            return this.allocations.Values.All(static x => x == 1);
+            return this.allocations.Values.All(static x => x > 0);
         }
 
         protected override void OnEventSourceCreated(EventSource eventSource)

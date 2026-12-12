@@ -361,6 +361,21 @@ public class AllocationMeasurementTest
             PaysOneBuffer(allocated, static _ => Length);
         }
 
+        // G650 (C): an operation that keeps one buffer of a length and returns another rents two of it: a run that allocates a length
+        // found none of it in the shared stacks, so its size settles at the operation's own level, and each size pays both buffers.
+        // Ended when each length was allocated exactly once, such a series never settled from empty stacks.
+        [Fact]
+        public void ASeriesOfAnOperationKeepingOneBufferOfALengthPaysBoth()
+        {
+            const int Length = 1 << 12;
+            var allocated = AllocationMeasurement.MeasureSeries(3, static _ => static () =>
+            {
+                GC.KeepAlive(ArrayPool<KeptItem>.Shared.Rent(Length));
+                ArrayPool<KeptItem>.Shared.Return(ArrayPool<KeptItem>.Shared.Rent(Length));
+            });
+            Assert.True(allocated.All(static x => x >= 2 * Length && x < 3 * Length), string.Join(" / ", allocated));
+        }
+
         // G650 (B): a thread's pooled buffers are process state that a High-pressure trim, or whatever the thread ran before,
         // changes between two runs, so every run of a series, the unmeasured one too, has a new compiler thread, whose own pooled
         // buffers are empty. In a process whose pools read High pressure it runs ASeriesUnderHighPressure.
@@ -407,6 +422,8 @@ public class AllocationMeasurementTest
     private readonly struct FreshItem;
 
     private readonly struct HeldItem;
+
+    private readonly struct KeptItem;
 
     private readonly struct OnceMarker;
 
