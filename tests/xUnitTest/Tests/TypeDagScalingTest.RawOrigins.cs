@@ -73,8 +73,8 @@ public partial class TypeDagScalingTest
     }
 
     // A closed projection writes a Tuple DAG of 2^n positions from O(n) text (ProjectionChain): Bind (TypeAccessCovers,
-    // CollectRequirementEdges), the kept part and the written Type Holdings publishes down the written DAG (Hold.Written) are linear in n,
-    // and the leaf steps by its declared layer. The raw leaves reach Binding's raw-Origin walks (AccumulateRequirements,
+    // CollectSlotEdges), the kept part and the written Type Holdings publishes down the written DAG (Hold.Written) are linear in n,
+    // and the leaf steps by its declared layer. The raw leaves reach Binding's raw-Origin walks (AccumulateSlots,
     // SubstituteStoredOrigins, HoldsHolder), each distinct part once per call too (PLAN G309).
     [Theory]
     [InlineData("i32", 40, "")]
@@ -121,7 +121,7 @@ public partial class TypeDagScalingTest
 
     // The same DAG over an annotated-only pair argument's leaf, `Holder<ref/i32 during s> during s` (SPEC 8.1.1, 8.1.2; G1466b): Holder
     // stores its original only as `p/T during a`, so each edge into the leaf meets the argument's outer Origin at OuterPosition
-    // (Unstored) and its target at Position (Stored), walking its own layer once (RequirementLayer), so each distinct part once. No
+    // (Unstored) and its target at Position (Stored), walking its own layer once (SlotLayer), so each distinct part once. No
     // written Origin layer stands over the DAG: there RetainInnerOutlives takes 2^n (PLAN G309-R). Holder is Copy by its own
     // `Self is Copy`, so rd's `let v = h.x` copies.
     [Fact]

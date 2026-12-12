@@ -375,7 +375,7 @@ public class ArchitectureRulesTest
         "Binding.OriginDiagnostics.cs:IsExcludedInputOrigin=1 record",
         "Binding.OriginInheritance.cs:CompleteImplementationOrigins=2 formed",
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
-        "Binding.OriginRequirements.cs:PairOrdinal=1 key",
+        "Binding.SlotProperties.cs:PairOrdinal=1 key",
         "Binding.Origins.Model.cs:Same=2 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
         "Binding.OwnedConversions.cs:JudgeDeferredErasure=1 key", // R7-O2 O2-N's N-B3a: an Owned obligation's Type against the use's published subject, which deferral is the use's last
         "Binding.OwnedConversions.cs:JudgeErasedOwned=1 key",
@@ -718,7 +718,7 @@ public class ArchitectureRulesTest
     //   hands it to GroundsOf's keep test). From PLAN G949 S1-1 the library pass
     //   settles every library scope's serial before the freeze (SettleViewSerials) and the dump compares it by value, so w1 sees a later
     //   step's write to a library scope's (G949 ruling 205 C2);
-    // - an Origin requirement work's Consumer mark: read by OriginRequirements' edge collection; compared by value from S1-1 too, since a
+    // - a slot property work's Consumer mark: read by SlotProperties' edge collection; compared by value from S1-1 too, since a
     //   frozen library work is never active, so no later call marks it;
     // - an inline summary's Tarjan Index and Low: read in InlineLayouts, the one file that names the summary, its stores or Summary, the
     //   member returning one (ComponentSummaries' own Summary shares the name and is counted too); the dump prints them as # and compares
@@ -727,7 +727,7 @@ public class ArchitectureRulesTest
     //   VisitSummary, SummarizeInlineStorage's form, not shared), the dump's # rule as the inline summary's (KimiLibraryShapeTest's Number).
     // A further reader fails here until its use is reviewed (equality only for a serial or a mark; the dump's # rule for a Tarjan number).
     [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=3;Binding/Binding.ContractSolver.cs=13;Binding/Binding.Contracts.Expansion.cs=1;Binding/Binding.TypeIdentity.cs=4;Binding/BindingModel.cs=3")] // O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls
-    [InlineData("Readers of an Origin requirement work's Consumer mark", "src/Kimi/Compiler", @"\.Consumer\b|\bConsumer:", "Binding/Binding.OriginRequirements.cs=2")]
+    [InlineData("Readers of a slot property work's Consumer mark", "src/Kimi/Compiler", @"\.Consumer\b|\bConsumer:", "Binding/Binding.SlotProperties.cs=2")]
     [InlineData("Holders of an inline summary's Tarjan numbers", "src/Kimi/Compiler/Binding", @"\b(?:InlineSummary|inlineSummaries|inlineSummaryPool|inlineComponents|Summary)\b", "Binding.ComponentSummaries.cs=7;Binding.InlineLayouts.cs=43")]
     // PLAN G949 S1-0b r3 (the dump's epoch rule): the memos of one capability epoch are the program's because each pass begins with
     // ResetCapabilities: its one call is ResetPass's, which the pass driver's RunPass runs first in each pass of each run, the library

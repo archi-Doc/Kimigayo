@@ -62,7 +62,7 @@ public readonly record struct SlotCases(bool Unconditional, OrdinalSet Binders)
 
 /// <summary>A set of ordinals, such as the pair-slot ordinals of a <see cref="SlotCases"/>'s binders (DECISIONS BU-44), with no width
 /// limit: ordinals below 64 inline and the others in words beyond them, word i holding ordinals 64 + 64i to 127 + 64i. Sets compare by
-/// their members. Every operation on a set goes through these members; only the requirement fixed point builds a set beyond 64 into a
+/// their members. Every operation on a set goes through these members; only the slot fixed point builds a set beyond 64 into a
 /// buffer, its slot's or a reused scratch one (<see cref="Union"/>).</summary>
 public readonly struct OrdinalSet : IEquatable<OrdinalSet>
 {
@@ -244,7 +244,7 @@ public enum OriginDischarge : byte
     HeldResult,
 }
 
-/// <summary>The requirement fixed point's walk state at a part of a declaration's stored Type (RequirementPart; PLAN G1456, G1466),
+/// <summary>The slot fixed point's walk state at a part of a declaration's stored Type (SlotPart; PLAN G1456, G1466),
 /// ordered by strength: a chain passes through a part only where a chain of the part's declaration does (SPEC 15.3.5), so the walk
 /// takes the weaker of its own position and the part's, as it composes polarity there, and a slot publishes the strongest
 /// (GenericSlot.Position).</summary>
@@ -308,7 +308,7 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
     // SPEC 15.3.5, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (12)): where the slot is named in its declaration's storage, at every position
     // Variance reads (stored, in a stored signature, or unstored), as Stored's representation: unconditional where an occurrence exists in
     // every case, and each pair binder whose slot an occurrence is; for a slot no position reaches, which the fixed point's last phase
-    // closes as Invariant, unconditional, as an Unused slot is read (OriginRequirements; DECISIONS R7-M280). The fixed point's, reset with
+    // closes as Invariant, unconditional, as an Unused slot is read (SlotProperties; DECISIONS R7-M280). The fixed point's, reset with
     // Stored; read by OriginDeclarations' OriginArgumentOccurrence, so a published position reads the cases an instance's arguments select.
     public SlotCases Occurrence { get; internal set; }
 

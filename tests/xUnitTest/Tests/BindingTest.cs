@@ -695,7 +695,7 @@ public class BindingTest
 
     // PLAN G949 S1-1 (k1; s11-design 2.1, DECISIONS BU-105 as S1-1 amends it): the pass driver's counters skip the Frozen image of the
     // stamps that copy them, so no run's value reads as a frozen stamp: the run counter's uint image (BindingSymbol's query stamp copies
-    // the low 32 bits) skips uint.MaxValue, and the requirement counter (each pass's call, which a requirement work's Pass copies) skips
+    // the low 32 bits) skips uint.MaxValue, and the slot work counter (each pass's call, which a slot property work's Pass copies) skips
     // it too. The counters start two values before their images; a Bind of Hello advances each past it, and every Bind's Result is the
     // first's.
     [Fact]
@@ -705,7 +705,7 @@ public class BindingTest
         var first = c.Bind();
         Assert.True(first.IsComplete);
         var run = typeof(Binding).GetField("storageVersion", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var call = typeof(Binding).GetField("originRequirementPass", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var call = typeof(Binding).GetField("slotWorkPass", BindingFlags.Instance | BindingFlags.NonPublic)!;
         run.SetValue(c.Binding, 0x1_FFFF_FFFEUL);
         call.SetValue(c.Binding, uint.MaxValue - 1);
         for (var bind = 0; bind < 2; bind++)

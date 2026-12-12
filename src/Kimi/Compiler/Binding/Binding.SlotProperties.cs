@@ -7,10 +7,10 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly List<OriginRequirementWork> activeOriginRequirements = new();
-    private readonly Queue<OriginRequirementWork> originRequirementQueue = new();
-    private uint originRequirementPass;
-    private uint originRequirementConsumer;
+    private readonly List<SlotPropertyWork> activeSlotWorks = new();
+    private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
+    private uint slotWorkPass;
+    private uint slotWorkConsumer;
 
     // The words of one binder ordinal beyond 63 (SingleBinder), one array per ordinal, and the buffer NestedUse builds a use's binders
     // into, both reused across passes (OrdinalSet.Union).
@@ -85,33 +85,33 @@ public sealed partial class Binding
     }
 
     // The call's scratch, emptied on every exit (PLAN G949 S1-e), so a Bind that throws leaves the next none: the active works and their
-    // Dependents (the edges to their consumers, read only inside the call). Only an active work gains an edge (CollectRequirementEdges
+    // Dependents (the edges to their consumers, read only inside the call). Only an active work gains an edge (CollectSlotEdges
     // reads the call's pass stamp), so between calls every work's Dependents is empty.
-    private void ComputeOriginRequirements()
+    private void ComputeSlotProperties()
     {
         try
         {
-            this.SolveOriginRequirements();
+            this.SolveSlotProperties();
         }
         finally
         {
-            foreach (var work in this.activeOriginRequirements)
+            foreach (var work in this.activeSlotWorks)
             {
                 work.Dependents.Clear();
             }
 
-            this.activeOriginRequirements.Clear();
+            this.activeSlotWorks.Clear();
         }
     }
 
-    private void SolveOriginRequirements()
+    private void SolveSlotProperties()
     {
-        this.originRequirementQueue.Clear();
+        this.slotWorkQueue.Clear();
         // Retained work survives between passes so summaries and lists are reused. A pass
         // stamp keeps declarations that dropped out from accumulating dependents forever.
-        if (++this.originRequirementPass == Frozen32)
+        if (++this.slotWorkPass == Frozen32)
         {
-            this.originRequirementPass++; // A work's Pass copies it: never Frozen32, a frozen work's (FreezeRequirementWorks).
+            this.slotWorkPass++; // A work's Pass copies it: never Frozen32, a frozen work's (FreezeSlotWorks).
         }
 
         for (var i = 0; i < this.nodes.Count; i++)
@@ -146,23 +146,23 @@ public sealed partial class Binding
                 schema.GenericSlots[0].OuterPosition = StoragePosition.Stored;
             }
 
-            if (!OriginRequirementRows.TryGetValue(node, out var work))
+            if (!SlotPropertyRows.TryGetValue(node, out var work))
             {
-                OriginRequirementRows.Add(node, work = new(node, schema));
+                SlotPropertyRows.Add(node, work = new(node, schema));
             }
 
             work.Schema = schema;
-            work.Pass = this.originRequirementPass;
+            work.Pass = this.slotWorkPass;
             work.Queued = true;
-            this.activeOriginRequirements.Add(work);
-            this.originRequirementQueue.Enqueue(work);
+            this.activeSlotWorks.Add(work);
+            this.slotWorkQueue.Enqueue(work);
         }
 
-        for (var i = 0; i < this.activeOriginRequirements.Count; i++)
+        for (var i = 0; i < this.activeSlotWorks.Count; i++)
         {
             // One consumer at a time, so a monotonic stamp on the producer replaces an edge set.
-            this.originRequirementConsumer++;
-            this.VisitRequirementTypes(this.activeOriginRequirements[i], collectEdges: true);
+            this.slotWorkConsumer++;
+            this.VisitSlotTypes(this.activeSlotWorks[i], collectEdges: true);
         }
 
         // First discover structural variance (phase 0). Then close unproven phantom positions as invariant and propagate that fact
@@ -174,7 +174,7 @@ public sealed partial class Binding
         {
             if (phase == 1)
             {
-                foreach (var item in this.activeOriginRequirements)
+                foreach (var item in this.activeSlotWorks)
                 {
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
@@ -195,7 +195,7 @@ public sealed partial class Binding
                     }
 
                     item.Queued = true;
-                    this.originRequirementQueue.Enqueue(item);
+                    this.slotWorkQueue.Enqueue(item);
                 }
             }
             else if (phase == 2)
@@ -205,7 +205,7 @@ public sealed partial class Binding
                 // OriginArgumentOccurrence reads it while pending; its consumers are visited again, so a slot named through it gets that
                 // through NestedUse. A slot a position reaches keeps that position's occurrence (R7-M265): at a pair layer's slot its
                 // binder's cases alone, and none where only an owner instance names it.
-                foreach (var item in this.activeOriginRequirements)
+                foreach (var item in this.activeSlotWorks)
                 {
                     var closed = false;
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
@@ -226,10 +226,10 @@ public sealed partial class Binding
                 }
             }
 
-            while (this.originRequirementQueue.TryDequeue(out var work))
+            while (this.slotWorkQueue.TryDequeue(out var work))
             {
                 work.Queued = false;
-                if (this.VisitRequirementTypes(work, collectEdges: false))
+                if (this.VisitSlotTypes(work, collectEdges: false))
                 {
                     this.QueueDependents(work);
                 }
@@ -238,7 +238,7 @@ public sealed partial class Binding
     }
 
     // Queues each consumer of `work` (its Dependents) not yet queued, after a change to `work`'s schema.
-    private void QueueDependents(OriginRequirementWork work)
+    private void QueueDependents(SlotPropertyWork work)
     {
         for (var i = 0; i < work.Dependents.Count; i++)
         {
@@ -246,12 +246,12 @@ public sealed partial class Binding
             if (!dependent.Queued)
             {
                 dependent.Queued = true;
-                this.originRequirementQueue.Enqueue(dependent);
+                this.slotWorkQueue.Enqueue(dependent);
             }
         }
     }
 
-    private bool VisitRequirementTypes(OriginRequirementWork work, bool collectEdges)
+    private bool VisitSlotTypes(SlotPropertyWork work, bool collectEdges)
     {
         var changed = false;
         if (work.Owner is FunctionKoto function)
@@ -307,7 +307,7 @@ public sealed partial class Binding
                 var query = this.visitedParts.Begin(this.storageVersion);
                 try
                 {
-                    this.CollectRequirementEdges(type, work, query);
+                    this.CollectSlotEdges(type, work, query);
                 }
                 finally
                 {
@@ -316,19 +316,19 @@ public sealed partial class Binding
             }
             else
             {
-                changed |= this.AccumulateRequirements(type, work.Schema, polarity);
+                changed |= this.AccumulateSlots(type, work.Schema, polarity);
             }
         }
     }
 
     // The edges from the declarations a Type names to their consumer, each distinct part visited once per call: a part's edge is added
     // once per consumer (its Consumer mark), so a part met again adds nothing (DECISIONS BU-55, BU-58).
-    private void CollectRequirementEdges(BoundType type, OriginRequirementWork consumer, uint query)
+    private void CollectSlotEdges(BoundType type, SlotPropertyWork consumer, uint query)
     {
-        if (type.Symbol?.Declaration is { } declaration && OriginRequirementRows.TryGetValue(declaration, out var source) &&
-            source.Pass == this.originRequirementPass && source.Consumer != this.originRequirementConsumer)
+        if (type.Symbol?.Declaration is { } declaration && SlotPropertyRows.TryGetValue(declaration, out var source) &&
+            source.Pass == this.slotWorkPass && source.Consumer != this.slotWorkConsumer)
         {
-            source.Consumer = this.originRequirementConsumer;
+            source.Consumer = this.slotWorkConsumer;
             source.Dependents.Add(consumer);
         }
 
@@ -337,14 +337,14 @@ public sealed partial class Binding
         {
             if (this.FirstVisit(parts.Types[i], query))
             {
-                this.CollectRequirementEdges(parts.Types[i], consumer, query);
+                this.CollectSlotEdges(parts.Types[i], consumer, query);
             }
         }
 
-        // SPEC 15:393 (R7-P7b-3): RequirementPart walks a stored Closure's signature, so the declarations it names are sources too.
+        // SPEC 15:393 (R7-P7b-3): SlotPart walks a stored Closure's signature, so the declarations it names are sources too.
         if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature && this.FirstVisit(signature, query))
         {
-            this.CollectRequirementEdges(signature, consumer, query);
+            this.CollectSlotEdges(signature, consumer, query);
         }
     }
 
@@ -378,16 +378,16 @@ public sealed partial class Binding
             use = new(use.Unconditional || part.Unconditional, use.Binders.Union(part.Binders, ref this.binderScratch, out _));
         }
 
-        return use; // Its binders may live in binderScratch until the next NestedUse: AccumulateRequirements reads them first.
+        return use; // Its binders may live in binderScratch until the next NestedUse: AccumulateSlots reads them first.
     }
 
-    internal sealed class OriginRequirementWork(Koto owner, DeclarationSchema schema)
+    internal sealed class SlotPropertyWork(Koto owner, DeclarationSchema schema)
     {
         internal Koto Owner { get; } = owner;
 
         internal DeclarationSchema Schema { get; set; } = schema;
 
-        internal List<OriginRequirementWork> Dependents { get; } = new();
+        internal List<SlotPropertyWork> Dependents { get; } = new();
 
         internal uint Pass { get; set; }
 
@@ -398,9 +398,9 @@ public sealed partial class Binding
 
     // PLAN G949 S1-1's freeze of the library's works (FreezeLibrary): a frozen work is never active, since no call counter takes Frozen32,
     // so a program pass's call adds no edge to it and writes neither its Consumer nor its Dependents.
-    private void FreezeRequirementWorks()
+    private void FreezeSlotWorks()
     {
-        foreach (var work in OriginRequirementRows.Rows(this.Library.Kotonoha.Syntax))
+        foreach (var work in SlotPropertyRows.Rows(this.Library.Kotonoha.Syntax))
         {
             if (work is not null)
             {
@@ -409,20 +409,20 @@ public sealed partial class Binding
         }
     }
 
-    /// <summary>The `originRequirementNodes` family's one accessor (DECISIONS BU-220): a kept family, a declaration's Origin requirement
-    /// work, made once and reused by each pass (ComputeOriginRequirements), kept in its key node's module's NodeColumns at its SyntaxId.
+    /// <summary>The `slotPropertyNodes` family's one accessor (DECISIONS BU-220): a kept family, a declaration's slot property
+    /// work, made once and reused by each pass (ComputeSlotProperties), kept in its key node's module's NodeColumns at its SyntaxId.
     /// Its members keep the names its readers use.</summary>
-    private readonly struct OriginRequirementRows
+    private readonly struct SlotPropertyRows
     {
-        internal static void Add(Koto node, OriginRequirementWork value)
+        internal static void Add(Koto node, SlotPropertyWork value)
         {
-            ref var row = ref HirTables.Of(node).Families.OriginRequirementNodes.Ref(node.SyntaxId);
-            row = row is null ? value : throw new ArgumentException($"`originRequirementNodes` already holds a row at `{node}`.", nameof(node));
+            ref var row = ref HirTables.Of(node).Families.SlotPropertyNodes.Ref(node.SyntaxId);
+            row = row is null ? value : throw new ArgumentException($"`slotPropertyNodes` already holds a row at `{node}`.", nameof(node));
         }
 
-        internal static PagedColumn<OriginRequirementWork?>.Enumerator Rows(SyntaxTable table) => HirTables.In(table).Families.OriginRequirementNodes.Enumerate();
+        internal static PagedColumn<SlotPropertyWork?>.Enumerator Rows(SyntaxTable table) => HirTables.In(table).Families.SlotPropertyNodes.Enumerate();
 
-        internal static bool TryGetValue(Koto node, [NotNullWhen(true)] out OriginRequirementWork? value)
-            => (value = node.SyntaxOwner is { } table ? HirTables.In(table).Families.OriginRequirementNodes.Get(node.SyntaxId) : null) is not null;
+        internal static bool TryGetValue(Koto node, [NotNullWhen(true)] out SlotPropertyWork? value)
+            => (value = node.SyntaxOwner is { } table ? HirTables.In(table).Families.SlotPropertyNodes.Get(node.SyntaxId) : null) is not null;
     }
 }

@@ -155,7 +155,7 @@ public partial class SyntaxIdTest
     [InlineData("KnownBases", BaseInputFormationBindingTest.J4)]
     [InlineData("OriginDeclarations", "milestone:Milestone13")]
     [InlineData("DiscoveredOrigins", "milestone:Milestone13")]
-    [InlineData("OriginRequirementNodes", "milestone:Milestone10")]
+    [InlineData("SlotPropertyNodes", "milestone:Milestone10")]
     [InlineData("InitializerOrigins", "milestone:Milestone13")]
     [InlineData("PropertyCalls", "milestone:Milestone26")]
     [InlineData("StorageProjections", "milestone:Milestone26")]

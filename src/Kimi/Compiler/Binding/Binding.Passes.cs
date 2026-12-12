@@ -33,8 +33,8 @@ namespace Kimi.Compiler;
 //   does no Binding work beyond publishing the refusal); between Binds, and after a throw, the running pass is the program pass with
 //   Binding's own part, and a reader outside a pass reads the views, never a field a pass writes; the library pass runs Final whatever
 //   the Bind's mode (PLAN G949 S1-1, B2: no library fact is a Provisional pass's), so its Check publishes the library module; a
-//   library declaration's Origin requirement work is never an edge source in the program pass (its Pass is Frozen32, never the
-//   running pass's requirement call, which CollectRequirementEdges compares).
+//   library declaration's slot property work is never an edge source in the program pass (its Pass is Frozen32, never the
+//   running pass's slot work call, which CollectSlotEdges compares).
 // - Prohibitions: no step body here; no flag or mode steering a step; no second copy of a step for the library; no consumer
 //   composing parts.
 public sealed partial class Binding
@@ -96,11 +96,11 @@ public sealed partial class Binding
     }
 
     // The one currency rule: a stamp is current when it equals its counter's value or is Frozen. A counter that could reach a Frozen
-    // value skips it: the run counter's uint image (BeginRun) and the requirement counter (SolveOriginRequirements); the edit counter
+    // value skips it: the run counter's uint image (BeginRun) and the slot work counter (SolveSlotProperties); the edit counter
     // (ulong) and the region version (one run's bounds) stay far below theirs. Every stamp compared with a counter is read here: a
     // declaration query's (BindingSymbol), a stamped column's (StampedColumn), an instance's ADT (Instance), a VTable (FillVTable) and a
     // local region (LocalRegionSources). Not ImplTable's objects, current by their own store's Pass, and not an
-    // Origin requirement work, active only in its own call. Only S1-1's freeze writes Frozen; until then no stamp holds it.
+    // slot property work, active only in its own call. Only S1-1's freeze writes Frozen; until then no stamp holds it.
     internal static bool Current(ulong stamp, ulong counter) => stamp == counter || stamp == Frozen;
 
     internal static bool Current(uint stamp, uint counter) => stamp == counter || stamp == Frozen32;
@@ -265,7 +265,7 @@ public sealed partial class Binding
         this.Library.Layer.Impls.Freeze();
         HirTables.In(this.Library.Kotonoha.Syntax).Families.Freeze(this);
         this.FreezeLocalRegions();
-        this.FreezeRequirementWorks();
+        this.FreezeSlotWorks();
         this.Library.Layer.TypeCount = this.types.TypeCount;
         this.Library.Kotonoha.Syntax.Freeze(); // Last: also the seal of the layer's interner levels (KimiLibrary.Frozen; PLAN G949 Stage 2 U4).
         return true;

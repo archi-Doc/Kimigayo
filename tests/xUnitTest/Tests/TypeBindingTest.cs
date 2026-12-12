@@ -48,7 +48,7 @@ public partial class TypeBindingTest
     }
 
     [Fact]
-    public void AppendedStorageChangesInvalidateOriginRequirements()
+    public void AppendedStorageChangesInvalidateSlotProperties()
     {
         var c = Parse("struct View {source}\n    let count: i32");
         Assert.True(c.Bind().IsComplete, Describe(c));
