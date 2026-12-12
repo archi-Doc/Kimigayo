@@ -31318,6 +31318,24 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Rejected: a value-read exception in ExpectedAdaptation (a second owner of one row); an unchanged transfer at an open slot (`Infer` needs the pattern's
     Semantics, so `refer(u@move)` at `ref/T` would be refused where `refer(mk(u))` is accepted).
 
+- **R7-M311 A returned value fits its Closure's published result with its Type as written** (Middle; 2026-12-12; Major, an acceptance mover (class 1);
+  PLAN G1996; Q-1184, D-1829; `artifacts/units/rs-f12/form2/design.md`, the review that changed the form `rs-f12/review/review.md`, M's ruling `rs-f12/m-ruling.md`; 872060712)
+  SPEC 15.8.2, 15.6.5, 15.3.6, 15.3.5. Amends R4-M152 (P8: "its regions resolved as the result's are").
+  - **Rule.** FitResultSources relates each returned value's Type as written to the published Type, so each region of the Closure's body that the Type names is itself above the published Origin P,
+    and the body's chains and meets ask there what they ask of an annotated result. Only a concrete Closure's Origin argument is the meet of itself and its reading (ResolveLocalResultOrigins;
+    FittedPart): it is published at its signature's keys (a meet's value, R7-M265, R7-M276), which need not outlive the region where inputs alone name it; its joined variance (R7-M265's
+    walk) asks the region above P at every other occurrence. Every value's Type is formed before the first fit, whose rows bound the body's regions. No published Type changes.
+  - **Reason.** `var t = H.init(k)`, `let u: ref/i32 during (t.a and q) = n`, `let w = u`, `return w`: the fit read t.a away (k, or the call's region with no source), no edge left it for P = q, the
+    meet was not asked, and n left the Closure during q; a native run prints the changed or freed n. 15.8.2: the published Origin is outlived by every source of the returned values. R4-M152 refused
+    "a fit of the raw sources" because an enclosing region was falsely Unknown in the Closure; since G570 such a region stays in the published Type as well, so it meets itself.
+  - **Rejected.** Form 1, the written region beside its reading at a covariant place of a meet and for a region without a source (a rule by place: 25 of the reviewer's invalid programs stayed accepted,
+    the plainest leak and every invariant slot among them). The written Type at a Closure's argument too (tw-pa-env-v and tw-pa-nest-env-v are lost). The region kept beside its reading by the resolver at every place (same verdicts, one record fewer than the written twin). A flag of
+    ResolveLocalResultOrigins. A test of the argument's occurrences: "a result's occurrence" misses a callback's input and an exclusive input (k-cb-i, k-slot-i); the variance has them.
+  - **Moves.** Invalid, accepted before, with the records of the written twin: the published half of RS-F11's programs, 26 the review left open, x-invcase-i. Harmless and invalid, the published Origin
+    being longer than the one caller needs: b25p-param, b45-none (a written result repairs these two), o-self, v11-self, pubsep (the written twin has the same record: the meet names q), and, where the caller only reads the result, G1997's cmsafe5 and cinfmr-var. **Valid and lost: e73-launder2** (`var t = k`, `var w = k`, `let u: ref/i32 during (t and w) = n`, `t = u`, `w = u`, `return t`): t and w are one variable (15.3.6) whose candidate is (k and n), and P is k alone; repair: write the result (PLAN G2035). Gained: a Closure with the region at input and result, returned twice (two-io-v). Also accepted now: a local `.None` published under a region with a finite lower end alone (three valid, f12n-none among them, as no source bounds the region, 15.8.2; two invalid by the letter and harmless, as no value flows, which RS-F3 closes; the nine forms with a value stay rejected).
+  - **Meeting with R7-M312 (G1997).** A join of several returned values leaves no rows of its own at a Closure's inferred result, as at a Target Result Type: FitResultSources checks each source there (FitsJoin).
+  - **Removal of the exception:** when a Closure's Origins are published per position (RegionSolution), or Closure Types are related per occurrence.
+
 - **R7-M312 A proven fit over a body chain leaves the chain's row; a raw anchor is an inner node** (Front, 2026-12-12; PLAN G1997, class 1, a leak;
   Major, an acceptance mover; Q-1185, D-1830; commit 1bd72a8ae; `artifacts/units/g1997/`: design.md, coverage.md, f-ruling.md) SPEC 15.6.5, 5.2.2, 15.3.6.
   - **Rule.** A recording fit that the premises prove leaves its positions as rows where an end of its instantiated written ends is an inner node of the body's chains, not fixed in
@@ -31434,13 +31452,26 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     the joint program is refused exactly where one of its one-case programs is, but for Q-up-or-i and Q-low-or-i (PLAN G2013) and E-ret-v, E3-ret-v, F-o-exc-v (PLAN G834's limit, as on dev). Whole suite 53,785 tests,
     0 failed; diagnostic snapshot 0 differences; corpus oracle (1,764 programs) 0 record differences.
   - **Rejected:** `ValueIn(origin, function, request)`, Owned's one-case reader, called from A5 (its side facts would have to be saved and turned into `Limits`); the flag in `Carried`.
+- **R7-M323 A join with a source to be erased is no temporary at `ref/F`** (Back, 2026-12-12; the owner's O-733 (A); Q-1195, D-1840; Major, an acceptance
+  mover; consent: Middle) SPEC 14.9.2 step 3 as revised, 7.7.4, 10.2. 7.7.4 never borrows an erased value; step 3 now says so of each source of a join too.
+  - Owner: `Materialization`'s join row. A join its call classifies is one value unless `HoldsErasedSource`: the one walk over its recorded sources at any
+    depth finds one to be erased at U, a common Function Type: a Function Item or concrete Closure (`IsErasure`), or an anonymous function or function name
+    that still waits for its call (`IsWaitingCallable`). The join is then fitted source by source, and that source's fit at `ref/F` refuses it:
+    `NoApplicableOverload_Kd` at the call. At a `let`, an assignment or an element of a typed literal such joins were errors already.
+  - Not erased: a source that has the Function Type, a call that awaits its result, an element or a payload (its own position), an Item at its own Type.
+  - Limit: the call is then unselected, so the body of an anonymous function with a written capture list among the sources is not checked and its own
+    records are lost, as where it is passed directly (PLAN R1e, Remaining (4)).
+  - Rejected: O-733 (B), such a join is a temporary and only the direct form an error; (C), 7.7.4 borrows an erased owner value; "a join of Places and
+    borrow values is no value" at every `ref/U`: the fit then takes sources that the binding still refuses (PLAN G1967).
+
 - **R7-M324 A Closure contract's retention reads its receiver as the body does** (Front, 2026-12-12; PLAN G2022 and G2021, class 1, a leak in
   plain safe code; Major, an acceptance mover; Q-1196, D-1841; `artifacts/units/g2022/`: design.md, coverage.md, f-ruling.md;
   `artifacts/units/geq/cause.md`) SPEC 15.6.4, 15.8.2, 15.6.1.
   - **Rule.** The premises of a Closure contract's input 0 are stated over the environment as its body sees it (`ClosureEnvironment`) and, in
     turn, over the environment of each Closure it holds at any depth, each well formed below its nearest borrow layer
-    (`AddEnvironmentPremises`); each region those premises name is read at its value (`AddRegionMeet`), one below a raw layer, which is no
-    atom, included. `AddEnclosedPremises` is the one step of a Closure body's premises (`AddReceiverPremises`) and of its retention.
+    (`AddEnvironmentPremises`); with a held Closure come the premises of its enclosing declarations (`ExtractOriginPremises`), as the callee's own
+    do. Each region that the inputs' premises name is read at its value (`AddRegionMeet`), after all inputs, one below a raw layer, which is no atom,
+    included. `AddEnclosedPremises` is the one step of a Closure body's premises (`AddReceiverPremises`) and of its retention.
   - **Reason.** The premises were the one reader that took the Closure Type a local had opened into its own regions, which no Origin of the
     contract names, so a captured holder's clause (`origin a == b`) or a borrow capture's layer reached no retention: `let k = func [t] (z:
     ref/i32 during t.a) -> ref/i32 during t.b => z`, `out = k(own@ref)` dropped own's Loan. The memo's key never held the local's
@@ -31451,8 +31482,12 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected:** the reading at every Closure part of both premise walks (a body that captures a Closure would prove relations 15.6.5 does
     not give it); input 0 formed over the environment in `TyCtxt.Retains` (a held Closure then needs a Type rebuilt at depth); a retained meet
     at the binding (the first form of G1995).
-  - **Limits (PLAN G2037):** a Closure held below the receiver brings its environment, not yet its enclosing declarations' premises; a region that
-    only a later input's premise names is not yet read at its value.
+  - **Limits (PLAN G2037):** a held Item of a nested named function does not bring its enclosing declarations' premises yet, and a region that only the callee's own enclosing
+    declarations name is not yet read at its value.
+  - **Second commit (PLAN G2037, class 1, Q-1199; G2022's review):** a held Closure's enclosing declarations and a later input's regions. Accepted to rejected only: 8 of 23,190 programs,
+    all invalid (heldmk-*, rawcons and their two Applications, which read ended storage at O2). **One valid kind is lost (K's word):** a held Closure that takes no argument, whose maker
+    holds `t` with `origin a == b`, below a Closure with `(z: ref/i32 during t.a) -> Option<ref/i32 during t.b>` (v09-noarg-v); its twin that captures `t` itself is lost since the first
+    commit. PLAN G2036.
   - **Moves.** Accepted to rejected only, each by `ComparisonLoanConflict_Kd`, all invalid: 545 of 14,079 programs of fourteen sets (230
     distinct texts), all of G2021's forms and most of G1995's; 83 programs rejected before gain that record (Q13). No valid program
     of them moves. By the contract alone: a Closure over a holder h and a value v that takes `z: ref/i32 during h.a` and returns `v@ref` may hold z in
