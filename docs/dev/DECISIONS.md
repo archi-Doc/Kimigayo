@@ -31390,13 +31390,14 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `x -> u -> t` was never asked: `let u = (*p)@ref`, `let m: ref/i32 during u = x`, `return m` returned any x during t, a caller's own local included, and
     `mk((*p)@ref)(x)` did so with no annotation and no local.
   - **Amends R7-M170:** its write of the bound in FitOrigin now stands beside a row for every fit that FitsValueAt reads (its "No obligation, no A5 row" goes).
-    **BU-303 stays:** an anchor is top in its own body and in no other; "a raw anchor is never finite" stays until V'2 (G1968) makes the exclusive one finite.
+    **BU-303 stays:** an anchor is top in its own body and in no other, as R7-M300 has it: a shared anchor is never finite, an exclusive one is, with a bound at `static` alone.
   - **Name.** `fitRested` is `fitLeavesRows` and `RelationPart.Rested` is `LeavesRows`: one name for the flag's two causes (a resting position, an inner node of the body's chains at an end).
   - **Rejected:** reading the anchor as top only while nothing is recorded above it (the answer then depends on the order, late-i); a change of the meet's
     choices only (c1 has no meet); `HasLocalRegion` counting an anchor (it turns definite answers of `NamesOperand` and `SameAt` into undecided ones).
-  - **Moves.** Newly rejected, each invalid, each valid twin accepted: the programs of `artifacts/units/g1997` (48 in both modes, coverage.md), the reader's `review-probes` (keep*, callmeet, joinlet, eqcall, gen2, cc1 to
-    cc4, the joins and others), rawPlain-i, rawVar-i; by SPEC's letter also cinfmr (a Closure's inferred result met with t, only read by its caller; accepted before). Q13: loc and cown, a Refuted relation for the Loan
-    conflict at the local's end; two records on m1, mv, mn, mm, meet3, cinfm, callmeet, joinlet and the joins, as their `var` twins.
+  - **Moves.** Newly rejected, each invalid, each valid twin accepted: the programs of `artifacts/units/g1997` (48 in both modes, coverage.md), the reader's `review-probes` (keepc, keepm, callmeet, joinlet, eqcall, gen2, cc1 to
+    cc4, cinv, cjoin1 to cjoin3, the joins with jarg, jarg2 and jarr2, and others; keepcvar, rejected before, is a guard), rawPlain-i, rawVar-i; by SPEC's letter also cinfmr (a Closure's inferred result met with t, only read by its caller; accepted before) and, with R7-M300, stclos-u-v (a Closure publishes x, which outlives
+    `static`, held during an exclusive raw borrow: the borrow reaches the published x, at `static`; invalid by the owner's A4, accepted by each unit alone). Q13: loc and cown, a Refuted relation for the Loan
+    conflict at the local's end; two records on m1, mv, mn, mm, meet3, cinfm, callmeet, joinlet and the joins, as their `var` twins. Whole suite on the merge with dev 65e58f468: 53,739 tests, 0 failed; diagnostic snapshot 0 differences.
 
 - **R7-M315 Where every binding of a slot is covariant, a meet that holds another call's region is opened (PLAN G2000)** (Middle; 2026-12-12; Major, an acceptance mover (class 1); Q-1187,
   D-1832; F's agreement for its component, board 12-12 13:56; `artifacts/units/g2000/`: design.md, coverage.md, labels.md, M's m-ruling.md, review/review.md (384 programs, ACCEPT WITH CONDITIONS)) SPEC 10.8, 15.3.6, 15.6.4
