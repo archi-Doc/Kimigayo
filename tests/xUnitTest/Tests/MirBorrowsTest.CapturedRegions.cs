@@ -561,8 +561,8 @@ public sealed partial class MirBorrowsTest
     public void RelatedSlotsWithNoCandidateKeepTheirRelation(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
-    // SPEC 15.6.1 (DECISIONS BU-104's twelfth amendment, R7-M305): a clause of a Type over a `let` region of the body with no candidate, which
-    // its call's region was before the declaration, is a row of the call that instantiates the Type (CallRowRelation), as over that call's
+    // SPEC 15.6.1 (DECISIONS R7-M305, R7-M318): a clause of a Type over a `let` region of the body with no candidate, which
+    // its call's region was before the declaration, is a row of the call that instantiates the Type (RequireClause), as over that call's
     // region: a generic or method call on the local proves nothing of it from the premises (-v; b4-arg-v was a false UnprovenConstraint_Kd),
     // and a use that the relation does not allow keeps its own record (-i).
     [Theory]
