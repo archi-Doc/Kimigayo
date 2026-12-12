@@ -400,6 +400,8 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2022 (Front):** a Closure's call kept no argument whose Origin only the captured values relate to its result's (a holder's `origin a == b`, a borrow capture's layer), because retention read the receiver's Type as the holding local had opened it, so safe code read ended storage; it reads the environment as the body sees it; closed by R7-M324 (Q-1196, D-1841).
 - **G2021 (Front):** the same leak over an owned item of a `let` Pattern binding or a `for` slot; no slot of its own was needed; closed by R7-M324 (its rows are G2022's tests).
 - **G2037 (Front):** a Closure's call kept no Loan that only the enclosing declarations of a held Closure or Item, or of the callee itself, relate (`let k = make()`, `func [k] (z) => k(z)`), nor one through a region that only a later input below a raw layer names; safe code read ended storage; closed by R7-M324's second and third commit (Q-1199, Q-1201).
+- **G1984 (Back):** a nested join's conflict under a call argument had no record; it is the call's, as the plain join's. Closed by R7-I2 g-n (R7-M309).
+- **G1990 (Back):** three nested joins under a call argument with a conflict in the innermost did not end; valid programs hung too (locals that hold two Items, at a Function Type). Closed by R7-I2 g-n and the rule for nested joins (R7-M309).
 
 ## Retired audit records
 
