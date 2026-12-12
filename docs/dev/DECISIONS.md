@@ -31372,6 +31372,30 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (`InfersStoredType` is true of a variable or a mutable declaration alone). A borrow layer that is not the item's own outermost one too
     (`.Some(let r)` of `(t@ref, 1)`, `for r in [(t@ref, 1)]`; nest-pat, nest-for).
 
+- **R7-M312 A proven fit over a body chain leaves the chain's row; a raw anchor is an inner node** (Front, 2026-12-12; PLAN G1997, class 1, a leak;
+  Major, an acceptance mover; Q-1185, D-1830; commit 1bd72a8ae; `artifacts/units/g1997/`: design.md, coverage.md, f-ruling.md) SPEC 15.6.5, 5.2.2, 15.3.6.
+  - **Rule.** A recording fit that the premises prove leaves its positions as rows where an end of its instantiated written ends is an inner node of the body's chains, not fixed in
+    the body (`FitOrigin` sets `fitLeavesRows`, which `FitsValueAt`, `CheckTypeUseWalk` and `FitsJoin` read); the rule names no anchor. Two ends fixed in the body, an enclosing body's
+    region among them, leave none: no chain passes through them (`ACarriedRegionChainReadsEachRegionOnce`). `FollowedIn` takes a raw anchor of the body beside its regions, so the region
+    graph records and follows it downward (`RecordRegionTarget`, `LowerReach`) as `LocalRegionSources` already does upward.
+  - **The join.** Where a join decides its sources' Type itself (no Target Result Type), `FitsJoin` leaves the rows as the join's own fit does, for a source bound before and for one that
+    waited: the premises prove two raw borrows equal, so `if c => r1@uniq else => r2@uniq` lost `r1 == r2`.
+  - **An inferred result.** `PublishedOrigin`, the one member that leaves a raw anchor out of a Closure's inferred result (SPEC 15.8.2), reads it as the meet of its recorded
+    sources (`AnchorSources`): x, held during u, leaves by x's own Origin, where it was a free per-call Origin of the call. A source above a meet alone (`x outlives (u and t)`) is no source of the result (SPEC 15.6.5: a
+    meet is no inner node); the value's fit asks it, as R7-M311 has it for a region. It goes with the row: with the row alone the
+    chain `x -> u -> the call's result` rejects valid programs (cinf2-v, cc2-v, cc3-v).
+  - **Reason.** `AnchorsTopIn` is a fact of the anchor alone. Its readers took it as the answer for the whole relation `u outlives b` and dropped the edge, so
+    `x -> u -> t` was never asked: `let u = (*p)@ref`, `let m: ref/i32 during u = x`, `return m` returned any x during t, a caller's own local included, and
+    `mk((*p)@ref)(x)` did so with no annotation and no local.
+  - **Amends R7-M170:** its write of the bound in FitOrigin now stands beside a row for every fit that FitsValueAt reads (its "No obligation, no A5 row" goes).
+    **BU-303 stays:** an anchor is top in its own body and in no other; "a raw anchor is never finite" stays until V'2 (G1968) makes the exclusive one finite.
+  - **Name.** `fitRested` is `fitLeavesRows` and `RelationPart.Rested` is `LeavesRows`: one name for the flag's two causes (a resting position, an inner node of the body's chains at an end).
+  - **Rejected:** reading the anchor as top only while nothing is recorded above it (the answer then depends on the order, late-i); a change of the meet's
+    choices only (c1 has no meet); `HasLocalRegion` counting an anchor (it turns definite answers of `NamesOperand` and `SameAt` into undecided ones).
+  - **Moves.** Newly rejected, each invalid, each valid twin accepted: the programs of `artifacts/units/g1997` (48 in both modes, coverage.md), the reader's `review-probes` (keep*, callmeet, joinlet, eqcall, gen2, cc1 to
+    cc4, the joins and others), rawPlain-i, rawVar-i; by SPEC's letter also cinfmr (a Closure's inferred result met with t, only read by its caller; accepted before). Q13: loc and cown, a Refuted relation for the Loan
+    conflict at the local's end; two records on m1, mv, mn, mm, meet3, cinfm, callmeet, joinlet and the joins, as their `var` twins.
+
 - **R7-M317 A Closure carries a region in the Semantics cases that name it** (Middle, 2026-12-12; RS-F6, Q-1189, D-1834; PLAN G1951, class
   1; `artifacts/units/rs-f6/`) SPEC 15.6.5, 8.15.2. SPEC 15.6.5 reads an enclosing region in a Closure body as its candidate where "an
   environment binding's Type carries" it, and 8.15.2 gives each case its own complete Types. One set for every case accepted 25 known
