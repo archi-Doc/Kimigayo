@@ -17,8 +17,7 @@
 // entry present in the reading's condition, each outliving the target under that condition joined with its own (SPEC 15.6.5; t4d-j3 (s2));
 // each condition a reading states is closed once per Close from the target, its reached set kept at its size. A carried region that reads its
 // lower bounds outlives each of its entries alone (the owner's O-730 (A): its candidate, or without one each fixed or finite end), so one
-// that outlives the target is enough; one that reads its upper bounds there and its lower ones in a larger case is asked in that case too
-// (TurnsLower). A5's split reads a failed carried source as its value in the Close's case (SplitValue; PLAN G1667). A carried region's value
+// that outlives the target is enough. A5's split reads a failed carried source as its value in the Close's case (SplitValue; PLAN G1667). A carried region's value
 // edges read the region graph in the closed condition's case (t4d-j3 R5), in the direction of its candidate's reading (CandidateEntries),
 // and have one producer, ValueEdge, under each closed B above which every case carries it: a row reading its upper bounds (covariant) has `r
 // outlives value(0)` (its reading's longer end) and `value(~B) outlives r`; a row reading its lower bounds (contravariant) has `every_∅
@@ -208,12 +207,6 @@ public sealed partial class Binding
                 }
 
                 var holds = this.EntriesOutlive(start, k, inTurn || isCarried, reading == OriginVariance.Contravariant);
-                var turns = holds && reading == OriginVariance.Covariant ? binding.TurnsLower(source, k) : 0;
-                for (var s = turns; holds && s != 0; s = (s - 1) & turns)
-                {
-                    holds = this.Outlives(source, k | s, inTurn);
-                }
-
                 this.solved[(source, k, inTurn)] = holds;
                 return holds;
             }
@@ -421,9 +414,16 @@ public sealed partial class Binding
                 this.ValueEdge(node, value, false, k);
             }
 
-            if ((lowers ? every : value is not null && k != 0 && (opposite is null || binding.VariesByCase(region)) ? this.Opposite(region, k) : null) is { } end)
+            var end = lowers ? every : value is not null && k != 0 && (opposite is null || binding.VariesByCase(region)) ? this.Opposite(region, k) : null;
+            if (end is not null)
             {
                 this.ValueEdge(node, end, !lowers, k);
+            }
+
+            // A region named that the body carries in this case alone has no edge (Carried): what it outlives here stands for it.
+            if (!lowers && (end ?? opposite) is { } named && binding.LowerInTurn(named, k) is var read && !ReferenceEquals(read, named))
+            {
+                this.ValueEdge(node, read, true, k);
             }
         }
 

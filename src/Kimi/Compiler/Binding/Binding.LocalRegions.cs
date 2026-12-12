@@ -839,8 +839,8 @@ public sealed partial class Binding
     // the candidate's polarity in the request's least case (CaseLowers, as VarCandidate reads it), and `Opposite`, its other end in every
     // case (r4.1). A published value (`let`, or fixed by equality): [(value, 0)], Covariant, `Opposite` the value. A row reading its upper
     // bounds: its upper entries (UpperEntries), `Opposite` their meet, value(0), formed in the same walk, only where some entry is present
-    // in the request's least case and every larger case reads upper bounds too; none otherwise. A row reading its lower bounds (SPEC
-    // 15.6.5; the owner's O-730 (A)): what the region is told to outlive there, each entry alone (StrongestEnd's floor, with the request's
+    // in the request's least case; none otherwise. A row reading its lower bounds (SPEC
+    // 15.6.5; the owner's O-730 (A)): what the region is told to outlive there, each entry alone (ToldEnds, with the request's
     // value where that is a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. Read only
     // where RegionValue answers or HasLowerEnds does (the oracle's Reads).
     internal (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, ulong cases, List<RegionEntry> into)
@@ -873,7 +873,7 @@ public sealed partial class Binding
             {
                 var (lower, every, _) = this.RegionValue(origin, cases);
                 var first = into.Count;
-                this.StrongestEnd(origin, body, ~cases & this.PairBinderMask(origin.Binder!), into);
+                this.ToldEnds(origin, variable, body, ~cases, into);
                 for (var i = first; i < into.Count; i++)
                 {
                     into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)), 0);
@@ -891,8 +891,8 @@ public sealed partial class Binding
             // so A5 records a failed source so (Oracle.SplitValue); for an invariant or unused row SPEC reads L_k, and a valid program
             // reaching it owes the located Unsupported_Kd, not UnprovenOriginRelation_Kd (PLAN G1584's Nb).
             // `Opposite` is the meet of every entry, present in `cases` or not: in each larger case that reads upper bounds the value is the
-            // meet of some of them, a fellow that joined the variable there being the region itself. A larger case that reads the variable's
-            // lower bounds has another value, which need not outlive that meet (TurnsLower): none then.
+            // meet of some of them, a fellow that joined the variable there being the region itself; and a variable with an upper bound present
+            // and a covariant or invariant position has both in every larger case too.
             var (start, meet, some) = (into.Count, BoundOrigin.Static, false);
             this.UpperEntries(origin, variable, body, ~cases, into);
             for (var i = start; i < into.Count; i++)
@@ -904,7 +904,7 @@ public sealed partial class Binding
 
             // Na: with no entry present in every case, value(0) is not the region's value in the case with every pair owner, so no edge
             // claims it there.
-            return (OriginVariance.Covariant, some && this.TurnsLower(variable, origin, body, ~cases) == 0 ? this.ResolveReceiver(this.CompletedOrigin(meet)) : null);
+            return (OriginVariance.Covariant, some ? this.ResolveReceiver(this.CompletedOrigin(meet)) : null);
         }
         finally
         {
@@ -915,24 +915,6 @@ public sealed partial class Binding
     // SPEC 8.15.2, 15.3.6: whether `region`'s outlives variable is another one in some Semantics case (Split) or may read its upper bounds
     // in one and its lower ones in another, so that its reading with no borrow (CandidateEntries) is not its reading in every case.
     internal bool VariesByCase(BoundOrigin region) => this.VariableOf(region) is var run && (run.Split != 0 || (run.Uppers && run.Lowers));
-
-    // SPEC 8.15.2, 15.3.6: the pair binders whose borrows may turn `region`, which reads its upper bounds in the case whose borrows are
-    // `borrows`, to its lower ones in a larger case, where another value answers: a proof over its upper bounds in the one is none in the
-    // other, so a reader that takes a proof for every larger case asks those too (the oracle). 0 where each larger case reads upper bounds.
-    internal ulong TurnsLower(BoundOrigin region, ulong borrows)
-    {
-        if (!CandidateRegion(region, this.Region(region)) || this.NoAnswerYet(region))
-        {
-            return 0;
-        }
-
-        var (body, sets, (members, variables)) = (this.RegionBody(region), this.caseSets.Count, this.BeginOutlivesRun());
-        this.OutlivesCycles(region, body);
-        var turns = this.TurnsLower(this.regionVariables[region], region, body, borrows);
-        this.EndCaseSets(sets);
-        this.EndOutlivesRun(members, variables);
-        return turns;
-    }
 
     // Whether `origin` is a region slot of a region owner's Type (LocalRegionSlot), not a call's open region. The owner role (a local's own
     // slots: FixDeclaredRegions, MarkMerged, MergedElsewhere, OriginClauses' LocalSlot) reads it; the candidate role reads RegionVariable.
@@ -1186,8 +1168,23 @@ public sealed partial class Binding
     // located limit (ResolveAt, so only where the position names the region whole; an operand of a meet leaves
     // it): some case has a candidate and no one Origin holds in all, or lower bounds and no candidate, where 15.8.2 does not say what is
     // published. Null with no bound that gives one. A variable that reads its upper bounds in every case keeps the case-free value, the
-    // meet of every entry.
+    // meet of every entry. Each region is read once per root and case (positionReads, as that position's one weakest case), so a diamond of
+    // regions costs its regions.
     private (BoundOrigin? Value, bool Differs) PublishedEnd(BoundOrigin region, ulong borrows, ExecutableBody body)
+    {
+        var key = (region, OriginVariance.Covariant, borrows, borrows == 0);
+        if (!this.positionReads.TryGetValue(key, out var known))
+        {
+            var (value, differs) = this.ReadPublishedEnd(region, borrows, body);
+            known = (value, false, differs);
+            this.positionReads[key] = known;
+        }
+
+        return (known.Value, known.Differs);
+    }
+
+    // PublishedEnd's one reading.
+    private (BoundOrigin? Value, bool Differs) ReadPublishedEnd(BoundOrigin region, ulong borrows, ExecutableBody body)
     {
         if (!this.VariableOf(region).Lowers || this.Region(region) is { Value: not null })
         {
@@ -1932,23 +1929,6 @@ public sealed partial class Binding
         atoms.RemoveRange(start, end - start);
         this.caseSets[set] = this.caseSets[set] with { Read = true, Value = value };
         return value;
-    }
-
-    // TurnsLower in an open run: the Conditions the direction of `variable` depends on that `borrows` lacks, where some case above `borrows`
-    // within them reads `region`'s lower bounds; else 0.
-    private ulong TurnsLower(int variable, BoundOrigin region, Koto? body, ulong borrows)
-    {
-        var run = this.outlivesVariables[variable];
-        var turns = run.Uppers && run.Lowers ? this.VariesBy(variable) & this.PairBinderMask(region.Binder!) & ~borrows : 0;
-        for (var s = turns; s != 0; s = (s - 1) & turns)
-        {
-            if (this.CaseLowers(this.CaseSet(region, variable, body, borrows | s), variable, body))
-            {
-                return turns;
-            }
-        }
-
-        return 0;
     }
 
     // The Conditions the reads of the closing reading-cycle set depend on (LowerEnds' cases): those of the bounds its variables may read

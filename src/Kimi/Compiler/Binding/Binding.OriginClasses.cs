@@ -413,14 +413,15 @@ public sealed partial class Binding
             for (at = 0; at < carried.Count; at++)
             {
                 var (region, cases) = carried[at];
-                if ((cases & pattern) == 0 || (varying == 0 ? this.RegionValue(region) : this.RegionValue(region, varying & ~borrows).Value) is not { } value || this.FormingCallRegion(value))
+                if ((cases & pattern) == 0)
                 {
                     continue;
                 }
 
                 path.Clear();
                 this.PathRegions(region, varying == 0 ? ulong.MaxValue : ~(varying & ~borrows), path);
-                for (var j = 0; j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
+                var value = varying == 0 ? this.RegionValue(region) : this.RegionValue(region, varying & ~borrows).Value;
+                for (var j = 0; value is not null && !this.FormingCallRegion(value) && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
                     if (RegionVariable(atom))
