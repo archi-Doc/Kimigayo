@@ -126,9 +126,10 @@ public sealed partial class Binding
     // input outlives an atom of the output, or when both name one carrier. Its Callable bounds (HandedSignatures), instantiated as its
     // inputs, are erased callables its body may call. `types`: the call's Subst (null: a Value callee's declared signature), whose Type
     // arguments, Self and declaring Type bring the Origins a fit may relate under the call's solved Origins (Instantiation). `held`: the
-    // instance that holds a Value callee (TyCtxt.HeldType; null on the declared path), the walk's instance only (ExtractHeldPremises),
-    // never an input, the declaring Type (types?.Declaring) or its Origins. `view`: the instantiated reading (TyCtxt.Retains): the scope
-    // TyCtxt read the instance under and the view's cases; the kept reading's cases: KeptCases.
+    // instance that holds a Value callee (TyCtxt.HeldType; null on the declared path), read by ExtractHeldPremises alone, which enters
+    // its premises as an input's and reads the walk under it; never one of `inputs`, the declaring Type (types?.Declaring) or its Origins
+    // (Instantiation). `view`: the instantiated reading (TyCtxt.Retains): the scope TyCtxt read the instance under and the view's cases;
+    // the kept reading's cases: KeptCases.
     internal CallRetention Retains(
         FunctionKoto callee,
         ReadOnlySpan<BoundType> inputs,
