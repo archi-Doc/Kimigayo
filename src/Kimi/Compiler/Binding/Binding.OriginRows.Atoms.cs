@@ -217,10 +217,11 @@ public sealed partial class Binding
         }
 
         // Row 6, the class left (ClassedIn): an enclosing body's atom, whether it is a call region still forming (FormingCallRegion), and for
-        // a region B carries, in turn included, its value (CarriedRegion; R7-O2 A1): A5 judges a relation the region fails at a longer end as
-        // the value's (PLAN G492-a (ii)). A region B carries reads as its value, so it is Dependent where its value is (DECISIONS R4-M118), as
-        // a meet is where an operand is; the value is classed once per slice, as an atom of the table (InternAtom, before the region).
-        var value = this.CarriedRegion(atom, slice.Body.Definition?.Declaration) ? this.RegionValue(atom) : null;
+        // a region B carries in some case, in turn included, its value (CarriedIn; R7-O2 A1): A5 judges a relation the region fails at a
+        // longer end as the value's (PLAN G492-a (ii)), where the class's cases carry it (SplitValue). A region B carries reads as its value,
+        // so it is Dependent where its value is (DECISIONS R4-M118), as a meet is where an operand is; the value is classed once per slice,
+        // as an atom of the table (InternAtom, before the region).
+        var value = this.CarriedIn(atom, slice.Body.Definition?.Declaration, out _) != 0 ? this.RegionValue(atom) : null;
         var kind = value is not null && slice.Atoms[this.InternAtom(slice, value, site, PartOf(value, slice))].Kind == OriginAtomKind.Dependent
             ? OriginAtomKind.Dependent : OriginAtomKind.Fixed;
         return new(atom, kind, role, this.FormingCallRegion(atom), value);
