@@ -211,6 +211,71 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // PLAN G1985 (DECISIONS R7-M306): retention asks each of f's n inputs against slot's Type in one view, whose n + 1 identities are a chain
+    // of nested Types over `ref/i32 during o`. The classes with the Origins set aside are built once for the view's table (OriginsAside), so
+    // the nodes added are linear in n (58 at 8, 106 at 16).
+    [Fact]
+    public void TheOriginsAsideClassesAreBuiltOncePerTable()
+    {
+        var (small, large) = (Work(8), Work(16));
+        Assert.True(large <= 2 * small, $"{small} at 8, {large} at 16");
+
+        static int Work(int n)
+        {
+            static string Each(int n, Func<int, string> part) => string.Concat(Enumerable.Range(1, n).Select(part));
+            var c = MinimalEmissionTest.Analyze(RetentionTest.KeyedY + $"func f<X, V0{Each(n, static i => $", V{i}")}>(slot: uniq/X.(K<V{n}>).Y, u: ref/i32 during o" +
+                Each(n, static i => $", y{i}: X.(K<Option<V{i - 1}>>).Y") + ") -> ()\n    V0 is ref/i32 during o\n" + Each(n, static i => $"    V{i} is Option<V{i - 1}>\n    X is K<V{i}>\n") +
+                "    return\npublic func main() -> ()\n    return\n");
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            var bound = c.Binding.IdentityClassWork;
+            Assert.StartsWith($"store 0: own {{0 Content, {n + 1} Value}}", RetentionTest.Declared(c, "f"), StringComparison.Ordinal);
+            return c.Binding.IdentityClassWork - bound;
+        }
+    }
+
+    // PLAN G1985 (DECISIONS R7-M306, the review's C1): a finite supply is read whole, once per table, however wide or deep
+    // (RetentionTest.FiniteSupply: "wide" n inputs, "chain" n + 1 steps on two subjects). The answer is checked as well as the cost: f
+    // keeps no y at 8 and 16, which a table cut at its bound (cheap, every pair one) would keep; the nodes added are linear in n.
+    [Theory]
+    [InlineData("wide")]
+    [InlineData("chain")]
+    public void AFiniteSupplyIsReadWholeOncePerTable(string shape)
+    {
+        var (small, large) = (Work(shape, 8), Work(shape, 16));
+        Assert.True(large <= 2 * small, $"{shape}: {small} at 8, {large} at 16");
+
+        static int Work(string shape, int n)
+        {
+            var c = MinimalEmissionTest.Analyze(RetentionTest.FiniteSupply(shape, n) + "public func main() -> ()\n    return\n");
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            var bound = c.Binding.IdentityClassWork;
+            Assert.False(RetentionTest.KeepsLast(c), $"{shape} at {n} keeps y");
+            return c.Binding.IdentityClassWork - bound;
+        }
+    }
+
+    // PLAN G1985 (DECISIONS R7-M306, F's ruling 10): a supply past Binding.OriginsAsideBudget is read to the budget once per table and no
+    // further, so a reading's cost is fixed: RetentionTest.FiniteSupply's "fan" is read whole at 8 levels (2^8 premises) and cut at 9 and
+    // 12, where f's declared retention reads no answer from the Limited table (no rows: Unsupported), each at most twice the whole
+    // reading's work: the table's nodes and the supplied premises read (IdentitySupplyWork), since the fan's upper levels supply Contract
+    // premises alone, read without a node (nodes + reads: 1,554 + 2,046 at 8, 1,248 + 2,860 at 9, 13 + 4,097 at 12; the review's C2).
+    [Fact]
+    public void ASupplyPastTheBudgetIsReadToItOnce()
+    {
+        var (whole, past, further) = (Work(8), Work(9), Work(12));
+        Assert.True(past <= 2 * whole && further <= 2 * whole, $"{whole} at 8, {past} at 9, {further} at 12");
+
+        static long Work(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(RetentionTest.FiniteSupply("fan", n) + "public func main() -> ()\n    return\n");
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            var (nodes, reads) = (c.Binding.IdentityClassWork, c.Binding.IdentitySupplyWork);
+            var declared = RetentionTest.Declared(c, "f");
+            Assert.True((n > 8) == (declared == "limit"), $"fan {n}: {declared}");
+            return c.Binding.IdentityClassWork - nodes + c.Binding.IdentitySupplyWork - reads;
+        }
+    }
+
     // R7-C2e2-2 (implementation review N3): a closure validator's read forms its view's entry over the scope's whole chain, once per
     // read. The agreement (SPEC 8.9.2) reads each scope with a projection identity premise: a struct with m Contract premises and n
     // methods, each with `T.(C).E is i32`, forms n + 1 entries of about m pairs, linear in n and in m (173, 333, 653 at n = 8, 16, 32;

@@ -71,6 +71,8 @@ public sealed partial class Binding
         private bool closed; // Close ended: the congruence index holds the final partition (ClassOf reads it)
         private int reading; // Same's meets in progress: they ask the attribute domains, which read no identity, so nothing reopens the table
         private int restTest = -1; // the projection node RestingPass tests (RestingClass records it as a reader), else -1
+        private IdentityClasses? aside; // OriginsAside's table, reused
+        private bool setAside; // whether it is this closed table's (Open clears it)
 
         internal byte Worst { get; private set; }
 
@@ -81,6 +83,8 @@ public sealed partial class Binding
         internal bool Final => !this.provisional;
 
         internal int Work { get; private set; }
+
+        internal int Nodes => this.types.Count; // OriginsAsideBudget's count (Binding.AddSuppliedPremises)
 
         // G1406-11 C-a: whether this is a Limited reading's table (R(A), Binding.ReadingOf, its one writer by MarkLimited: a closure past
         // the bound, an asked part ContractTypes' closed read left unresolved past the limit (Binding.CloseAsked; O-639 (e) A2), or a head's
@@ -214,6 +218,7 @@ public sealed partial class Binding
             this.familyMembers.Clear();
             this.applied.Clear();
             this.closed = false;
+            this.setAside = false;
             this.order.Clear();
             this.low.Clear();
             this.component.Clear();
@@ -578,27 +583,10 @@ public sealed partial class Binding
         {
             do
             {
-                for (var i = 0; i < this.pending.Count; i++)
-                {
-                    this.Union(this.pending[i].A, this.pending[i].B);
-                }
-
-                this.pending.Clear();
-                this.Congruence();
-                this.Members();
+                this.JoinPending();
                 this.BindingGrounds();
                 this.FamilyGrounds();
-                this.state.Clear();
-                this.decomposition.Clear();
-                for (var n = 0; n < this.types.Count; n++)
-                {
-                    this.state.Add(One);
-                }
-
-                for (var root = 0; root < this.types.Count; root++)
-                {
-                    this.MeetMembers(root);
-                }
+                this.MeetClasses();
             }
             while (this.pending.Count != 0);
 
@@ -637,6 +625,59 @@ public sealed partial class Binding
             }
 
             this.closed = true;
+        }
+
+        // SPEC 8.2.3, 15.6.4 (DECISIONS R7-M306): the classes of the view's whole premises with every Origin set aside: the least relation on
+        // erased Types (TyCtxt.Erase) that holds this base table's classes and every identity the view's Contract premises supply at any
+        // depth (Binding.AddSuppliedPremises), closed under replacement, decomposition and the binding grounds. Each step of a body is a
+        // consequence of those rows, so two Types a body can make one, through any spelling of its scope, are Same in it. It proves nothing,
+        // so no state is kept: a class in conflict holds in no instance, and any other error or limit, recorded where its premises stand,
+        // leaves its Types possibly one. Limited where the supply or a ground passed its bound. The premises once per table (Open clears it);
+        // `a` and `b` (erased) are added as nodes where they hold an abstract part (a node joins no two others) and the rounds run again
+        // where one is new, each linear in the nodes plus the class sizes' squares. Its one reader is Binding.PremiseClassesOf.
+        internal IdentityClasses OriginsAside(BoundType a, BoundType b)
+        {
+            var classes = this.aside ??= new IdentityClasses(binding);
+            var counted = this.setAside ? classes.Work : 0;
+            if (!this.setAside)
+            {
+                classes.Open(this.scope!);
+                classes.Limited = !binding.AddSuppliedPremises(this.scope!, classes);
+                for (var n = 0; n < this.types.Count; n++)
+                {
+                    classes.Premise(binding.types.Erase(this.types[n]), binding.types.Erase(this.types[this.Find(n)]), this.Completion);
+                }
+            }
+
+            foreach (var type in (ReadOnlySpan<BoundType>)[a, b])
+            {
+                if (type.HasAbstractPart)
+                {
+                    classes.Add(type);
+                }
+            }
+
+            if (classes.state.Count != classes.types.Count)
+            {
+                classes.closed = false;
+                classes.congruent.Clear();
+                do
+                {
+                    classes.JoinPending();
+                    classes.BindingGrounds();
+                    classes.MeetClasses();
+                }
+                while (classes.pending.Count != 0);
+
+                CollectionsMarshal.AsSpan(classes.state).Fill(One);
+                CollectionsMarshal.AsSpan(classes.incompleteClass).Fill(false);
+                classes.Limited |= classes.Cut;
+                classes.closed = true;
+                binding.IdentityClassWork += classes.Work - counted;
+            }
+
+            this.setAside = classes.Final;
+            return classes;
         }
 
         // R7-C3 (design §3 R1; SPEC 8.2.3 Projections, 8.5.4): a Contract binds a family "for every a" (Iterator's `LentItem(step) is
@@ -940,6 +981,35 @@ public sealed partial class Binding
             }
 
             return false;
+        }
+
+        // A round's joins (Close, OriginsAside): every pending pair, then the congruent nodes; then each class's members.
+        private void JoinPending()
+        {
+            for (var i = 0; i < this.pending.Count; i++)
+            {
+                this.Union(this.pending[i].A, this.pending[i].B);
+            }
+
+            this.pending.Clear();
+            this.Congruence();
+            this.Members();
+        }
+
+        // A round's meets: every class's state, its constructor pairs' agreeing parts pending for the next round (MeetMembers).
+        private void MeetClasses()
+        {
+            this.state.Clear();
+            this.decomposition.Clear();
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                this.state.Add(One);
+            }
+
+            for (var root = 0; root < this.types.Count; root++)
+            {
+                this.MeetMembers(root);
+            }
         }
 
         // The class's constructor pairs (an owner-only pair application is no constructor): an agreeing pair's parts join, and the state
