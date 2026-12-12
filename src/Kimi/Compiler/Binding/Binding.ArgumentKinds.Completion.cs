@@ -6,8 +6,7 @@ namespace Kimi.Compiler;
 
 // Argument completion (SPEC 10.5, 10.5.4, 10.2, 7.7.4, 23.1.2; DECISIONS BU-2, BU-43): the completion of a call's argument parts, an
 // output of Binding.ArgumentKinds.cs. CompleteAtSelectedParameters takes each argument of the selected candidate (TakeArgument), completes its
-// waiting arguments and the waiting callables at its F (TakeWaiting), republishes what its held joins await (PublishAwaiting), and
-// decides a join they alone kept waiting (DecideTaken);
+// waiting arguments and the waiting callables at its F (TakeWaiting), and judges a join that awaited them again (DecideTaken);
 // CompleteArguments completes its arguments at its operations and erases a callable completed at a common Function Type (ErasePart);
 // CompleteValueCallPart completes a value call's part at its one candidate's parameter Type, a waiting one (WaitsForValueCallSolve) at
 // the instantiated parameter, and a resting part of a call on the split at the canonical case's open formed parameter (DECISIONS BU-240,
@@ -17,7 +16,7 @@ public sealed partial class Binding
 {
     // SPEC 10.5, 10.5.4: takes each argument first (TakeArgument, CallRelation.Taken), then completes the selected candidate's waiting
     // arguments against its Types, and the waiting callables of its Tuple and array literal arguments and of its control-flow
-    // arguments' results that bind an F, `ref/F` or `uniq/F` of it, a join they alone kept waiting then decided (DecideTaken; DECISIONS
+    // arguments' results that bind an F, `ref/F` or `uniq/F` of it, a join that awaited them then judged again (DecideTaken; DECISIONS
     // BU-43). A body or capture failure never retries another candidate, and an inferred result never supplies outer signature
     // evidence. Every part is completed, a failed one being its own record (SPEC 23.1.2, PLAN G418); false when one fails.
     private bool CompleteAtSelectedParameters(ref CallEvaluation evaluation, int winner, bool[] completedWaiting, BoundType?[] waitingContexts)
@@ -40,11 +39,10 @@ public sealed partial class Binding
             }
             else
             {
-                // What its join awaited before the take, as JoinFormation publishes it (AwaitingOf; DECISIONS R7-M189, R7-M197).
+                // What its join awaited before the take; one that awaited nothing waits for its parameter Type alone (DecideTaken).
                 var join = ControlFlowExpression(argument);
                 var awaited = join is not null && this.AwaitsPosition(join);
                 var taken = this.TakeWaiting(argument, pattern, solution.SlotOwner, solution);
-                this.PublishAwaiting(argument); // The take bound parts of the argument's tree, taken or failed (DECISIONS R7-M189).
                 completed &= taken && (!awaited || this.DecideTaken(argument.Node!, join!));
             }
         }
@@ -52,23 +50,13 @@ public sealed partial class Binding
         return completed;
     }
 
-    // SPEC 10.5.1 (DECISIONS BU-43, R7-M197): a call's waiting join that awaited its position (for example for the anonymous functions
-    // among its results), which its call completed (TakeWaiting) and republished (PublishAwaiting), decides again: with nothing else
-    // awaiting, at once with no expectation, as a join none of whose sources supplies a candidate (the sources holding them are
-    // Deferred, so its Type is formed part by part and they take it), its call then fitting it as a bound argument; otherwise under its
-    // call's argument probe, where its one formation fails it at once when those functions, now typed parts, conflict, and else it waits
-    // for its call again. False when it fails, on which the call rests.
+    // SPEC 14.9.2 steps 1 and 4, 10.5.1, 3.2.1 (DECISIONS BU-43, R7-M197): a call's waiting join that awaited its position (for example
+    // for the anonymous functions among its results), whose callables its call took (TakeWaiting), is judged again under the call's
+    // argument probe. A conflict among its sources, now typed parts, is its own record; else it waits for the parameter Type that the
+    // re-trial completes, at which the call binds it, and is never decided as a root. False when it fails, on which the call rests.
     private bool DecideTaken(Koto argument, Koto join)
-    {
-        if (this.WaitingResult(join) is null)
-        {
-            return true;
-        }
-
-        return this.AwaitsPosition(join)
-            ? this.BindIndependentArgument(argument, this.ConstraintScope(join)) is not null || this.WaitingResult(join) is not null
-            : this.BindNode(join, this.ConstraintScope(join), null) is not null;
-    }
+        => this.WaitingResult(join) is null || this.BindIndependentArgument(argument, this.ConstraintScope(join)) is not null ||
+            this.WaitingResult(join) is not null;
 
     // SPEC 10.5: a waiting part at F, `ref/F` or `uniq/F`: an anonymous function with the fixed expected call signature S (`context`), a
     // reference selected by S, or without S a value only when it needs none (FailUnfixedReference otherwise); any other at its Type.
