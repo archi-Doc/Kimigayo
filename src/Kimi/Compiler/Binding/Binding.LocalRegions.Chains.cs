@@ -130,18 +130,15 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("whose own candidate is read in turn"), 15.6.5: `origin`, which a region of its body outlives in the case whose borrows are
-    // `borrows`, with each region that reads its lower bounds there as its strongest end there, which that region outlives in every larger
-    // case too; itself where it names none.
+    // `borrows`, with each region that reads its lower bounds there as its value in the request of that case, which that region outlives in
+    // every larger one too; itself where it names none.
     internal BoundOrigin LowerInTurn(BoundOrigin origin, ulong borrows)
     {
         var read = BoundOrigin.Static;
         for (var i = 0; i < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); i++)
         {
             var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
-            var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
-            var ends = RegionVariable(atom) && this.HasLowerEnds(atom, borrows) && this.CandidateEntries(atom, ~borrows, entries).Reading == OriginVariance.Contravariant ? entries.Count - start : 0;
-            read = this.Meet(read, ends == 1 ? entries[start].Origin : atom);
-            entries.RemoveRange(start, entries.Count - start);
+            read = this.Meet(read, this.CaseEnds(atom, borrows) is ({ } value, _, true) ? value : atom);
         }
 
         return read;
@@ -296,7 +293,7 @@ public sealed partial class Binding
                 var meet = this.CaseValue(set, variable, body) is { } value ? this.ShorterRead(value, at) : null;
                 for (var i = into.Count - 1; i >= start; i--)
                 {
-                    if (meet is null || !this.ProvesOriginOutlives(meet, into[i].Origin, region.Binder!, this.formingBody, at))
+                    if (meet is null || !this.ProvesOriginOutlives(meet, this.LongerRead(into[i].Origin, region, body, at), region.Binder!, this.formingBody, at))
                     {
                         into.RemoveAt(i);
                     }
@@ -304,6 +301,10 @@ public sealed partial class Binding
             }
         }
     }
+
+    // RegionValue of `region` in the request whose least case has the borrows `borrows`; nothing for an Origin that is no `var` region.
+    private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) CaseEnds(BoundOrigin region, ulong borrows)
+        => CandidateRegion(region, this.Region(region)) ? this.RegionValue(region, this.PairBinderMask(region.Binder!) & ~borrows) : default;
 
     // The Conditions of the upper bounds that lead to `region`, through the regions of the body (ShorterRead's: no other bit changes it).
     private ulong UpperConditions(BoundOrigin region, Koto? body)
@@ -322,7 +323,7 @@ public sealed partial class Binding
     }
 
     // `origin`, a meet of upper bounds, with each region of the body read as its own candidate in the case whose borrows are `borrows`, in turn
-    // (SPEC 15.3.6), or as what it outlives there (LowerInTurn): an Origin that `origin` outlives there; a region with neither stays itself.
+    // (SPEC 15.3.6): an Origin that `origin` outlives there; a region with none stays itself.
     // Each atom once.
     private BoundOrigin ShorterRead(BoundOrigin origin, ulong borrows)
     {
@@ -330,14 +331,14 @@ public sealed partial class Binding
         AddAtoms(work, origin);
         for (var i = 0; i < work.Count; i++)
         {
-            var (value, _, lowers) = CandidateRegion(work[i], this.Region(work[i])) ? this.RegionValue(work[i], this.PairBinderMask(work[i].Binder!) & ~borrows) : default;
+            var (value, _, lowers) = this.CaseEnds(work[i], borrows);
             if (value is not null && !lowers)
             {
                 AddAtoms(work, value);
             }
             else
             {
-                meet = this.Meet(meet, this.LowerInTurn(work[i], borrows));
+                meet = this.Meet(meet, value ?? work[i]);
             }
         }
 
@@ -458,11 +459,6 @@ public sealed partial class Binding
 
         BoundOrigin? Ceiling(BoundOrigin operand)
         {
-            if (!CandidateRegion(operand, this.Region(operand)))
-            {
-                return null;
-            }
-
             var (held, ring) = (this.endInTurn, this.NamesInTurn(operand, region, body, borrows));
             if (ring && held)
             {
@@ -470,7 +466,7 @@ public sealed partial class Binding
             }
 
             this.endInTurn = held || ring;
-            var (_, every, lowers) = this.RegionValue(operand, this.PairBinderMask(operand.Binder!) & ~borrows);
+            var (_, every, lowers) = this.CaseEnds(operand, borrows);
             this.endInTurn = held;
             return lowers ? every : null;
         }
