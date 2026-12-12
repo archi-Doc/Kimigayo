@@ -465,6 +465,20 @@ public sealed partial class MirBorrowsTest
     public void AResultOverALetRegionWithNoCandidatePublishesItsSources(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
+    // SPEC 15.3.6, 14.8.2 (DECISIONS R7-M305): a `let` Pattern binding or `for` slot takes its Subject's call region unchanged, so a `let`
+    // over it reaches an earlier local's region, whose candidate it is (-v), and a Closure that reads that region has no premise for it (-i).
+    [Theory]
+    [InlineData("c20-pat-refl-v", "func mo() -> Option<ref/i32 during q> => $abort(\"no\")\nfunc ma() -> Array<ref/i32 during q> => $abort(\"no\")\nfunc k() -> i32\n    match mo()\n        .Some(let t)\n            let r = t\n            let g = func [r] () -> ref/i32 during t => r\n        _ => ()\n    return 0\n", "")]
+    [InlineData("c20-patcall-refl-v", "func nn() -> ref/i32 during q => $abort(\"no\")\nfunc id(x: ref/i32) -> ref/i32 during x => x\nfunc mo() -> Option<ref/i32 during q> => $abort(\"no\")\nfunc ma() -> Array<ref/i32 during q> => $abort(\"no\")\nfunc k() -> i32\n    match mo()\n        .Some(let t)\n            let r = id(t)\n            let g = func [r] () -> ref/i32 during t => r\n        _ => ()\n    return 0\n", "")]
+    [InlineData("c20-for-refl-v", "func mo() -> Option<ref/i32 during q> => $abort(\"no\")\nfunc ma() -> Array<ref/i32 during q> => $abort(\"no\")\nfunc k() -> i32\n    for t in ma()\n        let r = t\n        let g = func [r] () -> ref/i32 during t => r\n    return 0\n", "")]
+    [InlineData("c22-pat-argin-v", "func mo() -> Option<ref/i32 during q> => $abort(\"no\")\nfunc ma() -> Array<ref/i32 during q> => $abort(\"no\")\nfunc k() -> i32\n    match mo()\n        .Some(let t)\n            let r = t\n            let g = func [r] (x: ref/i32 during r) -> ref/i32 during t => x\n            let u = g(r)\n        _ => ()\n    return 0\n", "")]
+    [InlineData("c22-for-argin-v", "func mo() -> Option<ref/i32 during q> => $abort(\"no\")\nfunc ma() -> Array<ref/i32 during q> => $abort(\"no\")\nfunc k() -> i32\n    for t in ma()\n        let r = t\n        let g = func [r] (x: ref/i32 during r) -> ref/i32 during t => x\n        let u = g(r)\n    return 0\n", "")]
+    [InlineData("a3b-for-nolate-i", "func nn() -> ref/i32 during q => $abort(\"no\")\nfunc id(x: ref/i32) -> ref/i32 during x => x\nfunc ma() -> Array<ref/i32 during q> => $abort(\"no\")\nfunc k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    for t in ma()\n        let d = func [t] (y: ref/i32 during (t and w)) -> ref/i32 during w => y\n        return d(m)\n    return w\n", "UnprovenOriginRelation_Kd: let d = func [t] (y: ref/i32 during (t and w)) -> ref/i32 during w => y")]
+    [InlineData("c22-pat-nolate-i", "func mo() -> Option<ref/i32 during q> => $abort(\"no\")\nfunc ma() -> Array<ref/i32 during q> => $abort(\"no\")\nfunc k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    match mo()\n        .Some(let t)\n            let d = func [t] () -> ref/i32 during w => t\n            return d()\n        _ => ()\n    return w\n", "UnprovenOriginRelation_Kd: let d = func [t] () -> ref/i32 during w => t")]
+    [InlineData("c22-for-nolate-i", "func mo() -> Option<ref/i32 during q> => $abort(\"no\")\nfunc ma() -> Array<ref/i32 during q> => $abort(\"no\")\nfunc k(p: ref/i32, m: ref/i32, w: ref/i32) -> ref/i32 during w\n    origin p outlives w\n    for t in ma()\n        let d = func [t] () -> ref/i32 during w => t\n        return d()\n    return w\n", "UnprovenOriginRelation_Kd: let d = func [t] () -> ref/i32 during w => t")]
+    public void ALetOverAPatternBindingReachesItsRegion(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
     // SPEC 15.6.1 (DECISIONS: G572 U1): a body's clause is an obligation, so one over an enclosing region is A5's row, judged at the clause: a
     // later bound that does not hold (c1i), in a meet (e3), two bodies below the region (e6), through a slot (e2).
     [Theory]
