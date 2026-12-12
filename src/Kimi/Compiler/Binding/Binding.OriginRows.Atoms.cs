@@ -148,9 +148,10 @@ public sealed partial class Binding
     }
 
     // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), `origin` itself where nothing is read; each region
-    // once (readRegions), so a read is linear in the regions it reaches. A region variable's case-free value is read first: stored for the
-    // graph version, it lets a case request off a reading cycle read the region's own bounds alone (RegionValue). A value names no region
-    // whose value names it back, so the reads end.
+    // once (readRegions), so a read is linear in the regions it reaches. The split is RegionVariable, not ValueAt's ReadsSources: a `let`
+    // region fixed with no candidate reads RegionValue, which gives none, so it stays (SPEC 15.3.6; 15.6.5 asks a candidate alone, the
+    // owner's O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, ValueAt). A value names no
+    // region whose value names it back, so the reads end.
     private BoundOrigin ReadAt(BoundOrigin origin, ulong borrows, ExecutableBody body)
     {
         if (origin.Kind == OriginKind.Intersection)
@@ -178,6 +179,9 @@ public sealed partial class Binding
         BoundOrigin? value;
         if (RegionVariable(origin))
         {
+            // The case-free read stores the value and its set's mark for the graph version, so the case read below takes RegionValue's
+            // stored path (its contract: VarCandidate at that case with no mark, the pass over the mark's regions with one), not the pass
+            // by reach of a region with no current mark.
             _ = this.RegionValue(origin);
             value = this.RegionValue(origin, this.PairBinderMask(origin.Binder!) & ~borrows).Value;
         }
