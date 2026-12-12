@@ -403,6 +403,45 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.1 ("Every written or inferred Type must be well-formed"), 15.4.4, 14.8.2, 15.6.5 (DECISIONS R7-M310, PLAN G1995): where
+    // `owner`, an unannotated local, a Pattern binding or a for slot of the forming body, takes `type` from `value`, the body states each
+    // relation that the Type needs, as a written Type's occurrences do (AddTypeClauseObligations, RetainLayerOutlives): a Closure body that
+    // carries the binding and a callee that takes it assume them (AddReceiverPremises; RequireInputPremises' Evidence), and a chain from a
+    // fixed or finite Origin to a fixed one runs through them. Returns `type`, which no relation changes. A relation is a row at `value`,
+    // in the Semantics cases that its layer exists in, unless it is held (Held), both ends read at `value` (a `let` region and a region fixed
+    // at its call as its value):
+    // - to an Origin fixed in the body, from an end that is no region of `owner`: the value's own, whose failure has its one record there;
+    // - from a fixed Origin, under which every bound of the shorter end was formed, or to a finite one, a local's Borrow or a meet with one:
+    //   a chain past it to a fixed Origin is its own Refuted relation, and a Loan follows the values, which a call keeps by the premises its
+    //   callee's body was checked under (RetentionPremises);
+    // - to a raw anchor, an exclusive one too: a call's solve meets a free layer with it (CollectInputPremises).
+    // A value that failed is no instance (SPEC 23.1.2), as for an input (RequireInputPremises).
+    private BoundType FormInferredType(BoundType type, Koto owner, Koto value)
+    {
+        if (type.FormsRelation && value.BindingFailure == BindingFailure.None)
+        {
+            foreach (var premise in new WellFormedPremises(this, type, type, null, WellFormedSubject.InferredType, null, value, default))
+            {
+                if (!Held(premise.Value, premise.Substituted) || (premise.Equality && !Held(premise.Substituted, premise.Value)))
+                {
+                    this.AddObligation(WellFormedRow(premise, value));
+                }
+            }
+        }
+
+        return type;
+
+        bool Held(BoundOrigin longer, BoundOrigin shorter)
+        {
+            var (read, end) = (Read(longer), Read(shorter));
+            return FixedIn(end, this.formingBody) ? !SlotRegion(read) || !ReferenceEquals(read.Binder, owner)
+                : HasAnchor(end) || FixedIn(read, this.formingBody) || BodyLocalIn(end, this.formingBody);
+        }
+
+        BoundOrigin Read(BoundOrigin origin)
+            => this.RegionValueAtUse(origin, value) is var read && this.FixedAtCall(read) ? this.RegionValue(read) ?? read : read;
+    }
+
     // SPEC 15.3.7: a whole-contract comparison proves the implementation's instantiated input well formed from the premises at `use`
     // wherever its solve replaced an Origin of the required input, whose own well-formedness covers every position it kept.
     private bool ProvesInputPremises(BoundType implementation, BoundType required, Koto use, in CallableInstance comparison)
