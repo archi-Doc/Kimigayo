@@ -31254,7 +31254,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
 
 - **R7-M308 A transferred reference is adapted after its @move as a call result of its Type is** (Back, 2026-12-12; R7-I2 g-1b, Q-1181; Front's ruling of
   2026-12-12 10:08; Major, an acceptance mover; consent: Middle) SPEC 10.2, 10.2.2 items 1 and 3, 3.5.1, 3.5.3. An explicit `@move` runs first; then one row
-  of 10.2 is selected by the acquired value's complete Type and category, so `u@move` and `mk(u)` have one verdict and one row at every position.
+  of 10.2 is selected by the acquired value's complete Type and category, so `u@move` takes at every position the row that a call result of its Type takes.
+  (The later checks may differ: a value read through two layers keeps no Loan of the lender, where the call result's is kept, PLAN G2003.)
   - Owner: AdaptInput's transfer arm says only that a transfer which directly fits a complete pattern is passed unchanged (Exact, no Reborrow); every other
     transfer goes on to the ordinary rows. ExpectedAdaptation and a deferred local's initializer own no copy of the rule (their arms are deleted).
   - At a pattern that names an open slot the transfer takes the ordinary row, as a call result does; the candidate's fit then judges the completed Type,
