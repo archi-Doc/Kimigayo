@@ -10394,6 +10394,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Superseded in part by BU-257 (C-527, Q-747; the owner's C-527 Q1 (a)): `HiddenKinds`' reads (Content, Chain) are bounded by
     the Type the call binds (`CanCarryLoan`); the Value row and the fills stay in the callee's terms.
   - Amended by R7-M329 (PLAN G1080, G2064): a handed callable also takes an input where its parameter holds a part that the input holds by value (`Takes` reads HiddenKind's walk).
+  - Amended by R7-M330: a part of an rc or arc payload is held by value for retention (`HeldByValue`); the input fold, HiddenKind and the fits read it, the write criterion `ByValue` does not.
 - **BU-232** (2026-11-19; Front, Binding; Q17 class 3; Major, an acceptance mover; F's G964 rulings 1-12, the owner's O-398 (a); reviews in Q-517's cells; D-742;
   Q-517 folded into Q-539, landing with the A5 one-tree landing; PLAN G964) Past the holder a kept binding's hidden raw layer addresses, a declaration's `Holds Any`
   applies only where the declaring code acts: superseded by R7-M195 (B1a, 46b8dec161); full text: 9f63e36c9.
@@ -31857,6 +31858,52 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     arm read at every part (no SPEC sentence asks for it, and it would add rows for raw parts held by value, R7-M195).
   - Amends BU-66 (R1.3's parameter test) and BU-231 (rule R's fill through `Takes`).
   - Amended by R7-M306: `HiddenKind`'s run is `FormRun(declared, view)`, so `Takes`' part walk also reads the forms the reading's premises give an abstract input Type; `retentionTakes` is a memo with `retentionFills`' lifetime, not call scratch.
+  - Amended by R7-M330: HiddenKind's walk enters an rc or arc payload; the Value kind there is a part held by value for retention.
+
+- **R7-M330 An rc or arc payload's parts are held by value for retention (PLAN G2082)** (Front's ground, built by the
+  Middle's seat, 2026-12-13; class 1, a leak in safe code; Major, an acceptance mover, invalid accepted to rejected; O-742
+  (a), the owner 12-13 07:51 via K: 「質問事項は、すべて推奨どおりでお願いします」 (an `rc`/`arc` payload's parts are held by value for SPEC
+  15.6.4's retention); Q-1214, D-1860; `artifacts/units/g1080-rcp/`: design.md, state.md, row.md, impl/; c99b12f54,
+  f0e3e6bce, 02cc1bee4) SPEC 15.6.4, 15.6, 15.6.2. Amends BU-231 (rule R's sources) and R7-M329 (HiddenKind's walk).
+  - **Rule.** `HeldByValue(type, entry)` (`Binding.Retention.Storage.cs`) is the one predicate for SPEC 15.6.4's "a part it
+    holds by value": an entry that passes a holding walk on (`Hold.PassesOn`, the Loan-carrying predicate that
+    MirTypes.HoldsLoans and the hold walk read) and has an address (a Type argument has none, but `Loan<T>`'s until G416
+    U3a). An rc or arc payload's parts are held by value for retention: 15.6's Holders give a value read from a part every
+    Loan of its holder, "a payload's holder being that of the handle it is reached through" (15.6.4), and 15.6 counts "the
+    storage its `obj`, `rc` and `arc` handles ... own"; 15.6.2 makes a payload step an own step. `ByValue` is `HeldByValue`
+    without `HoldFlags.ReadOnly` (a part a write of the value writes: past an `rc` or `arc` layer a payload is only read,
+    15.6.2). The retention readers read `HeldByValue`: `Parts` (the input fold), G1985's `InForm`, `HiddenKind` (Hidden: the
+    stored and returned routes, Admits; Takes: the handed route) and the fits (`Borrows`; `Holds` for an Inline or Shared
+    ask, `ByValue` for an Exclusive ask, since no exclusive borrow is formed past an rc payload). `Reach`'s rc/arc branch is
+    the output fold's only (`at.Source.Input < 0`, the pair branch's test): in the input fold an rc or arc run falls to
+    `Parts` and walks the payload. The storage walk's leaves (an rc handle stays one leaf), the key walk, the write tests
+    and the raw sources (D-933's "through no shared layer") keep `ByValue`.
+  - **Reason.** The retention readers read the write criterion. `ByValue` excluded the rc/arc payload, so the input fold
+    stopped at Reach's rc/arc branch and `Parts` skipped the payload; `HiddenKind` gave None at the handle, not even
+    Content. `f(slot, y: rc/Bx<S>)` that stored, returned or handed `y.v` kept no row, and `f(h@uniq, Bx.init(y@ref)@rc,
+    ...)`, `y = 3`, `k = h@follow` was accepted and printed 3 (rcp-i, rcc-i natively, O0 and O2). `Borrows` and `Holds`
+    patched the same step locally with their own copies of the rc arm; both copies are gone.
+  - **Moves (Q13), against 88c14a6dd (cells `impl/c2-set.tsv`, `impl/c2-gate.tsv`):** accepted to rejected only, each an
+    invalid program, by `ComparisonLoanConflict_Kd` at the write (`y = 3`): rcp-i, arc-i, fld-i, rcs-i, rcr-i, rcc-i, rr-i,
+    rrr-i, arf-i, ars-i, fls-i, gt-i, rcb-i (13), and rco3-i (rco's spelling fixed, `impl/rco3.tsv`). Every valid twin is
+    unchanged (accepted). obj-i was G1080's (rejected on the base); sb-i is rejected on every head; sx-v (rejected) and gr-v
+    (the depth limit) are as on the base. The gate list on 88c14a6dd and f0e3e6bce (the set, part-arg's lists, G1985's
+    consent 667 and meta 2,584; 3,362 programs, 0 missing) moves the 13 set programs alone. Q13: each closing I gains
+    exactly one record, and cs-i (rejected on dev) gains `ComparisonLoanConflict_Kd` at 20:5, a record on a rejected
+    program, counted. No declared record string moved (RetentionTest, MirBorrowsTest unchanged). Natively on f0e3e6bce:
+    rcp-v, rcc-v print 2 (`impl/c2-native.txt`); rcp-i, rcc-i are rejected.
+  - **Rows.** `RetentionTest.AnRcOrArcPayloadPartIsHeldForRetention` (rcp, arc, rr, fld, gt, rcs, rco3, rcr, rcc, rcb, each
+    I with its V twin; fail-before on c99b12f54: every I accepted),
+    `RetentionTest.AnRcPayloadPartKeepsOnlyTheLoansItCanCarry` (rd, rci, rcg, rcx: valid before and after), and an rc axis
+    (`y: rc/B<(A0, ..., S)>`) in `AHandedCallableReadsThePartsAnInputHoldsByValueInLinearWork` (linear).
+  - **Rejected.** An rc/arc payload part is a shared layer for retention too (O-742 "no"): by the letter the I twins would
+    be V (15.6.4's argument sentence holds no part past a shared handle), while each prints 3 natively, against "an unproven
+    absence of retention never permits access"; it would need a SPEC repair making the step a read layer. A second by-value
+    walk or a mode flag steering the readers (the entry test changes only; Reach's fold test is the existing walk state,
+    Holds' choice reads the asked entry). Changing `ByValue` itself (the write tests, the key walk and the raw sources would
+    then read rc payloads as writable). Keeping the local rc arms in `Borrows` and `Holds` (second and third copies of
+    "held").
+  - Amends BU-231 (rule R's sources and fits) and R7-M329 (HiddenKind's walk).
 
 
 ## Tatara (adopted 2026-11-19)

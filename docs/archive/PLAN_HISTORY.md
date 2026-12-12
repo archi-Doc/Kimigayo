@@ -418,6 +418,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
   `w: raw/(ref/(ref/i32 during a) during b)` returned x without its Loan (natives on dev read a dead local and aliased two live `uniq`s).
   Closed by `claude/f-g2044b`@56656cdf1: a literal is a Signature position by its form (`IsLiteralForm`), as an aggregate is; 49 valid
   programs became G2052's.
+- **G2082 (Front, Middle):** a value read from a part of an `rc` or `arc` handle's payload kept no retention row (rcp-i, rcc-i print 3); R7-M330 (`c99b12f54, f0e3e6bce, 02cc1bee4`) reads the payload's parts as held by value for retention (`HeldByValue`), so rcp, arc, fld, rcs, rcr, rcc, rr, rrr, arf, ars, fls, gt and rcb -i are rejected with `ComparisonLoanConflict_Kd` at the write; every valid twin is unchanged.
 - **G2079 (Front):** a `var` of a Type with a clause and a `drop`: the destructor assumed the clause that no site states (dq-inf-drop-par-i); closed by G1995's form R (R7-M310, W-545), named by G2002's review so that no later form drops it.
 - **G1995 (Front):** an unannotated local, Pattern binding or `for` slot whose Type relates its own Origins stated none of those relations, and nobody stated a raw Borrow's own layer, so a Closure, a callee or a destructor gave a view back at a longer Origin; the body states them now, the second at each call and Closure that takes the Borrow; closed by R7-M310 (Q-1183, D-1828).
 - **G966 (Front):** a construction's Origins bounded by its Type's clauses: closed by 852410c78, DECISIONS R7-M321.
