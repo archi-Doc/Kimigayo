@@ -210,10 +210,10 @@ public sealed partial class Binding
                 {
                     var target = binding.LiteralInputType(memberPattern);
                     return this.FrameType(target) is { } complete
-                        ? binding.FitsLiteralPart(literal, complete, this.Scope) : binding.Infer(target, shape, this.Solve, this.Frame);
+                        ? binding.FitsLiteralPart(literal, complete, this.Scope) : binding.Infer(ShapeTarget(target, shape), shape, this.Solve, this.Frame);
                 }
 
-                return !this.DefaultBindsAt(memberPattern, out _, out _) || binding.Infer(binding.LiteralInputType(formed), shape, this.Solve, this.Frame);
+                return !this.DefaultBindsAt(memberPattern, out _, out _) || binding.Infer(ShapeTarget(binding.LiteralInputType(formed), shape), shape, this.Solve, this.Frame);
             }
             finally
             {
@@ -257,6 +257,13 @@ public sealed partial class Binding
             argument = at;
             return this.FrameType(pattern) is not null || this.InferOwnType(pattern, part);
         }
+
+        // SPEC 3.1.1 (the owner's O-737 (A)): an integer literal fits Wrapping<U> for every integer U, so its default's integer shape meets
+        // a Wrapping layer's argument (FitsLiteralShape): at Wrapping<T> with T unbound it holds, beside an overload of an integer Type
+        // too, where it is ambiguous ("A literal argument that fits overloads for both is ambiguous"); any other shape meets the layer.
+        private static BoundType ShapeTarget(BoundType input, BoundType shape)
+            => shape.IsInteger && input is { Kind: BoundTypeKind.Constructed, Components: [var argument] } &&
+                input.Symbol?.LibraryDeclaration == KimiDeclarationId.Wrapping ? argument : input;
 
         // SPEC 10.8: the evidence of the parts at a position (Binding.ArgumentKinds.Positions.cs) for the slots of its pattern.
         private bool InferPosition(BoundType pattern, int start, bool late)

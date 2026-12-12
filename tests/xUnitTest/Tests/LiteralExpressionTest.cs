@@ -89,6 +89,23 @@ public class LiteralExpressionTest
         });
     }
 
+    // SPEC 3.1.1, 10.2.1 (the owner's O-737 (A)): an integer literal fits `Wrapping<T>` with T unbound, as it fits every `Wrapping<U>`, so
+    // the call waits for its expected result there, and beside an overload of an integer Type it is ambiguous; a flow of literals alike.
+    [Theory]
+    [InlineData("same(mv(", "), x)", "1", "2", "")]
+    [InlineData("let j = hw(", ")", "1", "2", "AmbiguousBinding_Kd")]
+    [InlineData("let j = mv(", ")", "1.5", "2.5", "NoApplicableOverload_Kd")]
+    public void AnIntegerLiteralFitsAnUnboundWrapping(string call, string rest, string first, string second, string record)
+    {
+        const string Prelude = "func mv<T>(v: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc hw(r: i64) -> i64 => 1\n" +
+            "func hw<T>(r: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc same<T>(a: T, b: T) -> () => ()\nfunc f(c: bool, x: i64) -> ()\n    ";
+        Assert.All([first, $"if c => {first} else => {second}"], argument =>
+        {
+            var line = call + argument + rest;
+            CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", record.Length == 0 ? string.Empty : $"{record}: {line}");
+        });
+    }
+
     // SPEC 14.9.2 step 3, 4.3, 12.3: a literal source of a join, or a literal leaf of a Tuple, array or dictionary literal source or of an
     // array or dictionary literal's element, is not fixed before its position's Type: it waits for the Type the other sources or elements
     // supply, which no survey typed before binding them, nested too, is bound once at it and generates in it.
