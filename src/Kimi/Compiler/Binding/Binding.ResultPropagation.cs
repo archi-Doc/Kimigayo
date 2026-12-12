@@ -732,10 +732,12 @@ public sealed partial class Binding
 
     // SPEC 14.9.2 step 2, 15.6.5 (PLAN G1997): whether a source fits the Type its join decided as it is. A fit that holds with a body chain
     // the premises prove, as they prove two raw borrows equal, leaves its rows as the join's own fit does (CheckTypeUse at `node`: one row
-    // per relation); at a Target Result Type each source's check at its value leaves them (DecideResult).
+    // per relation); where each source's own check at its value leaves them, at a Target Result Type (DecideResult) and at a Closure's
+    // inferred result (FitResultSources), the join leaves none. A source whose fit does not hold still leaves its rows at `node` at a
+    // Closure's inferred result (BindWaitedSources).
     private bool FitsJoin(ResultContext context, BoundType source, BoundType type, Koto node, out ComparisonFailure failure)
         => this.FitsTypeAt(source, type, node, out failure) &&
-            (!this.fitLeavesRows || context.Target is not null || this.CheckTypeUse(source, type, node, OriginVariance.Covariant, out failure));
+            (!this.fitLeavesRows || context.Target is not null || node is FunctionKoto || this.CheckTypeUse(source, type, node, OriginVariance.Covariant, out failure));
 
     // SPEC 14.9.2 step 3, 23.1.2 (DECISIONS BU-43, R7-M292): a waited part of a root that decided no Type, bound once: one that holds a
     // join that waited (HoldsWaitedResult) is bound so that the join honours its outcome (DecideWaiting), and one holding a literal

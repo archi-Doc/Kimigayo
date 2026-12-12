@@ -510,7 +510,7 @@ public sealed partial class Binding
     }
 
     // The contract's own premises (SPEC 15.6.4 step 3): each input's well-formedness and Types' relations (R2; a Closure's call receiver
-    // as its body reads it, AddEnvironmentPremises, each region those premises name at its value or sources), the declaring Type's
+    // as its body reads it, AddEnvironmentPremises, each region that the inputs' premises name at its value or sources), the declaring Type's
     // relations, the result's well-formedness (R3) and the callee's declared relations (R1) under its declaring Type, its own Origins
     // kept as the call's fresh regions; then the relations of each erased callable it may call, its Callable bounds and the callables its
     // inputs and result hand it (TyCtxt.HandedCallables, nested ones included). The enclosing declarations' premises follow from the
@@ -523,16 +523,13 @@ public sealed partial class Binding
         BoundType? declaring,
         ReadOnlySpan<ErasedSignature> bounds)
     {
+        var closure = callee is not null && BoundClosure.Of(callee) is not null;
         for (var i = 0; i < inputs.Length; i++)
         {
             var site = this.OpenRetentionSite(callee, i); // PLAN G651 U2b R11 OP1: the input's whole read at its parameter.
-            if (i == 0 && callee is not null && BoundClosure.Of(callee) is not null)
+            if (i == 0 && closure)
             {
                 this.AddEnvironmentPremises(environment, inputs[i], -1); // The call receiver (TyCtxt.HasReceiverInput).
-                for (var node = 0; node < environment.Closure.NodeCount; node++)
-                {
-                    this.AddRegionMeet(environment, environment.Closure.Origin(node));
-                }
             }
             else
             {
@@ -540,6 +537,11 @@ public sealed partial class Binding
             }
 
             this.Restore(site);
+        }
+
+        for (var node = 0; closure && node < environment.Closure.NodeCount; node++)
+        {
+            this.AddRegionMeet(environment, environment.Closure.Origin(node));
         }
 
         if (declaring is not null)
@@ -599,7 +601,8 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.6.1, 15.6.4 (DECISIONS R7-M324): what a Closure contract's call receiver gives its body, so its retention: the
     // environment as that body sees it (ClosureEnvironment, whose Origins the signature names; never the Closure Type a local opened into
     // its own regions) is well formed below the receiver's layer (AddEnclosedPremises), and so is, in turn, the environment of each Closure
-    // it holds at any depth, below the nearest borrow layer: a call the body makes of that one carries what its own body proves. No other
+    // it holds at any depth, below the nearest borrow layer, with the premises of that one's enclosing declarations (ExtractOriginPremises;
+    // the callee's own follow in Retains): a call the body makes of it carries what its own body proves. No other
     // callee's input reads one: its body sees the Closure as an abstract Type, whose calls its bounds relate (AddErasedSignature).
     private void AddEnvironmentPremises(OriginPremiseEnvironment environment, BoundType type, int above)
     {
@@ -610,6 +613,11 @@ public sealed partial class Binding
 
         if (type.Kind == BoundTypeKind.Closure)
         {
+            if (type.Symbol!.Declaration is { } literal && !ReferenceEquals(literal, environment.Use))
+            {
+                this.ExtractOriginPremises(environment, literal.Parent);
+            }
+
             type = this.RetentionType(this.ClosureEnvironment(type));
             this.AddEnclosedPremises(environment, type, above);
         }

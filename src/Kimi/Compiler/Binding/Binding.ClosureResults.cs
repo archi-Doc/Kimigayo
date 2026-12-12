@@ -13,7 +13,8 @@
 //   its result context's sources.
 // - Outputs: the published Type; the fits' rows and records, through the binding-time fit (FitsValueAt; its Origin positions are rows
 //   A5 judges, R7-O1).
-// - Invariants: an admissible source stays, so its fit holds by the meet law; a region of the Closure's body with no source is no source;
+// - Invariants: an admissible source stays, so its fit holds by the meet law; a region of the Closure's body is no source itself, and the
+//   fit of a value whose Type names it relates it to the published Origin (FittedPart; SPEC 15.8.2, 15.6.5; DECISIONS R7-M311);
 //   a Function Type component keeps its own per-call Origins; a source with no Origin is never fitted.
 // - Prohibitions: no record but a fit's; no judgment of a relation outside a fit; no second resolution of local regions.
 
@@ -116,7 +117,7 @@ public sealed partial class Binding
             var operand = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
             if (RegionIn(operand, body))
             {
-                continue; // A region of the Closure's body that kept no source.
+                continue; // A region of the Closure's body that kept no source: the value's fit relates it (FittedPart).
             }
 
             if (FormedIn(operand, body))
@@ -157,8 +158,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2, 15.6.1, 23.1 (DECISIONS R4-M126 P8, OQ-F7-2 (a)): each returned value of the Closure's result context, its local
-    // regions resolved as the published result's are, fitted to the published result in the Closure's body, as an annotated result's
-    // return is fitted; a failure is recorded at the returned value: the `return` statement, or an expression body.
+    // regions as its Type names them (FittedSource), fitted to the published result in the Closure's body, as an annotated result's
+    // return is fitted; a failure is recorded at the returned value: the `return` statement, or an expression body. Every value's Type is
+    // formed before the first fit, whose rows bound the body's regions.
     private void FitResultSources(FunctionKoto function, ExecutableBody body, BoundType published)
     {
         if (!this.resultContexts.TryGetValue(function, out var context))
@@ -167,26 +169,89 @@ public sealed partial class Binding
         }
 
         var saved = this.EnterBody(body);
+        var actuals = this.typeScratch.Rent(context.Sources.Count);
         try
         {
             for (var i = 0; i < context.Sources.Count; i++)
             {
-                if (context.Sources[i] is not { CarriesAnyOrigin: true } source || context.SourceNodes[i] is not { } node)
+                if (context.Sources[i] is { CarriesAnyOrigin: true } source)
                 {
-                    continue;
+                    actuals[i] = this.FittedSource(source, body);
                 }
+            }
 
-                var resolved = this.ResolveLocalResultOrigins(source, body);
-                if (!this.FitsValueAt(resolved, published, node, node, out var failure))
+            for (var i = 0; i < context.Sources.Count; i++)
+            {
+                if (actuals[i] is { } actual && context.SourceNodes[i] is { } node && !this.FitsValueAt(actual, published, node, node, out var failure))
                 {
-                    this.FailMismatch(node.Parent is JumpKoto jump ? jump : node, node, resolved, published, failure);
+                    this.FailMismatch(node.Parent is JumpKoto jump ? jump : node, node, actual, published, failure);
                 }
             }
         }
         finally
         {
+            this.typeScratch.Return(actuals, clearArray: true);
             this.formingBody = saved;
         }
+    }
+
+    // SPEC 15.8.2, 15.6.5 (DECISIONS R7-M311): a returned value's Type as its fit reads it: as written, so that each region of the body it
+    // names is itself related to the published Origin, and the body's chains and meets ask there what they ask of an annotated result.
+    // Only a concrete Closure's Origin argument is the meet of itself and its reading (ResolveLocalResultOrigins): it is published at its
+    // signature's keys (a meet's value where a meet names the region, R7-M265, R7-M276), which need not outlive the region where an input
+    // alone names it; the region still outlives the published Origin where the argument has any other occurrence.
+    private BoundType FittedSource(BoundType source, ExecutableBody body)
+    {
+        var read = this.ResolveLocalResultOrigins(source, body);
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.FittedPart(source, read, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
+
+    // A part of the value's Type and the same part read; a part that names no region of the body is its own reading.
+    private BoundType FittedPart(BoundType part, BoundType read, uint query)
+    {
+        if (ReferenceEquals(part, read))
+        {
+            return part;
+        }
+
+        if (this.rewrittenParts.TryGet(part, query, out var fitted))
+        {
+            return fitted!;
+        }
+
+        var (parts, readParts) = (this.PartsOf(part), this.PartsOf(read));
+        var components = this.RentTypes(parts.Types.Count);
+        var arguments = this.originScratch.Rent(parts.Origins.Count);
+        try
+        {
+            for (var i = 0; i < parts.Types.Count; i++)
+            {
+                components[i] = this.FittedPart(parts.Types[i], readParts.Types[i], query);
+            }
+
+            for (var i = 0; i < parts.Origins.Count; i++)
+            {
+                arguments[i] = part.Kind == BoundTypeKind.Closure ? this.Meet(parts.Origins[i], readParts.Origins[i]) : parts.Origins[i];
+            }
+
+            fitted = this.RebuildParts(part, this.types.Rebuild(part, components.AsSpan(0, part.Components.Count), part.Origin, arguments.AsSpan(0, part.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
+        }
+        finally
+        {
+            this.typeScratch.Return(components, clearArray: true);
+            this.originScratch.Return(arguments, clearArray: true);
+        }
+
+        this.rewrittenParts.Set(part, query, fitted);
+        return fitted;
     }
 
     // SPEC 15.8.2, 23.1: a Closure's call result atom: a published position no admissible source supplies, whose Refuted relation A5
