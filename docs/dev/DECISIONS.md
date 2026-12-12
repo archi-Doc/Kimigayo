@@ -31257,6 +31257,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `objuniq` borrow and a pair's); one place that replaces in recorded Types (a Type is read before it is recorded, at four places; the
     Type interner would also change substituted and written Types); the question under the intersection of a class's borrows (an Origin
     that is `static` in one case would be missed) or under their union (a case no view has).
+  - Amended by R7-M319 (2026-12-12): a refusal's view is one case for the oracle's reading of a carried region too ("asks the same cases view by view").
 - **R7-M301 Two Types of no identity class are one exactly by replacement: `IdentityClasses.Same`** (Front, 2026-12-12; R7-E5 `same`, c2-ard's
   prerequisite; PLAN G1976; Q-1174, D-1819; an acceptance mover with M's RP17 consent; F's E5-84 and E5-85, design `artifacts/units/r7-e5/read-same.md`)
   SPEC 8.2.3 ("closed under replacing a Type by an identical one inside any Type"; equal projections of identical subjects, Contract
@@ -31412,6 +31413,56 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - *Rejected:* (region, Condition) for the walk too (rejects nest-lo-v); a test only at A5's classes or only in the oracle (StaticOrigin
     reads the set while a body is bound); a Closure Type's own argument by its occurrences (`OriginArgumentOccurrence`'s `Pairs` reads a
     declared Type's slot as a use: clo-nom0-v, V, was rejected).
+  - Amended by R7-M319 (2026-12-12): "only where every case above k carries it" (Readers) holds for a proof; a refusal reads the region in its own case.
+
+- **R7-M319 A refusal asks one Semantics case, where a carried region is its value there; a proof asks every case above** (Front, 2026-12-12; PLAN
+  G2013, class 1; Major, an acceptance mover; Q-1191, D-1836; `artifacts/units/g2013/`: review.md, f-ruling.md) SPEC 5.2.2, 8.15.2, 15.3.6, 15.6.5.
+  **Amends R7-M300 and R7-M317.** R7-M300's "A5 reads the atom as Finite and asks the same cases view by view" held for the question, not for the oracle's reading of a carried region.
+  R7-M317's "Readers" ("only where every case above k carries it") holds for a proof alone.
+  - **The rule.** `UniversalRelations.Close(target, case, oneCase)`: A5's question "is this node at `static` in this view" (`MirOrigins.AtStatic`, the one refusal) asks the
+    borrows' case alone. There a region that the Closure carries in that case is its value there (`CarriedIn` at `PatternAt`), and its value is the meet of the entries present
+    there: an entry of another case is none of its value's. Every other Close is a proof: the region is carried in every case above, and each entry is asked under the condition
+    joined with its own.
+  - **Reason.** Asked as a proof, the owner case of `owner or ref` lost a region carried there alone (y.s) and met the borrow case's bound of one carried everywhere (z.s: `static` where t owns,
+    a where t is ref), so an exclusive raw borrow was accepted at a region that is `static` in that case, while `t is owner` alone refused the same program.
+  - **No value edge is formed for one case:** an edge stays in the Open's graph, where a later proof of the same body follows it, so an edge true in one case alone would prove a relation for
+    every case above it. The flag is in the two readings, not in `Carried`, which the edges ask too.
+  - **`owners` of the Close is gone:** it was the complement of the case exactly for this caller, so the closure takes it from `oneCase`.
+  - **Moves.** Newly rejected, each invalid (`UnsatisfiedOriginRelation_Kd` at the fit): L-or-i, L-local-i, L-store-i (`g1968/m-consent`)
+    and 21 of `g2013/review-probes` (labels.md, the review's section 3: the L family of a region carried where t owns alone, the U family of one carried everywhere, two and three binders, a nested
+    Closure, a method, a call's result). No Closure is needed: O-own-i (`g2013/review-probes/impl`), where a `let` fixes z.s at a call's region that is `static` where t owns. None is newly accepted. **One valid kind is lost (K's word), the limit of PLAN G834** (a call is solved once for all cases): a pair input without a named Origin wrapped by a call (`t is owner or ref`, `var w: PB<t/U>{wo} = PB.init(x@move)`), a second bound of the borrow cases alone on the same region (`var k: Option<t/i32 during wo.a> = h@move`), and an exclusive raw borrow returned during that region (`func [w@move, p] () -> uniq/i32 during wo.a`, `(*p)@uniq`): accepted before by the second bound alone, refused now as without it (`g2013/m-consent/p5/k-clo-or-un-k-v`, 8 programs of one shape); with `t is owner` or `t is ref` alone it is accepted. Q13: the new record beside the old one on S-both-i, L-ou-i, L-two-i, L-leak-i, independent failures. Measured on 4,883 programs of six units; on the 301 with a pair's cases over a raw pointer,
+    the joint program is refused exactly where one of its one-case programs is, but for Q-up-or-i and Q-low-or-i (PLAN G2013) and E-ret-v, E3-ret-v, F-o-exc-v (PLAN G834's limit, as on dev). Whole suite 53,785 tests,
+    0 failed; diagnostic snapshot 0 differences; corpus oracle (1,764 programs) 0 record differences.
+  - **Rejected:** `ValueIn(origin, function, request)`, Owned's one-case reader, called from A5 (its side facts would have to be saved and turned into `Limits`); the flag in `Carried`.
+- **R7-M324 A Closure contract's retention reads its receiver as the body does** (Front, 2026-12-12; PLAN G2022 and G2021, class 1, a leak in
+  plain safe code; Major, an acceptance mover; Q-1196, D-1841; `artifacts/units/g2022/`: design.md, coverage.md, f-ruling.md;
+  `artifacts/units/geq/cause.md`) SPEC 15.6.4, 15.8.2, 15.6.1.
+  - **Rule.** The premises of a Closure contract's input 0 are stated over the environment as its body sees it (`ClosureEnvironment`) and, in
+    turn, over the environment of each Closure it holds at any depth, each well formed below its nearest borrow layer
+    (`AddEnvironmentPremises`); each region those premises name is read at its value (`AddRegionMeet`), one below a raw layer, which is no
+    atom, included. `AddEnclosedPremises` is the one step of a Closure body's premises (`AddReceiverPremises`) and of its retention.
+  - **Reason.** The premises were the one reader that took the Closure Type a local had opened into its own regions, which no Origin of the
+    contract names, so a captured holder's clause (`origin a == b`) or a borrow capture's layer reached no retention: `let k = func [t] (z:
+    ref/i32 during t.a) -> ref/i32 during t.b => z`, `out = k(own@ref)` dropped own's Loan. The memo's key never held the local's
+    Type, so the answer also depended on which local asked first.
+  - **Amends** R4-M148 (the premises were the reader it missed) and R4-M152 (its receiver premises are now a shared step).
+  - **A generic callee stays as it is:** its body sees the Closure as an abstract Type whose calls its bound relates; the environment read
+    there would join two of its Type arguments and lose valid calls (n-genholder-v).
+  - **Rejected:** the reading at every Closure part of both premise walks (a body that captures a Closure would prove relations 15.6.5 does
+    not give it); input 0 formed over the environment in `TyCtxt.Retains` (a held Closure then needs a Type rebuilt at depth); a retained meet
+    at the binding (the first form of G1995).
+  - **Limits (PLAN G2037):** a Closure held below the receiver brings its environment, not yet its enclosing declarations' premises; a region that
+    only a later input's premise names is not yet read at its value.
+  - **Moves.** Accepted to rejected only, each by `ComparisonLoanConflict_Kd`, all invalid: 545 of 14,079 programs of fourteen sets (230
+    distinct texts), all of G2021's forms and most of G1995's; 83 programs rejected before gain that record (Q13). No valid program
+    of them moves. By the contract alone: a Closure over a holder h and a value v that takes `z: ref/i32 during h.a` and returns `v@ref` may hold z in
+    its result (15.6.1 makes h.a outlive the receiver's Origin), as its method twin does (rhov, rhoov; F's ruling 1.2).
+    **One valid kind is lost with it (K's word), as its method twins were before:** the result is a `uniq` borrow or a Type that cannot hold the
+    argument (15.6.4), which retention does not tell (`CanHold`, `Borrows`: the mode of a borrow is not read, an abstract part holds any Type):
+    `let u = v@uniq`, `var d = func [h, u] (z: ref/i32 during h) => u@follow@uniq`, `let r = d(x@ref)`, `x = 5`, `r@follow = 4` (M's consent,
+    `g2022/m-consent/mcheck/clo`). Repair: no `during h` on the parameter, or the source written after the result's last use. PLAN G2036, class 3. Whole suite
+    53,769 tests, 0 failed; diagnostic snapshot 0 differences; corpus oracle (1,764 programs) 0 record differences.
+
 
 ## Tatara (adopted 2026-11-19)
 
