@@ -31588,6 +31588,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     argument on to the result's Origin (it takes none, or its result cannot hold it there), whose maker relates the two Origins (v09-noarg-v, y09-itemnoarg-v;
     `k: (z: ref/i32 during t.a) -> i32` held by `func [o, k] (z: ref/i32 during t.a) -> Option<ref/i32 during t.b> => o`). Repair: no `during` on the outer result or
     parameter, or the source written after the result's last use. PLAN G2036, whose repair reads the callable's whole signature.
+  - **Fourth commit (PLAN G2045, class 1, Q-1202; G2022's review):** a Closure that holds a Type's instance (a Field initializer's, the callee included, and an Item of a nested function that it returns) brings that instance's premises as an input's, never its Origins (`TyCtxt.HeldType`), since the walk of its enclosing declarations states the Type's clauses over the Type's own Origins and the contract names the instance's. Accepted to
+    rejected only: none of 23,266 programs, the leaks of 210 written ones and of M's 3,286 (110 closed), and **two valid kinds (K's word):** G2036's, from a Field: a held Closure that cannot hand the argument on, whose Type relates the two Origins (r3-noarg-v), and a Type argument's clause
+    (`H<T>` with T := `Eq{t.a, t.b}`, `origin a == b`, and a Field `f: (z: ref/i32 during a) -> Option<ref/i32 during b>`; r3-targ-field-v), whose method twin keeps the Loan
+    already. Rejected programs whose argument fails gain the Loan record that their method twin has (Q13). **Limits:** the other premises of that walk, such as the input of the Closure that makes the held callee (PLAN G2045), and
+    a clause of an enclosing Type (PLAN G2014). **Removed** with G2045's change (the walk read under the held instance): both `AddTypePremises(held)` lines.
   - **Moves.** Accepted to rejected only, each by `ComparisonLoanConflict_Kd`, all invalid: 545 of 14,079 programs of fourteen sets (230
     distinct texts), all of G2021's forms and most of G1995's; 83 programs rejected before gain that record (Q13). No valid program
     of them moves. By the contract alone: a Closure over a holder h and a value v that takes `z: ref/i32 during h.a` and returns `v@ref` may hold z in
