@@ -60,6 +60,10 @@ public partial class OriginRelationDiagnosticTest
 
     private const string BothX = "func g(a: bool, m: i64, sr: ref/i64) -> i64\n    var n: i64 = 1\n";
 
+    private const string StaticG = "group G\n    public let s1: i64 = 7\n    public let s2: i64 = 8\n";
+
+    private const string StaticF = "func f(a: bool) -> ref/i64 during static\n";
+
     private static readonly string[] FaultCodes = ["CheckFaulted_Kd", "InternalInvariant_Kd", "Unsupported_Kd"];
 
     // R3-B1 (review 3): put's `v: T` is a position the call opens, so a contextual payload's relation inside a join argument, also inside a
@@ -189,8 +193,8 @@ public partial class OriginRelationDiagnosticTest
     // records as its twin with each source borrowed explicitly (a9x, p1x): at `during static` the Loans of `n` and `m` cannot outlive it,
     // at a call (a9i), a Tuple's part (a9t) and a payload (a9o); p's referent is not proven to outlive y (p1); a body-owned `n` returned
     // (p3). Each `v` row's call is `during x`, its own; kc2v relates the join and another argument to that one Origin. p1's
-    // UnsatisfiedOriginRelation_Kd beside its twin's record is PLAN <G-p>'s found class-3 form (a join of `@follow` borrows at a `during`
-    // parameter, its valid twin rejected too), not this rule's.
+    // UnsatisfiedOriginRelation_Kd beside its twin's record (and p3's second, at the call) is PLAN G2084's found class-3 form (a relation
+    // over a join with a `@follow` source at a `during` parameter, its valid twin rejected too), not this rule's.
     [Theory]
     [InlineData("a9i", Rr + Kst + LocalN + "    return rr(kst(if a => n else => m))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => n else => m))")]
     [InlineData("a9x", Rr + Kst + LocalN + "    return rr(kst(if a => n@ref else => m@ref))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => n@ref else => m@ref))")]
@@ -204,6 +208,22 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("p3", Kf + "func g3(a: bool, q: ref/i64 during y) -> ref/i64 during y\n    var n: i64 = 1\n    return kf(if a => n else => q@follow)\n", "UnsatisfiedOriginRelation_Kd: return kf(if a => n else => q@follow)")]
     [InlineData("kc2v", "func kc2(v: ref/i64 during x, w: ref/i64 during x) -> i64 => 0\n" + BothX + "    return kc2(if a => n else => m, sr)\n", "")]
     public void AJoinTakenThroughItsSourcesRelatesEachSourceAtItsPosition(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
+
+    // SPEC 14.9.2 step 3, 10.2 row 1, 11.8, 23.1.2 (PLAN P42, G2058): a join of static Places taken through its sources borrows each source
+    // at the position's Type, and that Borrow of a static root is P42's located Unsupported_Kd at the source, which fails it before its
+    // Origin fit (JudgeSelectedInput), so no relation records beside it: at a call (st-j), a Tuple's part (st-t) and a payload (st-o), as
+    // its explicit twin (st-x) and a `let` whose Type is known first (st-l). At `ref/i64` it is the same static-root limit (st-r, st-rn;
+    // accepted before G2058 as one value's temporary), which the no-join `rr(G.s1)` has too.
+    [Theory]
+    [InlineData("st-j", StaticG + Kst + StaticF + "    return kst(if a => G.s1 else => G.s2)\n", "Unsupported_Kd: return kst(if a => G.s1 else => G.s2)")]
+    [InlineData("st-x", StaticG + Kst + StaticF + "    return kst(if a => G.s1@ref else => G.s2@ref)\n", "Unsupported_Kd: return kst(if a => G.s1@ref else => G.s2@ref)")]
+    [InlineData("st-l", StaticG + StaticF + "    let r: ref/i64 during static = if a => G.s1 else => G.s2\n    return r\n", "Unsupported_Kd: let r: ref/i64 during static = if a => G.s1 else => G.s2")]
+    [InlineData("st-t", StaticG + "func kt(t: (ref/i64 during static, i32)) -> ref/i64 during static => t.0\n" + StaticF + "    return kt((if a => G.s1 else => G.s2, 1))\n", "Unsupported_Kd: return kt((if a => G.s1 else => G.s2, 1))")]
+    [InlineData("st-o", StaticG + "func ko(o: Option<ref/i64 during static>) -> i64 => 0\nfunc f(a: bool) -> i64\n    return ko(.Some(if a => G.s1 else => G.s2))\n", "Unsupported_Kd: return ko(.Some(if a => G.s1 else => G.s2))")]
+    [InlineData("st-r", StaticG + Rr + "func f(a: bool) -> i64\n    return rr(if a => G.s1 else => G.s2)\n", "Unsupported_Kd: return rr(if a => G.s1 else => G.s2)")]
+    [InlineData("st-rn", StaticG + Rr + "func f(a: bool) -> i64\n    var n: i64 = 1\n    return rr(if a => G.s1 else => n)\n", "Unsupported_Kd: return rr(if a => G.s1 else => n)")]
+    public void AStaticPlaceSourceIsItsLocatedLimitAlone(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     // The SPEC 23.1.2 check of an invalid form: the program parses without a record, and its Error records include each of `required`

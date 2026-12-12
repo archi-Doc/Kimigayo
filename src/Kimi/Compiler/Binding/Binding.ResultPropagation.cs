@@ -900,8 +900,8 @@ public sealed partial class Binding
     // SPEC 10.2, 7.7.4, 15.6.1: a bound part takes the Type at its position as a Tuple argument's part does: a Closure or Function Item by
     // its erasure, decided once, now, as at a selected call (ErasePart), any other part by its one implicit operation (ExpectedAdaptation),
     // what that delivers taking the use-site fit at the position's Type as a source does at a Type known first (FitsValueAt at the part,
-    // as in DecideResult's step 4; R7-O1: its Origin positions are rows A5 judges). False when the erasure, the acquisition or that fit
-    // failed: the part's own record.
+    // as in DecideResult's step 4; R7-O1: its Origin positions are rows A5 judges). False when the erasure, the acquisition or its located
+    // limits (no fit formed then, rule W, as JudgeCallFit) or that fit failed: the part's own record.
     private bool AdaptAtPosition(Koto part, BoundType actual, BoundType type, Koto use)
     {
         if (actual.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && type.Kind == BoundTypeKind.Function)

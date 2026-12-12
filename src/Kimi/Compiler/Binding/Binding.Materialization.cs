@@ -19,12 +19,11 @@ namespace Kimi.Compiler;
 //   join's position; a temporary inside a source stays the source's, 14.2.1). At U a common Function Type, a join its call classifies is
 //   none where a source is itself to be erased (HoldsErasedSource): an erased value is not then borrowed (7.7.4). A join of Places and
 //   references only is no value: a typed one is taken through its sources (HoldsOwnerValue, ThroughSources); one its call classifies,
-//   with no source to be erased, is still taken as one (PLAN G1967). The
-//   part is fitted to U as at an expected U, so a misfit is its own record at U; a call's fit tests it (FitLiteral, FitComposite). A
-//   form that delivers its operand (a label, an expression body) passes the position to it. A call or a construction is no part of
-//   this list: its own binding lowers its expected result at `ref/U` (SPEC 10.2.2 item 2, 10.8.1: TryCandidateCore by OwnerResult,
-//   the one test of "no borrow value" for a result, SPEC 3.4.1; a Case construction, always an owner value, in the enum binder), and
-//   the common adaptation's row 2 borrows its value.
+//   with no source to be erased, is still taken as one (PLAN G1967). The part is fitted to U as at an expected U, so a misfit is its own
+//   record at U; a call's fit tests it (FitLiteral, FitComposite). A form that delivers its operand (a label, an expression body) passes
+//   the position to it. A call or a construction is no part of this list: its own binding lowers its expected result at `ref/U` (SPEC
+//   10.2.2 item 2, 10.8.1: TryCandidateCore by OwnerResult, the one test of "no borrow value" for a result, SPEC 3.4.1; a Case
+//   construction, always an owner value, in the enum binder), and the common adaptation's row 2 borrows its value.
 // - Prohibitions: no fit, binding or record here; no second copy of the form list.
 public sealed partial class Binding
 {
