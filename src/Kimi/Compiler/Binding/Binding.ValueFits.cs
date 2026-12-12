@@ -41,7 +41,7 @@ public sealed partial class Binding
     {
         this.comparisonFacts.Clear();
         this.comparisonRoot = default;
-        this.fitRested = false;
+        this.fitLeavesRows = false;
         var walk = new RelationWalk(this, this, use, this.comparisonFacts); // No reader of region conjuncts: FitsValueAt's CheckTypeUse is.
         var fits = NeverFits(actual) || walk.Fits(actual, expected);
         failure = walk.Failure;
@@ -95,13 +95,12 @@ public sealed partial class Binding
     private static bool NeverFits(BoundType actual) => ReferenceEquals(actual, BoundType.Never);
 
     // SPEC 10.2, 15.4.4, 15.6.1: a value at a value position: the fit at the use, or else the use-site fit at `value`, whose Origin
-    // positions are rows A5 judges (R7-O1). A fit that holds by a resting position (fitRested) leaves its positions as rows too, as its
-    // failing path does (SPEC 23.1.2, PLAN G739); a pure FitsTypeAt forms none (H11b D2, PLAN G820), its proven body chains bounding the
-    // region graph at the fit (FitOrigin). Where a local region takes part at `value` (RegionalAt) the use-site fit decides alone: a body
-    // chain is the row whatever the pure fit says, since its obligation bounds the region graph (FormBodyRelation's rule (3); PLAN G1526
-    // P2a). `failure` is the use-site fit's, which a caller that records it passes on.
+    // positions are rows A5 judges (R7-O1). A fit that holds by a resting position, or with an inner node of the body's chains at an end
+    // (fitLeavesRows), leaves its positions as rows too, as its failing path does (SPEC 23.1.2, PLAN G739; 15.6.5, PLAN G1997). Where a
+    // local region takes part at `value` (RegionalAt) the use-site fit decides alone: a body chain is the row whatever the premises answer
+    // (FormBodyRelation's rule (3); PLAN G1526 P2a). `failure` is the use-site fit's, which a caller that records it passes on.
     private bool FitsValueAt(BoundType actual, BoundType expected, Koto use, Koto value, out ComparisonFailure failure)
-        => (!this.RegionalAt(actual, expected, value) && this.FitsTypeAt(actual, expected, use, out failure) && !this.fitRested) ||
+        => (!this.RegionalAt(actual, expected, value) && this.FitsTypeAt(actual, expected, use, out failure) && !this.fitLeavesRows) ||
             this.CheckTypeUse(actual, expected, value, OriginVariance.Covariant, out failure);
 
     // SPEC 15.6.1, 15.6.5 (R7-O1): a fit whose structure holds leaves each differing Origin position the premises do not prove as a row
@@ -126,9 +125,9 @@ public sealed partial class Binding
     // The relation collects open initializer bounds even beside a local region; regional fits also publish their source edges. Until the
     // facts are trimmed to the failing part's range, only this fit's own walks append to comparisonFacts (at its end), so a read range
     // stays. The walk's parts are read in one pass, in walk order (DECISIONS R7-M234):
-    // - SPEC 15.6.1, 23.1.2 (PLAN G739): a part that failed, held by a resting position, or has a local region at either side forms one
-    //   row per position of its own, at its expected Type; any other part holds, and so do its parts, without resting or a local region,
-    //   so they form none. A repeat (Same) forms none: its first meeting formed them.
+    // - SPEC 15.6.1, 23.1.2 (PLAN G739), 15.6.5 (PLAN G1997): a part that failed, held with a position that leaves its row
+    //   (LeavesRows), or has a local region at either side forms one row per position of its own, at its expected Type; any other part
+    //   holds, and so do its parts, without any of these, so they form none. A repeat (Same) forms none: its first meeting formed them.
     // - The fit fails at its first part whose failure is its own (a part with no parts of its own) and no position's: a Function part's
     //   comparison, whose failure is its one fact (SPEC 10.7, 15.6.1), or a structural failure, which ends the walk (its last part). A
     //   position's failure is a row. Where the fit holds, its failure is the root part's (a position's, or none).
@@ -137,7 +136,7 @@ public sealed partial class Binding
         var (facts, parts, positions) = (this.comparisonFacts, this.relationParts, this.relationPositions);
         facts.Clear();
         this.comparisonRoot = default;
-        this.fitRested = false;
+        this.fitLeavesRows = false;
         var (start, positionStart) = (parts.Count, positions.Count);
         var walk = new RelationWalk(this, this, use, facts, parts, positions, OriginPart.Judged) { Rows = this.comparisonRows };
         _ = walk.Fits(actual, expected, root);
@@ -146,7 +145,7 @@ public sealed partial class Binding
         for (var i = start; i < parts.Count;)
         {
             var part = parts[i];
-            if (part.Same != 0 || (part.Holds && !part.Rested && !this.HasLocalRegion(part.Actual) && !this.HasLocalRegion(part.Expected)))
+            if (part.Same != 0 || (part.Holds && !part.LeavesRows && !this.HasLocalRegion(part.Actual) && !this.HasLocalRegion(part.Expected)))
             {
                 i = part.End;
                 continue;

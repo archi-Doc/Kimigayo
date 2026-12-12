@@ -42,15 +42,16 @@ public sealed partial class Binding
 
     // Whether a skeleton's Origin position, the Types' own Origin (`index` -1) or Origin argument `index`, is a slot variable (SPEC 10.8
     // as revised: each Origin of the solution is a variable bounded by every binding's Origin at its position): some binding has an
-    // Origin the evidence fixed there (OpensAsSlotRegion), the caller's pair outer Origin `o` included, which is fixed in its body (G147
-    // ruling 43), other than a nested Function Type's per-call input, which that Type binds (SPEC 15.3.4) and which bounds no variable
-    // (CollectOriginInference's quantifiers). So no binding's order decides whether a position is solved.
-    private bool BecomesSlotVariable(ReadOnlySpan<BoundType> parts, int index)
+    // Origin the evidence fixed there (OpensAsSlotRegion at the position's `polarity`, 0 where a binding is not covariant), the caller's
+    // pair outer Origin `o` included, which is fixed in its body (G147 ruling 43), other than a nested Function Type's per-call input,
+    // which that Type binds (SPEC 15.3.4) and which bounds no variable (CollectOriginInference's quantifiers). So no binding's order
+    // decides whether a position is solved.
+    private bool BecomesSlotVariable(ReadOnlySpan<BoundType> parts, int index, int polarity, Koto call)
     {
         foreach (var part in parts)
         {
             if ((index < 0 ? part.Origin : this.PartsOf(part) is var row && index < row.Origins.Count ? row.Origins[index] : null) is { } origin &&
-                OpensAsSlotRegion(origin) && origin is not { Kind: OriginKind.Input, Binder: FunctionTypeKoto })
+                OpensAsSlotRegion(origin, polarity, call) && origin is not { Kind: OriginKind.Input, Binder: FunctionTypeKoto })
             {
                 return true;
             }
@@ -61,8 +62,9 @@ public sealed partial class Binding
 
     // G1128 (SPEC 10.8 as revised, 15.3.6): the skeleton of a slot's bindings: the structure they agree in, with each Origin
     // position a slot variable of the call, one per distinct (bindings' sub-Types, polarity) query (B2), so a DAG-shaped binding gives
-    // one variable per distinct part.
-    private BoundType SlotSkeleton(SlotBinding head, Koto call, OriginInference inference)
+    // one variable per distinct part. `covariant`: every binding of the slot is (SlotFrame.BindsCovariantly), so a position's polarity in the
+    // Type is the polarity of each bound there.
+    private BoundType SlotSkeleton(SlotBinding head, bool covariant, Koto call, OriginInference inference)
     {
         var count = 0;
         for (var node = head; node is not null; node = node.Next)
@@ -79,7 +81,7 @@ public sealed partial class Binding
                 parts[k++] = node.Type;
             }
 
-            return this.SkeletonOf(parts.AsSpan(0, count), 1, call, inference);
+            return this.SkeletonOf(parts.AsSpan(0, count), 1, covariant, call, inference);
         }
         finally
         {
@@ -89,7 +91,7 @@ public sealed partial class Binding
         }
     }
 
-    private BoundType SkeletonOf(Span<BoundType> parts, int polarity, Koto call, OriginInference inference)
+    private BoundType SkeletonOf(Span<BoundType> parts, int polarity, bool covariant, Koto call, OriginInference inference)
     {
         // The bindings agree in structure; a pair layer's Origin may be written in one and the original's implicit `o` in another (SPEC
         // 8.1.2), so a node carries Origins when any binding's does, and its Origin position is then written with its variable.
@@ -123,7 +125,7 @@ public sealed partial class Binding
 
         this.slotWalks++;
 
-        var origin = this.BecomesSlotVariable(parts, -1) ? this.NewSlotVariable(call, inference) : type.Origin;
+        var origin = this.BecomesSlotVariable(parts, -1, covariant ? polarity : 0, call) ? this.NewSlotVariable(call, inference) : type.Origin;
         var typeParts = this.PartsOf(type);
         var origins = this.originScratch.Rent(typeParts.Origins.Count);
         var components = this.RentTypes(typeParts.Types.Count);
@@ -133,7 +135,7 @@ public sealed partial class Binding
             var changed = !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < typeParts.Origins.Count; i++)
             {
-                origins[i] = this.BecomesSlotVariable(parts, i) ? this.NewSlotVariable(call, inference) : typeParts.Origins[i];
+                origins[i] = this.BecomesSlotVariable(parts, i, covariant ? OriginArgumentPolarity(type, i, polarity, this) : 0, call) ? this.NewSlotVariable(call, inference) : typeParts.Origins[i];
                 changed |= !ReferenceEquals(origins[i], typeParts.Origins[i]);
             }
 
@@ -144,7 +146,7 @@ public sealed partial class Binding
                     below[j] = this.PartsOf(parts[j]) is var row && i < row.Types.Count ? row.Types[i] : typeParts.Types[i];
                 }
 
-                components[i] = this.SkeletonOf(below.AsSpan(0, parts.Length), this.ComponentPolarity(type, i, polarity, default), call, inference);
+                components[i] = this.SkeletonOf(below.AsSpan(0, parts.Length), this.ComponentPolarity(type, i, polarity, default), covariant, call, inference);
                 changed |= !ReferenceEquals(components[i], typeParts.Types[i]);
             }
 
