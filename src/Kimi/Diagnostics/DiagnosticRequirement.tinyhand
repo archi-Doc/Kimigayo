@@ -543,7 +543,7 @@
 
   + Name="Binding.NonExhaustiveMatch"
     Description="the match covers every value"
-    Inputs="Node"
+    Inputs="Stated"
 
   + Name="Binding.InvalidTestDefinition"
     Description="the Test definition is valid"

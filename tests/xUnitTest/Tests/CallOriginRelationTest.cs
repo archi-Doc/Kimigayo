@@ -116,6 +116,19 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         "func pairr2(b: uniq/(ref/i32 during o), a: uniq/(ref/i32 during o)) -> ref/i32 during b => $abort(\"no\")\n" +
         "func caller(x: ref/i32, y: ref/i32, p: uniq/(ref/i32 during x), q: uniq/(ref/i32 during y)) -> ";
 
+    // PLAN G2000's callees and caller: `t`'s Origin is `(p and r)`, r the region j1's call opened for the waiting `.None`, so both of a
+    // later generic call's bindings hold r; `q` is unrelated to m unless a row states `origin q outlives m`.
+    private const string JoinCallees = "func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
+        "func pick<T>(x: T, y: T) -> T => y@move\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n";
+
+    private const string JoinCall = JoinCallees + "func f(p: ref/i32, q: ref/i32, n: ref/i32, m: ref/i32) -> ref/i32 during m\n    origin p outlives m\n    origin n outlives m\n";
+
+    private const string JoinRegion = "    let t = j1(p, .None)\n";
+
+    private const string JoinUse = "    let g = func [k] () -> ref/i32 during m => k\n    return g()\n";
+
+    private const string JoinCv = "struct Cv<T>\n    let f: Option<(T) -> i32>\n    public init(x: T) => self.f = .None\n    public func give(self: ref/Self, v: T) -> i32 => 0\n";
+
     // G1128 R1.1's callees: two contravariant bindings of `T` (app2), its Tuple twin (app2t), a contravariant and a covariant binding
     // (app, app2v), and their callers' Origins `a`, `b` (and `c`, `d`, `e0`).
     private const string App2 = "func app2<T>(g: (T) -> i32, h: (T) -> i32) -> T => $abort(\"no\")\n" +
@@ -1501,6 +1514,82 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // g1862-clo-v
     [InlineData("func f9(x: Option<ref/i32 during q>, cb: (ref/i32 during q) -> i32) -> ref/i32 during q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, v: ref/i32 during w) -> i32\n    let t = f9(.Some(w), func [] (y) -> i32 => use1(y))\n    let h: (ref/i32 during t) -> i32 = use1\n    return h(v)\n\n", "")]
     public void ACallRegionBoundedAtItsCallIsFixedThere(string body, string records)
+    {
+        var source = body + Main;
+        var check = DiagnosticCorpus.Check(source);
+        Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
+    }
+
+    // PLAN G2000 (DECISIONS R7-M315; SPEC 10.8, 15.3.6): each Origin of a generic call's Type argument is a variable that every binding
+    // bounds, so its covariant candidate is the meet of all of them, whatever region another call opened they hold: T here is
+    // `(p and n and q)`, and a Closure that returns it during m needs `q outlives m`, Unknown at the use. Accepted before (fail-first on
+    // a360d8ee6): a position whose every binding was such a meet took no variable, T kept the first argument's Origin and q was lost, so a
+    // function returned a borrow of q's dead storage. Closed where every binding of the slot is covariant and the slot step opens it.
+    // -i: q unrelated to m; -v and -r, its valid twins: `q outlives m`, or T only read in its own body. The joined value as two arguments,
+    // a waiting argument, a struct's Origin, a constructor's, a Case's, a pair slot's and a raw borrow's; fnres-v, its T a Function Type
+    // with the meet at its result, was the located limit. The guards cov2-v to pc2-v join two regions of one value, at a covariant, an
+    // invariant and a contravariant T, the last two through the parameter's own Type too. The Explicit rows state SPEC's records in forms
+    // that stay accepted, as the failing relation itself passes through the free r (PLAN G2006): an invariant or contravariant T (inv-i,
+    // conc-i, red3-i), a Case construction's waiting payload (enuw-i; PLAN G2007), a T that the receiver fixes (recv-i), one that a written
+    // callback header binds too (key-i) and a waiting argument beside a Constraint that reads T (copy-i).
+    [Theory]
+    // g2000-two-i
+    [InlineData(JoinCall + JoinRegion + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    // g2000-two-v
+    [InlineData(JoinCall + "    origin q outlives m\n" + JoinRegion + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "")]
+    // g2000-two-r
+    [InlineData(JoinCall + JoinRegion + "    let k = pick(both(t, n), both(t, q))\n    let v: i32 = k@follow\n    return m\n", "")]
+    // g2000-inl-i
+    [InlineData(JoinCall + JoinRegion + "    let k = pick(both(j1(p, .None), n), both(j1(p, .None), q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    // g2000-waits-i
+    [InlineData(JoinCall + JoinRegion + "    let k = pickw(both(t, n), n, .Some(both(t, q)))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    // g2000-waits-v
+    [InlineData(JoinCall + "    origin q outlives m\n" + JoinRegion + "    let k = pickw(both(t, n), n, .Some(both(t, q)))\n" + JoinUse, "")]
+    // g2000-waits-r
+    [InlineData(JoinCall + JoinRegion + "    let k = pickw(both(t, n), n, .Some(both(t, q)))\n    let v: i32 = k@follow\n    return m\n", "")]
+    // g2000-waitq-i
+    [InlineData(JoinCall + JoinRegion + "    let k = pickw(both(t, n), both(t, n), .Some(q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    // g2000-str-i
+    [InlineData("struct W {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" + JoinCall + JoinRegion + "    let k = pick(W.init(v: both(t, n)), W.init(v: both(t, q)))\n    let g = func [k@move] () -> ref/i32 during m => k.v\n    return g()\n", "UnprovenOriginRelation_Kd@k.v")]
+    // g2000-ctorw-i
+    [InlineData("struct C2<T>\n    public let x: T\n    public let y: Option<T>\n    public init(x: T, y: Option<T>)\n        self.x = x@move\n        self.y = y@move\n" + JoinCall + JoinRegion + "    let k = C2.init(both(t, n), .Some(both(t, q)))\n    let g = func [k@move] () -> ref/i32 during m => k.x\n    return g()\n", "UnprovenOriginRelation_Kd@k.x")]
+    // g2000-enu-i
+    [InlineData("enum E2<T>\n    Both(T, T)\n" + JoinCall + JoinRegion + "    let k = E2.Both(both(t, n), both(t, q))\n    let g = func [k@move] () -> ref/i32 during m\n        return match k\n            .Both(let a, let b) => b\n    return g()\n", "UnprovenOriginRelation_Kd@b")]
+    // g2000-pair-i
+    [InlineData("func pp<s/T>(x: s/T, y: s/T) -> s/T => y@move\n" + JoinCall + JoinRegion + "    let k = pp(both(t, n), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    // g2000-rawd-i
+    [InlineData(JoinCallees + "func r(o: raw/i32, o2: raw/i32, q: ref/i32, n: ref/i32, m: ref/i32) -> ref/i32 during m\n    origin n outlives m\n    unsafe\n        let a = (*o)@ref\n        let k = pick(both(a, n), both(a, q))\n        return k\n", "UnprovenOriginRelation_Kd@k")]
+    // g2000-waitraw-i (the record at `both(a, q)` is not SPEC's: q is an operand of T, so that fit holds; a record more on a rejected program, DECISIONS Q13)
+    [InlineData(JoinCallees + "func r(o: raw/i32, o2: raw/i32, q: ref/i32, n: ref/i32, m: ref/i32) -> ref/i32 during m\n    origin n outlives m\n    unsafe\n        let a = (*o)@ref\n        let k = pickw(both(a, n), n, .Some(both(a, q)))\n        return k\n", "UnprovenOriginRelation_Kd@both(a, q)))|UnprovenOriginRelation_Kd@k")]
+    // g2000-fnres-v
+    [InlineData("func mkf(x: ref/i32 during o) -> (() -> ref/i32 during o) => $abort(\"no\")\n" + JoinCall + "    origin q outlives m\n" + JoinRegion + "    let j = pick(mkf(both(t, n)), mkf(both(t, q)))\n    let g = func [j@move] () -> ref/i32 during m => j()\n    return g()\n", "")]
+    // g2000-fnres-i
+    [InlineData("func mkf(x: ref/i32 during o) -> (() -> ref/i32 during o) => $abort(\"no\")\n" + JoinCall + JoinRegion + "    let j = pick(mkf(both(t, n)), mkf(both(t, q)))\n    let g = func [j@move] () -> ref/i32 during m => j()\n    return g()\n", "UnprovenOriginRelation_Kd@j()")]
+    // g2000-cov2-v
+    [InlineData(JoinCall + JoinRegion + "    let u = j1(p, .None)\n    let k = pick(t, u)\n" + JoinUse, "")]
+    // g2000-inv2-v
+    [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + JoinRegion + "    let u = j1(p, .None)\n    let k = pick(Iv.init(t), Iv.init(u))\n    return m\n", "")]
+    // g2000-conc2-v
+    [InlineData(JoinCv + JoinCall + JoinRegion + "    let u = j1(p, .None)\n    let k = pick(Cv.init(t), Cv.init(u))\n    let g = func [k@move] (y: ref/i32 during p) -> i32 => k.give(y)\n    let v = g(p)\n    return m\n", "")]
+    // g2000-conc2m-v
+    [InlineData(JoinCv + JoinCall + "    origin n outlives p\n" + JoinRegion + "    let u = j1(p, .None)\n    let k = pick(Cv.init(both(t, n)), Cv.init(both(u, n)))\n    let g = func [k@move] (y: ref/i32 during p) -> i32 => k.give(y)\n    let v = g(p)\n    return m\n", "")]
+    // g2000-pc2-v
+    [InlineData(JoinCv + "func pickc<T>(x: Cv<T>, y: Cv<T>) -> Cv<T> => y@move\n" + JoinCall + JoinRegion + "    let u = j1(p, .None)\n    let k = pickc(Cv.init(t), Cv.init(u))\n    let g = func [k@move] (y: ref/i32 during p) -> i32 => k.give(y)\n    let v = g(p)\n    return m\n", "")]
+    // g2000-inv-i (PLAN G2006)
+    [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + JoinRegion + "    let k = pick(Iv.init(both(t, n)), Iv.init(both(t, q)))\n    return m\n", "UnprovenOriginRelation_Kd@Iv.init(both(t, q)))|UnprovenOriginRelation_Kd@Iv.init(both(t, q)))", Explicit = true)]
+    // g2000-conc-i (PLAN G2006)
+    [InlineData(JoinCv + JoinCall + JoinRegion + "    let k = pick(Cv.init(both(t, n)), Cv.init(both(t, q)))\n    let g = func [k@move] (y: ref/i32 during n) -> i32 => k.give(y)\n    let v = g(n)\n    return m\n", "UnprovenOriginRelation_Kd@y)", Explicit = true)]
+    // g2000-red3-i (PLAN G2006)
+    [InlineData("func red3<T>(x: T, y: T, f: (T, T) -> T) -> T => f(x@move, y@move)\n" + JoinCall + JoinRegion + "    let k = red3(both(t, n), both(t, q), both)\n" + JoinUse, "UnprovenOriginRelation_Kd@k", Explicit = true)]
+    // g2000-enuw-i (PLAN G2007)
+    [InlineData("enum E3<T>\n    Both(T, Option<T>)\n" + JoinCall + JoinRegion + "    let k = E3.Both(both(t, n), .Some(both(t, q)))\n    let g = func [k@move] () -> ref/i32 during m\n        return match k\n            .Both(let a, _) => a\n    return g()\n", "UnprovenOriginRelation_Kd@a", Explicit = true)]
+    // g2000-recv-i (PLAN G2006)
+    [InlineData("struct Bx<T>\n    T is Copy\n    public let v: T\n    public init(v: T) => self.v = v\n    public func alt(self: ref/Self, o: T) -> T => o\n" + JoinCall + JoinRegion + "    let b = Bx.init(both(t, n))\n    let k = b.alt(both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k", Explicit = true)]
+    // g2000-key-i (PLAN G2006)
+    [InlineData("func thi<T>(x: T, g: (T) -> i32, y: T) -> T => y@move\n" + JoinCall + JoinRegion + "    let k = thi(both(t, n), func (x: ref/i32) -> i32 => x@follow, both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k", Explicit = true)]
+    // g2000-copy-i (PLAN G2006)
+    [InlineData("func wc<T>(x: Option<T>, y: T) -> T\n    T is Copy\n    return y\n" + JoinCall + JoinRegion + "    let k = wc(.Some(both(t, q)), both(t, n))\n" + JoinUse, "UnprovenOriginRelation_Kd@k", Explicit = true)]
+    public void AGenericCallMeetsEveryBindingThatHoldsAnotherCallsRegion(string body, string records)
     {
         var source = body + Main;
         var check = DiagnosticCorpus.Check(source);

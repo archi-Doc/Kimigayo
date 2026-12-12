@@ -227,16 +227,11 @@ public sealed partial class Binding
             this.BindNode(arm.Body, this.scopes[arm.Pattern], required ? resultContext.Target : null);
         }
 
-        if (plan.Coverage.State == MatchCoverageState.NonExhaustive)
-        {
-            // Keep the match unavailable until late Type validation decides the diagnostic.
-            return Complete(match, null);
-        }
-
-        // SPEC 14.8, 14.9.2, 23.1.2: the match's own requirements are its coverage and its result join, as an if's, a do's and a loop's
-        // are their joins (FinishResult). A failed Subject, a failed Pattern position, a failed guard and a failed arm body are those
-        // parts' own failures, each with its record or resting on one: the join reads the arm bodies and the expected Type, never the
-        // Subject or the Patterns, and a failed body is one failed source of it. A Pending plan's guards and bodies are not bound.
+        // SPEC 14.8.4, 14.9.2, 23.1.2: the match's own requirements are its coverage and its result join, as an if's, a do's and a loop's
+        // are their joins (FinishResult; Withheld keeps back the Type of one that is not exhaustive). A failed Subject, a failed Pattern
+        // position, a failed guard and a failed arm body are those parts' own failures, each with its record or resting on one: the join
+        // reads the arm bodies and the expected Type, never the Subject or the Patterns, and a failed body is one failed source of it. A
+        // Pending plan's guards and bodies are not bound.
         if (plan.Pending)
         {
             return this.Fail(match, BindingFailure.Unsupported, true);
@@ -296,7 +291,7 @@ public sealed partial class Binding
         if (mode == SubjectMode.Exclusive)
         {
             // SPEC 15.1.6, 15.6.3: the stored exclusive reference's Reborrow, contained in it and in the layers reaching the Subject.
-            borrow = this.types.Rebuild(type!, [type!.Components[0]], this.ReferentOrigin(expression, type), []);
+            borrow = this.BorrowType(type!.Semantics, type.Components[0], this.ReferentOrigin(expression, type));
         }
         else if (this.PairSubject(expression, type, this.ConstraintScope(expression)) is { } followed)
         {

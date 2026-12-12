@@ -64,6 +64,28 @@ public sealed partial class Binding
         return null;
     }
 
+    // The borrow patterns of `varying` (VaryingBinders) in their one order: the successor of the pattern `borrows`, from 0 (no borrow) to
+    // `varying` (every one), whose successor is 0 again. A set of patterns holds the i-th as its bit i; within the bound there are at most
+    // 64. Read by StaticOrigin, the carried walk (CarriedRegions) and PatternsAbove.
+    private static ulong NextPattern(ulong borrows, ulong varying) => (borrows - varying) & varying;
+
+    // The set of the borrow patterns of `varying` that contain `borrows` (its bits outside `varying` vary nothing), never empty; its lowest
+    // bit is the pattern `borrows` itself, the least of them in NextPattern's order.
+    private static ulong PatternsAbove(ulong varying, ulong borrows)
+    {
+        var (set, pattern, bit) = (0UL, 0UL, 1UL);
+        do
+        {
+            set |= RegionEntry.PresentIn(borrows & varying, pattern) ? bit : 0;
+            bit <<= 1;
+        }
+        while ((pattern = NextPattern(pattern, varying)) != 0);
+        return set;
+    }
+
+    // The borrow pattern `borrows` of `varying` as a set of that pattern alone (PatternsAbove's lowest bit).
+    private static ulong PatternAt(ulong varying, ulong borrows) => PatternsAbove(varying, borrows) is var above ? above & (~above + 1) : 0;
+
     // SPEC 8.3.4, 8.15.2: a binder that admits no case gives the definition no case; it rests on the environment whose premises
     // emptied the set (its failure is that set's one record), so its parts are bound but none is analyzed. A definition whose own
     // environment failed has failed itself. Beyond the bound it records CaseLimit: the count reads the binders, never the definition's

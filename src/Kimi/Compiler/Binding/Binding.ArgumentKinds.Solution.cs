@@ -309,7 +309,7 @@ public sealed partial class Binding
 
                 var inference = this.BeginInference();
                 var opened = inference.SlotVariableCount;
-                var skeleton = binding.SlotSkeleton(head, this.Call, inference);
+                var skeleton = binding.SlotSkeleton(head, this.Frame.BindsCovariantly(g), this.Call, inference);
                 if (inference.SlotVariableCount == opened)
                 {
                     continue;
@@ -414,6 +414,7 @@ public sealed partial class Binding
             }
 
             var opened = this.KeptInference();
+            opened.Reopens = !this.FirstSolve;
             if (this.FirstSolve)
             {
                 opened.Opened.Clear();

@@ -136,7 +136,7 @@ public sealed partial class Binding
     // region, or a meet holding one. "Every relation of the call over [its region] is a body row: Binding neither judges nor drops
     // it", so the formation walk leaves it (CheckTypeOriginRelations) to the row the call's step 3 forms for the Type the call
     // instantiates: an input's (RequireInputPremises, JudgePositionRows) or its result's, a constructor's construction Type included
-    // (RequireResultClause, the other caller: RequireResultPremises, FormCallClauses). A Type derived from these holds the call's region
+    // (RequireResultClause, the other caller: FormResultPremises, FormCallClauses). A Type derived from these holds the call's region
     // only through them and rests on their rows. Every other declared relation keeps the formation proof.
     private static bool CallRowRelation(BoundOrigin longer, BoundOrigin shorter) => HoldsCallRegion(longer) || HoldsCallRegion(shorter);
 
@@ -200,20 +200,27 @@ public sealed partial class Binding
     private static int ComposePolarity(int polarity, OriginVariance variance)
         => variance == OriginVariance.Covariant ? polarity : variance == OriginVariance.Contravariant ? -polarity : 0;
 
-    // Whether OpenSlotOrigins opens `origin`: a fixed Origin the evidence supplied (static, a parameter's or an input's, a local's
-    // region, a borrow's, an anonymous function's omitted nested input Origin, fixed in its enclosing body), or a meet of such
-    // Origins; an open stand-in is kept (BU-223; PLAN G1127 R1: a local input is no stand-in, so `keep(.Some(a@ref), q)` with a
-    // Closure's `q: ref/(ref/i32)` opens it as rc3v's captures are).
-    private static bool OpensAsSlotRegion(BoundOrigin origin)
+    // Whether an Origin the evidence of `call` supplied at a position of `polarity` is opened there, by J2 (OpenSlotOrigins) or as a slot
+    // variable (BecomesSlotVariable): a fixed Origin (static, a parameter's or an input's, a local's region, a borrow's, an anonymous
+    // function's omitted nested input Origin, fixed in its enclosing body), or a meet; an open stand-in is kept (BU-223; PLAN G1127 R1:
+    // a local input is no stand-in, so `keep(.Some(a@ref), q)` with a Closure's `q: ref/(ref/i32)` opens it as rc3v's captures are).
+    // At a covariant position a meet is opened unless it holds a region of this call: its candidate is the meet of every binding's Origin
+    // (SPEC 10.8, 15.3.6), so a region that another call opened and its `let` fixed is an operand like any other (PLAN G2000: kept, it
+    // left a binding's Origin out). Elsewhere a meet is opened only where each operand is: the other candidates compare bounds by premises,
+    // which relate no region, so two bindings `(p and r1)` and `(p and r2)` with r1 = r2 = p would give none (conc2-v, pc2-v). PLAN G1921
+    // removes the difference: an opened region read as its value once its `let` has fixed it.
+    private static bool OpensAsSlotRegion(BoundOrigin origin, int polarity, Koto call)
     {
         switch (origin.Kind)
         {
             case OriginKind.Static or OriginKind.Parameter or OriginKind.Input or OriginKind.Inference or OriginKind.Projection:
                 return !origin.IsOpenStandIn;
+            case OriginKind.Intersection when polarity == 1:
+                return !HoldsOpenFrom(origin, call);
             case OriginKind.Intersection:
                 for (var i = 0; i < origin.Operands.Count; i++)
                 {
-                    if (!OpensAsSlotRegion(origin.Operands[i]))
+                    if (!OpensAsSlotRegion(origin.Operands[i], polarity, call))
                     {
                         return false;
                     }
@@ -225,6 +232,20 @@ public sealed partial class Binding
         }
     }
 
+    // Whether `origin` is an open region that `source` supplied or a meet holding one.
+    private static bool HoldsOpenFrom(BoundOrigin origin, Koto source)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (HoldsOpenFrom(origin.Operands[i], source))
+            {
+                return true;
+            }
+        }
+
+        return origin.Open && ReferenceEquals(origin.Binder, source);
+    }
+
     // Whether `type` holds an open region that the known call signature of `source` supplied.
     private bool HasOpenOriginFrom(BoundType type, Koto source)
     {
@@ -233,7 +254,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (From(type.Origin, source))
+        if (type.Origin is { } origin && HoldsOpenFrom(origin, source))
         {
             return true;
         }
@@ -241,7 +262,7 @@ public sealed partial class Binding
         var parts = this.PartsOf(type);
         for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (From(parts.Origins[i], source))
+            if (HoldsOpenFrom(parts.Origins[i], source))
             {
                 return true;
             }
@@ -256,24 +277,6 @@ public sealed partial class Binding
         }
 
         return false;
-
-        static bool From(BoundOrigin? origin, Koto source)
-        {
-            if (origin is null)
-            {
-                return false;
-            }
-
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (From(origin.Operands[i], source))
-                {
-                    return true;
-                }
-            }
-
-            return origin.Open && ReferenceEquals(origin.Binder, source);
-        }
     }
 
     // Whether `type` names the Origin parameter `slot` of `binder` (EvidenceNames): a node of its Origin summary, a meet's operand included.
@@ -373,11 +376,11 @@ public sealed partial class Binding
     // selection; in pre-order (a Type's own Origin, its Origin arguments, then each component's), so every run of the candidate opens
     // the same regions, and E is kept beside its region in the candidate's openings (`opened`, OriginInference.Open). The meet is
     // the fixpoint of SPEC 10.8's covariant binding: a later run's evidence and its completed waiting part give it back, and it is
-    // kept, as every meet holding an open region. A contravariant Origin's candidate is a lower bound and an invariant one's the
+    // kept, as every meet holding a region of this call. A contravariant Origin's candidate is a lower bound and an invariant one's the
     // equality, which keep the evidence's binding. Kept also: an open region (already a region the body's solve decides: a call's,
-    // an argument's per-call stand-in), an Origin that no substitution replaces (a raw anchor, a Constraint set's slot) and a meet
-    // holding one, a raw layer's Origin, and a Function Type as the evidence binds it: its Origins include its own per-call
-    // quantification (SPEC 15.3.4), which this walk does not track (PLAN G942's slot form).
+    // an argument's per-call stand-in), an Origin that no substitution replaces (a raw anchor, a Constraint set's slot), a raw layer's
+    // Origin, and a Function Type as the evidence binds it: its Origins include its own per-call quantification (SPEC 15.3.4), which
+    // this walk does not track (PLAN G942's slot form).
     private BoundType OpenSlotOrigins(BoundType type, Koto call, int slot, int polarity, ref int ordinal, OriginInference opened)
     {
         if (!type.CarriesOrigin || polarity != 1 || type.Kind == BoundTypeKind.Function)
@@ -385,7 +388,7 @@ public sealed partial class Binding
             return type;
         }
 
-        var origin = type.Origin is { } outer && OpensAsSlotRegion(outer) ? this.OpenSlotOrigin(outer, this.SlotRegion(call, slot, ordinal++), opened) : type.Origin;
+        var origin = type.Origin is { } outer && OpensAsSlotRegion(outer, polarity, call) ? this.OpenSlotOrigin(outer, this.SlotRegion(call, slot, ordinal++), opened) : type.Origin;
         var parts = this.PartsOf(type);
         var components = this.RentTypes(parts.Types.Count);
         var origins = this.originScratch.Rent(parts.Origins.Count);
@@ -394,8 +397,8 @@ public sealed partial class Binding
             var changed = !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                var covariant = OriginArgumentPolarity(type, i, polarity, this) == 1;
-                origins[i] = covariant && OpensAsSlotRegion(parts.Origins[i])
+                var own = OriginArgumentPolarity(type, i, polarity, this);
+                origins[i] = own == 1 && OpensAsSlotRegion(parts.Origins[i], own, call)
                     ? this.OpenSlotOrigin(parts.Origins[i], this.SlotRegion(call, slot, ordinal++), opened) : parts.Origins[i];
                 changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }

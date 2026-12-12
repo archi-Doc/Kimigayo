@@ -294,7 +294,7 @@ public sealed partial class Binding
         if (context.ArrayFailure is { } failedEvidence)
         {
             // The bodies have still been checked for independent errors. Their join needs the shape evidence that failed.
-            return this.CompleteDependent(node, failedEvidence);
+            return this.Withheld(node, context) ? null : this.CompleteDependent(node, failedEvidence);
         }
 
         var structural = this.ResultStructure();
@@ -345,9 +345,10 @@ public sealed partial class Binding
         types.Clear();
         values.Clear();
         var awaiting = this.ResultCandidates(context, types, values);
-        // SPEC 14.9.2 step 2, 4.3.1 Places: a join none of whose sources supplies a candidate, or one that holds a whole (Whole), is formed
-        // at its root over its flattened parts (AwaitsByParts), a nested one waiting for that root or its call.
-        if (context.Target is null && (types.Count == 0 || context.Whole) && awaiting && this.AwaitsByParts(node, context, types))
+        // SPEC 14.9.2 step 2, 4.3.1 Places: a join none of whose sources supplies a candidate, one that holds a whole (Whole), or one whose
+        // waiting nested joins hold a typed part (HoldsTypedJoin: its own typed sources are then not all of its tree's), is formed at its
+        // root over its flattened parts (AwaitsByParts), a nested one waiting for that root or its call.
+        if (context.Target is null && awaiting && (types.Count == 0 || context.Whole || this.HoldsTypedJoin(context)) && this.AwaitsByParts(node, context, types))
         {
             return Complete(node, null); // SPEC 14.9.2: nested results propagate the same way; its position decides its Type.
         }
@@ -417,6 +418,11 @@ public sealed partial class Binding
 
         types.Clear();
         values.Clear();
+        if (this.Withheld(node, context))
+        {
+            return null;
+        }
+
         if (context.Outcome == JoinOutcome.Conflict)
         {
             return failed is not null && common is not null ? this.FailMismatch(node, node, failed, common, failure)
@@ -443,5 +449,22 @@ public sealed partial class Binding
 
         var completion = node is FunctionKoto function ? (function.Body ?? function.ExpressionBody)! : node;
         return Complete(node, !suppliedValue && !this.ResultStructure().CanComplete(completion) ? BoundType.Never : common);
+    }
+
+    // SPEC 14.8.4, 14.9.2, 23.1.2: a match that is not exhaustive judges its result sources as any join does, then publishes no Type, an
+    // enclosing join reading it as a source with none yet (Pending), and no rest: a join that rests has its sources bound again at its
+    // position's Type (DecideWaiting), and these were judged at the Type of their own join. Its join's own conflict is not withheld: the
+    // coverage reads the Patterns and the join the sources, two independent failures at one node.
+    private bool Withheld(Koto node, ResultContext context)
+    {
+        if (context.Outcome == JoinOutcome.Conflict || node is not MatchKoto match ||
+            BoundMatch.Of(this, match) is not { Coverage.State: MatchCoverageState.NonExhaustive })
+        {
+            return false;
+        }
+
+        context.Withhold();
+        Complete(node, null);
+        return true;
     }
 }

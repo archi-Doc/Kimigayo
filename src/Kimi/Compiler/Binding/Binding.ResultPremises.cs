@@ -117,7 +117,9 @@ public sealed partial class Binding
         _ => null,
     };
 
-    // The definitions that assume their result well formed (AssumedResult's set), also while their result Type is being formed.
+    // The definitions that assume their result well formed (AssumedResult's set), also while their result Type is being formed. A Closure's
+    // is not one: its written result is judged where it is written (DECISIONS R4-M162), and a relation an inferred one needs of the
+    // Closure's call result Origin, which no clause can name, is each call's (ValueCallResult, R7-M307).
     private static bool AssumesResult(Koto definition)
         => definition is FunctionKoto { IsAnonymous: false, IsConstructor: false } or PropertyAccessorKoto { AccessorKind: PropertyAccessorKind.Get, Parent: PropertyKoto };
 
@@ -221,23 +223,31 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.7: the selected call's obligations for its substituted result; SPEC 15.3.3, 15.6.4 step 3 (J2, PLAN G936): with them
-    // the declared relations over the call's region of the result's Types, down to its slots, as rows of the call (RequireResultClause),
-    // which A5 judges with the call's other rows (FormBodyRelation).
+    // SPEC 15.3.7: the selected call's obligations for its substituted result (FormResultPremises), where its callee's definition assumes
+    // them.
     private void RequireResultPremises(FunctionKoto function, BoundType result, Koto use)
     {
         if (CarriesResultPremises(function))
         {
-            foreach (var premise in new WellFormedPremises(this, HirTables.Symbol(function)!.Type!, result, null, WellFormedSubject.CallResult, function, use, default))
+            this.FormResultPremises(function, HirTables.Symbol(function)!.Type!, result, use);
+        }
+    }
+
+    // SPEC 15.3.7, 15.6.4 step 3: what a call's result, `result` for the callee's `pattern`, needs to be well formed, each relation as the
+    // call's obligation; SPEC 15.3.3 (J2, PLAN G936): with them the declared relations over the call's region of the result's Types, down
+    // to its slots, as rows of the call (RequireResultClause), which A5 judges with the call's other rows (FormBodyRelation). Its callers:
+    // RequireResultPremises, and a value call whose result names its Closure's call result Origin (ValueCallResult).
+    private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, Koto use)
+    {
+        foreach (var premise in new WellFormedPremises(this, pattern, result, null, WellFormedSubject.CallResult, function, use, default))
+        {
+            if (premise.Clause is { } clause)
             {
-                if (premise.Clause is { } clause)
-                {
-                    this.RequireResultClause(use, premise.Longer, premise.Outer, premise.Equality, clause);
-                }
-                else
-                {
-                    this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Condition);
-                }
+                this.RequireResultClause(use, premise.Longer, premise.Outer, premise.Equality, clause);
+            }
+            else
+            {
+                this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Condition);
             }
         }
     }

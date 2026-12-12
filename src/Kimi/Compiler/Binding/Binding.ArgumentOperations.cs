@@ -225,11 +225,6 @@ public sealed partial class Binding
     // has no row and no limit. The node's readers rest on it by the prerequisite rule.
     private BoundType? ExpectedAdaptation(Koto node, BoundType actual, BoundType expected, bool recordPair = true)
     {
-        if (IsTransfer(node) && actual is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq })
-        {
-            return actual; // SPEC 10.2: a transferred reference is not corrected by a later adaptation.
-        }
-
         var enclosing = this.acquisitionFailure;
         this.acquisitionFailure = null;
         try
@@ -374,7 +369,7 @@ public sealed partial class Binding
             // `p@follow@uniq` or `p@follow@objuniq` (a handle's `h@objuniq`) is (SharedPathAccess, or InvalidAssignment for a binding), its
             // Type formed as lent at the receiver's referent with that Borrow's Origin (FollowOrigin, an owning handle's own Place
             // included) so its call is judged; the deferring caller records it (PLAN G453 (c), (d)).
-            adapted = this.types.Reference(pattern.Semantics, lentReferent, this.FollowOrigin(source, actual));
+            adapted = this.BorrowType(pattern.Semantics, lentReferent, this.FollowOrigin(source, actual));
             return this.RequireAcquisition(source.Node!, denied, pattern.IsObjectBorrow, deferAcquisition);
         }
 
@@ -415,18 +410,20 @@ public sealed partial class Binding
         // a pair layer's weakest case; a denied exclusive receiver is the arm's above), contained in the layers and in the view they reach
         // (FollowOrigin). The object column below adapts it as it adapts a stored view (a pair terminal at an object-borrow receiver is the
         // per-case arm's above), and the result is the receiver read through the layers. A followed pair top layer publishes its admitted set
-        // as the row does (RecordLayersFollow). PLAN G1137, G179 (5).
+        // as the row does (RecordLayersFollow). The view reached names its Place's Origin; the result's own mode gives its (BorrowType). PLAN
+        // G1137, G179 (5).
         if (receiver && !explicitBorrow && pattern is { Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq, Components: [var selfType] } &&
             this.LayerBelow(actual, scope) is { } stored && this.LayersTerminal(stored, scope) is var terminal && !ReachesReferent(terminal, selfType) &&
             this.ObjectCases(terminal, scope, out var terminalView) != SemanticsMask.None && this.SharedReferenceThroughLayers(actual, terminal, scope, out var follows) is not null)
         {
-            var reached = this.types.Reference(this.ExclusivelyAcquirable(source.Node!) ? SemanticsKind.ObjUniq : SemanticsKind.ObjRef, terminalView, this.FollowOrigin(source, actual, follows + 1));
+            var origin = this.FollowOrigin(source, actual, follows + 1);
+            var reached = this.types.Reference(this.ExclusivelyAcquirable(source.Node!) ? SemanticsKind.ObjUniq : SemanticsKind.ObjRef, terminalView, origin);
             if (!this.AdaptInput(source, fixedPattern, reached, scope, path, declaringType, out adapted, out quality, out kind, receiver: true, fixedExpectation: fixedExpectation, recordPair: recordPair, deferAcquisition: deferAcquisition))
             {
                 return false;
             }
 
-            adapted = this.types.Reference(adapted.Semantics, adapted.Components[0], reached.Origin);
+            adapted = this.BorrowType(adapted.Semantics, adapted.Components[0], origin);
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = path is null ? ArgumentOperationKind.ReferenceRead : ArgumentOperationKind.BaseBorrow;
             if (recordPair)
@@ -437,13 +434,13 @@ public sealed partial class Binding
             return true;
         }
 
-        if (!receiver && IsTransfer(source) && actual is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq } &&
-            pattern.Kind is BoundTypeKind.Semantics or BoundTypeKind.Primitive && (fixedPattern.NamesOpenSlot || !TyCtxt.StorageMatches(actual, pattern)))
+        if (!receiver && !fixedPattern.NamesOpenSlot && IsTransfer(source) && TyCtxt.StorageMatches(actual, pattern))
         {
-            // SPEC 10.2: an explicit @move runs first and is not corrected by a later adaptation, so a transferred reference is passed,
-            // unadapted, only to an expectation of its own Type. A pattern naming an open slot is completed from it by inference (SPEC
-            // 10.2.2 item 1), and the candidate's fit judges the completed Type here (FixedPattern.Open: NamesOpenSlot is false).
-            return fixedPattern.NamesOpenSlot;
+            // SPEC 10.2, 10.2.2 item 3: an explicit @move runs first, and a transferred value that directly fits is passed unchanged, a
+            // reference without Reborrow (Exact). Any other takes the one row below that its complete Type selects, as every value of that
+            // Type does. A pattern naming an open slot is completed from that row by inference (10.2.2 item 1), and the candidate's fit
+            // judges the completed Type here (FixedPattern.Open).
+            return true;
         }
 
         var projected = path is not null;
@@ -532,7 +529,7 @@ public sealed partial class Binding
             (projected || (pattern.Semantics == SemanticsKind.Ref && ReferenceEquals(view, declaringType))) &&
             this.LendsObjectReceiver(source.Node!, scope, objects, pattern.Semantics == SemanticsKind.Uniq))
         {
-            adapted = this.types.Reference(pattern.Semantics, declaringType, this.PlaceOrigin(source));
+            adapted = this.BorrowType(pattern.Semantics, declaringType, this.PlaceOrigin(source));
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = projected ? ArgumentOperationKind.BaseBorrow : ArgumentOperationKind.PayloadProjection;
             return true;
@@ -561,7 +558,7 @@ public sealed partial class Binding
             referent = actual;
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = ArgumentOperationKind.Borrow;
-            adapted = this.types.Intern(BoundTypeKind.Semantics, null, target, [referent], origin: this.SlotOrigin(source.Node!));
+            adapted = this.BorrowType(target, referent, this.SlotOrigin(source.Node!));
             return true;
         }
 
@@ -577,7 +574,7 @@ public sealed partial class Binding
             this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is not null &&
             (layers > 1 || (target == SemanticsKind.Ref && actual.Semantics == SemanticsKind.Uniq)))
         {
-            adapted = this.types.Reference(target, pattern.Components[0], this.FollowOrigin(source, actual, layers));
+            adapted = this.BorrowType(target, pattern.Components[0], this.FollowOrigin(source, actual, layers));
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = layers > 1 ? ArgumentOperationKind.ReferenceRead : ArgumentOperationKind.Reborrow;
             if (recordPair)
@@ -658,7 +655,7 @@ public sealed partial class Binding
         }
 
         var dependency = !projected && kind == ArgumentOperationKind.Reborrow ? this.PathReborrowOrigin(source, actual.Origin) : this.PlaceOrigin(source);
-        adapted = this.types.Reference(target, referent, dependency);
+        adapted = this.BorrowType(target, referent, dependency);
         return true;
     }
 
@@ -705,8 +702,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var origin = this.BorrowOrigin(source, actual, pattern.Semantics);
-        adapted = this.types.Intern(BoundTypeKind.Semantics, null, pattern.Semantics, [actual.Components[0]], origin: origin);
+        adapted = this.BorrowType(pattern.Semantics, actual.Components[0], this.BorrowOrigin(source, actual, pattern.Semantics));
         return true;
     }
 
