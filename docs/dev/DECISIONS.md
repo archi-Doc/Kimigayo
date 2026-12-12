@@ -31552,6 +31552,42 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `let u = v@uniq`, `var d = func [h, u] (z: ref/i32 during h) => u@follow@uniq`, `let r = d(x@ref)`, `x = 5`, `r@follow = 4` (M's consent,
     `g2022/m-consent/mcheck/clo`). Repair: no `during h` on the parameter, or the source written after the result's last use. PLAN G2036, class 3. Whole suite
     53,769 tests, 0 failed; diagnostic snapshot 0 differences; corpus oracle (1,764 programs) 0 record differences.
+- **R7-M327 An opened variable's solution has one spelling in a candidate's evaluation, its first solve's, and a region opened for its case limits
+  takes its call's relations as bounds until the last one (PLAN G2043)** (Middle with the Front; 2026-12-12; Major, an acceptance mover; Q-1200, D-1845; design
+  `artifacts/units/wait-i/design.md`, M's ruling 1 (`m-ruling.md`), independent review `review.md` ACCEPT WITH CONDITIONS, M's ruling 3) SPEC 10.5.4, 15.3.6, 15.6.1, 8.15.2. Amends R7-M266,
+  BU-223 (J2) and R7-M256 (a region fixed at its call).
+  - **Rule 1, one spelling.** A later run of a candidate (`OriginInference.Reopens`, written beside the openings' reset by
+    `SlotSolution.OpenWaited`) writes the first solve's E again, the region alone where the variable had none (`OriginInference.Open`; a later
+    run may also open a variable the first solve did not). What its candidate holds beyond E came from the completed waiting part (its fit,
+    an inner slot's well-formedness); it is recorded on that spelling's row, so `RecordOpening` makes it the region's bound.
+  - **Rule 2, one closing point.** A region its call opened for its case limits reads as its value from `RecordOpening` on, as before
+    (`RegionFixing.CaseLimits`, new), and takes each relation its call still forms as a bound. `FixCallRegions`, after the call's result premises, is
+    the one writer of `Call`, after which no relation bounds the region: it closes a region bounded in every case, as before (R7-M278), and one
+    opened for its case limits. The recorders test `Call` alone; every reader goes through `FixedAtCall`. A call that forms no result closes
+    none, and its case-limited region still reads as its value.
+  - **Reason.** R7-M266 stated that a later run, "whose other operands its first run's E already holds, writes that E again". It does not
+    where the completed part has an inner slot: E took the slot's region, a second spelling whose row lacked the payload's own borrow, and
+    a Closure over the result read the region without that bound (`either(.Some(h), k)`, class 1). Rule 1 alone loses valid programs (16 of the unit's,
+    `ltwo-*-v`): a clause `v outlives c` whose v only the completed part solves is a bound of c (15.3.6), E no longer held v, and R7-M256 fixed a
+    region with case limits where its openings are recorded, before that clause is formed, so it was judged, not recorded.
+  - **Amended:** R7-M266, "or a later run's completed waiting part" in its Rule and its Open item "a later run that adds bounds would add them to E"
+    (they are the region's); R7-M256, "such a region records no later bound": it records none after its call's last relation, and each case limit
+    keeps its Condition. R7-M279 (`Opened`) stands unchanged.
+  - **Consequences.** Step five's plan reads a case-limited region at the bounds of the call's later relations too, narrower than the trial's
+    openings. A variable that a later run opens first has no opening entry, so its region is not marked `Opened` (R7-M279) and `FixCallRegions`
+    fixes it where every case bounds it, where dev had marked it: one false record more on e-clb2-v, a valid program dev rejects already
+    (taken by name; PLAN G2060).
+  - **Moves** (Q13). No valid program lost and no invalid one newly accepted on any set read (the unit's 1,308, 519 value-call attacks, RS-F11's
+    1,053, 9,794 corpus programs, the suite's 23,671 strings, G1862's 169, meetgen's 1,803, `rs-f3/genset`'s 26,046). Invalid closed: 32 of the
+    unit's, 6 of the attacks, 26 of RS-F11's, 1 of the corpus, 7 of the suite's strings (the Closure over `either(.Some(h), k)` and its family).
+    Valid gained: 15, 54, 10, 10 and 3 (a waiting part's fit that was judged at a region fixed too early). One more record on a rejected program:
+    24 + 1 of the unit's 1,308, f4-ncase-i, r-exp3-i and e-clb2-v (one more, at a relation now a bound), ClosureEnvironmentOriginTest's `ar1` (one more at
+    the same line).
+  - **Rejected.** No reading as a value before the closing point (a call that forms no result left a nested body at `Unsupported_Kd` where dev has an
+    independent record: g1957 lam-i and three more); closing the regions of a call that forms no result too (a false record where the failed part
+    would have given the bound: rs-f4 e-late-v). A list of what the later run's candidate holds beyond E, recorded before the fixing (option 3: a second list of bounds, and an arm that
+    leaves the case limits out); both spellings kept and each one's row copied (accepts f4-ncase-i, I); `RecordRegionBound` passing on
+    the bounds of a source that holds the region (a second reader of a spelling that should not exist); a guard in RS-F11's meet law (a symptom fix).
 
 
 ## Tatara (adopted 2026-11-19)

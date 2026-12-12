@@ -350,7 +350,8 @@ public sealed partial class Binding
     // SPEC 15.3.6, 8.15.2, 15.6.5 (R7-M256's definition; the owner's O-675 (A), O-706): a region fixed at its call, in the case whose
     // borrows are `borrows`; null where it has no candidate there, so it stays a variable (CaseOrigin keeps it). After selection it is the
     // meet of its recorded sources (LocalRegionSources, in the body's numbering, BodyCaseMask): E's, the entries of every case, with each
-    // case limit present there that Limited keeps, which RecordOpening records from the trial's openings. At the trial it is the case's
+    // case limit present there that Limited keeps, which RecordOpening records from the trial's openings, and the bounds the call's
+    // relations recorded on it after selection (RecordRegionBound). At the trial it is the case's
     // CaseValues entry at the region's first opening.
     private BoundOrigin? CaseValue(BoundOrigin region, ulong borrows, in CandidateBindings bindings, BoundOrigin[] values)
     {
@@ -563,8 +564,8 @@ public sealed partial class Binding
     //   (Function.IsRequirement): SPEC 10.1 step 5, 7.5, 8.4.2, 9.7.1; 8.1.3, a Contract is not a Type argument; InfersOwner holds while
     //   a constructor's trial infers its owner's slots (10.8.1), never in a plan. G944: Call is the call node whose regions it may hold
     //   (none for a non-call judgment and for a trial that opened nothing, SlotSolution.Kept); Opened its trial's openings
-    //   (OriginInference.Opened), null in a plan, whose regions' values are their records (the trial and the plan supply the same
-    //   entries: SolveOriginInference writes them, RecordOpening records them); Folded its solve's folded variables
+    //   (OriginInference.Opened), null in a plan, whose regions' values are their records (SolveOriginInference writes the trial's
+    //   entries, RecordOpening records them, and the selected call's relations may bound them further); Folded its solve's folded variables
     //   (OriginInference.Folded), null in a plan.
     // - Prohibitions: no judgment but step 5's conjunction reads it; it holds no verdict.
     private readonly ref struct CandidateBindings
