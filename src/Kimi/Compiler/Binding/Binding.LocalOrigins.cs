@@ -85,10 +85,15 @@ public sealed partial class Binding
     // initializer's: one the initializer's Type matches, whose bound the declaration's one fit records (CheckTypeUse), and one that no
     // fit binds, bound only to itself or no longer reached by the declared Type (a projection base's slot that the projection's
     // normalization drops), which has no bound from the initializer (DECISIONS R4-M112 (c)). The declaration fixes their values
-    // (FixDeclaredRegions). `slot` is the local's next region slot (BindVariableCore).
+    // (FixDeclaredRegions). `slot` is the local's next region slot (BindVariableCore). The bounds that a fit within the initializer recorded on
+    // an omitted slot through its expected Type (an `if`'s branch or an enum Case's payload takes the local's Type as its expected one; a
+    // construction's clause and its call's solution, DECISIONS R7-M318), which no walk from the slot's region reaches, are handed to that
+    // region once every omitted slot has one, each end read as the declaration resolves it (ResolveOrigin, as a row's end is read at its
+    // use, DeclaredAtUse): a sibling slot such a bound names is that slot's region, never the omitted Origin, which no reader resolves.
     private BoundType InferLocalOrigins(BoundType declared, BoundType actual, VariableKoto owner, BindingScope scope, int slot)
     {
         OriginDeclaration? declaration = null;
+        var first = slot; // the first slot Bind gives a region
         if (declared.CarriesOrigin && actual.CarriesOrigin)
         {
             Match(declared, actual);
@@ -130,6 +135,7 @@ public sealed partial class Binding
         declaration.Forming.Scope = scope;
         declaration.Forming.State = 3;
         this.originStateVersion++;
+        this.HandOmittedBounds(declaration, owner, first, slot);
         var visitor = this.originRewriteVisitor ??= new(this);
         visitor.Declaration = declaration;
         visitor.Visit(owner.TypeKoto!);
@@ -161,9 +167,8 @@ public sealed partial class Binding
             }
         }
 
-        // An omitted slot's region, its row the slot's positions in the local's Type (RowOf), with the bounds that a fit within the
-        // initializer recorded on the slot (an `if`'s branch or an enum Case's payload takes the local's Type as its expected one), which no
-        // walk from the region reaches there; a slot matched again, or fixed by an equality (FixedRegion), keeps its region.
+        // An omitted slot's region, its row the slot's positions in the local's Type (RowOf), its bounds handed once every slot has one
+        // (above); a slot matched again, or fixed by an equality (FixedRegion), keeps its region.
         void Bind(BoundOrigin pending)
         {
             if (pending.Kind == OriginKind.Inference && !IsLocalRegion(pending))
@@ -171,15 +176,38 @@ public sealed partial class Binding
                 declaration ??= this.OriginDeclarationFor(owner);
                 if (!declaration.Forming.Replacements.TryGetValue(pending, out var previous) || !IsLocalRegion(previous))
                 {
-                    var region = this.LocalRegionSlot(owner, slot--, this.RowOf(declared, pending));
-                    declaration.Forming.Replacements[pending] = region;
+                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(owner, slot--, this.RowOf(declared, pending));
                     this.originStateVersion++;
-                    if (this.Region(pending) is { } record)
-                    {
-                        this.HandBounds(pending, record, region); // what the initializer bound the slot to through its expected Type
-                    }
                 }
             }
+        }
+    }
+
+    // InferLocalOrigins' hand-over, once every omitted slot of `declaration` has its region: an omitted slot that Bind gave a region (a
+    // slot of `owner` from `first` down to above `next`) and that has bounds of its own has each bound's end read as the declaration
+    // resolves it (ResolveOrigin), then hands them to that region (HandBounds); no reader asks an omitted Origin's own bounds after this.
+    private void HandOmittedBounds(OriginDeclaration declaration, VariableKoto owner, int first, int next)
+    {
+        foreach (var (pending, region) in declaration.Forming.Replacements)
+        {
+            if (!SlotRegion(region) || !ReferenceEquals(region.Binder, owner) || region.Slot > first || region.Slot <= next ||
+                this.Region(pending) is not { } record)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < record.Targets.Count + (record.MeetTargets?.Count ?? 0); i++)
+            {
+                var (targets, at) = i < record.Targets.Count ? (record.Targets, i) : (record.MeetTargets!, i - record.Targets.Count);
+                targets[at] = targets[at] with { Origin = this.ResolveOrigin(targets[at].Origin, declaration) };
+            }
+
+            for (var i = 0; i < record.Parents.Count; i++)
+            {
+                record.Parents[i] = record.Parents[i] with { Origin = this.ResolveOrigin(record.Parents[i].Origin, declaration) };
+            }
+
+            this.HandBounds(pending, record, region);
         }
     }
 

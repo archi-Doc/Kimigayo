@@ -624,6 +624,20 @@ public sealed partial class MirOriginsTest
     public void AVarRegionsLowerBoundsAreWhatItsRelationsLeadTo(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
+    // SPEC 15.3.6, 15.4.4 (DECISIONS R7-M318): a bound that an initializer records on an omitted slot of a local's annotation through its
+    // expected Type, a construction's clause and its call's solution, names a sibling omitted slot as that slot's region, as the clause's
+    // row reads it, so no omitted Origin of the annotation is left in a region's value: h's published result names no atom of h's
+    // annotation at `k(x)` (h-ann-v, an internal error before), t.b's upper bound is t.a, which `t.p = .Some(y)` bounds (n-set-b), s's two
+    // slots with no candidate stay two regions, so r holds no Loan of x (gen-ba-o-wk, SPEC 15.6.4), and t.b's one unproven operand is t.a's,
+    // one record (n-let-b). Lines count main last.
+    [Theory]
+    [InlineData("struct E {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc f(x: ref/i32) -> ref/i32 during x\n    let h = func [x] ()\n        var t: E{e} = E.init(p: .None, q: .None)\n        let z: ref/i32 during e.a = x\n        return t\n    let r = h()\n    let k = func [r] (z: ref/i32 during r.a) -> ref/i32 during r.b => z\n    return k(x)\n", "")]
+    [InlineData("struct D {a, b}\n    Self is Copy\n    origin a outlives b\n    public var p: Option<ref/i32 during a>\n    public var q: Option<ref/i32 during b>\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc f(y: ref/i32) -> Option<ref/i32 during y>\n    var t: D = D.init(p: .None, q: .Some(y))\n    let k = func [t] () -> Option<ref/i32 during y> => t.q\n    t.p = .Some(y)\n    return k()\n", "")]
+    [InlineData("struct S<T> {a, b}\n    origin b outlives a\n    public let p: Option<ref/T during a>\n    public let q: Option<ref/T during b>\n    public let f = func [] (z: ref/T during a) -> Option<ref/T during b> => .None\n    public init(p: Option<ref/T during a>, q: Option<ref/T during b>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S<i32> = S.init(.None, .None)\n    let r = (s.f)(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "")]
+    [InlineData("struct D {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\nfunc f(y: ref/i32) -> Option<ref/i32 during y>\n    let t: D = D.init(p: .None, q: .Some(y))\n    let k = func [t] () -> Option<ref/i32 during y> => t.q\n    return k()\n", "UnprovenOriginRelation_Kd 11:56")]
+    public void AnOmittedSlotsBoundNamesASiblingSlotAsItsRegion(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+
     // SPEC 15.3.6 (the owner's O-721), 8.1.2, 15.3.5, 8.15.2 (RS-F5a; DECISIONS R7-M<n>): a region's positions are those its Semantics
     // cases have (RegionRow): a pair layer's outer Origin is one only in its binder's borrow cases, none where the binder admits only
     // owners (q15-none-i), while a declared Type's slot is one in every case. The guards: positions that vary by case, read in each case's
