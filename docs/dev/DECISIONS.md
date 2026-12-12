@@ -31315,6 +31315,63 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Rejected: a value-read exception in ExpectedAdaptation (a second owner of one row); an unchanged transfer at an open slot (`Infer` needs the pattern's
     Semantics, so `refer(u@move)` at `ref/T` would be refused where `refer(mk(u))` is accepted).
 
+- **R7-M310 An inferred binding has the Type that its annotated twin has** (Front, 2026-12-12; PLAN G1995, class 1, a leak in plain safe code;
+  Major; commits 4e58f8f9b, 62c51f56f, 88930a01e and 11b757acd) SPEC 15.6.1, 15.3.3, 15.3.6, 15.4.4, 14.8.2, 7.7.2.
+  - **Rule.** Where a binding of a body takes a Type without a written one (an unannotated local, a Pattern binding, a `for` slot, a borrow
+    capture entry), the body states each relation that Type needs, its Types' clauses and its borrow layers' stored Origins, over the one walk
+    (`WellFormedPremises`, subject `InferredType`; `FormInferredType`). Nothing is stated that the value's own Type states. Otherwise: a
+    `let` region's value, or the capture's layer, whose shorter end takes no bound (a finite Origin, a raw Borrow) is narrowed to the meet with
+    the longer end, the candidate of the twin's region; a `var`'s region and a fixed end get a row. A relation is held by the value or stated by
+    a row, never both. The narrowing ends after at most n rounds for n related slots, as a value only gains operands.
+  - **Reason.** A Closure body that carries a binding and a callee that takes one assume its Type well formed; only an annotation's occurrences
+    stated it (R7-O2 A4-L), so own -> t.a -> t.b -> `x` had no middle edge and a function returned a reference to its own local.
+    A finite Origin is only a source of A5's chains, so a row that ends there is read by nobody; and over a contravariant Type it bounded the
+    source's own slot from below and took its value away (rs-f8/bor-v): hence the meet.
+  - **The raw Borrow** (`let t = (*p)@ref`) is stated here because its formation states no relation (15.6.5, 5.2.2), until a raw Borrow is a region
+    with a source (RegionSolution).
+  - **An annotation keeps its own rows** (R7-O2 A4-L stands): its records belong to its written occurrences, and a layer keeps its rows when the
+    annotation as a whole fails (23.1.2).
+  - **Rejected:** rows in `LocalBorrowType` for `var` alone; rows at the Closure's captures alone (a callee needs none); rows at each borrow
+    expression (about 30 producers); rows for every end (a finite end takes none); the annotation's whole path for each inferred `let`
+    (`FixDeclaredRegions` reads a written declaration, and its cycle pass is on a hot path); a second bound on the region alone, unread.
+    A `let` whose value is a region of a `var` keeps that region (`var v = h`, `let r = v`): the row repeats v's own, and nothing narrows.
+  - **Moves** (1,105 programs of `g1995`, `g1988`, `g1982`, `rs-f8` against dev e0b8753bb's units; 704 generated, every relation kind x binding
+    form x use, each ill and valid, with the annotated twin; library, census, milestones unchanged).
+    - Newly rejected, each invalid: k-var, k-eq, k-lay, k-patvar, k-forvar, k-vtup, k-vararr, k-vvar, jn-var, nl-var, rel-none, r-clo, tw-var,
+      tl-var, patvar, vsafe, vtwo, G1988's wrw, pk-store, a-assign, j-dvar (the relation's record at the chain's end); b-ref, b-refvar,
+      b-refself, b-fn, un-let, pm-let, fr-let, fr-var, cr-thru, cr-nest, t-opt (`ComparisonLoanConflict_Kd` at own's end); the raw
+      Borrow's r2-refclo, r-raw, r-rawvar, r2-copy, r2-vcopy, r2-index, r2-match, r2-matchplace, r2-uniq, raw-z.
+      And with no Closure and no borrow of a local (M's consent, z2-ret-i and its kin): a `var` whose longer slot is filled from an input that is
+      not known to outlive the Origin its shorter slot is read at: `var c = Cfg.init(key: q)`, `c.cache = .Some(p)`, `return c.key` (Cfg's
+      `origin ns outlives ky`): `UnprovenOriginRelation_Kd`, as its annotated twin; repairs: `origin p outlives q`, or no read of `c.key` at q.
+    - Newly accepted, each valid: v-finlayvar-b, v-finlaylet-b (two holders of one view, one of them annotated).
+    - Newly refused, sound: the known class below (n-var, n-set, n-init `Unsupported_Kd`; m-invoy `UnprovenOriginRelation_Kd`); and h1-var-v, owed
+      to PLAN G966: `Rel.init(v: u@follow@ref, w: b1)` of a raw view `u` and a `var` `b1` gives b1's region itself as the result's `b`, where
+      15.6.4 step 3 makes it the meet with `a`, so the row bounds b1's region. Without a raw Borrow dev rejects the construction itself.
+    - Records added to programs rejected before (Q13): the relation's own, hidden before, beside PLAN G2002's false record (var-i, tup-i, arr-i,
+      vareq-i, forvar-i, patvar-i, caplocal-i, varnone-i, b01, b03, b04, b08, b09, b10, b13 to b17, a-exch-i), b-refpar-i, rr-let-i, r2-param-i;
+      a second operand at the same expression (l-letname, l-fieldname, m-onem, v-finlay, v-finmeet, v-finmeeto, v-finmeetvar, v-finmeetovar,
+      v-mm-lv0). u-var-i, u-tup-i: the Loan conflict becomes the relation's record, as in the annotated twin; n-ref-a: to the limit.
+    - The suite's two changed expectations: UseSiteFit's n1var (invalid) has r1's own relation as a fourth record; an Origin problem's row index
+      is one higher where a `let` region has the meet as a second bound (`AnOriginProblemCarriesItsLastEdgeAndAnchor`).
+    - Kept by the meet: rs-f8's bor-v and f8-con-b, which a row at the Borrow's own Origin lost; by the plain region of a `var`: RS-F3's
+      letlayer-inf and letmeet-inf.
+  - **Known class 1** (F's rulings 2 and 4, M's consent; K told): sound, accepted before; an error by the letter of 15.3.6 and 15.6.5 but for n-set,
+    which is valid and not supported yet (its annotated twin is accepted): a `var` with an open slot beside a fixed one, carried by a Closure (a capture, also through a `let` that reads the `var`, or of one Field of it) whose body
+    meets the slot with the fixed Origin: a written result (n-var, m-invoy; n-init, whose constructor leaves the slot open itself; n-set, whose
+    slot is filled after), an annotated local, a store, an argument beside an invariant one (z1-field-v). Where the slot's bound is the
+    initializer call's region it is the nested-body limit (`Unsupported_Kd`), else `UnprovenOriginRelation_Kd`. Repair: build the value in a
+    `let` (an omitted result helps the result's form alone). Restored by RegionSolution, where a Closure reads a region bounded later.
+  - **Known class 2** (the implementation review; K told): valid by 15.3.6's equality of an invariant slot, accepted before, and
+    `UnprovenOriginRelation_Kd` now, as its annotated twin on dev: a `let` whose shorter slot is invariant and holds a finite Origin, captured
+    and compared with that Origin in the Closure (`let m = tag(n@ref)`, `let t = I.init(p: .Some(y), m: m)`, `func [t, m] () -> i32 =>
+    same(t.m, m)`; jnv-clo-fix, -open, -var). Not exempted: the same narrowing closes ivl-open, a leak over the same Type. Repair: compare in the
+    body. Restored by RegionSolution (the slot's equality with a region of its source).
+  - **Left, pre-existing (PLAN G2021):** an owned item of a `let` Pattern binding or `for` slot whose clause ends at a finite Origin
+    (`match Option.Some(D.init(p: .None, q: n@ref))`, `.Some(let t)`; fclause-patlet, fclause-forlet): the binding has no slot of its own to narrow
+    (`InfersStoredType` is true of a variable or a mutable declaration alone). A borrow layer that is not the item's own outermost one too
+    (`.Some(let r)` of `(t@ref, 1)`, `for r in [(t@ref, 1)]`; nest-pat, nest-for).
+
 - **R7-M317 A Closure carries a region in the Semantics cases that name it** (Middle, 2026-12-12; RS-F6, Q-1189, D-1834; PLAN G1951, class
   1; `artifacts/units/rs-f6/`) SPEC 15.6.5, 8.15.2. SPEC 15.6.5 reads an enclosing region in a Closure body as its candidate where "an
   environment binding's Type carries" it, and 8.15.2 gives each case its own complete Types. One set for every case accepted 25 known
