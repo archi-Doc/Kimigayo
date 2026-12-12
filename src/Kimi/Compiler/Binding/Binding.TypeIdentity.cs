@@ -110,12 +110,15 @@ public sealed partial class Binding
     private IdentityClasses? identityExtended; // R7-C2c2 c2-2: ExtendedClassesOf's one request-local table
 
     // The scaling rows' measures: the nodes the identity classes added in this compilation, ClassKey's steps, the class members
-    // its Representative scanned and the pairs Same compared, and the kept readings ReadingOf's key scan compared.
+    // its Representative scanned and the pairs Same compared, the kept readings ReadingOf's key scan compared, and the supplied
+    // premises AddSuppliedPremises read.
     internal int IdentityClassWork { get; private set; }
 
     internal long IdentityKeyWork { get; private set; }
 
     internal long IdentityReadingWork { get; private set; }
+
+    internal long IdentitySupplyWork { get; private set; }
 
     // A row of an identity table (ClassesOver; SPEC 8.2.3's grounds): the identity premise `Fact` and its Source, which its availability
     // is read by. A fact of a view's chain names its environment (Environment: read there, as every premise is, AvailableConstraintFact);
@@ -988,6 +991,7 @@ public sealed partial class Binding
         }
 
         var whole = i == this.suppliedPremises.Count;
+        this.IdentitySupplyWork += i;
         this.suppliedPremises.Clear();
         this.suppliedMet.Clear();
         return whole;
