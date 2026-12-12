@@ -105,7 +105,7 @@ public sealed partial class Binding
     private readonly List<BoundType> identityParts = new(); // CloseAsked's parts of X, a stack of ranges
     private readonly List<BoundType?> identitySides = new(); // OwnClasses' X, the own premises' sides, a stack of ranges
     private readonly List<BoundType> omitMembers = new(); // ClassOmits' members, a stack of ranges
-    private readonly List<BoundConstraint> suppliedPremises = new(); // AddSuppliedPremises' worklist, the Contract premises in the order met
+    private readonly List<BoundConstraint> suppliedPremises = new(); // AddSuppliedPremises' worklist, the Contract premises in the order met (call scratch emptied before it returns: PLAN G949 S1-e)
     private readonly HashSet<BoundConstraint> suppliedMet = new(ReferenceEqualityComparer.Instance); // the same, each once
     private IdentityClasses? identityExtended; // R7-C2c2 c2-2: ExtendedClassesOf's one request-local table
 
@@ -922,8 +922,6 @@ public sealed partial class Binding
     // OriginsAsideBudget. Each supply's Completion is the table's.
     private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into)
     {
-        this.suppliedPremises.Clear();
-        this.suppliedMet.Clear();
         for (var current = scope; current is not null; current = current.Parent)
         {
             if (current.Constraints is not { } environment)
@@ -940,13 +938,9 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < this.suppliedPremises.Count; i++)
+        var i = 0;
+        for (; i < this.suppliedPremises.Count && into.Nodes + i <= OriginsAsideBudget; i++)
         {
-            if (into.Nodes + i > OriginsAsideBudget)
-            {
-                return false;
-            }
-
             if (this.suppliedPremises[i] is not { Subject: { } holder, Contract: { Contract: { } shape } contract })
             {
                 continue;
@@ -993,7 +987,10 @@ public sealed partial class Binding
             into.Read(supply.Completion);
         }
 
-        return true;
+        var whole = i == this.suppliedPremises.Count;
+        this.suppliedPremises.Clear();
+        this.suppliedMet.Clear();
+        return whole;
 
         // The nearest projection of `type`'s associated Type on its own subject's chain, else none.
         static BoundType? EarlierOnChain(BoundType type)

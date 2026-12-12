@@ -25,7 +25,7 @@ public sealed partial class Binding
     private readonly Dictionary<(BoundType Type, RetentionKind Kind), int> retentionHiddenSeen = new(); // HiddenKind's walk, per input: Enters' depths.
     private readonly HashSet<(BoundType Type, PairCase[] Cases)> retentionCarried = new(); // MayCarry's walk, per query: the Types met, each with its view's cases (by reference).
     private readonly List<BoundType> retentionPremiseForms = new(); // FormRun's forms of one Type, emptied before it returns.
-    private readonly HashSet<BoundType> retentionFormed = new(ReferenceEqualityComparer.Instance); // InForm's walk, per call.
+    private readonly HashSet<BoundType> retentionFormed = new(ReferenceEqualityComparer.Instance); // InForm's walk, call scratch emptied before it returns (PLAN G949 S1-e).
     private readonly List<BoundType> retentionArguments = new(); // The contract's instantiated inputs (Filled), per computation.
     private readonly Dictionary<(BoundType Position, int Input, bool Own), Fill> retentionFills = new(); // Filled's answers, per computation.
     private readonly HashSet<(HoldAt At, HeldIn In, int Storage)> retentionMet = new();
@@ -635,8 +635,9 @@ public sealed partial class Binding
     // (retentionFormed); past StorageBound Types it may (SPEC 15.6.4: an unproven absence of retention never permits access).
     private bool InForm(BoundType part, BoundType whole, BindingScope premises, RetentionView view)
     {
+        var found = Walk(whole);
         this.retentionFormed.Clear();
-        return Walk(whole);
+        return found;
 
         bool Walk(BoundType type)
         {
