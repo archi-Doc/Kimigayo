@@ -22539,9 +22539,8 @@ Closure row of `MirCases.Branch`).
     R7-M167), which MIR's `TargetIndex(Koto plan, Koto node)` reads for a jump and a try's plan Target alike.
   - The failure path is checked where a written `return .None` / `return .Err(e)` at the try's position is: at binding, against the
     target's fixed result or its result context's Target (`ResultTypeOf`, the JumpKoto binding's lines); resting on a failed written
-    result it records nothing (`RestsOnSupplier`, BindExpected's test); in an anonymous function whose result is still inferred it has
-    no expected Type and fails (a written return there waits for the decided result, R7-M221; a try's failure value has no node to
-    wait with: open row G1761).
+    result it records nothing (`RestsOnSupplier`, BindExpected's test); in an anonymous function whose result is still inferred it
+    waits for the decided result, as a written return there does (R7-M221; superseded in part by R7-M297).
   - Records, each one check of the plan at the try's span (SPEC 17.3; rule W): the operand, InvalidTry_Kd (the try fails); a missing
     or restricted target, the lint walk's InvalidJumpTarget_Kd as a written `return` there; the target's Type, InvalidTryReturn_Kd;
     the error's fit, the ordinary TypeMismatch_Kd; the payload, the use's fit at the try, TryPayloadMismatch_Kd. The failure path's
@@ -22583,8 +22582,7 @@ Closure row of `MirCases.Branch`).
     the erasure's recorders (a mode steering five functions); telling the error's erasure from the value's by Type (keyed by the
     plan's Value: a try whose value and error are one Type was refused, a valid program dev accepts; B's ruling on A3's limit); an
     obligation field naming the failure path (a new representation); checking the failure path after the Closure's
-    result is decided through a pooled ResultContext row (a node-less waiting source needs a representation of its own: open row
-    G1761); checking the error's fit by subtyping alone (a valid erased error rejected) or by the erasure's
+    result is decided through a pooled ResultContext row (a node-less waiting source needs a representation of its own; superseded by R7-M297: it is no source); checking the error's fit by subtyping alone (a valid erased error rejected) or by the erasure's
     structural probe (an environment never judged); a copy of Result's input route for the try; for the slot's problem, a mark that
     makes Condition skip beside problems (a mode), Condition taking a free check condition (a shared rule changed for every program),
     or the beside rows under a requirement of their own (a vocabulary entry).
@@ -31148,6 +31146,22 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     outside the probe, R7-M260) is gone; and the texts that still name the old rule: the contracts and comments of JoinFormation.cs (the
     component's header, `PublishAwaiting`, `Awaiting`), ResultPropagation.cs (header), ArgumentKinds.cs (`JudgedByDecider`) and
     ApplicabilityChainRegressionTest.ArgumentSources.cs (u2-ftw5's comment). R7-M189's removal condition stays for sites 2 and 3.
+
+- **R7-M297 A `try`'s failure return in an anonymous function that infers its result is checked at the decided result (R7-I2 g-1; PLAN
+  G1761)** (Back, 2026-12-12; Q-1171, D-1812; F's Q-g1 of 12-12 08:46; `artifacts/units/r7-i2g/design-g.md` §2, `impl-g1/`) SPEC 17.3, 14.9.2,
+  23.1.2.
+  - **Rule.** The failure return supplies no result candidate (17.3 Inference). While its anonymous function still infers the result, the
+    `try` is listed at that function's result context (`ResultContext.FailureReturns`, Join formation's fourth fact). Once the body has
+    decided a Type, each listed `try` is checked against it in the body's frame (`CheckFailureReturns`), as the written `return .None` /
+    `return .Err(error)` there is. Where the body decides no Type, the failure return rests on that failure and records nothing.
+  - A function whose written result failed rests its tries whatever Type its body forms: that test now comes first, for every function.
+  - **Supersedes in part** R7-M227: "in an anonymous function whose result is still inferred it has no expected Type and fails", and its
+    rejection of checking the failure path after the decision. Its reason, that a `try`'s failure value has no node to wait with, no longer
+    holds: the `try` is no source, so nothing has to wait with it; its target's context lists it.
+  - **Rejected:** the failure return as an entry of `Sources` (it supplies no candidate, and every reader of `Sources` would need an
+    exception); a second walk of the body for tries after the decision.
+  - **Until R7-I2 g-3:** where the survey reads an early step-2 Type (`pk(func (q: bool) => try mo())`, t9), the `try` is still judged at it; g-3
+    deletes that Type.
 
 - **R7-M299 A covariant Origin of an inferred result is one for every Semantics case (the owner's O-726 (A); PLAN G1923, G1801 (6))** (the owner with the Middle;
   2026-12-12; SPEC 15.8.2; D-1814; no code)

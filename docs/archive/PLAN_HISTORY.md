@@ -387,6 +387,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
   are now read per case, and a judgment that holds only by a limited case records the located `Unsupported_Kd` at the region's binder
   (O-678 (A)'s narrowings named in STATUS). Closed by `77adb6296`.
 - **G1632 (Back):** a labeled `do`, `loop`, `if` or `match` as a call argument with an anonymous-function source is accepted, as is a taken join beside a reference at a value position (`kf(if c => (func (k) => k, y) else => stop())`) or beside a call that a default step bound; the cause was the join's decision as a root after the call's take, not the `do`; closed by R7-M296 (Q-1170, D-1811).
+- **G1761 (Back):** a `try` in an anonymous function that infers its result is checked against the decided result, as the written `return .None` / `return .Err(error)` there is: `let f = func ()` with `let x = try getOpt()` and `return Option.Some(x)` is accepted; closed by R7-M297 (Q-1171, D-1812).
 
 ## Retired audit records
 
