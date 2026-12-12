@@ -24,6 +24,10 @@ public sealed partial class MirBorrowsTest
 
     private const string See = "func see(p: ref/i32) => ()\n";
 
+    // A generic body that keeps an Owned value in a Function value erased to `() -> i32` (SPEC 15.2.3, 7.7.4): the raw anchor rows (PLAN G1997).
+    private const string Keep = "func keep<T>(x: T, rd: (T) -> i32) -> () -> i32\n    T is Owned\n    T is Copy\n    return func [x, rd@move] () => rd(x)\n" +
+        "func rd(r: ref/i32) -> i32 => r@follow\n";
+
     // `need` and a Type whose slot s is contravariant (a stored Function Type's input, SPEC 15.3.5): the reading-cycle rows (LR-cyc).
     private const string NeedSlot = "func need<T>(t: T) -> ()\n    T is Owned\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n" +
         "    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
@@ -250,7 +254,9 @@ public sealed partial class MirBorrowsTest
     // SPEC 10.1, 8.3.3, 15.2.3, 15.3.6 (DECISIONS: G572 U2a): an Unknown at step 5 is an obligation judged after every body is bound, when a
     // local region's bounds are complete, so `T is Owned` over a region whose bounds are all `static` holds: a bound over a Closure's result
     // (s1), a constructor's bound (s4), a local (g4), beside a waiting Closure argument (w1) and through a method (w1m). The rows left
-    // AConstraintOverAnEnclosingRegionIsARecordedLimit (s1, s4), valid by SPEC 15.2.3 (Q13: a valid program rejected before).
+    // AConstraintOverAnEnclosingRegionIsARecordedLimit (s1, s4), valid by SPEC 15.2.3 (Q13: a valid program rejected before). A raw shared
+    // borrow's anchor in its own body is read as its sources once the body is bound (SPEC 15.6.5; PLAN G1997): `static` ones (own-v, a later
+    // one in ownlate-v, a constructor's in ownbox-v, a generic body's keep in a1-v), or none (ownone-v).
     [Theory]
     [InlineData("func need<T>(x: T)\n    T is Owned\nfunc f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    need(c())\n" + Main)]
     [InlineData(See + "struct Box<T>\n    public var v: T\n    public init(v: T)\n        T is Owned\n        self.v = v@move\nfunc f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let b = Box.init(c())\n    see(b.v)\n" + Main)]
@@ -261,11 +267,19 @@ public sealed partial class MirBorrowsTest
     [InlineData(NeedSlot + "func t(p: ref/i32 during static)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let g: ref/i32 during static = z\n    a = z\n    need(z)\n" + Main)] // b1-static-v: V (SPEC 15.3.6): a is no proven lower bound of x.s, `static` outlives every Origin, so x.s = static
     [InlineData(NeedSlot + "func t(p: ref/i32 during static)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = a\n    a = z\n    need(z)\n" + Main)] // l8-keep-static: V (SPEC 15.3.6): a and x.s are one outlives variable, solved as invariant, its covariant candidate `static`
     [InlineData(NeedSlot + "func t(p: ref/i32 during static)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    var k: Option<C{y}> = .None\n    let z: ref/i32 during x.s = a\n    let w: ref/i32 during y.s = z\n    a = w\n    need(z)\n" + Main)] // l9: V (SPEC 15.3.6): a, x.s and y.s are one outlives variable whose covariant candidate is `static`
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, p: raw/i32)\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        need(m)\n" + Main)]
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, p: raw/i32)\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        var k: ref/i32 during u = u@follow@ref\n        var i = 0\n        while i < 2\n            need(k)\n            k = x\n            i += 1\n" + Main)]
+    [InlineData("struct OwnBox<T>\n    T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\nfunc f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref/i32 during t\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        let r = OwnBox.init(m)\n        return t\n" + Main)]
+    [InlineData(Keep + "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    origin x outlives static\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        return keep(m, rd)\n" + Main)]
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        need(u)\n" + Main)]
     public void AStaticOnlyRegionIsOwnedOnceEveryBodyIsBound(string source) => MirTargetSide.Check(source);
 
     // SPEC 10.1, 15.2.3: the invalid twins, a later local source, so the region is not `static` and the obligation fails at the call (h5, and
     // w1n beside a waiting argument), and a raw Borrow's anchor carried into a Closure through a pointer that states no Origin, a fixed
-    // Origin with no premise there (SPEC 15:914; PLAN G1526 P2a so1).
+    // Origin with no premise there (SPEC 15:914; PLAN G1526 P2a so1). In its own body a raw shared borrow's anchor is an inner node read as
+    // its sources once the body is bound (SPEC 15.6.5; PLAN G1997), x here: own-i, a later source (ownlate-i), a constructor (ownbox-i), and a
+    // generic body that keeps the reference past its source's end, returned (a1), in a `var` outside the block (a2) or in a container (a3):
+    // each read ended storage natively before (g1997/atk2).
     [Theory]
     [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc t(x: ref/i32 during static)\n    var a: i32 = 1\n    var s = x\n    need(s)\n    s = a@ref\n    see(s)\n" + See + Main, "need(s)")]
     [InlineData("func apply<T>(t: T, f: (T) -> ()) -> ()\n    T is Owned\n    return\nfunc t(x: ref/i32 during static)\n    var a: i32 = 1\n    var s = x\n    apply(s, func (v) => ())\n    s = a@ref\n    see(s)\n" + See + Main, "apply(s, func (v) => ())")]
@@ -276,6 +290,12 @@ public sealed partial class MirBorrowsTest
     [InlineData(NeedSlot + "func f(p: ref/i32)\n    var h: Option<C{x}> = .None\n    var k: Option<C{y}> = .None\n    let z: ref/i32 during x.s = p\n    let w: ref/i32 during y.s = z\n    let u: ref/i32 during x.s = w\n    need(z)\n" + Main, "need(z)")] // l7-keep: I (SPEC 15.3.6): x.s and y.s are one contravariant variable with no lower bound outside it, so it has no candidate
     [InlineData(NeedSlot + "func t(p: ref/i32 during static, q: ref/i32)\n    origin q outlives static\n    var h: Option<C{x}> = .None\n    var k: Option<C{y}> = .None\n    let z: ref/i32 during x.s = p\n    let l: ref/i32 = z\n    let w: ref/i32 during y.s = z\n    let g: ref/i32 during q = w\n    var b: ref/i32 = l\n    b = w\n    need(z)\n" + See + Main, "need(z)")] // q13-exit: I (SPEC 15.3.6): {x.s, y.s, b} is a reading cycle, so y.s is no proven lower bound of x.s, which has no candidate
     [InlineData(NeedSlot + "func t(p: ref/i32 during static)\n    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    var k: Option<C{y}> = .None\n    let w: ref/i32 during y.s = p\n    let z: ref/i32 during x.s = a\n    let v: ref/i32 during x.s = w\n    a = z\n    need(a)\n" + Main, "need(a)")] // r3b1: I (SPEC 15.3.6): {a, x.s} and {y.s} are a reading cycle, so x.s is no proven lower bound of y.s and a = (static and y.s) is not `static`
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        need(m)\n" + Main, "need(m)")]
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        var k: ref/i32 during u = u@follow@ref\n        var i = 0\n        while i < 2\n            need(k)\n            k = x\n            i += 1\n" + Main, "need(k)")]
+    [InlineData("struct OwnBox<T>\n    T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\nfunc f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref/i32 during t\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        let r = OwnBox.init(m)\n        return t\n" + Main, "OwnBox.init(m)")]
+    [InlineData(Keep + "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        return keep(m, rd)\nfunc make(p: raw/i32) -> () -> i32\n    let own: i32 = 41\n    return f(own@ref, p)\n" + Main, "keep(m, rd)")]
+    [InlineData("func put<T>(slot: uniq/(() -> i32), x: T, rd: (T) -> i32)\n    T is Owned\n    T is Copy\n    slot@follow = func [x, rd@move] () => rd(x)\nfunc zero() -> i32 => 0\nfunc rd(r: ref/i32) -> i32 => r@follow\nfunc f(x: ref/i32, p: raw/i32) -> () -> i32\n    var out: () -> i32 = zero\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        put(out@uniq, m, rd)\n    return out@move\n" + Main, "put(out@uniq, m, rd)")]
+    [InlineData("func keepIn<T>(xs: uniq/Array<() -> i32>, x: T, rd: (T) -> i32)\n    T is Owned\n    T is Copy\n    xs.append(func [x, rd@move] () => rd(x))\nfunc rd(r: ref/i32) -> i32 => r@follow\nfunc f(xs: uniq/Array<() -> i32>, x: ref/i32, p: raw/i32)\n    unsafe\n        let u = (*p)@ref\n        let m: ref/i32 during u = x\n        keepIn(xs, m, rd)\n" + Main, "keepIn(xs, m, rd)")]
     public void AnOwnedRegionWithALaterSourceIsUnproven(string source, string context)
         => MirTargetSide.Check(source, (DiagnosticCode.UnprovenConstraint_Kd, MirTargetSide.At(context, null)));
 
