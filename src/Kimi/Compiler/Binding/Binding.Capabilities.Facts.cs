@@ -58,7 +58,9 @@ public sealed partial class Binding
     // SPEC 15.2.3, 8.15.2: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static` in each borrow pattern of the
     // judgment's cases, from that pattern's premises (its borrows are the proof's condition, 15.6.5), each region the judgment's body reads
     // as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound, one fixed at its call,
-    // a region the body carries; R7-O2 A1+A2), a region a nested signature names staying the region (SPEC 15.3.4); every pattern is read, so the deferral
+    // a region the body carries; R7-O2 A1+A2), and each raw anchor the body formed as the meet of its sources, itself among them
+    // (AnchorSources; 15.6.5: an inner node of the body's chains, PLAN G1997), which has no answer until the body is bound (AnchorWaits),
+    // a region a nested signature names staying the region (SPEC 15.3.4); every pattern is read, so the deferral
     // fact is ORed over them, and proven until one fails. The judgment varies by case only through a region whose candidate the read takes
     // (LocalRegions.CaseRegion): its cases are that region's declaring definition's (VaryingBinders), and an Origin whose read is one Origin
     // in every case (a parameter's, `static`, a Type's or a signature's, a published value) has the one case-free judgment, under condition
@@ -109,6 +111,12 @@ public sealed partial class Binding
                 this.limitedRead = null;
                 var read = this.ValueIn(resolved!, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
                 limit ??= this.limitedRead; // RS-F1b: a limited pattern is not judged; it is the limit where every other pattern holds
+                if (this.AnchorWaits(read, body))
+                {
+                    (this.readsUnboundedRegion, proven) = (true, false);
+                }
+
+                read = this.AnchorSources(read, body);
                 if (proven && this.limitedRead is null && !leaf.Holds(read, BoundOrigin.Static, borrows))
                 {
                     proven = this.HoldsResting(read, BoundOrigin.Static, borrows, leaf);
@@ -308,6 +316,21 @@ public sealed partial class Binding
 
     // An Owned query's subject rest (ProveOwned): the work that judged it (none when no work did) and its scope.
     private readonly record struct OwnedRest(CapabilityWork? Work, BindingScope Scope);
+
+    // SPEC 15.6.5, 15.3.6 (PLAN G1997): whether `origin` is or meets a raw anchor `body` formed while that body is being bound
+    // (RegionBounded): a later line can still put a source above it, so StaticOrigin's read of it has no answer yet, as a `var` region's.
+    private bool AnchorWaits(BoundOrigin origin, ExecutableBody body)
+    {
+        for (var i = 0; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
+        {
+            if (this.AnchorWaits(origin.Operands[i], body))
+            {
+                return true;
+            }
+        }
+
+        return origin.Kind == OriginKind.Anchor && FormedIn(origin, body) && !this.RegionBounded(origin);
+    }
 
     // StaticOrigin's leaf of HoldsResting: one conjunct's proof against `static` in the judgment's body, or its solved open region.
     private readonly struct StaticLeaf(Binding binding, Koto use, ExecutableBody body, Koto? function) : IOriginConjunct
