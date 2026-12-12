@@ -108,6 +108,22 @@ public class OriginPremiseClosureTest
         Assert.False(entails[2, 1]);
     }
 
+    // SPEC 5.2.2, 15.2.3, 15.6.5 (PLAN G1968): an exclusive raw borrow's anchor outlives every Origin but `static` and one the premises put
+    // there, a meet only where each operand is there; a meet with it outlives what its other operands outlive elsewhere.
+    [Fact]
+    public void AnExclusiveAnchorOutlivesEveryTargetNotAtStatic()
+    {
+        var anchor = new BoundOrigin(OriginKind.Anchor, slot: BoundOrigin.ExclusiveAnchorSlot, name: "anchor");
+        var (x, y, z) = (Atom("x"), Atom("y"), Atom("z"));
+        var universe = new[] { anchor, x, y, z, BoundOrigin.Static, Meet(anchor, x), Meet(x, y), Meet(x, z) };
+        List<(int Longer, int Shorter)> premises = [(1, 4), (3, 1)]; // x outlives static, and z outlives x.
+        var entails = Entailments(universe, premises);
+        Assert.Equal([true, false, true, false, false, true, true, false], Enumerable.Range(0, universe.Length).Select(i => entails[0, i]));
+        Assert.Equal((true, true), (entails[5, 2], entails[5, 6]));
+        Assert.False(entails[5, 1]);
+        AssertMatchesOracle(new OriginPremiseClosure(), universe, premises);
+    }
+
     // SPEC 15.3.6: adding a premise never removes an entailment.
     [Fact]
     public void AddingAPremiseIsMonotone()
@@ -330,65 +346,73 @@ public class OriginPremiseClosureTest
     }
 
     // SPEC 15.3.6, written from the rules alone: the least relation over the universe closed under reflexivity, the maximality
-    // of static and anchors, `operand >= meet`, `meet >= x` when every operand outlives x, the premises and transitivity.
+    // of static and anchors, `operand >= meet`, `meet >= x` when every operand outlives x, the premises and transitivity; then, read after
+    // that fixed point, an exclusive anchor outlives what is not at static, and the relation is closed again.
     private static bool[,] Oracle(BoundOrigin[] universe, List<(int Longer, int Shorter)> premises)
     {
         var n = universe.Length;
         var r = new bool[n, n];
-        var changed = true;
-        while (changed)
+        var atStatic = Array.IndexOf(universe, BoundOrigin.Static);
+        Close(static (_, _) => false);
+        var barred = Enumerable.Range(0, n).Select(y => atStatic >= 0 && r[y, atStatic]).ToArray();
+        Close((x, y) => universe[x].Exclusive && !barred[y]);
+        return r;
+
+        void Close(Func<int, int, bool> exclusive)
         {
-            changed = false;
-            for (var x = 0; x < n; x++)
+            var changed = true;
+            while (changed)
             {
-                Set(x, x);
-                for (var y = 0; y < n; y++)
+                changed = false;
+                for (var x = 0; x < n; x++)
                 {
-                    if (universe[x].Kind is OriginKind.Static or OriginKind.Anchor)
+                    Set(x, x);
+                    for (var y = 0; y < n; y++)
                     {
-                        Set(x, y);
-                    }
-
-                    if (universe[x].Kind == OriginKind.Intersection && universe[x].Operands.All(o => r[Array.IndexOf(universe, o), y]))
-                    {
-                        Set(x, y);
-                    }
-                }
-
-                foreach (var operand in universe[x].Operands)
-                {
-                    Set(Array.IndexOf(universe, operand), x);
-                }
-            }
-
-            foreach (var (longer, shorter) in premises)
-            {
-                Set(longer, shorter);
-            }
-
-            for (var i = 0; i < n; i++)
-            {
-                for (var j = 0; j < n; j++)
-                {
-                    for (var k = 0; r[i, j] && k < n; k++)
-                    {
-                        if (r[j, k])
+                        if (universe[x].Kind == OriginKind.Static || universe[x] is { Kind: OriginKind.Anchor, Exclusive: false } || exclusive(x, y))
                         {
-                            Set(i, k);
+                            Set(x, y);
+                        }
+
+                        if (universe[x].Kind == OriginKind.Intersection && universe[x].Operands.All(o => r[Array.IndexOf(universe, o), y]))
+                        {
+                            Set(x, y);
+                        }
+                    }
+
+                    foreach (var operand in universe[x].Operands)
+                    {
+                        Set(Array.IndexOf(universe, operand), x);
+                    }
+                }
+
+                foreach (var (longer, shorter) in premises)
+                {
+                    Set(longer, shorter);
+                }
+
+                for (var i = 0; i < n; i++)
+                {
+                    for (var j = 0; j < n; j++)
+                    {
+                        for (var k = 0; r[i, j] && k < n; k++)
+                        {
+                            if (r[j, k])
+                            {
+                                Set(i, k);
+                            }
                         }
                     }
                 }
             }
-        }
 
-        return r;
-
-        void Set(int longer, int shorter)
-        {
-            if (!r[longer, shorter])
+            void Set(int longer, int shorter)
             {
-                r[longer, shorter] = true;
-                changed = true;
+                if (!r[longer, shorter])
+                {
+                    r[longer, shorter] = true;
+                    changed = true;
+                }
             }
         }
     }

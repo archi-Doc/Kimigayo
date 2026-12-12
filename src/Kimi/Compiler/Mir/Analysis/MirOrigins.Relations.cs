@@ -29,7 +29,8 @@ internal enum MirRelation : byte
 //   fixed-fixed oracle (TyCtxt.UniversalRelations, the layer's for the layer's part) under the class's borrow binders.
 // - Outputs: a MirRelation: Holds where the relation, added as an edge, adds no relation the body could not satisfy for every value of
 //   its Fixed Origins: each Fixed node at or above the longer end (stopping at Fixed nodes) outlives, by the oracle, each Fixed node at or
-//   below the shorter end, and no Finite node above the longer end meets a Fixed one below the shorter end (SPEC 15.6.5); Fails otherwise;
+//   below the shorter end, and no Finite node above the longer end meets a Fixed one below the shorter end (SPEC 15.6.5), an exclusive
+//   raw borrow's one at `static` in every view of the class (BelowAtStatic); Fails otherwise;
 //   Rests where it reads a recorded failure directly (SPEC 23.1.2): an end that is a Dependent atom (Binding's record), or the class's
 //   meet law over the storage limit (D20), whose one OwnershipStorageLimit_Kd Judge recorded at the body first (JudgeClass forms the same
 //   edges and stops the classes there). A pair the oracle derives only by a limited case holds, as Derives reads it, its located limit
@@ -106,12 +107,17 @@ internal sealed partial class MirOrigins
         this.Bounds(to, this.queryOutStart, this.queryOut, this.queryHeads, this.below);
         var part = this.slice.InLayer(from) || this.slice.InLayer(to) ? this.slice.Layer : this.key;
         using var oracle = this.below.Count == 0 ? null : types.UniversalRelations(part);
+        if (this.BelowAtStatic(oracle, this.classes[c].Views))
+        {
+            return MirRelation.Fails;
+        }
+
         foreach (var lower in this.below)
         {
             oracle!.Close(atoms[lower].Atom, this.classes[c].Borrows);
             foreach (var upper in this.above)
             {
-                if (upper != lower && (atoms[upper].Kind != OriginAtomKind.Fixed || !oracle.Outlives(atoms[upper].Atom)))
+                if (upper != lower && !this.ExclusiveRaw(upper) && (atoms[upper].Kind != OriginAtomKind.Fixed || !oracle.Outlives(atoms[upper].Atom)))
                 {
                     return MirRelation.Fails;
                 }
@@ -131,6 +137,41 @@ internal sealed partial class MirOrigins
         }
 
         return MirRelation.Holds;
+    }
+
+    // An exclusive raw borrow's atom of the body; one of an enclosing body's is Fixed here.
+    private bool ExclusiveRaw(int node) => this.slice.Atoms[node] is { Kind: OriginAtomKind.Finite, Atom.Exclusive: true };
+
+    // Whether an exclusive raw borrow's atom is above the longer end and, in the case of every view of the class, a node below the shorter end
+    // is at `static` (CloseAtStatic): such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold in any other case.
+    private bool BelowAtStatic(Binding.UniversalRelations? oracle, ulong views)
+    {
+        var every = false;
+        foreach (var upper in this.above)
+        {
+            every |= oracle is not null && this.ExclusiveRaw(upper);
+        }
+
+        for (; every && views != 0; views &= views - 1)
+        {
+            this.CloseAtStatic(oracle!, views);
+            every = AnyBelow();
+        }
+
+        return every;
+
+        bool AnyBelow()
+        {
+            foreach (var lower in this.below)
+            {
+                if (oracle!.Outlives(this.slice.Atoms[lower].Atom) && oracle.Limits.Length == 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     // The nodes a walk from a node over one direction's edges meets (Walk): into `found`, the Fixed ones and, above the longer end, the

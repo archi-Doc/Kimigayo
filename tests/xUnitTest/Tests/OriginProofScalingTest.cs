@@ -448,6 +448,17 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Reads)], 2.5), string.Join(' ', rows));
     }
 
+    // SPEC 5.2.2, 15.6.5 (PLAN G1968; DECISIONS R7-M300): n exclusive borrows of a raw Place, each carried to a fixed Origin of its own: whether
+    // that Origin is at `static` is asked once per head, so A5's work and the premise closures' insertions grow linearly with n.
+    [Fact]
+    public void ExclusiveRawBorrowsAtTheirFixedOriginsAskStaticOncePerOrigin()
+    {
+        int[] sizes = [10, 20, 40];
+        var rows = sizes.Select(static n => (Work: OriginWork(RawBorrows(n)), CarriedMetrics(RawBorrows(n)).Insertions)).ToArray();
+        output.WriteLine($"raw borrows N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Insertions)], 2.5), string.Join(' ', rows));
+    }
+
     // SPEC 15.2.3, 8.15.2, 15.6.5 (PLAN G1667 (2), N3): `T is Owned` over a Tuple of four `var` regions whose values are `static`
     // parameters, under b = 0 to 6 `owner or ref` binders (each a parameter's), and once with one more binder that admits only `ref`: the
     // Owned judgment reads the regions once per borrow pattern of its varying binders, so ValueInReads doubles exactly with each varying
@@ -883,6 +894,23 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             .AppendJoin(string.Empty, bounds.Select(static _ => ", (ref/i32 during x.r) -> i32")).Append(") = (h1@move")
             .AppendJoin(string.Empty, binders.Select(static i => $", w{i}@move")).AppendJoin(string.Empty, bounds.Select(static j => $", k{j}@move"))
             .Append(")\n    return 0\n");
+        return source.ToString();
+    }
+
+    private static string RawBorrows(int n)
+    {
+        var source = new StringBuilder("public func main() => ()\nfunc f(p: raw/i32");
+        for (var i = 0; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $", x{i}: ref/i32, o{i}: uniq/(ref/i32 during x{i})");
+        }
+
+        source.Append(")\n    unsafe\n");
+        for (var i = 0; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"        let e{i} = (*p)@uniq\n        o{i}@follow = e{i}@follow@ref\n");
+        }
+
         return source.ToString();
     }
 

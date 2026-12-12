@@ -150,7 +150,8 @@ public sealed partial class Binding
     internal static bool RefutesOriginRelation(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
         => BodyLocalIn(longer, body) && FixedIn(shorter, body);
 
-    // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`: an anchor `body` formed
+    // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`, an exclusive borrow's
+    // every one not at `static` (OriginPremiseClosure.AtStatic): an anchor `body` formed
     // does (RootOf's own-body row), and so does every anchor where no body is named; in a body that carries it, an anchor is a fixed Origin
     // equal to the Origin its pointer states (BoundOrigin.Within, the premise graph's two edges), with no premise without one.
     internal static bool AnchorsTopIn(BoundOrigin origin, ExecutableBody body)
@@ -290,11 +291,14 @@ public sealed partial class Binding
     private static bool FormedIn(BoundOrigin atom, ExecutableBody body)
         => atom.Kind is OriginKind.Projection or OriginKind.Anchor && !EnclosingAtom(atom, body) && !PendingAtom(atom);
 
-    // SPEC 15.6.5: a finite Origin local to `body` (a Borrow's), or a meet with one; an enclosing body's Borrow is fixed in it, a pending
-    // atom neither, and a raw anchor is never finite (AnchorsTopIn).
+    // SPEC 15.6.5: a finite Origin local to `body`, a Borrow's or an exclusive raw borrow's anchor, or a meet with one. The anchor's bound
+    // excludes only `static`: a fixed Origin it does not outlive is at `static` (OriginPremiseClosure.AtStatic), since the judge asks after its
+    // proof failed and splits a meet before it asks (JudgeOriginRelation; LocalRegionSources holds operands, never a meet), so a meet here
+    // hides no other operand's failure. An enclosing body's Borrow is fixed in it, a pending atom neither, and a shared raw borrow's anchor is
+    // never finite (AnchorsTopIn).
     private static bool BodyLocalIn(BoundOrigin origin, ExecutableBody body)
     {
-        if (origin.Kind == OriginKind.Projection)
+        if (origin.Kind == OriginKind.Projection || origin.Exclusive)
         {
             return FormedIn(origin, body);
         }

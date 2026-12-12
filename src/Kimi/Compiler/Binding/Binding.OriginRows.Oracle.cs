@@ -87,6 +87,8 @@ public sealed partial class Binding
         private ulong mask; // The body's pair binders (R5: ~B masked to them).
         private ulong lambda; // λ, the bit above them (none with 64).
         private int targetNode;
+        private bool? atStatic; // Per Close: whether the target is at `static` (AtStatic).
+        private ulong owners; // Per Close: the pair binders that are no borrow in some case asked (OriginPremiseClosure's `owners`).
         private List<BoundOrigin> carried = NoCarriedRegions; // Per Open: the regions the body carries (CarriedWalk, the one walk).
         private OriginPremiseEnvironment? environment;
         private BoundOrigin target = BoundOrigin.Static;
@@ -105,13 +107,13 @@ public sealed partial class Binding
             }
         }
 
-        internal void Close(BoundOrigin target, ulong caseBits)
+        internal void Close(BoundOrigin target, ulong caseBits, ulong owners = 0)
         {
             var closure = this.Rented().Closure;
             this.target = target;
             this.solved.Clear();
             this.lambdaReads.Clear();
-            (this.condition, this.keptWords) = (caseBits | this.lambda, 0);
+            (this.condition, this.keptWords, this.atStatic, this.owners) = (caseBits | this.lambda, 0, null, owners);
             this.kept.Clear();
             var from = closure.NodeCount;
             this.targetNode = closure.Node(target, out _);
@@ -212,6 +214,11 @@ public sealed partial class Binding
             if (named && this.Reached(node, k))
             {
                 return true;
+            }
+
+            if (!named && source.Exclusive && AnchorsTopIn(source, this.body))
+            {
+                return !this.AtStatic(); // SPEC 15.6.5: an exclusive raw anchor of the body that no premise names.
             }
 
             // A carried region the closure did not reach is its candidate's entries; a region of the body itself or a call's open region
@@ -323,6 +330,19 @@ public sealed partial class Binding
             return reading;
         }
 
+        // Whether the Close's target is at `static` (OriginPremiseClosure.AtStatic), asked once per Close, the live closure formed again.
+        private bool AtStatic()
+        {
+            if (this.atStatic is not { } known)
+            {
+                var k = this.live;
+                this.atStatic = known = this.environment!.Closure.AtStatic(this.targetNode, this.condition);
+                this.CloseUnder(k);
+            }
+
+            return known;
+        }
+
         // Whether `node` is below `k`'s closure's size and reached there (Closed, Reached).
         private bool ReachedIn(int node, ulong k) => node < this.Closed(k) && this.Reached(node, k);
 
@@ -426,7 +446,7 @@ public sealed partial class Binding
             }
 
             (this.live, this.liveSize) = (k, closure.NodeCount);
-            closure.Close(this.targetNode, -1, k);
+            closure.Close(this.targetNode, -1, k, owners: this.owners);
         }
 
         // R5: an equated region's edges under the borrows `k`, from the region graph read in that case's request (RegionValue(region, ~k)):

@@ -8,8 +8,8 @@ internal enum OriginPremiseRule : byte
     /// <summary>I1: the target itself.</summary>
     Target,
 
-    /// <summary>I2/I3: `static`, and a raw-borrow anchor in its own body, outlive every target; in another body an anchor equals its
-    /// stated Origin (two edges, Node).</summary>
+    /// <summary>I2/I3: `static`, and a raw-borrow anchor in its own body, outlive every target, an exclusive borrow's every one not at
+    /// `static` (AtStatic); in another body an anchor equals its stated Origin (two edges, Node).</summary>
     Top,
 
     /// <summary>I4: an operand outlives its meet.</summary>
@@ -38,6 +38,10 @@ internal enum OriginPremiseRule : byte
     /// <summary>R5: the stored Origins of a borrowed complete local Place outlive that Place, in the body that declares the local.</summary>
     LocalPlace,
 
+    /// <summary>SPEC 15.4.3, 8.1.1: an input's unnamed pair Origin is `static` in each case where its binder, the edge's condition, is no
+    /// borrow (Binding.AddOwnerCase): only a closure asked for such a case follows it, AtStatic's.</summary>
+    OwnerCase,
+
     /// <summary>SPEC 15.3.6, 15.6.5: a local region equals its value in a body's oracle that reads it so, its own or one carrying it
     /// (Binding.UniversalRelations; R7-O2 A1).</summary>
     Value,
@@ -52,7 +56,9 @@ internal enum OriginPremiseRule : byte
 /// closure is linear in nodes, edges and meet incidences. Storage is reused across environments and allocates nothing when warm.
 /// An edge may carry a Semantics-case condition (SPEC 15.6.5): the pair binders that must all be borrows for it to hold; a closure
 /// follows only the edges whose condition the request's condition contains, and none of the rule the request excludes (Target, which no
-/// edge carries, excludes none).
+/// edge carries, excludes none), and an OwnerCase edge only where its binder is one of the request's `owners`. It owns one further
+/// question, whether an Origin is at `static` (<see cref="AtStatic"/>; SPEC 5.2.2, 15.2.3, 15.6.5), which bars an exclusive raw borrow's
+/// anchor and which no reader answers by itself.
 /// </summary>
 internal sealed class OriginPremiseClosure
 {
@@ -196,6 +202,10 @@ internal sealed class OriginPremiseClosure
         {
             Grow(ref this.topNodes, this.topCount + 1);
             this.topNodes[this.topCount++] = node;
+            if (origin.Exclusive)
+            {
+                this.Node(BoundOrigin.Static, out _); // AtStatic's target, so a closure adds no node.
+            }
         }
         else if (origin.Kind == OriginKind.Anchor)
         {
@@ -341,7 +351,7 @@ internal sealed class OriginPremiseClosure
     {
         for (var edge = 0; edge < this.edgeCount; edge++)
         {
-            if (this.edgeCondition[edge] != 0 && Binding.RegionEntry.PresentIn(this.edgeCondition[edge], borrows))
+            if (this.edgeCondition[edge] != 0 && this.edgeRule[edge] != OriginPremiseRule.OwnerCase && Binding.RegionEntry.PresentIn(this.edgeCondition[edge], borrows))
             {
                 return true;
             }
@@ -374,9 +384,10 @@ internal sealed class OriginPremiseClosure
     /// <param name="shorter">The target node.</param>
     /// <param name="condition">The pair binders that are borrows in every case the relation is required in, as bits.</param>
     /// <param name="excluded">The rule whose edges the relation may not rest on.</param>
+    /// <param name="owners">The pair binders that are no borrow in some case the relation is asked in, as bits.</param>
     /// <returns>Whether the relation is entailed.</returns>
-    internal bool Entails(int longer, int shorter, ulong condition = 0, OriginPremiseRule excluded = OriginPremiseRule.Target)
-        => this.Close(shorter, longer, condition, excluded) || this.reachedStamp[longer] == this.stamp;
+    internal bool Entails(int longer, int shorter, ulong condition = 0, OriginPremiseRule excluded = OriginPremiseRule.Target, ulong owners = 0)
+        => this.Close(shorter, longer, condition, excluded, owners) || this.reachedStamp[longer] == this.stamp;
 
     /// <summary>The closure from <paramref name="shorter"/>, stopped once it reaches <paramref name="longer"/> (-1: never): each node
     /// it reaches is entailed to outlive the target.</summary>
@@ -384,9 +395,17 @@ internal sealed class OriginPremiseClosure
     /// <param name="longer">The node that stops the closure, or -1.</param>
     /// <param name="condition">The pair binders that are borrows in every case the relation is required in, as bits.</param>
     /// <param name="excluded">The rule whose edges the closure does not follow.</param>
+    /// <param name="owners">The pair binders that are no borrow in some case the relation is asked in, as bits.</param>
     /// <returns>Whether <paramref name="longer"/> was reached.</returns>
-    internal bool Close(int shorter, int longer, ulong condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
+    internal bool Close(int shorter, int longer, ulong condition, OriginPremiseRule excluded = OriginPremiseRule.Target, ulong owners = 0)
     {
+        var exclusive = false;
+        for (var i = 0; i < this.topCount; i++)
+        {
+            exclusive |= this.nodes[this.topNodes[i]]!.Exclusive;
+        }
+
+        var atStatic = exclusive && this.AtStatic(shorter, condition);
         if (++this.stamp == int.MaxValue)
         {
             Array.Clear(this.reachedStamp);
@@ -401,7 +420,10 @@ internal sealed class OriginPremiseClosure
         this.Reach(shorter, -1 - (int)OriginPremiseRule.Target, -1, ref tail);
         for (var i = 0; i < this.topCount; i++)
         {
-            this.Reach(this.topNodes[i], -1 - (int)OriginPremiseRule.Top, -1, ref tail);
+            if (!atStatic || !this.nodes[this.topNodes[i]]!.Exclusive)
+            {
+                this.Reach(this.topNodes[i], -1 - (int)OriginPremiseRule.Top, -1, ref tail);
+            }
         }
 
         var entailed = false;
@@ -416,7 +438,8 @@ internal sealed class OriginPremiseClosure
 
             for (var edge = this.firstIncoming[node]; edge >= 0; edge = this.edgeNext[edge])
             {
-                if ((this.edgeCondition[edge] & ~condition) != 0 || this.edgeRule[edge] == excluded)
+                if (this.edgeRule[edge] == OriginPremiseRule.OwnerCase ? (this.edgeCondition[edge] & owners) == 0 :
+                    (this.edgeCondition[edge] & ~condition) != 0 || this.edgeRule[edge] == excluded)
                 {
                     continue; // A premise of a case the relation is not required in, or one it may not rest on.
                 }
@@ -449,6 +472,21 @@ internal sealed class OriginPremiseClosure
 
         this.LastWork = (tail, activations, decrements);
         return entailed;
+    }
+
+    /// <summary>Whether a node is at `static` (SPEC 5.2.2, 15.2.3, 15.6.5) in some Semantics case a relation is required in, where no
+    /// exclusive raw anchor outlives it: it is `static`, or the closure from `static` reaches it in the case with every pair binder a borrow
+    /// or in the one with each binder that <paramref name="condition"/> lacks no borrow (OwnerCase). A binder is never taken as both: what
+    /// its layer stores outlives its Origin in the borrow case, and that Origin is `static` in the other. A5 asks through its oracle in each
+    /// view's own case: a refusal where some view has it (MirOrigins.AtStatic), call retention where every one does (MirOrigins.Outlives),
+    /// each erring to its safe side, as a missed refusal accepts a leak and a wrong `Fails` drops a Loan. It replaces the last closure.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="condition">The pair binders that are borrows in every case the relation is required in, as bits.</param>
+    /// <returns>Whether it is at `static`.</returns>
+    internal bool AtStatic(int node, ulong condition)
+    {
+        var target = this.Node(BoundOrigin.Static, out _);
+        return node == target || this.Entails(node, target, ulong.MaxValue) || this.Entails(node, target, condition, owners: ~condition);
     }
 
     /// <summary>Gets a node the last closure reached, in the order it reached them: the first <see cref="LastWork"/> insertions.</summary>

@@ -226,14 +226,15 @@ public sealed partial class Binding
         return new(atom, kind, role, this.FormingCallRegion(atom), value);
     }
 
-    // A root's class: an inference or anchor of B Inferred (row 8); a Borrow of static storage formed in B, a site's or an accessor's
+    // A root's class: an inference or a shared raw anchor of B Inferred, an exclusive raw anchor Finite (row 8; SPEC 15.6.5: its bound excludes
+    // only `static`, which its judge asks, MirOrigins.AtStatic); a Borrow of static storage formed in B, a site's or an accessor's
     // `storage`, Finite when mutable, Inferred when immutable (rows 7, 7'); a place read through a reference Inferred (row 3's referent
     // clause: a Borrow through a referent, or a stored accessor's instance `storage` through its receiver); any other root Finite (rows 3-5).
     private OriginAtomKind RootKind(BoundOrigin atom, ProjectionRole role)
     {
         if (role == ProjectionRole.None)
         {
-            return OriginAtomKind.Inferred;
+            return atom.Exclusive ? OriginAtomKind.Finite : OriginAtomKind.Inferred;
         }
 
         if (role is not (ProjectionRole.Place or ProjectionRole.Storage))

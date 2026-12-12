@@ -99,10 +99,11 @@ public sealed partial class Binding
         return order != 0 ? order : StringComparer.Ordinal.Compare(left.CodeContext.SourceDocument?.SourceText, right.CodeContext.SourceDocument?.SourceText);
     }
 
-    /// <summary>Proves only context-independent outlives facts; lack of proof is not equality.</summary>
+    /// <summary>Proves only context-independent outlives facts; lack of proof is not equality. An exclusive raw anchor has none but its
+    /// own identity: whether the other end is at <c>static</c> is the premises' (SPEC 15.6.5; OriginPremiseClosure.AtStatic).</summary>
     private static bool OriginOutlives(BoundOrigin a, BoundOrigin b)
     {
-        if (ReferenceEquals(a, b) || a.Kind is OriginKind.Static or OriginKind.Anchor)
+        if (ReferenceEquals(a, b) || a.Kind == OriginKind.Static || a is { Kind: OriginKind.Anchor, Exclusive: false })
         {
             return true;
         }
