@@ -213,7 +213,7 @@ public partial class TypeDagScalingTest
 
     // PLAN G1985 (DECISIONS R7-M306): retention asks each of f's n inputs against slot's Type in one view, whose n + 1 identities are a chain
     // of nested Types over `ref/i32 during o`. The classes with the Origins set aside are built once for the view's table (OriginsAside), so
-    // the nodes added are linear in n (19 at 8, 35 at 16; built at each read, 209 and 665).
+    // the nodes added are linear in n (58 at 8, 106 at 16).
     [Fact]
     public void TheOriginsAsideClassesAreBuiltOncePerTable()
     {
@@ -229,6 +229,27 @@ public partial class TypeDagScalingTest
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             var bound = c.Binding.IdentityClassWork;
             Assert.StartsWith($"store 0: own {{0 Content, {n + 1} Value}}", RetentionTest.Declared(c, "f"), StringComparison.Ordinal);
+            return c.Binding.IdentityClassWork - bound;
+        }
+    }
+
+    // PLAN G1985 (DECISIONS R7-M306, the review's C1): a finite supply is read whole, once per table, however wide or deep
+    // (RetentionTest.FiniteSupply: "wide" n inputs, "chain" n + 1 steps on two subjects). The answer is checked as well as the cost: f
+    // keeps no y at 8 and 16, which a table cut at its bound (cheap, every pair one) would keep; the nodes added are linear in n.
+    [Theory]
+    [InlineData("wide")]
+    [InlineData("chain")]
+    public void AFiniteSupplyIsReadWholeOncePerTable(string shape)
+    {
+        var (small, large) = (Work(shape, 8), Work(shape, 16));
+        Assert.True(large <= 2 * small, $"{shape}: {small} at 8, {large} at 16");
+
+        static int Work(string shape, int n)
+        {
+            var c = MinimalEmissionTest.Analyze(RetentionTest.FiniteSupply(shape, n) + "public func main() -> ()\n    return\n");
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            var bound = c.Binding.IdentityClassWork;
+            Assert.False(RetentionTest.KeepsLast(c), $"{shape} at {n} keeps y");
             return c.Binding.IdentityClassWork - bound;
         }
     }

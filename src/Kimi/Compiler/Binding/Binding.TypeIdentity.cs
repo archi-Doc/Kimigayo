@@ -864,7 +864,7 @@ public sealed partial class Binding
     // some body of the view's declaration can make `a` and `b` one Type, their Origins set aside: one class of the view's whole premises
     // (IdentityClasses.OriginsAside). A body may go through any spelling of its scope, so no reading chosen by the two Types answers no. A
     // view whose table is being built, and one cut at the bound, answer true ("an unproven absence of retention never permits access"). It proves
-    // nothing and records nothing. Its one reader is Identical (Binding.Retention.Rows.cs).
+    // nothing and records nothing. Its readers are Identical and InForm (Binding.Retention.Rows.cs).
     private bool OneButForOrigins(BoundType a, BoundType b, BindingScope scope)
         => HasTypeIdentity(scope) && (this.PremiseClassesOf(a, b, scope) is not { Limited: false } classes || classes.Same(this.types.Erase(a), this.types.Erase(b)));
 
@@ -905,7 +905,9 @@ public sealed partial class Binding
     // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. A supplied holder whose associate
     // already stands on its own chain (a recursive supply: `T.(C).Next.(C).Next`) is joined with that earlier projection and read as it:
     // what the Contract supplies at one it supplies at the other, so the worklist ends and the classes hold every deeper identity (and
-    // join the levels past the first, the price). False past `bound` premises (an expanding supply, SPEC 8.3.3, or too many associates).
+    // join the levels past the first, the price). False past `bound` premises plus PremiseClosureLimit per Contract premise of the view's
+    // chain: an expanding supply (SPEC 8.3.3) meets it, and so does a finite one wider than that (a fan-out, 2^d premises from d Contracts).
+    // Each supply's Completion is the table's.
     private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into, int bound)
     {
         this.suppliedPremises.Clear();
@@ -926,9 +928,10 @@ public sealed partial class Binding
             }
         }
 
+        var limit = bound + (PremiseClosureLimit * this.suppliedPremises.Count);
         for (var i = 0; i < this.suppliedPremises.Count; i++)
         {
-            if (i == bound)
+            if (i == limit)
             {
                 return false;
             }
@@ -940,9 +943,10 @@ public sealed partial class Binding
 
             var available = this.AvailableContractPremise(contract, out var read);
             into.Read(read);
-            foreach (var (_, _, item, _) in new ContractSupply(this, shape, holder, scope))
+            var supply = new ContractSupply(this, shape, holder, scope);
+            while (supply.MoveNext())
             {
-                if (!available || item is null)
+                if (!available || supply.Current.Premise is not { } item)
                 {
                     continue;
                 }
@@ -973,6 +977,8 @@ public sealed partial class Binding
 
                 this.conjuncts.RemoveRange(first, this.conjuncts.Count - first);
             }
+
+            into.Read(supply.Completion);
         }
 
         return true;
